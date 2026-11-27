@@ -70,7 +70,6 @@ export const KEY_HANDS = [
   { id: 'moor-hand', k: ['click'], codes: [], v: 'moor: ball or pier', a: 'the MOOR button', modes: SR },
   { id: 'log-hand', k: ['click'], codes: [], v: 'logbook', a: 'Menu › Logbook', modes: ALL },
   { id: 'sound-hand', k: ['click'], codes: [], v: 'sound on, off', a: 'Conditions › Sound', modes: ALL },
-  { id: 'vhf-hand', k: ['click'], codes: [], v: 'VHF weather', a: 'VHF on Conditions: the forecast now', modes: ALL },
   { id: 'cruise-hand', k: ['click'], codes: [], v: 'Cruise ⇄ Sail', a: 'Cruise ⇄ on the top bar', modes: ALL },
 ];
 // the phone's Controls page (Help › Controls on the flat controls, v2/ui/flat.js; a finger, no keys): what is on its screen, never a

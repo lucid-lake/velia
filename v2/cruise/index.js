@@ -171,7 +171,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     dock.register({ id: 'chart', key: 'N', name: 'chart', icon: ICONS.chart, order: 10, visible: () => !!chart(), action: () => { const t = chart()?.toggle; if (t) { t.shown = true; t.pinned ? t.unpin() : t.pin(); } } });
     dock.register({ id: 'logbook', key: '', name: 'logbook', icon: ICONS.logbook, order: 20, visible: () => !!log(), action: () => { const l = log()?.logbook; if (l) (l.isOpen ? l.close?.() : l.open?.()); } });
     dock.register({ id: 'binoculars', key: 'B', name: 'binoculars', icon: ICONS.binoculars ?? ICONS.pro, order: 40, visible: () => !!tools(), action: () => { const T = tools(); T?.setLatch(!T.latched); } });
-    dock.register({ id: 'radio', key: '', name: 'VHF radio', icon: ICONS.radio ?? ICONS.pro, order: 41, visible: () => !!tools(), action: () => tools()?.toggle() });
+    // no 'radio' tool: the VHF speaks by itself (owner, 2026-11-27)
     // the Locker (owner, 2026-11-11): the chart, the glasses, the radio and the logbook, then Photo
     const markName = () => (V.nav.dest ? `Chart · ${V.nav.dest.name === 'your mark' ? 'your mark' : V.nav.dest.name}` : 'Chart');
     const locker = lockerMenu({ dock, lit: { chart: () => !!V.nav.dest, binoculars: () => !!tools()?.latched, radio: () => !!tools()?.on }, name: { chart: markName },
@@ -192,7 +192,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     view0.el.classList.add('cruisecam');
     // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked; ?bar=old the old bar
     if (newBar) mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
-      music: () => music.player(), radio: { on: () => (tools()?.channel ?? '16') !== '16', toggle: () => tools()?.listen() },   // the weather channel now, again back to 16 (what O did; O went)
+      music: () => music.player(), radio: null,   // the weather channel now, again back to 16 (what O did; O went)
       sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => pageMusic.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
       swap: { to: () => 'sail', go: () => takeHelm({}), show: () => true },   // Sail ⇄ Cruise (owner, 2026-11-18): the hand-over, in place
       wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)

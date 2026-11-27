@@ -190,7 +190,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const binoLit = () => !!tools() && (tools().latched || tools().k > 0.5);
   const radioLit = () => !!tools()?.on;
   dock.register({ id: 'binoculars', key: 'B', name: 'binoculars', icon: ICONS.binoculars ?? ICONS.pro, order: 40, action: () => { const T = tools(); T?.setLatch(!T.latched); } });
-  dock.register({ id: 'radio', key: '', name: 'VHF radio', icon: ICONS.radio ?? ICONS.pro, order: 41, action: () => { tools()?.toggle(); } });   // the panel's VHF button: the radio on / off
+  // no 'radio' tool: the VHF speaks by itself and the player never sets it (owner, 2026-11-27)
   dock.register({ id: 'logbook', key: '', name: 'logbook', icon: ICONS.logbook, order: 20, action: () => { services.get('logbook')?.logbook?.toggle?.(); } });   // no key (L went): Menu › Logbook
 
   // the dials: the wind dial (captainView) and the small chart (chartplotter): the raised views over the instruments
@@ -418,7 +418,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let trimLay = null;
   const trimPlaced = () => { const r = station?.rects; return !!r && r === trimLay && r.form !== 'cockpit' && !!r.trim; };
   const trimPanel = createTrimPanel({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay, jibLead: ctl.jibLead, wing: !!ctl.jibSide }),
-    set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: () => radioLit(), onVhf: () => { tools()?.toggle(); dispatchEvent(new Event('lk-click')); }, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
+    set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
   const logOpen = () => !!services.get('logbook')?.logbook?.isOpen;   // the logbook's card (ui/logbook.js): v1's stations and bar step aside under it
   const binoUp = () => !!tools()?.binoUp;   // v1's deck.binoUp: the bar and the station step aside under the glasses
   const chartBig = () => !!chart?.chart?.toggle?.big;   // U9: the enlarged chart takes the screen: the bar and the cockpit fade out and go inert (v1's deck switchShown, station dashHidden)
@@ -478,7 +478,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const proLit = { binoculars: binoLit, radio: radioLit };
   proRecess = rig ? createProRecess({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay ?? phys.state.backstay, jibLead: ctl.jibLead }),
     set: (k, v) => { if (!pro) return; ctl[k] = v; used(); }, open: () => pro, onPro: () => dock.run('pro'),
-    onTool: (id) => { if (id === 'radio') { tools()?.toggle(); dispatchEvent(new Event('lk-click')); } else dock.run(id); }, lit: proLit, onUse: () => used(),
+    onTool: (id) => { if (id !== 'radio') dock.run(id); }, lit: proLit, onUse: () => used(),
     demo: demoAllowed({ flags, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), storage: tabStore() }),
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)
   // the panel's switches: in the cockpit, and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form);
@@ -593,7 +593,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions by default; ?bar=old the old bar for one release
   if (newBarOn()) mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     music: music ? () => music.player : () => null,
-    radio: { on: () => (tools()?.channel ?? '16') !== '16', toggle: () => { tools()?.listen(); dispatchEvent(new Event('lk-click')); } },   // the sheet's VHF: the weather channel now, again back to 16 (what O did; O went)
+    radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
     swap: { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)

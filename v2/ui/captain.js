@@ -189,7 +189,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
 
   // ---- the VHF ----
   const prefs = () => settings ?? services?.get?.('settings') ?? null;
-  const isOn = () => prefs()?.get?.('vhf') !== false;
+  const isOn = () => true;   // the radio speaks by itself whenever it is needed (owner, 2026-11-27): no player switch; a saved 'vhf' off from an old save is ignored
   const bus = radioAudio(audio);
   let radio = null;
   const ensureRadio = () => (radio ??= isOn() ? makeRadio({ audio: bus, base }) : null);
@@ -199,7 +199,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   // sprite (233 KB) is fetched on its first play, and nothing plays it before the player first uses the radio (O, the VHF button
   // turning it on): until then no forecast by itself and no harbour master's call; then the forecast comes as before (at 20 s, or at
   // once if that is past). The chatter on 16 is made in code (no fetch) and stays
-  let used = false;
+  let used = true;   // (was: the voices waited for the player's first use of the radio; now the radio is never the player's to use)
   const hm = createHarbourMaster(); let hmCall = null;
   const harbourAt = WORLD.harbour?.entrance?.centre;
   const fcTerrain = { heightAt, shoreDistance: shoreFromHeights(heightAt) };
@@ -212,7 +212,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     bus.quiet(() => { if (gen === stopGen && !r.state.playing && !r.state.chatter) r.stop(); });
   };
   let stopGen = 0;
-  const setOn = (on) => { prefs()?.set?.('vhf', !!on); if (!on) { stopRadio(); job = null; channel = '16'; } else { used = true; ensureRadio(); } return isOn(); };
+  const setOn = () => { ensureRadio(); return isOn(); };   // kept for the API: the radio is always on
   const toggle = () => setOn(!isOn());
   function listen() {
     used = true;
@@ -275,7 +275,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     canvas?.addEventListener?.('pointerdown', onDown); canvas?.addEventListener?.('pointerup', onUp);
   }
   ensureRadio();   // on: the radio (its clip table, 3.4 kB) as this chunk comes, after the first frame; the sprite on its first play
-  const offSettings = prefs()?.on?.((k, v) => { if (k === 'vhf') { if (v === false) { stopRadio(); job = null; channel = '16'; } else ensureRadio(); } });
+  const offSettings = null;   // a stored 'vhf' never acts (the radio is always on)
 
   const api = {
     bino, view, hud, camera, takeLook, update, listen, isOn, setOn, toggle, setLatch,

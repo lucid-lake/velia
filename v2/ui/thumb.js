@@ -185,7 +185,7 @@ export function createThumb({ active = () => false, hidden = () => false, state 
       + '<div class="t"></div><div class="n"></div><span class="nl" aria-hidden="true">N</span><div class="k"></div><span class="ar dn" aria-hidden="true">▼</span></div>'
       + '<div class="scrim" hidden></div><div class="sheet" role="dialog" aria-label="more controls" hidden><div class="grab"></div>'
       + seg('sails', 'sails', 'Sails', 'Up', 'Down') + seg('anchor', 'anchor', 'Anchor', 'Up', 'Down') + seg('drive', 'engine', 'Drive', 'Sail', 'Motor') + seg('trim', 'sail', 'Trim', 'Auto', 'Manual')
-      + '<div class="grid">' + cell('chart', 'chart', 'Chart') + cell('radio', 'radio', 'VHF') + cell('reef', 'reef', 'Reef')
+      + '<div class="grid">' + cell('chart', 'chart', 'Chart') + cell('reef', 'reef', 'Reef')
       + cell('moor', 'moor', 'Moor') + cell('log', 'log', 'Logbook') + cell('view', 'view', 'View') + cell('menu', 'more', 'Menu') + '</div></div>';
     root.appendChild(el);
     const q = (s) => el.querySelector(s);

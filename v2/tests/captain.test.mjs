@@ -214,11 +214,11 @@ test('keys: B toggles (no repeats, stand-in keys, modifiers or text fields); Esc
   } finally { D.uninstall(); }
 });
 
-test('the radio on v2\'s state: the forecast by itself 20 s in, sampled a frame at a time, then played; never in a capture or with the VHF off', () => {
+test('the radio on v2\'s state: the forecast by itself 20 s in, sampled a frame at a time, then played; never in a capture; a saved VHF off is ignored', () => {
   const log = [], B = boat(), w = wind();
   const cap = createCaptain({ B, windField: w, terrain, settings: settingsMem(), live: true, dom: false, makeRadio: fakeRadio(log), flags: { chatter: false } });   // (?hm=0 also stops the auto forecast, v1's rule)
   assert.deepEqual(log, [{ made: true }], 'on by default: the radio made (its clip table) when the chunk comes, nothing played');
-  cap.toggle(); cap.toggle();   //: the player's first use (the VHF button off, then on); before it nothing speaks
+  // (owner, 2026-11-27: the radio speaks by itself; no player switch, no first use)
   let t = 0, frames = 0;
   while (t < AUTO_FORECAST_S - 0.1) { cap.update(1 / 60); t += 1 / 60; B.t += 2 / 60; }
   assert.equal(cap.job, null); assert.equal(log.length, 1, 'nothing before 20 s');
@@ -234,35 +234,28 @@ test('the radio on v2\'s state: the forecast by itself 20 s in, sampled a frame 
   // the radio's own clock: played out, the LCD back to 16 after 4 s
   for (let i = 0; i < 60 * (fc.tokens.length + 6); i++) cap.update(1 / 60);
   assert.equal(cap.channel, '16'); assert.equal(cap.radio.state.playing, false);
-  // off: stops at once, nothing more
-  cap.listen(); assert.ok(cap.job); cap.setOn(false);
-  assert.equal(cap.on, false); assert.equal(cap.job, null); assert.equal(cap.channel, '16');
-  const n = log.length; for (let i = 0; i < 600; i++) cap.update(1 / 60); assert.equal(log.length, n, 'off: silent');
-  // a capture (headless) and a page with the VHF saved off never speak by themselves
-  for (const [o, why] of [[{ settings: settingsMem(), flags: { headless: '1' } }, 'headless'], [{ settings: settingsMem({ vhf: false }), flags: {} }, 'vhf off']]) {
-    const L = [], c = createCaptain({ B: boat(), windField: w, terrain, live: true, dom: false, makeRadio: fakeRadio(L), ...o });
+  // no off: setOn(false) leaves it on
+  cap.setOn(false); assert.equal(cap.on, true);
+  // a capture (headless) never speaks by itself; a page with the VHF saved off from an old save speaks as any other
+  { const L = [], c = createCaptain({ B: boat(), windField: w, terrain, live: true, dom: false, makeRadio: fakeRadio(L), settings: settingsMem(), flags: { headless: '1' } });
     for (let i = 0; i < 60 * 30; i++) c.update(1 / 60);
-    assert.ok(!L.some((x) => x.play), `${why}: no forecast`);
-    if (why === 'vhf off') { assert.deepEqual(L, [], 'off: no radio made, no clip fetched'); c.toggle(); assert.deepEqual(L, [{ made: true }], 'the VHF button on: the radio made'); }
-  }
+    assert.ok(!L.some((x) => x.play), 'headless: no forecast'); }
+  { const B2 = boat(), L = [], c = createCaptain({ B: B2, windField: w, terrain, live: true, dom: false, makeRadio: fakeRadio(L), settings: settingsMem({ vhf: false }), flags: { chatter: false } });
+    for (let i = 0; i < 60 * 30; i++) { c.update(1 / 60); B2.t += 2 / 60; }
+    assert.equal(c.on, true); assert.ok(L.some((x) => x.play), 'a saved vhf off is ignored: the forecast by itself'); }
 });
 
 //, 2026-11-17: "the VHF forecast audio loads on first use of the radio"; every device)
-test('first use: before the player uses the radio no forecast or harbour call plays (the sprite never fetched); O plays it, the button\'s on brings the forecast', () => {
+// owner, 2026-11-27: the radio speaks by itself when it is needed; the player never sets it (was: it waited for the first use)
+test('no first use: with no player action the forecast comes by itself and the harbour master calls a gust', () => {
   const log = [], B = boat();
   const cap = createCaptain({ B, windField: wind(), terrain, settings: settingsMem(), live: true, dom: false, makeRadio: fakeRadio(log), flags: { chatter: false } });
-  B.state.trueWind.speed = 9;   // a gust the harbour master would call
-  for (let i = 0; i < 60 * (HM.warmS + 60); i++) { cap.update(1 / 60); B.t += 2 / 60; }
-  assert.ok(!log.some((x) => x.play), 'unused: nothing played (no forecast at 20 s, no harbour call)');
-  assert.equal(cap.used, false);
-  cap.listen();   // O
-  for (let i = 0; i < 30 && !log.some((x) => x.play); i++) cap.update(1 / 60);
-  assert.equal(cap.used, true); assert.deepEqual(log.find((x) => x.play).play.slice(0, 1), ['hdr'], 'O: the forecast at once');
-  const L2 = [], c2 = createCaptain({ B: boat(), windField: wind(), terrain, settings: settingsMem({ vhf: false }), live: true, dom: false, makeRadio: fakeRadio(L2), flags: { chatter: false } });
-  for (let i = 0; i < 60 * 25; i++) c2.update(1 / 60);
-  c2.toggle();   // the VHF button on, 25 s in: the forecast by itself now (its 20 s are past)
-  for (let i = 0; i < 30 && !L2.some((x) => x.play); i++) c2.update(1 / 60);
-  assert.ok(L2.some((x) => x.play), 'turned on: the forecast');
+  assert.equal(cap.used, true);
+  for (let i = 0; i < 60 * (HM.warmS + 5); i++) { cap.update(1 / 60); B.t += 2 / 60; }
+  assert.deepEqual(log.find((x) => x.play).play.slice(0, 1), ['hdr'], 'the forecast by itself');
+  B.state.trueWind.speed = 9;   // a gust the harbour master calls
+  for (let i = 0; i < 60 * 60 && !log.some((x) => x.play?.[0] === 'hm_gust'); i++) cap.update(1 / 60);
+  assert.ok(log.some((x) => x.play?.[0] === 'hm_gust'), 'the harbour master\'s gust call');
 });
 
 test('the harbour master on v2\'s true wind: the gust call after the warm-up, never over the forecast; the chatter near the entrance', () => {
@@ -288,14 +281,14 @@ test('the harbour master on v2\'s true wind: the gust call after the warm-up, ne
   assert.ok(!L3.some((x) => x.chatter), 'out on the lake: none');
 });
 
-test('the Settings key vhf: the VHF button writes it; a change from elsewhere (Settings) stops the radio', () => {
+test('the Settings key vhf never acts: nothing writes it, and a stored or changed off neither mutes nor stops the radio', () => {
   const log = [], s = settingsMem(), cap = createCaptain({ B: boat(), windField: wind(), terrain, settings: s, live: true, auto: false, dom: false, makeRadio: fakeRadio(log) });
   assert.equal(cap.on, true);
-  cap.toggle(); assert.equal(s.get('vhf'), false); assert.equal(cap.on, false);
-  cap.toggle(); assert.equal(s.get('vhf'), true);
+  cap.toggle(); assert.equal(cap.on, true); assert.notEqual(s.get('vhf'), false, 'toggle writes no off');
   cap.listen(); for (let i = 0; i < 15; i++) cap.update(1 / 60);
   assert.equal(cap.radio.state.playing, true);
-  s.set('vhf', false); assert.equal(cap.radio.state.playing, false, 'Settings off: stopped'); assert.equal(cap.channel, '16');
+  s.set('vhf', false); for (let i = 0; i < 5; i++) cap.update(1 / 60);
+  assert.equal(cap.radio.state.playing, true, 'a Settings off does not stop it');
 });
 
 test('the frozen clock (v2\'s live timerate 0): v1\'s forecast in milliseconds; a running clock is the field itself; the fetch from v2\'s heights', () => {
