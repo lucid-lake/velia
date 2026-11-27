@@ -1,11 +1,12 @@
 // The trimmed coaming (v2/render/cockpit/trim.js) and the binoculars on deck (v2/render/cockpit/lens.js) on the committed desktop
 // and wide bakes, no browser (the browser half: v2/tests/pages/dialModules.page.mjs, the ends on screen and the click):
 //   the tools   BINOS and VHF hidden with their words; no radio tool, no vhf anchor; their bezels folded
-//   the ends    the shell ends at `end`; no vertex climbs; outboard of the console nothing stands over the front deck's top; aft of the
-//               console's face nothing is left outboard of it (the side coamings folded onto the face)
-//   the inside  every vertex inboard of the press's ramp, forward of the fold, is where the bake put it
-//   the lens    the binoculars (or ?lens=mono) on the front deck, mirror of the throttle lever's ball about the centreline, low; its
-//               roles take the old button's (the eyecups light, the armour glows, the hit cell's anchor on it)
+//   the ends    a boat's quarters: the shell keeps half its width outboard of the console (the corner's radius kept, only narrower);
+//               no vertex climbs; outboard of the console nothing stands over the front deck's top
+//   the inside  every vertex inboard of the press's ramp is where the bake put it
+//   the lens    the binoculars stand where the throttle lever's ball is, mirrored (its height, its distance from the centreline), on the
+//               lever's own mount drawn again at -x, eyepieces aft (to the helm) with their peek glass; its roles take the old button's
+//               (the eyecups light, the armour glows, the hit cell's anchor on it)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,15 +18,15 @@ const load = async (name) => parseCockpit(readFileSync(new URL(`../assets/cockpi
 const SHELL = ['ck_gelcoat', 'ck_teak_cap', 'ck_teak_sole'];
 
 for (const bake of ['desktop', 'wide']) {
-  test(`${bake}: no BINOS or VHF; the coaming ends at its teak, low, folded aft; the console untouched`, async () => {
+  test(`${bake}: no BINOS or VHF; the coaming's ends a boat's quarters, low; the console untouched`, async () => {
     const a = await load(bake), before = Float32Array.from(a.streams.position);
     const d = dropConsoleTools(a);
     assert.ok(d.hidden === 4 && d.folded > 0, `BINOS, VHF and their words hidden, ${d.folded} bezel triangles folded`);
     assert.ok(!a.json.roles.tools.radio && a.json.anchors.vhf == null, 'no radio tool, no vhf anchor');
     const t = trimCockpit(a);
-    assert.ok(t.k > 0 && t.k < 1 && t.folded > 0, `squeezed (k ${t.k.toFixed(3)}) and folded (${t.folded})`);
+    assert.ok(Math.abs(t.k - TRIM.k) < 1e-9, `the quarters keep ${t.k} of their width`);
     const P = a.streams.position;
-    let maxX = 0, climbed = 0, high = 0, aftOut = 0, moved = 0;
+    let maxX = 0, climbed = 0, high = 0, moved = 0;
     for (const m of a.json.meshes) {
       const shell = SHELL.includes(a.json.materials[m.mat].name);
       for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) {
@@ -34,34 +35,37 @@ for (const bake of ['desktop', 'wide']) {
         if (!shell) continue;
         maxX = Math.max(maxX, Math.abs(x));
         if (Math.abs(x0) > TRIM.lowX[1] && y > t.deck + 1e-4) high++;
-        if (Math.abs(x0) > TRIM.cutX && z > TRIM.cutZ + TRIM.kz * 12) aftOut++;   // 12 m: the sole runs to 9 m aft
-        if (Math.abs(x0) <= TRIM.lowX[0] && z0 <= TRIM.cutZ && (x !== x0 || y !== y0 || z !== z0)) moved++;
+        if (Math.abs(x0) <= TRIM.lowX[0] && (x !== x0 || y !== y0 || z !== z0)) moved++;
       }
     }
     assert.ok(maxX <= t.end + 1e-4, `the shell ends at ${maxX.toFixed(3)} m (end ${t.end.toFixed(3)})`);
     assert.equal(climbed, 0, 'no vertex climbs');
     assert.equal(high, 0, `outboard of the console nothing stands over the front deck (${t.deck.toFixed(3)} m)`);
-    assert.equal(aftOut, 0, 'aft of the console\'s face nothing is left outboard of it');
     assert.equal(moved, 0, 'the console inboard is untouched');
+    // a boat's quarter, not a cut box: the cap's outer edge turns from the console's line to the side over at least 0.3 m fore and aft
+    const cap = a.json.meshes.find((m) => a.json.materials[m.mat].name === 'ck_teak_cap'), edge = new Map();
+    for (let v = cap.vfirst; v < cap.vfirst + cap.vcount; v++) { if (P[3 * v] > 0) continue; const z = Math.round(P[3 * v + 2] * 20) / 20; edge.set(z, Math.max(edge.get(z) ?? 0, -P[3 * v])); }
+    const zs = [...edge.keys()].sort((p, q) => p - q), xMax = Math.max(...edge.values());
+    const zIn = zs.find((z) => edge.get(z) > t.from + 0.02), zOut = zs.find((z) => edge.get(z) > xMax - 0.02);
+    assert.ok(zOut - zIn >= 0.3, `the quarter turns over ${(zOut - zIn).toFixed(2)} m fore and aft (from ${t.from.toFixed(2)} to ${xMax.toFixed(2)} m out)`);
   });
 }
 
-for (const kind of ['bino', 'mono']) {
-  test(`${kind}: on the front deck, mirror of the throttle lever, low; it is the binoculars' control`, async () => {
-    const a = await load('desktop');
-    dropConsoleTools(a); trimCockpit(a);
-    const nMesh = a.json.meshes.length, nVert = a.json.layout.vertexCount;
-    const L = addLens(a, { kind });
-    assert.equal(a.json.meshes.length, nMesh + 4); assert.equal(a.json.layout.vertexCount, nVert + L.verts);
-    assert.equal(a.streams.position.length, 3 * a.json.layout.vertexCount, 'the streams re-laid for the new count');
-    const W = composeNodes(a.json.nodes), knob = W[16 * a.json.anchors.knob + 12], deck = W[16 * a.json.roles.winch.jib.at + 13];
-    assert.ok(Math.abs(L.at[0] + knob) < 1e-6, `x ${L.at[0].toFixed(3)} mirrors the lever's ${knob.toFixed(3)}`);
-    // its highest point: low over the deck
-    let top = -9; for (const m of a.json.meshes.slice(nMesh)) { const o = 16 * m.node; for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) top = Math.max(top, W[o + 13] + a.streams.position[3 * v + 1]); }
-    assert.ok(top - deck < 0.1 && top - deck > 0.04, `${(100 * (top - deck)).toFixed(1)} cm over the deck`);
-    const T = a.json.roles.tools.binoculars;
-    assert.ok(a.json.nodes[T.ring].parent === a.json.nodes[T.cap].parent && a.json.materials[T.capMat].name === 'lens_armour', 'the eyecups light, the armour glows');
-    assert.equal(a.json.nodes[a.json.anchors.binos].parent, a.json.nodes[T.ring].parent, 'the hit cell\'s anchor on the glasses');
-    assert.ok(LENS[kind]);
-  });
-}
+test('the binoculars: where the throttle lever\'s ball is, mirrored, on the lever\'s own mount; eyepieces aft with the peek glass', async () => {
+  const a = await load('desktop');
+  dropConsoleTools(a); trimCockpit(a);
+  const nMesh = a.json.meshes.length, nVert = a.json.layout.vertexCount, W0 = composeNodes(a.json.nodes), k = 16 * a.json.anchors.knob;
+  const L = addLens(a);
+  assert.equal(a.json.layout.vertexCount, nVert + L.verts); assert.equal(a.streams.position.length, 3 * a.json.layout.vertexCount, 'the streams re-laid');
+  assert.ok(Math.abs(L.at[0] + W0[k + 12]) < 1e-6 && Math.abs(L.at[1] - W0[k + 13]) < 1e-6 && Math.abs(L.at[2] - W0[k + 14]) < 1e-6, `at the ball, mirrored (${L.at.map((v) => v.toFixed(3))})`);
+  const added = a.json.meshes.slice(nMesh), mats = added.map((m) => a.json.materials[m.mat].name);
+  assert.ok(mats.includes('lens_peek') && mats.includes('lens_armour') && mats.includes('ck_lever_box'), `the glasses, their peek glass and the lever's housing at -x (${[...new Set(mats)].join(', ')})`);
+  // the peek glass faces aft (toward the helm): its normals' z after the group's turn
+  const W = composeNodes(a.json.nodes), g = added.find((m) => a.json.materials[m.mat].name === 'lens_peek'), o = 16 * g.node, n = a.streams.normal;
+  const nz = W[o + 8] * n[4 * g.vfirst] + W[o + 9] * n[4 * g.vfirst + 1] + W[o + 10] * n[4 * g.vfirst + 2];
+  assert.ok(nz > 0, 'the eyepieces face aft, to the helm');
+  assert.ok(Math.abs(W[o] - LENS.scale) < 0.01 * LENS.scale + 0.05, `about ${LENS.scale} x a real pair`);
+  const T = a.json.roles.tools.binoculars;
+  assert.ok(a.json.nodes[T.ring].parent === a.json.nodes[T.cap].parent && a.json.materials[T.capMat].name === 'lens_armour', 'the eyecups light, the armour glows');
+  assert.equal(a.json.nodes[a.json.anchors.binos].parent, a.json.nodes[T.ring].parent, 'the hit cell\'s anchor on the glasses');
+});

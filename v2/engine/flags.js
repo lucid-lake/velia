@@ -107,7 +107,6 @@ export const V2_ROWS = Object.freeze([
   str('prohud', 'the Pro instruments panel top-left (v2/ui/proHud.js; src/core/features.js proHud: a desktop only, with the cockpit up in Sail and Regatta): ?prohud=1 shows it for this load whatever Setup holds, =0 never; unset: Setup › Screen › Pro instruments (off by default)'),
   str('perfhud', 'the performance stats panel top-right (v2/ui/perfHud.js; src/core/features.js perfHud: a desktop only, with the cockpit up in Sail and Regatta): ?perfhud=1 shows it for this load (a capture, a film or an automated browser too) whatever Setup holds, =0 never; unset: Setup › Screen › performance stats (off by default), off in a capture, a ?filmui film, a ?shot and an automated browser'),
   str('cockpit', 'the cockpit\'s width on a desktop (render/cockpit/trim.js, ui/dialsSky.js): by default the coaming ends just outside BINOS and VHF, no dial pods, and the two dials stand top-left in the sky under the bar (a tablet stacks them; a phone is unchanged); ?cockpit=wide the old full-width coaming with the dials in its ends\' corners, for one release'),
-  str('lens', 'the binoculars on the cockpit\'s deck (render/cockpit/lens.js), mirror of the throttle lever: a pair of marine binoculars by default; ?lens=mono a short brass-and-navy monocular in the same mount (the owner\'s compare)'),
   num('filmrate', 0,'M5e: a headless film\'s day clock, game seconds per sim second (tools/v2-film.mjs --timerate; 0: frozen, as every capture)'),
 ]);
 
