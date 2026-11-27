@@ -16,7 +16,7 @@ import { watchHand } from '../../src/ui/hand.js';
 import { installHomeScreen } from './install.js';
 import { parseV2Flags, liveChartOn } from '../engine/flags.js';
 import { installLoadReportDoor } from './loadReportDoor.js';
-import { installLoadWords } from './loadWords.js';   // the loading page's facts, a phone's advice, and the hold until the card's layout is there
+import { installLoadWords } from './loadWords.js';   // a phone's advice lines in the caption's place, and the hold until the card's layout is there
 import { feature } from '../../src/core/features.js';   // the load report (?loadreport=1, a long press on the bar or the version, Setup › Screen)
 
 // the load's marks start here (engine/loadMarks.js): the page's first module; the recorder only with ?loadreport=1
