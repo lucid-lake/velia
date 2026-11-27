@@ -115,6 +115,31 @@ export function createWakeTrack({ length = 7.26, beam = 3.15, trailN = TRAIL_N, 
 // --- the JS twins of the GPU maps (render/wake.js WGSL), on packed points (tests) ---------------------------------
 // the Kelvin map's height at (x, z) relative to the boat: v1's kelvinStep, the impulses 1..n−1 (point 0 is the transom
 // now, no impulse); the same sum as src/sim/boat/wakePhysics.js wakeHeightCPU on a straight track
+// The lanes' frame (fix(v2) stern flash, 2026-11-27): the strip's lanes and the slick's torn edge are noise along and
+// across the track. They read dot(xz, heading) on the world position, so the frame turned about the world origin: a
+// heading wobble of 0.002° a frame moved the lanes 0.4 m at South Lake (11.8 km out), a lane's width every two frames,
+// and the strip flashed. Here the frame turns about the boat: the point's coordinates are its offset from the boat in the
+// heading's frame plus an origin that follows the boat's own moves in that frame, so a fixed point of water keeps its
+// lanes while she sails straight (the foam stays in the water) and a turn swings them only by the point's distance from
+// her. A jump (a reset, a teleport, a capture's settle: farther than WAKE.maxSegM in one step) starts it again.
+//   const lf = createLaneFrame();  lf.step(x, z, fx, fz) → [along0, across0] (the origin for the shader, each frame)
+//   lf.at(px, pz) → [along, across] (a point's lane coordinates now: the shader's sum, for the tests)
+export function createLaneFrame({ maxJumpM = WAKE.maxSegM } = {}) {
+  let bx = 0, bz = 0, fx = 0, fz = -1, a0 = 0, c0 = 0, live = false;
+  const o = [0, 0];
+  return {
+    step(x, z, hx, hz) {
+      const dx = x - bx, dz = z - bz;
+      if (!live || !(Math.hypot(dx, dz) <= maxJumpM)) { a0 = x * hx + z * hz; c0 = -x * hz + z * hx; live = true; }   // as the world frame, once
+      else { a0 += dx * hx + dz * hz; c0 += -dx * hz + dz * hx; }
+      bx = x; bz = z; fx = hx; fz = hz; o[0] = a0; o[1] = c0;
+      return o;
+    },
+    at(px, pz) { const rx = px - bx, rz = pz - bz; return [rx * fx + rz * fz + a0, -rx * fz + rz * fx + c0]; },
+    reset() { live = false; },
+  };
+}
+
 export function kelvinAtCPU(pts, n, x, z, { length = 7.26, rc = WAKE.rc, r0 = WAKE.r0, bowGain = WAKE.bowGain, dt = TRAIL_DT } = {}) {
   let h = 0;
   for (let i = 1; i < n; i++) {

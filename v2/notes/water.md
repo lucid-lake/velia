@@ -568,6 +568,16 @@ impulse sum the test compares with); the drawing is ported to WGSL.
   edge alone lifted calm patches up to 14 % over the whole lake). The wake's foam is v1's albedo 0.9 under the sky and the sun, shaded by the normal (the
   whitecaps keep v2's 0.55). Without a wake (`?boat=0`) the same functions return nothing; with `?nowake=1` the maps run
   and read as off.
+- **The lanes' frame** (fix(v2), 2026-11-27: `sim/wake.js createLaneFrame`, `render/wake.js wakeLanes`): the strip's lanes and
+  the slick's torn edge are noise along and across the track. v1's formula took `dot(xz, heading)` on the world position, so the
+  frame turned about the world origin: 11.8 km out (South Lake) a heading wobble of 0.002° a frame moved the lanes 0.4 m, and the
+  strip behind the stern re-shuffled every frame (a phone at 30 fps showed a flashing grey wedge). The frame now turns about the
+  boat: the offset from her in the heading's frame plus an origin that follows her own moves (`WakeU.lane`), so the foam stays in
+  the water on a straight course and a turn swings a point only by its distance from her; a jump past `WAKE.maxSegM` restarts it.
+  Measured on the phone profile (L2, MSAA 1, 844 × 390 at DPR 3, 30 fps, 7–9 kn under the gennaker), the mean frame-to-frame luma
+  change in a box on the strip: 48.3 → 26.7 at South Lake (open water beside it 11.0); unchanged near the origin (20.1 → 20.5).
+  The rest is the strip's real motion and the phone path's half-rate water step (`levers.simEvery`: 23.6 with the sim at full rate).
+  `tests/wake-lanes.test.mjs`.
 - **The spray** (`sim/spray.js`, v1's flight line for line, v1's seeded generator: nothing under 15 kn, a burst when the
   bow drops, a slam's sheet and a surf's low sheet from v1's thrill cues, the drops dragged toward the deck wind): 640
   drops, uploaded only when the flight changed, drawn only when some are in the air: thin streaks along the motion relative
