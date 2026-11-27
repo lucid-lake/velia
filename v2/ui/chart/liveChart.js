@@ -47,6 +47,7 @@ import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE } from './sheetData.js';
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
+import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // ?mapux=1 only ('s mock): the eased crosshair, the layers, your wake
@@ -62,6 +63,7 @@ const SHEET_URLS = Object.freeze({
   rubicon: Object.freeze({ day: new URL('../../assets/chart/rubicon-day.webp', import.meta.url).href, night: new URL('../../assets/chart/rubicon-night.webp', import.meta.url).href }),
 });
 const WATER_WORDS = Object.freeze({ sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Set course', clearRoute: 'Clear route', clearTarget: 'Clear target' });
+const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
 export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
 
 const CSS = `
@@ -384,6 +386,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     switch (r.kind) {
       case 'birthplace': {   // a small compass-point mark; the chosen one brass with a filled heart
         const c = r.lit ? A : I;
+        if (r.harbour) { drawHarbourGlyph(g, x, y, HARBOUR_PX, c(0.95), rgba(bg, 0.55)); break; }   // the harbour (a berth start): the cleat in its ring
         g.beginPath(); g.arc(x, y, 6.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.55); g.fill();
         g.lineWidth = 1.3; g.strokeStyle = c(0.95); g.beginPath(); g.arc(x, y, 4.6, 0, Math.PI * 2); g.stroke();
         g.beginPath(); for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(x + dx * 4.6, y + dy * 4.6); g.lineTo(x + dx * 8, y + dy * 8); } g.lineWidth = 1; g.stroke();
@@ -424,7 +427,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       case 'channel': if (!lifted) return; break;
       default: { g.beginPath(); g.rect(x - 1.6, y - 1.6, 3.2, 3.2); g.strokeStyle = I(0.75); g.lineWidth = 1; g.stroke(); }
     }
-    if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? 11.5 : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
+    if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : 11.5) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
   }
   // the scale bar's length in nautical miles (the nearest of ¼, ½, 1 … to 110 px) and its place, with north beside it, bottom-right
   function scaleGeo(mpp) {
@@ -504,7 +507,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const x = P[0], y = P[1];
       drawPoi(g, r, x, y, I, A, bg, hot(r.id));
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
-      const kr = { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5 }[r.kind];   // a point's own mark, kept clear of names
+      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
