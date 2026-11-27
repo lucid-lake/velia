@@ -53,6 +53,7 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
   const timers = new Set();
   const later = (f, ms) => { const t = clock.set(() => { timers.delete(t); f(); }, ms); timers.add(t); return t; };
   H.dataset.lkHold = '1';
+  H.dataset.lkWords = phone ? 'phone' : 'on';   // the caption slot may show (v2/index.html hides it on a touch screen until now)
 
   // the caption slot's swap, at the caption's own pace: fade out, the new words, fade in
   function swap(put) {

@@ -55,6 +55,7 @@ test('a desktop: the stage caption alone, never lent, no advice and no new eleme
 test('a phone: the caption slot shows only the advice, Add to Home Screen then a computer, about 3 s each in turn while the load runs', (t) => {
   const s = shell(t);
   assert.equal(s.text(), ADVICE.tab[0], 'from the first line: no stage caption');
+  assert.equal(document.documentElement.dataset.lkWords, 'phone', 'the slot may show now (the shell hides it on a touch screen until the words are there)');
   const seq = [];
   for (let k = 0; k < 6; k++) {
     const t0 = k * ADVICE_MIN_MS;
