@@ -16,6 +16,8 @@ import { feature } from '../../src/core/features.js';
 import { BOAT_HEAD, SHADOW_U_FLOATS, MODEL_BYTES } from './boat.js';
 import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
+import { trimCockpit } from './cockpit/trim.js';
+import { parseV2Flags } from '../engine/flags.js';
 
 const STRIDE = 256;
 export const CK_DEPTH = Object.freeze({ band: 0.01 });   // the cockpit's share of the reversed depth range, at its near end
@@ -221,6 +223,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   P('ck-blend-dw', { write: true, blended: true });
   P('ck-blend-po', { write: false, blended: true, bias: true });
 
+  const fl = parseV2Flags(globalThis.location?.search ?? ''), trim = fl.cockpit !== 'wide' && fl.dials !== 'cockpit' && fl.dials !== 'top';   // the trimmed coaming is the default (render/cockpit/trim.js)
   const isPhone = phone ?? feature('cockpitModel').tier === 'phone';   // src/core/features.js: a phone-sized frame of a phone or tablet
   const bake = cockpitBake({ phone: isPhone, w: globalThis.innerWidth ?? 16, h: globalThis.innerHeight ?? 9 });
   const url = bake === 'phone' ? new URL('../assets/cockpit/phone.ckb.gz', import.meta.url) : bake === 'wide' ? new URL('../assets/cockpit/wide.ckb.gz', import.meta.url) : new URL('../assets/cockpit/desktop.ckb.gz', import.meta.url);   // three literals: a build emits each
@@ -233,6 +236,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const r = await fetch(url); if (!r.ok) throw new Error(`cockpit asset ${r.status}`);
     const bytes = new Uint8Array(await r.arrayBuffer()); stats.bytes = bytes.byteLength;
     const a = await parseCockpit(bytes);
+    if (bake !== 'phone' && trim) stats.trim = trimCockpit(a);   // the dial pods gone, the ends just outside BINOS and VHF (?cockpit=wide: the old coaming)
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
     stats.loadMs = performance.now() - t0;

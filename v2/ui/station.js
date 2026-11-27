@@ -282,6 +282,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   // on the wind dial the logbook (its mirror on the right); only a pointer that rests on a dial INST_DWELL s raises its larger
   // preview, and a click on a raised preview opens the same page. open: { chart(), log() } (sail.js); without it a click pins the
   // preview as before. The keyboard's focus (focus-visible) raises the preview at once; Enter is the click.
+  const trimmed = !!rig?.json?.trim;   // the trimmed coaming (render/cockpit/trim.js, the default): no dial pods, the dials in the sky
   const instBtn = {}, inst = { chart: { hov: false, hovAt: -9, pin: false, until: -9, up: false, at: null, glow: 1 }, wind: { hov: false, hovAt: -9, pin: false, until: -9, up: false, at: null, glow: 1 } };
   const PAGE = { chart: 'chart', wind: 'log' };
   const openPage = (side) => { const fn = open?.[PAGE[side]]; if (!fn) return false; const I2 = inst[side]; I2.hov = false; I2.pin = false; I2.until = -9; I2.hovAt = -9; fn(); return true; };
@@ -467,7 +468,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     const instMs = performance.now() - t0;
     rig.heading(s.heading ?? 0);
     rig.set({ ...st, helm: hv && !calm()?.folded, night: nightK, exposure: exposure(), sink, hideWinch: { jib: k < 0.5, main: k < 0.5 },
-      inst: { show: dialsMode === 'in' || dialsMode === 'modules', plain: dialsMode === 'modules', glow: { chart: inst.chart.glow, wind: inst.wind.glow } }, visible: shown && ckOp > 0.004 }, dt);
+      inst: { show: !trimmed && (dialsMode === 'in' || dialsMode === 'modules'), plain: dialsMode === 'modules', glow: { chart: inst.chart.glow, wind: inst.wind.glow } }, visible: shown && ckOp > 0.004 }, dt);
     sinkNow = sink;
     cockpitFrame();
     const t1 = performance.now();
@@ -560,7 +561,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   // ?dials=modules: each 2D module stands centred over its coaming end's (plain) face, at the screen's foot (ui/dials.js reads
   // --lk-dm-cx / --lk-dm-wx); the faces' centres from the rig at rest, so a sunk or folded cockpit leaves the modules where they are
   function moduleFrame(force = false) {
-    if (!rig.parts.inst) return;
+    if (!rig.parts.inst || trimmed) return;   // the trimmed coaming: the dials stand in the sky (ui/dialsSky.js), not over its ends
     const r = rig.rect, geo = `${r.x},${r.y},${r.w},${r.h}`;
     if (!force && geo === modKey) return;
     modKey = geo;
