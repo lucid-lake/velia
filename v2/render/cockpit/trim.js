@@ -2,7 +2,9 @@
 // Pure (no DOM, no GPU): it edits a parsed asset (asset.js parseCockpit) before the upload. The shell's merged meshes (the gelcoat,
 // the teak cap, the sole, the console's trim: all in the cockpit root's frame) keep every vertex inside |x| <= from and squeeze
 // what lies beyond into from..end (x' = from + (|x| - from) * k), so each coaming end, its cap and its rounded corner keep their
-// own shape, only narrower: no cut, no gap, the same materials. Normals follow (n' = (nx / k, ny, nz), renormalised). The dial pods
+// own shape, only narrower: no cut, no gap, the same materials. The side coamings aft of the console (the tall walls the pods hid)
+// sink to a low rim, so the coaming's top line never climbs past the console's: it carries the front's curve out and rounds down and
+// away aft, like a sheer line seen from the helm. Normals follow (n' = (nx / k, ny / f, nz), renormalised). The dial pods
 // (roles.inst) are hidden by the station (rig.set inst.show false); their anchors move in with the ends, so the fold tabs follow.
 //   const t = trimCockpit(asset, { from, end })  → { k, from, end, maxX, meshes, verts }   (asset: { json, streams })
 //   trimX(x, t) → the squeezed x (a root-frame point)
@@ -10,18 +12,19 @@ import { composeNodes } from './asset.js';
 
 export const TRIM = Object.freeze({
   clear: 0.14,  // m: from = the outermost part on the console (the BINOS / VHF word plates: 2.56 on the desktop bake) + this: the inner wall that curves round them stays put, so their words keep clear of it
-  taper: 0.28,  // the shell aft of the console narrows by this share toward the helm (its sides would otherwise splay out in the
-                //   perspective and stand far outside BINOS and VHF at their height on screen)
-  taperZ: [-1.1, 0.4],   // m (root z, + aft): the taper's ramp, smoothstep: none over the console, whole by the wheel
-  taperY: [0.15, 0.55],  // m (root y): and by height: the low inner wall by the BINOS and VHF words stays put, the cap leans in (a tumblehome)
+  flat: 0.85,   // the side coamings aft of the console lose this share of their height above flatY: a low rim, no
+                //   wall standing up where the pods were; the front coaming keeps its height and its top rounds down and away aft
+  flatY: 0.25,  // m (root y): the sink acts above this height only, so the console's corner panels (BINOS, VHF, their words) stay put
+  flatX: [2.15, 2.75],     // m (|x| before the squeeze): the sink's ramp across: none over the console, whole on the side coamings
+  flatZ: [-2.3, -1.8],  // m (root z, + aft): and along: none on the front coaming, whole by the helm
   nudge: 0,     // (kept at 0: a slid button leaves its baked socket behind)  // m: BINOS and VHF (the button with its anchor, and its word) slide this far inboard along their own panel, clear of
-                //   the tapered side wall
+                //   the side wall
   end: 0.08,    // m: the coaming's new outer end, this far past from (2.78 on the desktop bake; BINOS's and VHF's lens rings end at 2.47)
 });
 
 export const trimX = (x, t) => { const a = Math.abs(x); return a <= t.from ? x : Math.sign(x) * (t.from + (a - t.from) * t.k); };
 const smooth = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
-export const taperK = (z, y = 1) => 1 - TRIM.taper * smooth(TRIM.taperZ[0], TRIM.taperZ[1], z) * smooth(TRIM.taperY[0], TRIM.taperY[1], y);   // the share of x kept at root (y, z)
+export const flatK = (x, z) => 1 - TRIM.flat * smooth(TRIM.flatX[0], TRIM.flatX[1], Math.abs(x)) * smooth(TRIM.flatZ[0], TRIM.flatZ[1], z);   // the share of the height above the deck kept at (x, z)
 
 const identity = (W, o) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].every((v, i) => Math.abs(W[o + i] - v) < 1e-6);
 
@@ -46,11 +49,11 @@ export function trimCockpit({ json, streams }, { from = null, end = null } = {})
   const seen = new Uint8Array(json.layout.vertexCount);
   for (const m of list) for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) {
     if (seen[v]) continue; seen[v] = 1;
-    const x = P[3 * v], s = taperK(P[3 * v + 2], P[3 * v + 1]), out = Math.abs(x) > from;
-    if (!out && s === 1) continue;
-    P[3 * v] = trimX(x, t) * s; t.verts++;
+    const x = P[3 * v], y = P[3 * v + 1], y0 = TRIM.flatY, f = y > y0 ? flatK(x, P[3 * v + 2]) : 1, out = Math.abs(x) > from;
+    if (!out && f === 1) continue;
+    P[3 * v] = trimX(x, t); P[3 * v + 1] = y > y0 ? y0 + (y - y0) * f : y; t.verts++;
     if (N) {
-      const nx = N[4 * v] / 127 / (out ? t.k : 1) / s, ny = N[4 * v + 1] / 127, nz = N[4 * v + 2] / 127, l = Math.hypot(nx, ny, nz) || 1;
+      const nx = N[4 * v] / 127 / (out ? t.k : 1), ny = N[4 * v + 1] / 127 / f, nz = N[4 * v + 2] / 127, l = Math.hypot(nx, ny, nz) || 1;
       N[4 * v] = Math.round(127 * nx / l); N[4 * v + 1] = Math.round(127 * ny / l); N[4 * v + 2] = Math.round(127 * nz / l);
     }
   }

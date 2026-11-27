@@ -1,7 +1,7 @@
 // The two dials (v2/ui/dials.js, the default; ?dials=cockpit the old dials for one release) as the Chart and the Coach (owner,
 // 2026-11-25; v2/ui/dialsV2.js) on live pages:
-//   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, ui/dialsSky.js): no dial pods drawn; the coaming's
-//     ends within about 40 px outside BINOS and VHF at their height (the trimmed shell's outermost point, projected); ?cockpit=wide
+//   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, ui/dialsSky.js): no dial pods drawn; no point of the
+//     ends higher on screen than the console's own top line; the hull's edge at BINOS's and VHF's height close outside them; ?cockpit=wide
 //     keeps the old coaming and the dials in the bottom corners
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the Pro instruments and the
@@ -66,12 +66,14 @@ const coamingEnds = (page) => page.evaluate(async () => {
   const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${window.__velia.m4.cockpit?.stats?.bake ?? 'desktop'}.ckb.gz`)).arrayBuffer()));
   trimCockpit(a);
   const P = a.streams.position, bi = rig.project('binos'), vh = rig.project('vhf'), b2 = rig.projectNode(a.json.anchors.binos, [0.04, 0, 0]);
-  let L = Infinity, R = -Infinity;
+  let L = Infinity, R = -Infinity, top = Infinity, endTop = Infinity;
   for (const m of a.json.meshes) { if (!['ck_gelcoat', 'ck_teak_cap'].includes(a.json.materials[m.mat].name)) continue;
     for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
+      if (Math.abs(P[3 * v]) < 1.5) top = Math.min(top, q.y);   // the console's own top line (the front coaming's cap)
+      if (q.x < bi.x - 6 || q.x > vh.x + 6) endTop = Math.min(endTop, q.y);   // the ends, outboard of BINOS and VHF
       if (Math.abs(q.y - bi.y) < 10 && q.x < bi.x) L = Math.min(L, q.x); if (Math.abs(q.y - vh.y) < 10 && q.x > vh.x) R = Math.max(R, q.x); } }
   const g = a.json.roles.inst.g;   // the instruments group (both pods)
-  return { dL: bi.x - L, dR: R - vh.x, ring: Math.hypot(b2.x - bi.x, b2.y - bi.y), pods: !!rig.nodes[g].visible };
+  return { dL: bi.x - L, dR: R - vh.x, ring: Math.hypot(b2.x - bi.x, b2.y - bi.y), pods: !!rig.nodes[g].visible, top, endTop };
 });
 const probeD = (page) => page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;width:var(--lk-d)'; document.body.appendChild(p); const w = p.getBoundingClientRect().width; p.remove(); return w; });
 // a round module against a box (the module's circle and its 5 px bezel)
@@ -95,8 +97,9 @@ try {
     check(B.chart.x < B.wind.x && B.wind.x + B.wind.w <= w / 2 && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h) && Math.abs(B.chart.y - B.wind.y) <= 1 && B.chart.x + B.chart.w + 4 <= B.wind.x,
       `${w}×${h}: the Chart then the Coach side by side, top-left in the sky under the bar (bar ${fmt(B.bar)})`);
     const E = await coamingEnds(page);
-    check(E.pods === false && E.dL > 0 && E.dR > 0 && E.dL - E.ring <= 40 * h / 1080 + 6 && E.dR - E.ring <= 40 * h / 1080 + 6,
-      `${w}×${h}: no dial pods; the coaming's ends ${(E.dL - E.ring).toFixed(0)} px outside BINOS, ${(E.dR - E.ring).toFixed(0)} px outside VHF (ring ${E.ring.toFixed(0)} px)`);
+    check(E.pods === false && E.dL > 0 && E.dR > 0 && E.dL - E.ring <= 85 * h / 1080 && E.dR - E.ring <= 85 * h / 1080,
+      `${w}×${h}: no dial pods; at BINOS's and VHF's height the hull's edge ${(E.dL - E.ring).toFixed(0)} px outside BINOS, ${(E.dR - E.ring).toFixed(0)} px outside VHF (ring ${E.ring.toFixed(0)} px)`);
+    check(E.endTop >= E.top - 0.5, `${w}×${h}: the ends never rise above the console's top line (highest end point y ${E.endTop.toFixed(0)} px, the console's top ${E.top.toFixed(0)} px)`);
     const st = await page.evaluate(() => ({ dials: window.__velia.m4.ui.station?.dials, dm: document.documentElement.classList.contains('lk-dm') }));
     check(st.dials === 'modules' && st.dm, `${w}×${h}: the cockpit's faces plain (station dials ${st.dials})`);
     noHits(B, ['bar', 'skipper', 'keys', 'pro', 'perf', 'thr', 'fold'], `${w}×${h}`);
