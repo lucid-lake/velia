@@ -32,6 +32,29 @@ export const LAKESIDE = Object.freeze({
   dockWidth: 2.4, fingerLen: 6.5, fingerWidth: 0.9, slipPitch: 5.0, deckY: 0.45, keelM: 2.6,
   // her berth and the other alongside berths on the north dock's basin face: along m from its outer end
   alongside: Object.freeze([10.5, 21.5]),
+  // the shore, from the same image: the buildings' footprints and roofs (their walls, storeys and trim are ours: no source shows them),
+  // the rental craft on the sand, the gravel lane and its angled parking, the paths, the pines
+  shore: Object.freeze({
+    axis: [0.922, 0.385],   // the basin's south wall's direction: the buildings stand square to it
+    buildings: Object.freeze([
+      { kind: 'lodge', at: [12938, -485.3], w: 26, d: 16, h: 6.2, storeys: 2, roof: 'charcoal', wall: 'timber' },   // the dark hip roof
+      { kind: 'office', at: [12938.7, -506.7], w: 14, d: 11, h: 3.4, storeys: 1, roof: 'brown', wall: 'cream' },    // the light brown roof by the lawn
+      { kind: 'pump', at: [12909.5, -481.8], w: 4, d: 3, h: 2.6, storeys: 1, roof: 'grey', wall: 'grey' },          // the pump station (the lease)
+      { kind: 'grill', at: [12971, -573], w: 6, d: 4, h: 3.0, storeys: 1, roof: 'brown', wall: 'timber' },           // the Beach Patio and Grill's order window
+    ]),
+    rentals: Object.freeze({ a: [12930, -565], b: [12946, -546] }),   // the craft on the sand by the north dock's root
+    lane: Object.freeze({ a: [13010, -598.6], b: [12980.3, -475.7], width: 7 }),
+    rows: Object.freeze([{ a: [12985.2, -550.4], b: [12976.2, -511.9] }, { a: [12999.6, -596.4], b: [13010.1, -562.5] }]),
+    paths: Object.freeze([
+      [[12978, -515], [12952, -511], [12946, -508]],   // the lane to the office
+      [[12933, -512], [12931, -527], [12930, -537]],   // the office along the basin's east edge to the north dock's root
+      [[12980, -540], [12960, -548], [12950, -552]],   // the lane to the beach and the rentals
+      [[12938, -477], [12922, -482], [12912, -486]],   // the lodge to the pump station and the south wall's walk
+    ]),
+    trees: Object.freeze([
+      [12951, -563, 6], [12962, -556, 4], [12912, -475, 2], [12930, -468, 4], [12960, -470, 4], [12996, -528, 3], [12992, -610, 4], [12975, -604, 3],
+    ]),
+  }),
 });
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -45,6 +68,9 @@ export function lakesidePlan(depthAt, K = LAKESIDE) {
   const docks = [], piles = [], slips = [], alongside = [];
   const pile = (x, z, top = 1.6) => piles.push([r2(x), r2(z), top, bed(x, z)]);
   const dock = (kind, a, b, width) => docks.push({ kind, a: pt(a), b: pt(b), width, deckY: K.deckY, bedA: bed(...a), bedB: bed(...b) });
+  // a wall's drawn toe, 3 m down (in shallower water it runs into the bed). The real piles reach the bed, but the water's look
+  // shows a steel face 9 m deep as a dark box under the wall: the cheat is on where the steel ends, not on any motion
+  const toeOf = () => -3;
   const deepOf = (c, dir, len) => Math.min(...[-len / 2 + 0.5, 0, len / 2 - 0.5].map((o) => depthAt(c[0] + dir[0] * o, c[1] + dir[1] * o)));
   // a row of finger slips off a line a → b (a dock's edge or a wall's face), the fingers toward `into`: each slip between two fingers
   const fingerRow = (a, b, into, { from = 2, to = 0.5, len = K.fingerLen, dockIndex = -1, side = 0, halfW = 0 } = {}) => {
@@ -89,10 +115,10 @@ export function lakesidePlan(depthAt, K = LAKESIDE) {
   // the walls: the west and south (sheet pile, a walking cap), the north wall behind the north dock, the freestanding wall
   const nW = [-ne[1], ne[0]], behind = (p) => [p[0] + nW[0] * 2.0, p[1] + nW[1] * 2.0];   // 2 m north of the north dock's line (nW points north)
   const breakwaters = [
-    { kind: 'crib', path: [K.basin.NW, K.basin.SW, K.basin.SE].map(pt), crestY: 1.2, crestWidth: 2.4, baseY: -6, walk: true },
-    { kind: 'crib', path: [behind(K.northDock.a), behind(K.northDock.b)].map(pt), crestY: 1.2, crestWidth: 0.8, baseY: -6, light: 'green' },
+    { kind: 'crib', path: [K.basin.NW, K.basin.SW, K.basin.SE].map(pt), crestY: 1.2, crestWidth: 2.4, baseY: toeOf([K.basin.NW, K.basin.SW, K.basin.SE]), walk: true },
+    { kind: 'crib', path: [behind(K.northDock.a), behind(K.northDock.b)].map(pt), crestY: 1.2, crestWidth: 0.8, baseY: toeOf([behind(K.northDock.a), behind(K.northDock.b)]), light: 'green' },
     // the freestanding wall: one row of steel sheet piles, a thin cap; red on its head (the right hand coming in from the north)
-    { kind: 'crib', path: K.freeWall.map(pt), crestY: 1.4, crestWidth: 0.6, baseY: -8, light: 'red', free: true },
+    { kind: 'crib', path: K.freeWall.map(pt), crestY: 1.4, crestWidth: 0.6, baseY: toeOf(K.freeWall), light: 'red', free: true },
   ];
   // the old pier's pilings: pairs every 4.5 m along OSM's line, weathered, uneven, some gone (deterministic)
   const oldPiles = [];
@@ -107,13 +133,57 @@ export function lakesidePlan(depthAt, K = LAKESIDE) {
   const entrance = { a: pt(K.freeWall[1]), b: pt(K.northDock.b), centre: pt(lerp(K.freeWall[1], K.northDock.b, 0.5)) };
   const enclosure = [K.basin.NW, K.freeWall[1], K.northDock.b, K.northDock.a, K.basin.NE, K.basin.SE, K.basin.SW].map(pt);
   const ramp = { a: pt(K.ramp.a), b: pt(K.ramp.b), width: K.ramp.width, yA: r2(Math.max(0.6, -depthAt(...K.ramp.a))), yB: -1.4 };
+  const shore = shorePlan(depthAt, K.shore);
   const t = unit(0.39, -0.92), n = [r4(t[1]), r4(-t[0])];
   return {
     v: 3, note: 'Lakeside Marina from USGS NAIP 2022-08-13 (public domain) in the map frame; tools/v2-harbour-bake.mjs',
     site: { name: 'Lakeside Marina', outline: K.outline, image: 'USGS NAIP Plus m_3811901_nw_11_060_20220813' },
     frame: { origin: pt(K.centre), t: [r4(t[0]), r4(t[1])], n },
-    fingerLen: K.fingerLen, entrance, enclosure, docks, piles, oldPiles, slips, alongside, breakwaters, buildings: [kiosk], ramp,
+    fingerLen: K.fingerLen, entrance, enclosure, docks, piles, oldPiles, slips, alongside, breakwaters, buildings: [kiosk], ramp, shore,
   };
+}
+
+// a deterministic hash in [0, 1)
+const hash = (a, b = 0) => { let h = Math.imul((a * 73856093) ^ (b * 19349663), 0x27d4eb2d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+// the shore's plan: every object on the ground with its height (the south level's: the page needs no terrain to place them)
+export function shorePlan(depthAt, S) {
+  const ground = (x, z) => r2(Math.max(0.3, -depthAt(x, z)));
+  const ax = unit(...S.axis);
+  const buildings = S.buildings.map((b) => {
+    // the floor: the footprint's highest corner (a plinth takes the fall), its lowest for the base
+    let lo = Infinity, hi = -Infinity;
+    for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) { const x = b.at[0] + ax[0] * u * b.w - ax[1] * v * b.d, z = b.at[1] + ax[1] * u * b.w + ax[0] * v * b.d, g = ground(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    return { kind: b.kind, x: b.at[0], z: b.at[1], y: r2(hi + 0.15), base: r2(lo - 0.3), dir: [r4(ax[0]), r4(ax[1])], w: b.w, d: b.d, h: b.h, storeys: b.storeys, roof: b.roof, wall: b.wall };
+  });
+  // the rental craft: kayaks, paddleboards on two racks and a row of pedal boats on the sand, along the line a → b
+  const re = unit(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]), rl = Math.hypot(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]);
+  const racks = [0.2, 0.55].map((t) => { const x = S.rentals.a[0] + re[0] * rl * t, z = S.rentals.a[1] + re[1] * rl * t; return { x: r2(x), z: r2(z), y: ground(x, z), dir: [r4(re[0]), r4(re[1])] }; });
+  const pedal = []; for (let k = 0; k < 5; k++) { const t = 0.68 + k * 0.065, x = S.rentals.a[0] + re[0] * rl * t - re[1] * 3, z = S.rentals.a[1] + re[1] * rl * t + re[0] * 3; pedal.push([r2(x), r2(z), ground(x, z), k]); }
+  // the gravel lane (a strip, its heights every 4 m) and its angled parking: a car in about two bays of three
+  const strip = (a, b, w, step = 4) => { const e = unit(b[0] - a[0], b[1] - a[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), pts = []; for (let s = 0; s <= L + 1e-6; s += Math.min(step, L)) { const x = a[0] + e[0] * s, z = a[1] + e[1] * s; pts.push([r2(x), r2(z), ground(x, z)]); } return { w, pts }; };
+  const lane = strip(S.lane.a, S.lane.b, S.lane.width);
+  const cars = [], lots = [];
+  S.rows.forEach((row, ri) => {
+    const e = unit(row.b[0] - row.a[0], row.b[1] - row.a[1]), L = Math.hypot(row.b[0] - row.a[0], row.b[1] - row.a[1]), side = [e[1], -e[0]];
+    lots.push(strip([row.a[0] + side[0] * 3, row.a[1] + side[1] * 3], [row.b[0] + side[0] * 3, row.b[1] + side[1] * 3], 7, 4));
+    for (let s = 2, k = 0; s < L - 1; s += 3, k++) {
+      if (hash(ri * 100 + k, 5) > 0.68) continue;
+      const x = row.a[0] + e[0] * s + side[0] * 3, z = row.a[1] + e[1] * s + side[1] * 3;
+      const yaw = Math.atan2(side[0] * 0.8 + e[0] * 0.6, side[1] * 0.8 + e[1] * 0.6);   // nosed in at about 37° off square: the angled bays
+      cars.push([r2(x), r2(z), ground(x, z), r4(yaw), Math.floor(hash(ri * 100 + k, 9) * 8)]);
+    }
+  });
+  const paths = S.paths.map((pts) => { const out = []; for (let i = 1; i < pts.length; i++) { const sg = strip(pts[i - 1], pts[i], 2.0, 3); out.push(...(i > 1 ? sg.pts.slice(1) : sg.pts)); } return { w: 2.0, pts: out }; });
+  // the pines: clusters round each centre (the forest's own trees: render/forest.js setYard), clear of the buildings and the water
+  const trees = [];
+  S.trees.forEach(([cx, cz, n], ci) => { for (let k = 0; k < n; k++) {
+    const a = hash(ci * 31 + k, 1) * Math.PI * 2, r = (n > 2 ? 3 + 6 * hash(ci * 31 + k, 2) : 2.5 * k), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    if (depthAt(x, z) > -0.3) continue;
+    if (buildings.some((b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 2)) continue;
+    const h = 16 + 12 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
+    trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1]);
+  } });
+  return { buildings, racks, pedal, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
 }
 
 // South Lake's 4 m level's depths (the ground the page starts the harbour on)

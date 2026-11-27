@@ -459,8 +459,10 @@ async function boot() {
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines and fenders only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
+  // the forest's yard trees: the buildings' (their yards) and the harbour's (its shore's pines), one list (render/forest.js setYard)
+  const yards = { b: [], h: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h]);
   const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier, phone: !feature('farTowns').on,
-    neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns') }));
+    neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns'), onYard: (cell) => { yards.h = [cell]; pushYard(); } }));
   tshadow.addCaster(harbourR.shadowCaster);
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
@@ -472,7 +474,7 @@ async function boot() {
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
   // capture: before it), the south's only for a start or a move inside its box (the owner's rule: a birthplace outside the bay
   // loads its region's detail only when it is picked), with the south's own night lights
-  const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => forest?.setYard?.(cells) })) : null;
+  const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => { yards.b = cells; pushYard(); } })) : null;
   let buildingsLoad = null;
   const loadBuildings = (x, z) => {
     const piers = towns.loadSets(shoreSetsFor(x, z));   // the south shore's piers (a phone too: no buildings there, the piers stay)
@@ -642,7 +644,7 @@ async function boot() {
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
-    if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, riprap, the club, her lines
+    if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw

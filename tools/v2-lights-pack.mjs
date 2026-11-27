@@ -47,7 +47,10 @@ async function main() {
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const S = makeSampler(await loadTerrain('full'));
   const L = buildTownsLayout(await loadTownsData(), { heightAt: S.height, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
-  const lights = packLights(L.lights);
+  // Lakeside Marina's box: v1's pier-head lights on OSM's docks there give way to the harbour's own lamps (render/harbour.js)
+  const { LAKESIDE } = await import('./v2-harbour-bake.mjs'), { MARINA_BOX } = await import('./v2-tackle-bake.mjs'), MB = MARINA_BOX(LAKESIDE);
+  const keep = []; for (let i = 0; i < L.lights.count; i++) { const k = i * 8, x = L.lights.data[k], z = L.lights.data[k + 2]; if (!(x > MB.x0 && x < MB.x1 && z > MB.z0 && z < MB.z1)) keep.push(...L.lights.data.subarray(k, k + 8)); }
+  const lights = packLights({ count: keep.length / 8, data: Float32Array.from(keep) });
   const stars = readFileSync(resolve(ROOT, 'node_modules/@takram/three-atmosphere/assets/stars.bin'));
   mkdirSync(OUT, { recursive: true });
   const { inputs, southLights } = await import('./v2-buildings-pack.mjs');
@@ -61,7 +64,7 @@ async function main() {
       console.log(`${name}: ${bytes.length} B ${same ? 'matches' : 'DIFFERS'}`); if (!same) bad++;
     } else { writeFileSync(p, bytes); console.log(`${p}: ${bytes.length} B`); }
   }
-  console.log(`lights ${L.lights.count}, stars ${stars.length / 10}, south ${south.count}`);
+  console.log(`lights ${keep.length / 8} (of ${L.lights.count}: the marina's left out), stars ${stars.length / 10}, south ${south.count}`);
   if (bad) process.exit(1);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -39,12 +39,17 @@ const VF = verts(FULL);
 
 test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame: the basin, its walls, the freestanding sheet-pile wall, the north dock and the central main dock, 30 slips and 2 alongside berths, the old pier\'s pilings; inside the OSM outline, South Lake\'s 4 m level and its traffic circle', async () => {
   execFileSync(process.execPath, [resolve(ROOT, 'tools/v2-harbour-bake.mjs'), '--check'], { stdio: 'pipe' });
-  assert.ok(readFileSync(resolve(ROOT, 'v2/assets/towns/harbour.json')).length < 14000);
+  assert.ok(readFileSync(resolve(ROOT, 'v2/assets/towns/harbour.json')).length < 18000);   // about 15 kB with the shore
   assert.equal(H.site.name, 'Lakeside Marina'); assert.match(H.site.image, /NAIP/);
   const kinds = (k) => H.docks.filter((d) => d.kind === k).length;
   assert.deepEqual([kinds('main'), kinds('finger'), H.slips.length, H.alongside.length, H.breakwaters.length], [2, 34, 30, 2, 3]);
   assert.ok(H.oldPiles.length > 25, `${H.oldPiles.length} old pilings`);
   assert.deepEqual(H.buildings.map((b) => b.kind), ['kiosk']);
+  // the shore (the same image's footprints and roofs; walls, storeys and trim ours): the lodge, the office, the pump house, the grill;
+  // the gravel lane and its angled parking, the paths, the rental craft, the pines; every object on the baked ground of the south level
+  assert.deepEqual(H.shore.buildings.map((b) => b.kind), ['lodge', 'office', 'pump', 'grill']);
+  assert.ok(H.shore.cars.length >= 10 && H.shore.trees.length >= 20 && H.shore.paths.length === 4, JSON.stringify({ cars: H.shore.cars.length, trees: H.shore.trees.length }));
+  for (const b of H.shore.buildings) assert.ok(b.y > 0.5 && b.base <= b.y, `${b.kind} on the bank`);
   assert.deepEqual(H.breakwaters.map((b) => b.light ?? null), [null, 'green', 'red'], 'red right returning on the freestanding wall, green on the north wall\'s head');
   assert.ok(H.breakwaters.every((b) => b.kind === 'crib'), 'sheet pile all round (the lease: a freestanding sheet-pile breakwater; the placard: the metal breakwater)');
   // the basin's water about 45 m a side (about 2,000 m²): its four corners from the image
@@ -61,25 +66,26 @@ test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame:
   assert.ok(H.alongside[0].boat && H.alongside[0].depth > 3, 'her berth: 3.3 m under her');
 });
 
-test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn cleats on every finger, pedestals, bumpers, gangways, the sheet-pile walls, two entrance lights, the old pilings, the kiosk\'s walls, roof, trim and glass, the canopy and pumps', () => {
+test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn cleats on every finger, pedestals, bumpers, gangways, the sheet-pile walls, two entrance lights, the old pilings, the kiosk, its canopy and pumps, the lodge, the office, the grill, cars, gravel, paths, the rental craft', () => {
   const have = new Set(FULL.parts);
-  const shoreOnly = new Set([PART.terrace, PART.rail, PART.timber, PART.door, PART.rock, PART.core]);   // the shore's buildings (their own round), a fixed pier, riprap (sheet pile all round here)
+  const shoreOnly = new Set([PART.timber, PART.rock, PART.core]);   // a fixed pier, riprap: none here (sheet pile all round)
   for (const [k, id] of Object.entries(PART)) if (!shoreOnly.has(id)) assert.ok(have.has(id), `the full tier has ${k}`);
   const c = FULL.counts;
-  assert.equal(c.piles, H.piles.length); assert.equal(c.gangways, 2); assert.equal(c.lights, 2); assert.equal(c.buildings, 1); assert.equal(c.oldPiles, H.oldPiles.length);
+  assert.equal(c.piles, H.piles.length); assert.equal(c.gangways, 2); assert.equal(c.lights, 2); assert.equal(c.buildings, 4, 'the kiosk, the lodge, the office, the grill'); assert.equal(c.oldPiles, H.oldPiles.length);
+  assert.equal(c.cars, H.shore.cars.length);
   assert.equal(c.cleats, 34 * 4 + 4, 'four on every finger (root and tip, both edges) and two at each main dock\'s end');
   assert.ok(c.pedestals >= 10 && c.bumpers === 68 && c.rocks === 0, JSON.stringify(c));
   assert.equal(c.fenders, 3 * NEIGHBOURS.length); assert.equal(c.lines, 2 * NEIGHBOURS.length);
   // the lite tier keeps the docks, piles, tip cleats, the riprap (fewer, coarser), the buildings and the lights
   assert.equal(LITE.counts.cleats, 34 * 2 + 4); assert.equal(LITE.counts.bumpers, 0); assert.equal(LITE.counts.lines, 0);
-  assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 1); assert.equal(LITE.counts.lights, 2);
+  assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2); assert.ok(LITE.counts.cars <= 8);
 });
 
-test('budgets: the full tier under 40k triangles, the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 11 kB plan; the shadow caster draws only the buildings and the canopy', () => {
+test('budgets: the full tier under 40k triangles, the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
   assert.ok(FULL.I.length / 3 < 40000, `full ${FULL.I.length / 3}`);
   assert.ok(LITE.I.length / 3 < 15000, `lite ${LITE.I.length / 3}`);
   assert.ok(LITE.V.byteLength < 0.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
-  const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp]);
+  const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp, PART.concrete, PART.metal, PART.timber]);
   for (let k = 0; k < FULL.shadowCount; k++) assert.ok(casters.has(VF[FULL.I[k]].part), `shadow index ${k}: part ${VF[FULL.I[k]].part}`);
   assert.ok(FULL.shadowCount > 0 && FULL.shadowCount < FULL.I.length / 10);
 });

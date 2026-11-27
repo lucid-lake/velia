@@ -769,7 +769,7 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
 
 ## The harbour in detail (docking phase 1: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
 
-The game's harbour is **Lakeside Marina**, 4041 Lakeshore Blvd, South Lake Tahoe (the owner's pick, 2026-11-27; v1's invented basin by
+The game's harbour is **Lakeside Marina**, 4041 Lakeshore Blvd, South Lake Tahoe (from 2026-11-27; v1's invented basin by
 Camp Richardson is gone from v2: the real Camp Richardson has a long pier and a buoy field). Its plan (`node tools/v2-harbour-bake.mjs`,
 `--check` in the tests) is measured from public-domain USGS NAIP orthoimagery (The National Map's NAIP Plus service, scene
 m_3811901_nw_11_060_20220813, flown 2022-08-13, 0.6 m) in the map's own frame: a walled basin of about 45 m a side standing out from the
@@ -787,6 +787,12 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
 - Cast-aluminium horn cleats (0.28 m) on every finger; pedestals; corner bumpers; her own white braided lines and fenders while tied up
   (dynamicHarbour); the neighbours' lines and fenders (four of the fleet's sloops on the main dock's deep slips: the small-boat rows
   stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
-- Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall).
+- Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
+  steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.
+- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
+  lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
+  with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
+  pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
+  are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
 - Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
 - Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.

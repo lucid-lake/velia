@@ -3,7 +3,7 @@
 // reflection, the aerial perspective, the clouds in front; under the waterline through the water column). Every surface is
 // procedural in the fragment stage by its part, filtered to its mean when small (no texture, nothing new on the wire but the 20 kB
 // plan): the composite deck's boards and gaps, the rub rail, the float's shadowed body, the piles' grain, wet band and growth, the
-// riprap's granite with its wet line, the sheet piles' pans, the club's siding, standing-seam roof, framed glass (the sky in it by
+// riprap's granite with its wet line, the sheet piles' pans, the shore buildings' siding and roofs (by code), framed glass (the sky in it by
 // day, warm lit panes after dusk), the head lights (green and red) and the pedestals' lamps at night. Two levels: the tier's mesh
 // within RANGE (3 km; a phone's lite 12 km) and the lite one beyond it out to the far range (25 km): the only harbour drawn (the
 // towns carry none since the move). The buildings cast into the terrain's sun shadow map.
@@ -20,7 +20,7 @@ import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP } from './harbourMesh.
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
 export const RANGE = Object.freeze({ full: 3000, lite: 1500, far: 25000, farPhone: 12000, buildK: 1.05 });   // far: the old towns' harbour ranges (render/towns.js RANGE)
-export const LOOK = Object.freeze({ winRad: 0.065, lampRad: 0.9, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
+export const LOOK = Object.freeze({ winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
 export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina's box middle (world m): the range tests
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
@@ -95,11 +95,18 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
     case ${P.wall}u: {   // lap siding (0.2 m boards with their drip shadow), a stone base under the first 0.55 m
-      m.a = hexLin(0x6b777cu) * (0.95 + 0.08 * nz(p.xz * 0.5 + vec2f(p.y)));
+      var wallC = hexLin(0x6b777cu);   // code: 0 the kiosk's blue-grey, 1 stained timber, 2 cream, 3 grey
+      if (code == 1u) { wallC = hexLin(0x7b6650u); } else if (code == 2u) { wallC = hexLin(0xcfc6adu); } else if (code == 3u) { wallC = hexLin(0x8a8d8cu); }
+      m.a = wallC * (0.95 + 0.08 * nz(p.xz * 0.5 + vec2f(p.y)));
       m.a *= 1.0 - 0.35 * seam(p.y + 0.06, 0.2, 0.025);
       m.rough = 0.8;
     }
-    case ${P.roof}u: { m.a = hexLin(0x3b4341u) * (0.9 + 0.15 * nz(p.xz * 0.3)); m.a *= 1.0 - 0.4 * seam(uv.x, 0.45, 0.04); m.rough = 0.6; m.metal = 0.1; m.spec = 0.6; }
+    case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
+      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x7a5a3eu); } else if (code == 2u) { roofC = hexLin(0x70757au); }
+      m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3));
+      if (code == 0u) { m.a *= (1.0 - 0.35 * seam(uv.y, 0.25, 0.03)) * (0.9 + 0.2 * hh(floor(vec2f(uv.x / 0.33 + floor(uv.y / 0.25) * 0.5, uv.y / 0.25)))); m.rough = 0.85; m.spec = 0.4; }
+      else { m.a *= 1.0 - 0.4 * seam(uv.x, 0.45, 0.04); m.rough = 0.55; m.metal = 0.15; m.spec = 0.7; }
+    }
     case ${P.trim}u: { m.a = hexLin(0xe6e3dau); m.rough = 0.6; }
     case ${P.soffit}u: { m.a = hexLin(0x8f8a80u) * 0.7; m.rough = 0.9; m.spec = 0.3; }
     case ${P.glass}u: {   // framed windows: the frame round the edge, the mullions every bay; the glass dark, the sky in it (shoreSpec's
@@ -116,7 +123,29 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     case ${P.rail}u: { m.a = hexLin(0xe8e6dfu); m.rough = 0.55; }
     case ${P.terrace}u: { m.a = hexLin(0x8a7357u) * (0.85 + 0.2 * hh(vec2f(floor(uv.x / 0.14), 2.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.14, 0.01); m.rough = 0.85; }
     case ${P.pole}u: { m.a = hexLin(0xe6e6e1u); m.rough = 0.35; m.metal = 0.2; }
-    case ${P.canopy}u: { m.a = hexLin(0xecebe5u); if ((*n).y < 0.5) { m.a = mix(m.a, hexLin(0x1d2b4au), step(p.y, 3.95) * step(3.75, p.y)); } m.rough = 0.5; }
+    case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
+      m.a = hexLin(0xecebe5u); m.rough = 0.5;
+      if (code == 1u && (*n).y < 0.5) { m.a = hexLin(0x1d2b4au); }   // the canopy's fascia
+      if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
+      if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
+    }
+    case ${P.car}u: {   // a car's paint (code: eight common colours), dark glass over the waist line, a dark sill
+      var paint = array<u32, 8>(0xe8e8e4u, 0xa7abaeu, 0x1c1e21u, 0x22314au, 0x8e1f1fu, 0x5d6266u, 0x2e4434u, 0xb8ab90u);
+      m.a = hexLin(paint[min(code, 7u)]); m.rough = 0.25; m.metal = 0.5; m.spec = 1.3;
+      if (uv.y > 1.0 && uv.y < 1.43) { m.a = hexLin(0x101418u); m.rough = 0.06; m.metal = 0.0; m.spec = 1.6; }
+      if (uv.y < 0.42) { m.a = hexLin(0x1b1c1eu); m.rough = 0.6; m.metal = 0.0; }
+    }
+    case ${P.tyre}u: { m.a = hexLin(0x151515u); m.rough = 0.8; m.spec = 0.3; }
+    case ${P.gravel}u: {   // the unpaved lot (102b: "an unpaved gravel parking area"): pale granite gravel, ruts along the lane
+      m.a = hexLin(0x9c9284u) * (0.82 + 0.25 * nz(p.xz * 1.8)) * (0.9 + 0.15 * nz(p.xz * 9.0));
+      m.a *= 1.0 - 0.12 * (1.0 - smoothstep(0.2, 0.6, abs(abs(uv.y) - 1.2)));   // the wheel ruts
+      m.rough = 0.95; m.spec = 0.3;
+    }
+    case ${P.path}u: { m.a = hexLin(0xb3aa98u) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }
+    case ${P.hull}u: {   // the rental craft's plastic hulls (code: yellow, orange, red, blue, green, white)
+      var hc = array<u32, 6>(0xe8c22au, 0xe2702au, 0xc0362cu, 0x2f6fb5u, 0x3f8f4au, 0xeeeee8u);
+      m.a = hexLin(hc[min(code, 5u)]); m.rough = 0.35; m.spec = 1.1;
+    }
     case ${P.pump}u: { m.a = mix(hexLin(0xe6e4dcu), hexLin(0xa3241eu), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
     case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it
       let s = nz(uv * 2.3) * 0.6 + nz(uv * 9.0) * 0.4;
@@ -142,6 +171,10 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = hexLin(0x4f5352u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.0, p.y * 0.3)));
       m.a = mix(m.a, hexLin(0x6a3f26u), smoothstep(0.5, 0.9, nz(vec2f(uv.x * 4.0, p.y * 0.8))) * 0.55);
       m.a = mix(m.a, m.a * 0.45, wet); m.rough = 0.6; m.metal = 0.4;
+      // under the water: the pans grown over with the lake's pale silt and algae (bare steel read as a black box through clear water)
+      let under = smoothstep(-0.3, -1.8, p.y);
+      m.a = mix(m.a, hexLin(0x8a8466u) * (0.8 + 0.35 * nz(vec2f(uv.x * 0.7, p.y * 0.5))), under * 0.85);
+      m.metal = mix(m.metal, 0.0, under); m.rough = mix(m.rough, 0.95, under);
     }
     case ${P.timber}u: { m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6; }
     default: {}
@@ -196,7 +229,7 @@ export const nearHarbour = (eye, box, r) => {
   return Math.hypot(dx, dz) < r;
 };
 
-export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', phone = false, neighbours = [], loadPlan = null, ready = () => true, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
+export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', phone = false, neighbours = [], loadPlan = null, ready = () => true, onYard = null, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
   const range = RANGE[tier] ?? RANGE.full, farRange = phone ? RANGE.farPhone : RANGE.far;
   const stats = { tier, ready: false, near: false, level: null, verts: 0, triangles: 0, farTriangles: 0, shadowTris: 0, buildMs: null, farBuildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
   let mesh = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false;
@@ -239,6 +272,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   function load() {
     return (loadP ??= (async () => {
       plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
+      // the shore's pines are the forest's own trees (render/forest.js setYard, through main.js with the buildings' yards)
+      const T = plan.shore?.trees ?? [];
+      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })) }); stats.trees = T.length; }
       dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     })().catch((e) => { errors.push(`harbour: ${e?.message ?? e}`); }));

@@ -20,7 +20,7 @@ const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOf
 const DESK = { viewport: { width: 1280, height: 720 } };
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const Q = 'mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&hm=0&chatter=0&music=0&windspeed=6&winddir=100&speed=4';
-const BERTH = { x: 5203.045, z: 1668.038, headingDeg: 281.91 };
+const BERTH = { x: 12897.15, z: -552.81, headingDeg: 118.22 };   // src/waters/tahoe-emerald.json harbour row
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function open(device, birth) {
