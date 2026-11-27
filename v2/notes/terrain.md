@@ -766,3 +766,29 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   (7–132 boxes kept by the goldens' cameras). With the buildings off and on in the same capture, the pixels they change sit
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
+
+## The harbour in detail (docking phase 1, the detail round: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
+
+The marina by Camp Richardson, where the yacht club start lies tied up, is drawn by its own pipeline near it; the towns' coarse
+harbour (v1's merged mesh and its rocks, towns.js MESH.harbour and MESH.rock) steps aside while it draws (towns.hide; the shore's
+mirror keeps the coarse proxies). Its plan is v1's harbourLayout baked to 20 kB (`node tools/v2-harbour-bake.mjs`, `--check` in
+the tests); the mesh is built in the page once the eye is within 3.75 km (the lite tier: 1.9 km) and drawn within 3 km (1.5 km).
+- Floating docks: a composite deck (the boards are the shader's: 0.146 m with a 12 mm gap), a dark rub rail round the lip, the
+  float's body to 0.35 m under the water, 0.45 m of freeboard; an aluminium gangway with handrails from the bank to each main dock
+  and from the fuel dock up to the crib; the public pier's timber.
+- Round piles from the bed (or 6 m down), their tops varied ±0.18 m, a cap; a darker band where they pass the deck; the shader's
+  wet band and the growth at the waterline.
+- Cleats (four a finger, two at each main dock's end), pedestals with a lamp under the cap, white bumpers on the fingers' outer
+  corners; the neighbours' lines and fenders; her own lines (a cleat where the tackle made each fast, a sagging rope) and her
+  fenders, rebuilt a frame while tied up (dynamicHarbour).
+- Riprap: four deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core; the sheet-pile crib with its cap; a light
+  on each head, green on the mound, red on the crib.
+- The club and its wing (siding, gable roofs with eaves, rakes, fascia and soffit, framed windows, a water-side glass band, a
+  terrace and its railing; the flag is the landmarks' club-lawn pole), the boathouse, the fuel kiosk, its canopy and two pumps.
+- Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows warm and the
+  lamps lit). The buildings cast into the terrain's sun shadow map.
+- Tiers (src/core/features.js harbourDetail): full on a desktop or a strong tablet, 147,584 triangles, one draw; lite on a phone or
+  at L2–L3, 40,876 triangles (6 pile sides, coarser and fewer rocks, tip cleats only, no bumpers, no neighbours' lines). The
+  neighbours themselves are four slip rows of the boats at anchor (sim/anchoredBoats.js: slips 22, 25, 11, 13), on the rival
+  slots, a desktop and a tablet only. Measured at the harbour start, ABBA against the base: no GPU change beyond run noise on a
+  desktop (+36 calls, most of them the neighbours), none on an emulated phone (the same 52 calls, 21k fewer triangles).

@@ -61,6 +61,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | South Lake's paddlers (the region rows' kayaks and sups: living/sup.js, sim/sup.js, sim/supPose.js, render/sup.js; Tessie's `sup` kind) | `living.md` |
 | The towns (10a, trimmed by the owner 2026-11-13: render/towns.js, towns/format.js, towns/wgsl.js) | `terrain.md` |
 | The buildings (Phase B of the South Lake birthplace: render/buildings.js, towns/buildings.js) | `terrain.md` |
+| The harbour in detail (docking phase 1, the detail round: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json) | `terrain.md` |
 | the opening text (milestones M0 to M5e) | `overview.md` |
 | Run (commands, tools table, URL rows) | `run-and-tools.md` |
 | Architecture (the file tree) | `folder-tree.md` |

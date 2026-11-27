@@ -189,7 +189,7 @@ test('the boats at anchor stand clear of the channel, every birthplace\'s start 
   const starts = [...BIRTHPLACES.map((r) => ({ id: r.id, x: r.x, z: r.z })), { id: 'start', x: WATERS.start.x, z: WATERS.start.z }];
   const courses = courseIds('tahoe-emerald').map((id) => { const c = courseFor('tahoe-emerald', id), up = [Math.sin(c.designWindFrom * Math.PI / 180), -Math.cos(c.designWindFrom * Math.PI / 180)]; return { id, pts: racePoints(c.lineSpec, c.marks.map((m) => ({ id: m.id, at: m.at })), c.legSpec.map((l) => l.to), up) }; });
   const moor = resolveMoorings(MOORINGS);
-  for (const b of AB.boats) {
+  for (const b of AB.boats.filter((q) => !q.row.slip)) {   // the yacht club's slip rows: tied up in the marina (v2/tests/harbour.test.mjs)
     const ch = channelAt(b.ax, b.az, CHANNEL);
     assert.ok(ch.d - reach(b) >= K.channelM, `${b.id}: ${(ch.d - reach(b)).toFixed(0)} m from the channel`);
     for (const s of starts) assert.ok(Math.hypot(s.x - b.ax, s.z - b.az) - reach(b) >= K.startM, `${b.id}: ${(Math.hypot(s.x - b.ax, s.z - b.az) - reach(b)).toFixed(0)} m from the ${s.id} start`);
@@ -245,7 +245,7 @@ test('the boats at anchor in the boat\'s tick: swung by the wind, deterministic,
   const out = new Float32Array(64);
   assert.equal(AB.lights(out, 0, { sunElevDeg: 30 }), 0, 'by day: none');
   const n = AB.lights(out, 0, { sunElevDeg: -20, mastHead: [0, 13, 0.4] });
-  assert.equal(n, Math.min(AB.boats.length, 8));
+  assert.equal(n, Math.min(AB.boats.filter((q) => !q.row.slip).length, 8), 'the boats at anchor (a slip row shows none)');
   assert.ok(out[1] > 12 && out[4] === 1 && out[7] > 0, 'white, on the masthead');
   assert.ok(out[3] < 0 && Math.abs(Math.abs(out[3]) - ANCHORED.light.size) < 1e-6, 'a far point light (negative size: small and faint past FAR_POINT.nearM, render/night.js)');
 });

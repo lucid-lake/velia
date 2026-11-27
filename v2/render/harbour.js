@@ -1,0 +1,271 @@
+// The harbour by Camp Richardson, drawn in detail (docking phase 1, the detail round; geometry: v2/render/harbourMesh.js from
+// v2/assets/towns/harbour.json). One static mesh in one pipeline, one draw (two while the player's own lines are out), lit as the
+// shore is (render/towns.js SHORE_LIGHT_WGSL: the sun through the transmittance, the terrain's shadow, the sky's diffuse and
+// reflection, the aerial perspective, the clouds in front; under the waterline through the water column). Every surface is
+// procedural in the fragment stage by its part, filtered to its mean when small (no texture, nothing new on the wire but the 20 kB
+// plan): the composite deck's boards and gaps, the rub rail, the float's shadowed body, the piles' grain, wet band and growth, the
+// riprap's granite with its wet line, the sheet piles' pans, the club's siding, standing-seam roof, framed glass (the sky in it by
+// day, warm lit panes after dusk), the head lights (green and red) and the pedestals' lamps at night. Within RANGE of the harbour only (its own and the towns' coarse harbour beyond: towns.hide); the
+// buildings cast into the terrain's sun shadow map.
+//   const HB = createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, neighbours, errors })
+//   HB.load() (once near; a capture: await HB.prime()); HB.update(eye, viewProj, { t, dyn }) in fill(); HB.draw(pass, c)
+//   HB.near: drawn this frame (the towns hide their coarse harbour then); HB.shadowCaster (render/shadow.js addCaster)
+import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
+import { WATER_WGSL } from './terrain.js';
+import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
+import { SHORE_LIGHT_WGSL } from './towns.js';
+import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
+import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP } from './harbourMesh.js';
+
+// how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
+// draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
+export const RANGE = Object.freeze({ full: 3000, lite: 1500, buildK: 1.25 });
+export const LOOK = Object.freeze({ winRad: 0.065, lampRad: 0.9, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
+export const HARBOUR_CENTRE = Object.freeze([5170, 1650]);   // the plan's box middle (world m): the range test before the plan is in
+export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
+
+const P = PART;
+export const HARBOUR_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
+${fs}
+@group(0) @binding(0) var<uniform> F: Frame;
+${ATMO_WGSL}
+${SKY_READ}
+${AP_READ}
+@group(2) @binding(0) var tShadowT: texture_depth_2d;
+@group(2) @binding(1) var sShadowT: sampler_comparison;
+${SHADOW_STRUCT}
+@group(2) @binding(2) var<uniform> SH: Shadow;
+struct HarbourU { t: vec4f, origin: vec4f }   // the sim's time (s; spare); the plan's origin (x, 0, z)
+@group(2) @binding(3) var<uniform> HU: HarbourU;
+${WATER_WGSL}
+${SHADOW_READ('tShadowT', 'sShadowT')}
+fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+fn hexLin(h: u32) -> vec3f { return srgbToLin(vec3f(f32((h >> 16u) & 255u), f32((h >> 8u) & 255u), f32(h & 255u)) / 255.0); }
+struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) uv: vec2f }
+struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) ao: f32, @location(4) @interpolate(flat) part: u32, @location(5) @interpolate(flat) code: u32 }
+@vertex fn vs(v: VI) -> VO {
+  var w = v.p + HU.origin.xyz; var n = v.n.xyz;
+  let part = u32(round(v.a.x * 255.0)); let code = u32(round(v.a.z * 255.0));
+  var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w; o.n = n; o.uv = v.uv; o.ao = v.a.y; o.part = part; o.code = code;
+  return o;
+}
+fn sunAt(h: f32, s: vec3f) -> vec3f {
+  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
+  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
+}
+${SHORE_LIGHT_WGSL}
+fn hh(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn nz(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2f(1.0, 0.0)), u.x), mix(hh(i + vec2f(0.0, 1.0)), hh(i + vec2f(1.0, 1.0)), u.x), u.y);
+}
+// a stripe pattern's weight (1 in the seam) at coordinate x over period per, seam width sw; faded to its mean as it shrinks
+fn seam(x: f32, per: f32, sw: f32) -> f32 {
+  let u = x / per; let fw = max(fwidth(u), 1e-4);
+  let s = 1.0 - smoothstep(0.0, sw / per + fw, min(fract(u), 1.0 - fract(u)) * 2.0);
+  return mix(s, sw / per, smoothstep(0.25, 0.6, fw));
+}
+struct Mat { a: vec3f, rough: f32, metal: f32, emit: vec3f, spec: f32 }
+fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, night: f32) -> Mat {
+  var m = Mat(vec3f(0.5), 0.85, 0.0, vec3f(0.0), 1.0);
+  let wet = 1.0 - smoothstep(0.08, 0.5, p.y);           // the wet band over the waterline (spray and the wakes' slop)
+  switch part {
+    case ${P.deck}u: {   // the composite deck: boards across the dock (0.14 m and a 6 mm gap), each its own tone, weathered
+      let b = floor(uv.x / 0.146);
+      m.a = hexLin(0x8d8273u) * (0.84 + 0.22 * hh(vec2f(b, 7.0))) * (0.88 + 0.18 * nz(p.xz * 1.7));
+      m.a *= 1.0 - 0.75 * seam(uv.x, 0.146, 0.012);
+      m.rough = 0.88; m.spec = 0.6;
+    }
+    case ${P.rub}u: { m.a = hexLin(0x2a2b2bu) * (0.9 + 0.2 * nz(p.xz * 3.0)); m.rough = 0.75; }
+    case ${P.float}u: { m.a = hexLin(0x1d2022u); m.rough = 0.8; m.spec = 0.4; }
+    case ${P.pile}u: {   // a timber pile: its grain, darker and greener toward the water, a green-brown growth band at it
+      m.a = hexLin(0x5f5246u) * (0.82 + 0.25 * nz(vec2f(uv.x * 9.0, p.y * 0.6))) * (0.9 + 0.12 * nz(vec2f(uv.x * 40.0, p.y * 8.0)));
+      m.a = mix(m.a, m.a * 0.5, wet);
+      let g = smoothstep(-0.55, -0.15, p.y) * (1.0 - smoothstep(0.05, 0.22, p.y));
+      m.a = mix(m.a, hexLin(0x3b4a2au) * (0.7 + 0.5 * nz(vec2f(uv.x * 14.0, p.y * 20.0))), g * 0.85);
+      m.rough = mix(0.9, 0.45, wet); m.spec = 0.6;
+    }
+    case ${P.cap}u: { m.a = hexLin(0xd6d4cbu); m.rough = 0.5; }
+    case ${P.metal}u: { m.a = hexLin(0xa9adb0u); m.rough = 0.38; m.metal = 0.8; }
+    case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
+    case ${P.fender}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }
+    case ${P.line}u: { m.a = hexLin(0xd7ccb0u) * (0.85 + 0.25 * seam(uv.y + uv.x * 0.04, 0.04, 0.012)); m.rough = 0.9; m.spec = 0.4; }
+    case ${P.wall}u: {   // lap siding (0.2 m boards with their drip shadow), a stone base under the first 0.55 m
+      m.a = hexLin(0x6b777cu) * (0.95 + 0.08 * nz(p.xz * 0.5 + vec2f(p.y)));
+      m.a *= 1.0 - 0.35 * seam(p.y + 0.06, 0.2, 0.025);
+      m.rough = 0.8;
+    }
+    case ${P.roof}u: { m.a = hexLin(0x3b4341u) * (0.9 + 0.15 * nz(p.xz * 0.3)); m.a *= 1.0 - 0.4 * seam(uv.x, 0.45, 0.04); m.rough = 0.6; m.metal = 0.1; m.spec = 0.6; }
+    case ${P.trim}u: { m.a = hexLin(0xe6e3dau); m.rough = 0.6; }
+    case ${P.soffit}u: { m.a = hexLin(0x8f8a80u) * 0.7; m.rough = 0.9; m.spec = 0.3; }
+    case ${P.glass}u: {   // framed windows: the frame round the edge, the mullions every bay; the glass dark, the sky in it (shoreSpec's
+                          // lobe at a low roughness); after dusk most panes glow warm
+      let bay = max(f32(code) / 10.0, 0.6);
+      let fr = seam(uv.x, bay, 0.07);
+      let edge = 1.0 - step(0.06, uv.y);   // the sill
+      let pane = floor(uv.x / bay);
+      m.a = mix(hexLin(0x141a20u), hexLin(0xe9e6dcu), max(fr, edge)); m.rough = mix(0.06, 0.6, max(fr, edge)); m.spec = mix(1.6, 1.0, max(fr, edge));
+      let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
+      m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
+    }
+    case ${P.door}u: { m.a = hexLin(0x2c3a3bu) * (1.0 - 0.3 * seam(uv.x, 0.5, 0.03)); m.rough = 0.55; }
+    case ${P.rail}u: { m.a = hexLin(0xe8e6dfu); m.rough = 0.55; }
+    case ${P.terrace}u: { m.a = hexLin(0x8a7357u) * (0.85 + 0.2 * hh(vec2f(floor(uv.x / 0.14), 2.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.14, 0.01); m.rough = 0.85; }
+    case ${P.pole}u: { m.a = hexLin(0xe6e6e1u); m.rough = 0.35; m.metal = 0.2; }
+    case ${P.canopy}u: { m.a = hexLin(0xecebe5u); if ((*n).y < 0.5) { m.a = mix(m.a, hexLin(0x1d2b4au), step(p.y, 3.95) * step(3.75, p.y)); } m.rough = 0.5; }
+    case ${P.pump}u: { m.a = mix(hexLin(0xe6e4dcu), hexLin(0xa3241eu), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
+    case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it
+      let s = nz(uv * 2.3) * 0.6 + nz(uv * 9.0) * 0.4;
+      m.a = hexLin(0x6f6b65u) * (0.7 + 0.45 * s) * (0.9 + 0.2 * hh(floor(uv * 1.4)));
+      m.a = mix(m.a, hexLin(0x86886au), smoothstep(0.75, 0.95, (*n).y) * smoothstep(0.6, 0.85, nz(uv * 4.0)) * 0.35);
+      m.a = mix(m.a, m.a * vec3f(0.42, 0.45, 0.4), wet);
+      m.rough = mix(0.9, 0.5, wet);
+    }
+    case ${P.core}u: { m.a = hexLin(0x625d55u) * (0.7 + 0.5 * nz(uv * 3.0)); m.a = mix(m.a, m.a * 0.5, wet); m.rough = 0.95; m.spec = 0.4; }
+    case ${P.lamp}u: {   // a lantern: dark tinted glass by day; lit after dusk (the heads' bright, the pedestals' and pumps' soft)
+      var c = vec3f(1.0, 0.92, 0.78);
+      if (code == ${LAMP.green}u) { c = vec3f(0.1, 1.0, 0.35); } else if (code == ${LAMP.red}u) { c = vec3f(1.0, 0.12, 0.06); }
+      m.a = c * 0.08 + vec3f(0.03); m.rough = 0.15; m.spec = 1.4;
+      let rad = select(${LOOK.lampRad.toFixed(3)}, ${LOOK.headRad.toFixed(3)}, code <= ${LAMP.red}u);
+      m.emit = c * rad * night;
+    }
+    case ${P.gangway}u: { m.a = hexLin(0x9ea2a4u) * (1.0 - 0.45 * seam(uv.x, 0.3, 0.05)); m.rough = 0.45; m.metal = 0.6; }
+    case ${P.concrete}u: { m.a = hexLin(0xa29e95u) * (0.82 + 0.25 * nz(p.xz * 0.6)) * (1.0 - 0.3 * seam(uv.x, 3.0, 0.02)); m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9; }
+    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (their faces turned in the normal), rust streaks, the wet band
+      let u = uv.x / 0.6; let f = fract(u) * 2.0 - 1.0; let fw = fwidth(u);
+      let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
+      *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
+      m.a = hexLin(0x4f5352u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.0, p.y * 0.3)));
+      m.a = mix(m.a, hexLin(0x6a3f26u), smoothstep(0.5, 0.9, nz(vec2f(uv.x * 4.0, p.y * 0.8))) * 0.55);
+      m.a = mix(m.a, m.a * 0.45, wet); m.rough = 0.6; m.metal = 0.4;
+    }
+    case ${P.timber}u: { m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6; }
+    default: {}
+  }
+  return m;
+}
+@fragment fn fs(v: VO) -> @location(0) vec4f {
+  let p = v.world; var n = normalize(v.n); let s = normalize(F.sun.xyz);
+  let night = 1.0 - smoothstep(${LOOK.nightSin[1].toFixed(3)}, ${LOOK.nightSin[0].toFixed(3)}, s.y);
+  let V = normalize(F.cam.xyz - p);
+  let m = material(v.part, v.code, p, v.uv, &n, night);
+  let A = m.a * v.ao;
+  let nl = max(dot(n, s), 0.0);
+  var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
+  let eSky = LIGHT.sky.rgb + nightLand();
+  var col: vec3f;
+  if (p.y < 0.0) {
+    let dep = -p.y;
+    let sinT = sqrt(max(1.0 - V.y * V.y, 0.0)) / NW; let cosT = sqrt(max(1.0 - sinT * sinT, 0.0));
+    let sinS = sqrt(max(1.0 - s.y * s.y, 0.0)) / NW; let cosS = sqrt(max(1.0 - sinS * sinS, 0.0));
+    let T = exp(-WK * (dep / max(cosT, 0.05) + dep / max(cosS, 0.1)));
+    let E = 0.98 * (LIGHT.sun.rgb * shadow + eSky);
+    let lit = A * (0.35 + 0.65 * (0.75 * nl + 0.25 * (0.5 + 0.5 * n.y)));
+    col = WUP * E / PI * (lit * T + RINF * (1.0 - T));
+  } else {
+    // the houses' rules (render/buildings.js HOUSE): the sky's light toward neutral (no blue cast on the white trim), and at night the
+    // walls, decks and roofs sit dark (the ambient trimmed to ${LOOK.nightAmb}): only the windows and the lamps glow
+    let eSun = sunAt(p.y, s) * nl * shadow;
+    var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), ${LOOK.skyNeutral.toFixed(2)});
+    let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
+    let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, v.ao, 0.6) * trimN;
+    col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * v.ao * trimN + m.emit;
+  }
+  var out = aerial(col, v.pos.xy, p);
+  let toP = p - F.cam.xyz; let dist = length(toP);
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  return vec4f(out, 1.0);
+}`;
+
+export const HARBOUR_SHADOW_WGSL = (fs) => `${fs}
+@group(0) @binding(0) var<uniform> F: Frame;
+${SHADOW_STRUCT}
+@group(1) @binding(0) var<uniform> SH: Shadow;
+struct HarbourU { t: vec4f, origin: vec4f }
+@group(1) @binding(1) var<uniform> HU: HarbourU;
+@vertex fn vs(@location(0) p: vec3f) -> @builtin(position) vec4f { return SH.vp * vec4f(p + HU.origin.xyz, 1.0); }`;
+
+// is the eye within r of the harbour's box (or its centre before the plan is in)?
+export const nearHarbour = (eye, box, r) => {
+  if (!box) return Math.hypot(eye[0] - HARBOUR_CENTRE[0], eye[2] - HARBOUR_CENTRE[1]) < r + 250;
+  const dx = Math.max(box[0] - eye[0], 0, eye[0] - box[3]), dz = Math.max(box[2] - eye[2], 0, eye[2] - box[5]);
+  return Math.hypot(dx, dz) < r;
+};
+
+export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', neighbours = [], loadPlan = null, ready = () => true, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
+  const range = RANGE[tier] ?? RANGE.full;
+  const stats = { tier, ready: false, near: false, verts: 0, triangles: 0, shadowTris: 0, buildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
+  let mesh = null, vbuf = null, ibuf = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false;   // eslint-disable-line prefer-const
+  const ubuf = device.createBuffer({ label: 'harbour-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U4 = new Float32Array(8);
+  const planes = new Float64Array(20), shPlanes = new Float64Array(20);
+  const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
+  const drawBGL = device.createBindGroupLayout({ label: 'harbour', entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 1, visibility: FR, sampler: { type: 'comparison' } }, { binding: 2, visibility: FR, buffer: { type: 'uniform' } }, { binding: 3, visibility: VX | FR, buffer: { type: 'uniform' } }] });
+  const shBGL = device.createBindGroupLayout({ label: 'harbour-shadow', entries: [{ binding: 0, visibility: VX, buffer: { type: 'uniform' } }, { binding: 1, visibility: VX, buffer: { type: 'uniform' } }] });
+  const vlayout = [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'snorm8x4' }, { shaderLocation: 2, offset: 16, format: 'unorm8x4' }, { shaderLocation: 3, offset: 20, format: 'float32x2' }] }];
+  // the pipelines at load (the registry builds nothing after the first frame); the plan's origin is the uniform's
+  const mod = reg.shader('harbour', HARBOUR_WGSL(frameStruct));
+  reg.add('harbour', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, drawBGL] }),
+    vertex: { module: mod, entryPoint: 'vs', buffers: vlayout }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
+    primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  const ms = reg.shader('harbour-shadow', HARBOUR_SHADOW_WGSL(frameStruct));
+  reg.add('harbour-shadow', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, shBGL] }),
+    vertex: { module: ms, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
+  drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }] });
+  shBG = device.createBindGroup({ label: 'harbour-shadow', layout: shBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }, { binding: 1, resource: { buffer: ubuf } }] });
+  const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };
+  function land(H) {
+    const t0 = performance.now();
+    mesh = buildHarbour(H, { tier, neighbours });
+    stats.buildMs = +(performance.now() - t0).toFixed(1);
+    U4[4] = mesh.origin[0]; U4[5] = 0; U4[6] = mesh.origin[1]; U4[7] = 0;
+    device.queue.writeBuffer(ubuf, 0, U4);
+    vbuf = mk(mesh.V, GPUBufferUsage.VERTEX, 'harbour-verts'); ibuf = mk(mesh.I, GPUBufferUsage.INDEX, 'harbour-index');
+    dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    stats.verts = mesh.verts; stats.triangles = mesh.I.length / 3; stats.shadowTris = mesh.shadowCount / 3; stats.bytes = mesh.V.byteLength + mesh.I.byteLength; stats.counts = mesh.counts; stats.ready = true;
+  }
+  function load() {
+    return (loadP ??= (async () => {
+      const H = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
+      land(H);
+    })().catch((e) => { errors.push(`harbour: ${e?.message ?? e}`); }));
+  }
+  const scratch = { V: new ArrayBuffer(DYN_CAP.verts * STRIDE), I: new Uint32Array(DYN_CAP.idx) };
+  return {
+    stats, range, load, prime: () => load(),
+    get near() { return near; }, get mesh() { return mesh; },
+    // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld } | null }
+    update(eye, viewProj, o = {}) {
+      const want = nearHarbour(eye, mesh?.box ?? null, range * RANGE.buildK);
+      if (want && !loadP) load();
+      near = !!mesh && ready() && nearHarbour(eye, mesh.box, range) && (frustumPlanes(viewProj, planes), boxInFrustum(planes, mesh.box[0], mesh.box[1], mesh.box[2], mesh.box[3], mesh.box[4], mesh.box[5]));
+      stats.near = near;
+      if (!near) { stats.draws = 0; return; }
+      U4[0] = (o.t ?? 0) % 1000;
+      device.queue.writeBuffer(ubuf, 0, U4);
+      dynCount = 0;
+      const d = o.dyn;
+      if (d && ((d.lines?.length ?? 0) > 0 || d.fenders)) {
+        const r = dynamicHarbour(d.pose, d.lines, d.fenders, mesh.origin, d.toWorld, DYN_CAP, scratch);
+        if (r.count) { device.queue.writeBuffer(dvbuf, 0, r.V, 0, r.verts * STRIDE); device.queue.writeBuffer(dibuf, 0, r.I.buffer, 0, r.count * 4); dynCount = r.count; stats.dynVerts = r.verts; }
+      }
+      stats.draws = 1 + (dynCount ? 1 : 0);
+    },
+    draw(pass, c) {
+      if (!near) return;
+      pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
+      pass.setPipeline(reg.get('harbour'));
+      pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint32'); pass.drawIndexed(mesh.I.length); c.calls++; c.triangles += mesh.I.length / 3;
+      if (dynCount) { pass.setVertexBuffer(0, dvbuf); pass.setIndexBuffer(dibuf, 'uint32'); pass.drawIndexed(dynCount); c.calls++; c.triangles += dynCount / 3; }
+    },
+    // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices)
+    shadowCaster: { draw(pass, c) {
+      if (!mesh || !mesh.shadowCount || !ready()) return;
+      frustumPlanes(shadow.matrix.vp, shPlanes);
+      if (!boxInFrustum(shPlanes, mesh.box[0], mesh.box[1], mesh.box[2], mesh.box[3], mesh.box[4], mesh.box[5])) return;
+      pass.setBindGroup(1, shBG); pass.setPipeline(reg.get('harbour-shadow'));
+      pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint32'); pass.drawIndexed(mesh.shadowCount); c.calls++;
+    } },
+  };
+}

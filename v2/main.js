@@ -110,7 +110,9 @@ import { kdMix, kdRoll, KD_Q, KD_LIFT } from './sim/knockdownFx.js';
 import { createKnockdownGame } from './sim/knockdownGame.js';   // K3: the game end's timeline (the warning, the slow, the card, Start again)   // K2: the knockdown's look: the water's hull mask, the spray's share
 import { stageOf } from './ui/frontPlan.js';   // the front door: the loading stages
 import { createTowns, createShoreMirrorTarget } from './render/towns.js';
-import { createBuildings } from './render/buildings.js';   // Phase B of the South Lake birthplace: the buildings, the Stateline towers, the gondola, the marina's boats
+import { createBuildings } from './render/buildings.js';
+import { createHarbour, nearHarbour } from './render/harbour.js';   // the harbour by Camp Richardson in detail (docking phase 1): its docks, piles, cleats, riprap, club
+import { MESH as SHORE_MESH } from './towns/format.js';   // Phase B of the South Lake birthplace: the buildings, the Stateline towers, the gondola, the marina's boats
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
@@ -455,6 +457,12 @@ async function boot() {
     phone: feature('townsTier').tier === 'lite',   // src/core/features.js: a phone, a tablet or L2–L3 (?terrain=phone)
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
   tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
+  // the harbour in detail (src/core/features.js harbourDetail: full or lite; every device): built once the eye comes near it; while it
+  // draws, the towns' coarse harbour and its rocks step aside (their mirror stays). The neighbours' lines and fenders only where their
+  // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
+  const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier,
+    neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns') }));
+  tshadow.addCaster(harbourR.shadowCaster);
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
@@ -635,6 +643,7 @@ async function boot() {
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
+    if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, riprap, the club, her lines
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
@@ -823,7 +832,24 @@ async function boot() {
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
   const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: ballBodies.bodies, M: MOOR_V2 }) : null;   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
-  if (sea && startPose.berth) sea.berth(startPose.berth);   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
+  if (sea && startPose.berth) sea.berth(startPose.berth);
+  // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
+  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld };
+  const harbourFrame = () => {
+    hbWind.t = B?.t ?? 0;
+    const tk = sea?.tackle?.state;
+    if (B && tk && (tk.lines.length || tk.fenders) && !player.played) {
+      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
+      // the fenders on the side nearer the pier: her lines' side, else the nearest pier's side of her
+      let side = 0;
+      if (tk.fenders) {
+        if (tk.lines.length) side = Math.sign(tk.lines[0].py) || -1;
+        else if (tk.nearPier) { const s = B.state, mx = (tk.nearPier.a[0] + tk.nearPier.b[0]) / 2 - s.x, mz = (tk.nearPier.a[1] + tk.nearPier.b[1]) / 2 - s.z; side = mx * Math.cos(s.heading) + mz * Math.sin(s.heading) >= 0 ? 1 : -1; }
+      }
+      hbDyn.fenders = side; hbWind.dyn = hbDyn;
+    } else hbWind.dyn = null;
+    return hbWind;
+  };   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
   if (sea) { B.sea = sea; import('./assets/towns/piers.json').then((m) => sea.setPiers(piersOf(m.default ?? m))).catch((e) => errors.push(`piers: ${e?.message ?? e}`)); }
   // --- end #8, #14 ---
   // --- channel markers (BACKLOG "Channel markers"; v2/sim/channelMarks.js): Emerald Bay's entrance buoys and the bay's no-wake buoys
@@ -1407,6 +1433,8 @@ async function boot() {
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
+    harbourR.update(eye, viewProj, harbourFrame());   // the harbour in detail near it; the towns' coarse one aside meanwhile
+    towns.hide([SHORE_MESH.harbour, SHORE_MESH.rock], harbourR.near);
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
@@ -1693,6 +1721,7 @@ async function boot() {
       ...plugins.stats('birds'),   // birds; #24: the dive director and its splash
       ...plugins.stats('show'),   // the fireworks
       towns: { ...towns.stats, log: undefined },   // 10a
+      harbour: { ...harbourR.stats },   // the harbour in detail (docking phase 1): its tier, near, triangles, the build's ms
       buildings: buildings ? { ...buildings.stats } : null,
       shore: shore ? { ...shore.stats } : null,   // #56 M3
       landmarks: { ...landmarks.stats },   // G1, G2
@@ -1750,6 +1779,7 @@ async function boot() {
   hook.shore = shore;   // #56 M3: the shore's stats, the field, on (the in-page A/B: tools/v2-ab-shore.mjs)
   hook.buildings = buildings;   // the buildings' stats, sets, records and the GPU's ground (readGround)
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
+  hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.towns = towns;   // 10a: the shore's stats and arrays; setTownsDraw: the in-page A/B (the shore's draw and the ground's marks off and on)
   hook.setTownsDraw = (on) => { L.towns = !!on && layer('towns'); towns.setMarks(!!on); };
   hook.setTownsShadow = (on) => towns.setShadow(on);
@@ -1781,6 +1811,7 @@ async function boot() {
     await terrain.stream(stages, tBase, { budget: Infinity });
     probeResult = await terrain.runProbe();
     await towns.prime();                // 10a: the shore and the ground's marks in first (the forest's place and scatter read the marks)
+    if (nearHarbour([startPose.x, 0, startPose.z], null, harbourR.range)) await harbourR.prime();   // the harbour in detail before the first frame (a start near it)
     await landmarks.prime();            // G1, G2: the landmarks and the flags before the first frame
     buildingsLoad = loadBuildings(startPose.x, startPose.z); await buildingsLoad;   // the buildings of the start's sets before the first frame
     await teaHouseLoad();               // the tea house (a desktop's) before the first frame
@@ -1820,6 +1851,7 @@ async function boot() {
     await terrain.stream(stages, tBase, { budget: Infinity });
     if (modelOn) await boatR.models.loadAll(modelUrls, modelOpts);
     townsLoad = towns.prime(); await townsLoad;   // 10a: before the forest (its keep-out)
+    if (nearHarbour([startPose.x, 0, startPose.z], null, harbourR.range)) await harbourR.prime();   // the harbour in detail (a start near it)
     landmarksLoad = landmarks.prime(); await landmarksLoad; await teaHouseLoad();   // G1, G2; the tea house (a desktop's)
     buildingsLoad = loadBuildings(startPose.x, startPose.z); await buildingsLoad;   // the buildings of the start's sets
     if (shore) { shoreLoad = shore.prime(); await shoreLoad; }   // #56 M3
