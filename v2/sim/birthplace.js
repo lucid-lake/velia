@@ -4,10 +4,14 @@
 // (400 m) land probe along it (toward the hero itself it stops 200 m short of it) (land inside it: the other tack; both blocked: the pick stands, flagged `blocked`, a data bug the
 // check tool fails on). A 55° turn either way from 105° off is still sailing: never in irons on the first touch. The fireworks
 // evening faces the show instead, turned out to BIRTH.showIronsDeg (50°) off the wind when the show lies closer to it.
+// A row with a `berth` (the harbour by Camp Richardson, docking phase 1) starts tied up in its slip instead: the berth's
+// own pose (x, z, headingDeg: bow in, port side to the finger), no way on, whatever the wind; the seamanship ties her up there
+// (v2/sim/seamanship.js berth) and the first throttle touch casts off. Its pin carries the harbour symbol on the chart.
 // Pure: no DOM, no GPU, no Math.random, no wall clock.
-//   listBirthplaces(waters, { unlocked, all })  → [{ id, name, x, z, look: [x, z], region, unlock, why, mark, locked }]   (mark: the flag that the pin carries Tessie's tiny logo, Off Fannette; camOffDeg: a row's own glance threshold)
+//   listBirthplaces(waters, { unlocked, all })  → [{ id, name, x, z, look: [x, z], region, unlock, why, mark, berth, locked }]   (mark: the flag that the pin carries Tessie's tiny logo, Off Fannette; camOffDeg: a row's own glance threshold)
 //   chooseBirthplace(rows, pick)              → a row: the id's, else the first
 //   birthPose(row, { windDeg, depthAt, showDeg, speed }) → { id, x, z, headingDeg, speed, tack, offWindDeg, blocked, camYawDeg, rule }
+//                                                  (a berth row: rule 'berth', speed 0, the berth's heading, and `berth` itself)
 //   resolveStart({ flags, settings, waters, seed }) → { id, pick, source: 'url' | 'flag' | 'saved' | 'first' } | null (null: the
 //                                                  URL's ?start= / ?heading= pin today's pose, as before)
 //   createBirthplaces({ … })                   the service the UI calls (below): list, current, pick, pose, moveTo, on('moved')
@@ -41,9 +45,15 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
+
+// a row's berth: { x, z, headingDeg, basin: [[x, z] …] | null } (basin: the harbour's enclosure inside its breakwaters, where the
+// skipper asks for slow speed)
+const berthOf = (b) => ({ x: b.x, z: b.z, headingDeg: b.headingDeg, basin: Array.isArray(b.basin) ? b.basin.map((p) => [p[0], p[1]]) : null });
+// is this pose a berth start (the harbour's slip)? B.place and the seamanship read it
+export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) && Number.isFinite(pose.berth.z);
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {
@@ -64,6 +74,12 @@ export function landAhead(x, z, headingDeg, depthAt, { probeM = BIRTH.probeM, st
 export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed = BIRTH.speed, S = BIRTH } = {}) {
   const W = norm360(windDeg);
   const look = bp.look ?? null, toLook = look ? bearing(bp.x, bp.z, look[0], look[1]) : null;
+  if (bp.berth) {   // tied up in the slip (docking phase 1): the berth's pose, no way on; the wind, the show and the probe do not move her
+    const b = berthOf(bp.berth), headingDeg = norm360(b.headingDeg);
+    let camYawDeg = 0;
+    if (toLook != null) { const d = wrap180(toLook - headingDeg); if (Math.abs(d) > (bp.camOffDeg ?? S.camOffDeg)) camYawDeg = Math.max(-S.camMaxDeg, Math.min(S.camMaxDeg, d)); }
+    return { id: bp.id, x: b.x, z: b.z, headingDeg, speed: 0, tack: wrap180(W - headingDeg) > 0 ? 'starboard' : 'port', offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked: false, camYawDeg, rule: 'berth', berth: b };
+  }
   let headingDeg, tack, blocked = false, rule = 'reach';
   if (showDeg != null && Number.isFinite(showDeg)) {
     // the show wins (owner, 2026-11-18), out of irons: at least showIronsDeg off the wind, on the show's side of it

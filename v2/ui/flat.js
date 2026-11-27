@@ -16,7 +16,7 @@
 //     nudges one step. Sheets Split: the ring is the main's, a small inner ring the jib's; both end at FLAT.splitDeg, clear of "⋯".
 //     Under motor the same ring crossfades (0.3 s) into the throttle ring: Ahead the upper half, Astern the lower, N the detent at
 //     the middle, the lever's notches as ticks; a drag moves the lever (the release snaps to a notch), a tap steps a notch. The crew
-//     trims the sails meanwhile.
+//     trims the sails meanwhile. Tied up at the harbour start (sea.berthed) the ring is the throttle ring too: its first touch casts off.
 //   - "⋯": a round button of its own at the right edge under the wind dial, FLAT.moreClear from either ring (owner, 2026-11-16:
 //     a drag on a ring never reaches it); the drawer (Sails, Engine, Anchor, Pro; Restart in a race instead of Anchor); Pro on opens the Pro panel (Reef, Sheets
 //     Both | Split, Crew, Traveller, Vang, Jib lead, Backstay). A tap outside closes them.
@@ -716,7 +716,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     show(vis);
     if (!vis) return;
     const m = mode() === 'cruise' ? 'cruise' : race() ? 'race' : 'sail', R = m === 'race' ? race() : null;
-    const results = !!R?.ui?.resultsOpen, motor = !!eng?.on && m !== 'cruise';
+    const results = !!R?.ui?.resultsOpen, motor = (!!eng?.on || !!sea?.berthed) && m !== 'cruise';   // tied up at the harbour start: the throttle ring at once (its first touch casts off and starts the engine; no drawer first)
     relayout(m);
     if (t - natAt > 1) { natAt = t; dialVars(); }
     camera(dt);

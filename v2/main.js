@@ -782,9 +782,9 @@ async function boot() {
   const birthWind = (x, z) => windField.sample(x, z, B?.t ?? 0).dirDeg;   // the live true wind's FROM there
   const birthShow = (x, z) => plugins.first('start.pose', clock?.hour ?? P.hour)?.facing(x, z) ?? null;   // the fireworks evening faces the show (the 50° guard: birthplace.js)
   const birthPose0 = sailBirth ? birthPose(birthRow, { windDeg: windField.sample(birthRow.x, birthRow.z, 0).dirDeg, depthAt: birthDepth, showDeg: plugins.first('start.pose', P.hour)?.facing(birthRow.x, birthRow.z) ?? null }) : null;
-  if (birthPose0 && flags.heading != null && Number.isFinite(parseFloat(flags.heading))) { birthPose0.headingDeg = parseFloat(flags.heading); birthPose0.camYawDeg = 0; }   // ?birth= with ?heading=: the heading pinned
+  if (birthPose0 && !birthPose0.berth && flags.heading != null && Number.isFinite(parseFloat(flags.heading))) { birthPose0.headingDeg = parseFloat(flags.heading); birthPose0.camYawDeg = 0; }   // ?birth= with ?heading=: the heading pinned
   if (birthPose0 && !cruiseBoot) relayGust(windField, birthPose0, { t: 0, flags });   // the first gust ahead of the rule's heading, as the constructor would have laid it
-  const startPose = birthPose0 ? { x: birthPose0.x, z: birthPose0.z, headingDeg: birthPose0.headingDeg, speed: birthPose0.speed } : { ...START, ...startPose0() };
+  const startPose = birthPose0 ? { x: birthPose0.x, z: birthPose0.z, headingDeg: birthPose0.headingDeg, speed: birthPose0.speed, berth: birthPose0.berth ?? null } : { ...START, ...startPose0() };   // berth: the harbour's slip (docking phase 1: tied up, the first throttle touch casts off)
   // (owner, 2026-11-19: "Shall we load stones based on birthplace?"): the bed's 3D stones are placed round the
   // player's regions only (her region and its neighbours, of those with a birthplace: v2/living/busyLake.js REGIONS), re-placed
   // when she reaches a region whose set differs; outside every region the last set stays (v2/sim/bedBoulders.js createStoneRegion)
@@ -795,7 +795,7 @@ async function boot() {
   // The show beside the mast (fix/v2-fireworks-view-clouds): 18° off the show, the side clear of the wind (sim/fireworksSite.js SHOW_VIEW)
   // Round 2: the show's own start in deep water (sim/fireworksSite.js SHOW_START; the shoal assist bore her off the shelf). A page opened
   // in the show takes the show's start over the remembered birthplace; ?birth= or ?start= still win (the player's or the URL's choice)
-  const showStart = !cruiseBoot && !raceBoot && flags.birth == null ? plugins.first('start.pose', P.hour) : null;   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
+  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && !startPose.berth ? plugins.first('start.pose', P.hour) : null;   // the harbour start stays in its slip (the owner: every start there is tied up)   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
   if (showStart) {
     const at = flags.start ? null : showStart.at();
     if (at) Object.assign(startPose, at);
@@ -823,6 +823,7 @@ async function boot() {
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
   const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: ballBodies.bodies, M: MOOR_V2 }) : null;   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
+  if (sea && startPose.berth) sea.berth(startPose.berth);   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
   if (sea) { B.sea = sea; import('./assets/towns/piers.json').then((m) => sea.setPiers(piersOf(m.default ?? m))).catch((e) => errors.push(`piers: ${e?.message ?? e}`)); }
   // --- end #8, #14 ---
   // --- channel markers (BACKLOG "Channel markers"; v2/sim/channelMarks.js): Emerald Bay's entrance buoys and the bay's no-wake buoys
@@ -1078,7 +1079,7 @@ async function boot() {
   // the fireworks scene faces the show (owner, 2026-11-18): a Sail cut landing in the show's window (the Fireworks pick, or a time
   // pick that lands in it) turns the boat where she is to face the barges, her speed kept (from the start: the mouth dead ahead)
   if (plugins.runs('start.pose') && B) clock.onCut(({ to }) => {
-    if (modes.current !== homeId() || regatta?.on) return;
+    if (modes.current !== homeId() || regatta?.on || B.sea?.berthed) return;   // tied up in the slip: she stays there
     const show = plugins.first('start.pose', to, { cut: true });
     if (!show) return;
     const s = B.state; B.place({ x: s.x, z: s.z, headingDeg: show.facing(s.x, s.z, windField.dirAt(s.x, s.z, clock.t)), speed: Math.max(0, s.u ?? 0) });
@@ -1100,7 +1101,7 @@ async function boot() {
     kdGame.again(); endCard?.hide(); m4.ui?.hint?.hush?.(false);
     const home = m4.front?.home; if (home?.isOpen) home.close();
     if (isRace(modes.current)) { regatta?.restart?.(); return; }
-    B.place({ x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg ?? START.headingDeg ?? 0, speed: START.speed ?? 0 });
+    B.place({ x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg ?? START.headingDeg ?? 0, speed: startPose.berth ? 0 : START.speed ?? 0, berth: startPose.berth ?? null });   // the harbour: back in the slip
   }
   const kdModes = kdGame ? new Proxy(modes, { get: (t, k) => (k === 'go' ? (id) => { if (kdGame.state !== 'sailing') { if (id === t.current) { kdAgain(); return true; } kdGame.again(); endCard?.hide(); m4.ui?.hint?.hush?.(false); } return t.go(id); } : t[k]) }) : modes;   // the menu card after a knockdown: the current mode starts again
   if (kdGame && !P.headless) for (const ty of ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(ty, (e) => { if (endCard?.press(e)) e.stopImmediatePropagation(); }, true);   // the end card's own presses, before the menu card's outside-press closer (registered later) eats them
@@ -1124,8 +1125,8 @@ async function boot() {
     reduced: () => !P.headless && reducedNow(),
     canMove: () => (regatta?.on ? 'race' : kdGame && kdGame.state !== 'sailing' ? 'knockdown' : null),
     place: (pose) => {
-      const p = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, speed: pose.speed };
-      if (cruise?.on && cruise.voyage) cruise.voyage.place({ ...p, speed: 2.5 }); else B.place(p);
+      const p = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, speed: pose.speed, berth: pose.berth ?? null };   // berth: the harbour's slip, tied up
+      if (cruise?.on && cruise.voyage) cruise.voyage.place(p.berth ? undefined : { ...p, speed: 2.5 }); else B.place(p);   // Cruise never motors: at the harbour it keeps its own start
       birthCam(pose);   // the hero on screen, then the chase eases back
       if (!cruise?.on) relayGust(windField, p, { t: B.t, flags });   // the first gust ahead of the new pose (Sail's wind has one; Cruise's none)
       plug('kayaks')?.relay(p);
@@ -1138,7 +1139,7 @@ async function boot() {
     },
   }) : null;
   // Cruise takes the player's own pick as the voyage's first pose; a first visit with no pick keeps Cruise's chooseStart
-  cruiseBirth = () => (birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null);
+  cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   if (birthplaces) {
     // the card's pins (Phase 1b): a pick on the first card (the loading shell still over the lake) moves her there at once, no

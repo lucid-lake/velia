@@ -451,7 +451,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     drivenBy(fn) { return !!fn && driver === fn; },   // who holds the autopilot hook (Tessie's flee must not detach Cruise's)
     // Cruise's start (v1 builds a fresh boat at the mode's pose): the same objects, a fresh physics, the follow camera behind
     // her, the wake's trail cleared; the hands start fresh (the pilot on her heading)
-    place({ x, z, headingDeg = 0, speed = 0 }) {
+    // berth: the harbour's slip (v2/sim/birthplace.js; docking phase 1): after the fresh start she is tied up there (sea.berth)
+    place({ x, z, headingDeg = 0, speed = 0, berth = null }) {
       const h = headingDeg * DEG; heading0 = h;
       // the engine stays the same object, fresh inside: the seamanship, the dock and the sound hold it (a new one left their
       // lever on a dead engine after Cruise's start or Sail's from the card)
@@ -467,6 +468,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       fly = new LetFly({ storage: null, once: false }); carry = new TackCarry(); carryJib = false; carryKeep = 0;
       ground?.reset();
       B.sea?.reset();   // #8, #14: the tackle back aboard, the lever and the furl as new (the engine is fresh inside, above)
+      if (berth) B.sea?.berth?.(berth);   // the harbour start: tied up in the slip, no way on, until the first throttle touch
       pose = ride.step(null, phys.state, simT, 0);
       kd.reset(); kdFx.reset(); gustS = null; shoveS = null; waveS = null; capS = null;   // K1, K2: a fresh start is upright and unwatched (a scripted gust ends)
       B.onPlaced?.();
@@ -493,7 +495,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       try {
         for (let i = 0; i < n; i++) {
           const rudder = helm.toHeading(phys.state, heading0);
-          sim.step(DT, { ...CONTROLS, rudder });
+          sim.step(DT, { ...CONTROLS, rudder, ...(B.sea?.held ? { furl: 1 } : {}) });   // made fast (the harbour's slip): the sails stay down
           pose = ride.step(null, phys.state, simT, DT);
         }
       } finally { envObj.sea = sea0; envObj.currentAt = cur0; }

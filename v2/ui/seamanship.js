@@ -43,7 +43,15 @@ export function createShownVoice({ speak = () => {}, shownText = () => '', now =
     get pending() { return pending ? pending.n.shows : null; },
   };
 }
-const noteOf = (id) => SEA_NOTES[id] ?? NOTES[id];
+// The harbour start's lines (docking phase 1; text first, no voice yet): the crew's "Lines off."
+// at the first throttle touch, the prop walk taught once the first time astern, "Slow." inside the breakwaters over 1.5 m/s.
+// lean: their class (v2/ui/leanSkipper.js LEAN_CLASS lists the same)
+export const DOCK_NOTES = Object.freeze({
+  castOff:  { text: 'Lines off.', lean: 'crew' },
+  propWalk: { text: 'She’ll walk to port astern.', lean: 'tip' },
+  slow:     { text: 'Slow.', lean: 'must' },
+});
+const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
 
 const LEVER_KEYS = { [KEY.ahead]: 1, NumpadAdd: 1, [KEY.astern]: -1, NumpadSubtract: -1 };
 

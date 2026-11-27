@@ -165,7 +165,9 @@
         { "id": "jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[11100, -280], [11800, -240], [12250, -460], [12100, -600], [11300, -580]] }
       ],
       "birthplaces": [
-        { "id": "ski-run", "name": "Off Ski Run", "x": 11800, "z": -875, "look": [13600, 2400], "why": "Deep water, 23 m, off the town's marina. Heavenly's runs above, Stateline to the east." }
+        { "id": "ski-run", "name": "Off Ski Run", "x": 11800, "z": -875, "look": [13600, 2400], "why": "Deep water, 23 m, off the town's marina. Heavenly's runs above, Stateline to the east." },
+        { "id": "harbour", "name": "The yacht club", "x": 5203.0, "z": 1668.0, "look": [5191, 1560], "why": "Tied up in your slip at the harbour by Camp Richardson. Touch the throttle: the crew lets go the lines.",
+          "berth": { "x": 5203.045, "z": 1668.038, "headingDeg": 281.91, "basin": [[5282.4, 1746.8], [5310.6, 1612.8], [5286.0, 1584.1], [5210.8, 1552.9], [5170.1, 1566.8], [5063.5, 1572.9], [5037.8, 1695.3]] } }
       ]
     }
   ],
