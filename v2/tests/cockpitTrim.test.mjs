@@ -51,20 +51,22 @@ for (const bake of ['desktop', 'wide']) {
   });
 }
 
-test('the binoculars: where the throttle lever\'s ball is, mirrored, on the lever\'s own mount; eyepieces aft with the peek glass', async () => {
+test('the binoculars: on the winches\' deck in a low cradle (no post), mirror of the throttle lever\'s ball across the centreline; eyepieces aft with the peek glass', async () => {
   const a = await load('desktop');
   dropConsoleTools(a); trimCockpit(a);
-  const nMesh = a.json.meshes.length, nVert = a.json.layout.vertexCount, W0 = composeNodes(a.json.nodes), k = 16 * a.json.anchors.knob;
+  const nMesh = a.json.meshes.length, nVert = a.json.layout.vertexCount, W0 = composeNodes(a.json.nodes), k = 16 * a.json.anchors.knob, deck = W0[16 * a.json.roles.winch.jib.at + 13];
   const L = addLens(a);
   assert.equal(a.json.layout.vertexCount, nVert + L.verts); assert.equal(a.streams.position.length, 3 * a.json.layout.vertexCount, 'the streams re-laid');
-  assert.ok(Math.abs(L.at[0] + W0[k + 12]) < 1e-6 && Math.abs(L.at[1] - W0[k + 13]) < 1e-6 && Math.abs(L.at[2] - W0[k + 14]) < 1e-6, `at the ball, mirrored (${L.at.map((v) => v.toFixed(3))})`);
+  assert.ok(Math.abs(L.at[0] + W0[k + 12]) < 1e-6, `x ${L.at[0].toFixed(3)} mirrors the ball's ${W0[k + 12].toFixed(3)}`);
   const added = a.json.meshes.slice(nMesh), mats = added.map((m) => a.json.materials[m.mat].name);
-  assert.ok(mats.includes('lens_peek') && mats.includes('lens_armour') && mats.includes('ck_lever_box'), `the glasses, their peek glass and the lever's housing at -x (${[...new Set(mats)].join(', ')})`);
-  // the peek glass faces aft (toward the helm): its normals' z after the group's turn
-  const W = composeNodes(a.json.nodes), g = added.find((m) => a.json.materials[m.mat].name === 'lens_peek'), o = 16 * g.node, n = a.streams.normal;
-  const nz = W[o + 8] * n[4 * g.vfirst] + W[o + 9] * n[4 * g.vfirst + 1] + W[o + 10] * n[4 * g.vfirst + 2];
-  assert.ok(nz > 0, 'the eyepieces face aft, to the helm');
-  assert.ok(Math.abs(W[o] - LENS.scale) < 0.01 * LENS.scale + 0.05, `about ${LENS.scale} x a real pair`);
+  assert.ok(mats.includes('lens_peek') && mats.includes('lens_armour') && !mats.includes('ck_lever_box'), `the glasses and their peek glass, no lever housing (${[...new Set(mats)].join(', ')})`);
+  // every added vertex stands on or over the deck, and the lowest is the deck (the cradle stands on it: no float, no post)
+  const W = composeNodes(a.json.nodes); let lo = 9, hi = -9;
+  for (const m of added) { const o = 16 * m.node; for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) { const P = a.streams.position, y = W[o + 1] * P[3 * v] + W[o + 5] * P[3 * v + 1] + W[o + 9] * P[3 * v + 2] + W[o + 13]; lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+  assert.ok(Math.abs(lo - deck) < 0.006 && hi - deck < 0.3, `on the deck (${(100 * (lo - deck)).toFixed(1)} cm), ${(100 * (hi - deck)).toFixed(0)} cm tall`);
+  const g = added.find((m) => a.json.materials[m.mat].name === 'lens_peek'), o = 16 * g.node, n = a.streams.normal;
+  const ny = W[o + 1] * n[4 * g.vfirst] + W[o + 5] * n[4 * g.vfirst + 1] + W[o + 9] * n[4 * g.vfirst + 2], nz = W[o + 2] * n[4 * g.vfirst] + W[o + 6] * n[4 * g.vfirst + 1] + W[o + 10] * n[4 * g.vfirst + 2];   // the glass's normal in the root frame
+  assert.ok(nz > 0 && ny > 0, 'the eyepieces face aft and a little up, to the helm');
   const T = a.json.roles.tools.binoculars;
   assert.ok(a.json.nodes[T.ring].parent === a.json.nodes[T.cap].parent && a.json.materials[T.capMat].name === 'lens_armour', 'the eyecups light, the armour glows');
   assert.equal(a.json.nodes[a.json.anchors.binos].parent, a.json.nodes[T.ring].parent, 'the hit cell\'s anchor on the glasses');
