@@ -97,8 +97,19 @@ try {
     const D = Math.round(0.8 * await probeD(page));
     check(B.chart && B.wind && Math.abs(B.chart.w - D) <= 1 && Math.abs(B.wind.w - D) <= 1, `${w}×${h}: both modules at 0.8 × --lk-d, ${D} px (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
     check(!B.nav && !!B.pro && !!B.perf, `${w}×${h}: no left-edge column; the Pro (?prohud=1) and perf (?perfhud=1) panels up (${fmt(B.pro)}, ${fmt(B.perf)})`);
-    check(B.chart.x < B.wind.x && B.wind.x + B.wind.w <= w / 2 && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h) && Math.abs(B.chart.y - B.wind.y) <= 1 && B.chart.x + B.chart.w + 4 <= B.wind.x,
-      `${w}×${h}: the Chart then the Coach side by side, top-left in the sky under the bar (bar ${fmt(B.bar)})`);
+    check(B.chart.x + B.chart.w <= w / 2 && B.wind.x >= w / 2 && Math.abs(B.chart.x - (w - B.wind.x - B.wind.w)) <= 2 && Math.abs(B.chart.y - B.wind.y) <= 1 && Math.abs(B.chart.w - B.wind.w) <= 1
+      && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h),
+      `${w}×${h}: the Chart top-left and the Coach top-right, mirrored, the same size and height, under the bar (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
+    // the four combinations: dials only, + Pro, + perf, + both: nothing overlaps among the dials, the panels, the bar, the skipper's line, the legend
+    for (const [pro, perf] of [[false, false], [true, false], [false, true], [true, true]]) {
+      await page.evaluate(([a, b]) => { const P = document.querySelector('.lk-proi'), Q = document.querySelector('.lk-perf'); for (const [e, on] of [[P, a], [Q, b]]) if (e) e.style.setProperty('display', on ? '' : 'none', on ? '' : 'important'); }, [pro, perf]);
+      await page.waitForTimeout(200);
+      const C = await boxes(page), ks = ['chart', 'wind', 'bar', 'skipper', 'keys', 'pro', 'perf'].filter((k) => C[k]), hits = [];
+      for (let a = 0; a < ks.length; a++) for (let b2 = a + 1; b2 < ks.length; b2++) if (rectHits(C[ks[a]], C[ks[b2]])) hits.push(`${ks[a]}×${ks[b2]}`);
+      check(!hits.length && (!pro || !!C.pro) && (!perf || !!C.perf) && (!C.pro || C.pro.x >= C.chart.x + C.chart.w) && (!C.perf || C.perf.x + C.perf.w <= C.wind.x),
+        `${w}×${h} ${pro ? '+Pro' : ''}${perf ? '+perf' : ''}${!pro && !perf ? 'dials only' : ''}: nothing overlaps; the panels inboard of their dials (${hits.join(', ') || `pro ${fmt(C.pro)}, perf ${fmt(C.perf)}`})`);
+    }
+    await page.evaluate(() => { for (const e of [document.querySelector('.lk-proi'), document.querySelector('.lk-perf')]) e?.style.removeProperty('display'); });
     const E = await coamingEnds(page);
     check(E.pods === false, `${w}×${h}: no dial pods`);
     check(E.endTop >= E.top - 0.5, `${w}×${h}: the ends never rise above the console's top line (highest end point y ${E.endTop.toFixed(0)} px, the console's top ${E.top.toFixed(0)} px)`);
