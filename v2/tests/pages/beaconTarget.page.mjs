@@ -22,12 +22,14 @@ const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOf
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 const DEVICES = [['desk', { viewport: { width: 1280, height: 720 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]];
 
-// the live map's path (Phase 2b): the page with its card, the card's mode, then (Sail) she is put at place
+// the live map's path (Phase 2b): the page with its card, the card's mode, then (Sail) she is put at place; the page starts
+// Off Fannette in Sail (?birth=fannette: these are the bay's water and its bar; the first visit's start is Lakeside Marina's slip;
+// Cruise keeps its own start)
 async function openLive(dev, mode, place = null) {
   const page = await browser.newPage(dev[1]);
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-  await page.goto(`${BASE}/?mode=${mode}&once=0&seed=1&kayaks=0&attract=0&hour=15&chatter=0&chartground=webp`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=${mode}&once=0&seed=1&kayaks=0&attract=0&hour=15&chatter=0&chartground=webp${mode === 'sail' ? '&birth=fannette' : ''}`, { waitUntil: 'load' });
   await enterFromCard(page, mode, { place });
   await page.waitForFunction(() => window.__velia.m4?.ui?.viewSwitch, null, { timeout: 30000 });
   return { page, errors, phone: dev[0] === 'phone' };

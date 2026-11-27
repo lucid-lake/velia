@@ -8,7 +8,7 @@ import { budget } from '../../tests/helpers/budget.mjs';
 import { createBoatSim, waterFor, START, KN } from '../sim/boat.js';
 import { WindField } from '../../src/sim/wind.js';
 import { steadyWind } from '../../src/sim/boat.js';
-import { listBirthplaces, birthPose, BIRTH } from '../sim/birthplace.js';
+import { listBirthplaces, birthPose } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 const DEG = Math.PI / 180;
@@ -16,10 +16,10 @@ const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(m
 const flat = waterFor(() => 0);
 const deep = () => -40;
 
-test('starts at the first visit\'s birthplace on the reach rule and sails: under way, heeled, the sails drawing, the pilot holding the reach', () => {
-  // the page's default start (v2/sim/birthplace.js): Off Fannette, 105° off the live wind, the island on the bow
+test('starts at a birthplace on the reach rule (Off Fannette) and sails: under way, heeled, the sails drawing, the pilot holding the reach', () => {
+  // a reach birthplace (v2/sim/birthplace.js; the first visit's is the marina's slip, tied up): Off Fannette, 105° off the live wind, the island on the bow
   // side; the wind from 200° (the afternoon's). The waters file's `start` (1200, −1050, 251°) stays the URL pin and v1's
-  const row = listBirthplaces(CURRENT_WATERS).find((r) => r.id === BIRTH.first);
+  const row = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'fannette');
   const pose = birthPose(row, { windDeg: 200 });
   const B = createBoatSim({ water: flat, heightAt: deep, wind: steady(6, 200), start: pose });
   assert.equal(B.state.x, row.x); assert.equal(B.state.z, row.z); assert.ok(Math.abs(B.state.heading - pose.headingDeg * DEG) < 1e-9);

@@ -69,6 +69,8 @@ test('the facts the owner asked for are there, true to the code', () => {
   assert.doesNotMatch(all, /glass[- ]bottom|glass boat|white hull|meteor|shooting star|Chart on the top bar|Tap Chart/i);
   assert.doesNotMatch(all, /Surprise me|for a random one/, 'Surprise me is gone (owner, 2026-11-25)');
   assert.match(all, /Off Fannette/, 'the start page names Off Fannette (Tessie\u2019s water joined it)');
+  assert.match(all, /Your first sail starts at Lakeside Marina, tied up in her slip[^.]*\. The first touch of the throttle casts off\./, 'the first sail: the marina, tied up; the throttle casts off');
+  assert.doesNotMatch(all, /first sail starts Off Fannette/, 'Off Fannette is no longer the first sail');
   assert.doesNotMatch(all, /show the welcome again|welcome-again/, 'no skill question to reopen (owner 2026-11-21: Setup only)');
   assert.doesNotMatch(all, /\(owner|research\/|notes\/|BACKLOG|Lakeshore/, 'no internal names');
 });

@@ -1,6 +1,7 @@
 // The card on the live map (Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js), on the real v2 page:
 //   1280 × 720, mouse   the entrance: the live chart fills the window behind the slim left panel (VELIA, the voyage line, the mode pill,
-//                       CHART LOG KEYS SETUP, one foot row); the first visit is one tap (Sail) and she starts Off Fannette; a pin
+//                       CHART LOG KEYS SETUP, one foot row); the first visit is one tap (Sail): the map zooms into the Lakeside Marina pin and she
+//                       starts in its slip; on a bay page (BAY: ?birth=fannette, as a pick on another detail level reloads the page) a pin
 //                       tapped is the pick (the voyage line follows) and Sail then starts there; the zoom-in runs (about 0.9 s) and the page
 //                       ends in play; reduced motion is a cut
 //   in play             Esc opens the same screen centred on the boat, the panel never covers her, the ground is glass over the live lake;
@@ -46,7 +47,10 @@ const chartState = (page) => page.evaluate(() => { const c = window.__velia.m4.u
 const pinAt = (page, id) => page.evaluate((id) => { const r = window.__velia.m4.ui.services.get('birthplace').list().find((q) => q.id === id); return window.__velia.m4.ui.services.get('liveChart').toClient(r.x, r.z); }, id);
 const rect = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, sel);
 const near = (b, [x, z], m = 90) => Math.hypot(b.x - x, b.z - z) < m;
-const PLACE = { fannette: [210, 50], vikingsholm: [-220, 220] };
+const PLACE = { fannette: [210, 50], vikingsholm: [-220, 220], harbour: [12897.15, -552.81] };
+// a page that starts in the bay (the first visit starts at Lakeside Marina on South Lake's level; a pin picked on the entrance in another
+// level reloads the page, and WELCOMED would wipe that pick): the tests of the bay's pins start here
+const BAY = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette';
 // the panel (desktop, tablet): a mode press selects it and Set sail starts it (owner, 2026-11-18: "bring back the ENTER / RESUME button");
 // the phone card: a tap on the mode enters it
 const goShown = (page) => page.evaluate(() => !!document.querySelector('#lk-load .lk-go')?.getClientRects().length);
@@ -56,7 +60,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 
 // ---------------- 1280 × 720 ----------------
 {
-  const { ctx, page, errors } = await open(DESK);
+  const { ctx, page, errors } = await open(DESK, BAY);
   const s = await chartState(page), panel = await rect(page, '#lk-load .lk-card');
   check(s.shown && s.mode === 'entrance' && s.w === 1280 && s.h === 720, `desk: the live chart fills the window behind the card (${s.w}×${s.h}, ${s.mode}, shown ${s.shown})`);
   check(panel && panel.l === 0 && panel.t === 0 && panel.h === 720 && panel.w >= 300 && panel.w <= 360, `desk: the card is the slim left panel, full height (${panel?.w}×${panel?.h})`);
@@ -179,17 +183,27 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 // ---------------- the first visit: one tap ----------------
 {
   const { ctx, page, errors } = await open(DESK);
+  const lg0 = await ledger(page), pinOn = await page.evaluate(() => window.__velia.birthplaces.current);
+  check(pinOn === 'harbour' && lg0[2] === 'Lakeside Marina', `first visit: the lit pin and the float plan's start row are Lakeside Marina (${pinOn}, ${lg0[2]})`);
+  await page.evaluate(() => {
+    window.__zoom = [];
+    const root = document.getElementById('lk-load'), c = window.__velia.m4.ui.services.get('liveChart');
+    const f = () => { const v = c.state.view; window.__zoom.push([root.dataset.state, v.cx, v.cz, v.mpp]); if (window.__zoom.length < 70) setTimeout(f, 40); };
+    f();
+  });
   await sailClick(page);   // one tap
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
-  check(near(await boat(page), PLACE.fannette, 120), `first visit: one tap (Sail) and she is Off Fannette (${JSON.stringify(await boat(page))})`);
+  const zo = (await page.evaluate(() => window.__zoom)).filter((r) => r[0] === 'out').at(-1);
+  check(!!zo && Math.hypot(zo[1] - PLACE.harbour[0], zo[2] - PLACE.harbour[1]) < 20 && zo[3] <= 1.7, `first visit: the map zooms into the Lakeside Marina pin (${JSON.stringify(zo)})`);
+  check(near(await boat(page), PLACE.harbour, 5), `first visit: one tap (Sail) and she lies in the Lakeside Marina slip (${JSON.stringify(await boat(page))})`);
   check(errors.length === 0, `first visit: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
 
 // ---------------- the panel's go button and float plan (owner, 2026-11-18) ----------------
 {
-  const { ctx, page, errors } = await open(DESK);
+  const { ctx, page, errors } = await open(DESK, BAY);
   await page.click('#lk-load .lk-pick[data-mode=cruise]'); await page.waitForTimeout(300);
   const sel = await page.evaluate(() => ({ st: document.getElementById('lk-load').dataset.state, lit: document.querySelector('#lk-load .lk-pick[aria-checked=true]')?.dataset.mode }));
   check(sel.st === 'home' && sel.lit === 'cruise', `go: a mode press on the panel selects it and stays on the entrance (${JSON.stringify(sel)})`);
@@ -254,7 +268,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 
 // ---------------- Sail from here enters (owner, 2026-11-19): a click selects, the card's button, Enter and a double click start ----------------
 for (const how of ['button', 'dblclick', 'keyboard']) {
-  const { ctx, page, errors } = await open(DESK);
+  const { ctx, page, errors } = await open(DESK, BAY);
   const state = () => page.evaluate(() => ({ st: document.getElementById('lk-load').dataset.state, mode: window.__velia?.mode?.now?.() ?? null }));
   await page.click('#lk-load .lk-pick[data-mode=cruise]'); await page.waitForTimeout(300);   // selects cruise, does not start
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ center: { x: 700, z: -500 }, mpp: 3.5, animate: false }); });
@@ -275,9 +289,9 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
   check(errors.length === 0, `enter/${how}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
-// in play: a double click on a pin is Sail from here (the move, the menu closes)
+// in play: a double click on a pin is Sail from here (the move, the menu closes); a bay page, so Vikingsholm's pin is in the menu's view
 {
-  const { ctx, page, errors } = await open(DESK);
+  const { ctx, page, errors } = await open(DESK, BAY);
   await sailClick(page);
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
@@ -292,9 +306,9 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
   await ctx.close();
 }
 
-// ---------------- the keyboard ----------------
+// ---------------- the keyboard (a bay page: Enter on a bay pin picks it) ----------------
 {
-  const { ctx, page, errors } = await open(DESK);
+  const { ctx, page, errors } = await open(DESK, BAY);
   await page.evaluate(() => document.querySelector('#lk-load .lk-pick[data-mode=sail]').focus());
   check(await page.evaluate(() => document.activeElement?.dataset?.mode === 'sail'), 'keys: the mode cells take the focus');
   await page.focus('.lk-livechart');
@@ -390,7 +404,7 @@ for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
 
 // ---------------- phones: layout A with the chart in the left box ----------------
 for (const [w, h] of [[844, 390], [667, 375]]) {
-  const { ctx, page, errors } = await open(phone(w, h));
+  const { ctx, page, errors } = await open(phone(w, h), BAY);
   const s = await chartState(page), box = await rect(page, '.lk-livechart'), sail = await rect(page, '#lk-load .lk-pick[data-mode=sail]');
   check(await page.evaluate(() => document.documentElement.dataset.mapCard === 'box' && document.documentElement.dataset.fPhoneCard === 'on'), `${w}×${h}: the phone card (layout A) with the chart in its box`);
   check(s.shown && s.mode === 'entrance' && !!box && box.w >= 200 && box.l >= 8 && box.r <= sail.l && box.t >= 60 && box.b <= h, `${w}×${h}: the map sits in the left box clear of the thumb column (${JSON.stringify(box)}; Sail starts at ${sail?.l | 0})`);

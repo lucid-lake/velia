@@ -31,7 +31,7 @@ export const BIRTH = Object.freeze({
   camHoldS: 3,        // s of sim the camera holds on the hero before its chase brings it back behind her (followCamera.js FOLLOW.chaseRate)
   showIronsDeg: 50,   // the fireworks evening's heading never closer to the wind than this
   speed: 2.75,        // m/s: she has way on (today's start)
-  first: 'fannette',   // the first visit's row (owner, 2026-11-25: Off Fannette; Tessie's water joined it, her small mark on the pin)
+  first: 'harbour',   // the first visit's row (owner: the game starts from the marina, like a real sailing game: Lakeside Marina, tied up in its slip)
   quietS: 15,         // the stage's quiet after a move (v2/stage/director.js quiet)
   // the move's veil: the time pick's (v2/ui/dayClock.js FADE; v2/tests/birthplace.test.mjs holds them equal), real s
   veil: Object.freeze({ outS: 0.35, holdS: 0.05, inS: 0.45 }),
@@ -55,8 +55,9 @@ const berthOf = (b) => ({ x: b.x, z: b.z, headingDeg: b.headingDeg, basin: Array
 // is this pose a berth start (the harbour's slip)? B.place and the seamanship read it
 export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) && Number.isFinite(pose.berth.z);
 
-// other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour)
-export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour' });
+// other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour; an old saved or flagged
+// 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was now that the first row is the marina)
+export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette' });
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {
@@ -160,7 +161,7 @@ export function createBirthplaces({ waters, settings = null, seed = 1, current =
   const self = {
     list: () => rows().map((r) => ({ ...r, look: r.look ? [...r.look] : null })),
     get current() { return cur; },
-    get chosen() { const s = settings?.get?.('birthplace'); return typeof s === 'string' && rows().some((r) => r.id === s) ? s : BIRTH.first; },   // an unknown or old value ('random') reads as the first row
+    get chosen() { const s0 = settings?.get?.('birthplace'), s = BIRTH_ALIAS[s0] ?? s0; return typeof s === 'string' && rows().some((r) => r.id === s) ? s : BIRTH.first; },   // an alias reads as its row; an unknown or old value ('random') as the first row
     get moving() { return !!move; },
     pick(id) {
       if (!rows().some((r) => r.id === id)) return null;

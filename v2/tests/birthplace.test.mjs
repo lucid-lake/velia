@@ -1,6 +1,6 @@
 // The birthplaces (v2/sim/birthplace.js, 73 § 2; owner, 2026-11-18): the waters file's rows pass the depth and
 // shore check; the reach rule is never in irons in any wind at any row; the land probe flips the tack; a tie is starboard; the
-// fireworks evening faces the show out of irons; the first visit is Off Fannette (Tessie's mark on its pin); a stored or flagged 'tessie' falls back to it; the saved pick,
+// fireworks evening faces the show out of irons; the first visit is Lakeside Marina, tied up in its slip; Off Fannette carries Tessie's mark on its pin; a stored or flagged 'tessie' reads as Off Fannette; the saved pick,
 // ?birth= and the URL pin; the move under the veil, refused in a race or a knockdown; the fan-out's
 // pieces (the first gust relaid, the stage quiet, the passage's leg).
 import test from 'node:test';
@@ -93,10 +93,10 @@ test('the fireworks evening faces the show; a show within 50° of the wind turns
   assert.equal(birthPose(r, { windDeg: 195, showDeg: 210 }).rule, 'show');
 });
 
-test('Off Fannette carries Tessie\'s small mark and the tea house line; the old \'tessie\' id falls back to it (stored, ?birth=) without an error', () => {
+test('Off Fannette carries Tessie\'s small mark and the tea house line; the old \'tessie\' id reads as it (stored, ?birth=) without an error, though the first row is the marina', () => {
   const f = ROWS.find((r) => r.id === 'fannette');
   assert.equal(f.mark, 'Tessie'); assert.match(f.why, /tea house 200 m/); assert.equal(ROWS.filter((r) => r.mark).length, 1, 'one mark, on one pin');
-  assert.equal(BIRTH.first, 'fannette');
+  assert.equal(BIRTH.first, 'harbour', 'the first visit: Lakeside Marina');
   assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'tessie' }) }).id, 'fannette', 'a stored tessie: Off Fannette');
   assert.equal(resolveStart({ waters: W, settings: store(), flags: parseV2Flags('?birth=tessie') }).id, 'fannette', '?birth=tessie: Off Fannette');
   const bp = createBirthplaces({ waters: W, settings: store({ birthplace: 'tessie' }), windAt: () => 200, depthAt, place: () => {} });
@@ -116,13 +116,18 @@ test('the opening camera faces Fannette Island: heading plus the glance lands on
   assert.ok(Math.abs(p.camYawDeg) > 10, `the 195 deg wind: the camera turns ${p.camYawDeg.toFixed(1)} deg to the island, it was 34 deg short of the old 35 deg rule`);
 });
 
-test('the first visit: Off Fannette, within 600 m of the island; the saved pick; ?birth= wins once; ?start= / ?heading= pin today\'s pose', () => {
+test('the first visit: Lakeside Marina, tied up in its slip (no way on, the berth\'s heading in any wind); the saved pick, Off Fannette too, kept; ?birth= wins once; ?start= / ?heading= pin today\'s pose', () => {
   const first = resolveStart({ waters: W, settings: store() });
-  assert.deepEqual(first, { id: 'fannette', pick: 'fannette', source: 'first' });
-  const t = ROWS.find((r) => r.id === 'fannette');
-  assert.ok(Math.hypot(t.x, t.z) <= 600, `${Math.hypot(t.x, t.z).toFixed(0)} m from Fannette`);
+  assert.deepEqual(first, { id: 'harbour', pick: 'harbour', source: 'first' });
+  const t = ROWS.find((r) => r.id === 'harbour');
+  assert.equal(t.name, 'Lakeside Marina'); assert.ok(t.berth, 'the marina row has its berth');
+  for (const windDeg of [0, 90, 200, 315]) {
+    const p = birthPose(t, { windDeg, depthAt });
+    assert.equal(p.rule, 'berth'); assert.equal(p.speed, 0); assert.ok(Math.abs(p.headingDeg - t.berth.headingDeg) < 1e-9, `heading ${p.headingDeg}`); assert.equal(p.x, t.berth.x); assert.equal(p.z, t.berth.z);
+  }
   assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'vikingsholm' }) }).id, 'vikingsholm');
-  assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'gone' }) }).id, 'fannette', 'an unknown saved id: the first row');
+  assert.deepEqual(resolveStart({ waters: W, settings: store({ birthplace: 'fannette' }) }), { id: 'fannette', pick: 'fannette', source: 'saved' }, 'a saved Off Fannette stays Off Fannette');
+  assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'gone' }) }).id, 'harbour', 'an unknown saved id: the first row');
   const s = store({ birthplace: 'vikingsholm' });
   assert.equal(resolveStart({ waters: W, settings: s, flags: parseV2Flags('?birth=lake') }).id, 'lake');
   assert.equal(s.v.birthplace, 'vikingsholm', '?birth= is never saved');

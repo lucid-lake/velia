@@ -19,10 +19,10 @@ const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOf
 const SHOW0 = 21 + 44 / 60;   // show time 0 (4 game s a show s)
 const hourAt = (t) => SHOW0 + t * 4 / 3600;
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-async function open(query) {
+async function open(query, settings = SEEN) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+  await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, settings);
   // the boat's pose at the loading card's ready (the first frame)
   await page.addInitScript(() => { let cur = null; window.__atReady = null; Object.defineProperty(window, '__veliaLoading', { configurable: true, get: () => cur, set: (v) => { cur = v; const r = v?.ready; if (v) v.ready = function () { const V = window.__velia, s = V?.boat?.state; window.__atReady ??= s ? { x: s.x, z: s.z, h: s.heading, fw: !!V.fireworks } : {}; return r?.call(this); }; } }); });
   await page.goto(`${BASE}/?${query}&seed=1&attract=0&music=0&fwsound=0&once=0&kayaks=0`, { waitUntil: 'load' });
@@ -42,8 +42,11 @@ const drag = async (page) => { await page.mouse.move(640, 400); await page.mouse
 try {
   // ---------------- Sail in the show: nothing moves the boat or the camera ----------------
   {
-    const on = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`);
-    const offP = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=0`);
+    // a player whose remembered pick is Off Fannette (the first visit starts tied up in Lakeside Marina's slip, and a slip start stays
+    // in its slip): the show's start wins over a remembered birthplace
+    const BAY = { ...SEEN, birthplace: 'fannette' };
+    const on = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, BAY);
+    const offP = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=0`, BAY);
     for (const p of [on, offP]) await p.page.waitForFunction(() => window.__velia?.ready === true && window.__atReady != null && window.__velia.m4?.ui, null, { timeout: 240000, polling: 200 });
     const a = await on.page.evaluate(() => window.__atReady), b = await offP.page.evaluate(() => window.__atReady);
     // the show's evening start faces the barges past the mouth (owner, 2026-11-18); 18° to starboard of the show since
@@ -52,8 +55,8 @@ try {
     // start moved off the general start's 1–3 m shelf, where the shoal assist bore her away from the show within 10 s, to
     // SHOW_START (825, −825; 16.6 m or more for 500 m ahead): the show off keeps the general start (1200, −1050)
     const dh = Math.abs(Math.atan2(Math.sin(a.h - b.h), Math.cos(a.h - b.h)));
-    // since the birthplaces (2026-11-18) the show off starts at the first visit's birthplace, Off Fannette (210, 50)
-    check(a.fw && !b.fw && Math.abs(a.x - 825) < 0.01 && Math.abs(a.z + 825) < 0.01 && Math.abs(b.x - 210) < 0.01 && Math.abs(b.z - 50) < 0.01, `Sail: in the show she starts at the show's deep-water spot, the show off at the first visit's birthplace (${JSON.stringify({ on: a, off: b })})`);
+    // since the birthplaces (2026-11-18) the show off starts at the remembered birthplace, Off Fannette (210, 50)
+    check(a.fw && !b.fw && Math.abs(a.x - 825) < 0.01 && Math.abs(a.z + 825) < 0.01 && Math.abs(b.x - 210) < 0.01 && Math.abs(b.z - 50) < 0.01, `Sail: in the show she starts at the show's deep-water spot, the show off at the remembered birthplace (${JSON.stringify({ on: a, off: b })})`);
     check(Math.abs(a.h * 180 / Math.PI - 77.4) < 3 && dh > 0.1, `Sail: in the show she starts 18° off the barges past the mouth, the show beside the mast (heading ${(a.h * 180 / Math.PI).toFixed(1)}°)`);
     await on.page.waitForTimeout(3000);
     const s = await S(on.page), t = await S(offP.page);

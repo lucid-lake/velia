@@ -7,7 +7,8 @@
 //   phone (?terrain=phone), ?birth=ski-run        the 8 m set (south-phone.json, south-h2, south-c, south-d2, 8 m tiles), about 0.75 MB
 //   the south shore's piers                       assets/towns/shore-south.vsh.gz (about 84 kB) is fetched on the Ski Run starts (desktop and phone) and
 //                                                 merged into the shore (towns.stats.sets); the bay start never requests it
-//   the home card                                 a pick of the Ski Run pin reloads the page onto South Lake's level, she starts there
+//   the home card                                 a first visit is on South Lake's level (Lakeside Marina's slip); a pick of the Off Fannette
+//                                                 pin reloads the page onto the bay's level, she starts there
 // Captures (?headless=1) take every stage, the photo and the shore before the first frame, so the lists are whole.
 // Run by `npm run test:pages:v2 -- southStart` (LAKESHORE_BASE set), or node v2/tests/pages/southStart.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -81,7 +82,8 @@ try {
     check(r.errors.length === 0, `Ski Run, phone: no page errors (${r.errors.slice(0, 2).join(' | ')})`);
   }
   {
-    // the home card: a first visit on the bay's level; a pick of Off Ski Run reloads onto South Lake's level and she starts there
+    // the home card: a first visit on South Lake's level (Lakeside Marina, the first visit's start); a pick of Off Fannette reloads onto the
+    // bay's level and she starts there
     const ctx = await browser.newContext(DESK);
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -89,11 +91,11 @@ try {
     await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&music=0`, { waitUntil: 'load' });
     const home = () => page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.birthplaces && window.__velia?.terrainLevel, null, { timeout: 240000, polling: 200 });
     await home();
-    const before = await page.evaluate(() => window.__velia.terrainLevel.key);
-    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.evaluate(() => window.__velia.birthplaces.pick('ski-run'))]);
+    const before = await page.evaluate(() => ({ key: window.__velia.terrainLevel.key, current: window.__velia.birthplaces.current }));
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.evaluate(() => window.__velia.birthplaces.pick('fannette'))]);
     await home();
     const after = await page.evaluate(() => { const v = window.__velia, s = v.boat.state; return { key: v.terrainLevel.key, current: v.birthplaces.current, x: s.x, z: s.z }; });
-    check(before === 'bay' && after.key === 'south-lake' && after.current === 'ski-run' && Math.hypot(after.x - 11800, after.z + 875) < 150, `home card: the Ski Run pin reloads onto South Lake's level and she is there (${before} → ${JSON.stringify(after)})`);
+    check(before.key === 'south-lake' && before.current === 'harbour' && after.key === 'bay' && after.current === 'fannette' && Math.hypot(after.x - 210, after.z - 50) < 150, `home card: a first visit on South Lake's level at Lakeside Marina; the Off Fannette pin reloads onto the bay's level and she is there (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
     check(errors.length === 0, `home card: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

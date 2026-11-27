@@ -1,7 +1,8 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
-//   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's Off Fannette lit with Tessie's small mark, the voyage line "Emerald
-//                       Bay · Halcyon 28 ft · Off Fannette"; hover lifts the name; a click picks Off Fannette (the voyage line updates, she is
-//                       there at once) and opens its card, Sail enters and she starts at that birthplace
+//   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's
+//                       Lakeside Marina lit (the float plan's start row names it, she lies in its slip), Tessie's small mark on Off Fannette's pin; then on a bay
+//                       page (?birth=fannette: a pick on another detail level reloads the page) hover lifts the name; a click picks Off Fannette (the start row
+//                       updates, she is there at once) and opens its card, Sail enters and she starts at that birthplace
 //   in play             Esc: the same screen: the pins, a click opens the small card, "Sail from here" moves her under the veil, the menu
 //                       closes, the logbook has "Moved to Vikingsholm"; Esc closes the card first
 //   a race              the menu in a race: Sail from here shows the refusal in plain words and does not move her
@@ -39,7 +40,7 @@ const boat = (page) => page.evaluate(() => { const s = window.__velia.boat.state
 const enter = (page, mode) => pickMode(page, mode);
 const startRow = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-ledger [data-lr=place] .v')?.textContent.trim() ?? null);
 const voyage = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-sum').innerText.replace(/\s+/g, ' ').replace(/^Lake and boat: /, '').trim());
-const ROW = { fannette: [210, 50], vikingsholm: [-220, 220] };
+const ROW = { fannette: [210, 50], vikingsholm: [-220, 220], harbour: [12897.15, -552.81] };
 const near = (b, [x, z], m = 60) => Math.hypot(b.x - x, b.z - z) < m;
 const chartState = (page) => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return { ...c.state, shown: c.shown }; });
 const pinAt = (page, id) => page.evaluate((id) => { const r = window.__velia.m4.ui.services.get('birthplace').list().find((q) => q.id === id); return window.__velia.m4.ui.services.get('liveChart').toClient(r.x, r.z); }, id);
@@ -52,9 +53,15 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // every birthplace in the first view
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
   check(pins.length === 6 && sur === 0, `desk: six pins on the map and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
-  check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin`);
-  check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row (${await startRow(page)})`);
+  check(await page.evaluate(() => window.__velia.birthplaces.current === 'harbour'), `desk: the first visit's Lakeside Marina is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
+  check(await startRow(page) === 'Lakeside Marina', `desk: the float plan's start row (${await startRow(page)})`);
+  check(near(await boat(page), ROW.harbour, 5), `desk: she lies in the marina's slip (${JSON.stringify(await boat(page))})`);
   check(pins.filter((p) => p.mark).map((p) => `${p.id}:${p.mark}`).join() === 'bp-fannette:Tessie', `desk: Tessie's small mark rides on the Off Fannette pin alone (${pins.filter((p) => p.mark).map((p) => p.id + ':' + p.mark)})`);
+  check(errors.length === 0, `desk first visit: no page errors (${errors.slice(0, 2).join(' | ')})`);
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open(DESK, '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette');
   const at = await pinAt(page, 'fannette');
   await page.mouse.move(at.x, at.y); await page.waitForTimeout(450);
   const hs = await chartState(page), nm = hs.labels.find((l) => l.id === 'n-bp-fannette');
@@ -128,9 +135,9 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await ctx.close();
 }
 
-// ---------------- 844 × 390, touch ----------------
+// ---------------- 844 × 390, touch (a bay page: a pick on another detail level reloads it) ----------------
 {
-  const { ctx, page, errors } = await open(PHONE);
+  const { ctx, page, errors } = await open(PHONE, '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette');
   const m = await page.evaluate(() => {
     const q = (s) => [...document.querySelectorAll(s)].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.id ?? b.dataset.mode ?? b.className, Math.round(r.width), Math.round(r.height), r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; });
     return { sur: [...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length, modes: q('#lk-load .lk-pick'), more: q('#lk-load .lk-pmore'), phone: document.documentElement.dataset.fPhoneCard };
