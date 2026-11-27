@@ -641,17 +641,34 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let cliff = smoothstep(0.2, 0.36, steep);
     let beach = (1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h));
     let bare = mix(1.0 - fshare, ph.bare, top);
+    // the low flat shore (a beach, a lawn, a lot within ~12 m of the lake and under ~7°): the photo's "bare" there is decomposed-
+    // granite sand, dirt or gravel, not rock: no granite slabs, relief or the rock's pale lichen lift (it read as frost on the shore)
+    // and the beach's bank at the water's edge (under ~3 m, short of a true cliff: the lidar makes a 1 m sand step steep), where
+    // the photo is light (a granite boulder at the water reads darker and keeps its look)
+    let phL = dot(ph.rgb, vec3f(0.2126, 0.7152, 0.0722));
+    let bank = (1.0 - smoothstep(2.0, 4.0, h)) * (1.0 - smoothstep(0.9, 1.4, steep)) * smoothstep(0.16, 0.26, phL) * top;
+    let lowFlat = max((1.0 - smoothstep(0.12, 0.3, steep)) * (1.0 - smoothstep(12.0, 30.0, h)) * (1.0 - cliff), bank);
     let slabs = smoothstep(-0.1, 0.6, vnoise(p.xz / 90.0) * 2.0 - 1.0 + (vnoise(p.xz / 4.0) * 2.0 - 1.0) * 0.35);
     let brush = max(1.0 - fshare - bare, 0.0);
     let openFlat = (1.0 - smoothstep(0.05, 0.16, steep));
-    var wts = array<f32, 6>(max(cliff, bare * slabs * 0.9), bare * (1.0 - slabs) + brush * 0.6 + 0.05, fshare * (1.0 - cliff), beach, brush * openFlat * 0.8, snow * 2.0);
+    let cliffS = cliff * (1.0 - lowFlat);
+    var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05, fshare * (1.0 - cliff), max(beach, bank), brush * openFlat * 0.8, snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
     A *= pow(det.grain, vec3f(det.w));
-    n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist))));
+    n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
     // M5d: v1's granite relief (terrain-mesh.js normalNode): within 500 m a 3-D noise's gradient bends the normal on
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
     // stone, not a smooth skin (the 1 m lidar holds the shape, not the ledges); a branch: forest and far ground skip it
-    let rockW = max(cliff, bare);
+    let rockW = max(cliffS, bare * (1.0 - lowFlat));
+    // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
+    // sand (tan to beige), richer lawn green, the same on every shore of the lake (checked against the bay's NAIP: beach 178,167,141)
+    let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
+    let green = smoothstep(1.1, 1.18, A.g / max(0.5 * (A.r + A.b), 1e-4));
+    // sand: the photo's hue dropped (it carries the shade's green-grey) for a decomposed-granite tan; lawn: its own green, richer
+    let shoreA = mix(vec3f(lum) * vec3f(1.12, 1.0, 0.8) * 0.82, mix(vec3f(lum) * vec3f(0.62, 0.92, 0.45), A, 0.35), green);   // lawn: a summer green from the photo's brightness, a little of its own hue
+    let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
+    A = mix(A, shoreA * shoreCap, lowFlat * top * (1.0 - snow));
+    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow));   // the sand at the water's edge: the photo's palest band, warmed and darkened
     let relief = rockW * (1.0 - smoothstep(150.0, 500.0, dist));
     if (relief > 0.02) {
       let q = p * vec3f(0.55, 0.9, 0.55); let e = 0.06; let f0 = reliefF(q);
@@ -666,7 +683,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     isleGranite(p, steep, dist, fp, snow, &A, &n);
     // feat/v2-look-ponlai: the close rock (render/rockDetail.js): steep faces and bare rock inside 40 m, half on the green (the brush
     // on a face is rooted in the rock), none on the beach or the snow; an empty function where rockDetail is off
-    let rockK = max(smoothstep(0.45, 0.9, steep), rockW) * (1.0 - beach) * (1.0 - snow) * mix(1.0, 0.5, smoothstep(1.06, 1.3, A.g / max(0.5 * (A.r + A.b), 1e-4)));
+    let rockK = max(smoothstep(0.45, 0.9, steep), rockW) * (1.0 - max(beach, lowFlat)) * (1.0 - snow) * mix(1.0, 0.5, smoothstep(1.06, 1.3, A.g / max(0.5 * (A.r + A.b), 1e-4)));
     rockDetail(p, dist, fp, rockK, &A, &n);
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
@@ -674,6 +691,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     A = depthTint(A, p, ${v3(LAND_LOOK.slate)});
     farRock = smoothstep(${LAND_LOOK.farRock.far[0].toFixed(1)}, ${LAND_LOOK.farRock.far[1].toFixed(1)}, dist) * (1.0 - snow);   // the far crest's rock (its filter after the air)
     let nl2 = max(dot(n, s), 0.0);
+    let shoreSpecK = 1.0 - 0.7 * lowFlat;   // dry sand and lawn hold no sheen
     var shadow = 0.0;
     if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(p, nl); } else { shadow = shadowAt1(p); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the
@@ -683,7 +701,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // its relief
     let skyAO = clamp(1.0 + ${LAND_LOOK.cavitySky.toFixed(2)} * m.n.w, 0.35, 1.5);
     let E = sunAt(h, s) * nl2 * shadow + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
-    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow, ${LAND_LOOK.rough.toFixed(2)});   // fix(v2) mountains: v1's ground specular
+    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
     // the ground the cards leave as they thin (1 − coverNear: the cards' own curve, so the forest's cover holds through the
     // hand-off): the needles' colour on the canopy's own normal (the ground's slope plus the crowns' surface: the sun rakes
