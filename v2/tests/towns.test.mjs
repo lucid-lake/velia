@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask } from '../towns/format.js';
 import { SHORE_REGION } from '../../src/shoreline-layout.js';
-import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, harbourParts, MIRROR } from '../render/towns.js';
+import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, MIRROR } from '../render/towns.js';
 import { decodeLights } from '../sim/night.js';
 import { packTowns, townsDiff } from '../../tools/v2-towns-pack.mjs';
 import { makeTerrain } from './helpers/ground.mjs';
@@ -90,11 +90,8 @@ test('placement on the terrain: decks over the water or the shore and above it, 
     const { O } = inst(i);
     assert.ok(deckTops.some((d) => Math.hypot(d.O[0] - O[0], d.O[2] - O[2]) < len(d.Z) / 2 + 1), `roof ${i}: over no deck`);
   }
-  // the harbour where v1 builds it: on the south shore ≈ 5 km east of the mouth
-  const h = inst(range(MESH.harbour)[0]).O, rocks = range(MESH.rock).map((i) => inst(i).O);
-  assert.ok(rocks.length > 1000);
-  for (const r of rocks) assert.ok(Math.hypot(r[0] - 5165, r[2] - 1697) < 600, `a harbour rock ${r[0].toFixed(0)}, ${r[2].toFixed(0)}`);
-  assert.ok(Math.abs(h[1]) < 1e-6 && Math.abs(h[0]) < 1e-6, 'the harbour mesh in world coordinates');
+  // v1's invented harbour by Camp Richardson is not packed (the game's harbour is Lakeside Marina, render/harbour.js): no instance
+  assert.equal(range(MESH.harbour).length + range(MESH.rock).length, 0, 'no harbour and no harbour rocks in the towns');
 });
 
 test('the night lines up: v1\'s pier-head lights stand on the shipped decks', () => {
@@ -172,12 +169,10 @@ test('#41b: v1\'s materials ride the instances (roughness, metalness) and the to
   assert.equal(S.tints[S.meshes[MESH.tower].first * 4 + 3], 0, 'the tower instance defers to its vertices');
 });
 
-test('#41c: the mirror\'s proxies: every pier piece, the harbour\'s parts; the pier pose picks the boathouse; a ray hits its wall', () => {
+test('#41c: the mirror\'s proxies: every pier piece (v1\'s invented harbour is not packed: the game\'s is Lakeside Marina, render/harbour.js); the pier pose picks the boathouse; a ray hits its wall', () => {
   const all = mirrorProxies(S), n = all.length / 16;
-  const parts = harbourParts(S.meshes[MESH.harbour], S.mats.subarray(S.meshes[MESH.harbour].first * 12));
-  assert.equal(n, S.meshes[MESH.box].count + S.meshes[MESH.roof].count + S.meshes[MESH.pile].count + 2 + parts.length);
-  assert.ok(parts.length > 100, `${parts.length} harbour parts`);
-  for (const p of parts) assert.ok(Math.hypot(p.c[0] - 5180, p.c[2] - 1650) < 400 && p.h.every((h) => h > 0), 'a harbour part where v1 builds the harbour');
+  assert.equal(S.meshes[MESH.harbour].count, 0, 'no harbour instance'); assert.equal(S.meshes[MESH.rock].count, 0, 'no harbour rocks');
+  assert.equal(n, S.meshes[MESH.box].count + S.meshes[MESH.roof].count + S.meshes[MESH.pile].count + 2);
   const keys = new Float64Array(n), out = new Float32Array(4 + 16 * MIRROR.maxProxies), outU = new Uint32Array(out.buffer);
   const eye = [398, 3, -622], m = pickMirror(all, eye, keys, out, outU);
   assert.ok(m > 20 && m <= MIRROR.maxProxies && outU[0] === m, `${m} picked`);

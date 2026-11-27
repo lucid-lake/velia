@@ -166,8 +166,8 @@
       ],
       "birthplaces": [
         { "id": "ski-run", "name": "Off Ski Run", "x": 11800, "z": -875, "look": [13600, 2400], "why": "Deep water, 23 m, off the town's marina. Heavenly's runs above, Stateline to the east." },
-        { "id": "harbour", "name": "The yacht club", "x": 5203.0, "z": 1668.0, "look": [5191, 1560], "why": "Tied up in your slip at the harbour by Camp Richardson. Touch the throttle: the crew lets go the lines.",
-          "berth": { "x": 5203.045, "z": 1668.038, "headingDeg": 281.91, "basin": [[5282.4, 1746.8], [5310.6, 1612.8], [5286.0, 1584.1], [5210.8, 1552.9], [5170.1, 1566.8], [5063.5, 1572.9], [5037.8, 1695.3]] } }
+        { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up alongside the north dock inside Lakeside Marina's sheet-pile wall, by Ski Run. Touch the throttle: the crew lets go the lines.",
+          "berth": { "x": 12897.15, "z": -552.81, "headingDeg": 118.22, "basin": [[12871.4, -542.4], [12884.1, -575.8], [12889.3, -560.4], [12928.8, -539.2], [12924.3, -525.7], [12902.4, -479.9], [12862.2, -496.7]] } }
       ]
     }
   ],

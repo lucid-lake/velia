@@ -11,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { bakeWorld, stringify, OUT } from '../../tools/v2-logbook-bake.mjs';
 import { makeTerrain, heightAt } from './helpers/ground.mjs';   // v2's own lake (v2/sim/lake.js over v2/terrain/sample.js, the lake-wide shore grids)
 import { layoutShoreline } from '../../src/shoreline-layout.js';
-import { harbourLayout } from '../../src/harbour-layout.js';
 import { buildChart } from '../../src/ui/logbookChart.js';
 import { placesFrom } from '../../src/sail/discoveries.js';
 import { createServices } from '../../src/sim/core/services.js';
@@ -20,12 +19,14 @@ import { createWords } from '../../src/ui/words.js';
 import { WORLD, quatFromForward, terrainFor, groundWatch, createV2Logbook } from '../ui/logbook.js';
 import { installDom, memStorage } from '../../tests/helpers/dom-helm.mjs';
 
-test('the baked world is v1\'s own: a fresh bake equals the committed logbookWorld.json', async () => {
+test('the baked world is v1\'s own (its harbour Lakeside Marina\'s): a fresh bake equals the committed logbookWorld.json', async () => {
   assert.equal(readFileSync(OUT, 'utf8'), stringify(await bakeWorld()), 'stale: run node tools/v2-logbook-bake.mjs');
 });
 
-test('v1\'s chart and places from the baked world equal v1\'s from its own world', () => {
-  const T = makeTerrain({ seed: 1 }), L = layoutShoreline(T, { seed: 1 }), H = harbourLayout({ terrain: T, seed: 1 });
+test('v1\'s chart and places from the baked world equal v1\'s from its own world (the harbour: v2\'s own, Lakeside Marina, on both sides)', () => {
+  // v2's harbour is Lakeside Marina (tools/v2-harbour-bake.mjs), not v1's invented one by Camp Richardson: both sides take the baked
+  // harbour, so the test still holds the terrain and the shoreline to v1's
+  const T = makeTerrain({ seed: 1 }), L = layoutShoreline(T, { seed: 1 }), H = WORLD.harbour;
   const v1Chart = buildChart(T, { shoreline: L, harbour: { x: H.entrance.centre[0], z: H.entrance.centre[1] } });
   const t2 = terrainFor(heightAt), W = WORLD;
   const v2Chart = buildChart(t2, { shoreline: W.shoreline, harbour: { x: W.harbour.entrance.centre[0], z: W.harbour.entrance.centre[1] } });

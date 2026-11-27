@@ -52,7 +52,7 @@ export async function bakeLandmarks() {
   const { flagSites, SHORE_FLAGS } = await import('../classic/src/shoreFlags.js');
   const { loadTownsData, buildTownsLayout } = await import('../classic/src/towns-layout.js');
   const { layoutShoreline } = await import('../src/shoreline-layout.js');
-  const { harbourLayout } = await import('../src/harbour-layout.js');
+  const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
   const terrain = makeTerrain({ seed: 1 });
   const lm = createLandmarks({ terrain, seed: 1 });
   lm.group.updateMatrixWorld(true);
@@ -72,7 +72,7 @@ export async function bakeLandmarks() {
   // the flags: v1's sites on v1's layouts, as src/core/world.js makes them (the shoreline with the towns' real piers)
   const towns = buildTownsLayout(await loadTownsData(), { heightAt: terrain.heightAt, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
   const shore = layoutShoreline(terrain, { seed: 1, realPiers: towns.osmPiers });
-  const harbour = harbourLayout({ terrain, seed: 1 });
+  const harbour = harbourPlan();
   const sites = flagSites({ terrain, harbour, shore }).map((s) => ({ name: s.name, x: r3(s.x), z: r3(s.z), y: r3(s.y), h: s.h, shape: s.shape, col: s.col, L: s.L, H: s.H }));
   // v1's pole: CylinderGeometry(0.035, 0.06, 1, 8, 1) from its foot, scaled (h / 6, h, h / 6) a site
   const pole = new THREE.CylinderGeometry(0.035, 0.06, 1, 8, 1); pole.translate(0, 0.5, 0);

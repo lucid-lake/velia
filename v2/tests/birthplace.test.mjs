@@ -20,7 +20,7 @@ const off = (h, w) => Math.abs(((h - w + 540) % 360) - 180);
 const store = (init = {}) => { const v = { ...init }; return { get: (k) => v[k], set: (k, x) => { v[k] = x; }, v }; };
 const { depthAt } = bakedDepth();
 
-test('the rows: 4 in the bay, Open lake, Off Ski Run (South Lake, on its own level) and the yacht club\'s slip, all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
+test('the rows: 4 in the bay, Open lake, Off Ski Run (South Lake, on its own level) and Lakeside Marina, all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
   assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'vikingsholm', 'narrows', 'lake', 'ski-run', 'harbour']);
   for (const r of ROWS) { assert.ok(r.name && r.why && r.look && r.region, `${r.id}: name, why, look, region`); assert.equal(r.locked, false); }
   assert.equal(W.start.x, 1200); assert.equal(W.start.headingDeg, 251, 'the waters file\'s start is untouched (v1, ?start=)');

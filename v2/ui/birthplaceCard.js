@@ -34,7 +34,8 @@ export function miniBoxOf(rows) {
   const pts = rows.filter((r) => Number.isFinite(r.x) && Number.isFinite(r.z));
   if (!pts.length) return Object.freeze([-900, -1800, 3500, 2700]);
   const xs = pts.map((r) => r.x), zs = pts.map((r) => r.z), r100 = (v) => Math.round(v / 100) * 100;
-  const x0 = r100(Math.min(...xs) - 900), x1 = r100(Math.max(...xs) + 900), w = x1 - x0;
+  const pad = Math.max(900, 0.08 * (Math.max(...xs) - Math.min(...xs)));   // a pin's name keeps its room (the test's 6 % of the width) on a wide table
+  const x0 = r100(Math.min(...xs) - pad), x1 = r100(Math.max(...xs) + pad), w = x1 - x0;
   const zc = (Math.min(...zs) + Math.max(...zs)) / 2, h = r100(Math.max(Math.max(...zs) - Math.min(...zs) + 2 * Math.max(700, 0.07 * w), w / 2.4));
   return Object.freeze([x0, r100(zc - h / 2), w, h]);
 }

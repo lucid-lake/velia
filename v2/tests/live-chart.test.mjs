@@ -42,7 +42,7 @@ test('the projection: Fannette Island and every pin sit at their world places on
   const { edgePoint } = await import('../ui/chart/edge.js');
   for (const p0 of pins) {
     const e = edgePoint(p0.x, p0.z, B), p = { ...p0, x: e.x, z: e.z };
-    assert.equal(e.far, p0.id === 'ski-run' || p0.id === 'lake' || p0.id === 'harbour', `${p0.id}: past the bay's ground only South Lake's (Off Ski Run, the yacht club) and Rubicon Point's pins`);
+    assert.equal(e.far, p0.id === 'ski-run' || p0.id === 'lake' || p0.id === 'harbour', `${p0.id}: past the bay's ground only South Lake's (Off Ski Run, Lakeside Marina) and Rubicon Point's pins`);
     assert.ok(isWater(px(p.x, p.z)), `${p.id} (${p.x}, ${p.z}) on water on the ground (${px(p.x, p.z)})`);
     assert.ok(depthAt(p.x, p.z) > 2.6, `${p.id} on navigable water`);
     assert.ok(p.x > B.x0 && p.x < B.x1 && p.z > B.z0 && p.z < B.z1, `${p.id} inside the ground's box`);

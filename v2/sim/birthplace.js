@@ -4,7 +4,7 @@
 // (400 m) land probe along it (toward the hero itself it stops 200 m short of it) (land inside it: the other tack; both blocked: the pick stands, flagged `blocked`, a data bug the
 // check tool fails on). A 55° turn either way from 105° off is still sailing: never in irons on the first touch. The fireworks
 // evening faces the show instead, turned out to BIRTH.showIronsDeg (50°) off the wind when the show lies closer to it.
-// A row with a `berth` (the harbour by Camp Richardson, docking phase 1) starts tied up in its slip instead: the berth's
+// A row with a `berth` (Lakeside Marina, docking phase 1) starts tied up in its slip instead: the berth's
 // own pose (x, z, headingDeg: bow in, port side to the finger), no way on, whatever the wind; the seamanship ties her up there
 // (v2/sim/seamanship.js berth) and the first throttle touch casts off. Its pin carries the harbour symbol on the chart.
 // Pure: no DOM, no GPU, no Math.random, no wall clock.
@@ -55,10 +55,14 @@ const berthOf = (b) => ({ x: b.x, z: b.z, headingDeg: b.headingDeg, basin: Array
 // is this pose a berth start (the harbour's slip)? B.place and the seamanship read it
 export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) && Number.isFinite(pose.berth.z);
 
+// other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour)
+export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour' });
+
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {
   if (!rows.length) return null;
-  return rows.find((r) => r.id === pick) ?? rows.find((r) => r.id === BIRTH.first) ?? rows[0];
+  const id = BIRTH_ALIAS[pick] ?? pick;
+  return rows.find((r) => r.id === id) ?? rows.find((r) => r.id === BIRTH.first) ?? rows[0];
 }
 
 // the land probe: true when water under keelM lies within probeM along headingDeg from (x, z)

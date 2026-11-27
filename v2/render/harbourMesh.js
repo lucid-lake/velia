@@ -1,5 +1,5 @@
-// The harbour's geometry (docking phase 1, the detail round): the marina by Camp Richardson built from its plan
-// (v2/assets/towns/harbour.json, tools/v2-harbour-bake.mjs: v1's harbourLayout) as one static mesh, every surface tagged with
+// The harbour's geometry (docking phase 1): Lakeside Marina built from its plan (v2/assets/towns/harbour.json,
+// tools/v2-harbour-bake.mjs) as one static mesh, every surface tagged with
 // its part (the material v2/render/harbour.js shades procedurally: no texture). Pure: no DOM, no GPU (the tests build it).
 //   Floating docks: a composite deck (its boards are the shader's, not geometry), a dark rub rail round the lip, the float's dark
 //     body under it, 0.45 m of freeboard; an aluminium gangway with handrails from the bank to each main dock and from the fuel dock
@@ -8,8 +8,8 @@
 //     waterline); a darker band where a pile passes the deck (the contact's occlusion).
 //   Cleats on every finger (at its root and its tip, both edges; the lite tier: the tips), power and water pedestals on the main
 //     docks (a lamp under the cap), white bumpers on the fingers' outer corners.
-//   The rock breakwater as riprap (deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core) and the sheet-pile
-//     crib with its concrete cap; a light on each head (green on the mound, red on the crib: red right returning).
+//   The rock walls as riprap (deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core) and the sheet-pile crib
+//     with its concrete cap; a light on each entrance head (the plan's colour: red right returning).
 //   The yacht club and its wing (siding, a gable roof with eave and rake overhangs, fascia and soffit, framed windows, a water-side
 //     glass band, a terrace with a railing; its flagpole and flag are the landmarks', render/landmarks.js club-lawn), the boathouse on the crib, the
 //     fuel kiosk with its canopy and two pumps; the launch ramp's slab.
@@ -36,7 +36,7 @@ export const HARBOUR = Object.freeze({
   gangwayM: 6, gangwayW: 1.2, railH: 0.95,
   pileR: 0.16, pileJit: 0.18, capR: 0.19,
   rockMin: 0.7, rockMax: 1.6, rockFloor: -2.4,
-  headLightH: 4.2, deckY: 0.976,
+  headLightH: 2.6, deckY: 0.976,
 });
 
 // the dock lines' radius (m): a 16 mm line drawn at 22 mm so it reads from the start view (the Boat view's 36 m), in white braid
@@ -307,7 +307,8 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     counts.buildings++;
     // the canopy over the pumps: four posts and a flat roof with its fascia band, 4 m along the fuel dock beside the kiosk
     const e = kiosk.dir, ez = [-e[1], e[0]], cx = kiosk.x + e[0] * 5.5, cz = kiosk.z + e[1] * 5.5, yb = kiosk.y;
-    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * 1.5, cz + e[1] * su * 2.6 + ez[1] * sv * 1.5, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole });
+    const pw = Math.min(1.5, kiosk.d / 2);   // the posts stand on the deck (a narrow dock's: 1 m either side)
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * pw, cz + e[1] * su * 2.6 + ez[1] * sv * pw, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole });
     box(S, cx, cz, yb + 3.2, yb + 3.55, e, 3.2, 2.0, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
     for (const sv of [-0.6, 0.6]) {
       const px = cx + ez[0] * sv, pz = cz + ez[1] * sv;
@@ -331,7 +332,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     } else if (d.kind === 'finger' || d.kind === 'fuel' || d.kind === 'float') { floatingDock(S, d); counts.docks++; }
     else if (d.kind === 'gangway') {
       const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L];
-      gangway(S, d.a, d.deckY + 0.05, [d.b[0] - e[0] * 1.5, d.b[1] - e[1] * 1.5], 1.62, d.width, true); counts.gangways++;
+      gangway(S, d.a, d.deckY + 0.05, d.b, Math.max(0.6, d.bedB ?? 1.4) + 0.2, d.width, true); counts.gangways++;   // up to the bank
     } else if (d.kind === 'pier') {
       // the public pier: fixed timber on its piles, a stringer under the deck's edges
       boxAB(S, d.a, d.b, d.deckY - 0.16, d.deckY, d.width / 2, { top: PART.timber, side: PART.timber, end: PART.timber });
@@ -364,6 +365,9 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     cyl(S, x, z, [t, t + 0.05, t + 0.1], HB.capR, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 });
     counts.piles++;
   });
+
+  // ---- the old pier's pilings (Lakeside Pier's, outside the wall): bare weathered timber, uneven, no caps, from the bed ----
+  for (const [x, z, top, bed] of H.oldPiles ?? []) { cyl(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17, Math.max(5, T.pileSides - 2), PART.pile); counts.oldPiles = (counts.oldPiles ?? 0) + 1; }
 
   // ---- the breakwaters ----
   const shapes = rockShapes(T.rockDetail);
@@ -401,14 +405,17 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
         boxAB(S, a, b, bw.crestY - 0.35, bw.crestY, bw.crestWidth / 2 + 0.12, { top: PART.concrete, side: PART.concrete, end: PART.concrete });
       }
     }
-    // the head's light: a white post on a concrete base, the lantern (green on the mound, red on the crib), a cap
-    const hp = bw.path[bw.path.length - 1], pp = bw.path[bw.path.length - 2], hl = Math.hypot(hp[0] - pp[0], hp[1] - pp[1]);
-    const back = bw.kind === 'rock' ? 3.0 : 1.2, lx = hp[0] - (hp[0] - pp[0]) / hl * back, lz = hp[1] - (hp[1] - pp[1]) / hl * back, y0 = bw.crestY;
-    const e0 = [(hp[0] - pp[0]) / hl, (hp[1] - pp[1]) / hl];
-    box(S, lx, lz, y0 - 0.6, y0 + 0.4, e0, 0.7, 0.7, { top: PART.concrete, side: PART.concrete });
-    cyl(S, lx, lz, [y0 + 0.4, y0 + HB.headLightH], 0.14, 10, PART.pole);
-    cyl(S, lx, lz, [y0 + HB.headLightH, y0 + HB.headLightH + 0.45], 0.2, 10, PART.lamp, { code: bw.kind === 'rock' ? LAMP.green : LAMP.red });
-    cyl(S, lx, lz, [y0 + HB.headLightH + 0.45, y0 + HB.headLightH + 0.55], 0.26, 10, PART.trim, { capPart: PART.trim, rTop: 0.1 });
+    // the head's light (the plan's: red or green; none on an outer arm): a white post on a concrete base, the lantern, a cap
+    if (!bw.light) continue;
+    const hp = bw.path[bw.path.length - 1], pp = bw.path[bw.path.length - 2], segL = Math.hypot(hp[0] - pp[0], hp[1] - pp[1]);
+    const back = bw.kind === 'rock' ? 3.0 : 0.8, lx = hp[0] - (hp[0] - pp[0]) / segL * back, lz = hp[1] - (hp[1] - pp[1]) / segL * back, y0 = bw.crestY;
+    const e0 = [(hp[0] - pp[0]) / segL, (hp[1] - pp[1]) / segL];
+    // a marina's entrance light: a 2.6 m galvanised post on a small plinth, a 0.3 m lantern, its cap
+    const hl = HB.headLightH, pr = bw.free || bw.crestWidth < 1.5 ? 0.3 : 0.5;
+    box(S, lx, lz, y0 - 0.2, y0 + 0.15, e0, pr, pr, { top: PART.concrete, side: PART.concrete });
+    cyl(S, lx, lz, [y0 + 0.15, y0 + hl], 0.06, 8, PART.metal);
+    cyl(S, lx, lz, [y0 + hl, y0 + hl + 0.3], 0.13, 10, PART.lamp, { code: bw.light === 'red' ? LAMP.red : LAMP.green });
+    cyl(S, lx, lz, [y0 + hl + 0.3, y0 + hl + 0.37], 0.16, 10, PART.trim, { capPart: PART.trim, rTop: 0.05 });
     counts.lights++;
   }
   // the launch ramp's slab
@@ -421,7 +428,8 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     // her port side is to the finger (slipPose): the fenders and the lines on the port side
     for (const along of [2.0, 0.3, -1.6]) { const f = P(along, -1.66, 0.35); cyl(S, f[0], f[2], [f[1] - 0.28, f[1] + 0.28], 0.11, 8, PART.fender, { capPart: PART.fender }); counts.fenders++; }
     if (T.neighbourLines) {
-      for (const [along, deckY, to] of [[3.6, 1.07, [4.6, -2.15]], [-3.8, 0.9, [-4.6, -2.15]]]) {
+      const tip = 4.9 - (H.fingerLen ?? 8.5) + 0.7;   // the finger's tip cleat, m along her from her middle (her bow 0.6 m off the dock)
+      for (const [along, deckY, to] of [[3.6, 1.07, [4.6, -2.15]], [-3.8, 0.9, [tip, -2.15]]]) {
         const a = P(along, -1.1, deckY), b = P(to[0], to[1], HB.freeboard + 0.09);
         tube(S, sagLine(a, b, 0.16, T.ropeSegs), ROPE_R, T.ropeSides, PART.line); counts.lines++;
       }

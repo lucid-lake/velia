@@ -767,28 +767,26 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
 
-## The harbour in detail (docking phase 1, the detail round: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
+## The harbour in detail (docking phase 1: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
 
-The marina by Camp Richardson, where the yacht club start lies tied up, is drawn by its own pipeline near it; the towns' coarse
-harbour (v1's merged mesh and its rocks, towns.js MESH.harbour and MESH.rock) steps aside while it draws (towns.hide; the shore's
-mirror keeps the coarse proxies). Its plan is v1's harbourLayout baked to 20 kB (`node tools/v2-harbour-bake.mjs`, `--check` in
-the tests); the mesh is built in the page once the eye is within 3.75 km (the lite tier: 1.9 km) and drawn within 3 km (1.5 km).
-- Floating docks: a composite deck (the boards are the shader's: 0.146 m with a 12 mm gap), a dark rub rail round the lip, the
-  float's body to 0.35 m under the water, 0.45 m of freeboard; an aluminium gangway with handrails from the bank to each main dock
-  and from the fuel dock up to the crib; the public pier's timber.
-- Round piles from the bed (or 6 m down), their tops varied ±0.18 m, a cap; a darker band where they pass the deck; the shader's
-  wet band and the growth at the waterline.
-- Cleats (four a finger, two at each main dock's end), pedestals with a lamp under the cap, white bumpers on the fingers' outer
-  corners; the neighbours' lines and fenders; her own lines (a cleat where the tackle made each fast, a sagging rope) and her
-  fenders, rebuilt a frame while tied up (dynamicHarbour).
-- Riprap: four deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core; the sheet-pile crib with its cap; a light
-  on each head, green on the mound, red on the crib.
-- The club and its wing (siding, gable roofs with eaves, rakes, fascia and soffit, framed windows, a water-side glass band, a
-  terrace and its railing; the flag is the landmarks' club-lawn pole), the boathouse, the fuel kiosk, its canopy and two pumps.
-- Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows warm and the
-  lamps lit). The buildings cast into the terrain's sun shadow map.
-- Tiers (src/core/features.js harbourDetail): full on a desktop or a strong tablet, about 162k triangles (the horn cleats: about 14k of it), one draw; lite on a phone or
-  at L2–L3, about 43k triangles (6 pile sides, coarser and fewer rocks, tip cleats only, no bumpers, no neighbours' lines). The
-  neighbours themselves are four slip rows of the boats at anchor (sim/anchoredBoats.js: slips 22, 25, 11, 13), on the rival
-  slots, a desktop and a tablet only. Measured at the harbour start, ABBA against the base: no GPU change beyond run noise on a
-  desktop (+36 calls, most of them the neighbours), none on an emulated phone (the same 52 calls, 21k fewer triangles).
+The game's harbour is **Lakeside Marina**, 4041 Lakeshore Blvd, South Lake Tahoe (the owner's pick, 2026-11-27; v1's invented basin by
+Camp Richardson is gone from v2: the real Camp Richardson has a long pier and a buoy field). Its plan (`node tools/v2-harbour-bake.mjs`,
+`--check` in the tests) is measured from public-domain USGS NAIP orthoimagery (The National Map's NAIP Plus service, scene
+m_3811901_nw_11_060_20220813, flown 2022-08-13, 0.6 m) in the map's own frame: a walled basin of about 45 m a side standing out from the
+shore, a freestanding steel sheet-pile wall off its north-west corner kinked at its head, the entrance between it and the north dock
+facing north, a floating north dock from the beach and a central main dock with fingers, small-boat rows off the west wall and the east
+bulkhead (30 slips at 5 m, fingers 6.5 m: real boats there are 16–23 ft), two alongside berths on the north dock (hers the first: bow
+into the basin, port side to), the fuel berth and kiosk at the north dock's beach end, the ramp at the north-east corner, and the old
+Lakeside Pier's pilings in a line outside. Every v2 bake that read v1's harbourLayout reads this plan now: the tackle's piers, the
+towns (no harbour mesh; OSM's docks inside the marina's box left out), the buildings' marina boats (none there), the logbook's
+harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone).
+- Two levels: the tier's mesh within 3 km (src/core/features.js harbourDetail: full on a desktop, lite on a phone or at L2–L3) and the
+  lite mesh beyond, out to 25 km (a phone: lite to 12 km), the old towns' harbour ranges: the only harbour drawn.
+- Floating docks: a composite deck (the boards are the shader's), a dark rub rail, the float's body to 0.35 m under the water, 0.45 m
+  of freeboard; gangways with handrails; round piles with caps, their tops varied, the wet band and growth at the waterline.
+- Cast-aluminium horn cleats (0.28 m) on every finger; pedestals; corner bumpers; her own white braided lines and fenders while tied up
+  (dynamicHarbour); the neighbours' lines and fenders (four of the fleet's sloops on the main dock's deep slips: the small-boat rows
+  stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
+- Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall).
+- Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
+- Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.

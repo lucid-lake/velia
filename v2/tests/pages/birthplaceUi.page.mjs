@@ -1,5 +1,5 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
-//   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and the yacht club's slip, all on the paper) and no Surprise me, the first visit's Off Fannette lit with Tessie's small mark, the voyage line "Emerald
+//   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's Off Fannette lit with Tessie's small mark, the voyage line "Emerald
 //                       Bay · Halcyon 28 ft · Off Fannette"; hover lifts the name; a click picks Off Fannette (the voyage line updates, she is
 //                       there at once) and opens its card, Sail enters and she starts at that birthplace
 //   in play             Esc: the same screen: the pins, a click opens the small card, "Sail from here" moves her under the veil, the menu

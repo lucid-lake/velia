@@ -27,11 +27,11 @@ export async function bakeChartWorld() {
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { loadTownsData, buildTownsLayout } = await import('../classic/src/towns-layout.js');
   const { layoutShoreline } = await import('../src/shoreline-layout.js');
-  const { harbourLayout } = await import('../src/harbour-layout.js');
+  const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
   const T = makeTerrain({ seed: SEED });
   const towns = buildTownsLayout(await loadTownsData(), { heightAt: T.heightAt, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
   const L = layoutShoreline(T, { seed: SEED, realPiers: towns.osmPiers });   // v1's page (src/core/world.js): the real piers
-  const H = harbourLayout({ terrain: T, seed: SEED });
+  const H = harbourPlan();
   const xz = (a) => [r3(a[0]), r3(a[1])];
   return {
     v: 1, seed: SEED,

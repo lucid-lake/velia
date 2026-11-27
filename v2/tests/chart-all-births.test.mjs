@@ -40,7 +40,7 @@ function landed(list, s) {
 const freePart = (s) => ({ l: (s.insets.left ?? 0) + 8, r: s.w - (s.card ? 56 : 8), t: 8, b: s.h - 8 });
 
 test('the first view frames every birthplace of the region table, on the paper, at every landscape size', () => {
-  assert.equal(BIRTHS.length, 6, 'the bay\'s three (Off Fannette, Vikingsholm, the narrows), Open lake, Off Ski Run and the yacht club\'s slip');
+  assert.equal(BIRTHS.length, 6, 'the bay\'s three (Off Fannette, Vikingsholm, the narrows), Open lake, Off Ski Run and Lakeside Marina');
   for (const s of [...PANEL, ...BOX]) {
     const { v, rows } = landed(BIRTHS, s), F = freePart(s);
     for (const r of rows) assert.ok(r.px[0] >= F.l && r.px[0] <= F.r && r.px[1] >= F.t && r.px[1] <= F.b, `${s.name}: ${r.ref} at ${r.px.map((q) => q.toFixed(0))} inside ${JSON.stringify(F)} (${v.mpp.toFixed(1)} m/px)`);

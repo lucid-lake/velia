@@ -1,5 +1,5 @@
 // The harbour start on the real page (docking phase 1: v2/sim/birthplace.js berth rows, v2/sim/seamanship.js berth, v2/ui/flat.js):
-//   desktop, ?birth=harbour   she opens tied up in slip 2 of dock 1 (within 0.6 m of the berth, on its heading), the lines on, the
+//   desktop, ?birth=harbour   she opens tied up alongside Lakeside Marina's north dock (within 0.6 m of the berth, on its heading), the lines on, the
 //                             engine off, the sails down; a few seconds of a 6 m/s wind later she is still there; the − key (the first
 //                             throttle touch) casts off: the lines go, "Lines off." on the skipper's row, the engine starts, she backs
 //                             out of the slip; Start again's place (B.place with the start's berth) puts her back in the slip, tied

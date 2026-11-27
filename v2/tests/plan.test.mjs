@@ -26,7 +26,7 @@ import { makeGeo } from '../../src/sim/geo.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { loadTownsData, buildTownsLayout } from '../../classic/src/towns-layout.js';
 import { layoutShoreline } from '../../src/shoreline-layout.js';
-import { harbourLayout } from '../../src/harbour-layout.js';
+import { harbourPlan } from '../../tools/v2-harbour-bake.mjs';
 import { buildChart } from '../../src/sim/modes/chill/navigator.js';
 import { CHANNEL, channelAt } from '../terrain/channel.js';
 
@@ -64,7 +64,9 @@ async function v1() {
   const T = makeTerrain({ seed: 1 });
   const towns = buildTownsLayout(await loadTownsData(), { heightAt: T.heightAt, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
   const L = layoutShoreline(T, { seed: 1, realPiers: towns.osmPiers });   // v1's page (src/core/world.js)
-  const H = { ...harbourLayout({ terrain: T, seed: 1 }), boats: [] };     // the slips empty, as the game's
+  // the harbour: v2's own (Lakeside Marina, tools/v2-harbour-bake.mjs) on both sides, so the test holds the terrain, the shoreline and
+  // the A* to v1's (v1's invented harbour by Camp Richardson is not the game's)
+  const P = harbourPlan(), H = { ...P, boats: [] };
   return (v1World = { T, L, H });
 }
 const grid = () => decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(OUT))));

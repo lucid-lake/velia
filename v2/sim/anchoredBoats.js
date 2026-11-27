@@ -59,12 +59,13 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-viking-2', anchorage: 'Anchorage off Vikingsholm', at: Object.freeze([-452, 122]), tint: '#e9e4d8', phase: 0.61 }),
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
-  // the yacht club's neighbours (docking phase 1, the detail round): four boats tied up in their slips at the harbour, bow in, port
-  // side to the finger, as the player's own berth (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 22 and 25
-  // offshore of hers on dock 1 (never between the opening view and her), 11 and 13 across the fairway on dock 0; v2/tests/harbour.test.mjs holds them to the plan). A slip row
+  // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
+  // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
+  // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of
+  // her would close the 9 m fairway; v2/tests/harbour.test.mjs holds them to the plan). A slip row
   // never swings and shows no riding light (she is made fast, not at anchor); her lines and fenders are the harbour's mesh
-  ...[[22, '#e9e4d8', 0.22, 5205.113, 1658.252, 281.91], [25, '#22303f', 0.48, 5208.207, 1643.576, 281.91], [11, '#c9c8c0', 0.71, 5240.115, 1675.279, 101.91], [13, '#5a2e2a', 0.93, 5242.177, 1665.495, 101.91]]
-    .map(([id, tint, phase, x, z, headingDeg]) => Object.freeze({ id: `slip-${id}`, anchorage: 'The yacht club', slip: Object.freeze({ id, x, z, headingDeg }), tint, phase })),
+  ...[[7, '#e9e4d8', 0.22, 12889.666, -529.863, 107.27], [5, '#22303f', 0.48, 12886.697, -520.313, 107.27], [13, '#c9c8c0', 0.71, 12898.211, -516.138, 287.27], [15, '#5a2e2a', 0.93, 12901.18, -525.688, 287.27]]
+    .map(([id, tint, phase, x, z, headingDeg]) => Object.freeze({ id: `slip-${id}`, anchorage: 'Lakeside Marina', slip: Object.freeze({ id, x, z, headingDeg }), tint, phase })),
 ]);
 
 // her swing circle's radius at an anchor in depth d (m), or on a ball

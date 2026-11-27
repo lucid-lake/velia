@@ -51,13 +51,13 @@ test('G1: v1\'s ruin, stone house and waterfall, baked from src/landmarks.js on 
   for (const k of ['1:6f6c66', '1:7a766d', '2:5a6436', '0:3a2a1c', '0:1a1d20', '3:f2f5f4', '4:e6ecec']) assert.ok(kinds.has(k), `material ${k}`);
 });
 
-test('G2: the five flags at v1\'s sites (the lawn, two pier heads, the club, the harbour pier) with v1\'s poles', () => {
+test('G2: the three flags at v1\'s sites (the lawn, two pier heads) with v1\'s poles; v1\'s invented harbour\'s two (its club, its pier) are gone with it', () => {
   const S = J.flags.sites;
-  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'stone-house-pier', 'camp-pier', 'club-lawn', 'harbour-pier']);
-  // the audit's v1 probe: poles at (−534, 186), (−510, 104), (369, −595), (5204, 1709), (5342, 1630)
-  const probe = [[-534, 186], [-510, 104], [369, -595], [5204, 1709], [5342, 1630]];
+  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'stone-house-pier', 'camp-pier']);
+  // the audit's v1 probe: poles at (−534, 186), (−510, 104), (369, −595)
+  const probe = [[-534, 186], [-510, 104], [369, -595]];
   S.forEach((s, i) => assert.ok(Math.hypot(s.x - probe[i][0], s.z - probe[i][1]) < 1.5, `${s.name} at (${s.x}, ${s.z})`));
-  assert.equal(J.poles.length, 5);
+  assert.equal(J.poles.length, 3);
   for (const [i, p] of J.poles.entries()) { let top = -Infinity; for (let k = 1; k < p.pos.length; k += 3) top = Math.max(top, p.pos[k]); assert.ok(Math.abs(top - S[i].y - S[i].h) < 1e-3, `${S[i].name}'s pole ${S[i].h} m`); }
 });
 
@@ -84,8 +84,8 @@ test('G2: each flag flies from the local wind at 5 Hz: limp under 0.6 m/s, level
   for (let i = 0; i < sites.length; i++) assert.ok(F.flight(i).droop > 70 * Math.PI / 180, 'limp: hangs ≈ 82° below level');
   speed = 8; calls = 0;
   for (let k = 1; k <= 600; k++) F.update(k / 60);   // 10 s at 60 fps
-  // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (5, 4.3, 3.8, 3.4, 3.1 Hz: 196 in 10 s)
-  assert.ok(calls >= 185 && calls <= 205, `≈ 5 samples a second a flag, staggered (${calls} in 10 s)`);
+  // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (5, 4.3, 3.8 Hz: about 130 in 10 s)
+  assert.ok(calls >= 120 && calls <= 140, `≈ 5 samples a second a flag, staggered (${calls} in 10 s)`);
   for (let i = 0; i < sites.length; i++) {
     const f = F.flight(i);
     assert.ok(f.droop < 5 * Math.PI / 180, `level in 8 m/s (${(f.droop * 180 / Math.PI).toFixed(1)}°)`);

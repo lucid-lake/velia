@@ -1,5 +1,5 @@
-// The harbour start (docking phase 1: v2/sim/birthplace.js berth rows, v2/sim/seamanship.js berth, v2/sim/boat.js place): the yacht
-// club's row starts tied up in slip 2 of dock 1 on the real pier file (v2/assets/towns/piers.json), no way on, the engine off and the
+// The harbour start (docking phase 1: v2/sim/birthplace.js berth rows, v2/sim/seamanship.js berth, v2/sim/boat.js place): Lakeside
+// Marina's row starts tied up alongside its north dock on the real pier file (v2/assets/towns/piers.json), no way on, the engine off and the
 // sails down. She stays at the slip under wind until the first throttle touch, which casts off ("Lines off.") and she motors out
 // astern on the real engine, prop walk and windage; held at the slip before the pier file is in; a reset there (B.place with the
 // berth: Start again, a move to the pin, the first card's pick) puts her back in the same slip, tied up.
@@ -33,7 +33,7 @@ function harbour({ windMs = 4, windFrom = 200, piers = PIERS } = {}) {
   return { B, sea, said, run, off, turn };
 }
 
-test('the berth: slip 2 of dock 1, bow in, 0.2 m off its finger on the port side; clear of every pier, within the tie-up\'s 1 m', () => {
+test('the berth: alongside the north dock, bow into the basin, 0.2 m off the dock on the port side; clear of every pier, within the tie-up\'s 1 m', () => {
   assert.ok(isBerth(POSE) && POSE.rule === 'berth' && POSE.speed === 0, 'a berth pose, no way on');
   const tk = createTackle({ piers: PIERS });
   const s = { x: POSE.x, z: POSE.z, heading: POSE.headingDeg * DEG, u: 0, v: 0, yawRate: 0, sog: 0 };

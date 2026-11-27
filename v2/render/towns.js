@@ -638,7 +638,7 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
   }
   let casting = true;   // the in-page A/B (main.js hook.setTownsShadow)
   const shRange = Object.fromEntries(SHADOW_MESHES.map((m) => [m, 1e9]));   // the light's box culls (render/shadow.js: ±2.5 km)
-  const baseRange = phone ? RANGE.phone : RANGE.desktop, range = { ...baseRange };   // range: hide() zeroes a mesh's (the harbour's own draw near it)
+  const range = phone ? RANGE.phone : RANGE.desktop;
   const stats = { shadowDraws: 0, bytes: 0, shoreBytes: 0, maskBytes: 0, maskGpuBytes: 0, instances: 0, verts: 0, draws: 0, drawn: 0, triangles: 0, ready: false, maskReady: false, loadMs: null, sets: [], log: [] };
   let arr = null, vbuf = null, ibuf = null, instBuf = null, maskBuf = null, maskBytes = null, maskOff = 0;
   const draws = [], planes = new Float64Array(20);
@@ -716,8 +716,6 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
     stats, range, get arrays() { return arr; }, loadSets,
     get queued() { return !!maskBytes; },
     load, pump, setMarks, setShadow(on) { casting = !!on; },
-    // the coarse harbour and its rocks hidden while the harbour's own detailed draw (render/harbour.js) shows it; the mirror keeps them
-    hide(meshes, on) { for (const m of meshes) { range[m] = on ? 0 : baseRange[m]; if (m in shRange) shRange[m] = on ? 0 : 1e9; } },
     // #41c: the shore's mirror, in the aerial pass after the land's (main.js); off (the A/B, or nothing near) the map's
     // count word reads 0 and the water skips it
     mirrorStats: mStats,

@@ -1,12 +1,12 @@
-// The harbour by Camp Richardson, drawn in detail (docking phase 1, the detail round; geometry: v2/render/harbourMesh.js from
-// v2/assets/towns/harbour.json). One static mesh in one pipeline, one draw (two while the player's own lines are out), lit as the
+// Lakeside Marina, drawn in detail (docking phase 1; geometry: v2/render/harbourMesh.js from v2/assets/towns/harbour.json). One static mesh in one pipeline, one draw (two while the player's own lines are out), lit as the
 // shore is (render/towns.js SHORE_LIGHT_WGSL: the sun through the transmittance, the terrain's shadow, the sky's diffuse and
 // reflection, the aerial perspective, the clouds in front; under the waterline through the water column). Every surface is
 // procedural in the fragment stage by its part, filtered to its mean when small (no texture, nothing new on the wire but the 20 kB
 // plan): the composite deck's boards and gaps, the rub rail, the float's shadowed body, the piles' grain, wet band and growth, the
 // riprap's granite with its wet line, the sheet piles' pans, the club's siding, standing-seam roof, framed glass (the sky in it by
-// day, warm lit panes after dusk), the head lights (green and red) and the pedestals' lamps at night. Within RANGE of the harbour only (its own and the towns' coarse harbour beyond: towns.hide); the
-// buildings cast into the terrain's sun shadow map.
+// day, warm lit panes after dusk), the head lights (green and red) and the pedestals' lamps at night. Two levels: the tier's mesh
+// within RANGE (3 km; a phone's lite 12 km) and the lite one beyond it out to the far range (25 km): the only harbour drawn (the
+// towns carry none since the move). The buildings cast into the terrain's sun shadow map.
 //   const HB = createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, neighbours, errors })
 //   HB.load() (once near; a capture: await HB.prime()); HB.update(eye, viewProj, { t, dyn }) in fill(); HB.draw(pass, c)
 //   HB.near: drawn this frame (the towns hide their coarse harbour then); HB.shadowCaster (render/shadow.js addCaster)
@@ -19,9 +19,9 @@ import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP } from './harbourMesh.
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
-export const RANGE = Object.freeze({ full: 3000, lite: 1500, buildK: 1.25 });
+export const RANGE = Object.freeze({ full: 3000, lite: 1500, far: 25000, farPhone: 12000, buildK: 1.05 });   // far: the old towns' harbour ranges (render/towns.js RANGE)
 export const LOOK = Object.freeze({ winRad: 0.065, lampRad: 0.9, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
-export const HARBOUR_CENTRE = Object.freeze([5170, 1650]);   // the plan's box middle (world m): the range test before the plan is in
+export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina's box middle (world m): the range tests
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
 const P = PART;
@@ -191,15 +191,15 @@ struct HarbourU { t: vec4f, origin: vec4f }
 
 // is the eye within r of the harbour's box (or its centre before the plan is in)?
 export const nearHarbour = (eye, box, r) => {
-  if (!box) return Math.hypot(eye[0] - HARBOUR_CENTRE[0], eye[2] - HARBOUR_CENTRE[1]) < r + 250;
+  if (!box) return Math.hypot(eye[0] - HARBOUR_CENTRE[0], eye[2] - HARBOUR_CENTRE[1]) < r + 160;
   const dx = Math.max(box[0] - eye[0], 0, eye[0] - box[3]), dz = Math.max(box[2] - eye[2], 0, eye[2] - box[5]);
   return Math.hypot(dx, dz) < r;
 };
 
-export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', neighbours = [], loadPlan = null, ready = () => true, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
-  const range = RANGE[tier] ?? RANGE.full;
-  const stats = { tier, ready: false, near: false, verts: 0, triangles: 0, shadowTris: 0, buildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
-  let mesh = null, vbuf = null, ibuf = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false;   // eslint-disable-line prefer-const
+export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', phone = false, neighbours = [], loadPlan = null, ready = () => true, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
+  const range = RANGE[tier] ?? RANGE.full, farRange = phone ? RANGE.farPhone : RANGE.far;
+  const stats = { tier, ready: false, near: false, level: null, verts: 0, triangles: 0, farTriangles: 0, shadowTris: 0, buildMs: null, farBuildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
+  let mesh = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false;
   const ubuf = device.createBuffer({ label: 'harbour-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U4 = new Float32Array(8);
   const planes = new Float64Array(20), shPlanes = new Float64Array(20);
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
@@ -218,58 +218,73 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }] });
   shBG = device.createBindGroup({ label: 'harbour-shadow', layout: shBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }, { binding: 1, resource: { buffer: ubuf } }] });
   const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };
-  function land(H) {
+  // two levels: the tier's own mesh near (RANGE[tier]) and the lite one past it out to the far range (a phone's lite serves both)
+  const levels = [{ tier, range, mesh: null, vbuf: null, ibuf: null }];
+  if (tier !== 'lite') levels.push({ tier: 'lite', range: farRange, mesh: null, vbuf: null, ibuf: null }); else levels[0].range = farRange;
+  let plan = null, drawn = null;
+  function build(L) {
     const t0 = performance.now();
-    mesh = buildHarbour(H, { tier, neighbours });
-    stats.buildMs = +(performance.now() - t0).toFixed(1);
-    U4[4] = mesh.origin[0]; U4[5] = 0; U4[6] = mesh.origin[1]; U4[7] = 0;
-    device.queue.writeBuffer(ubuf, 0, U4);
-    vbuf = mk(mesh.V, GPUBufferUsage.VERTEX, 'harbour-verts'); ibuf = mk(mesh.I, GPUBufferUsage.INDEX, 'harbour-index');
-    dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-    stats.verts = mesh.verts; stats.triangles = mesh.I.length / 3; stats.shadowTris = mesh.shadowCount / 3; stats.bytes = mesh.V.byteLength + mesh.I.byteLength; stats.counts = mesh.counts; stats.ready = true;
+    L.mesh = buildHarbour(plan, { tier: L.tier, neighbours: L === levels[0] ? neighbours : [] });
+    L.ms = +(performance.now() - t0).toFixed(1);
+    L.vbuf = mk(L.mesh.V, GPUBufferUsage.VERTEX, `harbour-verts-${L.tier}`); L.ibuf = mk(L.mesh.I, GPUBufferUsage.INDEX, `harbour-index-${L.tier}`);
+    if (L === levels[0]) {
+      mesh = L.mesh;
+      U4[4] = mesh.origin[0]; U4[5] = 0; U4[6] = mesh.origin[1]; U4[7] = 0;
+      device.queue.writeBuffer(ubuf, 0, U4);
+      stats.verts = mesh.verts; stats.triangles = mesh.I.length / 3; stats.shadowTris = mesh.shadowCount / 3; stats.counts = mesh.counts; stats.buildMs = L.ms;
+    } else { stats.farTriangles = L.mesh.I.length / 3; stats.farBuildMs = L.ms; if (!mesh) { U4[4] = L.mesh.origin[0]; U4[6] = L.mesh.origin[1]; device.queue.writeBuffer(ubuf, 0, U4); } }
+    stats.bytes = levels.reduce((b, q) => b + (q.mesh ? q.mesh.V.byteLength + q.mesh.I.byteLength : 0), 0);
+    stats.ready = true;
   }
   function load() {
     return (loadP ??= (async () => {
-      const H = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
-      land(H);
+      plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
+      dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     })().catch((e) => { errors.push(`harbour: ${e?.message ?? e}`); }));
   }
   const scratch = { V: new ArrayBuffer(DYN_CAP.verts * STRIDE), I: new Uint32Array(DYN_CAP.idx) };
+  const inView = (box, vp) => (frustumPlanes(vp, planes), boxInFrustum(planes, box[0], box[1], box[2], box[3], box[4], box[5]));
   return {
-    stats, range, load, prime: () => load(),
-    get near() { return near; }, get mesh() { return mesh; },
+    stats, range, farRange, load,
+    // a capture: the plan and the levels the eye needs before the first frame
+    async prime(eye = null) { if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
+    get near() { return near; }, get mesh() { return mesh; }, get level() { return drawn?.tier ?? null; },
     // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld } | null }
     update(eye, viewProj, o = {}) {
-      const want = nearHarbour(eye, mesh?.box ?? null, range * RANGE.buildK);
-      if (want && !loadP) load();
-      near = !!mesh && ready() && nearHarbour(eye, mesh.box, range) && (frustumPlanes(viewProj, planes), boxInFrustum(planes, mesh.box[0], mesh.box[1], mesh.box[2], mesh.box[3], mesh.box[4], mesh.box[5]));
-      stats.near = near;
-      if (!near) { stats.draws = 0; return; }
+      if (!loadP && nearHarbour(eye, null, farRange)) load();
+      // a level is built once the eye comes within its range (one a frame: the near one first)
+      if (plan) { const L = levels.find((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK)); if (L) build(L); }   // the near level a little ahead of its range; the far one at it
+      drawn = ready() ? levels.find((q) => q.mesh && nearHarbour(eye, q.mesh.box, q.range)) ?? null : null;
+      near = !!drawn && drawn === levels[0] && inView(drawn.mesh.box, viewProj);
+      if (drawn && !inView(drawn.mesh.box, viewProj)) drawn = null;
+      stats.near = near; stats.level = drawn?.tier ?? null;
+      if (!drawn) { stats.draws = 0; return; }
       U4[0] = (o.t ?? 0) % 1000;
       device.queue.writeBuffer(ubuf, 0, U4);
       dynCount = 0;
       const d = o.dyn;
-      if (d && ((d.lines?.length ?? 0) > 0 || d.fenders)) {
+      if (near && d && ((d.lines?.length ?? 0) > 0 || d.fenders)) {
         const r = dynamicHarbour(d.pose, d.lines, d.fenders, mesh.origin, d.toWorld, DYN_CAP, scratch);
         if (r.count) { device.queue.writeBuffer(dvbuf, 0, r.V, 0, r.verts * STRIDE); device.queue.writeBuffer(dibuf, 0, r.I.buffer, 0, r.count * 4); dynCount = r.count; stats.dynVerts = r.verts; }
       }
       stats.draws = 1 + (dynCount ? 1 : 0);
     },
     draw(pass, c) {
-      if (!near) return;
+      if (!drawn) return;
+      const M = drawn.mesh;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
       pass.setPipeline(reg.get('harbour'));
-      pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint32'); pass.drawIndexed(mesh.I.length); c.calls++; c.triangles += mesh.I.length / 3;
+      pass.setVertexBuffer(0, drawn.vbuf); pass.setIndexBuffer(drawn.ibuf, 'uint32'); pass.drawIndexed(M.I.length); c.calls++; c.triangles += M.I.length / 3;
       if (dynCount) { pass.setVertexBuffer(0, dvbuf); pass.setIndexBuffer(dibuf, 'uint32'); pass.drawIndexed(dynCount); c.calls++; c.triangles += dynCount / 3; }
     },
-    // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices)
+    // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices of the drawn level)
     shadowCaster: { draw(pass, c) {
-      if (!mesh || !mesh.shadowCount || !ready()) return;
+      const L = drawn; if (!L || !L.mesh.shadowCount || !ready()) return;
       frustumPlanes(shadow.matrix.vp, shPlanes);
-      if (!boxInFrustum(shPlanes, mesh.box[0], mesh.box[1], mesh.box[2], mesh.box[3], mesh.box[4], mesh.box[5])) return;
+      if (!boxInFrustum(shPlanes, L.mesh.box[0], L.mesh.box[1], L.mesh.box[2], L.mesh.box[3], L.mesh.box[4], L.mesh.box[5])) return;
       pass.setBindGroup(1, shBG); pass.setPipeline(reg.get('harbour-shadow'));
-      pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint32'); pass.drawIndexed(mesh.shadowCount); c.calls++;
+      pass.setVertexBuffer(0, L.vbuf); pass.setIndexBuffer(L.ibuf, 'uint32'); pass.drawIndexed(L.mesh.shadowCount); c.calls++;
     } },
   };
 }
