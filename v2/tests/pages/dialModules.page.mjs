@@ -1,7 +1,8 @@
 // The two dials (v2/ui/dials.js, the default; ?dials=cockpit the old dials for one release) as the Chart and the Coach (owner,
 // 2026-11-25; v2/ui/dialsV2.js) on live pages:
-//   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, ui/dialsSky.js): no dial pods drawn; no point of the
-//     ends higher on screen than the console's own top line; the hull's edge at BINOS's and VHF's height close outside them; ?cockpit=wide
+//   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, lens.js, ui/dialsSky.js): no dial pods, no BINOS or
+//     VHF; the cockpit ends at its teak cap (within 4 px) and no point of the ends is higher on screen than the console's own top line;
+//     the 3D binoculars on deck glow under the pointer and a click raises the glasses; ?cockpit=wide
 //     keeps the old coaming and the dials in the bottom corners
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the Pro instruments and the
@@ -59,21 +60,21 @@ const boxes = (page) => page.evaluate(() => {
   out.d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lk-d')) || null;
   return out;
 });
-// the trimmed coaming's ends at BINOS's and VHF's height: the shell's gelcoat and cap trimmed as the page trims them (the same
-// asset and module), projected through the live rig; ring: the lens ring's radius on screen (0.04 m)
+// the trimmed coaming's ends: the shell (gelcoat and teak cap) trimmed as the page trims it (the same asset and modules), projected
+// through the live rig, on screen only: where the teak cap ends and where anything of the shell ends, each side; the console's own top
+// line (the front cap amidships) and the highest point of the ends (outboard of 2.2 m)
 const coamingEnds = (page) => page.evaluate(async () => {
-  const rig = window.__velia.m4.cockpit?.rig ?? window.__velia.m4.rig, { parseCockpit } = await import('/render/cockpit/asset.js'), { trimCockpit } = await import('/render/cockpit/trim.js');
+  const rig = window.__velia.m4.cockpit?.rig ?? window.__velia.m4.rig, { parseCockpit } = await import('/render/cockpit/asset.js'), { trimCockpit } = await import('/render/cockpit/trim.js'), { dropConsoleTools } = await import('/render/cockpit/lens.js');
   const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${window.__velia.m4.cockpit?.stats?.bake ?? 'desktop'}.ckb.gz`)).arrayBuffer()));
-  trimCockpit(a);
-  const P = a.streams.position, bi = rig.project('binos'), vh = rig.project('vhf'), b2 = rig.projectNode(a.json.anchors.binos, [0.04, 0, 0]);
-  let L = Infinity, R = -Infinity, top = Infinity, endTop = Infinity;
-  for (const m of a.json.meshes) { if (!['ck_gelcoat', 'ck_teak_cap'].includes(a.json.materials[m.mat].name)) continue;
-    for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
-      if (Math.abs(P[3 * v]) < 1.5) top = Math.min(top, q.y);   // the console's own top line (the front coaming's cap)
-      if (q.x < bi.x - 6 || q.x > vh.x + 6) endTop = Math.min(endTop, q.y);   // the ends, outboard of BINOS and VHF
-      if (Math.abs(q.y - bi.y) < 10 && q.x < bi.x) L = Math.min(L, q.x); if (Math.abs(q.y - vh.y) < 10 && q.x > vh.x) R = Math.max(R, q.x); } }
+  dropConsoleTools(a); trimCockpit(a);
+  const P = a.streams.position, H = innerHeight, o = { teakL: Infinity, teakR: -Infinity, shellL: Infinity, shellR: -Infinity, top: Infinity, endTop: Infinity };
+  for (const m of a.json.meshes) { const mat = a.json.materials[m.mat].name; if (mat !== 'ck_gelcoat' && mat !== 'ck_teak_cap') continue;
+    for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]); if (q.y < 0 || q.y > H) continue;
+      o.shellL = Math.min(o.shellL, q.x); o.shellR = Math.max(o.shellR, q.x);
+      if (mat === 'ck_teak_cap') { o.teakL = Math.min(o.teakL, q.x); o.teakR = Math.max(o.teakR, q.x); }
+      if (Math.abs(P[3 * v]) < 1.5) o.top = Math.min(o.top, q.y); else if (Math.abs(P[3 * v]) > 2.2) o.endTop = Math.min(o.endTop, q.y); } }
   const g = a.json.roles.inst.g;   // the instruments group (both pods)
-  return { dL: bi.x - L, dR: R - vh.x, ring: Math.hypot(b2.x - bi.x, b2.y - bi.y), pods: !!rig.nodes[g].visible, top, endTop };
+  return { ...o, pods: !!rig.nodes[g].visible };
 });
 const probeD = (page) => page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;width:var(--lk-d)'; document.body.appendChild(p); const w = p.getBoundingClientRect().width; p.remove(); return w; });
 // a round module against a box (the module's circle and its 5 px bezel)
@@ -97,9 +98,23 @@ try {
     check(B.chart.x < B.wind.x && B.wind.x + B.wind.w <= w / 2 && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h) && Math.abs(B.chart.y - B.wind.y) <= 1 && B.chart.x + B.chart.w + 4 <= B.wind.x,
       `${w}×${h}: the Chart then the Coach side by side, top-left in the sky under the bar (bar ${fmt(B.bar)})`);
     const E = await coamingEnds(page);
-    check(E.pods === false && E.dL > 0 && E.dR > 0 && E.dL - E.ring <= 85 * h / 1080 && E.dR - E.ring <= 85 * h / 1080,
-      `${w}×${h}: no dial pods; at BINOS's and VHF's height the hull's edge ${(E.dL - E.ring).toFixed(0)} px outside BINOS, ${(E.dR - E.ring).toFixed(0)} px outside VHF (ring ${E.ring.toFixed(0)} px)`);
+    check(E.pods === false && E.teakL - E.shellL <= 4 && E.shellR - E.teakR <= 4,
+      `${w}×${h}: no dial pods; the cockpit ends at its teak cap: left ${(E.teakL - E.shellL).toFixed(1)} px, right ${(E.shellR - E.teakR).toFixed(1)} px of shell past the cap's end`);
     check(E.endTop >= E.top - 0.5, `${w}×${h}: the ends never rise above the console's top line (highest end point y ${E.endTop.toFixed(0)} px, the console's top ${E.top.toFixed(0)} px)`);
+    // BINOS and VHF are gone from the console; the binoculars on the deck are the control: hover glows, a click raises the glasses
+    const T = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, J = r.json; return { vhf: r.has('vhf'), radio: !!J.roles.tools.radio, at: r.project('binos'), lens: J.lens?.kind ?? null,
+      gone: J.roles.labels.filter((L) => L.text === 'BINOS' || L.text === 'VHF').every((L) => r.nodes[L.mesh].visible === false) }; });
+    check(!T.vhf && !T.radio && T.gone && T.lens === 'bino', `${w}×${h}: no VHF or BINOS button or word on the console; the binoculars on deck (${T.lens})`);
+    if (w === 1280) {
+      await page.mouse.move(T.at.x, T.at.y); await page.waitForTimeout(500);
+      const glow = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, Q = r.json.roles.tools.binoculars; return r.matState[Q.capMat].emissive; });
+      await page.mouse.click(T.at.x, T.at.y); await page.waitForTimeout(1200);
+      const up = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, Q = r.json.roles.tools.binoculars; return { up: document.documentElement.classList.contains('lk-bino-up'), lit: r.matOf[r.json.meshes.findIndex((m) => m.node === Q.ring)] === r.json.roles.amberOn }; });
+      check(glow > 0 && up.up && up.lit, `a hover on the 3D binoculars glows (${glow}); a click raises the glasses (${up.up}) and lights its eyecups (${up.lit})`);
+      await page.keyboard.press('KeyB'); await page.waitForTimeout(1200);
+      check(!(await page.evaluate(() => document.documentElement.classList.contains('lk-bino-up'))), 'B lowers them again');
+      await page.mouse.move(w / 2, h * 0.3); await page.waitForTimeout(400);
+    }
     const st = await page.evaluate(() => ({ dials: window.__velia.m4.ui.station?.dials, dm: document.documentElement.classList.contains('lk-dm') }));
     check(st.dials === 'modules' && st.dm, `${w}×${h}: the cockpit's faces plain (station dials ${st.dials})`);
     noHits(B, ['bar', 'skipper', 'keys', 'pro', 'perf', 'thr', 'fold'], `${w}×${h}`);

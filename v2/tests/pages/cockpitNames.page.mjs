@@ -3,7 +3,7 @@
 // MAIN are cut flat into the teak cap beside their parts; no band and no hover tag.
 //   Desktop: each name drawn, beside its own part, on screen, over no other control's target and apart from the others; no tag on
 //            hover or focus, the focus outline kept, no control's box moves on hover; PRO's toggle drawn ≥ 9.5 px; PRO's targets ≥ 44 px;
-//            a clear gap (≥ 8 px) between the switch panel and VHF's button (owner 2026-11-17).
+//            no VHF button (owner 2026-11-27: the radio speaks by itself; it replaced the 2026-11-17 gap rule beside VHF).
 //   Phone:   no cockpit since: the flat controls' words (Auto, Tack, In, Ease) each on its own control; no tag on a press.
 // Map: v1 read the names' three.js meshes through the cockpit's three camera; v2 reads the same words from the baked asset (each label's
 // node, its mesh's vertices from the CKB1 file, the node's matrix in rig.world) through the rig's own view-projection (rig.vp), the
@@ -43,6 +43,10 @@ async function CKV() {
     const { parseCockpit } = await import('/render/cockpit/asset.js');
     for (const f of ['desktop', 'phone']) {
       const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${f}.ckb.gz`)).arrayBuffer()));
+      if (rig.json.trim && f === 'desktop') {   // the trimmed coaming and the binoculars on deck: the page's own edits (render/cockpit.js)
+        const L = await import('/render/cockpit/lens.js'), { trimCockpit } = await import('/render/cockpit/trim.js');
+        L.dropConsoleTools(a); trimCockpit(a); if (rig.json.lens) L.addLens(a, { kind: rig.json.lens.kind });
+      }
       if (a.json.layout.vertexCount === n) { window.__ckPos = { n, pos: a.streams.position, file: f }; break; }
     }
   }
@@ -128,13 +132,13 @@ try {
     const widths = await page.evaluate(async (a) => (await eval(`(${a[0]})`))(a[1]), [String(DRAWN), String(CKV)]);
     const cells = await page.evaluate(() => [...document.querySelectorAll('.lk-pro .c')].map((e) => { const r = e.getBoundingClientRect(); return { n: e.getAttribute('aria-label') || e.dataset.id, w: r.width, h: r.height }; }).filter((c) => c.w > 0));
     const small = cells.filter((c) => c.w < 43.5 || c.h < 43.5);
-    // look C3: PRO, BINOS, VHF and the four trim controls
-    check(cells.length >= 7 && !small.length, `PRO's ${cells.length} targets ≥ 44 px (${small.map((c) => `${c.n} ${c.w.toFixed(0)}x${c.h.toFixed(0)}`).join(', ') || 'all'})`);
+    // PRO, the binoculars on deck and the four trim controls (VHF went, owner 2026-11-27)
+    check(cells.length >= 6 && !small.length, `PRO's ${cells.length} targets ≥ 44 px (${small.map((c) => `${c.n} ${c.w.toFixed(0)}x${c.h.toFixed(0)}`).join(', ') || 'all'})`);
     // dropped: the second page with ?cockpitlabels=a and the "≥ 1.3 x the old band's push button" ratio: v2 bakes one cockpit (look
     // C3), with no old band to compare against; the absolute floor stays
     check(widths.pro != null && widths.pro >= 9.5, `PRO is drawn ${widths.pro?.toFixed(1)} px wide at 1280 x 720 (≥ 9.5 px)`);
-    const gap = await page.evaluate(async (a) => (await eval(`(${a[0]})`))(a[1]), [String(VHF_GAP), String(CKV)]);
-    check(gap.n[0] > 0 && gap.n[1] > 0 && gap.vhfLeft - gap.panelRight >= 8, `a clear gap between the switch panel and VHF at 1280 x 720: ${(gap.vhfLeft - gap.panelRight).toFixed(1)} px (≥ 8; panel ends ${gap.panelRight.toFixed(1)}, VHF from ${gap.vhfLeft.toFixed(1)})`);
+    const noVhf = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig; return !r.has('vhf') && !r.json.roles.tools.radio && !document.querySelector('.lk-pro .c[data-id=radio]:not([hidden])'); });
+    check(noVhf, 'no VHF button on the console or in the PRO recess (the radio speaks by itself)');
     const ve = await page.evaluate(() => window.__velia.errors.slice());
     check(!errors.length && !ve.length, `no page error (${[...errors, ...ve].join('; ').slice(0, 200) || 'none'})`);
     await ctx.close();

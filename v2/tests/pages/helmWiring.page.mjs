@@ -84,13 +84,13 @@ try {
     // a click on the closed cover is the PRO toggle
     const cells = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.lk-pro .c')].filter((c) => !c.hidden).map((c) => { const r = c.getBoundingClientRect(); return [c.dataset.id, { x: r.x, y: r.y, w: r.width, h: r.height, tab: c.tabIndex }]; })));
     let cs = await cells();
-    // look C3: BINOS and VHF are push-buttons by the instruments, for every player, so their targets stand open or closed
-    check(Object.keys(cs).sort().join() === 'binoculars,pro,radio' && cs.pro.w >= 44 && cs.pro.h >= 44, `closed: one target over the cover, and BINOS's and VHF's (${JSON.stringify(cs)})`);
+    // the binoculars on deck (owner 2026-11-27: BINOS's button and VHF went; the radio speaks by itself) keep their target open or closed
+    check(Object.keys(cs).sort().join() === 'binoculars,pro' && cs.pro.w >= 44 && cs.pro.h >= 44, `closed: one target over the cover, and the binoculars' (${JSON.stringify(cs)})`);
     await page.mouse.click(cs.pro.x + cs.pro.w / 2, cs.pro.y + cs.pro.h / 2); await page.waitForTimeout(700);
     p = await pro(); cs = await cells();
     check(p.pro === true && p.open === 1, `a click on the cover opens PRO (${JSON.stringify(p)})`);
-    const ids = ['pro', 'binoculars', 'radio', 'traveller', 'jibLead', 'vang', 'backstay'];
-    check(ids.every((id) => cs[id] && cs[id].w >= 44 && cs[id].h >= 44 && cs[id].tab >= 0), `open: seven targets, each ≥ 44 px and focusable (${ids.map((id) => `${id} ${cs[id] ? `${Math.round(cs[id].w)}x${Math.round(cs[id].h)}` : '-'}`).join(', ')})`);
+    const ids = ['pro', 'binoculars', 'traveller', 'jibLead', 'vang', 'backstay'];
+    check(!cs.radio && ids.every((id) => cs[id] && cs[id].w >= 44 && cs[id].h >= 44 && cs[id].tab >= 0), `open: six targets (no VHF), each ≥ 44 px and focusable (${ids.map((id) => `${id} ${cs[id] ? `${Math.round(cs[id].w)}x${Math.round(cs[id].h)}` : '-'}`).join(', ')})`);
     const over = ids.some((a, i) => ids.slice(i + 1).some((b) => cs[a] && cs[b] && cs[a].x < cs[b].x + cs[b].w - 1 && cs[b].x < cs[a].x + cs[a].w - 1 && cs[a].y < cs[b].y + cs[b].h - 1 && cs[b].y < cs[a].y + cs[a].h - 1));
     check(!over, 'no two targets overlap');
     // no demo on an automated page; a car answers the pointer (its ribs brighten, an ew-resize cursor) and the focus

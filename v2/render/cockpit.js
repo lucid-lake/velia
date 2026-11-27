@@ -17,6 +17,7 @@ import { BOAT_HEAD, SHADOW_U_FLOATS, MODEL_BYTES } from './boat.js';
 import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
+import { addLens, dropConsoleTools } from './cockpit/lens.js';
 import { parseV2Flags } from '../engine/flags.js';
 
 const STRIDE = 256;
@@ -236,7 +237,11 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const r = await fetch(url); if (!r.ok) throw new Error(`cockpit asset ${r.status}`);
     const bytes = new Uint8Array(await r.arrayBuffer()); stats.bytes = bytes.byteLength;
     const a = await parseCockpit(bytes);
-    if (bake !== 'phone' && trim) stats.trim = trimCockpit(a);   // the dial pods gone, the ends just outside BINOS and VHF (?cockpit=wide: the old coaming)
+    if (bake !== 'phone') {
+      // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
+      dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
+      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a, { kind: fl.lens === 'mono' ? 'mono' : 'bino' }); }   // ?cockpit=wide: the old coaming
+    }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
     stats.loadMs = performance.now() - t0;
