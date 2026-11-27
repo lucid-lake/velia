@@ -1,6 +1,7 @@
 // A region's detail level loads only on selection (v2/terrain/region.js; owner, 2026-11-24: every birthplace outside the bay loads when
 // it is selected). The page's own network requests, recorded:
 //   desktop, Emerald Bay start (Off Fannette)   0 bytes of terrain/south/; the bay's level (bay-h, bay-c, bay-d, its photo) fetched
+//   desktop, a first visit                        Sail on South Lake's level (Lakeside Marina); a page opened in Cruise on the bay's
 //   desktop, ?birth=ski-run                       only the south files of the region levels (south.json, the photo manifest, south-h,
 //                                                 south-c, south-d, the 4 m photo tiles), about 2.26 MB; none of the bay's detail; the
 //                                                 live sampler reads 22.85 m at the pin, its finest level 4 m; she starts there
@@ -57,6 +58,13 @@ try {
     check(r.piers.length === 0 && r.info.sets?.length === 0, `bay start: the south piers never requested (${r.piers.length} requests, sets ${JSON.stringify(r.info.sets)})`);
     check(r.errors.length === 0, `bay start: no page errors (${r.errors.slice(0, 2).join(' | ')})`);
     console.log(`  bay start: ${r.files.length} terrain/photo files; the bay's detail ${r.bay.length} files, ${r.bayBytes} B`);
+  }
+  {
+    // a first visit (no pick): Sail starts in Lakeside Marina's slip on South Lake's level; a page opened in Cruise sails from Cruise's
+    // own start in the bay, so it holds the bay's level
+    const s = await load(DESK, `?${Q}`), c = await load(DESK, `?${Q.replace('mode=sail', 'mode=cruise')}`);
+    check(s.info.level?.key === 'south-lake' && c.info.level?.key === 'bay' && c.south.length === 0, `first visit: Sail on South Lake's level, Cruise on the bay's (${s.info.level?.key}, ${c.info.level?.key}, ${c.south.length} south files)`);
+    check(s.errors.length === 0 && c.errors.length === 0, `first visit: no page errors (${[...s.errors, ...c.errors].slice(0, 2).join(' | ')})`);
   }
   {
     const r = await load(DESK, `?${Q}&birth=ski-run`);
