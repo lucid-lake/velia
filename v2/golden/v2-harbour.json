@@ -1,0 +1,10 @@
+{
+  "name": "v2-harbour",
+  "url": "http://127.0.0.1:5174/?hour=13&wlook=clear&birth=harbour&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "the harbour start: tied up alongside the north dock in Lakeside Marina (docking phase 1), the Boat view's glance toward the shore: the floating docks' boards, rub rails and piles, the cleats, the neighbours in their slips, the sheet-pile walls, the lodge and the office; pending: no reference until the owner has seen it (bless, then drop pending)"
+}
