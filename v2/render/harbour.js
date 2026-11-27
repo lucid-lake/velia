@@ -94,28 +94,61 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
-    case ${P.wall}u: {   // lap siding (0.2 m boards with their drip shadow), a stone base under the first 0.55 m
-      var wallC = hexLin(0x6b777cu);   // code: 0 the kiosk's blue-grey, 1 stained timber, 2 cream, 3 grey
-      if (code == 1u) { wallC = hexLin(0x7b6650u); } else if (code == 2u) { wallC = hexLin(0xcfc6adu); } else if (code == 3u) { wallC = hexLin(0x8a8d8cu); }
-      m.a = wallC * (0.95 + 0.08 * nz(p.xz * 0.5 + vec2f(p.y)));
-      m.a *= 1.0 - 0.35 * seam(p.y + 0.06, 0.2, 0.025);
-      m.rough = 0.8;
+    case ${P.wall}u: {   // siding: code 0 the kiosk's blue-grey lap, 1 dark-stained board and batten, 2 cream lap, 3 grey lap, 4 forest-green lap
+      var wallC = hexLin(0x6b777cu);
+      if (code == 1u) { wallC = hexLin(0x4b3727u); } else if (code == 2u) { wallC = hexLin(0xcfc6adu); } else if (code == 3u) { wallC = hexLin(0x8a8d8cu); } else if (code == 4u) { wallC = hexLin(0x34483bu); }
+      m.a = wallC * (0.93 + 0.12 * nz(p.xz * 0.5 + vec2f(p.y * 0.3))) * (0.9 + 0.14 * nz(vec2f(uv.x * 0.8, p.y * 0.15)));   // weathering streaks
+      let up = vec3f(0.0, 1.0, 0.0); let t = normalize(cross(up, *n) + vec3f(1e-5));
+      if (code == 1u) {
+        // board and batten: 30 cm boards, a 7 cm batten over each joint standing proud (its two edges bend the normal, a shadow
+        // line beside it), the boards' grain up the wall, each board its own stain
+        let per = 0.32; let d = fract(uv.x / per) * per; let fw = max(fwidth(uv.x / per), 1e-4); let k = 1.0 - smoothstep(0.15, 0.5, fw);
+        let e0 = exp(-pow(d / 0.01, 2.0)) + exp(-pow((d - per) / 0.01, 2.0)); let e1 = exp(-pow((d - 0.07) / 0.01, 2.0));
+        *n = normalize(*n + t * (e1 - e0) * 0.9 * k);
+        let bat = step(d, 0.07);
+        m.a *= mix(1.0, mix(0.86 + 0.24 * hh(vec2f(floor(uv.x / per), 3.0)), 1.08, bat) * (1.0 - 0.45 * exp(-pow((d - 0.085) / 0.012, 2.0))), k);
+        m.a *= 0.92 + 0.12 * nz(vec2f(uv.x * 30.0, p.y * 1.5));
+      } else {
+        // lap siding: 20 cm boards, each face tilted out at its butt (the normal), the drip shadow under each butt
+        let f = fract((p.y + 0.06) / 0.2); let fw = max(fwidth(p.y / 0.2), 1e-4); let k = 1.0 - smoothstep(0.15, 0.5, fw);
+        *n = normalize(*n - up * (0.28 * k) * smoothstep(0.0, 0.08, f));   // the board's face tilts down toward its butt; the butt itself in shadow (below)
+        m.a *= mix(1.0 - 0.1, (1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.1, f))) * (0.96 + 0.06 * hh(vec2f(floor((p.y + 0.06) / 0.2), floor(uv.x / 3.7)))), k);
+      }
+      m.rough = 0.82; m.spec = 0.6;
     }
     case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
-      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x7a5a3eu); } else if (code == 2u) { roofC = hexLin(0x70757au); }
+      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); }
       m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3));
-      if (code == 0u) { m.a *= (1.0 - 0.35 * seam(uv.y, 0.25, 0.03)) * (0.9 + 0.2 * hh(floor(vec2f(uv.x / 0.33 + floor(uv.y / 0.25) * 0.5, uv.y / 0.25)))); m.rough = 0.85; m.spec = 0.4; }
-      else { m.a *= 1.0 - 0.4 * seam(uv.x, 0.45, 0.04); m.rough = 0.55; m.metal = 0.15; m.spec = 0.7; }
+      let dn = normalize(vec3f((*n).x, 0.0, (*n).z) + vec3f(1e-5));   // down the slope (horizontal)
+      if (code == 0u) {
+        // shingle: 20 cm courses, staggered 33 cm tabs each its own shade, the butt of each course a step (the normal and a shadow)
+        let cu = uv.y / 0.2; let fw = max(fwidth(cu), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fw); let f = fract(cu);
+        *n = normalize(*n + dn * (0.8 * k * (1.0 - smoothstep(0.0, 0.1, 1.0 - f))));
+        let tab = floor(uv.x / 0.33 + 0.5 * fract(floor(cu) * 0.5));
+        m.a *= mix(0.97, (1.0 - 0.4 * (1.0 - smoothstep(0.0, 0.12, 1.0 - f))) * (0.82 + 0.3 * hh(vec2f(tab, floor(cu)))) * (1.0 - 0.3 * seam(uv.x + 0.165 * floor(cu), 0.33, 0.012)), k);
+        m.a = mix(m.a, m.a * vec3f(0.9, 1.0, 0.82), smoothstep(0.6, 0.9, nz(p.xz * 0.4)) * 0.6);   // lichen and needle stain
+        m.rough = 0.9; m.spec = 0.35;
+      } else {
+        // standing seam: a 2.5 cm rib every 45 cm down the slope, its two faces catch and lose the light
+        let u = uv.x / 0.45; let fw = max(fwidth(u), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fw); let d = fract(u) * 0.45;
+        let tr = normalize(cross(dn, vec3f(0.0, 1.0, 0.0)));
+        *n = normalize(*n + tr * k * (exp(-pow((d - 0.0) / 0.012, 2.0)) - exp(-pow((d - 0.025) / 0.012, 2.0)) + exp(-pow((d - 0.45) / 0.012, 2.0))) * 0.9);
+        m.a *= mix(1.0, 1.0 - 0.3 * exp(-pow((d - 0.04) / 0.015, 2.0)), k) * (0.92 + 0.1 * nz(vec2f(uv.x * 2.0, uv.y * 0.3)));
+        m.rough = 0.5; m.metal = 0.2; m.spec = 0.8;
+      }
     }
-    case ${P.trim}u: { m.a = hexLin(0xe6e3dau); m.rough = 0.6; }
-    case ${P.soffit}u: { m.a = hexLin(0x8f8a80u) * 0.7; m.rough = 0.9; m.spec = 0.3; }
+    case ${P.trim}u: { m.a = hexLin(0xdcd5c4u) * (0.94 + 0.08 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))); m.rough = 0.62; }
+    case ${P.soffit}u: { m.a = hexLin(0x6d665cu) * 0.55; m.rough = 0.92; m.spec = 0.2; }   // the eaves' undersides: in their own shade
     case ${P.glass}u: {   // framed windows: the frame round the edge, the mullions every bay; the glass dark, the sky in it (shoreSpec's
                           // lobe at a low roughness); after dusk most panes glow warm
       let bay = max(f32(code) / 10.0, 0.6);
       let fr = seam(uv.x, bay, 0.07);
       let edge = 1.0 - step(0.06, uv.y);   // the sill
       let pane = floor(uv.x / bay);
-      m.a = mix(hexLin(0x141a20u), hexLin(0xe9e6dcu), max(fr, edge)); m.rough = mix(0.06, 0.6, max(fr, edge)); m.spec = mix(1.6, 1.0, max(fr, edge));
+      // the room behind the glass: dark, darker under the head (the casing's shadow), a curtain at the sides of some panes
+      let ux = fract(uv.x / bay); let curtain = step(hh(vec2f(pane, floor(p.y * 0.3) + 7.0)), 0.4) * (1.0 - smoothstep(0.16, 0.2, min(ux, 1.0 - ux)));
+      let room = mix(hexLin(0x0e1317u) * mix(1.25, 0.55, smoothstep(0.1, 1.3, uv.y)), hexLin(0x6f6252u) * 0.7, curtain);
+      m.a = mix(room, hexLin(0xe9e6dcu), max(fr, edge)); m.rough = mix(0.1, 0.6, max(fr, edge)); m.spec = mix(1.15, 1.0, max(fr, edge));
       let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
       m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
     }
@@ -137,11 +170,17 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.tyre}u: { m.a = hexLin(0x151515u); m.rough = 0.8; m.spec = 0.3; }
     case ${P.gravel}u: {   // the unpaved lot (102b: "an unpaved gravel parking area"): pale granite gravel, ruts along the lane
-      m.a = hexLin(0x9c9284u) * (0.82 + 0.25 * nz(p.xz * 1.8)) * (0.9 + 0.15 * nz(p.xz * 9.0));
+      m.a = hexLin(0x857c6cu) * (0.82 + 0.25 * nz(p.xz * 1.8)) * (0.9 + 0.15 * nz(p.xz * 9.0));
       m.a *= 1.0 - 0.12 * (1.0 - smoothstep(0.2, 0.6, abs(abs(uv.y) - 1.2)));   // the wheel ruts
       m.rough = 0.95; m.spec = 0.3;
     }
-    case ${P.path}u: { m.a = hexLin(0xb3aa98u) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }
+    case ${P.path}u: {
+      if (code == 1u) {   // pine duff under a tree: needles and dirt, darker toward the trunk, cones and needle clumps as flecks
+        let r = length(uv);
+        m.a = mix(hexLin(0x3b2e22u), hexLin(0x6a5640u), smoothstep(0.1, 1.0, r)) * (0.75 + 0.4 * nz(p.xz * 3.0)) * (0.85 + 0.3 * hh(floor(p.xz * 12.0)));
+        m.rough = 0.95; m.spec = 0.3;
+      } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
+    }
     case ${P.hull}u: {   // the rental craft's plastic hulls (code: yellow, orange, red, blue, green, white)
       var hc = array<u32, 6>(0xe8c22au, 0xe2702au, 0xc0362cu, 0x2f6fb5u, 0x3f8f4au, 0xeeeee8u);
       m.a = hexLin(hc[min(code, 5u)]); m.rough = 0.35; m.spec = 1.1;
@@ -163,7 +202,19 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.emit = c * rad * night;
     }
     case ${P.gangway}u: { m.a = hexLin(0x9ea2a4u) * (1.0 - 0.45 * seam(uv.x, 0.3, 0.05)); m.rough = 0.45; m.metal = 0.6; }
-    case ${P.concrete}u: { m.a = hexLin(0xa29e95u) * (0.82 + 0.25 * nz(p.xz * 0.6)) * (1.0 - 0.3 * seam(uv.x, 3.0, 0.02)); m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9; }
+    case ${P.concrete}u: {
+      if (code == 1u) {   // fieldstone (a foundation, a chimney, a stoop): granite stones in courses, each its own grey-brown, mortar between
+        let along = select(uv.x, uv.x + p.y * 0.0, abs((*n).y) < 0.5); let yy = select(p.y, uv.y, abs((*n).y) >= 0.5);
+        let row = floor(yy / 0.22); let xo = along / 0.36 + hh(vec2f(row, 1.0)) * 3.0; let cell = floor(xo + 0.25 * sin(row * 3.1));
+        let fx = fract(xo + 0.25 * sin(row * 3.1)); let fy = fract(yy / 0.22);
+        let mortar = 1.0 - smoothstep(0.03, 0.09, min(min(fx, 1.0 - fx) * 0.36, min(fy, 1.0 - fy) * 0.22) / 0.22 * 2.2);
+        let fwS = max(fwidth(yy / 0.22), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fwS);
+        let h0 = hh(vec2f(cell, row));
+        let stone = mix(hexLin(0x6a645bu), hexLin(0x8c8476u), h0) * (0.85 + 0.25 * nz(vec2f(along, yy) * 6.0));
+        m.a = mix(hexLin(0x77716au) * 0.95, mix(stone, hexLin(0x4a4640u), mortar), k);
+        m.rough = 0.92; m.spec = 0.5;
+        break;
+      } m.a = hexLin(0xa29e95u) * (0.82 + 0.25 * nz(p.xz * 0.6)) * (1.0 - 0.3 * seam(uv.x, 3.0, 0.02)); m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9; }
     case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (their faces turned in the normal), rust streaks, the wet band
       let u = uv.x / 0.6; let f = fract(u) * 2.0 - 1.0; let fw = fwidth(u);
       let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));

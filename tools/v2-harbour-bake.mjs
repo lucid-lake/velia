@@ -38,8 +38,8 @@ export const LAKESIDE = Object.freeze({
     axis: [0.922, 0.385],   // the basin's south wall's direction: the buildings stand square to it
     buildings: Object.freeze([
       { kind: 'lodge', at: [12938, -485.3], w: 26, d: 16, h: 6.2, storeys: 2, roof: 'charcoal', wall: 'timber' },   // the dark hip roof
-      { kind: 'office', at: [12938.7, -506.7], w: 14, d: 11, h: 3.4, storeys: 1, roof: 'brown', wall: 'cream' },    // the light brown roof by the lawn
-      { kind: 'pump', at: [12909.5, -481.8], w: 4, d: 3, h: 2.6, storeys: 1, roof: 'grey', wall: 'grey' },          // the pump station (the lease)
+      { kind: 'office', at: [12938.7, -506.7], w: 14, d: 11, h: 3.4, storeys: 1, roof: 'brown', wall: 'green' },    // the light brown roof by the lawn
+      { kind: 'pump', at: [12909.5, -481.8], w: 4, d: 3, h: 2.6, storeys: 1, roof: 'grey', wall: 'green' },          // the pump station (the lease)
       { kind: 'grill', at: [12971, -573], w: 6, d: 4, h: 3.0, storeys: 1, roof: 'brown', wall: 'timber' },           // the Beach Patio and Grill's order window
     ]),
     rentals: Object.freeze({ a: [12930, -565], b: [12946, -546] }),   // the craft on the sand by the north dock's root
@@ -181,7 +181,7 @@ export function shorePlan(depthAt, S) {
     if (depthAt(x, z) > -0.3) continue;
     if (buildings.some((b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 2)) continue;
     const h = 16 + 12 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
-    trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1]);
+    trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1, ground(x, z)]);   // the last: its ground (the duff under it)
   } });
   return { buildings, racks, pedal, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
 }

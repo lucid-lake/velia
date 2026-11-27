@@ -794,5 +794,18 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
   pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
   are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
+- The shore buildings take the houses' craft (render/buildings.js): board-and-batten (the lodge, the grill) or lap siding (the office,
+  the pump house) with relief in the normal, fieldstone foundations dark at the ground, corner boards, cased windows with sills and a
+  dark room behind the glass, steep shingle or standing-seam roofs with relief, a fieldstone chimney on the lodge, timber railings
+  with balusters, a stoop at each door. Pedal boats: twin floats, a deck, a seat tub with two backs, the wheel's hump, a stick.
+  Duff discs under the shore's pines.
+
+## The low shore's ground (render/terrain.js, the whole lake)
+
+The photo's "bare" class on low flat shore ground (under about 7 degrees and 12 m over the lake) and on a beach's bank at the water
+(under about 3 m, short of a cliff, where the photo is light) is sand, dirt or a lawn, not rock: no granite slabs, relief, close-rock
+detail or the rock's pale lichen lift there (together they read as frost). There the photo is graded: sand to a decomposed-granite tan
+from its brightness, lawns to a summer green, the blown-out edge capped, the sheen cut. Checked against the bay's NAIP (beach about
+178, 167, 141). Every shore of the lake changes a little: the goldens' shore bands.
 - Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
 - Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.

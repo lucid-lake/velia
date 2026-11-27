@@ -68,7 +68,7 @@ test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame:
 
 test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn cleats on every finger, pedestals, bumpers, gangways, the sheet-pile walls, two entrance lights, the old pilings, the kiosk, its canopy and pumps, the lodge, the office, the grill, cars, gravel, paths, the rental craft', () => {
   const have = new Set(FULL.parts);
-  const shoreOnly = new Set([PART.timber, PART.rock, PART.core]);   // a fixed pier, riprap: none here (sheet pile all round)
+  const shoreOnly = new Set([PART.rock, PART.core, PART.rail]);   // riprap: none here (sheet pile all round); railings are timber (trim) now
   for (const [k, id] of Object.entries(PART)) if (!shoreOnly.has(id)) assert.ok(have.has(id), `the full tier has ${k}`);
   const c = FULL.counts;
   assert.equal(c.piles, H.piles.length); assert.equal(c.gangways, 2); assert.equal(c.lights, 2); assert.equal(c.buildings, 4, 'the kiosk, the lodge, the office, the grill'); assert.equal(c.oldPiles, H.oldPiles.length);
@@ -87,7 +87,7 @@ test('budgets: the full tier under 40k triangles, the lite (a phone, and every d
   assert.ok(LITE.V.byteLength < 0.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
   const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp, PART.concrete, PART.metal, PART.timber]);
   for (let k = 0; k < FULL.shadowCount; k++) assert.ok(casters.has(VF[FULL.I[k]].part), `shadow index ${k}: part ${VF[FULL.I[k]].part}`);
-  assert.ok(FULL.shadowCount > 0 && FULL.shadowCount < FULL.I.length / 10);
+  assert.ok(FULL.shadowCount > 0 && FULL.shadowCount < FULL.I.length / 4, `casters ${FULL.shadowCount / 3} of ${FULL.I.length / 3}`);   // the detailed shore buildings: under a quarter
 });
 
 test('every triangle faces its own normal (wound counter-clockwise from outside: the back faces cull without holes)', () => {
