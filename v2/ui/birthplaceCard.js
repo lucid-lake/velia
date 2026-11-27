@@ -17,7 +17,8 @@
 import { edgePoint, farName } from './chart/edge.js';   // a pin past the mini chart's window at its edge (none of today's table)
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { birthplaceRows } from '../sim/regions.js';
-import { tessieGlyphSvg } from './chart/tessieGlyph.js';   // Tessie's tiny logo on a pin that carries her flag (Off Fannette)
+import { tessieGlyphSvg } from './chart/tessieGlyph.js';
+import { HARBOUR_GLYPH } from './chart/harbourGlyph.js';   // the harbour's pin (a start tied up in a slip): the cleat in its ring   // Tessie's tiny logo on a pin that carries her flag (Off Fannette)
 
 export const REFUSALS = Object.freeze({
   race: 'Not during a race. Finish or leave it first.',
@@ -33,7 +34,8 @@ export function miniBoxOf(rows) {
   const pts = rows.filter((r) => Number.isFinite(r.x) && Number.isFinite(r.z));
   if (!pts.length) return Object.freeze([-900, -1800, 3500, 2700]);
   const xs = pts.map((r) => r.x), zs = pts.map((r) => r.z), r100 = (v) => Math.round(v / 100) * 100;
-  const x0 = r100(Math.min(...xs) - 900), x1 = r100(Math.max(...xs) + 900), w = x1 - x0;
+  const pad = Math.max(900, 0.08 * (Math.max(...xs) - Math.min(...xs)));   // a pin's name keeps its room (the test's 6 % of the width) on a wide table
+  const x0 = r100(Math.min(...xs) - pad), x1 = r100(Math.max(...xs) + pad), w = x1 - x0;
   const zc = (Math.min(...zs) + Math.max(...zs)) / 2, h = r100(Math.max(Math.max(...zs) - Math.min(...zs) + 2 * Math.max(700, 0.07 * w), w / 2.4));
   return Object.freeze([x0, r100(zc - h / 2), w, h]);
 }
@@ -48,6 +50,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 const SLOOP = '<g transform="scale(-.2 .2) translate(-70 -122)"><path class="s" d="M 78 2 L 78 100 L 140 100 Q 124 54 78 2 Z"/><path class="s" d="M 70 22 L 8 100 L 58 100 Q 66 64 70 22 Z"/><path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/></g>';
 const GLYPH = `<svg class="g" viewBox="-22 -36 44 48" aria-hidden="true"><g class="sl"><g class="bob" transform="translate(0 -5)">${SLOOP}</g></g><circle class="ring" r="6.2"/><circle class="dot" r="2.2"/></svg>`;
+// the harbour's pin (a row with a berth): the same sloop over it when lit, the cleat (harbourGlyph.js) in a ring a size up
+const GLYPH_HARBOUR = `<svg class="g" viewBox="-22 -36 44 48" aria-hidden="true"><g class="sl"><g class="bob" transform="translate(0 -5)">${SLOOP}</g></g><circle class="ring" r="7.6"/><path class="cl" transform="translate(-6.6 -6.6) scale(.55)" d="${HARBOUR_GLYPH.d}"/></svg>`;
 
 const CSS = `#lk-load .lk-bp{position:absolute;z-index:3;left:1.6em;right:1.6em;display:none;pointer-events:none}
 #lk-load[data-state=home]:not([data-pg]) .lk-bp,#lk-load[data-state=menu]:not([data-pg]) .lk-bp{display:block}
@@ -64,6 +68,8 @@ const CSS = `#lk-load .lk-bp{position:absolute;z-index:3;left:1.6em;right:1.6em;
 #lk-load .lk-bp-pin[aria-pressed=true]{color:var(--brass)}
 #lk-load .lk-bp-pin[aria-pressed=true] .ring{fill:var(--brass);stroke:var(--brass);opacity:1}
 #lk-load .lk-bp-pin[aria-pressed=true] .dot{fill:var(--paper)}
+#lk-load .lk-bp-pin .cl{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#lk-load .lk-bp-pin[aria-pressed=true] .cl{stroke:var(--paper)}
 #lk-load .lk-bp-pin[aria-pressed=true] .sl{opacity:1}
 #lk-load .lk-bp-pin:hover .ring,#lk-load .lk-bp-pin:focus-visible .ring{r:8;opacity:1}
 #lk-load .lk-bp-pin:focus-visible{outline:2px solid var(--navy);outline-offset:-4px;border-radius:50%}
@@ -132,7 +138,7 @@ export function mountBirthplaceCard(root, { service, home = null, touch = () => 
   const nameOf = (r) => (desk && edge(r).far ? farName(r.name) : r.name);
   const lbl = (cls, text, x, z) => `<span class="lk-bp-lbl ${cls}" aria-hidden="true" style="--ux:${(x - bx) / bw};--uy:${(z - bz) / bh}">${text}</span>`;
   box.innerHTML = (desk ? '<div class="lk-bp-plate" aria-hidden="true"></div>' + lbl('isl', 'Fannette Island', 0, -70) : '')
-    + rows.map((r, i) => { const u = unit(r, i); return `<button class="lk-bp-pin" type="button" data-id="${esc(r.id)}" data-side="${desk ? DESK_SIDE[r.id] ?? spots[i][2] : spots[i][2]}" style="--x:${spots[i][0]}%;--y:${spots[i][1]}%;--ux:${u[0].toFixed(4)};--uy:${u[1].toFixed(4)}" aria-pressed="false" aria-label="${esc(r.name)}${r.mark ? ", Tessie's water" : ''}. ${esc(r.why)}">${GLYPH}<span class="n">${esc(nameOf(r))}${r.mark ? tessieGlyphSvg('tg') : ''}</span></button>`; }).join('')
+    + rows.map((r, i) => { const u = unit(r, i); return `<button class="lk-bp-pin" type="button" data-id="${esc(r.id)}" data-side="${desk ? DESK_SIDE[r.id] ?? spots[i][2] : spots[i][2]}" style="--x:${spots[i][0]}%;--y:${spots[i][1]}%;--ux:${u[0].toFixed(4)};--uy:${u[1].toFixed(4)}" aria-pressed="false" aria-label="${esc(r.name)}${r.mark ? ", Tessie's water" : ''}${r.berth ? ', harbour' : ''}. ${esc(r.why)}">${r.berth ? GLYPH_HARBOUR : GLYPH}<span class="n">${esc(nameOf(r))}${r.mark ? tessieGlyphSvg('tg') : ''}</span></button>`; }).join('')
     + '<p class="lk-bp-say" role="status" aria-live="polite"></p>';
   if (desk) { box.classList.add('flow'); const sheet = card.querySelector('.lk-sheet'); sheet.insertBefore(box, sheet.querySelector('.lk-plan')); } else card.appendChild(box);
   const plate = box.querySelector('.lk-bp-plate');

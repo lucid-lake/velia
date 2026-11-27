@@ -60,6 +60,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion }) {
     if (y1 < RULES.inLakeM) { stats.inLake++; continue; }
     const kind = D[o + 7], facade = D[o + 8], wall = D[o + 5] / 2, roof = D[o + 6] / 2;
     if (kind === KIND.boathouse && inShore(x, z)) { stats.bayBoathouse++; continue; }   // the bay's boathouses are the shoreline's (render/towns.js)
+    if (x > SB.x0 && x < SB.x1 && z > SB.z0 && z < SB.z1) { stats.marinaShore = (stats.marinaShore ?? 0) + 1; continue; }   // Lakeside Marina's shore: its own buildings (render/harbour.js)
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
@@ -136,6 +137,10 @@ export function gondolaRecords({ data, toW, heightAt }) {
 // the dock, where the water is deep enough and no other dock or boat is in the way; fill share of the slips taken ---
 function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
+// Lakeside Marina's box (tools/v2-tackle-bake.mjs MARINA_BOX): the game's harbour stands there with its own docks and boats
+import { LAKESIDE } from './v2-harbour-bake.mjs';
+import { MARINA_BOX } from './v2-tackle-bake.mjs';
+const MB = MARINA_BOX(LAKESIDE), SB = { x0: 12895, x1: 12995, z0: -570, z1: -465 };   // SB: the marina's shore box (its plan's shore.box)
 export function marinaDocks({ data, toW }) {
   const rings = data.land.filter((l) => l.k === 5).map((l) => { const r = []; for (let k = 0; k < l.r.length; k += 2) r.push(...toW(l.r[k], l.r[k + 1])); return r; })
     .filter((r) => inBox(SETS.south.box, r[0], r[1]));
@@ -144,6 +149,7 @@ export function marinaDocks({ data, toW }) {
   for (const p of data.piers) {
     if (p.k !== 0) continue;
     const q = []; for (let k = 0; k < p.p.length; k += 2) q.push(toW(p.p[k], p.p[k + 1]));
+    if (q.some(([x, z]) => x > MB.x0 && x < MB.x1 && z > MB.z0 && z < MB.z1)) continue;   // Lakeside Marina: its own docks and boats (render/harbour.js)
     const ring = rings.find((r) => q.some(([x, z]) => near(r, x, z, 30)));
     if (ring) docks.push({ pts: q, ring });
   }

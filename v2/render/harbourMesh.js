@@ -1,0 +1,694 @@
+// The harbour's geometry (docking phase 1): Lakeside Marina built from its plan (v2/assets/towns/harbour.json,
+// tools/v2-harbour-bake.mjs) as one static mesh, every surface tagged with
+// its part (the material v2/render/harbour.js shades procedurally: no texture). Pure: no DOM, no GPU (the tests build it).
+//   Floating docks: a composite deck (its boards are the shader's, not geometry), a dark rub rail round the lip, the float's dark
+//     body under it, 0.45 m of freeboard; an aluminium gangway with handrails from the bank to each main dock and from the fuel dock
+//     up to the crib; the fixed public pier's timber deck.
+//   Round piles from the bed with caps, their tops varied by up to ±0.18 m (the shader adds the wet band and the growth at the
+//     waterline); a darker band where a pile passes the deck (the contact's occlusion).
+//   Cleats on every finger (at its root and its tip, both edges; the lite tier: the tips), power and water pedestals on the main
+//     docks (a lamp under the cap), white bumpers on the fingers' outer corners.
+//   The rock walls as riprap (deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core) and the sheet-pile crib
+//     with its concrete cap; a light on each entrance head (the plan's colour: red right returning).
+//   The fuel kiosk with its canopy and two pumps; the launch ramp's slab. The shore (the plan's `shore`): the two-storey lodge with its
+//     balcony, the marina office and store with its porch, the pump house, the beach grill's order window and patio; the gravel lane and
+//     its angled parking with low-poly cars, the paths, the rental kayaks on racks and the pedal boats on the sand (the pines are the forest's).
+//   The neighbours' lines and fenders (their boats are the fleet's, v2/sim/anchoredBoats.js slip rows).
+//   buildHarbour(H, { tier, neighbours }) → { origin: [x, z], V: ArrayBuffer (STRIDE bytes a vertex), I: Uint32Array, shadowCount
+//     (the first indices: the buildings and the canopy, the shadow caster's), box: [x0, y0, z0, x1, y1, z1] world, counts }
+//   dynamicHarbour(pose, lines, fenders, origin, out) → the player's own lines, their cleats and her fenders (a few hundred
+//     vertices, rebuilt a frame while she is tied up or the crew has the fenders out)
+
+export const STRIDE = 28;   // f32 × 3 position (from the origin), snorm8 × 4 normal, unorm8 × 4 (part, occlusion, code, 0), f32 × 2 uv (m)
+export const PART = Object.freeze({
+  deck: 0, rub: 1, float: 2, pile: 3, cap: 4, metal: 5, pedestal: 6, fender: 7, line: 8, wall: 9, roof: 10, trim: 11, glass: 12,
+  rail: 13, terrace: 14, pole: 15, canopy: 17, pump: 18, rock: 19, lamp: 20, gangway: 21, concrete: 22, sheet: 23,
+  timber: 24, door: 25, soffit: 26, core: 27,
+  car: 28, tyre: 29, gravel: 30, path: 31, hull: 32,
+});
+// the codes the shore's parts carry (their colours: render/harbour.js): a roof's and a wall's finish, a car's paint, a craft's hull
+export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
+export const WALL = Object.freeze({ blue: 0, timber: 1, cream: 2, grey: 3, green: 4 });
+// the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
+export const TIERS = Object.freeze({
+  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99 },
+  lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8 },
+});
+export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3 });   // the code byte of a lamp part
+export const HARBOUR = Object.freeze({
+  freeboard: 0.45, deckT: 0.07, rubT: 0.2, rubOut: 0.04, floatIn: 0.1, floatBot: -0.35,
+  gangwayM: 6, gangwayW: 1.2, railH: 0.95,
+  pileR: 0.16, pileJit: 0.18, capR: 0.19,
+  rockMin: 0.7, rockMax: 1.6, rockFloor: -2.4,
+  headLightH: 2.6, deckY: 0.976,
+});
+
+// the dock lines' radius (m): a 16 mm line drawn at 22 mm so it reads from the start view (the Boat view's 36 m), in white braid
+export const ROPE_R = 0.022;
+// a deterministic hash in [0, 1)
+const hash = (a, b = 0, c = 0) => { let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (c * 83492791), 0x27d4eb2d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+const norm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+// the mesh being built: positions relative to the origin, parts, occlusion, codes, uvs; triangles wound counter-clockwise seen
+// from the side the normal points to (tri() checks and flips, so the back faces cull)
+function makeSink(ox, oz) {
+  const P = [], N = [], A = [], U = [], I = [];
+  const vert = (p, n, part, ao = 1, code = 0, u = 0, v = 0) => { P.push(p[0] - ox, p[1], p[2] - oz); N.push(n[0], n[1], n[2]); A.push(part, ao, code); U.push(u, v); return P.length / 3 - 1; };
+  const tri = (a, b, c, nHint) => {
+    const pa = [P[3 * a], P[3 * a + 1], P[3 * a + 2]], pb = [P[3 * b], P[3 * b + 1], P[3 * b + 2]], pc = [P[3 * c], P[3 * c + 1], P[3 * c + 2]];
+    const g = cross(sub(pb, pa), sub(pc, pa)), n = nHint ?? [N[3 * a], N[3 * a + 1], N[3 * a + 2]];
+    if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] >= 0) I.push(a, b, c); else I.push(a, c, b);
+  };
+  // a flat quad: corners in order round the face, its normal; uv per corner
+  const quad = (q, n, part, uv = [[0, 0], [1, 0], [1, 1], [0, 1]], ao = [1, 1, 1, 1], code = 0) => {
+    const k = q.map((p, i) => vert(p, n, part, ao[i], code, uv[i][0], uv[i][1]));
+    tri(k[0], k[1], k[2], n); tri(k[0], k[2], k[3], n);
+  };
+  return { P, N, A, U, I, vert, tri, quad };
+}
+
+// an oriented box: centre (x, z), floor y0 to top y1, the long axis e (unit [x, z]) with half length hl, half width hw. parts: { top,
+// side, end, bottom } (null: that face left out); the uvs in metres (top: along, across; sides: along or across, y)
+function box(S, x, z, y0, y1, e, hl, hw, parts, { ao = null, code = 0 } = {}) {
+  const ex = [e[0], 0, e[1]], ez = [-e[1], 0, e[0]];
+  const at = (sx, y, sz) => [x + ex[0] * hl * sx + ez[0] * hw * sz, y, z + ex[2] * hl * sx + ez[2] * hw * sz];
+  const aoB = ao?.bottom ?? 1, aoT = ao?.top ?? 1;
+  if (parts.top != null) S.quad([at(-1, y1, -1), at(1, y1, -1), at(1, y1, 1), at(-1, y1, 1)], [0, 1, 0], parts.top, [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]], undefined, code);
+  if (parts.bottom != null) S.quad([at(-1, y0, -1), at(-1, y0, 1), at(1, y0, 1), at(1, y0, -1)], [0, -1, 0], parts.bottom, [[-hl, -hw], [-hl, hw], [hl, hw], [hl, -hw]], undefined, code);
+  for (const sz of [-1, 1]) if (parts.side != null) S.quad([at(-1, y0, sz), at(1, y0, sz), at(1, y1, sz), at(-1, y1, sz)], [ez[0] * sz, 0, ez[2] * sz], parts.side, [[-hl, y0], [hl, y0], [hl, y1], [-hl, y1]], [aoB, aoB, aoT, aoT], code);
+  for (const sx of [-1, 1]) if ((parts.end ?? parts.side) != null) S.quad([at(sx, y0, -1), at(sx, y0, 1), at(sx, y1, 1), at(sx, y1, -1)], [ex[0] * sx, 0, ex[2] * sx], parts.end ?? parts.side, [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]], [aoB, aoB, aoT, aoT], code);
+}
+// a box between two world points a, b (along), half width hw
+function boxAB(S, a, b, y0, y1, hw, parts, o) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6;
+  box(S, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, y0, y1, [dx / L, dz / L], L / 2, hw, parts, o);
+}
+// a vertical cylinder: rings at ys (with their occlusion), r, sides; a cap disc on top when capPart != null
+function cyl(S, x, z, ys, r, sides, part, { aos = null, capPart = null, code = 0, rTop = null } = {}) {
+  const rings = ys.map((y, k) => {
+    const rr = k === ys.length - 1 && rTop != null ? rTop : r;
+    const out = [];
+    for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); out.push(S.vert([x + c * rr, y, z + s * rr], [c, 0, s], part, aos ? aos[k] : 1, code, (i / sides) * Math.PI * 2 * r, y)); }
+    return out;
+  });
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) {
+    const a = rings[k][i], b = rings[k][i + 1], c = rings[k + 1][i + 1], d = rings[k + 1][i];
+    const am = (i + 0.5) / sides * Math.PI * 2, n = [Math.cos(am), 0, Math.sin(am)];
+    S.tri(a, b, c, n); S.tri(a, c, d, n);
+  }
+  if (capPart != null) {
+    const y = ys[ys.length - 1], rr = rTop ?? r, c0 = S.vert([x, y, z], [0, 1, 0], capPart, 1, code, 0, 0);
+    const ring = []; for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * rr, y, z + Math.sin(a) * rr], [0, 1, 0], capPart, 1, code, Math.cos(a) * rr, Math.sin(a) * rr)); }
+    for (let i = 0; i < sides; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
+  }
+}
+// a tube along points (a rope): sides round it, radius r
+function tube(S, pts, r, sides, part, code = 0) {
+  let prev = null, along = 0;
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k], q = pts[Math.min(k + 1, pts.length - 1)], o = pts[Math.max(k - 1, 0)];
+    const t = norm3(sub(q, o)), up = Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], b1 = norm3(cross(t, up)), b2 = cross(b1, t);
+    if (k > 0) along += Math.hypot(...sub(p, pts[k - 1]));
+    const ring = [];
+    for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2, n = [b1[0] * Math.cos(a) + b2[0] * Math.sin(a), b1[1] * Math.cos(a) + b2[1] * Math.sin(a), b1[2] * Math.cos(a) + b2[2] * Math.sin(a)]; ring.push(S.vert([p[0] + n[0] * r, p[1] + n[1] * r, p[2] + n[2] * r], n, part, 1, code, i / sides, along)); }
+    if (prev) for (let i = 0; i < sides; i++) { S.tri(prev[i], prev[i + 1], ring[i + 1], null); S.tri(prev[i], ring[i + 1], ring[i], null); }
+    prev = ring;
+  }
+}
+// a sagging line from a to b (world), sag m at its middle, segs pieces
+export function sagLine(a, b, sag, segs) {
+  const out = [];
+  for (let k = 0; k <= segs; k++) { const u = k / segs; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u]); }
+  return out;
+}
+
+// ---- the rock shapes: icosahedra (detail 0: 12 vertices; 1: 42), each vertex pushed out or in by a hash, flattened a little ----
+const ICO = (() => {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm3);
+  const f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  return { v, f };
+})();
+function icosphere(detail) {
+  let v = ICO.v.map((p) => p.slice()), f = ICO.f.map((q) => q.slice());
+  for (let d = 0; d < detail; d++) {
+    const mid = new Map(), nf = [];
+    const m = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!mid.has(k)) { v.push(norm3([(v[a][0] + v[b][0]) / 2, (v[a][1] + v[b][1]) / 2, (v[a][2] + v[b][2]) / 2])); mid.set(k, v.length - 1); } return mid.get(k); };
+    for (const [a, b, c] of f) { const ab = m(a, b), bc = m(b, c), ca = m(c, a); nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    f = nf;
+  }
+  return { v, f };
+}
+export const ROCK_SHAPES = 4;
+function rockShapes(detail) {
+  const base = icosphere(detail);
+  return Array.from({ length: ROCK_SHAPES }, (_, s) => {
+    const v = base.v.map((p, i) => { const k = 0.72 + 0.5 * hash(i, s, 7); const fl = 0.62 + 0.18 * hash(s, 3); return [p[0] * k, p[1] * k * fl, p[2] * k * (0.85 + 0.25 * hash(s, 5))]; });
+    // smooth normals from the faces
+    const n = v.map(() => [0, 0, 0]);
+    for (const [a, b, c] of base.f) { const g = cross(sub(v[b], v[a]), sub(v[c], v[a])); for (const q of [a, b, c]) { n[q][0] += g[0]; n[q][1] += g[1]; n[q][2] += g[2]; } }
+    return { v, n: n.map(norm3), f: base.f };
+  });
+}
+function rock(S, shape, x, y, z, s, yaw, tilt) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
+  const R = (p) => { const a = [p[0], p[1] * ct - p[2] * st, p[1] * st + p[2] * ct]; return [a[0] * cy - a[2] * sy, a[1], a[0] * sy + a[2] * cy]; };
+  const k = shape.v.map((p, i) => { const q = R(p), n = R(shape.n[i]); return S.vert([x + q[0] * s, y + q[1] * s, z + q[2] * s], n, PART.rock, 1, 0, x + q[0] * s, y + q[1] * s); });
+  for (const [a, b, c] of shape.f) {
+    const pa = R(shape.v[a]), pb = R(shape.v[b]), pc = R(shape.v[c]);
+    S.tri(k[a], k[b], k[c], cross(sub(pb, pa), sub(pc, pa)));
+  }
+}
+
+// ---- the parts ----
+// a floating dock (main, finger, fuel, the ramp's float): the deck, its rub rail, the float under it; from along a0 to a1 of a→b
+function floatingDock(S, d, a0 = 0, a1 = null) {
+  const H = HARBOUR, dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L];
+  const s0 = a0, s1 = a1 ?? L;
+  if (s1 - s0 < 0.2) return;
+  const A = [d.a[0] + e[0] * s0, d.a[1] + e[1] * s0], B = [d.a[0] + e[0] * s1, d.a[1] + e[1] * s1], y = d.deckY ?? H.freeboard, hw = d.width / 2;
+  boxAB(S, A, B, y - H.deckT, y, hw, { top: PART.deck, side: PART.rub, end: PART.rub });
+  boxAB(S, A, B, y - H.deckT - H.rubT, y - H.deckT, hw + H.rubOut, { top: PART.rub, side: PART.rub, end: PART.rub }, { ao: { bottom: 0.55, top: 0.9 } });
+  const iA = [A[0] + e[0] * H.floatIn, A[1] + e[1] * H.floatIn], iB = [B[0] - e[0] * H.floatIn, B[1] - e[1] * H.floatIn];
+  boxAB(S, iA, iB, H.floatBot, y - H.deckT - H.rubT, Math.max(0.2, hw - H.floatIn), { top: null, side: PART.float, end: PART.float }, { ao: { bottom: 0.6, top: 0.25 } });
+}
+// a sloped walkway from p0 (y0) to p1 (y1), width w: treads (part gangway), side stringers, handrails on posts
+function gangway(S, p0, y0, p1, y1, w, rails = true) {
+  const dx = p1[0] - p0[0], dz = p1[1] - p0[1], L = Math.hypot(dx, dz) || 1e-6, e = [dx / L, dz / L], ez = [-e[1], e[0]], hw = w / 2;
+  const at = (s, side, dy = 0) => [p0[0] + e[0] * s + ez[0] * hw * side, y0 + (y1 - y0) * (s / L) + dy, p0[1] + e[1] * s + ez[1] * hw * side];
+  const n = norm3(cross([ez[0], 0, ez[1]], [e[0] * L, y1 - y0, e[1] * L]));
+  const up = n[1] < 0 ? n.map((x) => -x) : n;
+  S.quad([at(0, -1), at(L, -1), at(L, 1), at(0, 1)], up, PART.gangway, [[0, -hw], [L, -hw], [L, hw], [0, hw]]);
+  S.quad([at(0, -1, -0.12), at(0, 1, -0.12), at(L, 1, -0.12), at(L, -1, -0.12)], up.map((x) => -x), PART.metal);
+  for (const side of [-1, 1]) {
+    S.quad([at(0, side, -0.12), at(L, side, -0.12), at(L, side, 0.05), at(0, side, 0.05)], [ez[0] * side, 0, ez[1] * side], PART.metal, [[0, 0], [L, 0], [L, 0.17], [0, 0.17]]);
+    if (!rails) continue;
+    const posts = Math.max(2, Math.round(L / 1.5) + 1);
+    for (let k = 0; k < posts; k++) { const s = (k / (posts - 1)) * L, p = at(s, side * 0.97); box(S, p[0], p[2], p[1], p[1] + HARBOUR.railH, e, 0.025, 0.025, { top: PART.metal, side: PART.metal }); }
+    const r0 = at(0, side * 0.97, HARBOUR.railH), r1 = at(L, side * 0.97, HARBOUR.railH);
+    tube(S, [r0, r1], 0.025, 4, PART.metal);
+  }
+}
+// a cleat on a deck at (x, y, z), its horns along e (m: 0.30 long)
+// a horn cleat, cast aluminium, 0.28 m over its horns: a base plate, two splayed legs, the horn bar thickest at the middle and
+// tapering to each horn's tip, which lifts a little
+function cleat(S, x, y, z, e, lite = false) {
+  box(S, x, z, y, y + 0.014, e, 0.09, 0.04, { top: PART.metal, side: PART.metal });
+  const at = (s) => [x + e[0] * s, z + e[1] * s];
+  for (const s of [-1, 1]) { const [lx, lz] = at(0.055 * s); box(S, lx, lz, y + 0.014, y + 0.062, e, 0.024, 0.026, { top: null, side: PART.metal }); }
+  if (lite) { box(S, x, z, y + 0.06, y + 0.095, e, 0.14, 0.024, { top: PART.metal, side: PART.metal, bottom: PART.metal }); return; }
+  box(S, x, z, y + 0.058, y + 0.1, e, 0.07, 0.03, { top: PART.metal, side: PART.metal, bottom: PART.metal });   // the middle, over the legs
+  for (const s of [-1, 1]) {   // each horn: two pieces out from the middle, thinner, the tip lifted
+    const [ax, az] = at(0.1 * s), [bx, bz] = at(0.128 * s);
+    box(S, ax, az, y + 0.064, y + 0.098, e, 0.032, 0.024, { top: PART.metal, side: PART.metal, bottom: PART.metal });
+    box(S, bx, bz, y + 0.072, y + 0.1, e, 0.014, 0.02, { top: PART.metal, side: PART.metal, bottom: PART.metal });
+  }
+}
+// a power and water pedestal on a deck at (x, y, z), facing e
+function pedestal(S, x, y, z, e) {
+  box(S, x, z, y, y + 0.82, e, 0.13, 0.11, { top: null, side: PART.pedestal });
+  box(S, x, z, y + 0.74, y + 0.8, e, 0.12, 0.1, { top: null, side: PART.lamp, bottom: PART.lamp }, { code: LAMP.white });
+  box(S, x, z, y + 0.8, y + 0.88, e, 0.17, 0.15, { top: PART.trim, side: PART.trim, bottom: PART.soffit });
+}
+// a house: footprint centre (x, z), floor y, the long axis e (w along it, d across), walls to h, a gable roof (ridge along e) with
+// eaves (ohE) and rakes (ohR), pitch (rise / run), fascia; windows: { front: band | spaced, back, ends }; front is +ez
+function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true } = {}) {
+  const ex = [e[0], 0, e[1]], ez = [-e[1], 0, e[0]], hw = w / 2, hd = d / 2;
+  const P = (u, yy, v) => [x + ex[0] * u + ez[0] * v, yy, z + ex[2] * u + ez[2] * v];
+  // the walls (down to the ground's lowest corner: a plinth on a slope), a stone base band under the floor
+  box(S, x, z, y - 0.6, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
+  if (detail) {
+    // a fieldstone foundation (concrete code 1: the shader's stones), 8 cm proud, from the ground's lowest corner to 0.35 m over the
+    // floor, dark where it meets the ground; corner boards (trim) up every corner
+    box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) { const c = P(su * (hw - 0.04), 0, sv * (hd - 0.04)); box(S, c[0], c[2], y + 0.35, y + h, e, 0.1, 0.1, { top: null, side: PART.trim, end: PART.trim }); }
+  } else if (base != null && base < y - 0.6) box(S, x, z, base, y - 0.55, e, hw + 0.04, hd + 0.04, { top: null, side: PART.concrete, end: PART.concrete });
+  const top = y + h;
+  if (flat) {
+    box(S, x, z, top, top + 0.25, e, hw + ohE, hd + ohE, { top: roofPart, side: PART.trim, bottom: PART.soffit }, { code: roofCode });
+  } else {
+    // the gables (wall part, over the end walls)
+    for (const su of [-1, 1]) { const n = [ex[0] * su, 0, ex[2] * su]; const k = [P(su * hw, top, -hd), P(su * hw, top, hd), P(su * hw, top + hd * pitch, 0)].map((p, i) => S.vert(p, n, PART.wall, 0.85, wallCode, [-hd, hd, 0][i], p[1])); S.tri(k[0], k[1], k[2], n); }
+    // the two slopes over the eaves and rakes, their undersides (the soffit), the fascia boards along the eaves and up the rakes
+    for (const sv of [-1, 1]) {
+      const eaveY = top - ohE * pitch, ridgeY = top + hd * pitch;
+      const q = [P(-hw - ohR, eaveY, sv * (hd + ohE)), P(hw + ohR, eaveY, sv * (hd + ohE)), P(hw + ohR, ridgeY, 0), P(-hw - ohR, ridgeY, 0)];
+      const n = norm3([ez[0] * sv * pitch, 1, ez[2] * sv * pitch]);
+      S.quad(q, n, roofPart, [[-hw - ohR, hd + ohE], [hw + ohR, hd + ohE], [hw + ohR, 0], [-hw - ohR, 0]], undefined, roofCode);
+      S.quad(q.map((p) => [p[0], p[1] - 0.12, p[2]]), n.map((c) => -c), PART.soffit);
+      S.quad([P(-hw - ohR, eaveY - 0.24, sv * (hd + ohE)), P(hw + ohR, eaveY - 0.24, sv * (hd + ohE)), P(hw + ohR, eaveY, sv * (hd + ohE)), P(-hw - ohR, eaveY, sv * (hd + ohE))], [ez[0] * sv, 0, ez[2] * sv], PART.trim);
+      for (const su of [-1, 1]) S.quad([P(su * (hw + ohR), eaveY - 0.24, sv * (hd + ohE)), P(su * (hw + ohR), ridgeY - 0.24, 0), P(su * (hw + ohR), ridgeY, 0), P(su * (hw + ohR), eaveY, sv * (hd + ohE))], [ex[0] * su, 0, ex[2] * su], PART.trim);
+    }
+  }
+  // the windows: glass quads 3 cm proud of the wall; uv in the window's own metres (the shader draws the frame and the mullions)
+  // with detail: the glass sits back in a casing (trim boxes 7 cm proud round it), a sill under it 12 cm proud, a head over it
+  const casing = (c0, c1, y0, y1, faceAt, along, outN) => {
+    if (!detail || !cases) return;
+    const fw = 0.08, cx = (c0 + c1) / 2, hl = (c1 - c0) / 2;
+    const at = (a, o) => faceAt(a, o);
+    for (const [yy0, yy1, hh] of [[y0 - fw, y0, hl + fw], [y1, y1 + fw * 1.4, hl + fw * 1.6]]) { const c = at(cx, 0.035); box(S, c[0], c[2], yy0, yy1, along, hh, 0.07, { top: PART.trim, side: PART.trim, bottom: PART.trim }); }
+    for (const a of [c0 - fw / 2, c1 + fw / 2]) { const c = at(a, 0.035); box(S, c[0], c[2], y0, y1, along, fw / 2, 0.07, { top: null, side: PART.trim, end: PART.trim }); }
+    if (frameT > 0) { const c = at(cx, 0.07); box(S, c[0], c[2], y0 - fw - 0.05, y0 - fw + 0.01, along, hl + fw + 0.08, 0.12, { top: PART.trim, side: PART.trim, bottom: PART.soffit }); }   // the sill
+  };
+  const pane = (u0, u1, y0, y1, side, axis = 'front', bay = 1.6) => {
+    const off = detail ? -0.0 + 0.012 : 0.03;
+    if (axis === 'front' || axis === 'back') { const sg = axis === 'front' ? 1 : -1; casing(u0, u1, y0, y1, (a, o) => P(a, 0, sg * (hd + o)), e, sg); }
+    else casing(u0, u1, y0, y1, (a, o) => P(side * (hw + o), 0, a), [ez[0], ez[2]], side);
+    if (axis === 'front' || axis === 'back') {
+      const v = (axis === 'front' ? 1 : -1) * (hd + off), n = [ez[0] * Math.sign(v), 0, ez[2] * Math.sign(v)];
+      S.quad([P(u0, y0, v), P(u1, y0, v), P(u1, y1, v), P(u0, y1, v)], n, PART.glass, [[0, 0], [u1 - u0, 0], [u1 - u0, y1 - y0], [0, y1 - y0]], undefined, Math.round(bay * 10));
+    } else {
+      const u = side * (hw + off), n = [ex[0] * side, 0, ex[2] * side];
+      S.quad([P(u, y0, u0), P(u, y0, u1), P(u, y1, u1), P(u, y1, u0)], n, PART.glass, [[0, 0], [u1 - u0, 0], [u1 - u0, y1 - y0], [0, y1 - y0]], undefined, Math.round(bay * 10));
+    }
+  };
+  if (win.band) pane(-hw * win.band, hw * win.band, y + h * 0.22, y + h * 0.82, 0, 'front', 1.6);
+  const st = h / storeys;
+  for (let k = 0; k < storeys; k++) {
+    for (const [axis, every, ww, wh] of [['front', win.front, 1.2, 1.3], ['back', win.back, 1.2, 1.3]]) if (every) for (let u = -hw + every / 2; u < hw - 0.5; u += every) pane(u - ww / 2, u + ww / 2, y + k * st + 1.0, y + k * st + 1.0 + wh, 0, axis, ww);
+    if (win.ends) for (const side of [-1, 1]) pane(-0.7, 0.7, y + k * st + 1.0, y + k * st + 2.3, side, 'end', 1.4);
+    if (k > 0) box(S, x, z, y + k * st - 0.12, y + k * st + 0.08, e, hw + 0.05, hd + 0.05, { top: null, side: PART.trim });   // the floor band between storeys
+  }
+  if (door) {
+    const sg = Math.sign(door.side ?? 1), v = sg * (hd + (detail ? 0.012 : 0.03)), n = [ez[0] * sg, 0, ez[2] * sg];
+    S.quad([P(door.u - door.w / 2, y, v), P(door.u + door.w / 2, y, v), P(door.u + door.w / 2, y + door.h, v), P(door.u - door.w / 2, y + door.h, v)], n, PART.door, [[0, 0], [door.w, 0], [door.w, door.h], [0, door.h]]);
+    if (detail) {
+      const ft = frameT; frameT = 0; casing(door.u - door.w / 2, door.u + door.w / 2, y + 0.08, y + door.h, (a, o) => P(a, 0, sg * (hd + o)), e, sg); frameT = ft;
+      const c = P(door.u, 0, sg * (hd + 0.7)); box(S, c[0], c[2], y - 0.6, y + 0.05, e, door.w / 2 + 0.5, 0.7, { top: PART.concrete, side: PART.concrete }, { code: 1 });   // the stoop
+    }
+  }
+  if (chimney) {
+    // a fieldstone chimney up the end wall and through the eave, a concrete cap with its flue
+    const ridgeY = y + h + hd * pitch, cu = chimney.side * (hw + 0.45), cw = 0.75;
+    const c = P(cu, 0, chimney.v ?? 0);
+    box(S, c[0], c[2], Math.min(base ?? y - 0.8, y - 0.8), ridgeY + 1.1, e, 0.45, cw, { top: null, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.5, top: 1 }, code: 1 });
+    box(S, c[0], c[2], ridgeY + 1.1, ridgeY + 1.25, e, 0.55, cw + 0.1, { top: PART.concrete, side: PART.concrete, bottom: PART.soffit });
+    cyl(S, c[0], c[2], [ridgeY + 1.25, ridgeY + 1.6], 0.12, 8, PART.metal);
+  }
+  return { P, ex, ez };
+}
+// a timber railing along a → b at deck height y: 9 cm posts every 1.8 m, a 14 cm cap rail and a bottom rail, square balusters at
+// 14 cm (full tier; a lite one keeps the posts and rails)
+function railingTimber(S, a, b, y, balusters = true) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, e = [dx / L, dz / L], n = Math.max(2, Math.round(L / 1.8) + 1);
+  for (let k = 0; k < n; k++) { const s = (k / (n - 1)) * L; box(S, a[0] + e[0] * s, a[1] + e[1] * s, y, y + 1.08, e, 0.045, 0.045, { top: PART.trim, side: PART.trim }); }
+  boxAB(S, a, b, y + 1.0, y + 1.06, 0.07, { top: PART.trim, side: PART.trim, bottom: PART.trim });
+  boxAB(S, a, b, y + 0.1, y + 0.16, 0.035, { top: PART.trim, side: PART.trim });
+  if (balusters) for (let s = 0.14; s < L - 0.07; s += 0.14) box(S, a[0] + e[0] * s, a[1] + e[1] * s, y + 0.16, y + 1.0, e, 0.018, 0.018, { top: null, side: PART.trim });
+}
+// a railing along a → b at deck height y: posts every 1.5 m, a top rail and a mid rail
+function railing(S, a, b, y, sides = 4) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, e = [dx / L, dz / L], n = Math.max(2, Math.round(L / 1.5) + 1);
+  for (let k = 0; k < n; k++) { const s = (k / (n - 1)) * L; box(S, a[0] + e[0] * s, a[1] + e[1] * s, y, y + 1.0, e, 0.04, 0.04, { top: PART.rail, side: PART.rail }); }
+  for (const h of [0.98, 0.5]) tube(S, [[a[0], y + h, a[1]], [b[0], y + h, b[1]]], h > 0.9 ? 0.035 : 0.02, sides, PART.rail);
+}
+
+// ---- the shore (the plan's `shore`: every height baked from South Lake's level) ----
+// a strip draped on the baked ground (pts [x, z, y], width w), lifted a little over it: the gravel lane, a lot, a path
+function strip(S, st, part, lift = 0.06) {
+  const P = st.pts, hw = st.w / 2;
+  let along = 0;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, n = [-dz / L * hw, dx / L * hw];
+    S.quad([[a[0] - n[0], a[2] + lift, a[1] - n[1]], [b[0] - n[0], b[2] + lift, b[1] - n[1]], [b[0] + n[0], b[2] + lift, b[1] + n[1]], [a[0] + n[0], a[2] + lift, a[1] + n[1]]], [0, 1, 0], part, [[along, -hw], [along + L, -hw], [along + L, hw], [along, hw]]);
+    along += L;
+  }
+}
+// a car (low poly: one extruded side profile, the glass the shader's over the waist, four wheels): at (x, y, z) facing yaw (rad,
+// from +z toward +x: the plan's), paint code
+const CAR = [[-2.2, 0.32], [2.2, 0.32], [2.25, 0.84], [1.3, 0.98], [0.62, 1.42], [-1.1, 1.44], [-1.95, 1.02], [-2.25, 0.9]];
+function car(S, x, y, z, yaw, code) {
+  const f = [Math.sin(yaw), Math.cos(yaw)], r = [f[1], -f[0]], hw = 0.88;
+  const W = (u, h, s) => [x + f[0] * u + r[0] * s, y + h, z + f[1] * u + r[1] * s];
+  for (const sd of [-1, 1]) {   // the two sides: a fan over the convex profile
+    const n = [r[0] * sd, 0, r[1] * sd], k = CAR.map(([u, h]) => S.vert(W(u, h, sd * hw * (h > 1.05 ? 0.86 : 1)), n, PART.car, 1, code, u, h));
+    for (let i = 1; i + 1 < k.length; i++) S.tri(k[0], k[i], k[i + 1], n);
+  }
+  for (let i = 0; i < CAR.length; i++) {   // round the profile: the hood, the glass, the roof, the boot, the ends, the floor
+    const [u0, h0] = CAR[i], [u1, h1] = CAR[(i + 1) % CAR.length];
+    const s0 = h0 > 1.05 ? 0.86 : 1, s1 = h1 > 1.05 ? 0.86 : 1;
+    const q = [W(u0, h0, -hw * s0), W(u1, h1, -hw * s1), W(u1, h1, hw * s1), W(u0, h0, hw * s0)];
+    const d = [u1 - u0, h1 - h0], nn = norm3([f[0] * d[1], -d[0], f[1] * d[1]]);
+    S.quad(q, nn, PART.car, [[u0, h0], [u1, h1], [u1, h1], [u0, h0]], undefined, code);
+  }
+  for (const u of [-1.35, 1.35]) for (const sd of [-1, 1]) { const c = W(u, 0, sd * (hw - 0.05)); box(S, c[0], c[2], y, y + 0.64, f, 0.32, 0.12, { top: PART.tyre, side: PART.tyre }); }
+}
+// a small craft's hull on the sand or a rack: a pointed pod (a kayak, a pedal boat's float), its colour code; e: its axis
+function pod(S, cx, cy, cz, e, L, B, H, code, flat = false) {
+  const n8 = 8, rows = [], ez = [-e[1], e[0]];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, u = (t - 0.5) * L, k = Math.pow(Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))), 0.6);
+    const ring = [];
+    for (let j = 0; j <= n8; j++) {
+      const a = (j / n8) * Math.PI * 2, sy = Math.sin(a), sx = Math.cos(a);
+      const hy = (sy > 0 ? H * 0.35 : H * 0.65) * sy * (flat ? 0.4 : 1), hx = sx * B / 2 * k;
+      const p = [cx + e[0] * u + ez[0] * hx, cy + hy * k, cz + e[1] * u + ez[1] * hx];
+      ring.push(S.vert(p, norm3([ez[0] * sx, sy, ez[1] * sx]), PART.hull, 1, code, u, hy));
+    }
+    rows.push(ring);
+  }
+  for (let i = 0; i < 8; i++) for (let j = 0; j < n8; j++) { const a = rows[i][j], b = rows[i + 1][j], c = rows[i + 1][j + 1], d = rows[i][j + 1]; S.tri(a, b, c, null); S.tri(a, c, d, null); }
+}
+// a kayak rack: two galvanised A-frames, two bars, kayaks in two tiers of three (colour codes from the plan's order)
+function kayakRack(S, rk, k0) {
+  const e = rk.dir, ez = [-e[1], e[0]], y = rk.y;
+  for (const s of [-1.6, 1.6]) {
+    const px = rk.x + e[0] * s, pz = rk.z + e[1] * s;
+    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y, y + 1.6, e, 0.03, 0.03, { top: PART.metal, side: PART.metal });
+    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.05, e, 0.03, 0.75, { top: PART.metal, side: PART.metal });
+  }
+  // the kayaks lie along the rack, across its bars, three abreast on each tier
+  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, (k0 + tier * 3 + i) % 6); }
+}
+// an umbrella and a picnic table under it on the patio
+function patioSet(S, x, y, z, e, code) {
+  box(S, x, z, y + 0.7, y + 0.76, e, 0.9, 0.4, { top: PART.timber, side: PART.timber });
+  for (const s of [-1, 1]) box(S, x - e[1] * 0.65 * s, z + e[0] * 0.65 * s, y + 0.42, y + 0.46, e, 0.9, 0.14, { top: PART.timber, side: PART.timber });
+  for (const s of [-0.7, 0.7]) box(S, x + e[0] * s, z + e[1] * s, y, y + 0.7, e, 0.05, 0.3, { top: null, side: PART.timber });
+  cyl(S, x, z, [y, y + 2.35], 0.025, 6, PART.metal);
+  const R = 1.25, top = y + 2.55, rim = y + 2.2, c0 = S.vert([x, top, z], [0, 1, 0], PART.canopy, 1, code, 0, 0), ring = [];
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * R, rim, z + Math.sin(a) * R], norm3([Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3]), PART.canopy, 1, code, Math.cos(a), Math.sin(a))); }
+  for (let i = 0; i < 8; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
+}
+function shoreBuildings(S, sh, T, counts) {
+  if (!sh) return;
+  const wc = (w) => WALL[w] ?? 0, rc = (r) => ROOF[r] ?? 0;
+  for (const b of sh.buildings) {
+    const e = b.dir, ez = [-e[1], e[0]], o = { roofCode: rc(b.roof), wallCode: wc(b.wall), storeys: b.storeys, base: b.base };
+    if (b.kind === 'lodge') {
+      // the lodge: two storeys of timber siding over a stone base, the dark roof with deep eaves; its long lake-side balcony on posts
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.72, ohE: 0.9, ohR: 0.7, chimney: { side: 1, v: 1.5 }, win: { front: 3.2, back: 2.8, ends: true }, door: { u: -b.w * 0.25, w: 1.6, h: 2.3, side: 1 } });
+      const dep = 2.4, yB = b.y + b.h / 2, hw = b.w * 0.42, hd = b.d / 2;
+      const c = H.P(0, 0, -(hd + dep / 2));
+      box(S, c[0], c[2], yB - 0.2, yB, e, hw, dep / 2, { top: PART.terrace, side: PART.trim, bottom: PART.soffit });
+      for (let u = -hw + 0.2; u <= hw; u += (2 * hw - 0.4) / 5) { const p = H.P(u, 0, -(hd + dep - 0.2)); box(S, p[0], p[2], b.y - 0.4, yB - 0.2, e, 0.1, 0.1, { top: null, side: PART.timber }); box(S, p[0], p[2], b.y - 0.75, b.y - 0.35, e, 0.2, 0.2, { top: PART.concrete, side: PART.concrete }, { code: 1 }); }
+      const r0 = H.P(-hw, 0, -(hd + dep - 0.06)), r1 = H.P(hw, 0, -(hd + dep - 0.06));
+      railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], yB, T.cleatsPerFinger >= 4);
+      for (const su of [-1, 1]) { const q0 = H.P(su * (hw - 0.06), 0, -hd), q1 = H.P(su * (hw - 0.06), 0, -(hd + dep - 0.06)); railingTimber(S, [q0[0], q0[2]], [q1[0], q1[2]], yB, T.cleatsPerFinger >= 4); }
+      box(S, c[0], c[2], b.y - 0.2, b.y, e, hw, dep / 2, { top: PART.terrace, side: PART.trim });   // the porch under it
+      counts.buildings++;
+    } else if (b.kind === 'office') {
+      // the marina office and store: one storey, cream siding, a low brown roof; a covered porch on the basin side with a bench
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.58, ohE: 0.75, ohR: 0.5, win: { front: 2.6, back: 2.2, ends: true }, door: { u: b.w * 0.2, w: 1.8, h: 2.3, side: -1 } });
+      const dep = 2.6, hd = b.d / 2, hw = b.w * 0.45, c = H.P(0, 0, -(hd + dep / 2));
+      box(S, c[0], c[2], b.y - 0.6, b.y, e, hw, dep / 2, { top: PART.terrace, side: PART.timber });
+      for (const u of [-hw + 0.2, -hw / 3, hw / 3, hw - 0.2]) { const p = H.P(u, 0, -(hd + dep - 0.2)); box(S, p[0], p[2], b.y, b.y + 2.6, e, 0.1, 0.1, { top: null, side: PART.timber }); }
+      // the porch roof: a shed roof sloping off the wall (standing seam, its soffit and fascia)
+      const s0 = H.P(-hw - 0.2, 0, -hd), s1 = H.P(hw + 0.2, 0, -hd), s2 = H.P(hw + 0.2, 0, -(hd + dep + 0.3)), s3 = H.P(-hw - 0.2, 0, -(hd + dep + 0.3));
+      const yH = b.y + 3.2, yL = b.y + 2.6, pn = norm3([-H.ez[0] * 0.23, 1, -H.ez[2] * 0.23]);
+      S.quad([[s3[0], yL, s3[2]], [s2[0], yL, s2[2]], [s1[0], yH, s1[2]], [s0[0], yH, s0[2]]], pn, PART.roof, [[-hw, dep + 0.3], [hw, dep + 0.3], [hw, 0], [-hw, 0]], undefined, rc(b.roof));
+      S.quad([[s0[0], yH - 0.12, s0[2]], [s1[0], yH - 0.12, s1[2]], [s2[0], yL - 0.12, s2[2]], [s3[0], yL - 0.12, s3[2]]], pn.map((v) => -v), PART.soffit);
+      boxAB(S, [s3[0], s3[2]], [s2[0], s2[2]], yL - 0.26, yL, 0.03, { top: PART.trim, side: PART.trim });
+      const r0 = H.P(-hw + 0.1, 0, -(hd + dep - 0.15)), r1 = H.P(-0.9, 0, -(hd + dep - 0.15));
+      railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], b.y, T.cleatsPerFinger >= 4);
+      counts.buildings++;
+    } else if (b.kind === 'grill') {
+      // the Beach Patio and Grill: an order window in a small timber hut, its patio deck on the sand with tables and umbrellas
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.75, ohE: 0.6, ohR: 0.4, win: { back: 2.0 }, door: { u: 1.6, w: 0.9, h: 2.1, side: 1 } });
+      { // the order window: a wide opening with a hinged awning propped over it and a counter under it
+        const w0 = -1.6, w1 = 0.8, sg = -1, c = H.P((w0 + w1) / 2, 0, sg * (b.d / 2 + 0.15));
+        box(S, c[0], c[2], b.y + 0.95, b.y + 1.02, e, (w1 - w0) / 2 + 0.1, 0.25, { top: PART.timber, side: PART.timber, bottom: PART.soffit });
+        const a = H.P((w0 + w1) / 2, 0, sg * (b.d / 2 + 0.5));
+        box(S, a[0], a[2], b.y + 2.25, b.y + 2.33, e, (w1 - w0) / 2 + 0.2, 0.55, { top: PART.roof, side: PART.trim, bottom: PART.soffit }, { code: rc(b.roof) });
+      }
+      const c = H.P(0, 0, -(b.d / 2 + 4.5));
+      // the patio: a low deck on the sand (its top 0.2 m over the footprint's lowest ground: it beds into the rise), a step along its edge
+      const yP = b.base + 0.5;
+      box(S, c[0], c[2], b.base - 0.2, yP, e, 6, 3.8, { top: PART.terrace, side: PART.timber });
+      { const st = H.P(0, 0, -(b.d / 2 + 4.5 + 3.8 + 0.25)); box(S, st[0], st[2], b.base - 0.2, yP - 0.2, e, 2.0, 0.3, { top: PART.terrace, side: PART.timber }); }
+      if (T.cleatsPerFinger >= 4) for (const [du, dv, code] of [[-3.8, -1.6, 2], [0, -1.6, 3], [3.8, -1.6, 4], [-1.9, 1.5, 5], [1.9, 1.5, 2]]) { const p = H.P(du, 0, -(b.d / 2 + 4.5) + dv); patioSet(S, p[0], yP, p[2], e, code); }
+      counts.buildings++;
+    } else house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 0, pitch: 0.6, ohE: 0.35, ohR: 0.25, door: { u: 0, w: 1.0, h: 2.0, side: 1 } });
+  }
+}
+// the ground's objects (they cast no shadow: flat on the ground or small): the lane, the lots, the paths, the cars, the racks, the pedal boats
+function shoreGround(S, sh, T, counts) {
+  if (!sh) return;
+  strip(S, sh.lane, PART.gravel, 0.05);
+  for (const l of sh.lots) strip(S, l, PART.gravel, 0.05);
+  for (const p of sh.paths) strip(S, p, PART.path, 0.08);
+  for (const [x, z, y, yaw, code] of sh.cars.slice(0, T.cars ?? sh.cars.length)) { car(S, x, y + 0.05, z, yaw, code); counts.cars = (counts.cars ?? 0) + 1; }
+  if (T.cleatsPerFinger >= 4) sh.racks.forEach((rk, i) => kayakRack(S, rk, i * 3));
+  for (const [x, z, y, k] of sh.pedal) pedalBoat(S, x, y, z, sh.racks[0]?.dir ?? [1, 0], (k + 1) % 6, T.cleatsPerFinger >= 4);
+  // the pine duff under each tree: a ragged disc of needles and dirt, a little over the ground (PART.path code 1: the shader's duff)
+  for (const t of sh.trees) {
+    const [x, z, hT, , g] = t; if (g == null) continue;
+    const R = 2.2 + 0.09 * hT, n = 10, c0 = S.vert([x, g + 0.04, z], [0, 1, 0], PART.path, 0.8, 1, 0, 0), ring = [];
+    for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, r = R * (0.75 + 0.4 * hash(Math.round(x * 10) + i % n, 7)); ring.push(S.vert([x + Math.cos(a) * r, g + 0.02, z + Math.sin(a) * r], [0, 1, 0], PART.path, 1, 1, Math.cos(a), Math.sin(a))); }
+    for (let i = 0; i < n; i++) S.tri(c0, ring[i + 1], ring[i], [0, 1, 0]);
+  }
+}
+// a pedal boat (a two-seat hire boat): twin moulded floats joined by a deck, a moulded seat tub with two backs, the paddle wheel's
+// hump at the stern, a small steering stick; lying on the sand. e: its fore-aft axis
+function pedalBoat(S, x, y, z, e, code, full) {
+  const ez = [-e[1], e[0]], L = 2.6;
+  for (const s of [-0.62, 0.62]) pod(S, x + ez[0] * s, y + 0.22, z + ez[1] * s, e, L, 0.5, 0.5, code);
+  // the deck between and over the floats, its bow a little raised
+  box(S, x + e[0] * 0.1, z + e[1] * 0.1, y + 0.36, y + 0.46, e, 1.15, 0.85, { top: PART.hull, side: PART.hull, bottom: PART.hull }, { code });
+  box(S, x + e[0] * 1.05, z + e[1] * 1.05, y + 0.42, y + 0.52, e, 0.25, 0.7, { top: PART.hull, side: PART.hull }, { code });
+  // the seat tub: a bench and two backs (white), the footwell in front of it
+  box(S, x - e[0] * 0.2, z - e[1] * 0.2, y + 0.46, y + 0.72, e, 0.32, 0.7, { top: PART.hull, side: PART.hull }, { code: 5 });
+  for (const s of [-0.34, 0.34]) { const c = [x - e[0] * 0.55 + ez[0] * s, z - e[1] * 0.55 + ez[1] * s]; box(S, c[0], c[1], y + 0.6, y + 1.18, e, 0.06, 0.3, { top: PART.hull, side: PART.hull }, { code: 5 }); }
+  // the paddle wheel's hump between the floats at the stern
+  if (full) { const c = [x - e[0] * 0.95, z - e[1] * 0.95]; pod(S, c[0], y + 0.5, c[1], [ez[0], ez[1]], 0.9, 0.55, 0.5, code); }
+  // the steering stick
+  const st = [x + e[0] * 0.2, z + e[1] * 0.2]; box(S, st[0], st[1], y + 0.46, y + 0.95, e, 0.02, 0.02, { top: PART.tyre, side: PART.tyre });
+}
+
+// the slip pose of a boat in slip s of the plan: bow in (toward the main dock), her side `toPort` m nearer the port finger than
+// the slip's middle; loa: her length. → { x, z, headingDeg }
+export function slipPose(H, slipId, { loa = 8.635, toPort = 0.28 } = {}) {
+  const s = H.slips.find((q) => q.id === slipId);
+  if (!s) return null;
+  const dock = H.docks.filter((d) => d.kind === 'main')[s.dock];
+  const ax = dock.b[0] - dock.a[0], az = dock.b[1] - dock.a[1], al = Math.hypot(ax, az), ua = [ax / al, az / al];   // the main dock's axis (offshore)
+  // the slip's middle line meets the main dock's edge at the slip's own v; the boat's centre 0.6 m off it plus half her length
+  const rx = s.x - dock.a[0], rz = s.z - dock.a[1], v = rx * ua[0] + rz * ua[1];
+  const edge = [dock.a[0] + ua[0] * v + s.dir[0] * (dock.width / 2), dock.a[1] + ua[1] * v + s.dir[1] * (dock.width / 2)];
+  const c = [edge[0] + s.dir[0] * (0.6 + loa / 2), edge[1] + s.dir[1] * (0.6 + loa / 2)];
+  // bow in: heading along −dir; port is the left of the bow: with the bow toward −dir, left is dir turned −90° ... (x east, z south)
+  const fwd = [-s.dir[0], -s.dir[1]], port = [fwd[1], -fwd[0]];
+  const x = c[0] + port[0] * toPort, z = c[1] + port[1] * toPort;
+  const headingDeg = ((Math.atan2(fwd[0], -fwd[1]) * 180 / Math.PI) + 360) % 360;
+  return { x, z, headingDeg };
+}
+
+// the parts of the plan the build reads, in world metres
+const mains = (H) => H.docks.filter((d) => d.kind === 'main');
+
+export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
+  const T = TIERS[tier] ?? TIERS.full, HB = HARBOUR;
+  const [ox, oz] = H.frame.origin;
+  const S = makeSink(ox, oz);
+  const counts = { docks: 0, gangways: 0, piles: 0, cleats: 0, pedestals: 0, bumpers: 0, rocks: 0, lights: 0, buildings: 0, lines: 0, fenders: 0 };
+
+  // ---- the buildings first (the shadow caster draws the first shadowCount indices) ----
+  const byKind = (k) => H.buildings.find((b) => b.kind === k);
+  const club = byKind('club'), wing = byKind('clubWing'), bh = byKind('boathouse'), kiosk = byKind('kiosk');
+  let terraceRail = null;
+  if (club) {
+    const C = house(S, club.x, club.z, club.y, club.dir, club.w, club.d, club.h, { pitch: 0.32, ohE: 0.9, ohR: 0.6, win: { band: 0.78, back: 3.2, ends: true }, door: { u: club.w * 0.42, w: 1.8, h: 2.3, side: -1 } });
+    counts.buildings++;
+    // the terrace on the water side (+ez): 4 m deep over 80 % of the front, at the floor, on its posts; a railing round its edge
+    const hw = club.w * 0.4, hd = club.d / 2, dep = 4.2, yT = club.y;
+    const cx = club.x + C.ez[0] * (hd + dep / 2), cz = club.z + C.ez[2] * (hd + dep / 2);
+    box(S, cx, cz, yT - 0.18, yT, club.dir, hw, dep / 2, { top: PART.terrace, side: PART.trim });
+    for (const su of [-1, -0.33, 0.33, 1]) for (const sv of [-1, 1]) { const p = C.P(su * (hw - 0.2), 0, hd + dep / 2 + sv * (dep / 2 - 0.2)); box(S, p[0], p[2], yT - 2.0, yT - 0.18, club.dir, 0.09, 0.09, { top: null, side: PART.trim }); }
+    const c0 = C.P(-hw, 0, hd + dep), c1 = C.P(hw, 0, hd + dep), w0 = C.P(-hw, 0, hd), w1 = C.P(hw, 0, hd);
+    terraceRail = [[c0[0], c0[2]], [c1[0], c1[2]], [w0[0], w0[2]], [w1[0], w1[2]]];
+    railing(S, terraceRail[0], terraceRail[1], yT, T.ropeSides);
+    railing(S, terraceRail[2], terraceRail[0], yT, T.ropeSides); railing(S, terraceRail[1], terraceRail[3], yT, T.ropeSides);
+  }
+  if (wing) { house(S, wing.x, wing.z, wing.y, wing.dir, wing.w, wing.d, wing.h, { pitch: 0.36, ohE: 0.7, ohR: 0.5, win: { front: 3.0, back: 3.0 } }); counts.buildings++; }
+  if (bh) { house(S, bh.x, bh.z, bh.y, bh.dir, bh.w, bh.d, bh.h, { pitch: 0.42, ohE: 0.5, ohR: 0.35, win: { ends: true }, door: { u: 0, w: 6.5, h: 4.4, side: 1 }, roofPart: PART.roof }); counts.buildings++; }
+  if (kiosk) {
+    house(S, kiosk.x, kiosk.z, kiosk.y, kiosk.dir, kiosk.w, kiosk.d, kiosk.h, { flat: true, ohE: 0.35, win: { front: 1.6, back: 1.6, ends: true } });
+    counts.buildings++;
+    // the canopy over the pumps: four posts and a flat roof with its fascia band, 4 m along the fuel dock beside the kiosk
+    const e = kiosk.dir, ez = [-e[1], e[0]], cx = kiosk.x + e[0] * 5.5, cz = kiosk.z + e[1] * 5.5, yb = kiosk.y;
+    const pw = Math.min(1.5, kiosk.d / 2);   // the posts stand on the deck (a narrow dock's: 1 m either side)
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * pw, cz + e[1] * su * 2.6 + ez[1] * sv * pw, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole });
+    box(S, cx, cz, yb + 3.2, yb + 3.55, e, 3.2, 2.0, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
+    for (const sv of [-0.6, 0.6]) {
+      const px = cx + ez[0] * sv, pz = cz + ez[1] * sv;
+      box(S, px, pz, yb, yb + 1.25, e, 0.28, 0.18, { top: PART.trim, side: PART.pump });
+      box(S, px, pz, yb + 1.25, yb + 1.45, e, 0.24, 0.15, { top: PART.trim, side: PART.lamp }, { code: LAMP.white });
+    }
+  }
+  shoreBuildings(S, H.shore, T, counts);   // the marina's shore buildings cast too
+  const shadowCount = S.I.length;
+  shoreGround(S, H.shore, T, counts);
+
+  // ---- the floating docks, the fuel dock, the float; the main docks' gangways from the bank ----
+  for (const d of H.docks) {
+    if (d.kind === 'main') {
+      const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L];
+      const g1 = [d.a[0] + e[0] * HB.gangwayM, d.a[1] + e[1] * HB.gangwayM];
+      const yBank = Math.max(d.bedA ?? 1, 0.6) + 0.2;
+      // the concrete abutment on the bank, then the gangway down to the float's deck
+      boxAB(S, [d.a[0] - e[0] * 1.2, d.a[1] - e[1] * 1.2], [d.a[0] + e[0] * 0.3, d.a[1] + e[1] * 0.3], yBank - 1.4, yBank, HB.gangwayW / 2 + 0.5, { top: PART.concrete, side: PART.concrete });
+      gangway(S, d.a, yBank, g1, d.deckY + 0.05, HB.gangwayW, true);
+      floatingDock(S, d, HB.gangwayM + 0.3, null);
+      counts.gangways++; counts.docks++;
+    } else if (d.kind === 'finger' || d.kind === 'fuel' || d.kind === 'float') { floatingDock(S, d); counts.docks++; }
+    else if (d.kind === 'gangway') {
+      const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L];
+      gangway(S, d.a, d.deckY + 0.05, d.b, Math.max(0.6, d.bedB ?? 1.4) + 0.2, d.width, true); counts.gangways++;   // up to the bank
+    } else if (d.kind === 'pier') {
+      // the public pier: fixed timber on its piles, a stringer under the deck's edges
+      boxAB(S, d.a, d.b, d.deckY - 0.16, d.deckY, d.width / 2, { top: PART.timber, side: PART.timber, end: PART.timber });
+      boxAB(S, d.a, d.b, d.deckY - 0.42, d.deckY - 0.16, d.width / 2 - 0.15, { top: null, side: PART.rub, end: PART.rub }, { ao: { bottom: 0.6, top: 0.4 } });
+      counts.docks++;
+    }
+  }
+  // the fingers' cleats (root and tip, both edges; lite: the tips) and bumpers (the outer corners); the pedestals on the main docks
+  const fingers = H.docks.filter((d) => d.kind === 'finger');
+  fingers.forEach((d, i) => {
+    const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], y = d.deckY, hw = d.width / 2;
+    const spots = T.cleatsPerFinger >= 4 ? [1.3, L - 0.7] : [L - 0.7];
+    for (const s of spots) for (const sv of [-1, 1]) { cleat(S, d.a[0] + e[0] * s + ez[0] * sv * (hw - 0.14), y, d.a[1] + e[1] * s + ez[1] * sv * (hw - 0.14), e, tier === 'lite'); counts.cleats++; }
+    if (T.bumpers) for (const sv of [-1, 1]) { const bx = d.b[0] + ez[0] * sv * (hw + HB.rubOut), bz = d.b[1] + ez[1] * sv * (hw + HB.rubOut); cyl(S, bx, bz, [y - HB.deckT - HB.rubT - 0.05, y + 0.02], 0.075, 8, PART.fender, { capPart: PART.fender }); counts.bumpers++; }
+    // a pedestal at every other finger's root (lite: every fourth), on the main dock's edge beside it
+    if (i % (T.pedestals >= 2 ? 2 : 4) === 0) {
+      const back = [d.a[0] - e[0] * 0.45 + ez[0] * 0.9, d.a[1] - e[1] * 0.45 + ez[1] * 0.9];
+      pedestal(S, back[0], y, back[1], e); counts.pedestals++;
+    }
+  });
+  // the main docks' cleats at their offshore ends
+  for (const d of mains(H)) { const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]]; for (const sv of [-1, 1]) { cleat(S, d.b[0] - e[0] * 0.5 + ez[0] * sv * (d.width / 2 - 0.15), d.deckY, d.b[1] - e[1] * 0.5 + ez[1] * sv * (d.width / 2 - 0.15), e, tier === 'lite'); counts.cleats++; } }
+
+  // ---- the piles: from the bed (not under 6 m) to a varied top; a cap ----
+  H.piles.forEach(([x, z, top, bed], i) => {
+    const t = top + (hash(i, 11) - 0.5) * 2 * HB.pileJit, y0 = Math.max(bed ?? -4, -6) - 0.3;
+    const ys = top > 1.45 ? [y0, -0.5, 0.25, HB.freeboard - 0.32, HB.freeboard + 0.05, HB.freeboard + 0.35, t] : [y0, -0.5, 0.25, t];
+    const aos = top > 1.45 ? [1, 1, 1, 0.75, 0.6, 0.85, 1] : [1, 1, 1, 1];
+    cyl(S, x, z, ys, HB.pileR, T.pileSides, PART.pile, { aos });
+    cyl(S, x, z, [t, t + 0.05, t + 0.1], HB.capR, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 });
+    counts.piles++;
+  });
+
+  // ---- the old pier's pilings (Lakeside Pier's, outside the wall): bare weathered timber, uneven, no caps, from the bed ----
+  for (const [x, z, top, bed] of H.oldPiles ?? []) { cyl(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17, Math.max(5, T.pileSides - 2), PART.pile); counts.oldPiles = (counts.oldPiles ?? 0) + 1; }
+
+  // ---- the breakwaters ----
+  const shapes = rockShapes(T.rockDetail);
+  for (const bw of H.breakwaters) {
+    if (bw.kind === 'rock') {
+      const bwid = bw.baseWidth ?? 18, cw = bw.crestWidth, slopeRun = (bwid - cw) / 2, drop = bw.crestY - bw.baseY;
+      const prof = (v) => (Math.abs(v) <= cw / 2 ? bw.crestY : bw.crestY - (Math.abs(v) - cw / 2) * drop / slopeRun);
+      const vMax = cw / 2 + (bw.crestY - HB.rockFloor) * slopeRun / drop;
+      for (let k = 1; k < bw.path.length; k++) {
+        const a = bw.path[k - 1], b = bw.path[k], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]];
+        // the core: the mound's slopes under the armour, 0.45 m below the rocks' tops (no gap shows between them)
+        const C = (s, v, dy = -0.45) => [a[0] + e[0] * s + ez[0] * v, prof(v) + dy, a[1] + e[1] * s + ez[1] * v];
+        for (const [v0, v1] of [[-vMax - 1, -cw / 2], [-cw / 2, cw / 2], [cw / 2, vMax + 1]]) {
+          const q = [C(-1, v0), C(L + 1, v0), C(L + 1, v1), C(-1, v1)], n = norm3(cross(sub(q[1], q[0]), sub(q[3], q[0])));
+          S.quad(q, n[1] < 0 ? n.map((c) => -c) : n, PART.core, [[0, v0], [L, v0], [L, v1], [0, v1]]);
+        }
+        // the armour: a jittered grid along and across, bigger toward the toe, kept over the floor (deeper is lost in the water)
+        const st = T.rockStep;
+        for (let s = 0; s < L; s += st) for (let v = -vMax; v <= vMax; v += st * 0.92) {
+          const h1 = hash(k, Math.round(s * 10), Math.round(v * 10)), h2 = hash(Math.round(v * 10), k, Math.round(s * 10) + 3);
+          const ss = s + (h1 - 0.5) * st * 0.7, vv = v + (h2 - 0.5) * st * 0.6, y = prof(vv);
+          if (y < HB.rockFloor) continue;
+          const toe = Math.min(1, Math.max(0, (bw.crestY - y) / 4));
+          const size = (HB.rockMin + (HB.rockMax - HB.rockMin) * (0.35 * h1 + 0.35 * toe + 0.3 * h2)) * st / 1.35;
+          const px = a[0] + e[0] * ss + ez[0] * vv, pz = a[1] + e[1] * ss + ez[1] * vv;
+          rock(S, shapes[Math.floor(hash(k, Math.round(s * 7), Math.round(v * 7) + 9) * ROCK_SHAPES)], px, y - 0.3 * size, pz, size * 0.55, h1 * Math.PI * 2, (h2 - 0.5) * 0.5);
+          counts.rocks++;
+        }
+      }
+    } else {
+      // the crib: sheet-pile walls (their pans are the shader's) and a concrete cap with a coping band
+      for (let k = 1; k < bw.path.length; k++) {
+        const a = bw.path[k - 1], b = bw.path[k];
+        boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: PART.sheet, end: PART.sheet });
+        boxAB(S, a, b, bw.crestY - 0.35, bw.crestY, bw.crestWidth / 2 + 0.12, { top: PART.concrete, side: PART.concrete, end: PART.concrete });
+      }
+    }
+    // the head's light (the plan's: red or green; none on an outer arm): a white post on a concrete base, the lantern, a cap
+    if (!bw.light) continue;
+    const hp = bw.path[bw.path.length - 1], pp = bw.path[bw.path.length - 2], segL = Math.hypot(hp[0] - pp[0], hp[1] - pp[1]);
+    const back = bw.kind === 'rock' ? 3.0 : 0.8, lx = hp[0] - (hp[0] - pp[0]) / segL * back, lz = hp[1] - (hp[1] - pp[1]) / segL * back, y0 = bw.crestY;
+    const e0 = [(hp[0] - pp[0]) / segL, (hp[1] - pp[1]) / segL];
+    // a marina's entrance light: a 2.6 m galvanised post on a small plinth, a 0.3 m lantern, its cap
+    const hl = HB.headLightH, pr = bw.free || bw.crestWidth < 1.5 ? 0.3 : 0.5;
+    box(S, lx, lz, y0 - 0.2, y0 + 0.15, e0, pr, pr, { top: PART.concrete, side: PART.concrete });
+    cyl(S, lx, lz, [y0 + 0.15, y0 + hl], 0.06, 8, PART.metal);
+    cyl(S, lx, lz, [y0 + hl, y0 + hl + 0.3], 0.13, 10, PART.lamp, { code: bw.light === 'red' ? LAMP.red : LAMP.green });
+    cyl(S, lx, lz, [y0 + hl + 0.3, y0 + hl + 0.37], 0.16, 10, PART.trim, { capPart: PART.trim, rTop: 0.05 });
+    counts.lights++;
+  }
+  // the launch ramp's slab
+  if (H.ramp) { const r = H.ramp; boxAB(S, r.a, r.b, Math.min(r.yA, r.yB) - 0.3, Math.min(r.yA, r.yB), r.width / 2, { top: null, side: PART.concrete }); gangwaySlab(S, r); }
+
+  // ---- the neighbours' lines (bow and stern to the finger's cleats) and fenders on the finger's side ----
+  for (const nb of neighbours) {
+    const h = nb.headingDeg * Math.PI / 180, fwd = [Math.sin(h), -Math.cos(h)], stb = [Math.cos(h), Math.sin(h)];
+    const P = (along, across, y) => [nb.x + fwd[0] * along + stb[0] * across, y, nb.z + fwd[1] * along + stb[1] * across];
+    // her port side is to the finger (slipPose): the fenders and the lines on the port side
+    for (const along of [2.0, 0.3, -1.6]) { const f = P(along, -1.66, 0.35); cyl(S, f[0], f[2], [f[1] - 0.28, f[1] + 0.28], 0.11, 8, PART.fender, { capPart: PART.fender }); counts.fenders++; }
+    if (T.neighbourLines) {
+      const tip = 4.9 - (H.fingerLen ?? 8.5) + 0.7;   // the finger's tip cleat, m along her from her middle (her bow 0.6 m off the dock)
+      for (const [along, deckY, to] of [[3.6, 1.07, [4.6, -2.15]], [-3.8, 0.9, [tip, -2.15]]]) {
+        const a = P(along, -1.1, deckY), b = P(to[0], to[1], HB.freeboard + 0.09);
+        tube(S, sagLine(a, b, 0.16, T.ropeSegs), ROPE_R, T.ropeSides, PART.line); counts.lines++;
+      }
+    }
+  }
+
+  // ---- pack ----
+  const nv = S.P.length / 3, buf = new ArrayBuffer(nv * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < nv; k++) {
+    const o = k * STRIDE;
+    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
+    const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
+    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = 0;
+    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = 0;
+    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
+    for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
+  }
+  return { origin: [ox, oz], V: buf, I: new Uint32Array(S.I), verts: nv, shadowCount, box: [...lo, ...hi], counts, parts: S.A.filter((_, i) => i % 3 === 0) };
+}
+// the ramp's slab as a sloped quad (part concrete; uv in metres)
+function gangwaySlab(S, r) {
+  const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], hw = r.width / 2;
+  const q = [[r.a[0] - ez[0] * hw, r.yA, r.a[1] - ez[1] * hw], [r.b[0] - ez[0] * hw, r.yB, r.b[1] - ez[1] * hw], [r.b[0] + ez[0] * hw, r.yB, r.b[1] + ez[1] * hw], [r.a[0] + ez[0] * hw, r.yA, r.a[1] + ez[1] * hw]];
+  const n = norm3(cross(sub(q[1], q[0]), sub(q[3], q[0])));
+  S.quad(q, n[1] < 0 ? n.map((c) => -c) : n, PART.concrete, [[0, -hw], [L, -hw], [L, hw], [0, hw]]);
+}
+
+// ---- the player's own lines, their cleats and her fenders (rebuilt a frame while tied up, or while the crew has them out) ----
+// pose: the drawn boat (x, z, heave, heading, heel, pitch); lines: the tackle's [{ px, py, cleat: [x, z] }] (body frame: x forward,
+// y starboard); fenders: null or the side (+1 starboard, −1 port) the crew hangs them on; toWorld(pose, [x, y, z] hull frame) →
+// world; out: a reused sink. → { V: Float32Array view, verts, I: Uint32Array view, count }
+export function dynamicHarbour(pose, lines, fendersSide, origin, toWorld, cap = { verts: 1024, idx: 4096 }, scratch = null) {
+  const S = makeSink(origin[0], origin[1]);
+  for (const L of lines ?? []) {
+    const deckY = L.px > 0 ? 1.07 : 0.9;
+    const a = toWorld(pose, [L.py * 0.92, deckY, -L.px]), c = [L.cleat[0], HARBOUR.freeboard + 0.09, L.cleat[1]];
+    const dx = c[0] - a[0], dz = c[2] - a[2], d = Math.hypot(dx, dz) || 1e-6;
+    cleat(S, c[0], HARBOUR.freeboard, c[2], [dz / d, -dx / d]);
+    tube(S, sagLine(a, c, Math.min(0.3, 0.04 + 0.06 * d), 12), ROPE_R, 6, PART.line);
+  }
+  if (fendersSide) for (const along of [2.0, 0.3, -1.6]) {
+    const top = toWorld(pose, [fendersSide * 1.5, 0.95, -along]), f = toWorld(pose, [fendersSide * 1.66, 0.35, -along]);
+    cyl(S, f[0], f[2], [f[1] - 0.28, f[1] + 0.28], 0.11, 8, PART.fender, { capPart: PART.fender });
+    tube(S, [[f[0], f[1] + 0.28, f[2]], top], 0.006, 3, PART.line);
+  }
+  const nv = Math.min(S.P.length / 3, cap.verts), buf = scratch?.V ?? new ArrayBuffer(cap.verts * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
+  for (let k = 0; k < nv; k++) {
+    const o = k * STRIDE, n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
+    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
+    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = 0;
+    b[o + 16] = S.A[3 * k]; b[o + 17] = 255; b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = 0;
+    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
+  }
+  const I = scratch?.I ?? new Uint32Array(cap.idx);
+  let ni = 0;
+  for (let k = 0; k + 2 < S.I.length && ni + 3 <= cap.idx; k += 3) { if (S.I[k] < nv && S.I[k + 1] < nv && S.I[k + 2] < nv) { I[ni++] = S.I[k]; I[ni++] = S.I[k + 1]; I[ni++] = S.I[k + 2]; } }
+  return { V: buf, verts: nv, I, count: ni };
+}

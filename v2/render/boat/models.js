@@ -19,7 +19,7 @@ import { hullShape } from './hullShape.js';
 export const MAT_FLOATS = 16;
 // the material kinds the WGSL knows (render/boatModels.js): v1's procedural materials ported, the rest plain PBR;
 // livery (the race look): the hull's own skin, boot top to sheer, the gelcoat under the boat's colour, boot and cove stripes
-export const KIND = Object.freeze({ plain: 0, gelcoat: 1, nonskid: 2, antifouling: 3, stainless: 4, teak: 5, cabin: 6, glass: 7, livery: 8 });
+export const KIND = Object.freeze({ plain: 0, gelcoat: 1, nonskid: 2, antifouling: 3, stainless: 4, teak: 5, cabin: 6, glass: 7, livery: 8, name: 9 });   // name: the transom's letters and their shadow (plain; a rival leaves them out: render/boatModels.js)
 // the race livery (the look round of 2026-11-25): the hull skin is its own material so the topsides can take the boat's colour
 // (the player's navy, a rival's tint) without touching the deck, the trunk or the well; the skin's uv.x carries its depth under
 // the sheer line (the Blender build's own sheer, hullShape.js), so the cove stripe follows the sheer exactly
@@ -76,8 +76,8 @@ export function v1Material(m, { color = null, node = '', canvas, wheel = false }
   if (node.startsWith('companion_interior')) return set({ kind: KIND.cabin, base: [1, 1, 1, 1], vcol: true, tex: { base: m.tex.base, normal: null, mr: null } });
   if (raw === 'dodger_vinyl') return set({ kind: KIND.glass, base: [0.80, 0.84, 0.84, 1], opacity: 0.10, rough: 0.04, metal: 0, coat: 0.6, coatRough: m.clearcoat[1], vcol: false });
   // the race livery: the transom name in gold leaf with a navy drop shadow (v1's navy vinyl on gold vanished on a navy hull)
-  if (node === 'name_letters') return set({ base: [0.80, 0.60, 0.22, 1], metal: 0.9, rough: 0.32, vcol: false });
-  if (node === 'name_shadow') return set({ base: [...hexLinear('#1C2340'), 1], metal: 0, rough: 0.3, vcol: false });
+  if (node === 'name_letters') return set({ kind: KIND.name, base: [0.80, 0.60, 0.22, 1], metal: 0.9, rough: 0.32, vcol: false });
+  if (node === 'name_shadow') return set({ kind: KIND.name, base: [...hexLinear('#1C2340'), 1], metal: 0, rough: 0.3, vcol: false });
   if (SWAPPED.has(name)) {
     const white = WHITE_DATA_ALBEDO[name] != null && whiteData(color);
     const scale = white ? WHITE_DATA_ALBEDO[name] : 1;

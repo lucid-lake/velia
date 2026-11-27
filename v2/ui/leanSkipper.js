@@ -38,6 +38,9 @@ export const LEAN_CLASS = Object.freeze({
   // the anchor and the lines refused, with what to do (v2/sim/seamanship.js; deepSpot and dragging: feat/v2-anchor-seen)
   'sea.fast': MUST, 'sea.deep': MUST, 'sea.shallow': MUST, 'sea.tied': MUST, 'sea.ballFast': MUST, 'sea.ball': MUST, 'sea.pierFast': MUST, 'sea.pier': MUST,
   'sea.deepSpot': MUST, 'sea.dragging': MUST,
+  // the harbour start (docking phase 1; v2/ui/seamanship.js DOCK_NOTES): "Slow." inside the breakwaters at once, "Lines off." the
+  // crew's quiet word at the cast-off, the prop walk taught once ever the first time astern
+  'sea.slow': MUST, 'sea.castOff': CREW, 'sea.propWalk': TIP,
   // feat/v2-anchor-seen's other lines: "Anchor's holding." teaches once (the anchor's held phase is not a manoeuvre, so it can show);
   // "Rounding up to anchor…", "Anchor's up." and the anchorage tap's "… the mark is set." are statuses
   'sea.holding': TIP, 'sea.rounding': CHAT, 'sea.up': CHAT, 'sea.anchorage': CHAT,

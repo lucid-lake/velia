@@ -20,8 +20,8 @@ const off = (h, w) => Math.abs(((h - w + 540) % 360) - 180);
 const store = (init = {}) => { const v = { ...init }; return { get: (k) => v[k], set: (k, x) => { v[k] = x; }, v }; };
 const { depthAt } = bakedDepth();
 
-test('the rows: 4 in the bay, Open lake and Off Ski Run (South Lake, on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
-  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'vikingsholm', 'narrows', 'lake', 'ski-run']);
+test('the rows: 4 in the bay, Open lake, Off Ski Run (South Lake, on its own level) and Lakeside Marina, all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
+  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'vikingsholm', 'narrows', 'lake', 'ski-run', 'harbour']);
   for (const r of ROWS) { assert.ok(r.name && r.why && r.look && r.region, `${r.id}: name, why, look, region`); assert.equal(r.locked, false); }
   assert.equal(W.start.x, 1200); assert.equal(W.start.headingDeg, 251, 'the waters file\'s start is untouched (v1, ?start=)');
   const rows = checkRows(W, bakedDepth(), await regionDepths());
@@ -34,12 +34,30 @@ test('the rows: 4 in the bay, Open lake and Off Ski Run (South Lake, on its own 
 });
 
 test('never in irons: every row, every wind from 0 to 355° (5° steps), with the land probe: 105° off; the fireworks guard ≥ 50°', () => {
-  for (const r of ROWS) for (let w = 0; w < 360; w += 5) {
+  for (const r of ROWS.filter((q) => !q.berth)) for (let w = 0; w < 360; w += 5) {   // the harbour starts tied up (below)
     const p = birthPose(r, { windDeg: w, depthAt });
     assert.ok(Math.abs(p.offWindDeg - BIRTH.offDeg) < 1e-6 && off(p.headingDeg, w) >= 45, `${r.id} in ${w}°: ${p.headingDeg}°`);
     const s = birthPose(r, { windDeg: w, depthAt, showDeg: (w + 20) % 360 });
     assert.ok(off(s.headingDeg, w) >= BIRTH.showIronsDeg - 1e-6, `${r.id} show in ${w}°: ${s.headingDeg}°`);
   }
+});
+
+test('the harbour (a berth row): tied up in its slip whatever the wind or the show: the berth\'s pose, no way on, the basin carried', () => {
+  const h = ROWS.find((r) => r.id === 'harbour');
+  assert.ok(h.berth && h.region === 'south-lake' && h.berth.basin.length >= 3, 'a berth with its basin, in the South Lake row');
+  for (let w = 0; w < 360; w += 15) for (const showDeg of [null, (w + 20) % 360]) {
+    const p = birthPose(h, { windDeg: w, depthAt, showDeg });
+    assert.equal(p.rule, 'berth'); assert.equal(p.speed, 0); assert.equal(p.blocked, false);
+    assert.equal(p.x, h.berth.x); assert.equal(p.z, h.berth.z); assert.ok(Math.abs(p.headingDeg - h.berth.headingDeg) < 1e-9, `${w}°: ${p.headingDeg}`);
+    assert.deepEqual(p.berth, h.berth);
+  }
+  // ?birth=harbour starts there (and is never saved); the service's pose is the same berth
+  const flags = parseV2Flags('?birth=harbour');
+  assert.deepEqual(resolveStart({ flags, settings: store(), waters: W }), { id: 'harbour', pick: 'harbour', source: 'flag' });
+  const bp = createBirthplaces({ waters: W, windAt: () => 200, depthAt, place: () => {} });
+  assert.equal(bp.pose('harbour').rule, 'berth');
+  // every other row has no berth
+  for (const r of ROWS.filter((q) => q.id !== 'harbour')) { assert.equal(r.berth, undefined); assert.notEqual(birthPose(r, { windDeg: 0, depthAt }).rule, 'berth'); }
 });
 
 test('the tack: the hero nearest the bow; a tie is starboard; land in 400 m flips it; both blocked stands, flagged', () => {
@@ -138,7 +156,7 @@ function service(o = {}) {
 
 test('moveTo: the veil out, the place at 0.40 s, one frame dark, the veil in; remembered; the moved event; one move at a time', async () => {
   const { bp, placed, veils, moved, settings } = service();
-  assert.equal(bp.list().length, 5); assert.equal(bp.current, 'fannette');
+  assert.equal(bp.list().length, 6); assert.equal(bp.current, 'fannette');
   const p = bp.moveTo('vikingsholm');
   assert.deepEqual(veils, [[1, 0.35]]); assert.equal(placed.length, 0); assert.equal(bp.moving, true);
   assert.deepEqual(await bp.moveTo('lake'), { ok: false, why: 'moving' });

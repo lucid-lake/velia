@@ -16,6 +16,10 @@
 //   sea.actions.engine() / lever(v) / step(±1) / neutral() / anchor() / lines() / sails() / sunrise()
 //   sea.hold(±1) / sea.release()   the + − keys held (a notch every SEA.repeatS)
 //   sea.camera(dt, pose) → the arrival's wide shot blended over the views' pose
+//   sea.berth({ x, z, headingDeg, basin }) the harbour start (docking phase 1): tied up in the slip, no way on, the sails down,
+//                          the engine off; held there until the piers are in, then made fast with v1's bow and stern lines. The first
+//                          throttle touch (a lever move out of N: a key, the lever, the ring) or U casts off: "Lines off.", the
+//                          engine starts as it always does, the sails stay down. B.place({ …, berth }) calls it after its reset
 //   sea.draw → { anchorDrop, anchorShown, rode (world points | null) } for the boat's renderer; sea.exhaust (the clots)
 import { createTackle, anchorFor } from '../../src/sim/boat/tackle.js';
 import { tackleEnv } from '../../src/sim/sail/tackleEnv.js';
@@ -26,6 +30,14 @@ import { blendPose } from '../../src/boat/binoculars.js';
 import { analyticSun } from '../../src/sim/timeOfDay.js';
 import { nearestAnchorage, spotLine, anchorageCue, ballCue } from './anchorages.js';
 import { BALL_USE_M } from './moorings.js';
+
+// The harbour start (docking phase 1): the skipper's two lines inside the breakwaters. slowMs: over this inside the
+// basin, "Slow." (the harbour's own speed rule; MUST); again only after she came under slowAgainMs and slowGapS passed.
+// propWalk: the first time she gathers sternway (walkSternMs) after the cast-off, at least walkAfterS after it, "She'll walk to port
+// astern." (a TIP: once ever)
+export const BERTH = Object.freeze({ slowMs: 1.5, slowAgainMs: 1.0, slowGapS: 30, walkAfterS: 3, walkSternMs: 0.3 });   // walk: said once she has sternway, walkAfterS after the cast-off ("Lines off." first)
+// even-odd point in polygon (the basin)
+const insidePoly = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 
 const NO_EVENTS = Object.freeze([]);
 import { clampT as clamp } from '../../src/sim/core/math.js';
@@ -115,9 +127,9 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   // ---- the actions (v1's, line for line) ----
   const actions = {
     engine() { crewEngine = false; const on = eng.toggle(); if (on) eng.setLever(0); return on; },
-    lever(v, { snap = false } = {}) { crewEngine = false; if (autoStart({ from: eng.lever, to: v, engineOn: eng.on, detent: eng.P.detent })) eng.start(); const was = eng.lever; eng.setLever(v); if (snap && Math.abs(was - v) > 1e-3) hooks.cue?.('click', { rate: 0.9 }); },
+    lever(v, { snap = false } = {}) { crewEngine = false; if (Math.abs(v) >= eng.P.detent) castOff(); if (autoStart({ from: eng.lever, to: v, engineOn: eng.on, detent: eng.P.detent })) eng.start(); const was = eng.lever; eng.setLever(v); if (snap && Math.abs(was - v) > 1e-3) hooks.cue?.('click', { rate: 0.9 }); },
     neutral() { crewEngine = false; eng.setLever(0); },
-    step(dir) { crewEngine = false; const from = eng.lever, to = stepNotch(from, dir); if (autoStart({ from, to, engineOn: eng.on, detent: eng.P.detent })) eng.start(); eng.setLever(to); hooks.cue?.('click', { rate: 0.9 }); return to; },
+    step(dir) { crewEngine = false; const from = eng.lever, to = stepNotch(from, dir); if (Math.abs(to) >= eng.P.detent) castOff(); if (autoStart({ from, to, engineOn: eng.on, detent: eng.P.detent })) eng.start(); eng.setLever(to); hooks.cue?.('click', { rate: 0.9 }); return to; },
     anchor() {
       hooks.onAnchor?.();   // the page: the splash's sound file now, before it is needed
       if (tk.mode === 'anchor') { if (tk.weigh()) startWeigh(); return 'weigh'; }
@@ -139,6 +151,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
       return r.ok ? 'drop' : why;
     },
     lines() {
+      if (berthed) { const was = tk.mode; castOff(); if (was === 'docked') return 'lines'; }
       const rel = tk.release(); if (rel) return rel;
       const m = tk.moor(phys.state); if (m.ok) return 'moored';
       const d = tk.tieUp(phys.state); if (d.ok) return 'docked';
@@ -149,6 +162,39 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     sails() { furlWant = furlWant > 0.5 ? 0 : 1; return furlWant; },
     sunrise() { return waitForSunrise(); },
   };
+  // ---- the harbour start (docking phase 1) ----
+  let berthed = null;    // { x, z, heading }: tied up in the slip until the cast-off (held there until the piers are in)
+  let basin = null;      // the harbour's enclosure (the berth's): "Slow." inside it
+  let castAt = null, walkSaid = false, slowSaidAt = -1e9, slowArmed = true;
+  // the slip's pose, no way on (before the piers stream in: the lines are on, the pier file is late; cheat on when, never on motion)
+  function pinBerth() {
+    const s = phys.state;
+    s.x = berthed.x; s.z = berthed.z; s.heading = berthed.heading; s.u = 0; s.v = 0; s.yawRate = 0; s.sog = 0;
+  }
+  function tieBerth() {
+    if (!berthed || tk.mode !== 'free') return;
+    if (!tk.piers.length) { pinBerth(); return; }
+    pinBerth();
+    const r = tk.tieUp(phys.state);
+    if (!r.ok) pinBerth();   // never: the berth lies 0.2 m off its finger (v2/tests/dock-start.test.mjs)
+  }
+  // the first throttle touch: the crew lets the lines go and she is the player's; the sails stay down (she motors out)
+  function castOff() {
+    if (!berthed) return false;
+    berthed = null;
+    if (tk.mode === 'docked') tk.release();
+    lastMode = tk.mode; furlWant = 1; castAt = t;
+    sayIt('castOff', '');
+    return true;
+  }
+  function berthLines() {
+    const s = phys.state;
+    if (castAt != null && !walkSaid && t - castAt >= BERTH.walkAfterS && eng.lever <= -eng.P.detent && s.u < -BERTH.walkSternMs) { walkSaid = true; sayIt('propWalk', ''); }
+    if (!basin) return;
+    const inside = insidePoly(basin, s.x, s.z);
+    if (!inside || s.sog < BERTH.slowAgainMs) slowArmed = true;
+    if (inside && slowArmed && s.sog > BERTH.slowMs && t - slowSaidAt >= BERTH.slowGapS) { slowArmed = false; slowSaidAt = t; sayIt('slow', ''); }
+  }
   const motoring = () => eng.on && Math.max(ctl.furl ?? 0, furlWant) >= 0.5;
   // the depth's own refusal (null: 3–20 m)
   function depthWhy(d) { const R = AN0.dropDepth; return !(d >= R[0]) ? 'shallow' : d > R[1] ? 'deep' : null; }
@@ -341,6 +387,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   // ---- each frame, before the physics (v1's pre) ----
   function pre(dt) {
     t += dt;
+    if (berthed) tieBerth();
     if (stopping && stopping.lever != null && Math.abs(eng.lever - stopping.lever) > 1e-6) { stopping.furl0 = furlWant; stopping = null; }   // a hand on the lever: the player stops her
     if (stopping) {
       const s = phys.state;
@@ -362,7 +409,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     if (leverHeldDir && t - leverHeldAt >= SEA.repeatS) { actions.step(leverHeldDir); leverHeldAt = t; }
     ctl.throttle = eng.lever;
     const s = phys.state, mode = tk.mode;
-    const heldNow = (mode === 'anchor' && ['down', 'held'].includes(tk.state.anchor.phase)) || mode === 'moored' || mode === 'docked';
+    const heldNow = (mode === 'anchor' && ['down', 'held'].includes(tk.state.anchor.phase)) || mode === 'moored' || mode === 'docked' || !!berthed;   // berthed: in the slip before the piers are in
     s.held = heldNow;
     if (mode !== lastMode) { if (mode === 'free' && !weighing) furlWant = 0; if (mode === 'free') bowRan = false; lastMode = mode; }
     ctl.furl = heldNow ? 1 : furlWant;
@@ -387,6 +434,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     const why = autoStop({ engineOn: eng.on, lever: eng.lever, atNeutralS: atN, drawing: sailsDrawing({ furl: s.furl ?? ctl.furl, mainFill: s.mainFill, jibFill: s.jibFill }), held: (holding && !setting) || madeFast, detent: eng.P.detent });
     if (why) { eng.stop(); atN = 0; if (!((crewEngine || said.hold) && why === 'held')) sayIt(why === 'sails' ? 'engineOffSails' : madeFast ? 'engineOffFast' : 'engineOffAnchor', ''); crewEngine = false; }
     if (nudge.update(dt, s, { muted: muted() })) sayIt('engine', '0');
+    berthLines();
     stepSunrise();
   }
 
@@ -403,6 +451,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   let lastDrop = 0;
   let lastOut = 0, chainMs = 0;
   function post(dt) {
+    if (berthed && tk.mode !== 'docked') pinBerth();   // the piers not in yet: she stays in her slip
     const s = phys.state, pose = B.pose;
     // the exhaust from its outlet on the starboard quarter
     hullToWorld(pose, HULL.exhaust ?? [1.18, 0.3, 3.805], outlet);
@@ -480,10 +529,27 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
       furlWant = 0; leverHeldDir = 0; lastMode = 'free'; atN = 0;
       slowFor = 0; holding = false; arrival = null; arrived = false;
       if (waking) { waking = null; hooks.veil?.(0, 0.3); }
+      berthed = null; basin = null; castAt = null; walkSaid = false; slowArmed = true; slowSaidAt = -1e9;
       stopping = null; setting = null; weighing = null; before = null; crewEngine = false; bowLook = null; events.length = 0; lastDrop = 0; said.hold = false; said.drag = false; said.heldS = 0;
       lastOut = 0; chainMs = 0; draw.anchorDrop = 0; draw.anchorShown = true; draw.rode = null; draw.pennant = null;
       return api;
     },
+    // the harbour start: tied up at the berth's pose (after B.place's reset); the engine off, the lever at N, the sails down
+    berth(b) {
+      if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return false;
+      if (tk.mode !== 'free') tk.release();
+      berthed = { x: b.x, z: b.z, heading: (b.headingDeg ?? 0) * Math.PI / 180 };
+      basin = Array.isArray(b.basin) && b.basin.length >= 3 ? b.basin : null;
+      castAt = null; walkSaid = false;
+      if (eng.on) eng.stop();
+      eng.setLever(0); furlWant = 1; ctl.furl = 1;
+      phys.furlPos = 1; phys.state.furl = 1;   // made fast with the sails already down and bagged (not lowered in front of the player)
+      tieBerth();
+      lastMode = tk.mode;
+      return true;
+    },
+    get berthed() { return !!berthed; },
+    castOff: () => castOff(),
     hold(dir) { if (!dir) return; actions.step(dir); leverHeldDir = dir; leverHeldAt = t; },
     release() { leverHeldDir = 0; },
     touched() { inputAt = t; },
@@ -491,7 +557,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     camera(dt, pose) { return arrivalPose(bowPose(pose, dt)); },
     get motoring() { return motoring(); },
     get furlWant() { return furlWant; },
-    get held() { return tk.mode !== 'free' && (tk.mode !== 'anchor' || ['down', 'held'].includes(tk.state.anchor.phase)); },
+    get held() { return !!berthed || (tk.mode !== 'free' && (tk.mode !== 'anchor' || ['down', 'held'].includes(tk.state.anchor.phase))); },
     get holding() { return holding && slowFor >= A.holdS; },
     get anchoredNow() { return holding; },
     get arrival() { return arrival ? { phase: arrival.phase, k: arrival.k } : null; },

@@ -111,6 +111,7 @@ import { createKnockdownGame } from './sim/knockdownGame.js';   // K3: the game 
 import { stageOf } from './ui/frontPlan.js';   // the front door: the loading stages
 import { createTowns, createShoreMirrorTarget } from './render/towns.js';
 import { createBuildings } from './render/buildings.js';   // Phase B of the South Lake birthplace: the buildings, the Stateline towers, the gondola, the marina's boats
+import { createHarbour } from './render/harbour.js';   // Lakeside Marina (docking phase 1): its docks, piles, cleats, lines, walls, fuel float
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
@@ -455,6 +456,14 @@ async function boot() {
     phone: feature('townsTier').tier === 'lite',   // src/core/features.js: a phone, a tablet or L2–L3 (?terrain=phone)
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
   tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
+  // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
+  // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines and fenders only where their
+  // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
+  // the forest's yard trees: the buildings' (their yards) and the harbour's (its shore's pines), one list (render/forest.js setYard)
+  const yards = { b: [], h: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h]);
+  const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier, phone: !feature('farTowns').on,
+    neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns'), onYard: (cell) => { yards.h = [cell]; pushYard(); } }));
+  tshadow.addCaster(harbourR.shadowCaster);
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
@@ -465,7 +474,7 @@ async function boot() {
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
   // capture: before it), the south's only for a start or a move inside its box (the owner's rule: a birthplace outside the bay
   // loads its region's detail only when it is picked), with the south's own night lights
-  const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => forest?.setYard?.(cells) })) : null;
+  const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => { yards.b = cells; pushYard(); } })) : null;
   let buildingsLoad = null;
   const loadBuildings = (x, z) => {
     const piers = towns.loadSets(shoreSetsFor(x, z));   // the south shore's piers (a phone too: no buildings there, the piers stay)
@@ -635,6 +644,7 @@ async function boot() {
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
+    if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
@@ -782,9 +792,9 @@ async function boot() {
   const birthWind = (x, z) => windField.sample(x, z, B?.t ?? 0).dirDeg;   // the live true wind's FROM there
   const birthShow = (x, z) => plugins.first('start.pose', clock?.hour ?? P.hour)?.facing(x, z) ?? null;   // the fireworks evening faces the show (the 50° guard: birthplace.js)
   const birthPose0 = sailBirth ? birthPose(birthRow, { windDeg: windField.sample(birthRow.x, birthRow.z, 0).dirDeg, depthAt: birthDepth, showDeg: plugins.first('start.pose', P.hour)?.facing(birthRow.x, birthRow.z) ?? null }) : null;
-  if (birthPose0 && flags.heading != null && Number.isFinite(parseFloat(flags.heading))) { birthPose0.headingDeg = parseFloat(flags.heading); birthPose0.camYawDeg = 0; }   // ?birth= with ?heading=: the heading pinned
+  if (birthPose0 && !birthPose0.berth && flags.heading != null && Number.isFinite(parseFloat(flags.heading))) { birthPose0.headingDeg = parseFloat(flags.heading); birthPose0.camYawDeg = 0; }   // ?birth= with ?heading=: the heading pinned
   if (birthPose0 && !cruiseBoot) relayGust(windField, birthPose0, { t: 0, flags });   // the first gust ahead of the rule's heading, as the constructor would have laid it
-  const startPose = birthPose0 ? { x: birthPose0.x, z: birthPose0.z, headingDeg: birthPose0.headingDeg, speed: birthPose0.speed } : { ...START, ...startPose0() };
+  const startPose = birthPose0 ? { x: birthPose0.x, z: birthPose0.z, headingDeg: birthPose0.headingDeg, speed: birthPose0.speed, berth: birthPose0.berth ?? null } : { ...START, ...startPose0() };   // berth: the harbour's slip (docking phase 1: tied up, the first throttle touch casts off)
   // (owner, 2026-11-19: "Shall we load stones based on birthplace?"): the bed's 3D stones are placed round the
   // player's regions only (her region and its neighbours, of those with a birthplace: v2/living/busyLake.js REGIONS), re-placed
   // when she reaches a region whose set differs; outside every region the last set stays (v2/sim/bedBoulders.js createStoneRegion)
@@ -795,7 +805,7 @@ async function boot() {
   // The show beside the mast (fix/v2-fireworks-view-clouds): 18° off the show, the side clear of the wind (sim/fireworksSite.js SHOW_VIEW)
   // Round 2: the show's own start in deep water (sim/fireworksSite.js SHOW_START; the shoal assist bore her off the shelf). A page opened
   // in the show takes the show's start over the remembered birthplace; ?birth= or ?start= still win (the player's or the URL's choice)
-  const showStart = !cruiseBoot && !raceBoot && flags.birth == null ? plugins.first('start.pose', P.hour) : null;   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
+  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && !startPose.berth ? plugins.first('start.pose', P.hour) : null;   // the harbour start stays in its slip (the owner: every start there is tied up)   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
   if (showStart) {
     const at = flags.start ? null : showStart.at();
     if (at) Object.assign(startPose, at);
@@ -823,6 +833,24 @@ async function boot() {
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
   const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: ballBodies.bodies, M: MOOR_V2 }) : null;   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
+  if (sea && startPose.berth) sea.berth(startPose.berth);
+  // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
+  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld };
+  const harbourFrame = () => {
+    hbWind.t = B?.t ?? 0;
+    const tk = sea?.tackle?.state;
+    if (B && tk && (tk.lines.length || tk.fenders) && !player.played) {
+      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
+      // the fenders on the side nearer the pier: her lines' side, else the nearest pier's side of her
+      let side = 0;
+      if (tk.fenders) {
+        if (tk.lines.length) side = Math.sign(tk.lines[0].py) || -1;
+        else if (tk.nearPier) { const s = B.state, mx = (tk.nearPier.a[0] + tk.nearPier.b[0]) / 2 - s.x, mz = (tk.nearPier.a[1] + tk.nearPier.b[1]) / 2 - s.z; side = mx * Math.cos(s.heading) + mz * Math.sin(s.heading) >= 0 ? 1 : -1; }
+      }
+      hbDyn.fenders = side; hbWind.dyn = hbDyn;
+    } else hbWind.dyn = null;
+    return hbWind;
+  };   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
   if (sea) { B.sea = sea; import('./assets/towns/piers.json').then((m) => sea.setPiers(piersOf(m.default ?? m))).catch((e) => errors.push(`piers: ${e?.message ?? e}`)); }
   // --- end #8, #14 ---
   // --- channel markers (BACKLOG "Channel markers"; v2/sim/channelMarks.js): Emerald Bay's entrance buoys and the bay's no-wake buoys
@@ -1078,7 +1106,7 @@ async function boot() {
   // the fireworks scene faces the show (owner, 2026-11-18): a Sail cut landing in the show's window (the Fireworks pick, or a time
   // pick that lands in it) turns the boat where she is to face the barges, her speed kept (from the start: the mouth dead ahead)
   if (plugins.runs('start.pose') && B) clock.onCut(({ to }) => {
-    if (modes.current !== homeId() || regatta?.on) return;
+    if (modes.current !== homeId() || regatta?.on || B.sea?.berthed) return;   // tied up in the slip: she stays there
     const show = plugins.first('start.pose', to, { cut: true });
     if (!show) return;
     const s = B.state; B.place({ x: s.x, z: s.z, headingDeg: show.facing(s.x, s.z, windField.dirAt(s.x, s.z, clock.t)), speed: Math.max(0, s.u ?? 0) });
@@ -1100,7 +1128,7 @@ async function boot() {
     kdGame.again(); endCard?.hide(); m4.ui?.hint?.hush?.(false);
     const home = m4.front?.home; if (home?.isOpen) home.close();
     if (isRace(modes.current)) { regatta?.restart?.(); return; }
-    B.place({ x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg ?? START.headingDeg ?? 0, speed: START.speed ?? 0 });
+    B.place({ x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg ?? START.headingDeg ?? 0, speed: startPose.berth ? 0 : START.speed ?? 0, berth: startPose.berth ?? null });   // the harbour: back in the slip
   }
   const kdModes = kdGame ? new Proxy(modes, { get: (t, k) => (k === 'go' ? (id) => { if (kdGame.state !== 'sailing') { if (id === t.current) { kdAgain(); return true; } kdGame.again(); endCard?.hide(); m4.ui?.hint?.hush?.(false); } return t.go(id); } : t[k]) }) : modes;   // the menu card after a knockdown: the current mode starts again
   if (kdGame && !P.headless) for (const ty of ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(ty, (e) => { if (endCard?.press(e)) e.stopImmediatePropagation(); }, true);   // the end card's own presses, before the menu card's outside-press closer (registered later) eats them
@@ -1124,8 +1152,8 @@ async function boot() {
     reduced: () => !P.headless && reducedNow(),
     canMove: () => (regatta?.on ? 'race' : kdGame && kdGame.state !== 'sailing' ? 'knockdown' : null),
     place: (pose) => {
-      const p = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, speed: pose.speed };
-      if (cruise?.on && cruise.voyage) cruise.voyage.place({ ...p, speed: 2.5 }); else B.place(p);
+      const p = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, speed: pose.speed, berth: pose.berth ?? null };   // berth: the harbour's slip, tied up
+      if (cruise?.on && cruise.voyage) cruise.voyage.place(p.berth ? undefined : { ...p, speed: 2.5 }); else B.place(p);   // Cruise never motors: at the harbour it keeps its own start
       birthCam(pose);   // the hero on screen, then the chase eases back
       if (!cruise?.on) relayGust(windField, p, { t: B.t, flags });   // the first gust ahead of the new pose (Sail's wind has one; Cruise's none)
       plug('kayaks')?.relay(p);
@@ -1138,7 +1166,7 @@ async function boot() {
     },
   }) : null;
   // Cruise takes the player's own pick as the voyage's first pose; a first visit with no pick keeps Cruise's chooseStart
-  cruiseBirth = () => (birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null);
+  cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   if (birthplaces) {
     // the card's pins (Phase 1b): a pick on the first card (the loading shell still over the lake) moves her there at once, no
@@ -1406,6 +1434,7 @@ async function boot() {
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
+    harbourR.update(eye, viewProj, harbourFrame());   // Lakeside Marina: its level for the eye's distance
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
@@ -1692,6 +1721,7 @@ async function boot() {
       ...plugins.stats('birds'),   // birds; #24: the dive director and its splash
       ...plugins.stats('show'),   // the fireworks
       towns: { ...towns.stats, log: undefined },   // 10a
+      harbour: { ...harbourR.stats },   // the harbour in detail (docking phase 1): its tier, near, triangles, the build's ms
       buildings: buildings ? { ...buildings.stats } : null,
       shore: shore ? { ...shore.stats } : null,   // #56 M3
       landmarks: { ...landmarks.stats },   // G1, G2
@@ -1749,6 +1779,7 @@ async function boot() {
   hook.shore = shore;   // #56 M3: the shore's stats, the field, on (the in-page A/B: tools/v2-ab-shore.mjs)
   hook.buildings = buildings;   // the buildings' stats, sets, records and the GPU's ground (readGround)
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
+  hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.towns = towns;   // 10a: the shore's stats and arrays; setTownsDraw: the in-page A/B (the shore's draw and the ground's marks off and on)
   hook.setTownsDraw = (on) => { L.towns = !!on && layer('towns'); towns.setMarks(!!on); };
   hook.setTownsShadow = (on) => towns.setShadow(on);
@@ -1780,6 +1811,7 @@ async function boot() {
     await terrain.stream(stages, tBase, { budget: Infinity });
     probeResult = await terrain.runProbe();
     await towns.prime();                // 10a: the shore and the ground's marks in first (the forest's place and scatter read the marks)
+    await harbourR.prime([startPose.x, 0, startPose.z]);   // the harbour's levels the start sees, before the first frame (none for a start beyond its far range)
     await landmarks.prime();            // G1, G2: the landmarks and the flags before the first frame
     buildingsLoad = loadBuildings(startPose.x, startPose.z); await buildingsLoad;   // the buildings of the start's sets before the first frame
     await teaHouseLoad();               // the tea house (a desktop's) before the first frame
@@ -1819,6 +1851,7 @@ async function boot() {
     await terrain.stream(stages, tBase, { budget: Infinity });
     if (modelOn) await boatR.models.loadAll(modelUrls, modelOpts);
     townsLoad = towns.prime(); await townsLoad;   // 10a: before the forest (its keep-out)
+    await harbourR.prime([startPose.x, 0, startPose.z]);   // the harbour's levels the start sees
     landmarksLoad = landmarks.prime(); await landmarksLoad; await teaHouseLoad();   // G1, G2; the tea house (a desktop's)
     buildingsLoad = loadBuildings(startPose.x, startPose.z); await buildingsLoad;   // the buildings of the start's sets
     if (shore) { shoreLoad = shore.prime(); await shoreLoad; }   // #56 M3

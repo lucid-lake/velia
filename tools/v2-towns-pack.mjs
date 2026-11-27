@@ -5,7 +5,7 @@
 //   src/towns-layout.js buildTownsLayout  → the deck segments (piers, area piers, breakwaters) and the masks (L.fine, L.mask)
 //   src/shoreline-layout.js layoutShoreline (realPiers: the layout's osmPiers) → the bay's piers on pilings, the boathouses,
 //                                                                                the disused light tower
-//   src/harbour.js createHarbour          → the marina's merged static mesh and its breakwater's rocks (three in node)
+//   (v1's invented harbour by Camp Richardson is not packed: the game's harbour is Lakeside Marina, render/harbour.js)
 // v1's page draws the towns' decks outside the shoreline module's region and the shoreline's piers inside it (src/towns.js
 // dMat); so does this pack. v1's meshes and colours (src/shoreline.js, src/towns.js) become v2's instanced meshes.
 // Output: v2/assets/towns/shore.vsh.gz and mask.vtm.gz (v2/towns/format.js), and the phone's set derived from them (
@@ -72,13 +72,10 @@ export async function packTowns() {
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { loadTownsData, buildTownsLayout } = await import('../classic/src/towns-layout.js');
   const { layoutShoreline, SHORE_REGION } = await import('../src/shoreline-layout.js');
-  const { createHarbour } = await import('../classic/src/harbour.js');
   const terrain = makeTerrain({ seed: 1 });
   const TD = await loadTownsData(), geo = makeGeo(CURRENT_WATERS);
   const L = buildTownsLayout(TD, { heightAt: terrain.heightAt, lonLatToWorld: geo.lonLatToWorld });
   const SH = layoutShoreline(terrain, { seed: 1, realPiers: L.osmPiers });
-  const harbour = createHarbour({ terrain, seed: 1 });
-  harbour.group.updateMatrixWorld(true);
 
   // --- the meshes (v1's shapes) ---
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -99,10 +96,9 @@ export async function packTowns() {
       part(new THREE.ConeGeometry(0.55, 0.5, 8), 0x3a3f42, 0.7, T.heightM + 1.2),
     ]);
   })();
-  const hStatic = harbour.group.getObjectByName('harbour-static'), hRocks = harbour.group.getObjectByName('harbour-rocks');
   const meshes = [];
   meshes[MESH.box] = meshOf(THREE, box); meshes[MESH.pile] = meshOf(THREE, pile); meshes[MESH.roof] = meshOf(THREE, roof);
-  meshes[MESH.tower] = meshOf(THREE, tower); meshes[MESH.harbour] = meshOf(THREE, hStatic.geometry); meshes[MESH.rock] = meshOf(THREE, hRocks.geometry);
+  meshes[MESH.tower] = meshOf(THREE, tower); meshes[MESH.harbour] = meshOf(THREE, box); meshes[MESH.rock] = meshOf(THREE, box);   // the old harbour's slots, empty (below)
   const insts = meshes.map(() => []);
 
   const EU = new THREE.Euler(), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -166,6 +162,7 @@ export async function packTowns() {
   const sPut = (mesh, x, y, z, yaw, pitch, sx, sy, sz, hex, mat) => {
     Q.setFromEuler(EU.set(0, yaw, pitch, 'YXZ')); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)); sIn[mesh].push({ m: mat12(M), tint: hexS(hex), flags: mat });
   };
+  const { LAKESIDE } = await import('./v2-harbour-bake.mjs'), { MARINA_BOX } = await import('./v2-tackle-bake.mjs'), MB = MARINA_BOX(LAKESIDE);
   const SP = SOUTH_PIER, south = { segments: 0, inland: 0, decks: 0, breakwaters: 0, piles: 0, lenM: 0, ways: 0 };
   const [E0, N0] = TD.origin;
   TD.piers.forEach((p) => {
@@ -176,6 +173,8 @@ export async function packTowns() {
       if (Lg < 0.5) continue;
       if (!inArea(SOUTH.area, (ax + bx) / 2, (az + bz) / 2)) continue;
       south.segments++; any = true;
+      // Lakeside Marina's own docks and walls stand inside its box (render/harbour.js, v2/assets/towns/harbour.json): OSM's there give way
+      { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (mx > MB.x0 && mx < MB.x1 && mz > MB.z0 && mz < MB.z1) { south.marina = (south.marina ?? 0) + 1; continue; } }
       const dx = (bx - ax) / Lg, dz = (bz - az) / Lg, yaw = Math.atan2(-(bz - az), bx - ax), wid = p.w;
       // the ground along the segment (the higher of the two south levels, every 2 m)
       const n = Math.max(2, Math.ceil(Lg / 2)); let low = Infinity, bedMin = Infinity;
@@ -210,14 +209,8 @@ export async function packTowns() {
     for (const l of sIn) { l.forEach((it, i) => { it.i = i; }); l.sort((a, b) => key(a) - key(b) || a.i - b.i); } }
   const southShore = encodeShore([meshes[MESH.box], meshes[MESH.pile]], sIn);
   put(MESH.tower, T.x, T.y, T.z, T.facing, 1, 1, 1, 0xffffff);
-  // the harbour: its static mesh where v1 puts it, its rocks as v1's instances with their granite tints
-  insts[MESH.harbour].push({ m: mat12(hStatic.matrixWorld), tint: [255, 255, 255], flags: MAT.harbour });
-  const IM = new THREE.Matrix4(), IC = new THREE.Color();
-  for (let i = 0; i < hRocks.count; i++) {
-    hRocks.getMatrixAt(i, IM); IM.premultiply(hRocks.matrixWorld);
-    hRocks.getColorAt(i, IC);
-    insts[MESH.rock].push({ m: mat12(IM), tint: [toS(IC.r), toS(IC.g), toS(IC.b)], flags: MAT.rock });
-  }
+  // v1's invented harbour by Camp Richardson has no instance here (the real place has a long pier and a buoy field): the game's
+  // harbour is Lakeside Marina, drawn by render/harbour.js at every range. Its meshes stay in the file (the format's slots), empty
   // each mesh's instances sorted by their 1 km chunk (stable): the loader culls by chunk
   const key = (it) => Math.floor(it.m[11] / CHUNK) * 100000 + Math.floor(it.m[9] / CHUNK);
   for (const l of insts) { l.forEach((it, i) => { it.i = i; }); l.sort((a, b) => key(a) - key(b) || a.i - b.i); }
@@ -235,7 +228,7 @@ export async function packTowns() {
   const mask = encodeMask([crop(L.fine, [0, 1], RASTER.FINE), crop(L.mask, [1], RASTER.SKI)]);
   const files = { 'shore.vsh.gz': gzipSync(shore, { level: 9 }), 'mask.vtm.gz': gzipSync(mask, { level: 9 }),
     'shore-phone.vsh.gz': gzipSync(filterShore(shore), { level: 9 }), [SOUTH.file]: gzipSync(southShore, { level: 9 }), 'mask-phone.vtm.gz': gzipSync(filterMask(mask, [RASTER.FINE]), { level: 9 }) };
-  const counts = { south, southBytes: southShore.length, decks, breakwaters, inland, piers: SH.piers.length, piles, boathouses: bhs, rocks: hRocks.count, harbourTris: meshes[MESH.harbour].pos.length / 9, instances: insts.reduce((s, l) => s + l.length, 0) };
+  const counts = { south, southBytes: southShore.length, decks, breakwaters, inland, piers: SH.piers.length, piles, boathouses: bhs, marina: south.marina ?? 0, instances: insts.reduce((s, l) => s + l.length, 0) };
   return { files, raw: { shore: shore.length, mask: mask.length }, counts, layout: L, shoreline: SH };
 }
 

@@ -283,6 +283,12 @@ export const POLICIES = Object.freeze({
   buildingsTier: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'the buildings\' far mesh everywhere (walls, slopes, gables and the wing; no fascia, soffit or chimney) on a phone forced on or at L2-L3 (a tablet by its level); the full mesh within 800 m on a desktop or a strong tablet; never lite in a capture',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
+  // --- Lakeside Marina in detail (docking phase 1; v2/render/harbour.js): every device draws it near the marina (its floating docks,
+  // piles, cleats, sheet-pile walls, the shore's buildings, cars and rental craft), a phone at the lite tier: fewer pile sides, the
+  // fingers' tip cleats only, no corner bumpers, fewer cars, no racks or patio sets, the neighbours' lines left out ---
+  harbourDetail: { fixed: true, axes: 'form, gpu', aliases: '',
+    why: 'the marina\'s detailed docks, piles, cleats, pedestals, walls and shore buildings: full on a desktop or a strong tablet (about 31k triangles, one draw), lite on a phone or at L2-L3 and every device\'s far level (about 13k); never lite in a capture',
+    tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
   // --- rain on the lens (owner, 2026-11-24: "rain on the lens" per weather; phones only if within budget, behind a policy row): the
   // storm composites' lens pass (render/weatherLook.js: three lattices of drops, one extra texel read a pixel). A phone has no storm
   // (the storm row below), so it never draws; the row keeps the rule in one place if a phone storm comes back ---

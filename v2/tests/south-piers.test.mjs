@@ -12,6 +12,8 @@ import { decodeShore, mergeShore, shoreSetsFor, SHORE_SETS, inArea, MESH, CHUNK 
 import { setsFor as buildingSets } from '../towns/buildings.js';
 import { shoreArrays, pickDraws, RANGE } from '../render/towns.js';
 import { inflate, unpredict, metres } from '../terrain/decode.js';
+import { LAKESIDE } from '../../tools/v2-harbour-bake.mjs';
+import { MARINA_BOX } from '../../tools/v2-tackle-bake.mjs';
 import { makeGeo } from '../../src/sim/geo.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { fromUTM } from '../../src/sim/geo/utm.js';
@@ -51,6 +53,9 @@ for (const [way, p] of data.piers.entries()) {
   }
 }
 
+// Lakeside Marina's box (tools/v2-tackle-bake.mjs MARINA_BOX): its OSM segments give way to the harbour's own docks (tools/v2-towns-pack.mjs)
+const MB = MARINA_BOX(LAKESIDE), inMarina = (s) => s.mx > MB.x0 && s.mx < MB.x1 && s.mz > MB.z0 && s.mz < MB.z1, IN_MARINA = SEGS.filter(inMarina);
+
 test('the south area holds the real piers: Ski Run, Timber Cove, Lakeside, El Dorado Beach, the Tahoe Keys', () => {
   assert.ok(SEGS.length >= 500, `${SEGS.length} OSM pier segments in the area`);
   // a way's length is the sum of its segments (a pier is one OSM way of 2 to 8 points)
@@ -70,9 +75,10 @@ test('every OSM pier segment in the south area is in the drawn set for a south s
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (at.has(`${Math.round(s.mx * 50) + dx},${Math.round(s.mz * 50) + dz}`)) return false;
     return true;
   });
-  assert.equal(missing.length, 0, `${missing.length} of ${SEGS.length} segments not drawn, first ${JSON.stringify(missing[0])}`);
-  assert.ok(boxes.length >= SEGS.length, `${boxes.length} boxes for ${SEGS.length} segments`);
-  assert.equal(inst(south, MESH.box).length, SEGS.length, 'the south file: one box per segment (none inland: the lowest ground under each is under 8 m)');
+  // Lakeside Marina's own segments (its OSM docks and the old pier's line) are the harbour's (render/harbour.js): the only ones not drawn
+  assert.ok(missing.length === IN_MARINA.length && missing.every(inMarina), `${missing.length} of ${SEGS.length} segments not drawn (the marina's ${IN_MARINA.length}), first ${JSON.stringify(missing.find((m) => !inMarina(m)))}`);
+  assert.ok(boxes.length >= SEGS.length - IN_MARINA.length, `${boxes.length} boxes for ${SEGS.length} segments`);
+  assert.equal(inst(south, MESH.box).length, SEGS.length - IN_MARINA.length, 'the south file: one box per segment outside the marina (none inland: the lowest ground under each is under 8 m)');
 });
 
 test('a start outside the south draws none of them: the shared files hold no pier of the area', () => {
@@ -111,7 +117,7 @@ test('from the Ski Run pin the south piers draw (desktop and phone ranges), the 
   for (const [name, R] of [['desktop', RANGE.desktop], ['phone', RANGE.phone]]) {
     // the whole area is within 5 km of the pin: every south deck and breakwater is in range, on top of what the shared file draws
     const gain = count(pickDraws(A, eye, null, R), MESH.box) - count(pickDraws(B, eye, null, R), MESH.box);
-    assert.equal(gain, SEGS.length, `${name}: the south boxes drawn at the pin`);
+    assert.equal(gain, SEGS.length - IN_MARINA.length, `${name}: the south boxes drawn at the pin (the marina's own aside)`);
   }
   // the pilings: v2's own range (desktop 1.5 km, phone 0.7 km): Ski Run Marina's pier (1.3 km from the pin) is in the desktop's
   const pileGain = (R) => count(pickDraws(A, eye, null, R), MESH.pile) - count(pickDraws(B, eye, null, R), MESH.pile);

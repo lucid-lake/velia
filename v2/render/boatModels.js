@@ -222,6 +222,7 @@ fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy
   s.n = nl0; s.coatN = nl0; s.f0s = 1.0;
   let vc = select(vec3f(1.0), v.col.rgb, mt.ex.x > 0.5);
   let kind = i32(mt.kind.x + 0.5);
+  if (kind == ${KIND.name} && M.r.w > 0.5) { discard; }   // a rival's blank transom (render/boat.js RIVAL_R: the player's name is hers alone)
   s.alb = mt.base.rgb * vc; s.metal = mt.mr.x; s.rough = mt.mr.y; s.coat = mt.mr.z; s.coatRough = mt.mr.w;
   if (mt.kind.y >= 0.0) { s.alb *= textureSampleGrad(texC, sRep, v.uv, i32(mt.kind.y), duvx, duvy).rgb; }
   if (mt.kind.w >= 0.0) { let t = textureSampleGrad(texD, sRep, v.uv, i32(mt.kind.w), duvx, duvy); s.rough *= t.g; s.metal *= t.b; }

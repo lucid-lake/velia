@@ -22,10 +22,10 @@ const pt = (p) => ({ x: p.x, z: p.z });
 export async function bakeWorld() {
   const { makeTerrain } = await import('../src/sim/terrain.js');
   const { layoutShoreline } = await import('../src/shoreline-layout.js');
-  const { harbourLayout } = await import('../src/harbour-layout.js');
+  const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
   const T = makeTerrain({ seed: SEED });
   const L = layoutShoreline(T, { seed: SEED });
-  const H = harbourLayout({ terrain: T, seed: SEED });
+  const H = harbourPlan();
   const shore = [];
   let last = -1e9;
   for (const p of L.shore) if (p.s - last >= STEP) { shore.push({ x: p.x, z: p.z, s: p.s }); last = p.s; }

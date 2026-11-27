@@ -149,9 +149,10 @@ test('the landmarks: the Stateline high-rises at their sources\' heights, the go
     const ca = Math.cos(c.yaw), sa = Math.sin(c.yaw);
     for (let t = -0.45; t <= 0.45; t += 0.05) { const y = c.y + c.h / 2 + c.shear * t, g = I.heightAt(c.x + t * c.len * ca, c.z - t * c.len * sa); assert.ok(y - g > RULES.gondola.clearM - 1.5, `a cable ${(y - g).toFixed(1)} m over the ground`); }
   }
-  // the marina: hulls afloat in at least 1.2 m of water, inside the south set, bows pinched (kind hull)
+  // the marina's boats: the south set's only OSM marina ring was Lakeside Marina's, which is now the game's harbour with its own docks
+  // and boats (render/harbour.js, the boats at anchor's slip rows), so the set holds none; any hull it holds is afloat
   const hulls = S.filter((r) => r.kind === KIND.hull);
-  assert.ok(hulls.length >= 20, `${hulls.length} boats`);
+  assert.equal(hulls.length, 0, `${hulls.length} boats (Lakeside Marina's are the harbour's)`);
   for (const b of hulls) { assert.ok(I.heightAt(b.x, b.z) < -1.1, 'afloat'); assert.ok(b.y < 0 && b.y + b.h > 0.5, 'her freeboard over the water'); }
 });
 

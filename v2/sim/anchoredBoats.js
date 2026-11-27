@@ -59,6 +59,13 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-viking-2', anchorage: 'Anchorage off Vikingsholm', at: Object.freeze([-452, 122]), tint: '#e9e4d8', phase: 0.61 }),
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
+  // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
+  // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
+  // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of
+  // her would close the 9 m fairway; v2/tests/harbour.test.mjs holds them to the plan). A slip row
+  // never swings and shows no riding light (she is made fast, not at anchor); her lines and fenders are the harbour's mesh
+  ...[[7, '#e9e4d8', 0.22, 12889.666, -529.863, 107.27], [5, '#22303f', 0.48, 12886.697, -520.313, 107.27], [13, '#c9c8c0', 0.71, 12898.211, -516.138, 287.27], [15, '#5a2e2a', 0.93, 12901.18, -525.688, 287.27]]
+    .map(([id, tint, phase, x, z, headingDeg]) => Object.freeze({ id: `slip-${id}`, anchorage: 'Lakeside Marina', slip: Object.freeze({ id, x, z, headingDeg }), tint, phase })),
 ]);
 
 // her swing circle's radius at an anchor in depth d (m), or on a ball
@@ -82,8 +89,9 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
   for (const row of rows) {
     let ax, az, ball = null;
     if (row.ball) { ball = balls.find((b) => b.id === row.ball) ?? null; if (!ball) continue; ax = ball.x0 ?? ball.x; az = ball.z0 ?? ball.z; ball.boat = true; }   // the ball is taken: the tackle never picks it up
+    else if (row.slip) { ax = row.slip.x; az = row.slip.z; }
     else [ax, az] = row.at;
-    const depth = depthAt(ax, az), r = swingRadius(row, depth);
+    const depth = depthAt(ax, az), r = row.slip ? 0 : swingRadius(row, depth);
     boats.push({ id: row.id, row, anchorage: row.anchorage, ax, az, depth, r, ball, theta: null, heading: 0, x: ax, z: az, ox: 0, oz: 0, tint: row.tint, kheel: 0, knock: null });
   }
   // the hull circles, three a boat, as light bodies on short rodes
@@ -92,6 +100,7 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
   const bodies = createMarkBodies(circles, { onBump, rode: K.rode });
   let active = true, ticks = 0;
   const place = (b, t, dt, windFromDeg) => {
+    if (b.row.slip) { b.theta = 0; b.heading = wrapPi(b.row.slip.headingDeg * DEG); b.x = b.ax; b.z = b.az; return; }   // made fast in her slip
     swingStep(b, b.row, dt, t, windFromDeg, K);
     const ax = b.ball ? b.ball.x : b.ax, az = b.ball ? b.ball.z : b.az;   // on a ball she follows its own bob
     b.x = ax + Math.sin(b.theta) * b.r; b.z = az - Math.cos(b.theta) * b.r;
@@ -134,6 +143,7 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
     let n = 0;
     for (const b of boats) {
       if (n >= cap) break;
+      if (b.row.slip) continue;   // made fast in a slip: no anchor light
       const x = b.x + b.ox, z = b.z + b.oz, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), aft = mastHead[2];
       const w = o + n * GLOW_FLOATS;
       out[w] = x - fx * aft; out[w + 1] = heightAt(x, z) + mastHead[1]; out[w + 2] = z - fz * aft; out[w + 3] = -K.light.size;   // negative: a far point light (sim/night.js FAR_POINT: small and faint far off)

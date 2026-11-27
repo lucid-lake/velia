@@ -766,3 +766,46 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   (7–132 boxes kept by the goldens' cameras). With the buildings off and on in the same capture, the pixels they change sit
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
+
+## The harbour in detail (docking phase 1: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
+
+The game's harbour is **Lakeside Marina**, 4041 Lakeshore Blvd, South Lake Tahoe (from 2026-11-27; v1's invented basin by
+Camp Richardson is gone from v2: the real Camp Richardson has a long pier and a buoy field). Its plan (`node tools/v2-harbour-bake.mjs`,
+`--check` in the tests) is measured from public-domain USGS NAIP orthoimagery (The National Map's NAIP Plus service, scene
+m_3811901_nw_11_060_20220813, flown 2022-08-13, 0.6 m) in the map's own frame: a walled basin of about 45 m a side standing out from the
+shore, a freestanding steel sheet-pile wall off its north-west corner kinked at its head, the entrance between it and the north dock
+facing north, a floating north dock from the beach and a central main dock with fingers, small-boat rows off the west wall and the east
+bulkhead (30 slips at 5 m, fingers 6.5 m: real boats there are 16–23 ft), two alongside berths on the north dock (hers the first: bow
+into the basin, port side to), the fuel berth and kiosk at the north dock's beach end, the ramp at the north-east corner, and the old
+Lakeside Pier's pilings in a line outside. Every v2 bake that read v1's harbourLayout reads this plan now: the tackle's piers, the
+towns (no harbour mesh; OSM's docks inside the marina's box left out), the buildings' marina boats (none there), the logbook's
+harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone).
+- Two levels: the tier's mesh within 3 km (src/core/features.js harbourDetail: full on a desktop, lite on a phone or at L2–L3) and the
+  lite mesh beyond, out to 25 km (a phone: lite to 12 km), the old towns' harbour ranges: the only harbour drawn.
+- Floating docks: a composite deck (the boards are the shader's), a dark rub rail, the float's body to 0.35 m under the water, 0.45 m
+  of freeboard; gangways with handrails; round piles with caps, their tops varied, the wet band and growth at the waterline.
+- Cast-aluminium horn cleats (0.28 m) on every finger; pedestals; corner bumpers; her own white braided lines and fenders while tied up
+  (dynamicHarbour); the neighbours' lines and fenders (four of the fleet's sloops on the main dock's deep slips: the small-boat rows
+  stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
+- Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
+  steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.
+- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
+  lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
+  with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
+  pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
+  are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
+- The shore buildings take the houses' craft (render/buildings.js): board-and-batten (the lodge, the grill) or lap siding (the office,
+  the pump house) with relief in the normal, fieldstone foundations dark at the ground, corner boards, cased windows with sills and a
+  dark room behind the glass, steep shingle or standing-seam roofs with relief, a fieldstone chimney on the lodge, timber railings
+  with balusters, a stoop at each door. Pedal boats: twin floats, a deck, a seat tub with two backs, the wheel's hump, a stick.
+  Duff discs under the shore's pines.
+
+## The low shore's ground (render/terrain.js, the whole lake)
+
+The photo's "bare" class on low flat shore ground (under about 7 degrees and 12 m over the lake) and on a beach's bank at the water
+(under about 3 m, short of a cliff, where the photo is light) is sand, dirt or a lawn, not rock: no granite slabs, relief, close-rock
+detail or the rock's pale lichen lift there (together they read as frost). There the photo is graded: sand to a decomposed-granite tan
+from its brightness, lawns to a summer green, the blown-out edge capped, the sheen cut. Checked against the bay's NAIP (beach about
+178, 167, 141). Every shore of the lake changes a little: the goldens' shore bands.
+- Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
+- Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.

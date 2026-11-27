@@ -23,7 +23,7 @@ const LAKE_PLACES = [
   ['Rubicon Point', 39.001, -120.096], ['Meeks Bay', 39.037, -120.123], ['Sugar Pine Point', 39.056, -120.114],
   ['Homewood', 39.085, -120.160], ['Tahoe City', 39.168, -120.145], ['Carnelian Bay', 39.227, -120.080],
   ['Kings Beach', 39.238, -120.027], ['Crystal Bay', 39.228, -119.995], ['Sand Harbor', 39.198, -119.931],
-  ['Glenbrook', 39.088, -119.939], ['Zephyr Cove', 39.006, -119.948], ['Nevada Beach', 38.980, -119.953],
+  ['Glenbrook', 39.088, -119.939], ['Zephyr Cove', 39.006, -119.948], ['Nevada Beach', 38.980, -119.953], ['Lakeside Beach', 38.957, -119.951],
 ];
 
 export function bakeAnchorages() {

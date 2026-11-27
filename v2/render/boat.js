@@ -718,6 +718,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // each boat's record (0 the player; 1-5 the near rivals' FLEET order, their numbers from setRivalArt): FLEET's numbers by default
   const artR = artOn ? [0, 1, 2, 3, 4, 5].map((i) => packArt(boatArt(i, i ? undefined : 'USA 28'))) : null;
   const R0 = [0, 0, 0, 0];
+  const RIVAL_R = [0, 0, 0, 1];   // the models' r.w: 1 leaves the transom's name out (render/boatModels.js KIND.name)
   const playerTint = packTint(PLAYER_HULL);   // the race livery: the player's navy topsides
   const bg = device.createBindGroup({ label: 'boat', layout: bgl, entries: [{ binding: 0, resource: { buffer: mbuf, size: STRIDE } }, { binding: 1, resource: shadowView }, { binding: 2, resource: sCmp }, { binding: 3, resource: { buffer: sbuf } }, { binding: 4, resource: artView }, { binding: 5, resource: artSmp }] });
   // the shadow pass binds the same group with a 1 × 1 stand-in depth (a pass may not read its own attachment)
@@ -836,7 +837,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       RP[0] = focalPx; RP[1] = t; RP[2] = 0; RP[3] = p.tint; RQ[0] = 0; RQ[1] = 0; RQ[2] = 1; RQ[3] = 0;
       rivalOpt.t = t; patchFor(r.W, r.Mroot, p.heave, rivalOpt);   // her keel and rudder under the water she sails in (or over it, heeled)
       writeSlot(b + RIVAL_SLOT.hull, r.Mroot, RP, RQ, R0, r.W);
-      RP[2] = 1; writeSlot(b + RIVAL_SLOT.glb, r.Mroot, RP, RQ, R0, r.W);
+      RP[2] = 1; writeSlot(b + RIVAL_SLOT.glb, r.Mroot, RP, RQ, RIVAL_R, r.W);   // RIVAL_R: a blank transom (the name Halcyon is the player's boat's alone)
       RP[2] = 0; RP[3] = 0;
       writeSlot(b + RIVAL_SLOT.keel, r.Mroot, RP, RQ, R0, r.W); writeSlot(b + RIVAL_SLOT.rudder, r.Mrud, RP, RQ, R0, r.W);
       RQ[3] = HULL.mastStepY; writeSlot(b + RIVAL_SLOT.rig, r.Mrig, RP, RQ);
