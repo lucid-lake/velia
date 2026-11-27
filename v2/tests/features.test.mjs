@@ -95,7 +95,7 @@ test('the tablet rule: a tablet at L0 takes the full tiers and every hero featur
 const WANT_C = { ipadTrackpad: 'off', touchLaptop: 'off', smallDesktop: 'off', iphoneTurned: 'on', androidSideways: 'on', desktop: 'off' };
 test('the six devices: the phone card (a phone only)', () => {
   for (const [dev, want] of Object.entries(WANT_C)) assert.equal(make(dev, LEVEL[dev]).f.feature('phoneCard').tier, want, `${dev} phoneCard`);
-  for (const [dev, want] of Object.entries(WANT_C)) assert.equal(make(dev, LEVEL[dev]).f.feature('loadPhoneAdvice').tier, want, `${dev} loadPhoneAdvice (the loading page's Home Screen / computer plate, v2/ui/loadWords.js)`);
+  for (const [dev, want] of Object.entries(WANT_C)) assert.equal(make(dev, LEVEL[dev]).f.feature('loadPhoneAdvice').tier, want, `${dev} loadPhoneAdvice (the loading page's Home Screen / computer lines, v2/ui/loadWords.js)`);
   assert.equal(make('desktop', 0, {}, '?profile=form:phone').f.feature('phoneCard').on, true, 'a desktop forced to a phone');
 });
 

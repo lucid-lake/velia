@@ -880,6 +880,7 @@
     body.headless #label { display: none; }           /* a capture (?headless): the scene alone, as the goldens compare it (M3) */
     body.m4ui #label { display: none; }               /* M4: Sail's own UI is up (the top bar, the cockpit, the skipper's line): no dev label */
     @media (pointer: coarse) { #label { display: none; } }   /* a touch device: no keyboard hints, no dev strip (owner, 2026-11-15) */
+    @media (pointer: coarse) { html:not([data-lk-words]) #lk-load .lk-psay { visibility: hidden; } }   /* a phone's caption slot holds only its advice (v2/ui/loadWords.js sets data-lk-words): no stage line before the words are there */
     html:not(.lk-nol) #label { display: none; }       /* the front door: a page with the loading card shows no dev label (v1 has none) */
     #lk-load[data-reel=none] .lk-company { transition-duration: .6s; }   /* no reel (v2/ui/noReel.js): the mark thins onto the golden still at once */
     html.lk-cockpit #hands { display: none; }          /* M4: a phone sideways has the cockpit's wheel and winches: no M3 helm strip */

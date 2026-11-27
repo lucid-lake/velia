@@ -142,13 +142,17 @@ export function installLoading({
   };
   raf = requestAnimationFrame(step);
 
-  // the status line: fades out, swaps, fades in (the same pace as the caption)
+  // the status line: fades out, swaps, fades in (the same pace as the caption). The caption under the bar may be lent
+  // (v2/ui/loadWords.js: a phone's advice lines take its place in turns): while psay has data-lent, its newest text waits
+  // in data-cap and the borrower puts it back
   let sayTimer = 0, sayText = say?.textContent ?? '';
+  const putP = (text) => { if (!psay) return; if (psay.dataset.lent) { psay.dataset.cap = text; return; } psay.textContent = text; psay.classList.remove('off'); };
   function line(text) {
     if ((!say && !psay) || text === sayText) return;
     sayText = text; clearTimeout(sayTimer);
-    say?.classList.add('off'); psay?.classList.add('off');
-    sayTimer = setTimeout(() => { if (say) { say.textContent = text; say.classList.remove('off'); } if (psay) { psay.textContent = text; psay.classList.remove('off'); } }, rm ? 0 : 250);
+    say?.classList.add('off');
+    if (psay?.dataset.lent) psay.dataset.cap = text; else psay?.classList.add('off');
+    sayTimer = setTimeout(() => { if (say) { say.textContent = text; say.classList.remove('off'); } putP(text); }, rm ? 0 : 250);
   }
 
   // --- the language chip: a tiny list, English checked, Chinese disabled (soon) ------------------
@@ -270,7 +274,7 @@ export function installLoading({
     root.style.animation = 'none';
     const set = (v) => { shown = target = goal = v; setP(v); };
     const cap = (t) => { stageEl.textContent = t; stageEl.classList.toggle('on', !!t); };
-    const sayNow = (t) => { sayText = t; if (say) { say.textContent = t; say.classList.remove('off'); } if (psay) { psay.textContent = t; psay.classList.remove('off'); } };
+    const sayNow = (t) => { sayText = t; if (say) { say.textContent = t; say.classList.remove('off'); } putP(t); };
     sayNow(state === 'ready' || state === 'gate' || state === 'home' || state === 'out' ? READY_LINE : state === 'progress' ? (STAGES[s]?.[2] ?? WIND) : WIND);
     if (state === 'company') { set(0.0); cap(''); }
     if (state === 'title') { set(0.1); cap(STAGES.gpu[0]); }

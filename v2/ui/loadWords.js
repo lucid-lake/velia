@@ -3,18 +3,20 @@
 // page's first module, on the shell's progress line (#lk-load .lk-prog). The stage caption over the line is the text to read
 // (ui/loading.js); the lake facts that ran under it left on 2026-11-24 (owner: nobody had the time to read a second line there) for the
 // chart, one a visit (ui/chart/chartFact.js).
-//   the advice     a phone (feature loadPhoneAdvice: the device profile's form) gets one plate above the line, from the first line to
-//                  the card, never rotated away: Add to Home Screen or a computer (in the Home Screen app: the computer line alone);
-//                  it stands at least ADVICE_MIN_MS, so a fast load never flashes it
+//   the advice     a phone (feature loadPhoneAdvice: the device profile's form) gets it as lines in the stage caption's own place
+//                  under the bar, never a plate, and no stage caption there: from the first line to the card the slot shows only
+//                  the advice, each line ADVICE_MIN_MS in turn with the caption's own fade (Add to Home Screen, then a computer; in
+//                  the Home Screen app the computer line alone). The slot is lent (psay data-lent: src/ui/loading.js keeps the
+//                  stage captions in data-cap meanwhile). The hold waits until every line has had its turn once
 //   the hold       the shell turns to data-state=home at the first frame, but the card's own layout (the desktop panel on the live
 //                  map, the phone's card in its box: ui/chart/mapScreen.js sets data-map-card) arrives with Sail's UI chunk after it.
 //                  Until then v1's big home card would paint (the old card's flash on a cold load: 11 s at 12 Mbit/s and 150 ms latency, no cache). While
 //                  <html data-lk-hold> is set the card, its credits and the place label stay hidden, the golden still, the brand,
-//                  the line, its caption (HOLD_LINE) and the advice stay; the hold lifts when data-map-card is set (or at once with
+//                  the line, its caption (HOLD_LINE; a phone's advice lines instead) stay; the hold lifts when data-map-card is set (or at once with
 //                  ?livechart=0, where no map comes), when the shell leaves home (a mode entered, a failure), or after HOLD_MAX_MS
 //   const w = installLoadWords({ root, phone, waitMap });   w.release(why), w.dispose(), w.state()
-export const FIRST_MS = 900;          // the advice, once the mark has thinned (ui/noReel.js: 150 ms + its 0.6 s fade)
-export const ADVICE_MIN_MS = 5000;    // the phone's advice stands this long at least before the card may cover it
+export const ADVICE_MIN_MS = 3000;    // each advice line stands this long; the card may cover them only after every line had its turn
+export const FADE_MS = 250;           // the caption's own swap (src/ui/loading.js line())
 export const HOLD_MAX_MS = 20000;     // the hold never outlasts this from the first frame (a map that never comes)
 export const HOLD_LINE = 'Unrolling the chart…';
 // each 60 characters or fewer a line (two lines at most on a sideways phone)
@@ -24,44 +26,65 @@ export const ADVICE = Object.freeze({
 });
 export const adviceLines = ({ standalone = false } = {}) => (standalone ? ADVICE.app : ADVICE.tab);
 
-// when the hold may lift (pure): the map's layout is there (or none will come), the advice has had its time
-export function holdDone({ mapSet = false, waitMap = true, adviceAt = null, now = 0, homeAt = null } = {}) {
+// when the hold may lift (pure): the map's layout is there (or none will come), every advice line has had its turn
+// (adviceAt: when the first line took the slot, lines: how many)
+export function holdDone({ mapSet = false, waitMap = true, adviceAt = null, lines = 1, now = 0, homeAt = null } = {}) {
   if (homeAt != null && now - homeAt >= HOLD_MAX_MS) return true;
-  const advised = adviceAt == null || now - adviceAt >= ADVICE_MIN_MS;
+  const advised = adviceAt == null || now - adviceAt >= lines * ADVICE_MIN_MS;
   return (mapSet || !waitMap) && advised;
 }
 
 const CSS = `#lk-load .lk-prog .lk-psay{width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;margin-left:auto;margin-right:auto;padding:.2em .75em;border-radius:8px;background:rgb(var(--lk-brand-navy) / .5)}   /* legible over the still's white sail */
-#lk-load .lk-padv{position:absolute;left:50%;bottom:calc(100% + clamp(30px,5vh,48px));transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);margin:0;padding:.7em 1.1em;border:1px solid rgb(var(--lk-cream) / .4);border-radius:12px;background:rgb(var(--lk-brand-navy) / .82);text-align:center;font:var(--lk-regular) 16px/1.4 var(--lk-ui);color:var(--lk-ink);opacity:0;transition:opacity .4s var(--lk-ease)}
-#lk-load .lk-padv.on{opacity:1}
-#lk-load .lk-padv span{display:block}
 html[data-lk-hold] #lk-load[data-state=home] .lk-prog{opacity:1}
 html[data-lk-hold] #lk-load[data-state=home] .lk-brand{opacity:1}
 html[data-lk-hold] #lk-load[data-state=home] .lk-bg{opacity:1!important}
-html[data-lk-hold] #lk-load[data-state=home] :is(.lk-card,.lk-osm,.lk-plabel,.lk-tab,.lk-veil){visibility:hidden!important;opacity:0!important;animation:none!important}
-@media (prefers-reduced-motion:reduce){#lk-load .lk-padv{transition:none}}`;
+html[data-lk-hold] #lk-load[data-state=home] :is(.lk-card,.lk-osm,.lk-plabel,.lk-tab,.lk-veil){visibility:hidden!important;opacity:0!important;animation:none!important}`;
 
-export function installLoadWords({ root, phone = false, waitMap = true, standalone = () => false, doc = globalThis.document,
+export function installLoadWords({ root, phone = false, waitMap = true, standalone = () => false, doc = globalThis.document, reducedMotion = null,
   clock = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t), now: () => performance.now() } } = {}) {
   const prog = root?.querySelector?.('.lk-prog');
   if (!prog || !doc) return null;
   const H = doc.documentElement;
   if (!doc.getElementById('lk-loadwords-css')) { const s = doc.createElement('style'); s.id = 'lk-loadwords-css'; s.textContent = CSS; doc.head.appendChild(s); }
-  let adv = null, adviceAt = null, homeAt = null, held = true, done = false;
+  const say = root.querySelector('.lk-psay');
+  const rm = reducedMotion ?? !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const fade = rm ? 0 : FADE_MS;
+  let lines = [], turn = -1, adviceAt = null, homeAt = null, held = true, done = false, swapT = null;
   const timers = new Set();
   const later = (f, ms) => { const t = clock.set(() => { timers.delete(t); f(); }, ms); timers.add(t); return t; };
   H.dataset.lkHold = '1';
+  H.dataset.lkWords = phone ? 'phone' : 'on';   // the caption slot may show (v2/index.html hides it on a touch screen until now)
 
-  function showAdvice() {
-    if (!phone || done) return;
-    adv = doc.createElement('p'); adv.className = 'lk-padv'; adv.setAttribute('role', 'note');
-    for (const l of adviceLines({ standalone: !!standalone() })) { const s = doc.createElement('span'); s.textContent = l; adv.appendChild(s); }
-    prog.appendChild(adv);
-    adviceAt = clock.now();
-    later(() => adv?.classList.add('on'), 30);
-    later(check, ADVICE_MIN_MS + 50);
+  // the caption slot's swap, at the caption's own pace: fade out, the new words, fade in
+  function swap(put) {
+    if (swapT != null) { clock.clear(swapT); timers.delete(swapT); }
+    say.classList.add('off');
+    swapT = later(() => { swapT = null; put(); say.classList.remove('off'); }, fade);
   }
-  later(showAdvice, FIRST_MS);
+  function lend(text, { now = false } = {}) {
+    if (!say.dataset.lent) { say.dataset.cap = say.textContent; say.dataset.lent = '1'; }
+    if (now) { say.textContent = text; say.classList.remove('off'); } else swap(() => { say.textContent = text; });
+  }
+  function giveBack() {   // at the end: the caption's own words back in its place (the line has faded with the card)
+    if (!say?.dataset.lent) return;
+    if (swapT != null) { clock.clear(swapT); timers.delete(swapT); swapT = null; }
+    const cap = say.dataset.cap ?? say.textContent;
+    delete say.dataset.lent; delete say.dataset.cap; say.textContent = cap; say.classList.remove('off');
+  }
+  // the turns: each line ADVICE_MIN_MS, round again while the load runs (until the hold lifts); one line simply stays
+  function step() {
+    if (!held || done) return;
+    turn = (turn + 1) % lines.length;
+    lend(lines[turn]);
+    later(step, ADVICE_MIN_MS);
+  }
+  if (phone && say) {
+    lines = adviceLines({ standalone: !!standalone() });
+    turn = 0; lend(lines[0], { now: true });   // from the first line: the stage caption never shows on a phone
+    adviceAt = clock.now();
+    if (lines.length > 1) later(step, ADVICE_MIN_MS);
+    later(check, lines.length * ADVICE_MIN_MS + 50);
+  }
 
   function check() {
     if (!held || done) return;
@@ -74,9 +97,10 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
       if (say) sayMo?.observe(say, { childList: true, characterData: true, subtree: true });   // the card's "Pick a mode" waits for the card
       later(check, HOLD_MAX_MS + 50);
     }
-    if (holdDone({ mapSet: !!H.dataset.mapCard, waitMap, adviceAt, now: clock.now(), homeAt })) release('ready');
+    if (holdDone({ mapSet: !!H.dataset.mapCard, waitMap, adviceAt, lines: lines.length, now: clock.now(), homeAt })) release('ready');
   }
-  function holdSay() { if (held && !done && say && say.textContent !== HOLD_LINE) { say.textContent = HOLD_LINE; say.classList.remove('off'); } }
+  // the hold line: a desktop's caption only (a phone's slot stays lent to the advice)
+  function holdSay() { if (held && !done && say && !say.dataset.lent && say.textContent !== HOLD_LINE) { say.textContent = HOLD_LINE; say.classList.remove('off'); } }
   function release(why) {
     if (!held) return;
     sayMo?.disconnect();
@@ -85,14 +109,16 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
   }
   function dispose() {
     if (done) return;
+    giveBack();
     done = true; held = false; delete H.dataset.lkHold;
     for (const t of timers) clock.clear(t); timers.clear();
-    mo?.disconnect(); sayMo?.disconnect(); adv?.remove();
+    mo?.disconnect(); sayMo?.disconnect();
   }
   const mo = typeof MutationObserver === 'function' ? new MutationObserver(check) : null;
-  const say = root.querySelector('.lk-psay'), sayMo = typeof MutationObserver === 'function' ? new MutationObserver(holdSay) : null;
+  const sayMo = typeof MutationObserver === 'function' ? new MutationObserver(holdSay) : null;
   mo?.observe(root, { attributes: true, attributeFilter: ['data-state'] });
   mo?.observe(H, { attributes: true, attributeFilter: ['data-map-card'] });
-  const api = { why: null, release, dispose, check, state: () => ({ held, done, advice: adv?.textContent ?? null, adviceAt, homeAt }) };
+  const api = { why: null, release, dispose, check,
+    state: () => ({ held, done, advice: say?.dataset.lent ? say.textContent : null, lines: [...lines], adviceAt, homeAt }) };
   return api;
 }

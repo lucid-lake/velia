@@ -38,7 +38,7 @@ async function open(opt, q = Q) {
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
   // the cold load's hold (ui/loadWords.js, 2026-11-21): the card stays hidden (visibility) under the still, the facts
-  // and a phone's advice (at least 5 s) until the card's layout is there; a tap before it lifts lands on nothing
+  // and a phone's advice (each line its 3 s turn) until the card's layout is there; a tap before it lifts lands on nothing
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 60000 });
   await wait(page, 1500);
   return { ctx, page, errors };

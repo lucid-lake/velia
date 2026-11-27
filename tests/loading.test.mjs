@@ -203,6 +203,20 @@ test('the status line follows the stages, ends "Ready to cast off.", and the lan
   assert.match(read(''), /setLang/, 'names the P2 hook');
 });
 
+test('a lent caption under the bar (v2 loadWords: a phone\'s advice lines): the stages keep it, their newest line waits in data-cap', async (t) => {
+  const b = await boot(t, { opts: { minCard: 0 } });
+  const psay = b.root.querySelector('.lk-psay');
+  psay.dataset.lent = '1'; psay.textContent = 'A computer runs it best.';
+  for (const [name, [, , line]] of Object.entries(STAGES)) {
+    const was = b.say(); b.L.stage(name); b.tick();
+    assert.equal(psay.textContent, 'A computer runs it best.', `${name}: the lent slot keeps its words`);
+    if (line !== was) assert.equal(psay.dataset.cap, line, `${name}: its line waits`); assert.equal(b.say(), line, 'the card\'s own line still says it');
+  }
+  b.L.pin('home'); assert.equal(psay.textContent, 'A computer runs it best.'); assert.equal(psay.dataset.cap, READY_LINE);
+  delete psay.dataset.lent; b.L.pin('progress', { stage: 'trees' }); assert.equal(psay.textContent, STAGES.trees[2], 'given back: the caption writes again');
+  b.L.dispose();
+});
+
 test('the status line on the card: each stage says its line, the card going live says it is ready (or the mode it enters), the demo pins say it too', async (t) => {
   const b = await boot(t, { opts: { minCard: 0 } });
   for (const [name, [, , line]] of Object.entries(STAGES)) { b.L.stage(name); b.tick(); assert.equal(b.say(), line, `${name} says its line`); }

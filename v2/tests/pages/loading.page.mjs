@@ -83,7 +83,7 @@ try {
     await page.addInitScript(() => { window.__flash = 0; window.__facts = new Set(); const tick = () => { const R = document.getElementById('lk-load'); if (R) {
       const c = R.querySelector('.lk-card'), cs = c && getComputedStyle(c);
       if (R.dataset.state === 'home' && !document.documentElement.dataset.mapCard && cs && cs.visibility !== 'hidden' && +cs.opacity > 0.05) window.__flash++;
-      for (const p of R.querySelectorAll('.lk-prog p')) if (!/lk-psay|lk-padv/.test(p.className) && p.textContent) window.__facts.add(p.textContent); }
+      for (const p of R.querySelectorAll('.lk-prog p')) if (!/lk-psay/.test(p.className) && p.textContent) window.__facts.add(p.textContent); }
       if (R?.dataset.state !== 'gone') requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     await page.goto(`${BASE}/?hour=18.75&seed=1&wind=3&attract=0`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
