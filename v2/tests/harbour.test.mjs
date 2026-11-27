@@ -57,8 +57,8 @@ test('every part is in the mesh: decks, rub rails, floats, piles and caps, cleat
   assert.equal(LITE.counts.piles, 168); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2);
 });
 
-test('budgets: the full tier under 160k triangles, the lite under 45k (a phone: one draw, no new download but the 20 kB plan); the shadow caster draws only the buildings and the canopy', () => {
-  assert.ok(FULL.I.length / 3 < 160000, `full ${FULL.I.length / 3}`);
+test('budgets: the full tier under 175k triangles, the lite under 45k (a phone: one draw, no new download but the 20 kB plan); the shadow caster draws only the buildings and the canopy', () => {
+  assert.ok(FULL.I.length / 3 < 175000, `full ${FULL.I.length / 3}`);
   assert.ok(LITE.I.length / 3 < 45000, `lite ${LITE.I.length / 3}`);
   assert.ok(LITE.V.byteLength < 1.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
   const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp]);

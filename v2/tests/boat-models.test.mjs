@@ -163,3 +163,10 @@ test('the wheel\'s king-spoke whipping: tan leather over the rim\'s top, matte, 
   assert.ok(lum > 0.1 && lum < 0.3 && L[0] > L[2] * 1.5, `a tan leather tone, lighter than the black rim but not a cream (${lum.toFixed(3)})`);
   assert.ok(WHEEL_MARK.rough >= 0.8 && WHEEL_MARK.half <= 7, 'matte and narrow');
 });
+
+test('the transom\'s name is a kind of its own, so a rival leaves it out (render/boatModels.js: KIND.name and the slot\'s r.w)', () => {
+  const m = { name: 'vinyl', base: [1, 1, 1, 1], metal: 0, rough: 0.5, clearcoat: [0, 0], tex: { base: null, normal: null, mr: null } };
+  assert.equal(v1Material(m, { node: 'name_letters', canvas: { canvas: [1, 1, 1], trim: [1, 1, 1], shade: [1, 1, 1] } }).kind, KIND.name);
+  assert.equal(v1Material(m, { node: 'name_shadow', canvas: { canvas: [1, 1, 1], trim: [1, 1, 1], shade: [1, 1, 1] } }).kind, KIND.name);
+  assert.notEqual(v1Material(m, { node: 'hull', canvas: { canvas: [1, 1, 1], trim: [1, 1, 1], shade: [1, 1, 1] } }).kind, KIND.name);
+});

@@ -787,8 +787,8 @@ the tests); the mesh is built in the page once the eye is within 3.75 km (the li
   terrace and its railing; the flag is the landmarks' club-lawn pole), the boathouse, the fuel kiosk, its canopy and two pumps.
 - Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows warm and the
   lamps lit). The buildings cast into the terrain's sun shadow map.
-- Tiers (src/core/features.js harbourDetail): full on a desktop or a strong tablet, 147,584 triangles, one draw; lite on a phone or
-  at L2–L3, 40,876 triangles (6 pile sides, coarser and fewer rocks, tip cleats only, no bumpers, no neighbours' lines). The
+- Tiers (src/core/features.js harbourDetail): full on a desktop or a strong tablet, about 162k triangles (the horn cleats: about 14k of it), one draw; lite on a phone or
+  at L2–L3, about 43k triangles (6 pile sides, coarser and fewer rocks, tip cleats only, no bumpers, no neighbours' lines). The
   neighbours themselves are four slip rows of the boats at anchor (sim/anchoredBoats.js: slips 22, 25, 11, 13), on the rival
   slots, a desktop and a tablet only. Measured at the harbour start, ABBA against the base: no GPU change beyond run noise on a
   desktop (+36 calls, most of them the neighbours), none on an emulated phone (the same 52 calls, 21k fewer triangles).

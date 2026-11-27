@@ -72,7 +72,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
   switch part {
     case ${P.deck}u: {   // the composite deck: boards across the dock (0.14 m and a 6 mm gap), each its own tone, weathered
       let b = floor(uv.x / 0.146);
-      m.a = hexLin(0x8d8273u) * (0.84 + 0.22 * hh(vec2f(b, 7.0))) * (0.88 + 0.18 * nz(p.xz * 1.7));
+      m.a = hexLin(0x6f6457u) * (0.84 + 0.22 * hh(vec2f(b, 7.0))) * (0.88 + 0.18 * nz(p.xz * 1.7));
       m.a *= 1.0 - 0.75 * seam(uv.x, 0.146, 0.012);
       m.rough = 0.88; m.spec = 0.6;
     }
@@ -86,10 +86,14 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.rough = mix(0.9, 0.45, wet); m.spec = 0.6;
     }
     case ${P.cap}u: { m.a = hexLin(0xd6d4cbu); m.rough = 0.5; }
-    case ${P.metal}u: { m.a = hexLin(0xa9adb0u); m.rough = 0.38; m.metal = 0.8; }
+    case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
     case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
     case ${P.fender}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }
-    case ${P.line}u: { m.a = hexLin(0xd7ccb0u) * (0.85 + 0.25 * seam(uv.y + uv.x * 0.04, 0.04, 0.012)); m.rough = 0.9; m.spec = 0.4; }
+    case ${P.line}u: {   // a white double-braid dock line with a navy tracer: the braid's herringbone along it (filtered when small), a satin sheen
+      let br = seam(uv.y * 1.0 + uv.x * 0.045, 0.045, 0.014) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.y / 0.045)));
+      let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
+      m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
+    }
     case ${P.wall}u: {   // lap siding (0.2 m boards with their drip shadow), a stone base under the first 0.55 m
       m.a = hexLin(0x6b777cu) * (0.95 + 0.08 * nz(p.xz * 0.5 + vec2f(p.y)));
       m.a *= 1.0 - 0.35 * seam(p.y + 0.06, 0.2, 0.025);

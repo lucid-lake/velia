@@ -27,7 +27,7 @@ export const PART = Object.freeze({
 });
 // the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
 export const TIERS = Object.freeze({
-  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 4, ropeSegs: 10, neighbourLines: true },
+  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true },
   lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false },
 });
 export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3 });   // the code byte of a lamp part
@@ -39,6 +39,8 @@ export const HARBOUR = Object.freeze({
   headLightH: 4.2, deckY: 0.976,
 });
 
+// the dock lines' radius (m): a 16 mm line drawn at 22 mm so it reads from the start view (the Boat view's 36 m), in white braid
+export const ROPE_R = 0.022;
 // a deterministic hash in [0, 1)
 const hash = (a, b = 0, c = 0) => { let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (c * 83492791), 0x27d4eb2d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 const norm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -186,10 +188,19 @@ function gangway(S, p0, y0, p1, y1, w, rails = true) {
   }
 }
 // a cleat on a deck at (x, y, z), its horns along e (m: 0.30 long)
+// a horn cleat, cast aluminium, 0.28 m over its horns: a base plate, two splayed legs, the horn bar thickest at the middle and
+// tapering to each horn's tip, which lifts a little
 function cleat(S, x, y, z, e, lite = false) {
-  box(S, x, z, y, y + 0.03, e, 0.1, 0.035, { top: PART.metal, side: PART.metal });
-  if (!lite) for (const s of [-1, 1]) box(S, x + e[0] * 0.055 * s, z + e[1] * 0.055 * s, y + 0.03, y + 0.065, e, 0.016, 0.014, { top: null, side: PART.metal });
-  box(S, x, z, y + (lite ? 0.03 : 0.065), y + (lite ? 0.08 : 0.095), e, 0.15, 0.018, { top: PART.metal, side: PART.metal, bottom: PART.metal });
+  box(S, x, z, y, y + 0.014, e, 0.09, 0.04, { top: PART.metal, side: PART.metal });
+  const at = (s) => [x + e[0] * s, z + e[1] * s];
+  for (const s of [-1, 1]) { const [lx, lz] = at(0.055 * s); box(S, lx, lz, y + 0.014, y + 0.062, e, 0.024, 0.026, { top: null, side: PART.metal }); }
+  if (lite) { box(S, x, z, y + 0.06, y + 0.095, e, 0.14, 0.024, { top: PART.metal, side: PART.metal, bottom: PART.metal }); return; }
+  box(S, x, z, y + 0.058, y + 0.1, e, 0.07, 0.03, { top: PART.metal, side: PART.metal, bottom: PART.metal });   // the middle, over the legs
+  for (const s of [-1, 1]) {   // each horn: two pieces out from the middle, thinner, the tip lifted
+    const [ax, az] = at(0.1 * s), [bx, bz] = at(0.128 * s);
+    box(S, ax, az, y + 0.064, y + 0.098, e, 0.032, 0.024, { top: PART.metal, side: PART.metal, bottom: PART.metal });
+    box(S, bx, bz, y + 0.072, y + 0.1, e, 0.014, 0.02, { top: PART.metal, side: PART.metal, bottom: PART.metal });
+  }
 }
 // a power and water pedestal on a deck at (x, y, z), facing e
 function pedestal(S, x, y, z, e) {
@@ -412,7 +423,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     if (T.neighbourLines) {
       for (const [along, deckY, to] of [[3.6, 1.07, [4.6, -2.15]], [-3.8, 0.9, [-4.6, -2.15]]]) {
         const a = P(along, -1.1, deckY), b = P(to[0], to[1], HB.freeboard + 0.09);
-        tube(S, sagLine(a, b, 0.18, T.ropeSegs), 0.016, T.ropeSides, PART.line); counts.lines++;
+        tube(S, sagLine(a, b, 0.16, T.ropeSegs), ROPE_R, T.ropeSides, PART.line); counts.lines++;
       }
     }
   }
@@ -450,7 +461,7 @@ export function dynamicHarbour(pose, lines, fendersSide, origin, toWorld, cap = 
     const a = toWorld(pose, [L.py * 0.92, deckY, -L.px]), c = [L.cleat[0], HARBOUR.freeboard + 0.09, L.cleat[1]];
     const dx = c[0] - a[0], dz = c[2] - a[2], d = Math.hypot(dx, dz) || 1e-6;
     cleat(S, c[0], HARBOUR.freeboard, c[2], [dz / d, -dx / d]);
-    tube(S, sagLine(a, c, Math.min(0.35, 0.05 + 0.08 * d), 10), 0.016, 5, PART.line);
+    tube(S, sagLine(a, c, Math.min(0.3, 0.04 + 0.06 * d), 12), ROPE_R, 6, PART.line);
   }
   if (fendersSide) for (const along of [2.0, 0.3, -1.6]) {
     const top = toWorld(pose, [fendersSide * 1.5, 0.95, -along]), f = toWorld(pose, [fendersSide * 1.66, 0.35, -along]);

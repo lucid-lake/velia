@@ -287,7 +287,7 @@ export const POLICIES = Object.freeze({
   // harbour (its floating docks, piles, cleats, riprap and the club), a phone at the lite tier: fewer pile sides, smaller and fewer
   // rocks, the fingers' tip cleats only, no corner bumpers, the neighbours' lines left out ---
   harbourDetail: { fixed: true, axes: 'form, gpu', aliases: '',
-    why: 'the harbour\'s detailed docks, piles, cleats, pedestals, riprap and buildings: full on a desktop or a strong tablet (about 147k triangles, one draw), lite on a phone or at L2-L3 (about 41k); never lite in a capture',
+    why: 'the harbour\'s detailed docks, piles, cleats, pedestals, riprap and buildings: full on a desktop or a strong tablet (about 162k triangles, one draw), lite on a phone or at L2-L3 (about 43k); never lite in a capture',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
   // --- rain on the lens (owner, 2026-11-24: "rain on the lens" per weather; phones only if within budget, behind a policy row): the
   // storm composites' lens pass (render/weatherLook.js: three lattices of drops, one extra texel read a pixel). A phone has no storm
