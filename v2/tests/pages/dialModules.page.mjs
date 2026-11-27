@@ -68,8 +68,10 @@ const coamingEnds = (page) => page.evaluate(async () => {
   const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${window.__velia.m4.cockpit?.stats?.bake ?? 'desktop'}.ckb.gz`)).arrayBuffer()));
   dropConsoleTools(a); trimCockpit(a);
   const P = a.streams.position, H = innerHeight, o = { teakL: Infinity, teakR: -Infinity, shellL: Infinity, shellR: -Infinity, top: Infinity, endTop: Infinity };
+  const I = a.indices;
   for (const m of a.json.meshes) { const mat = a.json.materials[m.mat].name; if (mat !== 'ck_gelcoat' && mat !== 'ck_teak_cap') continue;
-    for (let v = m.vfirst; v < m.vfirst + m.vcount; v++) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]); if (q.y < 0 || q.y > H) continue;
+    const drawn = new Set(); for (let k = m.first; k < m.first + m.count; k += 3) if (!(I[k] === I[k + 1] && I[k + 1] === I[k + 2])) { drawn.add(I[k]); drawn.add(I[k + 1]); drawn.add(I[k + 2]); }   // the triangles drawn (the cut folds the rest)
+    for (const v of drawn) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]); if (q.y < 0 || q.y > H) continue;
       o.shellL = Math.min(o.shellL, q.x); o.shellR = Math.max(o.shellR, q.x);
       if (mat === 'ck_teak_cap') { o.teakL = Math.min(o.teakL, q.x); o.teakR = Math.max(o.teakR, q.x); }
       if (Math.abs(P[3 * v]) < 1.5) o.top = Math.min(o.top, q.y); else if (Math.abs(P[3 * v]) > 2.2) o.endTop = Math.min(o.endTop, q.y); } }

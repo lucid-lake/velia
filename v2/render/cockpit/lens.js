@@ -1,7 +1,7 @@
 // The binoculars as a real thing in the cockpit (owner, 2026-11-27): the console's BINOS and VHF push-buttons and their words go; a
-// pair of marine binoculars, about 1.8 x a real pair, is the binoculars' control: it lies on the deck the winches stand on, between
-// the jib winch and the wheel, as far from the centreline as the throttle lever's ball (mirrored), in a low stainless cradle that
-// tips it up toward the helm, the eyepieces turned to the helm (no post, no holder: owner). Each eyepiece is a disc of glass
+// pair of marine binoculars, about 1.8 x a real pair, is the binoculars' control: it lies straight on the deck the winches stand on
+// (nothing under it), between the jib winch and the wheel, as far from the centreline as the throttle lever's ball (mirrored), the
+// big objectives forward and the small eyepieces with their rubber eyecups aft, toward the helm (owner, 2026-11-27). Each small eyepiece's glass
 // ('lens_peek', render/cockpit.js's peek kind) that shows the water ahead magnified, as a pair seen from behind does (the cockpit's
 // peek pass copies the frame's centre into a small texture each frame). It takes the old button's roles (roles.tools.binoculars:
 // the eyecups are the ring that lights amber while the glasses are up, the armour the cap that glows under the pointer;
@@ -12,34 +12,31 @@
 //   dropConsoleTools(asset)    hides BINOS's and VHF's buttons and words, drops roles.tools.radio and anchors.vhf, and folds the
 //                              bezel and plate triangles that sat behind them (they lie outboard of |x| > 2.35)
 import { composeNodes } from './asset.js';
+import { appendParts } from './append.js';
 
 export const LENS = Object.freeze({
   scale: 1.8,      // x a real pair (owner: about 1.8 x): read at the helm's distance
-  bino: { barrelR: 0.034, barrelL: 0.13, gap: 0.08, eyeR: 0.026, eyeL: 0.026, rimL: 0.012 },   // m, real: a 7 x 50 pair, about 19 cm long, 15 cm wide
-  tilt: 0.3,       // rad: the eyepieces tip up toward the helm's eye in the cradle (the camera stands above and aft)
-  clear: 0.005,    // m: the objectives' underside over the deck
+  bino: { barrelR: 0.033, rearR: 0.021, barrelL: 0.13, gap: 0.078, eyeGap: 0.062, eyeR: 0.017, eyeL: 0.024, rimL: 0.012 },   // m, real: a 7 x 50 pair; the barrels taper to the small eyepieces (rearR, eyeR)   // m, real: a 7 x 50 pair, about 19 cm long, 15 cm wide
   ahead: 0.1,      // m: forward of the winches' row: the middle of the front deck's strip
-  saddleZ: 0.075,  // m: the cradle's two saddles, fore and aft of the glasses' middle
   navy: [0.012, 0.024, 0.06],   // linear: the armour (the brand navy, #1B2B47)
   brass: [0.48, 0.29, 0.076],   // linear: the objective rims (the cockpit's brass)
   glow: [1, 0.434, 0.162],      // the hover glow's colour (the old BINOS cap's)
   bezelX: 2.35,                 // m: the console's bezel and plate triangles wholly outboard of this went with the buttons
 });
 
-const SH0 = [0, 0.2, 0.35];   // the sh attribute where the geometry has none (asset.js note)
 
 // a closed cylinder along z from z0 to z1 (radius r, n sides) in a group's frame; pushes into the builder
-function cylinder(B, { cx = 0, cy = 0, z0, z1, r, n = 24, caps = true }) {
-  const base = B.p.length / 3;
+function cylinder(B, { cx = 0, cy = 0, z0, z1, r, r1 = r, n = 24, caps = true }) {   // r at z0, r1 at z1 (a cone's frustum when they differ)
+  const base = B.p.length / 3, slope = (r - r1) / (z1 - z0), nl = Math.hypot(1, slope);
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a);
-    for (const z of [z0, z1]) { B.p.push(cx + r * x, cy + r * y, z); B.n.push(x, y, 0); }
+    for (const [z, rr] of [[z0, r], [z1, r1]]) { B.p.push(cx + rr * x, cy + rr * y, z); B.n.push(x / nl, y / nl, slope / nl); }
   }
   for (let i = 0; i < n; i++) { const a = base + 2 * i; B.i.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   if (!caps) return;
-  for (const [z, s] of [[z0, -1], [z1, 1]]) {
+  for (const [z, s, rr] of [[z0, -1, r], [z1, 1, r1]]) {
     const c = B.p.length / 3; B.p.push(cx, cy, z); B.n.push(0, 0, s);
-    for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; B.p.push(cx + r * Math.cos(a), cy + r * Math.sin(a), z); B.n.push(0, 0, s); }
+    for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; B.p.push(cx + rr * Math.cos(a), cy + rr * Math.sin(a), z); B.n.push(0, 0, s); }
     for (let i = 0; i < n; i++) B.i.push(c, c + 1 + (s > 0 ? i : i + 1), c + 1 + (s > 0 ? i + 1 : i));
   }
 }
@@ -62,17 +59,21 @@ function disc(B, { cx = 0, cy = 0, z, r, n = 32 }) {
 // objectives forward (-z)
 function parts() {
   const out = { armour: builder(), rims: builder(), eyecups: builder(), glass: builder() };
-  const L = LENS.bino, r = L.barrelR, h = L.barrelL / 2;
+  const L = LENS.bino, h = L.barrelL / 2;
   for (const s of [-1, 1]) {
-    const cx = s * L.gap / 2, ex = cx;   // the eyepieces on the barrels' axes: their glass as large as a real pair's
-    cylinder(out.armour, { cx, z0: -h, z1: h, r });
-    cylinder(out.rims, { cx, z0: -h - L.rimL, z1: -h + 0.002, r: r * 1.05 });
-    cylinder(out.armour, { cx: ex, z0: h - 0.004, z1: h + 0.012, r: L.eyeR * 1.15 });              // the eyepiece's barrel
-    cylinder(out.eyecups, { cx: ex, z0: h + 0.012, z1: h + L.eyeL, r: L.eyeR, caps: false });     // the rubber eyecup (a tube)
-    disc(out.glass, { cx: ex, z: h + 0.016, r: L.eyeR * 0.86 });                                   // the eyepiece's glass, set in the cup
+    const cx = s * L.gap / 2, ex = s * L.eyeGap / 2;
+    // the barrel: the big objective forward (-z), tapering aft toward the eyepiece; its axis leans in toward the eyepiece's
+    cylinder(out.armour, { cx: (cx + ex) / 2, z0: -h, z1: h, r: L.barrelR, r1: L.rearR });
+    cylinder(out.rims, { cx: (cx + ex) / 2, z0: -h - L.rimL, z1: -h + 0.002, r: L.barrelR * 1.05 });     // the objective's brass ring
+    cylinder(out.armour, { cx: ex, z0: h - 0.004, z1: h + 0.012, r: L.eyeR * 1.1, r1: L.eyeR });         // the small eyepiece
+    cylinder(out.eyecups, { cx: ex, z0: h + 0.012, z1: h + L.eyeL, r: L.eyeR * 1.06, caps: false });     // its rubber eyecup (a tube)
+    disc(out.glass, { cx: ex, z: h + 0.018, r: L.eyeR * 0.8 });                                         // the eyepiece's glass (the peek)
   }
-  box(out.armour, [-L.gap / 2, -r * 0.25, -h * 0.6], [L.gap / 2, r * 0.55, h * 0.4]);   // the bridge
-  cylinder(out.rims, { cy: r * 0.75, z0: -0.012, z1: 0.012, r: 0.011 });               // the focus wheel
+  box(out.armour, [-L.gap / 2 + 0.01, -0.006, -h * 0.45], [L.gap / 2 - 0.01, L.rearR * 0.9, h * 0.55]);   // the hinge bridge between them
+  const fw = builder(); cylinder(fw, { z0: -0.011, z1: 0.011, r: 0.012 });                                // the focus wheel, its axle across
+  for (let k = 0; k < fw.p.length; k += 3) { const x = fw.p[k], z = fw.p[k + 2]; fw.p[k] = z; fw.p[k + 2] = -x + h * 0.25; fw.p[k + 1] += L.rearR * 0.9 + 0.006; const nx = fw.n[k], nz = fw.n[k + 2]; fw.n[k] = nz; fw.n[k + 2] = -nx; }
+  for (let k = 0; k < fw.i.length; k++) out.rims.i.push(fw.i[k] + out.rims.p.length / 3);
+  out.rims.p.push(...fw.p); out.rims.n.push(...fw.n);
   return out;
 }
 
@@ -108,53 +109,24 @@ export function addLens(a) {
   // where: on the front deck the winches stand on (their base's height), between the jib winch and the wheel, as far from the
   // centreline as the throttle lever's ball (mirrored), mid-way across the deck's strip (the winches' row, LENS.ahead forward)
   const deck = W[wi + 13], x = -Math.abs(W[knob + 12]), z = W[wi + 14] - LENS.ahead;
-  // tipped up toward the helm in its cradle: the objectives' underside just clear of the deck
-  const SC = LENS.scale, tl = LENS.tilt, Rb = LENS.bino.barrelR * SC, half = (LENS.bino.barrelL / 2 + LENS.bino.rimL) * SC;
-  const yAxis = deck + LENS.clear + Rb / Math.cos(tl) + half * Math.tan(tl);
+  // lying on the deck: the barrels rest on their lowest line (the big front and the tapering rear both touch), so the eyepieces dip a
+  // little toward the deck as a real pair's do; nothing under them
+  const SC = LENS.scale, B = LENS.bino, tl = Math.atan((B.barrelR - B.rearR) / B.barrelL);   // the lean that lays the barrel's underside flat
+  const yAxis = deck + SC * ((B.barrelR + B.rearR) / 2 + B.barrelR * 0.05) * Math.cos(tl);   // the objectives' brass rings (5 % proud) touch the deck
   const at = [x, yAxis, z];
   const add = (n) => { N.push({ name: '', parent: 52, p: [0, 0, 0], q: [0, 0, 0, 1], s: [1, 1, 1], r: [0, 0, 0], visible: true, ...n }); return N.length - 1; };
-  const group = add({ name: 'lens', parent: 52, p: at, s: [SC, SC, SC], r: [-tl, 0, 0], q: [Math.sin(-tl / 2), 0, 0, Math.cos(tl / 2)] });   // eyepieces (+z, aft) up
-  const ids = { armour: add({ parent: group }), rims: add({ parent: group }), eyecups: add({ parent: group }), glass: add({ parent: group }), anchor: add({ parent: group, p: [0, 0, 0.05] }),
-    cradle: add({ name: 'lens-cradle', parent: 52, p: [x, deck, z] }) };   // the cradle stands on the deck, untilted
-  // the cradle: two stainless saddles across the barrels, each up to the barrels' underside where it stands (a low wedge, no post)
-  const cradle = builder(), Lg = LENS.bino.gap * SC / 2 + Rb * 0.8;
-  for (const dz of [-LENS.saddleZ, LENS.saddleZ]) {
-    const under = yAxis - deck - Rb / Math.cos(tl) + dz * Math.tan(tl);   // the barrels' underside over the deck at dz
-    box(cradle, [-Lg, -0.004, dz - 0.014], [Lg, under + 0.006, dz + 0.014]);
-  }
+  const group = add({ name: 'lens', parent: 52, p: at, s: [SC, SC, SC], r: [tl, 0, 0], q: [Math.sin(tl / 2), 0, 0, Math.cos(tl / 2)] });   // the eyepieces (+z, aft) dip by tl
+  const ids = { armour: add({ parent: group }), rims: add({ parent: group }), eyecups: add({ parent: group }), glass: add({ parent: group }), anchor: add({ parent: group, p: [0, 0.02, 0.04] }) };
   // materials: the armour (its own, so its hover glow is its own), the brass, the eyepieces' glass (the peek)
   const mat = (m) => { json.materials.push({ type: 'standard', opacity: 1, transparent: false, depthWrite: true, side: 'front', clearcoat: null, clearcoatRoughness: null, ior: null, specularIntensity: null,
     emissive: [0, 0, 0], emissiveIntensity: 1, polygonOffset: false, polygonOffsetFactor: 0, polygonOffsetUnits: 0, map: null, emissiveMap: null, mapSrgb: null, mapImage: null, mapFlipY: null, emissiveMapImage: null, emissiveMapFlipY: null, ...m }); return json.materials.length - 1; };
   const armourMat = mat({ name: 'lens_armour', color: [...LENS.navy], roughness: 0.62, metalness: 0, emissive: [...LENS.glow], emissiveIntensity: 0 });
   const brassMat = mat({ name: 'lens_brass', color: [...LENS.brass], roughness: 0.36, metalness: 1 });
   const glassMat = mat({ name: 'lens_peek', color: [1, 1, 1], roughness: 0.05, metalness: 0 });
-  const steel = json.materials.findIndex((m) => m.name === 'ck_stainless_brushed');
   // geometry: append to the planar streams
-  const Gp = { ...parts(), cradle };
-  const list = [['armour', armourMat], ['rims', brassMat], ['eyecups', R.ringOff], ['glass', glassMat], ['cradle', steel >= 0 ? steel : brassMat]];
-  const n0 = json.layout.vertexCount, i0 = a.indices.length;
-  const nv = list.reduce((t, [k]) => t + Gp[k].p.length / 3, 0), ni = list.reduce((t, [k]) => t + Gp[k].i.length, 0);
-  const n1 = n0 + nv, streams = json.layout.streams, bytes = { float32x3: 12, float32x2: 8, snorm8x4: 4 };
-  let off = 0; const lay = streams.map((st) => { const o = off; off += Math.ceil((bytes[st.format] * n1) / 4) * 4; return { ...st, offset: o, stride: bytes[st.format] }; });
-  const vb = new ArrayBuffer(off), old = a.vertices;
-  for (let k = 0; k < streams.length; k++) new Uint8Array(vb, lay[k].offset, bytes[streams[k].format] * n0).set(new Uint8Array(old, streams[k].offset, bytes[streams[k].format] * n0));
-  const view = (st) => (st.format.startsWith('float32') ? new Float32Array(vb, st.offset, n1 * (st.format.endsWith('x3') ? 3 : 2)) : new Int8Array(vb, st.offset, n1 * 4));
-  const S = Object.fromEntries(lay.map((st) => [st.name, view(st)]));
-  const ix = new Uint32Array(i0 + ni); ix.set(a.indices);
-  let v = n0, k = i0;
-  for (const [part, m] of list) {
-    const g = Gp[part], vfirst = v, first = k;
-    for (let j = 0; j < g.p.length / 3; j++, v++) {
-      S.position.set(g.p.slice(3 * j, 3 * j + 3), 3 * v);
-      S.normal.set([Math.round(127 * g.n[3 * j]), Math.round(127 * g.n[3 * j + 1]), Math.round(127 * g.n[3 * j + 2]), 0], 4 * v);
-      if (S.uv) S.uv.set(g.uv.length ? g.uv.slice(2 * j, 2 * j + 2) : [0, 0], 2 * v);
-      if (S.sh) S.sh.set(SH0, 3 * v);
-    }
-    for (const q of g.i) ix[k++] = vfirst + q;
-    json.meshes.push({ node: ids[part], mat: m, first, count: g.i.length, renderOrder: 0, vfirst, vcount: g.p.length / 3 });
-  }
-  json.layout = { ...json.layout, vertexCount: n1, streams: lay };
-  a.vertices = vb; a.indices = ix; a.streams = S;
+  const Gp = parts();
+  const list = [['armour', armourMat], ['rims', brassMat], ['eyecups', R.ringOff], ['glass', glassMat]];
+  const nv = appendParts(a, list.map(([part, m]) => ({ node: ids[part], mat: m, ...Gp[part] })));
   // the binoculars' roles: the eyecups light, the armour glows under the pointer, the hit cell on the glasses
   R.tools.binoculars = { ring: ids.eyecups, cap: ids.armour, capMat: armourMat };
   A.binos = ids.anchor;
