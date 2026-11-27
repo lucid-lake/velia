@@ -7,8 +7,9 @@
 //              own cross-section kept) so its top stays at the front deck's height; the cream under it gives way above lowY
 //   2. cut     at |x| = cutX the shell is cut clean: triangles wholly outboard fold away, triangles across the plane are clipped (their
 //              kept part appended); the cut's edge is the cap's and the coaming's cross-section, chained into polylines
-//   3. finish  those cross-sections (teak and cream, as the bake made them) are swept on: a short straight run, then a quarter turn aft
-//              round a vertical axis, and closed with their own face; both sides mirrored
+//   3. finish  those cross-sections (teak and cream, as the bake made them) are swept on: a short straight run, a quarter turn aft round
+//              a vertical axis, then straight aft as the cockpit's side to the shell's own aft end (off the bottom of the screen, as the
+//              original sides ran), at the console's height; closed with their own face; both sides mirrored
 //   const t = trimCockpit(asset)  → { cutX, deck, folded, clipped, swept, sections }   (asset: { json, streams, indices, vertices })
 import { composeNodes } from './asset.js';
 import { appendParts } from './append.js';
@@ -21,7 +22,9 @@ export const TRIM = Object.freeze({
   band: 0.1,      // m: the cap's own depth from its top (moved whole)
   frontZ: -1.4,   // m (root z, + aft): the front coaming's box lies forward of this (its aft face at -1.47 m there); aft of it, the sole
   run: 0.03,      // m: the finish runs straight on this far past the corner
-  inner: 0.08,    // m: the turn's inner radius (from the section's aft edge to the turn's axis)
+  inner: 0.15,    // m: the turn's inner radius (from the section's aft edge to the turn's axis)
+  aft: 6.0,       // m (root z): the side runs aft to here, the original shell's own aft end (well past the bottom of the screen)
+  soleX: 2.38,    // m: the sole is cut here, under the side's inner face (cutX + run + inner), so no gap shows between them
   steps: 14,      // the quarter turn's stations
 });
 
@@ -74,7 +77,8 @@ export function trimCockpit(a) {
     let part = null;
     for (let k = m.first; k < m.first + m.count; k += 3) {
       const ids = [I[k], I[k + 1], I[k + 2]]; if (ids[0] === ids[1] && ids[1] === ids[2]) continue;
-      const out = ids.map((v) => Math.abs(P[3 * v]) > C.cutX), no = out.filter(Boolean).length;
+      const X0 = mname === 'ck_teak_sole' ? C.soleX : C.cutX;
+      const out = ids.map((v) => Math.abs(P[3 * v]) > X0), no = out.filter(Boolean).length;
       if (!no || !inShell) continue;   // only the shell is cut: the console's own parts by the line (REEF's words, its trim) stay whole, inside the finished end
       I[k + 1] = I[k]; I[k + 2] = I[k]; t.folded++;   // the original folds away; a crossing triangle's kept part is appended
       if (!inShell) continue;
@@ -82,7 +86,7 @@ export function trimCockpit(a) {
       // clipped against both planes in turn (a big sole triangle can reach past both); each plane's crossing points are the cut
       let poly = ids.map(attr); const cuts = [];
       for (const side of [1, -1]) {
-        const X = side * C.cutX, inside = (q) => side * q.p[0] <= C.cutX, next = [], cut = [];
+        const X = side * X0, inside = (q) => side * q.p[0] <= X0, next = [], cut = [];
         for (let e = 0; e < poly.length; e++) {
           const A = poly[e], B = poly[(e + 1) % poly.length], ai = inside(A), bi = inside(B);
           if (ai) next.push(A);
@@ -134,15 +138,16 @@ export function trimCockpit(a) {
     const part = { node, mat, p: [], n: [], uv: [], sh: [], i: [] };
     const stations = [{ x: side * C.cutX, th: 0, s: 0 }, { x: xA, th: 0, s: C.run }];
     for (let k = 1; k <= C.steps; k++) stations.push({ x: xA, th: (k / C.steps) * Math.PI / 2, s: null });
+    const dz = Math.max(0, C.aft - zA); if (dz > 0) stations.push({ x: xA, th: Math.PI / 2, s: null, dz });   // the side, straight aft
     for (const L of lines) {
       const base = part.p.length / 3, nL = L.length;
       stations.forEach((st, si) => {
         const c = Math.cos(st.th), sn = Math.sin(st.th);
         for (const q of L) {
           const r = zA - q.p[2];   // the point's distance forward of the axis
-          const x = st.x + side * r * sn, z = zA - r * c;
+          const x = st.x + side * r * sn, z = zA - r * c + (st.dz ?? 0);
           const nx = q.n[0] * c + side * (-q.n[2]) * sn, nz = q.n[2] * c + side * q.n[0] * sn;   // the normal turned with the section
-          const arc = (st.s ?? C.run + r * st.th);
+          const arc = (st.s ?? C.run + r * st.th + (st.dz ?? 0));
           part.p.push(x, q.p[1], z); part.n.push(nx, q.n[1], nz); part.uv.push(q.uv[0] + side * arc * 0.5, q.uv[1]); part.sh.push(...q.sh);
         }
         if (si) for (let j = 0; j + 1 < nL; j++) { const a0 = base + (si - 1) * nL + j, b0 = base + si * nL + j; if (side > 0) part.i.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); else part.i.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0); }   // a mirrored side winds the other way (the shader turns a back face's normal)
@@ -154,7 +159,7 @@ export function trimCockpit(a) {
       const teak = json.materials[mat].name === 'ck_teak_cap', pts = [];
       for (const L of lines) for (const q of L) pts.push(q);
       const hull = hull2(pts.map((q) => [zA - q.p[2], q.p[1], q]));   // (distance forward of the axis, height): the section's plane at the end
-      const cB = part.p.length / 3, xEnd = side * (C.cutX + C.run), zEnd = zA + (teak ? 0.001 : 0);
+      const cB = part.p.length / 3, xEnd = side * (C.cutX + C.run), zEnd = zA + dz + (teak ? 0.001 : 0);
       let my = 0, mr = 0; for (const h of hull) { mr += h[0]; my += h[1]; } my /= hull.length; mr /= hull.length;
       part.p.push(xEnd + side * mr, my, zEnd); part.n.push(0, 0, 1); part.uv.push(0, 0.5); part.sh.push(...hull[0][2].sh);
       for (const h of hull) { part.p.push(xEnd + side * h[0], h[1], zEnd); part.n.push(0, 0, 1); part.uv.push(0, h[2].uv[1]); part.sh.push(...h[2].sh); }

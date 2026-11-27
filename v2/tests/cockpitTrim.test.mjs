@@ -54,7 +54,7 @@ test('the binoculars: lying straight on the winches\' deck (nothing under them),
   const nMesh = a.json.meshes.length, nVert = a.json.layout.vertexCount, W0 = composeNodes(a.json.nodes), k = 16 * a.json.anchors.knob, deck = W0[16 * a.json.roles.winch.jib.at + 13];
   const L = addLens(a);
   assert.equal(a.json.layout.vertexCount, nVert + L.verts); assert.equal(a.streams.position.length, 3 * a.json.layout.vertexCount, 'the streams re-laid');
-  assert.ok(Math.abs(L.at[0] + W0[k + 12]) < 1e-6, `x ${L.at[0].toFixed(3)} mirrors the ball's ${W0[k + 12].toFixed(3)}`);
+  assert.ok(Math.abs(L.at[0] + W0[k + 12] + LENS.left) < 1e-6, `x ${L.at[0].toFixed(3)}: the ball's mirror (${W0[k + 12].toFixed(3)}) moved ${LENS.left} m to port`);
   const added = a.json.meshes.slice(nMesh), mats = added.map((m) => a.json.materials[m.mat].name);
   assert.ok(mats.includes('lens_peek') && mats.includes('lens_armour') && !mats.some((n) => /cradle|lever/.test(n)), `the glasses and their peek glass, nothing under them (${[...new Set(mats)].join(', ')})`);
   const W = composeNodes(a.json.nodes), P = a.streams.position; let lo = 9, frontZ = 9, backZ = -9;

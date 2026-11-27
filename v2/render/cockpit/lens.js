@@ -18,6 +18,7 @@ export const LENS = Object.freeze({
   scale: 1.8,      // x a real pair (owner: about 1.8 x): read at the helm's distance
   bino: { barrelR: 0.033, rearR: 0.021, barrelL: 0.13, gap: 0.078, eyeGap: 0.062, eyeR: 0.017, eyeL: 0.024, rimL: 0.012 },   // m, real: a 7 x 50 pair; the barrels taper to the small eyepieces (rearR, eyeR)   // m, real: a 7 x 50 pair, about 19 cm long, 15 cm wide
   ahead: 0.1,      // m: forward of the winches' row: the middle of the front deck's strip
+  left: 0.1,       // m: further outboard (to port) than the ball's mirror, toward the jib winch (owner: "move left a little")
   navy: [0.012, 0.024, 0.06],   // linear: the armour (the brand navy, #1B2B47)
   brass: [0.48, 0.29, 0.076],   // linear: the objective rims (the cockpit's brass)
   glow: [1, 0.434, 0.162],      // the hover glow's colour (the old BINOS cap's)
@@ -108,7 +109,7 @@ export function addLens(a) {
   const W = composeNodes(N), knob = 16 * A.knob, wi = 16 * R.winch.jib.at;
   // where: on the front deck the winches stand on (their base's height), between the jib winch and the wheel, as far from the
   // centreline as the throttle lever's ball (mirrored), mid-way across the deck's strip (the winches' row, LENS.ahead forward)
-  const deck = W[wi + 13], x = -Math.abs(W[knob + 12]), z = W[wi + 14] - LENS.ahead;
+  const deck = W[wi + 13], x = -Math.abs(W[knob + 12]) - LENS.left, z = W[wi + 14] - LENS.ahead;
   // lying on the deck: the barrels rest on their lowest line (the big front and the tapering rear both touch), so the eyepieces dip a
   // little toward the deck as a real pair's do; nothing under them
   const SC = LENS.scale, B = LENS.bino, tl = Math.atan((B.barrelR - B.rearR) / B.barrelL);   // the lean that lays the barrel's underside flat
