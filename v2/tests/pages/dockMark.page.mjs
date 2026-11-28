@@ -2,7 +2,8 @@
 //   desktop, ?birth=harbour&dock=1   tied up at the north dock: no outline; the − key casts off and she backs out: still none (the berth
 //                                    she left waits); out past the entrance and back in, slow, 15 m off her berth: its dashed outline
 //                                    shows (the berth outlined, the harbour's dynamic draw carries it); no new on-screen element
-//                                    (the speed and distance rules themselves: v2/tests/berth-mark.test.mjs)
+//                                    (the speed and distance rules themselves: v2/tests/berth-mark.test.mjs); the dock look eases
+//                                    the Boat view up while it shows and back out of the basin
 //   desktop, ?birth=harbour          the flag off (the default): never an outline
 // Run by `npm run test:pages:v2 -- dockMark` (LAKESHORE_BASE set), or node v2/tests/pages/dockMark.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -30,7 +31,7 @@ async function open(q) {
 }
 const st = (page) => page.evaluate((b) => {
   const V = window.__velia, s = V.boat.sim.state, m = V.berthMark;
-  return { mode: V.sea.tackle.mode, off: Math.hypot(s.x - b.x, s.z - b.z), sog: s.sog, shown: m?.shown ? `${m.shown.kind} ${m.shown.id}` : null, free: m?.berths.length ?? null, dyn: V.harbour.stats.dynVerts, draws: V.harbour.stats.draws, elements: [...document.querySelectorAll('body *')].filter((e) => !e.closest('.lk-hint')).length };   // the skipper's row's words aside
+  return { mode: V.sea.tackle.mode, off: Math.hypot(s.x - b.x, s.z - b.z), sog: s.sog, shown: m?.shown ? `${m.shown.kind} ${m.shown.id}` : null, free: m?.berths.length ?? null, dyn: V.harbour.stats.dynVerts, draws: V.harbour.stats.draws, dockK: V.boat.sim.dockK, elements: [...document.querySelectorAll('body *')].filter((e) => !e.closest('.lk-hint')).length };   // the skipper's row's words aside
 }, BERTH);
 const until = (page, fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
 // a place on the water (B.place, no berth: free, at rest): m along the berth's heading from it (− astern), and across (+ starboard)
@@ -59,11 +60,17 @@ try {
     await page.waitForTimeout(600);
     s = await st(page);
     check(s.shown === null, `outside the basin, 40 m off: none (${s.shown})`);
-    await placeAt(page, -12, -4, BERTH.headingDeg, 0.6);
-    check(await until(page, () => !!window.__velia.berthMark.shown, null, 5000), 'back in slow, 12 m astern of her berth: the outline shows');
+    await placeAt(page, -10, 1.5, BERTH.headingDeg, 0.6);
+    check(await until(page, () => !!window.__velia.berthMark.shown, null, 5000), 'back in slow, 10 m astern of her berth: the outline shows');
     await page.waitForTimeout(500);
     s = await st(page);
     check(s.shown === 'alongside 0' && s.dyn > 100 && s.draws === 2, `the outline at her berth, in the harbour's dynamic draw (${s.shown}; ${s.dyn} verts, ${s.draws} draws)`);
+    await until(page, () => window.__velia.boat.sim.dockK === 1, null, 3000); s = await st(page);
+    check(s.dockK === 1, `the dock look: the Boat view up and back while the outline shows (weight ${s.dockK})`);
+    await placeAt(page, -30, -30, 200, 1.0);
+    check(await until(page, () => window.__velia.boat.sim.dockK === 0, null, 5000), 'out of the basin: the view eased back');
+    await placeAt(page, -10, 1.5, BERTH.headingDeg, 0.6);
+    await until(page, () => window.__velia.boat.sim.dockK === 1, null, 5000);
     check(s.elements === docked, `no new on-screen element (${s.elements}, tied up ${docked})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
@@ -72,10 +79,10 @@ try {
     const { ctx, page, errors } = await open(Q);
     await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000);
     await page.mouse.click(640, 300); await page.keyboard.press('Minus');
-    await placeAt(page, -12, -4, BERTH.headingDeg, 0.6);
+    await placeAt(page, -10, 1.5, BERTH.headingDeg, 0.6);
     await page.waitForTimeout(1000);
     const s = await st(page);
-    check(s.free === null && s.shown === null, `the flag off: no outline (${JSON.stringify({ free: s.free, shown: s.shown })})`);
+    check(s.free === null && s.shown === null && s.dockK === 0, `the flag off: no outline, no dock look (${JSON.stringify({ free: s.free, shown: s.shown, dockK: s.dockK })})`);
     check(errors.length === 0, `flag off: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

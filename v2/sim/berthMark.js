@@ -77,6 +77,14 @@ export function freeBerths(H, { occupied = [], loa = HULL.loa, beam = HULL.beam,
   return out;
 }
 
+// is (x, z) inside a polygon [[x, z] …] (the plan's enclosure: the basin inside its walls)
+export function insideBasin(poly, x, z) {
+  if (!poly?.length) return false;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > z) !== (poly[j][1] > z) && x < ((poly[j][0] - poly[i][0]) * (z - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) inside = !inside;
+  return inside;
+}
+
 // her bow (m, world) for a sim state (heading clockwise from north)
 export const bowOf = (s, loa = HULL.loa) => [s.x + Math.sin(s.heading) * loa / 2, s.z - Math.cos(s.heading) * loa / 2];
 

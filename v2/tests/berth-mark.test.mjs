@@ -1,16 +1,19 @@
 // Docking phase 2, the berth seen and heard (v2/sim/berthMark.js on Lakeside Marina's plan v2/assets/towns/harbour.json; the tackle's
 // contact events, src/sim/boat/tackle.js; the cue's split, src/sfx.js contactCue): the outline shows at the nearest free berth inside
 // 25 m under 1.5 m/s and hides otherwise; the four fenders hang on the side nearer the pier; a pier contact is an event with its
-// closing speed; the fenders squeak under 0.5 m/s and the hull thuds from it.
+// closing speed; the fenders squeak under 0.5 m/s and the hull thuds from it; the dock look (sim/camTilt.js) eases the Boat view up and back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { freeBerths, createBerthMark, nearestBerth, dashSegments, fenderSide, contactMat, bumpMat, bowOf, FENDERS, BERTH_MARK } from '../sim/berthMark.js';
+import { freeBerths, createBerthMark, nearestBerth, dashSegments, fenderSide, contactMat, bumpMat, bowOf, FENDERS, BERTH_MARK, insideBasin } from '../sim/berthMark.js';
 import { dynamicHarbour, PART, STRIDE } from '../render/harbourMesh.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { hullToWorld } from '../sim/seamanship.js';
 import { createTackle } from '../../src/sim/boat/tackle.js';
 import { contactCue, SQUEAK_MS } from '../../src/sfx.js';
+import { DOCK_LOOK, dockPose, dockStep } from '../sim/camTilt.js';
+import { createBoatSim, waterFor } from '../sim/boat.js';
+import { steadyWind } from '../../src/sim/boat.js';
 
 const DEG = Math.PI / 180;
 const H = JSON.parse(readFileSync(new URL('../assets/towns/harbour.json', import.meta.url), 'utf8'));
@@ -151,4 +154,55 @@ test('the sound: on the fenders a squeak under 0.5 m/s and a thud from it, loude
   assert.equal(contactMat(true), 'fender'); assert.equal(contactMat(false), 'wood');
   assert.equal(bumpMat('slip-13:1'), 'fender', 'a neighbour in her slip has her fenders out');
   assert.equal(bumpMat('anc-viking-1:0'), 'wood');
+});
+
+// ---- the dock look (sim/camTilt.js DOCK_LOOK, sim/boat.js camera; the page sets B.dockLook while the outline shows inside the basin) ----
+
+test('the dock look: eases up and back over 0.8 s (Reduce Motion shorter), no snap; back out the same way; pitch 40-55 degrees, steeper on a phone', () => {
+  let k = 0, t = 0;
+  while (k < 1 && t < 3) { k = dockStep(k, true, 1 / 60).k; t += 1 / 60; }
+  assert.ok(Math.abs(t - DOCK_LOOK.easeS) < 0.03, `in over ${t.toFixed(2)} s`);
+  t = 0; while (k > 0 && t < 3) { k = dockStep(k, false, 1 / 60).k; t += 1 / 60; }
+  assert.ok(Math.abs(t - DOCK_LOOK.easeS) < 0.03, `out over ${t.toFixed(2)} s`);
+  k = 0; t = 0; while (k < 1 && t < 3) { k = dockStep(k, true, 1 / 60, true).k; t += 1 / 60; }
+  assert.ok(t < DOCK_LOOK.easeS * 0.6, `Reduce Motion: ${t.toFixed(2)} s`);
+  // the pose at full weight: from her middle, the view's yaw kept, the pitch and distance of the row; aimed ahead of her
+  const c = { pos: [0, 3, 12], target: [0, 1, 0], fov: 50 }, centre = [0, 0, 0];
+  for (const flat of [false, true]) {
+    const p = dockPose(c, centre, 1, { flat }), hd = Math.hypot(p.pos[0], p.pos[2]), pitch = Math.atan2(p.pos[1], hd) * 180 / Math.PI;
+    assert.ok(pitch >= 40 && pitch <= 55 && Math.abs(Math.hypot(hd, p.pos[1]) - DOCK_LOOK.distM) < 1e-9 && Math.abs(p.pos[0]) < 1e-9 && p.pos[2] > 0, `${flat ? 'phone' : 'desk'}: ${pitch.toFixed(1)} deg`);
+    assert.ok(p.target[2] < 0, 'aimed ahead of her (the berth beyond her bow)');
+  }
+  assert.ok(Math.atan2(dockPose(c, centre, 1, { flat: true }).pos[1], 1) > Math.atan2(dockPose(c, centre, 1).pos[1], 1), 'a phone looks steeper');
+  assert.deepEqual(dockPose(c, centre, 0), c, 'weight 0: the view untouched');
+  // the basin test (the plan's enclosure)
+  assert.ok(insideBasin(H.enclosure, 12897, -552) && !insideBasin(H.enclosure, 12884, -600) && !insideBasin(null, 0, 0));
+});
+
+test('the dock look on the boat\'s camera: in while the page wants it, out when it stops; a drag wins until the outline hides; nothing without it', () => {
+  const wind = { sample: (x, z, t) => { const v = steadyWind(3, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
+  const mk = () => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: {} }); B.viewOf = () => 'follow'; B.settle(2); return B; };
+  const eyeY = (B, inp = null) => { B.step(1 / 60, inp ?? { steer: 0, pull: 0 }); return B.camera(1 / 60).pos[1]; };
+  // without it (?dock off, or outside the basin: the page never sets it) the camera is the plain one, frame for frame
+  const A = mk(), R = mk();
+  for (let i = 0; i < 90; i++) assert.equal(eyeY(A), eyeY(R));
+  assert.equal(A.dockK, 0);
+  // wanted: up within 0.8 s, the eye well above the chase's
+  const base = eyeY(A); A.dockLook = true;
+  let y = 0, prev = base, maxStep = 0;
+  for (let i = 0; i < 60; i++) { y = eyeY(A); maxStep = Math.max(maxStep, Math.abs(y - prev)); prev = y; }
+  assert.equal(A.dockK, 1); assert.ok(y > base + 10, `eye ${y.toFixed(1)} m (chase ${base.toFixed(1)} m)`);
+  assert.ok(maxStep < 0.6, `no snap: ${maxStep.toFixed(2)} m a frame at most`);
+  A.dockLook = false; for (let i = 0; i < 60; i++) eyeY(A);
+  assert.equal(A.dockK, 0, 'eased back out');
+  // a drag: the dock look lets go and stays out while the outline still shows; a new approach (the want off, then on) brings it back
+  A.dockLook = true; for (let i = 0; i < 60; i++) eyeY(A);
+  eyeY(A, { steer: 0, pull: 0, orbit: [0.02, 0.01] });
+  for (let i = 0; i < 60; i++) eyeY(A);
+  assert.equal(A.dockK, 0, 'a drag wins');
+  A.dockLook = false; eyeY(A); A.dockLook = true; for (let i = 0; i < 60; i++) eyeY(A);
+  assert.equal(A.dockK, 1, 'the next approach: back in');
+  // the Helm view never takes it
+  const Hm = mk(); Hm.viewOf = () => 'helm'; Hm.dockLook = true; for (let i = 0; i < 60; i++) eyeY(Hm);
+  assert.equal(Hm.dockK, 0);
 });

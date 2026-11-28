@@ -131,7 +131,8 @@ import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
-import { freeBerths, createBerthMark, dashSegments, fenderSide, contactMat, BERTH_MARK } from './sim/berthMark.js';   // docking phase 2: the berth seen and heard
+import { freeBerths, createBerthMark, dashSegments, fenderSide, contactMat, insideBasin, BERTH_MARK } from './sim/berthMark.js';
+import { DOCK_LOOK } from './sim/camTilt.js';   // docking phase 2: the berth seen and heard
 import { segAt as tourSegAt } from './sim/tourBoat.js';   // the hunts: the glass boat out on her open-lake segments
 import { createHunts } from './regatta/hunts.js';   // the cups' hunts: Chart the Bay, Chart the Mouth
 import { hasFrom } from './sim/racePlaces.js';   // the place races' device needs (the hub, the chart's pins)   // the glass boat, "Velia Travel", and her clear kayaks (desktop and tablet: src/core/features.js glassBoat)
@@ -856,7 +857,8 @@ async function boot() {
   // docking phase 2 (?dock=1 until the owner has seen it): the berth's dashed outline on the water at the nearest free berth (the plan's
   // slips and alongside berths less the neighbours' slips); its dashes ride the drawn water, never thinner than 2 px at the eye
   const berthMark = flags.dock && sea ? createBerthMark([]) : null;
-  if (berthMark) import('./assets/towns/harbour.json').then((m) => berthMark.setBerths(freeBerths(m.default ?? m, { occupied: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip.id) : [] }))).catch((e) => errors.push(`berths: ${e?.message ?? e}`));
+  let dockBasin = null;   // the plan's enclosure (the dock look only inside it)
+  if (berthMark) import('./assets/towns/harbour.json').then((m) => (dockBasin = (m.default ?? m).enclosure ?? null, berthMark.setBerths(freeBerths(m.default ?? m, { occupied: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip.id) : [] })))).catch((e) => errors.push(`berths: ${e?.message ?? e}`));
   const markY = (x, z) => { const v = water.heightAt(x, z); return (Number.isFinite(v) ? v : 0) + BERTH_MARK.lift; };
   const hbMark = { segs: [], width: BERTH_MARK.widthM, y: markY, berth: null };
   const harbourFrame = (eye, focal) => {
@@ -873,6 +875,7 @@ async function boot() {
         mark = hbMark;
       }
     }
+    if (berthMark && B) B.dockLook = !!mark && (B.state.sog ?? 0) < DOCK_LOOK.offMs && insideBasin(dockBasin, B.state.x, B.state.z);   // the dock look: up and back while the outline shows (sim/camTilt.js)
     if (B && tk && (tk.lines.length || tk.fenders || mark) && !player.played) {
       hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
       hbDyn.fenders = fenderSide(tk, B.state);   // the four fenders on the side nearer the pier: her lines' side, else the nearest pier's

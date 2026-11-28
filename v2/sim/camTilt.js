@@ -43,6 +43,29 @@ export function marinaPose(c, centre, w, M = BOAT_MARINA) {
   const dx = c.pos[0] - centre[0], dz = c.pos[2] - centre[2];
   return { ...c, pos: [c.pos[0] + dx * M.back * w, c.pos[1] + M.upM * w, c.pos[2] + dz * M.back * w] };
 }
+// The dock look (docking phase 2, behind ?dock=1 with the berth outline: v2/sim/berthMark.js): while the outline shows inside the basin
+// under offMs, the Boat view eases up and back over easeS (Reduce Motion: reducedEaseS) to pitch pitchDeg (the flat controls, a phone:
+// pitchFlatDeg), distM from her middle, aimed aheadM in front of her, so the outline and the gap to the finger show past her hull; it
+// keeps the view's own yaw. It blends from whatever the view is (the marina framing included); a drag wins for the rest of the approach.
+export const DOCK_LOOK = Object.freeze({ pitchDeg: 46, pitchFlatDeg: 54, distM: 20, aheadM: 4, easeS: 0.8, reducedEaseS: 0.4, offMs: 2 });
+// the pose c with the dock look at weight w (0..1, eased): centre her middle [x, y, z]; a fresh pose
+export function dockPose(c, centre, w, { flat = false } = {}, D = DOCK_LOOK) {
+  if (!c || !centre || !(w > 0)) return c;
+  let hx = c.pos[0] - centre[0], hz = c.pos[2] - centre[2];
+  const hl = Math.hypot(hx, hz);
+  if (hl > 1e-6) { hx /= hl; hz /= hl; } else { hx = 0; hz = 1; }
+  const p = (flat ? D.pitchFlatDeg : D.pitchDeg) * DEG;
+  const eye = [centre[0] + hx * D.distM * Math.cos(p), centre[1] + D.distM * Math.sin(p), centre[2] + hz * D.distM * Math.cos(p)];
+  const aim = [centre[0] - hx * D.aheadM, centre[1], centre[2] - hz * D.aheadM];
+  const mix = (a, b) => [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w];
+  return { ...c, pos: mix(c.pos, eye), target: mix(c.target, aim) };
+}
+// the dock look's weight one frame on: k (0..1, linear) toward want over the ease (Reduce Motion: shorter) → { k, e } (e: smoothstep)
+export function dockStep(k, want, dt, reduced = false, D = DOCK_LOOK) {
+  const step = Math.max(0, dt) / (reduced ? D.reducedEaseS : D.easeS);
+  const n = k + Math.max(-step, Math.min(step, (want ? 1 : 0) - k));
+  return { k: n, e: n * n * (3 - 2 * n) };
+}
 export const BOAT_CAMS = Object.freeze(['close', 'far']);
 export const BOAT_CAM_DEFAULT = 'close';
 export function boatCamMode({ flag = null, stored = null } = {}) {
