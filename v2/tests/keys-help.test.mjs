@@ -97,7 +97,7 @@ test('R/F: the jib alone, in Pro only (basic: the jib\'s winch); W/S both sails;
 
 test('every function the audit took off the keyboard has its on-screen way on the Mouse, touch tab', () => {
   const hands = new Map(KEY_HANDS.map((r) => [r.id, r]));
-  for (const id of ['mark', 'jib-hand', 'reef-hand', 'wind-hand', 'moor-hand', 'log-hand', 'sound-hand', 'vhf-hand', 'cruise-hand']) {
+  for (const id of ['mark', 'jib-hand', 'reef-hand', 'wind-hand', 'moor-hand', 'log-hand', 'sound-hand', 'cruise-hand']) {
     const r = hands.get(id); assert.ok(r, id); assert.deepEqual(r.codes, [], `${id}: no key`); assert.ok(r.a && r.v, `${id}: a way and a verb`);
   }
   assert.match(hands.get('mark').g, /NAV/, 'the mark says NAV comes next');

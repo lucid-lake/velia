@@ -152,6 +152,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   function cover(e) {
     if (!CV) return;
     coverE = e;
+    if (json.plate?.node != null) setVis(json.plate.node, e <= 1e-3);   // the nameplate rides the closed cover: it leaves while PRO opens (render/cockpit/plate.js)
     const f = Math.min(CV.e.length - 1 - 1e-6, Math.max(0, e * (CV.e.length - 1))), i0 = Math.floor(f), t = f - i0, per = CV.vertexCounts.reduce((a, n) => a + 3 * n, 0);
     let o = 0;
     for (let m = 0; m < CV.meshNodes.length; m++) {
@@ -193,6 +194,10 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   };
   const pointOf = (m, o, p) => [m[o] * p[0] + m[o + 4] * p[1] + m[o + 8] * p[2] + m[o + 12], m[o + 1] * p[0] + m[o + 5] * p[1] + m[o + 9] * p[2] + m[o + 13], m[o + 2] * p[0] + m[o + 6] * p[1] + m[o + 10] * p[2] + m[o + 14]];
   function project(name) { compose(); const i = A[name]; const o = 16 * i; return toScreen(world[o + 12], world[o + 13], world[o + 14]); }
+  // ?cockpitroll=1: the whole cockpit heels about its keel line (the root's z, fore and aft), rad, + = its right side up
+  let rollNow = 0;
+  function roll(a) { if (Math.abs(a - rollNow) < 1e-5) return false; rollNow = a; setRotation(nodes, 0, 'z', a); restAt = null; mark(); return true; }
+  function projectNode(i, p = [0, 0, 0]) { compose(); const q = pointOf(world, 16 * i, p); return toScreen(q[0], q[1], q[2]); }   // a point in node i's frame (the page tests' coaming ends)
   function projectPart(role, p = [0, 0, 0]) {
     compose();
     const [kind, side, part] = role.split('.');
@@ -255,7 +260,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   }
   const grip = (side) => R.winch[side].grip;
   return {
-    json, nodes, world, visible, matOf, matState, dirty, coverPos, compose, layout, slotCam, projectSlot, itemNode, set, wheel, winch, heading, project, projectRest, projectPart, peekSink, grip, cover,
+    json, nodes, world, visible, matOf, matState, dirty, coverPos, compose, layout, slotCam, projectSlot, itemNode, set, wheel, winch, heading, project, projectRest, projectPart, projectNode, roll, peekSink, grip, cover,
     get view() { return view; }, get rect() { return rect; }, get vp() { return vp; }, get camPos() { return camPos; }, get headingNow() { return headingNow; }, get phone() { return phoneNow; },
     get anchorNames() { return Object.keys(A); }, has: (n) => A[n] != null,
     parts: { inst: !!R.inst, pro: !!R.pro }, get count() { return { tris: json.tris, meshes: json.meshes.length }; },

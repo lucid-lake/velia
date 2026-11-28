@@ -16,11 +16,15 @@ import { feature } from '../../src/core/features.js';
 import { BOAT_HEAD, SHADOW_U_FLOATS, MODEL_BYTES } from './boat.js';
 import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
+import { trimCockpit } from './cockpit/trim.js';
+import { addLens, dropConsoleTools } from './cockpit/lens.js';
+import { addPlate, drawPlate, PLATE } from './cockpit/plate.js';
+import { parseV2Flags } from '../engine/flags.js';
 
 const STRIDE = 256;
 export const CK_DEPTH = Object.freeze({ band: 0.01 });   // the cockpit's share of the reversed depth range, at its near end
 // kinds (cockpitMaterials.js by name; the glTF and plain materials as they are)
-export const CK_KIND = Object.freeze({ plain: 0, basic: 1, gel: 2, teakCap: 3, teakSole: 4, steel: 5, powder: 6, glass: 7, rope: 8, faceChart: 9, faceWind: 10, winch: 11 });
+export const CK_KIND = Object.freeze({ plain: 0, basic: 1, gel: 2, teakCap: 3, teakSole: 4, steel: 5, powder: 6, glass: 7, rope: 8, faceChart: 9, faceWind: 10, winch: 11, peek: 12, plate: 13 });
 const kindOf = (m) => {
   const n = m.name ?? '';
   if (m.mapImage === 'liveFace') return null;   // set by role below
@@ -28,6 +32,8 @@ const kindOf = (m) => {
   if (n === 'ck_teak_cap') return CK_KIND.teakCap;
   if (n === 'ck_teak_sole') return CK_KIND.teakSole;
   if (n === 'ck_winch') return CK_KIND.winch;
+  if (n === 'lens_peek') return CK_KIND.peek;
+  if (n === 'ck_nameplate') return CK_KIND.plate;   // her name on the cap (render/cockpit/plate.js), its face in the spare face texture   // the binoculars' eyepieces (render/cockpit/lens.js): the water ahead, magnified
   if (/^ck_stainless/.test(n)) return CK_KIND.steel;
   if (n === 'ck_powder') return CK_KIND.powder;
   if (n === 'ck_glass') return CK_KIND.glass;
@@ -56,6 +62,7 @@ struct Mat { base: vec4f, mr: vec4f, em: vec4f, map: vec4f, emap: vec4f, kind: v
 @group(3) @binding(3) var sAtlas: sampler;
 @group(3) @binding(4) var tFaceC: texture_2d<f32>;
 @group(3) @binding(5) var tFaceW: texture_2d<f32>;
+@group(3) @binding(6) var tPeek: texture_2d<f32>;   // the peek: the frame's centre, copied each frame (createCockpit peekPass)
 struct V { @builtin(position) pos: vec4f, @location(0) cp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) sh: vec3f, @location(4) lp: vec3f }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) sh: vec3f) -> V {
   let w = M.m * vec4f(p, 1.0);
@@ -102,6 +109,21 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
   }
   if (mt.emap.x >= 0.0) { s.emit *= srgbToLinear(textureSample(tAtlas, sAtlas, atlasUv(mt.emap, v.uv, mt.kind.z)).rgb); }
   if (kind == ${CK_KIND.basic}) { s.unlit = true; }
+  else if (kind == ${CK_KIND.peek}) {
+    // an eyepiece seen from behind: the water ahead, magnified (the peek texture holds the frame's centre at PEEK.zoom), darker to
+    // its rim (the vignette), with a faint sheen of glass at its upper left; drawn as the scene's own light (no shading)
+    let d = v.uv - vec2f(0.5); let r = length(d) * 2.0;
+    var c = textureSample(tPeek, sAtlas, vec2f(0.5 + d.x, 0.5 - d.y)).rgb;
+    c *= mix(${PEEK.rim.toFixed(2)}, 1.0, 1.0 - smoothstep(0.5, 1.0, r));
+    let lum = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    let sheen = (1.0 - smoothstep(0.0, 0.34, length(d - vec2f(-0.17, 0.19)))) * ${PEEK.sheen.toFixed(2)};
+    s.alb = mix(c, vec3f(lum * 1.8 + 1e-3), sheen); s.unlit = true; s.alpha = 1.0;
+  }
+  else if (kind == ${CK_KIND.plate}) {
+    let t = textureSample(tFaceC, sAtlas, vec2f(v.uv.x, v.uv.y * ${PLATE.band.toFixed(3)}));
+    s.alb = srgbToLinear(t.rgb); let gold = smoothstep(0.25, 0.5, t.r - t.b);   // the gold leaf: a metal; the navy ground: a lacquer
+    s.metal = gold * 0.9; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
+  }
   else if (kind == ${CK_KIND.faceChart} || kind == ${CK_KIND.faceWind}) {
     let fuv = vec2f(v.uv.x, 1.0 - v.uv.y);
     var t = textureSample(tFaceC, sAtlas, fuv);
@@ -196,6 +218,24 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
 // instruments in them stay whole on screen from about 2:1 (at 1.9:1 the dials touch the edges). Picked at load (a window dragged across the line keeps its bake).
 export const WIDE_AT = 2.05;
 export const cockpitBake = ({ phone = false, w = 16, h = 9 } = {}) => (phone ? 'phone' : w / Math.max(1, h) > WIDE_AT ? 'wide' : 'desktop');
+// the peek: what the binoculars' eyepieces show (owner, 2026-11-27: "make the lens face user so we can see through view from it and
+// get a peek"): the frame's centre, a field PEEK.zoom times narrower than the screen's width (a 3.5 x pair's view against the
+// helm's whole frame), centred at the boat ahead (cy of the height), filtered down into a PEEK.px square by its own small pass after
+// the scene; the cockpit draws it a frame later (no second render of the scene; its cost: one 96 x 96 pass of 4 taps)
+export const PEEK = Object.freeze({ px: 96, zoom: 3.5, cy: 0.6, rim: 0.3, sheen: 0.22 });
+const PEEK_WGSL = /* wgsl */`
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var<uniform> R: vec4f;   // the crop in the source's uv: x0, y0, width, height
+struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> O { var o: O; let x = f32((i << 1u) & 2u); let y = f32(i & 2u); o.p = vec4f(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0); o.uv = vec2f(x, y); return o; }
+@fragment fn fs(o: O) -> @location(0) vec4f {
+  let p = R.xy + o.uv * R.zw; let t = R.zw / ${PEEK.px}.0 * 0.25;   // four taps over the output texel's footprint
+  let c = textureSampleLevel(src, smp, p + vec2f(-t.x, -t.y), 0.0) + textureSampleLevel(src, smp, p + vec2f(t.x, -t.y), 0.0)
+        + textureSampleLevel(src, smp, p + vec2f(-t.x, t.y), 0.0) + textureSampleLevel(src, smp, p + vec2f(t.x, t.y), 0.0);
+  return vec4f(c.rgb * 0.25, 1.0);
+}`;
+
 export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, errors = [], phone = null, defer = false }) {   // defer: the asset's fetch waits for load() (perf/v2-phone-load: main.js asks after the terrain's first stage)
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT;
   const mbgl = device.createBindGroupLayout({ label: 'ck-model', entries: [
@@ -207,8 +247,16 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     { binding: 0, visibility: VF, buffer: { type: 'uniform' } },
     { binding: 1, visibility: FR, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: {} }, { binding: 3, visibility: FR, sampler: {} },
-    { binding: 4, visibility: FR, texture: {} }, { binding: 5, visibility: FR, texture: {} }] });
+    { binding: 4, visibility: FR, texture: {} }, { binding: 5, visibility: FR, texture: {} }, { binding: 6, visibility: FR, texture: {} }] });
+  // the peek (the binoculars' eyepieces): a small copy of the frame's centre, made by its own pass after the scene (peekPass)
+  const peekTex = device.createTexture({ label: 'ck-peek', size: [PEEK.px, PEEK.px], format: hdrTarget.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const peekView = peekTex.createView();
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, mbgl, cbgl] });
+  const peekMod = device.createShaderModule({ label: 'ck-peek', code: PEEK_WGSL });
+  const peekPipe = device.createRenderPipeline({ label: 'ck-peek', layout: 'auto', vertex: { module: peekMod, entryPoint: 'vs' }, fragment: { module: peekMod, entryPoint: 'fs', targets: [{ format: hdrTarget.format }] }, primitive: { topology: 'triangle-list' } });
+  const peekSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  const peekU = device.createBuffer({ label: 'ck-peek-rect', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  let peekSrc = null, peekBG = null;
   const mod = reg.shader('cockpit', CK_WGSL(frameStruct));
   const BUFS = [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }, { arrayStride: 4, attributes: [{ shaderLocation: 1, offset: 0, format: 'snorm8x4' }] },
     { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] }, { arrayStride: 12, attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x3' }] }];
@@ -221,6 +269,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   P('ck-blend-dw', { write: true, blended: true });
   P('ck-blend-po', { write: false, blended: true, bias: true });
 
+  const fl = parseV2Flags(globalThis.location?.search ?? ''), trim = fl.cockpit !== 'wide' && fl.dials !== 'cockpit' && fl.dials !== 'top';   // the trimmed coaming is the default (render/cockpit/trim.js)
   const isPhone = phone ?? feature('cockpitModel').tier === 'phone';   // src/core/features.js: a phone-sized frame of a phone or tablet
   const bake = cockpitBake({ phone: isPhone, w: globalThis.innerWidth ?? 16, h: globalThis.innerHeight ?? 9 });
   const url = bake === 'phone' ? new URL('../assets/cockpit/phone.ckb.gz', import.meta.url) : bake === 'wide' ? new URL('../assets/cockpit/wide.ckb.gz', import.meta.url) : new URL('../assets/cockpit/desktop.ckb.gz', import.meta.url);   // three literals: a build emits each
@@ -233,6 +282,11 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const r = await fetch(url); if (!r.ok) throw new Error(`cockpit asset ${r.status}`);
     const bytes = new Uint8Array(await r.arrayBuffer()); stats.bytes = bytes.byteLength;
     const a = await parseCockpit(bytes);
+    if (bake !== 'phone') {
+      // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
+      dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
+      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?cockpit=wide: the old coaming
+    }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
     stats.loadMs = performance.now() - t0;
@@ -257,17 +311,21 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const fpx = 384;
     const mkFace = (n) => device.createTexture({ label: `ck-face-${n}`, size: [fpx, fpx], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     const faceTex = { chart: mkFace('chart'), wind: mkFace('wind') };
+    if (json.plate) {   // the nameplate's face, drawn once into the chart face's texture (no dial pod draws it in the trim)
+      try { const cv = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(fpx, fpx) : Object.assign(document.createElement('canvas'), { width: fpx, height: fpx }); drawPlate(cv);
+        device.queue.copyExternalImageToTexture({ source: cv, flipY: false }, { texture: faceTex.chart, premultipliedAlpha: false }, [fpx, fpx]); } catch (e) { errors.push(`cockpit plate: ${e?.message ?? e}`); }
+    }
     const samp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 1 });
     const dummyDepth = device.createTexture({ label: 'ck-depth-none', size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     const sCmp = device.createSampler({ compare: 'less' });
     const mbg = device.createBindGroup({ layout: mbgl, entries: [{ binding: 0, resource: { buffer: mbuf, size: STRIDE } }, { binding: 1, resource: dummyDepth.createView() }, { binding: 2, resource: sCmp }, { binding: 3, resource: { buffer: sbuf } }] });
     const cbg = device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: cbuf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView() }, { binding: 3, resource: samp },
-      { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }] });
+      { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }, { binding: 6, resource: peekView }] });
     const off = Object.fromEntries(json.layout.streams.map((s) => [s.name, s]));
     // an upright phone's slots (the wheel, the jib's and the main's winch): each its own camera uniform and bind group
     const slotGpu = ['wheel', 'jib', 'main'].map((key) => { const buf = device.createBuffer({ label: `ck-slot-${key}`, size: 112, usage: U.UNIFORM | U.COPY_DST });
       return { key, buf, bg: device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView() }, { binding: 3, resource: samp },
-        { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }] }), u: new Float32Array(28), vp: null }; });
+        { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }, { binding: 6, resource: peekView }] }), u: new Float32Array(28), vp: null }; });
     // each node's item ancestor (the slots draw only their item's meshes)
     const under = (root) => { const m = new Uint8Array(json.nodes.length); for (let i = 0; i < m.length; i++) { for (let k = i; k >= 0; k = json.nodes[k].parent) if (k === root) { m[i] = 1; break; } } return m; };
     gpu = { slotGpu, under, vb, ib, mbuf, cbuf, matBuf, mbg, cbg, faceTex, off, models: new Float32Array(STRIDE / 4 * nM), mats: new Float32Array(4 * MAT_VEC4 * json.materials.length), cu: new Float32Array(28) };
@@ -321,6 +379,22 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     load() { kick?.(); return ready; },   // a deferred asset: its fetch starts now (once; no-op otherwise)
     show(v) { shown = !!v; }, setOpacity(v) { opacity = v; }, setMaxPx() {},
     setFaces(c) { faces = c; },
+    // the peek's own pass (main.js adds it after the scene): the frame's centre into peekTex. source(view, w, h) on each resize
+    peek: {
+      source(view, w, h) {
+        peekSrc = view; peekBG = null;
+        const du = 1 / PEEK.zoom, dv = Math.min(1, du * w / Math.max(1, h));
+        device.queue.writeBuffer(peekU, 0, new Float32Array([0.5 - du / 2, Math.max(0, Math.min(1 - dv, PEEK.cy - dv / 2)), du, dv]));
+      },
+      encode(enc, ts) {
+        if (!json?.lens || !shown || !ck.on || !peekSrc) return false;
+        peekBG ??= device.createBindGroup({ layout: peekPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: peekSrc }, { binding: 1, resource: peekSamp }, { binding: 2, resource: { buffer: peekU } }] });
+        const p = enc.beginRenderPass({ label: 'ck-peek', colorAttachments: [{ view: peekView, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }], ...(ts ? { timestampWrites: ts } : {}) });
+        p.setPipeline(peekPipe); p.setBindGroup(0, peekBG); p.draw(3); p.end();
+        stats.peekFrames = (stats.peekFrames ?? 0) + 1;   // the page tests read that it runs every frame
+        return true;
+      },
+    },
     faceDrawn(side) { faceDirty[side] = true; },
     // the frame's uniforms and whatever the rig changed (one writeBuffer each, only on a change)
     fill({ w, h, sun, heading = 0, exposure = 1 }) {
@@ -329,7 +403,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       if (matsMoved) writeMats();
       if (rig.dirty.nodes || matsMoved) writeModels();
       if (rig.dirty.cover) writeCover();
-      if (faces) for (const side of ['chart', 'wind']) if (faceDirty[side]) {
+      if (faces) for (const side of ['chart', 'wind']) if (faceDirty[side] && !(side === 'chart' && json.plate)) {   // the chart face holds the nameplate in the trim
         faceDirty[side] = false;
         try { device.queue.copyExternalImageToTexture({ source: faces[side], flipY: false }, { texture: gpu.faceTex[side], premultipliedAlpha: false }, [384, 384]); } catch (e) { errors.push(`cockpit face: ${e?.message ?? e}`); }
       }

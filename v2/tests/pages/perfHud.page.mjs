@@ -49,11 +49,12 @@ const layout = async (page, label) => {
   await page.evaluate(() => window.__velia.m4.ui.viewSwitch.say('Tap Helm for the helm view'));
   await page.waitForTimeout(1000);
   const B = await boxes(page);
-  check(!!B.perf && Math.abs(B.perf.r - (B.vw - 16)) <= 1 && Math.abs(B.perf.y - 14) <= 1 && B.perf.h < 200, `${label}: the panel top-right, 16 px in, at the bar's top (${fmt(B.perf)})`);
+  // the dials in the sky (ui/dialsSky.js, owner 2026-11-27): the Coach holds the top-right corner, the panel steps inward beside it, under the bar
+  check(!!B.perf && !!B.wind && B.perf.r <= B.wind.x - 12 && B.perf.y >= B.bar.y + B.bar.h && B.perf.h < 200, `${label}: the panel inboard of the Coach, under the bar (${fmt(B.perf)}, wind ${fmt(B.wind)})`);
   for (const k of ['bar', 'skipper', 'wind', 'keys', 'nav']) check(!hit(B.perf, B[k]), `${label}: clear of the ${k} (${fmt(B.perf)} vs ${fmt(B[k])})`);
   check(!!B.skipper, `${label}: the skipper's line was up for the check (${fmt(B.skipper)})`);
   // the line is centred and at most half the width (the design rule): it never reaches past 75 % of the width, where the panel starts beyond
-  check(B.perf.x > B.vw * 0.75 && B.perf.x - B.bar.r >= 24, `${label}: the panel starts right of the widest skipper line (${Math.round(B.perf.x)} > ${B.vw * 0.75}) and ${Math.round(B.perf.x - B.bar.r)} px right of the bar`);
+  check(!hit(B.perf, B.skipper), `${label}: clear of the skipper's line even at its widest (${fmt(B.perf)} vs ${fmt(B.skipper)})`);
 };
 try {
   // ---------------- 1280 x 720: shown, its lines, the layout, the rate, the cost ----------------

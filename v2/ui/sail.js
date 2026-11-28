@@ -34,7 +34,8 @@ import { createWords } from '../../src/ui/words.js';
 import { createCaptainView } from '../../src/ui/captainView.js';
 import { createChartplotter } from '../../src/ui/chartplotter.js';
 import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance stats and the Pro instruments panels follow it
-import { createDialModules } from './dials.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
+import { createDialModules } from './dials.js';
+import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
 import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
@@ -79,7 +80,8 @@ import { feature } from '../../src/core/features.js';
 import { TEA_HOUSE } from '../sim/teaHouse.js';   // the tea house's spot and name: the enlarged chart's label on a desktop (owner 2026-11-18)
 import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat controls in place of the 3D cockpit (C, owner 2026-11-16)
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
-import { createLeanSkipper, textKind } from './leanSkipper.js';   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
+import { createLeanSkipper, textKind } from './leanSkipper.js';
+export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
 import { PILOT_SAY } from './autopilot.js';
 import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the course tool's two kinds (the marks' sim is its own chunk: ui/course.js)
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
@@ -146,6 +148,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const leanBusy = () => !!assist?.active || !!B.carryKeep || Math.abs((phys.state.furl ?? 0) - furlWantNow()) > 0.03 || ANCHOR_WORK.has(B.sea?.tackle?.state?.anchor?.phase);
   // the first sail's intro is due (v2/ui/firstSail.js: Sail, welcomed, not yet said; never on a ?filmui=1 film, which builds no first sail)
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
+  let helmLineAt = 3;   // s until the two-boats line is next offered
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
   services.provide('lean', lean);
   const hint = createControlsHint({ services, state: () => phys.state, once, skills, words, proKeys: () => pro, pilot: () => B.assists?.pilot !== false, voice, phoneQuiet: lean,
@@ -189,13 +192,14 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const binoLit = () => !!tools() && (tools().latched || tools().k > 0.5);
   const radioLit = () => !!tools()?.on;
   dock.register({ id: 'binoculars', key: 'B', name: 'binoculars', icon: ICONS.binoculars ?? ICONS.pro, order: 40, action: () => { const T = tools(); T?.setLatch(!T.latched); } });
-  dock.register({ id: 'radio', key: '', name: 'VHF radio', icon: ICONS.radio ?? ICONS.pro, order: 41, action: () => { tools()?.toggle(); } });   // the panel's VHF button: the radio on / off
+  // no 'radio' tool: the VHF speaks by itself and the player never sets it (owner, 2026-11-27)
   dock.register({ id: 'logbook', key: '', name: 'logbook', icon: ICONS.logbook, order: 20, action: () => { services.get('logbook')?.logbook?.toggle?.(); } });   // no key (L went): Menu › Logbook
 
   // the dials: the wind dial (captainView) and the small chart (chartplotter): the raised views over the instruments
   const dialMods = flags.dials !== 'cockpit' && flags.dials !== 'top';
   const dialsV2 = dialMods;   // the Chart and the Coach (owner, 2026-11-25): the modules' one design; ?dials=cockpit keeps the old dials
   if (dialsV2) mountDialsLayout();
+  if (dialMods && parseV2Flags(location.search).cockpit !== 'wide') mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js); ?cockpit=wide the old layout
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
   const coach = dialsV2 ? { pro: () => pro, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
@@ -416,7 +420,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let trimLay = null;
   const trimPlaced = () => { const r = station?.rects; return !!r && r === trimLay && r.form !== 'cockpit' && !!r.trim; };
   const trimPanel = createTrimPanel({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay, jibLead: ctl.jibLead, wing: !!ctl.jibSide }),
-    set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: () => radioLit(), onVhf: () => { tools()?.toggle(); dispatchEvent(new Event('lk-click')); }, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
+    set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
   const logOpen = () => !!services.get('logbook')?.logbook?.isOpen;   // the logbook's card (ui/logbook.js): v1's stations and bar step aside under it
   const binoUp = () => !!tools()?.binoUp;   // v1's deck.binoUp: the bar and the station step aside under the glasses
   const chartBig = () => !!chart?.chart?.toggle?.big;   // U9: the enlarged chart takes the screen: the bar and the cockpit fade out and go inert (v1's deck switchShown, station dashHidden)
@@ -476,7 +480,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const proLit = { binoculars: binoLit, radio: radioLit };
   proRecess = rig ? createProRecess({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay ?? phys.state.backstay, jibLead: ctl.jibLead }),
     set: (k, v) => { if (!pro) return; ctl[k] = v; used(); }, open: () => pro, onPro: () => dock.run('pro'),
-    onTool: (id) => { if (id === 'radio') { tools()?.toggle(); dispatchEvent(new Event('lk-click')); } else dock.run(id); }, lit: proLit, onUse: () => used(),
+    onTool: (id) => { if (id !== 'radio') dock.run(id); }, lit: proLit, onUse: () => used(),
     demo: demoAllowed({ flags, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), storage: tabStore() }),
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)
   // the panel's switches: in the cockpit, and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form);
@@ -501,7 +505,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let heldProxy = null;
   const heldCalm = () => (heldProxy ??= Object.create(calm, { view: { get: () => ({ ...calm.view, dash: false }) } }));
   station = rig ? createStation({ rig, state: () => phys.state, furl: () => ctl.furl ?? 0, hidden: dashHidden, helmView: () => views.view === 'helm' || views.k > 0.5,
-    onUse: used, coarse: isCoarse(), once, flags, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
+    onUse: used, coarse: isCoarse(), once, flags: { ...flags, cockpitroll: parseV2Flags(location.search).cockpitroll }, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
     panelRect: (lay) => { panel?.place(lay.panel, lay.form, lay); throttle?.place(lay.thr, { word: lay.word, knob: lay.knob, eng: lay.eng, steps: lay.steps, litAt: lay.litAt, form: lay.form === 'cockpit' ? 'cockpit' : null }); trimPanel.place(lay.trim); trimLay = lay; },
     jibOn: () => true, fade: () => calm.slotTargets ?? null, free: () => B.free, cockpit: cockpitStates, calm: () => (services.get('intro')?.cockpitHeld ? heldCalm() : calm), pro: proRecess, exposure,
     open: { chart: openChartPage, log: openLogPage } }) : null;   // the cockpit's dials open their pages (owner 2026-11-17): the chart dial the chart, the wind dial the logbook
@@ -591,7 +595,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions by default; ?bar=old the old bar for one release
   if (newBarOn()) mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     music: music ? () => music.player : () => null,
-    radio: { on: () => (tools()?.channel ?? '16') !== '16', toggle: () => { tools()?.listen(); dispatchEvent(new Event('lk-click')); } },   // the sheet's VHF: the weather channel now, again back to 16 (what O did; O went)
+    radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
     swap: { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
@@ -683,6 +687,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       keyLegend.hidden = station?.form === 'cockpit' && sailing() && !ckUp;   // the key legend too (its own rules stay: key hints, the helm view)
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
       if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); keyLegend.update(); proHud?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
+      // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it
+      // (after the first sail's intro, never mid-manoeuvre, its 20 s gap) and remembers it, so asking every 2 s costs nothing
+      if (station?.form === 'cockpit' && ckUp && !world.race?.() && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
       thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;

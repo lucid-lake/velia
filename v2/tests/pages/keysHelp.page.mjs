@@ -89,7 +89,7 @@ try {
   check(biteCaps.join('|') === 'Space|click', `Keys › Tessie: bite is Space or click, no F (${biteCaps.join(' ')})`);
   await page.click('#lk-load .pg.on [data-tab=hand]'); await page.waitForTimeout(200);
   const hd = await fit('hand');
-  check(['mark', 'jib-hand', 'reef-hand', 'wind-hand', 'moor-hand', 'log-hand', 'sound-hand', 'vhf-hand', 'cruise-hand'].every((r) => hd.rows.includes(r)), `Mouse, touch: every function that left the keyboard has its way (${hd.rows.length} rows)`);
+  check(['mark', 'jib-hand', 'reef-hand', 'wind-hand', 'moor-hand', 'log-hand', 'sound-hand', 'cruise-hand'].every((r) => hd.rows.includes(r)), `Mouse, touch: every function that left the keyboard has its way (${hd.rows.length} rows)`);
   check(hd.over <= 1 && hd.tpOver <= 1, `Mouse, touch: no scroll (${hd.over}, ${hd.tpOver})`);
   await page.click('#lk-load .pg.on [data-tab=pro]'); await page.waitForTimeout(200);
   const pr = (await fit('pro')).rows;

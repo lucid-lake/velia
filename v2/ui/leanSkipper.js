@@ -72,6 +72,7 @@ export const LEAN_CLASS = Object.freeze({
   'tip.tessie.repeat': TIP,
   'tip.tessie.first.sail': TIP, 'tip.tessie.first.halcyon': TIP, 'tip.tessie.first.glass': TIP, 'tip.tessie.first.kayak': TIP, 'tip.tessie.first.rival': TIP,   // a first of a type (tessiePlayer.js FIRST_LINES), once ever each
   'tip.tessie.first.still': TIP, 'tip.tessie.first.paddle': TIP, 'tip.tessie.first.runabout': TIP, 'tip.tessie.first.jetski': TIP,
+  'tip.helm.halcyon': TIP,   // the two-boats cue (owner, 2026-11-27): "That's her ahead — the Halcyon. You're at her helm." once ever, after the first sail's intro (firstDue holds it), from v2/ui/sail.js HELM_LINE
   'tip.tessie.marked': TIP,   // a boat Sonar marked or Lure called pays half again (v2/sim/tessieBounty.js marked), once ever
   'tip.tessie.breach.none': TIP, 'tip.tessie.breach.seen': TIP, 'tip.tessie.locked': TIP,   // the same boat wrecked again within 2 min pays half (v2/sim/tessieBounty.js repeatS)
   // a press or a tap refused, with the way out (the planner, the double-tap mark, the pilot)

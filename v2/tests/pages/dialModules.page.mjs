@@ -1,6 +1,10 @@
 // The two dials (v2/ui/dials.js, the default; ?dials=cockpit the old dials for one release) as the Chart and the Coach (owner,
 // 2026-11-25; v2/ui/dialsV2.js) on live pages:
-//   desktop 1280 x 720 and 1920 x 1080: both modules at 1.0 x --lk-d, bottom-left (the Chart) and bottom-right (the Coach), the
+//   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, lens.js, ui/dialsSky.js): no dial pods, no BINOS or
+//     VHF; the ends are a boat's quarters (the unit test holds their radius) and no point of them is higher on screen than the console's top line;
+//     the 3D binoculars on deck glow under the pointer and a click raises the glasses; ?cockpit=wide
+//     keeps the old coaming and the dials in the bottom corners
+//   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the Pro instruments and the
 //     performance panels, the throttle, the fold tabs; no left-edge column
 //   the Coach: the no-go wedge centred on the apparent wind, its half-angle luffAwaDeg; the point of sail (no tack chip); SPEED and
@@ -11,7 +15,7 @@
 //     line; the shore arcs within 240 m in a narrow bay; PRO adds COG under HDG and the bearing on the row
 //   the show rules: Calm's idle dims them (still drawn, both), Clear hides them, a played thing (the played seam) hides them,
 //     Cruise hides them and Sail brings them back; Regatta shows them; the helm view keeps their size
-//   a tablet (no cockpit): the Coach clear of the sheet buttons (ui/touch.js)
+//   a tablet (no cockpit): the dials stacked top-left (its skipper line is wider), clear of the sheet buttons (ui/touch.js)
 //   a phone 844 x 390: the compact dials under the top bar's corners, clear of the flat controls, the Coach's words and rows hidden;
 //     a real tap enlarges it with the words and the point of sail, and steps "⋯" out; a second tap brings it back
 // Run by `npm run test:pages:v2 -- dialModules`, or node v2/tests/pages/dialModules.page.mjs --base http://127.0.0.1:<port>
@@ -56,6 +60,24 @@ const boxes = (page) => page.evaluate(() => {
   out.d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lk-d')) || null;
   return out;
 });
+// the trimmed coaming's ends: the shell (gelcoat and teak cap) trimmed as the page trims it (the same asset and modules), projected
+// through the live rig, on screen only: where the teak cap ends and where anything of the shell ends, each side; the console's own top
+// line (the front cap amidships) and the highest point of the ends (outboard of 2.2 m)
+const coamingEnds = (page) => page.evaluate(async () => {
+  const rig = window.__velia.m4.cockpit?.rig ?? window.__velia.m4.rig, { parseCockpit } = await import('/render/cockpit/asset.js'), { trimCockpit } = await import('/render/cockpit/trim.js'), { dropConsoleTools } = await import('/render/cockpit/lens.js');
+  const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${window.__velia.m4.cockpit?.stats?.bake ?? 'desktop'}.ckb.gz`)).arrayBuffer()));
+  dropConsoleTools(a); trimCockpit(a);
+  const P = a.streams.position, H = innerHeight, o = { teakL: Infinity, teakR: -Infinity, shellL: Infinity, shellR: -Infinity, top: Infinity, endTop: Infinity };
+  const I = a.indices;
+  for (const m of a.json.meshes) { const mat = a.json.materials[m.mat].name; if (mat !== 'ck_gelcoat' && mat !== 'ck_teak_cap') continue;
+    const drawn = new Set(); for (let k = m.first; k < m.first + m.count; k += 3) if (!(I[k] === I[k + 1] && I[k + 1] === I[k + 2])) { drawn.add(I[k]); drawn.add(I[k + 1]); drawn.add(I[k + 2]); }   // the triangles drawn (the cut folds the rest)
+    for (const v of drawn) { const q = rig.projectNode(m.node, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]); if (q.y < 0 || q.y > H) continue;
+      o.shellL = Math.min(o.shellL, q.x); o.shellR = Math.max(o.shellR, q.x);
+      if (mat === 'ck_teak_cap') { o.teakL = Math.min(o.teakL, q.x); o.teakR = Math.max(o.teakR, q.x); }
+      if (Math.abs(P[3 * v]) < 1.5) o.top = Math.min(o.top, q.y); else if (Math.abs(P[3 * v]) > 2.2) o.endTop = Math.min(o.endTop, q.y); } }
+  const g = a.json.roles.inst.g;   // the instruments group (both pods)
+  return { ...o, pods: !!rig.nodes[g].visible };
+});
 const probeD = (page) => page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;width:var(--lk-d)'; document.body.appendChild(p); const w = p.getBoundingClientRect().width; p.remove(); return w; });
 // a round module against a box (the module's circle and its 5 px bezel)
 const circleHits = (c, b, pad = 5) => { const cx = c.x + c.w / 2, cy = c.y + c.h / 2, r = c.w / 2 + pad; const nx = Math.max(b.x, Math.min(cx, b.x + b.w)), ny = Math.max(b.y, Math.min(cy, b.y + b.h)); return Math.hypot(nx - cx, ny - cy) < r; };
@@ -72,10 +94,43 @@ try {
   for (const [w, h] of [[1280, 720], [1920, 1080]]) {
     const { ctx, page, errors } = await open(`${Q}&hud=full&prohud=1&perfhud=1&winddir=180&windspeed=7&heading=232`, { w, h });
     let B = await boxes(page);
-    const D = Math.round(await probeD(page));
-    check(B.chart && B.wind && Math.abs(B.chart.w - D) <= 1 && Math.abs(B.wind.w - D) <= 1, `${w}×${h}: both modules at 1.0 × --lk-d, ${D} px (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
+    const D = Math.round(0.8 * await probeD(page));
+    check(B.chart && B.wind && Math.abs(B.chart.w - D) <= 1 && Math.abs(B.wind.w - D) <= 1, `${w}×${h}: both modules at 0.8 × --lk-d, ${D} px (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
     check(!B.nav && !!B.pro && !!B.perf, `${w}×${h}: no left-edge column; the Pro (?prohud=1) and perf (?perfhud=1) panels up (${fmt(B.pro)}, ${fmt(B.perf)})`);
-    check(B.chart.x + B.chart.w / 2 < w / 3 && B.wind.x + B.wind.w / 2 > 2 * w / 3 && B.chart.y + B.chart.h > h - 60 && B.wind.y + B.wind.h > h - 60, `${w}×${h}: chart bottom-left, wind bottom-right`);
+    check(B.chart.x + B.chart.w <= w / 2 && B.wind.x >= w / 2 && Math.abs(B.chart.x - (w - B.wind.x - B.wind.w)) <= 2 && Math.abs(B.chart.y - B.wind.y) <= 1 && Math.abs(B.chart.w - B.wind.w) <= 1
+      && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h),
+      `${w}×${h}: the Chart top-left and the Coach top-right, mirrored, the same size and height, under the bar (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
+    // the four combinations: dials only, + Pro, + perf, + both: nothing overlaps among the dials, the panels, the bar, the skipper's line, the legend
+    for (const [pro, perf] of [[false, false], [true, false], [false, true], [true, true]]) {
+      await page.evaluate(([a, b]) => { const P = document.querySelector('.lk-proi'), Q = document.querySelector('.lk-perf'); for (const [e, on] of [[P, a], [Q, b]]) if (e) e.style.setProperty('display', on ? '' : 'none', on ? '' : 'important'); }, [pro, perf]);
+      await page.waitForTimeout(200);
+      const C = await boxes(page), ks = ['chart', 'wind', 'bar', 'skipper', 'keys', 'pro', 'perf'].filter((k) => C[k]), hits = [];
+      for (let a = 0; a < ks.length; a++) for (let b2 = a + 1; b2 < ks.length; b2++) if (rectHits(C[ks[a]], C[ks[b2]])) hits.push(`${ks[a]}×${ks[b2]}`);
+      check(!hits.length && (!pro || !!C.pro) && (!perf || !!C.perf) && (!C.pro || C.pro.x >= C.chart.x + C.chart.w) && (!C.perf || C.perf.x + C.perf.w <= C.wind.x),
+        `${w}×${h} ${pro ? '+Pro' : ''}${perf ? '+perf' : ''}${!pro && !perf ? 'dials only' : ''}: nothing overlaps; the panels inboard of their dials (${hits.join(', ') || `pro ${fmt(C.pro)}, perf ${fmt(C.perf)}`})`);
+    }
+    await page.evaluate(() => { for (const e of [document.querySelector('.lk-proi'), document.querySelector('.lk-perf')]) e?.style.removeProperty('display'); });
+    const E = await coamingEnds(page);
+    check(E.pods === false, `${w}×${h}: no dial pods`);
+    check(E.endTop >= E.top - 0.5, `${w}×${h}: the ends never rise above the console's top line (highest end point y ${E.endTop.toFixed(0)} px, the console's top ${E.top.toFixed(0)} px)`);
+    // BINOS and VHF are gone from the console; the binoculars on the deck are the control: hover glows, a click raises the glasses
+    const T = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, J = r.json; return { vhf: r.has('vhf'), radio: !!J.roles.tools.radio, at: r.project('binos'), lens: J.lens?.kind ?? null,
+      gone: J.roles.labels.filter((L) => L.text === 'BINOS' || L.text === 'VHF').every((L) => r.nodes[L.mesh].visible === false) }; });
+    check(!T.vhf && !T.radio && T.gone && T.lens === 'bino', `${w}×${h}: no VHF or BINOS button or word on the console; the binoculars on deck (${T.lens})`);
+    if (w === 1280) {
+      const pk0 = await page.evaluate(() => window.__velia.m4.cockpit.stats.peekFrames ?? 0);
+      await page.waitForTimeout(1000);
+      const pk1 = await page.evaluate(() => ({ n: window.__velia.m4.cockpit.stats.peekFrames ?? 0, glass: window.__velia.m4.cockpit.rig.json.meshes.some((m) => window.__velia.m4.cockpit.rig.json.materials[m.mat].name === 'lens_peek') }));
+      check(pk1.glass && pk1.n - pk0 >= 10, `the eyepieces' peek: their glass drawn, the frame's centre copied every frame (${pk1.n - pk0} copies in 1 s)`);
+      await page.mouse.move(T.at.x, T.at.y); await page.waitForTimeout(500);
+      const glow = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, Q = r.json.roles.tools.binoculars; return r.matState[Q.capMat].emissive; });
+      await page.mouse.click(T.at.x, T.at.y); await page.waitForTimeout(1200);
+      const up = await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig, Q = r.json.roles.tools.binoculars; return { up: document.documentElement.classList.contains('lk-bino-up'), lit: r.matOf[r.json.meshes.findIndex((m) => m.node === Q.ring)] === r.json.roles.amberOn }; });
+      check(glow > 0 && up.up && up.lit, `a hover on the 3D binoculars glows (${glow}); a click raises the glasses (${up.up}) and lights its eyecups (${up.lit})`);
+      await page.keyboard.press('KeyB'); await page.waitForTimeout(1200);
+      check(!(await page.evaluate(() => document.documentElement.classList.contains('lk-bino-up'))), 'B lowers them again');
+      await page.mouse.move(w / 2, h * 0.3); await page.waitForTimeout(400);
+    }
     const st = await page.evaluate(() => ({ dials: window.__velia.m4.ui.station?.dials, dm: document.documentElement.classList.contains('lk-dm') }));
     check(st.dials === 'modules' && st.dm, `${w}×${h}: the cockpit's faces plain (station dials ${st.dials})`);
     noHits(B, ['bar', 'skipper', 'keys', 'pro', 'perf', 'thr', 'fold'], `${w}×${h}`);
@@ -232,12 +287,21 @@ try {
     await ctx.close();
   }
 
+  // ---------------- ?cockpit=wide: the old coaming for one release ----------------
+  {
+    const { ctx, page } = await open(`${Q}&hud=full&cockpit=wide`, { w: 1280, h: 720 });
+    const B = await boxes(page);
+    const pods = await page.evaluate(() => { const r = window.__velia.m4.cockpit?.rig; return !!r && !!r.nodes[r.json.roles.inst.g].visible && !r.json.trim; });
+    check(pods && B.chart.x + B.chart.w / 2 < 1280 / 3 && B.wind.x + B.wind.w / 2 > 2 * 1280 / 3 && B.chart.y + B.chart.h > 660 && B.wind.y + B.wind.h > 660, `?cockpit=wide: the old coaming with its pods, the dials bottom-left and bottom-right (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
+    await ctx.close();
+  }
   // ---------------- a tablet (no cockpit: the finger's hands) ----------------
   {
     const { ctx, page, errors } = await open(`${Q}&hud=full`, { w: 1180, h: 820, ctxOpts: { isMobile: true, hasTouch: true, userAgent: IPAD } });
     const B = await boxes(page);
     noHits(B, ['bar', 'skipper', 'sheet', 'strip', 'keys', 'nav'], 'tablet 1180×820');
     check(!!B.chart && !!B.wind, `tablet: both modules (${fmt(B.chart)}, ${fmt(B.wind)}; sheet ${fmt(B.sheet)})`);
+    check(B.chart && B.wind && Math.abs(B.chart.x - B.wind.x) <= 1 && B.chart.y + B.chart.h + 4 <= B.wind.y && B.chart.y >= B.bar.y + B.bar.h + 4 && B.wind.y + B.wind.h <= 0.6 * 820 && B.chart.x + B.chart.w <= 590, `tablet: the dials stacked top-left in the sky under the bar`);
     check(!errors.length, `tablet: no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
     await ctx.close();
   }
