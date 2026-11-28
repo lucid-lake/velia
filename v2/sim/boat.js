@@ -180,6 +180,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const setReef = (v, { silent = false } = {}) => { if (!['A', 0, 1, 2].includes(v)) return reefSel; reefSel = v; ctl.autoReef = v === 'A'; ctl.reef = v === 'A' ? 0 : v; if (!silent) B.onReef?.(v); return reefSel; };
   const hand = new HandSheets(), pilot = new Helm();
   let trimRates = trim;   // B.trimRates (null: v1's)
+  let handN = 0;   // frames with a hand on the helm, a sheet or a winch (B.handCount)
   let holdHeading = heading0, sinceHand = Infinity, loadN = 0, pullRate = winchRate(0, trimRates?.winch ?? WINCH);
   const input = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
   // Pro (DRV-3): the boat knows it (the let-fly hand-off, the pilot's course); the page's Pro switch sets it (ui/sail.js setPro)
@@ -291,6 +292,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (tr.lead) ctl.jibLead = add(ctl.jibLead, tr.lead);
     }
     trimHand = !!pull || !!station.main || !!station.jib || !!jibDir;   // the nudge: the sheet in the player's hand
+    if (steer || onHelm || fr || trimHand || rf || (pro && tr && (tr.trav || tr.twist || tr.backstay || tr.lead))) handN++;   // a hand on the helm, a sheet or a winch this frame (the harbour pilot's take-over: sim/sailOut.js)
     station.main = 0; station.jib = 0;
   }
   // the player's first W/S or R/F with crew trim on: that sheet is theirs from here (the main starts where the crew had it: no jump)
@@ -385,6 +387,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the hands this frame (the pilot head reads a hand on the helm: AUTO lets go, the display shows the rudder): the keys' or
     // strip's steer and the wheel held (a rudder command, null when not held)
     get handInput() { return { steer: input.steer, helm: station.helm }; },
+    get handCount() { return handN; },   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
     // the island's ellipse for the bottom's rock (ENG-2): the same one v1's terrain fits ({ x, z, a, b, rotDeg })
     setIsland(I) { terrainIn.islandR = I ? islandRFor(I) : null; return B; },
     groundTerrain: GT,

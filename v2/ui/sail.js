@@ -118,6 +118,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
+  services.provide('introHold', () => !!world.sailOut?.()?.running);   // the first sail's intro waits while the marina's pilot motors her out (src/ui/firstSailGuide.js holdIntro)
   const navToMark = () => { const pl = services.get('pilot'); if (mode === 'sail' && !world.raceOn?.() && pl && pl.mode === 'off') pl.auto(); };
   const sailing = () => mode === 'sail';
 
@@ -145,7 +146,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // but a MUST line during a manoeuvre: a tack, gybe, FREE or REFLOAT running, the bow turning through the wind (the tack carry), the
   // sails going up or down, the anchor going down or coming up
   const ANCHOR_WORK = new Set(['falling', 'down', 'weighing', 'up']);   // not 'held' (nor 'stowed'): at anchor is quiet water, so "Anchor's holding." (a tip) can show
-  const leanBusy = () => !!assist?.active || !!B.carryKeep || Math.abs((phys.state.furl ?? 0) - furlWantNow()) > 0.03 || ANCHOR_WORK.has(B.sea?.tackle?.state?.anchor?.phase);
+  const leanBusy = () => !!world.sailOut?.()?.running || !!assist?.active || !!B.carryKeep ||   // the harbour pilot motoring her out: its one line only (v2/sim/sailOut.js); the first sail's lines after it
+    Math.abs((phys.state.furl ?? 0) - furlWantNow()) > 0.03 || ANCHOR_WORK.has(B.sea?.tackle?.state?.anchor?.phase);
   // the first sail's intro is due (v2/ui/firstSail.js: Sail, welcomed, not yet said; never on a ?filmui=1 film, which builds no first sail)
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
@@ -512,7 +514,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // target (world.autoNav: sim/autoNav.js); the round key is the assist (ui/assist.js: the auto-tack or gybe, FREE out of irons, REFLOAT
   // aground; the coaming's TACK button is gone: the bake's tackOff)
   assist = makeAssist(); services.provide('assist', assist);
-  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip });
+  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
   apHead = station ? createHelmHud({ el: station.apHud, pilot, assist, onUse: () => used() }) : null;
   // (the navigator loads at the first AUTO with a target:; pilot.load() still asks for it at once, for a probe)
   services.provide('pilot', pilot); services.provide('apHud', apHead);
@@ -558,7 +560,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('tackBtn', tackBtn);
     assist = makeAssist(); services.provide('assist', assist);
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
-    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip });
+    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => !!services.get('menu')?.isOpen || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,

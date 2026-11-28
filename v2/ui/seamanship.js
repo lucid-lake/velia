@@ -50,6 +50,8 @@ export const DOCK_NOTES = Object.freeze({
   castOff:  { text: 'Lines off.', lean: 'crew' },
   propWalk: { text: 'She’ll walk to port astern.', lean: 'tip' },
   slow:     { text: 'Slow.', lean: 'must' },
+  // the harbour pilot (v2/sim/sailOut.js): its one line while it motors her out; the first sail's own lines follow
+  pilotOut: { text: 'Heading out to open water. Take the helm any time.', lean: 'crew' },
 });
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
 

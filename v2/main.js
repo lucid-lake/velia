@@ -120,6 +120,7 @@ import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the pi
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
+import { createSailOut } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
@@ -852,6 +853,20 @@ async function boot() {
   const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: ballBodies.bodies, M: MOOR_V2 }) : null;   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
+  // the marina's way out (src/core/features.js sailOut): a berth start casts off by itself after the arrival and the harbour pilot motors
+  // her out (throttle and helm only); any hand on her hands her over; a new berth start (Start again, the pin) arms a fresh one
+  const sailOutOn = !!sea && feature('sailOut').on;
+  const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), say: (id) => sea.hooks.say?.(id, '', '') });
+  let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
+  const sailOutFrame = (dt) => {
+    if (!sailOutOn) return;
+    if (sea.berthed && !sailOutBerthed && (!sailOut || !sailOut.running)) sailOut = makeSailOut();   // tied up again at a berth start
+    sailOutBerthed = sea.berthed;
+    if (!sailOut || !(dt > 0)) return;
+    const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null;   // after the arrival and the opening look at the hero
+    if (sailOut.running && (!ready && (regatta?.on || cruise?.on || player.played || B.driven))) sailOut.stop('off');   // another mode or a driver took her
+    sailOut.tick(dt, { ready });
+  };
   // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
   const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld, mark: null };
   // docking phase 2 (?dock=1 until the owner has seen it): the berth's dashed outline on the water at the nearest free berth (the plan's
@@ -1300,7 +1315,7 @@ async function boot() {
   } : t[k]) });
   if (B) m4.attach({ B, windField, clock, terrain, canvas, exposure: expNow, sun: () => sunNow.elevDeg, weather: wx, audio, modes: levelModes,
     world: { props: () => raceProps, raceKit: () => raceKit(), water, raceOn: () => !!regatta?.on, navTarget: () => navTgNow, modeId: () => modes.current, racePlace: async (id) => { if (!regatta?.on) await modes.go(REGATTA.id, { hub: false, deal: false }); return regatta?.racePlace?.(id) ? true : false; },   // a race pin's Race here: into Regatta with no hub, then that place race
-   race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
+   race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), sailOut: () => sailOut, kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
     music, quality: { pin: (k) => hook.quality?.pin?.(k), state: () => hook.quality?.state ?? null },   // music: the bar's Music, the skipper's voice; Setup's rows (v2/ui/setup.js)
     day: { fireworks: plugins.runs('show.t'), show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '' } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)
   if (birthplaces && !P.headless) m4.uiReady.then((u) => { u?.services?.provide?.('birthplace', bpUi); }).catch(() => {});   // the UI's 'birthplace' service (m4's promises are the live ones here, not the early placeholders)
@@ -1684,6 +1699,7 @@ async function boot() {
     }
     birthplaces?.step(P.headless ? n * clock.dt : dt);   // a birthplace move's veil and its place, before the boat's step
     const kts = kdFrame(P.headless ? n * clock.dt : dt);   // K3: the knockdown's slow (1 while she sails)
+    sailOutFrame(n * clock.dt * kts);   // the harbour pilot: its lever and course for this frame, before the boat's step
     if (n > 0) {
       if (filmOn) B.filmStep(n * clock.dt);
       else { if (regatta?.on) regatta.beforeStep(h, m4.ui?.station?.steer ?? m4.ui?.flat?.helm ?? null); if (!(cruise?.on && cruise.step(n * clock.dt, P.headless ? n * clock.dt : dt))) { B.step(n * clock.dt * kts, h, P.headless ? n * clock.dt : dt); kdGame?.sail(n * clock.dt * kts, B.state.sog); } if (regatta?.on) regatta.afterStep(); if (gust && !cruise?.on) gustNow = gust.update(n * clock.dt, B.state); }   // audit W4: the gust's onset on the sim's clock (v1: gustFx.update(dt × timeScale))   // Regatta: a steer (keys, strip, the cockpit wheel in the hand: R3) hands the helm back; the fleet and the rules to the boat's time   // the hands on the frame's real dt (v1: the sim at timeScale ×, the hands at dt); Cruise: its autopilot each tick
@@ -1883,6 +1899,7 @@ async function boot() {
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // docking phase 2 (?dock=1): the berth outlined now (shown), the free berths
+  hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
   hook.towns = towns;   // 10a: the shore's stats and arrays; setTownsDraw: the in-page A/B (the shore's draw and the ground's marks off and on)
   hook.setTownsDraw = (on) => { L.towns = !!on && layer('towns'); towns.setMarks(!!on); };
   hook.setTownsShadow = (on) => towns.setShadow(on);

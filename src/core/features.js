@@ -316,6 +316,13 @@ export const POLICIES = Object.freeze({
   arrival: { fixed: true, axes: 'form', aliases: '?arrival=0 (off), ?arrival=1 (on: a capture or an automated browser too)',
     why: 'the first Sail or Cruise of a page load eases in from a slightly wider view of the start; any input ends it at once',
     tier: (p, c) => (c.flags.arrival === '0' ? 'off' : c.flags.arrival === '1' ? 'on' : !c.headless && !globalThis.navigator?.webdriver ? 'on' : 'off') },
+  // owner, 2026-11-27: the marina's way out (v2/sim/sailOut.js): a berth start casts off by itself after the arrival and the harbour
+  // pilot motors her out to open water (throttle and helm only, the real physics), then sails up and the player's; every form (no DOM, a
+  // pilot on the boat's own controls); never in a capture or an automated browser (she stays in the slip, as the goldens and the page
+  // tests expect) unless ?sailout=1
+  sailOut: { fixed: true, axes: 'form', aliases: '?sailout=0 (off), ?sailout=1 (on: a capture or an automated browser too)',
+    why: 'at the marina start the harbour pilot takes her out to open water by herself; any steering, throttle, sail or winch input hands her over',
+    tier: (p, c) => (c.flags.sailout === '0' ? 'off' : c.flags.sailout === '1' ? 'on' : !c.headless && !globalThis.navigator?.webdriver ? 'on' : 'off') },
   // --- the phone's clouds (owner, 2026-11-18: "remove the clouds on phones"): a phone's sky is the clean gradient with the sun, the moon
   // and the stars; its key, 5 cloud pipelines and ~15 MB of textures are never made. A tablet and a desktop keep the live march. ?phoneclouds=full
   // puts them back on a phone, =off takes them off anywhere (the A/B) ---

@@ -1,0 +1,152 @@
+// The marina's way out (v2/sim/sailOut.js) on the real pier file: the harbour pilot casts off after the arrival and motors her out with
+// the throttle and the helm only, through the gap to open water, then the sails go up, the engine stops and she is the player's on a
+// reach; a steer at any point stops it (the engine running in the basin); a throttle touch in the slip casts off with no pilot; AUTO
+// hands her back; only the pilot's one line is said while it runs; every form takes it (a phone too), never a capture.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createBoatSim, waterFor } from '../sim/boat.js';
+import { createSeamanship, piersOf } from '../sim/seamanship.js';
+import { steadyWind } from '../../src/sim/boat.js';
+import { createTackle } from '../../src/sim/boat/tackle.js';
+import { listBirthplaces, birthPose, BIRTH } from '../sim/birthplace.js';
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
+import { createSailOut, MARINA_ROUTE, SAIL_OUT, pursue } from '../sim/sailOut.js';
+import { createPilot } from '../ui/autopilot.js';
+import { createFeatures } from '../../src/core/features.js';
+import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
+import { DEVICES } from '../../tests/helpers/devices.mjs';
+
+const DEG = Math.PI / 180;
+const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8')));
+const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour');
+const TK = createTackle({ piers: PIERS });
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function marina({ windFrom = 200, windMs = 4 } = {}) {
+  const pose = birthPose(ROW, { windDeg: windFrom });
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -7, wind: { sample: (x, z, t) => steadyWind(windMs, windFrom)(x, z, t) }, start: pose });
+  const said = [];
+  const sea = createSeamanship({ B, depthAt: () => 7, piers: PIERS, say: (id) => said.push(id), timeScale: 1 });
+  B.sea = sea; sea.berth(pose.berth);
+  const P = createSailOut({ B, sea, windDeg: () => windFrom, depthAt: () => 7, say: (id) => said.push(id) });
+  let t = 0, minGap = Infinity;
+  const frame = (inp = { steer: 0, pull: 0 }, ready = true) => { P.tick(1 / 60, { ready }); B.step(1 / 60, inp); t += 1 / 60; if (P.running && P.state !== 'astern') minGap = Math.min(minGap, TK.hullGap(B.state)); };
+  const until = (fn, maxS) => { for (let i = 0; i < maxS * 60 && !fn(); i++) frame(); return fn(); };
+  return { B, sea, P, said, frame, until, get t() { return t; }, get minGap() { return minGap; } };
+}
+
+// one whole exit with no input, shared by the assertions below (about 2.5 min of sim)
+const RUN = (() => {
+  const h = marina();
+  const trace = [];
+  let outAt = null;
+  for (let i = 0; i < 300 * 60 && !(h.P.state === 'done' && h.t - h.P.doneT > 8); i++) {
+    h.frame();
+    const s = h.B.state;
+    if (outAt == null && h.P.running && Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]) > 25) outAt = h.t;
+    if (i % 30 === 0) trace.push({ t: h.t, state: h.P.state, x: s.x, z: s.z, sog: s.sog, lever: h.sea.engine.lever });
+  }
+  return { h, trace, outAt };
+})();
+
+test('no input: after the arrival she casts off by herself and the pilot motors her out, through the gap, to open water within 4 minutes; then sails up, engine off, under way on a reach, the player\'s', () => {
+  const { h, outAt } = RUN, s = h.B.state;
+  assert.equal(h.P.state, 'done', `the pilot finished (${h.P.state})`);
+  assert.ok(h.P.startT <= SAIL_OUT.waitS + 0.1, `cast off ${h.P.startT.toFixed(1)} s after she was ready`);
+  assert.ok(h.P.doneT < 240, `on open water at ${h.P.doneT.toFixed(0)} s`);
+  assert.ok(outAt != null && outAt < 120, `out through the gap at ${outAt?.toFixed(0)} s`);
+  const far = Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]);
+  assert.ok(far >= SAIL_OUT.openMinM, `${far.toFixed(0)} m from the entrance`);
+  assert.equal(h.sea.engine.on, false, 'the engine off');
+  assert.ok((s.furl ?? 1) < 0.05 && h.sea.furlWant === 0, `the sails up (furl ${(s.furl ?? 1).toFixed(2)})`);
+  assert.ok(s.sog > 1, `under way, ${s.sog.toFixed(2)} m/s on the wind alone`);
+  // the normal condition: a reach, the wind on her side (birthplace.js BIRTH.offDeg off the wind, within the pilot's 15 degrees and
+  // the hand-back's settling), never held by the tackle
+  const off = Math.abs(wrap((s.trueWind?.angle ?? 0))) / DEG;
+  assert.ok(Math.abs(off - BIRTH.offDeg) < 25, `${off.toFixed(0)} degrees off the wind`);
+  assert.equal(h.sea.tackle.mode, 'free');
+  // real motion: never inside a pier on the way out (the fenders' 0.14 m may touch: a kiss, never the hull), never faster than the
+  // harbour's speed in the basin
+  assert.ok(h.minGap > 0, `the hull's nearest gap to a pier on the way out ${h.minGap.toFixed(2)} m`);
+  for (const r of RUN.trace) if (r.state !== 'done' && Math.hypot(r.x - 12897, r.z + 530) < 30) assert.ok(r.sog < 1.5, `${r.sog.toFixed(2)} m/s in the basin at ${r.t.toFixed(0)} s`);
+  // the skipper's row carried the pilot's one line only while it ran
+  assert.deepEqual(h.said, ['pilotOut']);
+});
+
+test('a steer at any point stops the pilot: the player has her as she is, the engine running in the basin', () => {
+  for (const at of ['astern', 'turn', 'out']) {
+    const h = marina();
+    assert.ok(h.until(() => h.P.state === at, 120), `reached ${at}`);
+    h.frame({ steer: 1, pull: 0 });   // the player's hand on the helm
+    h.frame();
+    assert.equal(h.P.state, 'taken', `${at}: the pilot let go`);
+    assert.equal(h.P.why, 'hand');
+    assert.equal(h.sea.engine.on, true, `${at}: the engine still running`);
+    assert.equal(h.sea.hush?.('slow'), false, `${at}: the skipper's lines are the player's again`);
+    // and stays off: no more lever or course from it
+    const lever = h.sea.engine.lever;
+    for (let i = 0; i < 120; i++) h.frame();
+    assert.equal(h.sea.engine.lever, lever, `${at}: the lever left where it was`);
+  }
+  // a sheet or the throttle the same
+  const h = marina();
+  h.until(() => h.P.state === 'out', 120);
+  h.sea.actions.step(1); h.frame();
+  assert.equal(h.P.state, 'taken', 'a throttle step');
+});
+
+test('a throttle touch in the slip casts off with no pilot; a hand on the helm while tied up keeps her for the player too', () => {
+  const h = marina();
+  for (let i = 0; i < 30; i++) h.frame(undefined, false);   // the card still up: the pilot waits
+  assert.equal(h.P.state, 'armed');
+  h.sea.actions.lever(-0.5);   // the player's first throttle touch
+  h.frame();
+  assert.equal(h.P.state, 'off'); assert.equal(h.sea.tackle.mode, 'free'); assert.equal(h.sea.berthed, false);
+  for (let i = 0; i < 300; i++) h.frame();
+  assert.equal(h.P.running, false, 'never runs');
+  const g = marina();
+  for (let i = 0; i < 30; i++) g.frame(undefined, false);
+  g.frame({ steer: -1, pull: 0 }, false);
+  g.frame(undefined, true);
+  assert.equal(g.P.state, 'off', 'a steer while tied up');
+  for (let i = 0; i < 300; i++) g.frame();
+  assert.equal(g.sea.tackle.mode, 'docked', 'still on her lines: the first throttle touch casts off, as before');
+});
+
+test('AUTO: lit while the pilot runs and lets it go; after a take-over on the way out it hands her back and the pilot finishes the exit', () => {
+  const h = marina();
+  const pilot = createPilot({ B: h.B, harbour: () => h.P });
+  h.until(() => h.P.state === 'turn', 120);
+  assert.equal(pilot.update(), 'harbour', 'AUTO lit while the pilot has her');
+  pilot.auto();
+  assert.equal(h.P.state, 'taken'); assert.equal(h.P.why, 'auto');
+  assert.equal(pilot.update(), 'off');
+  assert.ok(h.P.canResume);
+  assert.equal(pilot.auto(), 'harbour', 'AUTO again: back to the pilot');
+  assert.ok(h.P.running);
+  assert.ok(h.until(() => h.P.state === 'done', 300), `the exit finished (${h.P.state})`);
+});
+
+test('pursuit: the look-ahead point along the route, the leg advanced once she is past its end', () => {
+  const R = [[0, 0], [0, -10], [10, -10]];
+  const a = pursue(R, 0, 0, -2, 3);
+  assert.deepEqual(a.p.map((v) => +v.toFixed(6)), [0, -5]); assert.equal(a.k, 0);
+  const b = pursue(R, 0, 0.5, -9, 3);
+  assert.deepEqual(b.p.map((v) => +v.toFixed(6)), [2, -10]);
+  const c = pursue(R, 0, 2, -10.5, 3);
+  assert.equal(c.k, 1); assert.deepEqual(c.p.map((v) => +v.toFixed(6)), [5, -10]);
+  assert.equal(pursue(R, 0, 12, -10, 3).end, true);
+});
+
+test('device policy: every form takes the pilot (a phone too); a capture and an automated browser never unless ?sailout=1; ?sailout=0 off', () => {
+  const make = (dev, ctx = {}) => {
+    const win = { ...DEVICES[dev], location: { search: '' } };
+    const profile = { get: () => profileOf(readFacts(win), forcedOf(''), { gpu: 0 }), on: () => () => {}, setGpu() {} };
+    return createFeatures({ profile, doc: null }).configure({ headless: false, flags: {}, ...ctx });
+  };
+  for (const dev of ['desktop', 'iphoneTurned', 'androidSideways', 'ipadTrackpad']) assert.equal(make(dev).feature('sailOut').on, true, dev);
+  assert.equal(make('desktop', { headless: true }).feature('sailOut').on, false, 'a capture: she stays in the slip (the goldens)');
+  assert.equal(make('desktop', { headless: true, flags: { sailout: '1' } }).feature('sailOut').on, true);
+  assert.equal(make('iphoneTurned', { flags: { sailout: '0' } }).feature('sailOut').on, false);
+});
