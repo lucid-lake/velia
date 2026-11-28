@@ -1,7 +1,8 @@
 // The marina's way out on the real page (v2/sim/sailOut.js; ?sailout=1: an automated browser leaves her in the slip otherwise):
 //   desktop and phone, no input   after the arrival the pilot casts off and motors her out through the gap to open water; then the
 //                                 sails up, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
-//                                 element; the skipper's row carries the pilot's line while it runs; no page errors
+//                                 element; the skipper's row carries the pilot's line while it runs; no page errors; the Boat view
+//                                 far in the basin, never nearer her than the guard, the crew drawn; the close chase once out
 //   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
 //   back in the slip mid-way    Start again or the marina's pin while the pilot is on the way out: a fresh pilot casts off again
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
@@ -39,6 +40,7 @@ const st = (page) => page.evaluate((e) => {
   const V = window.__velia, P = V.sailOut(), s = V.boat.sim.state;
   return { state: P?.state ?? null, why: P?.why ?? null, engine: V.sea.state.engine, furl: +(s.furl ?? 1).toFixed(2), sog: +s.sog.toFixed(2), far: Math.hypot(s.x - e[0], s.z - e[1]), mode: V.sea.tackle.mode, hint: V.m4.ui.hint?.el?.textContent ?? '', elements: [...document.querySelectorAll('body *')].filter((el) => !el.closest('.lk-hint')).length };
 }, ENTRANCE);
+const camAt = (page) => page.evaluate(() => { const V = window.__velia, st = V.stats(), s = V.boat.sim.state, e = st.eye, hv = V.boat.sim.pose?.heave ?? 0; return { d: Math.hypot(e[0] - s.x, e[1] - hv, e[2] - s.z), flat: Math.hypot(e[0] - s.x, e[2] - s.z), hid: st.crew?.hidden ?? null, k: V.boat.sim.marinaK, basin: !!V.sea.inBasin }; });
 const until = (page, fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms, polling: 200 }).then(() => true, () => false);
 
 try {
@@ -52,10 +54,18 @@ try {
     for (let i = 0; i < 40; i++) { const s = await st(page); if (s.hint) hints.add(s.hint); if (!s.state || s.state === 'astern' || s.state === 'turn') await page.waitForTimeout(250); else break; }
     check([...hints].some((h) => /Heading out to open water/.test(h)), `${name}: the pilot's line on the skipper's row (${[...hints].join(' | ')})`);
     check(await page.evaluate(() => window.__velia.calmStart()), `${name}: Tessie held quiet while the pilot runs`);
-    check(await until(page, () => window.__velia.sailOut()?.state === 'done', null, 180000), `${name}: on open water, the pilot done`);
+    // the Boat view on the way out (sim/camTilt.js BOAT_MARINA, CAM_GUARD): the far view's pose while she is in the basin, never nearer
+    // her middle than the guard, the crew drawn every sample
+    const cams = [];
+    for (let i = 0; i < 900 && (await st(page)).state !== 'done'; i++) { cams.push(await camAt(page)); await page.waitForTimeout(200); }
+    check((await st(page)).state === 'done', `${name}: on open water, the pilot done`);
+    const nearest = Math.min(...cams.map((c) => c.d)), hidden = cams.filter((c) => c.hid === 'on board'), inB = cams.filter((c) => c.basin);
+    check(nearest >= 10.2 && !hidden.length, `${name}: the eye never nearer her middle than ${nearest.toFixed(1)} m, the crew drawn throughout (${hidden.length} of ${cams.length} samples hidden)`);
+    check(inB.length > 10 && inB.every((c) => c.k === 1 && c.flat > 25), `${name}: in the basin the far view, every sample (${inB.length}; nearest ${Math.min(...inB.map((c) => c.flat)).toFixed(1)} m across the water)`);
     check(await page.evaluate(() => window.__velia.calmStart()), `${name}: and still quiet just after the hand-over`);
     await page.waitForTimeout(3000);
-    const s = await st(page);
+    const s = await st(page), ce = await camAt(page);
+    check(ce.k === 0 && ce.flat < 16, `${name}: out on the lake, the close chase again (${ce.flat.toFixed(1)} m off)`);
     check(s.far > 150 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
     check(s.elements === before, `${name}: no new on-screen element (${s.elements}, ${before} tied up)`);
     if (name === 'desktop') check(await until(page, () => !window.__velia.calmStart(), null, 40000), 'desktop: the calm ends a minute (game time) after the hand-over: Tessie as before');
@@ -70,6 +80,8 @@ try {
     await page.waitForTimeout(300);
     const s = await st(page);
     check(s.state === 'taken' && s.why === 'hand' && s.engine === 'running', `desktop: the A key hands her over, the engine running (${JSON.stringify({ state: s.state, why: s.why, engine: s.engine })})`);
+    const ca = await camAt(page);
+    check(!ca.basin || ca.k === 1, `desktop: the camera stays far while she is still in the basin after the hand-over (${JSON.stringify({ basin: ca.basin, k: ca.k })})`);
     await ctx.close();
   }
   for (const [how, act] of [['Start again', () => window.__velia.knockdown.again()], ['the marina pin', () => window.__velia.birthplaces.moveTo('harbour')]]) {

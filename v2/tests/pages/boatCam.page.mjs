@@ -2,7 +2,8 @@
 //   - the default Boat view is the close chase: the eye within 16 m of her, about 2.7 m up
 //   - Setup › Screen › boat camera: close lit by default; far switches the view at once (the eye about 36 m off) and survives a reload
 //   - ?boatcam=far gives the far view on a fresh profile, ?boatcam=close the close one over a stored far; the row lights the URL's
-//   - the marina start (tied up in the slip, the full HUD): her transom's lowest pixel sits above the console's top edge, with margin
+//   - the marina start (tied up in the slip, the full HUD): the far view's pose (sim/camTilt.js BOAT_MARINA), the crew drawn; her
+//     transom's lowest pixel sits above the console's top edge, with margin
 // Run by `npm run test:pages:v2 -- boatCam`, or node v2/tests/pages/boatCam.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -58,8 +59,10 @@ try {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&arrival=0&once=0`, { waitUntil: 'load' });   // the default start: the marina's slip
     await ready(page); await page.waitForTimeout(2500);
-    const m = await page.evaluate(() => { const V = window.__velia; return { berthed: !!V.sea?.berthed, k: V.boat.sim.marinaK, tr: V.transomLowPx(), cap: V.m4.cockpit.rig.project('capMid').y }; });
-    check(m.berthed && m.k === 1, `the marina start: tied up, the marina framing on (${JSON.stringify({ berthed: m.berthed, k: m.k })})`);
+    const m = await page.evaluate(() => { const V = window.__velia, st = V.stats(); return { berthed: !!V.sea?.berthed, k: V.boat.sim.marinaK, tr: V.transomLowPx(), cap: V.m4.cockpit.rig.project('capMid').y, cam: V.boat.sim.boatCam, hid: st.crew?.hidden ?? null }; });
+    const me = await eye(page);
+    check(m.berthed && m.k === 1 && m.cam === 'close' && me.d > 25 && me.y > 5, `the marina start: tied up, the far view's pose over the close setting (${JSON.stringify({ berthed: m.berthed, k: m.k, cam: m.cam })}, ${fmt(me)})`);
+    check(m.hid !== 'on board', `the crew not cut as on board at the slip (${m.hid ?? 'no crew on this page'})`);
     check(m.tr != null && m.tr < m.cap - 20, `her transom's lowest pixel (${m.tr?.toFixed(0)} px) sits above the console's top edge (${m.cap.toFixed(0)} px) by 20 px or more`);
     await ctx.close();
   }

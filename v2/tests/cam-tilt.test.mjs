@@ -1,7 +1,7 @@
 // The Boat view's pose and tilt (v2/sim/camTilt.js, owner 2026-11-17): the low, near pose (BOAT_VIEW) and the aim turned up about a fixed eye.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tiltPose, TILT, BOAT_VIEW, BOAT_VIEW_FLAT, BOAT_VIEW_CLOSE, BOAT_VIEW_FLAT_CLOSE, boatCamMode, boatViewPose } from '../sim/camTilt.js';
+import { tiltPose, TILT, BOAT_VIEW, BOAT_VIEW_FLAT, BOAT_VIEW_CLOSE, BOAT_VIEW_FLAT_CLOSE, boatCamMode, boatViewPose, BOAT_MARINA, basinOff, guardPose, CAM_GUARD } from '../sim/camTilt.js';
 import { FollowCamera, FOLLOW } from '../../src/sim/boat/followCamera.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
@@ -155,26 +155,41 @@ test('the close chase: a drag\'s look stays (the yaw does not snap back); it rej
   assert.ok(off() < 1, `back on her heading (${off().toFixed(2)}°)`);
 });
 
-test('the close chase in the marina: tied up or slow in the basin the eye stands further back and higher; leaving, it eases into the close view over about 3 s, no snap; the far view never takes it', () => {
+test('the marina\'s far view: tied up or in the basin the close chase takes the far view\'s pose; clear of the basin it eases into the close view over about 4 s, no snap; back in, it eases out again; the far view is untouched', () => {
   const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
   const mk = (flags) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags }); B.viewOf = () => 'follow'; B.settle(2); return B; };
-  const sea = { berthed: true, inBasin: true };
+  const sea = { berthed: true, inBasin: true, basin: null };
   const B = mk({}); B.sea = sea;
-  const off = () => { const c = B.camera(1 / 60), s = B.state; return { d: Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z), y: c.pos[1] }; };
-  const tied = off();   // the camera only (the mock sea has no seamanship to step)
-  assert.equal(B.marinaK, 1, 'tied up: at once on the first frame');
-  const C = mk({}); C.step(1 / 60, { steer: 0, pull: 0 }); const c0 = C.camera(1 / 60), open = { d: Math.hypot(c0.pos[0] - C.state.x, c0.pos[2] - C.state.z), y: c0.pos[1] };
-  assert.ok(tied.d > open.d * 1.4 && tied.y > open.y + 1.2, `the marina framing: ${tied.d.toFixed(1)} m off, eye ${tied.y.toFixed(1)} m (open water ${open.d.toFixed(1)} m, ${open.y.toFixed(1)} m)`);
-  sea.berthed = false; sea.inBasin = false;   // out of the basin
+  const off = (X = B) => { const c = X.camera(1 / 60), s = X.state; return { d: Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z), y: c.pos[1] }; };
+  const tied = off();
+  assert.equal(B.marinaK, 1, 'tied up: at once on the first frame (the slip start)');
+  const F = mk({ boatcam: 'far' }); F.sea = { berthed: true, inBasin: true, basin: null }; const far = off(F);
+  assert.equal(F.marinaK, 0, 'the far view: no override (it is far already)');
+  assert.ok(Math.abs(tied.d - far.d) < 0.05 * far.d && Math.abs(tied.y - far.y) < 0.6, `the close chase in the slip stands where the far view does: ${tied.d.toFixed(1)} m off, eye ${tied.y.toFixed(1)} m (far ${far.d.toFixed(1)} m, ${far.y.toFixed(1)} m)`);
+  const C = mk({}); const open = off(C);
+  assert.ok(open.d < 12 && tied.d > 25, `open water: the close chase (${open.d.toFixed(1)} m)`);
+  sea.berthed = false; sea.inBasin = false;   // out of the basin (no polygon: clear of it)
   let last = B.marinaK, t = 0, maxStep = 0, prev = off();
-  while (B.marinaK > 0 && t < 6) { const o = off(); maxStep = Math.max(maxStep, Math.abs(o.y - prev.y)); prev = o; assert.ok(B.marinaK <= last + 1e-12); last = B.marinaK; t += 1 / 60; }
-  assert.ok(t > 2.5 && t < 3.5, `eased out over ${t.toFixed(2)} s`);
-  assert.ok(maxStep < 0.05, `no snap: the eye's largest step ${maxStep.toFixed(3)} m a frame`);
-  sea.inBasin = true;
-  const fast = B.state.sog >= 1.5; for (let i = 0; i < 60; i++) off();
-  assert.equal(B.marinaK > 0.2, !fast, `back in the basin at ${B.state.sog.toFixed(2)} m/s: it comes back (eased) only under 1.5 m/s`);
-  sea.berthed = true; for (let i = 0; i < 60; i++) off();
-  assert.ok(B.marinaK > 0.2 && B.marinaK < 0.5, `tied up again: eased back in (${B.marinaK.toFixed(2)} after 1 s)`);
-  const F = mk({ boatcam: 'far' }); F.sea = { berthed: true, inBasin: true }; F.camera(1 / 60);
-  assert.equal(F.marinaK, 0, 'the far view: none');
+  while (B.marinaK > 0 && t < 8) { const o = off(); maxStep = Math.max(maxStep, Math.abs(o.d - prev.d), Math.abs(o.y - prev.y)); prev = o; assert.ok(B.marinaK <= last + 1e-12); last = B.marinaK; t += 1 / 60; }
+  assert.ok(Math.abs(t - BOAT_MARINA.easeS) < 0.2, `eased into the close view over ${t.toFixed(2)} s`);
+  assert.ok(maxStep < 0.25, `no snap: the eye's largest step ${maxStep.toFixed(3)} m a frame`);
+  assert.ok(Math.abs(prev.d - open.d) < 1.5, `then the close chase (${prev.d.toFixed(1)} m off)`);
+  const bx = B.state.x, bz = B.state.z; sea.basin = [[bx - 30, bz - 10], [bx - 20, bz - 10], [bx - 20, bz + 10], [bx - 30, bz + 10]];   // a basin 20 m west of her: inside clearM
+  for (let i = 0; i < 60; i++) off();
+  assert.ok(B.marinaK > 0.2 && B.marinaK < 0.3, `near the basin's walls: eased back in (${B.marinaK.toFixed(2)} after 1 s)`);
+  assert.equal(basinOff(sea.basin, bx - 25, bz), 0, 'inside the polygon: 0');
+  assert.ok(Math.abs(basinOff(sea.basin, bx, bz) - 20) < 1e-9, 'beside it: the distance to its nearest edge');
+  assert.ok(basinOff(null, bx, bz) === Infinity, 'no basin: never near one');
+});
+
+test('the eye\'s guard: a pose nearer her middle than CAM_GUARD.minM is moved straight out to it (the view\'s direction kept), one beyond it is untouched', () => {
+  const centre = [10, 0.2, -5];
+  const near = { pos: [10, 3, 1], target: [10, 1.5, -20], fov: 40 }, g = guardPose(near, centre);
+  const d = Math.hypot(g.pos[0] - centre[0], g.pos[1] - centre[1], g.pos[2] - centre[2]);
+  assert.ok(Math.abs(d - CAM_GUARD.minM) < 1e-9, `moved out to ${d.toFixed(3)} m`);
+  const u0 = near.pos.map((v, i) => v - centre[i]), u1 = g.pos.map((v, i) => v - centre[i]), n0 = Math.hypot(...u0);
+  assert.ok(Math.abs(u0[0] * u1[0] + u0[1] * u1[1] + u0[2] * u1[2] - n0 * d) < 1e-9, 'straight out from her middle');
+  assert.ok(Math.abs((g.target[2] - g.pos[2]) - (near.target[2] - near.pos[2])) < 1e-9, 'the view\'s direction kept');
+  const ok = { pos: [10, 3, 12], target: [10, 1.5, -20], fov: 40 };
+  assert.equal(guardPose(ok, centre), ok, 'beyond it: the same pose');
 });

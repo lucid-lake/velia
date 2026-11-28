@@ -32,21 +32,40 @@ export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
 // the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
-// The close chase in the marina (owner, 2026-11-27: at the slip the console covered her stern and her wheel sat on the cockpit's):
-// tied up, or under BOAT_MARINA.slowMs inside the berth's basin, the eye stands `back` of its distance further from her and `upM`
-// higher, so her whole transom clears the console's top edge; leaving the basin or gathering way it eases into the close view over
-// easeS (a smoothstep on a linear ramp: no snap). The far view never takes it.
-export const BOAT_MARINA = Object.freeze({ back: 0.55, upM: 1.6, slowMs: 1.5, easeS: 3 });
-// the pose c with the marina framing at weight w (0..1): the eye back along the line from the boat's centre (level) and up; a fresh pose
-export function marinaPose(c, centre, w, M = BOAT_MARINA) {
-  if (!c || !centre || !(w > 0)) return c;
-  const dx = c.pos[0] - centre[0], dz = c.pos[2] - centre[2];
-  return { ...c, pos: [c.pos[0] + dx * M.back * w, c.pos[1] + M.upM * w, c.pos[2] + dz * M.back * w] };
+// The marina's far view (owner, 2026-11-28, after the sail-out's close chase came in to 5.7 m of her and the crew went: the marina
+// "automatically use the far camera"): the close chase takes the far view's pose (BOAT_VIEW: its distance, pitch and tilt) while she is
+// tied up, inside the berth's basin or within clearM of it (the gap and the walls' heads behind her), and eases back into the close
+// view over easeS once she is clear (a smoothstep on a linear ramp: no snap); in again the same way. An automatic override: the
+// player's choice (Setup › Screen › boat camera) stays as it is, and the far view is already far. The arrival composes on top.
+export const BOAT_MARINA = Object.freeze({ clearM: 25, easeS: 4 });
+// m from (x, z) to the polygon poly (0 inside it; Infinity with none)
+export function basinOff(poly, x, z) {
+  if (!poly?.length) return Infinity;
+  let inside = false, d = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const ux = xi - xj, uz = zi - zj, L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - xj) * ux + (z - zj) * uz) / L2));
+    d = Math.min(d, Math.hypot(x - xj - ux * t, z - zj - uz * t));
+  }
+  return inside ? 0 : d;
+}
+// the pose c (about the aim point aim: her middle at the aim's height) with its eye and target moved out k times as far, and the eye's
+// elevation raised by dPitch (rad), at weight w (0..1, eased): the far view's geometry over the close chase's, its yaw (and a drag's)
+// kept; a fresh pose
+export function farPose(c, aim, w, k, dPitch = 0) {
+  if (!c || !aim || !(w > 0)) return c;
+  const dx = c.pos[0] - aim[0], dy = c.pos[1] - aim[1], dz = c.pos[2] - aim[2], h = Math.hypot(dx, dz), r = Math.hypot(h, dy);
+  if (!(h > 1e-6)) return c;
+  const s = 1 + (k - 1) * w, el = Math.atan2(dy, h) + dPitch * w, R = r * s, H = R * Math.cos(el);
+  const pos = [aim[0] + dx / h * H, aim[1] + R * Math.sin(el), aim[2] + dz / h * H];
+  const target = [aim[0] + (c.target[0] - aim[0]) * s, c.target[1], aim[2] + (c.target[2] - aim[2]) * s];
+  return { ...c, pos, target };
 }
 // The dock look (docking phase 2, behind ?dock=1 with the berth outline: v2/sim/berthMark.js): while the outline shows inside the basin
 // under offMs, the Boat view eases up and back over easeS (Reduce Motion: reducedEaseS) to pitch pitchDeg (the flat controls, a phone:
 // pitchFlatDeg), distM from her middle, aimed aheadM in front of her, so the outline and the gap to the finger show past her hull; it
-// keeps the view's own yaw. It blends from whatever the view is (the marina framing included); a drag wins for the rest of the approach.
+// keeps the view's own yaw. It blends from whatever the view is (the marina's far view included); a drag wins for the rest of the approach.
 export const DOCK_LOOK = Object.freeze({ pitchDeg: 46, pitchFlatDeg: 54, distM: 20, aheadM: 4, easeS: 0.8, reducedEaseS: 0.4, offMs: 2 });
 // the pose c with the dock look at weight w (0..1, eased): centre her middle [x, y, z]; a fresh pose
 export function dockPose(c, centre, w, { flat = false } = {}, D = DOCK_LOOK) {
@@ -66,29 +85,44 @@ export function dockStep(k, want, dt, reduced = false, D = DOCK_LOOK) {
   const n = k + Math.max(-step, Math.min(step, (want ? 1 : 0) - k));
   return { k: n, e: n * n * (3 - 2 * n) };
 }
-// The wall rule (owner, 2026-11-27: the close chase behind the marina's freestanding wall): the Boat view's eye stays on the boat's side of
-// every breakwater and sheet-pile wall. If the line from her middle to the eye (seen from above) crosses a wall's face, the eye comes in
-// along that line to marginM short of it; the share is eased (inS in, outS out, exponential: no snap). Under way only: tied up in the
-// slip, the opening views look over the walls (sim/boat.js). walls: [{ a: [x, z], b: [x, z], half }]
-export const WALL_CAM = Object.freeze({ marginM: 1.2, inS: 0.15, outS: 0.5, nearM: 60 });
-// the share of the eye's distance (0..1, 1: untouched) that keeps it on her side of the walls
-export function wallKeep(centre, pos, walls, W = WALL_CAM) {
+// The wall rule (owner, 2026-11-27: the close chase behind the marina's freestanding wall): seen from the Boat view's eye, the line of
+// sight down to her sheer (sheerM over the water) clears every breakwater's crest (crestM: the marina's walls are 1.2 to 1.4 m,
+// v2/assets/towns/harbour.json) by clearM; where a wall's face lies between her and the eye (seen from above) and the line would pass
+// under that, the eye rises (at most riseMaxM), eased (inS up, outS down, exponential: no snap). It never comes in toward her (2026-11-28:
+// pulling in brought the sail-out's eye to 5.7 m of her and hid the crew; CAM_GUARD). Walls nearer her middle than nearM count at nearM.
+// Under way only: tied up in the slip, the opening views look over the walls (sim/boat.js). walls: [{ a: [x, z], b: [x, z], half }]
+export const WALL_CAM = Object.freeze({ crestM: 1.4, clearM: 0.3, sheerM: 1.0, nearM: 3, riseMaxM: 6, inS: 0.4, outS: 0.8, farM: 80, endM: 1.2 });
+// the rise (m, 0..riseMaxM) that lifts the eye pos over the walls between it and her middle centre [x, y, z] (y: the water at her)
+export function wallRise(centre, pos, walls, W = WALL_CAM) {
   const dx = pos[0] - centre[0], dz = pos[2] - centre[2], L = Math.hypot(dx, dz);
-  if (!(L > 1e-6) || !walls?.length) return 1;
-  let keep = 1;
+  if (!(L > 1e-6) || !walls?.length) return 0;
+  let rise = 0;
   for (const w of walls) {
     const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], wl = Math.hypot(ux, uz) || 1, nx = -uz / wl, nz = ux / wl;
-    if (Math.abs(centre[0] - w.a[0]) > W.nearM + wl && Math.abs(centre[2] - w.a[1]) > W.nearM + wl) continue;
+    if (Math.abs(centre[0] - w.a[0]) > W.farM + wl && Math.abs(centre[2] - w.a[1]) > W.farM + wl) continue;
     // both faces of the wall: the near one as seen from her (her side of the wall's centre line)
     const sc = (centre[0] - w.a[0]) * nx + (centre[2] - w.a[1]) * nz, side = sc >= 0 ? 1 : -1, off = side * w.half;
     const s0 = sc - off, s1 = (pos[0] - w.a[0]) * nx + (pos[2] - w.a[1]) * nz - off;   // signed distance of her middle and of the eye from that face
     if (side * s0 <= 0 || side * s1 > 0) continue;   // she is inside the wall (never) or the eye is on her side
     const t = s0 / (s0 - s1), hx = centre[0] + dx * t, hz = centre[2] + dz * t;   // where the line meets the face
     const along = (hx - w.a[0]) * ux / wl + (hz - w.a[1]) * uz / wl;
-    if (along < -W.marginM || along > wl + W.marginM) continue;   // past the wall's end: the line goes round it
-    keep = Math.min(keep, Math.max(0.15, (t * L - W.marginM) / L));
+    if (along < -W.endM || along > wl + W.endM) continue;   // past the wall's end: the line goes round it
+    const f = Math.max(t, Math.min(1, W.nearM / L)), sheer = centre[1] + W.sheerM, need = sheer + (W.crestM + W.clearM - sheer) / f;
+    rise = Math.max(rise, need - pos[1]);
   }
-  return keep;
+  return Math.min(W.riseMaxM, Math.max(0, rise));
+}
+// The eye's guard (2026-11-28): no Boat-view logic (the marina, the wall rule, the speed camera, a nudge, a lag astern) puts the eye
+// nearer her middle (the hull's origin on the water) than minM: outside her hull (8.64 m long) and past the crew's on-board cut
+// (render/boat/crew.js crewShown: under 10 m from the eye they are not drawn), so the crew stay in the frame. The eye moves straight out
+// from her middle (the view's own direction kept), the target with it.
+export const CAM_GUARD = Object.freeze({ minM: 10.3 });
+export function guardPose(c, centre, G = CAM_GUARD) {
+  if (!c || !centre) return c;
+  const dx = c.pos[0] - centre[0], dy = c.pos[1] - centre[1], dz = c.pos[2] - centre[2], d = Math.hypot(dx, dy, dz);
+  if (d >= G.minM) return c;
+  const u = d > 1e-6 ? [dx / d, dy / d, dz / d] : [0, 0.25, 0.97], m = G.minM - d;
+  return { ...c, pos: [c.pos[0] + u[0] * m, c.pos[1] + u[1] * m, c.pos[2] + u[2] * m], target: [c.target[0] + u[0] * m, c.target[1] + u[1] * m, c.target[2] + u[2] * m] };
 }
 export const BOAT_CAMS = Object.freeze(['close', 'far']);
 export const BOAT_CAM_DEFAULT = 'close';
