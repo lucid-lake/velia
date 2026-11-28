@@ -76,8 +76,12 @@ export function v1Material(m, { color = null, node = '', canvas, wheel = false }
   if (node.startsWith('companion_interior')) return set({ kind: KIND.cabin, base: [1, 1, 1, 1], vcol: true, tex: { base: m.tex.base, normal: null, mr: null } });
   if (raw === 'dodger_vinyl') return set({ kind: KIND.glass, base: [0.80, 0.84, 0.84, 1], opacity: 0.10, rough: 0.04, metal: 0, coat: 0.6, coatRough: m.clearcoat[1], vcol: false });
   // the race livery: the transom name in gold leaf with a navy drop shadow (v1's navy vinyl on gold vanished on a navy hull)
-  if (node === 'name_letters') return set({ kind: KIND.name, base: [0.80, 0.60, 0.22, 1], metal: 0.9, rough: 0.32, vcol: false });
-  if (node === 'name_shadow') return set({ kind: KIND.name, base: [...hexLinear('#1C2340'), 1], metal: 0, rough: 0.3, vcol: false });
+  // (the close chase camera, 2026-11-27: the pure-metal gold read as a dull olive on the navy, mirroring the sky's horizon, and
+  // vanished in her own shadow at the golden hour; the navy drop shadow on a navy hull did nothing). Gold leaf as the sign
+  // painters lay it: a warm gold that keeps its colour in shade (half metal: the diffuse term carries it), a satin gloss, and
+  // the drop shadow a cream outline, the classic transom lettering: readable at any hour, from 36 m or from 10
+  if (node === 'name_letters') return set({ kind: KIND.name, base: [...NAME_LOOK.gold, 1], metal: NAME_LOOK.metal, rough: NAME_LOOK.rough, vcol: false });
+  if (node === 'name_shadow') return set({ kind: KIND.name, base: [...NAME_LOOK.shadow, 1], metal: 0, rough: 0.35, vcol: false });
   if (SWAPPED.has(name)) {
     const white = WHITE_DATA_ALBEDO[name] != null && whiteData(color);
     const scale = white ? WHITE_DATA_ALBEDO[name] : 1;
@@ -109,6 +113,8 @@ const recKey = (r) => JSON.stringify([r.name.replace(/\.\d+$/, ''), r.kind, r.ba
 
 // v1's small parts' LOD (hullMaterials.js hullDetailLod): hidden past 24 m
 export const DETAIL_NAMES = Object.freeze(['stainless_detail', 'anchor_chain', 'ladder_treads', 'hull_trim']);
+// the transom's name (hull.glb name_letters, name_shadow): gold leaf over a cream outline, linear RGB (see v1Material)
+export const NAME_LOOK = Object.freeze({ gold: Object.freeze([0.95, 0.70, 0.24]), metal: 0.55, rough: 0.28, shadow: Object.freeze([0.80, 0.77, 0.70]) });
 
 // --- small geometry for v1's throttle stand-in (Boat.js placeholder 'throttle': a pod, a lever, a knob) ---------------
 function boxPrim(sx, sy, sz, [cx, cy, cz]) {
