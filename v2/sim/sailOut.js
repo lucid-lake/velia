@@ -64,8 +64,8 @@ export const MARINA_ROUTE = Object.freeze({
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const insidePoly = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
-const bearing = (x0, z0, x1, z1) => Math.atan2(x1 - x0, -(z1 - z0));
+export const insidePoly = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+export const bearing = (x0, z0, x1, z1) => Math.atan2(x1 - x0, -(z1 - z0));
 // pure pursuit on a polyline R from leg k: the leg the point (x, z) is on (the next once past a leg's end), and the point lookM
 // further along R → { k, p, end } (end: past the last leg's end)
 export function pursue(R, k, x, z, lookM) {
@@ -85,7 +85,7 @@ export function pursue(R, k, x, z, lookM) {
 }
 
 // the side of her the nearest pier lies on (+1 starboard, −1 port), and its gap (m), from the tackle's own contact pass
-function pierSide(tk, s) {
+export function pierSide(tk, s) {
   const p = tk.nearPier;
   if (!p) return { side: 0, gap: Infinity };
   const ax = p.a[0], az = p.a[1], ux = p.b[0] - ax, uz = p.b[1] - az, L2 = ux * ux + uz * uz || 1;

@@ -1,10 +1,11 @@
 // The berth seen on the real page (docking phase 2: v2/sim/berthMark.js, drawn by v2/render/harbour.js in the harbour's dynamic draw):
-//   desktop, ?birth=harbour&dock=1   tied up at the north dock: no outline; the − key casts off and she backs out: still none (the berth
+//   desktop, ?birth=harbour          tied up at the north dock: no outline; the − key casts off and she backs out: still none (the berth
 //                                    she left waits); out past the entrance and back in, slow, 15 m off her berth: its dashed outline
 //                                    shows (the berth outlined, the harbour's dynamic draw carries it); no new on-screen element
 //                                    (the speed and distance rules themselves: v2/tests/berth-mark.test.mjs); the dock look eases
 //                                    the Boat view up while it shows and back out of the basin
-//   desktop, ?birth=harbour          the flag off (the default): never an outline
+//   desktop, a hand docking          she glides slowly onto her berth and stops: the crew makes her fast, the engine stops, "Docked." on
+//                                    the skipper's row, the docking rated clean and the logbook's tile reads it (the last word and the count)
 // Run by `npm run test:pages:v2 -- dockMark` (LAKESHORE_BASE set), or node v2/tests/pages/dockMark.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -42,7 +43,7 @@ const placeAt = (page, along, across, headingDeg, speed = 0.6) => page.evaluate(
 
 try {
   {
-    const { ctx, page, errors } = await open(`${Q}&dock=1`);
+    const { ctx, page, errors } = await open(Q);
     check(await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000), 'made fast in the slip once the piers are in');
     check(await until(page, () => (window.__velia.berthMark?.berths.length ?? 0) > 0, null, 20000), 'the free berths are in');
     await page.waitForTimeout(5000);   // the page's lazy surfaces (the chart, the logbook, the binoculars) built
@@ -79,11 +80,27 @@ try {
     const { ctx, page, errors } = await open(Q);
     await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000);
     await page.mouse.click(640, 300); await page.keyboard.press('Minus');
-    await placeAt(page, -10, 1.5, BERTH.headingDeg, 0.6);
-    await page.waitForTimeout(1000);
-    const s = await st(page);
-    check(s.free === null && s.shown === null && s.dockK === 0, `the flag off: no outline, no dock look (${JSON.stringify({ free: s.free, shown: s.shown, dockK: s.dockK })})`);
-    check(errors.length === 0, `flag off: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    check(await until(page, () => window.__velia.sea.tackle.mode === 'free', null, 5000), 'hand: cast off');
+    await page.keyboard.press('Digit0').catch(() => {});
+    // her own approach, slow, a metre and a half astern of her berth on its line: she glides onto it and stops
+    await page.evaluate(() => { const sea = window.__velia.sea; sea.engine.setLever(0); });
+    await placeAt(page, -2.5, 0.3, BERTH.headingDeg, 0.3);
+    await page.evaluate(() => { const sea = window.__velia.sea; if (sea.furlWant < 0.5) sea.actions.sails(); window.__velia.boat.sim.phys.furlPos = 1; });   // a new place puts the sails up: a docking is under bare poles
+    // the hand: astern as her middle reaches the berth's (the − key), then the lever back to N (0) as her way comes off
+    const said = []; let phase = 'glide';
+    for (let i = 0; i < 120 && !said.includes('Docked.'); i++) {
+      const q = await page.evaluate((b) => { const V = window.__velia, s = V.boat.sim.state, h = b.headingDeg * Math.PI / 180; return { along: (s.x - b.x) * Math.sin(h) - (s.z - b.z) * Math.cos(h), u: s.u, hint: V.m4.ui.hint?.el?.textContent ?? '' }; }, BERTH);
+      if (q.hint) said.push(q.hint);
+      if (phase === 'glide' && q.along > -0.8) { await page.keyboard.press('Minus'); phase = 'astern'; }
+      else if (phase === 'astern' && q.u < 0.05) { await page.keyboard.press('Digit0'); phase = 'still'; }
+      await page.waitForTimeout(150);
+    }
+    const d = await page.evaluate(() => ({ last: window.__velia.docking.last, mode: window.__velia.sea.tackle.mode, engine: window.__velia.sea.state.engine, tile: window.__velia.m4.logbook?.api?.challenges?.bests?.moor?.label ?? null }));
+    check(d.mode === 'docked' && d.last?.rating === 'clean' && d.last?.berth === 'alongside 0' && ['off', 'stopping'].includes(d.engine), `hand: Docked at her berth, clean, the engine off (${JSON.stringify(d)})`);
+    check(said.includes('Docked.'), `hand: "Docked." on the skipper's row (${said.join(' | ')})`);
+    if (process.env.DOCKED_SHOT) await page.screenshot({ path: process.env.DOCKED_SHOT });
+    check(d.tile == null || /^clean · \d+\/\d+$/.test(d.tile), `hand: the logbook's docking tile (${d.tile})`);
+    check(errors.length === 0, `hand: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
 } finally {

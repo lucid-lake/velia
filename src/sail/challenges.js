@@ -22,7 +22,8 @@ export const CHALLENGES = [
   { id: 'narrows', name: 'thread the narrows', kind: 'clean', sil: 'M6 90 Q40 60 60 36 L52 14 M154 90 Q120 60 100 36 L108 14 M80 88 V20 M74 28 L80 18 L86 28' },
   { id: 'surf', name: 'surf run', kind: 'speed', sil: 'M6 70 Q36 70 58 44 Q76 24 96 44 Q116 64 154 64 M64 40 L88 28 L96 40 Z M20 86 h24 M60 86 h40' },
   { id: 'sloop', name: 'catch the sloop', kind: 'margin', sil: 'M24 74 H64 L58 82 H30 Z M44 74 V44 L60 72 M96 70 H136 L130 78 H102 Z M116 70 V36 L134 68 M74 58 h14 M84 54 l4 4 l-4 4' },
-  { id: 'moor', name: 'moor under sail', kind: 'clean', sil: 'M10 74 H150 M80 66 a6 6 0 1 0 0.1 0 M80 72 V90 M40 70 H70 L64 78 H46 Z M56 70 V44 L68 68', stub: true },
+  // a docking at Lakeside Marina (v2's slim docking): the last docking's word and the count of clean ones (docked(), not the state stream)
+  { id: 'moor', name: 'docked at the marina', kind: 'docking', sil: 'M10 74 H150 M80 66 a6 6 0 1 0 0.1 0 M80 72 V90 M40 70 H70 L64 78 H46 Z M56 70 V44 L68 68' },
 ];
 export const CHALLENGE_IDS = CHALLENGES.map((c) => c.id);
 
@@ -54,6 +55,7 @@ export function labelOf(kind, value) {
   if (kind === 'speed') return `${(value / KN).toFixed(1)} kn`;
   if (kind === 'margin') return `${Math.round(value)} m`;
   if (kind === 'clean') return value ? 'clean' : 'through';
+  if (kind === 'docking') return `${value.last} · ${value.clean}/${value.n}`;   // the last docking's word, and the clean ones of all (the tile's corner: one short line)
   return String(value);
 }
 // is a better than b (b may be null)?
@@ -168,9 +170,15 @@ export function createChallenges({ courses, storage = null, rules = COURSE } = {
       if (ahead < -Sl.behind) { if (!armed.has(b.id)) armed.set(b.id, S.t); }
       else if (ahead > Sl.ahead && armed.has(b.id) && !lead) lead = { id: b.id, t0: S.t, margin: ahead };
     }
-    // ---- moor under sail: a stub until D3's mooring pick-up ----
     return out;
   }
+  // a docking at Lakeside Marina (v2/sim/berthMark.js rateDocking: 'clean', 'a bump', 'hard'): the count kept with the last word
+  function docked(rating, at = null) {
+    const prev = save.bests.moor?.value ?? { n: 0, clean: 0, last: null };
+    const value = { n: prev.n + 1, clean: prev.clean + (rating === 'clean' ? 1 : 0), last: rating };
+    save.bests.moor = { value, label: labelOf('docking', value), at }; persist();
+    return { id: 'moor', value, label: save.bests.moor.label, best: true };
+  }
 
-  return { update, get bests() { return { ...save.bests }; }, courses, reset() { save = { v: 1, bests: {} }; persist(); } };
+  return { update, docked, get bests() { return { ...save.bests }; }, courses, reset() { save = { v: 1, bests: {} }; persist(); } };
 }
