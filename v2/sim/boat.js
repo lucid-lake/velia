@@ -102,7 +102,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   let heading0 = (start.headingDeg ?? 0) * DEG;   // the start heading (Cruise's place() moves it: the settle and the film helm hold it)
   // the physics as the vessel's craft builds it (src/sim/craft/: craftOf(vessel).createPhysics; a sloop's is v1's BoatPhysics)
   const knockdownOn = flags.knockdown === true || flags.knockdown === '1';   // the page's flag (on by default, ?knockdown=0 off: v2/engine/flags.js); a test's own flags pass it explicitly
-  const phys = craftOf(vessel).createPhysics({ x: start.x, z: start.z, heading: heading0, speed: start.speed ?? 0, vessel, ...(knockdownOn ? { params: { knockdown: true } } : {}) });
+  const kdParams = knockdownOn ? { params: { knockdown: true } } : {};   // the large-angle model; every fresh physics (place) keeps it
+  const phys = craftOf(vessel).createPhysics({ x: start.x, z: start.z, heading: heading0, speed: start.speed ?? 0, vessel, ...kdParams });
   // K1: the knockdown watch (sim/knockdown.js), ticked after each physics tick; B.onKnockdown / B.onKnockdownWarn hear it
   const kd = createKnockdown({ on: knockdownOn, onWarn: (e) => B.onKnockdownWarn?.(e), onKnockdown: (e) => B.onKnockdown?.(e) });
   const ride = new BoatOnWater({ water, wake, dims, makeSpray });
@@ -479,7 +480,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const h = headingDeg * DEG; heading0 = h;
       // the engine stays the same object, fresh inside: the seamanship, the dock and the sound hold it (a new one left their
       // lever on a dead engine after Cruise's start or Sail's from the card)
-      const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel });
+      const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel, ...kdParams });   // the knockdown's model too (it was dropped: Start again and a birthplace move sailed on the small-angle model, never knocked down)
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
       camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; dockK = 0; dockHeld = false;
