@@ -24,7 +24,9 @@ export const deg3 = (rad) => `${String(norm360(rad * DEG)).padStart(3, '0')}°`;
 // null; nav(): sim/autoNav.js's (or a promise of it; null until loaded); tack: the assist (ui/assist.js createAssist: { press, active, offer, kind })
 export const PILOT_SAY = { plotting: 'Plotting a course to the mark.', beat: 'Beating up — tacking at the layline' };
 // tip(id, text): a once-only tip (sail.js keeps it once per device): 'beat' at AUTO's first tack toward an upwind mark
-export function createPilot({ B, target = () => null, nav = () => null, tack = null, say = () => {}, tip = () => {} } = {}) {
+// harbour(): the harbour pilot (v2/sim/sailOut.js) or null: while it motors her out of the marina AUTO is lit ('harbour'); AUTO then
+// lets go (she is the player's); after a take-over on the way out, AUTO hands her back to it
+export function createPilot({ B, target = () => null, nav = () => null, tack = null, say = () => {}, tip = () => {}, harbour = () => null } = {}) {
   let tipped = false;
   let mode = 'off', held = null, assistWas = null, navNow = null, navAsk = null, toKey = null, tacking = false, refused = null, tried = null;
   const said = new Set();   // the lines said once per target (a refusal, the plotting line)
@@ -72,6 +74,9 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
     // AUTO: engage (to the target when one is set and reachable, else hold, and take the target up as soon as it can) or let go
     auto() {
       if (!B) return mode;
+      const hp = harbour?.();
+      if (hp?.running) { hp.stop('auto'); mode = 'off'; return mode; }   // the harbour pilot motoring her out: AUTO lets it go
+      if (mode === 'off' && hp?.canResume && hp.resume()) { mode = 'harbour'; return mode; }   // taken over on the way out: back to the pilot
       if (mode !== 'off') { off(); return mode; }
       tried = null;
       if (!seek()) hold();
@@ -89,6 +94,9 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
     // each frame (after the boat stepped)
     update() {
       if (!B) return mode;
+      const hp = harbour?.();
+      if (hp?.running) { mode = 'harbour'; return mode; }   // AUTO lit while the harbour pilot has her
+      if (mode === 'harbour') { mode = 'off'; held = null; return mode; }   // the pilot done (the player's on the reach) or let go
       if (mode === 'hold') {
         if (tacking || tack?.active) { tacking = !!tack?.active; if (!tacking) held = B.holdCourse(); return mode; }   // the turn ran: hold her new heading
         if (hands()) { if (assistWas === false) B.assists.pilot = false; mode = 'off'; held = null; assistWas = null; tried = null; return mode; }   // a hand on the helm: AUTO lets go; Setup's pilot assist as it was

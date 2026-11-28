@@ -61,7 +61,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await ctx.close();
 }
 {
-  const { ctx, page, errors } = await open(DESK, '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette');
+  const { ctx, page, errors } = await open(DESK, '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette&arrival=0');   // arrival=0: the hero glance itself (the short arrival, on a live page, takes the start's camera instead: arrival.page.mjs)
   const at = await pinAt(page, 'fannette');
   await page.mouse.move(at.x, at.y); await page.waitForTimeout(450);
   const hs = await chartState(page), nm = hs.labels.find((l) => l.id === 'n-bp-fannette');

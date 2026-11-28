@@ -134,7 +134,7 @@ export function attachFirstSailGuide({ settings, services, getOptions = () => se
       firstSail, ready: !!(c && s && c.hint), quiet: menu?.state === 'gone' && !log?.isOpen,
       boat: s ? { x: s.x, z: s.z, heading: s.heading } : null,
       islandFound: !!log?.found?.('island'), proDetected: !!services.get('skills')?.pro,
-      holdIntro: !!stage && stage.t < introLineS, noGoal: !!stage || !goal, introText: stage ? stagedLine : null,
+      holdIntro: (!!stage && stage.t < introLineS) || !!services.get('introHold')?.(), noGoal: !!stage || !goal, introText: stage ? stagedLine : null,   // introHold: a page's own hold (v2: the marina's pilot motoring her out)
     });
   }
   function dispose() { root.remove(); beacon?.dispose?.(); }

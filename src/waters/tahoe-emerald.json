@@ -166,7 +166,7 @@
       ],
       "birthplaces": [
         { "id": "ski-run", "name": "Off Ski Run", "x": 11800, "z": -875, "look": [13600, 2400], "why": "Deep water, 23 m, off the town's marina. Heavenly's runs above, Stateline to the east." },
-        { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up alongside the north dock inside Lakeside Marina's sheet-pile wall, by Ski Run. Touch the throttle: the crew lets go the lines.",
+        { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up alongside the north dock inside Lakeside Marina's sheet-pile wall, by Ski Run. The pilot takes her out to open water; take the helm any time.",
           "berth": { "x": 12897.15, "z": -552.81, "headingDeg": 118.22, "basin": [[12871.4, -542.4], [12884.1, -575.8], [12889.3, -560.4], [12928.8, -539.2], [12924.3, -525.7], [12902.4, -479.9], [12862.2, -496.7]] } }
       ]
     }

@@ -123,7 +123,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   let spots = anchorages;   // the chart's anchorages (setAnchorages once the page has them)
   let stopping = null;      // the crew stopping her for the anchor: { age, rounding } (the boat's helm reads sea.rounding)
   const events = [];        // the splash, the break-out (sea.drain(): the page's droplets and sound)
-  const sayIt = (id, key = '', d = '') => hooks.say?.(id, key, d);
+  const sayIt = (id, key = '', d = '') => (api.hush?.(id) ? undefined : hooks.say?.(id, key, d));   // hush: a line held back (the harbour pilot's run: its one line only, sim/sailOut.js)
 
   // ---- the actions (v1's, line for line) ----
   const actions = {
@@ -513,7 +513,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   }
 
   const api = {
-    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl,
+    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null,
     get tackle() { return tk; }, get t() { return t; },
     // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
     addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) { posts.splice(i, 1); wire(); } }; },

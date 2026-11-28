@@ -89,7 +89,7 @@ async function layoutCheck(t, what, { allow = [] } = {}) {
 
 try {
   for (const mode of MODES) {
-    const t = await open(mode, 'mode=sail&hour=13&seed=1&windspeed=7.7');
+    const t = await open(mode, 'mode=sail&hour=13&seed=1&windspeed=7.7&birth=fannette');   // an open-water start under way, the first visit's default before the marina's (the marina starts tied up: no sheet to pull)
     const { page, tap, drag, touch, name } = t;
     const F = () => page.evaluate(() => { const u = window.__velia.m4.ui, f = u.flat, B = window.__velia.boat.sim, r = window.__velia.boat.row(); return { helm: f.helm, hold: f.hold, auto: f.auto, pilot: B.assists.pilot, holding: B.holding, rudder: r.rudder, sheet: r.sheetDeg, drawer: f.drawer, cam: f.camera, yaw: B.follow.yaw, pitch: B.follow.pitch, heading: B.state.heading, tack: !!u.tackBtn?.active, offer: u.tackBtn?.offer ?? null, crew: B.assists.crewTrim }; });
     const L = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
