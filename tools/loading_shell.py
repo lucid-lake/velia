@@ -269,7 +269,8 @@ V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies an
         var s = { getItem: function (n) { n = String(n); return m.has(n) ? m.get(n) : null; }, setItem: function (n, v) { m.set(String(n), String(v)); },
           removeItem: function (n) { m.delete(String(n)); }, clear: function () { m.clear(); }, key: function (i) { return Array.from(m.keys())[i] ?? null; } };
         Object.defineProperty(s, 'length', { get: function () { return m.size; } });
-        try { Object.defineProperty(window, k, { value: s, configurable: true }); } catch (e) { /* not replaceable: as before */ }
+        try { Object.defineProperty(window, k, { value: s, configurable: true }); } catch (e) { return; /* not replaceable: as before */ }
+        (window.__veliaMemStore = window.__veliaMemStore || {})[k] = true;   // a reload empties it (v2/main.js reloadForPick: the pick rides in the address)
       });
 """
 

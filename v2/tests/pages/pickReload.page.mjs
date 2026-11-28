@@ -7,10 +7,18 @@
 //                                                                 (Midday), weather (Clear) and wind (level 2) kept
 //   saved Lakeside Marina, one click on Vikingsholm, Sail from here   one reload onto the bay's level, under way off Vikingsholm
 //   saved Lakeside Marina, a double click on Vikingsholm          the same: one reload, under way off Vikingsholm with no further press
+//   site data blocked (a real profile), a first visit's click on Vikingsholm, Sail from here   one reload, its address ?birth=vikingsholm,
+//                                                                 opening at Vikingsholm on the bay's level; the new load drops ?birth=
 // Run by `npm run test:pages:v2 -- pickReload` (LAKESHORE_BASE set), or node v2/tests/pages/pickReload.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
+// the blocked profile's folder: inside the checkout (renders/ is git-ignored), never the system temp
+const TMP = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'renders');
+mkdirSync(TMP, { recursive: true });
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
@@ -117,6 +125,45 @@ try {
     check(loads.length === 2, `marina → Vikingsholm, double click: no further reload (${loads.length} loads)`);
     check(errors.length === 0, `marina → Vikingsholm, double click: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
+  }
+  {
+    // site data blocked (a real Chrome profile: Settings › Privacy › "Don't allow sites to save data"): the head's store in memory
+    // stands in and the reload empties it, so the pick rides in the address (?birth=); the new load opens at it, and drops it
+    const dir = mkdtempSync(resolve(TMP, 'blocked-'));
+    mkdirSync(resolve(dir, 'Default'), { recursive: true });
+    writeFileSync(resolve(dir, 'Default', 'Preferences'), JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
+    const ctx = await chromium.launchPersistentContext(dir, { ...DESK, executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+    try {
+      const page = ctx.pages()[0] ?? await ctx.newPage();
+      const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+      // document loads only (the address's replaceState is a same-document navigation: no request)
+      const loads = []; page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads.push(r.url()); });
+      await page.addInitScript(PERSON);
+      await page.goto(`${BASE}/?seed=1&attract=0&music=0`, { waitUntil: 'load' });
+      const blocked = await page.evaluate(() => { try { return window.__veliaMemStore?.sessionStorage === true && !Object.getOwnPropertyDescriptor(window, 'sessionStorage')?.get; } catch { return false; } });
+      check(blocked, 'blocked: the profile blocks site data (the head\'s store in memory stands in)');
+      await home(page);
+      const b0 = await state(page);
+      check(b0.key === 'south-lake' && b0.current === 'harbour', `blocked: a first visit opens at Lakeside Marina (${b0.key}, ${b0.current})`);
+      const t0 = await origin(page), at = await pinAt(page, 'vikingsholm');
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(1500);
+      check((await origin(page)) === t0 && (await state(page)).selected === 'bp-vikingsholm', 'blocked: one click selects Vikingsholm, no reload');
+      await page.click('.lk-livechart .lkc-card .go');
+      check(await reloaded(page, t0), 'blocked: Sail from here reloads');
+      check(new URL(loads[1] ?? 'http://x/').searchParams.get('birth') === 'vikingsholm', `blocked: the reload's address carries the pick (${loads[1]})`);
+      await home(page).catch(() => sailing(page));
+      const s = await state(page);
+      check(loads.length === 2 && s.key === 'bay' && s.current === 'vikingsholm' && near(s, ROW.vikingsholm, 120), `blocked: one reload onto the bay's level at Vikingsholm (${loads.length} loads, ${s.key}, ${s.current}, ${Math.round(s.x)}, ${Math.round(s.z)})`);
+      const href = await page.evaluate(() => location.href);
+      check(!new URL(href).searchParams.has('birth') && new URL(href).searchParams.get('seed') === '1', `blocked: the new load drops ?birth= from the address, keeps the rest (${href})`);
+      await page.waitForTimeout(2000);
+      check(loads.length === 2, `blocked: no further reload (${loads.length} loads)`);
+      check(errors.length === 0, `blocked: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    } finally {
+      await ctx.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 } finally {
   await browser.close();

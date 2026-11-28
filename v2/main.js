@@ -29,7 +29,7 @@ import { gradeLutData, gradeStrength, skyStrength, skyMatchStrength, GRADE } fro
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
-import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
+import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH, pickReloadHref, carriedBirthDropped } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
 import { DEFAULT_WIND_LEVEL } from '../src/sim/wind.js';
 import { HEAD, FULLSCREEN, TONEMAP, TONEMAP_MODES, tonemapMode } from './render/shaders.js';
 import { createPost, BLOOM, DITHER_LSB, bloomGain } from './render/bloom.js';   // the post chain (2026-11-18): the bloom's own pass, the composite's dither
@@ -235,6 +235,9 @@ async function boot() {
   // a first card's start at a pin on another detail level (Sail from here, a double click, Set sail: levelModes.handOff below) reloads
   // the page: the new load enters the pressed mode at that pin at once (no card, no second press), at the card's time of day, weather and wind
   const pendingPick = (() => { try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) ?? 'null'); sessionStorage.removeItem(PICK_KEY); return v && typeof v.pick === 'string' ? v : null; } catch { return null; } })();
+  // site data blocked: this load read the pick from the address (?birth=, reloadForPick below); it leaves the address now, so no later
+  // reload or move replays it (the flags already hold it for this load)
+  if (globalThis.__veliaMemStore?.sessionStorage && !P.headless) { const h = carriedBirthDropped(location.href); if (h) history.replaceState(history.state, '', h); }
   const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
@@ -1254,8 +1257,10 @@ async function boot() {
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
-    const u = new URL(location.href);   // a URL's ?birth= would win over the saved pick on the new load: it goes
-    if (u.searchParams.has('birth')) { u.searchParams.delete('birth'); location.replace(u.href); } else location.reload();
+    // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
+    // the reload empties): the pick rides in the address as ?birth=<pick> (sim/birthplace.js pickReloadHref)
+    const next = pickReloadHref(location.href, pick, { carry: !!globalThis.__veliaMemStore?.sessionStorage });
+    if (next !== location.href) location.replace(next); else location.reload();
   }
   const birthplaces = B ? createBirthplaces({
     waters: CURRENT_WATERS, settings: pageSettings(), seed: birthSeed, current: sailBirth ? birthRow.id : null,
