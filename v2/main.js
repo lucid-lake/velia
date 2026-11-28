@@ -1020,16 +1020,17 @@ async function boot() {
   if (B && wx.rows.some((r) => r.id === 'storm')) {
     const pickNow = wx.pick;
     wx.pick = (id) => {
+      let at = null;   // where the storm starts when she moves: her new place (the eye still stands in the bay until the next frame)
       if (id === 'storm' && !storm.running) {
         try {
           if (modes.current === homeId() && !regatta?.on && !cruise?.on && !B.sea?.berthed && !player.played) {
             const s = B.state, d = [Math.cos(windNow.travelRad), Math.sin(windNow.travelRad)];
             const mv = stormMove({ fetchM: fetchAt((px, pz) => terrain.field.height(px, pz), s.x, s.z, d), dirDeg: windNow.dirDeg });
-            if (mv) { B.place({ ...mv, speed: Math.max(0, s.u ?? 0) }); seaAt.n = 0; }   // the sea's fetch traced again on the next frame
+            if (mv) { B.place({ ...mv, speed: Math.max(0, s.u ?? 0) }); seaAt.n = 0; at = [mv.x, mv.z]; }   // the sea's fetch traced again on the next frame; the storm's cell over her new place, not the eye's last (the sky stayed clear: fix 2026-11-27)
           }
         } catch { /* before the modes are up (the boot): she stays */ }
       }
-      return pickNow(id);
+      return at ? pickNow(id, { at }) : pickNow(id);
     };
   }
   // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
