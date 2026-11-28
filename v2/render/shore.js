@@ -18,7 +18,7 @@ import { TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';
 import { inflate } from '../terrain/decode.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { decodeShore, gpuWords, gpuLayout, SHORE, SHORE_BAKE, PARAM_WORDS, TILE_TEXELS, Q6, shoreParams } from '../sim/shoreField.js';
-import { hsLaw, V1_SEA, seaState } from '../sim/spectrum.js';
+import { hsLaw, V1_SEA, seaState, SEA_DEFAULT } from '../sim/spectrum.js';
 
 export const SHORE_FILE = new URL('../assets/shore/shore.vsf.gz', import.meta.url);
 // the field follows the start's detail level (South Lake's look): a page that starts on a region level (v2/terrain/region.js)
@@ -250,7 +250,7 @@ struct PV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
 }`;
 
 // --- the GPU side ---
-export function createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL, hdrTarget, msaa = 1, depthFormat = 'depth32float', on = true, sea = 'big', file = SHORE_FILE, cap = SHORE_CAP }) {   // file, cap: the field's URL and its buffer's bytes (shoreFile, shoreCap: the start level's)   // sea: the sea state (?sea=; v2/sim/spectrum.js SEA_STATES): the trains' period and the spray's sea
+export function createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL, hdrTarget, msaa = 1, depthFormat = 'depth32float', on = true, sea = SEA_DEFAULT, file = SHORE_FILE, cap = SHORE_CAP }) {   // file, cap: the field's URL and its buffer's bytes (shoreFile, shoreCap: the start level's)   // sea: the sea state (?sea=; v2/sim/spectrum.js SEA_STATES): the trains' period and the spray's sea
   const st = seaState(sea);
   let phone = false;
   const buf = device.createBuffer({ label: 'shore-field', size: cap, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

@@ -155,20 +155,33 @@ export const gainFor = (h0, speedMs, fetchKm = SEA.fetchKm) => targetHs(speedMs,
 // (v1's long tile dies under 14 m, its chop under 2 m), BAY_SLOPE (v1 draws the bay's slopes × 2: a shading term).
 export const V1_SEA = Object.freeze({ lakeFetchKm: 25, bayFetchKm: 6, hsGain: 1.3, feelLake: 1.3, feelBay: 2.5, bayGain: 0.9, baySeed: 11,
   mouth: Object.freeze({ bx: 409, bz: -1839, ax: 0.643, az: -0.766, swell: 0.7, decayM: 450 }), fetchMaxM: 20000 });
+export const V1_FEEL = Object.freeze([V1_SEA.feelLake, V1_SEA.feelBay]);
 // v1's hsAt (water.js): the fetch law's Hs, capped at the fully developed sea; U in m/s, F in m
 export const hsLaw = (U, F) => { const u = Math.max(U, 0.1); return Math.min(Math.sqrt(Math.max(F, 1) / G) * u * 0.0016, u * u * 0.21 / G); };
 const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // the point's weights (v1's mulOf + bayCpu): U the boat's wind (m/s), fetchM the point's fetch (m), x, z the point (the mouth's swell)
-export function seaWeights({ U, fetchM, x = 0, z = 0 }) {
-  const S = V1_SEA, M = S.mouth;
+// st: the sea state (SEA_STATES; v1's by default): its feel [lake, bay] (v1's SEA_FEEL [1.3, 2.5]) and its place law:
+//   v1's (st.law false): the tiles' shape mix (the 600 m tile × m³, the 85 m × m^1.6 (1 − beta), the 12 m × (1 + 0.7 (1 − m))
+//     (1 − beta), the bay × beta sB), × feel. Its Hs is not the law's at the point: 0.6–1.04 × with feel 1 (low at 6–15 km)
+//   the law's (st.law true, the real sea): the point's sea is the fetch law's Hs there, H = √(loc² + sw²) (the mouth's swell on a
+//     rough day as v1's; capped at 1.5 × the 25 km sea), split by energy between the two sims' shapes by the same bay share
+//     beta: the lake's tiles × √(1 − beta) H / its target, the bay × √beta H / its target, so Hs² = H² term for term (the two
+//     tables' draws are independent); the 2.1 m tile (slopes only) × 1 as v1's
+export function seaWeights({ U, fetchM, x = 0, z = 0, st = SEA_STATES.v1 }) {
+  const S = V1_SEA, M = S.mouth, fe = st.feel ?? V1_FEEL;
   const hsRef = hsLaw(U, S.lakeFetchKm * 1000), hsBay = hsLaw(U, S.bayFetchKm * 1000), loc = hsLaw(U, fetchM);
   const swellHs = hsRef * M.swell * Math.min(1, Math.max(0, (Math.max(U, 0.1) - 9) / 6));   // none under 9 m/s, full from 15
   const t = (x - M.bx) * M.ax + (z - M.bz) * M.az, sw = swellHs * (t < 0 ? Math.exp(-Math.hypot(x - M.bx, z - M.bz) / M.decayM) : 1);
   const m = Math.min(1.5, Math.sqrt(loc * loc + sw * sw) / Math.max(hsRef, 1e-3));
-  const beta = 1 - smooth01(0.35, 0.8, m), feel = S.feelLake + (S.feelBay - S.feelLake) * beta;
+  const beta = 1 - smooth01(0.35, 0.8, m), feel = fe[0] + (fe[1] - fe[0]) * beta;
   const sB = Math.min(1.4, loc / Math.max(hsBay, 1e-3)) * S.bayGain;
+  const g = st.hsGain ?? S.hsGain;
+  if (st.law) {
+    const a = Math.sqrt(1 - beta) * m / g, b = Math.sqrt(beta) * m * Math.max(hsRef, 1e-3) / Math.max(hsBay, 1e-3) / g;
+    return { m, beta, feel, sB, lake: [a * feel, a * feel, a * feel, 1], bay: b * feel, hsLake: hsRef * g, hsBay: hsBay * g };
+  }
   return { m, beta, feel, sB, lake: [m * m * m * feel, Math.pow(m, 1.6) * (1 - beta) * feel, (1 + 0.7 * (1 - Math.min(m, 1))) * (1 - beta) * feel, 1],
-    bay: beta * sB * feel, hsLake: hsRef * S.hsGain, hsBay: hsBay * S.hsGain };
+    bay: beta * sB * feel, hsLake: hsRef * g, hsBay: hsBay * g };
 }
 // The sea state (2026-11-24, the owner: "make the wave bigger like that competitor repo, at least in open water; in the bay
 // it should be also bigger; in their game we can feel the boat up and down clearly"). v1's sea (the row `v1`) is a lake's
@@ -183,13 +196,21 @@ export function seaWeights({ U, fetchM, x = 0, z = 0 }) {
 //   baySwell: the same on the bay's table, shorter (it must fit the bay sim's band, 85 m and under) and lower: the waves a
 //     boat 7 m on the waterline rides over instead of bridging, so the bay's sea is felt, not only seen
 // Numbers per place and wind: water.md § The sea state; `v2/tests/sea-state.test.mjs` holds their bounds.
+//   hsGain: × both sims' Hs targets (v1's HS_GAIN 1.3); feel: [lake, bay] the place weights' SEA_FEEL (v1's [1.3, 2.5]);
+//   law: the place weights give the fetch law's Hs at every point (seaWeights)
+// The real sea (2026-11-27, the owner: "with this close camera view we no longer need to exaggerate the wave height for
+// normal and storm mode"): the row `real`, the default, is the fetch law's sea and nothing on top: no HS_GAIN, no SEA_FEEL,
+// the spectrum's shape at the sims' own fetches (25 and 6 km), no added swell. Its Hs at a point is the JONSWAP fetch law
+// (hsLaw) at the point's fetch (the law's place weights: seaWeights st.law; tested): at 20 km 0.36 m at 5 m/s, 0.58 m
+// at 8 m/s, 0.79 m at 11 m/s; Emerald Bay (1.5 km) 0.10, 0.16, 0.22 m. `big` is the sea before it (?sea=big, the A/B).
 export const SEA_STATES = Object.freeze({
-  v1: Object.freeze({ id: 'v1', lakeShapeKm: 25, bayShapeKm: 6, lakeHs: 1, bayHs: 1, swell: null, baySwell: null }),
-  big: Object.freeze({ id: 'big', lakeShapeKm: 60, bayShapeKm: 20, lakeHs: 1.4, bayHs: 1.6,
+  real: Object.freeze({ id: 'real', lakeShapeKm: 25, bayShapeKm: 6, lakeHs: 1, bayHs: 1, hsGain: 1, feel: Object.freeze([1, 1]), law: true, swell: null, baySwell: null }),
+  v1: Object.freeze({ id: 'v1', lakeShapeKm: 25, bayShapeKm: 6, lakeHs: 1, bayHs: 1, hsGain: V1_SEA.hsGain, feel: V1_FEEL, swell: null, baySwell: null }),
+  big: Object.freeze({ id: 'big', lakeShapeKm: 60, bayShapeKm: 20, lakeHs: 1.4, bayHs: 1.6, hsGain: V1_SEA.hsGain, feel: V1_FEEL,
     swell: Object.freeze({ a: 0.18, b: 0.055, lo: 0.25, hi: 0.9, peakM: 40, gamma: 3.3, long: 1 }),
     baySwell: Object.freeze({ a: 0.1, b: 0.03, lo: 0.15, hi: 0.45, peakM: 30, gamma: 3.3, long: 1 }) }),
 });
-export const SEA_DEFAULT = 'big';
+export const SEA_DEFAULT = 'real';
 export const seaState = (id) => SEA_STATES[id] ?? SEA_STATES[SEA_DEFAULT];
 export const swellHs = (U, sw) => (sw ? Math.min(sw.hi, Math.max(sw.lo, sw.a + sw.b * Math.max(U, 0))) : 0);
 // a JONSWAP row's variance over ω (the 1-D integral; the directional spread integrates alike for rows of one spread blend)
@@ -212,8 +233,8 @@ export function seaRows({ speedMs, travelRad = 0, shortFade = SEA.shortWavesFade
 export const seaKey = (sp, travelRad, id = 'v1') => `${sp.toFixed(1)}|${travelRad.toFixed(2)}${id === 'v1' ? '' : `|${id}`}`;
 export function seaTables({ speedMs, travelRad = 0, seed = 1337, fades = FADES.v1, sea = 'v1' }) {
   const S = V1_SEA, sp = Math.max(1, speedMs), lastFade = fades.capillary, st = SEA_STATES[sea] ?? SEA_STATES.v1;
-  const lake = seaRows({ speedMs: sp, travelRad, shortFade: fades.short, shapeKm: st.lakeShapeKm, sw: st.swell, hsW: hsLaw(speedMs, S.lakeFetchKm * 1000) * S.hsGain * st.lakeHs });
-  const bay = seaRows({ speedMs: sp, travelRad, shortFade: fades.short, shapeKm: st.bayShapeKm, sw: st.baySwell, hsW: hsLaw(speedMs, S.bayFetchKm * 1000) * S.hsGain * st.bayHs });
+  const lake = seaRows({ speedMs: sp, travelRad, shortFade: fades.short, shapeKm: st.lakeShapeKm, sw: st.swell, hsW: hsLaw(speedMs, S.lakeFetchKm * 1000) * st.hsGain * st.lakeHs });
+  const bay = seaRows({ speedMs: sp, travelRad, shortFade: fades.short, shapeKm: st.bayShapeKm, sw: st.baySwell, hsW: hsLaw(speedMs, S.bayFetchKm * 1000) * st.hsGain * st.bayHs });
   const hL = buildH0({ A: lake.A, B: lake.B, seed, lastFade });
   const hB = buildH0({ A: bay.A, B: bay.B, seed: seed + S.baySeed, lastFade, kMin: 2 * PI / LENGTHS[1], kMax: CUTS[2] });
   const gL = lake.hs / Math.max(significantHeight(hL, LENGTHS, CPU_CASCADES), 1e-9);

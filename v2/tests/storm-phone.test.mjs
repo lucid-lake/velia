@@ -68,13 +68,13 @@ test('the Weather menu without a storm: Clear and Fair only, Storm refused, the 
 
 // storm round 2 (2026-11-18): the sea's inputs under the outflow; calmer (2026-11-26): only a little bigger than the fair day's
 import { stormSea, STORM_SEA } from '../sim/stormSea.js';
-import { seaTables, seaWeights, composeSea, significantHeight, LENGTHS, CPU_CASCADES } from '../sim/spectrum.js';
+import { seaTables, seaWeights, composeSea, significantHeight, hsLaw, LENGTHS, CPU_CASCADES, SEA_DEFAULT, seaState } from '../sim/spectrum.js';
 import { createWeatherState } from '../../src/sim/weather/state.js';
 
 const tablesBy = new Map();
 const hsAt = (U, fetchM, x, z) => {   // the drawn sea's significant height (m) at a spot, as render/water.js composes it (the default sea state)
-  if (!tablesBy.has(U)) tablesBy.set(U, seaTables({ speedMs: U, sea: 'big' }));
-  return significantHeight(composeSea(tablesBy.get(U), seaWeights({ U, fetchM, x, z })), LENGTHS, CPU_CASCADES);
+  if (!tablesBy.has(U)) tablesBy.set(U, seaTables({ speedMs: U, sea: SEA_DEFAULT }));
+  return significantHeight(composeSea(tablesBy.get(U), seaWeights({ U, fetchM, x, z, st: seaState(SEA_DEFAULT) })), LENGTHS, CPU_CASCADES);
 };
 
 test('the storm\'s sea: no storm and the phone\'s stand-in leave it alone; the outflow eases it in; the spot\'s fetch kept', () => {
@@ -109,6 +109,9 @@ test('the storm\'s sea is only a little bigger than the fair day\'s at the storm
     // the first cheat (the sea's wind x 1.6 on the outflow's, the fetch toward 10 km) for contrast: far outside the band
     const old = hsAt(U * gain * 1.6, 10000, s.x, s.z) / fair;
     assert.ok(old > 2, `${s.name}: the first cheat drew x ${old.toFixed(2)}`);
+    // the real sea (2026-11-27): the storm's Hs is the fetch law's for its wind and the spot's fetch, nothing on top
+    const law = hsLaw(o.speedMs, o.fetchM), drawn = hsAt(o.speedMs, o.fetchM, s.x, s.z);
+    assert.ok(Math.abs(drawn / law - 1) < 0.04, `${s.name}: storm ${drawn.toFixed(2)} m, the law ${law.toFixed(2)} m`);
   }
 });
 
