@@ -7,7 +7,8 @@
 // procedural poses: the arm limits and the body's capsules still clamp. Pure: no DOM, no GPU, no allocation per call after creation.
 //   const clip = parseCrewClip(json)        → { name, start ('rail' | 'winch': where she gets up from), fps, frames, duration, from,
 //                                              scale, bones, contact [l, r] (Uint8Array a frame), hold [l, r], grips, phases,
-//                                              plants [l, r] ([t0, t1, x, z, yaw] each) }
+//                                              plants [l, r] ([t0, t1, x, z, yaw] each; a step-turn's plant adds
+//                                              [yaw after, pivot t0, t1]: the planted foot turns on the deck) }
 //   const P = createClipPlayer(clip, figureJson, sex, sc)
 //   P.sample(t, mirror)  → the pose at t (s, clamped to the clip): { R: per-bone 3 × 3 (row-major, by name), J: joints (by name) }
 //   P.targets(pose, T)   fills the rig's targets T from a sampled pose (T as render/boat/crew.js mkT makes them); a planted foot
@@ -17,6 +18,7 @@ const B64 = (s) => {
   if (typeof atob === 'function') { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   return new Uint8Array(Buffer.from(s, 'base64'));   // (Node without atob)
 };
+const KNEE = 0.04;   // m: the toes' lean on the knee's way (a bent knee's own offset, 0.1-0.3 m, wins)
 const ELB = 0.7;   // the natural elbow's share in the clip's elbow hint (render/figureRig.js ARM: the shoulder's twist range)
 const MIRROR = (n) => (n.endsWith('_l') ? `${n.slice(0, -2)}_r` : n.endsWith('_r') ? `${n.slice(0, -2)}_l` : n);
 
@@ -34,6 +36,8 @@ export function parseCrewClip(json) {
     contact: json.contact.map(bits), hold: (json.hold ?? []).map(bits), grips: json.grips ?? [], phases: json.phases ?? {}, plants: json.plants ?? [[], []], holds: json.holds ?? [] };
 }
 
+// a plant's toes' way at t: its own, or pivoting on the deck to the next way (a step-turn: [.., yaw, yaw after, the pivot's start, end])
+const plantYaw = (p, t) => { if (p.length < 8) return p[4]; const u = Math.min(1, Math.max(0, (t - p[6]) / (p[7] - p[6]))); return p[4] + Math.atan2(Math.sin(p[5] - p[4]), Math.cos(p[5] - p[4])) * u * u * (3 - 2 * u); };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unitInto = (o, x, y, z) => { const l = Math.hypot(x, y, z) || 1; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; };
@@ -112,7 +116,9 @@ export function createClipPlayer(clip, figureJson, sex, sc) {
       const hj = Jp[`thigh_${s}`], kn = Jp[`calf_${s}`], an = Jp[`foot_${s}`];
       for (let c = 0; c < 3; c++) T.feet[i][c] = an[c];
       col(R[`foot_${s}`], Z, v); unitInto(T.footFwds[i], v[0], 0, v[2]);
-      unitInto(T.kneePole[i], kn[0] - 0.5 * (hj[0] + an[0]), kn[1] - 0.5 * (hj[1] + an[1]), kn[2] - 0.5 * (hj[2] + an[2]));
+      // (the knee's way off the hip–ankle line, with a small lean toward the toes: a walking leg is nearly straight, its knee barely
+      // off that line, and the bare offset swings round it from frame to frame; the knee then stays over the toes)
+      unitInto(T.kneePole[i], kn[0] - 0.5 * (hj[0] + an[0]) + KNEE * T.footFwds[i][0], kn[1] - 0.5 * (hj[1] + an[1]), kn[2] - 0.5 * (hj[2] + an[2]) + KNEE * T.footFwds[i][2]);
     }
     // the head's turn against the chest (the rig's headYaw: + to her right; headPitch: + the chin up), its level from the chest
     col(R.Head, Z, hf);
@@ -121,7 +127,7 @@ export function createClipPlayer(clip, figureJson, sex, sc) {
     // the plants (mirrored: the feet swap, x → −x)
     for (let i = 0; i < 2; i++) {
       for (const p of clip.plants[ps.mirror ? 1 - i : i]) {
-        if (ps.t >= p[0] && ps.t <= p[1]) { T.feet[i][0] = ps.mirror ? -p[2] : p[2]; T.feet[i][2] = p[3]; const yw = ps.mirror ? Math.PI - p[4] : p[4]; T.footFwds[i][0] = Math.cos(yw); T.footFwds[i][1] = 0; T.footFwds[i][2] = Math.sin(yw); break; }
+        if (ps.t >= p[0] && ps.t <= p[1]) { T.feet[i][0] = ps.mirror ? -p[2] : p[2]; T.feet[i][2] = p[3]; const y0 = plantYaw(p, ps.t), yw = ps.mirror ? Math.PI - y0 : y0; T.footFwds[i][0] = Math.cos(yw); T.footFwds[i][1] = 0; T.footFwds[i][2] = Math.sin(yw); break; }
       }
     }
     return T;
