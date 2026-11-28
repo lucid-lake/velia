@@ -116,6 +116,19 @@ test('the event names the gust and the trim; a fresh start (place) clears the ex
   assert.equal(placed, 1); assert.equal(r.B.knockdown.active, false); assert.equal(r.B.kdFx.state.cam, 0);
 });
 
+// a fresh start keeps the large-angle model: Start again (and a birthplace move) is B.place, and the same gust knocks her down
+// again (fix 2026-11-28: place() built the physics without it, so a second gust only heeled her to the small-angle model's limit)
+test('a fresh start (place) keeps the knockdown model: the same gust knocks her down again', () => {
+  let t = 0;
+  const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + 29 * k) * KN; };
+  const B = createBoatSim({ water: waterFor(() => 0), wind: { sample: () => ({ vx: 0, vz: sp() }) }, start: { x: START.x, z: START.z, headingDeg: -80, speed: 3 }, flags: { knockdown: true } });
+  B.place({ x: START.x, z: START.z, headingDeg: -80, speed: 3 });
+  assert.equal(B.phys.P.knockdown, true);
+  B.setReef(0, { silent: true }); B.assists.crewTrim = false;
+  for (let i = 0; i < 45 * 60; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); t += 1 / 60; }
+  assert.ok(B.knockdown.count >= 1, 'knocked down after the fresh start');
+});
+
 test('the scripted gust (the page test and the clip): the boat\'s own wind rises to the peak and back, never under its own', () => {
   const B = createBoatSim({ water: waterFor(() => 0), wind: { sample: () => ({ vx: 0, vz: 6 }) }, start: { x: START.x, z: START.z, headingDeg: -80, speed: 3 }, flags: { knockdown: true } });
   B.setGust({ peakKn: 40, riseS: 2, holdS: 3, fallS: 1, inS: 1 });
