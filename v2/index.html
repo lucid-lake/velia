@@ -38,6 +38,16 @@
   <link rel="preload" as="image" href="/brand/stills/reel-golden-1920.webp" imagesrcset="/brand/stills/reel-golden-960.webp 960w, /brand/stills/reel-golden-1280.webp 1280w, /brand/stills/reel-golden-1920.webp 1920w" imagesizes="(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)" fetchpriority="high" />
   <script>
     (function () {
+      // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
+      // later reader would stop the start. A store held in memory stands in, so choices last this page only
+      ['localStorage', 'sessionStorage'].forEach(function (k) {
+        try { if (window[k]) return; } catch (e) { /* blocked: the stand-in below */ }
+        var m = new Map();
+        var s = { getItem: function (n) { n = String(n); return m.has(n) ? m.get(n) : null; }, setItem: function (n, v) { m.set(String(n), String(v)); },
+          removeItem: function (n) { m.delete(String(n)); }, clear: function () { m.clear(); }, key: function (i) { return Array.from(m.keys())[i] ?? null; } };
+        Object.defineProperty(s, 'length', { get: function () { return m.size; } });
+        try { Object.defineProperty(window, k, { value: s, configurable: true }); } catch (e) { /* not replaceable: as before */ }
+      });
       var q = location.search, H = document.documentElement;
       if (/[?&]card=parchment\b/.test(q)) H.dataset.card = 'parchment';   // navy is the default (owner 2026-10-30); ?card=parchment is the fallback
       if (/[?&](headless|noload)=1/.test(q)) H.classList.add('lk-nol');   // captures and goldens: no card at all
