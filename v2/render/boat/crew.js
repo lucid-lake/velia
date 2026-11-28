@@ -388,6 +388,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       // line hand over hand while the sheet comes in fast, the cap; else on its thigh. Holding on: both on the coaming
       const aftH = s < 0 ? 1 : 0, fwdH = 1 - aftH, fw = fwdOf(P.a), M = st.mind, tl = st.tail;
       const grip = (aft) => [s * (D.coamingX[0] + 0.06), D.coamingTop + 0.09, z + (aft ? 0.24 : -0.24) * (1 - 0.3 * pull)];
+      const gripFwd = [s * (D.coamingX[0] + 0.03), D.coamingTop + 0.08, z - 0.34];   // hiking: her forward hand on the coaming's top beside and ahead of her hip
       const holdPt = [P.hip[0] + fw[0] * 0.3, P.hip[1] + 0.13, z + 0.1];
       const W = WINCH(-s), td = unit([W[0] - holdPt[0], W[1] - holdPt[1], W[2] - holdPt[2]]);
       const lie = [s * 0.66, D.sole + 0.03, z + 0.42];
@@ -409,15 +410,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         } else {
           // the forward hand's jobs, in order of what wins
           const hike = hk, pt = M.point.k, br = M.brace, assist = tl.held > 0.9 && Math.abs(tl.rate) > C.tail.assist ? 1 : 0;
-          const g = grip(false);
+          const g = gripFwd;
           let k = 0;
           const to = (q, w) => { if (w <= 0) return; for (let i = 0; i < 3; i++) hand[i] = lerp(hand[i], q[i], w); k = Math.max(k, w); };
           if (act === 'cap') { const eye = [P.hip[0] + fw[0] * 0.12, P.hip[1] + 0.86, z - 0.02]; to(eye, smooth(0, 0.3, au) * (1 - smooth(0.7, 1, au))); setPalm(P, h, 0, -0.2, -1); }
           if (assist) { const ph = (st.t * 1.4) % 1, a = 0.28 - 0.18 * smooth(0, 0.7, ph); to([holdPt[0] + td[0] * a, holdPt[1] + td[1] * a + 0.04 * (ph > 0.7 ? 1 : 0), holdPt[2] + td[2] * a], 1); }
-          to(g, Math.max(hike, br));
+          to(g, br);   // (hiking, the tail in her aft hand, the forward hand stays on its thigh: she sits out on her legs)
           if (pt > 0) {
-            const d = M.point.dir, sh = [P.hip[0] + fw[0] * 0.05, P.hip[1] + 0.5, z - 0.12], l = Math.hypot(d[0], Math.max(d[1], 0) + 0.12, d[2]) || 1;
-            to([sh[0] + d[0] / l * 0.6, sh[1] + (Math.max(d[1], 0) + 0.12) / l * 0.6, sh[2] + d[2] / l * 0.6], pt);
+            // the arm out straight toward it from the forward shoulder; a gust behind her (upwind, over the coaming) is pointed at past
+            // her forward shoulder along the rail (no arm reaches behind the back), her chest turned toward it (crew(): the gaze)
+            const d0 = M.point.dir, al = d0[0] * fw[0] + d0[2] * fw[2], dx = d0[0] + fw[0] * Math.max(0, 0.25 - al), dz = d0[2] + fw[2] * Math.max(0, 0.25 - al);
+            const dy = Math.max(d0[1], 0) + 0.15, l = Math.hypot(dx, dy, dz) || 1, sh = [P.hip[0] + fw[0] * 0.04, P.hip[1] + 0.48, z - 0.17];
+            to([sh[0] + dx / l * 0.62, sh[1] + dy / l * 0.62, sh[2] + dz / l * 0.62], pt);
             setPole(P, h, 0.5, -0.6, -0.3); setPalm(P, h, 0, -1, 0);
           }
           if (coil > 0) { const c = 2 * Math.PI * 1.1 * (st.t - st.task.t0) + Math.PI; to([holdPt[0] + 0.1 * Math.cos(c) * fw[0], holdPt[1] + 0.06 + 0.1 * Math.sin(c), z - 0.08], coil); }
@@ -561,7 +565,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     if (!st.mv && st.at.k === 'rail' && hold < 0.5) {
       const d = gazeDir(st.mind.gaze, Q), f0 = fwdOf(Q.a), r0 = acrossOf(Q.a);
       const yaw = Math.atan2(d[0] * r0[0] + d[2] * r0[2], d[0] * f0[0] + d[2] * f0[2]);
-      twT = clamp(0.35 * yaw, -0.45, 0.45); yT = yaw; pT = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.5, 0.75);
+      twT = clamp((0.35 + 0.25 * st.mind.point.k) * yaw, -0.6, 0.6) * (1 - st.hike * (1 - st.mind.point.k)); yT = yaw;   // hiking, her hand on the coaming behind her: the chest stays square pT = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.5, 0.75);
       if (st.task?.k === 'fendersIn' || st.task?.k === 'fendersOut') { yT = 0; pT = -0.6; twT = 0; }
     }
     easeHead(yT, pT, twT);

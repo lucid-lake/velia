@@ -86,6 +86,10 @@ const SCENES = {
   tackBack: { T: 10, f: tack(-0.42, 14) },
   gybe: { T: 10, f: tack(1.2, 6, 0.5) },
   wheel: { T: 8, f: (t) => ({ heel: 0.1 + 0.15 * Math.sin(t * 0.9), pitch: 0, boom: 0.4, rudder: 25 * DEG * Math.sin(t * 1.2) }) },
+  // her job: the jib sheet's tail in hand while it eases and comes in, a point at a gust upwind (behind her over the coaming), a hike
+  work: { T: 12, f: (t) => ({ heel: (10 + 10 * ramp(t, 7, 2)) * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4 + 0.05 * Math.sin(t * 0.8), gust: t > 4 && t < 9 ? { dir: [-0.6, 0, -0.8], ratio: 1.25, inS: 9 - t } : null }) },
+  brace: { T: 8, f: (t) => ({ heel: 10 * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4, heave: t > 3 ? 0.12 * Math.sin(t * 6) : 0 }) },   // a short steep sea: she braces a hand on the coaming
+  pointFwd: { T: 9, f: (t) => ({ heel: 12 * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4, gust: t > 4 ? { dir: [0.3, 0, -0.95], ratio: 1.25, inS: 8 } : null }) },
 };
 // the limits checked (ARM's, with the slack the eased targets and the sampled circle need)
 const LIM = { twist: ARM.twist + 12, flexMin: ARM.elbowMin - 1, flexMax: ARM.elbowMax + 3, coneSlack: 0.1, torsoPad: -0.02, thighPad: -0.01, pronH: ARM.pron + 5, pronW: ARM.pron * (1 - ARM.pronForearm) + 5, pronF: ARM.pron * ARM.pronForearm + 5, elbowJump: 0.35 };
