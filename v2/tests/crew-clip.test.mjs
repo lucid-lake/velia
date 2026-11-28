@@ -181,3 +181,25 @@ test('the clip\'s cost a frame: sampling and fitting a pose is a few microsecond
   console.log(`clip sample + targets: ${us.toFixed(2)} µs`);
   assert.ok(us < 200, `${us.toFixed(1)} µs a frame`);   // (logged; a loose bound: the rig's own pose is ≈ 20 µs)
 });
+
+// in a tack she goes to the new sheet's winch as the bow swings toward the wind (before it is through, as a crew does on "ready
+// about"), so the new sheet comes in on time: from the bow passing through the wind to her first pull on it no later than the
+// slide to the old winch place gave (1.00 s), with the walk aft of the wheel to the winch now
+test('in a tack her first pull on the new sheet comes within 1.00 s of the bow passing through the wind', () => {
+  const tackHelm = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0.3 * ramp(t, 1.0, 0.4) * (1 - ramp(t, 3.6, 0.4)), jibSheet: 0.4, aws: 6, awa: -sw * 40 * DEG }; };
+  for (const useClip of [true, false]) for (const dir of [1, -1]) {
+    const C = createBoatCrew(); if (useClip) C.useClip(players());
+    let through = null, pull = null, prev = null; const f = tackHelm(dir);
+    for (let t = 0; t < 10; t += 1 / 60) {
+      const p = f(t); C.step(1 / 60, p); C.targets('crew', sc); const st = C.state;
+      if (prev != null && through == null && Math.sign(p.awa) !== Math.sign(prev)) through = t; prev = p.awa;
+      if (through != null && pull == null && !st.mv && st.at.k === 'winch' && st.work === 1) pull = t;
+    }
+    assert.ok(through != null && pull != null, `the tack and her pull (${through}, ${pull})`);
+    assert.ok(pull - through <= 1.0 + 1e-6, `${useClip ? 'mix' : 'procedural'} ${dir}: her first pull ${(pull - through).toFixed(2)} s after the bow passed through the wind`);
+  }
+  // a luff with no tack: she goes back to her seat
+  const C = createBoatCrew(), luff = (t) => { const a = 40 - 30 * ramp(t, 3, 0.6) + 30 * ramp(t, 4.5, 1); return { heel: 10 * DEG, pitch: 0, boom: 0.42, rudder: 0.3 * ramp(t, 3, 0.2) * (1 - ramp(t, 3.8, 0.3)), jibSheet: 0.4, aws: 6, awa: -a * DEG }; };
+  let wentToWinch = false; for (let t = 0; t < 16; t += 1 / 60) { C.step(1 / 60, luff(t)); if (C.state.at.k === 'winch') wentToWinch = true; }
+  assert.ok(wentToWinch && !C.state.mv && C.state.at.k === 'rail', `a luff with no tack: to the winch and back to her seat (${C.state.at.k})`);
+});
