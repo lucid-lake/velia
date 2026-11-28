@@ -24,11 +24,11 @@ const STORM = 'weather=storm&cloudcov=0.6';
 // the poses (147 s into the arc: between two strikes, the hero bolt at 150.27 s flashes the frame); regions are
 // [x0, y0, x1, y1] as fractions of the frame (water: open water clear of the boat; sky: the top band)
 export const POSES = [
-  { name: 'follow', q: `hour=18.25&wind=2&start=2300,-1400&heading=330&${STORM}&stormref=2300,-1400&stormt=147&settle=8`, sail: true,
+  { name: 'follow', q: `hour=18.25&wind=2&start=11000,-19000&heading=330&${STORM}&stormref=11000,-19000&stormt=147&settle=8`, sail: true,
     water: [[0.02, 0.62, 0.22, 0.80], [0.80, 0.62, 0.98, 0.80]], sky: [0.05, 0.02, 0.95, 0.12], about: 'the storm golden pose, the follow camera' },
   { name: 'camE', q: `hour=18.25&cam=E&wind=2&${STORM}&stormref=1050,-820&stormt=147`,
     water: [[0.05, 0.70, 0.95, 0.95]], sky: [0.05, 0.02, 0.95, 0.12], about: 'cam E out of the mouth toward the open lake, the cell over the camera' },
-  { name: 'dusk', q: `hour=20&wind=2&start=2300,-1400&heading=330&${STORM}&stormref=2300,-1400&stormt=147&settle=8`, sail: true,
+  { name: 'dusk', q: `hour=20&wind=2&start=11000,-19000&heading=330&${STORM}&stormref=11000,-19000&stormt=147&settle=8`, sail: true,
     water: [[0.02, 0.62, 0.22, 0.80], [0.80, 0.62, 0.98, 0.80]], sky: [0.05, 0.02, 0.95, 0.12], about: 'a storm at dusk (20:00, the sun 4° up)' },
   // cam L (a boat's eye out of the mouth, looking north over the open lake) with the cell 6 km out along its look (the
   // ref placed so the cell's centre is there at 150 s): the shelf cloud and the rain's curtains under the core

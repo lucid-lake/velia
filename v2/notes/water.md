@@ -426,7 +426,8 @@ byte for byte (the A/B).
 
 All in, the default sea is 2.2–2.5 × smaller on the open lake and 4.7–5.8 × smaller in Emerald Bay than `big`. Kept: the fetch map, the
 bay's share, the mouth's swell on a rough day, the shallows' damping, the storm's sea (`sim/stormSea.js`: the day's wind ×
-1.4, about the outflow's own gain of 1.4–1.55, over the spot's fetch along the day's wind) and its whitecap share × 2 (foam, not height).
+1.4, about the outflow's own gain of 1.4–1.55, over the spot's fetch along the day's wind). The storm's whitecap share × 2 went too
+(`STORM_SEA.caps` 0): the caps are the fair day's Monahan law at the storm's own wind.
 No camera or view scales a height: none was found.
 
 **The law:** JONSWAP's fetch-limited growth (Hasselmann et al. 1973), g Hs / U10² = 1.6e-3 (g F / U10²)^½ (`hsLaw`), capped at
@@ -455,8 +456,20 @@ knockdowns do not move (heel max 19.0 → 19.5° in the storm, speed 3.20 → 3.
 
 **The look:** the open lake still reads alive at wind 4 (chop and whitecaps). Emerald Bay at wind 2 is nearly glassy, and the
 storm's spot off the bay's mouth (1 km of fetch along the day's wind) reads almost flat: its crests no longer fold, so
-the whitecaps mostly go. A real storm sea needs the open lake's fetch. The honest lever is where the storm sits (the
-open lake), not the heights.
+the whitecaps mostly go. A real storm sea needs the open lake's fetch, so the storm moved, not the heights (below).
+
+**The storm's place (same day: `sim/stormSea.js` STORM_PLACE, `stormMove`; main.js wraps the Weather menu's pick).** A storm is
+a weather state: it runs wherever the player is (its cell starts at the eye), and its heights stay real everywhere. Its own
+starts play out mid-lake at (11000, −19000), 468 m deep, with 16–22 km of fetch for a day's wind from 180° to 250°:
+- the Weather menu's Storm in Sail, when the boat's fetch along the day's wind is under 8 km (a bay, a lee): she is placed
+  there on a beam reach, her speed kept. Not in a race, Cruise, the slip or as a played thing; not the card's weather at a start;
+- the storm golden (`v2-storm`), the stormWater page and `tools/v2-storm.mjs` (follow, dusk). The rainbow golden, cam E
+  (stormMouth) and the cell's cam L poses stay: they frame the sky and the mouth, not the sea.
+At the spot at 18:25 the day's wind is from 200°: at wind 2 the storm's sea wind is 8.8 m/s, Hs 0.63 m; at wind 3 (the
+default) about 12 m/s, Hs about 0.9 m: NWS Reno's 2–4 ft. From the default close view the wind-3 storm reads as one (a dark,
+steep sea, whitecaps, rain); wind 2 reads rough but milder. stormWater's navy lock still holds there (6, 15, 24 against v1's
+5, 8, 17). windWater's local-wind whitecap check moved to the same spot at wind 2: at wind 3 the gusts and lulls stay over the
+caps' 4–8 m/s onset (0.008 % of the water changes), at wind 2 they cross it (2.2 %).
 
 ## The sea state: a bigger, longer sea (2026-11-24: v2/sim/spectrum.js SEA_STATES, seaRows; ?sea=)
 

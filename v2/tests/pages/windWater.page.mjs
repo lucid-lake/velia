@@ -1,6 +1,8 @@
 // audit W1–W3 on the GPU (v2/render/windWater.js): each part switched off and on (__velia.setWindFx) on two pages that render
 // the same steps, at the audit's poses: the gust patches at cam A (14:00, level 3) darken the water where a gust blows; the
-// whitecaps (#56 M1's) follow the local wind at level 3 (cam B); the lanes at level 3 (cam B) move the water both ways. The wind texture is filled in a capture.
+// whitecaps (#56 M1's) follow the local wind (since 2026-11-27 on the open lake from the Boat view, 20 km of fetch, at level 2:
+// the real sea makes no caps in cam B's bay at 15 kn, and at level 3 on the open lake the gusts and lulls stay over the caps'
+// 4-8 m/s onset, so the switch moves 0.008 % of the water; at level 2 they cross it and the caps come and go with them); the lanes at level 3 (cam B) move the water both ways. The wind texture is filled in a capture.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/windWater.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -35,7 +37,7 @@ const compare = (a, b) => {
   return { pct: 100 * n / px, darker: 100 * darker / px, lighter: 100 * lighter / px, meanD: n ? dl / n : 0, white };
 };
 try {
-  for (const [name, q, part] of [['gust patches, cam A', 'hour=14&cam=A&wind=3', 'gust'], ['whitecaps on the local wind, level 3', 'hour=13&cam=B&wind=3', 'caps'], ['lanes, level 3', 'hour=13&cam=B&wind=3', 'lanes']]) {
+  for (const [name, q, part] of [['gust patches, cam A', 'hour=14&cam=A&wind=3', 'gust'], ['whitecaps on the local wind, level 2, open lake', 'hour=13&wind=2&start=11000,-19000&heading=290', 'caps'], ['lanes, level 3', 'hour=13&cam=B&wind=3', 'lanes']]) {
     const on = await frame(q, part, true), off = await frame(q, part, false);
     check(!on.errors.length && !off.errors.length, `${name}: no page errors (${[...on.errors, ...off.errors].slice(0, 2).join(' | ')})`);
     check(on.fills >= 1, `${name}: the wind texture is filled (${on.fills} fills in 40 frames)`);
