@@ -89,7 +89,8 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
     get running() { return ['prep', 'in', 'stop', 'wait', 'back'].includes(state); },
     get inset() { return inset; },   // m her run along the dock is set in toward it (an offshore wind, the go-rounds)
     // from where she is: the first point of the way in still ahead of her (the nearest one, or the one after it once she is past it)
-    // refused: why the last start() said no ('in': tied up or alongside; 'far': past maxM of the entrance; 'busy': it runs), or null
+    // refused: why the last start() said no ('in': tied up or alongside; 'far': past maxM of the entrance; 'wind': too fresh at her berth
+    // and already at the waiting spot; 'busy': it runs), or null
     get refused() { return refused; },
     start() {
       refused = P.running ? 'busy' : sea.berthed || sea.tackle.mode !== 'free' ? 'in' : fromEntrance() > S.maxM ? 'far' : null;
@@ -102,7 +103,7 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
       // a wind off the dock sets her off it as she stops: her run along it nearer the dock by its part across the dock
       const from = (s.trueWind?.angle ?? 0) + s.heading, off = -(-Math.sin(from) * toDock[0] + Math.cos(from) * toDock[1]) * felt;
       setInset(clamp(S.offshoreK * off, 0, S.offshoreMaxM));
-      if (windy && Math.hypot(s.x - S.waitAt[0], s.z - S.waitAt[1]) < S.waitM) return (state = 'idle', false);
+      if (windy && Math.hypot(s.x - S.waitAt[0], s.z - S.waitAt[1]) < S.waitM) { refused = 'wind'; return false; }   // already where she would wait: the player's, told why (main.js, sail.js)
       if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down
       setLever(0.25); steerTo(s.heading);
       mine(); say(windy ? 'pilotWait' : 'pilotHome');

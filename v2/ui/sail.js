@@ -375,7 +375,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           if (r.ok) return { ok: true };
           if (r.why === 'far') { const m = markAt({ x: HOME_WAIT[0], z: HOME_WAIT[1], name: 'Lakeside Marina' }, 'Lakeside Marina: NAV takes her to the mouth; the pilot brings her in from there.', { name: 'Lakeside Marina' }); if (m.ok) { homePending = true; navToMark(); } return m; }
           if (r.why === 'busy') return { ok: true };   // the pilot already brings her in
-          const no = homeRefusal(r.why);   // tied up: "She is already in." (on the skipper's row too)
+          const no = homeRefusal(r.why);   // tied up: "She is already in."; too fresh at the waiting spot: the wind line (on the skipper's row too)
           if (no) hint.flash?.(no, { secs: 6, kind: 'refuse.mark' });
           return { ok: false, text: no ?? '' };
         }
@@ -768,7 +768,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update();
       if (!apHead) pilot?.update();   // the phone's Auto: the same pilot rules each frame (the desktop's pad runs them in its update)
       // Sail here home from far off: NAV to the waiting spot, then the harbour pilot from there (a hand on the helm meanwhile: no pilot)
-      if (homePending) { if (!pilot?.engaged) homePending = false; else if (Math.hypot(phys.state.x - HOME_WAIT[0], phys.state.z - HOME_WAIT[1]) < 150) { homePending = false; pilot.release(); world.sailHomeStart?.(); } }
+      if (homePending) { if (!pilot?.engaged) homePending = false; else if (Math.hypot(phys.state.x - HOME_WAIT[0], phys.state.z - HOME_WAIT[1]) < 150) { homePending = false; pilot.release(); const r = world.sailHomeStart?.(), no = r && !r.ok ? homeRefusal(r.why) : null; if (no) hint.flash?.(no, { secs: 6, kind: 'refuse.mark' }); } }
       sayStatus();
     },
     camera(dt, follow) { return views.pose(dt, follow, B.pose, B.helmLook); },

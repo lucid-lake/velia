@@ -67,6 +67,7 @@ export const DOCK_NOTES = Object.freeze({
 // mouth; 'busy': it already brings her in; 'mode': not in this mode)
 export const HOME_REFUSALS = Object.freeze({
   in: 'She is already in.',   // tied up in her slip or alongside
+  wind: 'Too much wind in the basin for me to lay her alongside. She’s yours: motor her in, slow.',   // at the waiting spot in a fresh wind
 });
 export const homeRefusal = (why) => HOME_REFUSALS[why] ?? null;
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
