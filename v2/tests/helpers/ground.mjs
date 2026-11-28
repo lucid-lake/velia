@@ -14,19 +14,23 @@ import { inflate, unpredict } from '../../terrain/decode.js';
 import { streamPlan, SLOTS } from '../../terrain/levels.js';
 import { createHeightField } from '../../terrain/sample.js';
 import { shoreSampler, lakeTerrain, shoreGrid, SHORE_LEVELS } from '../../sim/lake.js';
+import { composeLevel } from '../../terrain/region.js';
 
 const T = (f) => new URL(`../../../terrain/${f}`, import.meta.url);
 export const manifests = { full: JSON.parse(readFileSync(T('tahoe.json'), 'utf8')), phone: JSON.parse(readFileSync(T('tahoe-phone.json'), 'utf8')) };
 export const decodeGrid = async (g) => { const p = await inflate(readFileSync(T(g.file))); return g.kind === 'h' ? unpredict(p, g.w, g.h) : p.slice(0, g.w * g.h); };
 
 const memo = new Map();
-// the height field with every grid of `variant` in; levels: the grid in each slot ({ name, x0, z0, step, w, h, H }), finest first
-export function ground(variant = 'full') {
-  if (!memo.has(variant)) memo.set(variant, (async () => {
+// the height field with every grid of `variant` in; levels: the grid in each slot ({ name, x0, z0, step, w, h, H }), finest first.
+// region: a region level's folder (e.g. 'south': Lakeside Marina's start), in the bay's slot as a page started there holds it
+export function ground(variant = 'full', region = null) {
+  const key = region ? `${variant}:${region}` : variant;
+  if (!memo.has(key)) memo.set(key, (async () => {
     const { full, phone } = manifests;
+    const composed = region ? composeLevel({ id: region, dir: region }, JSON.parse(readFileSync(T(`${region}/${variant === 'phone' ? `${region}-phone` : region}.json`), 'utf8'))) : null;
     const field = createHeightField(full.height);
     const inSlot = new Map();
-    for (const g of streamPlan(full, phone, variant).flat().filter((q) => q.kind === 'h')) {
+    for (const g of streamPlan(full, phone, variant, composed).flat().filter((q) => q.kind === 'h')) {
       const H = await decodeGrid(g);
       field.setSlot(SLOTS.indexOf(g.slot), g, H);
       inSlot.set(g.slot, { name: g.slot, x0: g.x0, z0: g.z0, step: g.step, w: g.w, h: g.h, H });
@@ -34,7 +38,7 @@ export function ground(variant = 'full') {
     const levels = SLOTS.filter((s) => inSlot.has(s)).map((s) => inSlot.get(s));
     return { field, levels, height: (x, z) => field.height(x, z), spacing: (x, z) => field.spacing(x, z) };
   })());
-  return memo.get(variant);
+  return memo.get(key);
 }
 
 // the shore-distance grids (SHORE_LEVELS, finest first), as v2/sim/lake.js loadShore decodes them
