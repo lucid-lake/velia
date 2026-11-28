@@ -99,7 +99,12 @@ test('no clipping through a tack: the boom, the wheel, the coaming, the hull and
   } });
   run(0.42, 14); run(-0.42, 14); run(0.5, 22); run(1.2, 6);
   assert.ok(crossFrames > 100, `the crew crossed (${crossFrames} frames)`);
-  assert.ok(duckMax > 0.5, `the crew ducked under the swinging boom (duck ${duckMax.toFixed(2)})`);
+  // (in a tack she crosses after her winch work, the boom already out over the seat: she walks across upright, the knees barely
+  // bent; with the boom on the centreline overhead she crosses ducked: a task across under engine, the boom amidships)
+  assert.ok(duckMax < 0.5, `the boom was out over the seat as she crossed (duck ${duckMax.toFixed(2)})`);
+  const D = createBoatCrew(); let duckMid = 0;
+  for (let t = 0; t < 10; t += 1 / 60) { D.step(1 / 60, { heel: 0, pitch: 0, boom: 0.03, rudder: 0, furl: 1, dock: { docked: false, fenders: t > 3 ? -1 : 0, motoring: true } }); if (D.state.cross >= 0) duckMid = Math.max(duckMid, D.state.duck); }
+  assert.ok(duckMid > 0.5, `the crew ducked under the boom amidships (duck ${duckMid.toFixed(2)})`);
   assert.ok(minBoom > HALCYON.boom.bottom + 0.15, `the boom ${minBoom.toFixed(3)} m from the nearest joint`);
   assert.ok(minWheel > 0.2, `the crew ${minWheel.toFixed(3)} m from the wheel's rim (the primary winch she works is beside it)`);
   assert.ok(minHelmBody > 0.08, `the helmsman's body ${minHelmBody.toFixed(3)} m from the rim`);
@@ -231,10 +236,10 @@ test('trimming: the crew works the leeward winch while the sheets move, then ret
   const C = createBoatCrew(), dt = 1 / 60, seen = { winch: null, crank: [], back: false };
   let sheet = 0.5;
   for (let t = 0; t < 14; t += dt) {
-    if (t > 2 && t < 6) sheet -= 0.12 * dt;   // W held: the sheets in, 7°/s
+    if (t > 2 && t < 7) sheet -= 0.12 * dt;   // W held: the sheets in, 7°/s (5 s: the winch is aft of the wheel, about 3 m from her seat)
     C.step(dt, { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet });
     const T = C.targets('crew', 1), st = C.state;
-    if (!st.mv && st.at.k === 'winch') { seen.winch ??= st.at.s; if (t > 4 && t < 6) seen.crank.push([...T.hands[st.at.s > 0 ? 1 : 0]]); }
+    if (!st.mv && st.at.k === 'winch') { seen.winch ??= st.at.s; if (t > 5 && t < 7) seen.crank.push([...T.hands[st.at.s > 0 ? 1 : 0]]); }
     if (t > 12) seen.back = !st.mv && st.at.k === 'rail' && st.at.s === -1;
   }
   assert.equal(seen.winch, 1, 'to the leeward (starboard) winch: the boom is to starboard');
@@ -250,4 +255,54 @@ test('a tack: she tails the new sheet on the new leeward winch, then settles on 
   tackRun({ each: (C) => { const st = C.state, k = st.mv ? `${st.mv.a.k}${st.mv.a.s}>${st.mv.b.k}${st.mv.b.s}` : `${st.at.k}${st.at.s}${st.work ? '*' : ''}`; if (seq[seq.length - 1] !== k) seq.push(k); } });
   // boom from starboard to port: she starts on the port rail; the new leeward is port: tail there (working), then across to starboard
   assert.deepEqual(seq, ['rail-1', 'rail-1>winch-1', 'winch-1*', 'winch-1>rail1', 'rail1'], seq.join(' '));
+});
+
+// at the winch she faces the sail she trims: on the side seat aft of the drum, her chest forward (within 60° of the bow), her eyes on
+// the jib ahead most of the time (a glance down at the drum now and then), the cranking hand on the handle round the drum's top and
+// the tailing hand on the tail by her hip
+test('at the winch she faces forward, toward the jib she trims, hands on the handle and the tail', () => {
+  const scenes = {
+    trim: (() => { let sheet = 0.5; return (t) => { if (t > 2 && t < 7) sheet -= 0.12 / 60; return { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet }; }; })(),
+    tack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0 }; },
+  };
+  for (const [name, f] of Object.entries(scenes)) {
+    const C = createBoatCrew(); let n = 0, worstChest = 0, onJib = 0, hands = 0;
+    for (let t = 0; t < 9; t += 1 / 60) {
+      C.step(1 / 60, f(t)); const T = C.targets('crew', 1), st = C.state;
+      if (st.mv || st.at.k !== 'winch' || st.workE < 0.9) continue;
+      n++;
+      const w = st.at.s, fx = T.across[2], fz = -T.across[0], fl = Math.hypot(fx, fz);
+      worstChest = Math.max(worstChest, Math.acos(Math.max(-1, Math.min(1, -fz / fl))) / DEG);   // off the bow (−z)
+      const y = T.headYaw, hx = (fx * Math.cos(y) - fz * Math.sin(y)) / fl, hz = (fz * Math.cos(y) + fx * Math.sin(y)) / fl;   // the head's way (+ yaw to her right)
+      const jx = w * 0.35 - T.hip[0], jz = -2.4 - T.hip[2], jl = Math.hypot(jx, jz);   // the jib's telltales (on her side, forward)
+      if (Math.acos(Math.max(-1, Math.min(1, (hx * jx + hz * jz) / jl))) / DEG < 35 && T.headPitch > 0) onJib++;
+      const W = [w * 1.33, 1.40, 2.65], crank = T.hands[w > 0 ? 1 : 0], tail = T.hands[w > 0 ? 0 : 1];
+      if (Math.hypot(crank[0] - W[0], crank[2] - W[2]) < 0.3 && Math.abs(crank[1] - W[1]) < 0.15 && Math.hypot(tail[0] - T.hip[0], tail[2] - T.hip[2]) < 0.5) hands++;
+    }
+    assert.ok(n > 30, `${name}: she worked the winch (${n} frames)`);
+    assert.ok(worstChest < 60, `${name}: her chest ${worstChest.toFixed(0)}° off the bow at the winch`);
+    assert.ok(onJib / n > 0.6, `${name}: eyes on the jib ${(100 * onJib / n).toFixed(0)} % of the winch work`);
+    assert.ok(hands / n > 0.9, `${name}: hands on the handle and the tail ${(100 * hands / n).toFixed(0)} % of the time`);
+  }
+});
+
+// at the winch she and the helmsman keep a real gap: every part of one at least 0.40 m from every part of the other while she works
+// the winch and he steers (his hands carried round the rim), through a trim and a tack either way
+test('at the winch: 0.40 m between her and the helmsman', () => {
+  const scenes = {
+    trim: (() => { let sheet = 0.5; return (t) => { if (t > 2 && t < 7) sheet -= 0.12 / 60; return { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0.25 * Math.sin(t * 1.3), sheet }; }; })(),
+    tack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: t > 0.5 && t < 2.6 ? 0.3 : 0.1 * Math.sin(t) }; },
+    tackBack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = -Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: t > 0.5 && t < 2.6 ? -0.3 : 0.1 * Math.sin(t) }; },
+  };
+  for (const [name, f] of Object.entries(scenes)) {
+    const C = createBoatCrew(); let gap = Infinity, n = 0;
+    for (let t = 0; t < 12; t += 1 / 60) {
+      C.step(1 / 60, f(t)); const st = C.state;
+      if (st.mv || st.at.k !== 'winch') continue;
+      n++; const H = joints(C, 'helm'), K = joints(C, 'crew');
+      for (const [, p] of H) for (const [, q] of K) gap = Math.min(gap, dist(p, q));
+    }
+    assert.ok(n > 30, `${name}: at the winch (${n} frames)`);
+    assert.ok(gap >= 0.4, `${name}: ${gap.toFixed(3)} m between them at the winch`);
+  }
 });

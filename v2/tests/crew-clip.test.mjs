@@ -76,7 +76,7 @@ test('the clips load: the figure\'s scale, 2.5–4 s at 30 Hz, unit turns; the r
     for (let i = 0; i < clip.q.length; i += 4) assert.ok(Math.abs(Math.hypot(clip.q[i], clip.q[i + 1], clip.q[i + 2], clip.q[i + 3]) - 1) < 1e-6);
     assert.ok(clip.hip.every(Number.isFinite));
     const P = createClipPlayer(clip, J, sex, sc), s0 = P.sample(0).J.pelvis.slice(), s1 = P.sample(clip.duration).J.pelvis.slice();
-    const start = k === 'rail' ? [-K.hipX, seatY, K.z] : [-1.0, seatY - 0.02, 2.3];   // crew.js stationPose: the rail seat, the winch station
+    const start = k === 'rail' ? [-K.hipX, seatY, K.z] : [-1.12, seatY - 0.02, 3.05];   // crew.js stationPose: the rail seat, the winch station
     assert.ok(dist(s0, start) < 0.03, `${k}: starts at ${s0.map((v) => v.toFixed(2))} (want ${start})`);
     assert.ok(dist(s1, [K.hipX, seatY, K.z]) < 0.03, `${k}: ends on the starboard seat (${s1.map((v) => v.toFixed(2))})`);
     // under the boom: the head never higher than the boom's underside less a hand
@@ -180,4 +180,49 @@ test('the clip\'s cost a frame: sampling and fitting a pose is a few microsecond
   const us = (performance.now() - t0) * 1000 / n;
   console.log(`clip sample + targets: ${us.toFixed(2)} µs`);
   assert.ok(us < 200, `${us.toFixed(1)} µs a frame`);   // (logged; a loose bound: the rig's own pose is ≈ 20 µs)
+});
+
+// off the winch she walks as a person her height does in a cockpit: steps of about 0.5–0.7 m (none over 0.75 m) at a calm, brisk
+// pace (the hips under 1.45 m/s, as across from seat to seat), more steps for the longer way rather than a few stretched ones
+test('the winch clip\'s steps: none over 0.75 m, the hips at most 1.45 m/s', () => {
+  const clip = CLIPS.winch, P = createClipPlayer(clip, J, sex, sc);
+  for (let f = 0; f < 2; f++) {
+    const pl = clip.plants[f];
+    for (let i = 1; i < pl.length; i++) { const L = Math.hypot(pl[i][2] - pl[i - 1][2], pl[i][3] - pl[i - 1][3]); assert.ok(L <= 0.75, `foot ${f}: a step of ${L.toFixed(2)} m at ${pl[i][0].toFixed(2)} s`); }
+  }
+  const hz = 60, xs = []; for (let t = 0; t <= clip.duration + 1e-9; t += 1 / hz) { const h = P.sample(t).J.pelvis; xs.push([h[0], h[2]]); }
+  let peak = 0; const k = 3;   // the hips' speed over 0.1 s
+  for (let i = k; i < xs.length - k; i++) peak = Math.max(peak, Math.hypot(xs[i + k][0] - xs[i - k][0], xs[i + k][1] - xs[i - k][1]) * hz / (2 * k));
+  assert.ok(peak <= 1.45, `the hips' peak ${peak.toFixed(2)} m/s`);
+});
+
+// in a tack she goes to the new sheet's winch as the bow swings toward the wind (before it is through, as a crew does on "ready
+// about"), so the new sheet comes in on time: from the bow passing through the wind to her first pull on it no later than the
+// slide to the old winch place gave (1.00 s), with the walk aft of the wheel to the winch now
+test('in a tack her first pull on the new sheet comes within 1.00 s of the bow passing through the wind', () => {
+  const tackHelm = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0.3 * ramp(t, 1.0, 0.4) * (1 - ramp(t, 3.6, 0.4)), jibSheet: 0.4, aws: 6, awa: -sw * 40 * DEG }; };
+  for (const useClip of [true, false]) for (const dir of [1, -1]) {
+    const C = createBoatCrew(); if (useClip) C.useClip(players());
+    let through = null, pull = null, prev = null; const f = tackHelm(dir);
+    for (let t = 0; t < 10; t += 1 / 60) {
+      const p = f(t); C.step(1 / 60, p); C.targets('crew', sc); const st = C.state;
+      if (prev != null && through == null && Math.sign(p.awa) !== Math.sign(prev)) through = t; prev = p.awa;
+      if (through != null && pull == null && !st.mv && st.at.k === 'winch' && st.work === 1) pull = t;
+    }
+    assert.ok(through != null && pull != null, `the tack and her pull (${through}, ${pull})`);
+    assert.ok(pull - through <= 1.0 + 1e-6, `${useClip ? 'mix' : 'procedural'} ${dir}: her first pull ${(pull - through).toFixed(2)} s after the bow passed through the wind`);
+  }
+  // a luff with no tack: she goes back to her seat
+  const C = createBoatCrew(), luff = (t) => { const a = 40 - 30 * ramp(t, 3, 0.6) + 30 * ramp(t, 4.5, 1); return { heel: 10 * DEG, pitch: 0, boom: 0.42, rudder: 0.3 * ramp(t, 3, 0.2) * (1 - ramp(t, 3.8, 0.3)), jibSheet: 0.4, aws: 6, awa: -a * DEG }; };
+  let wentToWinch = false; for (let t = 0; t < 16; t += 1 / 60) { C.step(1 / 60, luff(t)); if (C.state.at.k === 'winch') wentToWinch = true; }
+  assert.ok(wentToWinch && !C.state.mv && C.state.at.k === 'rail', `a luff with no tack: to the winch and back to her seat (${C.state.at.k})`);
+});
+
+// all procedural (?crewclip=0), off the winch: her lead hand goes ahead of her moving hips, never to a fixed point the hips pass
+// over (the wrist inside the torso flipped the hand 136° in a frame)
+test('all procedural: no hand flips getting up off the winch (each bone under 110° a frame)', () => {
+  for (const dir of [1, -1]) {
+    const R = run(tack(dir), false), worst = R.frames.filter((f) => f.cross).reduce((m, f) => (f.turn > m.turn ? f : m), { turn: 0 });
+    assert.ok(worst.turn < 110, `tack ${dir}: ${worst.bone} turned ${worst.turn.toFixed(1)}° in a frame`);
+  }
 });
