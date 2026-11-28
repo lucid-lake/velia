@@ -876,7 +876,9 @@ async function boot() {
     pilotLine?.poll();
     if (sailHome && dt > 0) { if (sailHome.running && (regatta?.on || cruise?.on || player.played || B.driven)) sailHome.stop('off'); sailHome.tick(dt); }
     if (!sailOutOn) return;
-    if (sea.berthed && !sailOutBerthed && (!sailOut || !sailOut.running)) { sailOut = makeSailOut(); sailOutDoneAt = -Infinity; pilotHush(); }   // tied up again at a berth start
+    // tied up again at a berth start (Start again, the marina's pin), a pilot still on the way out included: that one ends quietly
+    // (its own tick would read the move's lever and helm as the player's hand and stop for good) and a fresh one arms in the slip
+    if (sea.berthed && !sailOutBerthed) { if (sailOut?.running) sailOut.stop('off'); sailOut = makeSailOut(); sailOutDoneAt = -Infinity; pilotHush(); }
     sailOutBerthed = sea.berthed;
     if (!sailOut || !(dt > 0)) return;
     const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null;   // after the arrival and the opening look at the hero

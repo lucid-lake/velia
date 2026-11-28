@@ -143,7 +143,7 @@ test('"Slow." inside the breakwaters over 1.5 m/s, once until she slows; never o
   h.run(5); assert.equal(h.said.filter((id) => id === 'slow').length, 1, 'not again while she keeps it up');
   // the lines' classes: "Slow." at once, the crew's word quiet, the prop walk taught once ever
   assert.equal(classOf('sea.slow'), 'must'); assert.equal(classOf('sea.castOff'), 'crew'); assert.equal(classOf('sea.propWalk'), 'tip');
-  assert.deepEqual(Object.keys(DOCK_NOTES).sort(), ['castOff', 'docked', 'pilotHome', 'pilotOut', 'pilotStuck', 'pilotWait', 'propWalk', 'slow']);   // pilotOut: the harbour pilot's one line (v2/sim/sailOut.js)
+  assert.deepEqual(Object.keys(DOCK_NOTES).sort(), ['castOff', 'docked', 'pilotHome', 'pilotHomeMiss', 'pilotOut', 'pilotStuck', 'pilotWait', 'propWalk', 'slow']);   // pilotOut: the harbour pilot's one line (v2/sim/sailOut.js)
   // the open lake: no basin, no line
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: { sample: (x, z, t) => steadyWind(2, 0)(x, z, t) }, start: { x: 0, z: 0, headingDeg: 90, speed: 3 } });
   const said = [];

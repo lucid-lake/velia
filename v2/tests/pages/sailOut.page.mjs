@@ -3,6 +3,7 @@
 //                                 sails up, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
 //                                 element; the skipper's row carries the pilot's line while it runs; no page errors
 //   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
+//   back in the slip mid-way    Start again or the marina's pin while the pilot is on the way out: a fresh pilot casts off again
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
 //   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
 //   the way home                  Sail here to the marina with a status line up: the pilot's own line still shows
@@ -67,6 +68,20 @@ try {
     await page.waitForTimeout(300);
     const s = await st(page);
     check(s.state === 'taken' && s.why === 'hand' && s.engine === 'running', `desktop: the A key hands her over, the engine running (${JSON.stringify({ state: s.state, why: s.why, engine: s.engine })})`);
+    await ctx.close();
+  }
+  for (const [how, act] of [['Start again', () => window.__velia.knockdown.again()], ['the marina pin', () => window.__velia.birthplaces.moveTo('harbour')]]) {
+    // back in the slip while the pilot is still on the way out: a fresh pilot casts off again (the old one used to read the move as
+    // the player's hand and leave her tied up for good)
+    const { ctx, page, errors } = await open(DESK, '&speed=4');
+    check(await until(page, () => ['turn', 'out'].includes(window.__velia.sailOut()?.state), null, 120000), `${how}: the pilot on the way out`);
+    await page.evaluate(() => { window.__p0 = window.__velia.sailOut(); });
+    await page.evaluate(act);
+    check(await until(page, () => window.__velia.sea.berthed, null, 10000), `${how}: back in the slip`);
+    const fresh = await until(page, () => { const p = window.__velia.sailOut(); return !!p && p !== window.__p0 && p.running && p.state === 'astern'; }, null, 60000);
+    const s = await st(page);
+    check(fresh, `${how}: a fresh pilot casts off from the slip (${JSON.stringify({ state: s.state, why: s.why, mode: s.mode })})`);
+    check(errors.length === 0, `${how}: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
   {
