@@ -59,6 +59,8 @@ export const DOCK_NOTES = Object.freeze({
   // the harbour pilot bringing her home (v2/sim/sailHome.js): its one line
   pilotHome: { text: 'Bringing her in to her berth. Take the helm any time.', lean: 'crew' },
   pilotWait: { text: 'Too much wind to bring her alongside. I’ll hold her outside the gap.', lean: 'crew' },
+  // its go-rounds spent: it lets go, the engine in neutral, and the player is told she is theirs
+  pilotHomeMiss: { text: 'She won’t lie alongside. She’s yours, the engine in neutral.', lean: 'must' },
 });
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
 // A pilot's one line, asked for again until the row shows it: the row keeps a waiting note only 4 s, so a status line up at the

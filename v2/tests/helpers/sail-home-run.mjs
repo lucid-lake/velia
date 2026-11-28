@@ -13,13 +13,13 @@ const PIERS = piersOf(JSON.parse(readFileSync(new URL('../../assets/towns/piers.
 const BERTHS = freeBerths(H, { occupied: [5, 7, 13, 15] });
 const OUTLINE = hullOutline(15);
 
-export function homeRun({ windFrom = 200, windMs = 4, from = { x: 12800, z: -855, headingDeg: 163, speed: 2.4 }, until = (P) => !P.running && P.state !== 'idle', maxS = 420, inputAt = null } = {}) {
+export function homeRun({ windFrom = 200, windMs = 4, from = { x: 12800, z: -855, headingDeg: 163, speed: 2.4 }, until = (P) => !P.running && P.state !== 'idle', maxS = 420, inputAt = null, S = undefined } = {}) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -7, wind: { sample: (x, z, t) => steadyWind(windMs, windFrom)(x, z, t) }, start: from });
   const said = [];
   const sea = createSeamanship({ B, depthAt: () => 7, piers: PIERS, say: (id) => said.push(id), timeScale: 1 });
   B.sea = sea;
   const rule = createDockRule({ berths: BERTHS, outline: OUTLINE }), TK = createTackle({ piers: PIERS });
-  const P = createSailHome({ B, sea, say: (id) => said.push(id) });
+  const P = createSailHome({ B, sea, say: (id) => said.push(id), S });
   for (let i = 0; i < 180; i++) B.step(1 / 60, { steer: 0, pull: 0 });
   const started = P.start();
   let t = 0, docked = null, minGap = Infinity, maxV = 0, steered = false;

@@ -69,6 +69,9 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
     if (assistWas != null) { const h = B.holdHeading; B.setPilot(assistWas); if (assistWas && h != null) B.holdCourse(h); }
     assistWas = null;
   }
+  // the go-rounds spent: the pilot lets go with her out of gear (the lever it left ahead would drive her on, onto the shallows) and
+  // says she is the player's
+  const giveUp = () => { P.stop('stuck'); eng.setLever(0); say('pilotHomeMiss'); };
   const P = {
     get state() { return state; }, get why() { return why; }, get waypoint() { return wp; }, get startT() { return startT; },
     get running() { return ['prep', 'in', 'stop', 'wait'].includes(state); },
@@ -116,7 +119,7 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
         steerTo(hh + shy(s) + lead);
         const togo = toBerth();
         if (wp >= home.finalFrom && togo < S.stopM + Math.max(0, s.u) ** 2 / (2 * S.brakeMs2)) { state = 'stop'; stopT = 0; mine(); return state; }
-        if (wp >= home.finalFrom && sea.tackle.state.pierGap > S.offM * 2 && togo < 10) { if (++tries > S.tries) P.stop('stuck'); else wp = home.turnFrom - 1; mine(); return state; }   // set well off the dock on the run in: round again   // her way off in time (the lever astern takes about brakeMs2)
+        if (wp >= home.finalFrom && sea.tackle.state.pierGap > S.offM * 2 && togo < 10) { if (++tries > S.tries) giveUp(); else wp = home.turnFrom - 1; mine(); return state; }   // set well off the dock on the run in: round again   // her way off in time (the lever astern takes about brakeMs2)
         if (off > S.turnDeg && inBasin()) setLever(s.u > S.turnMs ? S.brakeLever : burst(s));
         else {
           const want = wp >= home.finalFrom ? clamp(S.finalK * togo, S.finalMinMs, S.basinMs) : wp >= home.turnFrom ? S.turnInMs : inBasin() ? S.basinMs : S.outMs;
@@ -136,12 +139,12 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
         else setLever(0);
         // not made fast: blown off the dock, or too long at it: she goes round again (back to the basin's east end) and tries once more;
         // a second miss and the pilot lets go (the player has her as she lies)
-        if (sea.tackle.state.pierGap > S.offM || stopT > S.stopS) { if (++tries > S.tries) P.stop('stuck'); else { state = 'in'; wp = home.turnFrom - 1; } }
+        if (sea.tackle.state.pierGap > S.offM || stopT > S.stopS) { if (++tries > S.tries) giveUp(); else { state = 'in'; wp = home.turnFrom - 1; } }
         mine(); return state;
       }
       return state;
     },
   };
-  sea.hush = ((prev) => (id) => (P.running && id !== 'pilotHome' && id !== 'pilotWait') || !!prev?.(id))(sea.hush);   // its one line while it runs
+  sea.hush = ((prev) => (id) => (P.running && id !== 'pilotHome' && id !== 'pilotWait') || !!prev?.(id))(sea.hush);   // its one line while it runs (pilotHomeMiss is said once it has let go)
   return P;
 }
