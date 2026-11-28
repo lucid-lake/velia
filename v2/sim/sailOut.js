@@ -145,6 +145,9 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
   }
   const P = {
     get state() { return state; }, get waypoint() { return wp; }, get running() { return ['astern', 'turn', 'out', 'reach'].includes(state); },
+    // the pilot has her, or casts off in a moment (armed in the slip): the first sail's intro waits for her (v2/ui/sail.js introHold),
+    // so the cast-off's own line never cuts it short a moment after it shows
+    get holding() { return state === 'armed' || P.running; },
     get startT() { return startT; }, get doneT() { return doneT; }, get reach() { return reach; },
     // AUTO can hand her back to the pilot while she is still on the way out (not once she has the reach)
     get canResume() { return state === 'taken' && !reach && fromEntrance() < S.openMaxM; },

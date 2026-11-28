@@ -123,7 +123,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
-  services.provide('introHold', () => !!world.sailOut?.()?.running);   // the first sail's intro waits while the marina's pilot motors her out (src/ui/firstSailGuide.js holdIntro)
+  services.provide('introHold', () => !!world.sailOut?.()?.holding);   // the first sail's intro waits while the marina's pilot is about to cast off or motors her out (src/ui/firstSailGuide.js holdIntro)
   const navToMark = () => { const pl = services.get('pilot'); if (mode === 'sail' && !world.raceOn?.() && pl && pl.mode === 'off') pl.auto(); };
   const sailing = () => mode === 'sail';
 
