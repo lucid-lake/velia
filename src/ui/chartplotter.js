@@ -31,6 +31,9 @@
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
 // cp.setDestination({ x, z, name, label }): label is a short name the small round chart prints beside the mark.
+// glance: (boat) => { rimM, ringNm, label, up: 'north' | 'head', place } (v2's Chart dial, v2/ui/chart/chartGlance.js): the small chart's
+// scale, its card (north-up: an amber N on the band, no lubber mark), a bold boat mark with a short heading line, the place line in its
+// foot, a set mark's row in place of the depth; without it the small chart is v1's (head-up, 1 km, the nearest place's row).
 // The passage plan (owner go 2026-11-12): with { plan: true } the enlarged chart is the planner, with no mode:
 // a tap on the water appends a waypoint, a tap on a name appends that place, a tap on a ring removes it, a drag moves it, a
 // tap on a leg's midpoint dot inserts one. Each is told as onPick({ op: 'add' | 'insert' | 'move' | 'remove', index, x, z,
@@ -119,6 +122,9 @@ const DEG = Math.PI / 180;
 import { clampT as clamp } from '../sim/core/math.js';
 // the whole lake's two zooms past the bay's three (v2: { lake }), m of half-height
 const LAKE_R = [9600, 19200];
+// the glance dial (v2's { glance }): the boat a little above the centre (the foot holds two short lines, the head one), north drawn
+// in amber, larger, on the band
+const GLANCE_BOAT_AT = 0.47, GLANCE_N = 1.3, GLANCE_BOAT_K = 1.9, GLANCE_HEAD = 0.34;   // the boat mark × the old sloop's; the heading line × the radius (v2/ui/chart/chartGlance.js GLANCE)
 
 // the kayak's chart mark (px at k = 1): the hull stroke's half-length, the paddle's half-span, a blade's half-length and
 // half-width, the ink's alpha; drawn only inside the chart's range (near)
@@ -207,13 +213,13 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, glance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
   }
-  const el = document.createElement('div'); el.className = 'lk-chart';
-  el.innerHTML = '<div class="pane small lk-rd"><canvas></canvas><div class="win"><i class="sc t"></i><i class="sc b"></i><div class="inr t"><div class="rw"><i>HDG</i><b><span class="hdg">000</span>°T</b></div>' + (poi ? '<div class="rw s cogr" hidden><i>COG</i><b><span class="cog">000</span>°</b></div>' : '') + '</div><div class="inr b">' + (poi ? '<div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div><div class="rw s poi"><i class="pk"></i><b><span class="pd"></span><small>nm</small><span class="pb"></span></b></div>' : '<div class="rw"><i>SOG</i><b><span class="sog">0.0</span><small>kn</small></b></div><div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div>') + '</div></div></div><div class="pane big"><canvas></canvas></div><div class="opener lk-rd sm" role="button" aria-label="chart"><span class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span></div>';
+  const el = document.createElement('div'); el.className = glance ? 'lk-chart glance' : 'lk-chart';
+  el.innerHTML = '<div class="pane small lk-rd"><canvas></canvas><div class="win"><i class="sc t"></i><i class="sc b"></i><div class="inr t"><div class="rw"><i>HDG</i><b><span class="hdg">000</span>°T</b></div>' + (poi ? '<div class="rw s cogr" hidden><i>COG</i><b><span class="cog">000</span>°</b></div>' : '') + '</div><div class="inr b">' + (glance ? '<div class="rw pl"><b class="place"></b></div>' : '') + (poi ? '<div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div><div class="rw s poi"><i class="pk"></i><b><span class="pd"></span><small>nm</small><span class="pb"></span></b></div>' : '<div class="rw"><i>SOG</i><b><span class="sog">0.0</span><small>kn</small></b></div><div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div>') + '</div></div></div><div class="pane big"><canvas></canvas></div><div class="opener lk-rd sm" role="button" aria-label="chart"><span class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span></div>';
   root.appendChild(el);
   const small = el.querySelector('.small'), big = el.querySelector('.big'), opener = el.querySelector('.opener');
   // the tools row, bottom-left of the enlarged chart: the passage plan's Set course · Clear (only while a route exists) and
@@ -252,7 +258,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     if (sayEl) { const t = race && course.laid ? `${course.label}${course.done ? ' · sailed' : ''}` : ''; if (sayEl.textContent !== t) sayEl.textContent = t; }
   }
   const cvS = small.querySelector('canvas'), cvB = big.querySelector('canvas');
-  const readEl = el.querySelector('.small .win'), hdgEl = readEl.querySelector('.hdg'), sogEl = readEl.querySelector('.sog'), depEl = readEl.querySelector('.dep'), poiRow = readEl.querySelector('.poi'), poiK = readEl.querySelector('.pk'), poiD = readEl.querySelector('.pd'), poiB = readEl.querySelector('.pb'), cogRow = readEl.querySelector('.cogr'), cogEl = readEl.querySelector('.cog');
+  const readEl = el.querySelector('.small .win'), hdgEl = readEl.querySelector('.hdg'), sogEl = readEl.querySelector('.sog'), depEl = readEl.querySelector('.dep'), poiRow = readEl.querySelector('.poi'), placeEl = readEl.querySelector('.place'), poiK = readEl.querySelector('.pk'), poiD = readEl.querySelector('.pd'), poiB = readEl.querySelector('.pb'), cogRow = readEl.querySelector('.cogr'), cogEl = readEl.querySelector('.cog');
 
   // ---- the static marks (world metres) ----
   const L = shoreline ?? {}, marks = [];
@@ -558,8 +564,9 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   // ---- drawing ----
   const stats = { redraws: 0, drawMs: [], updateMs: [], maxDrawMs: 0 };
   const P = [0, 0], Q = [0, 0];
-  function drawBase(g, view, rWorld, wc, night) {
+  function drawBase(g, view, rWorld, wc, night, coarse = false) {
     if (far) drawLayer(g, view, rWorld, wc, night, far);
+    if (coarse && far?.bases.day && (night < 0.02 || far.bases.night)) return;   // the glance's wide scales: the lake's base alone (the bay's, still building in slices, showed as a box)
     drawLayer(g, view, rWorld, wc, night, fine);
   }
   function drawLayer(g, view, rWorld, wc, night, { B, BW, BH, mpp: baseM, bases }) {
@@ -673,7 +680,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     }
   }
 
-  function drawChart(g, S, view, { isBig, rWorld, wc, inside }) {
+  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null }) {
     const night = nightOf(sunElevDeg()), pal = night > 0.5 ? PALETTES.night : PALETTES.day;
     const ink = lerp3(PALETTES.day.ink, PALETTES.night.ink, night), bg = lerp3(PALETTES.day.bg, PALETTES.night.bg, night);
     const I = (a) => rgba(ink, a * (1 - 0.18 * night));
@@ -692,7 +699,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     g.clearRect(0, 0, S, S);
     g.fillStyle = rgba(bg, 1); g.fillRect(0, 0, S, S);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'medium';
-    drawBase(g, view, rWorld, wc, night);
+    drawBase(g, view, rWorld, wc, night, !!gl && view.mPerPx >= 20);
     if (!bases.day && !bases.night) { g.font = `400 ${isBig ? 15 : 13}px ${UI}`; g.textAlign = 'center'; g.fillStyle = I(0.8); g.fillText('charting…', S / 2, S / 2 + 4); }
     g.lineJoin = 'round'; g.lineCap = 'round';
     const mpp = view.mPerPx, near = (x, z, pad = 0) => inside(x, z, pad);
@@ -989,19 +996,26 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     if (s) {
       view.toPx(s.x, s.z, P);
       const [hx, hy] = view.dirPx(s.heading), [cx, cy] = view.dirPx(s.cog ?? s.heading);
-      g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + hx * S * 1.2, P[1] + hy * S * 1.2); g.strokeStyle = I(0.5); g.lineWidth = 1; g.stroke();
+      const bk = gl ? 1.1 * GLANCE_BOAT_K * clamp(S / 176, 0.8, 1.25) : 0;   // the glance: a bold boat mark (31 px long at 176 px) and a short amber heading line from her bow
+      if (!gl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + hx * S * 1.2, P[1] + hy * S * 1.2); g.strokeStyle = I(0.5); g.lineWidth = 1; g.stroke(); }
+      else {
+        const L0 = 7.5 * bk, L1 = L0 + S / 2 * GLANCE_HEAD;
+        g.beginPath(); g.moveTo(P[0] + hx * L0, P[1] + hy * L0); g.lineTo(P[0] + hx * L1, P[1] + hy * L1);
+        g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 5; g.stroke(); g.strokeStyle = A(1); g.lineWidth = 2.4; g.stroke();
+        drawn.boatMark = { len: +(15 * bk).toFixed(1), head: +(L1 - L0).toFixed(1), x: +P[0].toFixed(1), y: +P[1].toFixed(1) };
+      }
       const v = (s.sog ?? 0) * 60 / mpp;
-      if (v > 3) {
+      if (v > 3 && (!gl || isPro)) {
         g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * v, P[1] + cy * v);
         g.strokeStyle = rgba(bg, 0.8); g.lineWidth = 3.6; g.stroke(); g.strokeStyle = A(0.95); g.lineWidth = 1.6; g.stroke();
         const px2 = -cy, py2 = cx;
         g.beginPath(); g.moveTo(P[0] + cx * v + px2 * 3.4, P[1] + cy * v + py2 * 3.4); g.lineTo(P[0] + cx * v - px2 * 3.4, P[1] + cy * v - py2 * 3.4); g.stroke();
       }
       g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
-      const k = isBig ? 1.25 : 1.1;
+      const k = isBig ? 1.25 : gl ? bk : 1.1;
       g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
-      g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.8; g.stroke();
-      g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.7; g.stroke();
+      g.strokeStyle = rgba(bg, 0.85); g.lineWidth = gl ? 5 : 3.8; g.stroke();
+      g.fillStyle = A(gl ? 0.85 : 0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = gl ? 2 : 1.7; g.stroke();
       g.restore();
     }
 
@@ -1016,18 +1030,26 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       const fsC = Math.round(clamp(S / 16, 12, 15));
       g.font = `500 ${fsC}px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const [d, c] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) {
-        const [ux, uy] = view.dirPx(d * DEG); g.fillStyle = d === 0 ? I(CHART_TEXT_ALPHA.north) : I(CHART_TEXT_ALPHA.label); g.fillText(c, R + ux * (R - bandW / 2 - 0.5), R + uy * (R - bandW / 2 - 0.5) + 0.5);
+        const [ux, uy] = view.dirPx(d * DEG), x = R + ux * (R - bandW / 2 - 0.5), y = R + uy * (R - bandW / 2 - 0.5) + 0.5;
+        if (gl && d === 0) {   // the glance: north in amber, bold and larger, on a disc of the band's ground, a pointer to the rim
+          const f = Math.round(fsC * GLANCE_N), rr = bandW / 2 + 0.5;   // the disc fills the band, the letter its height
+          g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.95); g.fill(); g.strokeStyle = A(0.95); g.lineWidth = 1.5; g.stroke();
+          g.font = `700 ${f}px ${UI}`; g.fillStyle = A(1); g.fillText(c, x, y + 1); g.font = `500 ${fsC}px ${UI}`;
+          drawn.north = { x: +x.toFixed(1), y: +y.toFixed(1), fs: f };
+          continue;
+        }
+        g.fillStyle = d === 0 ? I(CHART_TEXT_ALPHA.north) : I(CHART_TEXT_ALPHA.label); g.fillText(c, x, y);
       }
-      // the lubber mark: the bow's own, fixed at the top of the card
-      g.beginPath(); g.moveTo(R, bandW + 1); g.lineTo(R - 5, bandW + 10); g.lineTo(R + 5, bandW + 10); g.closePath();
-      g.fillStyle = A(1); g.fill(); g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 1; g.stroke();
+      // the lubber mark: the bow's own, fixed at the top of the card (a heading-up card only: north-up, the boat mark shows the bow)
+      if (!gl || gl.up !== 'north') { g.beginPath(); g.moveTo(R, bandW + 1); g.lineTo(R - 5, bandW + 10); g.lineTo(R + 5, bandW + 10); g.closePath();
+        g.fillStyle = A(1); g.fill(); g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 1; g.stroke(); }
       // a range ring at a quarter of a nautical mile about the boat
       if (s) {
         view.toPx(s.x, s.z, P);
-        const RR = NM / 4 / mpp;
+        const RR = NM * (gl?.ringNm ?? 0.25) / mpp;
         g.beginPath(); g.arc(P[0], P[1], RR, 0, Math.PI * 2); g.setLineDash([2, 4]); g.strokeStyle = I(0.5); g.lineWidth = 1; g.stroke(); g.setLineDash([]);
         const [nx] = view.dirPx(0), left = nx > 0;
-        if (isBig || S >= 150) txt('¼ nm', P[0] + (left ? -1 : 1) * (RR + 6), P[1], { align: left ? 'right' : 'left', fs: 12, a: CHART_TEXT_ALPHA.scale });   // an upright phone's 110 px circle: the ring alone (its words clipped at the rim)
+        if (isBig || S >= 150) txt(gl?.label ?? '¼ nm', P[0] + (left ? -1 : 1) * (RR + 6), P[1], { align: left ? 'right' : 'left', fs: 12, a: CHART_TEXT_ALPHA.scale });   // an upright phone's 110 px circle: the ring alone (its words clipped at the rim)
       }
       // the mini map (?dials=v2): the shore and the shallows as amber arcs on the compass band, the birthplaces, the nearest point of interest
       if (s && shoreWarn) {   // shoreWarn(heightAt, x, z) → the first hazard's distance on each of n bearings (0: none), within reach m
@@ -1048,8 +1070,8 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
         g.lineWidth = 1.2; g.strokeStyle = I(0.95); g.beginPath(); g.arc(x, y, 3.8, 0, Math.PI * 2); g.stroke();
         g.beginPath(); for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(x + dx * 3.8, y + dy * 3.8); g.lineTo(x + dx * 6.5, y + dy * 6.5); } g.stroke();
       }
-      const pq = s && poi ? poi() : null;
-      drawn.poi = pq ? { kind: pq.kind, name: pq.name ?? '', dM: Math.round(pq.dM), brg: Math.round(pq.brgDeg) } : null;
+      const pq0 = s && poi ? poi() : null, pq = gl && pq0 && pq0.kind !== 'mark' && pq0.kind !== 'race' ? null : pq0;   // the glance: the place line says where she is; the line points only to a mark she set
+      drawn.poi = pq0 ? { kind: pq0.kind, name: pq0.name ?? '', dM: Math.round(pq0.dM), brg: Math.round(pq0.brgDeg) } : null;
       if (pq) {
         view.toPx(s.x, s.z, P); const x0 = P[0], y0 = P[1];
         const [ux, uy] = view.dirPx(pq.brgDeg * DEG), rin = R - bandW - 4;
@@ -1114,15 +1136,22 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       const hd = String(Math.round(((s.heading * 180 / Math.PI) % 360 + 360) % 360) % 360).padStart(3, '0'), sg = toKn(s.sog ?? 0).toFixed(1), dpv = Math.max(0, s.depthM ?? -gridOrTerrain(s.x, s.z)), dp = dpv < 10 ? dpv.toFixed(1) : String(Math.round(dpv)), al = s.sounderLevel | 0;   // a sounder reads a tenth of a metre in the shallows
       if (hdgEl.textContent !== hd) hdgEl.textContent = hd; if (sogEl && sogEl.textContent !== sg) sogEl.textContent = sg;
       if (cogRow) { const on = !!cogOn(); if (cogRow.hidden === on) cogRow.hidden = !on; if (on) { const cg = String(Math.round((((s.cog ?? s.heading) * 180 / Math.PI) % 360 + 360) % 360) % 360).padStart(3, '0'); if (cogEl.textContent !== cg) cogEl.textContent = cg; } }
-      if (poiRow) { const pq = poi?.(); poiRow.style.visibility = pq ? '' : 'hidden'; if (pq) { if (poiK.textContent !== pq.label) poiK.textContent = pq.label; const dt2 = pq.dText, bt = pq.bText ?? ''; if (poiD.textContent !== dt2) poiD.textContent = dt2; if (poiB.textContent !== bt) poiB.textContent = bt; } } if (depEl.textContent !== dp) depEl.textContent = dp;
+      // the glance (v2, v2/ui/chart/chartGlance.js): the scale, north-up, the place line; the foot's third line is the set mark's
+      // row while one is set (the depth comes back with the sounder's alarm), else the depth
+      const gl = glance ? glance(s) : null;
+      if (gl && placeEl.textContent !== gl.place) placeEl.textContent = gl.place;
+      if (poiRow) { const pq0 = poi?.(), pq = gl && pq0 && pq0.kind !== 'mark' && pq0.kind !== 'race' ? null : pq0; poiRow.style.visibility = pq ? '' : 'hidden';
+        if (gl) { poiRow.hidden = !pq; const dr = depEl.closest('.rw'), hide = !!pq && !al; if (dr.hidden !== hide) dr.hidden = hide; }
+        if (pq) { if (poiK.textContent !== pq.label) poiK.textContent = pq.label; const dt2 = pq.dText, bt = pq.bText ?? ''; if (poiD.textContent !== dt2) poiD.textContent = dt2; if (poiB.textContent !== bt) poiB.textContent = bt; } } if (depEl.textContent !== dp) depEl.textContent = dp;
       const rwS = depEl.closest('.rw'); if (rwS && (rwS.dataset.alarm ?? '') !== (al ? String(al) : '')) { if (al) rwS.dataset.alarm = String(al); else delete rwS.dataset.alarm; }
-      const S = sS, mpp = PLOT.smallR / (S / 2);
-      const view = makeView({ cx: s.x, cz: s.z, mPerPx: mpp, rot: s.heading, ox: S / 2, oy: S * PLOT.boatAt });
+      const S = sS, rimM = gl?.rimM ?? PLOT.smallR, mpp = rimM / (S / 2), nUp = gl?.up === 'north';
+      const view = makeView({ cx: s.x, cz: s.z, mPerPx: mpp, rot: nUp ? 0 : s.heading, ox: S / 2, oy: S * (gl ? GLANCE_BOAT_AT : PLOT.boatAt) });
       const wc = view.toWorld(S / 2, S / 2);
-      const inside = (x, z, pad = 0) => Math.hypot(x - wc[0], z - wc[1]) < PLOT.smallR + pad;
+      const inside = (x, z, pad = 0) => Math.hypot(x - wc[0], z - wc[1]) < rimM + pad;
+      drawn.glance = gl ? { rimM, up: gl.up, place: gl.place, label: gl.label } : null;
       const g = cvS.getContext('2d');
       g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
-      plan = drawChart(g, S, view, { isBig: false, rWorld: PLOT.smallR, wc, inside }) ?? plan;
+      plan = drawChart(g, S, view, { isBig: false, rWorld: rimM, wc, inside, gl }) ?? plan;
       g.restore();
     }
     if (st.big && s) {
@@ -1183,6 +1212,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       updateMsMean: +(stats.updateMs.reduce((a, b) => a + b, 0) / Math.max(1, stats.updateMs.length)).toFixed(4), updateMsP99: +pct(stats.updateMs, 0.99).toFixed(3),
       build: Object.fromEntries(Object.entries(buildMs).map(([k, v]) => [k, +v.toFixed(2)])), base: [BW, BH], grid: [grid.w, grid.h],
       lake: far ? { build: Object.fromEntries(Object.entries(far.ms).map(([k, v]) => [k, +v.toFixed(2)])), base: [far.BW, far.BH], grid: [far.grid.w, far.grid.h] } : null,
-      contourSegs: Object.fromEntries([0, ...PLOT.contours].map((d) => [d, (contours[d]?.length ?? 0) / 4])), route: route.length ? { ...drawn } : null, poi: drawn.poi ?? null, shoreArcs: drawn.shoreArcs ?? null }),
+      contourSegs: Object.fromEntries([0, ...PLOT.contours].map((d) => [d, (contours[d]?.length ?? 0) / 4])), route: route.length ? { ...drawn } : null, poi: drawn.poi ?? null, shoreArcs: drawn.shoreArcs ?? null,
+      glance: drawn.glance ? { ...drawn.glance, north: drawn.north ?? null, boat: drawn.boatMark ?? null, size: sS } : null }),
   };
 }
