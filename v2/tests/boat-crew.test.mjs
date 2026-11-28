@@ -99,7 +99,12 @@ test('no clipping through a tack: the boom, the wheel, the coaming, the hull and
   } });
   run(0.42, 14); run(-0.42, 14); run(0.5, 22); run(1.2, 6);
   assert.ok(crossFrames > 100, `the crew crossed (${crossFrames} frames)`);
-  assert.ok(duckMax > 0.5, `the crew ducked under the swinging boom (duck ${duckMax.toFixed(2)})`);
+  // (in a tack she crosses after her winch work, the boom already out over the seat: she walks across upright, the knees barely
+  // bent; with the boom on the centreline overhead she crosses ducked: a task across under engine, the boom amidships)
+  assert.ok(duckMax < 0.5, `the boom was out over the seat as she crossed (duck ${duckMax.toFixed(2)})`);
+  const D = createBoatCrew(); let duckMid = 0;
+  for (let t = 0; t < 10; t += 1 / 60) { D.step(1 / 60, { heel: 0, pitch: 0, boom: 0.03, rudder: 0, furl: 1, dock: { docked: false, fenders: t > 3 ? -1 : 0, motoring: true } }); if (D.state.cross >= 0) duckMid = Math.max(duckMid, D.state.duck); }
+  assert.ok(duckMid > 0.5, `the crew ducked under the boom amidships (duck ${duckMid.toFixed(2)})`);
   assert.ok(minBoom > HALCYON.boom.bottom + 0.15, `the boom ${minBoom.toFixed(3)} m from the nearest joint`);
   assert.ok(minWheel > 0.2, `the crew ${minWheel.toFixed(3)} m from the wheel's rim (the primary winch she works is beside it)`);
   assert.ok(minHelmBody > 0.08, `the helmsman's body ${minHelmBody.toFixed(3)} m from the rim`);
