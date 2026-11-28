@@ -29,7 +29,7 @@ const freePort = () => new Promise((ok, no) => {
 });
 
 const { createServer } = await import('vite');
-const port = await freePort();
+const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
 const server = await createServer({
   root: V2 ? resolve(ROOT, 'v2') : ROOT,
   configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'),
