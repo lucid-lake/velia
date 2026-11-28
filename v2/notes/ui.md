@@ -467,7 +467,7 @@ rate tracks what shakes the horizon, not the wind or a wave height the hull does
 over 6 s, so it never pops. The Boat view is untouched. The steady-horizon switch is gone: this is the steady horizon, always on. **Reduce Motion**
 (the OS's `prefers-reduced-motion`, `reducedNow()`, read live) holds the old Calm values in both views: heel and pitch cancel 0.85
 over 0.5 s, 35 % of the heave, no surf breath in the Boat view; it is the one accessibility signal (the speed camera, the trim
-nudge, the menu drift, the fly-over, the cockpit's glide and the cinematic intro read it). No setting, no stored key (an old
+nudge, the menu drift, the fly-over, the cockpit's glide and the short arrival read it). No setting, no stored key (an old
 `velia.calmcam.v1` is ignored), no flag, no `B.calm`. Tests: `v2/tests/launch-gate.test.mjs`; evidence: `tools/v2-steady-helm.mjs`.
 
 **No classic row on the cards** (owner, 2026-11-15: drop the classic row unless needed; supersedes 2026-11-14's row on the
@@ -483,6 +483,20 @@ home card keeps ENTER: a tap on a mode already enters it there (home.js createEn
 
 **The share card.** `index.html` carries v1's description, og and twitter tags; the build ships `brand/social/velia-share.jpg`.
 The robots noindex meta stays in v2's own source and `dist-v2/`; the switch build drops it (below).
+
+## The short arrival (2026-11-27: ui/arrival.js; it replaced the cinematic intro)
+
+The cinematic intro (2026-11-18: 2.39:1 letterbox bars, the composite's lens look, the top bar and the cockpit staged in after 5 s)
+is gone, with its code (`ui/cinematicIntro.js`, the lens look in `render/bloom.js` and `render/shaders.js`, the Post uniform's `c`
+row), its feature row (`cinematicIntro`) and its flag (`?cinema=`); it had no Setup row. In its place, on the first Sail or Cruise of
+a page load from the home card, the camera eases from a slightly wider view of the start (the eye 60 % further back from her and
+2.2 m higher, the aim and the lens the view's own) into the Boat view (the close chase) over 2.6 s, a quintic ease. Nothing else
+changes: the HUD and the cockpit are up from the first frame, the skipper's first line no longer waits, the controls work at once (a
+first throttle touch at the marina casts off during it). Any key, click, touch or wheel ends it at once: the next frame is the Boat
+view, no ease out. It takes the start's camera: the hero glance's hold (`birthCam`) gives way to it. Where: every live page, a phone
+too (a camera ease only, no DOM, no pass; the boat frames clear of the thumb rings); never Regatta (a first Regatta spends it), a later
+mode switch, Reduce Motion, a capture, `?headless=1` or an automated browser (`src/core/features.js arrival`; `?arrival=1` turns it on
+there, `=0` off). Tests: `v2/tests/arrival.test.mjs`, `v2/tests/pages/arrival.page.mjs`.
 
 ## The logbook (fix(v2): LOG, 2026-11-13: ui/logbook.js, ui/logbookWorld.json)
 Owner, 2026-11-13: "click Log button nothing happen". The cause: v2 had no logbook, so the front door passed v1's home card

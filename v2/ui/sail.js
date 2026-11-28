@@ -207,12 +207,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   } } : null;
   const captain = createCaptainView({ state: () => phys.state, once, always: true,
     ...(dialMods ? { wedge: 'apparent', luffDeg: (s) => Math.round(luffAwaDeg(BOAT_P, s.leeway ?? 0)), pos: !dialsV2, coach } : {}) });
-  // the Pro instruments panel (ui/proHud.js): a desktop, Setup's row (off by default) or ?prohud=1, the cockpit up, not the intro
+  // the Pro instruments panel (ui/proHud.js): a desktop, Setup's row (off by default) or ?prohud=1, the cockpit up
   const proPolicy = feature('proHud').on, proStore = proHudSettings(), proFlag = parseV2Flags(globalThis.location?.search ?? '').prohud ?? null;
   let proClosed = false;   // the ×: Setup's off, and closed for this load even under ?prohud=1
   if (proPolicy) proStore.listen((on) => { proClosed = !on; });
   const proHud = proPolicy ? createProHud({ state: () => phys.state, onClose: () => { proClosed = true; proStore.set(false); },
-    shown: () => proHudShown({ allowed: proHudAllowed({ policy: proPolicy, flag: proFlag, stored: proStore.on }), closed: proClosed, cockpitUp: ckUp, intro: document.documentElement.classList.contains('lk-intro-on') }) }) : null;
+    shown: () => proHudShown({ allowed: proHudAllowed({ policy: proPolicy, flag: proFlag, stored: proStore.on }), closed: proClosed, cockpitUp: ckUp }) }) : null;
   services.provide('captain', captain);
   const terrainShim = { heightAt: (x, z) => terrain.field.height(x, z) };
   // Setup's shallow water (v1's src/sail/grounding.js: the assist bears away from a shoal, the sounder, R.'s words), on the boat's
@@ -500,14 +500,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     engine: eng?.state ?? 'off', rpm: eng?.rpm ?? 0, lever: eng?.lever ?? 0,
     tack: { offer: !!tackBtn?.offer, active: !!tackBtn?.active, kind: tackBtn?.kind },
   });
-  // the cinematic intro (ui/cinematicIntro.js): while it holds the cockpit, the station sees the Calm HUD's view with the dashboard down,
-  // so the cockpit stays sunk and rises on the fold's own glide when the hold ends (the fold and its API unchanged)
-  let heldProxy = null;
-  const heldCalm = () => (heldProxy ??= Object.create(calm, { view: { get: () => ({ ...calm.view, dash: false }) } }));
   station = rig ? createStation({ rig, state: () => phys.state, furl: () => ctl.furl ?? 0, hidden: dashHidden, helmView: () => views.view === 'helm' || views.k > 0.5,
     onUse: used, coarse: isCoarse(), once, flags: { ...flags, cockpitroll: parseV2Flags(location.search).cockpitroll }, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
     panelRect: (lay) => { panel?.place(lay.panel, lay.form, lay); throttle?.place(lay.thr, { word: lay.word, knob: lay.knob, eng: lay.eng, steps: lay.steps, litAt: lay.litAt, form: lay.form === 'cockpit' ? 'cockpit' : null }); trimPanel.place(lay.trim); trimLay = lay; },
-    jibOn: () => true, fade: () => calm.slotTargets ?? null, free: () => B.free, cockpit: cockpitStates, calm: () => (services.get('intro')?.cockpitHeld ? heldCalm() : calm), pro: proRecess, exposure,
+    jibOn: () => true, fade: () => calm.slotTargets ?? null, free: () => B.free, cockpit: cockpitStates, calm: () => calm, pro: proRecess, exposure,
     open: { chart: openChartPage, log: openLogPage } }) : null;   // the cockpit's dials open their pages (owner 2026-11-17): the chart dial the chart, the wind dial the logbook
   services.provide('station', station); services.provide('panel', panel);
   tackBtn = station ? createTackButton({ pads, state: () => phys.state, rects: () => station.rects, shown: () => station.shown && station.form !== 'cockpit' && views.view !== 'helm' && views.k < 0.5, onUse: used }) : null;   // the cockpit: TACK is the pilot head's key (ui/autopilot.js), the pill stands down

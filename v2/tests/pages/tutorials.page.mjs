@@ -37,7 +37,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1280, height: H } });
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript((s) => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0&cinema=0`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0&arrival=0`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
     const keyRows = await page.evaluate(async () => { const m = await import('/ui/keyMap.js'); return Object.fromEntries(m.KEY_ROWS.map((r) => [r.id, r.k])); });
     await page.click('#lk-load .lk-link[data-go=keys]'); await wait(400);

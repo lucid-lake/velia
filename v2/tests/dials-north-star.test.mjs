@@ -4,8 +4,8 @@
 //   the Coach writes no word (owner 2026-11-25): trimCue and heelCue only colour the sails; the skipper's trim tips are never held
 //   the nearest place: the beacon's target (a mark, the race's next mark) first, else the nearest birthplace or anchorage past 200 m
 //   the shore arcs: the bearings with land or shallow water within 240 m, none in open water
-//   the Pro panel: off by default, the stored choice persists, ?prohud= overrides, the shown rule (the cockpit up, not the intro,
-//     not closed), the × calls onClose, its six lines
+//   the Pro panel: off by default, the stored choice persists, ?prohud= overrides, the shown rule (the cockpit up, not
+//     closed), the × calls onClose, its six lines
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trimCue, heelCue, nearestPoi, nmText, shoreArcs, poiRow, DIALS_V2 } from '../ui/dialsV2.js';
@@ -94,10 +94,9 @@ test('the Pro panel: off by default; the stored choice persists; ?prohud overrid
   S.set(false);
 });
 
-test('the Pro panel\'s rule matches the perf panel\'s: the cockpit up (folded, Clear, Cruise, Tessie take it), not the intro, not closed', () => {
+test('the Pro panel\'s rule matches the perf panel\'s: the cockpit up (folded, Clear, Cruise, Tessie take it), not closed', () => {
   assert.equal(proHudShown({ allowed: true, cockpitUp: true }), true);
   assert.equal(proHudShown({ allowed: true, cockpitUp: false }), false, 'folded, Clear, Instruments, Cruise, Tessie: cockpitUp false');
-  assert.equal(proHudShown({ allowed: true, cockpitUp: true, intro: true }), false, 'the cinematic intro');
   assert.equal(proHudShown({ allowed: true, cockpitUp: true, closed: true }), false, 'the ×');
   assert.equal(proHudShown({ allowed: false, cockpitUp: true }), false, 'Setup off');
 });

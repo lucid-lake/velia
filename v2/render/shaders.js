@@ -4,7 +4,7 @@
 // exposure=6. The sky lives in render/sky.js, the water in render/water.js (M1); M0's analytic sky and plane are gone.
 import { wgslStruct } from '../engine/uniforms.js';
 import { AGX_WGSL } from './grade.js';
-import { POST_WGSL, DITHER_WGSL, LENS_WGSL } from './bloom.js';
+import { POST_WGSL, DITHER_WGSL } from './bloom.js';
 import { PURKINJE_WGSL } from './purkinje.js';   // feat/v2-look-ponlai: the night's Purkinje shift
 import { WLOOK_WGSL, GRADE_WGSL, LENS_RAIN_WGSL, LENS as LENS_RAIN } from './weatherLook.js';   // the weather's look (v2/sim/weatherLook.js) and the rain on the lens
 
@@ -81,7 +81,6 @@ ${POST_WGSL}
 @group(2) @binding(3) var<uniform> PO: Post;          // b.x the bloom's factor (0: none), b.y the dither in 8-bit steps (0: none), b.z the Purkinje amount (0: none), b.w its scale
 ${AGX_WGSL}
 ${DITHER_WGSL}
-${LENS_WGSL}
 ${PURKINJE_WGSL}
 ${WLOOK_WGSL}
 ${GRADE_WGSL}
@@ -127,10 +126,6 @@ fn srgb(c: vec3f) -> vec3f {
   let px = vec2i(v.pos.xy);
   var c = textureLoad(hdr, px, 0).rgb;
   let dim = vec2f(textureDimensions(hdr));
-  if (PO.c.y > 0.0) {   // the cinematic intro's fringe (render/bloom.js LENS): red out, blue in, at the edges only
-    let off = vec2i(round(lensFringe(v.pos.xy, dim, PO.c.y))); let hi = vec2i(dim) - vec2i(1);
-    c.r = textureLoad(hdr, clamp(px + off, vec2i(0), hi), 0).r; c.b = textureLoad(hdr, clamp(px - off, vec2i(0), hi), 0).b;
-  }
   ${mode === 'plain' ? '' : `if (WL.l0.x > 0.001) {   // rain on the lens (render/weatherLook.js): the drop's image from a displaced place, its glint and dark rim
     let lr = lensRain(v.pos.xy, dim);
     if (lr.z > 0.002) { let hi = vec2i(dim) - vec2i(1); c = mix(c, textureLoad(hdr, clamp(px + vec2i(round(lr.xy)), vec2i(0), hi), 0).rgb, lr.z); }
@@ -144,11 +139,9 @@ fn srgb(c: vec3f) -> vec3f {
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
   var x = e + textureSampleLevel(tBloom, sLut, v.pos.xy / dim, 0.0).rgb * PO.b.x;
-  if (PO.c.y > 0.0 && PO.b.x > 0.0) { x += lensStreak(tBloom, sLut, v.pos.xy / dim) * PO.b.x * PO.c.y; }   // the intro's anamorphic streak on the glow
   var o: vec3f;
   if (F.look.x > 0.0) { o = srgb(agx(x)); } else { o = srgb(aces(x)); }
   if (F.look.y > 0.0) { o = mix(o, textureSampleLevel(tLut, sLut, clamp(o, vec3f(0.0), vec3f(1.0)) * (16.0 / 17.0) + 0.5 / 17.0, 0.0).rgb, F.look.y); }
-  if (PO.c.x > 0.0) { o = lensLook(o, v.pos.xy, dim, PO.c.x, PO.c.y, PO.c.z); }   // the cinematic intro's lens look (ui/cinematicIntro.js): 0 outside it
   o += vec3f(dither(v.pos.xy, PO.b.y));   // the 8-bit swap chain's bands broken by a fixed ±1 LSB triangular pattern (render/bloom.js)
   return vec4f(o, 1.0);
 }`;

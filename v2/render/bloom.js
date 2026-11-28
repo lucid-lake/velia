@@ -64,64 +64,11 @@ export const ditherAt = (x, y, lsb = DITHER_LSB) => (ign(x, y) + ign(x + 37, y +
 // the post uniform (group 2 binding 3 of the composite; binding 2 of the bloom's own group): a = exposure, threshold, knee,
 // clamp; b = the composite's bloom factor (0: none), the dither in 8-bit steps, the Purkinje shift's amount (0: none; render/purkinje.js)
 // and its scale to the retinal illuminance
-// c (the cinematic intro, ui/cinematicIntro.js): x the lens look (vignette, the warm/teal grade), y its film effects (grain, the edge
-// fringe, the anamorphic streak), z the grain's frame seed, w 0; all 0 outside the intro
-export const POST_WGSL = `struct Post { a: vec4f, b: vec4f, c: vec4f }`;
+export const POST_WGSL = `struct Post { a: vec4f, b: vec4f }`;
 // the dither, shared by the composite (render/shaders.js TONEMAP): px the fragment's position, lsb the amplitude in steps
 export const DITHER_WGSL = `
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 fn dither(px: vec2f, lsb: f32) -> f32 { return (ign(px) + ign(px + vec2f(37.0, 17.0)) - 1.0) * (lsb / 255.0); }`;
-
-// The cinematic intro's lens look (owner, 2026-11-18; ui/cinematicIntro.js), in the composite only while the intro plays
-// (Post.c.x > 0; a uniform branch, nothing outside it). All of it at its full strength in the bars' hold, eased to 0 with the retract:
-//   vignette  the corners darkened by `vignette` (a share), from `vigIn` to `vigOut` frame heights from the centre
-//   grade     shadows nudged teal, highlights warm (display space, after the tone curve and the noon LUT), by `shadow` / `high`
-//   grain     a triangular per-pixel noise of ± `grain` (display units), strongest in the mid-tones; a hash of the pixel and the
-//             frame's seed (a capture's seed is fixed: the same frame each run)
-//   fringe    a chromatic aberration at the edges only: red out, blue in by `fringe` × r³ frame heights (about 2.4 px in the
-//             corners at 1080 px; under a pixel within 0.55 heights of the centre)
-//   streak    an anamorphic smear of the bloom's glow along the horizontal (8 taps of its mip 0), blue-white, at `streak` of the
-//             bloom's own share; none where the bloom is off
-// Cost: one uniform branch and, in the intro, 2 texture loads, 8 bloom taps and a hash per pixel; nothing on a phone (desktop only)
-export const LENS = Object.freeze({ vignette: 0.3, vigIn: 0.38, vigOut: 1.05, shadow: [-0.012, 0.004, 0.016], high: [0.02, 0.008, -0.018], grain: 0.026, fringe: 0.0021, streak: 0.22, streakStep: 0.014 });
-const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
-export const LENS_WGSL = `
-fn lensHash(p: vec2u, seed: u32) -> f32 {
-  var x = p.x * 1973u + p.y * 9277u + seed * 26699u;
-  x = (x ^ (x >> 16u)) * 0x7feb352du; x = (x ^ (x >> 15u)) * 0x846ca68bu; x = x ^ (x >> 16u);
-  return f32(x) * (1.0 / 4294967296.0);
-}
-// the fringe's offset in px at px (dim the frame's size): along the radius, k × r³ frame heights
-fn lensFringe(px: vec2f, dim: vec2f, k: f32) -> vec2f { let d = (px - 0.5 * dim) / dim.y; return d * dot(d, d) * k * dim.y * ${(LENS.fringe).toFixed(5)}; }
-// the anamorphic streak: the bloom's glow smeared along x (uv the pixel's, tex the bloom's mip 0)
-fn lensStreak(tex: texture_2d<f32>, s: sampler, uv: vec2f) -> vec3f {
-  var a = vec3f(0.0);
-  for (var i = 1; i <= 4; i++) {
-    let o = vec2f(f32(i) * ${LENS.streakStep.toFixed(4)}, 0.0);
-    a += (textureSampleLevel(tex, s, uv + o, 0.0).rgb + textureSampleLevel(tex, s, uv - o, 0.0).rgb) * (1.0 - f32(i) * 0.2);
-  }
-  return a * vec3f(0.55, 0.75, 1.0) * ${LENS.streak.toFixed(3)};
-}
-// the grade, the vignette and the grain on the encoded picture o (k the look, fx the film effects, seed the frame's)
-fn lensLook(o: vec3f, px: vec2f, dim: vec2f, k: f32, fx: f32, seed: f32) -> vec3f {
-  let r = length((px - 0.5 * dim) / dim.y);
-  let l = dot(o, vec3f(0.2126, 0.7152, 0.0722));
-  var c = o + k * mix(${v3(LENS.shadow)}, ${v3(LENS.high)}, smoothstep(0.12, 0.72, l));
-  c *= 1.0 - k * ${LENS.vignette.toFixed(3)} * smoothstep(${LENS.vigIn.toFixed(3)}, ${LENS.vigOut.toFixed(3)}, r);
-  if (fx > 0.0) {
-    let q = vec2u(px); let sd = u32(seed);
-    let g = lensHash(q, sd) + lensHash(q + vec2u(7u, 3u), sd) - 1.0;
-    c += vec3f(g * ${LENS.grain.toFixed(4)} * fx * (0.45 + 0.55 * (1.0 - abs(2.0 * l - 1.0))));
-  }
-  return c;
-}`;
-// the vignette's factor at a pixel (the shader's twin: the tests hold it), k the look's amount
-export function lensVignette(x, y, w, h, k = 1) {
-  const r = Math.hypot((x - 0.5 * w) / h, (y - 0.5 * h) / h), e = Math.min(1, Math.max(0, (r - LENS.vigIn) / (LENS.vigOut - LENS.vigIn)));
-  return 1 - k * LENS.vignette * e * e * (3 - 2 * e);
-}
-// the fringe's offset in px at a pixel (the shader's twin)
-export function lensFringe(x, y, w, h, k = 1) { const dx = (x - 0.5 * w) / h, dy = (y - 0.5 * h) / h, r2 = dx * dx + dy * dy; return [dx * r2 * k * h * LENS.fringe, dy * r2 * k * h * LENS.fringe]; }
 
 export const BLOOM_WGSL = `diagnostic(off, derivative_uniformity);
 ${POST_WGSL}
@@ -162,8 +109,8 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(tSrc, sLin, uv, 0.0).rgb;
 // write(queue, { exposure, gain, dither }) once a frame; view: the texture the composite samples (mip 0, or 1 × 1 black)
 export function createPost({ device, reg, on = true, levels = BLOOM.levels }) {
   const FORMAT = 'rgba16float';
-  const ubuf = device.createBuffer({ label: 'post', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const u = new Float32Array(12);
+  const ubuf = device.createBuffer({ label: 'post', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const u = new Float32Array(8);
   const black = device.createTexture({ label: 'bloom-off', size: [1, 1], format: FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });   // zeroed at creation
   const blackView = black.createView();
   const sampler = device.createSampler({ label: 'bloom', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
@@ -214,9 +161,8 @@ export function createPost({ device, reg, on = true, levels = BLOOM.levels }) {
     get view() { return on && tex ? views[0] : blackView; },
     buffer: ubuf,
     resize, encode,
-    write(queue, { exposure = 1, gain = 0, dither = DITHER_LSB, threshold = BLOOM.threshold, knee = BLOOM.knee, clamp = BLOOM.clamp, lens = 0, lensFx = 0, seed = 0, purkinje = 0, pkScale = 1 } = {}) {
+    write(queue, { exposure = 1, gain = 0, dither = DITHER_LSB, threshold = BLOOM.threshold, knee = BLOOM.knee, clamp = BLOOM.clamp, purkinje = 0, pkScale = 1 } = {}) {
       u[0] = exposure; u[1] = threshold; u[2] = knee; u[3] = clamp; u[4] = on ? gain : 0; u[5] = dither; u[6] = purkinje; u[7] = pkScale;
-      u[8] = lens; u[9] = lensFx; u[10] = seed; u[11] = 0;
       queue.writeBuffer(ubuf, 0, u);
     },
   };

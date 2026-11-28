@@ -22,7 +22,7 @@ try {
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
-    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&cinema=0`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front?.home, null, { timeout: 240000 });
     await page.waitForTimeout(600);
     const cdp = touch ? await ctx.newCDPSession(page) : null;

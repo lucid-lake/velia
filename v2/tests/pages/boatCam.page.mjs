@@ -11,7 +11,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, profile: 'new' };
-const Q = 'mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&cinema=0&wind=2&heading=232&start=1200,-1050';
+const Q = 'mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&arrival=0&wind=2&heading=232&start=1200,-1050';
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 const ready = async (page) => { await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.station, null, { timeout: 240000 }); await page.waitForTimeout(2500); };
 const eye = (page) => page.evaluate(() => { const st = window.__velia.stats(), s = window.__velia.m4.ui.services.get('player').phys.state; return { d: Math.hypot(st.eye[0] - s.x, st.eye[2] - s.z), y: st.eye[1] }; });

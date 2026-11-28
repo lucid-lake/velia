@@ -84,7 +84,7 @@ export function calmPose(pose, on) {
 }
 
 // The one Reduce Motion signal for v2 (the OS's prefers-reduced-motion, read live; the query object is kept per matchMedia). Every
-// accessibility check (this camera, the speed camera, the trim nudge, the menu drift, the cinematic intro, the fly-over, the
+// accessibility check (this camera, the speed camera, the trim nudge, the menu drift, the short arrival, the fly-over, the
 // cockpit's glide) reads it; there is no other flag, setting or stored choice.
 let lastMM = null, lastMQ = null;
 export function reducedNow() {
