@@ -20,7 +20,7 @@ try {
     // Shift+F probe: count every requestFullscreen the page makes
     window.__fsCalls = 0; const orig = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function (...a) { window.__fsCalls++; try { return orig?.apply(this, a); } catch { return Promise.resolve(); } };
     try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, autoReef: false })); } catch {} });
-  await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0&wind=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0&wind=1&birth=fannette`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front, null, { timeout: 240000 });
   await pickMode(page, 'sail');
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 20000 });
