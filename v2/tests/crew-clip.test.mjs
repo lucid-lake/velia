@@ -182,6 +182,20 @@ test('the clip\'s cost a frame: sampling and fitting a pose is a few microsecond
   assert.ok(us < 200, `${us.toFixed(1)} µs a frame`);   // (logged; a loose bound: the rig's own pose is ≈ 20 µs)
 });
 
+// off the winch she walks as a person her height does in a cockpit: steps of about 0.5–0.7 m (none over 0.75 m) at a calm, brisk
+// pace (the hips under 1.45 m/s, as across from seat to seat), more steps for the longer way rather than a few stretched ones
+test('the winch clip\'s steps: none over 0.75 m, the hips at most 1.45 m/s', () => {
+  const clip = CLIPS.winch, P = createClipPlayer(clip, J, sex, sc);
+  for (let f = 0; f < 2; f++) {
+    const pl = clip.plants[f];
+    for (let i = 1; i < pl.length; i++) { const L = Math.hypot(pl[i][2] - pl[i - 1][2], pl[i][3] - pl[i - 1][3]); assert.ok(L <= 0.75, `foot ${f}: a step of ${L.toFixed(2)} m at ${pl[i][0].toFixed(2)} s`); }
+  }
+  const hz = 60, xs = []; for (let t = 0; t <= clip.duration + 1e-9; t += 1 / hz) { const h = P.sample(t).J.pelvis; xs.push([h[0], h[2]]); }
+  let peak = 0; const k = 3;   // the hips' speed over 0.1 s
+  for (let i = k; i < xs.length - k; i++) peak = Math.max(peak, Math.hypot(xs[i + k][0] - xs[i - k][0], xs[i + k][1] - xs[i - k][1]) * hz / (2 * k));
+  assert.ok(peak <= 1.45, `the hips' peak ${peak.toFixed(2)} m/s`);
+});
+
 // in a tack she goes to the new sheet's winch as the bow swings toward the wind (before it is through, as a crew does on "ready
 // about"), so the new sheet comes in on time: from the bow passing through the wind to her first pull on it no later than the
 // slide to the old winch place gave (1.00 s), with the walk aft of the wheel to the winch now

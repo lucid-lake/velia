@@ -77,7 +77,7 @@ CROSS = arg('--cross', 'walk')
 # forward and inboard (WINCHAT's 20 deg inboard of the bow), so she rises facing her way and turns into the walk across
 UP_YAW = math.atan2(-math.cos(math.radians(20)), -math.sin(math.radians(20))) if (START == 'winch' and CROSS == 'walk') else math.pi
 WALK_A, WALK_B = float(arg('--walk-a', '0.72')), float(arg('--walk-b', '2.35'))
-WALK_SPEED = float(arg('--walk-speed', '0.85' if START == 'winch' else '1.0'))   # (from the winch the way is longer, forward then across: a little slower)
+WALK_SPEED = float(arg('--walk-speed', '1.0'))
 if START == 'winch':
     # (crew.js WINCHAT: on the side seat aft of the drum, facing forward a little inboard: hips (w 1.12, seat + hipY - 0.02, 3.05),
     # feet round (w 0.8, 2.7), toes 35 deg inboard of the bow)
@@ -253,11 +253,43 @@ def fk(R, hip):
         P[b] = P[p] + SCALE * R[p] @ (BIND[BI[b]] - BIND[BI[p]])
     return P
 
+# ---------------------------------------------------------------- 3a. the take's legs joined (the winch's longer walk)
+# 143_29 "Pacing": legs (take s, the take's own yaw so each walks -x like the first): the start and two steps (0.72-1.55, the right
+# foot mid-swing at the end), the second leg's steady walk (2.82-3.42, the right foot mid-swing at both ends), the third leg's
+# steady walk and its step-turn (4.68-5.6); each join is a 0.1 s crossfade at the same point of the gait
+WALK_LEGS = [(0.72, 1.55, 0.0), (2.82, 3.42, math.pi), (4.68, 5.6, 0.0)]
+
+def join_legs(tk, legs, ov=0.1):
+    """a take of the legs back to back, each turned by its yaw and moved on so the hips run on; joins crossfaded over ov s"""
+    G, hip, ank = [], [], []
+    n_ov = int(round(ov * 120))
+    for k, (a, b, yaw) in enumerate(legs):
+        Ry = roty(yaw); i0 = int(round(a * 120)) - (n_ov if k else 0); i1 = int(round(b * 120))
+        rows = [{n: Ry @ m for n, m in tk['G'][i].items()} for i in range(i0, i1 + 1)]
+        hp = [Ry @ tk['hip'][i] for i in range(i0, i1 + 1)]; an = [[Ry @ tk['ankles'][i][f] for f in range(2)] for i in range(i0, i1 + 1)]
+        if not k:
+            G, hip, ank = rows, hp, an; continue
+        # the overlap: the new leg's first n_ov frames over the last n_ov kept; its places moved so the hips meet mid-overlap
+        m = n_ov // 2; off = hip[len(hip) - n_ov + m] - hp[m]; off[1] = 0.0
+        hp = [h + off for h in hp]; an = [[x + off for x in fr] for fr in an]
+        for j in range(n_ov):
+            w = smooth(0, n_ov - 1, j); i = len(G) - n_ov + j
+            G[i] = {n: qmat(slerp(quat(G[i][n]), quat(rows[j][n]), w)) for n in G[i]}
+            hip[i] = hip[i] * (1 - w) + hp[j] * w; ank[i] = [ank[i][f] * (1 - w) + an[j][f] * w for f in range(2)]
+        G += rows[n_ov:]; hip += hp[n_ov:]; ank += an[n_ov:]
+    ank = np.array(ank)
+    print(f'joined legs: {len(G)} frames, {len(G) / 120:.2f} s, hips {np.linalg.norm((hip[-1] - hip[0])[[0, 2]]):.2f} m')
+    return {'G': G, 'hip': np.array(hip), 'feet': ank.mean(axis=1), 'ankles': ank, 'dur': (len(G) - 1) / 120.0}
+
 # ---------------------------------------------------------------- 3-4. the segments, placed in the cockpit, and the splice
 def run():
     t18 = read_take('143_18')
     t41 = read_take('143_41') if CROSS == 'sneak' else None
     t29 = read_take('143_29') if CROSS == 'walk' else None
+    if t29 is not None and START == 'winch':
+        # (from the winch the way is longer, forward then across: three of the take's legs joined at the same point of the gait,
+        # so she takes more steps of a natural length rather than the first leg's few, stretched)
+        t29 = join_legs(t29, WALK_LEGS)
     A = {b: correction(b) for b in CLIP_BONES}
     C, S = COCKPIT, SCALE
     # S1: the get-up (143_18, 2.35-3.05 s); the take faces -x: turned 180 deg to face +x (inboard from the port seat)
@@ -265,7 +297,7 @@ def run():
     segs = [
         dict(take=t18, a=2.2, b=3.05, speed=0.95, yaw=UP_YAW, kind='up'),
         dict(take=t41, a=0.55, b=None, speed=0.85, yaw=0.0, kind='side') if CROSS == 'sneak' else
-        dict(take=t29, a=WALK_A, b=WALK_B, speed=WALK_SPEED, yaw=math.pi, kind='walk'),
+        dict(take=t29, a=WALK_A if START != 'winch' else 0.0, b=WALK_B if START != 'winch' else t29['dur'], speed=WALK_SPEED, yaw=math.pi, kind='walk'),
         dict(take=t18, a=0.55, b=1.7, speed=0.85, yaw=0.0, kind='down'),   # (a little slower than the take's chair: she backs onto a seat on a moving boat)
     ]
     XF = 0.45   # s: each crossfade (the turn)
@@ -438,7 +470,7 @@ def schedule(frames, spans, contacts):
         for p in [list(q) for q in plants[f]]:
             p[2] = min(p[2], xs)   # (a foot stops at the new seat's front, as she backs onto it: never a step up onto the cushion)
             gx, gz = xs - x, zs - z; gl = math.hypot(gx, gz) or 1.0
-            if CROSS == 'walk' and ((p[2] - M[-1][2]) * gx + (p[3] - M[-1][3]) * gz) / gl < -0.02:   # (along her way: start to seat)
+            if CROSS == 'walk' and ((p[2] - M[-1][2]) * gx + (p[3] - M[-1][3]) * gz) / gl < -0.08:   # (along her way: start to seat; a step to the side is no step back)
                 continue   # (the walk: never a step back against her way: the take's standing start sits inside the get-up)
             if math.hypot(p[2] - xs, p[3] - zs) < 0.15 and p[0] > spans[1][0] + 0.5:
                 arrive = p[0]; arrive_yaw = p[4]; break   # (a step to her new seat's stance: it stays there; she arrives with that foot early)
