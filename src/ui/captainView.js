@@ -294,7 +294,7 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     const sog = KNf(s.sog ?? 0).toFixed(1), tws = Math.round(KNf(s.trueWind?.speed ?? 0));
     const twaT = pro ? `<span class="tw">${Math.round(Math.abs(twa) / DEG)}°</span>` : '';
     wayOn = underWay(KNf(s.sog ?? 0), wayOn);   // tied up or barely moving: the word waits
-    setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '');
+    setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '<b></b>');   // blank, its element kept (the page's element count stays the same tied up and under way)
     // PRO or Regatta: VMG beside SPEED at the foot (one unit for both, so the row stays inside the circle)
     const vmg = pro || race ? Math.abs(KNf(s.sog ?? 0) * Math.cos(twa)).toFixed(1) : null;
     setH(C.r2, vmg != null ? `<i>SPEED</i><b>${sog}</b><i class="vm">VMG</i><b>${vmg}</b><small>kn</small>` : `<i>SPEED</i><b>${sog}</b><small>kn</small>`);

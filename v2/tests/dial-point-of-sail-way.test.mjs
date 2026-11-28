@@ -32,5 +32,9 @@ test('the Coach dial: no point of sail tied up at 0.1 kn, one at 3 kn, blank aga
     assert.match(run(3), /\S/, 'under way: a point of sail');
     assert.match(run(0.55), /\S/, 'a little slower, the word holds');
     assert.equal(run(0.3), '', 'under 0.5 kn: blank again');
+    // blank keeps the row's element (the harbour start's "no new on-screen element" counts the page's elements tied up and under way)
+    const kids = () => cv.el.querySelectorAll('.rw.c1 *').length;
+    const blank = kids(); run(3);
+    assert.equal(kids(), blank, `the same elements blank and shown (${blank})`);
   } finally { dom.restore?.(); }
 });
