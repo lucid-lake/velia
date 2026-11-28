@@ -870,7 +870,7 @@ async function boot() {
   let sailOutDoneAt = -Infinity;
   // the harbour pilot home (sim/sailHome.js): Sail here to Lakeside Marina (ui/sail.js) brings her in to her berth; any hand on her hands her over
   const sailHome = sea ? createSailHome({ B, sea, windMsAt: (x, z) => windField.sample(x, z, B.t).speed, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
-  const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.state === 'idle' ? 'far' : sailHome.state }; };
+  const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.refused ?? 'far' }; };   // why: 'in' (tied up or alongside), 'far', 'busy'
   // the skipper's row while a pilot runs: its own line only (both pilots: the sail-out and the way home)
   const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); };
   pilotHush();

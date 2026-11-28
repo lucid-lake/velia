@@ -62,7 +62,7 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
   let R = home.points, inset = 0;   // the way in, its run along the dock set inset m nearer the dock (an offshore wind, a go-round)
   const setInset = (m) => { inset = m; R = home.points.map((p, i) => (i >= home.finalFrom ? [p[0] + toDock[0] * m, p[1] + toDock[1] * m] : p)); };
   const leadRad = (home.leadDeg ?? -S.leadDeg * home.sideToDock) * DEG;   // her head's lead off the dock's line for the stop (the route's own, else off the dock)
-  let windy = false, tries = 0, state = 'idle', why = null, wp = 0, t = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, startT = null;
+  let windy = false, refused = null, tries = 0, state = 'idle', why = null, wp = 0, t = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, startT = null;
   const st = () => B.phys.state;
   const mine = () => { lever = eng.lever; hands = B.handCount ?? 0; furl = sea.furlWant; engOn = !!eng.on; };
   const setLever = (v) => { if (Math.abs(v) >= eng.P.detent && !eng.on) eng.start(); eng.setLever(v); };
@@ -89,8 +89,11 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
     get running() { return ['prep', 'in', 'stop', 'wait', 'back'].includes(state); },
     get inset() { return inset; },   // m her run along the dock is set in toward it (an offshore wind, the go-rounds)
     // from where she is: the first point of the way in still ahead of her (the nearest one, or the one after it once she is past it)
+    // refused: why the last start() said no ('in': tied up or alongside; 'far': past maxM of the entrance; 'busy': it runs), or null
+    get refused() { return refused; },
     start() {
-      if (P.running || fromEntrance() > S.maxM || sea.tackle.mode !== 'free' || sea.berthed) return false;
+      refused = P.running ? 'busy' : sea.berthed || sea.tackle.mode !== 'free' ? 'in' : fromEntrance() > S.maxM ? 'far' : null;
+      if (refused) return false;
       const s = st(); let best = 0, bd = Infinity;
       for (let i = 0; i < R.length - 1; i++) { const d = Math.hypot(R[i][0] - s.x, R[i][1] - s.z); if (d < bd) { bd = d; best = i; } }
       wp = best; state = 'prep'; why = null; startT = t; stopT = 0; tries = 0;
