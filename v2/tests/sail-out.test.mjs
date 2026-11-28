@@ -19,7 +19,7 @@ import { keeps } from '../../src/ui/phoneQuiet.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
-import { CAM_GUARD, BOAT_MARINA, BOAT_VIEW, basinOff, wallRise, WALL_CAM } from '../sim/camTilt.js';
+import { CAM_GUARD, BOAT_MARINA, basinOff, wallRise, WALL_CAM, lineClear, marinaPoints } from '../sim/camTilt.js';
 import { crewShown } from '../render/boat/crew.js';
 
 const DEG = Math.PI / 180;
@@ -27,6 +27,21 @@ const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.jso
 const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour');
 const TK = createTackle({ piers: PIERS });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// her hull's width on screen (px at 1280 x 720): the box loa x beam x 1.2 m projected through the camera pose c
+function hullPx(c, s, hv, dims, W = 1280, H = 720) {
+  const f = [c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]], fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+  const rl = Math.hypot(f[2], f[0]), r = [-f[2] / rl, 0, f[0] / rl], foc = (H / 2) / Math.tan((c.fov ?? 40) * Math.PI / 360);
+  const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), L = dims.HULL.loa / 2, B = dims.HULL.beam / 2;
+  let x0 = Infinity, x1 = -Infinity;
+  for (const a of [-L, L]) for (const b of [-B, B]) for (const y of [0, 1.2]) {
+    const p = [s.x + fx * a - fz * b - c.pos[0], hv + y - c.pos[1], s.z + fz * a + fx * b - c.pos[2]], zc = p[0] * f[0] + p[1] * f[1] + p[2] * f[2];
+    if (zc < 0.1) return 0;   // behind the lens
+    const xs = (p[0] * r[0] + p[2] * r[2]) / zc * foc; x0 = Math.min(x0, xs); x1 = Math.max(x1, xs);
+  }
+  return Math.min(W / 2, x1) - Math.max(-W / 2, x0);
+}
+// does the segment from her middle to the eye (seen from above) cross a breakwater?
+const acrossWall = (s, e) => PIERS.some((p) => { if (p.kind !== 'breakwater') return false; const side = (x, z) => (p.b[0] - p.a[0]) * (z - p.a[1]) - (p.b[1] - p.a[1]) * (x - p.a[0]), side2 = (ax, az) => (e[0] - s.x) * (az - s.z) - (e[2] - s.z) * (ax - s.x); return side(s.x, s.z) * side(e[0], e[2]) < 0 && side2(p.a[0], p.a[1]) * side2(p.b[0], p.b[1]) < 0; });
 
 function marina({ windFrom = 200, windMs = 4 } = {}) {
   const pose = birthPose(ROW, { windDeg: windFrom });
@@ -52,7 +67,8 @@ const RUN = (() => {
     // the Boat view's eye each frame (the default close chase): its distance from her middle, inside her hull's box, the crew drawn
     { const c = h.B.camera(1 / 60), hv = h.B.pose?.heave ?? 0, dx = c.pos[0] - s.x, dy = c.pos[1] - hv, dz = c.pos[2] - s.z, fx = Math.sin(s.heading), fz = -Math.cos(s.heading);
       const step = prev ? Math.hypot(c.pos[0] - prev[0], c.pos[1] - prev[1], c.pos[2] - prev[2]) - (s.sog ?? 0) / 60 : 0; prev = c.pos.slice();
-      cam.push({ t: h.t, d: Math.hypot(dx, dy, dz), flat: Math.hypot(dx, dz), inHull: Math.abs(dx * fx + dz * fz) < h.B.dims.HULL.loa / 2 + 0.2 && Math.abs(dx * fz - dz * fx) < h.B.dims.HULL.beam / 2 + 0.2 && dy < 3.5, crew: crewShown({ distM: Math.hypot(dx, dy, dz) }), k: h.B.marinaK, off: basinOff(h.sea.basin, s.x, s.z), step }); }
+      cam.push({ t: h.t, d: Math.hypot(dx, dy, dz), flat: Math.hypot(dx, dz), inHull: Math.abs(dx * fx + dz * fz) < h.B.dims.HULL.loa / 2 + 0.2 && Math.abs(dx * fz - dz * fx) < h.B.dims.HULL.beam / 2 + 0.2 && dy < 3.5, crew: crewShown({ distM: Math.hypot(dx, dy, dz) }), k: h.B.marinaK, off: basinOff(h.sea.basin, s.x, s.z), step,
+        px: hullPx(c, s, hv, h.B.dims), los: marinaPoints([s.x, hv, s.z], s.heading).every((q) => lineClear(c.pos, q, PIERS)), across: acrossWall(s, c.pos), eyeIn: basinOff(h.sea.basin, c.pos[0], c.pos[2]) === 0 }); }
     if (outAt == null && h.P.running && Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]) > 25) outAt = h.t;
     if (i % 30 === 0) trace.push({ t: h.t, state: h.P.state, x: s.x, z: s.z, sog: s.sog, lever: h.sea.engine.lever });
   }
@@ -187,15 +203,21 @@ test('device policy: every form takes the pilot (a phone too); a capture and an 
   assert.equal(make('iphoneTurned', { flags: { sailout: '0' } }).feature('sailOut').on, false);
 });
 
-test('the Boat view along the whole exit (the default close chase): never nearer her middle than the guard, never inside her hull, the crew drawn every frame; the far view\'s pose in the basin and its gap, handed to the close chase outside over a few seconds, no jump', () => {
+test('the Boat view along the whole exit (the default close chase): never nearer her middle than the guard, never inside her hull, the crew drawn every frame; in the basin and its gap the marina view: on her side of the walls with a clear line to her deck and cockpit, within 16 m, her hull 250 px or wider; handed to the close chase outside over a few seconds, no jump', () => {
   const { cam } = RUN;
   const near = cam.reduce((a, b) => (b.d < a.d ? b : a));
   assert.ok(near.d >= CAM_GUARD.minM - 1e-6, `the eye's nearest to her middle ${near.d.toFixed(2)} m at ${near.t.toFixed(0)} s (the guard ${CAM_GUARD.minM} m)`);
   assert.equal(cam.filter((r) => r.inHull).length, 0, 'never inside her hull');
   const hid = cam.filter((r) => r.crew);
   assert.equal(hid.length, 0, `the crew drawn every frame (${hid.length} frames hidden, first at ${hid[0]?.t.toFixed(1)} s: ${hid[0]?.crew})`);
-  const basin = cam.filter((r) => r.t > 0.5 && r.off === 0);
-  assert.ok(basin.length > 60 * 20 && basin.every((r) => r.k === 1 && r.flat > 0.8 * BOAT_VIEW.dist * 8.64), `in the basin: the far view, every frame (${basin.length} frames; nearest ${Math.min(...basin.map((r) => r.flat)).toFixed(1)} m across the water)`);
+  const mar = cam.filter((r) => r.t > 0.5 && r.k === 1), inB = mar.filter((r) => r.off === 0);
+  assert.ok(inB.length > 60 * 20, `the marina view through the basin (${inB.length} frames)`);
+  const blocked = mar.filter((r) => !r.los || r.across);
+  assert.equal(blocked.length, 0, `nothing between the eye and her: ${blocked.length} frames blocked (first at ${blocked[0]?.t.toFixed(1)} s, ${blocked[0] && (blocked[0].across ? 'across a wall' : 'a pier in the line')})`);
+  assert.ok(inB.every((r) => r.eyeIn), `in the basin the eye over the basin's water or a dock (${inB.filter((r) => !r.eyeIn).length} frames outside it)`);
+  const far = Math.max(...mar.map((r) => r.d)), small = Math.min(...mar.map((r) => r.px));
+  assert.ok(far < 16, `within 16 m of her (farthest ${far.toFixed(1)} m)`);
+  assert.ok(small >= 250, `her hull ${small.toFixed(0)} px wide or more at 1280 x 720`);
   const first = cam.find((r) => r.k < 1 && r.t > 0.5), last = cam.find((r) => r.t > (first?.t ?? 0) && r.k === 0);
   assert.ok(first && first.off >= BOAT_MARINA.clearM - 0.5, `the hand-off begins outside the gap (${first?.off.toFixed(1)} m clear of the basin)`);
   assert.ok(last && Math.abs(last.t - first.t - BOAT_MARINA.easeS) < 0.2, `over ${(last.t - first.t).toFixed(2)} s`);

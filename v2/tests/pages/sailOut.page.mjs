@@ -2,7 +2,7 @@
 //   desktop and phone, no input   after the arrival the pilot casts off and motors her out through the gap to open water; then the
 //                                 sails up, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
 //                                 element; the skipper's row carries the pilot's line while it runs; no page errors; the Boat view
-//                                 far in the basin, never nearer her than the guard, the crew drawn; the close chase once out
+//                                 the marina view in the basin, never nearer her than the guard, the crew drawn; the close chase once out
 //   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
 //   back in the slip mid-way    Start again or the marina's pin while the pilot is on the way out: a fresh pilot casts off again
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
@@ -40,7 +40,7 @@ const st = (page) => page.evaluate((e) => {
   const V = window.__velia, P = V.sailOut(), s = V.boat.sim.state;
   return { state: P?.state ?? null, why: P?.why ?? null, engine: V.sea.state.engine, furl: +(s.furl ?? 1).toFixed(2), sog: +s.sog.toFixed(2), far: Math.hypot(s.x - e[0], s.z - e[1]), mode: V.sea.tackle.mode, hint: V.m4.ui.hint?.el?.textContent ?? '', elements: [...document.querySelectorAll('body *')].filter((el) => !el.closest('.lk-hint')).length };
 }, ENTRANCE);
-const camAt = (page) => page.evaluate(() => { const V = window.__velia, st = V.stats(), s = V.boat.sim.state, e = st.eye, hv = V.boat.sim.pose?.heave ?? 0; return { d: Math.hypot(e[0] - s.x, e[1] - hv, e[2] - s.z), flat: Math.hypot(e[0] - s.x, e[2] - s.z), hid: st.crew?.hidden ?? null, k: V.boat.sim.marinaK, basin: !!V.sea.inBasin }; });
+const camAt = (page) => page.evaluate(() => { const V = window.__velia, st = V.stats(), s = V.boat.sim.state, e = st.eye, hv = V.boat.sim.pose?.heave ?? 0; return { d: Math.hypot(e[0] - s.x, e[1] - hv, e[2] - s.z), flat: Math.hypot(e[0] - s.x, e[2] - s.z), hid: st.crew?.hidden ?? null, k: V.boat.sim.marinaK, fair: V.boat.sim.marinaView?.ok ?? null, basin: !!V.sea.inBasin }; });
 const until = (page, fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms, polling: 200 }).then(() => true, () => false);
 
 try {
@@ -61,7 +61,7 @@ try {
     check((await st(page)).state === 'done', `${name}: on open water, the pilot done`);
     const nearest = Math.min(...cams.map((c) => c.d)), hidden = cams.filter((c) => c.hid === 'on board'), inB = cams.filter((c) => c.basin);
     check(nearest >= 10.2 && !hidden.length, `${name}: the eye never nearer her middle than ${nearest.toFixed(1)} m, the crew drawn throughout (${hidden.length} of ${cams.length} samples hidden)`);
-    check(inB.length > 10 && inB.every((c) => c.k === 1 && c.flat > 25), `${name}: in the basin the far view, every sample (${inB.length}; nearest ${Math.min(...inB.map((c) => c.flat)).toFixed(1)} m across the water)`);
+    check(inB.length > 10 && inB.every((c) => c.k === 1 && c.d < 18 && c.fair), `${name}: in the basin the marina view, every sample, within 18 m of her (${inB.length}; farthest ${Math.max(...inB.map((c) => c.d)).toFixed(1)} m; ${inB.filter((c) => !c.fair).length} with no fair pick)`);
     check(await page.evaluate(() => window.__velia.calmStart()), `${name}: and still quiet just after the hand-over`);
     await page.waitForTimeout(3000);
     const s = await st(page), ce = await camAt(page);

@@ -35,7 +35,7 @@ import { createTrimNudge, nudgePose } from './trimNudge.js';
 import { createSpeedCam, speedPose, speedK } from './speedFeel.js';
 import { createKnockdown } from './knockdown.js';   // K1: the knockdown watch
 import { createKnockdownFx, kdPose } from './knockdownFx.js';   // K2: the knockdown's look (the camera, the flog, the helm's cut)
-import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, basinOff, farPose, dockPose, dockStep, wallRise, WALL_CAM, guardPose } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
+import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, basinOff, marinaPick, marinaStep, marinaPose, dockPose, dockStep, wallRise, WALL_CAM, guardPose } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
 
 export { CONTROLS, DT, KN, FOLLOW };
 // The desktop's sheet (owner, 2026-11-16: W/S trim looked too slow on a desk): the winch about twice v1's (feel.js WINCH:
@@ -153,7 +153,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const CLOSE_YAW_TAU = 0.25, CLOSE_REJOIN = 2 * DEG;   // the close yaw's follow (s); after a drag it rejoins within 2° of her heading
   let wallUp = 0, wallSrc = null, walls = [];   // the wall rule's rise of the eye (m, eased) and the walls it reads
   let dockWant = false, dockK = 0, dockHeld = false;   // the dock look (camTilt.js DOCK_LOOK): the page's want (the berth outline shows), its weight, a drag's hold
-  let closeHold = false, marinaK = null, marinaE = 0;   // marinaK: the close chase's marina far view, 0..1 linear (sim/camTilt.js BOAT_MARINA; marinaE eased); null: take its target at once
+  let closeHold = false, marinaK = null, marinaE = 0, marinaHeld = null, marinaOkNow = true, nearSrc = null, nearAt = null, nearPiers = [], nearWalls = [];   // marinaK: the marina view's weight, 0..1 linear (sim/camTilt.js BOAT_MARINA; marinaE eased; marinaHeld its bearing and elevation); null: take its target at once
   let sailPose = boatViewPose(camMode, flat);   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
   const follow = new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x: start.x, z: start.z, heading: heading0, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose });
   if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = heading0 + num(flags.camyaw) * DEG; follow.chase = false; }
@@ -416,15 +416,25 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (r.orbit) o.orbit = r.orbit;
       if (r.followZoom) o.zoom = r.followZoom;
       if (r.orbit) closeHold = true; else if (closeHold && Math.abs(wrap((phys.state.heading ?? 0) - follow.yaw)) < CLOSE_REJOIN) closeHold = false;   // a drag's look stays: the close yaw waits until the chase (or the phone's recentre) has brought the view back
-      if (camMode === 'close' && !closeHold && follow.chase && follow.F !== FOLLOW && !B.sea?.bowLook && (B.viewOf?.() ?? 'follow') === 'follow') { const h = phys.state.heading ?? 0, d = Math.atan2(Math.sin(h - follow.yaw), Math.cos(h - follow.yaw)); follow.yaw += d * (1 - Math.exp(-Math.max(0, dt) / CLOSE_YAW_TAU)) * (1 - marinaE); }   // (the marina's far view: the far view's own slower chase)   // the close chase: its yaw follows her heading (not while a hold has the chase off: the start's hero glance, ?camyaw; not under the anchor's bow look, which caps its own turn at 15°/s; never Cruise's pose)
+      if (camMode === 'close' && !closeHold && follow.chase && follow.F !== FOLLOW && !B.sea?.bowLook && (B.viewOf?.() ?? 'follow') === 'follow') { const h = phys.state.heading ?? 0, d = Math.atan2(Math.sin(h - follow.yaw), Math.cos(h - follow.yaw)); follow.yaw += d * (1 - Math.exp(-Math.max(0, dt) / CLOSE_YAW_TAU)) * (1 - marinaE); }   // (the marina view: its own bearing)   // the close chase: its yaw follows her heading (not while a hold has the chase off: the start's hero glance, ?camyaw; not under the anchor's bow look, which caps its own turn at 15°/s; never Cruise's pose)
       let c = follow.update(dt, camPose(calmPose(pose, reducedNow()), dt), o);   // Reduce Motion (sim/steadyCamera.js): less heave, no surf breath
-      // the marina's far view (camTilt.js BOAT_MARINA): the close chase only, tied up, in the basin or near it; eased in and out over easeS
-      { const sea = B.sea, basin = sea?.basin, st = phys.state;
-        const want = camMode === 'close' && follow.F !== FOLLOW && !!sea && (!!sea.berthed || !!sea.inBasin || basinOff(basin, st.x, st.z) < BOAT_MARINA.clearM) ? 1 : 0;
-        const step = Math.max(0, dt) / BOAT_MARINA.easeS; marinaK = camMode !== 'close' ? 0 : marinaK == null ? want : marinaK + Math.max(-step, Math.min(step, want - marinaK));
+      // the marina view (camTilt.js BOAT_MARINA): either Boat camera, tied up, in the basin or near it; on her side of the walls, eased in and out
+      { const sea = B.sea, basin = sea?.basin, st = phys.state, piers = sea?.tackle?.piers;
+        if (piers !== wallSrc) { wallSrc = piers; walls = (piers ?? []).filter((p) => p.kind === 'breakwater'); }
+        const want = follow.F !== FOLLOW && (B.viewOf?.() ?? 'follow') === 'follow' && !!sea && (!!sea.berthed || !!sea.inBasin || basinOff(basin, st.x, st.z) < BOAT_MARINA.clearM) ? 1 : 0;
+        const step = Math.max(0, dt) / BOAT_MARINA.easeS; marinaK = marinaK == null ? want : marinaK + Math.max(-step, Math.min(step, want - marinaK));
         marinaE = marinaK * marinaK * (3 - 2 * marinaK);
-        if (marinaE > 0) { const Fz = boatViewPose('far', flat), sp = follow.speed ?? 0, k = (Fz.dist + Fz.speedPull * sp) / Math.max(1e-3, follow.dist + (follow.F.speedPull ?? 0) * sp);
-          c = farPose(c, [follow.c[0], follow.c[1] + FOLLOW.aimUp, follow.c[2]], marinaE, k, Fz.pitch - follow.F.pitch); } }
+        if (marinaK > 0) {
+          const centre = [follow.c[0], follow.c[1], follow.c[2]], aim = [centre[0], centre[1] + BOAT_MARINA.aimY, centre[2]];
+          if (nearSrc !== piers || !nearAt || Math.hypot(centre[0] - nearAt[0], centre[2] - nearAt[1]) > 10) {   // the piers and walls within reach of the view (the lake has thousands), again after 10 m
+            nearSrc = piers; nearAt = [centre[0], centre[2]];
+            const R = BOAT_MARINA.distM + 30, near = (p) => { const ux = p.b[0] - p.a[0], uz = p.b[1] - p.a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((centre[0] - p.a[0]) * ux + (centre[2] - p.a[1]) * uz) / L2)); return Math.hypot(centre[0] - p.a[0] - ux * t, centre[2] - p.a[1] - uz * t) < R; };
+            nearPiers = (piers ?? []).filter(near); nearWalls = nearPiers.filter((p) => p.kind === 'breakwater');
+          }
+          const env = { walls: nearWalls, piers: nearPiers, basin, landAt: terrainIn.heightAt }, pick = marinaPick(aim, centre, st.heading ?? 0, marinaHeld, env);
+          marinaOkNow = pick.ok; marinaHeld = marinaStep(marinaHeld, pick, dt, { aim, centre, h: st.heading ?? 0, env });
+          c = marinaPose(c, aim, marinaE, marinaHeld);
+        } else marinaHeld = null; }
       // the dock look (?dock=1: the page sets B.dockLook while the berth outline shows): up and back over its ease, after the marina
       // framing (it blends from it); never Cruise's pose or the Helm view; a drag's look wins until the outline hides
       { if (!dockWant) dockHeld = false; else if (r.orbit) dockHeld = true;
@@ -432,9 +442,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
         const d = dockStep(dockK, want, dt, reducedNow()); dockK = d.k;
         if (dockK > 0) c = dockPose(c, follow.c, d.e, { flat }); }
       // the wall rule (camTilt.js wallRise): the eye risen so her sheer shows over the harbour's walls, eased; never pulled in toward her
-      { const piers = B.sea?.tackle?.piers;
-        if (piers !== wallSrc) { wallSrc = piers; walls = (piers ?? []).filter((p) => p.kind === 'breakwater'); }
-        const want = walls.length && !B.sea?.held && (B.viewOf?.() ?? 'follow') === 'follow' && follow.F !== FOLLOW ? wallRise([follow.c[0], follow.c[1], follow.c[2]], c.pos, walls) : 0;   // under way (tied up: the opening views)
+      { const want = walls.length && !B.sea?.held && (B.viewOf?.() ?? 'follow') === 'follow' && follow.F !== FOLLOW ? wallRise([follow.c[0], follow.c[1], follow.c[2]], c.pos, walls) : 0;   // under way (tied up: the opening views)
         wallUp += (want - wallUp) * (1 - Math.exp(-Math.max(0, dt) / (want > wallUp ? WALL_CAM.inS : WALL_CAM.outS)));   // up quickly, down gently
         if (Math.abs(wallUp - want) < 1e-4) wallUp = want;
         if (wallUp > 0) c = { ...c, pos: [c.pos[0], c.pos[1] + wallUp, c.pos[2]] }; }
@@ -455,7 +463,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (kf.cam > 0) out = kdPose(out, kf.cam);
       if (kf.cut) B.onKdCut?.();
       out = guardPose(out, [pose?.x ?? phys.state.x, pose?.heave ?? 0, pose?.z ?? phys.state.z]);   // the eye's guard (camTilt.js CAM_GUARD): never nearer her middle than minM, the crew in the frame
-      const tiltDeg = tiltFlag ?? ((follow.F.tiltDeg ?? 0) + (marinaE > 0 ? (boatViewPose('far', flat).tiltDeg - (follow.F.tiltDeg ?? 0)) * marinaE : 0));   // the pose's tilt (Cruise's v1 pose: none; the marina's far view: the far one's, eased)
+      const tiltDeg = (tiltFlag ?? follow.F.tiltDeg ?? 0) * (1 - marinaE);   // the pose's tilt (Cruise's v1 pose: none; the marina view aims at her: none, eased)
       // the default tilt up, last (Cruise's autopilot: none), eased in and out at TILT_RATE: a drive handed over or back (Regatta's start
       // helper lets go after the gun) turned the view 5.5° in one frame (fix/v2-race-feedback); the first pose takes it at once
       const tiltWant = (driver && !driverSea) || !(tiltDeg !== 0) ? 0 : 1;
@@ -478,7 +486,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the Boat camera: 'close' | 'far' (sim/camTilt.js BOAT_CAMS); anything else keeps it. Sail's and Regatta's follow pose at once
     setBoatCam(mode) { if (BOAT_CAMS.includes(mode) && mode !== camMode) { camMode = mode; const F = B.setFlat(flat); if (F !== FOLLOW) { if (num(flags.camdist) == null) follow.dist = F.dist; if (num(flags.campitch) == null) { follow.pitch = F.pitch; follow.look = 0; } } } return camMode; },   // a choice: the new pose's own distance and pitch (a drag's are dropped)
     get boatCam() { return camMode; },
-    get marinaK() { return marinaK ?? 0; }, get wallUp() { return wallUp; },   // the marina's far view now (0..1, linear); the wall rule's rise (m, 0: the eye untouched)
+    get marinaK() { return marinaK ?? 0; }, get marinaView() { return marinaHeld ? { az: marinaHeld.az, el: marinaHeld.el, ok: marinaOkNow } : null; }, get wallUp() { return wallUp; },   // the marina view now (0..1, linear; its bearing, elevation and whether a fair pick passed); the wall rule's rise (m, 0: the eye untouched)
     get dockK() { return dockK; }, get dockLook() { return dockWant; }, set dockLook(on) { dockWant = !!on; },   // the dock look's weight; the page's want
     viewOf: null,
     sea: null,   // #8, #14: the engine and the ground tackle (v2/sim/seamanship.js), set by its creator
@@ -499,7 +507,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel, ...kdParams });   // the knockdown's model too (it was dropped: Start again and a birthplace move sailed on the small-angle model, never knocked down)
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
-      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; marinaE = 0; dockK = 0; dockHeld = false; wallUp = 0; B.pilotHolds = false;
+      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; marinaE = 0; marinaHeld = null; dockK = 0; dockHeld = false; wallUp = 0; B.pilotHolds = false;
       Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose }));
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
