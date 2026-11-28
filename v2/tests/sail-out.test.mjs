@@ -150,3 +150,26 @@ test('device policy: every form takes the pilot (a phone too); a capture and an 
   assert.equal(make('desktop', { headless: true, flags: { sailout: '1' } }).feature('sailOut').on, true);
   assert.equal(make('iphoneTurned', { flags: { sailout: '0' } }).feature('sailOut').on, false);
 });
+
+test('the wall rule: the Boat view\'s eye comes in to stay on her side of a breakwater (eased on the boat), untouched when clear or past the wall\'s end', async () => {
+  const { wallKeep, WALL_CAM } = await import('../sim/camTilt.js');
+  const wall = [{ a: [-20, 10], b: [20, 10], half: 0.4 }];   // a wall 10 m south of her, east-west
+  assert.equal(wallKeep([0, 1.5, 0], [0, 3, 8], wall), 1, 'the eye 8 m south, short of the wall: untouched');
+  const k = wallKeep([0, 1.5, 0], [0, 3, 14], wall);
+  assert.ok(Math.abs(k * 14 - (10 - 0.4 - WALL_CAM.marginM)) < 1e-9, `the eye 14 m south, beyond the wall: brought in to ${(k * 14).toFixed(2)} m`);
+  assert.equal(wallKeep([0, 1.5, 0], [36, 3, 14], wall), 1, 'the line passes the wall\'s end');
+  // on the boat: a breakwater close astern of her, the eye eased in (no snap), back out when she leaves it
+  const wind = { sample: (x, z, t) => steadyWind(3, 0)(x, z, t) };
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, start: { x: 0, z: 0, headingDeg: 0, speed: 0 } });
+  B.viewOf = () => 'follow';
+  B.sea = { tackle: { piers: [] } };
+  for (let i = 0; i < 120; i++) B.camera(1 / 60);   // the view settled
+  B.sea = { tackle: { piers: [{ a: [-30, 6], b: [30, 6], half: 0.4, kind: 'breakwater' }] } };   // a wall appears 6 m astern (south) of her
+  let prev = B.camera(1 / 60), maxStep = 0;
+  for (let i = 0; i < 90; i++) { const c = B.camera(1 / 60); maxStep = Math.max(maxStep, Math.hypot(c.pos[0] - prev.pos[0], c.pos[2] - prev.pos[2])); prev = c; }
+  assert.ok(prev.pos[2] < 6 - 0.4, `the eye on her side of the wall (z ${prev.pos[2].toFixed(2)})`);
+  assert.ok(B.wallK < 1 && maxStep < 1.2, `eased in (share ${B.wallK.toFixed(2)}, the largest step ${maxStep.toFixed(2)} m a frame)`);
+  B.sea = { tackle: { piers: [] } };
+  for (let i = 0; i < 300; i++) B.camera(1 / 60);
+  assert.equal(B.wallK, 1, 'no wall: back to the plain view');
+});

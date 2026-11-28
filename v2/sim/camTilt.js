@@ -66,6 +66,30 @@ export function dockStep(k, want, dt, reduced = false, D = DOCK_LOOK) {
   const n = k + Math.max(-step, Math.min(step, (want ? 1 : 0) - k));
   return { k: n, e: n * n * (3 - 2 * n) };
 }
+// The wall rule (owner, 2026-11-27: the close chase behind the marina's freestanding wall): the Boat view's eye stays on the boat's side of
+// every breakwater and sheet-pile wall. If the line from her middle to the eye (seen from above) crosses a wall's face, the eye comes in
+// along that line to marginM short of it; the share is eased (inS in, outS out, exponential: no snap). Under way only: tied up in the
+// slip, the opening views look over the walls (sim/boat.js). walls: [{ a: [x, z], b: [x, z], half }]
+export const WALL_CAM = Object.freeze({ marginM: 1.2, inS: 0.15, outS: 0.5, nearM: 60 });
+// the share of the eye's distance (0..1, 1: untouched) that keeps it on her side of the walls
+export function wallKeep(centre, pos, walls, W = WALL_CAM) {
+  const dx = pos[0] - centre[0], dz = pos[2] - centre[2], L = Math.hypot(dx, dz);
+  if (!(L > 1e-6) || !walls?.length) return 1;
+  let keep = 1;
+  for (const w of walls) {
+    const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], wl = Math.hypot(ux, uz) || 1, nx = -uz / wl, nz = ux / wl;
+    if (Math.abs(centre[0] - w.a[0]) > W.nearM + wl && Math.abs(centre[2] - w.a[1]) > W.nearM + wl) continue;
+    // both faces of the wall: the near one as seen from her (her side of the wall's centre line)
+    const sc = (centre[0] - w.a[0]) * nx + (centre[2] - w.a[1]) * nz, side = sc >= 0 ? 1 : -1, off = side * w.half;
+    const s0 = sc - off, s1 = (pos[0] - w.a[0]) * nx + (pos[2] - w.a[1]) * nz - off;   // signed distance of her middle and of the eye from that face
+    if (side * s0 <= 0 || side * s1 > 0) continue;   // she is inside the wall (never) or the eye is on her side
+    const t = s0 / (s0 - s1), hx = centre[0] + dx * t, hz = centre[2] + dz * t;   // where the line meets the face
+    const along = (hx - w.a[0]) * ux / wl + (hz - w.a[1]) * uz / wl;
+    if (along < -W.marginM || along > wl + W.marginM) continue;   // past the wall's end: the line goes round it
+    keep = Math.min(keep, Math.max(0.15, (t * L - W.marginM) / L));
+  }
+  return keep;
+}
 export const BOAT_CAMS = Object.freeze(['close', 'far']);
 export const BOAT_CAM_DEFAULT = 'close';
 export function boatCamMode({ flag = null, stored = null } = {}) {

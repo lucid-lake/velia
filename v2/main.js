@@ -120,7 +120,7 @@ import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the pi
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
-import { createSailOut } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
+import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
@@ -529,7 +529,7 @@ async function boot() {
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
   const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx,
     get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
-    get cockpitIn() { return cockpitIn; }, get pipeQ() { return pipeQ; }, get regatta() { return regatta; }, get startPose() { return startPose; }, get sailBirth() { return sailBirth; },
+    get cockpitIn() { return cockpitIn; }, get pipeQ() { return pipeQ; }, calmStart: () => calmStart(), get regatta() { return regatta; }, get startPose() { return startPose; }, get sailBirth() { return sailBirth; },
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },
     get fovDeg() { return fovDeg; }, set fovDeg(v) { fovDeg = v; }, get livingNow() { return livingNow; }, get stage() { return stage; }, get birdBeat() { return birdBeat; },
@@ -858,14 +858,18 @@ async function boot() {
   const sailOutOn = !!sea && feature('sailOut').on;
   const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), say: (id) => sea.hooks.say?.(id, '', '') });
   let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
+  // a calm start: Tessie's first sighting and any strike wait while the pilot motors her out and for SAIL_OUT.calmS after the hand-over
+  const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
+  let sailOutDoneAt = -Infinity;
   const sailOutFrame = (dt) => {
     if (!sailOutOn) return;
-    if (sea.berthed && !sailOutBerthed && (!sailOut || !sailOut.running)) sailOut = makeSailOut();   // tied up again at a berth start
+    if (sea.berthed && !sailOutBerthed && (!sailOut || !sailOut.running)) { sailOut = makeSailOut(); sailOutDoneAt = -Infinity; }   // tied up again at a berth start
     sailOutBerthed = sea.berthed;
     if (!sailOut || !(dt > 0)) return;
     const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null;   // after the arrival and the opening look at the hero
     if (sailOut.running && (!ready && (regatta?.on || cruise?.on || player.played || B.driven))) sailOut.stop('off');   // another mode or a driver took her
     sailOut.tick(dt, { ready });
+    if (sailOut.state === 'done' && sailOutDoneAt === -Infinity) sailOutDoneAt = B.t;
   };
   // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
   const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld, mark: null };
@@ -1900,6 +1904,7 @@ async function boot() {
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // docking phase 2 (?dock=1): the berth outlined now (shown), the free berths
   hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
+  hook.calmStart = () => calmStart();   // Tessie held quiet: the pilot running, or under SAIL_OUT.calmS since the hand-over
   hook.towns = towns;   // 10a: the shore's stats and arrays; setTownsDraw: the in-page A/B (the shore's draw and the ground's marks off and on)
   hook.setTownsDraw = (on) => { L.towns = !!on && layer('towns'); towns.setMarks(!!on); };
   hook.setTownsShadow = (on) => towns.setShadow(on);

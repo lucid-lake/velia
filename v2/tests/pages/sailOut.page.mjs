@@ -47,11 +47,14 @@ try {
     const hints = new Set();
     for (let i = 0; i < 40; i++) { const s = await st(page); if (s.hint) hints.add(s.hint); if (!s.state || s.state === 'astern' || s.state === 'turn') await page.waitForTimeout(250); else break; }
     check([...hints].some((h) => /Heading out to open water/.test(h)), `${name}: the pilot's line on the skipper's row (${[...hints].join(' | ')})`);
+    check(await page.evaluate(() => window.__velia.calmStart()), `${name}: Tessie held quiet while the pilot runs`);
     check(await until(page, () => window.__velia.sailOut()?.state === 'done', null, 180000), `${name}: on open water, the pilot done`);
+    check(await page.evaluate(() => window.__velia.calmStart()), `${name}: and still quiet just after the hand-over`);
     await page.waitForTimeout(3000);
     const s = await st(page);
     check(s.far > 150 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
     check(s.elements === before, `${name}: no new on-screen element (${s.elements}, ${before} tied up)`);
+    if (name === 'desktop') check(await until(page, () => !window.__velia.calmStart(), null, 40000), 'desktop: the calm ends a minute (game time) after the hand-over: Tessie as before');
     check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
