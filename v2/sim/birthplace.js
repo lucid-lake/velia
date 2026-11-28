@@ -113,6 +113,25 @@ export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed =
   return { id: bp.id, x: bp.x, z: bp.z, headingDeg, speed, tack, offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked, camYawDeg, rule };
 }
 
+// a first card's start on another detail level reloads the page (v2/main.js reloadForPick). The pick rides in session storage; where
+// that store is the head script's stand-in in memory (site data blocked: v2/index.html), the reload empties it, so the pick rides
+// in the address instead as ?birth=<pick> (it wins for that one load). Any ?birth= already there goes either way (it would win over
+// the pick). → the href to load
+export function pickReloadHref(href, pick, { carry = false } = {}) {
+  const u = new URL(href);
+  u.searchParams.delete('birth');
+  if (carry && pick) u.searchParams.set('birth', String(pick));
+  return u.href;
+}
+// the load that read a carried ?birth= drops it from the address (history.replaceState: no reload), so a later reload (a mode's,
+// the browser's own) or a move in play never replays it. → the href without it, or null when it has none
+export function carriedBirthDropped(href) {
+  const u = new URL(href);
+  if (!u.searchParams.has('birth')) return null;
+  u.searchParams.delete('birth');
+  return u.href;
+}
+
 // which row this page starts at. flags: ?birth=<id> wins for one load (never saved); ?start= or ?heading= alone pin today's
 // fixed pose (null here: the captures, the goldens and the page tests that assume it); else the saved pick (settings 'birthplace');
 // else the first visit's row

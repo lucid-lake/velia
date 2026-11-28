@@ -78,7 +78,8 @@ capture and film; the birds: all three). Tessie moved in at C3 (below: The playe
 The fireworks are a row too (round 3 follow-up, 2026-11-23: living/lakePlugins.js FIREWORKS; the show itself stays in
 living/fireworksPlugin.js). `fetch(feature)` starts its chunk's import early in boot() (`fetchChunks`: `ctx.chunks.fireworks`, null
 on a phone); its `create` returns null unless `fireworksOn(flags)` (the highlight day, `?fireworks` not 0), which switches the show off
-whole. Rows can also answer the list: `plugins.some(anchor)` (every on row asked, true if any said yes), `plugins.first(anchor)` (the
+whole. The crew's row fetches its chunk the same way (`ctx.chunks.crew`, null where `feature('crew')` is off, so a phone downloads
+none of the crew's code); `create('living')` awaits it, so the crew is made in the same boot step (v2/tests/crew-chunk.test.mjs). Rows can also answer the list: `plugins.some(anchor)` (every on row asked, true if any said yes), `plugins.first(anchor)` (the
 first answer not null), `plugins.runs(anchor)`. The four couplings C2 left hand-wired are hooks: the music door is `ctx.musicDoor`;
 the post pass is the anchor `graph.post` (the row adds its `fw-post` pass at the same place in the graph); the start code asks
 `plugins.first('start.pose', hour)` for the show's start and facing (the page's start, a birth, a Sail cut into the show); Regatta's
