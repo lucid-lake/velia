@@ -184,7 +184,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     const fm = smooth(4 * DEG, 18 * DEG, Math.abs(st.rate));
     st.firm = fm > st.firm ? st.firm + (fm - st.firm) * Math.min(1, dt / 0.12) : st.firm + (fm - st.firm) * Math.min(1, dt / 0.9);
     // windward: the side away from the boom (a boom near the centreline keeps the last side)
-    const windward = boom > C.sideDeg * DEG ? -1 : boom < -C.sideDeg * DEG ? 1 : st.side;
+    // (upwind and reaching, the apparent wind says it as the bow passes through the wind: she moves with the tack, not seconds later
+    // when a luffing boom finally crosses; running, the boom)
+    const aw = pose.awa, byWind = aw != null && Math.abs(aw) > 12 * DEG && Math.abs(aw) < 110 * DEG ? Math.sign(aw) : 0;
+    const windward = byWind || (boom > C.sideDeg * DEG ? -1 : boom < -C.sideDeg * DEG ? 1 : st.side);
     // the player trimming: the sheets' angle moving (W/S, or the crew's own trim), smoothed; held 0.4 s it is real work
     if (dt > 0) { const sh = pose.sheet ?? 0; if (st.sheet == null) st.sheet = sh; const r = (sh - st.sheet) / dt; st.sheet = sh; st.sheetRate += (r - st.sheetRate) * Math.min(1, dt / 0.15); }
     const trimming = st.sheetRate < -C.trimDegS * DEG;   // the sheet coming in: a job for the winch (an ease runs out through her hand on the tail)
