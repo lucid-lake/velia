@@ -467,7 +467,8 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   paint();
   mark.dataset.hidden = '';
   maybeWelcome();
-  const api = { open, close, toggle, setMode, released, show, paint, dispose, showMark, el: root, mark, idle, feedbackMailto: mailto, feedbackEndpoint: FEEDBACK.endpoint,
+  // enter(m): the same entry as a tap on that mode (queued while the world loads, entered the moment the card goes live)
+  const api = { open, close, toggle, setMode, released, show, paint, dispose, showMark, enter: (m) => E.pick(m), el: root, mark, idle, feedbackMailto: mailto, feedbackEndpoint: FEEDBACK.endpoint,
     get isOpen() { return state() === 'menu' && !root.hasAttribute('data-off'); }, get state() { return state(); }, get mode() { return P.plan; }, get queued() { return E.mode; }, get view() { return view; }, get waters() { return wChosen; }, get vessel() { return vChosen; } };
   window.__veliaLoading?.setHome?.(api);   // the loading card goes live once the home logic is here (src/ui/loading.js)
   return api;

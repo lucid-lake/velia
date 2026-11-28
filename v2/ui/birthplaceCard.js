@@ -1,6 +1,6 @@
 // The card's mini chart: where a sail starts (Phase 1b; v2/sim/birthplace.js is the service). The five birthplaces are pins on
 // the card's engraved chart (cream ink, no chips, no boxes for the names). The chosen
-// one is lit (brass, the sloop on it, bobbing). The voyage line under the title reads "Emerald Bay · Halcyon 28 ft · <the place> ›".
+// one is lit (brass, the sloop on it, bobbing). The voyage line under the title reads "Emerald Bay · Halcyon 28 ft · <the place> ›" (a first visit: Lakeside Marina).
 //   the first card (data-state home)   a pin picks (service.pick): she is moved there behind the loading shell (main.js); Sail enters
 //   the Menu card in play (data-state menu)   a pin is service.moveTo, the veil; the card closes so the move is seen. A phone card
 //                                      (feature phoneCard) asks twice: the first tap shows the name and its line and offers
@@ -118,7 +118,7 @@ export function mountBirthplaceCard(root, { service, home = null, touch = () => 
   if (!card || !service || card.querySelector('.lk-bp')) return null;
   if (!doc.getElementById('lk-bp-css')) { const s = doc.createElement('style'); s.id = 'lk-bp-css'; s.textContent = CSS; doc.head.appendChild(s); }
   const win = doc.defaultView ?? globalThis;
-  // the voyage line: "Emerald Bay · Halcyon 28 ft · Off Fannette ›" (src/ui/home.js voyage option adds the words; the span is here)
+  // the voyage line: "Emerald Bay · Halcyon 28 ft · Lakeside Marina ›" (src/ui/home.js voyage option adds the words; the span is here)
   const sum = card.querySelector('.lk-sum');
   const vessel = sum?.querySelector('[data-v=vessel]');
   if (vessel && !sum.querySelector('[data-v=place]')) {

@@ -43,6 +43,7 @@ async function open(q, { init = null, ...opts } = {}) {
 const QUIET = { fn: ([key, kinds]) => { try { localStorage.setItem(key, JSON.stringify(kinds)); } catch {} },
   arg: [LEAN.storeKey, Object.keys(LEAN_CLASS).filter((k) => LEAN_CLASS[k] === TIP && !k.startsWith('tip.tessie'))] };
 const QQ = Q.replace('once=0', 'once=1');
+const BAY = '&birth=fannette';   // her water (Off Fannette): the first visit starts at Lakeside Marina, on South Lake's level
 const OFF = '&tessierpg=0';   // the RPG is on by default; this file checks today's four-slot HUD (the RPG's own: tessieRpg.page.mjs)
 const BE_UP = () => window.__velia.tessiePlay?.pill && /Tessie.s up\./.test(document.querySelector('.lk-hint .row.in')?.textContent ?? '');
 // the line's facts, read in the frame it is found (a loaded machine: a later read can meet the next line)
@@ -54,7 +55,7 @@ const stats = (page) => page.evaluate(() => window.__velia.tessiePlay?.stats() ?
 try {
   // ---- the panel and Dive in ----
   {
-    const { ctx, page, errors } = await open('seed=1&hour=13&tessie=1&cinema=0');
+    const { ctx, page, errors } = await open(`seed=1&hour=13&tessie=1&cinema=0${BAY}`);
     await page.waitForFunction(() => document.querySelector('#lk-load')?.dataset.state === 'home' && document.querySelector('.lk-ledger [data-lr=vessel]'), null, { timeout: 120000 });
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger > .lr')].filter((r) => !r.hidden).map((r) => ({ id: r.dataset.lr, tag: r.tagName, ch: !!r.querySelector('.ch'), v: r.querySelector('.v')?.textContent })));
     check(rows.length === 4 && rows[0].id === 'waters' && rows[0].tag === 'DIV' && !rows[0].ch, `panel: the waters row is a plain label, no chevron (${JSON.stringify(rows[0])})`);
@@ -102,7 +103,7 @@ try {
   }
   // ---- the line, T in, a knockdown, T back ----
   {
-    const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}`, { init: QUIET });
+    const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}${BAY}`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
     const up = await page.waitForFunction(BE_UP, null, { timeout: 120000 }).then(() => true, () => false);
     check(up, 'swap: she shows herself near the boat, the skipper\'s line says so');
@@ -280,7 +281,7 @@ try {
   }
   // ---- a tablet's hands: the line tapped, the floating stick, Lunge and Dive ----
   {
-    const { ctx, page, errors } = await open(`${QQ}&tessie=now&touch=1`, { init: QUIET });
+    const { ctx, page, errors } = await open(`${QQ}&tessie=now&touch=1${BAY}`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
     // read the line and tap it in the frame it is found (a loaded machine: a later read can meet the next line)
     const tl0 = await page.waitForFunction(() => { const r = document.querySelector('.lk-hint .row.in'); if (!window.__velia.tessiePlay?.pill || !/Tessie.s up\./.test(r?.textContent ?? '')) return null;
@@ -330,7 +331,7 @@ try {
   }
   // ---- a phone never sees her ----
   {
-    const { ctx, page } = await open('seed=1', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE });
+    const { ctx, page } = await open(`seed=1${BAY}`, { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE });
     await page.waitForTimeout(6000);
     const ph = await page.evaluate(() => ({ hook: window.__velia.tessiePlay, cell: !!document.querySelector('[data-vb=tessie]:not([hidden] *)') && !document.querySelector('.lk-ledger [data-lr=vessel]')?.hidden, pill: !!document.getElementById('lk-tplay'), f: document.documentElement.dataset.fPlayTessie ?? null }));
     check(ph.hook === null && !ph.cell && !ph.pill, `phone: no play as Tessie at all (${JSON.stringify(ph)})`);

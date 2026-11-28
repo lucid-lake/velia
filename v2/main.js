@@ -74,7 +74,8 @@ import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
 import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
 import { createModeSwitch, proWanted } from './ui/modeSwitch.js';
-import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';   // the mode table (refactor round 3 C1)   // the mode switch's rules (Sail | Cruise | Regatta; ` )
+import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
+const ENTER_KEY = 'velia.enterOnLoad';   // sessionStorage: { mode, hour } of a mode entered from the first card on another level   // the mode table (refactor round 3 C1)   // the mode switch's rules (Sail | Cruise | Regatta; ` )
 import { createTouch, TOUCH_CSS } from './ui/touch.js';
 import { profile } from '../src/core/profile.js';   // the device profile: input, form, screen, gpu, quirks (the only reader of device facts)
 import { createStageDirector } from './stage/director.js';   // the opening stage and the showcase list: one director for every act
@@ -219,9 +220,12 @@ async function boot() {
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
   levelRef = qStart.level;
   // --- Cruise: a page opened in Cruise (?mode=cruise) starts at v1 Cruise's hour (17:54) unless ?hour names one ---
-  const bootId = bootMode(flags);   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
+  // a mode entered from the first card whose start lies on another detail level reloads the page into it (levelModes below; a page
+  // holds only its start's level): the reload boots in that mode, at the card's hour, and enters it as soon as the card is live
+  const pendingEnter = (() => { try { const v = JSON.parse(sessionStorage.getItem(ENTER_KEY) ?? 'null'); sessionStorage.removeItem(ENTER_KEY); return v && (v.mode === CRUISE.id || isRace(v.mode)) ? v : null; } catch { return null; } })();
+  const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
-  if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: CRUISE_HOUR });
+  if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
   // --- end Cruise ---
   const raceBoot = isRace(bootId);   // Regatta: ?mode=regatta opens the page in the race's box at v1's 15:00 unless ?hour names one
   if (raceBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: RACE.hour });
@@ -264,8 +268,13 @@ async function boot() {
   // a start at a birthplace whose region row declares a `level` fetches that level (its manifest and photo manifest now, with the
   // lake's) and streams it in the bay's slot; every other start streams the bay's, as before. The fireworks evening's own start
   // (the bay) wins over a remembered pick (showStart below), and Regatta keeps its own: both start on the bay's level
-  const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
-  const levelBirth = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: visitSeed(flags) });
+  // The show's window: a Sail start with no chosen place (a first visit) takes the show's own start in the bay (showStart below), so it
+  // loads the bay's level; a saved pick or ?birth= wins over the show. A page opened in Cruise starts at the player's own pick, else at
+  // Cruise's own start in the bay (cruiseBirth below: never a first visit's row, never a slip), so only that pick moves its level
+  const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: visitSeed(flags) });
+  const levelBerth = !!levelBirth0 && !!listBirthplaces(CURRENT_WATERS).find((r) => r.id === levelBirth0.id)?.berth;
+  const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && (!levelBirth0 || levelBirth0.source === 'first') && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
+  const levelBirth = cruiseBoot && levelBirth0 && (levelBirth0.source === 'first' || levelBerth) ? null : levelBirth0;
   const startLvl = startRegionLevel({ waters: CURRENT_WATERS, birth: levelBirth, race: raceBoot, show: showTakes });
   const regionP = startLvl ? fetchLevel(startLvl, pickVariant(flags), tBase, fetch, CURRENT_WATERS.terrain.dir) : null;
   regionP?.catch(() => {});
@@ -764,8 +773,8 @@ async function boot() {
   // ?windspeed/?winddir pin a steady base (v1's world.js)
   // Sail's wind shifts by the player's experience (owner, 2026-11-17; v2/sim/wind.js sailShiftProfile, src/sim/sail-shifts.js): the
   // profile at boot, then each frame (windNowAt) as the mode, Setup's profile or Pro change; 'off' in Cruise and Regatta
-  // the birthplace (73 § 2; owner, 2026-11-18): a Sail page starts at the saved pick, ?birth=, or Off Fannette on
-  // a first visit, on a reach off the live wind (below, once the field exists); ?start= / ?heading= alone pin today's pose (the
+  // the birthplace (73 § 2; owner, 2026-11-18): a Sail page starts at the saved pick, ?birth=, or Lakeside Marina on
+  // a first visit (tied up in its slip), else on a reach off the live wind (below, once the field exists); ?start= / ?heading= alone pin today's pose (the
   // goldens, the page tests). Cruise and Regatta keep their own starts (Cruise takes a chosen pick: cruiseBirth below)
   let cruiseBirth = () => null;   // set with the birthplaces' service (below)
   const birthSeed = visitSeed(flags);
@@ -805,11 +814,12 @@ async function boot() {
   // boat facing the barges (from the start: about 60°, the mouth dead ahead) unless the URL gives a heading; every other start as before.
   // The show beside the mast (fix/v2-fireworks-view-clouds): 18° off the show, the side clear of the wind (sim/fireworksSite.js SHOW_VIEW)
   // Round 2: the show's own start in deep water (sim/fireworksSite.js SHOW_START; the shoal assist bore her off the shelf). A page opened
-  // in the show takes the show's start over the remembered birthplace; ?birth= or ?start= still win (the player's or the URL's choice)
-  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && !startPose.berth ? plugins.first('start.pose', P.hour) : null;   // the harbour start stays in its slip (the owner: every start there is tied up)   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
+  // in the show with no chosen place (a first visit: the marina's slip otherwise) takes the show's start; a saved pick, ?birth= or ?start=
+  // win over it (the player's or the URL's choice)
+  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && (!birthAt || birthAt.source === 'first') ? plugins.first('start.pose', P.hour) : null;   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
   if (showStart) {
     const at = flags.start ? null : showStart.at();
-    if (at) Object.assign(startPose, at);
+    if (at) { Object.assign(startPose, at); if (startPose.berth) { startPose.berth = null; startPose.speed = BIRTH.speed; } }   // out of the slip: under way at the show
     if (flags.heading == null) startPose.headingDeg = showStart.facing(startPose.x, startPose.z, windField.dirAt(startPose.x, startPose.z, clock.t));
     if (birthPose0) birthPose0.camYawDeg = 0;   // the show is already beside the mast: no hero glance
   }
@@ -1215,13 +1225,26 @@ async function boot() {
   hook.setKnockdownLook = (on) => { kdLook = !!on; if (wakeFx) { wakeFx.sprayDraw = kdLook; const p = B.pose; wakeFx.setHull({ heel: p.heel ?? 0, heave: p.heave ?? 0, pitch: p.pitch ?? 0, on: kdLook && kdMix(p.heel) > 0 }); } return kdLook; };
   hook.knockdown = { game: kdGame, card: null, get endCard() { return endCard; }, again: () => kdGame && kdAgain(), gust: (o) => B?.setGust(o) };
   // --- end K3 ---
-  if (B) m4.attach({ B, windField, clock, terrain, canvas, exposure: expNow, sun: () => sunNow.elevDeg, weather: wx, audio, modes: kdModes,
+  // the first card's Cruise and Regatta start on their own level: Cruise at the player's own pick (cruiseBirth), else at Cruise's own
+  // start in the bay; Regatta in the bay. A press there while this page holds another level (the first visit's South Lake, Lakeside
+  // Marina) reloads into that mode (pendingEnter above) instead of starting her where she lies
+  const modeLevel = (id) => (id === CRUISE.id ? (cruiseBirth() ? levelKeyOfBirth(CURRENT_WATERS, birthplaces?.current ?? birthAt?.id) : 'bay') : isRace(id) ? 'bay' : null);
+  const levelModes = new Proxy(kdModes, { get: (t, k) => (k === 'go' ? (id, opts) => {
+    const st = m4.front?.home?.state, lvl = P.headless ? null : modeLevel(id);
+    if ((st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop
+      try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return t.go(id, opts); }   // no session storage: as before
+      hook.levelReload = `mode:${id}`; location.reload(); return true;
+    }
+    return t.go(id, opts);
+  } : t[k]) });
+  if (B) m4.attach({ B, windField, clock, terrain, canvas, exposure: expNow, sun: () => sunNow.elevDeg, weather: wx, audio, modes: levelModes,
     world: { props: () => raceProps, raceKit: () => raceKit(), water, raceOn: () => !!regatta?.on, navTarget: () => navTgNow, modeId: () => modes.current, racePlace: async (id) => { if (!regatta?.on) await modes.go(REGATTA.id, { hub: false, deal: false }); return regatta?.racePlace?.(id) ? true : false; },   // a race pin's Race here: into Regatta with no hub, then that place race
    race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
     music, quality: { pin: (k) => hook.quality?.pin?.(k), state: () => hook.quality?.state ?? null },   // music: the bar's Music, the skipper's voice; Setup's rows (v2/ui/setup.js)
     day: { fireworks: plugins.runs('show.t'), show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '' } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)
   if (birthplaces && !P.headless) m4.uiReady.then((u) => { u?.services?.provide?.('birthplace', birthplaces); }).catch(() => {});   // the UI's 'birthplace' service (m4's promises are the live ones here, not the early placeholders)
   if (birthplaces && !P.headless) m4.frontReady.then((f) => f?.mountBirthplaces?.(birthplaces)).catch((e) => { errors.push(`birthplace card: ${e?.stack ?? e}`); console.error(e); });   // the card's pins and the voyage line's place (v2/ui/birthplaceCard.js)
+  if (pendingEnter && !P.headless) m4.frontReady.then((f) => f?.home?.enter?.(pendingEnter.mode)).catch(() => {});   // the reload's mode: entered once the card is live
   if (B && !P.headless) { lmSpan('controls', m4.uiReady); markCardLive(Promise.all([m4.frontReady, m4.uiReady])); }   // the load report: Sail's controls in, the home card live
   // fix(v2) governor (the owner's iPhone, 2026-11-14: 60 fps held at scale 0.60 and L3, the busy span 22.5 ms with 11.7 ms
   // idle in it): with the GPU timer the cost is the GPU's work (the passes' own shares), the frames' interval says whether

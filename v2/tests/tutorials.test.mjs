@@ -2,6 +2,8 @@
 // parts: the chapters' shape, every key cap against v2/ui/keyMap.js, the finger's and the phone's words carry no key, the About page's
 // hooks (the address, copy, Send feedback, the Ko-fi link). The page itself: v2/tests/pages/tutorials.page.mjs.
 import test from 'node:test';
+import { listBirthplaces } from '../sim/birthplace.js';
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import assert from 'node:assert/strict';
 import { CHAPTERS, tutorialsHtml, capsIn, COCKPIT_PARTS, PHONE_PARTS } from '../ui/tutorials.js';
 import { KEY_ROWS, FLAT_ROWS } from '../ui/keyMap.js';
@@ -69,6 +71,11 @@ test('the facts the owner asked for are there, true to the code', () => {
   assert.doesNotMatch(all, /glass[- ]bottom|glass boat|white hull|meteor|shooting star|Chart on the top bar|Tap Chart/i);
   assert.doesNotMatch(all, /Surprise me|for a random one/, 'Surprise me is gone (owner, 2026-11-25)');
   assert.match(all, /Off Fannette/, 'the start page names Off Fannette (Tessie\u2019s water joined it)');
+  assert.match(all, /Your first sail starts at Lakeside Marina, tied up in her slip[^.]*\. The first touch of the throttle casts off\./, 'the first sail: the marina, tied up; the throttle casts off');
+  assert.doesNotMatch(all, /first sail starts Off Fannette/, 'Off Fannette is no longer the first sail');
+  for (const r of listBirthplaces(CURRENT_WATERS)) assert.ok(all.includes(r.name), `the start page names every pin: ${r.name}`);
+  assert.doesNotMatch(all, /always starts with the wind on her side/, 'not every start is a reach: the marina starts tied up');
+  assert.match(all, /At Lakeside Marina she starts tied up\./);
   assert.doesNotMatch(all, /show the welcome again|welcome-again/, 'no skill question to reopen (owner 2026-11-21: Setup only)');
   assert.doesNotMatch(all, /\(owner|research\/|notes\/|BACKLOG|Lakeshore/, 'no internal names');
 });
