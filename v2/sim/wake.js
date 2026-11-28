@@ -44,10 +44,15 @@ export const POINT_FLOATS = 12;   // per point: (x, z, age, amp) (fx, fz, U, go)
 // #14 prop wash (marked): v1's churn behind the transom under power (src/boat/wake.js update: |thrust| / the bollard pull while
 // the engine turns; 0.25 + 0.75 × it once over 0.02) and where it boils (1.2 m aft of the transom going ahead, 1.5 m forward of it
 // astern: the wash runs forward); each point carries the churn of its moment, the foam map draws v1's stamp along that history
-export const PROP = Object.freeze({ bollardN: 1450, ahead: 1.2, astern: -1.5, disc: [0.5, 1.4], foam: 0.55 });
+// The wake follows the engine's thrust (owner, 2026-11-27): under power the white wash is brighter (foam 0.85, was v1's 0.55) and
+// the Kelvin V's strength grows with the thrust (× 1 + vBoost × √(|thrust| / bollardN)), so ahead reads against idle at the same speed;
+// under sail (no thrust) both are as before
+export const PROP = Object.freeze({ bollardN: 1450, ahead: 1.2, astern: -1.5, disc: [0.5, 1.4], foam: 0.85, vBoost: 0.9 });
 export function propChurn(state) {
   const churn = Math.min(1, Math.abs(state.thrust ?? 0) / PROP.bollardN) * ((state.engineRpm ?? 0) > 0 ? 1 : 0);
-  return { prop: churn > 0.02 ? 0.25 + 0.75 * churn : 0, aft: (state.thrust ?? 0) >= 0 ? PROP.ahead : PROP.astern };
+  // the white follows the square root of the thrust share (a cruising throttle, a sixth of the bollard pull, already boils plainly)
+  const k = Math.sqrt(churn);
+  return { prop: churn > 0.02 ? 0.35 + 0.65 * k : 0, aft: (state.thrust ?? 0) >= 0 ? PROP.ahead : PROP.astern, churn: k };
 }
 import { smooth } from '../../src/sim/core/math.js'; export { smooth };
 // the impulse's strength at speed U (v1's pushImpulse): the hull's pressure field scales with U², nothing under 0.6 m/s
@@ -61,10 +66,10 @@ export function createWakeTrack({ length = 7.26, beam = 3.15, trailN = TRAIL_N, 
   const pa = new Float32Array(trailN), pfx = new Float32Array(trailN), pfz = new Float32Array(trailN).fill(-1), pu = new Float32Array(trailN);
   const pp = new Float32Array(trailN), paft = new Float32Array(trailN);   // #14 prop wash: the churn and its offset at each point
   let head = 0, clock = 0, tNow = 0, live = false, count = 0;
-  const boat = { x: 0, z: 0, fx: 0, fz: -1, speed: 0, heel: 0, prop: 0, aft: PROP.ahead, rudder: 0 };
+  const boat = { x: 0, z: 0, fx: 0, fz: -1, speed: 0, heel: 0, prop: 0, aft: PROP.ahead, rudder: 0, churn: 0 };
   function push(x, z, fx, fz, speed) {
     px[head] = x - fx * length * 0.5; pz[head] = z - fz * length * 0.5; pt[head] = tNow;
-    pa[head] = impulseAmp(speed); pfx[head] = fx; pfz[head] = fz; pu[head] = speed; pp[head] = boat.prop; paft[head] = boat.aft;
+    pa[head] = impulseAmp(speed) * (1 + PROP.vBoost * boat.churn); pfx[head] = fx; pfz[head] = fz; pu[head] = speed; pp[head] = boat.prop; paft[head] = boat.aft;
     head = (head + 1) % trailN; count = Math.min(trailN, count + 1);
   }
   const T = {
@@ -74,7 +79,7 @@ export function createWakeTrack({ length = 7.26, beam = 3.15, trailN = TRAIL_N, 
     update(_renderer, state, sdt) {
       const speed = Math.max(state.u ?? 0, 0), h = state.heading ?? 0, fx = Math.sin(h), fz = -Math.cos(h);
       sdt = Math.max(sdt, 1e-4);
-      const pw = propChurn(state); boat.prop = pw.prop; boat.aft = pw.aft;   // #14 prop wash
+      const pw = propChurn(state); boat.prop = pw.prop; boat.aft = pw.aft; boat.churn = pw.churn;   // #14 prop wash; the V's thrust share
       tNow += sdt; clock += sdt;
       if (clock >= dt) { clock -= dt; push(state.x, state.z, fx, fz, speed); }
       boat.x = state.x; boat.z = state.z; boat.fx = fx; boat.fz = fz; boat.speed = speed; boat.heel = state.heel ?? 0; boat.rudder = state.rudderAngle ?? 0; live = true;
