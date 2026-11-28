@@ -113,6 +113,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     mapKeys: (e) => { const ms = ui?.services.get('mapScreen'); return !!ms?.insideHost(e.target) && !ms.plan?.contains(e.target); },   // the map's own keys (Tab, Enter, arrows, + −) reach it; the panel's conditions plate keeps the card's
     menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
+    handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)
     canEnter: () => buildGate.ready,   // a phone: Sail, Cruise and Regatta start once every pipeline is built (a tap before is remembered); a tablet or a desktop: at once
     modeSelects: () => document.documentElement.dataset.mapCard === 'panel',   // the desktop and tablet panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): a mode press selects, Set sail starts it, Resume in play; the phone card keeps a tap entering
     remembered: () => settings.get('lastMode'),   // the mode last entered is lit first on the panel (?mode= wins)

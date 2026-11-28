@@ -21,7 +21,7 @@ and photo layer 0 (`render/ground.js` `region`); the bay's 2.66 MB heights and 2
 and the island stay. A level need not be nested in the next: the sampler walks the held levels finest first, so the south
 level's last 12 texels blend into the basin where the basin covers it and into the lake level past x 10,235
 (`tests/region-level.test.mjs`: no step in the heights or the shore distance across its edges). A start in the bay or elsewhere
-fetches none of a region's files; a home-card pick of another level's birthplace reloads the page once and carries on there (the pin selected with its card, the card's hour, weather and wind, a Set sail or Sail from here pressed within 350 ms; `main.js` PICK_KEY, `tests/pages/pickReload.page.mjs`); no mid-sail swap (the hook is
+fetches none of a region's files; a home-card pick of another level's birthplace only selects it (its card, no move, no reload); its start (Sail from here, a double click, Set sail) reloads the page once, and the new load enters the mode there at once with the card's hour, weather and wind (`main.js` levelModes.handOff, PICK_KEY; `tests/pages/pickReload.page.mjs`); no mid-sail swap (the hook is
 in `terrain/region.js`). Load at a Ski Run start: desktop 2.26 MB of `terrain/south/`, a phone 0.76 MB
 (`tests/pages/southStart.page.mjs`). The bay-only layers follow the level since the South Lake look round (below, § South Lake's
 look); the lidar trees alone stay the bay's. The drawn chart does: its sheets past the bay (`ui/chart/ground.js` SHEETS, `tools/v2-chart-bake.mjs`) are baked
