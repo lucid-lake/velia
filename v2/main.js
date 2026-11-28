@@ -75,6 +75,8 @@ import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js
 import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
 import { createModeSwitch, proWanted } from './ui/modeSwitch.js';
 import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
+const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's pick on another level (the reload carries it on)
+const PICK_RELOAD_MS = 350;   // a pick's reload waits out a double click (the chart's dblMs, 320 ms, + 30): its Sail from here, or a Set sail press, rides along
 const ENTER_KEY = 'velia.enterOnLoad';   // sessionStorage: { mode, hour } of a mode entered from the first card on another level   // the mode table (refactor round 3 C1)   // the mode switch's rules (Sail | Cruise | Regatta; ` )
 import { createTouch, TOUCH_CSS } from './ui/touch.js';
 import { profile } from '../src/core/profile.js';   // the device profile: input, form, screen, gpu, quirks (the only reader of device facts)
@@ -223,10 +225,14 @@ async function boot() {
   // a mode entered from the first card whose start lies on another detail level reloads the page into it (levelModes below; a page
   // holds only its start's level): the reload boots in that mode, at the card's hour, and enters it as soon as the card is live
   const pendingEnter = (() => { try { const v = JSON.parse(sessionStorage.getItem(ENTER_KEY) ?? 'null'); sessionStorage.removeItem(ENTER_KEY); return v && (v.mode === CRUISE.id || isRace(v.mode)) ? v : null; } catch { return null; } })();
+  // a first card's pick on another detail level reloads the page (the pick handler below): the new load carries on as if the pick had
+  // worked in place: the pin selected with its card, the card's time of day, weather and wind, and a mode pressed in the reload's wait
+  const pendingPick = (() => { try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) ?? 'null'); sessionStorage.removeItem(PICK_KEY); return v && typeof v.pick === 'string' ? v : null; } catch { return null; } })();
   const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
   // --- end Cruise ---
+  if (pendingPick && !cruiseBoot && !isRace(bootId) && (flags.hour == null || flags.hour === '') && Number.isFinite(pendingPick.hour)) P = Object.freeze({ ...P, hour: pendingPick.hour });   // the card's hour, kept across the pick's reload
   const raceBoot = isRace(bootId);   // Regatta: ?mode=regatta opens the page in the race's box at v1's 15:00 unless ?hour names one
   if (raceBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: RACE.hour });
   // Cruise's and Regatta's sessions (their sections below fill them): declared here, before the passes, the stage director, Tessie
@@ -787,7 +793,7 @@ async function boot() {
   const windField = P.windSpeed != null || P.windDir != null
     ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, base: { ...(P.windDir != null ? { dirDeg: P.windDir } : {}), ...(P.windSpeed != null ? { speedMs: P.windSpeed } : {}) } })
     : cruiseBoot ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...cruiseWind(flags, P.hour), sailShifts: 'off' })   // Cruise: v1's Cruise wind (Tahoe's day; ?wind= its level: src/modes/chill/index.js coreOptions)
-    : new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...sailWindOptions(flags, { hour: P.hour, rate: P.timerate, start: startPin }), sailShifts: shiftNow() ?? 'off' });   // v1's Sail wind (src/sail/options.js): the level (3 unless ?wind=), the first gust line, the shifts, the gust cells (v2/sim/wind.js sailWindOptions)
+    : new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...sailWindOptions(pendingPick?.wind && (flags.wind == null || flags.wind === '') ? { ...flags, wind: String(pendingPick.wind) } : flags, { hour: P.hour, rate: P.timerate, start: startPin }), sailShifts: shiftNow() ?? 'off' });   // v1's Sail wind (src/sail/options.js): the level (3 unless ?wind=), the first gust line, the shifts, the gust cells (v2/sim/wind.js sailWindOptions)
   windField.setTerrain((x, z) => terrain.field.height(x, z));
   windField.nightHold = !cruiseBoot;   // Sail's night holds the chosen level (owner, 2026-11-15: no dead-flat lake at night; src/sim/wind.js heldHour); Cruise keeps v1's calm night (v2/cruise sets it per mode)
   // audit W1–W3: the water's wind texture (sim/windTex.js): a worker's fills on a live page, in place on the sim's steps in a capture
@@ -997,6 +1003,7 @@ async function boot() {
   if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
   const deckCover = { value: clouds.deck.coverage };
   const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false });   // a phone: no Storm row (the top bar's, Setup's, Cruise's)
+  if (pendingPick?.weather && pendingPick.weather !== 'fair' && wx.rows.some((r) => r.id === pendingPick.weather)) wx.pick(pendingPick.weather);   // the card's weather, kept across the pick's reload
   // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
   // thins away from the sunset to the sun's -5 deg, the show's sky is clear; a storm, Cloudy and a URL's ?cloudcov keep theirs. coverNow:
   // the deck drawn this frame (the night-sky line reads it too)
@@ -1156,6 +1163,14 @@ async function boot() {
   // 'birthplace' service once Sail's UI is in). A move: the time pick's veil out, B.place on the rule's pose (Cruise: its voyage
   // placed there), the fan-out (the kayaks' first pair, the first gust, the stage quiet 15 s, the passage's leg, the binoculars
   // down; the player's chart target stays), the veil in. Never in a race or while knocked down ---
+  let pickReload = null;   // { pick, go, timer }: a first card's pick on another level, its reload due
+  function reloadForPick() {
+    const r = pickReload; if (!r) return;
+    clearTimeout(r.timer); pickReload = null;
+    let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick: r.pick, go: r.go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind })); } catch { /* no session storage: the saved pick alone */ }
+    hook.levelReload = r.pick; location.reload();
+  }
   const birthplaces = B ? createBirthplaces({
     waters: CURRENT_WATERS, settings: pageSettings(), seed: birthSeed, current: sailBirth ? birthRow.id : null,
     windAt: birthWind, depthAt: birthDepth, showAt: birthShow,
@@ -1185,11 +1200,22 @@ async function boot() {
     // A pick of a birthplace on another detail level (South Lake from the bay, or back) reloads the page: the pick is saved, so the
     // new load starts there on its own level (v2/terrain/region.js: a page holds only its start's level; no swap). Where the show or
     // Regatta keeps the bay's level the pick moves her as before
+    // The reload carries the pick on (PICK_KEY): the new load selects the pin and opens its card, as a pick in place does, with the
+    // card's hour, weather and wind; it waits PICK_RELOAD_MS first, so a double click's Sail from here (or a quick Set sail) is kept
+    // and entered on the new load. Once a load: a load that came from this pick's reload never reloads for it again (no loop)
     birthplaces.on('pick', (e) => {
       const st = m4.front?.home?.state; if (st !== 'home' && st !== 'company') return;
-      if (!showTakes && !raceBoot && levelKeyOfBirth(CURRENT_WATERS, e.pick) !== levelKey) { hook.levelReload = e.pick; location.reload(); return; }
+      if (!showTakes && !raceBoot && levelKeyOfBirth(CURRENT_WATERS, e.pick) !== levelKey && pendingPick?.pick !== e.pick) {
+        clearTimeout(pickReload?.timer);
+        pickReload = { pick: e.pick, go: pickReload?.pick === e.pick ? pickReload.go : null, timer: setTimeout(() => reloadForPick(), PICK_RELOAD_MS) };
+        return;
+      }
+      if (pickReload) { clearTimeout(pickReload.timer); pickReload = null; }   // back to a pin on this page's level: no reload
       birthplaces.moveTo(e.pick, { instant: true });
     });
+    // the card entered while the reload waits (Set sail, Sail from here) in the mode that already runs (no modes.go: the card only
+    // goes): the reload now, and the new load enters that mode (a mode press to another mode is levelModes' below)
+    addEventListener('lakeshore:entered', () => { if (pickReload) { pickReload.go = modes.current; reloadForPick(); } });
     birthplaces.on('moved', (e) => { const st = m4.front?.home?.state; if (st !== 'home' && st !== 'company') m4.ui?.services?.get?.('logbook')?.logbook?.note?.(`Moved to ${e.name}`); });
   }
   // Menu on the end card (its button, or Esc): the menu card opens and the end card goes (owner 2026-11-17: the card alone; the menu
@@ -1230,7 +1256,17 @@ async function boot() {
   // Marina) reloads into that mode (pendingEnter above) instead of starting her where she lies
   const modeLevel = (id) => (id === CRUISE.id ? (cruiseBirth() ? levelKeyOfBirth(CURRENT_WATERS, birthplaces?.current ?? birthAt?.id) : 'bay') : isRace(id) ? 'bay' : null);
   const levelModes = new Proxy(kdModes, { get: (t, k) => (k === 'go' ? (id, opts) => {
-    const st = m4.front?.home?.state, lvl = P.headless ? null : modeLevel(id);
+    const st = m4.front?.home?.state;
+    if (pickReload && (st === 'home' || st === 'company')) {   // a mode pressed while a pick's reload waits: the reload now, the mode entered on the new load
+      if (id === CRUISE.id || isRace(id)) {   // Cruise and Regatta start on their own level: the new load boots in the mode (pendingEnter) when it differs from the pick's
+        const row = listBirthplaces(CURRENT_WATERS).find((r) => r.id === pickReload.pick), pl = levelKeyOfBirth(CURRENT_WATERS, pickReload.pick);
+        const ml = isRace(id) || row?.berth ? 'bay' : pl;
+        pickReload.go = id;
+        if (ml !== pl) try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); pickReload.go = null; } catch { /* no session storage: the pick's load enters it */ }
+      } else pickReload.go = id;
+      reloadForPick(); return true;
+    }
+    const lvl = P.headless ? null : modeLevel(id);
     if ((st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop
       try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return t.go(id, opts); }   // no session storage: as before
       hook.levelReload = `mode:${id}`; location.reload(); return true;
@@ -1245,6 +1281,14 @@ async function boot() {
   if (birthplaces && !P.headless) m4.uiReady.then((u) => { u?.services?.provide?.('birthplace', birthplaces); }).catch(() => {});   // the UI's 'birthplace' service (m4's promises are the live ones here, not the early placeholders)
   if (birthplaces && !P.headless) m4.frontReady.then((f) => f?.mountBirthplaces?.(birthplaces)).catch((e) => { errors.push(`birthplace card: ${e?.stack ?? e}`); console.error(e); });   // the card's pins and the voyage line's place (v2/ui/birthplaceCard.js)
   if (pendingEnter && !P.headless) m4.frontReady.then((f) => f?.home?.enter?.(pendingEnter.mode)).catch(() => {});   // the reload's mode: entered once the card is live
+  // a pick's reload: the pin selected with its card open once the map is up (as the pick had left it), then the mode pressed in the wait
+  hook.pickCarried = pendingPick;   // the pick's reload, as this load read it (null: none)
+  if (pendingPick && !pendingEnter && birthplaces && !P.headless && birthplaces.current === pendingPick.pick) m4.frontReady.then(async (f) => {
+    for (let i = 0; i < 300 && !m4.ui?.services?.get?.('liveChart'); i++) await new Promise((r) => setTimeout(r, 50));   // the map's chunk (v2/ui/sail.js), at most 15 s
+    const st = f?.home?.state; if (st !== 'home' && st !== 'company') return;   // the player has moved on
+    m4.ui?.services?.get?.('liveChart')?.select?.(`bp-${pendingPick.pick}`);
+    if (pendingPick.go) f.home.enter?.(pendingPick.go);
+  }).catch(() => {});
   if (B && !P.headless) { lmSpan('controls', m4.uiReady); markCardLive(Promise.all([m4.frontReady, m4.uiReady])); }   // the load report: Sail's controls in, the home card live
   // fix(v2) governor (the owner's iPhone, 2026-11-14: 60 fps held at scale 0.60 and L3, the busy span 22.5 ms with 11.7 ms
   // idle in it): with the GPU timer the cost is the GPU's work (the passes' own shares), the frames' interval says whether
