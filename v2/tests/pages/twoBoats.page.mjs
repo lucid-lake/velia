@@ -3,8 +3,6 @@
 //   cause and effect   a drag on the cockpit's wheel moves the rudder, and in the same frame the boat ahead's rudder and wheel (her
 //                      render pose) take that rudder, the cockpit's wheel at wheelAngle(rudder); a winch's scroll sheets her main in
 //                      (the sheet and her boom move); she turns
-//   shared motion      ?cockpitroll=1 off by default; on, the cockpit heels at a third of her heel (low-passed, roll only); off under
-//                      Reduce Motion
 //   one name           the Halcyon nameplate on the console (the PRO cover), gone while PRO opens; her transom's own name is the model's
 //   the line           "That's her ahead — the Halcyon. You're at her helm." shows once, and never again on the next visit
 //   ?boatcam=close     the eye within 16 m of her (her transom 300 px or more at 1280 x 720), clear of the console and the dials
@@ -31,7 +29,7 @@ async function open(q, { w = 1280, h = 720, reducedMotion = 'no-preference', sto
   return { ctx, page, errors };
 }
 const read = (page) => page.evaluate(() => { const s = window.__velia.m4.ui.services.get('player').phys.state, cf = window.__velia.boat.render.crewFrame, rig = window.__velia.m4.cockpit.rig;
-  return { rud: s.rudderAngle, her: cf?.rudder ?? null, boomHer: cf?.boom ?? null, ckWheel: rig.drawn.wheel, sheet: s.mainSheet, heading: s.heading, heel: s.heel, roll: window.__velia.m4.ui.station.roll }; });
+  return { rud: s.rudderAngle, her: cf?.rudder ?? null, boomHer: cf?.boom ?? null, ckWheel: rig.drawn.wheel, sheet: s.mainSheet, heading: s.heading, heel: s.heel }; });
 
 try {
   {
@@ -61,17 +59,7 @@ try {
     check(!!pl && pl.vis && pl.mat, `the Halcyon nameplate on the console (${JSON.stringify(pl)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(1500);
     check(!(await page.evaluate(() => { const r = window.__velia.m4.cockpit.rig; return r.nodes[r.json.plate.node].visible !== false; })), 'the plate leaves while PRO opens (it rides the closed cover)');
-    check((await read(page)).roll === 0, 'no ?cockpitroll: the cockpit does not heel');
     check(!errors.length, `no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
-    await ctx.close();
-  }
-  for (const rm of ['no-preference', 'reduce']) {
-    const { ctx, page } = await open(`${Q}&wind=4&windspeed=11&heading=275&cockpitroll=1`, { reducedMotion: rm });
-    await page.keyboard.down('KeyW'); await page.waitForTimeout(7000);
-    const r = await read(page); await page.keyboard.up('KeyW');
-    if (rm === 'reduce') check(r.roll === 0, `?cockpitroll=1 under Reduce Motion: no roll (heel ${(r.heel * 57.3).toFixed(1)}°)`);
-    else check(Math.abs(r.heel) > 0.05 && Math.sign(r.roll) === -Math.sign(r.heel) && Math.abs(r.roll) > Math.abs(r.heel) * 0.2 && Math.abs(r.roll) < Math.abs(r.heel) * 0.37,
-      `?cockpitroll=1: the cockpit heels with her at about a third (heel ${(r.heel * 57.3).toFixed(1)}°, roll ${(-r.roll * 57.3).toFixed(1)}°)`);
     await ctx.close();
   }
   {
