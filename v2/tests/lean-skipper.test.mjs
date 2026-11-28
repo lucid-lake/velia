@@ -256,3 +256,13 @@ test('the first sail\'s intro goes first: while it is due no other tip takes the
   lean.update(30);
   assert.equal(lean.allow('tip.logbook'), true, 'the intro said: tips as before');
 });
+
+test('the two-boats line is asked only in Sail with the cockpit up, and never while a harbour pilot drives her', async () => {
+  const { helmLineAsk } = await import('../ui/leanSkipper.js');
+  const base = { cockpit: true, up: true, race: false, pilotRuns: false };
+  assert.equal(helmLineAsk(base), true);
+  assert.equal(helmLineAsk({ ...base, pilotRuns: true }), false, 'the sail-out or the way home runs: wait');
+  assert.equal(helmLineAsk({ ...base, race: true }), false);
+  assert.equal(helmLineAsk({ ...base, up: false }), false);
+  assert.equal(helmLineAsk({ ...base, cockpit: false }), false);
+});

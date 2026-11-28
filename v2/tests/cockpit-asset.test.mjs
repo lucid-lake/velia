@@ -12,7 +12,7 @@ import { parseCockpit, composeNodes, setRotation, quatFromEulerXYZ } from '../re
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'cockpit');
 // the bake's count (cockpit3d.js count(), every mesh under the root) of v1's cockpit with v2's seams (owner 2026-11-16: the engine key
 // outboard, no TACK on the cap): 56,633 on a desktop at 1280 x 720 (v1's own 58,627 − TACK); the phone's read at its bake
-const V1_TRIS = { desktop: 57087, phone: 57023 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17)
+const V1_TRIS = { desktop: 57769, phone: 57701 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17; the anchor rotary UP · ANCHOR · MOOR, 2026-11-28)
 const ANCHORS = ['hub', 'wheelTop', 'capMid', 'guardTop', 't:sails', 't:anchor', 't:reef', 'key', 'lever', 'knob', 'tack', 'moor', 'binos', 'vhf',
   ...['chart', 'wind'].flatMap((s) => [`i:${s}`, `i:${s}:t`, `i:${s}:b`, `i:${s}:l`, `i:${s}:r`]),
   ...['traveller', 'jibLead', 'vang', 'backstay'].flatMap((id) => [`p:${id}:a`, `p:${id}:b`]), 'p:btn:pro', 'p:g0', 'p:r0', 'p:r1'];

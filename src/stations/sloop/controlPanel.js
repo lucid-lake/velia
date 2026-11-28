@@ -180,7 +180,10 @@ const CSS = `
 `;
 
 // lit: per id, the control's state now (a rocker: true = DOWN); progress: per id, 0–1 while the crew works, else null; onPress(id, via): the playtest's count
-export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false } = {}) {
+// knobs (v2): { cell id: () => void } a cockpit cell that is a rotary there, not a toggle: a click (or a finger's tap) turns it
+// (v2's anchor rotary UP · ANCHOR · MOOR: v2/ui/anchorKnob.js); the grid and the phone keep the cell's own kind. dawnFirst: MOOR's slot
+// is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the knob's)
+export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false, knobs = {}, dawnFirst = false } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-cp-css')) { const st = document.createElement('style'); st.id = 'lk-cp-css'; st.textContent = CSS; document.head.appendChild(st); }
   document.documentElement.classList.add('lk-cpanel');
@@ -238,12 +241,15 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
         if (want !== now) { dock.run(c.dataset.id); press(c.dataset.id, want); }
         else dispatchEvent(new Event('lk-click'));
       };
-      acts.set(c, () => half(c.classList.contains('down') ? 'up' : 'down'));   // the cockpit's toggle: a tap throws it
-      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
+      const knob = knobs[c.dataset.id];   // the cockpit's rotary: a press steps it (its own rules), never a half
+      const turn = () => { knob(); press(c.dataset.id, 'knob'); dispatchEvent(new Event('lk-click')); };
+      acts.set(c, () => (form === 'cockpit' && knob ? turn() : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
+      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
       // a finger: the whole cell is the target; the half is the side of the rocker's middle the tap fell on
       c.addEventListener('click', (e) => {
         if (swallowed(c, e)) return;
         if (tips.consumed(c)) { e.stopPropagation(); return; }
+        if (form === 'cockpit' && knob) { e.stopPropagation(); e.target.closest('.rk button')?.blur(); turn(); return; }   // the rotary: a click steps it
         if (form === 'cockpit') { e.stopPropagation(); if (e.target.closest('.rk button')) return; half(c.classList.contains('down') ? 'up' : 'down'); return; }   // the toggle: a click throws it
         if (e.target.closest('.rk button') && !document.documentElement.dataset.input === 'touch') return;
         e.stopPropagation();
@@ -304,7 +310,7 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
     thr?.hide?.(off); thr?.update(dt);
     // every frame (five cells): a press shows on the control at once (owner, 2026-10-30: within 150 ms)
     // MOOR's slot is DAWN while at anchor after dark (the key-cleanup's "wait for dawn" button; MOOR is dead there anyway)
-    { const dawn = dock.visible('dawn') && !dock.visible('lines'); for (const m of cells.filter((c) => c.dataset.id === 'lines'))
+    { const dawn = dock.visible('dawn') && (dawnFirst || !dock.visible('lines')); for (const m of cells.filter((c) => c.dataset.id === 'lines'))
       if (m && (m.dataset.alt === 'dawn') !== dawn) { if (dawn) m.dataset.alt = 'dawn'; else delete m.dataset.alt; m.querySelector('.w').textContent = dawn ? 'DAWN' : 'MOOR'; } }
     for (const c of cells) {
       if (c.hidden || (row.hidden && row.contains(c))) continue;

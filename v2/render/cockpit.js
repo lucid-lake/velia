@@ -17,6 +17,7 @@ import { BOAT_HEAD, SHADOW_U_FLOATS, MODEL_BYTES } from './boat.js';
 import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
+import { moveMoor } from './cockpit/moor.js';
 import { addLens, dropConsoleTools } from './cockpit/lens.js';
 import { addPlate, drawPlate, PLATE } from './cockpit/plate.js';
 import { parseV2Flags } from '../engine/flags.js';
@@ -285,6 +286,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     if (bake !== 'phone') {
       // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
       dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
+      stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the anchor rotary) clear REEF's numbers
       if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?cockpit=wide: the old coaming
     }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

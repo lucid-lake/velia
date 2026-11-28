@@ -63,6 +63,8 @@ const CSS = `
 :root.lk-dm.lk-dv2.lk-flat:not(.lk-fl-wup) .lk-cv.coach :is(.cg,.rw.c1,.rw.c3){display:none}
 /* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's extras stay off */
 :root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.rw.c1 .tw){display:none}
+/* the point of sail sits a line lower, clear of windward and leeward (they print in the same band on a small dial): SPEED and WIND take less line, so the stack still ends where it did */
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw:is(.c2,.c3){line-height:.7}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}
 /* the glance (ui/chart/chartGlance.js): lighter, shorter scrims inside the compass band (the amber N stays bright) so the map shows; the place line in the foot, over a small depth or
    mark row; a phone's compact dial keeps the map, north and the boat (its place line would be under 8 px) */
