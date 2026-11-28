@@ -26,7 +26,9 @@
 // (render/boat/crewMind.js says where her eyes and her free hand go: the luff, a gust on the water upwind, a closing boat, a
 // point, a brace, small business between tasks). She hikes as deep as the heel asks (further out in a puff, inboard in a lull),
 // sits forward in light air and aft running. In a tack she lets the old tail go, trims the new sheet at her winch, carries the
-// tail across to the new high side. Her feet are planted while they bear weight and step where the body goes (render/boat/
+// tail across to the new high side. At the winch she sits on the side seat aft of the drum facing forward (WINCHAT), cranking the
+// handle ahead of her and tailing past her hip, her eyes on the jib she trims, a glance down at the drum now and then; she walks
+// the metre aft to it along her side (a step-turn to sit), not a slide. Her feet are planted while they bear weight and step where the body goes (render/boat/
 // crewFeet.js); walking, she faces where she is going and turns to sit at the end.
 //   const C = createBoatCrew()
 //   C.step(dt, { heel, pitch, boom, rudder, heave, u, yawRate, jibSheet, jibFill, furl, awa, aws, gust, boat, dock })   once a frame
@@ -74,7 +76,7 @@ export const CREW = Object.freeze({
   crew: Object.freeze({ z: 2.0, hipX: 1.02, hipY: 0.1, footX: 0.52, footDz: 0.13, backDeg: 8, hikeDeg: Object.freeze([12, 22]), hikeLeanDeg: 34,
     hikeFrom: 3, lullX: 0.1, puffLeadS: 0.7, zLight: -0.38, zRun: 0.22, lightMs: 3.6, runDeg: 115, zStep: 0.15, standHip: 0.84 }),   // standHip: the hips standing over the sole (m); hikeFrom: the heel (deg) the hike starts to follow; lullX: inboard when flat (m); zLight/zRun: her seat forward in light air, aft running (m)
   tail: Object.freeze({ mPerRad: 4.5, regrab: Object.freeze([-0.17, 0.24]), regrabS: 0.38, pickS: 0.9, settleS: 0.7, assist: 1.2 * Math.PI / 180 }),   // the working sheet's tail: m of tail per rad of sheet; the hand's travel before it slides back for a new grip; the assist hand's rate
-  crossS: 2.4, slideS: 0.9, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, restS: 5, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
+  crossS: 2.4, slideS: 0.9, walkS: 2.2, walkM: 0.5, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, restS: 5, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
 });
 // the balance (per body): k the share of the heel (and kp of the pitch) the chest takes out (1: held world-upright, 0: rides the
 // boat); w (rad/s) and z the chest's loop; roll: the gain on the roll's acceleration at the hips (m of lever over the chest's), turn
@@ -171,6 +173,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // the bodies' wanted leans against the boat this frame (set by the poses, read by the next step: one frame's lag is nothing)
   const want = { helm: { a: 0, f: 14 * DEG, ha: 0, hf: 0 }, crew: { a: 0, f: 0, ha: 0, hf: 0 } };
 
+  const slideM = (a, b) => Math.abs((b.k === 'winch' ? WINCHAT.z : b.z ?? C.crew.z) - (a.k === 'winch' ? WINCHAT.z : a.z ?? C.crew.z));   // along her seat (m)
   function startTask(k, dur, side) { st.task = { k, t0: st.t, dur, side: side > 0 ? 1 : side < 0 ? -1 : st.side }; }
   function step(dt, pose) {
     P = pose;
@@ -255,7 +258,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         st.plan.shift();
         // the authored crossing to a seat on the other side: off the winch (the tack's), or seat to seat
         const clip = q.clip && CL && q.go.k === 'rail' && q.go.s !== st.at.s ? (st.at.k === 'winch' ? CL.winch : CL.rail) ?? null : null;
-        if (q.go.k !== st.at.k || q.go.s !== st.at.s || Math.abs((q.go.z ?? C.crew.z) - (st.at.z ?? C.crew.z)) > 0.01) st.mv = { a: st.at, b: q.go, u: 0, cross: q.go.s !== st.at.s, dur: clip ? clip.clip.duration + (st.at.k === 'winch' ? CLIP.leadWinchS : 0) : q.go.s !== st.at.s ? C.crossS : C.slideS, turn: 0, clip, t0: -1 };
+        if (q.go.k !== st.at.k || q.go.s !== st.at.s || Math.abs((q.go.z ?? C.crew.z) - (st.at.z ?? C.crew.z)) > 0.01) {
+          // (along her own side to or from the winch, a metre aft of her seat: she gets up and walks it, as across; a shorter move
+          // along the seat is a slide)
+          const cross = q.go.s !== st.at.s, walk = !cross && (q.go.k === 'winch' || st.at.k === 'winch') && slideM(st.at, q.go) > C.walkM;
+          st.mv = { a: st.at, b: q.go, u: 0, cross, walk, dur: clip ? clip.clip.duration + (st.at.k === 'winch' ? CLIP.leadWinchS : 0) : cross ? (st.at.k === 'winch' ? C.crossS + 0.6 : C.crossS) : walk ? C.walkS : C.slideS, turn: 0, clip, t0: -1 };
+        }
       } else {
         if (!q.counted) { q.t = (q.t ?? 0) + dt; q.counted = true; }
         if (q.work === 'trim' && trimming) q.t = 0;   // still trimming: stay at it
@@ -369,11 +377,14 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     return T;
   }
 
-  // the crew's stations (HULL frame): rail(s), the windward seat facing inboard; winch(w), the aft end of that side's seat turned
-  // to the primary winch (the working jib sheet's: COCKPIT.winch), feet on the sole inboard-aft. A pose fills: hip, a (the torso's
+  // the crew's stations (HULL frame): rail(s), the windward seat facing inboard; winch(w), on that side's seat aft of the primary
+  // winch (the working jib sheet's: COCKPIT.winch), facing forward and a little inboard (the jib ahead), the drum beside her forward
+  // knee, feet on the sole forward and inboard. A pose fills: hip, a (the torso's
   // facing angle: facing = (cos a, 0, sin a)), fa (the feet's), feet, hands, poles (elbows), wa/wf (the lean wanted against the
   // boat, across and fore), hp/hy (the head's pitch and yaw)
   const WINCH = (w) => [w * 1.33, 1.40, 2.65];   // the winch's top (models/boat/cockpit.json winch_primary_*: the drum at y 1.30)
+  // (the seat runs aft past the winch: cockpit.json seats, |x| 1.10-1.24 for z 1.99-3.31)
+  const WINCHAT = Object.freeze({ chestDeg: 20, feetDeg: 35, hipX: 1.12, z: 3.05, feetX: 0.8, feetZ: 2.7 });
   const DODGER = (s) => [s * 1.12, 1.62, 1.40];  // the sprayhood's aft frame low on its side (cockpit.glb dodger_trim): a handhold
   const mkPose = () => ({ hip: [0, 0, 0], a: 0, fa: 0, feet: [[0, 0, 0], [0, 0, 0]], hands: [[0, 0, 0], [0, 0, 0]], rest: [0, 0], poles: [[0.6, -0.7, -0.2], [0.6, -0.7, -0.2]], palms: [[0, -1, 0], [0, -1, 0]], wa: 0, wf: 0, hp: 0, hy: 0 });   // rest[h]: 1 where that hand rests on its thigh
   // a hand resting on its own thigh, seated: a little forward of the hip, over the thigh, palm down (the elbow then bends about 110°)
@@ -384,7 +395,9 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   const setPole = (P, h, o, u, f) => { P.poles[h][0] = o; P.poles[h][1] = u; P.poles[h][2] = f; };
   const setPalm = (P, h, x, y, z) => { P.palms[h][0] = x; P.palms[h][1] = y; P.palms[h][2] = z; };
   const PA = mkPose(), PB = mkPose();
-  const railA = (s) => (s > 0 ? Math.PI : 0), winchA = (w) => Math.atan2(0.35, w * 0.33), winchFA = (w) => Math.atan2(0.45, -w);
+  // at the winch she sits aft of it on the side seat facing forward, turned a little inboard (WINCHAT: the chest's and the feet's turn
+  // off the bow, the hips' place): the jib she trims ahead of her, the drum beside her forward knee
+  const railA = (s) => (s > 0 ? Math.PI : 0), winchA = (w) => Math.atan2(-Math.cos(WINCHAT.chestDeg * DEG), -w * Math.sin(WINCHAT.chestDeg * DEG)), winchFA = (w) => Math.atan2(-Math.cos(WINCHAT.feetDeg * DEG), -w * Math.sin(WINCHAT.feetDeg * DEG));
   const fwdOf = (a) => [Math.cos(a), 0, Math.sin(a)], acrossOf = (a) => [-Math.sin(a), 0, Math.cos(a)];
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   function footPair(out, cx, cz, fa, sc, half) {   // two ankles round a centre, apart along the feet's right (f 0 left, 1 right)
@@ -462,18 +475,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       P.hp = 0.08; P.hy = s * 0.9;   // the head: the gaze (crew()) turns it
       return P;
     }
-    // at the winch: seated on the seat's aft end, turned to it; working it (one hand cranking the handle round the drum's top at
+    // at the winch: seated aft of it, facing forward; working it (one hand cranking the handle round the drum's top at
     // ≈ 1 turn a second, the other tailing the sheet off the self-tailer hand over hand), letting the old sheet fly, or resting a
     // hand on it between trims
-    const w = S.s, Wt = WINCH(w), we = st.workE;
-    P.hip[0] = w * 1.0; P.hip[1] = D.seat + K.hipY - 0.02; P.hip[2] = 2.3;
+    const w = S.s, Wt = WINCH(w), we = st.workE, WA = WINCHAT;
+    P.hip[0] = w * WA.hipX; P.hip[1] = D.seat + K.hipY - 0.02; P.hip[2] = WA.z;
     P.a = winchA(w); P.fa = winchFA(w);
-    footPair(P.feet, w * 0.6, 2.33, P.fa, sc, 0.13);
+    footPair(P.feet, w * WA.feetX, WA.feetZ, P.fa, sc, 0.13);
     const th = 2 * Math.PI * 1.05 * st.workT, crank = w > 0 ? 1 : 0, tail = 1 - crank;
     const rest = [[Wt[0] - w * 0.04, Wt[1] + 0.05, Wt[2] - 0.05], onThigh([0, 0, 0], P.hip, P.feet, w > 0 ? 0 : 1)];   // a hand on the winch, the other on her thigh
     const handle = [Wt[0] + 0.19 * Math.cos(th), Wt[1] + 0.06, Wt[2] + 0.19 * Math.sin(th)];
     const pp = (st.workT * 0.85) % 1, pullK = pp < 0.75 ? smooth(0, 0.75, pp) : 1 - smooth(0.75, 1, pp);   // the tail pulled in, the hand back
-    const tailA = [Wt[0] - w * 0.12, Wt[1] + 0.06, Wt[2] - 0.08], tailB = [w * 1.0, D.seat + 0.33, 2.42];
+    const tailA = [Wt[0] - w * 0.1, Wt[1] + 0.06, Wt[2] + 0.06], tailB = [w * 0.98, D.seat + 0.3, WA.z + 0.14];   // the tail off the self-tailer, pulled back past her hip
     for (let i = 0; i < 3; i++) {
       P.hands[crank][i] = lerp(crank === 0 ? rest[0][i] : rest[0][i], handle[i], we);
       P.hands[tail][i] = lerp(rest[1][i], lerp(tailA[i], tailB[i], pullK) + (i === 1 ? 0.04 * Math.sin(Math.PI * pullK) : 0), we);
@@ -485,8 +498,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     // the handle and the winch, the tailing palm toward her middle (a sheet pulled hand over hand)
     setPole(P, crank, 0.7, -0.6, -0.1); setPole(P, tail, 0.45, -0.8, -0.25);
     setPalm(P, crank, 0, -1, 0); const fc = fwdOf(P.a), tr = acrossOf(P.a), ts = tail === 1 ? -1 : 1; setPalm(P, tail, lerp(0, tr[0] * ts, we), -1 + we, lerp(0, tr[2] * ts, we));
-    P.wa = w * 0.1; P.wf = (16 + 5 * we * Math.sin(th)) * DEG + 0.15 * hold;
-    P.hp = -0.25 + 0.45 * we * smooth(0.6, 0.8, (st.workT * 0.3) % 1) * (1 - smooth(0.9, 1.0, (st.workT * 0.3) % 1)); P.hy = 0;   // eyes on the winch, a look up at the jib
+    P.wa = w * 0.1; P.wf = (10 + 5 * we * Math.sin(th)) * DEG + 0.15 * hold;   // over the winch, rocking with the handle
+    // eyes on the jib ahead (up and a little outboard: its luff and telltales), a glance down at the drum every few seconds
+    const gp = (st.workT * 0.3) % 1, down = we * smooth(0.62, 0.7, gp) * (1 - smooth(0.88, 0.96, gp));
+    P.hp = lerp(0.22, -0.75, down); P.hy = w * lerp(0.18, 0.45, down);
     return P;
   }
   // Catmull-Rom through keyed points [u, x, y, z] at u (C1: no stop at a key)
@@ -503,6 +518,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // the crossing's steps (STRIDE: [0 the lead foot | 1 the trail foot, the lift's u, the landing's u on the hips' path (1: the new
   // seat's stance)]): three steps and a closing one, the lead foot first; LEAN: the crossing's forward lean (rad) in her own way
   const STRIDE = Object.freeze([[0, 0.17, 0.4], [1, 0.34, 0.54], [0, 0.52, 1], [1, 0.68, 1]]);
+  const STRIDE_REACH = 0.42;   // m (at the figure's scale 1): the farthest a step lands from the hips across the deck
   const LEAN = Object.freeze({ rise: 0.55, push: 0.14, walk: 0.1, brake: 0.08, sit: 0.5, duck: 0.12 });
   const FYA = [0, 0]; let hasFya = false;
   const HK = [0, 0, 0], RIDE = [0, 0, 0], TA = [0, 0, 0], TB = [0, 0, 0], WALK = [[0, 0, 0], [0, 0, 0]], WANT = [[0, 0], [0, 0]], WYAW = [0, 0], HIPXZ = [0, 0, 0];
@@ -515,7 +531,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     else {
       const mv = st.mv, u = mv.u, A = stationPose(mv.a, sc, PA), Bp = stationPose(mv.b, sc, PB), sA = mv.a.s, sB = mv.b.s, dk = st.duck;
       Q = PA;   // blended in place over A's
-      if (mv.cross) {
+      if (mv.cross || mv.walk) {
         // the scramble: up off the seat, low over the centreline under the boom with the weight leading, down onto the new seat
         const zA = A.hip[2], zB = Bp.hip[2];
         const zM = Math.min(zA, zB, 2.1);   // over the centreline forward of the wheel (from or to the winch: forward first, then across)
@@ -523,7 +539,14 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         // braking last step and down onto the new seat; the keys' spacing is the speed: slow off the seat, about 1.2 m/s mid-cockpit,
         // slowing to sit; standing hips, the knees bent under a boom overhead, never a crouched shuffle)
         const HS = D.sole + C.crew.standHip;
-        const HKEYS = [[0, ...A.hip], [0.16, sA * 0.86, D.seat + 0.1, lerp(zA, zM, 0.5)], [0.32, sA * 0.48, HS - 0.02, lerp(zA, zM, 0.95)], [0.5, sB * 0.04, HS, zM], [0.66, sB * 0.54, HS - 0.01, lerp(zM, zB, 0.3)], [0.82, sB * 0.85, D.seat + 0.12, lerp(zM, zB, 0.8)], [1, ...Bp.hip]];
+        const HKEYS = mv.walk
+          // (along her own side: up into the footwell, aft (or forward) along it outboard of the wheel, a step-turn, down)
+          ? [[0, ...A.hip], [0.16, sA * 0.86, D.seat + 0.1, lerp(zA, zB, 0.06)], [0.32, sA * 0.87, HS - 0.02, lerp(zA, zB, 0.25)], [0.5, sA * 0.87, HS, lerp(zA, zB, 0.55)], [0.66, sA * 0.9, HS - 0.01, lerp(zA, zB, 0.82)], [0.82, sA * 0.97, D.seat + 0.12, lerp(zA, zB, 0.97)], [1, ...Bp.hip]]
+          : mv.a.k === 'winch'   // (from the winch aft of the wheel: forward along her side first, outboard of the rim, then across)
+            ? [[0, ...A.hip], [0.16, sA * 0.9, D.seat + 0.1, lerp(zA, zM, 0.5)], [0.32, sA * 0.78, HS - 0.02, lerp(zA, zM, 0.97)], [0.5, sB * 0.04, HS, zM], [0.66, sB * 0.54, HS - 0.01, lerp(zM, zB, 0.3)], [0.82, sB * 0.85, D.seat + 0.12, lerp(zM, zB, 0.8)], [1, ...Bp.hip]]
+          : mv.b.k === 'winch'   // (to the winch aft of the wheel: across forward of it, then aft along her new side, outboard of the rim)
+            ? [[0, ...A.hip], [0.14, sA * 0.86, D.seat + 0.1, lerp(zA, zM, 0.5)], [0.28, sA * 0.48, HS - 0.02, zM], [0.44, sB * 0.3, HS, zM], [0.6, sB * 0.8, HS, lerp(zM, zB, 0.4)], [0.76, sB * 0.84, HS - 0.02, lerp(zM, zB, 0.85)], [0.9, sB * 0.98, D.seat + 0.12, lerp(zM, zB, 0.99)], [1, ...Bp.hip]]
+          : [[0, ...A.hip], [0.16, sA * 0.86, D.seat + 0.1, lerp(zA, zM, 0.5)], [0.32, sA * 0.48, HS - 0.02, lerp(zA, zM, 0.95)], [0.5, sB * 0.04, HS, zM], [0.66, sB * 0.54, HS - 0.01, lerp(zM, zB, 0.3)], [0.82, sB * 0.85, D.seat + 0.12, lerp(zM, zB, 0.8)], [1, ...Bp.hip]];
         cr(HKEYS, u, HK);
         HK[1] -= 0.1 * Math.max(dk, hold) * smooth(0.12, 0.3, u) * (1 - smooth(0.75, 0.9, u));
         // facing: where she is going (the hips' path's own way, so she walks forwards, never backwards), turned from her seat's at
@@ -544,38 +567,45 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         // (render/boat/crewFeet.js); the last two land on the new seat's stance, turned to sit (a step-turn: the toes already round)
         const lead = sB > 0 ? 1 : 0, fl = [0, 0, 0], ft = [0, 0, 0];
         const gx = Bp.hip[0] - A.hip[0], gz = Bp.hip[2] - A.hip[2], gl = Math.hypot(gx, gz) || 1;
-        const stance = (f, ul) => {   // foot f's place on the path at ul: a stance across her way there, a little ahead of the hips
+        const stance = (f, ul, lift) => {   // foot f's place on the path at ul: a stance across her way there, a little ahead of the hips
           const w = tau(ul) ?? a, fw2 = fwdOf(w); cr(HKEYS, ul, TA);
           footPair(WALK, TA[0] + fw2[0] * 0.08, TA[2] + fw2[2] * 0.08, w, sc, 0.12);
           const o = WALK[f];
-          if (Math.abs(o[0]) < 0.7) o[2] = Math.min(o[2], 2.12);   // clear of the wheel's pedestal: across forward of it
-          o[0] = sB > 0 ? Math.min(o[0], 0.62) : Math.max(o[0], -0.62);   // the feet stop at the new seat's front; the hips go on back onto it
+          // (within a leg's reach of where the hips will be as it lands, about 0.25 s after the lift: a long fast stretch takes a
+          // longer step, never one the leg cannot reach)
+          cr(HKEYS, Math.min(1, lift + 0.25 / mv.dur), TB); const dx = o[0] - TB[0], dz = o[2] - TB[2], dl = Math.hypot(dx, dz), rm = STRIDE_REACH * sc;
+          if (dl > rm) { o[0] = TB[0] + dx * rm / dl; o[2] = TB[2] + dz * rm / dl; }
+          if (Math.abs(o[0]) < (mv.walk ? 0.42 : 0.7)) o[2] = Math.min(o[2], 2.12);   // clear of the wheel's pedestal: across forward of it
+          const fx = mv.walk ? 0.9 : 0.62; o[0] = sB > 0 ? Math.min(o[0], fx) : Math.max(o[0], -fx);   // the feet stop at the new seat's front; the hips go on back onto it (aft, the footwell runs out to 0.95)
           const bk = ((o[0] - A.feet[f][0]) * gx + (o[2] - A.feet[f][2]) * gz) / gl;   // never behind where it stood (a moonwalk)
           if (bk < 0) { o[0] -= bk * gx / gl; o[2] -= bk * gz / gl; }
           return [o[0], o[1], o[2], w];
         };
         for (const [f, o] of [[lead, fl], [1 - lead, ft]]) {
           let land = null;
-          for (const [sf, lift, ul] of STRIDE) if (sf === (f === lead ? 0 : 1) && u >= lift) land = ul;
+          let lft = 0; for (const [sf, lift, ul] of STRIDE) if (sf === (f === lead ? 0 : 1) && u >= lift) { land = ul; lft = lift; }
           if (land == null) { for (let i = 0; i < 3; i++) o[i] = A.feet[f][i]; FYA[f] = A.fa; }
           else if (land >= 1) { for (let i = 0; i < 3; i++) o[i] = Bp.feet[f][i]; FYA[f] = Bp.fa; }
-          else { if (mv.land?.[f]?.[0] !== land) { (mv.land ??= [])[f] = [land, ...stance(f, land)]; } const L = mv.land[f]; for (let i = 0; i < 3; i++) o[i] = L[1 + i]; FYA[f] = L[4]; }
+          else { if (mv.land?.[f]?.[0] !== land) { (mv.land ??= [])[f] = [land, ...stance(f, land, lft)]; } const L = mv.land[f]; for (let i = 0; i < 3; i++) o[i] = L[1 + i]; FYA[f] = L[4]; }
         }
         hasFya = true;
         // the hands: the trailing hand on a handhold as she rises (the sprayhood's frame from the seat, the seat's edge from the winch), the lead
         // hand to the new seat's edge across the way, then onto the new side's handhold as she sits
-        const ar = acrossOf(a), ready = (side) => [HK[0] + fwd[0] * 0.26 + ar[0] * side * 0.16, HK[1] + 0.14, Math.min(2.2, HK[2] + fwd[2] * 0.26 + ar[2] * side * 0.16)];   // low by the knees, ahead of her as she turns
-        const holdA = mv.a.k === 'rail' ? [sA * 0.94, D.seat + 0.06, zA - 0.12] : [sA * 1.08, D.seat + 0.06, 2.38], rB = acrossOf(Bp.a), holdB = (side) => (mv.b.k === 'rail' ? [sB * 1.1, D.seat + 0.08, zB + rB[2] * side * 0.3] : [WINCH(sB)[0] - sB * 0.05, WINCH(sB)[1] + 0.08, WINCH(sB)[2] - 0.06]);   // down onto the new seat: a hand on it beside her hip (the sprayhood's frame would be behind her shoulders once she faces inboard); off the winch: a push on the seat
-        const toWinch = mv.b.k === 'winch', seatB = (side) => [sB * (toWinch ? 1.0 : 0.9), toWinch ? 1.36 : D.seat + 0.06, lerp(zA, zB, 0.7) + side * sB * 0.2];   // the new seat's edge (or, to the winch, over its island)
+        const ar = acrossOf(a), ready = (side) => { const x = HK[0] + fwd[0] * 0.26 + ar[0] * side * 0.16, z = HK[2] + fwd[2] * 0.26 + ar[2] * side * 0.16; return [x, HK[1] + 0.14, Math.abs(x) < 0.62 ? Math.min(2.2, z) : z]; };   // (forward of the wheel near the centreline; outboard of it, where she walks to the winch, free)   // low by the knees, ahead of her as she turns
+        const holdA = mv.a.k === 'rail' ? [sA * 0.94, D.seat + 0.06, zA - 0.12] : [sA * 1.06, D.seat + 0.06, zA - 0.2], rB = acrossOf(Bp.a), holdB = (side) => (mv.b.k === 'rail' ? [sB * 1.1, D.seat + 0.08, zB + rB[2] * side * 0.3] : [WINCH(sB)[0] - sB * 0.05, WINCH(sB)[1] + 0.08, WINCH(sB)[2] - 0.06]);   // down onto the new seat: a hand on it beside her hip (the sprayhood's frame would be behind her shoulders once she faces inboard); off the winch: a push on the seat
+        const toWinch = mv.b.k === 'winch', seatB = (side) => [sB * (toWinch ? 1.0 : 0.9), toWinch ? 1.36 : D.seat + 0.06, lerp(Math.min(zA, 2.3), zB, 0.7) + side * sB * 0.2];   // (from the winch aft of the wheel: she reaches ahead of it)   // the new seat's edge (or, to the winch, over its island)
         for (let h = 0; h < 2; h++) {
           const side = h === 1 ? 1 : -1, isLead = (side > 0) === (sB > 0), r0 = ready(side);
           const offW = [sA * 0.98, WINCH(sA)[1] - 0.04, WINCH(sA)[2] - 0.22];   // off the winch: inboard first, then down (the fingers clear of the coaming)
-          const keys = isLead
-            ? (mv.a.k === 'winch' ? [[0, ...A.hands[h]], [0.07, ...offW], [0.18, ...r0], [0.5, ...seatB(side)], [0.62, ...seatB(side)], [0.8, ...(mv.b.k === 'rail' ? r0 : holdB(side))], [1, ...Bp.hands[h]]] : [[0, ...A.hands[h]], [0.16, ...r0], [0.5, ...seatB(side)], [0.62, ...seatB(side)], [0.8, ...(mv.b.k === 'rail' ? r0 : holdB(side))], [1, ...Bp.hands[h]]])
-            : [[0, ...A.hands[h]], [0.08, ...holdA], [0.2, ...holdA], [0.42, ...r0], [0.82, ...seatB(side)], [1, ...Bp.hands[h]]];
+          const keys = mv.walk   // (along her own side: hands low by her knees as she walks, then to the winch or her thighs)
+            ? (() => { const ws = (HK[0] + ar[0] * side) * sA > HK[0] * sA ? 0.2 : 0.15, hw = [HK[0] + ar[0] * side * ws + fwd[0] * 0.08, HK[1] + 0.05, HK[2] + ar[2] * side * ws + fwd[2] * 0.08]; return [[0, ...A.hands[h]], [0.2, ...hw], [0.76, ...hw], [1, ...Bp.hands[h]]]; })()   // (by her sides as she walks, the inboard hand close in, past the helmsman's hands)
+            : isLead
+            ? (mv.a.k === 'winch' ? [[0, ...A.hands[h]], [0.07, ...offW], [0.2, sA * 0.92, D.seat + 0.22, A.hip[2] - 0.6], [0.34, ...r0], [0.5, ...seatB(side)], [0.62, ...seatB(side)], [0.8, ...(mv.b.k === 'rail' ? r0 : holdB(side))], [1, ...Bp.hands[h]]] : [[0, ...A.hands[h]], [0.16, ...r0], [0.5, ...seatB(side)], [0.62, ...seatB(side)], [0.8, ...(mv.b.k === 'rail' ? r0 : holdB(side))], [1, ...Bp.hands[h]]])
+            : mv.a.k === 'winch' ? [[0, ...A.hands[h]], [0.06, ...holdA], [0.13, ...holdA], [0.26, sA * 0.96, D.seat + 0.2, A.hip[2] - 0.62], [0.42, ...r0], [0.82, ...seatB(side)], [1, ...Bp.hands[h]]]   // (off the winch she goes forward: a short push, the hand never left behind)
+              : [[0, ...A.hands[h]], [0.08, ...holdA], [0.2, ...holdA], [0.42, ...r0], [0.82, ...seatB(side)], [1, ...Bp.hands[h]]];
           cr(keys, u, Q.hands[h]);
           if (hold > 0) { const sx = HK[0] !== 0 ? Math.sign(HK[0]) : sB, g = [sx * 0.86, D.seat + 0.04, 2.0 + side * 0.22]; for (let i = 0; i < 3; i++) Q.hands[h][i] = lerp(Q.hands[h][i], g[i], hold); }
-          setPole(Q, h, 0.6, -0.75, -0.1);   // low and scrambling: the elbows out and down
+          { const tuck = mv.a.k === 'winch' ? 1 - smooth(0.25, 0.4, u) : 0; setPole(Q, h, lerp(0.6, 0.25, tuck), lerp(-0.75, -0.95, tuck), -0.1); }   // the elbows out and down (tucked in, getting up beside the helmsman)
           // the palms: down and a little forward on a seat's edge (the push off the old seat, the hand on the new one beside her hip),
           // by the knees the same (a palm turned inboard twisted the forearm round and back; a palm straight down along a hanging
           // forearm has no way round it and flipped: the handholds are seats now, not the sprayhood's frame)
@@ -594,7 +624,9 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         const e = smooth(0.08, 0.92, u);
         for (let i = 0; i < 3; i++) Q.hip[i] = lerp(A.hip[i], Bp.hip[i], e);
         Q.hip[1] -= 0.02 * Math.sin(Math.PI * u);   // a shuffle along the seat, not a stand
-        const da = wrap(Bp.a - A.a), dfa = wrap(Bp.fa - A.fa); Q.a = A.a + da * e; Q.fa = A.fa + dfa * e;
+        // (turned to the new place's way at the end, as she slows: along the seat toward the winch she scoots sideways, then turns
+        // forward to it, never backing along the seat with her chest already forward)
+        const et = smooth(0.5, 1, u), da = wrap(Bp.a - A.a), dfa = wrap(Bp.fa - A.fa); Q.a = A.a + da * et; Q.fa = A.fa + dfa * et;
         for (let f = 0; f < 2; f++) for (let i = 0; i < 3; i++) Q.feet[f][i] = lerp(A.feet[f][i], Bp.feet[f][i], smooth(0.05, 0.75, u));   // stepped there (crewFeet)
         // the hands: a hand resting on her thigh at both ends rides with her (the thigh's place from the blended hips and feet);
         // one lifting to a grip, or off one, blends with a little lift

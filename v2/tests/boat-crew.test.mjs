@@ -256,3 +256,32 @@ test('a tack: she tails the new sheet on the new leeward winch, then settles on 
   // boom from starboard to port: she starts on the port rail; the new leeward is port: tail there (working), then across to starboard
   assert.deepEqual(seq, ['rail-1', 'rail-1>winch-1', 'winch-1*', 'winch-1>rail1', 'rail1'], seq.join(' '));
 });
+
+// at the winch she faces the sail she trims: on the side seat aft of the drum, her chest forward (within 60° of the bow), her eyes on
+// the jib ahead most of the time (a glance down at the drum now and then), the cranking hand on the handle round the drum's top and
+// the tailing hand on the tail by her hip
+test('at the winch she faces forward, toward the jib she trims, hands on the handle and the tail', () => {
+  const scenes = {
+    trim: (() => { let sheet = 0.5; return (t) => { if (t > 2 && t < 7) sheet -= 0.12 / 60; return { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet }; }; })(),
+    tack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0 }; },
+  };
+  for (const [name, f] of Object.entries(scenes)) {
+    const C = createBoatCrew(); let n = 0, worstChest = 0, onJib = 0, hands = 0;
+    for (let t = 0; t < 9; t += 1 / 60) {
+      C.step(1 / 60, f(t)); const T = C.targets('crew', 1), st = C.state;
+      if (st.mv || st.at.k !== 'winch' || st.workE < 0.9) continue;
+      n++;
+      const w = st.at.s, fx = T.across[2], fz = -T.across[0], fl = Math.hypot(fx, fz);
+      worstChest = Math.max(worstChest, Math.acos(Math.max(-1, Math.min(1, -fz / fl))) / DEG);   // off the bow (−z)
+      const y = T.headYaw, hx = (fx * Math.cos(y) - fz * Math.sin(y)) / fl, hz = (fz * Math.cos(y) + fx * Math.sin(y)) / fl;   // the head's way (+ yaw to her right)
+      const jx = w * 0.35 - T.hip[0], jz = -2.4 - T.hip[2], jl = Math.hypot(jx, jz);   // the jib's telltales (on her side, forward)
+      if (Math.acos(Math.max(-1, Math.min(1, (hx * jx + hz * jz) / jl))) / DEG < 35 && T.headPitch > 0) onJib++;
+      const W = [w * 1.33, 1.40, 2.65], crank = T.hands[w > 0 ? 1 : 0], tail = T.hands[w > 0 ? 0 : 1];
+      if (Math.hypot(crank[0] - W[0], crank[2] - W[2]) < 0.3 && Math.abs(crank[1] - W[1]) < 0.15 && Math.hypot(tail[0] - T.hip[0], tail[2] - T.hip[2]) < 0.5) hands++;
+    }
+    assert.ok(n > 30, `${name}: she worked the winch (${n} frames)`);
+    assert.ok(worstChest < 60, `${name}: her chest ${worstChest.toFixed(0)}° off the bow at the winch`);
+    assert.ok(onJib / n > 0.6, `${name}: eyes on the jib ${(100 * onJib / n).toFixed(0)} % of the winch work`);
+    assert.ok(hands / n > 0.9, `${name}: hands on the handle and the tail ${(100 * hands / n).toFixed(0)} % of the time`);
+  }
+});

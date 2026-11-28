@@ -4,9 +4,9 @@
                                                                        [--start rail|winch] [--cross walk|sneak] [--debug <dir>] [--root <repo>]
 
 Two clips: --start rail (the default, tack-cross.json): from her port seat to the starboard seat; --start winch
-(winch-cross.json): from the aft end of the port seat, turned to the port winch where she has just trimmed the new sheet
-(render/boat/crew.js stationPose 'winch'), to the starboard seat. The winch clip crosses a little further aft (it starts
-0.3 m aft of the seat's middle).
+(winch-cross.json): from the port seat aft of the port winch, facing forward, where she has just trimmed the new sheet
+(render/boat/crew.js stationPose 'winch', WINCHAT), to the starboard seat: she comes forward clear of the wheel as she gets up,
+then crosses.
 
 The takes (CMU Graphics Lab Motion Capture Database, subject 143; ASF/AMC turned into BVH by tools/asfamc-to-bvh.py):
   143_18 "Sit Down And Get Up": the get-up (S1) and the sit-down (S3); 143_29 "Pacing" (S2, the default --cross walk): from
@@ -73,9 +73,13 @@ START = arg('--start', 'rail')
 # the crossing's middle: 'walk' (the default; 143_29 "Pacing": from standing, steps facing her way, a step-turn at the end, upright)
 # or 'sneak' (the first bake's: 143_41 "Sneak", a crouched sidestep facing the bow, the waist bent about 35 deg)
 CROSS = arg('--cross', 'walk')
-WALK_A, WALK_B, WALK_SPEED = float(arg('--walk-a', '0.72')), float(arg('--walk-b', '2.35')), float(arg('--walk-speed', '1.0'))
+WALK_A, WALK_B = float(arg('--walk-a', '0.72')), float(arg('--walk-b', '2.35'))
+WALK_SPEED = float(arg('--walk-speed', '0.85' if START == 'winch' else '1.0'))   # (from the winch the way is longer, forward then across: a little slower)
 if START == 'winch':
-    S0 = dict(name='winch-cross', hipX=1.0, seatHip=1.13, z=2.3, footX=0.6, footZ=2.33, footHalf=0.13, footYaw=math.atan2(0.45, 1.0), crossZ=1.9)
+    # (crew.js WINCHAT: on the side seat aft of the drum, facing forward a little inboard: hips (w 1.12, seat + hipY - 0.02, 3.05),
+    # feet round (w 0.8, 2.7), toes 35 deg inboard of the bow)
+    S0 = dict(name='winch-cross', hipX=1.12, seatHip=1.13, z=3.05, footX=0.8, footZ=2.7, footHalf=0.13,
+              footYaw=math.atan2(-math.cos(math.radians(35)), math.sin(math.radians(35))), crossZ=1.9)
 else:
     S0 = dict(name='tack-cross', hipX=COCKPIT['hipX'], seatHip=COCKPIT['seatHip'], z=COCKPIT['railZ'], footX=COCKPIT['footX'], footZ=COCKPIT['railZ'],
               footHalf=COCKPIT['footDz'], footYaw=0.0, crossZ=COCKPIT['crossZ'])
@@ -360,7 +364,10 @@ def run():
             err = frames[-1]['hip'] - P[-1]
             for n in range(N):
                 e = smooth(spans[1][0], spans[1][1], frames[n]['t'])
-                frames[n]['hip'] = np.array([P[n][0] + err[0] * e, frames[n]['hip'][1], P[n][2] + err[2] * e])
+                # (along the boat: from the winch she comes forward as she gets up and in her first steps, clear of the wheel, then
+                # crosses; elsewhere spread over the middle as across)
+                ez = smooth(0.15, spans[1][0] + 1.0, frames[n]['t']) if START == 'winch' else e
+                frames[n]['hip'] = np.array([P[n][0] + err[0] * e, frames[n]['hip'][1], P[n][2] + err[2] * ez])
             print(f'  hips by velocity through the turns (sidestep {need:.2f} m): the path ends {err[0]:+.2f} m across, {err[2]:+.2f} m along')
             if abs(err[0]) < 0.02:
                 break

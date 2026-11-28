@@ -76,7 +76,7 @@ test('the clips load: the figure\'s scale, 2.5–4 s at 30 Hz, unit turns; the r
     for (let i = 0; i < clip.q.length; i += 4) assert.ok(Math.abs(Math.hypot(clip.q[i], clip.q[i + 1], clip.q[i + 2], clip.q[i + 3]) - 1) < 1e-6);
     assert.ok(clip.hip.every(Number.isFinite));
     const P = createClipPlayer(clip, J, sex, sc), s0 = P.sample(0).J.pelvis.slice(), s1 = P.sample(clip.duration).J.pelvis.slice();
-    const start = k === 'rail' ? [-K.hipX, seatY, K.z] : [-1.0, seatY - 0.02, 2.3];   // crew.js stationPose: the rail seat, the winch station
+    const start = k === 'rail' ? [-K.hipX, seatY, K.z] : [-1.12, seatY - 0.02, 3.05];   // crew.js stationPose: the rail seat, the winch station
     assert.ok(dist(s0, start) < 0.03, `${k}: starts at ${s0.map((v) => v.toFixed(2))} (want ${start})`);
     assert.ok(dist(s1, [K.hipX, seatY, K.z]) < 0.03, `${k}: ends on the starboard seat (${s1.map((v) => v.toFixed(2))})`);
     // under the boom: the head never higher than the boom's underside less a hand
