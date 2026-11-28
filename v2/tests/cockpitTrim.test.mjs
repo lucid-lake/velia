@@ -68,3 +68,29 @@ test('the binoculars: lying straight on the winches\' deck (nothing under them),
   assert.ok(a.json.nodes[T.ring].parent === a.json.nodes[T.cap].parent && a.json.materials[T.capMat].name === 'lens_armour', 'the eyecups light, the armour glows');
   assert.equal(a.json.nodes[a.json.anchors.binos].parent, a.json.nodes[T.ring].parent, 'the hit cell\'s anchor on the glasses');
 });
+
+test('the nameplate: her name on the PRO cover, in the transom\'s lettering colours; the cover hides it while open', async () => {
+  const { addPlate, PLATE } = await import('../render/cockpit/plate.js');
+  const a = await load('desktop'); dropConsoleTools(a); trimCockpit(a); addLens(a);
+  const m0 = a.json.meshes.length, pl = addPlate(a);
+  const m = a.json.meshes.slice(m0);
+  assert.equal(m.length, 1); assert.equal(a.json.materials[m[0].mat].name, 'ck_nameplate'); assert.equal(m[0].node, pl.node);
+  assert.equal(PLATE.name, 'Halcyon');
+  const cover = a.json.meshes.find((q) => q.node === a.json.cover.meshNodes[0]), P = a.streams.position;
+  let x0 = 9, x1 = -9; for (let v = cover.vfirst; v < cover.vfirst + cover.vcount; v++) { x0 = Math.min(x0, P[3 * v]); x1 = Math.max(x1, P[3 * v]); }
+  assert.ok(PLATE.x - PLATE.w / 2 > x0 && PLATE.x + PLATE.w / 2 < x1, 'on the cover');
+});
+
+test('the two-boats line: a TIP, shown once ever (the lean skipper remembers it)', async () => {
+  const { createLeanSkipper } = await import('../ui/leanSkipper.js');
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const L = createLeanSkipper({ storage });
+  L.update(30);
+  assert.equal(L.allow('tip.helm.halcyon'), true);
+  L.update(60);
+  assert.equal(L.allow('tip.helm.halcyon'), false, 'never again this visit');
+  const L2 = createLeanSkipper({ storage }); L2.update(60);
+  assert.equal(L2.allow('tip.helm.halcyon'), false, 'nor the next');
+  const L3 = createLeanSkipper({ storage: { getItem: () => null, setItem() {} }, firstDue: () => true }); L3.update(60);
+  assert.equal(L3.allow('tip.helm.halcyon'), false, 'it waits for the first sail\'s intro');
+});

@@ -18,12 +18,13 @@ import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
 import { addLens, dropConsoleTools } from './cockpit/lens.js';
+import { addPlate, drawPlate, PLATE } from './cockpit/plate.js';
 import { parseV2Flags } from '../engine/flags.js';
 
 const STRIDE = 256;
 export const CK_DEPTH = Object.freeze({ band: 0.01 });   // the cockpit's share of the reversed depth range, at its near end
 // kinds (cockpitMaterials.js by name; the glTF and plain materials as they are)
-export const CK_KIND = Object.freeze({ plain: 0, basic: 1, gel: 2, teakCap: 3, teakSole: 4, steel: 5, powder: 6, glass: 7, rope: 8, faceChart: 9, faceWind: 10, winch: 11, peek: 12 });
+export const CK_KIND = Object.freeze({ plain: 0, basic: 1, gel: 2, teakCap: 3, teakSole: 4, steel: 5, powder: 6, glass: 7, rope: 8, faceChart: 9, faceWind: 10, winch: 11, peek: 12, plate: 13 });
 const kindOf = (m) => {
   const n = m.name ?? '';
   if (m.mapImage === 'liveFace') return null;   // set by role below
@@ -31,7 +32,8 @@ const kindOf = (m) => {
   if (n === 'ck_teak_cap') return CK_KIND.teakCap;
   if (n === 'ck_teak_sole') return CK_KIND.teakSole;
   if (n === 'ck_winch') return CK_KIND.winch;
-  if (n === 'lens_peek') return CK_KIND.peek;   // the binoculars' eyepieces (render/cockpit/lens.js): the water ahead, magnified
+  if (n === 'lens_peek') return CK_KIND.peek;
+  if (n === 'ck_nameplate') return CK_KIND.plate;   // her name on the cap (render/cockpit/plate.js), its face in the spare face texture   // the binoculars' eyepieces (render/cockpit/lens.js): the water ahead, magnified
   if (/^ck_stainless/.test(n)) return CK_KIND.steel;
   if (n === 'ck_powder') return CK_KIND.powder;
   if (n === 'ck_glass') return CK_KIND.glass;
@@ -116,6 +118,11 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
     let lum = dot(c, vec3f(0.2126, 0.7152, 0.0722));
     let sheen = (1.0 - smoothstep(0.0, 0.34, length(d - vec2f(-0.17, 0.19)))) * ${PEEK.sheen.toFixed(2)};
     s.alb = mix(c, vec3f(lum * 1.8 + 1e-3), sheen); s.unlit = true; s.alpha = 1.0;
+  }
+  else if (kind == ${CK_KIND.plate}) {
+    let t = textureSample(tFaceC, sAtlas, vec2f(v.uv.x, v.uv.y * ${PLATE.band.toFixed(3)}));
+    s.alb = srgbToLinear(t.rgb); let gold = smoothstep(0.25, 0.5, t.r - t.b);   // the gold leaf: a metal; the navy ground: a lacquer
+    s.metal = gold * 0.9; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
   }
   else if (kind == ${CK_KIND.faceChart} || kind == ${CK_KIND.faceWind}) {
     let fuv = vec2f(v.uv.x, 1.0 - v.uv.y);
@@ -278,7 +285,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     if (bake !== 'phone') {
       // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
       dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
-      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); }   // ?cockpit=wide: the old coaming
+      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?cockpit=wide: the old coaming
     }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
@@ -304,6 +311,10 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const fpx = 384;
     const mkFace = (n) => device.createTexture({ label: `ck-face-${n}`, size: [fpx, fpx], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     const faceTex = { chart: mkFace('chart'), wind: mkFace('wind') };
+    if (json.plate) {   // the nameplate's face, drawn once into the chart face's texture (no dial pod draws it in the trim)
+      try { const cv = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(fpx, fpx) : Object.assign(document.createElement('canvas'), { width: fpx, height: fpx }); drawPlate(cv);
+        device.queue.copyExternalImageToTexture({ source: cv, flipY: false }, { texture: faceTex.chart, premultipliedAlpha: false }, [fpx, fpx]); } catch (e) { errors.push(`cockpit plate: ${e?.message ?? e}`); }
+    }
     const samp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 1 });
     const dummyDepth = device.createTexture({ label: 'ck-depth-none', size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     const sCmp = device.createSampler({ compare: 'less' });
@@ -392,7 +403,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       if (matsMoved) writeMats();
       if (rig.dirty.nodes || matsMoved) writeModels();
       if (rig.dirty.cover) writeCover();
-      if (faces) for (const side of ['chart', 'wind']) if (faceDirty[side]) {
+      if (faces) for (const side of ['chart', 'wind']) if (faceDirty[side] && !(side === 'chart' && json.plate)) {   // the chart face holds the nameplate in the trim
         faceDirty[side] = false;
         try { device.queue.copyExternalImageToTexture({ source: faces[side], flipY: false }, { texture: gpu.faceTex[side], premultipliedAlpha: false }, [384, 384]); } catch (e) { errors.push(`cockpit face: ${e?.message ?? e}`); }
       }

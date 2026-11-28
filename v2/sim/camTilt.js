@@ -21,6 +21,9 @@ export const BOAT_VIEW = Object.freeze({ pitch: 8 * DEG, dist: 3.95, tiltDeg: 5.
 // the flat controls' pose (a phone: no cockpit, the rings in the corners, a top bar 12.8 % of the height): the desk's (the vane well
 // under the bar, the hull clear of the rings)
 export const BOAT_VIEW_FLAT = Object.freeze({ ...BOAT_VIEW });
+// ?boatcam=close (owner, 2026-11-27, the two-boats question): a closer chase camera, 1.15 hull lengths astern (about 1.5 to her bow) and
+// 3 m up, her transom large in the frame; its yaw follows her heading (sim/boat.js CLOSE_YAW_TAU), no speed pull, no tilt up
+export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0 });
 export const TILT = Object.freeze({ deg: BOAT_VIEW.tiltDeg });
 
 // p { pos, target, fov } with the aim turned up by deg (about the eye, keeping the aim's distance and its yaw). A fresh pose.

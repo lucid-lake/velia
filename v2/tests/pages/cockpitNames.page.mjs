@@ -46,6 +46,7 @@ async function CKV() {
       if (rig.json.trim && f === 'desktop') {   // the trimmed coaming and the binoculars on deck: the page's own edits (render/cockpit.js)
         const L = await import('/render/cockpit/lens.js'), { trimCockpit } = await import('/render/cockpit/trim.js');
         L.dropConsoleTools(a); trimCockpit(a); if (rig.json.lens) L.addLens(a, { kind: rig.json.lens.kind });
+        if (rig.json.plate) (await import('/render/cockpit/plate.js')).addPlate(a);
       }
       if (a.json.layout.vertexCount === n) { window.__ckPos = { n, pos: a.streams.position, file: f }; break; }
     }

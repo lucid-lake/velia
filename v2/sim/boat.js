@@ -35,7 +35,7 @@ import { createTrimNudge, nudgePose } from './trimNudge.js';
 import { createSpeedCam, speedPose, speedK } from './speedFeel.js';
 import { createKnockdown } from './knockdown.js';   // K1: the knockdown watch
 import { createKnockdownFx, kdPose } from './knockdownFx.js';   // K2: the knockdown's look (the camera, the flog, the helm's cut)
-import { tiltPose, BOAT_VIEW, BOAT_VIEW_FLAT } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17)
+import { tiltPose, BOAT_VIEW, BOAT_VIEW_FLAT, BOAT_VIEW_CLOSE } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17)
 
 export { CONTROLS, DT, KN, FOLLOW };
 // The desktop's sheet (owner, 2026-11-16: W/S trim looked too slow on a desk): the winch about twice v1's (feel.js WINCH:
@@ -146,8 +146,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // the camera: v1's follow camera, its length unit the craft's; ?campitch, ?camdist and ?camyaw as v1's hull frame reads them
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
-  let sailPose = BOAT_VIEW;   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
-  const follow = new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x: start.x, z: start.z, heading: heading0, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: BOAT_VIEW });
+  const closeCam = flags.boatcam === 'close', CLOSE_YAW_TAU = 0.25;   // ?boatcam=close: the closer chase, its yaw on her heading (s)
+  const BOAT_DESK = closeCam ? BOAT_VIEW_CLOSE : BOAT_VIEW;
+  let sailPose = BOAT_DESK;   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
+  const follow = new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x: start.x, z: start.z, heading: heading0, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: BOAT_DESK });
   if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = heading0 + num(flags.camyaw) * DEG; follow.chase = false; }
   // step D3: the follow (and chase) camera reads the heave high-passed out: its slow part only, solved
   // per step (sim/ease.js), so the eye does not bob with every wave and 30 fps and 120 Hz follow the same curve
@@ -403,6 +405,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const o = {};
       if (r.orbit) o.orbit = r.orbit;
       if (r.followZoom) o.zoom = r.followZoom;
+      if (closeCam && !r.orbit && (B.viewOf?.() ?? 'follow') === 'follow') { const h = phys.state.heading ?? 0, d = Math.atan2(Math.sin(h - follow.yaw), Math.cos(h - follow.yaw)); follow.yaw += d * (1 - Math.exp(-Math.max(0, dt) / CLOSE_YAW_TAU)); }   // the close chase: its yaw follows her heading
       const c = follow.update(dt, camPose(calmPose(pose, reducedNow()), dt), o);   // Reduce Motion (sim/steadyCamera.js): less heave, no surf breath
       camState.heel = heelF.step(phys.state.heel ?? 0, dt); camState.heading = camP.heading ?? phys.state.heading;   // the lean's slow heel (CAM_SLOW)
       helmLook.look = r.helmLook; helmLook.zoom = r.helmZoom;
@@ -439,7 +442,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       return F;
     },
     // the flat controls (a phone: no cockpit, a taller top bar; src/core/features.js flatControls): the Boat view's flat pose
-    setFlat(on) { sailPose = on ? BOAT_VIEW_FLAT : BOAT_VIEW; return follow.F === FOLLOW ? follow.F : B.followPose('sail'); },
+    setFlat(on) { sailPose = on ? BOAT_VIEW_FLAT : BOAT_DESK; return follow.F === FOLLOW ? follow.F : B.followPose('sail'); },
     viewOf: null,
     sea: null,   // #8, #14: the engine and the ground tackle (v2/sim/seamanship.js), set by its creator
     helmLook,
@@ -459,7 +462,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
       camSlowReset(); speedCam.reset();
-      Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: BOAT_VIEW }));
+      Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: BOAT_DESK }));
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
       const keep = { autoReef: ctl.autoReef, reef: ctl.reef };
