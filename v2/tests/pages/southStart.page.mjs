@@ -8,6 +8,7 @@
 //   phone (?terrain=phone), ?birth=ski-run        the 8 m set (south-phone.json, south-h2, south-c, south-d2, 8 m tiles), about 0.75 MB
 //   the south shore's piers                       assets/towns/shore-south.vsh.gz (about 84 kB) is fetched on the Ski Run starts (desktop and phone) and
 //                                                 merged into the shore (towns.stats.sets); the bay start never requests it
+//   the first card's Cruise, Regatta              one press reloads onto the bay's level and enters the mode there
 //   the home card                                 a first visit is on South Lake's level (Lakeside Marina's slip); a pick of the Off Fannette
 //                                                 pin reloads the page onto the bay's level, she starts there
 // Captures (?headless=1) take every stage, the photo and the shore before the first frame, so the lists are whole.
@@ -105,6 +106,25 @@ try {
     const after = await page.evaluate(() => { const v = window.__velia, s = v.boat.state; return { key: v.terrainLevel.key, current: v.birthplaces.current, x: s.x, z: s.z }; });
     check(before.key === 'south-lake' && before.current === 'harbour' && after.key === 'bay' && after.current === 'fannette' && Math.hypot(after.x - 210, after.z - 50) < 150, `home card: a first visit on South Lake's level at Lakeside Marina; the Off Fannette pin reloads onto the bay's level and she is there (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
     check(errors.length === 0, `home card: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+  for (const mode of ['cruise', 'regatta']) {
+    // the first card's Cruise and Regatta on a first visit: the page reloads onto the bay's level and enters that mode at once (one
+    // press); Cruise sails from its own start in the bay, never from Lakeside Marina's basin; Regatta races on the bay's ground
+    const ctx = await browser.newContext(DESK);
+    const page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+    await page.goto(`${BASE}/?hour=15&seed=1&attract=0&music=0`, { waitUntil: 'load' });
+    const home = () => page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.birthplaces && window.__velia?.terrainLevel && window.__velia.m4?.front?.home && !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 240000, polling: 200 });
+    await home(); await page.waitForTimeout(800);
+    const before = await page.evaluate(() => window.__velia.terrainLevel.key);
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), (async () => { await page.click(`#lk-load .lk-pick[data-mode=${mode}]`); await page.waitForTimeout(200); if (await page.evaluate(() => !!document.querySelector('#lk-load .lk-go')?.getClientRects().length)) await page.click('#lk-load .lk-go'); })()]);
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'gone' && window.__velia?.ready, null, { timeout: 240000, polling: 200 });
+    await page.waitForTimeout(1500);
+    const after = await page.evaluate(() => { const v = window.__velia, s = v.boat.state; return { key: v.terrainLevel.key, mode: v.mode.now(), x: Math.round(s.x), z: Math.round(s.z) }; });
+    check(before === 'south-lake' && after.key === 'bay' && after.mode === mode && after.x < 6000, `first card, ${mode}: one press reloads onto the bay's level and enters it, away from the marina (${before} → ${JSON.stringify(after)})`);
+    check(errors.length === 0, `first card, ${mode}: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
 } finally {
