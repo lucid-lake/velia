@@ -236,10 +236,10 @@ test('trimming: the crew works the leeward winch while the sheets move, then ret
   const C = createBoatCrew(), dt = 1 / 60, seen = { winch: null, crank: [], back: false };
   let sheet = 0.5;
   for (let t = 0; t < 14; t += dt) {
-    if (t > 2 && t < 6) sheet -= 0.12 * dt;   // W held: the sheets in, 7°/s
+    if (t > 2 && t < 7) sheet -= 0.12 * dt;   // W held: the sheets in, 7°/s (5 s: the winch is aft of the wheel, about 3 m from her seat)
     C.step(dt, { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet });
     const T = C.targets('crew', 1), st = C.state;
-    if (!st.mv && st.at.k === 'winch') { seen.winch ??= st.at.s; if (t > 4 && t < 6) seen.crank.push([...T.hands[st.at.s > 0 ? 1 : 0]]); }
+    if (!st.mv && st.at.k === 'winch') { seen.winch ??= st.at.s; if (t > 5 && t < 7) seen.crank.push([...T.hands[st.at.s > 0 ? 1 : 0]]); }
     if (t > 12) seen.back = !st.mv && st.at.k === 'rail' && st.at.s === -1;
   }
   assert.equal(seen.winch, 1, 'to the leeward (starboard) winch: the boom is to starboard');

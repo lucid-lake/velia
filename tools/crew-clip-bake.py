@@ -73,6 +73,9 @@ START = arg('--start', 'rail')
 # the crossing's middle: 'walk' (the default; 143_29 "Pacing": from standing, steps facing her way, a step-turn at the end, upright)
 # or 'sneak' (the first bake's: 143_41 "Sneak", a crouched sidestep facing the bow, the waist bent about 35 deg)
 CROSS = arg('--cross', 'walk')
+# the get-up's facing (the take's yaw; it faces -x): inboard from the rail seat; from the winch (the walk) toward where she goes,
+# forward and inboard (WINCHAT's 20 deg inboard of the bow), so she rises facing her way and turns into the walk across
+UP_YAW = math.atan2(-math.cos(math.radians(20)), -math.sin(math.radians(20))) if (START == 'winch' and CROSS == 'walk') else math.pi
 WALK_A, WALK_B = float(arg('--walk-a', '0.72')), float(arg('--walk-b', '2.35'))
 WALK_SPEED = float(arg('--walk-speed', '0.85' if START == 'winch' else '1.0'))   # (from the winch the way is longer, forward then across: a little slower)
 if START == 'winch':
@@ -260,7 +263,7 @@ def run():
     # S1: the get-up (143_18, 2.35-3.05 s); the take faces -x: turned 180 deg to face +x (inboard from the port seat)
     # S2: the sidestep (143_41, 0.55 s on, faces -z, steps to +x: as is); S3: the sit-down (143_18, 0.55-1.55 s, faces -x: as is)
     segs = [
-        dict(take=t18, a=2.2, b=3.05, speed=0.95, yaw=math.pi, kind='up'),
+        dict(take=t18, a=2.2, b=3.05, speed=0.95, yaw=UP_YAW, kind='up'),
         dict(take=t41, a=0.55, b=None, speed=0.85, yaw=0.0, kind='side') if CROSS == 'sneak' else
         dict(take=t29, a=WALK_A, b=WALK_B, speed=WALK_SPEED, yaw=math.pi, kind='walk'),
         dict(take=t18, a=0.55, b=1.7, speed=0.85, yaw=0.0, kind='down'),   # (a little slower than the take's chair: she backs onto a seat on a moving boat)
@@ -284,9 +287,11 @@ def run():
         f_ = lambda i: abs(tk['hip'][i][0] - tk['feet'][i][0])
         k_x = (A0['hipX'] - A0['footX'] - f_(i_stand)) / max(0.05, f_(i_seat) - f_(i_stand))
         print(f"  {sg['kind']}: take hips over feet seated {f_(i_seat):.2f} m, standing {f_(i_stand):.2f} m; travel x {k_x:.2f}, height x {k_y:.2f}")
+        fc = Ry @ np.array([-1.0, 0.0, 0.0])   # the way she faces (the take faces -x)
         def hip(t):
-            d = Ry @ (tk['hip'][int(round(t * 120))] - h0)
-            out = anchor + np.array([d[0] * k_x, 0.0, d[2] * 0.4])
+            d = Ry @ (tk['hip'][int(round(t * 120))] - h0); d[1] = 0.0
+            al = float(np.dot(d, fc))   # the rise's travel over her feet (along her facing) scaled to the boat's seat; the rest 0.4
+            out = anchor + fc * (al * k_x) + (d - fc * al) * 0.4
             out[1] = A0['seatHip'] + (tk['hip'][int(round(t * 120))][1] - y_seat) * k_y
             return out
         return hip
@@ -432,7 +437,8 @@ def schedule(frames, spans, contacts):
         arrive = None
         for p in [list(q) for q in plants[f]]:
             p[2] = min(p[2], xs)   # (a foot stops at the new seat's front, as she backs onto it: never a step up onto the cushion)
-            if CROSS == 'walk' and p[2] < M[-1][2] - 0.02:
+            gx, gz = xs - x, zs - z; gl = math.hypot(gx, gz) or 1.0
+            if CROSS == 'walk' and ((p[2] - M[-1][2]) * gx + (p[3] - M[-1][3]) * gz) / gl < -0.02:   # (along her way: start to seat)
                 continue   # (the walk: never a step back against her way: the take's standing start sits inside the get-up)
             if math.hypot(p[2] - xs, p[3] - zs) < 0.15 and p[0] > spans[1][0] + 0.5:
                 arrive = p[0]; arrive_yaw = p[4]; break   # (a step to her new seat's stance: it stays there; she arrives with that foot early)

@@ -262,7 +262,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
           // (along her own side to or from the winch, a metre aft of her seat: she gets up and walks it, as across; a shorter move
           // along the seat is a slide)
           const cross = q.go.s !== st.at.s, walk = !cross && (q.go.k === 'winch' || st.at.k === 'winch') && slideM(st.at, q.go) > C.walkM;
-          st.mv = { a: st.at, b: q.go, u: 0, cross, walk, dur: clip ? clip.clip.duration + (st.at.k === 'winch' ? CLIP.leadWinchS : 0) : cross ? (st.at.k === 'winch' ? C.crossS + 0.6 : C.crossS) : walk ? C.walkS : C.slideS, turn: 0, clip, t0: -1 };
+          st.mv = { a: st.at, b: q.go, u: 0, cross, walk, dur: clip ? clip.clip.duration + (st.at.k === 'winch' ? CLIP.leadWinchS : 0) : cross ? (st.at.k === 'winch' || q.go.k === 'winch' ? C.crossS + 0.6 : C.crossS) : walk ? C.walkS : C.slideS, turn: 0, clip, t0: -1 };
         }
       } else {
         if (!q.counted) { q.t = (q.t ?? 0) + dt; q.counted = true; }
@@ -518,6 +518,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // the crossing's steps (STRIDE: [0 the lead foot | 1 the trail foot, the lift's u, the landing's u on the hips' path (1: the new
   // seat's stance)]): three steps and a closing one, the lead foot first; LEAN: the crossing's forward lean (rad) in her own way
   const STRIDE = Object.freeze([[0, 0.17, 0.4], [1, 0.34, 0.54], [0, 0.52, 1], [1, 0.68, 1]]);
+  const STRIDE_LONG = Object.freeze([[0, 0.15, 0.32], [1, 0.28, 0.47], [0, 0.42, 0.62], [1, 0.56, 0.78], [0, 0.7, 1], [1, 0.8, 1]]);   // across to or from the winch aft of the wheel (about 3 m): five steps and a closing one
   const STRIDE_REACH = 0.42;   // m (at the figure's scale 1): the farthest a step lands from the hips across the deck
   const LEAN = Object.freeze({ rise: 0.55, push: 0.14, walk: 0.1, brake: 0.08, sit: 0.5, duck: 0.12 });
   const FYA = [0, 0]; let hasFya = false;
@@ -583,7 +584,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         };
         for (const [f, o] of [[lead, fl], [1 - lead, ft]]) {
           let land = null;
-          let lft = 0; for (const [sf, lift, ul] of STRIDE) if (sf === (f === lead ? 0 : 1) && u >= lift) { land = ul; lft = lift; }
+          let lft = 0; for (const [sf, lift, ul] of (mv.cross && (mv.a.k === 'winch' || mv.b.k === 'winch') ? STRIDE_LONG : STRIDE)) if (sf === (f === lead ? 0 : 1) && u >= lift) { land = ul; lft = lift; }
           if (land == null) { for (let i = 0; i < 3; i++) o[i] = A.feet[f][i]; FYA[f] = A.fa; }
           else if (land >= 1) { for (let i = 0; i < 3; i++) o[i] = Bp.feet[f][i]; FYA[f] = Bp.fa; }
           else { if (mv.land?.[f]?.[0] !== land) { (mv.land ??= [])[f] = [land, ...stance(f, land, lft)]; } const L = mv.land[f]; for (let i = 0; i < 3; i++) o[i] = L[1 + i]; FYA[f] = L[4]; }
