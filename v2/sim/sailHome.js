@@ -1,0 +1,147 @@
+// The harbour pilot home (slim docking): "Sail here" to Lakeside Marina brings her in by herself, the sail-out the other way round. Outside
+// she drops the sails and starts the engine, motors in along the marina's route through the gap at the harbour's speed, turns along the
+// north dock and comes alongside her home berth, slowing to a stop on it; the docked rule (v2/sim/berthMark.js createDockRule, main.js)
+// then makes her fast and rates the docking. The throttle and the helm only (the lever through the engine, the course through the
+// boat's steady hands), as a player would: the real engine, prop walk and windage. Any hand on the helm, a sheet or a winch, a lever
+// move or the engine's or the sails' switch stops it at once (the player has her as she is).
+// Pure: no DOM, no GPU (v2/tests/sail-home.test.mjs drives it on the real pier file in node).
+//   const H = createSailHome({ B, sea, route, say })   H.start() (from up to SAIL_HOME.maxM of the entrance) → bool
+//   H.tick(dt)   each frame before the boat's step     H.stop(why)   H.state: 'idle' | 'prep' | 'in' | 'stop' | 'wait' | 'done' | 'waiting' | 'taken'
+// Over SAIL_HOME.maxWindMs of true wind the pilot brings her only to the spot outside the gap, head to wind, and hands her over
+// (state 'waiting'): the sweep (v2/tests/slow/sail-home-sweep.slow.mjs) docks every direction at 4 m/s, and not every one in a fresh wind
+import { MARINA_ROUTE, pursue, pierSide, insidePoly, bearing } from './sailOut.js';
+
+const DEG = Math.PI / 180;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const SAIL_HOME = Object.freeze({
+  maxM: 1500,            // m from the entrance the pilot takes her from (further: NAV to the staging point first: sail.js)
+  outMs: 2.1,            // m/s outside the walls (the harbour's 5 mph within 600 ft of shore)
+  basinMs: 0.8,          // m/s in the basin
+  turnInMs: 0.6,         // m/s through the turn in the basin's east end
+  finalK: 0.1,           // the last leg along the dock: m/s per m still to go (≥ finalMinMs, ≤ basinMs)
+  finalMinMs: 0.3,
+  finalDeg: 12,          // along the dock, at most this far off its line
+  leadM: 8, leadDeg: 7,  // the last leadM: her head leadDeg off the dock (the stop's prop walk swings it back in)
+  stopLever: -0.16,      // the lever astern for the stop (a light hand: the prop walk astern swings her head as it bites)
+  stopM: 0.5,            // m short of the berth's middle she takes her way off (the lever astern), plus her stopping distance
+  brakeMs2: 0.07,        // m/s² the lever astern takes off her way (her stopping distance: u² / 2 brakeMs2)
+  holdM: 0.3,            // stopped further than this from it: a nudge ahead or astern
+  turnMs: 0.4, turnDeg: 35, burstLever: 0.6, brakeLever: -0.4, burstWindK: 0.05, burstMax: 0.9,
+  lookM: 6, finalLookM: 5,
+  shyM: 1.2, shyDeg: 30,
+  kLever: 0.6, baseLever: 0.2, maxLever: 0.75, maxOutLever: 1,
+  waitS: 12,             // s head to wind at the waiting spot before she is the player's
+  maxWindMs: 4.5,          // m/s of true wind: over it she is brought only to the waiting spot outside the gap (the sweep's honest line)
+  waitAt: Object.freeze([12880.0, -620.0]), waitM: 12,   // that spot, and how near counts as there
+  stopS: 15,             // s at the berth without the crew making her fast: she goes round again
+  offM: 1.6,             // m off the dock while stopping: blown off, she goes round again
+  tries: 2,              // the go-rounds before the pilot lets go
+});
+// her home: the north dock's alongside berth (src/waters/tahoe-emerald.json harbour row), and the way in: the way out's points reversed
+// through the gap, south down the basin's west side and east along its middle, a turn to port in its wide east end, then west along the
+// dock on the berth's line set 0.3 m in toward the dock, so she lies on her fenders (starboard side to: a long straight run in, the prop
+// walk astern swinging her stern off as she stops)
+export const HOME_ROUTE = Object.freeze({
+  berth: Object.freeze({ x: 12897.15, z: -552.81, headingDeg: 298.22 }),   // she lies on it heading west (the start's berth turned round)
+  points: Object.freeze([[12740.0, -950.0], [12820.0, -760.0], [12880.0, -620.0], [12893.0, -585.0], [12889.5, -575.0], [12886.6, -567.5], [12886.2, -562.0], [12887.0, -553.0], [12893.0, -543.0], [12903.0, -537.5], [12909.0, -533.5], [12914.5, -535.5], [12914.0, -540.5], [12912.34, -545.06], [12907.89, -547.44], [12902.59, -550.25], [12897.29, -553.07]].map((p) => Object.freeze(p))),
+  turnFrom: 9,           // from here (the basin's east end) she slows for the turn (turnInMs)
+  finalFrom: 13,
+  sideToDock: 1,         // the dock on her starboard side (+1; port −1): which way the prop walk astern swings her head
+        // from here the leg runs along the dock (the final speed, the stop)
+});
+
+export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE, say = () => {}, S = SAIL_HOME } = {}) {
+  const eng = sea.engine, R = home.points, bh = home.berth.headingDeg * DEG, bf = [Math.sin(bh), -Math.cos(bh)];
+  let windy = false, tries = 0, state = 'idle', why = null, wp = 0, t = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, startT = null;
+  const st = () => B.phys.state;
+  const mine = () => { lever = eng.lever; hands = B.handCount ?? 0; furl = sea.furlWant; engOn = !!eng.on; };
+  const setLever = (v) => { if (Math.abs(v) >= eng.P.detent && !eng.on) eng.start(); eng.setLever(v); };
+  const steerTo = (h) => { if (assistWas == null) assistWas = !!B.assists?.pilot; B.pilotHolds = true; B.holdCourse(h); };
+  const touched = () => (B.handCount ?? 0) !== hands || Math.abs(eng.lever - lever) > 1e-9 || !!eng.on !== engOn || sea.furlWant !== furl;
+  const inBasin = () => insidePoly(route.basin, st().x, st().z);
+  const fromEntrance = () => Math.hypot(st().x - route.entrance[0], st().z - route.entrance[1]);
+  const toBerth = () => { const s = st(), e = R[R.length - 1]; return (e[0] - s.x) * bf[0] + (e[1] - s.z) * bf[1]; };   // m still to go along the dock
+  const burst = (s) => clamp(S.burstLever + S.burstWindK * Math.max(0, (s.trueWind?.speed ?? 0) - 2), S.burstLever, S.burstMax);
+  const shy = (s) => { const q = pierSide(sea.tackle.state, s); return q.gap < S.shyM && wp < home.finalFrom ? (q.along >= 0 ? -1 : 1) * q.side * S.shyDeg * DEG * (1 - Math.max(0, q.gap) / S.shyM) : 0; };
+  function handBack() {
+    B.pilotHolds = false;
+    if (assistWas != null) { const h = B.holdHeading; B.setPilot(assistWas); if (assistWas && h != null) B.holdCourse(h); }
+    assistWas = null;
+  }
+  const P = {
+    get state() { return state; }, get why() { return why; }, get waypoint() { return wp; }, get startT() { return startT; },
+    get running() { return ['prep', 'in', 'stop', 'wait'].includes(state); },
+    // from where she is: the first point of the way in still ahead of her (the nearest one, or the one after it once she is past it)
+    start() {
+      if (P.running || fromEntrance() > S.maxM || sea.tackle.mode !== 'free' || sea.berthed) return false;
+      const s = st(); let best = 0, bd = Infinity;
+      for (let i = 0; i < R.length - 1; i++) { const d = Math.hypot(R[i][0] - s.x, R[i][1] - s.z); if (d < bd) { bd = d; best = i; } }
+      wp = best; state = 'prep'; why = null; startT = t; stopT = 0; tries = 0;
+      windy = (s.trueWind?.speed ?? 0) >= S.maxWindMs;   // too fresh to bring her alongside: she waits outside the gap, head to wind, the player's
+      if (windy && Math.hypot(s.x - S.waitAt[0], s.z - S.waitAt[1]) < S.waitM) return (state = 'idle', false);
+      if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down
+      setLever(0.25); steerTo(s.heading);
+      mine(); say(windy ? 'pilotWait' : 'pilotHome');
+      return true;
+    },
+    stop(w = 'hand') { if (!P.running) return false; state = 'taken'; why = w; handBack(); return true; },
+    tick(dt) {
+      t += dt;
+      if (!P.running) return state;
+      if (sea.tackle.mode === 'docked') { state = 'done'; handBack(); return state; }   // the crew has made her fast (and stopped the engine)
+      if (touched()) { P.stop('hand'); return state; }
+      const s = st();
+      if (state === 'prep') {   // the sails coming down, the engine on: under way gently toward the way in
+        const q = pursue(R, wp, s.x, s.z, S.lookM); wp = q.k;
+        steerTo(bearing(s.x, s.z, q.p[0], q.p[1]));
+        setLever(0.3);
+        if ((s.furl ?? 0) > 0.85 && eng.state === 'running') state = 'in';
+        mine(); return state;
+      }
+      if (state === 'in' && windy && Math.hypot(s.x - S.waitAt[0], s.z - S.waitAt[1]) < S.waitM) { state = 'wait'; stopT = 0; }
+      if (state === 'wait') {   // head to wind outside the gap, her way off; then the player's (the engine idling)
+        stopT += dt; steerTo(s.heading + (s.trueWind?.angle ?? 0));
+        setLever(s.u > 0.3 ? S.brakeLever : eng.P.detent + 0.02);
+        if (stopT > S.waitS) { state = 'waiting'; why = 'wind'; handBack(); }
+        mine(); return state;
+      }
+      if (state === 'in') {
+        const final = wp >= home.finalFrom - 1;
+        const q = pursue(R, wp, s.x, s.z, final ? S.finalLookM : S.lookM); wp = q.k;
+        const h = bearing(s.x, s.z, q.p[0], q.p[1]), off = Math.abs(wrap(h - s.heading)) / DEG;
+        const lead = wp >= home.finalFrom && toBerth() < S.leadM ? -S.leadDeg * DEG * home.sideToDock : 0;   // the last metres: her head a touch off the dock (the prop walk astern swings it in as she stops)
+        // along the dock never more than finalDeg off its line (a steep course at it closes on the fenders too fast)
+        const hh = wp >= home.finalFrom ? bh + clamp(wrap(h - bh), -S.finalDeg * DEG, S.finalDeg * DEG) : h;
+        steerTo(hh + shy(s) + lead);
+        const togo = toBerth();
+        if (wp >= home.finalFrom && togo < S.stopM + Math.max(0, s.u) ** 2 / (2 * S.brakeMs2)) { state = 'stop'; stopT = 0; mine(); return state; }
+        if (wp >= home.finalFrom && sea.tackle.state.pierGap > S.offM * 2 && togo < 10) { if (++tries > S.tries) P.stop('stuck'); else wp = home.turnFrom - 1; mine(); return state; }   // set well off the dock on the run in: round again   // her way off in time (the lever astern takes about brakeMs2)
+        if (off > S.turnDeg && inBasin()) setLever(s.u > S.turnMs ? S.brakeLever : burst(s));
+        else {
+          const want = wp >= home.finalFrom ? clamp(S.finalK * togo, S.finalMinMs, S.basinMs) : wp >= home.turnFrom ? S.turnInMs : inBasin() ? S.basinMs : S.outMs;
+          const dv = want - s.u;
+          setLever(dv < -0.12 ? S.brakeLever : clamp(S.baseLever + S.kLever * dv, eng.P.detent + 0.02, inBasin() ? S.maxLever : S.maxOutLever));
+        }
+        mine(); return state;
+      }
+      if (state === 'stop') {   // her way off on the berth, then a nudge to its middle; the crew makes her fast once she lies still (main.js)
+        stopT += dt;
+        steerTo(bh - S.leadDeg * DEG * home.sideToDock);
+        const togo = toBerth();
+        if (s.u > 0.05) setLever(S.stopLever);
+        else if (s.u < -0.08) setLever(0.25);
+        else if (togo > S.holdM) setLever(0.18);
+        else if (togo < -S.holdM) setLever(-0.18);
+        else setLever(0);
+        // not made fast: blown off the dock, or too long at it: she goes round again (back to the basin's east end) and tries once more;
+        // a second miss and the pilot lets go (the player has her as she lies)
+        if (sea.tackle.state.pierGap > S.offM || stopT > S.stopS) { if (++tries > S.tries) P.stop('stuck'); else { state = 'in'; wp = home.turnFrom - 1; } }
+        mine(); return state;
+      }
+      return state;
+    },
+  };
+  sea.hush = ((prev) => (id) => (P.running && id !== 'pilotHome' && id !== 'pilotWait') || !!prev?.(id))(sea.hush);   // its one line while it runs
+  return P;
+}

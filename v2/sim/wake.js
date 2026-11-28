@@ -44,10 +44,16 @@ export const POINT_FLOATS = 12;   // per point: (x, z, age, amp) (fx, fz, U, go)
 // #14 prop wash (marked): v1's churn behind the transom under power (src/boat/wake.js update: |thrust| / the bollard pull while
 // the engine turns; 0.25 + 0.75 × it once over 0.02) and where it boils (1.2 m aft of the transom going ahead, 1.5 m forward of it
 // astern: the wash runs forward); each point carries the churn of its moment, the foam map draws v1's stamp along that history
-// The wake follows the engine's thrust (owner, 2026-11-27): under power the white wash is brighter (foam 0.85, was v1's 0.55) and
+// The wake follows the engine's thrust (owner, 2026-11-27): under power the white wash shows at every throttle (the band below) and
 // the Kelvin V's strength grows with the thrust (× 1 + vBoost × √(|thrust| / bollardN)), so ahead reads against idle at the same speed;
 // under sail (no thrust) both are as before
-export const PROP = Object.freeze({ bollardN: 1450, ahead: 1.2, astern: -1.5, disc: [0.5, 1.4], foam: 0.85, vBoost: 0.9 });
+// The wash's white sits in a band just over the foam's visible line (render/wake.js wakeFoamVisible: nothing under 0.45, full by
+// 0.6): foamBase + foamSpan × the churn (0.55 at a cruising throttle, 0.66 at a burst), so the foam's own noise breaks it into lanes and
+// specks at every throttle. (Was 0.85 × the churn: a burst saturated it into flat white blotches, and a cruising throttle's 0.5 sat
+// on the line and flickered in and out, so at times no wash showed at all.)
+export const PROP = Object.freeze({ bollardN: 1450, ahead: 1.2, astern: -1.5, disc: [0.5, 1.4], foamBase: 0.5, foamSpan: 0.16, vBoost: 0.9 });
+// the wash's foam at a point: its churn s (0 off, 0.35..1 on) and the disc's falloff
+export const propFoam = (s, disc) => disc * Math.min(1, s / 0.35) * (PROP.foamBase + PROP.foamSpan * s);
 export function propChurn(state) {
   const churn = Math.min(1, Math.abs(state.thrust ?? 0) / PROP.bollardN) * ((state.engineRpm ?? 0) > 0 ? 1 : 0);
   // the white follows the square root of the thrust share (a cruising throttle, a sixth of the bollard pull, already boils plainly)
@@ -201,5 +207,6 @@ export function propProfile(pts, a, b, x, z) {
   const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / Math.max(l2, 1e-6)));
   const d = Math.hypot(x - ax - ex * t, z - az - ez * t);
   const age = pts[a + 2] + (pts[b + 2] - pts[a + 2]) * t, k = (sa + (sb - sa) * t) * (1 - smooth(PROP.disc[0], PROP.disc[1], d));
-  return [PROP.foam * k * Math.exp(-age / WAKE.foamS), k * Math.exp(-age / WAKE.roughS)];
+  const disc = 1 - smooth(PROP.disc[0], PROP.disc[1], d), sp = sa + (sb - sa) * t;
+  return [propFoam(sp, disc) * Math.exp(-age / WAKE.foamS), k * Math.exp(-age / WAKE.roughS)];
 }

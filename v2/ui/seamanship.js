@@ -52,6 +52,11 @@ export const DOCK_NOTES = Object.freeze({
   slow:     { text: 'Slow.', lean: 'must' },
   // the harbour pilot (v2/sim/sailOut.js): its one line while it motors her out; the first sail's own lines follow
   pilotOut: { text: 'Heading out to open water. Take the helm any time.', lean: 'crew' },
+  // docked (the slim docking: v2/sim/berthMark.js createDockRule): stopped in a free berth, the crew makes her fast
+  docked:   { text: 'Docked.', lean: 'crew' },
+  // the harbour pilot bringing her home (v2/sim/sailHome.js): its one line
+  pilotHome: { text: 'Bringing her in to her berth. Take the helm any time.', lean: 'crew' },
+  pilotWait: { text: 'Too much wind to bring her alongside. I’ll hold her outside the gap.', lean: 'crew' },
 });
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
 

@@ -15,7 +15,8 @@ import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 export const BERTH_MARK = Object.freeze({
   showM: 25, maxSog: 1.5,          // the plan's rule: the bow within 25 m of the mouth, under 1.5 m/s
   keepM: 27, keepSog: 1.7,         // once shown it stays until 27 m or 1.7 m/s (no flicker at the line)
-  padL: 0.8, padW: 0.6,            // the outline round her: her length + 0.8 m, her beam + 0.6 m (3.75 m inside a slip's 4.1 m)
+  padL: 0.8, padW: 0.6, alongPadL: 2.0, alongGapM: 1.0, alongInM: 0.05,   // alongside: a metre along either way, 0.05 to 1 m off the face
+           // the outline round her: her length + 0.8 m, her beam + 0.6 m (3.75 m inside a slip's 4.1 m)
   dashM: 0.6, gapM: 0.5,           // the chart's dashed stroke (liveChart.js: 6 on, 5 off) in metres on the water
   widthM: 0.1, minPx: 2.5,         // the stroke: 10 cm, never under 2.5 px across on screen
   minSin: 0.12,                    // the flattest view the floor allows for (the stroke's foreshortening; 0.12: about 7 degrees)
@@ -71,8 +72,10 @@ export function freeBerths(H, { occupied = [], loa = HULL.loa, beam = HULL.beam,
     const dock = (H.docks ?? []).filter((d) => d.kind === 'main')[0], h = a.headingDeg * DEG, stb = [Math.cos(h), Math.sin(h)];
     let side = -1;
     if (dock) { const ux = dock.b[0] - dock.a[0], uz = dock.b[1] - dock.a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((a.x - dock.a[0]) * ux + (a.z - dock.a[1]) * uz) / L2)); side = ((dock.a[0] + ux * t - a.x) * stb[0] + (dock.a[1] + uz * t - a.z) * stb[1]) >= 0 ? 1 : -1; }
-    const sh = -side * (M.padW / 2 - 0.1), cx = a.x + stb[0] * sh, cz = a.z + stb[1] * sh;
-    out.push({ kind: 'alongside', id: a.id, x: a.x, z: a.z, headingDeg: a.headingDeg, mouth: null, hl, corners: rect(cx, cz, a.headingDeg, hl, hw) });
+    // alongside, the outline holds her anywhere from 0.05 m to the tie-up's 1 m off the dock's face (her berth lies 0.2 m off it) and a
+    // metre either way along it: the docked rule's own box (createDockRule)
+    const ahl = (loa + M.alongPadL) / 2, ahw = (beam + M.alongGapM - M.alongInM) / 2, sh = -side * (ahw - beam / 2 - (0.2 - M.alongInM)), cx = a.x + stb[0] * sh, cz = a.z + stb[1] * sh;
+    out.push({ kind: 'alongside', id: a.id, x: a.x, z: a.z, headingDeg: a.headingDeg, mouth: null, hl: ahl, corners: rect(cx, cz, a.headingDeg, ahl, ahw) });
   }
   return out;
 }
@@ -167,3 +170,54 @@ export function fenderSide(tk, s) {
 export const contactMat = (fenders) => (fenders ? 'fender' : 'wood');
 // a bump from the fleet's bodies (v2/sim/channelMarks.js onBump): a neighbour in her slip has her fenders out
 export const bumpMat = (id) => (String(id ?? '').startsWith('slip-') ? 'fender' : 'wood');
+
+// ---- docked (slim phase 3): she stops in a free berth and the crew makes her fast ----
+// The rule: her hull inside the berth's outline (every point of the sheer), her heading within headingDeg of the berth's (an alongside
+// berth: either way along it), under stillMs for stillS, her side within the tie-up's 1 m (the tackle's canTie). The rating of the
+// approach from its contacts: clean (none at bumpMs or more), a bump (contacts from bumpMs, none at hardMs or more), hard (any at hardMs).
+export const DOCKED = Object.freeze({ headingDeg: 10, stillMs: 0.3, stillS: 1.5, pilotStillS: 0.3, bumpMs: 0.5, hardMs: 1.5 });   // pilotStillS: the harbour pilot's crew, a line in hand
+export const RATING = Object.freeze({ clean: 'clean', bump: 'a bump', hard: 'hard' });
+// the approach's word from its contacts' closing speeds (m/s)
+export function rateDocking(speeds = [], D = DOCKED) {
+  if (speeds.some((v) => v >= D.hardMs)) return RATING.hard;
+  if (speeds.some((v) => v >= D.bumpMs)) return RATING.bump;
+  return RATING.clean;
+}
+// the logbook's line for a docking (the challenge tile's own words)
+export const dockedLine = (rating, place = 'Lakeside Marina') => `Docked at ${place} · ${rating}`;
+// is every point of the hull's sheer (body frame [x forward, y starboard]) inside the berth's outline?
+export function hullInside(berth, s, outline) {
+  const c = berth.corners, sh = Math.sin(s.heading), ch = Math.cos(s.heading);
+  const inQuad = (x, z) => { let sign = 0; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4], cr = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]); if (cr !== 0) { if (sign && Math.sign(cr) !== sign) return false; sign = Math.sign(cr); } } return true; };
+  for (const [px, py] of outline) if (!inQuad(s.x + px * sh + py * ch, s.z - px * ch + py * sh)) return false;
+  return true;
+}
+// the heading's error from the berth's (deg; an alongside berth either way)
+export function headingOff(berth, heading) {
+  const d = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / DEG, h0 = berth.headingDeg * DEG;
+  return berth.kind === 'alongside' ? Math.min(d(heading - h0), d(heading - h0 - Math.PI)) : d(heading - h0);
+}
+// the rule across frames: contact(v) on each contact of the approach; update(s, dt, { tk, free }) → the berth she is now docked in
+// (once), else null. tk: the tackle (canTie); free: she is under way (not tied up, not berthed)
+export function createDockRule({ berths = [], outline, D = DOCKED } = {}) {
+  let still = 0, speeds = [], at = null, left = null, armLeft = false;   // left: the berth she cast off from (waits until she has left its outline)
+  return {
+    setBerths(b) { berths = b; },
+    get speeds() { return speeds; },
+    contact(v) { if (Number.isFinite(v)) speeds.push(v); },
+    reset() { speeds = []; still = 0; at = null; armLeft = true; },   // a new approach (the cast-off, a new start)
+    update(s, dt, { tk, free = true, stillS = D.stillS } = {}) {   // stillS: the crew's wait (the harbour pilot's docking: the crew has a line ready, sail home)
+      if (!free) { still = 0; return null; }
+      at = null;
+      // the berth she has just cast off from does not count until she has been out of it (a pause on the lines' release is no docking)
+      if (armLeft) { left = berths.find((b) => hullInside(b, s, outline)) ?? null; armLeft = false; }
+      if (left && !berths.some((b) => b === left && hullInside(b, s, outline))) left = null;
+      for (const b of berths) if (b !== left && headingOff(b, s.heading) <= D.headingDeg && hullInside(b, s, outline)) { at = b; break; }
+      still = at && (s.sog ?? 0) < D.stillMs ? still + dt : 0;
+      if (still < stillS || !tk?.canTie(s)?.ok) return null;
+      still = 0;
+      return at;
+    },
+    get at() { return at; },
+  };
+}

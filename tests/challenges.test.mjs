@@ -25,9 +25,9 @@ function run(f, dur, { dt = 0.5, ch = createChallenges({ courses }), t0 = 0 } = 
 }
 const isWater = (x, z, depth = 0) => terrain.heightAt(x, z) < -depth;
 
-test('the challenges:\'s six, moor a stub; the courses sit on the real map, in water', () => {
+test('the challenges:\'s six, the last a docking at Lakeside Marina; the courses sit on the real map, in water', () => {
   assert.deepEqual(CHALLENGE_IDS, ['round', 'beat', 'narrows', 'surf', 'sloop', 'moor']);
-  assert.ok(CHALLENGES.find((c) => c.id === 'moor').stub);
+  assert.equal(CHALLENGES.find((c) => c.id === 'moor').kind, 'docking');
   assert.deepEqual(courses.island, { x: LAKE.island.x, z: LAKE.island.z });
   assert.ok(Math.hypot(courses.island.x, courses.island.z) < 30, 'Fannette at the origin');
   assert.ok(isWater(BEAT.start.x, BEAT.start.z, 10), 'the beat starts in water off the island\'s east side');
@@ -144,8 +144,11 @@ test('catch the sloop: from astern to ahead of a sloop sailing the same way; the
   assert.equal(run((t) => ({ ...f(0.5)(t + 200) }), 100).out.length, 0);
 });
 
-test('moor under sail is a stub; the labels; the save keeps only bests', () => {
+test('the docking: never from the state stream, its count line from docked(); the labels; the save keeps only bests', () => {
   const r = run(() => ({ x: 900, z: -700, sog: 0 }), 300); assert.equal(r.out.length, 0);
+  const dk = createChallenges({ courses, storage: memStore() });
+  dk.docked('clean'); dk.docked('a bump'); const d3 = dk.docked('clean');
+  assert.equal(d3.label, 'clean · 2/3'); assert.equal(dk.bests.moor.label, 'clean · 2/3');
   assert.equal(labelOf('time', 400), '6 min 40 s'); assert.equal(labelOf('time', 42), '42 s');
   assert.equal(labelOf('clean', true), 'clean'); assert.equal(labelOf('clean', false), 'through');
   assert.equal(labelOf('margin', 46.4), '46 m'); assert.equal(labelOf('speed', 4.9), '9.5 kn');
