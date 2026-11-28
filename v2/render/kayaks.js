@@ -111,10 +111,35 @@ fn finish(col: vec3f, px: vec2f, world: vec3f) -> vec4f {
 
 // the full and mid tiers: the vertex is v1's bind-frame point; the kayak frame is Σ w · S_slot (the instance's palette);
 // the world is the instance's rows (the float's pose)
+// the sailing kit (the sloop's crew, render/boatCrew.js: the close chase camera, 2026-11-27): the same figure dressed as a sailor,
+// a long-sleeved shell over the arms and long trousers over the legs, painted by the bones the vertex follows (the figure's
+// slots, v2/assets/kayak/kayak.kyb.gz bones: the clavicles, upper and lower arms; the thighs and calves). The hands, the face
+// and the neck stay skin. An instance asks for it with the hull colour's spare alpha (INS[4].w: KIT.kayak 1 the kayaker's
+// tee and shorts, KIT.sailing 2 the kit); kayakers never set it, so they draw as before, bit for bit
+export const KIT = Object.freeze({ kayak: 1, sailing: 2 });
+export const KIT_SLOTS = Object.freeze({ sleeve: Object.freeze([7, 8, 9, 31, 32, 33]), trouser: Object.freeze([55, 56, 60, 61]) });
+// the kit's weights of one vertex from its slots and weights (the WGSL's kitOf, mirrored for the tests): [sleeve, trouser] in 0–1
+export function kitWeights(j, w) {
+  let s = 0, t = 0;
+  for (let k = 0; k < 4; k++) { if (KIT_SLOTS.sleeve.includes(j[k])) s += w[k]; else if (KIT_SLOTS.trouser.includes(j[k])) t += w[k]; }
+  return [Math.min(1, s), Math.min(1, t)];
+}
+const KIT_FN = `
+fn kitOf(j: vec4u, w: vec4f) -> vec2f {
+  var g = vec2f(0.0);
+  for (var k = 0u; k < 4u; k++) {
+    let s = j[k];
+    if (${KIT_SLOTS.sleeve.map((s) => `s == ${s}u`).join(' || ')}) { g.x += w[k]; }
+    else if (${KIT_SLOTS.trouser.map((s) => `s == ${s}u`).join(' || ')}) { g.y += w[k]; }
+  }
+  return min(g, vec2f(1.0));
+}`;
+
 export const SKIN_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> PAL: array<vec4f>;
 @group(2) @binding(1) var<storage, read> INS: array<vec4f>;
-struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f }
+struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f }
+${KIT_FN}
 @vertex fn vs(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, false); }
 @vertex fn vsMirror(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, true); }
 fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool) -> KV {
@@ -132,7 +157,9 @@ fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool)
   // the waterline: the kayak's own (its frame's draft), or the world's water level (a capsize: the hull rolled far, the
   // paddler in the water; INS[3].z set, .w the level)
   let i3 = INS[ii * ${IREC}u + 3u];
-  o.cls = c.x; o.c = vec3f(c.yzw) / 255.0; o.yl = select(kp.y - i3.y, wp.y - i3.w, i3.z > 0.5); o.inst = ii; o.lp = kp; return o;
+  o.cls = c.x; o.c = vec3f(c.yzw) / 255.0; o.yl = select(kp.y - i3.y, wp.y - i3.w, i3.z > 0.5); o.inst = ii; o.lp = kp;
+  // the sailing kit's garment weights and the bind-frame point (the folds are drawn there, so they ride the limb, not the pose)
+  o.g = select(vec2f(0.0), kitOf(j, w), INS[ii * ${IREC}u + 4u].w > 1.5); o.bp = p0.xyz; return o;
 }
 fn hash3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn vnoise3(p: vec3f) -> f32 {
@@ -168,6 +195,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let I = v.inst * ${IREC}u;
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
+  var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0;
   switch (v.cls) {
     case ${CLASSES.hull}u: {
@@ -187,8 +215,22 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       // v1's body: the skin tone (× 0.82, its diffuse under the swatch), the top, the shorts and the shoes painted by the
       // garment weights; the knits a little rougher and sheened
       var b = INS[I + 9u].rgb * 0.82;
-      b = mix(b, INS[I + 6u].rgb, col.x); b = mix(b, INS[I + 7u].rgb, col.y); b = mix(b, INS[I + 8u].rgb, col.z);
-      alb = b; rough = mix(0.58, 0.88, max(col.x, max(col.y, col.z))); sheen = 0.3;
+      let kit = INS[I + 4u].w > 1.5;   // the sailing kit (KIT.sailing): the shell's sleeves and the trousers over the limbs
+      let gx = select(col.x, max(col.x, v.g.x), kit);
+      let gy = select(col.y, max(col.y, v.g.y) * (1.0 - gx), kit);   // the shell's hem over the trousers
+      if (kit) { b = mix(b, INS[I + 7u].rgb, gy); b = mix(b, INS[I + 6u].rgb, gx); }
+      else { b = mix(b, INS[I + 6u].rgb, gx); b = mix(b, INS[I + 7u].rgb, gy); }
+      b = mix(b, INS[I + 8u].rgb, col.z);
+      alb = b; rough = mix(0.58, 0.88, max(gx, max(gy, col.z))); sheen = 0.3;
+      if (kit) {
+        // the shell a coated nylon (smoother, a stronger sheen at the grazing edge), the trousers a matte cloth; both creased in
+        // soft folds drawn in the bind frame (v.bp), so a fold rides its limb: a 4 cm wrinkle over an 11 cm crease
+        let cloth = max(gx, gy);
+        let fold = vec3f(vnoise3(v.bp * 26.0 + 1.7), vnoise3(v.bp * 26.0 + 9.2), vnoise3(v.bp * 26.0 + 4.4)) - 0.5;
+        let crease = vec3f(vnoise3(v.bp * 9.0 + 3.3), vnoise3(v.bp * 9.0 + 6.1), vnoise3(v.bp * 9.0 + 0.8)) - 0.5;
+        nS = normalize(nF + (fold * 0.35 + crease * 0.5) * cloth * mix(0.6, 1.0, gx));
+        rough = mix(rough, mix(0.72, 0.46, gx), cloth); sheen = mix(sheen, mix(0.35, 0.7, gx), cloth);
+      }
     }
     case ${CLASSES.paddler_pfd}u: {
       // the PFD (v1's look.js): quilted channels, the dark front zip, the hem binding, black side straps
@@ -211,7 +253,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     case ${CLASSES.mid_paddle}u: { alb = vec3f(0.0168, 0.0319, 0.0685); rough = 0.5; }
     default: {}
   }
-  var lit = shade(v.world, nF, alb, rough, metal, sheen);
+  var lit = shade(v.world, nS, alb, rough, metal, sheen);
   // the last 2 cm under the waterline: into the water column's own colour (render/boat.js underwater)
   let d = max(-v.yl, 0.0); let T = exp(-WK * 2.4 * d) * 0.25;
   let column = WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * (alb * T + RINF * (1.0 - T));
