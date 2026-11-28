@@ -99,6 +99,7 @@ import { showOn } from '../src/fireworks/share.js';
 import { inShowScene } from './sim/fireworksSite.js';
 import { CANVAS_VARIANTS, canvasVariant } from '../src/sim/boat/canvasHex.js';
 import { DEFAULT_DIMS } from '../src/sim/boat/dims.js';
+import { createLineKeeper } from './ui/seamanship.js';   // a pilot's one line kept until the skipper's row shows it
 import { createM4 } from './ui/m4.js';   // M4: the views, Sail's UI and the cockpit (v2/ui/m4.js)
 import { createCockpit } from './render/cockpit.js';
 import { createPluginList, fetchChunks } from './engine/plugins.js';
@@ -858,18 +859,21 @@ async function boot() {
   // the marina's way out (src/core/features.js sailOut): a berth start casts off by itself after the arrival and the harbour pilot motors
   // her out (throttle and helm only); any hand on her hands her over; a new berth start (Start again, the pin) arms a fresh one
   const sailOutOn = !!sea && feature('sailOut').on;
-  const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), say: (id) => sea.hooks.say?.(id, '', '') });
+  // the pilots' one line each, asked for again until the skipper's row shows it (ui/seamanship.js createLineKeeper)
+  const pilotLine = sea ? createLineKeeper({ say: (id) => sea.hooks.say?.(id, '', ''), shownText: () => (m4.ui?.hint?.current === 'note' ? m4.ui.hint.el?.textContent ?? '' : ''), now: () => performance.now() / 1000 }) : null;
+  const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), say: (id) => pilotLine.say(id, () => !!sailOut?.running) });
   let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
   // a calm start: Tessie's first sighting and any strike wait while the pilot motors her out and for SAIL_OUT.calmS after the hand-over
   const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
   let sailOutDoneAt = -Infinity;
   // the harbour pilot home (sim/sailHome.js): Sail here to Lakeside Marina (ui/sail.js) brings her in to her berth; any hand on her hands her over
-  const sailHome = sea ? createSailHome({ B, sea, say: (id) => sea.hooks.say?.(id, '', '') }) : null;
+  const sailHome = sea ? createSailHome({ B, sea, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
   const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.state === 'idle' ? 'far' : sailHome.state }; };
   // the skipper's row while a pilot runs: its own line only (both pilots: the sail-out and the way home)
   const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); };
   pilotHush();
   const sailOutFrame = (dt) => {
+    pilotLine?.poll();
     if (sailHome && dt > 0) { if (sailHome.running && (regatta?.on || cruise?.on || player.played || B.driven)) sailHome.stop('off'); sailHome.tick(dt); }
     if (!sailOutOn) return;
     if (sea.berthed && !sailOutBerthed && (!sailOut || !sailOut.running)) { sailOut = makeSailOut(); sailOutDoneAt = -Infinity; pilotHush(); }   // tied up again at a berth start
