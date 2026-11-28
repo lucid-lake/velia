@@ -7,8 +7,9 @@
 // Pure: no DOM, no GPU (v2/tests/sail-home.test.mjs drives it on the real pier file in node).
 //   const H = createSailHome({ B, sea, route, say })   H.start() (from up to SAIL_HOME.maxM of the entrance) → bool
 //   H.tick(dt)   each frame before the boat's step     H.stop(why)   H.state: 'idle' | 'prep' | 'in' | 'stop' | 'wait' | 'done' | 'waiting' | 'taken'
-// Over SAIL_HOME.maxWindMs of true wind the pilot brings her only to the spot outside the gap, head to wind, and hands her over
-// (state 'waiting'): the sweep (v2/tests/slow/sail-home-sweep.slow.mjs) docks every direction at 4 m/s, and not every one in a fresh wind
+// Over SAIL_HOME.maxWindMs of true wind at her berth (windMsAt: the wind she will feel in the basin, sheltered by its breakwater:
+// v2/sim/shelter.js; without it the wind where she is) the pilot brings her only to the spot outside the gap, head to wind, and hands her
+// over (state 'waiting'): the sweep (v2/tests/slow/sail-home.slow.mjs) docks every direction at 4 m/s, and not every one in a fresh wind
 import { MARINA_ROUTE, pursue, pierSide, insidePoly, bearing } from './sailOut.js';
 
 const DEG = Math.PI / 180;
@@ -51,7 +52,7 @@ export const HOME_ROUTE = Object.freeze({
         // from here the leg runs along the dock (the final speed, the stop)
 });
 
-export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE, say = () => {}, S = SAIL_HOME } = {}) {
+export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE, windMsAt = null, say = () => {}, S = SAIL_HOME } = {}) {
   const eng = sea.engine, R = home.points, bh = home.berth.headingDeg * DEG, bf = [Math.sin(bh), -Math.cos(bh)];
   let windy = false, tries = 0, state = 'idle', why = null, wp = 0, t = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, startT = null;
   const st = () => B.phys.state;
@@ -81,7 +82,7 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
       const s = st(); let best = 0, bd = Infinity;
       for (let i = 0; i < R.length - 1; i++) { const d = Math.hypot(R[i][0] - s.x, R[i][1] - s.z); if (d < bd) { bd = d; best = i; } }
       wp = best; state = 'prep'; why = null; startT = t; stopT = 0; tries = 0;
-      windy = (s.trueWind?.speed ?? 0) >= S.maxWindMs;   // too fresh to bring her alongside: she waits outside the gap, head to wind, the player's
+      windy = (windMsAt ? windMsAt(home.berth.x, home.berth.z) : (s.trueWind?.speed ?? 0)) >= S.maxWindMs;   // too fresh at her berth to bring her alongside: she waits outside the gap, head to wind, the player's
       if (windy && Math.hypot(s.x - S.waitAt[0], s.z - S.waitAt[1]) < S.waitM) return (state = 'idle', false);
       if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down
       setLever(0.25); steerTo(s.heading);

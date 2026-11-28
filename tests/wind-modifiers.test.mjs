@@ -34,10 +34,11 @@ for (const c of CONFIGS) {
   });
 }
 
-test('the list: the gust cells, then the storm; each on only with its state, carried to the worker', () => {
-  assert.deepEqual(WIND_MODIFIERS.map((m) => [m.id, m.stage, m.key]), [['cells', 'gust', 'cells'], ['storm', 'flow', 'storm']]);
+test('the list: the gust cells, then the storm, then a harbour\'s shelter; each on only with its state, carried to the worker', () => {
+  assert.deepEqual(WIND_MODIFIERS.map((m) => [m.id, m.stage, m.key]), [['cells', 'gust', 'cells'], ['storm', 'flow', 'storm'], ['shelter', 'flow', 'shelter']]);
   const f = new WindField({ seed: 2 });
-  assert.deepEqual(f.modifiers.map((m) => m.id), ['cells', 'storm']);
+  assert.deepEqual(f.modifiers.map((m) => m.id), ['cells', 'storm', 'shelter']);
+  assert.ok(!f.modifiers[2].on(f), 'no shelter unless a page sets one (v1 never does)');
   assert.notEqual(f.modifiers, WIND_MODIFIERS, 'a field owns its list');
   assert.ok(!gustCells.on(f) && !stormOutflow.on(f));
   f.cells = { ...f.cells, cellM: 400 }; f.setStorm({ s0: 120, t0: 0, rate: 1, ref: [0, 0], seed: 1 });
