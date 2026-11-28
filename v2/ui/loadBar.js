@@ -25,6 +25,12 @@ export const MILESTONES = Object.freeze({
   boat: [0.84, 0.9, 500],     // the boat made; the first frame next
 });
 export const MAX_BEFORE_READY = 0.9;
+// the first view's wait (engine/firstView.js: after the first frame, until everything the first view draws is drawn, at most its
+// ceiling): the line sails on at an even pace from where it is toward VIEW_CAP, arriving at the ceiling, so it never sits still
+// however long the wait; each loader that lands pushes it ahead (VIEW_PUSH of the gap left at the wait's start, shared out),
+// never back; ready() then eases it to 1
+export const VIEW_CAP = 0.99;
+export const VIEW_PUSH = 0.5;
 const READY_MS = 260;
 // a stage that runs long past its plan (a slow link's chunk, a slow phone): every REARM_MS without a milestone, while the
 // main thread is free to notice, the creep restarts from where it is toward a cap a quarter of the way on to 0.9, so the
@@ -88,12 +94,28 @@ export function installLoadBar({ root, now = () => performance.now(), every = (f
     play(c.values, { offsets: c.offsets, duration: c.duration });
     log.push([name, +v.toFixed(4), Math.round(now())]);
   }
+  let view = null;   // the first view's wait: { v0, end (ms on this clock) }
+  function glide(v, name) {   // an even pace from v to VIEW_CAP, arriving at the wait's ceiling
+    const left = Math.max(1000, view.end - now());
+    cur = { c: { at: (ms) => v + (VIEW_CAP - v) * Math.min(1, Math.max(0, ms) / left), values: [v, VIEW_CAP] }, t0: now(), cap: VIEW_CAP, half: left };
+    play([v, VIEW_CAP], { duration: left });
+    log.push([name, +v.toFixed(4), Math.round(now())]);
+  }
   const api = {
     log, value,
-    mark(name) { const m = MILESTONES[name]; if (m) go(m[0], m[1], m[2], name); },
+    // the first view's wait: start (f = 0, leftMs: the ceiling's time left), then each loader landed (f: the share landed, 0..1)
+    view(f = 0, leftMs = 22000) {
+      if (stopped || done) return;
+      clear(timer);   // the even glide needs no rearm
+      const now0 = value();
+      if (!view) view = { v0: now0, end: now() + leftMs };
+      const floor = view.v0 + VIEW_PUSH * Math.min(1, Math.max(0, f)) * (VIEW_CAP - view.v0);
+      glide(Math.min(VIEW_CAP, Math.max(now0 + 0.0005, floor)), f > 0 ? 'landed' : 'view');
+    },
+    mark(name) { const m = MILESTONES[name]; if (m && !view) go(m[0], m[1], m[2], name); },
     // the long-stage pace (the interval below calls it): a creep older than REARM_MS restarts toward a farther cap
     rearm() {
-      if (stopped || done || !cur || now() - cur.t0 < REARM_MS) return;
+      if (stopped || done || view || !cur || now() - cur.t0 < REARM_MS) return;
       const v = cur.c.at(now() - cur.t0 + 34);
       go(v, Math.max(cur.cap, v + AHEAD * (MAX_BEFORE_READY - v)), Math.max(cur.half, REARM_MS), 'rearm');
     },

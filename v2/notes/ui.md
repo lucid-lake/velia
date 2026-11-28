@@ -383,10 +383,27 @@ minute** (owner, 2026-11-13: "in v1 we have a first min feature, it is very comp
 **Boot.** main.js (marked "front door") tells the loading screen v2's steps as v1's stages (the same boot for a first visit:
 no first-visit decision, no pinned start): `gpu` (the
 device), `terrain` (the first grids asked for), `water` (every pipeline built), `sky` (the LUTs baked),
-`boat`, then `ready()` at the first frame. No WebGPU: the launch gate's page (§ The launch gate: it links the classic Velia,
+`boat`, `frame` (the first live frame), then `ready()` once the first view is drawn (below). No WebGPU: the launch gate's page (§ The launch gate: it links the classic Velia,
 `/classic/`) and the loading card steps aside (v1 shows its fail state, as v1 falls back to WebGL2). `ui/m4.js` loads `front.js` and the settings store beside `sail.js`
 (the card never waits for Sail's UI) and makes the card Sail's `menu` service; the camera is the views' chain alone (no opening
 camera).
+
+**No pop-in after the card (2026-11-28: engine/firstView.js).** A player who sailed the moment the card went live saw the boat and the
+land first, then the forest (+1.3–2.7 s), the rocks (+2.8–4.6 s), the marina's docks, the landmarks and the buildings (+5.7–8.2 s) and the
+crew last (+7.1–8.7 s; built page, a fresh browser, a desktop): the card's `ready()` came at the first frame, while the deferred pipeline
+groups and the after-first-frame loads were still landing. Now main.js calls `ready()` only when the first view's gate opens: every
+pipeline group the first view draws (all of the build order but the night, a storm, the fireworks, a race, the sweep and the view under
+the water, each joining when its moment is now), the stream's end (the whole grids and her models), the forest, the photo ground (every
+tile), the towns, the landmarks (the tea house, the Rubicon light), the buildings, the shore field, the marina's levels for the eye
+(`render/harbour.js settled`), the crew aboard (its figure asset in) and the kayak fleet made. A ceiling of 22 s after the first frame
+(`?viewwait=`, a row in `engine/flags.js`; 0 lifts at the first frame as before) lifts it anyway and warns with the late loaders' names;
+`stats().firstView` and the load report's fact `firstView` give each loader's ms. The voyage bar keeps moving through the wait: from the
+first frame it glides at an even pace toward 0.99, arriving at the ceiling, and each loader that lands pushes it ahead (`ui/loadBar.js`
+`view`); no new element. The build order puts the crew's figures (`kayaks`)
+right after her models, then the towns (the marina) and the craft (`boatfx`): the people and the marina land early, not last. A phone's
+card waits for the assets it draws (it fetches no crew code), not for its pipelines: its modes stay dimmed under the build card until
+every pipeline is built (engine/buildGate.js), so Sail still starts on a whole scene. Tests: `tests/first-view.test.mjs`, `tests/pages/noPopIn.page.mjs` (Sail pressed the moment the card is live at
+the marina and Off Fannette on a desktop and the marina on a phone: nothing new drawn for 6 s after the lift).
 
 **The modes:** the mode pill keeps its three equal cells; Sail and Cruise play (Cruise since
 BACKLOG-v2 #11: § Cruise; the card's pick, the welcome's "Just enjoy the view" and a page opened with `?mode=cruise` enter it);
