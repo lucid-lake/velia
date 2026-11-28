@@ -65,7 +65,7 @@ import { GAME_SPEED, parseV2Flags, liveChartOn as liveChartFlag } from '../engin
 import { createDayClock } from './dayClock.js';
 import { createKeyLegend } from '../../src/ui/keyLegend.js';
 import { createPassage } from '../../src/ui/passage.js';   // the 'passage' service: the mark in force and the leg to it (main.js's beacon reads it)
-import { mountSeamanship, seaKey, isLeverKey, SEA_NOTES } from './seamanship.js';   // #8, #14: the engine's and the tackle's keys, switches and lines (v1's seamanship.js)
+import { mountSeamanship, seaKey, isLeverKey, SEA_NOTES, homeRefusal } from './seamanship.js';   // #8, #14: the engine's and the tackle's keys, switches and lines (v1's seamanship.js)
 import { createSkipperVoice } from '../../src/ui/skipperVoice.js';   // music: the old skipper speaks each hint line once (v1's controllers/sail.js)
 import { touchDevice } from '../../src/ui/device.js';
 import { attachGrounding } from '../../src/sail/grounding.js';   // Setup's shallow water: v1's assist, sounder and words (three-free)
@@ -374,7 +374,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           const r = world.sailHomeStart();
           if (r.ok) return { ok: true };
           if (r.why === 'far') { const m = markAt({ x: HOME_WAIT[0], z: HOME_WAIT[1], name: 'Lakeside Marina' }, 'Lakeside Marina: NAV takes her to the mouth; the pilot brings her in from there.', { name: 'Lakeside Marina' }); if (m.ok) { homePending = true; navToMark(); } return m; }
-          return { ok: false, text: r.why === 'mode' ? '' : 'She is already in.' };
+          if (r.why === 'busy') return { ok: true };   // the pilot already brings her in
+          const no = homeRefusal(r.why);   // tied up: "She is already in."; too fresh at the waiting spot: the wind line (on the skipper's row too)
+          if (no) hint.flash?.(no, { secs: 6, kind: 'refuse.mark' });
+          return { ok: false, text: no ?? '' };
         }
         const no = waterCheck(p); if (no) return { ok: false, text: no };
         const r = markAt(p, p.name ? `${p.name}: NAV takes her there.` : 'NAV takes her there.', { name: p.name ?? '' });
@@ -765,7 +768,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update();
       if (!apHead) pilot?.update();   // the phone's Auto: the same pilot rules each frame (the desktop's pad runs them in its update)
       // Sail here home from far off: NAV to the waiting spot, then the harbour pilot from there (a hand on the helm meanwhile: no pilot)
-      if (homePending) { if (!pilot?.engaged) homePending = false; else if (Math.hypot(phys.state.x - HOME_WAIT[0], phys.state.z - HOME_WAIT[1]) < 150) { homePending = false; pilot.release(); world.sailHomeStart?.(); } }
+      if (homePending) { if (!pilot?.engaged) homePending = false; else if (Math.hypot(phys.state.x - HOME_WAIT[0], phys.state.z - HOME_WAIT[1]) < 150) { homePending = false; pilot.release(); const r = world.sailHomeStart?.(), no = r && !r.ok ? homeRefusal(r.why) : null; if (no) hint.flash?.(no, { secs: 6, kind: 'refuse.mark' }); } }
       sayStatus();
     },
     camera(dt, follow) { return views.pose(dt, follow, B.pose, B.helmLook); },

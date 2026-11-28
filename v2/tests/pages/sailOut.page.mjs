@@ -8,6 +8,7 @@
 //   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
 //   the way home                  Sail here to the marina with a status line up: the pilot's own line still shows
 //   the gennaker on a fresh start  flying at Fannette, then the marina pin, the first card's move or Start again: bagged and not drawn
+//   already in                    tied up in the slip (no pilot), Sail here on Lakeside Marina: "She is already in." on the skipper's row, nothing moves
 // Run by `npm run test:pages:v2 -- sailOut` (LAKESHORE_BASE set), or node v2/tests/pages/sailOut.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -113,6 +114,24 @@ try {
     let shown = '';
     for (let i = 0; i < 60 && !shown; i++) { await page.waitForTimeout(250); shown = await page.evaluate(() => { const h = window.__velia.m4.ui.hint; return h.current === 'note' ? h.el.textContent : ''; }); if (!line.test(shown)) shown = ''; }
     check(r.ok && !!shown, `home: the pilot's line shows after a status line (${JSON.stringify(r)}: "${shown}")`);
+    await ctx.close();
+  }
+  {
+    // already in: tied up in her slip (?sailout=0: no pilot), the chart's Sail here on Lakeside Marina answers "She is already in." on the
+    // skipper's row and sets no mark (it used to say ok, put a NAV mark at the mouth and leave her tied up)
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+    await page.goto(`${BASE}/?${Q.replace('sailout=1', 'sailout=0')}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.m4?.ui?.services && window.__velia.sailOut, null, { timeout: 240000, polling: 200 });
+    check(await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000), 'already in: tied up in the slip');
+    await page.waitForTimeout(3000);
+    const r = await page.evaluate(() => { const ct = window.__velia.m4.ui.services.get('chartTarget'); return ct.sailHere({ x: 12886.7, z: -568.1, name: 'Lakeside Marina' }); });
+    let shown = '';
+    for (let i = 0; i < 20 && !shown; i++) { await page.waitForTimeout(250); shown = await page.evaluate(() => window.__velia.m4.ui.hint.el?.textContent ?? ''); if (!/She is already in/.test(shown)) shown = ''; }
+    await page.waitForTimeout(3000);
+    const s = await st(page);
+    check(!r.ok && r.text === 'She is already in.' && !!shown && s.mode === 'docked' && s.sog < 0.05 && errors.length === 0, `already in: "She is already in." on the row, still tied up, not moving (${JSON.stringify({ r, shown, mode: s.mode })})`);
     await ctx.close();
   }
   {

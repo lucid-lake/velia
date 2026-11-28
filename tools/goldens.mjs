@@ -52,7 +52,7 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 if (!existsSync(CHROME)) { console.error(`Chrome not found at ${CHROME}; set LAKESHORE_CHROME`); process.exit(2); }
 
 const { createServer } = await import('vite');
-const port = await freePort();
+const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
 const server = await createServer({ root: V2 ? resolve(ROOT, 'v2') : ROOT, configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'), cacheDir: resolve(ROOT, V2 ? 'renders/.vite-goldens-v2' : 'renders/.vite-goldens'),
   clearScreen: false, logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
 await server.listen();
