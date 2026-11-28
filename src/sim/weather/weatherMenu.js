@@ -20,7 +20,7 @@
 // Cruise's Mood adds Cloudy (the deck up to WEATHER.cloudy); it is not a row here. Nothing is saved: a page starts Fair.
 // Plain JS, no DOM, no three.js.
 //   const sky = weatherMenu({ storm, deck });   // deck: the cloud deck's coverage uniform ({ value }), src/core/world.js
-//   sky.rows → [{ id, name }] (no Storm row when storm is null: a phone)   sky.current() → 'clear' | 'fair' | 'storm' (| 'cloudy')   sky.pick(id) → the id, or null
+//   sky.rows → [{ id, name }] (no Storm row when storm is null: a phone)   sky.current() → 'clear' | 'fair' | 'storm' (| 'cloudy')   sky.pick(id, { at }) → the id, or null
 //   sky.update(t)                 // every frame (the storm's system): the deck eases to the chosen sky; t: the scene clock, s
 //   sky.holdClear(on)             // the staged first visit's opening minute (R0): on puts the deck at Clear at once
 //                                 // and holds it there whatever the choice; off lets it ease back to the choice (the clouds gather)
@@ -56,10 +56,12 @@ export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER
       if (!run) clearing = false;
       return run && !clearing ? 'storm' : choice;
     },
-    pick(id) {
+    // at: [x, z] where the storm starts (its arc's reference); none: the eye, as always. v2's Storm pick passes the boat's place
+    // when it moves her to the open lake first (the eye still stands where she was until the next frame)
+    pick(id, { at = null } = {}) {
       if (id === 'storm') {
         if (!storm) return null;
-        if (!storm.running || clearing) { clearing = false; storm.start({ s0, easeS: W.easeS }); }
+        if (!storm.running || clearing) { clearing = false; storm.start({ s0, easeS: W.easeS, ...(at ? { ref: [Math.round(at[0]), Math.round(at[1])] } : {}) }); }
         return 'storm';
       }
       if (!(id in target)) return null;

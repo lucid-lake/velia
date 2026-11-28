@@ -3,7 +3,7 @@
 // it: no model, no pipelines, no fetch, no sound). Its three pipelines are the deferred group 'tessie' (after 'kayaks'),
 // built after the first frame; the model is fetched once play has started (the card has gone) and the group is built.
 //   const T = createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, wake, errors, flags, P, depthAt })
-//   T.attach({ B, ui, hold, race, mode })         once the boat exists (race(): a race runs); when she rises is the stage
+//   T.attach({ B, ui, hold, race, mode, calm })   once the boat exists (race(): a race runs); when she rises is the stage; calm(): her clock waits
 //                                                   director's (v2/stage/acts.js 'tessie': T.sim.cue())
 //   await T.prime(view)                             a capture with ?tessie=: the model in, the sighting placed (now: at once)
 //   T.step(dt, view, level)                         each sim frame, after the camera (the living clock: real time)
@@ -33,6 +33,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
   const F = tessieFlag(flags.tessie);
   const area = areaOf('tessieWaters');   // her water (v2/stage/areas.js): near it each sighting is placed in it (how often: the stage's tessie act)
   const sim = createTessie({ seed: P.seed, depthAt, area });
+  let calm = null;   // calm(): true while a new player's first moments are held quiet (the attach's)
   let B = null, ui = null, hold = null, race = () => false, sunOf = () => [0, 1, 0], sound = null;
   // M3: her behaviours, the rare moments' staging, Cruise's cut. hourOf: the clock's hour; stormOf: null
   // or { s, strikes: [{ s, bolt }] } (the storm's arc second and its next strikes); cruiseOn: Cruise runs
@@ -56,6 +57,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
   // nothing": a returning player who touches nothing sits on the home card with the lake live to its right)
   const cardState = () => globalThis.document?.getElementById?.('lk-load')?.dataset?.state;
   const playNow = () => {
+    if (calm?.()) return false;   // a calm start (the marina's pilot motoring her out, and a minute after: v2/sim/sailOut.js): her clock waits, no sighting, no strike
     if (P.headless) return true;
     const st = cardState();
     return st == null || st === 'out' || st === 'gone' || st === 'menu' || st === 'attract' || st === 'home';
@@ -116,7 +118,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     skillFx: (type, o) => fx.skill(type, o), skillTier: skillFx,
     get sound() { return sound; },
     attach(o) {
-      B = o.B; ui = o.ui ?? null; hold = o.hold ?? null; race = o.race ?? race; sunOf = o.sun ?? sunOf;
+      B = o.B; ui = o.ui ?? null; hold = o.hold ?? null; calm = o.calm ?? null; race = o.race ?? race; sunOf = o.sun ?? sunOf;
       hourOf = o.hour ?? hourOf; stormOf = o.storm ?? stormOf; cruiseOn = o.cruise ?? cruiseOn;
       // mode() → 'sail' | 'cruise' | 'regatta' (the revenge is Sail's); reduced() → the OS's reduced motion (no gloom)
       revenge = createRevenge({ sim, area, depthAt, mode: o.mode ?? (() => 'sail'), reduced: o.reduced ?? (() => false) });

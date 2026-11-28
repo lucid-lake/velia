@@ -35,7 +35,7 @@ import { createTrimNudge, nudgePose } from './trimNudge.js';
 import { createSpeedCam, speedPose, speedK } from './speedFeel.js';
 import { createKnockdown } from './knockdown.js';   // K1: the knockdown watch
 import { createKnockdownFx, kdPose } from './knockdownFx.js';   // K2: the knockdown's look (the camera, the flog, the helm's cut)
-import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, marinaPose, dockPose, dockStep } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
+import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, marinaPose, dockPose, dockStep, wallKeep, WALL_CAM } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
 
 export { CONTROLS, DT, KN, FOLLOW };
 // The desktop's sheet (owner, 2026-11-16: W/S trim looked too slow on a desk): the winch about twice v1's (feel.js WINCH:
@@ -102,7 +102,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   let heading0 = (start.headingDeg ?? 0) * DEG;   // the start heading (Cruise's place() moves it: the settle and the film helm hold it)
   // the physics as the vessel's craft builds it (src/sim/craft/: craftOf(vessel).createPhysics; a sloop's is v1's BoatPhysics)
   const knockdownOn = flags.knockdown === true || flags.knockdown === '1';   // the page's flag (on by default, ?knockdown=0 off: v2/engine/flags.js); a test's own flags pass it explicitly
-  const phys = craftOf(vessel).createPhysics({ x: start.x, z: start.z, heading: heading0, speed: start.speed ?? 0, vessel, ...(knockdownOn ? { params: { knockdown: true } } : {}) });
+  const kdParams = knockdownOn ? { params: { knockdown: true } } : {};   // the large-angle model; every fresh physics (place) keeps it
+  const phys = craftOf(vessel).createPhysics({ x: start.x, z: start.z, heading: heading0, speed: start.speed ?? 0, vessel, ...kdParams });
   // K1: the knockdown watch (sim/knockdown.js), ticked after each physics tick; B.onKnockdown / B.onKnockdownWarn hear it
   const kd = createKnockdown({ on: knockdownOn, onWarn: (e) => B.onKnockdownWarn?.(e), onKnockdown: (e) => B.onKnockdown?.(e) });
   const ride = new BoatOnWater({ water, wake, dims, makeSpray });
@@ -150,6 +151,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // 'far' the view before (?boatcam=far, Setup › Screen › Boat camera: B.setBoatCam)
   let camMode = boatCamMode({ flag: flags.boatcam }), flat = false;
   const CLOSE_YAW_TAU = 0.25, CLOSE_REJOIN = 2 * DEG;   // the close yaw's follow (s); after a drag it rejoins within 2° of her heading
+  let wallK = 1, wallSrc = null, walls = [];   // the wall rule's share of the eye's distance (eased) and the walls it reads
   let dockWant = false, dockK = 0, dockHeld = false;   // the dock look (camTilt.js DOCK_LOOK): the page's want (the berth outline shows), its weight, a drag's hold
   let closeHold = false, marinaK = null;   // marinaK: the close chase's marina framing, 0..1 (sim/camTilt.js BOAT_MARINA); null: take its target at once
   let sailPose = boatViewPose(camMode, flat);   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
@@ -180,6 +182,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const setReef = (v, { silent = false } = {}) => { if (!['A', 0, 1, 2].includes(v)) return reefSel; reefSel = v; ctl.autoReef = v === 'A'; ctl.reef = v === 'A' ? 0 : v; if (!silent) B.onReef?.(v); return reefSel; };
   const hand = new HandSheets(), pilot = new Helm();
   let trimRates = trim;   // B.trimRates (null: v1's)
+  let handN = 0;   // frames with a hand on the helm, a sheet or a winch (B.handCount)
   let holdHeading = heading0, sinceHand = Infinity, loadN = 0, pullRate = winchRate(0, trimRates?.winch ?? WINCH);
   const input = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
   // Pro (DRV-3): the boat knows it (the let-fly hand-off, the pilot's course); the page's Pro switch sets it (ui/sail.js setPro)
@@ -231,7 +234,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const s = phys.state, steer = clamp(input.steer + (station.ext ?? 0), -1, 1), pull = clamp(input.pull + station.mainHold, -1, 1);
     const need = weatherHelm(s).need;
     const onHelm = station.helm != null;
-    const shoal = assists.shoal ? assists.shoal(dt, { steering: !!(steer || onHelm), windFrom: s.heading + (s.trueWind?.angle ?? 0) }) : null;
+    const shoal = assists.shoal && !B.pilotHolds ? assists.shoal(dt, { steering: !!(steer || onHelm), windFrom: s.heading + (s.trueWind?.angle ?? 0) }) : null;
     if (shoal?.release && assists.pilot) holdHeading = s.heading;
     const fr = station.free;
     const co = carry.update(dt, { steer: steer || (onHelm ? station.helm : 0), twa: s.trueWind?.angle ?? 0, sog: s.sog ?? 0, yawRate: s.yawRate ?? 0, enabled: !pro && !B.sea?.held && ctl.autoTrim !== false && !fr });
@@ -291,6 +294,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (tr.lead) ctl.jibLead = add(ctl.jibLead, tr.lead);
     }
     trimHand = !!pull || !!station.main || !!station.jib || !!jibDir;   // the nudge: the sheet in the player's hand
+    if (steer || onHelm || fr || trimHand || rf || (pro && tr && (tr.trav || tr.twist || tr.backstay || tr.lead))) handN++;   // a hand on the helm, a sheet or a winch this frame (the harbour pilot's take-over: sim/sailOut.js)
     station.main = 0; station.jib = 0;
   }
   // the player's first W/S or R/F with crew trim on: that sheet is theirs from here (the main starts where the crew had it: no jump)
@@ -385,6 +389,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the hands this frame (the pilot head reads a hand on the helm: AUTO lets go, the display shows the rudder): the keys' or
     // strip's steer and the wheel held (a rudder command, null when not held)
     get handInput() { return { steer: input.steer, helm: station.helm }; },
+    get handCount() { return handN; },   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
+    pilotHolds: false,   // the harbour pilot has her (sim/sailOut.js): the shallow-water assist stands down, the pilot's own route is the water's
     // the island's ellipse for the bottom's rock (ENG-2): the same one v1's terrain fits ({ x, z, a, b, rotDeg })
     setIsland(I) { terrainIn.islandR = I ? islandRFor(I) : null; return B; },
     groundTerrain: GT,
@@ -422,6 +428,13 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
         const want = dockWant && !dockHeld && follow.F !== FOLLOW && (B.viewOf?.() ?? 'follow') === 'follow';
         const d = dockStep(dockK, want, dt, reducedNow()); dockK = d.k;
         if (dockK > 0) c = dockPose(c, follow.c, d.e, { flat }); }
+      // the wall rule (camTilt.js wallKeep): the eye on her side of the harbour's walls, eased
+      { const piers = B.sea?.tackle?.piers;
+        if (piers !== wallSrc) { wallSrc = piers; walls = (piers ?? []).filter((p) => p.kind === 'breakwater'); }
+        const want = walls.length && !B.sea?.held && (B.viewOf?.() ?? 'follow') === 'follow' && follow.F !== FOLLOW ? wallKeep(follow.c, c.pos, walls) : 1;   // under way (tied up: the opening views)
+        wallK += (want - wallK) * (1 - Math.exp(-Math.max(0, dt) / (want < wallK ? WALL_CAM.inS : WALL_CAM.outS)));   // in quickly (never long behind it), out gently
+        if (Math.abs(wallK - want) < 1e-4) wallK = want;
+        if (wallK < 1) { const k = wallK, o = follow.c; c = { ...c, pos: [o[0] + (c.pos[0] - o[0]) * k, c.pos[1], o[2] + (c.pos[2] - o[2]) * k] }; } }
       camState.heel = heelF.step(phys.state.heel ?? 0, dt); camState.heading = camP.heading ?? phys.state.heading;   // the lean's slow heel (CAM_SLOW)
       helmLook.look = r.helmLook; helmLook.zoom = r.helmZoom;
       // the trim nudge (sim/trimNudge.js): a hand on a sheet, or a Pro control moving (the keys, the PRO panel's drags)
@@ -461,7 +474,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the Boat camera: 'close' | 'far' (sim/camTilt.js BOAT_CAMS); anything else keeps it. Sail's and Regatta's follow pose at once
     setBoatCam(mode) { if (BOAT_CAMS.includes(mode) && mode !== camMode) { camMode = mode; const F = B.setFlat(flat); if (F !== FOLLOW) { if (num(flags.camdist) == null) follow.dist = F.dist; if (num(flags.campitch) == null) { follow.pitch = F.pitch; follow.look = 0; } } } return camMode; },   // a choice: the new pose's own distance and pitch (a drag's are dropped)
     get boatCam() { return camMode; },
-    get marinaK() { return marinaK ?? 0; },
+    get marinaK() { return marinaK ?? 0; }, get wallK() { return wallK; },   // the wall rule's share (1: the eye untouched)
     get dockK() { return dockK; }, get dockLook() { return dockWant; }, set dockLook(on) { dockWant = !!on; },   // the dock look's weight; the page's want   // the close chase's marina framing now (0..1)
     viewOf: null,
     sea: null,   // #8, #14: the engine and the ground tackle (v2/sim/seamanship.js), set by its creator
@@ -479,10 +492,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const h = headingDeg * DEG; heading0 = h;
       // the engine stays the same object, fresh inside: the seamanship, the dock and the sound hold it (a new one left their
       // lever on a dead engine after Cruise's start or Sail's from the card)
-      const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel });
+      const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel, ...kdParams });   // the knockdown's model too (it was dropped: Start again and a birthplace move sailed on the small-angle model, never knocked down)
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
-      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; dockK = 0; dockHeld = false;
+      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; dockK = 0; dockHeld = false; wallK = 1; B.pilotHolds = false;
       Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose }));
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry

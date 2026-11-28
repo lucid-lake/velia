@@ -159,10 +159,25 @@ test('what the renderer gets: the anchor lowered on its socket and hidden 1 m un
   assert.ok(Math.abs(q[0] - 1) < 1e-12 && Math.abs(q[2]) < 1e-12);
 });
 
-test('the prop wash in the wake: the churn under power (v1\'s |thrust| / bollard pull), a boil at the prop astern, none with the engine off', () => {
-  assert.deepEqual(propChurn({ thrust: 0, engineRpm: 0 }), { prop: 0, aft: 1.2 });
-  assert.deepEqual(propChurn({ thrust: 1450, engineRpm: 3000 }), { prop: 1, aft: 1.2 });
-  assert.deepEqual(propChurn({ thrust: -725, engineRpm: 3000 }), { prop: 0.625, aft: -1.5 });
+test('the wake follows the engine\'s thrust: at the same speed the V is stronger and the wash boils under power; under sail as before', () => {
+  const run = (thrust, rpm) => {
+    const T = createWakeTrack({ length: DEFAULT_DIMS.HULL.lwl, beam: DEFAULT_DIMS.HULL.beam }), pts = new Float32Array((T.trailN + 1) * POINT_FLOATS);
+    for (let i = 0; i < 240; i++) T.update(null, { x: 0, z: -i * 2 / 60, heading: 0, u: 2, thrust, engineRpm: rpm }, 1 / 60);
+    const n = T.pack(pts, 0, 0, new Float64Array(4));
+    let amp = 0; for (let k = 1; k < n; k++) amp = Math.max(amp, pts[k * POINT_FLOATS + 3]);
+    const sz = T.length / 2;
+    return { amp, wash: foamAtCPU(pts, n, 0, sz + 1.2, { length: T.length, beam: T.beam })[0] };
+  };
+  const sail = run(0, 0), idle = run(0, 850), ahead = run(900, 2400);
+  assert.equal(idle.amp, sail.amp, 'idle at 2 m/s: the V of the speed alone, as under sail');
+  assert.ok(ahead.amp > sail.amp * 1.4, `ahead: the V ${ahead.amp.toFixed(4)} against ${sail.amp.toFixed(4)}`);
+  assert.ok(ahead.wash > idle.wash + 0.2, `ahead: the white wash astern ${ahead.wash.toFixed(2)} against idle ${idle.wash.toFixed(2)}`);
+});
+
+test('the prop wash in the wake: the churn under power (√ of v1\'s |thrust| / bollard pull), a boil at the prop astern, none with the engine off', () => {
+  assert.deepEqual(propChurn({ thrust: 0, engineRpm: 0 }), { prop: 0, aft: 1.2, churn: 0 });
+  assert.deepEqual(propChurn({ thrust: 1450, engineRpm: 3000 }), { prop: 1, aft: 1.2, churn: 1 });
+  const half = propChurn({ thrust: -725, engineRpm: 3000 }); assert.equal(half.aft, -1.5); assert.ok(Math.abs(half.prop - (0.35 + 0.65 * Math.SQRT1_2)) < 1e-12 && Math.abs(half.churn - Math.SQRT1_2) < 1e-12, JSON.stringify(half));
   const T = createWakeTrack({ length: DEFAULT_DIMS.HULL.lwl, beam: DEFAULT_DIMS.HULL.beam });
   const pts = new Float32Array((T.trailN + 1) * POINT_FLOATS), box = new Float64Array(4);
   // a boat at rest, astern at full: the stern's churn sits 1.5 m forward of the transom

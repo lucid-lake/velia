@@ -454,7 +454,7 @@ export const TESSIE = {
       const { B } = c;
       if (!B) return;
       // a race sends her down (Tessie's Deep,: she may rise in her own race); when she rises is the stage's
-      t.attach({ B, ui: () => c.m4.ui, hold: () => !c.pipeQ.has('tessie'), race: () => !!c.regatta?.on && !c.regatta.tessieRace, sun: () => { const s = c.sunNow; return [s.x, s.y, s.z]; },
+      t.attach({ B, ui: () => c.m4.ui, hold: () => !c.pipeQ.has('tessie'), calm: () => !!c.calmStart?.(), race: () => !!c.regatta?.on && !c.regatta.tessieRace, sun: () => { const s = c.sunNow; return [s.x, s.y, s.z]; },
         mode: () => c.modeNow(), reduced: () => reducedNow(),   // TK: her revenge is Sail's; no gloom under reduced motion
         // M3: the hour (the sunset breach), the storm's arc second and next strikes (the lightning neck), Cruise (its camera cut)
         hour: () => c.clock.hour, cruise: () => !!c.cruise?.on,

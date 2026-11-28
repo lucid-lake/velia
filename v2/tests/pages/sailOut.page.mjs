@@ -1,0 +1,110 @@
+// The marina's way out on the real page (v2/sim/sailOut.js; ?sailout=1: an automated browser leaves her in the slip otherwise):
+//   desktop and phone, no input   after the arrival the pilot casts off and motors her out through the gap to open water; then the
+//                                 sails up, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
+//                                 element; the skipper's row carries the pilot's line while it runs; no page errors
+//   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
+//   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
+//   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
+// Run by `npm run test:pages:v2 -- sailOut` (LAKESHORE_BASE set), or node v2/tests/pages/sailOut.page.mjs --base http://127.0.0.1:<port>
+import { chromium } from 'playwright-core';
+import { pickMode } from './pick.mjs';
+
+const argv = process.argv.slice(2);
+const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
+if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+const DESK = { viewport: { width: 1280, height: 720 } };
+const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const Q = 'mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&hm=0&chatter=0&music=0&tessie=0&birth=harbour&sailout=1';
+const ENTRANCE = [12886.7, -568.1];
+
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+async function open(device, q = '') {
+  const ctx = await browser.newContext(device);
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+  await page.goto(`${BASE}/?${Q}${q}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.m4?.ui && window.__velia.sailOut, null, { timeout: 240000, polling: 200 });
+  return { ctx, page, errors };
+}
+const st = (page) => page.evaluate((e) => {
+  const V = window.__velia, P = V.sailOut(), s = V.boat.sim.state;
+  return { state: P?.state ?? null, why: P?.why ?? null, engine: V.sea.state.engine, furl: +(s.furl ?? 1).toFixed(2), sog: +s.sog.toFixed(2), far: Math.hypot(s.x - e[0], s.z - e[1]), mode: V.sea.tackle.mode, hint: V.m4.ui.hint?.el?.textContent ?? '', elements: [...document.querySelectorAll('body *')].filter((el) => !el.closest('.lk-hint')).length };
+}, ENTRANCE);
+const until = (page, fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms, polling: 200 }).then(() => true, () => false);
+
+try {
+  for (const [name, dev] of [['desktop', DESK], ['phone', PHONE]]) {
+    const { ctx, page, errors } = await open(dev, '&speed=4');
+    check(await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000), `${name}: tied up in the slip once the piers are in`);
+    await page.waitForTimeout(3000);   // the page's lazy surfaces built
+    const before = (await st(page)).elements;
+    check(await until(page, () => window.__velia.sailOut()?.running, null, 30000), `${name}: the pilot casts off by itself`);
+    const hints = new Set();
+    for (let i = 0; i < 40; i++) { const s = await st(page); if (s.hint) hints.add(s.hint); if (!s.state || s.state === 'astern' || s.state === 'turn') await page.waitForTimeout(250); else break; }
+    check([...hints].some((h) => /Heading out to open water/.test(h)), `${name}: the pilot's line on the skipper's row (${[...hints].join(' | ')})`);
+    check(await page.evaluate(() => window.__velia.calmStart()), `${name}: Tessie held quiet while the pilot runs`);
+    check(await until(page, () => window.__velia.sailOut()?.state === 'done', null, 180000), `${name}: on open water, the pilot done`);
+    check(await page.evaluate(() => window.__velia.calmStart()), `${name}: and still quiet just after the hand-over`);
+    await page.waitForTimeout(3000);
+    const s = await st(page);
+    check(s.far > 150 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
+    check(s.elements === before, `${name}: no new on-screen element (${s.elements}, ${before} tied up)`);
+    if (name === 'desktop') check(await until(page, () => !window.__velia.calmStart(), null, 40000), 'desktop: the calm ends a minute (game time) after the hand-over: Tessie as before');
+    check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(DESK);
+    check(await until(page, () => window.__velia.sailOut()?.state === 'out', null, 120000), 'desktop: the pilot on the way out');
+    await page.mouse.click(640, 300);
+    await page.keyboard.down('KeyA'); await page.waitForTimeout(300); await page.keyboard.up('KeyA');
+    await page.waitForTimeout(300);
+    const s = await st(page);
+    check(s.state === 'taken' && s.why === 'hand' && s.engine === 'running', `desktop: the A key hands her over, the engine running (${JSON.stringify({ state: s.state, why: s.why, engine: s.engine })})`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(PHONE);
+    check(await until(page, () => window.__velia.sailOut()?.state === 'astern', null, 120000), 'phone: the pilot backing her out');
+    const ring = await page.evaluate(() => { const F = window.__velia.m4.ui.flat; return { L: F.layout }; });
+    const P = ring.L.pr, M = ring.L.main, a = (M.a0 + 5) * Math.PI / 180;
+    const [sx, sy] = await page.evaluate((q) => (window.__veliaTurn ? window.__veliaTurn.toScreen(q[0], q[1]) : q), [P.x + P.side * M.r * Math.cos(a), P.y - M.r * Math.sin(a)]);
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy, id: 0 }] });
+    await page.waitForTimeout(70);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(300);
+    const s = await st(page);
+    check(s.state === 'taken' && s.why === 'hand', `phone: a tap on the throttle ring hands her over (${JSON.stringify({ state: s.state, why: s.why })})`);
+    await ctx.close();
+  }
+  {
+    // a person's first visit, as firstSail.page.mjs seeds it: the pilot runs without the flag; its line first, the intro after it
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } });
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&attract=0&arrival=0&tessie=0&speed=4`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.firstSail && window.__velia.m4.front && window.__velia.sailOut, null, { timeout: 240000, polling: 200 });
+    await page.waitForTimeout(1500);
+    await pickMode(page, 'sail');
+    check(await until(page, () => window.__velia.sailOut()?.running, null, 60000), 'person: the pilot runs on a first visit (no flag)');
+    const seen = [];
+    for (let i = 0; i < 400; i++) {
+      const s = await st(page);
+      if (s.hint && seen[seen.length - 1] !== s.hint) seen.push(s.hint);
+      if (s.state === 'done' && seen.length > 1 && i > 8) break;
+      await page.waitForTimeout(500);
+    }
+    const iPilot = seen.findIndex((h) => /Heading out to open water/.test(h)), iIntro = seen.findIndex((h) => /Drag the wheel to steer/.test(h));
+    check(iPilot === 0 && iIntro > iPilot, `person: the pilot's line first, then the first sail's intro (${seen.join(' | ')})`);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(fails ? `${fails} failed` : 'all passed');
+process.exit(fails ? 1 : 0);

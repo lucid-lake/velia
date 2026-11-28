@@ -37,6 +37,7 @@ import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
+import { chartUp, probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
 import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
@@ -118,6 +119,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
+  services.provide('introHold', () => !!world.sailOut?.()?.running);   // the first sail's intro waits while the marina's pilot motors her out (src/ui/firstSailGuide.js holdIntro)
   const navToMark = () => { const pl = services.get('pilot'); if (mode === 'sail' && !world.raceOn?.() && pl && pl.mode === 'off') pl.auto(); };
   const sailing = () => mode === 'sail';
 
@@ -145,7 +147,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // but a MUST line during a manoeuvre: a tack, gybe, FREE or REFLOAT running, the bow turning through the wind (the tack carry), the
   // sails going up or down, the anchor going down or coming up
   const ANCHOR_WORK = new Set(['falling', 'down', 'weighing', 'up']);   // not 'held' (nor 'stowed'): at anchor is quiet water, so "Anchor's holding." (a tip) can show
-  const leanBusy = () => !!assist?.active || !!B.carryKeep || Math.abs((phys.state.furl ?? 0) - furlWantNow()) > 0.03 || ANCHOR_WORK.has(B.sea?.tackle?.state?.anchor?.phase);
+  const leanBusy = () => !!world.sailOut?.()?.running || !!assist?.active || !!B.carryKeep ||   // the harbour pilot motoring her out: its one line only (v2/sim/sailOut.js); the first sail's lines after it
+    Math.abs((phys.state.furl ?? 0) - furlWantNow()) > 0.03 || ANCHOR_WORK.has(B.sea?.tackle?.state?.anchor?.phase);
   // the first sail's intro is due (v2/ui/firstSail.js: Sail, welcomed, not yet said; never on a ?filmui=1 film, which builds no first sail)
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
@@ -259,6 +262,22 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // corner), the kayakers' marks
     // no Tessie mark on the cockpit's chart dial: Off Fannette's pin carries her tiny logo on the map (ui/chart/tessieGlyph.js)
     // the tea house's name on the enlarged chart (owner, 2026-11-18: desktop only, as the ruin itself: feature('teaHouse'))
+    // the Chart dial at a glance (ui/chart/chartGlance.js): the land and the landmarks probed again each 40 m she moves, the zoom
+    // stepped from them, the place line from the map's names; north-up unless ?chartup=head
+    function chartGlance() {
+      const up = chartUp(parseV2Flags(location.search).chartup);
+      let at = null, out = null;
+      return (s) => {
+        if (out && Math.hypot(s.x - at.x, s.z - at.z) < 40) return out;
+        const race = !!world.raceOn?.(), bps = services.get('birthplace')?.list?.() ?? [];
+        const marks = race ? [] : [...bps, ...(sea?.anchorages ?? [])];
+        const pr = probeAround((x, z) => terrain.field.height(x, z), s.x, s.z, marks);
+        const sc = glanceScale(race ? { landM: pr.landM, markM: 0 } : pr, out?.rimM ?? null);
+        at = { x: s.x, z: s.z };
+        out = { ...sc, up, place: placeLine(s, { places: bps, landM: pr.landM }) };
+        return out;
+      };
+    }
     const places = feature('teaHouse').on ? { teahouse: { x: TEA_HOUSE.x, z: TEA_HOUSE.z, name: TEA_HOUSE.chartName } } : {};
     const cp = createChartplotter({ terrain: terrainShim, places, boat: () => phys.state, track, targets: () => [], kayaks: () => world.kayakMarks?.() ?? [], areas: () => [],
       sunElevDeg: () => sun(), hidden: () => logOpen() || !!services.get('menu')?.isOpen, pro, course: courseTool,
@@ -275,7 +294,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => pro, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => pro, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
@@ -512,7 +531,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // target (world.autoNav: sim/autoNav.js); the round key is the assist (ui/assist.js: the auto-tack or gybe, FREE out of irons, REFLOAT
   // aground; the coaming's TACK button is gone: the bake's tackOff)
   assist = makeAssist(); services.provide('assist', assist);
-  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip });
+  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
   apHead = station ? createHelmHud({ el: station.apHud, pilot, assist, onUse: () => used() }) : null;
   // (the navigator loads at the first AUTO with a target:; pilot.load() still asks for it at once, for a probe)
   services.provide('pilot', pilot); services.provide('apHud', apHead);
@@ -558,7 +577,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('tackBtn', tackBtn);
     assist = makeAssist(); services.provide('assist', assist);
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
-    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip });
+    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => !!services.get('menu')?.isOpen || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,

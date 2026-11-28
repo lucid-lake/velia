@@ -159,10 +159,10 @@ export const CHAPTERS = [
 
   { id: 'start', title: 'Where to start', lines: [
     'Every sail starts at a named place, a pin on the map: Lakeside Marina, Off Fannette, Vikingsholm, The narrows, Rubicon Point and Off Ski Run.',
-    'Your first sail starts at Lakeside Marina, tied up in her slip by Ski Run. The first touch of the throttle casts off.',
+    'Your first sail starts at Lakeside Marina, tied up in her slip by Ski Run. The harbour pilot takes her out to open water; steer, or touch the throttle or the sails, and she is yours at once.',
     { k: 'On the first screen, click a pin, then <b>Sail from here</b>: she starts there.', t: 'On the first screen, tap a pin, then <b>Sail from here</b>: she starts there.' },
     { k: 'While you sail, open the menu ({key:menu}), click a pin, then Sail from here. A short fade, and she is there.', t: 'While you sail, tap Menu, tap a pin, then Sail from here. A short fade, and she is there.' },
-    'On open water she starts with the wind on her side (a reach), never stuck head to wind. At Lakeside Marina she starts tied up. Velia remembers your pick.',
+    'On open water she starts with the wind on her side (a reach), never stuck head to wind. At Lakeside Marina she starts tied up and the pilot takes her out. Velia remembers your pick.',
     'Not during a race, and not while she is knocked down.',
   ], try: { k: 'Press {key:menu}, click The narrows, then Sail from here.', t: 'Tap Menu, tap The narrows, then Sail from here.' } },
 
