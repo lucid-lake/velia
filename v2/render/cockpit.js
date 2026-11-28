@@ -286,7 +286,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     if (bake !== 'phone') {
       // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
       dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
-      stats.moor = moveMoor(a);   // MOOR's button and placard clear REEF's numbers
+      stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the anchor rotary) clear REEF's numbers
       if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?cockpit=wide: the old coaming
     }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

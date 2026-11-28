@@ -349,21 +349,31 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
     // face in a stainless bezel, a black skirted knob with a cream pointer, a lamp beside it lit amber on A (auto). Its four stops sit
     // at −120°, −40°, +40°, +120° from straight up (clockwise): A, 0, 1, 2. The knob (`pivot`) turns about the face's normal.
     const REEF_STOPS = [-120, -40, 40, 120];
-    const rotaryOn = ({ s: g, l }, cy, x) => {
+    // C.anchorDial (v2, baked; v1 never sets it): ANCHOR is the same rotary with three stops, UP · ANCHOR · MOOR at −90°, 0°, +90°,
+    // the words engraved round the knob (smaller than REEF's glyphs: they are words), the lamp at +45° between ANCHOR and MOOR (lit
+    // while the anchor or the lines hold her), the name plate under it ANCHOR · UP, ANCHOR · DOWN, MOORED; the knob sits a little
+    // lower than REEF's (cy) so the top word stays inside the recess
+    const DIALS = {
+      reef: { stops: REEF_STOPS, glyphs: ['A', '0', '1', '2'], cap: (i, CAP) => (i ? CAP : CAP * 1.15), at: null, lamp: [0, 0.118], plate: ['AUTO', '0', '1', '2'].map((t) => `REEF · ${t}`), shown: 1, key: 'reefWords' },
+      anchor: { stops: [-90, 0, 90], glyphs: ['UP', 'ANCHOR', 'MOOR'], cap: () => 0.036, lamp: [0.0834, 0.0834], plate: ['ANCHOR · UP', 'ANCHOR · DOWN', 'MOORED'], shown: 0, key: 'anchorWords',
+        // each word's centre (x, y about the knob): beside the bezel at the sides, over it at the top
+        at: [[-0.135, 0], [0, 0.135], [0.18, 0]] },
+    };
+    const rotaryOn = ({ s: g, l }, cy, x, D = DIALS.reef) => {
       const NY = -0.015, RR = 0.14, R0 = 0.082, RF = 0.075, CAP = 0.07;   // NY: the name plate's height (the recess reaches below the sole's line here)   // the letters' ring, the bezel, the face, the glyphs' cap height (m)
-      const at = (d) => [RR * Math.sin(d * DEG), RR * Math.cos(d * DEG)];   // each stop's letter on a ring round the knob, evenly by stop
+      const at = (d, i) => (D.at ? D.at[i] : [RR * Math.sin(d * DEG), RR * Math.cos(d * DEG)]);   // each stop's letter on a ring round the knob, evenly by stop
       M(new THREE.CylinderGeometry(R0, R0 + 0.004, 0.012, 56), steel, 0, cy, 0.006, g).rotation.x = Math.PI / 2;           // the bezel
       M(new THREE.CircleGeometry(RF, 56), dial((gg) => { gg.fillStyle = '#1D3A6B'; gg.beginPath(); gg.arc(256, 256, 256, 0, 7); gg.fill(); }), 0, cy, 0.0125, g);   // the navy face under the knob
       // the engraving: heavy cream letters on the plate, a dark recess under and round each (A larger than the digits)
-      const PXM = 2000, TW = 800, TH = 600;
+      const PXM = 2000, TW = D.at ? 1000 : 800, TH = 600;
       const eng = canvasTex(TW, TH, (gg) => {
         gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.lineJoin = 'round';
-        REEF_STOPS.forEach((d, i) => {
-          const [ex, ey] = at(d), tx = TW / 2 + PXM * ex, ty = TH / 2 - PXM * ey, t = ['A', '0', '1', '2'][i], S = (i ? CAP : CAP * 1.15) / 0.72 * PXM;
+        D.stops.forEach((d, i) => {
+          const [ex, ey] = at(d, i), tx = TW / 2 + PXM * ex, ty = TH / 2 - PXM * ey, t = D.glyphs[i], S = D.cap(i, CAP) / 0.72 * PXM, k = D.at ? S / (CAP / 0.72 * PXM) : 1;   // REEF's strokes as before; the anchor's smaller words take thinner ones
           gg.font = FONT(S, 800);
-          gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fillText(t, tx + 5, ty + 8);
-          gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 20; gg.strokeText(t, tx, ty);
-          gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 8; gg.strokeText(t, tx, ty);
+          gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fillText(t, tx + 5 * k, ty + 8 * k);
+          gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 20 * k; gg.strokeText(t, tx, ty);
+          gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 8 * k; gg.strokeText(t, tx, ty);
           gg.fillStyle = '#F2E9D6'; gg.fillText(t, tx, ty);
         });
       });
@@ -375,22 +385,22 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       M(new THREE.CylinderGeometry(0.052, 0.056, 0.009, 48), black, 0, 0, 0.028, pivot).rotation.x = Math.PI / 2;           // the cap
       M(new THREE.BoxGeometry(0.024, 0.066, 0.002), cream, 0, 0.033, 0.0335, pivot);                                          // the pointer, from the middle to the skirt
       M(new THREE.CircleGeometry(0.012, 20), brass, 0, 0, 0.0345, pivot);
-      const lx = 0, ly = cy + 0.118;   // the lamp: an amber lens above the knob between 0 and 1, lit on A
+      const lx = D.lamp[0], ly = cy + D.lamp[1];   // the lamp: an amber lens by the knob (REEF's above it between 0 and 1, lit on A)
       const led = M(new THREE.CircleGeometry(0.016, 20), ledOff, lx, ly, 0.0008, l);
       M(new THREE.TorusGeometry(0.0195, 0.003, 8, 28), steel, lx, ly, 0.0012, g);
       blob(0.22, 0.14, 0, cy - 0.012, 0.0004, { parent: g, a: 0.4 });
-      // the name plate under it shows the state: REEF · AUTO, REEF · 0, · 1, · 2 (one shows; the rig swaps them), centred under the knob
-      const words = ['AUTO', '0', '1', '2'].map((t) => word(`REEF · ${t}`, C.togglePx * (C.wordScale ?? 1), { x, y: NY, u: RD, ink: INK.plate, ls: 0.02 }));
-      words.forEach((L, i) => { L.m.visible = i === 1; });
-      parts.reefWords = words;
-      return { pivot, led, k: -1, rotary: true };
+      // the name plate under it shows the state (one shows; the rig swaps them), centred under the knob
+      const words = D.plate.map((t) => word(t, C.togglePx * (C.wordScale ?? 1), { x, y: NY, u: RD, ink: INK.plate, ls: 0.02 }));
+      words.forEach((L, i) => { L.m.visible = i === D.shown; });
+      parts[D.key] = words;
+      return { pivot, led, k: -1, rotary: true, stops: D.stops };
     };
     for (const [id, text, x] of C.toggles) {
-      const dialHere = C.reefDial && id === 'reef';
+      const dialHere = (C.reefDial && id === 'reef') || (C.anchorDial && id === 'anchor'), cy = id === 'anchor' ? 0.135 : 0.157;
       if (!dialHere) word(text, C.togglePx * (C.wordScale ?? 1), { x, y: RY0 + 0.03, u: RD, ink: INK.plate, ls: 0.03 });
       const fr = facing(x, 0, RD), ny = C.toggleY;
-      parts.toggles[id] = dialHere ? rotaryOn(fr, 0.157, x) : toggleOn(fr, ny);
-      anchor(`t:${id}`, fr.l, 0, dialHere ? 0.157 : ny - 0.02, 0);
+      parts.toggles[id] = dialHere ? rotaryOn(fr, cy, x, DIALS[id]) : toggleOn(fr, ny);
+      anchor(`t:${id}`, fr.l, 0, dialHere ? cy : ny - 0.02, 0);
     }
     // the engine recess beside the lever: the key switch, the tachometer, ENGINE
     {

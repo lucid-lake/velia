@@ -65,7 +65,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   // ---- the states (cockpit3d.js set()) ----
   const toggles = Object.fromEntries(Object.keys(R.toggles).map((id) => [id, { k: -1, on: null }]));
   const proT = { k: -1, on: null };
-  let reefWordK = -1, proK = -1, moorSt, tackKey = null, toolKey = {}, sliderF = {}, sliderHv = {}, nightK = -1, expNow = 1, coverE = -1, sinkNow = -1;
+  let reefWordK = -1, anchorWordK = -1, proK = -1, moorSt, tackKey = null, toolKey = {}, sliderF = {}, sliderHv = {}, nightK = -1, expNow = 1, coverE = -1, sinkNow = -1;
   const glow = { chart: 1, wind: 1 };
   let helmShown = true, plain = false;   // plain: the faces dark glass (the dials are 2D modules: ?dials=modules)
   function setNight(k, exp) {
@@ -97,13 +97,16 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
     if (helmShown !== !s.helm) { helmShown = !s.helm; setVis(R.helm, helmShown); moved = true; }
     for (const [id, T] of Object.entries(toggles)) {
       const rot = !!R.toggles[id].rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A
-      const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? to < 0.01 : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
+      // the anchor's rotary (its own stops in the bake): k 0, ½, 1 = UP, ANCHOR, MOOR; its lamp is lit past UP (the anchor or the lines hold her)
+      const stops = R.toggles[id].stops ?? null, sweep = stops ? [stops[0], stops[stops.length - 1]] : [-120, 120];
+      const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? (stops ? to > 0.01 : to < 0.01) : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
       T.k = T.k < 0 ? to : toward(T.k, to, dt, 8); if (T.k !== was) moved = true;
-      if (T.k !== was) { if (rot) setRotation(nodes, R.toggles[id].pivot, 'z', -(-120 + 240 * T.k) * DEG); else setRotation(nodes, R.toggles[id].pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
+      if (T.k !== was) { if (rot) setRotation(nodes, R.toggles[id].pivot, 'z', -(sweep[0] + (sweep[1] - sweep[0]) * T.k) * DEG); else setRotation(nodes, R.toggles[id].pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
       const lamp = on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off';   // s.cue.anchor: the anchorage cue's faint glow while the toggle is off
       if (T.on !== lamp) { setMat(R.toggles[id].led, lamp === 'on' ? R.amberOn : lamp === 'cue' ? R.amberFaint : R.ledOff); T.on = lamp; moved = true; }
     }
     if (R.reefWords?.length) { const k = Math.round((s.toggles?.reef ?? 1 / 3) * 3); if (k !== reefWordK) { reefWordK = k; R.reefWords.forEach((n, i) => setVis(n, i === k)); moved = true; } }   // REEF · AUTO | 0 | 1 | 2 under the selector
+    if (R.anchorWords?.length) { const k = Math.round(Math.max(0, Math.min(1, +(s.toggles?.anchor ?? 0))) * 2); if (k !== anchorWordK) { anchorWordK = k; R.anchorWords.forEach((n, i) => setVis(n, i === k)); moved = true; } }   // ANCHOR · UP | ANCHOR · DOWN | MOORED under the anchor's rotary
     const mo = s.moor ?? null, P2 = R.moor;
     if (moorSt !== mo) { moorSt = mo; setVis(P2.g, !!mo); setVis(P2.lines, mo === 'lines'); setVis(P2.dawn, mo === 'dawn'); if (P2.plate != null) setVis(P2.plate, !!mo); moved = true; }
     const keyTo = s.engine === 'cranking' ? 0.75 : s.engine === 'running' ? 0 : -0.65, kn = nodes[R.key];

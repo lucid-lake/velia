@@ -67,7 +67,7 @@ export const KEY_HANDS = [
   { id: 'jib-hand', k: ['drag'], codes: [], v: '{jib} alone in, out', a: 'the jib\'s own winch', modes: SR },
   { id: 'reef-hand', k: ['click'], codes: [], v: '{reef}', a: 'the REEF switch: A · 0 · 1 · 2', modes: SR },
   { id: 'wind-hand', k: ['click'], codes: [], v: 'wind level 1 to 4', a: 'Conditions on the top bar', modes: SR },
-  { id: 'moor-hand', k: ['click'], codes: [], v: 'moor: ball or pier', a: 'the MOOR button', modes: SR },
+  { id: 'moor-hand', k: ['click'], codes: [], v: 'moor: ball or pier', a: 'the ANCHOR switch: UP · ANCHOR · MOOR', modes: SR },
   { id: 'log-hand', k: ['click'], codes: [], v: 'logbook', a: 'Menu › Logbook', modes: ALL },
   { id: 'sound-hand', k: ['click'], codes: [], v: 'sound on, off', a: 'Conditions › Sound', modes: ALL },
   { id: 'cruise-hand', k: ['click'], codes: [], v: 'Cruise ⇄ Sail', a: 'Cruise ⇄ on the top bar', modes: ALL },

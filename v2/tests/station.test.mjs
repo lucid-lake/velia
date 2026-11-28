@@ -15,8 +15,9 @@ import { proLayout } from '../../src/stations/sloop/proRecess.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const V1 = { wheel: { x: 551, y: 628, w: 179, h: 179 }, jib: { x: 364, y: 546, w: 103, h: 103 }, main: { x: 819, y: 557, w: 91, h: 91 }, thr: { x: 736, y: 583, w: 44, h: 136 },
   // ENGINE: v2's key at its recess's outboard end (owner 2026-11-16; v1's at { x: 758, y: 651 }); TACK is the pilot head's (no cell here)
-  // SAILS · ANCHOR · REEF: v2's switch panel moved left off VHF (owner 2026-11-17: 7–8 px left of v1's 827, 869, 921)
-  cells: { sails: { x: 820, y: 653, w: 44, h: 48 }, anchor: { x: 862, y: 655, w: 44, h: 48 }, reef: { x: 913, y: 657, w: 44, h: 48 }, engine: { x: 778, y: 652, w: 44, h: 44 } },
+  // SAILS · ANCHOR · REEF: v2's switch panel moved left off VHF (owner 2026-11-17: 7–8 px left of v1's 827, 869, 921); then the anchor
+  // rotary (2026-11-28): SAILS closed up to the engine panel (820 → 813), the anchor's cell on its knob (862 → 848)
+  cells: { sails: { x: 813, y: 653, w: 44, h: 48 }, anchor: { x: 848, y: 655, w: 44, h: 48 }, reef: { x: 913, y: 657, w: 44, h: 48 }, engine: { x: 778, y: 652, w: 44, h: 44 } },
   pro: { traveller: { x: 369, y: 632, w: 74, h: 44 }, jibLead: { x: 443, y: 632, w: 73, h: 44 }, vang: { x: 369, y: 676, w: 74, h: 44 }, backstay: { x: 443, y: 676, w: 73, h: 44 }, pro: { x: 324, y: 632, w: 45, h: 88 },
     binoculars: { x: 274, y: 670, w: 44, h: 44 }, radio: { x: 964, y: 670, w: 44, h: 44 } } };
 const near = (a, b, name, tol = 2) => { for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(a[k] - b[k]) <= tol, `${name}.${k}: v2 ${a[k]} v1 ${b[k]}`); };

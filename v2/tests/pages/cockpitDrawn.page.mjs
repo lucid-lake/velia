@@ -40,7 +40,7 @@ const MODES = [
 // the controls: [name, the rig's anchors (the middle of), the hit element, the dock action it runs]; the lever is aimed at its knob
 const CONTROLS = [   // a desktop's cockpit: [name, the rig's anchor, the hit element, the dock action it runs]
   ['REEF', 't:reef', '.lk-cp .c[data-id=reef]', 'reef'],
-  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', 'anchor'],
+  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', null],   // the anchor rotary UP · ANCHOR · MOOR (v2/ui/anchorKnob.js): no dock entry; the anchor goes down
   ['SAILS', 't:sails', '.lk-cp .c[data-id=sails]', 'sails'],
 ];
 
@@ -107,8 +107,9 @@ try {
       const p = await page.evaluate((n) => (window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig).project(n), anchor);
       await page.evaluate(() => { window.__pd = []; window.__runs = []; });
       await page.mouse.click(p.x, p.y); await wait(450);
-      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs] }; }, sel);
-      check(r.reached && r.runs.includes(action), `desktop 1280x720: a click on the drawn ${label} reaches it and runs its action (ran ${r.runs.join(',') || 'nothing'})`);
+      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs], knob: window.__velia.m4.ui.anchorKnob?.stop ?? null }; }, sel);
+      const ran = action ? r.runs.includes(action) : r.knob === 'anchor';   // the anchor rotary: no dock entry, the knob turns to ANCHOR (open water, no ball near)
+      check(r.reached && ran, `desktop 1280x720: a click on the drawn ${label} reaches it and runs its action (ran ${r.runs.join(',') || 'nothing'}; knob ${r.knob})`);
     }
     // the engine key (owner 2026-11-16: at its recess's outboard end, the gauge inboard): its hit cell on the drawn key, ≥ 44 px
     { const k = await page.evaluate(() => { const rig = window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig, p = rig.project('key'), t = rig.project('tach'), c = document.querySelector('.lk-cp .c[data-id=engine]').getBoundingClientRect();
