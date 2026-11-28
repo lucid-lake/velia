@@ -32,8 +32,8 @@ export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
 // the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
-// The marina view (owner, 2026-11-28: the sail-out's chase came in to 5.7 m of her and the crew went; "for the marina part (within)
-// shall we automatically use the far camera?"; then: see the boat and her crew clearly through the whole departure). While she is
+// The marina view (2026-11-28: the sail-out's chase came in to 5.7 m of her and the crew went; the boat and her crew must read
+// clearly through the whole departure). While she is
 // tied up, inside the berth's basin or within clearM of it, the Boat view (close or far) stands distM from her, looking down at her
 // from elDeg, on her side of every wall: over the basin's water or a dock, never across a breakwater from her, never over land, with a
 // clear line from the eye to her deck and cockpit (marinaOk). Its bearing round her is the nearest to astern of her that passes
