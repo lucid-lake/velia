@@ -3,7 +3,7 @@
 // v2/tests/pages/loadingFeel.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creep, scaleOf, installLoadBar, MILESTONES, MAX_BEFORE_READY, REARM_MS } from '../ui/loadBar.js';
+import { creep, scaleOf, installLoadBar, MILESTONES, MAX_BEFORE_READY, REARM_MS, VIEW_CAP, VIEW_PUSH } from '../ui/loadBar.js';
 const NO_TIMER = { every: () => 0, clear: () => {} };   // the rearm interval is driven by hand here
 
 test('a creep rises from its start, slows, never reaches its cap, and still moves long after its half time', () => {
@@ -102,5 +102,37 @@ test('a milestone that arrives past its cap (a long gate: its rearms carried the
   assert.ok(s[0] >= v - 1e-4, 'never back');
   assert.ok(s.at(-1) - s[0] > 0.04 && Math.max(...s) <= MAX_BEFORE_READY + 1e-9, `the build after it creeps on (${s[0]} to ${s.at(-1)})`);
   t += 700; assert.ok(bar.value() - s[0] > 0.01, 'and moves within its first 700 ms');
+  delete globalThis.getComputedStyle;
+});
+
+test('the first view\'s wait (after the first frame): an even glide that arrives at VIEW_CAP at the ceiling, each loader landed pushes it ahead, never back, no rearm', () => {
+  globalThis.getComputedStyle = () => ({ transform: 'none' });
+  let t = 0, cleared = 0; const root = fakeRoot();
+  const bar = installLoadBar({ root, now: () => t, every: () => 7, clear: (id) => { if (id === 7) cleared++; } });
+  const S = root.els['.lk-sailed'];
+  for (const n of ['gate', 'gpu', 'terrain', 'water', 'sky', 'boat']) { t += 300; bar.mark(n); }
+  t += 300;
+  const v0 = bar.value();
+  bar.view(0, 20000);
+  assert.equal(cleared, 1, 'the rearm interval stops (the glide is its own pace)');
+  let a = S.anims.at(-1);
+  assert.deepEqual(scales(a).map((x) => +x.toFixed(3)), [+(v0 + 0.0005).toFixed(3), VIEW_CAP]);
+  assert.equal(a.opts.duration, 20000, 'arrives at the ceiling');
+  // an even pace: never still, the same every half second (a 22 s wait on an 844 px line: about 2 px each 0.5 s)
+  const step = (VIEW_CAP - v0) / 20000 * 500;
+  t += 500; const v1 = bar.value(); assert.ok(Math.abs(v1 - v0 - step) < 0.002, `even (${(v1 - v0).toFixed(4)} vs ${step.toFixed(4)})`);
+  // half the loaders land: pushed to at least its share of the gap, never back
+  t += 500; const before = bar.value();
+  bar.view(0.5, 19000);
+  a = S.anims.at(-1);
+  assert.ok(scales(a)[0] >= before && scales(a)[0] >= v0 + VIEW_PUSH * 0.5 * (VIEW_CAP - v0) - 1e-4, `pushed ahead (${scales(a)[0].toFixed(4)})`);
+  assert.equal(scales(a).at(-1), VIEW_CAP);
+  bar.mark('boat');
+  assert.equal(S.anims.at(-1), a, 'a boot milestone after it does not replace the glide');
+  t += REARM_MS * 3; bar.rearm();
+  assert.equal(S.anims.at(-1), a, 'no rearm during the glide');
+  assert.ok(bar.value() < VIEW_CAP && bar.value() > scales(a)[0], 'still on its way, under the cap');
+  t += 300; bar.ready();
+  assert.equal(scales(S.anims.at(-1)).at(-1), 1, 'ready ends at 1');
   delete globalThis.getComputedStyle;
 });

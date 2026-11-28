@@ -287,7 +287,7 @@ export const nearHarbour = (eye, box, r) => {
 export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', phone = false, neighbours = [], loadPlan = null, ready = () => true, onYard = null, errors = [] }) {   // ready(): its pipelines' group serves (a phone builds them after the first frame)
   const range = RANGE[tier] ?? RANGE.full, farRange = phone ? RANGE.farPhone : RANGE.far;
   const stats = { tier, ready: false, near: false, level: null, verts: 0, triangles: 0, farTriangles: 0, shadowTris: 0, buildMs: null, farBuildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
-  let mesh = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false;
+  let mesh = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false, failed = false;
   const ubuf = device.createBuffer({ label: 'harbour-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U4 = new Float32Array(8);
   const planes = new Float64Array(20), shPlanes = new Float64Array(20);
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
@@ -332,7 +332,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })) }); stats.trees = T.length; }
       dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-    })().catch((e) => { errors.push(`harbour: ${e?.message ?? e}`); }));
+    })().catch((e) => { failed = true; errors.push(`harbour: ${e?.message ?? e}`); }));
   }
   const scratch = { V: new ArrayBuffer(DYN_CAP.verts * STRIDE), I: new Uint32Array(DYN_CAP.idx) };
   const inView = (box, vp) => (frustumPlanes(vp, planes), boxInFrustum(planes, box[0], box[1], box[2], box[3], box[4], box[5]));
@@ -341,6 +341,12 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     // a capture: the plan and the levels the eye needs before the first frame
     async prime(eye = null) { if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
     get near() { return near; }, get mesh() { return mesh; }, get level() { return drawn?.tier ?? null; },
+    // the first view's check (engine/firstView.js): every level this eye needs is built and its pipelines serve (out of range, or a
+    // failed load: nothing to wait for)
+    settled(eye) {
+      if (failed || !nearHarbour(eye, null, farRange)) return true;
+      return !!plan && ready() && !levels.some((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK));
+    },
     // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
     update(eye, viewProj, o = {}) {
       if (!loadP && nearHarbour(eye, null, farRange)) load();

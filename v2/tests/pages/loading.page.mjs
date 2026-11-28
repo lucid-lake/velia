@@ -1,7 +1,7 @@
 // v2 port of v1's loading checks (tests/pages/frontDoor.page.mjs, tests/loading.test.mjs's live rules): v1's loading screen
 // (src/ui/loading.js) on the real v2 page, with no attract reel (owner, 2026-11-13: "merge front door, no reel"; v2/ui/noReel.js).
-//   the stages: v2's boot tells v1's stages in order (gpu, terrain, water, sky, boat), then ready at the first frame; the bar never
-//     goes back; the card goes live ≥ 1 s after the first paint, never before ready
+//   the stages: v2's boot tells v1's stages in order (gpu, terrain, water, sky, boat), the first frame (frame), then ready once the
+//     first view is drawn (engine/firstView.js); the bar never goes back; the card goes live ≥ 1 s after the first paint, never before ready
 //   no reel: no video element, no /reel/ request, no Skip or sound chip, no caption; the mark thins onto the golden still (the one
 //     still fetched), then the card stands over the live lake (data-reel-end=live), never the strip; nothing waits on a film clock
 //   automation goes straight in (v1's rule: navigator.webdriver, no ?gate=1); a capture has the shell off
@@ -40,11 +40,12 @@ try {
       video: document.querySelectorAll('video').length, chips: !!document.querySelector('.lk-corner, .lk-skip, .lk-sound, .lk-fcap'), reel: R.dataset.reel, end: R.dataset.reelEnd ?? null, strip: R.dataset.strip ?? null,
       card: R.querySelector('.lk-card').getBoundingClientRect().width, still: getComputedStyle(R.querySelector('.lk-bg') ?? R).opacity, reelApi: window.__veliaLoading.reel?.mode }; });
     const names = r.log.map((x) => x[0]);
-    check(JSON.stringify(names) === JSON.stringify(['gpu', 'terrain', 'water', 'sky', 'boat', 'ready']), `the stages in order (${names})`);
+    check(JSON.stringify(names) === JSON.stringify(['gpu', 'terrain', 'water', 'sky', 'boat', 'frame', 'ready']), `the stages in order (${names})`);
     const homeAt = r.bar.findIndex((b) => b[1] === 'home'), ready = r.log.at(-1)[2];
     check(r.bar.every((b, i) => i === 0 || b[0] >= r.bar[i - 1][0] - 1e-9), 'the bar never goes back');
     check(homeAt > 0 && r.bar.slice(0, homeAt).every((b) => b[1] === 'company'), 'the card went live after the loading, once');
-    check(ready >= 0 && r.ff != null, `ready at the first frame (ready ${ready} ms after the first paint, first frame ${r.ff} ms from navigation)`);
+    const frameAt = r.log.find((x) => x[0] === 'frame')?.[2];
+    check(ready >= 0 && r.ff != null && frameAt != null && ready >= frameAt, `ready after the first frame, once the first view is drawn (frame ${frameAt} ms, ready ${ready} ms after the first paint, first frame ${r.ff} ms from navigation)`);
     check(r.bar.some((b) => b[2] === true) && r.bar.findIndex((b) => b[2] === true) <= homeAt, 'the mark thinned before the card (onto the still)');
     check(r.video === 0 && !r.chips && r.reel === 'none' && r.reelApi === 'none', `no reel: no video, no Skip, no sound chip, no caption (${JSON.stringify({ video: r.video, chips: r.chips, reel: r.reel })})`);
     check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/reel-golden-\d+\.webp$/.test(u)), `only the golden still is fetched, no film (${JSON.stringify(reqs)})`);
@@ -52,18 +53,18 @@ try {
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
   }
-  // nothing waits on a film clock: the card is live within 1 s + the bar's ease of the first frame (v1's MIN_CARD, no film)
+  // nothing waits on a film clock: the card is live within 1 s + the bar's ease of the first view drawn (v1's MIN_CARD, no film)
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript(PERSON); await page.addInitScript(RETURNING);
     const t0 = Date.now();
     await page.goto(`${BASE}/?hour=15&seed=1&attract=0`, { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 });
+    await page.waitForFunction(() => window.__velia?.firstView?.open, null, { timeout: 240000, polling: 50 });
     const tReady = Date.now() - t0;
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home', null, { timeout: 240000 });
     const tHome = Date.now() - t0;
     console.log(`  ready ${tReady} ms, card live ${tHome} ms after navigation`);
-    check(tHome - tReady < 3000, `the card goes live within 3 s of the first frame (${tHome - tReady} ms)`);
+    check(tHome - tReady < 3000, `the card goes live within 3 s of the first view drawn (${tHome - tReady} ms)`);
     await page.close();
   }
   // automation goes straight in; a capture has the shell off
