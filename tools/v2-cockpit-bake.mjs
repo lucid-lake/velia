@@ -437,7 +437,7 @@ try {
       body += `\nCOCKPIT.keyOut = true; COCKPIT.tackOff = true; COCKPIT.reefDial = true; COCKPIT.noTach = true; COCKPIT.wordScale = 0.8;
 COCKPIT.anchorDial = true;
 COCKPIT.holes = { ...COCKPIT.holes, engine: [1.03, 1.275], switches: [1.295, 2.29, undefined, -0.06] };
-COCKPIT.toggles = [['sails', 'SAILS', 1.405], ['anchor', 'ANCHOR', 1.674], ['reef', 'REEF', 2.11]];
+COCKPIT.toggles = [['sails', 'SAILS', 1.405], ['anchor', 'ANCHOR', 1.668], ['reef', 'REEF', 2.11]];
 COCKPIT.inst = { ...COCKPIT.inst, R: 0.315, y: 0.41, rise: 0.41 };\n`; v2Patched = true;
       await route.fulfill({ response: res, body });
     });

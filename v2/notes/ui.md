@@ -101,14 +101,14 @@ the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
 **The anchor rotary UP · ANCHOR · MOOR (2026-11-28, `ui/anchorKnob.js`):** the cockpit's ANCHOR toggle and MOOR's button are one
 knob, built as REEF's (`COCKPIT.anchorDial` in the bake: the same bezel, navy face, black knob and pointer; stops at −90°, 0°, +90°;
-UP · ANCHOR · MOOR engraved round it; its lamp amber past UP, faint on UP with the anchorage cue; the name plate ANCHOR · UP,
+UP · ANCHOR · MOOR engraved round it in REEF's weight and cream (cap 0.046 m); its lamp amber past UP, faint on UP with the anchorage cue; the name plate ANCHOR · UP,
 ANCHOR · DOWN, MOORED). It stands where the boat is: MOOR on a ball, alongside or in the slip; ANCHOR while the crew stops her for it
 or the anchor is out; UP when free or the anchor is coming in. A click steps it: UP → MOOR by a ball or a pier (the old MOOR
 button's 40 m / 15 m rule), else UP → ANCHOR; ANCHOR → UP weighs; MOOR → UP lets go (in the slip: casts off). Each move is the
 seamanship's own action (`sea.actions.anchor()`, `.lines()`), so its rules and lines are today's; MOOR that cannot take shows for
 0.45 s and springs back to UP. J is unchanged (the anchor key; by a free ball it picks it up). U stays off the lean key set. MOOR's
 cap button is DAWN's alone now (at anchor after dark). The switch panel closed up to the engine panel (left edge 1.32 → 1.295 m,
-SAILS 1.47 → 1.405 m), the knob at 1.674 m, REEF 2.09 → 2.11 m; the engine key and its panel are unchanged. The phone keeps its
+SAILS 1.47 → 1.405 m), the knob at 1.668 m, REEF 2.09 → 2.11 m; the engine key and its panel are unchanged. The phone keeps its
 More drawer's Anchor Up | Down (J's action). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
 **#46 (2026-11-14):** the night words switch on: v2/ui/sail.js runs v1's theme (`src/ui/theme.js`, since M5e) on the running
 clock; checked on live pages (21:36 frozen, and 18:45 run at `?timerate=300` into 22:05: `data-lk-theme=night`, the cockpit's
