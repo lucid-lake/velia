@@ -1,4 +1,4 @@
-// The Chart dial at a glance (owner, 2026-11-28: "with a quick glance i did not find the direction and where we are"): the two
+// The Chart dial at a glance (2026-11-28): the two
 // answers the round mini map gives in one look, which way she heads and where she is. Pure: no DOM; src/ui/chartplotter.js draws
 // what these return (its `glance` option, v2/ui/sail.js).
 //   north-up by default: players know Lake Tahoe's outline north-up (the bay opening east, the long lake north), so the shore on the
