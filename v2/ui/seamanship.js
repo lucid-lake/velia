@@ -52,6 +52,8 @@ export const DOCK_NOTES = Object.freeze({
   slow:     { text: 'Slow.', lean: 'must' },
   // the harbour pilot (v2/sim/sailOut.js): its one line while it motors her out; the first sail's own lines follow
   pilotOut: { text: 'Heading out to open water. Take the helm any time.', lean: 'crew' },
+  // the pilot pinned in the basin (a fresh wind holding her on a pier): it lets go, and the player is told she is theirs and how out
+  pilotStuck: { text: 'The wind has her pinned. She’s yours: back her off, then steer for the gap.', lean: 'must' },
   // docked (the slim docking: v2/sim/berthMark.js createDockRule): stopped in a free berth, the crew makes her fast
   docked:   { text: 'Docked.', lean: 'crew' },
   // the harbour pilot bringing her home (v2/sim/sailHome.js): its one line

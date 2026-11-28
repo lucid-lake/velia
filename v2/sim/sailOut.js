@@ -190,7 +190,7 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
       const s = st();
       // pinned (a strong wind on her against a pier, no way on for stuckS): the pilot lets go and she is the player's as she lies
       stuckT = (state === 'turn' || state === 'out') && inBasin() && (s.sog ?? 0) < S.stuckMs ? stuckT + dt : 0;
-      if (stuckT > S.stuckS) { P.stop('stuck'); return state; }
+      if (stuckT > S.stuckS) { P.stop('stuck'); say('pilotStuck'); return state; }   // said: she is the player's, pinned, and how out
       if (state === 'astern') {
         // straight back along the dock (the berth's heading held), at asternMs
         const back = -((s.x - berth0.x) * Math.sin(berth0.heading) - (s.z - berth0.z) * Math.cos(berth0.heading));
@@ -239,7 +239,7 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
     },
   };
   // while she runs the skipper's row carries the pilot's one line only (the seamanship's own lines held back: sim/seamanship.js hush)
-  sea.hush = (id) => P.running && id !== 'pilotOut';
+  sea.hush = (id) => P.running && id !== 'pilotOut';   // (pilotStuck is said once it has let go)
   mine();   // the hands as they are now: only a change from here is the player's
   return P;
 }
