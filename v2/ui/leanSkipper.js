@@ -193,3 +193,7 @@ export function createLeanSkipper({ phone = null, storage = globalThis.localStor
     get state() { return { t, lastAt, mustAt, seen: [...seen], counts: { ...counts }, phone: phone?.state ?? null }; },
   };
 }
+
+// The two-boats line (tip.helm.halcyon, asked from ui/sail.js every 2 s) is asked only in Sail with the cockpit up, and not while a harbour
+// pilot drives her (the sail-out from the slip, Sail here's way home): it waits and shows after, under the tip rules above.
+export const helmLineAsk = ({ cockpit = false, up = false, race = false, pilotRuns = false } = {}) => !!cockpit && !!up && !race && !pilotRuns;

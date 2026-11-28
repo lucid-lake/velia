@@ -81,7 +81,7 @@ import { feature } from '../../src/core/features.js';
 import { TEA_HOUSE } from '../sim/teaHouse.js';   // the tea house's spot and name: the enlarged chart's label on a desktop (owner 2026-11-18)
 import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat controls in place of the 3D cockpit (C, owner 2026-11-16)
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
-import { createLeanSkipper, textKind } from './leanSkipper.js';
+import { createLeanSkipper, textKind, helmLineAsk } from './leanSkipper.js';
 export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
 import { PILOT_SAY } from './autopilot.js';
 import { MARINA_ROUTE } from '../sim/sailOut.js';   // Lakeside Marina's mouth (Sail here home)
@@ -718,7 +718,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); keyLegend.update(); proHud?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
       // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it
       // (after the first sail's intro, never mid-manoeuvre, its 20 s gap) and remembers it, so asking every 2 s costs nothing
-      if (station?.form === 'cockpit' && ckUp && !world.race?.() && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
+      if (helmLineAsk({ cockpit: station?.form === 'cockpit', up: ckUp, race: !!world.race?.(), pilotRuns: !!world.sailOut?.()?.running || !!world.sailHome?.()?.running }) && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
       thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;

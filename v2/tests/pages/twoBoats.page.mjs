@@ -83,6 +83,20 @@ try {
     check(!twice, 'the next visit: never again');
     await again.ctx.close();
   }
+  {
+    // Sail here home: the harbour pilot drives her, so the line waits; it shows once the pilot lets go (the lean skipper's rules then place it)
+    const { ctx, page } = await open(`${Q}&birth=ski-run&windspeed=3&winddir=250&speed=4`);
+    await page.waitForFunction(() => window.__velia.sailHomeStart && window.__velia.sailHome, null, { timeout: 60000 });
+    const r = await page.evaluate(() => window.__velia.sailHomeStart());
+    const onRow = (line) => page.evaluate((l) => !!document.querySelector('.lk-hint')?.textContent?.includes(l), line);
+    let early = false, ran = 0;
+    for (let i = 0; i < 160 && !early; i++) { await page.waitForTimeout(250); if (await page.evaluate(() => !!window.__velia.sailHome()?.running)) ran++; if (await onRow(HELM_LINE)) early = true; }
+    check(r.ok && ran > 40 && !early, `the pilot drives her home (${JSON.stringify(r)}, ran ${ran} samples): the two-boats line waits`);
+    await page.evaluate(() => window.__velia.sailHome().stop('hand'));
+    const after = await page.waitForFunction((line) => document.querySelector('.lk-hint')?.textContent?.includes(line), HELM_LINE, { timeout: 60000 }).then(() => true).catch(() => false);
+    check(after, 'the pilot let go: the line shows');
+    await ctx.close();
+  }
 } catch (e) {
   check(false, `the run: ${String(e).split('\n')[0]}`);
 } finally { await browser.close(); }
