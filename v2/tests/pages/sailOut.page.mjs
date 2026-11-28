@@ -7,6 +7,7 @@
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
 //   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
 //   the way home                  Sail here to the marina with a status line up: the pilot's own line still shows
+//   the gennaker on a fresh start  flying at Fannette, then the marina pin, the first card's move or Start again: bagged and not drawn
 // Run by `npm run test:pages:v2 -- sailOut` (LAKESHORE_BASE set), or node v2/tests/pages/sailOut.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -132,6 +133,25 @@ try {
     }
     const iPilot = seen.findIndex((h) => /Heading out to open water/.test(h)), iIntro = seen.findIndex((h) => /Drag the wheel to steer/.test(h));
     check(iPilot === 0 && iIntro > iPilot, `person: the pilot's line first, then the first sail's intro (${seen.join(' | ')})`);
+    await ctx.close();
+  }
+  // the gennaker flying at another birthplace, then a fresh start: the slip (the marina's pin, the first card's instant move) or Start
+  // again: the sail in its bag in the physics and in the drawing (the renderer's reused drawn pose kept the flying sail drawn in the slip)
+  const gkSt = (page) => page.evaluate(() => { const V = window.__velia; return { up: V.boat.sim.gennakerUp, gk: !!V.boat.state.gk, drawn: V.boat.render.stats.gennaker, berthed: !!V.sea.berthed }; });
+  for (const [how, act, slip] of [['the marina pin', () => window.__velia.birthplaces.moveTo('harbour'), true], ['the first card\'s move', () => window.__velia.birthplaces.moveTo('harbour', { instant: true }), true], ['Start again', () => window.__velia.knockdown.again(), false]]) {
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+    await page.goto(`${BASE}/?${Q.replace('birth=harbour', 'birth=fannette')}&gennaker=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.birthplaces && window.__velia.boat?.render, null, { timeout: 240000, polling: 200 });
+    await page.waitForTimeout(1500);
+    const a = await gkSt(page);
+    check(a.up && a.drawn, `gennaker, ${how}: flying and drawn before (${JSON.stringify(a)})`);
+    await page.evaluate(act);
+    await page.waitForTimeout(1500);   // the veil's 0.8 s and a few frames
+    const b = await gkSt(page);
+    check(!b.up && !b.gk && !b.drawn && (!slip || b.berthed), `gennaker, ${how}: in its bag after, physics and drawing${slip ? ', tied up in the slip' : ''} (${JSON.stringify(b)})`);
+    check(errors.length === 0, `gennaker, ${how}: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
 } finally {
