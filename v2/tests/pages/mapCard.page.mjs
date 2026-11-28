@@ -184,7 +184,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 {
   const { ctx, page, errors } = await open(DESK);
   const lg0 = await ledger(page), pinOn = await page.evaluate(() => window.__velia.birthplaces.current);
-  check(pinOn === 'harbour' && lg0[2] === 'Lakeside Marina', `first visit: the lit pin and the float plan's start row are Lakeside Marina (${pinOn}, ${lg0[2]})`);
+  check(pinOn === 'harbour' && lg0[2] === 'Lakeside Marina' && lg0[0] === 'South Lake Tahoe', `first visit: the lit pin and the float plan's start row are Lakeside Marina, the waters row its region (${pinOn}, ${lg0[0]}, ${lg0[2]})`);
   await page.evaluate(() => {
     window.__zoom = [];
     const root = document.getElementById('lk-load'), c = window.__velia.m4.ui.services.get('liveChart');

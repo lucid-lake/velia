@@ -26,7 +26,9 @@ import { attractSettings } from '../../src/ui/attract.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
 import { SOON, pickStates, seedProfile } from './frontPlan.js';
 import { isPlayed } from '../engine/modes.js';   // the picks v2 plays: the mode table's rows
-import { mountBirthplaceCard } from './birthplaceCard.js';   // the card's pins: where a sail starts (Phase 1b)
+import { mountBirthplaceCard } from './birthplaceCard.js';
+import { regionsOf } from '../sim/regions.js';   // the voyage line's waters word: the start's region's name
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';   // the card's pins: where a sail starts (Phase 1b)
 import { mountPhoneCard } from './phoneCard.js';   // the phone's thumb-first card (feature phoneCard)
 import { mountMenuCard } from './menuCard.js';   // the in-play Menu card: a mode tap enters it at once, no Resume (owner 2026-11-15)
 import { enterLandscape } from './landscape.js';   // phones are landscape-only
@@ -104,7 +106,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   seedProfile(settings);   // no skill question: a new player starts as New (Setup › Aids › your sailing changes it)
   const home = createHome({
     current: modes?.current ?? 'sail',
-    voyage: (w, v) => ({ waters: w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "Emerald Bay · Halcyon 28 ft · Lakeside Marina ›"
+    voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
     onMode: (id) => { if (!isPlayed(id)) return false; enterLandscape(); return modes?.go?.(id) ?? true; },   // a phone: full screen and the landscape lock on the tap (ui/landscape.js; refused: the CSS turn stands)   // Sail | Cruise: the page switches (it tells the card when it lands: home.setMode)
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
@@ -171,8 +173,10 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     home, soon, setup, phoneCard, tutorials,
     // the birthplaces' service is up (main.js): the card's pins and the voyage line's place
     mountBirthplaces(service) {
-      const name = () => { const r = service.list().find((x) => x.id === (service.current ?? service.chosen)); return r?.name ?? ''; };
-      bp = { name };
+      const row = () => service.list().find((x) => x.id === (service.current ?? service.chosen));
+      const name = () => row()?.name ?? '';
+      const waters = () => { const id = row()?.region; return (id && regionsOf(CURRENT_WATERS).find((g) => g.id === id)?.name) || ''; };   // the start's region's name ('' : the lake's own word)
+      bp = { name, waters };
       this.birthplaceCard = mountBirthplaceCard(root, { service, home, touch: () => !!phoneCard });
       home.paint();
       return this.birthplaceCard;
