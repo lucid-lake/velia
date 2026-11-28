@@ -206,8 +206,9 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   weight shift every 4.7–5.9 s, a glance at the sails or under the boom. All deterministic (`createBoatCrew({ idle: false })` for
   clean steps in tests).
 - **The helmsman** stands behind the wheel, stance wide (±0.22 m), knees flexed, his weight on the low foot (the hips 7 cm to
-  leeward at 20° of heel), his hands on the rim where the wheel's turn (4 × the rudder) carries them; a hand that has followed it 40°
-  lets go and grips again 18° short (0.32 s, one hand at a time; past 52° the rim slips through the holding hand). When she rolls
+  leeward at 20° of heel), his hands on the rim where the wheel's turn (4 × the rudder) carries them; a hand that has followed it 30°
+  lets go and grips again 18° short (0.32 s, one hand at a time; past 52° the rim slips through the holding hand); his shoulders
+  turn with a hand carried past the wheel's top (up to 20°), and a hand carried low draws his chest over (7°). When she rolls
   (≥ 4–18°/s) he firms on the wheel: pulled in 4 cm, lower, elbows out, leaning to it.
 - **The crew** sits on the windward seat facing inboard and leans out over the coaming past 12–22° of windward heel (the aft hand on
   its top). She works (round 3): her stations are the rail (the windward seat) and the winch (the aft end of a seat, turned to that
@@ -221,6 +222,23 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   forward low under the boom with the weight leading, forward of the wheel's pedestal first when it starts or ends at a winch, the
   lead hand to the new seat's edge, then the new side's frame as she sits, two long steps and a settling one (each foot lifted in its
   own window, along while it is up, set down in place; never both up, never dragged), and a small bounce on landing.
+- **The arms move like a person's** (2026-11-27, render/figureRig.js `ARM`; before, the arms bent behind the body, twisted like a
+  wrapper and passed through it). The choreography asks for a wrist, an elbow's way in the CHEST's frame (`elbowLocal` [out, up, fwd]: a hint)
+  and a palm's way (`palm`: the grip's surface); the rig makes it human. The wrist's target is kept out of the torso's capsule
+  (radius 0.11 m about pelvis–neck) and the thighs' (0.075 m, from a quarter down the thigh), its chord from the shoulder too (a hand
+  asked across the body goes round the front, over a thigh), and within the shoulder's reach (behind the frontal plane at most 0.45
+  level, 0.75 down, 0.1 raised; across the body 0.75 low, 0.97 raised or forward: drawn toward the rest way by bisection). The
+  clavicle swings its end up to 5 cm toward a far target. The two-bone chain keeps the elbow's bend in 8–145° (never straight, never
+  hyperextended). Then the elbow's place on its circle round the shoulder–wrist line is the least-wrong one: the upper arm's twist
+  about itself in a swing-twist split (neutral: hanging, the elbow back; ±95°), the shoulder cone again, the elbow and the forearm
+  clear of the body, weighed with the distance from the hinted way (0.5/rad) and from last frame's (0.15/rad, `elbowPrev`: no flip
+  between two near-equal ways); the hinted way itself costs nothing when right, else 8 samples and a ternary refinement. The hand:
+  the palm turned toward the grip about the forearm within ±110°, 40 % of it on the forearm bone and the rest at the wrist (no one
+  joint candy-wraps), then the wrist bent up to 70° so the palm lies on the grip (a hand flat on a winch top). The targets are eased
+  in boat/crew.js (`ARMS`: a critically damped spring, ω 32 rad/s the helmsman, 26 the crew; the elbows' ways over 0.12 s), the
+  free hands rest on the thighs (along the thigh, 18 cm from the hip), the scramble turns to where it goes first (its facing over u
+  0.05–0.6) and lands with a hand on the seat beside the hip. Checked by `tests/crew-arms.test.mjs` through every behaviour: the
+  angles read from the posed bones; the test fails on the rig before (9 of 11).
 - **The kit** (round 3: to be found at the Boat view's 36 m): a foul-weather top in a muted signal colour (him orange-red #B8492C, her
   mustard #C99A2C; the buoyancy aid and the shirt a shade apart), dark shorts and dark navy caps for value contrast on the white
   deck. No pure red or green (port and starboard). The figure's arms and legs are bare in its mesh: a long-sleeved jacket and
@@ -234,10 +252,14 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   hull lengths: no faces up close), and past 160 m (lite: 90 m). Policy:
   `src/core/features.js crew` (full at L0–L1, the core LOD only at L2–L3, none on a phone; `?crew=0|1|lite`).
 - **Cost** (M5 Pro, headless, the Boat view at 13:00): +40,238 triangles and +2 draws at full detail; GPU within the run-to-run noise
-  (ABBA ×2 under a load average of 7–9); CPU ≈ 16 µs a frame (the balance, the choreography and two rig poses, node).
+  (ABBA ×2 under a load average of 7–9); CPU ≈ 16 µs a frame (the balance, the choreography and two rig poses, node) before the
+  human arms, ≈ 50 µs after (two poses 17 → 45 µs: the elbow's search when a hint is not right; node, M5 Pro).
 - **Checks:** `tests/boat-crew.test.mjs` (a roll step: the chest lags, overshoots ≤ 15 % of the roll and settles; the seated crew
   compensates 35–65 % of the heel, the helmsman 65–92 %; the side after a tack and a gybe, no joint through the boom, wheel, coaming, sole or hull,
-  the two apart, feet stepped, hands on the turning rim, the hold, the hike, hidden in the Helm view, deterministic).
+  the two apart, feet stepped, hands on the turning rim, the hold, the hike, hidden in the Helm view, deterministic);
+  `tests/crew-arms.test.mjs` (every behaviour at 60 Hz: elbow bend 7–148°, upper-arm twist ≤ 107°, the shoulder's reach, hands and
+  elbows out of the torso and the thighs, the palm's turn split, no elbow flip or jump over 0.35 m between frames; a palm asked for
+  turns the hand with the forearm's share; a hand asked for inside the body lands a human place).
 
 ## The helm seen, and the lights at night (2026-11-26: boat/models.js, sim/wake.js, sim/night.js, render/night.js)
 
