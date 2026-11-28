@@ -253,6 +253,16 @@ export const travellerCarX = (boomRad, trav = 0) => Math.max(-0.58, Math.min(0.5
 // the jib halyard navy, the lazy jacks and the topping lift graphite (red and green stay the lights' and the marks')
 const ROPE = { sheet: srgb(0xe8e4da), jibSheet: srgb(0x2b3f6b), mainHal: srgb(0xb08e4c), jibHal: srgb(0x2b3f6b), jack: srgb(0x3a3f45) };
 
+// the working jib sheet's tail in the crew's hand (render/boat/crew.js C.tail()): from the self-tailer on its side's winch to her hand
+// (HULL frame), a little slack, then its loose end down to the sole beside her; into out (reused), RIG frame
+export function tailLine(side, hand, out = { name: 'jibsheet-tail', points: [], diameterM: 0.010, color: null }) {
+  const W = CK.winch(side), top = toRig([W[0] - side * 0.05, W[1] + 0.1, W[2]]), h = toRig(hand);
+  const down = toRig([hand[0] + (hand[0] > 0 ? 0.08 : -0.08), 0.51, hand[2] + 0.12]);   // the cockpit sole (render/boat/crew.js HALCYON.sole 0.49)
+  const a = sag(top, h, 0.012, 14, -2), b = sag(h, down, 0.08, 6, -2);
+  out.points.length = 0; for (const q of a) out.points.push(q); for (let i = 1; i < b.length; i++) out.points.push(b[i]);
+  out.color = ROPE.jibSheet;
+  return out;
+}
 // the line set for one physics state: [{ name, points, diameterM, color }], RIG frame
 export function lineSet(state, t = 0) {
   const p = sailParams(state), out = [];

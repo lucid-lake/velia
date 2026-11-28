@@ -23,7 +23,7 @@ import { pageSettings } from '../ui/settingsStore.js';   // Tessie's row: her so
 import { reducedNow } from '../sim/steadyCamera.js';
 import { createBusyLake, BUSY, bumpAt } from './busyLake.js';
 import { createAnchoredBoats, ANCHORED_BOATS } from '../sim/anchoredBoats.js';
-import { bumpMat } from '../sim/berthMark.js';
+import { bumpMat, fenderSide } from '../sim/berthMark.js';
 import { packTint, MAX_NEAR_RIVALS } from '../render/boat.js';
 import { packArt } from '../render/sailArt.js';
 import { createRivalFloats } from '../regatta/rivalFloat.js';
@@ -68,12 +68,39 @@ const KAYAKS = {
 
 // the player's sloop crewed (living/crew.js): the helmsman and the crew on the kayaks' figure and skin pipeline,
 // in every mode the boat sails (a race too: only her own, the rivals have none); hidden in the Helm view (src/core/features.js crew)
+// what the crew can see (living/crew.js senseCrew): the boat, the wind field, the boats near her (the paddle-wheeler, the lake's
+// sailboats, the runabouts, the race's rivals), the marina's tackle and the side her fenders hang on
+const CREW_WORLD = new WeakMap();
+const crewWorld = (c) => {
+  let w = CREW_WORLD.get(c);
+  if (!w) {
+    const list = [];
+    w = {
+      get B() { return c.B; }, get windField() { return c.windField; },
+      get tackle() { return c.B?.sea?.tackle?.state ?? null; },
+      get fenderSide() { const tk = c.B?.sea?.tackle?.state, s = c.B?.state; return tk && s ? fenderSide(tk, s) || -1 : -1; },
+      boats() {
+        list.length = 0;
+        const PW = c.plugins.get('paddle')?.sim; if (PW?.routed) list.push({ x: PW.boat.x, z: PW.boat.z, heading: PW.boat.heading, u: PW.boat.v });
+        const L = c.plugins.get('busy'); if (L?.active) for (const b of L.liveBoats) { const q = b.phys.state; list.push({ x: q.x, z: q.z, heading: q.heading, u: Math.max(0, q.u ?? 0) }); }
+        const S = c.regatta?.on ? c.regatta.session : null; if (S?.rivals) for (const r of S.rivals) { const q = r.phys?.state; if (q) list.push({ x: q.x, z: q.z, heading: q.heading, u: q.u ?? 0 }); }
+        const P = c.plugins.get('power')?.stats?.(); if (P?.boats) for (const b of P.boats) if (b.live) list.push({ x: b.x, z: b.z, heading: b.headingDeg * Math.PI / 180, u: b.kn * 0.514444 });
+        return list;
+      },
+    };
+    CREW_WORLD.set(c, w);
+  }
+  return w;
+};
 const CREW_ROW = {
   id: 'crew', group: 'kayaks', createAt: 'living', statsAt: 'living',
   on: (c) => c.boatOn && c.feature('crew').tier !== 'off',
-  create: (c) => createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless }),
+  create: (c) => createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip }),
   at: {
-    'fill.living': (w, c, f) => w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0 }),
+    'fill.living': (w, c, f) => {
+      w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, world: crewWorld(c) });
+      c.boatR?.setCrewTail?.(w.tail);   // her hand on the jib sheet's tail: the boat draws the line next frame
+    },
     'sim.living': (w, c, dt) => w.step(dt),   // people on the living clock (the kayakers' rule: real time, not Sail's 2 x)
     'scene.solid': (w, c, pass, cc, s) => { if (c.L.boat && c.PG.kayaks && !s.uw) w.draw(pass, cc); },   // opaque, before the water (the boat's order)
   },
