@@ -32,6 +32,17 @@ export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
 // the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
+// The close chase in the marina (owner, 2026-11-27: at the slip the console covered her stern and her wheel sat on the cockpit's):
+// tied up, or under BOAT_MARINA.slowMs inside the berth's basin, the eye stands `back` of its distance further from her and `upM`
+// higher, so her whole transom clears the console's top edge; leaving the basin or gathering way it eases into the close view over
+// easeS (a smoothstep on a linear ramp: no snap). The far view never takes it.
+export const BOAT_MARINA = Object.freeze({ back: 0.55, upM: 1.6, slowMs: 1.5, easeS: 3 });
+// the pose c with the marina framing at weight w (0..1): the eye back along the line from the boat's centre (level) and up; a fresh pose
+export function marinaPose(c, centre, w, M = BOAT_MARINA) {
+  if (!c || !centre || !(w > 0)) return c;
+  const dx = c.pos[0] - centre[0], dz = c.pos[2] - centre[2];
+  return { ...c, pos: [c.pos[0] + dx * M.back * w, c.pos[1] + M.upM * w, c.pos[2] + dz * M.back * w] };
+}
 export const BOAT_CAMS = Object.freeze(['close', 'far']);
 export const BOAT_CAM_DEFAULT = 'close';
 export function boatCamMode({ flag = null, stored = null } = {}) {

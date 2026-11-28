@@ -154,3 +154,27 @@ test('the close chase: a drag\'s look stays (the yaw does not snap back); it rej
   for (let i = 0; i < 60 * 8; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); B.camera(1 / 60); }
   assert.ok(off() < 1, `back on her heading (${off().toFixed(2)}°)`);
 });
+
+test('the close chase in the marina: tied up or slow in the basin the eye stands further back and higher; leaving, it eases into the close view over about 3 s, no snap; the far view never takes it', () => {
+  const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
+  const mk = (flags) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags }); B.viewOf = () => 'follow'; B.settle(2); return B; };
+  const sea = { berthed: true, inBasin: true };
+  const B = mk({}); B.sea = sea;
+  const off = () => { const c = B.camera(1 / 60), s = B.state; return { d: Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z), y: c.pos[1] }; };
+  const tied = off();   // the camera only (the mock sea has no seamanship to step)
+  assert.equal(B.marinaK, 1, 'tied up: at once on the first frame');
+  const C = mk({}); C.step(1 / 60, { steer: 0, pull: 0 }); const c0 = C.camera(1 / 60), open = { d: Math.hypot(c0.pos[0] - C.state.x, c0.pos[2] - C.state.z), y: c0.pos[1] };
+  assert.ok(tied.d > open.d * 1.4 && tied.y > open.y + 1.2, `the marina framing: ${tied.d.toFixed(1)} m off, eye ${tied.y.toFixed(1)} m (open water ${open.d.toFixed(1)} m, ${open.y.toFixed(1)} m)`);
+  sea.berthed = false; sea.inBasin = false;   // out of the basin
+  let last = B.marinaK, t = 0, maxStep = 0, prev = off();
+  while (B.marinaK > 0 && t < 6) { const o = off(); maxStep = Math.max(maxStep, Math.abs(o.y - prev.y)); prev = o; assert.ok(B.marinaK <= last + 1e-12); last = B.marinaK; t += 1 / 60; }
+  assert.ok(t > 2.5 && t < 3.5, `eased out over ${t.toFixed(2)} s`);
+  assert.ok(maxStep < 0.05, `no snap: the eye's largest step ${maxStep.toFixed(3)} m a frame`);
+  sea.inBasin = true;
+  const fast = B.state.sog >= 1.5; for (let i = 0; i < 60; i++) off();
+  assert.equal(B.marinaK > 0.2, !fast, `back in the basin at ${B.state.sog.toFixed(2)} m/s: it comes back (eased) only under 1.5 m/s`);
+  sea.berthed = true; for (let i = 0; i < 60; i++) off();
+  assert.ok(B.marinaK > 0.2 && B.marinaK < 0.5, `tied up again: eased back in (${B.marinaK.toFixed(2)} after 1 s)`);
+  const F = mk({ boatcam: 'far' }); F.sea = { berthed: true, inBasin: true }; F.camera(1 / 60);
+  assert.equal(F.marinaK, 0, 'the far view: none');
+});

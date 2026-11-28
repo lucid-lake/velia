@@ -1785,15 +1785,22 @@ async function boot() {
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)
   hook.arrival = arrival;   // the short arrival's state (the page tests)
-  // the bow's waterline in the frame drawn now: its |ndc y| (0 the centre, 1 the frame's edge), for the page tests' heave check (skySteady)
-  hook.bowNdcY = () => {
+  // a hull point (hull frame: x starboard, y up from the waterline, z aft) in the frame drawn now: its ndc [x, y] (y up), null behind
+  // the eye; the page tests' framing checks (skySteady's bow heave, boatCam's transom over the console)
+  hook.hullNdc = (hp) => {
     if (!B) return null;
-    const p = hullToWorld(B.pose, [0, 0, DEFAULT_DIMS.HULL.stemZ]), fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1, f = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
+    const p = hullToWorld(B.pose, hp), fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1, f = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
     let r = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; const rl = Math.hypot(r[0], r[1], r[2]) || 1; r = [r[0] / rl, r[1] / rl, r[2] / rl];
     const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
     const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (!(z > 0.1)) return null;
-    return Math.abs((d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * Math.tan(fovDeg * DEG / 2)));
+    const t = Math.tan(fovDeg * DEG / 2), asp = canvas.width / Math.max(1, canvas.height);
+    return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * asp), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
   };
+  // her transom's lowest pixel (css px from the top): the waterline across her stern and the platform aft of it
+  const TRANSOM_PTS = [-1.1, -0.55, 0, 0.55, 1.1].flatMap((x) => [[x, 0, DEFAULT_DIMS.HULL.transomZ], [x, 0.15, DEFAULT_DIMS.HULL.transomZ + 0.45]]);
+  hook.transomLowPx = () => { let m = null; for (const p of TRANSOM_PTS) { const q = hook.hullNdc(p); if (q) m = Math.max(m ?? -1e9, (1 - q[1]) / 2 * innerHeight); } return m; };
+  hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
+
   if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
   if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); if (arrival.start(m) && birthCamUntil != null) { birthCamUntil = null; birthCamArm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; } }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)

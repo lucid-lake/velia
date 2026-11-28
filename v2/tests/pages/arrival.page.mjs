@@ -49,14 +49,14 @@ try {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/arrival-0.3s.png` });
     check(r1.bars === 0 && r1.introCls.length === 0, `no film look: no bars, no lk-intro class (${r1.bars}, ${r1.introCls.join(' ') || 'none'})`);
     check(r1.bar, 'the top bar is up during it');
-    check(r1.a.mode === 'sail' && r1.d > 14 && r1.y > 3.5, `the start is wider: further back and higher (${fmt(r1)} at ${r1.a.t} s)`);
+    check(r1.a.mode === 'sail' && r1.d > 20 && r1.y > 5, `the start is wider: further back and higher (${fmt(r1)} at ${r1.a.t} s)`);
     const t0 = Date.now();
     check(await until(page, () => window.__velia.arrival.state.phase === 'done', 6000), 'it ends');
     const r2 = await read(page);
     check(r2.a.endedBy === 'time' && r2.a.t <= 3.0 && (Date.now() - t0) / 1000 < 4, `at the Boat view within 3 s (${r2.a.t} s of its clock)`);
     await page.waitForTimeout(300);
     const r3 = await read(page);
-    check(r3.d < 13 && r3.y < 3.5, `the Boat view after it (${fmt(r3)})`);
+    check(r3.d < 17 && r3.y < 5 && r3.d < r1.d - 3, `the Boat view after it (the close chase's marina framing in the slip: ${fmt(r3)})`);
     check(!errors.length, `no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
     await ctx.close();
   }
@@ -70,7 +70,7 @@ try {
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     const c = await read(page);
     check(a.a.phase === 'playing' && b.phase === 'done' && b.endedBy === 'input', `a key ends it at once (at ${a.a.t} s: ${b.phase}, ${b.endedBy})`);
-    check(c.d < 13 && c.d < a.d - 2, `the next frame is the Boat view, no ease out (${fmt(a)} → ${fmt(c)})`);
+    check(c.d < 17 && c.d < a.d - 2, `the next frame is the Boat view, no ease out (${fmt(a)} → ${fmt(c)})`);
     await ctx.close();
   }
   {
@@ -100,7 +100,7 @@ try {
     await pickMode(page, 'sail');
     await page.waitForTimeout(1500);
     const r = await read(page);
-    check(r.a.phase === 'done' && r.a.endedBy === 'reduced' && r.d < 13, `Reduce Motion skips it (${r.a.phase}, ${r.a.endedBy}; ${fmt(r)})`);
+    check(r.a.phase === 'done' && r.a.endedBy === 'reduced' && r.d < 17, `Reduce Motion skips it (${r.a.phase}, ${r.a.endedBy}; ${fmt(r)})`);
     await ctx.close();
   }
   {

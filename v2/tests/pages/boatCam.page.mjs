@@ -2,6 +2,7 @@
 //   - the default Boat view is the close chase: the eye within 16 m of her, about 2.7 m up
 //   - Setup › Screen › boat camera: close lit by default; far switches the view at once (the eye about 36 m off) and survives a reload
 //   - ?boatcam=far gives the far view on a fresh profile, ?boatcam=close the close one over a stored far; the row lights the URL's
+//   - the marina start (tied up in the slip, the full HUD): her transom's lowest pixel sits above the console's top edge, with margin
 // Run by `npm run test:pages:v2 -- boatCam`, or node v2/tests/pages/boatCam.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -49,6 +50,17 @@ try {
     const e = await eye(page), r = await row(page);
     check(e.d > 25 && r.lit === 'far', `?boatcam=far on a fresh profile (${fmt(e)}, lit ${r.lit})`);
     check((await page.evaluate(() => localStorage.getItem('lakeshore.v2.boatcam'))) === null, 'the URL stores nothing');
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch {} }, SEEN);
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&arrival=0&once=0`, { waitUntil: 'load' });   // the default start: the marina's slip
+    await ready(page); await page.waitForTimeout(2500);
+    const m = await page.evaluate(() => { const V = window.__velia; return { berthed: !!V.sea?.berthed, k: V.boat.sim.marinaK, tr: V.transomLowPx(), cap: V.m4.cockpit.rig.project('capMid').y }; });
+    check(m.berthed && m.k === 1, `the marina start: tied up, the marina framing on (${JSON.stringify({ berthed: m.berthed, k: m.k })})`);
+    check(m.tr != null && m.tr < m.cap - 20, `her transom's lowest pixel (${m.tr?.toFixed(0)} px) sits above the console's top edge (${m.cap.toFixed(0)} px) by 20 px or more`);
     await ctx.close();
   }
 } catch (e) {
