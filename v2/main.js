@@ -82,6 +82,8 @@ import { createStageDirector } from './stage/director.js';   // the opening stag
 import { areaOf, distToArea } from './stage/areas.js';   // the stage's named areas (an act's nearby row: Tessie by her water)
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
+import { boatCamSettings } from './ui/boatCamRow.js';   // Setup › Screen › boat camera: close · far
+import { boatCamMode } from './sim/camTilt.js';
 import { createPerfHud, perfHudAllowed, perfHudSettings, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -825,6 +827,7 @@ async function boot() {
   }
   loadStage('boat');
   const B = boatR ? createBoatSim({ water: waterFor(water.heightAt, { velocityAt: water.velocityAt, now: () => clock.t }), heightAt: (x, z) => terrain.field.height(x, z), wind: windField, start: startPose, flags, t0: P.t0, headless: P.headless, wake: wakeFx?.track, makeSpray: wakeFx?.makeSpray, trim: feature('deskTrim').on ? DESK_TRIM : null }) : null;   // wake: the ride steps them   // a desk page's faster held sheet (DESK_TRIM; a phone keeps v1's)
+  if (B) { const bc = boatCamSettings(); B.setBoatCam(boatCamMode({ flag: flags.boatcam, stored: bc.cam })); bc.listen((v) => B.setBoatCam(v)); }   // the Boat camera: close by default, Setup › Screen › boat camera or ?boatcam=far the far view (sim/camTilt.js)
   if (B && feature('flatControls').on) B.setFlat(true);   // a phone's flat controls: the Boat view's flat pose (sim/camTilt.js BOAT_VIEW_FLAT: the masthead under the taller top bar)
   // the hero further than 35° off the bow: the camera starts turned to it, holds BIRTH.camHoldS of sim, then the chase brings it back
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs

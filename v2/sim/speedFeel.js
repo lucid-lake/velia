@@ -67,10 +67,11 @@ export function createSpeedCam(C = CAM) {
 }
 // the follow pose { pos, target, fov } changed in place by the amount: the eye lowered (never under the aim point + clearM),
 // the lens widened. c: the boat's centre (follow.c), unused but for symmetry with nudgePose. Returns p.
-export function speedPose(p, amount, C = CAM) {
+// dropK: the drop's share for a pose (sim/camTilt.js BOAT_VIEW_CLOSE speedDropK 0: the close chase widens the lens only)
+export function speedPose(p, amount, C = CAM, dropK = 1) {
   if (!(amount > 0) || !p) return p;
   const floor = p.target[1] + C.clearM;
-  p.pos[1] = Math.max(Math.min(p.pos[1], floor), p.pos[1] - C.dropM * amount);
+  p.pos[1] = Math.max(Math.min(p.pos[1], floor), p.pos[1] - C.dropM * dropK * amount);
   p.fov += C.fovDeg * amount;
   return p;
 }

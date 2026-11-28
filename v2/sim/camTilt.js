@@ -23,7 +23,23 @@ export const BOAT_VIEW = Object.freeze({ pitch: 8 * DEG, dist: 3.95, tiltDeg: 5.
 export const BOAT_VIEW_FLAT = Object.freeze({ ...BOAT_VIEW });
 // ?boatcam=close (owner, 2026-11-27, the two-boats question): a closer chase camera, 1.15 hull lengths astern (about 1.5 to her bow) and
 // 3 m up, her transom large in the frame; its yaw follows her heading (sim/boat.js CLOSE_YAW_TAU), no speed pull, no tilt up
-export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0 });
+// speedDropK 0: the speed camera widens the lens only (sim/speedFeel.js speedPose); its 0.6 m eye drop, 10 m from her, swung the
+// horizon 0.75 px at 720p with each long swell's surge (v2/tests/follow-steady.test.mjs), and the eye at 2.7 m is low already
+export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0, speedDropK: 0 });
+// the flat controls' close pose (a phone): the desk's close pose
+export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
+// The Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed"): Close
+// (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
+// The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
+// the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
+export const BOAT_CAMS = Object.freeze(['close', 'far']);
+export const BOAT_CAM_DEFAULT = 'close';
+export function boatCamMode({ flag = null, stored = null } = {}) {
+  if (BOAT_CAMS.includes(flag)) return flag;
+  if (BOAT_CAMS.includes(stored)) return stored;
+  return BOAT_CAM_DEFAULT;
+}
+export const boatViewPose = (mode, flat = false) => (mode === 'far' ? (flat ? BOAT_VIEW_FLAT : BOAT_VIEW) : (flat ? BOAT_VIEW_FLAT_CLOSE : BOAT_VIEW_CLOSE));
 export const TILT = Object.freeze({ deg: BOAT_VIEW.tiltDeg });
 
 // p { pos, target, fov } with the aim turned up by deg (about the eye, keeping the aim's distance and its yaw). A fresh pose.

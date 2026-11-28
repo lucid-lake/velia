@@ -1,7 +1,7 @@
 // The Boat view's pose and tilt (v2/sim/camTilt.js, owner 2026-11-17): the low, near pose (BOAT_VIEW) and the aim turned up about a fixed eye.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tiltPose, TILT, BOAT_VIEW, BOAT_VIEW_FLAT } from '../sim/camTilt.js';
+import { tiltPose, TILT, BOAT_VIEW, BOAT_VIEW_FLAT, BOAT_VIEW_CLOSE, BOAT_VIEW_FLAT_CLOSE, boatCamMode, boatViewPose } from '../sim/camTilt.js';
 import { FollowCamera, FOLLOW } from '../../src/sim/boat/followCamera.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
@@ -31,10 +31,10 @@ test('tilt composes with the speed camera and the trim nudge: the same extra til
   assert.ok(elev(base) !== elev(both));
 });
 
-test('the sim: the Boat view is tilted up by the default, and ?camtilt=0 leaves the follow pose as it was', () => {
+test('the sim: the far Boat view is tilted up by the default, and ?camtilt=0 leaves the follow pose as it was', () => {
   const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
   const mk = (flags) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags }); B.viewOf = () => 'follow'; B.settle(20); return B; };
-  const a = mk({}), b = mk({ camtilt: '0' });
+  const a = mk({ boatcam: 'far' }), b = mk({ boatcam: 'far', camtilt: '0' });
   let pa, pb; for (let i = 0; i < 30; i++) { a.step(1 / 60, { steer: 0, pull: 0 }); b.step(1 / 60, { steer: 0, pull: 0 }); pa = a.camera(1 / 60); pb = b.camera(1 / 60); }
   assert.ok(Math.abs(elev(pa) - elev(pb) - TILT.deg) < 1e-6, `${elev(pa)} vs ${elev(pb)}`);
 });
@@ -98,7 +98,7 @@ test('the drag range: the default sits inside it with room both ways; the floor 
 
 test('Cruise keeps v1\'s follow pose (its astern view and director), Sail gets the Boat view back; ?campitch wins', () => {
   const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: {} });
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: { boatcam: 'far' } });
   assert.equal(B.follow.dist, BOAT_VIEW.dist); assert.equal(B.follow.pitch, BOAT_VIEW.pitch);
   B.followPose('cruise');
   assert.equal(B.follow.F, FOLLOW); assert.equal(B.follow.dist, FOLLOW.dist); assert.equal(B.follow.pitch, FOLLOW.pitch);
@@ -109,4 +109,48 @@ test('Cruise keeps v1\'s follow pose (its astern view and director), Sail gets t
   const P = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: { campitch: '12' } });
   P.followPose('cruise'); P.followPose('sail');
   assert.ok(Math.abs(P.follow.pitch - 12 * DEG) < 1e-12);
+});
+
+// the Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed")
+test('the Boat camera: Close by default; ?boatcam=far and ?boatcam=close win over the stored choice; a bad value is ignored', () => {
+  assert.equal(boatCamMode(), 'close');
+  assert.equal(boatCamMode({ stored: 'far' }), 'far');
+  assert.equal(boatCamMode({ stored: 'nope' }), 'close');
+  assert.equal(boatCamMode({ flag: 'far', stored: 'close' }), 'far');
+  assert.equal(boatCamMode({ flag: 'close', stored: 'far' }), 'close');
+  assert.equal(boatCamMode({ flag: 'x', stored: 'far' }), 'far');
+  assert.equal(boatViewPose('far'), BOAT_VIEW); assert.equal(boatViewPose('far', true), BOAT_VIEW_FLAT);
+  assert.equal(boatViewPose('close'), BOAT_VIEW_CLOSE); assert.equal(boatViewPose('close', true), BOAT_VIEW_FLAT_CLOSE);
+});
+
+test('the sim: the default Boat view is the close chase; ?boatcam=far the view before; B.setBoatCam switches at once, a drag dropped, Cruise untouched', () => {
+  const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
+  const mk = (flags) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags }); B.viewOf = () => 'follow'; B.settle(5); return B; };
+  const off = (B) => { let c; for (let i = 0; i < 60; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); c = B.camera(1 / 60); } const s = B.state; return { d: Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z), y: c.pos[1] }; };
+  const A = mk({}), F = mk({ boatcam: 'far' }), C = mk({ boatcam: 'close' });
+  assert.equal(A.boatCam, 'close'); assert.equal(F.boatCam, 'far'); assert.equal(C.boatCam, 'close');
+  assert.equal(A.follow.dist, BOAT_VIEW_CLOSE.dist); assert.equal(F.follow.dist, BOAT_VIEW.dist);
+  const a = off(A), f = off(F);
+  assert.ok(a.d < 16 && a.y < 4, `close: ${a.d.toFixed(1)} m off, eye ${a.y.toFixed(2)} m`);
+  assert.ok(f.d > 25 && f.y > 5, `far: ${f.d.toFixed(1)} m off, eye ${f.y.toFixed(2)} m`);
+  A.follow.dist = 2.5;   // a wheel's zoom
+  assert.equal(A.setBoatCam('far'), 'far'); assert.equal(A.follow.dist, BOAT_VIEW.dist); assert.equal(A.follow.pitch, BOAT_VIEW.pitch); assert.equal(A.follow.F.tiltDeg, BOAT_VIEW.tiltDeg);
+  assert.equal(A.setBoatCam('bogus'), 'far');
+  A.setBoatCam('close'); assert.equal(A.follow.dist, BOAT_VIEW_CLOSE.dist); assert.equal(A.follow.F.speedPull, 0);
+  A.followPose('cruise'); A.setBoatCam('far'); assert.equal(A.follow.F, FOLLOW, 'Cruise keeps its own pose'); assert.equal(A.follow.dist, FOLLOW.dist);
+  A.followPose('sail'); assert.equal(A.follow.dist, BOAT_VIEW.dist, 'back in Sail: the far view chosen meanwhile');
+  const P = mk({ camdist: '2' }); P.setBoatCam('far'); assert.equal(P.follow.dist, 2, '?camdist wins');
+});
+
+test('the close chase: a drag\'s look stays (the yaw does not snap back); it rejoins her heading once the chase brings it within 2°', () => {
+  const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: {} }); B.viewOf = () => 'follow'; B.settle(5);
+  const off = () => Math.abs(Math.atan2(Math.sin(B.follow.yaw - B.state.heading), Math.cos(B.follow.yaw - B.state.heading))) / DEG;
+  for (let i = 0; i < 10; i++) { B.step(1 / 60, { steer: 0, pull: 0, orbit: [0.05, 0] }); B.camera(1 / 60); }
+  const a = off();
+  for (let i = 0; i < 30; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); B.camera(1 / 60); }
+  const b = off();
+  assert.ok(a > 20 && b > a - 8, `after the drag ${a.toFixed(1)}°, 0.5 s on ${b.toFixed(1)}° (only the chase's 8.6°/s back, never the 0.25 s snap)`);
+  for (let i = 0; i < 60 * 8; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); B.camera(1 / 60); }
+  assert.ok(off() < 1, `back on her heading (${off().toFixed(2)}°)`);
 });

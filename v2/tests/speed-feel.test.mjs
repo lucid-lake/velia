@@ -134,12 +134,15 @@ test('the speed camera on the boat: the Boat view lower and wider at speed, comp
   const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
   const make = (o = {}) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags: o.flags ?? {} }); B.viewOf = () => o.view ?? 'follow'; if (o.calm) globalThis.matchMedia = (q) => ({ matches: /reduce/.test(q) }); B.settle(20); delete globalThis.matchMedia; return B; };
   const cam = (B, frames = 120, inp = { steer: 0, pull: 0 }) => { let c; for (let i = 0; i < frames; i++) { B.step(1 / 60, inp); c = B.camera(1 / 60); } return c; };
-  const on = make(), off = make({ flags: { speedfeel: false } });
+  const on = make({ flags: { boatcam: 'far' } }), off = make({ flags: { boatcam: 'far', speedfeel: false } });
   const a = cam(on), b = cam(off), k = on.speedCam;
   assert.ok(on.state.sog / KN > 5 && k > 0.6, `${(on.state.sog / KN).toFixed(2)} kn: amount ${k}`);
   assert.ok(Math.abs(a.fov - b.fov - CAM.fovDeg * k) < 0.05, `fov +${(a.fov - b.fov).toFixed(2)}° (amount ${k.toFixed(3)})`);
   assert.ok(b.pos[1] - a.pos[1] > 0.5 * CAM.dropM * k && b.pos[1] - a.pos[1] <= CAM.dropM + 1e-9, `lower by ${(b.pos[1] - a.pos[1]).toFixed(3)} m`);
   assert.equal(off.speedCam, 0);
+  // the close chase (the default Boat camera): the lens only, the eye held (camTilt.js BOAT_VIEW_CLOSE speedDropK 0)
+  const cOn = make(), cOff = make({ flags: { speedfeel: false } }), ca = cam(cOn), cb = cam(cOff), ck = cOn.speedCam;
+  assert.ok(ck > 0.6 && Math.abs(ca.fov - cb.fov - CAM.fovDeg * ck) < 0.05 && Math.abs(ca.pos[1] - cb.pos[1]) < 1e-9, `close: fov +${(ca.fov - cb.fov).toFixed(2)}°, eye ${(cb.pos[1] - ca.pos[1]).toFixed(3)} m lower`);
   // the trim nudge on top: the sheet in the hand turns the pose round the boat; the speed camera's lens stays
   const n = cam(on, 60, { steer: 0, pull: 0.2 });
   assert.ok(on.nudge !== 0 && Math.abs(n.fov - (b.fov + CAM.fovDeg * on.speedCam)) < 0.1, `nudge ${on.nudge.toFixed(2)} with the speed lens`);

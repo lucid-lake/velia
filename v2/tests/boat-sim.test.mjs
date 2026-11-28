@@ -103,7 +103,7 @@ test('the shared wind: a WindField (the day\'s base, a terrain height) drives it
   assert.deepEqual(a.rows, b.rows, 'deterministic');
   assert.ok(a.rows.at(-1)[0].sogKn > 1, 'moving on the day\'s wind');
   const c = a.cam, s = a.rows.at(-1)[0];
-  assert.ok(Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z) > 15 && Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z) < 60, 'the follow camera stands 15–60 m off the boat');
-  assert.ok(c.pos[1] > 3 && c.fov > 38 && c.fov < 46, 'above the water, v1\'s lens');
+  assert.ok(Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z) > 6 && Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z) < 16, 'the close chase (the default Boat camera) stands 6–16 m off the boat');
+  assert.ok(c.pos[1] > 2 && c.fov > 38 && c.fov < 46, 'above the water, v1\'s lens');
   budget(Math.min(a.ms, b.ms), 2, 'a boat-sim frame (the fastest batch)');
 });
