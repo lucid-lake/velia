@@ -25,6 +25,7 @@
 //     footTurn            each foot's turn out (rad, about the deck's up)    footFwds [[l], [r]]  each foot's own way (wins over footFwd)
 //     headYaw, headPitch  the head's turn (rad; + to its right, + the chin up; both 0 by default)
 //     pelvisUp            the pelvis's own up (the spine then bends over three segments: pelvis, spine_01 halfway, the chest on up)
+//     pelvisAcross        the pelvis's own across (with pelvisUp; a hip turned against the shoulders; default: the chest's)
 //     headUp              the up the head is drawn toward by headLevel (default the craft's +y)
 //   rig.joints(sex) → the bind joints (the tests)
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -180,8 +181,10 @@ export function createFigureRig(json, clips = null) {
     const hip = T.hip, Jp = J[f.pelvis];
     // the spine in three segments (T.pelvisUp: the pelvis's own up; the chest takes T.up, spine_01 halfway): a back that bends.
     // Without pelvisUp the torso is one rigid frame, as before
-    const frameOf = (u) => { const uu = unit(u), rr = unit(sub(T.across ?? [1, 0, 0], scl(uu, dot(T.across ?? [1, 0, 0], uu)))); return turn([rr, uu, crs(uu, rr)], BIND); };
-    const Rp = T.pelvisUp ? frameOf(T.pelvisUp) : Rt, Rm = T.pelvisUp ? frameOf(add(unit(T.pelvisUp), up)) : Rt;
+    // (T.pelvisAcross: the pelvis's own across, a hip turned against the shoulders as a walker's is; spine_01 halfway between)
+    const frameOf = (u, ac = T.across ?? [1, 0, 0]) => { const uu = unit(u), rr = unit(sub(ac, scl(uu, dot(ac, uu)))); return turn([rr, uu, crs(uu, rr)], BIND); };
+    const pa = T.pelvisUp && T.pelvisAcross ? T.pelvisAcross : null;
+    const Rp = T.pelvisUp ? frameOf(T.pelvisUp, pa ?? undefined) : Rt, Rm = T.pelvisUp ? frameOf(add(unit(T.pelvisUp), up), pa ? add(unit(pa), unit(T.across ?? [1, 0, 0])) : undefined) : Rt;
     const S1 = f.spine1, S2 = f.spine2;
     const P1 = add(hip, scl(mulM(Rp, sub(J[S1], Jp)), s)), P2 = add(P1, scl(mulM(Rm, sub(J[S2], J[S1])), s));
     const lvl = (j) => (f.pelvisLevel.has(j) ? 0 : j === S1 ? 1 : 2);

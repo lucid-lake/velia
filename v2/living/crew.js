@@ -10,7 +10,11 @@
 //   senseCrew(world, out) → { gust, boat, dock }: a gust on the water upwind (the wind field's own speed there over the boat's: the darker
 //                water the lake draws), the nearest boat that matters (closest approach), the marina's state; WORLD frame
 //   W.draw(pass, c)   W.prime()   W.stats()
+//   clip: ?crewclip=1 (v2/engine/flags.js): the crew's tack crossing from the authored clip (v2/assets/crew/tack-cross.json)
 import { createBoatCrewRender } from '../render/boatCrew.js';
+import { parseCrewClip } from '../render/boat/crewClip.js';
+
+const CLIP_URL = new URL('../assets/crew/tack-cross.json', import.meta.url);   // ?crewclip=1: the authored tack crossing (tools/crew-clip-bake.py)
 
 // the crew's lookout: upwind from 25 m to 150 m on three lines 30 m apart (the wind field's speed there over the boat's own true
 // wind: a gust ahead is darker water on the lake, render/water's own wind), the boats within 200 m by their closest approach
@@ -48,12 +52,14 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K
   return out;
 }
 
-export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false }) {
+export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false, clip = false }) {
   if (!kayaks?.render || !kayaks.loadAsset) return null;   // ?kayaks=0: no figure to draw them with
   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render, tier });
   let asking = null, due = 0, senseDue = 0;
   const aware = { gust: null, boat: null, dock: null };
-  const ask = () => (asking ??= kayaks.loadAsset().catch((e) => { errors.push(`crew: ${e?.message ?? e}`); return null; }));
+  let clipP = null;
+  const askClip = () => (clipP ??= fetch(CLIP_URL.href).then((r) => r.json()).then((j) => { R.setClip(parseCrewClip(j)); return true; }).catch((e) => { errors.push(`crew clip: ${e?.message ?? e}`); return null; }));
+  const ask = () => { if (clip) askClip(); return (asking ??= kayaks.loadAsset().catch((e) => { errors.push(`crew: ${e?.message ?? e}`); return null; })); };
   const self = {
     on: true, render: R,
     rate: 1,   // the living clock's share (a film at the game's 2 x pace sets 0.5 so the people keep real time, as live)
@@ -67,7 +73,7 @@ export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'ful
     },
     get tail() { return self.on ? R.tail : null; },
     draw(pass, c) { if (self.on) R.draw(pass, c); },
-    prime: () => ask(),
+    prime: () => (clip ? Promise.all([ask(), askClip()]) : ask()),
     stats: () => ({ ...R.stats }),
   };
   return self;

@@ -36,10 +36,17 @@
 //   C.tail() → { held (0–1), end [x, y, z] the tail's end in her hand (HULL frame), winch side } or null: the working sheet's tail to draw
 //   C.state → { side, cross, hold, hike, duck, grips, mind, tail, body: { helm, crew } (each: psi, th the chest's world lean across and
 //     fore-aft) }
+//   C.useClip(player)  an authored tack crossing (render/boat/crewClip.js createClipPlayer; null: the procedural one): in a tack from
+//     her seat she crosses on the clip (mirrored for the other side) instead of the winch stop and the scramble; the procedural
+//     layer stays on top (the balance's lean against the heel, the gaze's share of the head, the blends in and out over CLIP.blendS:
+//     from her seat holding the tail, onto the new seat where she takes the new sheet); the rig's arm limits still clamp
 //   HALCYON: the deck's numbers the poses are built on (HULL frame, measured from models/boat/*.glb)
 import { createFeet } from './crewFeet.js';
 import { createCrewMind } from './crewMind.js';
 const DEG = Math.PI / 180;
+// the authored clip's layer: the blend in and out (s), the gaze's share of the head's turn (and its most, rad), the pelvis's share of the
+// balance's lean (the chest takes all of it)
+export const CLIP = Object.freeze({ blendS: 0.25, gaze: 0.35, gazeMax: 0.45, pelvisLean: 0.5 });
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -122,6 +129,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     task: null, dock: { docked: false, fenders: 0, motoring: false },
     mind: null, body: { helm: createBody(BL.helm), crew: createBody(BL.crew) } };
   const MIND = createCrewMind(), FEET = createFeet();
+  let CL = null;   // the clip player (useClip): an authored tack crossing
   st.mind = MIND.state;
   const CUES = { free: false, busy: false, gust: null, boat: null, sheetRate: 0, jibFill: 1, waveAcc: 0, awa: 0 };
   let P = { heel: 0, pitch: 0, boom: 0, rudder: 0 };
@@ -212,8 +220,11 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       if (windward !== st.side && st.hold < 0.5) {
         st.side = windward; st.plan.length = 0;
         const nl = -windward, here = st.mv ? st.mv.b : st.at;
-        if (here.k === 'winch' && here.s !== nl) st.plan.push({ dwell: C.releaseS, work: 'release' });
-        st.plan.push({ go: { k: 'winch', s: nl } }, { dwell: C.tailS, work: 'tail' }, { go: { k: 'rail', s: windward, z: st.railZ } });
+        if (CL && !st.mv && st.at.k === 'rail' && st.at.s === nl) st.plan.push({ go: { k: 'rail', s: windward, z: C.crew.z }, clip: true });   // the authored crossing, seat to seat (the clip's own seats: CREW.crew.z)
+        else {
+          if (here.k === 'winch' && here.s !== nl) st.plan.push({ dwell: C.releaseS, work: 'release' });
+          st.plan.push({ go: { k: 'winch', s: nl } }, { dwell: C.tailS, work: 'tail' }, { go: { k: 'rail', s: windward, z: st.railZ } });
+        }
         st.tail.want = false;   // the old sheet's tail let go as she comes through the wind
       }
       // the player trims: to the working sheet's winch (the leeward one) and work it while the trim goes on, back to the rail after
@@ -228,12 +239,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     // the plan: a move (a slide along her seat, or a scramble across the cockpit), a dwell (at the winch: tailing, releasing, trimming)
     if (st.mv) {
       st.mv.u += dt / st.mv.dur;
-      if (st.mv.u >= 1) { st.at = st.mv.b; st.arrived = st.t; if (st.mv.cross || st.at.k === 'rail') st.body.crew.yV -= st.mv.cross ? 0.45 : 0.2; st.mv = null; }   // down onto the seat: the landing's bounce
+      if (st.mv.u >= 1) {
+        st.at = st.mv.b; st.arrived = st.t;
+        if (st.mv.clip) { FEET.reset(); FEET.update(st.t, CLF.end, CLF.endYaw); }   // the clip sat her down: her feet stay where it set them
+        else if (st.mv.cross || st.at.k === 'rail') st.body.crew.yV -= st.mv.cross ? 0.45 : 0.2;   // down onto the seat: the landing's bounce
+        st.mv = null;
+      }
     } else for (let n = 0; n < 3 && !st.mv && st.plan.length && st.hold < 0.5; n++) {   // a dwell done goes straight on to the next move
       const q = st.plan[0];
       if (q.go) {
         st.plan.shift();
-        if (q.go.k !== st.at.k || q.go.s !== st.at.s || Math.abs((q.go.z ?? C.crew.z) - (st.at.z ?? C.crew.z)) > 0.01) st.mv = { a: st.at, b: q.go, u: 0, cross: q.go.s !== st.at.s, dur: q.go.s !== st.at.s ? C.crossS : C.slideS, turn: 0 };
+        const clip = q.clip && CL && st.at.k === 'rail' && q.go.s !== st.at.s;
+        if (q.go.k !== st.at.k || q.go.s !== st.at.s || Math.abs((q.go.z ?? C.crew.z) - (st.at.z ?? C.crew.z)) > 0.01) st.mv = { a: st.at, b: q.go, u: 0, cross: q.go.s !== st.at.s, dur: clip ? CL.clip.duration : q.go.s !== st.at.s ? C.crossS : C.slideS, turn: 0, clip, t0: -1 };
       } else {
         if (!q.counted) { q.t = (q.t ?? 0) + dt; q.counted = true; }
         if (q.work === 'trim' && trimming) q.t = 0;   // still trimming: stay at it
@@ -481,7 +498,9 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   function crew(sc) {
     const T = TC, heel = P.heel ?? 0, hold = st.hold, b = st.body.crew, w = want.crew;
     let Q;
-    if (!st.mv) Q = stationPose(st.at, sc, PA);
+    const mvClip = st.mv?.clip ? st.mv : null;
+    if (mvClip) Q = mvClip.u < 0.5 ? stationPose(mvClip.a, sc, PA) : stationPose(mvClip.b, sc, PA);   // the procedural pose the clip blends from (her old seat) and into (her new one)
+    else if (!st.mv) Q = stationPose(st.at, sc, PA);
     else {
       const mv = st.mv, u = mv.u, A = stationPose(mv.a, sc, PA), Bp = stationPose(mv.b, sc, PB), sA = mv.a.s, sB = mv.b.s, dk = st.duck;
       Q = PA;   // blended in place over A's
@@ -561,7 +580,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     T.hip[0] = Q.hip[0]; T.hip[1] = Q.hip[1] + b.y; T.hip[2] = Q.hip[2];
     // the gaze (render/boat/crewMind.js) on her seat: the head turns first (a quick, well damped spring), the chest follows a share
     // of it (seated, up to 26°); elsewhere the pose's own head
-    let yT = Q.hy, pT = Q.hp, twT = 0;
+    let yT = mvClip ? 0 : Q.hy, pT = mvClip ? 0 : Q.hp, twT = 0;
     if (!st.mv && st.at.k === 'rail' && hold < 0.5) {
       const d = gazeDir(st.mind.gaze, Q), f0 = fwdOf(Q.a), r0 = acrossOf(Q.a);
       const yaw = Math.atan2(d[0] * r0[0] + d[2] * r0[2], d[0] * f0[0] + d[2] * f0[2]);
@@ -571,13 +590,14 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     easeHead(yT, pT, twT);
     const a = Q.a + HD.tw, fwd = fwdOf(a); T.across = acrossOf(a); T.footFwd = fwdOf(Q.fa);
     w.a = Q.wa; w.f = Q.wf; w.ha = 0; w.hf = 0;
+    if (mvClip) { const k = 1 - Math.min(1, smooth(0, CLIP.blendS, mvClip.u * CL.clip.duration) * (1 - smooth(CL.clip.duration - CLIP.blendS, CL.clip.duration, mvClip.u * CL.clip.duration))); w.a *= k; w.f *= k; }   // the clip's own lean is its pose: the balance wants none against the boat
     const [ra, rf] = relOf(b), crossing = st.mv?.cross ? 1 : 0;
     upOf(ra, rf - breath(st.t, 0.4), T.up); upOf(ra * lerp(BAL.crew.pelvis, 0.5, crossing), rf * lerp(0.3, 0.45, crossing), T.pelvisUp);
     upOf(b.hp - heel, b.ht + M.pitch, T.headUp);
     // the feet: planted where they were set down, stepped where the pose wants them (crewFeet: no slide, steps as long as the way)
     for (let f = 0; f < 2; f++) { WANT[f][0] = Q.feet[f][0]; WANT[f][1] = Q.feet[f][2]; WYAW[f] = Q.fa; }
     const dy = T.hip[1] - 0.07 - (D.sole + 0.085 * sc), legR = 0.84 * sc;   // the leg's reach from the hips' middle (the figure's 0.82 m leg from its hip joint, a little short of straight)
-    HIPXZ[0] = Q.hip[0]; HIPXZ[1] = Q.hip[2]; HIPXZ[2] = Math.sqrt(Math.max(0.04, legR * legR - dy * dy)); FEET.update(st.t, WANT, WYAW, HIPXZ);
+    HIPXZ[0] = Q.hip[0]; HIPXZ[1] = Q.hip[2]; HIPXZ[2] = Math.sqrt(Math.max(0.04, legR * legR - dy * dy)); if (!mvClip) FEET.update(st.t, WANT, WYAW, HIPXZ);   // (the clip plants her feet itself)
     for (let f = 0; f < 2; f++) {
       const o = FEET.foot(f);
       T.feet[f][0] = o.x; T.feet[f][1] = D.sole + 0.085 * sc + o.lift; T.feet[f][2] = o.z;
@@ -585,11 +605,61 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       T.kneePole[f][0] = fwd[0] * 0.55 + T.footFwds[f][0] * 0.25; T.kneePole[f][1] = 0.6; T.kneePole[f][2] = fwd[2] * 0.55 + T.footFwds[f][2] * 0.25;   // the knee over the toes, led by the hips' way
     }
     if (!st.mv && st.at.k === 'rail') for (let f = 0; f < 2; f++) { T.kneePole[f][0] = -st.at.s * 0.7; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = 0; }
+    if (mvClip) { const s = mvClip.u < 0.5 ? mvClip.a.s : mvClip.b.s; for (let f = 0; f < 2; f++) { T.kneePole[f][0] = -s * 0.7; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = 0; } }
     settle(EC, T, ARMS.wCrew, Q.hands, Q.poles);
     for (let h = 0; h < 2; h++) for (let i = 0; i < 3; i++) T.palm[h][i] = Q.palms[h][i];
-    T.headLevel = 1; T.headPitch = HD.p; T.headYaw = HD.y;
+    T.headLevel = 1; T.headPitch = HD.p; T.headYaw = HD.y; T.pelvisAcross = null;
+    if (mvClip) clipLayer(mvClip, T, sc);
     tailEnd(Q);
     return T;
+  }
+  // the authored crossing on top of the procedural targets just set (T: her old seat's pose in the clip's first half, her new seat's
+  // in its second): the clip's pose (mirrored when she crosses from starboard), leaned with the balance against the heel (the
+  // clip is in the boat's frame: the chest takes the balance's lean, the pelvis half of it, the arms ride with the chest), the
+  // gaze's share on the head; blended in and out over CLIP.blendS; her feet are the clip's (planted where it plants them: at the
+  // start each foot keeps where it stood until its first step, so nothing slides)
+  const TCL = mkT([0, 0, 1], 0.1, null), CLF = { start: [[0, 0], [0, 0]], lift: [0, 0], land: [0, 0], end: [[0, 0], [0, 0]], endYaw: [0, 0] };
+  TCL.footFwds = [[1, 0, 0], [1, 0, 0]]; TCL.pelvisAcross = [0, 0, 0]; const PAC = [0, 0, 0], GQ = { hip: null };
+  const rotZ = (v, c, s0) => { const x = v[0], y = v[1]; v[0] = c * x + s0 * y; v[1] = -s0 * x + c * y; };   // about the boat's fore-aft axis: + leans toward starboard
+  function clipLayer(mv, T, sc) {
+    const clip = CL.clip, dur = clip.duration, tc = clamp(mv.u, 0, 1) * dur, mirror = mv.a.s !== clip.from;
+    const ps = CL.sample(tc, mirror);
+    CL.targets(ps, TCL);
+    if (mv.t0 < 0) {   // the first frame: where each foot stands now (the old seat's stance), and when the clip first lifts each
+      mv.t0 = st.t;
+      for (let f = 0; f < 2; f++) {
+        const o = FEET.foot(f); CLF.start[f][0] = o.x - TCL.feet[f][0]; CLF.start[f][1] = o.z - TCL.feet[f][2];
+        let i = 0; const c = clip.contact[mirror ? 1 - f : f]; while (i < c.length && c[i]) i++; let j = i; while (j < c.length && !c[j]) j++;
+        CLF.lift[f] = i / clip.fps; CLF.land[f] = j / clip.fps;
+      }
+      const e = CL.sample(dur, mirror); CL.targets(e, TCL);
+      for (let f = 0; f < 2; f++) { CLF.end[f][0] = TCL.feet[f][0]; CLF.end[f][1] = TCL.feet[f][2]; CLF.endYaw[f] = Math.atan2(TCL.footFwds[f][2], TCL.footFwds[f][0]); }
+      CL.targets(CL.sample(tc, mirror), TCL);
+    }
+    // the balance's lean against the boat (across: the chest's world lean less the heel), about the hips
+    const ra = st.body.crew.psi - (P.heel ?? 0), c = Math.cos(ra), s0 = Math.sin(ra), cp = Math.cos(ra * CLIP.pelvisLean), sp = Math.sin(ra * CLIP.pelvisLean);
+    rotZ(TCL.up, c, s0); rotZ(TCL.across, c, s0); rotZ(TCL.pelvisUp, cp, sp); rotZ(TCL.pelvisAcross, cp, sp);
+    for (let h = 0; h < 2; h++) { const q = TCL.hands[h], dx = q[0] - TCL.hip[0], dy = q[1] - TCL.hip[1]; q[0] = TCL.hip[0] + c * dx + s0 * dy; q[1] = TCL.hip[1] - s0 * dx + c * dy; rotZ(TCL.palm[h], c, s0); }
+    // the gaze's share on the head (her eyes still go to a gust or a boat as she crosses)
+    GQ.hip = TCL.hip; const d = gazeDir(st.mind.gaze, GQ), ux = TCL.across, uu = TCL.up, fx = uu[1] * ux[2] - uu[2] * ux[1], fz = uu[0] * ux[1] - uu[1] * ux[0];
+    TCL.headYaw += clamp(CLIP.gaze * Math.atan2(d[0] * ux[0] + d[2] * ux[2], d[0] * fx + d[2] * fz), -CLIP.gazeMax, CLIP.gazeMax);
+    // the feet: the clip's, the first stance where she stood (until each foot's first step lands)
+    for (let f = 0; f < 2; f++) {
+      const k = tc < CLF.lift[f] ? 1 : 1 - smooth(CLF.lift[f], CLF.land[f], tc);
+      T.feet[f][0] = TCL.feet[f][0] + CLF.start[f][0] * k; T.feet[f][1] = TCL.feet[f][1]; T.feet[f][2] = TCL.feet[f][2] + CLF.start[f][1] * k;
+      for (let i = 0; i < 3; i++) T.footFwds[f][i] = TCL.footFwds[f][i];
+    }
+    // the blend: the procedural pose (her seats) at both ends, the clip between
+    const wgt = smooth(0, CLIP.blendS, tc) * (1 - smooth(dur - CLIP.blendS, dur, tc)), nl = (a, bb) => { for (let i = 0; i < 3; i++) a[i] = lerp(a[i], bb[i], wgt); const l = len(a) || 1; a[0] /= l; a[1] /= l; a[2] /= l; };
+    T.pelvisAcross = PAC; PAC[0] = T.across[0]; PAC[1] = T.across[1]; PAC[2] = T.across[2];
+    for (let i = 0; i < 3; i++) T.hip[i] = lerp(T.hip[i], TCL.hip[i], wgt);
+    nl(T.up, TCL.up); nl(T.pelvisUp, TCL.pelvisUp); nl(T.across, TCL.across); nl(T.pelvisAcross, TCL.pelvisAcross);
+    for (let h = 0; h < 2; h++) {
+      for (let i = 0; i < 3; i++) { T.hands[h][i] = lerp(T.hands[h][i], TCL.hands[h][i], wgt); T.elbowLocal[h][i] = lerp(T.elbowLocal[h][i], TCL.elbowLocal[h][i], wgt); }
+      nl(T.palm[h], TCL.palm[h]); nl(T.kneePole[h], TCL.kneePole[h]);
+    }
+    T.headYaw = lerp(T.headYaw, TCL.headYaw, wgt); T.headPitch = lerp(T.headPitch, TCL.headPitch, wgt); T.headLevel = lerp(T.headLevel, 0, wgt);
+    st.clipW = wgt;
   }
   // the head's turn and the chest's twist toward the gaze: critically damped springs on the clock (a second read in one frame: the same)
   const HD = { t: -1, y: 0, yv: 0, p: 0, pv: 0, tw: 0, twv: 0 };
@@ -644,6 +714,8 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     targets: (who, sc = 1) => (who === 'helm' ? helm(sc) : crew(sc)),
     tail: () => (st.tail.drawn ? { held: TAIL.held, end: st.tail.end, side: st.tail.w } : null),
     get state() { return st; },
+    useClip(player) { CL = player ?? null; },
+    get clip() { return CL; },
     reset() { st.first = true; st.cross = -1; st.hold = 0; st.hike = 0; st.duck = 0; st.firm = 0; st.t = 0; for (const g of st.grips) g.q = -1; for (const b of Object.values(st.body)) b.init = false; EH.t = EC.t = -1; HD.t = -1; FEET.reset(); for (const E of [TH, TC]) for (const p of E.elbowPrev) p[0] = p[1] = p[2] = 0; },
   };
 }

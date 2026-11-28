@@ -36,6 +36,7 @@ export const V2_ROWS = Object.freeze([
   str('teahouse', 'Fannette Island\'s tea house (desktop only: src/core/features.js teaHouse): ?teahouse=0 off (v1\'s simple ruin stays on the summit, as on a phone or a tablet)'),
   str('oldruin', 'v1\'s simple box ruin on Fannette Island (src/core/features.js oldRuin): ?oldruin=1 shows it where the tea house is off (a phone, a tablet, ?teahouse=0)'),
   str('buildings', 'the lake\'s buildings, the Stateline towers, the gondola and the marina\'s boats (v2/render/buildings.js; src/core/features.js buildings): ?buildings=0 off, =1 on (a phone too)'),
+  opt('crewclip', 'the crew\'s tack crossing from an authored clip (v2/render/boat/crewClip.js; v2/assets/crew/tack-cross.json, baked from motion capture by tools/crew-clip-bake.py): ?crewclip=1 plays it, seat to seat, with the procedural layer on top (the balance, the gaze, the blends); off by default: the procedural crossing (the spike\'s A/B)'),
   opt('dock', 'docking phase 2 (v2/sim/berthMark.js): ?dock=1 shows the berth\'s dashed cream outline on the water at the nearest free slip or alongside berth of Lakeside Marina when her bow is within 25 m of it under 1.5 m/s (off by default)'),
   str('anchored', 'boats at anchor in the bay\'s anchorages and on a Boat Camp ball (src/core/features.js anchoredBoats): ?anchored=0 off, =1 on (a phone too)'),
   str('mirrors', 'the boats\' mirrors in the water (src/core/features.js boatMirrors): ?mirrors=0 off, =1 the glass boat\'s (a phone too), =all every boat\'s and kayak\'s (parked)'),

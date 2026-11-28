@@ -95,7 +95,7 @@ const crewWorld = (c) => {
 const CREW_ROW = {
   id: 'crew', group: 'kayaks', createAt: 'living', statsAt: 'living',
   on: (c) => c.boatOn && c.feature('crew').tier !== 'off',
-  create: (c) => createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless }),
+  create: (c) => createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip }),
   at: {
     'fill.living': (w, c, f) => {
       w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, world: crewWorld(c) });
