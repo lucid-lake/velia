@@ -18,6 +18,11 @@ export const MODEL_UPLOAD_BYTES = 1 << 20;   // a frame's slice of the vertex se
 export const TEX_SIZE = Object.freeze([1024, 512]);   // every image's layer (the dodger's are 1024 × 512; the 512² ones stretch)
 export const LOD = Object.freeze({ nearM: 15, detailM: 24, band: 1, hyst: 0.05 });   // cockpitLook.js NEAR_M (± 5 %), hullDetailLod (24 ± 1 m)
 export const STANCHION_Z = Object.freeze([-3.5, -1.23, 1.05, 3.33, -0.74]);   // hullMaterials.js: the stanchion bases and the chainplate
+export const STAIN_FADE_M = Object.freeze([0.0012, 0.0035]);   // the stainless tea stain's fade by the pixel's footprint on the part (m a pixel: kept, gone)
+// the GLB textures' fade by the pixel's footprint in UV (tiles a pixel: kept, gone): a tiled weave or canvas whose repeat is wider
+// than a pixel keeps its tile pattern through every mip, and 160 repeats along the stern bolster read as a braided rope from the
+// close chase camera (2026-11-27); past the fade the colour is the tile's mean (the 1 × 1 mip) and the normal map is flat
+export const TEX_FADE_UV = Object.freeze([0.03, 0.12]);
 
 // the WGSL that every GLB pipeline shares (on top of render/boat.js's MODEL + LIGHT_FN)
 export const GLB_HEAD = `
@@ -58,7 +63,7 @@ fn noise3(p: vec3f) -> f32 {
 fn n01(p: vec3f) -> f32 { return noise3(p) * 0.5 + 0.5; }
 // the screen-door dissolve of the swap (render/boat.js): interleaved gradient noise per pixel
 fn ign(px: vec2f) -> f32 { return fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715)))); }
-struct Surf { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, n: vec3f, coatN: vec3f, f0s: f32 }
+struct Surf { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, n: vec3f, coatN: vec3f, f0s: f32, lake: f32 }   // lake: this face mirrors the lake below the horizon (the gloss topsides)
 `;
 
 // v1's materials (hullMaterials.js) as a surface: the local position lp and normal nl are the HULL frame's (the merged
@@ -117,6 +122,7 @@ fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, s: ptr
     let gloss = 1.0 + noise3(lp * vec3f(0.55, 0.9, 0.42) + 3.1) * 0.05;   // the coat's faint unevenness (gelcoat's drift)
     a = mix(a, tintOf(tint) * gloss, tops);
     (*s).rough = mix((*s).rough, 0.10, tops); (*s).coat = mix((*s).coat, 0.78, tops); (*s).coatRough = mix((*s).coatRough, 0.05, tops);
+    (*s).lake = tops;   // the close chase camera (2026-11-27): a gloss navy hull seen from astern mirrors the water under the horizon, not a flat horizon sky
   }
   a = mix(a, LIV_CREAM, boot);
   a = mix(a, LIV_GOLD, cove);
@@ -150,8 +156,12 @@ fn nonskid(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, dpx: vec3f, dpy: vec3f, 
   (*s).alb = vc * mix(1.0, mix(0.90, 1.02, h), fade) * mix(1.0, 0.84, grime * grime) * (0.96 + noise3(lp * vec3f(0.7, 1.0, 0.5)) * 0.06) * dirt * trodden * scale;
   (*s).rough = mix(0.74, mix(0.80, 0.58, h), fade) - path * 0.1; (*s).metal = 0.0; (*s).coat = 0.0;
 }
-fn stainless(lp: vec3f, s: ptr<function, Surf>) {
-  let spot = smoothstep(0.62, 0.78, n01(lp * 70.0)) * smoothstep(-0.1, 0.5, noise3(lp * 4.0 + 8.0));
+// fw: the pixel's footprint on the part (m): the tea stain's 70-cycle speckle (4 mm spots on a 14 mm lattice) fades to its mean
+// once a pixel spans more than about a spot (the close chase camera, 2026-11-27: at 6 mm a pixel the pushpit's top rail read as a
+// braided rope; the helm view at 1 mm a pixel keeps the stains)
+fn stainless(lp: vec3f, fw: f32, s: ptr<function, Surf>) {
+  let fine = 1.0 - smoothstep(${STAIN_FADE_M[0]}, ${STAIN_FADE_M[1]}, fw);
+  let spot = mix(0.07, smoothstep(0.62, 0.78, n01(lp * 70.0)), fine) * smoothstep(-0.1, 0.5, noise3(lp * 4.0 + 8.0));
   let haze = n01(lp * 9.0);
   (*s).alb = mix(vec3f(0.58, 0.575, 0.56), vec3f(0.42, 0.33, 0.24), spot * 0.55);
   (*s).rough = mix(0.15, 0.27, haze) + spot * 0.2; (*s).metal = 1.0; (*s).coat = 0.0;
@@ -170,7 +180,10 @@ fn teak(lp: vec3f, uv: vec2f, duvx: vec2f, duvy: vec2f, vc: vec3f, s: ptr<functi
   let aaU = smoothstep(0.12, 0.45, fu); let aaV = smoothstep(0.004, 0.02, fv);
   let seam = max(mix(seamU, S * 2.0, aaU), mix(seamV, 0.0035 * 2.0 / 2.2, aaV));
   let g1 = n01(vec3f(f * TEAK_W * 160.0, v * 1.6, idx * 1.37)); let g2 = n01(vec3f(f * TEAK_W * 45.0, v * 0.5, idx * 2.11 + 7.0));
-  let late = smoothstep(0.55, 0.85, g1) * 0.7 + smoothstep(0.6, 0.9, g2) * 0.4;
+  // the grain's lines run across the plank 6 mm apart (g1; g2 at 22 mm): past a pixel that spans a third of a plank they alias into
+  // a diagonal braid (the close chase camera, 2026-11-27: the stern perch pad read as a wrapped rope), so each fades to its mean
+  let aaG1 = 1.0 - smoothstep(0.04, 0.12, fu); let aaG2 = 1.0 - smoothstep(0.15, 0.40, fu);
+  let late = mix(0.21, smoothstep(0.55, 0.85, g1), aaG1) * 0.7 + mix(0.17, smoothstep(0.6, 0.9, g2), aaG2) * 0.4;
   var wood = mix(vec3f(0.125, 0.042, 0.008), vec3f(0.058, 0.018, 0.003), min(late, 1.0)) * (0.82 + r1 * 0.36);
   let bloom = 0.08 + r3 * 0.10 + noise3(lp * vec3f(1.4, 1.4, 0.8) + 4.4) * 0.10;
   let trod = (1.0 - smoothstep(0.45, 0.60, lp.y)) * (1.0 - smoothstep(0.25, 0.55, abs(lp.x))) * 0.12;
@@ -215,22 +228,25 @@ fn perturb(n: vec3f, q0: vec3f, q1: vec3f, st0: vec2f, st1: vec2f, mapN: vec3f) 
   let sc = select(inverseSqrt(det), 0.0, det == 0.0);
   return normalize(T * (mapN.x * sc) + B * (mapN.y * sc) + n * mapN.z);
 }
+// the textures' fade by the pixel's UV footprint (TEX_FADE_UV): 0 the texture, 1 its tile mean and a flat normal
+fn texFar(duvx: vec2f, duvy: vec2f) -> f32 { return smoothstep(${TEX_FADE_UV[0]}, ${TEX_FADE_UV[1]}, max(length(duvx), length(duvy))); }
 // the material record → the surface (in the HULL frame; the caller turns the normals to the world)
 fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy: vec2f) -> Surf {
   var s: Surf;
   let nl0 = normalize(v.nl) * select(-1.0, 1.0, ff);   // two-sided: the normal on the camera's side
-  s.n = nl0; s.coatN = nl0; s.f0s = 1.0;
+  s.n = nl0; s.coatN = nl0; s.f0s = 1.0; s.lake = 0.0;
   let vc = select(vec3f(1.0), v.col.rgb, mt.ex.x > 0.5);
   let kind = i32(mt.kind.x + 0.5);
   if (kind == ${KIND.name} && M.r.w > 0.5) { discard; }   // a rival's blank transom (render/boat.js RIVAL_R: the player's name is hers alone)
   s.alb = mt.base.rgb * vc; s.metal = mt.mr.x; s.rough = mt.mr.y; s.coat = mt.mr.z; s.coatRough = mt.mr.w;
-  if (mt.kind.y >= 0.0) { s.alb *= textureSampleGrad(texC, sRep, v.uv, i32(mt.kind.y), duvx, duvy).rgb; }
-  if (mt.kind.w >= 0.0) { let t = textureSampleGrad(texD, sRep, v.uv, i32(mt.kind.w), duvx, duvy); s.rough *= t.g; s.metal *= t.b; }
+  let far = texFar(duvx, duvy);
+  if (mt.kind.y >= 0.0) { let l = i32(mt.kind.y); s.alb *= mix(textureSampleGrad(texC, sRep, v.uv, l, duvx, duvy).rgb, textureSampleLevel(texC, sRep, v.uv, l, 16.0).rgb, far); }
+  if (mt.kind.w >= 0.0) { let l = i32(mt.kind.w); let t = mix(textureSampleGrad(texD, sRep, v.uv, l, duvx, duvy), textureSampleLevel(texD, sRep, v.uv, l, 16.0), far); s.rough *= t.g; s.metal *= t.b; }
   if (kind == ${KIND.gelcoat}) { gelcoat(v.lp, nl0, vc, mt.ex.y, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); } }
   else if (kind == ${KIND.livery}) { livery(v.lp, nl0, vc, mt.ex.y, v.uv.x, M.p.w, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); } }
   else if (kind == ${KIND.nonskid}) { nonskid(v.lp, nl0, vc, mt.ex.y, dpx, dpy, &s); }
   else if (kind == ${KIND.antifouling}) { s.alb = vc * mix(0.85, 1.12, n01(v.lp * vec3f(3.0, 6.0, 3.0))); s.rough = 0.9; s.metal = 0.0; if (M.q.x > 0.0) { underbody(v.lp, clamp(M.q.x, 0.0, 1.0), &s); } }
-  else if (kind == ${KIND.stainless}) { stainless(v.lp, &s); }
+  else if (kind == ${KIND.stainless}) { stainless(v.lp, max(length(dpx), length(dpy)), &s); }
   else if (kind == ${KIND.teak}) { teak(v.lp, v.uv, duvx, duvy, vc, &s); }
   return s;
 }
@@ -254,13 +270,18 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
   // gelcoat's clear coat is satin, not a mirror; a thin wet sheen only where the water just ran off (the band over the waterline).
   // Upright (q.x 0) nothing here runs: the approved look, bit for bit.
   let kdK = clamp(M.q.x, 0.0, 1.0);
+  // the lake in the reflections (lk): the knocked-down hull's faces, and (2026-11-27) the gloss topsides upright too (s.lake): what a
+  // face reflects below the horizon is the water (the sky at the water's Fresnel over the deep's own light)
+  let lk = max(kdK, s.lake);
   var below = 0.0; var lakeR = vec3f(0.0); var lakeC = vec3f(0.0);
   if (kdK > 0.0) {
     let wet = (1.0 - smoothstep(0.0, 0.35, world.y - select(M.q.y, waterAt(world.xz), wpOn()))) * kdK;   // the band the water just ran off (the drawn water's height there)
     if (rough > 0.6) { rough = mix(rough, 0.97, kdK); f0s = mix(f0s, 0.5, kdK); }   // the antifouling (0.9): matte, a low sheen
     rough = mix(rough, rough * 0.55, wet);
     coatRough = mix(coatRough, mix(0.32, 0.12, wet), kdK); coat = mix(coat, coat * 0.6, kdK * (1.0 - wet));
-    let Rr = reflect(-V, nW); below = (1.0 - smoothstep(-0.06, 0.0, Rr.y)) * kdK;
+  }
+  if (lk > 0.0) {
+    let Rr = reflect(-V, nW); below = (1.0 - smoothstep(-0.06, 0.0, Rr.y)) * lk;
     let Rm = normalize(vec3f(Rr.x, abs(Rr.y), Rr.z));
     let Rcr = reflect(-V, cW); let Rcm = normalize(vec3f(Rcr.x, abs(Rcr.y), Rcr.z));
     let deep = WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * RINF;
@@ -274,7 +295,8 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
   let nv = max(dot(nW, V), 0.0);
   var fres = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
   var envL = skyMirror(R);
-  if (kdK > 0.0) { fres = mix(fres, f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0), kdK); envL = mix(envL, lakeR, below); }   // a rough face's Fresnel (Fdez-Agüera 2019)
+  if (kdK > 0.0) { fres = mix(fres, f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0), kdK); }   // a rough face's Fresnel (Fdez-Agüera 2019)
+  if (lk > 0.0) { envL = mix(envL, lakeR, below); }
   let env = envL * fres * (1.0 - 0.7 * rough);
   let spec = ggxSpec(nW, V, sd, rough, f0) * eSun;
   var col = diff + env + spec;
@@ -282,7 +304,7 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
     let fc = 0.04 + 0.96 * pow(1.0 - max(dot(cW, V), 0.0), 5.0);
     var Rc = reflect(-V, cW); Rc = normalize(vec3f(Rc.x, max(Rc.y, 0.02), Rc.z));
     var skyC = skyMirror(Rc);
-    if (kdK > 0.0) { skyC = mix(skyC, lakeC, kdK); }
+    if (lk > 0.0) { skyC = mix(skyC, lakeC, lk); }
     let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxSpec(cW, V, sd, max(coatRough, 0.04), vec3f(0.04)) * eSun;
     col = col * (1.0 - coat * fc) + coatL * coat;
   }
@@ -307,7 +329,7 @@ ${SHADE_FN}
   var s = surfaceOf(v, mt, ff, dpx, dpy, duvx, duvy);
   var nW = toWorld(s.n);
   if (mt.kind.z >= 0.0) {
-    let t = textureSampleGrad(texD, sRep, v.uv, i32(mt.kind.z), duvx, duvy).xyz * 2.0 - 1.0;
+    let t = mix(textureSampleGrad(texD, sRep, v.uv, i32(mt.kind.z), duvx, duvy).xyz * 2.0 - 1.0, vec3f(0.0, 0.0, 1.0), texFar(duvx, duvy));
     nW = perturb(nW, wdx, wdy, duvx, duvy, t);
   }
   let cW = select(nW, toWorld(s.coatN), i32(mt.kind.x + 0.5) == ${KIND.gelcoat});

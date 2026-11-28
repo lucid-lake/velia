@@ -54,7 +54,7 @@ import { nightLevels, NIGHT, nightLoadDue, nightCover, purkinjeAmount, purkinjeS
 // M5e: v1's thunderstorm on v2's frame (sim/storm.js), its rain and bolts (render/storm.js) and v1's thunder (src/weather/stormAudio.js):
 // one chunk, fetched only where the registry's storm row is on (owner 2026-11-18: none on a phone; sim/stormOff.js stands in there)
 import { createStormOff } from './sim/stormOff.js';
-import { stormSea } from './sim/stormSea.js';   // storm round 2: the storm's sea (the cheat on its wind and fetch)
+import { stormSea, stormMove } from './sim/stormSea.js';   // storm round 2: the storm's sea (the cheat on its wind and fetch)
 import { createAudio } from './engine/audio.js';
 import { createGust } from './sim/gust.js';
 import { createWindTex, windTexLive } from './sim/windTex.js';   // audit W1–W3: v1's wind texture for the water (the gusts, the caps' and the lanes' local wind)
@@ -1014,6 +1014,24 @@ async function boot() {
   const deckCover = { value: clouds.deck.coverage };
   const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false });   // a phone: no Storm row (the top bar's, Setup's, Cruise's)
   if (pendingPick?.weather && pendingPick.weather !== 'fair' && wx.rows.some((r) => r.id === pendingPick.weather)) wx.pick(pendingPick.weather);   // the card's weather, kept across the start's reload
+  // the storm's place (2026-11-27, the real sea; sim/stormSea.js STORM_PLACE): Storm picked in Sail from short fetch (a bay, a lee)
+  // moves her to the open lake first, so the real sea there reads as a storm; enough sea room, a race, Cruise, the slip or a
+  // played thing: she stays where she is. Only the menu's pick: the card's weather above keeps the start the player chose
+  if (B && wx.rows.some((r) => r.id === 'storm')) {
+    const pickNow = wx.pick;
+    wx.pick = (id) => {
+      if (id === 'storm' && !storm.running) {
+        try {
+          if (modes.current === homeId() && !regatta?.on && !cruise?.on && !B.sea?.berthed && !player.played) {
+            const s = B.state, d = [Math.cos(windNow.travelRad), Math.sin(windNow.travelRad)];
+            const mv = stormMove({ fetchM: fetchAt((px, pz) => terrain.field.height(px, pz), s.x, s.z, d), dirDeg: windNow.dirDeg });
+            if (mv) { B.place({ ...mv, speed: Math.max(0, s.u ?? 0) }); seaAt.n = 0; }   // the sea's fetch traced again on the next frame
+          }
+        } catch { /* before the modes are up (the boot): she stays */ }
+      }
+      return pickNow(id);
+    };
+  }
   // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
   // thins away from the sunset to the sun's -5 deg, the show's sky is clear; a storm, Cloudy and a URL's ?cloudcov keep theirs. coverNow:
   // the deck drawn this frame (the night-sky line reads it too)

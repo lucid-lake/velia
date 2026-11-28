@@ -21,7 +21,7 @@ const TOL = 10;
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const W = 1280, H = 720;
-const Q = 'hour=18.25&wind=2&start=2300,-1400&heading=330&weather=storm&cloudcov=0.6&stormref=2300,-1400&stormt=147&settle=8';
+const Q = 'hour=18.25&wind=2&start=11000,-19000&heading=330&weather=storm&cloudcov=0.6&stormref=11000,-19000&stormt=147&settle=8';   // since 2026-11-27 mid-lake (sim/stormSea.js STORM_PLACE: the real sea's sea room); v1's lock was measured off Emerald Bay's mouth
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });

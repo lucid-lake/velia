@@ -68,13 +68,13 @@ test('the Weather menu without a storm: Clear and Fair only, Storm refused, the 
 
 // storm round 2 (2026-11-18): the sea's inputs under the outflow; calmer (2026-11-26): only a little bigger than the fair day's
 import { stormSea, STORM_SEA } from '../sim/stormSea.js';
-import { seaTables, seaWeights, composeSea, significantHeight, LENGTHS, CPU_CASCADES } from '../sim/spectrum.js';
+import { seaTables, seaWeights, composeSea, significantHeight, hsLaw, LENGTHS, CPU_CASCADES, SEA_DEFAULT, seaState } from '../sim/spectrum.js';
 import { createWeatherState } from '../../src/sim/weather/state.js';
 
 const tablesBy = new Map();
 const hsAt = (U, fetchM, x, z) => {   // the drawn sea's significant height (m) at a spot, as render/water.js composes it (the default sea state)
-  if (!tablesBy.has(U)) tablesBy.set(U, seaTables({ speedMs: U, sea: 'big' }));
-  return significantHeight(composeSea(tablesBy.get(U), seaWeights({ U, fetchM, x, z })), LENGTHS, CPU_CASCADES);
+  if (!tablesBy.has(U)) tablesBy.set(U, seaTables({ speedMs: U, sea: SEA_DEFAULT }));
+  return significantHeight(composeSea(tablesBy.get(U), seaWeights({ U, fetchM, x, z, st: seaState(SEA_DEFAULT) })), LENGTHS, CPU_CASCADES);
 };
 
 test('the storm\'s sea: no storm and the phone\'s stand-in leave it alone; the outflow eases it in; the spot\'s fetch kept', () => {
@@ -85,9 +85,9 @@ test('the storm\'s sea: no storm and the phone\'s stand-in leave it alone; the o
   const o = stormSea({ ...fair }, W);
   assert.ok(Math.abs(o.speedMs - 9.1 / 1.45 * (1 + STORM_SEA.wind)) < 1e-9, 'the day\'s wind (the outflow\'s gain out) x (1 + wind)');
   assert.equal(o.fetchM, fair.fetchM, 'the spot\'s own fetch');
-  assert.ok(o.capK > 1.5, `the whitecaps' share raised: x ${o.capK}`);
+  assert.equal(o.capK, 1, 'the whitecaps\' share is the law\'s at the storm\'s own wind (no storm boost)');
   W.front[3] = 0.5; const h = stormSea({ ...fair }, W);
-  assert.ok(Math.abs(h.speedMs - (fair.speedMs + o.speedMs) / 2) < 1e-9 && h.capK > 1 && h.capK < o.capK, 'half the outflow, half the way');
+  assert.ok(Math.abs(h.speedMs - (fair.speedMs + o.speedMs) / 2) < 1e-9 && h.capK === 1, 'half the outflow, half the way');
   assert.equal(stormSea({ speedMs: 9 }, { on: 1, front: [0, 0, 0, 1] }).speedMs, 9 * (1 + STORM_SEA.wind), 'no gain given: the speed is the day\'s');
 });
 
@@ -109,6 +109,9 @@ test('the storm\'s sea is only a little bigger than the fair day\'s at the storm
     // the first cheat (the sea's wind x 1.6 on the outflow's, the fetch toward 10 km) for contrast: far outside the band
     const old = hsAt(U * gain * 1.6, 10000, s.x, s.z) / fair;
     assert.ok(old > 2, `${s.name}: the first cheat drew x ${old.toFixed(2)}`);
+    // the real sea (2026-11-27): the storm's Hs is the fetch law's for its wind and the spot's fetch, nothing on top
+    const law = hsLaw(o.speedMs, o.fetchM), drawn = hsAt(o.speedMs, o.fetchM, s.x, s.z);
+    assert.ok(Math.abs(drawn / law - 1) < 0.04, `${s.name}: storm ${drawn.toFixed(2)} m, the law ${law.toFixed(2)} m`);
   }
 });
 
@@ -116,4 +119,25 @@ test('a phone (no clouds, no storm) has no Weather rows; clouds or a storm bring
   assert.deepEqual(weatherMenu({ storm: null, deck: { value: 0.4 }, sky: false }).rows, []);
   assert.deepEqual(weatherMenu({ storm: null, deck: { value: 0.4 } }).rows.map((r) => r.id), ['clear', 'fair']);
   assert.deepEqual(weatherMenu({ storm: { running: false }, deck: { value: 0.4 }, sky: false }).rows.map((r) => r.id), ['clear', 'fair', 'storm']);
+});
+
+// the storm's place (2026-11-27, the real sea): the open-lake spot has sea room for the south-westerlies; the Storm pick moves
+// the boat there only from short fetch, on a beam reach
+import { STORM_PLACE, stormMove } from '../sim/stormSea.js';
+import { heightAt as groundHeight } from './helpers/ground.mjs';
+import { fetchAt as fetchOn, hsLaw as law } from '../sim/spectrum.js';
+test('the storm\'s place: deep open water with 15 km of fetch or more for a day\'s wind from 180 to 250 degrees; the move only from short fetch', () => {
+  assert.ok(groundHeight(STORM_PLACE.x, STORM_PLACE.z) < -100, 'deep water');
+  for (const from of [180, 200, 225, 250]) {
+    const a = from * Math.PI / 180, t = Math.atan2(Math.cos(a), -Math.sin(a));
+    const F = fetchOn(groundHeight, STORM_PLACE.x, STORM_PLACE.z, [Math.cos(t), Math.sin(t)], { maxM: 40000 });
+    assert.ok(F >= 15000, `from ${from}: ${F.toFixed(0)} m of fetch`);
+    // the real storm sea there at the default level's outflow wind (15 kn x 1.4 = 10.8 m/s): 2 to 4 ft, NWS Reno's band
+    const h = law(10.8, Math.min(F, 20000)); assert.ok(h > 0.6 && h < 1.2, `from ${from}: Hs ${h.toFixed(2)} m`);
+  }
+  // Emerald Bay's mouth (the old storm pose, about 1 km of fetch): she moves, on a beam reach to the day's wind
+  const mv = stormMove({ fetchM: 1005, dirDeg: 200 });
+  assert.deepEqual(mv, { x: STORM_PLACE.x, z: STORM_PLACE.z, headingDeg: 290 });
+  assert.equal(stormMove({ fetchM: 12000, dirDeg: 200 }), null, 'sea room already: she stays');
+  assert.equal(stormMove({ fetchM: NaN, dirDeg: 200 }), null, 'no fetch read: she stays');
 });

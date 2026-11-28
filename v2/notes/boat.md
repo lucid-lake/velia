@@ -261,6 +261,43 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   elbows out of the torso and the thighs, the palm's turn split, no elbow flip or jump over 0.35 m between frames; a palm asked for
   turns the hand with the forearm's share; a hand asked for inside the body lands a human place).
 
+## The close chase camera's detail (2026-11-27: render/kayaks.js, render/boatCrew.js, render/boatModels.js, boat/models.js)
+
+The default Boat view sits about 1.15 hull lengths astern, 2.7 m up: her transom about 335 px wide at 1280 × 720, a pixel about
+6 mm on her stern. An audit from there (noon in a level-3 wind, 19:00, a beam reach heeled, the marina slip; 1920 × 1080 crops of
+the transom, cockpit, rig, sails and crew) ranked the faults a picky player sees first; the top four are fixed here, the rest left as
+they were (the sail cloth, the stainless rails, the wake's meeting with the hull and the teak sole all held up at this distance).
+1. **The crew read as bare-armed figurines.** The kayakers' figure wears a tee and shorts; from 10 m two sailors in a vest with bare
+   arms and legs looked like toys. `KIT.sailing` (`render/kayaks.js`; an instance asks for it in the hull colour's spare alpha,
+   `INS[4].w`, so kayakers draw bit for bit as before) paints a long-sleeved shell over the arm bones and salopettes over the leg
+   bones by the vertex's slot weights (`KIT_SLOTS`: the clavicles, upper and lower arms; the thighs and calves; the hands, face and
+   neck stay skin), the shell a coated nylon (rougher 0.46, a stronger grazing sheen) and the trousers a matte cloth, both creased
+   by two octaves of folds drawn in the bind frame (`v.bp`: a fold rides its limb through the pose). The salopettes are graphite
+   (`CREW_LOOKS.kit.shorts` #2E333C), not the shorts' black, so their folds read against the teak. No rig, IK or animation file changed.
+2. **The transom's name vanished in her own shadow.** Pure-metal gold (metal 0.9) mirrored the horizon sky and read as a dull olive on
+   the navy; its navy drop shadow did nothing on a navy hull. `NAME_LOOK` (`boat/models.js`): a warm gold leaf at half metal (the
+   diffuse term carries the colour in shade, rough 0.28) over a cream drop shadow, the sign painter's transom lettering.
+3. **The stern bolster read as a braided rope.** The pushpit's full-beam canvas bolster (`cushions`, the weave colour and normal maps,
+   160 repeats along it) kept its tile pattern through every mip, since a repeat (16 mm) is wider than a pixel; from the chase camera
+   it was a diagonal braid, at the golden hour a zebra bar across the helmsman. `texFar` (`render/boatModels.js`, `TEX_FADE_UV`
+   0.03–0.12 tiles a pixel) fades every GLB texture to its tile mean (the 1 × 1 mip) and its normal map to flat by the pixel's UV
+   footprint; the helm view keeps the weave. The same for two procedural grains: the stainless tea stain (4 mm spots on a 14 mm
+   lattice) fades to its mean past `STAIN_FADE_M` 1.2–3.5 mm a pixel, the teak grain (6 mm and 22 mm lines across the plank) past a
+   third of a plank a pixel.
+4. **The gloss topsides reflected a flat horizon.** The reflection vector's `max(R.y, 0.02)` clamp had the navy hull mirror the
+   horizon sky everywhere; from astern a gloss hull mirrors the water below the horizon. The knockdown's lake term (`lakeR`, `lakeC`:
+   the sky at the water's Fresnel over the deep's light) now runs on the livery's topsides upright too (`Surf.lake`); the knockdown's
+   roughness and coat changes stay gated by `M.q.x`.
+- **Not changed, with the reason:** the swim ladder stands in the walk-through transom from the platform to the sole (y 0.30–1.12,
+  never in the water: a stowed ladder, as hardware.glb models it); a first pass hid it under way and was reverted. The crew's kit
+  colours stay the owner's (the orange-red and mustard shells; the PFD a shade apart).
+- **Cost** (M5 Pro, headless, the Boat view at 13:00, 60 frames, ABBA against main under a load average of 7–8): the same 106 calls
+  and 1.67 M triangles (no new geometry); GPU median 9.6 / 9.8 ms against 9.6 / 13.1 ms, the scene pass 3.3 ms on both. Phones: no
+  crew (the feature row), the texture fade is three mixes a textured pixel.
+- **Checks:** `tests/boat-close-detail.test.mjs` (the kit's slot table and weights: sleeves, trousers, a bare hand, head and chest;
+  the lettering's gold at half metal over a light outline; the stain fade's window under one cycle). Goldens that show the boat
+  from the Boat view change (the kit, the name, the bolster) and are listed, not blessed, in the round's log.
+
 ## The helm seen, and the lights at night (2026-11-26: boat/models.js, sim/wake.js, sim/night.js, render/night.js)
 
 - **The wheel's turn:** the king spoke's whipping (`WHEEL_MARK`: matte tan leather #8E6A44 over 12° of the black leather rim's top
