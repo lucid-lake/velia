@@ -20,7 +20,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
-  await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&cinema=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.logbook && window.__velia.m4.front, null, { timeout: 240000 });
   await page.waitForTimeout(400);
   const btn = await page.evaluate(() => { const b = document.querySelector('#lk-load .lk-link[data-go=logbook]'); return { text: b.textContent, dis: b.getAttribute('aria-disabled'), title: b.title, italic: b.style.fontStyle }; });

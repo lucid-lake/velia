@@ -73,7 +73,8 @@ export const ANCHORING = Object.freeze({
   // (closer, lift, at least minUp high), aimed at the water under the roller (aimY); her swing at anchor followed through a tauS
   // low-pass; the view turns no faster than maxDegS (v2/tests/anchor-seen.test.mjs, v2/tests/pages/anchorCamera.page.mjs): on the live
   // Boat view the ease's middle alone reached 16–20°/s (2026-11-18), so the aim is held to capDegS per second, a margin under it
-  bow: { inS: 6, outS: 6, swingDeg: 45, closer: 0.8, lift: 3.5, minUp: 6, aimY: 0.2, tauS: 2.0, maxDegS: 15, capDegS: 14,
+  // (12, was 14: the close chase, 10 m off, turned 15.3–15.6°/s at 14 as she rounded up; 2026-11-27)
+  bow: { inS: 6, outS: 6, swingDeg: 45, closer: 0.8, lift: 3.5, minUp: 6, aimY: 0.2, tauS: 2.0, maxDegS: 15, capDegS: 12,
     // with the gear drawn close (desktop and tablet, owner 2026-11-18: "The anchor line is too thin to be noticed"; sea.hang): the eye
     // dist m from the roller on her own side, bearingDeg off the bow, up m over the water, aimed ahead m forward of the roller at aimY
     // (the water under the roller, where the chain goes in): the anchor on the roller, its splash and the chain hanging into the clear water all in frame
@@ -565,6 +566,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     // the anchor seen: the crew stopping her (the boat's helm rounds her up to sea.rounding), the drop's bow look, the events
     get stopping() { return stopping ? { age: stopping.age } : null; }, get rounding() { return stopping?.rounding ?? (weighing?.lever != null ? weighing.steer ?? null : null); },
     get bowLook() { return bowLook ? { age: bowLook.age, out: bowLook.outAge } : null; },
+    get inBasin() { return !!basin && insidePoly(basin, phys.state.x, phys.state.z); },   // inside the berth's harbour basin (the close chase's marina framing: sim/boat.js)
     // the crew has the lever (stopping her, setting the anchor) or runs the engine it started: the status line stays quiet on them
     get crewHands() { return !!stopping || !!setting || (!!weighing && weighing.lever != null && weighing.stowedAt == null); }, get weighing() { return weighing ? { stowed: weighing.stowedAt != null } : null; }, get crewEngine() { return crewEngine && eng.on; },
     get holdSaid() { return said.hold; },

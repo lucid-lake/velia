@@ -19,7 +19,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const SEEN = { welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const seen = (s) => { try { const k = 'lakeshore.settings.v1', o = JSON.parse(localStorage.getItem(k) ?? '{}'); Object.assign(o, s); localStorage.setItem(k, JSON.stringify(o)); } catch {} };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });   // a person's browser: the panel's default path
-const Q = 'mode=sail&hour=15&seed=1&noload=1&hud=full&cinema=0&pro=1&once=0&fv=1&hm=0&chatter=0';
+const Q = 'mode=sail&hour=15&seed=1&noload=1&hud=full&arrival=0&pro=1&once=0&fv=1&hm=0&chatter=0';
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 const ready = (page) => page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.station?.shown && window.__velia.m4.ui.cockpitUp, null, { timeout: 240000 });
@@ -148,14 +148,14 @@ try {
   }
   // ---------------- the colours: normal play at 13:00 reads all cream; the governor's lower scale reads amber with its ▲ ----------------
   {
-    const { ctx, page, errors } = await open('mode=sail&hour=13&seed=1&noload=1&hud=full&cinema=0&once=0&fv=1&hm=0&chatter=0&perfhud=1');
+    const { ctx, page, errors } = await open('mode=sail&hour=13&seed=1&noload=1&hud=full&arrival=0&once=0&fv=1&hm=0&chatter=0&perfhud=1');
     await ready(page);
     const cells = () => page.evaluate(() => [...document.querySelectorAll('.lk-perf .v')].map((v) => ({ t: v.textContent, lv: v.dataset.level ?? '', c: getComputedStyle(v).color })));
     const cream = await page.waitForFunction(() => { const v = [...document.querySelectorAll('.lk-perf .v')]; return v.length === 6 && v.every((e) => !e.dataset.level && !e.textContent.startsWith('▲')); }, null, { timeout: 45000, polling: 500 }).then(() => true, () => false);
     const c0 = await cells();
     check(cream, `Sail at 13:00, loaded: every line cream, no ▲ (${c0.map((c) => `${c.t}${c.lv ? ` [${c.lv}]` : ''}`).join(' | ')})`);
     check(errors.length === 0, `13:00: no page errors (${errors.slice(0, 2).join(' | ') || 'none'})`);
-    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&hud=full&cinema=0&once=0&fv=1&hm=0&chatter=0&perfhud=1&scale=0.85&gov=0`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&hud=full&arrival=0&once=0&fv=1&hm=0&chatter=0&perfhud=1&scale=0.85&gov=0`, { waitUntil: 'load' });
     await ready(page);
     const amber = await page.waitForFunction(() => { const v = document.querySelectorAll('.lk-perf .v')[2]; return v?.dataset.level === 'amber'; }, null, { timeout: 20000, polling: 250 }).then(() => true, () => false);
     const c1 = await cells();

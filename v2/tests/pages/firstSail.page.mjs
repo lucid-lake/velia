@@ -24,7 +24,7 @@ const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { g
 // the store as v1's welcome leaves it after "New to it" (src/ui/profile.js applyProfile('new')), the pro offer already made
 const NEW = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch {} };   // (the Calm HUD's one-time line already told: it would cut the note at its first fade)
 const LINE = 'Drag the wheel to steer — the crew handles the sails.';
-const URL_ = `${BASE}/?mode=sail&hour=15&seed=1&attract=0&cinema=0`;   // (the cinematic intro holds the first line for its 5.8 s; cinematicIntro.page.mjs tests that)
+const URL_ = `${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0`;
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}'));
 const state = (page) => page.evaluate(() => {
   const h = window.__velia.m4.ui.hint, r = h.el.getBoundingClientRect(), row = h.el.querySelector('.row'), g = document.querySelector('.lk-guide .goal');

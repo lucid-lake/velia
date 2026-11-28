@@ -40,15 +40,15 @@ test('the six devices: every feature\'s tier', () => {
 
 // step 3: the behaviours
 const WANT_B = {
-  //                deskTrim binoculars deskEnter quietSkipper shoreSpray pipelineDeferral levelRetry fingerTargets tessie ospreyDive buildAllFirst teaHouse oldRuin islandGranite fleetDetail chartGround cinematicIntro tessieArt
+  //                deskTrim binoculars deskEnter quietSkipper shoreSpray pipelineDeferral levelRetry fingerTargets tessie ospreyDive buildAllFirst teaHouse oldRuin islandGranite fleetDetail chartGround arrival tessieArt
   ipadTrackpad:    ['on',    'on',      'on',     'off',       'full',    'on',            'on',      'on', 'on', 'on', 'off', 'on', 'off', 'full', 'full', 'live', 'on', 'on', 'on', 'on', 'full', 'full'],
   touchLaptop:     ['on',    'on',      'on',     'off',       'full',    'on',            'on',      'off', 'on', 'on', 'off', 'on', 'off', 'full', 'full', 'live', 'on', 'on', 'on', 'on', 'full', 'full'],
   smallDesktop:    ['on',    'on',      'on',     'off',       'full',    'on',            'on',      'off', 'on', 'on', 'off', 'on', 'off', 'full', 'full', 'live', 'on', 'on', 'on', 'off', 'full', 'full'],
-  iphoneTurned:    ['off',   'off',     'off',    'off',       'full',    'on',            'on',      'on', 'off', 'off', 'on', 'off', 'off', 'lite', 'lite', 'webp', 'off', 'off', 'off', 'off', 'none', 'none'],
-  androidSideways: ['off',   'off',     'off',    'off',       'lite',    'on',            'on',      'on', 'off', 'off', 'on', 'off', 'off', 'lite', 'lite', 'webp', 'off', 'off', 'off', 'off', 'none', 'none'],
+  iphoneTurned:    ['off',   'off',     'off',    'off',       'full',    'on',            'on',      'on', 'off', 'off', 'on', 'off', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'off', 'none', 'none'],
+  androidSideways: ['off',   'off',     'off',    'off',       'lite',    'on',            'on',      'on', 'off', 'off', 'on', 'off', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'off', 'none', 'none'],
   desktop:         ['on',    'on',      'on',     'off',       'full',    'on',            'on',      'off', 'on', 'on', 'off', 'on', 'off', 'full', 'full', 'live', 'on', 'on', 'on', 'off', 'full', 'full'],
 };
-const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'oldRuin', 'islandGranite', 'fleetDetail', 'chartGround', 'cinematicIntro', 'tessieArt', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx'];
+const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'oldRuin', 'islandGranite', 'fleetDetail', 'chartGround', 'arrival', 'tessieArt', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx'];
 
 test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, the quiet skipper, the shore, the load)', () => {
   for (const [dev, want] of Object.entries(WANT_B)) {
@@ -73,7 +73,7 @@ test('the tablet rule: every feature row for a tablet equals a desktop\'s at the
 });
 test('the tablet rule: a tablet at L0 takes the full tiers and every hero feature; at L3 the lite tiers and no dive or Tessie', () => {
   const FULL = { townsTier: 'full', birdsTier: 'high', kayaksTier: 'full', fireworksTier: 'desktop', cockpitMaterials: 'full', fleetDetail: 'full', shoreSpray: 'full', ospreyDive: 'on', tessie: 'on',
-    teaHouse: 'on', chartGround: 'live', islandGranite: 'full', cinematicIntro: 'on', fireworks: 'on', milkyWay: 'on', rainbow: 'on', storm: 'on', bloom: 'on', anchoredBoats: 'on', anchorDetail: 'on', birds: 'on', farTowns: 'on', lightningBolts: 'on' };
+    teaHouse: 'on', chartGround: 'live', islandGranite: 'full', arrival: 'on', fireworks: 'on', milkyWay: 'on', rainbow: 'on', storm: 'on', bloom: 'on', anchoredBoats: 'on', anchorDetail: 'on', birds: 'on', farTowns: 'on', lightningBolts: 'on' };
   const LITE = { ...FULL, townsTier: 'lite', birdsTier: 'low', kayaksTier: 'lite', fireworksTier: 'phone', cockpitMaterials: 'lite', fleetDetail: 'lite', shoreSpray: 'lite', ospreyDive: 'off', tessie: 'off' };
   for (const tab of TABLETS) {
     const a = make(tab, 0).f, b = make(tab, 3).f;
@@ -86,9 +86,8 @@ test('the tablet rule: a tablet at L0 takes the full tiers and every hero featur
     assert.equal(a.feature('fingerTargets').tier, 'on', `${tab} fingerTargets`);
   }
   assert.equal(make('ipadPro', 0).f.feature('touchHands').tier, 'on'); assert.equal(make('ipadPro', 0).f.feature('binoculars').tier, 'off', 'a finger-only tablet: no binoculars (input)');
-  assert.equal(make('ipadPro', 0).f.feature('cinematicIntro').on, true, 'a touch-only tablet plays the intro (a tap skips it)');
   // a phone stays the lean sail sim at every level
-  for (const lvl of [0, 3]) for (const n of ['fireworks', 'storm', 'bloom', 'birds', 'tessie', 'ospreyDive', 'teaHouse', 'cinematicIntro', 'islandGranite']) assert.notEqual(make('iphoneTurned', lvl).f.feature(n).tier, FULL[n], `phone L${lvl} ${n}`);
+  for (const lvl of [0, 3]) for (const n of ['fireworks', 'storm', 'bloom', 'birds', 'tessie', 'ospreyDive', 'teaHouse', 'islandGranite']) assert.notEqual(make('iphoneTurned', lvl).f.feature(n).tier, FULL[n], `phone L${lvl} ${n}`);
 });
 
 // owner, 2026-11-18: the phone's own thumb-first home card (v2/ui/phoneCard.js); every other device keeps the desktop card
@@ -270,11 +269,9 @@ test('bloom: ?bloom=0 turns it off everywhere, ?bloom=1 on everywhere (a phone t
   assert.equal(make('desktop', 3).f.feature('bloom').on, true, 'the form decides, not the level');
 });
 
-test('cinematicIntro: a live desktop page only (owner 2026-11-18: a tablet is a desktop, only a phone skips it); ?cinema=0 off, ?cinema=1 on in a capture, never on a phone', () => {
-  const want = { desktop: true, smallDesktop: true, touchLaptop: true, ipadTrackpad: true, iphoneTurned: false, androidSideways: false };
-  for (const [dev, on] of Object.entries(want)) assert.equal(make(dev, LEVEL[dev]).f.feature('cinematicIntro').on, on, dev);
-  assert.equal(make('desktop', 0, { headless: true }).f.feature('cinematicIntro').on, false, 'a capture: off');
-  assert.equal(make('desktop', 0, { headless: true, flags: { cinema: '1' } }).f.feature('cinematicIntro').on, true, '?cinema=1 in a capture');
-  assert.equal(make('desktop', 0, { flags: { cinema: '0' } }).f.feature('cinematicIntro').on, false, '?cinema=0');
-  assert.equal(make('iphoneTurned', 1, { flags: { cinema: '1' } }).f.feature('cinematicIntro').on, false, 'a phone even with ?cinema=1');
+test('arrival: on every live page, a phone too (a camera ease only); off in a capture and an automated browser; ?arrival=0 off, ?arrival=1 on', () => {
+  for (const dev of ['desktop', 'smallDesktop', 'touchLaptop', 'ipadTrackpad', 'iphoneTurned', 'androidSideways']) assert.equal(make(dev, LEVEL[dev]).f.feature('arrival').on, true, dev);
+  assert.equal(make('desktop', 0, { headless: true }).f.feature('arrival').on, false, 'a capture: off');
+  assert.equal(make('desktop', 0, { headless: true, flags: { arrival: '1' } }).f.feature('arrival').on, true, '?arrival=1 in a capture');
+  assert.equal(make('desktop', 0, { flags: { arrival: '0' } }).f.feature('arrival').on, false, '?arrival=0');
 });

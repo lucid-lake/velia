@@ -83,6 +83,8 @@ import { createStageDirector } from './stage/director.js';   // the opening stag
 import { areaOf, distToArea } from './stage/areas.js';   // the stage's named areas (an act's nearby row: Tessie by her water)
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
+import { boatCamSettings } from './ui/boatCamRow.js';   // Setup › Screen › boat camera: close · far
+import { boatCamMode } from './sim/camTilt.js';
 import { createPerfHud, perfHudAllowed, perfHudSettings, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -118,7 +120,7 @@ import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the pi
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
-import { createIntro, ndcYMax, bandShare } from './ui/cinematicIntro.js';   // the cinematic intro (owner, 2026-11-18): the first Sail or Cruise of a page load, desktop only
+import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
 import { CHANNEL } from './terrain/channel.js';
@@ -575,12 +577,9 @@ async function boot() {
   lmFact('phoneFlat', !!phoneFlat);
   const cockpit = cockpitOn ? createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, defer: true }) : null;
   const m4 = createM4({ flags, P, errors, cockpit });
-  // the cinematic intro (owner, 2026-11-18; ui/cinematicIntro.js): once a page load, on the
-  // home card's first entry into Sail or Cruise, desktop only (src/core/features.js 'cinematicIntro'); the bars, the HUD's entrance, the
-  // camera's fit (placeCamera) and the lens look (the composite's Post.c)
-  const intro = createIntro({ enabled: feature('cinematicIntro').on, reduced: () => reducedNow(), hint: () => m4.ui?.hint ?? null, calm: () => m4.ui?.calm ?? null });
-  m4.cinema = intro;   // the first sail's line waits for it (m4.js)
-  let introSeed = 0;
+  // the short arrival (owner, 2026-11-27; ui/arrival.js): once a page load, on the home card's first entry into Sail or Cruise, the camera
+  // eases from a wider start into the Boat view (placeCamera); the HUD and the controls are up from the first frame
+  const arrival = createArrival({ enabled: feature('arrival').on, reduced: () => reducedNow() });
   // --- end M4 ---
   // --- birds: living/lakePlugins.js BIRDS (the switch and the early chunk fetch stay above: birdsOn, birdsModP; the flock made
   // once the terrain's heights are whole: plugins.prime('terrain')) ---
@@ -830,6 +829,7 @@ async function boot() {
   }
   loadStage('boat');
   const B = boatR ? createBoatSim({ water: waterFor(water.heightAt, { velocityAt: water.velocityAt, now: () => clock.t }), heightAt: (x, z) => terrain.field.height(x, z), wind: windField, start: startPose, flags, t0: P.t0, headless: P.headless, wake: wakeFx?.track, makeSpray: wakeFx?.makeSpray, trim: feature('deskTrim').on ? DESK_TRIM : null }) : null;   // wake: the ride steps them   // a desk page's faster held sheet (DESK_TRIM; a phone keeps v1's)
+  if (B) { const bc = boatCamSettings(); B.setBoatCam(boatCamMode({ flag: flags.boatcam, stored: bc.cam })); bc.listen((v) => B.setBoatCam(v)); }   // the Boat camera: close by default, Setup › Screen › boat camera or ?boatcam=far the far view (sim/camTilt.js)
   if (B && feature('flatControls').on) B.setFlat(true);   // a phone's flat controls: the Boat view's flat pose (sim/camTilt.js BOAT_VIEW_FLAT: the masthead under the taller top bar)
   // the hero further than 35° off the bow: the camera starts turned to it, holds BIRTH.camHoldS of sim, then the chase brings it back
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
@@ -950,11 +950,6 @@ async function boot() {
   // M3b: v1's capture-only close shots (?shot=cockpit-astern …: v2/sim/shots.js) ride the drawn pose instead of the follow camera
   let near = pose.near;
   const menuDrift = createMenuDrift(); let menuEl = null;   // step D1 (ui/menuDrift.js)
-  // the boat's points the intro keeps in the band: the truck, the bow and the stern at the waterline, the beam at the waterline, the wake's
-  // first 3 m astern (hull frame: x starboard, y up from the waterline, z aft)
-  const INTRO_PTS = [[0, DEFAULT_DIMS.HULL.mastStepY + DEFAULT_DIMS.RIG.mastTop + 0.05, DEFAULT_DIMS.HULL.mastStepZ], [0, 0, DEFAULT_DIMS.HULL.stemZ], [0, 0, DEFAULT_DIMS.HULL.transomZ],
-    [DEFAULT_DIMS.HULL.beam / 2, 0, 0], [-DEFAULT_DIMS.HULL.beam / 2, 0, 0], [0, 0, DEFAULT_DIMS.HULL.transomZ + 3]];
-  const introFit = (c) => ndcYMax(c, INTRO_PTS.map((p) => hullToWorld(B.pose, p)));
   function placeCamera(dt) {
     let cp = cruise?.on ? cruise.camera(dt) : null;   // Cruise: the rig's pose (v1's five cameras), the binoculars over it
     // Cruise in the show (owner, 2026-11-15): the rig's shot turned toward the bursts, eased in and out; a drag or the
@@ -968,8 +963,8 @@ async function boot() {
     if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() }); }   // step D1: the Menu card over the live lake: a gentle drift
     if (tessie && !cp && !B?.sea?.bowLook) c = tessie.camera(dt, c);
     if (regatta?.on) c = plugins.reduce('camera.race', c, dt, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) });   // Pass the Channel's salute in the frame
-    if (intro.playing && B) c = intro.camera(c, introFit, bandShare(canvas.width, canvas.height));
-    c = player.camera(dt, c, handsNow.orbit);   // the played seam (play as Tessie): behind her neck (and the swap's glide either way)   // the intro: the lens widened so the whole boat sits in the letterbox's band, a slow push-in   // not while the anchor's bow look holds (it turned the view up to 20° off the bow)   // Tessie: the first sighting's assist (no input for 3 s: the aim eases toward her, any input ends it)
+    if (arrival.playing && B) { const q = B.phys.state; c = arrival.camera(c, [q.x, 1.5, q.z]); }   // the short arrival: the eye eased in from a wider start (any input ends it at once)
+    c = player.camera(dt, c, handsNow.orbit);   // the played seam (play as Tessie): behind her neck (and the swap's glide either way)   // not while the anchor's bow look holds (it turned the view up to 20° off the bow)   // Tessie: the first sighting's assist (no input for 3 s: the aim eases toward her, any input ends it)
     near = c.near ?? pose.near;
     const u = c.up ?? [0, 1, 0]; up[0] = u[0]; up[1] = u[1]; up[2] = u[2];
     eye[0] = c.pos[0]; eye[1] = c.pos[1]; eye[2] = c.pos[2];
@@ -1543,8 +1538,7 @@ async function boot() {
     // the post chain: the bloom's exposure and factor (eased in over 30 frames once its group is built on a live page), the dither
     if (PG.post && postState.ramp < 1) postState.ramp = Math.min(1, postState.ramp + 1 / 30);
     post.write(device.queue, { exposure: expo, gain: PG.post && postState.bloom ? bloomGain(post.levels, BLOOM.scatter, BLOOM.strength * postState.k) * postState.ramp * plugins.reduce('post.bloom', 1) : 0, dither: postState.dither ? DITHER_LSB : 0, threshold: postState.threshold, knee: postState.knee,
-      purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale(),   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
-      ...(intro.playing ? { lens: intro.lens.amount, lensFx: intro.lens.fx, seed: P.headless ? 1 : (introSeed = (introSeed + 1) % 65536) } : {}) });   // the cinematic intro's lens look (0 outside it)
+      purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale() });   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
     U.set4('wind', windStorm.speedMs, windNow.travelRad, water.gain, ((clock.t % LOOP) + LOOP) % LOOP);   // M5e: the speed under the outflow (the foam, the glint's floor)
     U.set4('water', LENGTHS[0], LENGTHS[1], LENGTHS[2], LENGTHS[3]);
     U.set4('sky', SUN.illuminance, 0, SUN.lakeAltKm + eye[1] / 1000, SUN.discCos);   // M5e: the flat night floor (y) is 0: the airglow sky lights the night (render/sky.js NIGHT_SKY_WGSL)
@@ -1645,7 +1639,7 @@ async function boot() {
     // the hands first, then Sail's screen with them (root cause 2 of the v1-vs-v2 audit: the screen stepped before the keys were
     // read and never got them; DRV-9, U13: the skill model sees the keys and fingers)
     const h = P.headless ? handsNow : readHands(dt);
-    intro.step(P.headless ? n * clock.dt : dt);   // the cinematic intro's clock (before the UI: its holds read this frame's state)
+    arrival.step(P.headless ? n * clock.dt : dt);   // the short arrival's clock
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
     if (birthCamUntil != null) {
       const st = cardNow();
@@ -1826,13 +1820,25 @@ async function boot() {
     light: underLight ? { ...underLight.stats, pool: bubbles.count, emitted: bubbles.emitted } : null });
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)
-  hook.intro = intro;   // the cinematic intro's state (the page tests)
-  // the boat's points in the frame drawn now: each |ndc y| (0 the centre, 1 the frame's edge) and the band's share (the page tests: the
-  // whole boat inside the letterbox)
-  hook.introProbe = () => { if (!B) return null; const c = { pos: [...eye], target: [eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2]], up: [...up], fov: fovDeg }; return { band: bandShare(canvas.width, canvas.height), fov: fovDeg, y: INTRO_PTS.map((p) => +ndcYMax(c, [hullToWorld(B.pose, p)]).toFixed(4)) }; };
-  if (B && !P.headless) m4.uiReady.then((u) => u?.services?.provide?.('intro', intro)).catch(() => {});
+  hook.arrival = arrival;   // the short arrival's state (the page tests)
+  // a hull point (hull frame: x starboard, y up from the waterline, z aft) in the frame drawn now: its ndc [x, y] (y up), null behind
+  // the eye; the page tests' framing checks (skySteady's bow heave, boatCam's transom over the console)
+  hook.hullNdc = (hp) => {
+    if (!B) return null;
+    const p = hullToWorld(B.pose, hp), fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1, f = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
+    let r = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; const rl = Math.hypot(r[0], r[1], r[2]) || 1; r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+    const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (!(z > 0.1)) return null;
+    const t = Math.tan(fovDeg * DEG / 2), asp = canvas.width / Math.max(1, canvas.height);
+    return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * asp), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
+  };
+  // her transom's lowest pixel (css px from the top): the waterline across her stern and the platform aft of it
+  const TRANSOM_PTS = [-1.1, -0.55, 0, 0.55, 1.1].flatMap((x) => [[x, 0, DEFAULT_DIMS.HULL.transomZ], [x, 0.15, DEFAULT_DIMS.HULL.transomZ + 0.45]]);
+  hook.transomLowPx = () => { let m = null; for (const p of TRANSOM_PTS) { const q = hook.hullNdc(p); if (q) m = Math.max(m ?? -1e9, (1 - q[1]) / 2 * innerHeight); } return m; };
+  hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
+
   if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
-  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); intro.start(m); }, { once: true });   // the home card's first entry (src/ui/home.js); later entries are mode switches
+  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); if (arrival.start(m) && birthCamUntil != null) { birthCamUntil = null; birthCamArm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; } }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)
   hook.night = night;   // M5e: the night's stats, its moon and loader
   hook.landmarks = landmarks;   // G1, G2: the landmarks' stats, the flags' sim (flight(i), sites)

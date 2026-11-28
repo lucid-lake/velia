@@ -1,6 +1,6 @@
 // The Pro instruments panel (2026-11-25): the performance panel's twin (ui/perfHud.js) at the top-left, its mirror. The experts'
 // numbers on one small glass plate, desktop only, while the cockpit is up in Sail and Regatta (ui/cockpitUp.js: hidden when folded,
-// in Clear and Instruments, in Cruise, as Tessie, under a menu or a page) and never during the cinematic intro. It replaced the left
+// in Clear and Instruments, in Cruise, as Tessie, under a menu or a page). It replaced the left
 // edge's Pro nav column; the cockpit's PRO switch no longer decides it (PRO keeps its controls, and a few extras on the dials).
 //   COG    236°        course over ground
 //   TWA    58° P       true wind angle, the side it comes from
@@ -33,8 +33,8 @@ export function proHudAllowed({ policy = false, flag = null, stored = false } = 
   if (!policy || flag === '0') return false;
   return flag === '1' ? true : stored === true;
 }
-// The rule (pure): allowed, not closed this load, the cockpit up, not the intro
-export const proHudShown = ({ allowed = false, closed = false, cockpitUp = false, intro = false } = {}) => !!allowed && !closed && !!cockpitUp && !intro;
+// The rule (pure): allowed, not closed this load, the cockpit up
+export const proHudShown = ({ allowed = false, closed = false, cockpitUp = false } = {}) => !!allowed && !closed && !!cockpitUp;
 
 // the lines as [label, value, side] (pure: the tests read it); r: createReadings()'s readings; awaRad: the apparent wind angle
 export function proLines(r, awaRad = 0) {
@@ -63,8 +63,6 @@ const CSS = `
 .lk-proi button.x svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;fill:none}
 .lk-proi button.x:is(:hover,:focus-visible){color:rgb(var(--lk-cream,244 244 242) / .95);background:rgb(var(--lk-cream,244 244 242) / .12)}
 .lk-proi button.x:focus-visible{outline:2px solid rgb(var(--lk-amber,232 168 56) / .9);outline-offset:0}
-/* the cinematic intro (ui/cinematicIntro.js sets lk-intro-on from its start): gone at once, no fade over its first beat */
-:root.lk-intro-on .lk-proi{opacity:0!important;visibility:hidden!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){.lk-proi,.lk-proi.gone,.lk-proi button.x{transition:none}}
 `;
 

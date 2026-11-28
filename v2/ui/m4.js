@@ -28,9 +28,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
   let failed = 0, uiReady = Promise.resolve(null), frontReady = Promise.resolve(null), logReady = Promise.resolve(null), captainReady = Promise.resolve(null), chartWanted = false;
   const fail = (e) => { if (failed++ < 3) { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); } };
   const chain = (dt, follow) => { const p = views ? views.pose(dt, follow, B.pose, B.helmLook) : follow; return B?.sea ? B.sea.camera(dt, p) : p; };   // #8: the anchoring's arrival (v1's wide shot) over the views
-  const INTRO_HOLD = { state: 'intro' };   // not 'gone': the first-sail guide's quiet waits
   const m4 = {
-    cinema: null,   // the cinematic intro (ui/cinematicIntro.js; main.js sets it)
     get ui() { return ui; }, get uiReady() { return uiReady; }, get captain() { return captain; }, get captainReady() { return captainReady; }, get logbook() { return log; }, get firstSail() { return first; }, get logReady() { return logReady; }, get front() { return front; }, get frontReady() { return frontReady; },
     mountChart({ plan = true } = {}) { chartWanted = true; const c = ui?.mountChart(); return plan ? c?.planReady ?? null : null; },   // plan false (a live page): the planner waits for the chart's first opening
     get views() { return views; }, get rig() { return rig; }, cockpit,   // mountChart → the passage plan's chunk and chart (a film waits for it)
@@ -73,7 +71,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
       // the first sail's lines and the island goal (#4: ui/firstSail.js, v1's src/ui/firstSailGuide.js): once Sail's UI and the
       // settings are in; not on a ?filmui=1 film (the goldens' hud frames: v1's captures never build it)
       if (flags.filmui !== true) Promise.all([uiReady, settingsP, import('./firstSail.js')]).then(([u, settings, { mountFirstSail }]) => {
-        if (u) first = mountFirstSail({ ui: u, settings, menu: () => (m4.cinema?.playing ? INTRO_HOLD : front?.home ?? (frontOn ? { state: 'loading' } : null)), modes });   // the cinematic intro: the first line waits for its end (ui/cinematicIntro.js)   // the card not in yet: not quiet
+        if (u) first = mountFirstSail({ ui: u, settings, menu: () => (front?.home ?? (frontOn ? { state: 'loading' } : null)), modes });   // the card not in yet: not quiet
       }).catch((e) => { errors.push(`first sail: ${e?.stack ?? e}`); console.error(e); });
       // the binoculars and the VHF (#5, #6: ui/captain.js, v1's captainTools on v2): their own chunk once Sail's UI is up (the
       // radio's clips only after that, and only while it is on). Not on a ?filmui=1 page unless ?bino=1 (the golden v2-binoculars):

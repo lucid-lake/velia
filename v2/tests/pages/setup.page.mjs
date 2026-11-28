@@ -27,7 +27,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
-  await page.goto(`${BASE}/?mode=sail&hour=20.5&seed=1&attract=0&fireworks=1&cinema=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=sail&hour=20.5&seed=1&attract=0&fireworks=1&arrival=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front, null, { timeout: 240000 });
   const pre = await page.evaluate(() => ({ music: window.__velia.music.stats() }));
   check(!pre.music.started && pre.music.cues.length === 0 && pre.music.loads.streamed === 0, `before the gesture: no context, no cue, nothing loaded (${JSON.stringify({ s: pre.music.started, c: pre.music.cues.length })})`);

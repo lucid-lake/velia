@@ -310,12 +310,12 @@ export const POLICIES = Object.freeze({
   bloom: { fixed: true, axes: 'form', aliases: '?bloom=0 (off everywhere), ?bloom=1 (on everywhere, a phone too), ?profile=form:phone',
     why: 'the soft glow round bright lights (render/bloom.js: 3 pipelines, a half-size mip chain, 11 small passes) on a tablet or a desktop; never on a phone unless ?bloom=1',
     tier: (p, c) => (c.flags.bloom === '0' ? 'off' : c.flags.bloom === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
-  // owner, 2026-11-18: the cinematic intro (v2/ui/cinematicIntro.js): the letterbox, the lens look and the HUD's entrance
-  // on the first Sail or Cruise of a page load, desktop only; 2026-11-18, the tablet rule: a tablet plays it too (a touch-only tablet skips by a tap: cinematicIntro.js listens to pointerdown and touchstart); only a phone skips it; never in a capture or an
-  // automated browser unless ?cinema=1
-  cinematicIntro: { fixed: true, axes: 'form', aliases: '?cinema=0 (off), ?cinema=1 (on: a capture or an automated browser too), ?profile=form:phone',
-    why: 'the first Sail or Cruise of a page load opens as a film (2.39:1 bars, a lens look, the HUD after them) on a desktop or a tablet; a phone starts as before',
-    tier: (p, c) => (c.flags.cinema === '0' ? 'off' : !desktopLike(p) ? 'off' : c.flags.cinema === '1' ? 'on' : !c.headless && !globalThis.navigator?.webdriver ? 'on' : 'off') },
+  // owner, 2026-11-27: the short arrival (v2/ui/arrival.js; it replaced the cinematic intro's letterbox, lens look and staged HUD):
+  // on the first Sail or Cruise of a page load the camera eases from a wider start into the Boat view in 2.6 s; on every form (a camera
+  // ease only: no DOM, no pass); never in a capture or an automated browser unless ?arrival=1
+  arrival: { fixed: true, axes: 'form', aliases: '?arrival=0 (off), ?arrival=1 (on: a capture or an automated browser too)',
+    why: 'the first Sail or Cruise of a page load eases in from a slightly wider view of the start; any input ends it at once',
+    tier: (p, c) => (c.flags.arrival === '0' ? 'off' : c.flags.arrival === '1' ? 'on' : !c.headless && !globalThis.navigator?.webdriver ? 'on' : 'off') },
   // --- the phone's clouds (owner, 2026-11-18: "remove the clouds on phones"): a phone's sky is the clean gradient with the sun, the moon
   // and the stars; its key, 5 cloud pipelines and ~15 MB of textures are never made. A tablet and a desktop keep the live march. ?phoneclouds=full
   // puts them back on a phone, =off takes them off anywhere (the A/B) ---

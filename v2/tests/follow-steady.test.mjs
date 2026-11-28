@@ -58,13 +58,13 @@ const sd = (a) => { const m = a.reduce((s, v) => s + v, 0) / a.length; return Ma
 
 test('the Boat view in a 16 kn sea: the sky and the horizon hold still (no lens pumping, no aim swinging at the waves\' period); the boat still heaves on screen', () => {
   // swells of 1.8 to 5 s at a lake's steepness (H / λ = 0.044, at most 1 m high): the bigger sea's periods at 7–11 m/s (v2/notes/water.md)
-  for (const T of [1.8, 2.7, 3.6, 5]) {
-    const lam = G * T * T / (2 * Math.PI), r = sail({ T, A: Math.min(0.5, 0.022 * lam) });
+  for (const flags of [{}, { boatcam: 'far' }]) for (const T of [1.8, 2.7, 3.6, 5]) {   // the close chase (the default) and the far view
+    const lam = G * T * T / (2 * Math.PI), r = sail({ T, A: Math.min(0.5, 0.022 * lam), flags });
     const sog = shake(r.map((x) => x.sog));
     assert.ok(pp(sog) > 0.4, `T ${T} s: the sea surges the boat (${pp(sog).toFixed(2)} m/s), or the test proves nothing`);
     const starY = shake(r.map((x) => x.star[1])), starX = shake(r.map((x) => x.star[0])), sideY = shake(r.map((x) => x.side[1])), hor = shake(r.map((x) => x.horizon[1])), fov = shake(r.map((x) => x.fov));
     const deck = shake(r.map((x) => x.deck[1]));
-    const msg = `T ${T} s: star y pp ${pp(starY).toFixed(2)} px (sd ${sd(starY).toFixed(2)}), x pp ${pp(starX).toFixed(2)}, side y pp ${pp(sideY).toFixed(2)}, horizon pp ${pp(hor).toFixed(2)}, lens pp ${pp(fov).toFixed(3)}°, deck pp ${pp(deck).toFixed(1)} px`;
+    const msg = `${flags.boatcam ?? 'close'}, T ${T} s: star y pp ${pp(starY).toFixed(2)} px (sd ${sd(starY).toFixed(2)}), x pp ${pp(starX).toFixed(2)}, side y pp ${pp(sideY).toFixed(2)}, horizon pp ${pp(hor).toFixed(2)}, lens pp ${pp(fov).toFixed(3)}°, deck pp ${pp(deck).toFixed(1)} px`;
     assert.ok(pp(starY) < 1.5 && pp(starX) < 1.5 && pp(sideY) < 1.5, `the sky holds (its wave-period motion under 1.5 px at 720p; it was 3–8 px): ${msg}`);
     assert.ok(pp(hor) < 0.3, `the horizon holds: ${msg}`);
     assert.ok(pp(fov) < 0.12, `the lens holds: ${msg}`);
