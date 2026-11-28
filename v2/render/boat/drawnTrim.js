@@ -28,8 +28,10 @@ export function followAngle(a, sheet, twistDeg, maxDeg, D = DRAWN) {
   return Math.sign(a) * Math.min(maxDeg * DEG, m + D.follow * slack * w);
 }
 
-// pose → the drawn pose (into out, reused; the physics' pose untouched)
+// pose → the drawn pose (into out, reused; the physics' pose untouched). A key the pose no longer carries leaves out too: the
+// gennaker's (state.gk) goes when a fresh start bags it, and a reused out kept the last frame's flying sail drawn in the slip
 export function drawnPose(pose, out = {}, D = DRAWN) {
+  for (const k in out) if (!(k in pose)) delete out[k];
   Object.assign(out, pose);
   out.boomAngle = followAngle(pose.boomAngle ?? 0, pose.mainSheet, D.MAIN_TWIST, D.MAIN_MAX, D);
   if (!pose.jibBacked && !(pose.furl > 0.5)) out.jibAngle = followAngle(pose.jibAngle ?? 0, pose.jibSheet, D.JIB_TWIST, 90, D);
