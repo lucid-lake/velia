@@ -131,6 +131,8 @@ import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
+import { freeBerths, createBerthMark, dashSegments, fenderSide, contactMat, insideBasin, BERTH_MARK } from './sim/berthMark.js';
+import { DOCK_LOOK } from './sim/camTilt.js';   // docking phase 2: the berth seen and heard
 import { segAt as tourSegAt } from './sim/tourBoat.js';   // the hunts: the glass boat out on her open-lake segments
 import { createHunts } from './regatta/hunts.js';   // the cups' hunts: Chart the Bay, Chart the Mouth
 import { hasFrom } from './sim/racePlaces.js';   // the place races' device needs (the hub, the chart's pins)   // the glass boat, "Velia Travel", and her clear kayaks (desktop and tablet: src/core/features.js glassBoat)
@@ -851,19 +853,33 @@ async function boot() {
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
   // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
-  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld };
-  const harbourFrame = () => {
+  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld, mark: null };
+  // docking phase 2 (?dock=1 until the owner has seen it): the berth's dashed outline on the water at the nearest free berth (the plan's
+  // slips and alongside berths less the neighbours' slips); its dashes ride the drawn water, never thinner than 2 px at the eye
+  const berthMark = flags.dock && sea ? createBerthMark([]) : null;
+  let dockBasin = null;   // the plan's enclosure (the dock look only inside it)
+  if (berthMark) import('./assets/towns/harbour.json').then((m) => (dockBasin = (m.default ?? m).enclosure ?? null, berthMark.setBerths(freeBerths(m.default ?? m, { occupied: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip.id) : [] })))).catch((e) => errors.push(`berths: ${e?.message ?? e}`));
+  const markY = (x, z) => { const v = water.heightAt(x, z); return (Number.isFinite(v) ? v : 0) + BERTH_MARK.lift; };
+  const hbMark = { segs: [], width: BERTH_MARK.widthM, y: markY, berth: null };
+  const harbourFrame = (eye, focal) => {
     hbWind.t = B?.t ?? 0;
     const tk = sea?.tackle?.state;
-    if (B && tk && (tk.lines.length || tk.fenders) && !player.played) {
-      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
-      // the fenders on the side nearer the pier: her lines' side, else the nearest pier's side of her
-      let side = 0;
-      if (tk.fenders) {
-        if (tk.lines.length) side = Math.sign(tk.lines[0].py) || -1;
-        else if (tk.nearPier) { const s = B.state, mx = (tk.nearPier.a[0] + tk.nearPier.b[0]) / 2 - s.x, mz = (tk.nearPier.a[1] + tk.nearPier.b[1]) / 2 - s.z; side = mx * Math.cos(s.heading) + mz * Math.sin(s.heading) >= 0 ? 1 : -1; }
+    let mark = null;
+    if (berthMark && B && tk && !player.played) {
+      const b = berthMark.update(B.state, { docked: tk.mode === 'docked' || !!sea.berthed });
+      if (b) {
+        if (hbMark.berth !== b) { hbMark.segs = dashSegments(b.corners); hbMark.berth = b; }
+        const d = eye ? Math.hypot(eye[0] - b.x, eye[1], eye[2] - b.z) : 0;
+        const sinE = Math.max(BERTH_MARK.minSin, d > 0 ? Math.abs(eye[1]) / d : 1);   // the stroke lies flat: seen at a low angle it foreshortens
+        hbMark.width = Math.max(BERTH_MARK.widthM, focal > 0 ? BERTH_MARK.minPx * d / (focal * sinE) : 0);   // the 2 px floor on screen
+        mark = hbMark;
       }
-      hbDyn.fenders = side; hbWind.dyn = hbDyn;
+    }
+    if (berthMark && B) B.dockLook = !!mark && (B.state.sog ?? 0) < DOCK_LOOK.offMs && insideBasin(dockBasin, B.state.x, B.state.z);   // the dock look: up and back while the outline shows (sim/camTilt.js)
+    if (B && tk && (tk.lines.length || tk.fenders || mark) && !player.played) {
+      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
+      hbDyn.fenders = fenderSide(tk, B.state);   // the four fenders on the side nearer the pier: her lines' side, else the nearest pier's
+      hbDyn.mark = mark; hbWind.dyn = hbDyn;
     } else hbWind.dyn = null;
     return hbWind;
   };   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
@@ -1477,6 +1493,8 @@ async function boot() {
     exhaustFx?.upload(sea?.exhaust);   // #14: the clots in the air this frame
     // the anchor seen: this frame's events (the clunk, the splash, the break-out) to the droplets and the sound
     anchorEvents = sea ? sea.drain() : anchorEvents;
+    // docking phase 2: a pier contact's sound (the tackle's events, their closing speed): on the fenders a squeak under 0.5 m/s, else a thud
+    if (sea?.tackle?.drainContacts) for (const e of sea.tackle.drainContacts()) beds?.cue('thud', { v: e.v, mat: contactMat(e.fenders) });
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.race = !!regatta?.on; F.sun = sunNow;
@@ -1489,7 +1507,7 @@ async function boot() {
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
-    harbourR.update(eye, viewProj, harbourFrame());   // Lakeside Marina: its level for the eye's distance
+    harbourR.update(eye, viewProj, harbourFrame(eye, 0.5 * h / Math.tan(0.5 * fovDeg * DEG)));   // Lakeside Marina: its level for the eye's distance
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
@@ -1846,6 +1864,7 @@ async function boot() {
   hook.buildings = buildings;   // the buildings' stats, sets, records and the GPU's ground (readGround)
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
+  hook.berthMark = berthMark;   // docking phase 2 (?dock=1): the berth outlined now (shown), the free berths
   hook.towns = towns;   // 10a: the shore's stats and arrays; setTownsDraw: the in-page A/B (the shore's draw and the ground's marks off and on)
   hook.setTownsDraw = (on) => { L.towns = !!on && layer('towns'); towns.setMarks(!!on); };
   hook.setTownsShadow = (on) => towns.setShadow(on);

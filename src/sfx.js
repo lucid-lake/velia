@@ -39,7 +39,17 @@ const GROUND_SFX = {
   thud: { sand: { hz: 62, decay: 0.22, noise: 420, gain: 0.5 }, rock: { hz: 88, decay: 0.16, noise: 900, gain: 0.7, crack: 2600 } },
   beep: { amber: { hz: [1760], gain: 0.05, durS: 0.07, gapS: 0 }, red: { hz: [1760, 1320], gain: 0.07, durS: 0.07, gapS: 0.09 } },
 };
-const thudGain = (v) => Math.min(1, Math.max(0.15, v / 3));   // impact speed (m/s) → loudness   // the whoosh spans the blow-in; its swell peaks a third of the way
+const thudGain = (v) => Math.min(1, Math.max(0.15, v / 3));   // impact speed (m/s) → loudness
+// A contact on the fenders (docking phase 2): under SQUEAK_MS a soft rubber squeak (synthesised here: a sawtooth chirp through a
+// band, warbled by a fast vibrato, over a short low rub of noise; no file), its loudness by the speed; from SQUEAK_MS a hull thud.
+// Any other material: the thud as before. contactCue(v, mat) → the cue's event { kind: 'squeak' | 'thud', gain, mat }
+export const SQUEAK_MS = 0.5;
+export const SQUEAK = Object.freeze({ hz: 430, toHz: 610, vib: 34, vibHz: 22, band: 1100, q: 2.2, durS: [0.12, 0.26], gain: 0.32, rub: 0.4 });
+const squeakGain = (v) => Math.min(1, Math.max(0.12, v / SQUEAK_MS));
+export function contactCue(v = 1.5, mat = 'sand') {
+  if (mat === 'fender' && v < SQUEAK_MS) return { kind: 'squeak', gain: squeakGain(v), v };
+  return { kind: 'thud', gain: thudGain(v), mat };
+}   // the whoosh spans the blow-in; its swell peaks a third of the way
 
 // One frame of the controls' sounds. input: { pull (+1 W, −1 S, 0), sheet (rad or null), rudder (−1..1), steer (the
 // player's hand on the helm, −1/0/+1), sog (m/s), load (0..1.5, the boat's sail force over 2 kN) }.
@@ -184,6 +194,7 @@ export function createSfx({ audio, ctx: ctx0, destination, base = '/audio/sfx/',
     } else if (ev.kind === 'page') slot('page_turn', 0, LEVEL.page, 1, at);
     else if (ev.kind === 'wind') whoosh(ev, at);
     else if (ev.kind === 'thud') thud(ev, at);
+    else if (ev.kind === 'squeak') squeak(ev, at);
     else if (ev.kind === 'beep') beep(ev, at);
     else if (ev.kind === 'find') note(ev, at);
   }
@@ -200,6 +211,19 @@ export function createSfx({ audio, ctx: ctx0, destination, base = '/audio/sfx/',
     };
     hit(T.noise, 0.7, g * 0.9, 0, T.decay * 0.8);
     if (T.crack) { hit(T.crack, 3, g * 0.45, 0, 0.05, 'bandpass'); hit(T.noise * 0.8, 0.7, g * 0.35, 0.11, 0.1); }
+  }
+  // the fender's squeak: rubber dragged on the hull's gelcoat, a short rising chirp with a warble, a rub of noise under it
+  function squeak(ev, at) {
+    const S = SQUEAK, k = Math.min(1, ev.gain), d = S.durS[0] + (S.durS[1] - S.durS[0]) * k, g = ev.gain * S.gain;
+    const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: S.hz }), vib = new OscillatorNode(ctx, { frequency: S.vibHz }), vg = G(S.vib);
+    const bp = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: S.band, Q: S.q }), e = G(0);
+    o.frequency.setValueAtTime(S.hz, at); o.frequency.linearRampToValueAtTime(S.toHz, at + d * 0.6); o.frequency.linearRampToValueAtTime(S.hz * 0.92, at + d);
+    vib.connect(vg).connect(o.frequency);
+    e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(g, at + 0.02); e.gain.setValueAtTime(g * 0.8, at + d * 0.7); e.gain.linearRampToValueAtTime(0, at + d);
+    o.connect(bp).connect(e).connect(out); o.start(at); vib.start(at); o.stop(at + d + 0.05); vib.stop(at + d + 0.05);
+    const n = new AudioBufferSourceNode(ctx, { buffer: bufs.noise }), lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 380 }), e2 = G(0);
+    e2.gain.setValueAtTime(0, at); e2.gain.linearRampToValueAtTime(g * S.rub, at + 0.03); e2.gain.linearRampToValueAtTime(0, at + d * 1.2);
+    n.connect(lp).connect(e2).connect(out); n.start(at, 0.7, d * 1.2 + 0.05);
   }
   function beep(ev, at) {
     const B = GROUND_SFX.beep[ev.level === 'red' ? 'red' : 'amber'];
@@ -260,9 +284,9 @@ export function createSfx({ audio, ctx: ctx0, destination, base = '/audio/sfx/',
   }
   // one-off cues: cue('page'), cue('find'), cue('click') (a panel switch: the winch click, higher and quieter), cue('wind', { from, to })
   function cue(kind, o = {}, at = ctx?.currentTime) {
-    const ev = kind === 'wind' ? windCue(o.from, o.to) : kind === 'click' ? { kind, slot: o.slot ?? 0, gain: o.gain ?? LEVEL.click * 0.7, rate: o.rate ?? 1.25 } : kind === 'find' ? { kind, gain: LEVEL.find, hz: o.hz ?? 392 } : kind === 'thud' ? { kind, gain: thudGain(o.v ?? 1.5), mat: o.mat ?? 'sand' } : kind === 'beep' ? { kind, level: o.level ?? 'amber', gain: o.gain ?? 1 } : { kind };
+    const ev = kind === 'wind' ? windCue(o.from, o.to) : kind === 'click' ? { kind, slot: o.slot ?? 0, gain: o.gain ?? LEVEL.click * 0.7, rate: o.rate ?? 1.25 } : kind === 'find' ? { kind, gain: LEVEL.find, hz: o.hz ?? 392 } : kind === 'thud' ? contactCue(o.v ?? 1.5, o.mat ?? 'sand') : kind === 'beep' ? { kind, level: o.level ?? 'amber', gain: o.gain ?? 1 } : { kind };
     if (!ev) return null;
-    played.push({ t: mix?.t ?? null, kind });
+    played.push({ t: mix?.t ?? null, kind: ev.kind });
     if (ctx) fire(ev, at);
     return ev;
   }

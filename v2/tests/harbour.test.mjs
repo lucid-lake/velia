@@ -68,7 +68,7 @@ test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame:
 
 test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn cleats on every finger, pedestals, bumpers, gangways, the sheet-pile walls, two entrance lights, the old pilings, the kiosk, its canopy and pumps, the lodge, the office, the grill, cars, gravel, paths, the rental craft', () => {
   const have = new Set(FULL.parts);
-  const shoreOnly = new Set([PART.rock, PART.core, PART.rail]);   // riprap: none here (sheet pile all round); railings are timber (trim) now
+  const shoreOnly = new Set([PART.rock, PART.core, PART.rail, PART.berth]);   // riprap: none here (sheet pile all round); railings are timber (trim) now; the berth's outline is the dynamic draw's
   for (const [k, id] of Object.entries(PART)) if (!shoreOnly.has(id)) assert.ok(have.has(id), `the full tier has ${k}`);
   const c = FULL.counts;
   assert.equal(c.piles, H.piles.length); assert.equal(c.gangways, 2); assert.equal(c.lights, 2); assert.equal(c.buildings, 4, 'the kiosk, the lodge, the office, the grill'); assert.equal(c.oldPiles, H.oldPiles.length);
@@ -137,13 +137,16 @@ test('the neighbours: four boats in the main dock\'s deep slips (slipPose to 1 c
   }
 });
 
-test('her own lines: a cleat and a sagging rope for each of the tackle\'s lines; three fenders on the pier\'s side; nothing when none', () => {
+test('her own lines: a cleat and a sagging rope for each of the tackle\'s lines; four fenders on the pier\'s side; nothing when none', () => {
   const pose = { x: 12897.15, z: -552.81, heading: 118.22 * DEG, heave: 0, heel: 0, pitch: 0 };
   const lines = [{ px: 3.8, py: -1.2, cleat: [12899.6, -556.6] }, { px: -3.9, py: -1.2, cleat: [12893.0, -560.2] }];
   const a = dynamicHarbour(pose, lines, -1, FULL.origin, hullToWorld);
   assert.ok(a.count > 300 && a.verts > 100, `${a.count} indices`);
   const parts = new Set(); const u8 = new Uint8Array(a.V); for (let k = 0; k < a.verts; k++) parts.add(u8[k * STRIDE + 16]);
   assert.deepEqual([...parts].sort((p, q) => p - q), [PART.metal, PART.fender, PART.line].sort((p, q) => p - q));
+  const fv = (r) => { const b = new Uint8Array(r.V); let n = 0; for (let k = 0; k < r.verts; k++) if (b[k * STRIDE + 16] === PART.fender) n++; return n; };
+  const one = fv(dynamicHarbour(pose, [], -1, FULL.origin, hullToWorld)) / 4;
+  assert.ok(Number.isInteger(one) && one > 0 && fv(a) === one * 4, `four fenders (${fv(a)} fender vertices)`);
   const none = dynamicHarbour(pose, [], 0, FULL.origin, hullToWorld);
   assert.equal(none.count, 0);
 });

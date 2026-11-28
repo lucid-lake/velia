@@ -23,6 +23,7 @@ import { pageSettings } from '../ui/settingsStore.js';   // Tessie's row: her so
 import { reducedNow } from '../sim/steadyCamera.js';
 import { createBusyLake, BUSY, bumpAt } from './busyLake.js';
 import { createAnchoredBoats, ANCHORED_BOATS } from '../sim/anchoredBoats.js';
+import { bumpMat } from '../sim/berthMark.js';
 import { packTint, MAX_NEAR_RIVALS } from '../render/boat.js';
 import { packArt } from '../render/sailArt.js';
 import { createRivalFloats } from '../regatta/rivalFloat.js';
@@ -296,7 +297,7 @@ function fillLake(c) {
 const ANCHORED = {
   id: 'anchored', createAt: 'anchorage', statsAt: 'lake',
   on: (c) => !!c.B && !!c.boatR && c.feature('anchoredBoats').on,
-  create: (c) => createAnchoredBoats(ANCHORED_BOATS, { depthAt: (x, z) => -c.terrain.field.height(x, z), balls: c.ballBodies.bodies, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) }),
+  create: (c) => createAnchoredBoats(ANCHORED_BOATS, { depthAt: (x, z) => -c.terrain.field.height(x, z), balls: c.ballBodies.bodies, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: bumpMat(e.id) }) }),   // a neighbour in her slip: her fenders (v2/sim/berthMark.js)
   at: {
     boat: (a, c) => { if (c.B?.sea?.addPost) c.B.sea.addPost((st, dt, t) => a.post(st, dt, t, (x, z) => c.windField.dirAt(x, z, t))); },
     'fill.boats': (a, c) => fillLake(c),

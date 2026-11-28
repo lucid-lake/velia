@@ -35,7 +35,7 @@ import { createTrimNudge, nudgePose } from './trimNudge.js';
 import { createSpeedCam, speedPose, speedK } from './speedFeel.js';
 import { createKnockdown } from './knockdown.js';   // K1: the knockdown watch
 import { createKnockdownFx, kdPose } from './knockdownFx.js';   // K2: the knockdown's look (the camera, the flog, the helm's cut)
-import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, marinaPose } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
+import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, marinaPose, dockPose, dockStep } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
 
 export { CONTROLS, DT, KN, FOLLOW };
 // The desktop's sheet (owner, 2026-11-16: W/S trim looked too slow on a desk): the winch about twice v1's (feel.js WINCH:
@@ -150,6 +150,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // 'far' the view before (?boatcam=far, Setup › Screen › Boat camera: B.setBoatCam)
   let camMode = boatCamMode({ flag: flags.boatcam }), flat = false;
   const CLOSE_YAW_TAU = 0.25, CLOSE_REJOIN = 2 * DEG;   // the close yaw's follow (s); after a drag it rejoins within 2° of her heading
+  let dockWant = false, dockK = 0, dockHeld = false;   // the dock look (camTilt.js DOCK_LOOK): the page's want (the berth outline shows), its weight, a drag's hold
   let closeHold = false, marinaK = null;   // marinaK: the close chase's marina framing, 0..1 (sim/camTilt.js BOAT_MARINA); null: take its target at once
   let sailPose = boatViewPose(camMode, flat);   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
   const follow = new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x: start.x, z: start.z, heading: heading0, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose });
@@ -415,6 +416,12 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       { const sea = B.sea, want = camMode === 'close' && follow.F !== FOLLOW && !!sea && (!!sea.berthed || (!!sea.inBasin && (phys.state.sog ?? 0) < BOAT_MARINA.slowMs)) ? 1 : 0;
         const step = Math.max(0, dt) / BOAT_MARINA.easeS; marinaK = camMode !== 'close' ? 0 : marinaK == null ? want : marinaK + Math.max(-step, Math.min(step, want - marinaK));
         if (marinaK > 0) { const e = marinaK * marinaK * (3 - 2 * marinaK); c = marinaPose(c, follow.c, e); } }
+      // the dock look (?dock=1: the page sets B.dockLook while the berth outline shows): up and back over its ease, after the marina
+      // framing (it blends from it); never Cruise's pose or the Helm view; a drag's look wins until the outline hides
+      { if (!dockWant) dockHeld = false; else if (r.orbit) dockHeld = true;
+        const want = dockWant && !dockHeld && follow.F !== FOLLOW && (B.viewOf?.() ?? 'follow') === 'follow';
+        const d = dockStep(dockK, want, dt, reducedNow()); dockK = d.k;
+        if (dockK > 0) c = dockPose(c, follow.c, d.e, { flat }); }
       camState.heel = heelF.step(phys.state.heel ?? 0, dt); camState.heading = camP.heading ?? phys.state.heading;   // the lean's slow heel (CAM_SLOW)
       helmLook.look = r.helmLook; helmLook.zoom = r.helmZoom;
       // the trim nudge (sim/trimNudge.js): a hand on a sheet, or a Pro control moving (the keys, the PRO panel's drags)
@@ -454,7 +461,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the Boat camera: 'close' | 'far' (sim/camTilt.js BOAT_CAMS); anything else keeps it. Sail's and Regatta's follow pose at once
     setBoatCam(mode) { if (BOAT_CAMS.includes(mode) && mode !== camMode) { camMode = mode; const F = B.setFlat(flat); if (F !== FOLLOW) { if (num(flags.camdist) == null) follow.dist = F.dist; if (num(flags.campitch) == null) { follow.pitch = F.pitch; follow.look = 0; } } } return camMode; },   // a choice: the new pose's own distance and pitch (a drag's are dropped)
     get boatCam() { return camMode; },
-    get marinaK() { return marinaK ?? 0; },   // the close chase's marina framing now (0..1)
+    get marinaK() { return marinaK ?? 0; },
+    get dockK() { return dockK; }, get dockLook() { return dockWant; }, set dockLook(on) { dockWant = !!on; },   // the dock look's weight; the page's want   // the close chase's marina framing now (0..1)
     viewOf: null,
     sea: null,   // #8, #14: the engine and the ground tackle (v2/sim/seamanship.js), set by its creator
     helmLook,
@@ -474,7 +482,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel });
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
-      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null;
+      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; dockK = 0; dockHeld = false;
       Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose }));
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
