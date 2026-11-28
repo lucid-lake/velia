@@ -7,6 +7,9 @@
 // more visible than an earlier one after the tap (a rise over 0.02). Cases: desktop 1280 × 720 and a phone 844 × 390
 // (touch, Safari's UA), Sail and Cruise after the card is live, and a tap while the world still loads (queued, then entered).
 // Regatta goes to its hub (intended); it checks the card stays down there too.
+// The default start is Lakeside Marina (South Lake's level): Cruise and Regatta live on the bay's, so their tap reloads the page once
+// into the mode (v2/main.js levelModes.go, ENTER_KEY). The recorder rides that reload in sessionStorage, so the card is watched across
+// both documents; the new load enters the mode at once and the card must stay down.
 // A phone that is still building its shaders when the card goes live (src/core/features.js buildAllFirst) holds the card, the tapped
 // mode lit, until the build is done: those frames may rise; after them the card only fades.
 // Run by `npm run test:pages:v2 -- homeEntry` (LAKESHORE_BASE set), or node v2/tests/pages/homeEntry.page.mjs --base http://127.0.0.1:<port>
@@ -21,7 +24,11 @@ const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { g
 const WELCOMED = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch {} };
 // every frame while __recOn: the card's visibility and the page's state
 const RECORDER = () => {
-  window.__rec = []; window.__recOn = false;
+  // a Cruise or Regatta tap on a page that holds another level (the marina default) reloads once into the mode (v2/main.js levelModes.go):
+  // the recording and its on flag ride the reload in sessionStorage, so the new document's frames follow the old one's
+  let kept = null; try { kept = JSON.parse(sessionStorage.getItem('__homeEntryRec')); } catch {}
+  window.__rec = kept?.rec ?? []; window.__recOn = !!kept?.on; window.__loads = (kept?.loads ?? 0) + 1;
+  addEventListener('pagehide', () => { try { sessionStorage.setItem('__homeEntryRec', JSON.stringify({ rec: window.__rec, on: window.__recOn, loads: window.__loads })); } catch {} });
   const tick = () => {
     if (window.__recOn) {
       const r = document.getElementById('lk-load'), c = r?.querySelector('.lk-card');
@@ -61,7 +68,7 @@ async function run(name, ctxOpts, mode, { early = false } = {}) {
     : (m) => window.__veliaLoading?.state === 'gone' && window.__velia?.mode?.now?.() === m;
   const ok = await page.waitForFunction(live, mode, { timeout: 240000 }).then(() => true, () => false);
   await page.waitForTimeout(300);
-  const rec = await page.evaluate(() => window.__rec);
+  const rec = await page.evaluate(() => window.__rec), loads = await page.evaluate(() => window.__loads);
   let lo = Infinity, rise = 0, at = null;
   // a phone builds every shader before its modes (owner 2026-11-17, engine/buildGate.js): a tap while loading is remembered and the
   // card may come in and hold, the tapped mode lit, while the build runs (home, data-build=wait); that is the rule, not a flash. Once
@@ -73,6 +80,7 @@ async function run(name, ctxOpts, mode, { early = false } = {}) {
   const states = [...new Set(rec.map((f) => f.st))].join('>');
   const first = rec[0]?.v ?? null;
   check(ok, `${name}: ${mode} goes live (${states}, last mode ${rec.at(-1)?.mode}, ${rec.length} frames)`);
+  check(loads === (mode === 'sail' ? 1 : 2) || early, `${name}: ${mode} loads the page ${mode === 'sail' ? 'once (no reload)' : 'twice (one reload onto the bay)'} (${loads})`);
   check(rec.length > 10 && rise <= 0.02, `${name}: the card never comes back after the tap (first frame ${first}, worst rise ${rise.toFixed(3)}${at ? ` at ${JSON.stringify(at)}` : ''})`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
