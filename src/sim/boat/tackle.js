@@ -7,6 +7,7 @@
 //   env.ext = tk.ext; env.post = tk.post;            // with the physics' env
 //   tk.drop(state) / tk.weigh() / tk.moor(state) / tk.release() / tk.tieUp(state) / tk.fenders(on)
 //   tk.state → { mode, anchor: {...}, ball, lines, fenders, near, ... }
+//   tk.drainContacts() → [{ kind: 'pier', v, fenders, x, z }]: the pier contacts since the last drain (docking phase 2: the sound)
 //
 // Frames: world x east, z south, m; heading clockwise from north (−z); the body frame x forward, y starboard
 // (src/boat.js). The force is returned in the body frame { X, Y, N }.
@@ -32,6 +33,9 @@
 // spring-damper push and a little friction. post() then makes it a hard rule: no hull point ever inside a pier (the
 // pose is moved out along the normal and the inward velocity taken away). tieUp(): stopped (sog under tieMs) with the
 // side within tieM (1 m) of a pier, the crew puts a bow and a stern line on the nearest cleats and takes them in.
+// A contact (docking phase 2): the tick a hull point first comes inside the gap after rearmS clear of any pier is an event with
+// its closing speed (the fastest point's speed toward the pier at that tick, m/s; under eventMs: none). Bookkeeping only: the
+// forces are the same with or without it.
 import { DEFAULT_DIMS } from './dims.js';
 
 const DEG = Math.PI / 180;
@@ -59,8 +63,9 @@ export function anchorFor(dims = DEFAULT_DIMS) {
 }
 export const ANCHOR = anchorFor(DEFAULT_DIMS);
 export const MOORING = { pickMs: 0.6, pickM: 3, pennantM: 4, k: 4000, damp: 1500 };
-export const DOCK = { fenderM: 0.14, rubM: 0.03, k: 60000, damp: 4000, mu: 0.3, nearM: 15, tieM: 1, tieMs: 0.3, lineK: 3000, lineDamp: 800, takeInMs: 0.15, lineMinM: 0.6 };
+export const DOCK = { fenderM: 0.14, rubM: 0.03, k: 60000, damp: 4000, mu: 0.3, nearM: 15, tieM: 1, tieMs: 0.3, lineK: 3000, lineDamp: 800, takeInMs: 0.15, lineMinM: 0.6, rearmS: 0.6, eventMs: 0.03, eventCap: 8 };
 
+const NO_CONTACTS = Object.freeze([]);
 const w0 = (A) => A.chainKgM * 9.81 * A.chainSub;   // N per m in water
 
 // The horizontal distance from the anchor to the bow (m) for a horizontal pull H (N), a vertical h (m, the bottom to
@@ -112,9 +117,14 @@ export function dragWindMs(depth, scope, { cdA = 5.5, A = ANCHOR, rho = 1.225 } 
 }
 
 // the hull's sheer line in the body frame (x forward, y starboard), m: the planform of the C28 (fine bow, full stern)
+// the sheer's half-breadth (m) at x m forward of her middle (the outline's shape; v2/render/harbourMesh.js hangs the fenders on it)
+export function hullHalf(x, HULL = DEFAULT_DIMS.HULL) {
+  const L = HULL.loa, B = HULL.beam, t = (x + L / 2) / L;
+  return B / 2 * (t < 0.55 ? 0.82 + 0.18 * Math.sin(t / 0.55 * Math.PI / 2) : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2.2)));
+}
 export function hullOutline(n = 15, HULL = DEFAULT_DIMS.HULL) {
-  const L = HULL.loa, B = HULL.beam, pts = [];
-  const half = (x) => { const t = (x + L / 2) / L; return B / 2 * (t < 0.55 ? 0.82 + 0.18 * Math.sin(t / 0.55 * Math.PI / 2) : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2.2))); };
+  const L = HULL.loa, pts = [];
+  const half = (x) => hullHalf(x, HULL);
   for (let i = 0; i < n; i++) { const x = -L / 2 + (L * i) / (n - 1); const y = half(x); pts.push([x, y], [x, -y]); }
   return pts.filter(([x, y], i, a) => a.findIndex(([x2, y2]) => Math.abs(x2 - x) < 1e-6 && Math.abs(y2 - y) < 1e-6) === i);
 }
@@ -192,6 +202,8 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
     fenders: false, fendersAuto: true, lines: [], nearPier: null, pierGap: Infinity, minGap: Infinity, contact: 0,
     force: { X: 0, Y: 0, N: 0 }, why: null,
   };
+  // the pier contacts not yet drained; seconds since the hull last touched (outside st: transient, never in a snapshot)
+  const contacts = []; let clearS = Infinity;
   const an = st.anchor;
   const bow = (s) => { const [dx, dz] = bodyToWorld(s.heading, A.bowX, 0); return [s.x + dx, s.z + dz]; };
 
@@ -303,9 +315,9 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
   }
   const nearPiers = (s, r = 40) => nearInto(s, r, [], []);
   const extList = [], extFrames = [], postList = [], postFrames = [];
-  function contactForce(s, list, frames) {
+  function contactForce(s, list, frames, dt = 0) {
     const gap = st.fenders ? D.fenderM : D.rubM, sh = Math.sin(s.heading), ch = Math.cos(s.heading), q = q0;
-    let X = 0, Y = 0, N = 0, n = 0, minD = Infinity, near = null;
+    let X = 0, Y = 0, N = 0, n = 0, minD = Infinity, near = null, vc = 0, cx = 0, cz = 0;
     for (const [px, py] of outline) {
       const ox = px * sh + py * ch, oz = -px * ch + py * sh, wx = s.x + ox, wz = s.z + oz;   // bodyToWorld, inline
       for (let j = 0; j < list.length; j++) {
@@ -314,6 +326,7 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
         if (q.d < minD) { minD = q.d; near = p; }
         if (q.d >= gap) continue;
         const pen = gap - q.d, [vx, vz] = pointVel(s, px, py), vn = vx * q.nx + vz * q.nz;
+        if (-vn > vc) { vc = -vn; cx = wx; cz = wz; }
         const Fn = Math.max(0, D.k * pen - D.damp * vn);
         // friction against the slide along the edge
         const tx = vx - vn * q.nx, tz = vz - vn * q.nz, tv = Math.hypot(tx, tz), Ft = tv > 1e-4 ? Math.min(D.mu * Fn, 3000 * tv) / tv : 0;
@@ -322,6 +335,10 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
       }
     }
     st.minGap = minD; st.contact = n; st.nearPier = near; st.pierGap = minD;
+    if (n > 0) {
+      if (clearS >= D.rearmS && vc >= D.eventMs) { contacts.push({ kind: 'pier', v: vc, fenders: st.fenders, x: cx, z: cz }); if (contacts.length > D.eventCap) contacts.shift(); }
+      clearS = 0;
+    } else clearS += dt;
     return { X, Y, N };
   }
   function canTie(s) {
@@ -377,8 +394,8 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
     if (list.length) {
       // the crew hangs the fenders when the boat is slow near a pier (and takes them in when it leaves)
       if (st.fendersAuto) { const g = st.pierGap; st.fenders = st.mode === 'docked' || (g < D.nearM && s.sog < 1.5) || (st.fenders && g < D.nearM * 1.5); }
-      add(contactForce(s, list, extFrames));
-    } else { st.minGap = Infinity; st.pierGap = Infinity; st.contact = 0; st.nearPier = null; if (st.fendersAuto && st.mode !== 'docked') st.fenders = false; }
+      add(contactForce(s, list, extFrames, dt));
+    } else { st.minGap = Infinity; st.pierGap = Infinity; st.contact = 0; st.nearPier = null; clearS += dt; if (st.fendersAuto && st.mode !== 'docked') st.fenders = false; }
     if (st.mode === 'docked') add(lineForce(s, dt));
     st.force = f;
     return f;
@@ -418,6 +435,7 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
 
   return {
     ext, post, drop, weigh, setScope, canDrop, moor, canMoor, release, tieUp, canTie, nearestBall, hullGap, bow,
+    drainContacts() { return contacts.length ? contacts.splice(0) : NO_CONTACTS; },
     fenders(on) { st.fendersAuto = on == null; if (on != null) st.fenders = !!on; },
     get state() { return st; }, get mode() { return st.mode; }, piers, balls,
   };

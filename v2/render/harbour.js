@@ -20,7 +20,7 @@ import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP } from './harbourMesh.
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
 export const RANGE = Object.freeze({ full: 3000, lite: 1500, far: 25000, farPhone: 12000, buildK: 1.05 });   // far: the old towns' harbour ranges (render/towns.js RANGE)
-export const LOOK = Object.freeze({ winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
+export const LOOK = Object.freeze({ berthRad: 0.05, winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
 export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina's box middle (world m): the range tests
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
@@ -227,6 +227,10 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = mix(m.a, hexLin(0x8a8466u) * (0.8 + 0.35 * nz(vec2f(uv.x * 0.7, p.y * 0.5))), under * 0.85);
       m.metal = mix(m.metal, 0.0, under); m.rough = mix(m.rough, 0.95, under);
     }
+    case ${P.berth}u: {   // the berth's outline (docking phase 2): the chart's cream dashed stroke laid on the water, matte, a faint glow of its own
+                          // so it reads in the dock's shade and at dusk (never a light: no bloom)
+      m.a = hexLin(0xefe6d2u) * 0.85; m.rough = 0.95; m.spec = 0.15; m.emit = hexLin(0xefe6d2u) * ${LOOK.berthRad.toFixed(3)} * (1.0 - 0.7 * night);
+    }
     case ${P.timber}u: { m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6; }
     default: {}
   }
@@ -242,7 +246,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
   let eSky = LIGHT.sky.rgb + nightLand();
   var col: vec3f;
-  if (p.y < 0.0) {
+  if (p.y < 0.0 && v.part != ${P.berth}u) {   // the berth's mark rides the water: lit as above it even in a trough
     let dep = -p.y;
     let sinT = sqrt(max(1.0 - V.y * V.y, 0.0)) / NW; let cosT = sqrt(max(1.0 - sinT * sinT, 0.0));
     let sinS = sqrt(max(1.0 - s.y * s.y, 0.0)) / NW; let cosS = sqrt(max(1.0 - sinS * sinS, 0.0));
@@ -337,7 +341,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     // a capture: the plan and the levels the eye needs before the first frame
     async prime(eye = null) { if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
     get near() { return near; }, get mesh() { return mesh; }, get level() { return drawn?.tier ?? null; },
-    // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld } | null }
+    // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
     update(eye, viewProj, o = {}) {
       if (!loadP && nearHarbour(eye, null, farRange)) load();
       // a level is built once the eye comes within its range (one a frame: the near one first)
@@ -351,8 +355,8 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       device.queue.writeBuffer(ubuf, 0, U4);
       dynCount = 0;
       const d = o.dyn;
-      if (near && d && ((d.lines?.length ?? 0) > 0 || d.fenders)) {
-        const r = dynamicHarbour(d.pose, d.lines, d.fenders, mesh.origin, d.toWorld, DYN_CAP, scratch);
+      if (near && d && ((d.lines?.length ?? 0) > 0 || d.fenders || d.mark)) {
+        const r = dynamicHarbour(d.pose, d.lines, d.fenders, mesh.origin, d.toWorld, DYN_CAP, scratch, d.mark ?? null);
         if (r.count) { device.queue.writeBuffer(dvbuf, 0, r.V, 0, r.verts * STRIDE); device.queue.writeBuffer(dibuf, 0, r.I.buffer, 0, r.count * 4); dynCount = r.count; stats.dynVerts = r.verts; }
       }
       stats.draws = 1 + (dynCount ? 1 : 0);
