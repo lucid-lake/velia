@@ -23,7 +23,7 @@
 // to steer. Only the two lines take the pointer, each through a wide invisible stroke (CAPTAIN.hitPx) laid over its
 // hairline; the rest of the glyph lets clicks through to the water. Hovering or dragging wakes the glyph as a key does.
 import { ensureTokens, TOKENS } from './tokens.js';
-import { pointOfSail, pointLabel, POINTS } from './pointOfSail.js';
+import { pointOfSail, pointLabel, POINTS, underWay } from './pointOfSail.js';
 export const KN = 1.943844;   // m/s → kn
 
 export const CAPTAIN = {
@@ -207,7 +207,7 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
   const D = (ln, d) => { ln.setAttribute('d', d); ln._u?.setAttribute('d', d); };
   const layout = () => { const o = scale(); K = o.k; AT = o.at; FS = o.fs; planG.setAttribute('transform', `translate(50 ${AT}) scale(${K}) translate(-50 -50)`); };
   layout();
-  let posId = null;
+  let posId = null, wayOn = false;   // wayOn: the Coach's point of sail shows (hysteresis in pointOfSail.js underWay)
   const C = coach ? { ww: q('.cg .ww'), lw: q('.cg .lw'), aw: q('.cg .aw'), r1: rows?.[0] ?? null, r2: rows?.[1] ?? null, r3: rows?.[2] ?? null } : null;
   const setT = (n, text, x, y, anchor) => { if (n.textContent !== text) n.textContent = text; if (!text) return; n.setAttribute('x', f1(x)); n.setAttribute('y', f1(y)); n.setAttribute('font-size', f1(FS)); if (anchor) n.setAttribute('text-anchor', anchor); };
   const setH = (n, html) => { if (!n) return; if (n._h !== html) { n._h = html; n.innerHTML = html; } };
@@ -293,7 +293,8 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     // the readings: the point of sail (PRO: its TWA); the boat's speed; the wind (PRO or Regatta: VMG)
     const sog = KNf(s.sog ?? 0).toFixed(1), tws = Math.round(KNf(s.trueWind?.speed ?? 0));
     const twaT = pro ? `<span class="tw">${Math.round(Math.abs(twa) / DEG)}°</span>` : '';
-    setH(C.r1, `<b>${pointLabel(posId)}${twaT}</b>`);
+    wayOn = underWay(KNf(s.sog ?? 0), wayOn);   // tied up or barely moving: the word waits
+    setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '');
     // PRO or Regatta: VMG beside SPEED at the foot (one unit for both, so the row stays inside the circle)
     const vmg = pro || race ? Math.abs(KNf(s.sog ?? 0) * Math.cos(twa)).toFixed(1) : null;
     setH(C.r2, vmg != null ? `<i>SPEED</i><b>${sog}</b><i class="vm">VMG</i><b>${vmg}</b><small>kn</small>` : `<i>SPEED</i><b>${sog}</b><small>kn</small>`);

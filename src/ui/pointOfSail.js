@@ -22,3 +22,8 @@ export function pointOfSail(twaDeg, prev = null, hyst = HYST) {
   for (const q of POINTS) if (a < q.to) return q.id;
   return 'run';
 }
+
+// The word under way only (the Coach): tied up or drifting under WAY.offKn the dial names no point of sail; once blank it
+// comes back at WAY.onKn, a little higher, so a boat creeping about the line does not flicker. underWay(kn, wasShown) → bool.
+export const WAY = Object.freeze({ offKn: 0.5, onKn: 0.6 });
+export const underWay = (kn, wasShown = false) => (wasShown ? kn >= WAY.offKn : kn >= WAY.onKn);
