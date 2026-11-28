@@ -69,6 +69,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   modeSelects = () => false,   // v2's panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): true while the card is the desktop or tablet panel: a mode press selects it (Sail first, else the mode last entered), the card's go button starts it; in play the go button is Resume
   remembered = () => null,   // with modeSelects: the mode the player last entered (settings lastMode), lit first on the entrance unless ?mode= names one
   goWord = 'ENTER',   // the go button's word on the first card (in play it reads Resume)
+  handOff = () => false,   // v2: true when entering mode m starts on another page load (a pin on another terrain level: main.js reloads into it); the card's entry stops there
   canEnter = () => true,   // v2 phones (owner, 2026-11-17: "build the shaders, then present"): false while the modes are not ready; a tap on the live card then queues as a loading-time tap does, and released() enters it
   welcome = true,   // false (v2; owner, 2026-11-21: "remove the skill question"): no first-visit welcome and no "show the welcome again"; the profile is set in Setup only
   attract = attractSettings(FLAGS, globalThis.navigator?.webdriver) } = {}) {
@@ -330,7 +331,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   // enters the moment it goes live, except on a first visit, where the welcome comes first and the pick is dropped.
   const E = createEnter({
     ready: () => state() === 'home' && canEnter(),
-    enter: (m) => { P.pick(m); if (modeSelects()) settings?.set?.('lastMode', m); enterPlay(); dispatchEvent(new Event('lakeshore:entered')); },
+    enter: (m) => { if (handOff(m)) return; P.pick(m); if (modeSelects()) settings?.set?.('lastMode', m); enterPlay(); dispatchEvent(new Event('lakeshore:entered')); },
     queued: (m) => { P.pick(m); window.__veliaLoading?.say?.(`${MODE_LABELS[m] ?? m} picked. Entering when she is ready…`); },
     dropped: () => { P.reset(); },
   });

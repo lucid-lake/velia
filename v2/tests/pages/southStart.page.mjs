@@ -10,10 +10,11 @@
 //                                                 merged into the shore (towns.stats.sets); the bay start never requests it
 //   the first card's Cruise, Regatta              one press reloads onto the bay's level and enters the mode there
 //   the home card                                 a first visit is on South Lake's level (Lakeside Marina's slip); a pick of the Off Fannette
-//                                                 pin reloads the page onto the bay's level, she starts there
+//                                                 pin only selects it (no reload); Set sail reloads onto the bay's level, sailing there
 // Captures (?headless=1) take every stage, the photo and the shore before the first frame, so the lists are whole.
 // Run by `npm run test:pages:v2 -- southStart` (LAKESHORE_BASE set), or node v2/tests/pages/southStart.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { pickMode } from './pick.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -91,8 +92,8 @@ try {
     check(r.errors.length === 0, `Ski Run, phone: no page errors (${r.errors.slice(0, 2).join(' | ')})`);
   }
   {
-    // the home card: a first visit on South Lake's level (Lakeside Marina, the first visit's start); a pick of Off Fannette reloads onto the
-    // bay's level and she starts there
+    // the home card: a first visit on South Lake's level (Lakeside Marina, the first visit's start); a pick of Off Fannette only selects it
+    // (no reload); Set sail reloads onto the bay's level and she sails from there at once
     const ctx = await browser.newContext(DESK);
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -101,10 +102,15 @@ try {
     const home = () => page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.birthplaces && window.__velia?.terrainLevel, null, { timeout: 240000, polling: 200 });
     await home();
     const before = await page.evaluate(() => ({ key: window.__velia.terrainLevel.key, current: window.__velia.birthplaces.current }));
-    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.evaluate(() => window.__velia.birthplaces.pick('fannette'))]);
-    await home();
+    const t0 = await page.evaluate(() => performance.timeOrigin);
+    await page.evaluate(() => window.__velia.birthplaces.pick('fannette'));
+    await page.waitForTimeout(1000);
+    const picked = await page.evaluate((t0) => ({ same: performance.timeOrigin === t0, key: window.__velia.terrainLevel.key, current: window.__velia.birthplaces.current, chosen: window.__velia.birthplaces.chosen }), t0);
+    check(picked.same && picked.key === 'south-lake' && picked.current === 'harbour' && picked.chosen === 'fannette', `home card: the Off Fannette pin only selects it, no reload (${JSON.stringify(picked)})`);
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), pickMode(page, 'sail')]);
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'gone' && window.__velia?.ready, null, { timeout: 240000, polling: 200 });
     const after = await page.evaluate(() => { const v = window.__velia, s = v.boat.state; return { key: v.terrainLevel.key, current: v.birthplaces.current, x: s.x, z: s.z }; });
-    check(before.key === 'south-lake' && before.current === 'harbour' && after.key === 'bay' && after.current === 'fannette' && Math.hypot(after.x - 210, after.z - 50) < 150, `home card: a first visit on South Lake's level at Lakeside Marina; the Off Fannette pin reloads onto the bay's level and she is there (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
+    check(before.key === 'south-lake' && before.current === 'harbour' && after.key === 'bay' && after.current === 'fannette' && Math.hypot(after.x - 210, after.z - 50) < 150, `home card: Set sail reloads onto the bay's level and she sails from Off Fannette (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
     check(errors.length === 0, `home card: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
