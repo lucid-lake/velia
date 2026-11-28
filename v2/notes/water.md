@@ -410,7 +410,70 @@ water. Folded into the water's fragment, after the aerial read: no pass, no pipe
 - Tests: `v2/tests/storm-track.test.mjs` (none under the onset, the storm's share, the gust; the drift along the wind; the
   ladder, Reduced Motion, the flag; the WGSL takes the JS numbers).
 
+## The real sea (2026-11-27: v2/sim/spectrum.js SEA_STATES.real, seaWeights st.law; v2/sim/seaField.js; ?sea=)
+
+**The ask:** the Boat view is now a close chase camera (about 1.15 hull lengths astern, 2.7 m up), so the sea no longer needs
+its far-camera exaggeration in normal weather or the storm. The row `real` is the default; `?sea=big` is the sea before it,
+byte for byte (the A/B).
+
+**The exaggeration removed** (each a factor on the drawn Hs; they multiplied):
+- `V1_SEA.hsGain` 1.3 (v1's HS_GAIN) on both sims' targets;
+- SEA_FEEL (`V1_SEA.feelLake` 1.3, `feelBay` 2.5) on the place weights, in `seaWeights`, the field's `pointWeights` and its WGSL;
+- the `big` row: the lake's Hs × 1.4 and the bay's × 1.6, the spectrum's shape at 60 and 20 km of fetch (the real sims': 25
+  and 6 km), the lake's swell clamp(0.18 + 0.055 U, 0.25, 0.9) m at 40 m and the bay's clamp(0.1 + 0.03 U, 0.15, 0.45) m at 30 m;
+- v1's tile mix (the 600 m tile × m³, the 85 m × m^1.6, the 12 m × (1 + 0.7 (1 − m))): not a boost, but it put the sea at
+  0.6–1.04 × the law (low at 6–15 km of fetch); the real sea's weights split the law's Hs by energy between the two shapes instead.
+
+All in, the default sea is 2.2–2.5 × smaller on the open lake and 4.7–5.8 × smaller in Emerald Bay than `big`. Kept: the fetch map, the
+bay's share, the mouth's swell on a rough day, the shallows' damping, the storm's sea (`sim/stormSea.js`: the day's wind ×
+1.4, about the outflow's own gain of 1.4–1.55, over the spot's fetch along the day's wind). The storm's whitecap share × 2 went too
+(`STORM_SEA.caps` 0): the caps are the fair day's Monahan law at the storm's own wind.
+No camera or view scales a height: none was found.
+
+**The law:** JONSWAP's fetch-limited growth (Hasselmann et al. 1973), g Hs / U10² = 1.6e-3 (g F / U10²)^½ (`hsLaw`), capped at
+the fully developed sea; the peak from `jonswapParams`. The drawn Hs at the boat is the law's at its fetch within 4 % (tested,
+3–15 m/s, 0.5–20 km). The fetch map caps at 20 km; Tahoe is 35 km by 19 km, so the longest fetch is up to about 30 km.
+
+| Wind | Emerald Bay (1.5 km) | Bay mouth (4 km) | Open lake (20 km) |
+|---|---|---|---|
+| 2.8 m/s (wind 1) | 0.06 m (big 0.33) | 0.09 m (0.31) | 0.17 m (0.59) |
+| 5.1 m/s (wind 2) | 0.10 m (0.55) | 0.16 m (0.86) | 0.37 m (0.84) |
+| 7.7 m/s (wind 3) | 0.15 m (0.80) | 0.25 m (1.26) | 0.56 m (1.22) |
+| 10.8 m/s (wind 4) | 0.21 m (1.11) | 0.35 m (1.73) | 0.78 m (1.67) |
+| 15 m/s (a storm's wind) | 0.30 m (1.48) | 0.49 m (2.31) | 1.08 m (2.24) |
+
+The check against the lake: NWS Reno's Lake Wind Advisories for Tahoe forecast waves of 2–4 ft (0.6–1.2 m) for south-west
+winds of 10–20 mph gusting 35 mph, and 2–5 ft for 20–25 mph gusting 50 mph (product of 2025-03-26). The law gives 0.65–1.3 m
+at 9–15 m/s over 20–30 km. Short fetches are smaller still (Roberts et al. 2019, Water Resources Research: more than 3,000 h a
+year of sediment-stirring waves on Tahoe's north and east shores, fewer than 500 on the south and west, under the prevailing
+south-westerly).
+
+**The boat** floats on the drawn sea, so her heave and pitch follow it (the page, 30 s after a 20 s settle, big → real):
+Sail start wind 2: Hs 0.51 → 0.09 m, heave sd 0.055 → 0.004 m, pitch sd 1.59° → 0.25°; wind 4: Hs 1.08 → 0.21 m, heave sd
+0.160 → 0.014 m, pitch sd 2.24° → 0.52°; open lake 7 m/s: Hs 0.64 → 0.38 m, heave sd 0.111 → 0.055 m, pitch sd 1.38° → 0.92°;
+the storm at Emerald Bay's mouth: Hs 0.68 → 0.13 m, heave sd 0.086 → 0.016 m. The physics' heel, the speed and the
+knockdowns do not move (heel max 19.0 → 19.5° in the storm, speed 3.20 → 3.23 m/s, no knockdowns either way).
+
+**The look:** the open lake still reads alive at wind 4 (chop and whitecaps). Emerald Bay at wind 2 is nearly glassy, and the
+storm's spot off the bay's mouth (1 km of fetch along the day's wind) reads almost flat: its crests no longer fold, so
+the whitecaps mostly go. A real storm sea needs the open lake's fetch, so the storm moved, not the heights (below).
+
+**The storm's place (same day: `sim/stormSea.js` STORM_PLACE, `stormMove`; main.js wraps the Weather menu's pick).** A storm is
+a weather state: it runs wherever the player is (its cell starts at the eye), and its heights stay real everywhere. Its own
+starts play out mid-lake at (11000, −19000), 468 m deep, with 16–22 km of fetch for a day's wind from 180° to 250°:
+- the Weather menu's Storm in Sail, when the boat's fetch along the day's wind is under 8 km (a bay, a lee): she is placed
+  there on a beam reach, her speed kept. Not in a race, Cruise, the slip or as a played thing; not the card's weather at a start;
+- the storm golden (`v2-storm`), the stormWater page and `tools/v2-storm.mjs` (follow, dusk). The rainbow golden, cam E
+  (stormMouth) and the cell's cam L poses stay: they frame the sky and the mouth, not the sea.
+At the spot at 18:25 the day's wind is from 200°: at wind 2 the storm's sea wind is 8.8 m/s, Hs 0.63 m; at wind 3 (the
+default) about 12 m/s, Hs about 0.9 m: NWS Reno's 2–4 ft. From the default close view the wind-3 storm reads as one (a dark,
+steep sea, whitecaps, rain); wind 2 reads rough but milder. stormWater's navy lock still holds there (6, 15, 24 against v1's
+5, 8, 17). windWater's local-wind whitecap check moved to the same spot at wind 2: at wind 3 the gusts and lulls stay over the
+caps' 4–8 m/s onset (0.008 % of the water changes), at wind 2 they cross it (2.2 %).
+
 ## The sea state: a bigger, longer sea (2026-11-24: v2/sim/spectrum.js SEA_STATES, seaRows; ?sea=)
+
+*Superseded as the default by the real sea above (2026-11-27); `?sea=big` keeps it.*
 
 **The ask:** waves as big as web-ocean-3d's, at least on the open lake, bigger in the bay too, and a boat that clearly rides up
 and down. v1's sea is a lake's physical fetch-limited sea (the fetch law × 1.3, its JONSWAP peak from the fetch), short and

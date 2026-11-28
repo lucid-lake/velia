@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
 import { createSeaField, pointWeights, toHalf, fromHalf, FIELD, SEA_FIELD_WGSL } from '../sim/seaField.js';
-import { seaTables, seaWeights, fetchAt, hsLaw, V1_SEA } from '../sim/spectrum.js';
+import { seaTables, seaWeights, fetchAt, hsLaw, V1_SEA, SEA_STATES, composeSea, significantHeight, tileEnergies, LENGTHS, CPU_CASCADES } from '../sim/spectrum.js';
 import { cascadeDamp } from '../sim/surface.js';
 import { heightAt } from './helpers/ground.mjs';
 
@@ -70,4 +70,21 @@ test('the shader\'s side declares its two bindings and the gains function', () =
   const w = SEA_FIELD_WGSL(10);
   assert.match(w, /@binding\(10\) var<uniform> SF: SeaField/); assert.match(w, /@binding\(11\) var tFetch: texture_2d<f32>/);
   assert.match(w, /fn seaGains\(x: f32, z: f32, dmp: vec2f\) -> vec4f/); assert.match(w, /fn seaDamp\(depth: f32\) -> vec2f/);
+});
+
+// the real sea (2026-11-27): the field takes the state (no SEA_FEEL, the law's place weights), so the sea it draws away from
+// the boat is the real sea's own there: the boat's composed tiles × the gains² is the table composed with the point's real weights
+test('the real sea across the lake: the gains carry the boat\'s sea to the point\'s real sea (no SEA_FEEL anywhere)', () => {
+  const st = SEA_STATES.real, rf = createSeaField({ heightAt, st }); rf.update(TRAVEL);
+  const U = 8, T = seaTables({ speedMs: U, travelRad: TRAVEL, sea: 'real' }), E = tileEnergies(T), g = [0, 0, 0, 0];
+  const hsAt = (x, z) => significantHeight(composeSea(T, seaWeights({ U, fetchM: rf.fetchAt(x, z), x, z, st })), LENGTHS, CPU_CASCADES);
+  for (const [bx, bz, px, pz] of [[1200, -1050, 4000, -8000], [3000, -3500, 600, -650]]) {
+    rf.setRef({ U, T, x: bx, z: bz });
+    const wB = seaWeights({ U, fetchM: rf.fetchAt(bx, bz), x: bx, z: bz, st });
+    let v = 0; rf.gainsAt(px, pz, 100, g);
+    for (let c = 0; c < CPU_CASCADES; c++) v += g[c] * g[c] * ((wB.lake[c] * T.gL) ** 2 * E.L[c] + (wB.bay * T.gB) ** 2 * E.B[c]);
+    const drawn = 4 * Math.sqrt(v), want = hsAt(px, pz);
+    assert.ok(Math.abs(drawn / want - 1) < 0.01, `from (${bx}, ${bz}) at (${px}, ${pz}): drawn ${drawn.toFixed(3)} m, the real sea there ${want.toFixed(3)} m`);
+    assert.ok(Math.abs(want / hsLaw(U, rf.fetchAt(px, pz)) - 1) < 0.04, `the fetch law there: ${want.toFixed(3)} m against ${hsLaw(U, rf.fetchAt(px, pz)).toFixed(3)} m (${rf.fetchAt(px, pz).toFixed(0)} m of fetch)`);
+  }
 });

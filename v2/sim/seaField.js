@@ -12,7 +12,7 @@
 //   S.setRef({ U, T, wt, x, z })   the boat's sea this frame (the uniform's numbers; T the tables, wt their weights)
 //   S.gainsAt(x, z, depth, out)    out[0..3]: the four cascades' gains (the CPU twin of seaGains)
 //   S.uniform                      Float32Array(16), FIELD_BYTES
-import { hsLaw, V1_SEA, tileEnergies } from './spectrum.js';
+import { hsLaw, V1_SEA, V1_FEEL, SEA_STATES, tileEnergies } from './spectrum.js';
 import { DAMP } from './surface.js';
 
 const G = 9.81;
@@ -44,18 +44,24 @@ export { tileEnergies };
 
 // v1's per-point sea (spectrum.js seaWeights, allocation-free): the tiles' lake weights and the bay weight at a point of fetch F
 // (m) for the wind U (m/s), the open lake's swell through the mouth (swellHs at the mouth, m). out: [L0, L1, L2, Bw]
-export function pointWeights(U, F, x, z, hsRef, hsBay, swellHs, out) {
-  const M = V1_SEA.mouth, u = Math.max(U, 0.1);
+// st: the sea state (spectrum.js SEA_STATES; v1's by default): its feel and its place law (spectrum.js seaWeights)
+export function pointWeights(U, F, x, z, hsRef, hsBay, swellHs, out, st = SEA_STATES.v1) {
+  const M = V1_SEA.mouth, u = Math.max(U, 0.1), fe = st.feel ?? V1_FEEL;
   const loc = Math.min(Math.sqrt(Math.max(F, 1) / G) * u * 0.0016, u * u * 0.21 / G);
   const t = (x - M.bx) * M.ax + (z - M.bz) * M.az, sw = swellHs * (t < 0 ? Math.exp(-Math.hypot(x - M.bx, z - M.bz) / M.decayM) : 1);
   const m = Math.min(1.5, Math.sqrt(loc * loc + sw * sw) / Math.max(hsRef, 1e-3));
-  const beta = 1 - smooth(0.35, 0.8, m), feel = V1_SEA.feelLake + (V1_SEA.feelBay - V1_SEA.feelLake) * beta;
+  const beta = 1 - smooth(0.35, 0.8, m), feel = fe[0] + (fe[1] - fe[0]) * beta;
   const sB = Math.min(1.4, loc / Math.max(hsBay, 1e-3)) * V1_SEA.bayGain;
+  if (st.law) {   // the real sea: the fetch law's Hs here split by energy between the two shapes (the gain cancels in the ratio)
+    const a = Math.sqrt(1 - beta) * m * feel, b = Math.sqrt(beta) * m * Math.max(hsRef, 1e-3) / Math.max(hsBay, 1e-3) * feel;
+    out[0] = a; out[1] = a; out[2] = a; out[3] = b;
+    return out;
+  }
   out[0] = m * m * m * feel; out[1] = Math.pow(m, 1.6) * (1 - beta) * feel; out[2] = (1 + 0.7 * (1 - Math.min(m, 1))) * (1 - beta) * feel; out[3] = beta * sB * feel;
   return out;
 }
 
-export function createSeaField({ heightAt, field = FIELD } = {}) {
+export function createSeaField({ heightAt, field = FIELD, st = SEA_STATES.v1 } = {}) {   // st: the sea state (SEA_FIELD_WGSL takes the same)
   const { cx, cz, extent, n, maskN, maxM } = field;
   const mask = new Uint8Array(maskN * maskN);
   const fetch = new Float32Array(n * n), pend = new Float32Array(n * n), half = new Uint16Array(n * n);
@@ -115,7 +121,7 @@ export function createSeaField({ heightAt, field = FIELD } = {}) {
     const S = V1_SEA, hsRef = hsLaw(U, S.lakeFetchKm * 1000), hsBay = hsLaw(U, S.bayFetchKm * 1000);
     const swellHs = hsRef * S.mouth.swell * Math.min(1, Math.max(0, (Math.max(U, 0.1) - 9) / 6));
     const E = tileEnergies(T), gl = T.gL * rL, gb = T.gB * rB;
-    pointWeights(U, ready ? fetchAt(x, z) : 0, x, z, hsRef, hsBay, swellHs, wRef);
+    pointWeights(U, ready ? fetchAt(x, z) : 0, x, z, hsRef, hsBay, swellHs, wRef, st);
     uniform[0] = U; uniform[1] = hsRef; uniform[2] = hsBay; uniform[3] = swellHs;
     for (let c = 0; c < 3; c++) {
       const eL = E.L[c] * gl * gl, eB = E.B[c] * gb * gb, D = Math.max(wRef[c] * wRef[c] * eL + wRef[3] * wRef[3] * eB, 1e-30);
@@ -133,7 +139,7 @@ export function createSeaField({ heightAt, field = FIELD } = {}) {
     const swell = smooth(DAMP.swell[0], DAMP.swell[1], depth), chop = smooth(DAMP.chop[0], DAMP.chop[1], depth);
     let r0 = 1, r1 = 1, r2 = 1;
     if (uniform[7] > 0.5) {
-      pointWeights(uniform[0], fetchAt(x, z), x, z, uniform[1], uniform[2], uniform[3], wP);
+      pointWeights(uniform[0], fetchAt(x, z), x, z, uniform[1], uniform[2], uniform[3], wP, st);
       const B2 = wP[3] * wP[3], rm = uniform[11];
       r0 = Math.min(Math.sqrt(wP[0] * wP[0] * uniform[4] + B2 * uniform[8]), rm);
       r1 = Math.min(Math.sqrt(wP[1] * wP[1] * uniform[5] + B2 * uniform[9]), rm);
@@ -151,7 +157,7 @@ export function createSeaField({ heightAt, field = FIELD } = {}) {
 // the shader's side (render/water.js: the draw group's bindings b (the uniform) and b + 1 (the map), the vertex stage; sRep is
 // the water's repeat sampler: the map's edges are land, so the repeat never shows). seaGains(x, z, depth) → the four cascades' gains
 const M = V1_SEA.mouth;
-export const SEA_FIELD_WGSL = (b) => `struct SeaField { a: vec4f, l: vec4f, b: vec4f, map: vec4f }
+export const SEA_FIELD_WGSL = (b, st = SEA_STATES.v1, fe = st.feel ?? V1_FEEL) => `struct SeaField { a: vec4f, l: vec4f, b: vec4f, map: vec4f }
 @group(2) @binding(${b}) var<uniform> SF: SeaField;
 @group(2) @binding(${b + 1}) var tFetch: texture_2d<f32>;
 fn sfSmooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -169,10 +175,11 @@ fn seaGainsShare(x: f32, z: f32, dmp: vec2f, share: ptr<function, vec3f>) -> vec
     let dm = vec2f(x - ${M.bx.toFixed(1)}, z - ${M.bz.toFixed(1)});
     var sw = SF.a.w; if (dm.x * ${M.ax} + dm.y * ${M.az} < 0.0) { sw *= exp(-length(dm) / ${M.decayM.toFixed(1)}); }
     let m = min(1.5, sqrt(loc * loc + sw * sw) / max(SF.a.y, 1e-3));
-    let beta = 1.0 - sfSmooth(0.35, 0.8, m); let feel = ${V1_SEA.feelLake.toFixed(2)} + ${(V1_SEA.feelBay - V1_SEA.feelLake).toFixed(2)} * beta;
+    let beta = 1.0 - sfSmooth(0.35, 0.8, m); let feel = ${fe[0].toFixed(2)} + ${(fe[1] - fe[0]).toFixed(2)} * beta;
     let sB = min(1.4, loc / max(SF.a.z, 1e-3)) * ${V1_SEA.bayGain.toFixed(2)};
-    let L = vec3f(m * m * m, pow(m, 1.6) * (1.0 - beta), (1.0 + 0.7 * (1.0 - min(m, 1.0))) * (1.0 - beta)) * feel;
-    let Bw = beta * sB * feel;
+${st.law ? `    let L = vec3f(sqrt(1.0 - beta) * m) * feel;   // the real sea: the fetch law's Hs here, split by energy (spectrum.js seaWeights)
+    let Bw = sqrt(beta) * m * max(SF.a.y, 1e-3) / max(SF.a.z, 1e-3) * feel;` : `    let L = vec3f(m * m * m, pow(m, 1.6) * (1.0 - beta), (1.0 + 0.7 * (1.0 - min(m, 1.0))) * (1.0 - beta)) * feel;
+    let Bw = beta * sB * feel;`}
     let eB = Bw * Bw * SF.b.xyz; let eT = L * L * SF.l.xyz + eB;
     r = min(sqrt(eT), vec3f(SF.b.w));
     *share = eB / max(eT, vec3f(1e-12));

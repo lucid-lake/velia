@@ -31,7 +31,7 @@ import { NIGHT_READ } from './night-read.js';   // M5e: the Milky Way in the mir
 import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the night deck's sheen in the mirror (NIGHT.deckMirror)
 import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mirror (the piers, the boathouses, the harbour)
 import { TREE } from '../terrain/quadtree.js';
-import { N, LENGTHS, CPU_CASCADES, SEA, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
+import { N, LENGTHS, CPU_CASCADES, SEA, SEA_DEFAULT, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
 import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
@@ -332,7 +332,7 @@ fn w2Back(t: vec4f) -> vec4f {
   return vec4f(c * t.x + s * t.y, -s * t.x + c * t.y, c * c * t.z + s * s * t.w, s * s * t.z + c * c * t.w);
 }
 `;
-export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false) => `diagnostic(off, derivative_uniformity);
+export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState()) => `diagnostic(off, derivative_uniformity);
 ${detail && !lite ? WATER2_WGSL : ''}
 const STORM_BODY = ${STORM_WATER.body.toFixed(1)}; const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
 ${HEAD(fs)}
@@ -351,7 +351,7 @@ ${REFLECT_READ}
 ${MIRROR_READ_WGSL(2, SHORE_MIRROR_BINDING)}
 ${AA_WGSL}
 ${WAKE_WGSL(wake)}
-${SEA_FIELD_WGSL(SEA_BINDING)}
+${SEA_FIELD_WGSL(SEA_BINDING, seaSt)}
 ${SURF_WGSL}${SURF_FNS_WGSL}
 @group(2) @binding(${SURF_BINDING}) var<uniform> SU: Surf;
 const FOAM_LAYER = ${FOAM_LAYER};
@@ -1056,8 +1056,8 @@ export function coarseGridIndices(side) {
 }
 
 // --- the GPU side ---
-export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = 'big' }) {   // sea: the sea state (?sea=; v2/sim/spectrum.js SEA_STATES)   // crest, jelly: ?crest=0, ?jelly=0 (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
-  const seaId = seaState(seaName).id;
+export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT }) {   // sea: the sea state (?sea=; v2/sim/spectrum.js SEA_STATES)   // crest, jelly: ?crest=0, ?jelly=0 (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
+  const seaSt = seaState(seaName), seaId = seaSt.id;   // the sea state's row: its tables (seaId) and its place weights (the real sea: the fetch law's at every point)
   const count = C * NN, ST = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
   const buf = (label, bytes, usage, init = null) => { const b = device.createBuffer({ label, size: bytes, usage, mappedAtCreation: !!init }); if (init) { new Float32Array(b.getMappedRange()).set(init); b.unmap(); } return b; };
   const h0Buf = buf('water-h0', count * 16, ST | CD);
@@ -1091,7 +1091,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   const nb = night.waterBind(4);
   // #21, #25: the sea field (sim/seaField.js): the fetch map (r16float, 128²) and its 64-byte uniform, written at load and when
   // they change (no allocation a frame); groundAt(x, z): the terrain's CPU twin (the land mask, the depth under the CPU surface)
-  const sea = createSeaField({ heightAt: groundAt ?? (() => -100) });
+  const sea = createSeaField({ heightAt: groundAt ?? (() => -100), st: seaSt });
   const seaTex = device.createTexture({ label: 'water-sea-fetch', size: [sea.field.n, sea.field.n], format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const seaBuf = device.createBuffer({ label: 'water-sea-field', size: FIELD_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(seaBuf, 0, sea.uniform);   // all zero: no map yet, the gains are the depth's calm alone
@@ -1134,8 +1134,8 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   let foamWind = { speedMs: 0, travelRad: 0 };
 
   const mEv = reg.shader('water-evolve', EVOLVE_WGSL(frameStruct)), mFft = reg.shader('water-fft', FFT_WGSL), mAs = reg.shader('water-assemble', ASSEMBLE_WGSL(frameStruct, dt.toFixed(8), m1 ? SURF.foamRec : SEA.foamRecovery));
-  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail));
-  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore));   // perf(v2) phone: the lite water (built at load with the rest)
+  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt));
+  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt));   // perf(v2) phone: the lite water (built at load with the rest)
   const pl = (...layouts) => device.createPipelineLayout({ bindGroupLayouts: layouts });
   reg.add('water-evolve', { layout: pl(frameBGL, bglEvolve), compute: { module: mEv, entryPoint: 'main' } });
   reg.add('water-fft', { layout: pl(bglFft, bglStage), compute: { module: mFft, entryPoint: 'main' } });
@@ -1157,7 +1157,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   // phase 2a: the surface from below, the same vertex stage, the water's own text with fsUnder appended (a module of its own)
   if (under) {
     const prevU = reg.group?.('under');
-    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail) + WATER_UNDER_WGSL());
+    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt) + WATER_UNDER_WGSL());
     reg.add('water-under', { layout: drawLayout, vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [{ ...hdrTarget, blend }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
@@ -1253,7 +1253,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
         if (asyncSea && T) { if (seaBusy !== key && seaWant?.key !== key) seaPost(kU, travelRad, key); }   // the old tables stand until the new land
         else { T = seaTables({ speedMs: kU, travelRad, seed, fades: m1 ? FADES.v1 : FADES.m5c, sea: seaId }); tKey = key; changed = true; }   // #56 M1: v1's short-wave fades
       }
-      const w = seaWeights({ U: speedMs, fetchM, x, z });
+      const w = seaWeights({ U: speedMs, fetchM, x, z, st: seaSt });
       const kT = parseFloat(tKey);   // the speed the tables were built for (kU, or the last a worker built while a new one is under way)
       const rL = hsLaw(speedMs, V1_SEA.lakeFetchKm * 1000) / hsLaw(kT, V1_SEA.lakeFetchKm * 1000), rB = hsLaw(speedMs, V1_SEA.bayFetchKm * 1000) / hsLaw(kT, V1_SEA.bayFetchKm * 1000);
       const wt = wLast === wtA ? wtB : wtA;   // refactor-3 B2: two weight records in turn (wLast keeps the last composed one)
