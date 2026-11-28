@@ -101,8 +101,9 @@ the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
 **The anchor rotary UP · ANCHOR · MOOR (2026-11-28, `ui/anchorKnob.js`):** the cockpit's ANCHOR toggle and MOOR's button are one
 knob, built as REEF's (`COCKPIT.anchorDial` in the bake: the same bezel, navy face, black knob and pointer; stops at −90°, 0°, +90°;
-UP · ANCHOR · MOOR engraved round it in REEF's weight and cream (cap 0.046 m); its lamp amber past UP, faint on UP with the anchorage cue; the name plate ANCHOR · UP,
-ANCHOR · DOWN, MOORED). It stands where the boat is: MOOR on a ball, alongside or in the slip; ANCHOR while the crew stops her for it
+UP · ANCHOR · MOOR engraved round it in REEF's weight and cream (cap 0.046 m, baked at 1200 px/m); its lamp amber past UP, faint on
+UP with the anchorage cue; no name plate: each plate word is a day and a night texture, about 60 KB of bake, so the pointer and the
+lamp say the state). The bakes stay within about 12 KB of their size before it (`v2/tests/cockpit-asset.test.mjs` GZ_MAX). It stands where the boat is: MOOR on a ball, alongside or in the slip; ANCHOR while the crew stops her for it
 or the anchor is out; UP when free or the anchor is coming in. A click steps it: UP → MOOR by a ball or a pier (the old MOOR
 button's 40 m / 15 m rule), else UP → ANCHOR; ANCHOR → UP weighs; MOOR → UP lets go (in the slip: casts off). Each move is the
 seamanship's own action (`sea.actions.anchor()`, `.lines()`), so its rules and lines are today's; MOOR that cannot take shows for

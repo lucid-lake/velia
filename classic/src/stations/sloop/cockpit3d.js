@@ -351,11 +351,11 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
     const REEF_STOPS = [-120, -40, 40, 120];
     // C.anchorDial (v2, baked; v1 never sets it): ANCHOR is the same rotary with three stops, UP · ANCHOR · MOOR at −90°, 0°, +90°,
     // the words engraved round the knob in REEF's weight and cream (a little smaller: they are words), the lamp between ANCHOR and MOOR (lit
-    // while the anchor or the lines hold her), the name plate under it ANCHOR · UP, ANCHOR · DOWN, MOORED; the knob sits a little
+    // while the anchor or the lines hold her), no name plate (the ring's words name it and the pointer and lamp say the state); the knob sits a little
     // lower than REEF's (cy) so the top word stays inside the recess
     const DIALS = {
       reef: { stops: REEF_STOPS, glyphs: ['A', '0', '1', '2'], cap: (i, CAP) => (i ? CAP : CAP * 1.15), at: null, lamp: [0, 0.118], plate: ['AUTO', '0', '1', '2'].map((t) => `REEF · ${t}`), shown: 1, key: 'reefWords' },
-      anchor: { stops: [-90, 0, 90], glyphs: ['UP', 'ANCHOR', 'MOOR'], cap: () => 0.046, lamp: [0.1, 0.068], plate: ['ANCHOR · UP', 'ANCHOR · DOWN', 'MOORED'], shown: 0, key: 'anchorWords',
+      anchor: { stops: [-90, 0, 90], glyphs: ['UP', 'ANCHOR', 'MOOR'], cap: () => 0.046, lamp: [0.1, 0.068], plate: null, shown: 0, key: 'anchorWords',
         // each word's centre (x, y about the knob): beside the bezel at the sides, over it at the top
         at: [[-0.143, 0], [0, 0.125], [0.192, 0]] },
     };
@@ -365,11 +365,11 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       M(new THREE.CylinderGeometry(R0, R0 + 0.004, 0.012, 56), steel, 0, cy, 0.006, g).rotation.x = Math.PI / 2;           // the bezel
       M(new THREE.CircleGeometry(RF, 56), dial((gg) => { gg.fillStyle = '#1D3A6B'; gg.beginPath(); gg.arc(256, 256, 256, 0, 7); gg.fill(); }), 0, cy, 0.0125, g);   // the navy face under the knob
       // the engraving: heavy cream letters on the plate, a dark recess under and round each (A larger than the digits)
-      const PXM = 2000, TW = D.at ? 1200 : 800, TH = 600;
+      const PXM = D.at ? 1200 : 2000, TW = D.at ? 720 : 800, TH = D.at ? 360 : 600;   // the anchor's words at 1200 px/m (still about 8× their size on a 1280 screen): the bake stays light
       const eng = canvasTex(TW, TH, (gg) => {
         gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.lineJoin = 'round';
         D.stops.forEach((d, i) => {
-          const [ex, ey] = at(d, i), tx = TW / 2 + PXM * ex, ty = TH / 2 - PXM * ey, t = D.glyphs[i], S = D.cap(i, CAP) / 0.72 * PXM, k = 1;   // one weight for every dial's engraving (the anchor's words cut as heavy as REEF's glyphs)
+          const [ex, ey] = at(d, i), tx = TW / 2 + PXM * ex, ty = TH / 2 - PXM * ey, t = D.glyphs[i], S = D.cap(i, CAP) / 0.72 * PXM, k = PXM / 2000;   // one weight in metres for every dial's engraving (the anchor's words cut as heavy as REEF's glyphs)
           gg.font = FONT(S, 800);
           gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fillText(t, tx + 5 * k, ty + 8 * k);
           gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 20 * k; gg.strokeText(t, tx, ty);
@@ -390,9 +390,11 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       M(new THREE.TorusGeometry(0.0195, 0.003, 8, 28), steel, lx, ly, 0.0012, g);
       blob(0.22, 0.14, 0, cy - 0.012, 0.0004, { parent: g, a: 0.4 });
       // the name plate under it shows the state (one shows; the rig swaps them), centred under the knob
-      const words = D.plate.map((t) => word(t, C.togglePx * (C.wordScale ?? 1), { x, y: NY, u: RD, ink: INK.plate, ls: 0.02 }));
-      words.forEach((L, i) => { L.m.visible = i === D.shown; });
-      parts[D.key] = words;
+      if (D.plate) {   // the anchor's knob has none: its ring words and lamp say the state (each plate word is a day and a night texture: ~60 KB a word in the bake)
+        const words = D.plate.map((t) => word(t, C.togglePx * (C.wordScale ?? 1), { x, y: NY, u: RD, ink: INK.plate, ls: 0.02 }));
+        words.forEach((L, i) => { L.m.visible = i === D.shown; });
+        parts[D.key] = words;
+      }
       return { pivot, led, k: -1, rotary: true, stops: D.stops };
     };
     for (const [id, text, x] of C.toggles) {

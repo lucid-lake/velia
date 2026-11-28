@@ -1,7 +1,7 @@
 // The anchor's rotary UP · ANCHOR · MOOR (v2/ui/anchorKnob.js; the cockpit's ANCHOR toggle and MOOR's button made one knob, built as
 // the reef selector): its stops for the boat's state, a click's step, the seamanship's own actions behind each turn, MOOR springing back
 // when nothing is in reach (the skipper's own line), J unchanged, the harbour start's cast-off and the lever's engine start; the baked
-// knob in the rig (its turn, lamp and name plate; REEF's unchanged); the cockpit cell that runs it; the phone's rows unchanged.
+// knob in the rig (its turn and lamp, no name plate; REEF's unchanged); the cockpit cell that runs it; the phone's rows unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -127,19 +127,18 @@ test('the harbour start: in the slip the knob stands on MOOR; turning it to UP c
 // ---- the baked knob ----
 const load = async (k) => { const a = await parseCockpit(gunzipSync(readFileSync(resolve(ROOT, `v2/assets/cockpit/${k}.ckb.gz`)))); return createCockpitRig(a.json, { coverFrames: a.coverFrames }); };
 
-test('the baked anchor rotary (desktop, wide, phone): three stops at −90°, 0°, +90°, its lamp lit past UP (faint with the cue on UP), its name plate swaps; no ANCHOR toggle; REEF\'s four stops as before', async () => {
+test('the baked anchor rotary (desktop, wide, phone): three stops at −90°, 0°, +90°, its lamp lit past UP (faint with the cue on UP), no name plate (the ring says it); no ANCHOR toggle; REEF\'s four stops as before', async () => {
   for (const k of ['desktop', 'wide', 'phone']) {
     const rig = await load(k), R = rig.json.roles, T = R.toggles.anchor;
     assert.equal(T.rotary, true, `${k}: ANCHOR is a rotary`);
     assert.deepEqual(T.stops, [-90, 0, 90]);
-    assert.equal(R.anchorWords.length, 3);
+    assert.equal(R.anchorWords, undefined, `${k}: no plate words (each a day and a night texture)`);
     const base = { reef: 1 / 3 };
     for (const [v, deg, lamp] of [[0, 90, R.ledOff], [0.5, 0, R.amberOn], [1, -90, R.amberOn]]) {
       rig.set({ toggles: { ...base, anchor: v } }, 10);
       assert.ok(Math.abs(rig.nodes[T.pivot].r[2] - deg * DEG) < 1e-6, `${k} ${v}: the knob at ${deg}° (${(rig.nodes[T.pivot].r[2] / DEG).toFixed(1)})`);
       const mesh = rig.json.meshes.findIndex((m) => m.node === T.led);
       assert.equal(rig.matOf[mesh], lamp, `${k} ${v}: the lamp`);
-      R.anchorWords.forEach((n, i) => assert.equal(rig.nodes[n].visible, i === Math.round(v * 2), `${k} ${v}: plate word ${i}`));
     }
     rig.set({ toggles: { ...base, anchor: 0 }, cue: { anchor: true } }, 10);
     assert.equal(rig.matOf[rig.json.meshes.findIndex((m) => m.node === T.led)], R.amberFaint, `${k}: the anchorage cue's faint lamp on UP`);
