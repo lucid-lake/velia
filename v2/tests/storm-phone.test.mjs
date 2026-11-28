@@ -141,3 +141,15 @@ test('the storm\'s place: deep open water with 15 km of fetch or more for a day\
   assert.equal(stormMove({ fetchM: 12000, dirDeg: 200 }), null, 'sea room already: she stays');
   assert.equal(stormMove({ fetchM: NaN, dirDeg: 200 }), null, 'no fetch read: she stays');
 });
+
+// the Storm pick's place (fix, 2026-11-27): a pick that moved the boat starts the storm over her new place; a plain pick at the
+// eye as before (the storm's own timeline, its landing second and ease, unchanged)
+test('the Storm pick starts the storm where she ends up: at a given place, else at the eye', () => {
+  const calls = [];
+  const stub = { running: false, start(o) { calls.push(o); this.running = true; }, choose() {} };
+  const m = weatherMenu({ storm: stub, deck: { value: 0.6 } });
+  assert.equal(m.pick('storm', { at: [10999.6, -19000.4] }), 'storm');
+  assert.deepEqual(calls[0], { s0: 97, easeS: 1.5, ref: [11000, -19000] });
+  stub.running = false; m.pick('storm');
+  assert.deepEqual(calls[1], { s0: 97, easeS: 1.5 }, 'no place: the storm starts at the eye (no ref), as before');
+});
