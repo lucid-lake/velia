@@ -199,7 +199,8 @@ test('a roll step: the chest lags, overshoots a little and settles (a damped res
   // 0 → 10° in 0.4 s (25°/s: a gust's roll, under the strike's hold and the crew's hike band)
   const C = createBoatCrew({ idle: false }), dt = 1 / 120, H = 10 * DEG, rec = [];
   const heelAt = (t) => (t < 2 ? 0 : t < 2.4 ? H * (t - 2) / 0.4 : H);
-  for (let t = 0; t < 7; t += dt) { C.step(dt, { heel: heelAt(t), pitch: 0, boom: 0.4, rudder: 0 }); C.targets('helm', 1); C.targets('crew', 1); rec.push([t, C.state.body.helm.psi, C.state.body.crew.psi]); }
+  // (the boom to port: the crew on the starboard seat, the roll to her side: no hike, which leans her out as her side comes up)
+  for (let t = 0; t < 7; t += dt) { C.step(dt, { heel: heelAt(t), pitch: 0, boom: -0.4, rudder: 0 }); C.targets('helm', 1); C.targets('crew', 1); rec.push([t, C.state.body.helm.psi, C.state.body.crew.psi]); }
   for (const [k, who] of [[1, 'helm'], [2, 'crew']]) {
     const at = (t) => rec.find((r) => r[0] >= t)[k], psi0 = at(1.9), fin = at(6.9), step = fin - psi0;
     assert.ok(step > 1 * DEG, `${who}: the chest's world lean moves with the heel (${(step / DEG).toFixed(2)}°)`);
@@ -215,10 +216,10 @@ test('a roll step: the chest lags, overshoots a little and settles (a damped res
 test('heel compensation: the standing helmsman takes most of the heel out, the seated crew about half', () => {
   const rel = (heel) => {
     const C = createBoatCrew({ idle: false });
-    for (let t = 0; t < 6; t += 1 / 60) { C.step(1 / 60, { heel, pitch: 0, boom: 0.4, rudder: 0 }); C.targets('helm', 1); C.targets('crew', 1); }
+    for (let t = 0; t < 6; t += 1 / 60) { C.step(1 / 60, { heel, pitch: 0, boom: -0.4, rudder: 0 }); C.targets('helm', 1); C.targets('crew', 1); }
     const b = C.state.body; return { helm: b.helm.psi - heel, crew: b.crew.psi - heel };   // the chest's lean against the boat
   };
-  const h0 = rel(0), h10 = rel(10 * DEG);   // 10°: under the crew's hike band (her side up)
+  const h0 = rel(0), h10 = rel(10 * DEG);   // 10° to her side (the boom to port: she sits to starboard): the balance alone, no hike
   const kH = -(h10.helm - h0.helm) / (10 * DEG), kC = -(h10.crew - h0.crew) / (10 * DEG);
   assert.ok(kH > 0.65 && kH < 0.92, `the helmsman takes ${(kH * 100).toFixed(0)} % of the heel out`);
   assert.ok(kC > 0.35 && kC < 0.65, `the seated crew takes ${(kC * 100).toFixed(0)} % of the heel out (partial: her hips ride the seat)`);

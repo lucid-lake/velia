@@ -22,7 +22,7 @@
 //     feet [[l], [r]]     each ankle's target                kneePole [[l], [r]]   the way each knee points
 //     headLevel (0–1)     how far the head is held level (1: its up is the world's)      armReach (≥ 1) the arm bones' stretch along themselves
 //                         (more, up to armMax, where a wrist's target is beyond it)
-//     footTurn            each foot's turn out (rad, about the deck's up)
+//     footTurn            each foot's turn out (rad, about the deck's up)    footFwds [[l], [r]]  each foot's own way (wins over footFwd)
 //     headYaw, headPitch  the head's turn (rad; + to its right, + the chin up; both 0 by default)
 //     pelvisUp            the pelvis's own up (the spine then bends over three segments: pelvis, spine_01 halfway, the chest on up)
 //     headUp              the up the head is drawn toward by headLevel (default the craft's +y)
@@ -209,7 +209,7 @@ export function createFigureRig(json, clips = null) {
       put(out, o + L.a * 12, turn(frame(sub(c.mid, hj), hinge), frame(db1, hb)), s, J[L.a], hj);
       put(out, o + L.b * 12, turn(frame(sub(c.end, c.mid), hinge), frame(db2, hb)), s, J[L.b], c.mid);
       const ft = (T.footTurn ?? 0.12) * (i === 0 ? -1 : 1), cf = Math.cos(ft), sf = Math.sin(ft);
-      const ff = T.footFwd ? unit(T.footFwd) : [fwd[0], 0, fwd[2]], fl = len(ff) > 1e-6 ? unit(ff) : [0, 0, -1];
+      const ff = T.footFwds?.[i] ? unit(T.footFwds[i]) : T.footFwd ? unit(T.footFwd) : [fwd[0], 0, fwd[2]], fl = len(ff) > 1e-6 ? unit(ff) : [0, 0, -1];
       const fr = [-fl[2], 0, fl[0]];   // the deck's right of the toes' way (y up)
       const toe = unit(add(scl(fl, cf), scl(fr, sf))), toeR = [-toe[2], 0, toe[0]];
       const Rf = turn([toeR, [0, 1, 0], toe], BIND);
