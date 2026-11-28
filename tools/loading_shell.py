@@ -258,6 +258,22 @@ def v2_navy_tokens(tokens):
                        "At night the DOM keeps the same navy and cream (owner, 2026-11-19); only the 3D instruments go red (src/ui/theme.js sets data-lk-theme on <html>).")
 
 
+# v2 only: site data blocked (a browser set to block cookies and site data) makes every read of localStorage and sessionStorage
+# throw, and the start stopped on the first reader. The head's script, before every module, puts a store held in memory in their
+# place (choices last this page only; v2/tests/blocked-storage.test.mjs)
+V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
+      // later reader would stop the start. A store held in memory stands in, so choices last this page only
+      ['localStorage', 'sessionStorage'].forEach(function (k) {
+        try { if (window[k]) return; } catch (e) { /* blocked: the stand-in below */ }
+        var m = new Map();
+        var s = { getItem: function (n) { n = String(n); return m.has(n) ? m.get(n) : null; }, setItem: function (n, v) { m.set(String(n), String(v)); },
+          removeItem: function (n) { m.delete(String(n)); }, clear: function () { m.clear(); }, key: function (i) { return Array.from(m.keys())[i] ?? null; } };
+        Object.defineProperty(s, 'length', { get: function () { return m.size; } });
+        try { Object.defineProperty(window, k, { value: s, configurable: true }); } catch (e) { /* not replaceable: as before */ }
+      });
+"""
+
+
 def render(auto, v2=False):
     head, body = SRC.read_text().split("<!-- ==== body ==== -->\n")
     sub = {
@@ -292,6 +308,7 @@ def render(auto, v2=False):
     if v2:   # v2 only (owner 2026-11-19: "the default navy and white is enough"): pages and menus stay navy and cream at night; v1's tokens.css and shell keep the night red
         sub["__TOKENS__"] = v2_navy_tokens(sub["__TOKENS__"])
         head = re.sub(r"    /\* night \(src/ui/theme\.js\): the lit parchment[^\n]*\n    :root\[data-lk-theme=night\] #lk-load\[data-state=menu\]:not\(\[data-pg\]\) \.lk-card\{filter:[^\n]*\n", "", head, count=1)   # the card's night sepia
+    if v2: head = head.replace("      var q = location.search, H = document.documentElement;\n", V2_STORAGE_JS + "      var q = location.search, H = document.documentElement;\n", 1)
     head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" if v2 else "")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
