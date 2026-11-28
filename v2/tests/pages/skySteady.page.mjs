@@ -46,7 +46,7 @@ try {
     const rows = await page.evaluate(() => new Promise((ok) => {
       const V = window.__velia, c = V.camera, rows = []; const t0 = performance.now();
       const f = (now) => {
-        rows.push({ t: (now - t0) / 1000, f: [...c.fwd], fov: c.fov, roll: V.gust?.roll ?? 0, view: V.m4?.views?.view, bow: V.introProbe?.()?.y?.[1] ?? null, sog: V.boat.sim.state.sog });
+        rows.push({ t: (now - t0) / 1000, f: [...c.fwd], fov: c.fov, roll: V.gust?.roll ?? 0, view: V.m4?.views?.view, bow: V.bowNdcY?.() ?? null, sog: V.boat.sim.state.sog });
         if (now - t0 >= 5000) ok(rows); else requestAnimationFrame(f);
       };
       requestAnimationFrame(f);
@@ -63,9 +63,9 @@ try {
     await page.close();
   }
 
-  // ---- 2. a capture at night: the stars against the ridge, frame by frame ----
+  // ---- 2. a capture at night: the stars against the ridge, frame by frame (the far Boat camera: the close chase's hull fills the ridge's columns) ----
   const cap = await browser.newPage({ viewport: { width: W, height: H } });
-  await cap.goto(`${BASE}/?mode=sail&seed=1&headless=1&hour=22&wlook=clear&${PLACE}`, { waitUntil: 'load' });
+  await cap.goto(`${BASE}/?mode=sail&seed=1&headless=1&hour=22&wlook=clear&boatcam=far&${PLACE}`, { waitUntil: 'load' });
   await cap.waitForFunction(() => window.__velia?.renderOnce && window.__velia.ready, null, { timeout: 240000 });
   const grey = async () => { const png = PNG.sync.read(await cap.screenshot()); const g = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g[i] = (png.data[i * 4] + png.data[i * 4 + 1] + png.data[i * 4 + 2]) / 3; return g; };
   const frames = [];
