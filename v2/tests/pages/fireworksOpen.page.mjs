@@ -1,6 +1,6 @@
 // The fireworks in an open world (owner, 2026-11-15: "fireworks on means fireworks on, the boat is independent … like a true
 // open world game"; Cruise: "we might just have a camera to look at that fireworks angle"), on live v2 pages:
-//   Sail in the show   the boat starts at the show's own deep-water spot facing it (the show off: the general start), the follow camera as with the show
+//   Sail in the show   a first visit starts at the show's own deep-water spot facing it, on the bay's level (the show off: Lakeside Marina's slip; a saved pick wins over the show), the follow camera as with the show
 //                      off (no tilt, no wider lens), the helm in the player's hands (a key turns the rudder); the show plays
 //                      at its own site; across 21:44 the day clock keeps its rate, no line is said, the wind stays sailable
 //   Cruise in the show (the default camera: the Boat view since 2026-11-15) the autopilot's route is the one it sails with the show off; the camera eases toward the bursts (never
@@ -42,11 +42,10 @@ const drag = async (page) => { await page.mouse.move(640, 400); await page.mouse
 try {
   // ---------------- Sail in the show: nothing moves the boat or the camera ----------------
   {
-    // a player whose remembered pick is Off Fannette (the first visit starts tied up in Lakeside Marina's slip, and a slip start stays
-    // in its slip): the show's start wins over a remembered birthplace
-    const BAY = { ...SEEN, birthplace: 'fannette' };
-    const on = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, BAY);
-    const offP = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=0`, BAY);
+    // a first visit (no chosen place): in the show's window the show's own start, on the bay's level; the show off, Lakeside Marina's
+    // slip (the first visit's start, on South Lake's level)
+    const on = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`);
+    const offP = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=0`);
     for (const p of [on, offP]) await p.page.waitForFunction(() => window.__velia?.ready === true && window.__atReady != null && window.__velia.m4?.ui, null, { timeout: 240000, polling: 200 });
     const a = await on.page.evaluate(() => window.__atReady), b = await offP.page.evaluate(() => window.__atReady);
     // the show's evening start faces the barges past the mouth (owner, 2026-11-18); 18° to starboard of the show since
@@ -55,8 +54,9 @@ try {
     // start moved off the general start's 1–3 m shelf, where the shoal assist bore her away from the show within 10 s, to
     // SHOW_START (825, −825; 16.6 m or more for 500 m ahead): the show off keeps the general start (1200, −1050)
     const dh = Math.abs(Math.atan2(Math.sin(a.h - b.h), Math.cos(a.h - b.h)));
-    // since the birthplaces (2026-11-18) the show off starts at the remembered birthplace, Off Fannette (210, 50)
-    check(a.fw && !b.fw && Math.abs(a.x - 825) < 0.01 && Math.abs(a.z + 825) < 0.01 && Math.abs(b.x - 210) < 0.01 && Math.abs(b.z - 50) < 0.01, `Sail: in the show she starts at the show's deep-water spot, the show off at the remembered birthplace (${JSON.stringify({ on: a, off: b })})`);
+    const lv = { on: await on.page.evaluate(() => window.__velia.terrainLevel?.key), off: await offP.page.evaluate(() => window.__velia.terrainLevel?.key), tied: await on.page.evaluate(() => window.__velia.sea?.tackle?.mode) };
+    check(a.fw && !b.fw && Math.abs(a.x - 825) < 0.01 && Math.abs(a.z + 825) < 0.01 && Math.abs(b.x - 12897.15) < 1 && Math.abs(b.z + 552.81) < 1, `Sail, a first visit: in the show she starts at the show's deep-water spot, the show off in Lakeside Marina's slip (${JSON.stringify({ on: a, off: b })})`);
+    check(lv.on === 'bay' && lv.off === 'south-lake' && lv.tied !== 'docked', `Sail, a first visit: the show's start loads the bay's level, under way (${JSON.stringify(lv)})`);
     check(Math.abs(a.h * 180 / Math.PI - 77.4) < 3 && dh > 0.1, `Sail: in the show she starts 18° off the barges past the mouth, the show beside the mast (heading ${(a.h * 180 / Math.PI).toFixed(1)}°)`);
     await on.page.waitForTimeout(3000);
     const s = await S(on.page), t = await S(offP.page);
@@ -68,6 +68,15 @@ try {
     check(r1 != null && Math.abs(r1 - r0) > 0.05, `Sail: the helm is the player's in the show (rudder ${r0?.toFixed(3)} → ${r1?.toFixed(3)})`);
     check(on.errors.length === 0 && offP.errors.length === 0, `Sail: no page errors (${[...on.errors, ...offP.errors].slice(0, 2).join(' | ')})`);
     await on.page.close(); await offP.page.close();
+  }
+  // ---------------- a saved pick wins over the show's start ----------------
+  {
+    const p = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, { ...SEEN, birthplace: 'vikingsholm' });
+    await p.page.waitForFunction(() => window.__velia?.ready === true && window.__atReady != null, null, { timeout: 240000, polling: 200 });
+    const a = await p.page.evaluate(() => window.__atReady);
+    check(a.fw && Math.hypot(a.x + 220, a.z - 220) < 1, `Sail in the show with a saved pick (Vikingsholm): she starts at her pick, not the show's spot (${JSON.stringify(a)})`);
+    check(p.errors.length === 0, `saved pick: no page errors (${p.errors.slice(0, 2).join(' | ')})`);
+    await p.page.close();
   }
   // ---------------- Sail across 21:44: a time event (owner, 2026-11-15): the day clock's own rate, no lines, a sailable wind ----------------
   {

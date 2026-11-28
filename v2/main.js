@@ -268,12 +268,12 @@ async function boot() {
   // a start at a birthplace whose region row declares a `level` fetches that level (its manifest and photo manifest now, with the
   // lake's) and streams it in the bay's slot; every other start streams the bay's, as before. The fireworks evening's own start
   // (the bay) wins over a remembered pick (showStart below), and Regatta keeps its own: both start on the bay's level
-  // A slip start (Lakeside Marina, the first visit's) stays in its slip in the show's window too (showStart below), so it keeps its own
-  // level; a page opened in Cruise starts at the player's own pick, else at Cruise's own start in the bay (cruiseBirth below: never a
-  // first visit's row, never a slip), so only that pick moves its level
+  // The show's window: a Sail start with no chosen place (a first visit) takes the show's own start in the bay (showStart below), so it
+  // loads the bay's level; a saved pick or ?birth= wins over the show. A page opened in Cruise starts at the player's own pick, else at
+  // Cruise's own start in the bay (cruiseBirth below: never a first visit's row, never a slip), so only that pick moves its level
   const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: visitSeed(flags) });
   const levelBerth = !!levelBirth0 && !!listBirthplaces(CURRENT_WATERS).find((r) => r.id === levelBirth0.id)?.berth;
-  const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && !levelBerth && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
+  const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && (!levelBirth0 || levelBirth0.source === 'first') && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
   const levelBirth = cruiseBoot && levelBirth0 && (levelBirth0.source === 'first' || levelBerth) ? null : levelBirth0;
   const startLvl = startRegionLevel({ waters: CURRENT_WATERS, birth: levelBirth, race: raceBoot, show: showTakes });
   const regionP = startLvl ? fetchLevel(startLvl, pickVariant(flags), tBase, fetch, CURRENT_WATERS.terrain.dir) : null;
@@ -813,11 +813,12 @@ async function boot() {
   // boat facing the barges (from the start: about 60°, the mouth dead ahead) unless the URL gives a heading; every other start as before.
   // The show beside the mast (fix/v2-fireworks-view-clouds): 18° off the show, the side clear of the wind (sim/fireworksSite.js SHOW_VIEW)
   // Round 2: the show's own start in deep water (sim/fireworksSite.js SHOW_START; the shoal assist bore her off the shelf). A page opened
-  // in the show takes the show's start over the remembered birthplace; ?birth= or ?start= still win (the player's or the URL's choice)
-  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && !startPose.berth ? plugins.first('start.pose', P.hour) : null;   // the harbour start stays in its slip (the owner: every start there is tied up)   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
+  // in the show with no chosen place (a first visit: the marina's slip otherwise) takes the show's start; a saved pick, ?birth= or ?start=
+  // win over it (the player's or the URL's choice)
+  const showStart = !cruiseBoot && !raceBoot && flags.birth == null && (!birthAt || birthAt.source === 'first') ? plugins.first('start.pose', P.hour) : null;   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
   if (showStart) {
     const at = flags.start ? null : showStart.at();
-    if (at) Object.assign(startPose, at);
+    if (at) { Object.assign(startPose, at); if (startPose.berth) { startPose.berth = null; startPose.speed = BIRTH.speed; } }   // out of the slip: under way at the show
     if (flags.heading == null) startPose.headingDeg = showStart.facing(startPose.x, startPose.z, windField.dirAt(startPose.x, startPose.z, clock.t));
     if (birthPose0) birthPose0.camYawDeg = 0;   // the show is already beside the mast: no hero glance
   }
