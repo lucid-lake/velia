@@ -138,8 +138,9 @@ fn source(p: vec2f, at: vec2f, amp: f32, g4: f32, r02: f32, rc: f32, acc: ptr<fu
         let pa = a.xy - ad.xy * ap.y; let pb = b.xy - bd.xy * bp.y; let pe = pb - pa;
         let pt = clamp(dot(p - pa, pe) / max(dot(pe, pe), 1e-6), 0.0, 1.0);
         let pd = length(p - pa - pe * pt); let page = mix(a.z, b.z, pt);
-        let k = mix(ap.x, bp.x, pt) * (1.0 - smoothstep(${PROP.disc[0].toFixed(2)}, ${PROP.disc[1].toFixed(2)}, pd));
-        o = max(o, vec2f(${PROP.foam} * k * exp(-page / FOAM_S), k * exp(-page / ROUGH_S)));
+        let sp = mix(ap.x, bp.x, pt); let disc = 1.0 - smoothstep(${PROP.disc[0].toFixed(2)}, ${PROP.disc[1].toFixed(2)}, pd); let k = sp * disc;
+        let pf = disc * min(1.0, sp / 0.35) * (${PROP.foamBase.toFixed(3)} + ${PROP.foamSpan.toFixed(3)} * sp);   // v2/sim/wake.js propFoam: a band over the foam's visible line
+        o = max(o, vec2f(pf * exp(-page / FOAM_S), k * exp(-page / ROUGH_S)));
       }
     }
   }
