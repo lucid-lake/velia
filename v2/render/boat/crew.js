@@ -187,7 +187,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     const windward = boom > C.sideDeg * DEG ? -1 : boom < -C.sideDeg * DEG ? 1 : st.side;
     // the player trimming: the sheets' angle moving (W/S, or the crew's own trim), smoothed; held 0.4 s it is real work
     if (dt > 0) { const sh = pose.sheet ?? 0; if (st.sheet == null) st.sheet = sh; const r = (sh - st.sheet) / dt; st.sheet = sh; st.sheetRate += (r - st.sheetRate) * Math.min(1, dt / 0.15); }
-    const trimming = Math.abs(st.sheetRate) > C.trimDegS * DEG;
+    const trimming = st.sheetRate < -C.trimDegS * DEG;   // the sheet coming in: a job for the winch (an ease runs out through her hand on the tail)
     st.trimT = trimming ? st.trimT + dt : 0;
     // her seat along the rail: forward in light air (the bow down, the transom out), aft running (the bow up); held a while either way
     const aws = pose.aws, awa = Math.abs(pose.awa ?? 0) / DEG;
