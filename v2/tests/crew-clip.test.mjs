@@ -217,3 +217,12 @@ test('in a tack her first pull on the new sheet comes within 1.00 s of the bow p
   let wentToWinch = false; for (let t = 0; t < 16; t += 1 / 60) { C.step(1 / 60, luff(t)); if (C.state.at.k === 'winch') wentToWinch = true; }
   assert.ok(wentToWinch && !C.state.mv && C.state.at.k === 'rail', `a luff with no tack: to the winch and back to her seat (${C.state.at.k})`);
 });
+
+// all procedural (?crewclip=0), off the winch: her lead hand goes ahead of her moving hips, never to a fixed point the hips pass
+// over (the wrist inside the torso flipped the hand 136° in a frame)
+test('all procedural: no hand flips getting up off the winch (each bone under 110° a frame)', () => {
+  for (const dir of [1, -1]) {
+    const R = run(tack(dir), false), worst = R.frames.filter((f) => f.cross).reduce((m, f) => (f.turn > m.turn ? f : m), { turn: 0 });
+    assert.ok(worst.turn < 110, `tack ${dir}: ${worst.bone} turned ${worst.turn.toFixed(1)}° in a frame`);
+  }
+});
