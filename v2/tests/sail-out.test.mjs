@@ -19,12 +19,29 @@ import { keeps } from '../../src/ui/phoneQuiet.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
+import { CAM_GUARD, BOAT_MARINA, basinOff, wallRise, WALL_CAM, lineClear, marinaPoints } from '../sim/camTilt.js';
+import { crewShown } from '../render/boat/crew.js';
 
 const DEG = Math.PI / 180;
 const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8')));
 const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour');
 const TK = createTackle({ piers: PIERS });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// her hull's width on screen (px at 1280 x 720): the box loa x beam x 1.2 m projected through the camera pose c
+function hullPx(c, s, hv, dims, W = 1280, H = 720) {
+  const f = [c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]], fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+  const rl = Math.hypot(f[2], f[0]), r = [-f[2] / rl, 0, f[0] / rl], foc = (H / 2) / Math.tan((c.fov ?? 40) * Math.PI / 360);
+  const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), L = dims.HULL.loa / 2, B = dims.HULL.beam / 2;
+  let x0 = Infinity, x1 = -Infinity;
+  for (const a of [-L, L]) for (const b of [-B, B]) for (const y of [0, 1.2]) {
+    const p = [s.x + fx * a - fz * b - c.pos[0], hv + y - c.pos[1], s.z + fz * a + fx * b - c.pos[2]], zc = p[0] * f[0] + p[1] * f[1] + p[2] * f[2];
+    if (zc < 0.1) return 0;   // behind the lens
+    const xs = (p[0] * r[0] + p[2] * r[2]) / zc * foc; x0 = Math.min(x0, xs); x1 = Math.max(x1, xs);
+  }
+  return Math.min(W / 2, x1) - Math.max(-W / 2, x0);
+}
+// does the segment from her middle to the eye (seen from above) cross a breakwater?
+const acrossWall = (s, e) => PIERS.some((p) => { if (p.kind !== 'breakwater') return false; const side = (x, z) => (p.b[0] - p.a[0]) * (z - p.a[1]) - (p.b[1] - p.a[1]) * (x - p.a[0]), side2 = (ax, az) => (e[0] - s.x) * (az - s.z) - (e[2] - s.z) * (ax - s.x); return side(s.x, s.z) * side(e[0], e[2]) < 0 && side2(p.a[0], p.a[1]) * side2(p.b[0], p.b[1]) < 0; });
 
 function marina({ windFrom = 200, windMs = 4 } = {}) {
   const pose = birthPose(ROW, { windDeg: windFrom });
@@ -42,15 +59,20 @@ function marina({ windFrom = 200, windMs = 4 } = {}) {
 // one whole exit with no input, shared by the assertions below (about 2.5 min of sim)
 const RUN = (() => {
   const h = marina();
-  const trace = [];
-  let outAt = null;
+  const trace = [], cam = [];
+  let outAt = null, prev = null;
   for (let i = 0; i < 300 * 60 && !(h.P.state === 'done' && h.t - h.P.doneT > 8); i++) {
     h.frame();
     const s = h.B.state;
+    // the Boat view's eye each frame (the default close chase): its distance from her middle, inside her hull's box, the crew drawn
+    { const c = h.B.camera(1 / 60), hv = h.B.pose?.heave ?? 0, dx = c.pos[0] - s.x, dy = c.pos[1] - hv, dz = c.pos[2] - s.z, fx = Math.sin(s.heading), fz = -Math.cos(s.heading);
+      const step = prev ? Math.hypot(c.pos[0] - prev[0], c.pos[1] - prev[1], c.pos[2] - prev[2]) - (s.sog ?? 0) / 60 : 0; prev = c.pos.slice();
+      cam.push({ t: h.t, d: Math.hypot(dx, dy, dz), flat: Math.hypot(dx, dz), inHull: Math.abs(dx * fx + dz * fz) < h.B.dims.HULL.loa / 2 + 0.2 && Math.abs(dx * fz - dz * fx) < h.B.dims.HULL.beam / 2 + 0.2 && dy < 3.5, crew: crewShown({ distM: Math.hypot(dx, dy, dz) }), k: h.B.marinaK, off: basinOff(h.sea.basin, s.x, s.z), step,
+        px: hullPx(c, s, hv, h.B.dims), los: marinaPoints([s.x, hv, s.z], s.heading).every((q) => lineClear(c.pos, q, PIERS)), across: acrossWall(s, c.pos), eyeIn: basinOff(h.sea.basin, c.pos[0], c.pos[2]) === 0 }); }
     if (outAt == null && h.P.running && Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]) > 25) outAt = h.t;
     if (i % 30 === 0) trace.push({ t: h.t, state: h.P.state, x: s.x, z: s.z, sog: s.sog, lever: h.sea.engine.lever });
   }
-  return { h, trace, outAt };
+  return { h, trace, cam, outAt };
 })();
 
 test('no input: after the arrival she casts off by herself and the pilot motors her out, through the gap, to open water within 4 minutes; then sails up, engine off, under way on a reach, the player\'s', () => {
@@ -181,25 +203,52 @@ test('device policy: every form takes the pilot (a phone too); a capture and an 
   assert.equal(make('iphoneTurned', { flags: { sailout: '0' } }).feature('sailOut').on, false);
 });
 
-test('the wall rule: the Boat view\'s eye comes in to stay on her side of a breakwater (eased on the boat), untouched when clear or past the wall\'s end', async () => {
-  const { wallKeep, WALL_CAM } = await import('../sim/camTilt.js');
+test('the Boat view along the whole exit (the default close chase): never nearer her middle than the guard, never inside her hull, the crew drawn every frame; in the basin and its gap the marina view: on her side of the walls with a clear line to her deck and cockpit, within 16 m, her hull 250 px or wider; handed to the close chase outside over a few seconds, no jump', () => {
+  const { cam } = RUN;
+  const near = cam.reduce((a, b) => (b.d < a.d ? b : a));
+  assert.ok(near.d >= CAM_GUARD.minM - 1e-6, `the eye's nearest to her middle ${near.d.toFixed(2)} m at ${near.t.toFixed(0)} s (the guard ${CAM_GUARD.minM} m)`);
+  assert.equal(cam.filter((r) => r.inHull).length, 0, 'never inside her hull');
+  const hid = cam.filter((r) => r.crew);
+  assert.equal(hid.length, 0, `the crew drawn every frame (${hid.length} frames hidden, first at ${hid[0]?.t.toFixed(1)} s: ${hid[0]?.crew})`);
+  const mar = cam.filter((r) => r.t > 0.5 && r.k === 1), inB = mar.filter((r) => r.off === 0);
+  assert.ok(inB.length > 60 * 20, `the marina view through the basin (${inB.length} frames)`);
+  const blocked = mar.filter((r) => !r.los || r.across);
+  assert.equal(blocked.length, 0, `nothing between the eye and her: ${blocked.length} frames blocked (first at ${blocked[0]?.t.toFixed(1)} s, ${blocked[0] && (blocked[0].across ? 'across a wall' : 'a pier in the line')})`);
+  assert.ok(inB.every((r) => r.eyeIn), `in the basin the eye over the basin's water or a dock (${inB.filter((r) => !r.eyeIn).length} frames outside it)`);
+  const far = Math.max(...mar.map((r) => r.d)), small = Math.min(...mar.map((r) => r.px));
+  assert.ok(far < 16, `within 16 m of her (farthest ${far.toFixed(1)} m)`);
+  assert.ok(small >= 250, `her hull ${small.toFixed(0)} px wide or more at 1280 x 720`);
+  const first = cam.find((r) => r.k < 1 && r.t > 0.5), last = cam.find((r) => r.t > (first?.t ?? 0) && r.k === 0);
+  assert.ok(first && first.off >= BOAT_MARINA.clearM - 0.5, `the hand-off begins outside the gap (${first?.off.toFixed(1)} m clear of the basin)`);
+  assert.ok(last && Math.abs(last.t - first.t - BOAT_MARINA.easeS) < 0.2, `over ${(last.t - first.t).toFixed(2)} s`);
+  const maxStep = Math.max(...cam.slice(1).map((r) => r.step));
+  assert.ok(maxStep < 0.25, `no jump: the eye's largest move ${maxStep.toFixed(3)} m a frame beyond her own`);
+  const end = cam.at(-1);
+  assert.ok(end.k === 0 && end.flat < 13, `out on the lake: the close chase (${end.flat.toFixed(1)} m off)`);
+});
+
+test('the wall rule: the Boat view\'s eye rises so her sheer shows over a breakwater behind her (eased), never comes in toward her; untouched when clear or past the wall\'s end', () => {
   const wall = [{ a: [-20, 10], b: [20, 10], half: 0.4 }];   // a wall 10 m south of her, east-west
-  assert.equal(wallKeep([0, 1.5, 0], [0, 3, 8], wall), 1, 'the eye 8 m south, short of the wall: untouched');
-  const k = wallKeep([0, 1.5, 0], [0, 3, 14], wall);
-  assert.ok(Math.abs(k * 14 - (10 - 0.4 - WALL_CAM.marginM)) < 1e-9, `the eye 14 m south, beyond the wall: brought in to ${(k * 14).toFixed(2)} m`);
-  assert.equal(wallKeep([0, 1.5, 0], [36, 3, 14], wall), 1, 'the line passes the wall\'s end');
-  // on the boat: a breakwater close astern of her, the eye eased in (no snap), back out when she leaves it
+  assert.equal(wallRise([0, 0, 0], [0, 3, 8], wall), 0, 'the eye 8 m south, short of the wall: untouched');
+  const r = wallRise([0, 0, 0], [0, 1.5, 14], wall), t = (10 - 0.4) / 14;
+  assert.ok(Math.abs(r - (WALL_CAM.sheerM + (WALL_CAM.crestM + WALL_CAM.clearM - WALL_CAM.sheerM) / t - 1.5)) < 1e-9 && r > 0, `the eye 14 m south, low behind the wall: up ${r.toFixed(2)} m`);
+  assert.equal(wallRise([0, 0, 0], [0, 9, 14], wall), 0, 'high enough already: untouched');
+  assert.equal(wallRise([0, 0, 0], [36, 1.5, 14], wall), 0, 'the line passes the wall\'s end');
+  assert.ok(wallRise([0, 0, 0], [0, 2, 40], [{ a: [-20, 0.5], b: [20, 0.5], half: 0.1 }]) <= WALL_CAM.riseMaxM, 'a wall at her side: at most riseMaxM');
+  // on the boat: a breakwater close astern of her, the eye eased up (no snap), never in toward her, back down when she leaves it
   const wind = { sample: (x, z, t) => steadyWind(3, 0)(x, z, t) };
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, start: { x: 0, z: 0, headingDeg: 0, speed: 0 } });
   B.viewOf = () => 'follow';
   B.sea = { tackle: { piers: [] } };
-  for (let i = 0; i < 120; i++) B.camera(1 / 60);   // the view settled
-  B.sea = { tackle: { piers: [{ a: [-30, 6], b: [30, 6], half: 0.4, kind: 'breakwater' }] } };   // a wall appears 6 m astern (south) of her
-  let prev = B.camera(1 / 60), maxStep = 0;
-  for (let i = 0; i < 90; i++) { const c = B.camera(1 / 60); maxStep = Math.max(maxStep, Math.hypot(c.pos[0] - prev.pos[0], c.pos[2] - prev.pos[2])); prev = c; }
-  assert.ok(prev.pos[2] < 6 - 0.4, `the eye on her side of the wall (z ${prev.pos[2].toFixed(2)})`);
-  assert.ok(B.wallK < 1 && maxStep < 1.2, `eased in (share ${B.wallK.toFixed(2)}, the largest step ${maxStep.toFixed(2)} m a frame)`);
+  let c0; for (let i = 0; i < 120; i++) c0 = B.camera(1 / 60);   // the view settled
+  B.sea = { tackle: { piers: [{ a: [-30, 2.5], b: [30, 2.5], half: 0.4, kind: 'breakwater' }] } };   // a wall appears just astern (south) of her: 2.1 m from her middle to its face
+  let prev = B.camera(1 / 60), maxStep = 0, nearest = Infinity;
+  for (let i = 0; i < 90; i++) { const c = B.camera(1 / 60); maxStep = Math.max(maxStep, Math.hypot(c.pos[0] - prev.pos[0], c.pos[1] - prev.pos[1], c.pos[2] - prev.pos[2])); nearest = Math.min(nearest, Math.hypot(c.pos[0] - B.state.x, c.pos[2] - B.state.z)); prev = c; }
+  assert.ok(B.wallUp > 0.3 && prev.pos[1] > c0.pos[1] + 0.3, `the eye up ${B.wallUp.toFixed(2)} m (${c0.pos[1].toFixed(1)} to ${prev.pos[1].toFixed(1)} m)`);
+  assert.ok(nearest > Math.hypot(c0.pos[0] - B.state.x, c0.pos[2] - B.state.z) - 0.05, `never in toward her (${nearest.toFixed(2)} m across the water)`);
+  assert.ok(Math.hypot(prev.pos[0] - B.state.x, prev.pos[1], prev.pos[2] - B.state.z) >= CAM_GUARD.minM - 1e-6 && !crewShown({ distM: CAM_GUARD.minM }), 'past the guard: the crew drawn');
+  assert.ok(maxStep < 0.2, `eased (the largest step ${maxStep.toFixed(3)} m a frame)`);
   B.sea = { tackle: { piers: [] } };
-  for (let i = 0; i < 300; i++) B.camera(1 / 60);
-  assert.equal(B.wallK, 1, 'no wall: back to the plain view');
+  for (let i = 0; i < 600; i++) B.camera(1 / 60);
+  assert.equal(B.wallUp, 0, 'no wall: back to the plain view');
 });

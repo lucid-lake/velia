@@ -61,6 +61,7 @@ if (root) {
     L.bar = bar;
     L.stage = (name, f) => { stage(name, f); bar.mark(name); };
     L.ready = () => { ready(); bar.ready(); };
+    L.view = (f, leftMs) => bar.view(f, leftMs);   // the first view's wait after the first frame (engine/firstView.js): the line sails on evenly, each loader landed pushes it
     L.dispose = () => { bar.stop(); L.words?.dispose(); return dispose(); };
   }
 }

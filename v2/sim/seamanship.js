@@ -566,7 +566,8 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     // the anchor seen: the crew stopping her (the boat's helm rounds her up to sea.rounding), the drop's bow look, the events
     get stopping() { return stopping ? { age: stopping.age } : null; }, get rounding() { return stopping?.rounding ?? (weighing?.lever != null ? weighing.steer ?? null : null); },
     get bowLook() { return bowLook ? { age: bowLook.age, out: bowLook.outAge } : null; },
-    get inBasin() { return !!basin && insidePoly(basin, phys.state.x, phys.state.z); },   // inside the berth's harbour basin (the close chase's marina framing: sim/boat.js)
+    get inBasin() { return !!basin && insidePoly(basin, phys.state.x, phys.state.z); },   // inside the berth's harbour basin (the close chase's marina far view: sim/boat.js)
+    get basin() { return basin; },   // the berth's basin ([[x, z] …] or null): the marina's far view holds until she is clear of it
     // the crew has the lever (stopping her, setting the anchor) or runs the engine it started: the status line stays quiet on them
     get crewHands() { return !!stopping || !!setting || (!!weighing && weighing.lever != null && weighing.stowedAt == null); }, get weighing() { return weighing ? { stowed: weighing.stowedAt != null } : null; }, get crewEngine() { return crewEngine && eng.on; },
     get holdSaid() { return said.hold; },

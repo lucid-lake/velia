@@ -774,7 +774,7 @@ export class WindField {
     const M = this.modifiers;
     let flowed = false;
     for (let k = 0; k < M.length; k++) {
-      if (M[k].stage !== 'flow' || !M[k].on(this)) continue;
+      if (M[k].stage !== 'flow' || !M[k].on(this) || (M[k].near && !M[k].near(this, x, z))) continue;   // near: a local modifier's reach (none outside: the numbers bit for bit)
       if (!flowed) { FLOW[0] = ux * speed; FLOW[1] = uz * speed; flowed = true; }
       M[k].frame(this, t)(FLOW[0], FLOW[1], x, z, FLOW);
     }

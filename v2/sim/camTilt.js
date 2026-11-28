@@ -32,21 +32,122 @@ export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
 // the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
-// The close chase in the marina (owner, 2026-11-27: at the slip the console covered her stern and her wheel sat on the cockpit's):
-// tied up, or under BOAT_MARINA.slowMs inside the berth's basin, the eye stands `back` of its distance further from her and `upM`
-// higher, so her whole transom clears the console's top edge; leaving the basin or gathering way it eases into the close view over
-// easeS (a smoothstep on a linear ramp: no snap). The far view never takes it.
-export const BOAT_MARINA = Object.freeze({ back: 0.55, upM: 1.6, slowMs: 1.5, easeS: 3 });
-// the pose c with the marina framing at weight w (0..1): the eye back along the line from the boat's centre (level) and up; a fresh pose
-export function marinaPose(c, centre, w, M = BOAT_MARINA) {
-  if (!c || !centre || !(w > 0)) return c;
-  const dx = c.pos[0] - centre[0], dz = c.pos[2] - centre[2];
-  return { ...c, pos: [c.pos[0] + dx * M.back * w, c.pos[1] + M.upM * w, c.pos[2] + dz * M.back * w] };
+// The marina view (2026-11-28: the sail-out's chase came in to 5.7 m of her and the crew went; the boat and her crew must read
+// clearly through the whole departure). While she is
+// tied up, inside the berth's basin or within clearM of it, the Boat view (close or far) stands distM from her, looking down at her
+// from elDeg, on her side of every wall: over the basin's water or a dock, never across a breakwater from her, never over land, with a
+// clear line from the eye to her deck and cockpit (marinaOk). Its bearing round her is the nearest to astern of her that passes
+// (stepDeg candidates, a cost for moving off the bearing it holds); if none passes at the lowest elevation it rises (els) and looks
+// further down. The bearing and elevation move at most azRate / elRate, eased over tau: it swings round her, never snaps. Clear of
+// the basin it eases into the player's chosen view over easeS (a smoothstep on a linear ramp); in again the same way. An automatic
+// override: Setup's choice stays as it is. The arrival composes on top.
+export const BOAT_MARINA = Object.freeze({ clearM: 25, easeS: 4, distM: 14, els: Object.freeze([12, 22, 34, 48, 64, 80]), stepDeg: 15, azRate: 45, elRate: 20, tau: 0.5, holdK: 0.6, elCost: 70, roomK: 1.3, roomCost: 60, slipSteps: 2,
+  aimY: 1.2, lookDownM: 0.5, wallM: 2.0, insetM: 1.0, wallTopM: 1.4, deckTopM: 0.7, overM: 0.25, pts: Object.freeze([Object.freeze([0, 1.2, 0]), Object.freeze([0, 1.4, 2.6])]) });
+const insidePoly = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const segDist = (x, z, a, b) => { const ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); return Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t); };
+// m from (x, z) to the polygon poly (0 inside it; Infinity with none)
+export function basinOff(poly, x, z) {
+  if (!poly?.length) return Infinity;
+  if (insidePoly(poly, x, z)) return 0;
+  let d = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segDist(x, z, poly[j], poly[i]));
+  return d;
+}
+// where the 2D segment p0→p1 crosses the segment a→b (widened by half and m at its ends): the fraction along p0→p1, or null
+function crossAt(p0, p1, a, b, half = 0, endM = 0) {
+  const ux = b[0] - a[0], uz = b[1] - a[1], wl = Math.hypot(ux, uz) || 1, nx = -uz / wl, nz = ux / wl;
+  const s0 = (p0[0] - a[0]) * nx + (p0[1] - a[1]) * nz, s1 = (p1[0] - a[0]) * nx + (p1[1] - a[1]) * nz;
+  if ((s0 > half && s1 > half) || (s0 < -half && s1 < -half)) return null;
+  const t = Math.abs(s1 - s0) < 1e-9 ? 0 : Math.max(0, Math.min(1, s0 / (s0 - s1)));
+  const hx = p0[0] + (p1[0] - p0[0]) * t, hz = p0[1] + (p1[1] - p0[1]) * t, along = ((hx - a[0]) * ux + (hz - a[1]) * uz) / wl;
+  return along < -endM || along > wl + endM ? null : t;
+}
+// her deck and cockpit points (the hull frame: x starboard, y up, z aft) in the world, her middle at centre [x, y, z] heading h
+export function marinaPoints(centre, h, M = BOAT_MARINA) {
+  const fx = Math.sin(h), fz = -Math.cos(h);
+  return M.pts.map((p) => [centre[0] + p[0] * -fz - p[2] * fx, centre[1] + p[1], centre[2] + p[0] * fx - p[2] * fz]);
+}
+// the line from the eye to the point q clears every pier (its top: a breakwater's wallTopM, a dock's deckTopM, by overM)
+export function lineClear(eye, q, piers, M = BOAT_MARINA) {
+  for (const p of piers ?? []) {
+    const t = crossAt([eye[0], eye[2]], [q[0], q[2]], p.a, p.b, p.half, 0);
+    if (t == null) continue;
+    const y = eye[1] + (q[1] - eye[1]) * t, top = p.kind === 'breakwater' ? M.wallTopM : M.deckTopM;
+    if (y < top + M.overM) return false;
+  }
+  return true;
+}
+// is the eye a fair marina view of her? centre her middle [x, water y, z], h her heading; walls the breakwaters, piers every pier;
+// basin the berth's polygon (the eye inside it, inset, while she is); landAt(x, z) the terrain's height (> 0: land) or null
+export function marinaOk(eye, centre, h, { walls = [], piers = [], basin = null, landAt = null } = {}, M = BOAT_MARINA) {
+  if (landAt && landAt(eye[0], eye[2]) > 0) return false;
+  if (basin && insidePoly(basin, centre[0], centre[2]) && (!insidePoly(basin, eye[0], eye[2]) || basinOffEdge(basin, eye[0], eye[2]) < M.insetM)) return false;
+  for (const w of walls) {
+    if (segDist(eye[0], eye[2], w.a, w.b) < w.half + M.wallM) return false;   // over or by a wall
+    if (crossAt([centre[0], centre[2]], [eye[0], eye[2]], w.a, w.b, w.half, M.wallM) != null) return false;   // across a wall from her
+  }
+  for (const q of marinaPoints(centre, h, M)) if (!lineClear(eye, q, piers, M)) return false;
+  return true;
+}
+const basinOffEdge = (poly, x, z) => { let d = Infinity; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segDist(x, z, poly[j], poly[i])); return d; };
+// the eye for bearing az (clockwise from north, the eye's direction from her) and elevation el (rad) round the aim point
+export const marinaEye = (aim, az, el, D = BOAT_MARINA.distM) => [aim[0] + Math.sin(az) * Math.cos(el) * D, aim[1] + Math.sin(el) * D, aim[2] - Math.cos(az) * Math.cos(el) * D];
+// the marina view's pick: { az, el, ok } the passing candidate of least cost (astern of her first, then near the bearing held, then
+// low, then with room: a bearing whose eye would still pass roomK as far out costs less, so the swing starts before the wall is
+// reached). With a bearing held, only the candidates it can swing to over fair ground count: the arc of passing bearings round the
+// held one at each elevation (if the held bearing itself no longer passes there, the arc from the nearest passing one within
+// slipSteps); none: the best anywhere (ok false when nothing passes: the highest elevation over the held bearing)
+export function marinaPick(aim, centre, h, held, env, M = BOAT_MARINA) {
+  const astern = h + Math.PI, n = Math.round(360 / M.stepDeg), step = M.stepDeg * DEG;
+  const azOf = (i) => astern + (i <= n / 2 ? i : i - n) * step, ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) / DEG;
+  let best = null, anyBest = null;
+  for (let ei = 0; ei < M.els.length; ei++) {
+    const el = M.els[ei] * DEG, ok = [], cost = [];
+    for (let i = 0; i < n; i++) {
+      const az = azOf(i);
+      ok.push(marinaOk(marinaEye(aim, az, el, M.distM), centre, h, env, M));
+      cost.push(ang(az, astern) + (held ? M.holdK * ang(az, held.az) : 0) + ei * M.elCost + (ok[i] && !marinaOk(marinaEye(aim, az, el, M.distM * M.roomK), centre, h, env, M) ? M.roomCost : 0));
+      if (ok[i] && (!anyBest || cost[i] < anyBest.cost)) anyBest = { az, el, cost: cost[i], ok: true };
+    }
+    if (!held) continue;
+    const rel = Math.atan2(Math.sin(held.az - astern), Math.cos(held.az - astern)), i0 = ((Math.round(rel / step) % n) + n) % n;
+    const starts = [];
+    if (ok[i0]) starts.push(i0); else for (let j = 1; j <= M.slipSteps; j++) for (const dir of [1, -1]) { const i = (i0 + dir * j + n) % n; if (ok[i]) starts.push(i); }
+    for (const i1 of starts) for (const dir of [1, -1]) for (let j = 0, i = i1; j < n && ok[i]; j++, i = (i + dir + n) % n) {
+      if (!best || cost[i] < best.cost) best = { az: held.az + Math.atan2(Math.sin(azOf(i) - held.az), Math.cos(azOf(i) - held.az)), el, cost: cost[i], ok: true };
+    }
+  }
+  return (held ? best : null) ?? anyBest ?? { az: held?.az ?? astern, el: M.els.at(-1) * DEG, ok: false };
+}
+// the held bearing and elevation one frame on toward the pick (rate-limited, eased); a fresh object. With the scene (aim, centre, h,
+// env): a step that would leave fair ground from fair ground holds the bearing and rises instead (the swing waits above the wall)
+export function marinaStep(held, pick, dt, scene = null, M = BOAT_MARINA) {
+  if (!held) return { az: pick.az, el: pick.el };
+  const k = 1 - Math.exp(-Math.max(0, dt) / M.tau), lim = (v, r) => Math.max(-r * DEG * dt, Math.min(r * DEG * dt, v));
+  const dAz = Math.atan2(Math.sin(pick.az - held.az), Math.cos(pick.az - held.az));
+  const next = { az: held.az + lim(dAz * k, M.azRate), el: held.el + lim((pick.el - held.el) * k, M.elRate) };
+  if (scene) {
+    const fair = (p) => marinaOk(marinaEye(scene.aim, p.az, p.el, M.distM), scene.centre, scene.h, scene.env, M);
+    if (!fair(next) && fair(held)) return { az: held.az, el: Math.min(M.els.at(-1) * DEG, held.el + M.elRate * DEG * Math.max(0, dt)) };
+  }
+  return next;
+}
+// the pose c blended toward the marina view at weight w (0..1, eased): round the aim point, the bearing on the shorter way, the
+// elevation and the distance lerped, the target toward lookDownM under the aim; a fresh pose
+export function marinaPose(c, aim, w, held, D = BOAT_MARINA.distM) {
+  if (!c || !aim || !held || !(w > 0)) return c;
+  const dx = c.pos[0] - aim[0], dy = c.pos[1] - aim[1], dz = c.pos[2] - aim[2], h = Math.hypot(dx, dz);
+  const az0 = Math.atan2(dx, -dz), el0 = Math.atan2(dy, h), r0 = Math.hypot(h, dy);
+  const az = az0 + Math.atan2(Math.sin(held.az - az0), Math.cos(held.az - az0)) * w, el = el0 + (held.el - el0) * w, r = r0 + (D - r0) * w;
+  const pos = marinaEye(aim, az, el, r);
+  const ty = aim[1] - BOAT_MARINA.lookDownM;   // the aim below her: she sits above the frame's middle, clear of the console
+  const target = [c.target[0] + (aim[0] - c.target[0]) * w, c.target[1] + (ty - c.target[1]) * w, c.target[2] + (aim[2] - c.target[2]) * w];
+  return { ...c, pos, target };
 }
 // The dock look (docking phase 2, behind ?dock=1 with the berth outline: v2/sim/berthMark.js): while the outline shows inside the basin
 // under offMs, the Boat view eases up and back over easeS (Reduce Motion: reducedEaseS) to pitch pitchDeg (the flat controls, a phone:
 // pitchFlatDeg), distM from her middle, aimed aheadM in front of her, so the outline and the gap to the finger show past her hull; it
-// keeps the view's own yaw. It blends from whatever the view is (the marina framing included); a drag wins for the rest of the approach.
+// keeps the view's own yaw. It blends from whatever the view is (the marina view included); a drag wins for the rest of the approach.
 export const DOCK_LOOK = Object.freeze({ pitchDeg: 46, pitchFlatDeg: 54, distM: 20, aheadM: 4, easeS: 0.8, reducedEaseS: 0.4, offMs: 2 });
 // the pose c with the dock look at weight w (0..1, eased): centre her middle [x, y, z]; a fresh pose
 export function dockPose(c, centre, w, { flat = false } = {}, D = DOCK_LOOK) {
@@ -66,29 +167,44 @@ export function dockStep(k, want, dt, reduced = false, D = DOCK_LOOK) {
   const n = k + Math.max(-step, Math.min(step, (want ? 1 : 0) - k));
   return { k: n, e: n * n * (3 - 2 * n) };
 }
-// The wall rule (owner, 2026-11-27: the close chase behind the marina's freestanding wall): the Boat view's eye stays on the boat's side of
-// every breakwater and sheet-pile wall. If the line from her middle to the eye (seen from above) crosses a wall's face, the eye comes in
-// along that line to marginM short of it; the share is eased (inS in, outS out, exponential: no snap). Under way only: tied up in the
-// slip, the opening views look over the walls (sim/boat.js). walls: [{ a: [x, z], b: [x, z], half }]
-export const WALL_CAM = Object.freeze({ marginM: 1.2, inS: 0.15, outS: 0.5, nearM: 60 });
-// the share of the eye's distance (0..1, 1: untouched) that keeps it on her side of the walls
-export function wallKeep(centre, pos, walls, W = WALL_CAM) {
+// The wall rule (owner, 2026-11-27: the close chase behind the marina's freestanding wall): seen from the Boat view's eye, the line of
+// sight down to her sheer (sheerM over the water) clears every breakwater's crest (crestM: the marina's walls are 1.2 to 1.4 m,
+// v2/assets/towns/harbour.json) by clearM; where a wall's face lies between her and the eye (seen from above) and the line would pass
+// under that, the eye rises (at most riseMaxM), eased (inS up, outS down, exponential: no snap). It never comes in toward her (2026-11-28:
+// pulling in brought the sail-out's eye to 5.7 m of her and hid the crew; CAM_GUARD). Walls nearer her middle than nearM count at nearM.
+// Under way only: tied up in the slip, the opening views look over the walls (sim/boat.js). walls: [{ a: [x, z], b: [x, z], half }]
+export const WALL_CAM = Object.freeze({ crestM: 1.4, clearM: 0.3, sheerM: 1.0, nearM: 3, riseMaxM: 6, inS: 0.4, outS: 0.8, farM: 80, endM: 1.2 });
+// the rise (m, 0..riseMaxM) that lifts the eye pos over the walls between it and her middle centre [x, y, z] (y: the water at her)
+export function wallRise(centre, pos, walls, W = WALL_CAM) {
   const dx = pos[0] - centre[0], dz = pos[2] - centre[2], L = Math.hypot(dx, dz);
-  if (!(L > 1e-6) || !walls?.length) return 1;
-  let keep = 1;
+  if (!(L > 1e-6) || !walls?.length) return 0;
+  let rise = 0;
   for (const w of walls) {
     const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], wl = Math.hypot(ux, uz) || 1, nx = -uz / wl, nz = ux / wl;
-    if (Math.abs(centre[0] - w.a[0]) > W.nearM + wl && Math.abs(centre[2] - w.a[1]) > W.nearM + wl) continue;
+    if (Math.abs(centre[0] - w.a[0]) > W.farM + wl && Math.abs(centre[2] - w.a[1]) > W.farM + wl) continue;
     // both faces of the wall: the near one as seen from her (her side of the wall's centre line)
     const sc = (centre[0] - w.a[0]) * nx + (centre[2] - w.a[1]) * nz, side = sc >= 0 ? 1 : -1, off = side * w.half;
     const s0 = sc - off, s1 = (pos[0] - w.a[0]) * nx + (pos[2] - w.a[1]) * nz - off;   // signed distance of her middle and of the eye from that face
     if (side * s0 <= 0 || side * s1 > 0) continue;   // she is inside the wall (never) or the eye is on her side
     const t = s0 / (s0 - s1), hx = centre[0] + dx * t, hz = centre[2] + dz * t;   // where the line meets the face
     const along = (hx - w.a[0]) * ux / wl + (hz - w.a[1]) * uz / wl;
-    if (along < -W.marginM || along > wl + W.marginM) continue;   // past the wall's end: the line goes round it
-    keep = Math.min(keep, Math.max(0.15, (t * L - W.marginM) / L));
+    if (along < -W.endM || along > wl + W.endM) continue;   // past the wall's end: the line goes round it
+    const f = Math.max(t, Math.min(1, W.nearM / L)), sheer = centre[1] + W.sheerM, need = sheer + (W.crestM + W.clearM - sheer) / f;
+    rise = Math.max(rise, need - pos[1]);
   }
-  return keep;
+  return Math.min(W.riseMaxM, Math.max(0, rise));
+}
+// The eye's guard (2026-11-28): no Boat-view logic (the marina, the wall rule, the speed camera, a nudge, a lag astern) puts the eye
+// nearer her middle (the hull's origin on the water) than minM: outside her hull (8.64 m long) and past the crew's on-board cut
+// (render/boat/crew.js crewShown: under 10 m from the eye they are not drawn), so the crew stay in the frame. The eye moves straight out
+// from her middle (the view's own direction kept), the target with it.
+export const CAM_GUARD = Object.freeze({ minM: 10.3 });
+export function guardPose(c, centre, G = CAM_GUARD) {
+  if (!c || !centre) return c;
+  const dx = c.pos[0] - centre[0], dy = c.pos[1] - centre[1], dz = c.pos[2] - centre[2], d = Math.hypot(dx, dy, dz);
+  if (d >= G.minM) return c;
+  const u = d > 1e-6 ? [dx / d, dy / d, dz / d] : [0, 0.25, 0.97], m = G.minM - d;
+  return { ...c, pos: [c.pos[0] + u[0] * m, c.pos[1] + u[1] * m, c.pos[2] + u[2] * m], target: [c.target[0] + u[0] * m, c.target[1] + u[1] * m, c.target[2] + u[2] * m] };
 }
 export const BOAT_CAMS = Object.freeze(['close', 'far']);
 export const BOAT_CAM_DEFAULT = 'close';

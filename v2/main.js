@@ -29,7 +29,7 @@ import { gradeLutData, gradeStrength, skyStrength, skyMatchStrength, GRADE } fro
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
-import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
+import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH, pickReloadHref, carriedBirthDropped } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
 import { DEFAULT_WIND_LEVEL } from '../src/sim/wind.js';
 import { HEAD, FULLSCREEN, TONEMAP, TONEMAP_MODES, tonemapMode } from './render/shaders.js';
 import { createPost, BLOOM, DITHER_LSB, bloomGain } from './render/bloom.js';   // the post chain (2026-11-18): the bloom's own pass, the composite's dither
@@ -86,6 +86,7 @@ import { features, feature } from '../src/core/features.js';   // (the phone's b
 import { boatCamSettings } from './ui/boatCamRow.js';   // Setup › Screen › boat camera: close · far
 import { boatCamMode } from './sim/camTilt.js';
 import { createPerfHud, perfHudAllowed, perfHudSettings, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
+import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
 import { shotPose } from './sim/shots.js';
@@ -123,6 +124,7 @@ import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin,
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
+import { marinaShelter } from './sim/shelter.js';   // the marina's shelter: the wind inside its breakwater at about 40 % (?shelter=0 off)
 import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
@@ -167,7 +169,7 @@ const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:
 // the hero; then what the opening view shows; then what waits for a time, a weather or a mode); PIPE_SLOW_MS, the first
 // frame's set slower than this marks a slow compiler (engine/pipelines.js); PIPE_STORE, the last load's build time
-const PIPE_ORDER = ['boatModels', 'boatDetail', 'post', 'forest', 'rocks', 'water-alt', 'towns', 'ground', 'kayaks', 'tessie', 'under', 'boatfx', 'shore', 'probes', 'birds', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js)
+const PIPE_ORDER = ['boatModels', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'rocks', 'water-alt', 'ground', 'tessie', 'shore', 'probes', 'birds', 'under', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js). The crew's figures (kayaks: their skin) right after her models, then the towns (the marina's docks and buildings) and the craft (boatfx): the people and the marina early in the load, not last
 const CRUISE = modeRow('cruise'), REGATTA = modeRow('regatta');   // the two chunk modes this page loads (cruiseLoad, regattaLoad)
 const RACE_PIPE = REGATTA.pipes[0];   // the race's pipeline group (the props, lines and fleet: built behind the card)
 const PIPE_SLOW_MS = 1500;
@@ -235,6 +237,9 @@ async function boot() {
   // a first card's start at a pin on another detail level (Sail from here, a double click, Set sail: levelModes.handOff below) reloads
   // the page: the new load enters the pressed mode at that pin at once (no card, no second press), at the card's time of day, weather and wind
   const pendingPick = (() => { try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) ?? 'null'); sessionStorage.removeItem(PICK_KEY); return v && typeof v.pick === 'string' ? v : null; } catch { return null; } })();
+  // site data blocked: this load read the pick from the address (?birth=, reloadForPick below); it leaves the address now, so no later
+  // reload or move replays it (the flags already hold it for this load)
+  if (globalThis.__veliaMemStore?.sessionStorage && !P.headless) { const h = carriedBirthDropped(location.href); if (h) history.replaceState(history.state, '', h); }
   const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
@@ -550,7 +555,7 @@ async function boot() {
   const kView = () => ({ eye, fwd, fovDeg, aspect: canvas.width / Math.max(1, canvas.height) });
   // the glass boat (owner, 2026-11-18): a tour pontoon and her clear kayaks on a natural schedule through the bay; two
   // pipelines in the boat effects' group, her paddlers on the kayaks' skin pipeline; a phone never makes her (src/core/features.js glassBoat)
-  plugins.create('living');   // kayaks, then the glass boat (living/lakePlugins.js: her paddlers on the kayaks' skin pipeline)
+  { const made = plugins.create('living'); if (made) await made; }   // kayaks, then the glass boat (living/lakePlugins.js: her paddlers on the kayaks' skin pipeline), then the crew (its chunk awaited where it is on)
   // the play clock and the view the stage reads (v2/stage/director.js; the osprey's dive, sim/birds.js DIVE): play as Tessie counts
   // it (the home card's live lake counts), the view (right of the home card while it is up, as Tessie's)
   const cardNow = () => globalThis.document?.getElementById?.('lk-load')?.dataset?.state;
@@ -799,6 +804,7 @@ async function boot() {
     : cruiseBoot ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...cruiseWind(flags, P.hour), sailShifts: 'off' })   // Cruise: v1's Cruise wind (Tahoe's day; ?wind= its level: src/modes/chill/index.js coreOptions)
     : new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...sailWindOptions(pendingPick?.wind && (flags.wind == null || flags.wind === '') ? { ...flags, wind: String(pendingPick.wind) } : flags, { hour: P.hour, rate: P.timerate, start: startPin }), sailShifts: shiftNow() ?? 'off' });   // v1's Sail wind (src/sail/options.js): the level (3 unless ?wind=), the first gust line, the shifts, the gust cells (v2/sim/wind.js sailWindOptions)
   windField.setTerrain((x, z) => terrain.field.height(x, z));
+  windField.shelter = marinaShelter(flags);   // inside Lakeside Marina's breakwater the wind is sheltered (sim/shelter.js; src/sim/wind-modifiers.js harbourShelter): everything reading the field sees it
   windField.nightHold = !cruiseBoot;   // Sail's night holds the chosen level (owner, 2026-11-15: no dead-flat lake at night; src/sim/wind.js heldHour); Cruise keeps v1's calm night (v2/cruise sets it per mode)
   // audit W1–W3: the water's wind texture (sim/windTex.js): a worker's fills on a live page, in place on the sim's steps in a capture
   // (?headless=1 and a ?filmui=1 film: the worker's results land on the wall clock, a different film frame each run)
@@ -867,8 +873,8 @@ async function boot() {
   const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
   let sailOutDoneAt = -Infinity;
   // the harbour pilot home (sim/sailHome.js): Sail here to Lakeside Marina (ui/sail.js) brings her in to her berth; any hand on her hands her over
-  const sailHome = sea ? createSailHome({ B, sea, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
-  const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.state === 'idle' ? 'far' : sailHome.state }; };
+  const sailHome = sea ? createSailHome({ B, sea, windMsAt: (x, z) => windField.sample(x, z, B.t).speed, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
+  const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.refused ?? 'far' }; };   // why: 'in' (tied up or alongside), 'far', 'wind' (too fresh, at the waiting spot), 'busy'
   // the skipper's row while a pilot runs: its own line only (both pilots: the sail-out and the way home)
   const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); };
   pilotHush();
@@ -1254,8 +1260,10 @@ async function boot() {
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
-    const u = new URL(location.href);   // a URL's ?birth= would win over the saved pick on the new load: it goes
-    if (u.searchParams.has('birth')) { u.searchParams.delete('birth'); location.replace(u.href); } else location.reload();
+    // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
+    // the reload empties): the pick rides in the address as ?birth=<pick> (sim/birthplace.js pickReloadHref)
+    const next = pickReloadHref(location.href, pick, { carry: !!globalThis.__veliaMemStore?.sessionStorage });
+    if (next !== location.href) location.replace(next); else location.reload();
   }
   const birthplaces = B ? createBirthplaces({
     waters: CURRENT_WATERS, settings: pageSettings(), seed: birthSeed, current: sailBirth ? birthRow.id : null,
@@ -1699,6 +1707,31 @@ async function boot() {
 
   // the stream's frames: the worst wall interval and the worst CPU frame while grids are still coming or uploading
   const stream = { active: false, frames: 0, worstFrameMs: 0, worstCpuMs: 0, uploadMsMax: 0, doneMs: null, startMs: null, modelsMs: null };
+  // the first view's readiness gate (engine/firstView.js): the loading card's ready() waits, after the first frame, until everything the
+  // first view draws is drawn: the pipelines it draws with (the crew's skin and the marina's first in the queue), the terrain's whole
+  // grids and her models (the stream's end), the forest, the photo ground, the towns, the landmarks, the buildings and the shore
+  // field (their loads landed), the marina's levels for this eye, the crew aboard; at most ?viewwait= ms (then it lifts and names the
+  // late ones). A capture builds all of it before its first frame and has no card
+  const landedSet = new Set();
+  function landed(name, p) { Promise.resolve(p).catch(() => {}).finally(() => landedSet.add(name)); return p; }
+  const firstView = createFirstView({ maxMs: P.headless ? 0 : (Number.isFinite(flags.viewwait) ? flags.viewwait : undefined) });
+  // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
+  function firstViewOpen() { const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
+  const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
+  firstView
+    // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the
+    // towns are in (engine/buildGate.js, the build card says so), and the kayak fleet is made with its group: its card waits only for the rest
+    .need('pipelines', () => !pipesDefer || buildFirst || viewGroups().every((g) => pipeQ.has(g)))
+    .need('terrain+boat', () => buildFirst || stream.doneMs != null)   // the whole grids uploaded, her models in (the stream's end waits for both)
+    .need('forest', () => !forest || (forestDone && !forest.queued))
+    .need('ground', () => landedSet.has('ground') && !ground.queued)
+    .need('towns', () => townsDone)
+    .need('landmarks', () => landedSet.has('landmarks'))
+    .need('buildings', () => landedSet.has('buildings') && (!buildings || buildings.stats.ready !== false))
+    .need('shore', () => !shore || landedSet.has('shore'))
+    .need('harbour', () => harbourR.settled(eye))
+    .need('crew', () => { const w = plug('crew'); if (!w) return true; const h = w.stats().hidden; return h !== 'asset' && h !== 'no boat'; })
+    .need('kayaks', () => { const k = plug('kayaks'); return buildFirst || !k || !!k.fleet; });
   let firstFrameMs = null, firstFrameFromNavMs = null, lateBuilds = 0, probeResult = null;   // from main.js's start; from the navigation start
   let simMs = 0, simMsMax = 0, filmOn = false;   // the boat's CPU: the physics ticks, the float, the hands (per frame); filmOn: v1's film contract (the harness)
   // the sim's part of a frame: `n` fixed clock steps → the boat steps that much sim time with this frame's hands, then the camera
@@ -1774,16 +1807,17 @@ async function boot() {
     if (switched) { MS.switches.at(-1).cpuMs = +cpu.toFixed(2); MS.dtNext = true; }   // #31
     if (stream.active && hook.frames > 2) { stream.worstCpuMs = Math.max(stream.worstCpuMs, cpu); }   // the first frame (the wave table's 25 ms build) is the first frame's number
     if (firstFrameMs == null && !P.headless) prepareAudio();   // refactor round 3 B6a
-    if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.ready?.(); }   // front door: the loading card's ready (v1: the first live frame)
+    if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.stage?.('frame'); firstView.start(performance.now()); if (firstView.open) firstViewOpen(); else window.__veliaLoading?.view?.(0, firstView.left(performance.now())); }   // front door: the first live frame; the loading card's ready waits for the first view (below)
+    if (!firstView.open && firstView.started) { const n = firstView.landed; if (firstView.tick(performance.now())) firstViewOpen(); else if (firstView.landed > n) window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(performance.now())); }   // the bar: each loader landed pushes it
     if (pipesDefer && hook.frames > 0) pipesTick();   // perf(v2) iOS pipelines: the deferred groups (start, first use)
     if (!buildGate.ready) gateTick();   // the phone's build gate: its numbers, once a frame until it opens
     if (forest && !forestLoad && !P.headless && cockpitIn && pipeQ.has('forest')) forestLoad = forest.load().catch((e) => errors.push(`forest: ${e?.message ?? e}`)).finally(() => { forestDone = true; });   // M5b: after the first frame
-    if (!groundLoad && !P.headless && cockpitIn && pipeQ.has('ground')) groundLoad = ground.load(eye).catch((e) => errors.push(`ground: ${e?.message ?? e}`));   // M5c: the tiles nearest the eye first, after the first frame
+    if (!groundLoad && !P.headless && cockpitIn && pipeQ.has('ground')) landed('ground', groundLoad = ground.load(eye).catch((e) => errors.push(`ground: ${e?.message ?? e}`)));   // M5c: the tiles nearest the eye first, after the first frame
     if (!nightLoad && !P.headless && cockpitIn && nightLoadDue(sunNow.elevDeg)) nightLoad = night.load();   // M5e: the night's data once the sun is low (never in the first frame's way);: only then (a day page fetched it after the terrain's stream)
     if (!townsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { townsLoad = towns.load(); Promise.resolve(townsLoad).catch(() => {}).finally(() => { townsDone = true; }); }   // 10a: after the first frame
-    if (shore && !shoreLoad && !P.headless && cockpitIn && pipeQ.has('shore')) shoreLoad = shore.load().catch((e) => errors.push(`shore: ${e?.message ?? e}`));   // #56 M3: the baked field after the first frame
-    if (!landmarksLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { landmarksLoad = landmarks.load(); landmarksLoad.then(teaHouseLoad); }
-    if (!buildingsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) buildingsLoad = loadBuildings(startPose.x, startPose.z);   // after the first frame: the sets of the start   // G1, G2: after the first frame; the tea house after them (a desktop)
+    if (shore && !shoreLoad && !P.headless && cockpitIn && pipeQ.has('shore')) landed('shore', shoreLoad = shore.load().catch((e) => errors.push(`shore: ${e?.message ?? e}`)));   // #56 M3: the baked field after the first frame
+    if (!landmarksLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { landmarksLoad = landmarks.load(); landed('landmarks', landmarksLoad.then(teaHouseLoad)); }
+    if (!buildingsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) landed('buildings', buildingsLoad = loadBuildings(startPose.x, startPose.z));   // after the first frame: the sets of the start   // G1, G2: after the first frame; the tea house after them (a desktop)
     lateBuilds = reg.late;
     if (diag.on) { const nowD = performance.now(); diag.frame(lastDrawAt == null ? null : nowD - lastDrawAt, graph.gpuMs(), nowD, cpu); lastDrawAt = nowD; }   // the phone pass: the frame's numbers into the panel's rings (perf(v2): the span, the passes, the CPU)
     label();
@@ -1868,6 +1902,7 @@ async function boot() {
       ...plugins.stats('birds'),   // birds; #24: the dive director and its splash
       ...plugins.stats('show'),   // the fireworks
       towns: { ...towns.stats, log: undefined },   // 10a
+      firstView: firstView.state(),   // the loading card's wait after the first frame: why it opened, when, each loader's ms, the late ones
       harbour: { ...harbourR.stats },   // the harbour in detail (docking phase 1): its tier, near, triangles, the build's ms
       buildings: buildings ? { ...buildings.stats } : null,
       shore: shore ? { ...shore.stats } : null,   // #56 M3
@@ -1938,6 +1973,7 @@ async function boot() {
   hook.shore = shore;   // #56 M3: the shore's stats, the field, on (the in-page A/B: tools/v2-ab-shore.mjs)
   hook.buildings = buildings;   // the buildings' stats, sets, records and the GPU's ground (readGround)
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
+  hook.firstView = firstView;   // the first view's gate: open, state() (the page tests, the load report)
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // the berth outlined now (shown), the free berths
   hook.docking = { get last() { return lastDocking; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }

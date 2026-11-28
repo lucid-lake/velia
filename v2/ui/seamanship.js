@@ -62,6 +62,14 @@ export const DOCK_NOTES = Object.freeze({
   // its go-rounds spent: it lets go, the engine in neutral, and the player is told she is theirs
   pilotHomeMiss: { text: 'She won’t lie alongside. She’s yours, the engine in neutral.', lean: 'must' },
 });
+// "Sail here" to the marina when the home pilot says no (v2/sim/sailHome.js refused; main.js sailHomeStart why): the answer on the
+// skipper's row (the chart card's refusal line, the hint row on a double-click), or null where another path answers ('far': NAV to the
+// mouth; 'busy': it already brings her in; 'mode': not in this mode)
+export const HOME_REFUSALS = Object.freeze({
+  in: 'She is already in.',   // tied up in her slip or alongside
+  wind: 'Too much wind in the basin for me to lay her alongside. She’s yours: motor her in, slow.',   // at the waiting spot in a fresh wind
+});
+export const homeRefusal = (why) => HOME_REFUSALS[why] ?? null;
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
 // A pilot's one line, asked for again until the row shows it: the row keeps a waiting note only 4 s, so a status line up at the
 // moment (a first find's, a gust's) dropped "Bringing her in…" and the player never learned the pilot had her or why she waits

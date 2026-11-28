@@ -17,7 +17,6 @@ import { createKayaksPlugin } from './kayaks.js';
 import { createTourBoatPlugin } from './tourBoat.js';
 import { createPaddlePlugin } from './paddleWheeler.js';
 import { createPowerPlugin } from './powerBoats.js';
-import { createCrewPlugin } from './crew.js';
 import { trafficOf } from '../sim/regions.js';
 import { pageSettings } from '../ui/settingsStore.js';   // Tessie's row: her sound's switches, her key hints
 import { reducedNow } from '../sim/steadyCamera.js';
@@ -92,10 +91,16 @@ const crewWorld = (c) => {
   }
   return w;
 };
-const CREW_ROW = {
+// its code (living/crew.js and the render/boat/crew*.js and render/boatCrew.js it pulls in, about 80 KB minified) is its own chunk,
+// fetched by boot() early (fetch: plugins.js fetchChunks) only where feature('crew') is on, as the fireworks' is: a phone (crew
+// off) downloads none of it; a desktop's create('living') awaits the chunk, already in by then, so the crew is made in the same
+// boot step and is aboard from the first frame (v2/tests/crew-chunk.test.mjs)
+export const CREW_ROW = {
   id: 'crew', group: 'kayaks', createAt: 'living', statsAt: 'living',
-  on: (c) => c.boatOn && c.feature('crew').tier !== 'off',
-  create: (c) => createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip }),
+  fetch: (feature) => (feature('crew').tier !== 'off' ? import('./crew.js') : null),
+  on: (c) => c.boatOn && c.chunks?.crew != null,
+  load: (c) => c.chunks.crew.catch((e) => { c.errors.push(`crew chunk: ${e?.message ?? e}`); return null; }),   // a failed fetch: no crew, the page sails on
+  create: (c, mod) => mod?.createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip }),
   at: {
     'fill.living': (w, c, f) => {
       w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, world: crewWorld(c) });
