@@ -320,6 +320,25 @@ try {
     await ctx.close();
   }
 
+  // ---------------- the point of sail clears windward and leeward (a tablet's 160 px dial, a desktop's 176 px one), and waits for way ----------------
+  for (const [name, o] of [['tablet', { w: 1180, h: 820, ctxOpts: { isMobile: true, hasTouch: true, userAgent: IPAD } }], ['desktop', { w: 1280, h: 720 }]]) {
+    const { ctx, page, errors } = await open(`${Q}&hud=full&birth=lake&windspeed=6&winddir=100`, o);
+    await page.waitForFunction(() => (window.__velia.boat?.sim?.state?.sog ?? 0) * 1.944 > 1, null, { timeout: 60000 });
+    await page.waitForTimeout(800);
+    const G = await page.evaluate(() => {
+      const r1 = document.querySelector('.lk-cv .rw.c1'), b1 = r1.querySelector('b'), out = { word: b1?.textContent ?? '', top: r1.getBoundingClientRect().top };
+      for (const k of ['ww', 'lw']) {   // the baseline of each SVG word, in client px
+        const t = document.querySelector(`.lk-cv .cg .${k}`), svg = t.ownerSVGElement, p = svg.createSVGPoint(); p.x = +t.getAttribute('x'); p.y = +t.getAttribute('y');
+        const q = p.matrixTransform(t.getScreenCTM()); const r = t.getBoundingClientRect();
+        out[k] = { base: q.y, left: r.left, right: r.right };
+      }
+      const w = b1?.getBoundingClientRect(); out.l = w?.left; out.r = w?.right; return out;
+    });
+    const wordsOverlapX = G.l < G.ww.right && G.r > G.ww.left || G.l < G.lw.right && G.r > G.lw.left;
+    check(!!G.word && (!wordsOverlapX || G.top >= Math.max(G.ww.base, G.lw.base) - 2), `${name}: the point of sail ("${G.word}", top ${Math.round(G.top)}) starts no higher than windward's and leeward's baseline (${Math.round(G.ww.base)})`);
+    check(!errors.length, `${name} dial: no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
+    await ctx.close();
+  }
   // ---------------- a phone sideways ----------------
   {
     const { ctx, page, errors } = await open(`${Q}&hud=full&once=0`, { w: 844, h: 390, ready: 'flat', ctxOpts: { deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE } });
