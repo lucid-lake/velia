@@ -57,8 +57,6 @@ export const TOUCH_STEPS_CSS = '\n:root[data-input=touch].lk-cockpit .lk-helm .g
 // Target 1 while the Calm HUD's dashboard is up and the cockpit not folded (Full: always), else 0; one eased 0.4 s glide (the fold's
 // pace) drives both the slide and the fade, so nothing rests between. The peeks' DOM pieces (a winch's readout and steps, the
 // throttle column) go with it: html.lk-calm-dash is on whenever the dashboard is down or the cockpit folded.
-// ?cockpitroll=1: the share of her heel the cockpit takes, and its low-pass (s)
-export const COCKPIT_ROLL = Object.freeze({ k: 1 / 3, tauS: 1.5 });
 export const cockpitTarget = (view) => (!view ? 1 : view.dash && !view.fold ? 1 : 0);
 export const COCKPIT_WHOLE_CSS = '\nhtml.lk-cockpit.lk-calm-dash :is(.lk-helm>:is(.grp,.ro),.lk-thr){opacity:0!important;visibility:hidden!important;pointer-events:none!important;'
   + 'transition:opacity var(--lk-calm-fade) ease,visibility 0s linear var(--lk-calm-fade)!important}\n';
@@ -388,7 +386,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     return proLayout(pts, { H: innerHeight, avoid: [lay.thr, ...Object.values(lay.cells ?? {}), lay.tack, box(lay.jib, 4), box(lay.main, 4), face('chart'), face('wind')].filter(Boolean) });
   }
 
-  let rollNow = 0, nightK = 0, sinkNow = 0, dialsAt = -9, growUntil = -9, windUntil = -9, chartSmall = null, faceForce = true;
+  let nightK = 0, sinkNow = 0, dialsAt = -9, growUntil = -9, windUntil = -9, chartSmall = null, faceForce = true;
   const instStats = { ms: 0, frames: 0 };
   const clocks = { wind: new FaceClock(), chart: new FaceClock({ beat: FACES.beatS }) };
   let ariaAt = -9, instKey = '', instGeo = '', cvEl = null, dialW = 220;
@@ -469,10 +467,6 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     instFaces(dt, s);
     const instMs = performance.now() - t0;
     rig.heading(s.heading ?? 0);
-    // ?cockpitroll=1 (owner, 2026-11-27: common fate with the boat ahead): a third of her heel, low-passed, roll only; off under Reduce Motion
-    const rollTo = flags.cockpitroll === '1' && !reducedMotion() ? -(s.heel ?? 0) * COCKPIT_ROLL.k : 0;
-    rollNow += (rollTo - rollNow) * (1 - Math.exp(-Math.max(0, dt) / COCKPIT_ROLL.tauS));
-    rig.roll?.(rollNow);
     rig.set({ ...st, helm: hv && !calm()?.folded, night: nightK, exposure: exposure(), sink, hideWinch: { jib: k < 0.5, main: k < 0.5 },
       inst: { show: !trimmed && (dialsMode === 'in' || dialsMode === 'modules'), plain: dialsMode === 'modules', glow: { chart: inst.chart.glow, wind: inst.wind.glow } }, visible: shown && ckOp > 0.004 }, dt);
     sinkNow = sink;
@@ -598,7 +592,6 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     raise(side, on = true) { if (inst[side]) { inst[side].pin = !!on; if (!on) inst[side].until = -9; } },
     get dials() { return mounted === 'cockpit' ? dialsMode : null; },
     get cockpitAble() { return cockpitOn; },
-    get roll() { return rollNow; },   // ?cockpitroll=1: the cockpit's heel now, rad (its right side up)
     get form() { return mounted; },   // 'cockpit' | 'grid' | 'thumb' | 'none'
     get slots() { return mounted === 'grid' ? { wheel: lay?.wheel ?? null, jib: lay?.jib ?? null, main: lay?.main ?? null } : null; },
     get windGrown() { return windGrow; }, get foldTab() { return foldTab; }, get foldTabs() { return foldTabs; }, get apHud() { return apHud; },
