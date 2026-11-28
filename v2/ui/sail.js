@@ -742,7 +742,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (t - gustAt >= 0.25) { gustAt = t; gust = sampleGust(); }
       skills.update(dt, { twa: s.trueWind.angle, tws: s.trueWind.speed, awa: s.apparentWind.angle, sog: s.sog, heading: s.heading, heel: s.heel,
         mainFill: s.mainFill, mainStall: s.mainStall, boomAngle: s.boomAngle, surf: s.surf, roundUp: s.roundUp, groove: s.groove,
-        level: windField?.level ?? null, steer: skSteer, pull: skPull, crew: B.hand.crew, gust, x: s.x, z: s.z });
+        level: windField?.level ?? null, steer: skSteer, pull: skPull, crew: B.hand.crew, gust, x: s.x, z: s.z, furl: s.furl });
       B.hand.netAfter = skills.netAfter;
       hint.keep?.(B.carryKeep ?? 0);   // DRV-5: the tack carry's keep-turning line
       hint.quiet?.(!!B.fly?.any);      // the skill hints wait while a sheet flies (v1's letFlyOut)

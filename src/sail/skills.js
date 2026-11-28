@@ -17,7 +17,7 @@
 //           level 1–4 | null (the wind level), steer −1..1 (the player's helm input: keys or pad), pull −1..1 (the
 //           player's sheet input), crew (bool: the crew's net is trimming), gust: { here, left, right } | null (the
 //           wind field's gust factor at the boat and 150 m out at 45° either side of the bow), x, z (m, the world frame;
-//           for "lost": circling far from anything) }
+//           for "lost": circling far from anything), furl 0–1 (the sails down past 0.5: no gybe is counted) }
 //
 // All the times below are real (play) seconds, the hints' clock: Day Sail runs the world at 2×.
 const DEG = Math.PI / 180, KN = 0.514444;
@@ -213,7 +213,9 @@ export function createSkills({ storage = null, now = () => new Date().toISOStrin
     why.tacking = stuckFor >= Tk.stuckS ? 'stuck' : null;
 
     // ---- gybing: the boom's swing across ----
-    const Gy = R.gybing, boom = S.boomAngle ?? 0, side = Math.sign(boom);
+    // (the sails down, as under engine: the bare boom swinging on a run is not a gybe; it starts fresh once they are up)
+    const Gy = R.gybing, furled = (S.furl ?? 0) > 0.5, boom = furled ? 0 : S.boomAngle ?? 0, side = Math.sign(boom);
+    if (furled) { gybe = null; boomSide = 0; sideMax = 0; }
     if (gybe) {
       gybe.max = Math.max(gybe.max, Math.abs(boom));
       if (t - gybe.t >= Gy.settleS) {
