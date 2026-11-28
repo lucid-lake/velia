@@ -13,6 +13,9 @@ import { listBirthplaces, birthPose, BIRTH } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { createSailOut, MARINA_ROUTE, SAIL_OUT, pursue } from '../sim/sailOut.js';
 import { createPilot } from '../ui/autopilot.js';
+import { createFirstSail } from '../../src/ui/firstSailGuide.js';
+import { classOf } from '../ui/leanSkipper.js';
+import { keeps } from '../../src/ui/phoneQuiet.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
@@ -72,6 +75,33 @@ test('no input: after the arrival she casts off by herself and the pilot motors 
   for (const r of RUN.trace) if (r.state !== 'done' && Math.hypot(r.x - 12897, r.z + 530) < 30) assert.ok(r.sog < 1.5, `${r.sog.toFixed(2)} m/s in the basin at ${r.t.toFixed(0)} s`);
   // the skipper's row carried the pilot's one line only while it ran
   assert.deepEqual(h.said, ['pilotOut']);
+});
+
+test('a new player\'s first line waits for the pilot: never shown in the 2 s before the cast-off (the pilot\'s line would cut it at once), shown once she is the player\'s', () => {
+  const h = marina();
+  const store = { welcomed: true, profile: 'new', introShown: false };
+  const settings = { get: (k) => store[k], set: (k, v) => { store[k] = v; } };
+  const notes = [];
+  let showing = false;
+  const fs = createFirstSail({ settings, island: { x: 0, z: 0 }, effects: { note: (text) => { notes.push({ text, state: h.P.state }); showing = true; }, noteShown: () => showing, goal() {}, reached() {}, proOffer() {}, cruiseOffer() {} } });
+  // the page's frame: the pilot, the boat, the first sail's guide with the page's own hold (v2/ui/sail.js introHold)
+  for (let i = 0; i < 300 * 60 && !(h.P.state === 'done' && notes.length); i++) {
+    h.frame();
+    fs.update(1 / 60, { firstSail: 'goal', ready: true, quiet: true, boat: null, holdIntro: !!h.P.holding, noGoal: true });
+  }
+  assert.ok(notes.length >= 1, 'the intro was said');
+  assert.equal(notes[0].state, 'done', `the intro first said with the pilot ${notes[0].state} (armed: it shows for a moment, then the cast-off's line replaces it)`);
+  assert.equal(store.introShown, true);
+});
+
+test('pinned in the basin (a fresh south-south-westerly holds her bow on the dock\'s head): the pilot lets go and says so at once, with the way out', () => {
+  const h = marina({ windFrom: 200, windMs: 9 });
+  assert.ok(h.until(() => !h.P.running && h.P.state !== 'armed', 200), `the pilot let go (${h.P.state})`);
+  assert.equal(h.P.why, 'stuck');
+  assert.deepEqual(h.said, ['pilotOut', 'pilotStuck'], 'the pinned line after the pilot\'s own');
+  assert.equal(h.sea.hush?.('pilotStuck'), false, 'not hushed: the pilot has let go');
+  assert.equal(classOf('sea.pilotStuck'), 'must', 'shown at once, over any line');
+  assert.equal(keeps('sea.pilotStuck', true), true, 'a phone keeps it too');
 });
 
 test('a steer at any point stops the pilot: the player has her as she is, the engine running in the basin', () => {

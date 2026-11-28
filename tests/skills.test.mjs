@@ -142,6 +142,14 @@ test('gybing: a controlled gybe (the boom swings ≤ 90°: sheeted in) is master
   // a tack's boom flip (close-hauled) is not a gybe
   const tk = run(tackAt(10), 30); assert.equal(tk.sk.counts.crashes, 0); assert.equal(tk.mastered.gybing, undefined);
 });
+test('gybing: the bare boom swinging across while the sails are down (motoring out of the marina on a run) is no crash; once they are up it counts again', () => {
+  const furled = (t) => (t < 20 ? { ...gybeAt(10, 70)(t), furl: 1 } : { ...gybeAt(20, -70)(t), furl: 1 });
+  const m = run(furled, 25);
+  assert.equal(m.sk.counts.crashes, 0, 'two big swings under bare poles'); assert.equal(m.why.gybing, undefined, 'so no "Boom swings hard" once she sails');
+  // the same swings with the sails up are two crashes, as before
+  const up = run((t) => ({ ...(t < 20 ? gybeAt(10, 70)(t) : gybeAt(20, -70)(t)), furl: 0 }), 25);
+  assert.equal(up.sk.counts.crashes, 2);
+});
 
 // ---- reading gusts ----
 // a patch on the right from t0 for 12 s; steer for it (or not); the boat enters it at t0 + 8 (when steered)

@@ -52,6 +52,8 @@ export const DOCK_NOTES = Object.freeze({
   slow:     { text: 'Slow.', lean: 'must' },
   // the harbour pilot (v2/sim/sailOut.js): its one line while it motors her out; the first sail's own lines follow
   pilotOut: { text: 'Heading out to open water. Take the helm any time.', lean: 'crew' },
+  // the pilot pinned in the basin (a fresh wind holding her on a pier): it lets go, and the player is told she is theirs and how out
+  pilotStuck: { text: 'The wind has her pinned. She’s yours: back her off, then steer for the gap.', lean: 'must' },
   // docked (the slim docking: v2/sim/berthMark.js createDockRule): stopped in a free berth, the crew makes her fast
   docked:   { text: 'Docked.', lean: 'crew' },
   // the harbour pilot bringing her home (v2/sim/sailHome.js): its one line
@@ -59,6 +61,23 @@ export const DOCK_NOTES = Object.freeze({
   pilotWait: { text: 'Too much wind to bring her alongside. I’ll hold her outside the gap.', lean: 'crew' },
 });
 const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
+// A pilot's one line, asked for again until the row shows it: the row keeps a waiting note only 4 s, so a status line up at the
+// moment (a first find's, a gust's) dropped "Bringing her in…" and the player never learned the pilot had her or why she waits
+// outside. Each poll: shown, the pilot gone (live() false) or forS over → done; else the line again every everyS.
+//   const k = createLineKeeper({ say, shownText, now });   k.say(id, live);   k.poll() each frame
+export function createLineKeeper({ say = () => {}, shownText = () => '', now = () => 0, everyS = 1.5, forS = 20 } = {}) {
+  let w = null;
+  return {
+    say(id, live = () => true) { const n = noteOf(id); say(id); w = n ? { id, text: n.text, live, from: now(), last: now() } : null; },
+    poll() {
+      if (!w) return;
+      const t = now();
+      if (String(shownText() ?? '').includes(w.text) || !w.live() || t - w.from > forS) { w = null; return; }
+      if (t - w.last >= everyS) { w.last = t; say(w.id); }
+    },
+    get waiting() { return w?.id ?? null; },
+  };
+}
 
 const LEVER_KEYS = { [KEY.ahead]: 1, NumpadAdd: 1, [KEY.astern]: -1, NumpadSubtract: -1 };
 

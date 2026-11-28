@@ -123,7 +123,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
-  services.provide('introHold', () => !!world.sailOut?.()?.running);   // the first sail's intro waits while the marina's pilot motors her out (src/ui/firstSailGuide.js holdIntro)
+  services.provide('introHold', () => !!world.sailOut?.()?.holding);   // the first sail's intro waits while the marina's pilot is about to cast off or motors her out (src/ui/firstSailGuide.js holdIntro)
   const navToMark = () => { const pl = services.get('pilot'); if (mode === 'sail' && !world.raceOn?.() && pl && pl.mode === 'off') pl.auto(); };
   const sailing = () => mode === 'sail';
 
@@ -742,7 +742,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (t - gustAt >= 0.25) { gustAt = t; gust = sampleGust(); }
       skills.update(dt, { twa: s.trueWind.angle, tws: s.trueWind.speed, awa: s.apparentWind.angle, sog: s.sog, heading: s.heading, heel: s.heel,
         mainFill: s.mainFill, mainStall: s.mainStall, boomAngle: s.boomAngle, surf: s.surf, roundUp: s.roundUp, groove: s.groove,
-        level: windField?.level ?? null, steer: skSteer, pull: skPull, crew: B.hand.crew, gust, x: s.x, z: s.z });
+        level: windField?.level ?? null, steer: skSteer, pull: skPull, crew: B.hand.crew, gust, x: s.x, z: s.z, furl: s.furl });
       B.hand.netAfter = skills.netAfter;
       hint.keep?.(B.carryKeep ?? 0);   // DRV-5: the tack carry's keep-turning line
       hint.quiet?.(!!B.fly?.any);      // the skill hints wait while a sheet flies (v1's letFlyOut)

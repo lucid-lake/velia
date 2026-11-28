@@ -41,7 +41,7 @@ export const LEAN_CLASS = Object.freeze({
   // the harbour start (docking phase 1; v2/ui/seamanship.js DOCK_NOTES): "Slow." inside the breakwaters at once, "Lines off." the
   // crew's quiet word at the cast-off, the prop walk taught once ever the first time astern
   'sea.slow': MUST, 'sea.castOff': CREW, 'sea.propWalk': TIP,
-  'sea.pilotOut': CREW, 'sea.pilotHome': CREW, 'sea.pilotWait': CREW, 'sea.docked': CREW,   // the harbour pilot's one line out and home (v2/sim/sailOut.js, sailHome.js); the crew's Docked.
+  'sea.pilotOut': CREW, 'sea.pilotStuck': MUST, 'sea.pilotHome': CREW, 'sea.pilotWait': CREW, 'sea.docked': CREW,   // the harbour pilot's one line out and home (v2/sim/sailOut.js, sailHome.js); the crew's Docked.
   // feat/v2-anchor-seen's other lines: "Anchor's holding." teaches once (the anchor's held phase is not a manoeuvre, so it can show);
   // "Rounding up to anchor…", "Anchor's up." and the anchorage tap's "… the mark is set." are statuses
   'sea.holding': TIP, 'sea.rounding': CHAT, 'sea.up': CHAT, 'sea.anchorage': CHAT,

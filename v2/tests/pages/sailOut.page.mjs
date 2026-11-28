@@ -5,6 +5,7 @@
 //   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
 //   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
+//   the way home                  Sail here to the marina with a status line up: the pilot's own line still shows
 // Run by `npm run test:pages:v2 -- sailOut` (LAKESHORE_BASE set), or node v2/tests/pages/sailOut.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -81,6 +82,21 @@ try {
     await page.waitForTimeout(300);
     const s = await st(page);
     check(s.state === 'taken' && s.why === 'hand', `phone: a tap on the throttle ring hands her over (${JSON.stringify({ state: s.state, why: s.why })})`);
+    await ctx.close();
+  }
+  {
+    // the way home: Sail here to the marina from Off Ski Run with a status line up at that moment (a first find's, a gust's): the
+    // pilot's one line still shows on the skipper's row (it used to wait 4 s behind the status line and drop)
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+    await page.goto(`${BASE}/?${Q.replace('birth=harbour', 'birth=ski-run')}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.m4?.ui?.hint && window.__velia.sailHomeStart, null, { timeout: 240000, polling: 200 });
+    await page.waitForTimeout(3000);
+    const r = await page.evaluate(() => { window.__velia.m4.ui.hint.flash('A status line', { secs: 6 }); return window.__velia.sailHomeStart(); });
+    const line = /Bringing her in to her berth|Too much wind to bring her alongside/;
+    let shown = '';
+    for (let i = 0; i < 60 && !shown; i++) { await page.waitForTimeout(250); shown = await page.evaluate(() => { const h = window.__velia.m4.ui.hint; return h.current === 'note' ? h.el.textContent : ''; }); if (!line.test(shown)) shown = ''; }
+    check(r.ok && !!shown, `home: the pilot's line shows after a status line (${JSON.stringify(r)}: "${shown}")`);
     await ctx.close();
   }
   {
