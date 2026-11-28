@@ -550,7 +550,7 @@ async function boot() {
   const kView = () => ({ eye, fwd, fovDeg, aspect: canvas.width / Math.max(1, canvas.height) });
   // the glass boat (owner, 2026-11-18): a tour pontoon and her clear kayaks on a natural schedule through the bay; two
   // pipelines in the boat effects' group, her paddlers on the kayaks' skin pipeline; a phone never makes her (src/core/features.js glassBoat)
-  plugins.create('living');   // kayaks, then the glass boat (living/lakePlugins.js: her paddlers on the kayaks' skin pipeline)
+  { const made = plugins.create('living'); if (made) await made; }   // kayaks, then the glass boat (living/lakePlugins.js: her paddlers on the kayaks' skin pipeline), then the crew (its chunk awaited where it is on)
   // the play clock and the view the stage reads (v2/stage/director.js; the osprey's dive, sim/birds.js DIVE): play as Tessie counts
   // it (the home card's live lake counts), the view (right of the home card while it is up, as Tessie's)
   const cardNow = () => globalThis.document?.getElementById?.('lk-load')?.dataset?.state;

@@ -3,9 +3,9 @@
 // their own chunks and are not followed), and fails on any module of the Tessie RPG or of her own sim reached that way, naming the path.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { staticReach } from './helpers/static-reach.mjs';
 import { DEEP } from '../regatta/tessieDeep.js';
 import { REVENGE } from '../sim/tessieRevenge.js';
 
@@ -16,25 +16,6 @@ const BANNED = ['tessieBounty', 'tessieSurge', 'tessieBreach', 'tessieLure', 'te
   'tessieRevenge', 'tessieClear', 'tessieSkills', 'tessieLevelUp', 'tessieHits', 'tessiePlay', 'tessieBehave', 'tessiePlayer'];
 const bannedFile = (f) => BANNED.includes(f.split('/').pop().replace(/\.js$/, '')) || /\/v2\/sim\/tessie\.js$/.test(f) || /\/v2\/living\/tessie/.test(f);
 
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
-// static imports and re-exports only: `import x from '…'`, `import '…'`, `export … from '…'` (not `import('…')`)
-const STATIC = /(?:^|[^\w$.])(?:import|export)\s*(?:[\w*\s{},$]*?\s*from\s*)?['"]([^'"]+)['"]/g;
-
-export function staticReach(entry) {
-  const via = new Map([[entry, null]]), stack = [entry];
-  while (stack.length) {
-    const f = stack.pop();
-    if (!f.endsWith('.js') || !existsSync(f)) continue;
-    for (const m of strip(readFileSync(f, 'utf8')).matchAll(STATIC)) {
-      const spec = m[1];
-      if (!spec.startsWith('.')) continue;
-      let r = resolve(dirname(f), spec.split('?')[0]);
-      if (!existsSync(r) && existsSync(r + '.js')) r += '.js';
-      if (!via.has(r)) { via.set(r, f); stack.push(r); }
-    }
-  }
-  return via;
-}
 const pathTo = (via, f) => { const out = []; for (let x = f; x; x = via.get(x)) out.unshift(relative(ROOT, x)); return out.join(' -> '); };
 
 test('the Regatta\'s chunk reaches no Tessie RPG module and none of her sim through static imports', () => {
