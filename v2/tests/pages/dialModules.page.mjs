@@ -11,8 +11,10 @@
 //     WIND; no sector ring; no action word and no "feels N" ever (an eased jib: amber on the jib, nothing written, and the skipper's
 //     trim tip is not held); PRO adds AWA by the arrow, TWA by the point of sail, VMG beside SPEED;
 //     PRO off takes them away; Regatta shows VMG with PRO off
-//   the Chart: the nearest place (the set mark first, else the nearest birthplace or anchorage past 200 m) as its foot row and
-//     line; the shore arcs within 240 m in a narrow bay; PRO adds COG under HDG and the bearing on the row
+//   the Chart: the nearest place (the set mark first, else the nearest birthplace or anchorage past 200 m) in its stats; the glance
+//     (ui/chart/chartGlance.js): north-up, an amber N on the band, the bold boat mark and its heading line, a fixed zoom with its
+//     scale label, the place line saying where she is, no more than 3 lines of text; a set mark's row (and line) in place of the
+//     depth; the shore arcs within 240 m in a narrow bay; PRO adds COG under HDG and the bearing on the mark's row
 //   the show rules: Calm's idle dims them (still drawn, both), Clear hides them, a played thing (the played seam) hides them,
 //     Cruise hides them and Sail brings them back; Regatta shows them; the helm view keeps their size
 //   a tablet (no cockpit): the dials stacked top-left (its skipper line is wider), clear of the sheet buttons (ui/touch.js)
@@ -96,6 +98,13 @@ try {
     let B = await boxes(page);
     const D = Math.round(0.8 * await probeD(page));
     check(B.chart && B.wind && Math.abs(B.chart.w - D) <= 1 && Math.abs(B.wind.w - D) <= 1, `${w}×${h}: both modules at 0.8 × --lk-d, ${D} px (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
+    // the glance: north-up, N drawn in amber on the band, the boat mark's size, the zoom, the place line, at most 3 lines of text
+    const G = await page.evaluate(() => { const st = window.__velia.m4.ui.chart.chart.stats().glance, rows = [...document.querySelectorAll('.lk-chart .small .rw')].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none' && e.offsetHeight > 0 && getComputedStyle(e).visibility !== 'hidden');
+      return { ...st, rows: rows.map((e) => e.textContent.trim()), placeEl: document.querySelector('.lk-chart .small .place')?.textContent ?? '' }; });
+    check(G.up === 'north' && G.north && G.north.fs >= 15 && G.north.y < G.size * 0.15 && Math.abs(G.north.x - G.size / 2) < 2, `${w}×${h}: the Chart north-up, an amber N at the top of the band (${JSON.stringify(G.north)})`);
+    check(G.boat && G.boat.len >= Math.max(28, G.size * 0.14) && G.boat.head >= G.size * 0.15, `${w}×${h}: the bold boat mark (${G.boat?.len} px long) and its heading line (${G.boat?.head} px)`);
+    check([1600, 3200, 6400, 12800].includes(G.rimM) && /nm$/.test(G.label), `${w}×${h}: a fixed zoom (${G.rimM} m to the rim, the ring "${G.label}")`);
+    check(G.place && G.place === G.placeEl && G.place.length <= 18 && G.rows.length <= 3 && G.rows.includes(G.place), `${w}×${h}: the place line "${G.place}"; ${G.rows.length} lines of text (${G.rows.join(' | ')})`);
     check(!B.nav && !!B.pro && !!B.perf, `${w}×${h}: no left-edge column; the Pro (?prohud=1) and perf (?perfhud=1) panels up (${fmt(B.pro)}, ${fmt(B.perf)})`);
     check(B.chart.x + B.chart.w <= w / 2 && B.wind.x >= w / 2 && Math.abs(B.chart.x - (w - B.wind.x - B.wind.w)) <= 2 && Math.abs(B.chart.y - B.wind.y) <= 1 && Math.abs(B.chart.w - B.wind.w) <= 1
       && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h),
@@ -141,7 +150,7 @@ try {
     check(!t0.aw && !t0.tw && !/VMG/.test(t0.c3) && !t0.cog && !/°/.test(t0.poi), `${w}×${h} PRO off: no AWA, TWA, VMG, COG or bearing on the dials (${JSON.stringify(t0)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(2000);
     const t1 = await txt();
-    check(/^\d+°$/.test(t1.aw) && /^\d+°$/.test(t1.tw) && /VMG\d+\.\dkn$/.test(t1.c3) && /^COG\d{3}°$/.test(t1.cog) && /\d{3}°$/.test(t1.poi), `${w}×${h} PRO on: AWA by the arrow, TWA by the point of sail, VMG beside SPEED, COG under HDG, the bearing on the row (${JSON.stringify(t1)})`);
+    check(/^\d+°$/.test(t1.aw) && /^\d+°$/.test(t1.tw) && /VMG\d+\.\dkn$/.test(t1.c3) && /^COG\d{3}°$/.test(t1.cog), `${w}×${h} PRO on: AWA by the arrow, TWA by the point of sail, VMG beside SPEED, COG under HDG (${JSON.stringify(t1)})`);
     B = await boxes(page);
     noHits(B, ['bar', 'skipper', 'keys', 'pro', 'perf', 'thr', 'fold'], `${w}×${h} PRO`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(1200);
@@ -181,14 +190,19 @@ try {
       const cp = () => page.evaluate(() => { const st = window.__velia.m4.ui.chart.chart.stats(), s = window.__velia.m4.ui.services.get('player').phys.state;
         const bp = (window.__velia.m4.ui.services.get('birthplace')?.list?.() ?? []).map((r) => ({ kind: 'birthplace', name: r.name, x: r.x, z: r.z }));
         const an = (window.__velia.boat.sim.sea?.anchorages ?? []).map((r) => ({ kind: 'anchorage', name: '', x: r.x, z: r.z }));
-        return { poi: st.poi, arcs: st.shoreArcs, boat: { x: s.x, z: s.z }, list: [...bp, ...an], row: document.querySelector('.lk-chart .small .poi')?.textContent ?? '' }; });
+        const rw = document.querySelector('.lk-chart .small .poi'), dr = document.querySelector('.lk-chart .small .dep')?.closest('.rw');
+        return { poi: st.poi, arcs: st.shoreArcs, boat: { x: s.x, z: s.z }, list: [...bp, ...an], place: st.glance?.place ?? '', row: rw && !rw.hidden ? rw.textContent : '', depth: !!dr && !dr.hidden }; });
       const c1 = await cp(), want1 = nearestPoi(c1.boat, c1.list);
-      check(!!c1.poi && c1.poi.kind === want1?.kind && Math.abs(c1.poi.dM - want1.dM) < 40 && c1.row.length > 4, `the nearest place: ${c1.poi?.kind} at ${c1.poi?.dM} m (want ${want1?.kind} at ${Math.round(want1?.dM)} m); the row "${c1.row}"`);
+      check(!!c1.poi && c1.poi.kind === want1?.kind && Math.abs(c1.poi.dM - want1.dM) < 40 && c1.place.length > 4 && !c1.row && c1.depth, `the nearest place: ${c1.poi?.kind} at ${c1.poi?.dM} m (want ${want1?.kind} at ${Math.round(want1?.dM)} m); the place line "${c1.place}", the depth, no row`);
       check(Array.isArray(c1.arcs) && c1.arcs.length > 0 && c1.arcs.every((a) => a.m > 0 && a.m <= 240), `the shore arcs in the bay: ${c1.arcs?.length} bearings within 240 m (${JSON.stringify(c1.arcs?.slice(0, 4))})`);
       await page.evaluate(() => { const s = window.__velia.m4.ui.services.get('player').phys.state; window.__velia.beacon.mark?.set?.(s.x + 900, s.z); });
       await page.waitForTimeout(1500);
       const c2 = await cp();
-      check(c2.poi?.kind === 'mark' && Math.abs(c2.poi.dM - 900) < 80 && Math.abs(((c2.poi.brg - 90 + 540) % 360) - 180) < 8, `a set mark wins: ${JSON.stringify(c2.poi)} (900 m east)`);
+      check(c2.poi?.kind === 'mark' && Math.abs(c2.poi.dM - 900) < 80 && Math.abs(((c2.poi.brg - 90 + 540) % 360) - 180) < 8 && /^Mark/.test(c2.row) && !c2.depth, `a set mark wins: ${JSON.stringify(c2.poi)} (900 m east); its row "${c2.row}" in place of the depth`);
+      await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(1500);
+      const c3 = await cp();
+      check(/\d{3}°$/.test(c3.row), `PRO: the bearing on the mark's row ("${c3.row}")`);
+      await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(800);
       await page.evaluate(() => window.__velia.beacon.mark?.clear?.()); await page.waitForTimeout(800);
       // the show rules on this page: Clear, a played thing, Cruise and back
       const cls = () => page.evaluate(() => ({ off: document.documentElement.classList.contains('lk-dm-off'), dim: document.documentElement.classList.contains('lk-dm-dim') }));
@@ -312,6 +326,10 @@ try {
     let B = await boxes(page);
     check(B.chart && B.wind && B.bar && B.chart.y >= B.bar.y + B.bar.h - 1 && B.wind.y >= B.bar.y + B.bar.h - 1 && B.chart.x < 200 && B.wind.x > 600, `phone: the compact dials under the top bar's corners (bar ${fmt(B.bar)}; ${fmt(B.chart)}, ${fmt(B.wind)})`);
     noHits(B, ['bar', 'more', 'sideL', 'sideR', 'rc'], 'phone 844×390 compact');
+    const PG = await page.evaluate(() => { const st = window.__velia.m4.ui.chart.chart.stats().glance, pl = document.querySelector('.lk-chart .small .rw.pl');
+      return { ...st, plShown: !!pl && getComputedStyle(pl).display !== 'none' }; });
+    check(PG.up === 'north' && PG.north && PG.boat && PG.boat.len >= Math.max(22, PG.size * 0.18) && [1600, 3200, 6400, 12800].includes(PG.rimM) && !PG.plShown,
+      `phone: the compact Chart keeps north-up, the amber N, the bold boat mark and the zoom (${PG.rimM} m); no place line at its size (${JSON.stringify({ n: PG.north, b: PG.boat })})`);
     const posShown = () => page.evaluate(() => { const e = document.querySelector('.lk-cv .rw.c1'), g = document.querySelector('.lk-cv .cg'); return !!e && getComputedStyle(e).display !== 'none' && !!g && getComputedStyle(g).display !== 'none'; });
     check(!(await posShown()), 'phone compact: no words and no point of sail (the boat, the sails\' colours and SPEED)');
     const tapWind = async () => { const r = await page.evaluate(() => { const b = document.querySelector('.lk-flat .b.dl[data-k=wind]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); await page.touchscreen.tap(r[0], r[1]); await page.waitForTimeout(700); };

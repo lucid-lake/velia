@@ -37,6 +37,7 @@ import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
+import { chartUp, probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
 import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
@@ -259,6 +260,22 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // corner), the kayakers' marks
     // no Tessie mark on the cockpit's chart dial: Off Fannette's pin carries her tiny logo on the map (ui/chart/tessieGlyph.js)
     // the tea house's name on the enlarged chart (owner, 2026-11-18: desktop only, as the ruin itself: feature('teaHouse'))
+    // the Chart dial at a glance (ui/chart/chartGlance.js): the land and the landmarks probed again each 40 m she moves, the zoom
+    // stepped from them, the place line from the map's names; north-up unless ?chartup=head
+    function chartGlance() {
+      const up = chartUp(parseV2Flags(location.search).chartup);
+      let at = null, out = null;
+      return (s) => {
+        if (out && Math.hypot(s.x - at.x, s.z - at.z) < 40) return out;
+        const race = !!world.raceOn?.(), bps = services.get('birthplace')?.list?.() ?? [];
+        const marks = race ? [] : [...bps, ...(sea?.anchorages ?? [])];
+        const pr = probeAround((x, z) => terrain.field.height(x, z), s.x, s.z, marks);
+        const sc = glanceScale(race ? { landM: pr.landM, markM: 0 } : pr, out?.rimM ?? null);
+        at = { x: s.x, z: s.z };
+        out = { ...sc, up, place: placeLine(s, { places: bps, landM: pr.landM }) };
+        return out;
+      };
+    }
     const places = feature('teaHouse').on ? { teahouse: { x: TEA_HOUSE.x, z: TEA_HOUSE.z, name: TEA_HOUSE.chartName } } : {};
     const cp = createChartplotter({ terrain: terrainShim, places, boat: () => phys.state, track, targets: () => [], kayaks: () => world.kayakMarks?.() ?? [], areas: () => [],
       sunElevDeg: () => sun(), hidden: () => logOpen() || !!services.get('menu')?.isOpen, pro, course: courseTool,
@@ -275,7 +292,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => pro, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => pro, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark

@@ -1,7 +1,8 @@
 // The dials' north star (owner, 2026-11-25; the design: the private research note 98), the cues both dials read. Two dials with one
 // job each:
-//   the Chart (geo-centric: a compass and the mini map, src/ui/chartplotter.js poi/shoreWarn): head-up, the nearest place as a
-//     bearing line and its distance, the shore and the shallows as amber arcs on the compass band, the depth
+//   the Chart (geo-centric: a compass and the mini map, src/ui/chartplotter.js poi/shoreWarn/glance): north-up since 2026-11-28
+//     (ui/chart/chartGlance.js: a shore and a landmark always in view, an amber N, the bold boat mark, where she is in words), the
+//     shore and the shallows as amber arcs on the compass band, the depth; a set mark's row and line
 //   the Coach (boat-centric: a new sailor's cheat sheet, src/ui/captainView.js coach): no action words (owner 2026-11-25: too
 //     noisy): the sail colours (amber on a sail that needs trim), the point of sail, windward and leeward, SPEED and WIND
 // The experts' numbers are the Pro instruments panel (ui/proHud.js). Pure helpers, exported for the tests.
@@ -63,6 +64,17 @@ const CSS = `
 /* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's extras stay off */
 :root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.rw.c1 .tw){display:none}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}
+/* the glance (ui/chart/chartGlance.js): lighter, shorter scrims inside the compass band (the amber N stays bright) so the map shows; the place line in the foot, over a small depth or
+   mark row; a phone's compact dial keeps the map, north and the boat (its place line would be under 8 px) */
+.lk-chart.glance .small .sc.t{top:10%;height:22%;background:linear-gradient(rgb(var(--lk-brand-navy) / .82) 0 45%,transparent)}
+.lk-chart.glance .small .sc.b{bottom:10%;height:30%;background:linear-gradient(0deg,rgb(var(--lk-brand-navy) / .82) 0 55%,transparent)}
+.lk-chart.glance .small .inr.t{top:9%}
+.lk-chart.glance .small .inr.b{bottom:10%;gap:.18em}
+.lk-chart.glance .small .rw.pl b{font-size:var(--lk-fs-label);font-weight:var(--lk-semibold,600);color:var(--lk-ink);letter-spacing:.01em}
+.lk-chart.glance .small .rw.s b{font-size:var(--lk-fs-caption)}
+.lk-chart.glance .small .rw[hidden]{display:none}
+:root.lk-flat .lk-chart.glance .small .rw.pl{display:none}
+:root.lk-flat .lk-chart.glance .small .inr.t{top:15%}
 `;
 export function mountDialsLayout(doc = globalThis.document) {
   if (!doc.getElementById('lk-dv2-css')) { const st = doc.createElement('style'); st.id = 'lk-dv2-css'; st.textContent = CSS; doc.head.appendChild(st); }
