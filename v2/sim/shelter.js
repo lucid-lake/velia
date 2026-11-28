@@ -1,4 +1,4 @@
-// The harbour's shelter (owner's call, 2026-11-28): inside Lakeside Marina's breakwater the wind is about 40 % of the lake's, as a real
+// The harbour's shelter (2026-11-28): inside Lakeside Marina's breakwater the wind is about 40 % of the lake's, as a real
 // walled basin is sheltered, ramped smoothly across the walls and the gap. A "where" cheat on the one wind field (src/sim/wind-modifiers.js
 // harbourShelter): the boat's sails, the flags, the water's wind texture, the sound and the dials all read the same sheltered wind there;
 // how she moves is unchanged. It lets the harbour pilot get out in the marina's afternoon breeze and bring her home in a normal wind.
