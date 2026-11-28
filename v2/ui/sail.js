@@ -83,6 +83,9 @@ import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's qu
 import { createLeanSkipper, textKind } from './leanSkipper.js';
 export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
 import { PILOT_SAY } from './autopilot.js';
+import { MARINA_ROUTE } from '../sim/sailOut.js';   // Lakeside Marina's mouth (Sail here home)
+import { SAIL_HOME } from '../sim/sailHome.js';
+const HOME_WAIT = SAIL_HOME.waitAt;   // where NAV hands her to the harbour pilot home
 import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the course tool's two kinds (the marks' sim is its own chunk: ui/course.js)
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
 
@@ -94,6 +97,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const services = createServices();
   const once = flags.once !== '0' && flags.once !== false;
   const phys = B.phys, ctl = B.ctl;
+  let homePending = false;   // Sail here home: NAV on its way to the waiting spot outside the marina (chartTarget.sailHere)
   const H = document.documentElement;
   touchInit();
   // the device classes (src/ui/device.js; v1's shell): lk-phone, lk-phone-l, lk-tablet, for the JS that reads them (CSS reads the profile's data-*)
@@ -332,6 +336,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (mode === 'cruise') { const r = services.get('cruisePick')?.({ op: 'add', x: p.x, z: p.z }); return r === 'set' ? { ok: true } : { ok: false, text: 'No safe way there for her. Pick another spot.' }; }
       return markAt(p, line);
     };
+    // Lakeside Marina's mouth and the spot outside it where NAV hands her to the harbour pilot (v2/sim/sailOut.js MARINA_ROUTE, sailHome.js)
+    const nearMarina = (p) => /lakeside marina/i.test(p?.name ?? '') || Math.hypot((p?.x ?? 1e9) - MARINA_ROUTE.entrance[0], (p?.z ?? 1e9) - MARINA_ROUTE.entrance[1]) < 220;
     services.provide('chartTarget', {
       set: (p) => markAt(p, null, { name: `${p.name}: ` }),
       // Anchor here: the mark, and NAV sails her there (the line said so while nothing engaged it; fix 2026-11-18)
@@ -345,6 +351,14 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // sails under it (the pilot's own routing off land and shoal: sim/autoNav.js); a hand on the helm takes over as with NAV
       sailHere(p) {
         if (mode === 'cruise') return setWater(p);
+        // Lakeside Marina (its pin, or a spot by its mouth): home to her berth. Near it the harbour pilot brings her in (v2/sim/sailHome.js);
+        // further off NAV sails her to the waiting spot outside the gap first, and the pilot takes her from there
+        if (world.sailHomeStart && nearMarina(p)) {
+          const r = world.sailHomeStart();
+          if (r.ok) return { ok: true };
+          if (r.why === 'far') { const m = markAt({ x: HOME_WAIT[0], z: HOME_WAIT[1], name: 'Lakeside Marina' }, 'Lakeside Marina: NAV takes her to the mouth; the pilot brings her in from there.', { name: 'Lakeside Marina' }); if (m.ok) { homePending = true; navToMark(); } return m; }
+          return { ok: false, text: r.why === 'mode' ? '' : 'She is already in.' };
+        }
         const no = waterCheck(p); if (no) return { ok: false, text: no };
         const r = markAt(p, p.name ? `${p.name}: NAV takes her there.` : 'NAV takes her there.', { name: p.name ?? '' });
         if (r.ok) navToMark();
@@ -514,7 +528,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // target (world.autoNav: sim/autoNav.js); the round key is the assist (ui/assist.js: the auto-tack or gybe, FREE out of irons, REFLOAT
   // aground; the coaming's TACK button is gone: the bake's tackOff)
   assist = makeAssist(); services.provide('assist', assist);
-  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
+  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
   apHead = station ? createHelmHud({ el: station.apHud, pilot, assist, onUse: () => used() }) : null;
   // (the navigator loads at the first AUTO with a target:; pilot.load() still asks for it at once, for a probe)
   services.provide('pilot', pilot); services.provide('apHud', apHead);
@@ -560,7 +574,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('tackBtn', tackBtn);
     assist = makeAssist(); services.provide('assist', assist);
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
-    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => world.sailOut?.() ?? null });
+    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => !!services.get('menu')?.isOpen || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
@@ -733,6 +747,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (station) { station.trim('main', hands?.pull ?? 0); station.trim('jib', 0); }
       station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update();
       if (!apHead) pilot?.update();   // the phone's Auto: the same pilot rules each frame (the desktop's pad runs them in its update)
+      // Sail here home from far off: NAV to the waiting spot, then the harbour pilot from there (a hand on the helm meanwhile: no pilot)
+      if (homePending) { if (!pilot?.engaged) homePending = false; else if (Math.hypot(phys.state.x - HOME_WAIT[0], phys.state.z - HOME_WAIT[1]) < 150) { homePending = false; pilot.release(); world.sailHomeStart?.(); } }
       sayStatus();
     },
     camera(dt, follow) { return views.pose(dt, follow, B.pose, B.helmLook); },
