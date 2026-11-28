@@ -14,7 +14,7 @@ import { makeTerrain } from './helpers/ground.mjs';
 import { birthplaceRows } from '../sim/regions.js';
 import { createTessie } from '../sim/tessie.js';
 import { createTessiePlayer } from '../living/tessiePlayer.js';
-import { createAnchoredBoats, knockHeel, ANCHORED } from '../sim/anchoredBoats.js';
+import { createAnchoredBoats, knockHeel, ANCHORED, ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { createTessieHits, hitRule } from '../sim/tessieHits.js';
 import { BOUNTY, BOUNTY_KIND, SETS, TYPES, blankSave, scoreInto, migrate, normalise, setProgress, createTessieBounty } from '../sim/tessieBounty.js';
 import { WARY, waryOf, chatterLine, CHATTER } from '../sim/tessieWary.js';
@@ -184,6 +184,17 @@ test('a boat at anchor: a target only under the RPG; knocked down (over to 62°,
   // the flag off: the same boat is no target (the player never lists it)
   const AB2 = createAnchoredBoats([{ id: 'anc-b', at: [2100, 2000], phase: 0.3 }], { depthAt: deep });
   assert.equal(AB2.boats[0].kheel, 0, 'a fresh boat draws with no added heel');
+});
+
+test('a boat made fast in a slip (Lakeside Marina\'s neighbours) is no target: never breached, lured or knocked, unlike one at anchor', () => {
+  const slips = ANCHORED_BOATS.filter((r) => r.slip);
+  assert.ok(slips.length >= 1, 'the marina lists its slip neighbours');
+  const AB = createAnchoredBoats([{ id: 'anc-a', at: [2100, 2000], phase: 0.3 }, ...slips], { depthAt: deep });
+  AB.post({ x: 0, z: 0, heading: 0, u: 0, v: 0, yawRate: 0 }, DT, 0, () => WIND_FROM);
+  assert.deepEqual(AB.targets().map((e) => e.id), ['anc-a'], 'only the boat at anchor is listed');
+  for (const r of slips) assert.equal(AB.knock(r.id, 1), false, `${r.id}: never knocked`);
+  assert.ok(AB.boats.filter((b) => b.row.slip).every((b) => !b.knock && b.kheel === 0));
+  assert.equal(AB.knock('anc-a', 1), true, 'the boat at anchor still is');
 });
 
 test('a Regatta rival listed by a race\'s source is a target: knocked by its own knock, 5 XP (×3 the first); the paddle-wheeler\'s splash scores 10', () => {

@@ -14,7 +14,8 @@
 //   AB.near(eye, max) → the boats within ANCHORED.drawM of the eye, nearest first: [{ boat, d }]
 //   AB.lights(out, o, { sunElevDeg, heightAt, mastHead }) → n glow records (GLOW_FLOATS each)
 //   AB.active = false: a race (nothing stepped, drawn or bumped)
-//   AB.targets() → play as Tessie's view of them (the RPG, phase 6: kind 'anchored', a target; not one already knocked down)
+//   AB.targets() → play as Tessie's view of them (the RPG, phase 6: kind 'anchored', a target; not one already knocked down; never a
+//                  slip row: made fast at the dock she is a moored hull, like tessieHits.js 'still', and is neither breached nor knocked)
 //   AB.knock(id, side) → bool: knocked down at anchor (heeled toward side, +1 starboard down: ANCHORED.knock's heel, then righting on
 //                        her rode); b.kheel is the heel added to her drawn pose (0 unless knocked: the page draws her as before)
 import { createMarkBodies } from './channelMarks.js';
@@ -156,12 +157,12 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
   function targets() {
     const out = [];
     if (!active) return out;
-    for (const b of boats) if (!b.knock) out.push({ id: b.id, kind: 'anchored', x: b.x + b.ox, z: b.z + b.oz, heading: b.heading, u: 0, L: K.knock.L, B: K.knock.B });
+    for (const b of boats) if (!b.knock && !b.row.slip) out.push({ id: b.id, kind: 'anchored', x: b.x + b.ox, z: b.z + b.oz, heading: b.heading, u: 0, L: K.knock.L, B: K.knock.B });
     return out;
   }
   function knock(id, side = 1) {
     const b = boats.find((q) => q.id === id);
-    if (!active || !b || b.knock) return false;
+    if (!active || !b || b.knock || b.row.slip) return false;   // made fast in a slip: a moored hull, never knocked
     b.knock = { s: 0, side: side >= 0 ? 1 : -1 };
     return true;
   }
