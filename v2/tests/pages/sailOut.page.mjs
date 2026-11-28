@@ -7,6 +7,8 @@
 //   phone, a throttle tap         a real tap on the throttle ring while she backs out: the pilot lets go (the player has the lever)
 //   a person's first sail         (no ?sailout: a real browser) the pilot's line while she goes out, the first sail's intro after it
 //   the way home                  Sail here to the marina with a status line up: the pilot's own line still shows
+//   the gennaker on a fresh start  flying at Fannette, then the marina pin, the first card's move or Start again: bagged and not drawn
+//   already in                    tied up in the slip (no pilot), Sail here on Lakeside Marina: "She is already in." on the skipper's row, nothing moves
 // Run by `npm run test:pages:v2 -- sailOut` (LAKESHORE_BASE set), or node v2/tests/pages/sailOut.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -115,6 +117,24 @@ try {
     await ctx.close();
   }
   {
+    // already in: tied up in her slip (?sailout=0: no pilot), the chart's Sail here on Lakeside Marina answers "She is already in." on the
+    // skipper's row and sets no mark (it used to say ok, put a NAV mark at the mouth and leave her tied up)
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+    await page.goto(`${BASE}/?${Q.replace('sailout=1', 'sailout=0')}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.m4?.ui?.services && window.__velia.sailOut, null, { timeout: 240000, polling: 200 });
+    check(await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000), 'already in: tied up in the slip');
+    await page.waitForTimeout(3000);
+    const r = await page.evaluate(() => { const ct = window.__velia.m4.ui.services.get('chartTarget'); return ct.sailHere({ x: 12886.7, z: -568.1, name: 'Lakeside Marina' }); });
+    let shown = '';
+    for (let i = 0; i < 20 && !shown; i++) { await page.waitForTimeout(250); shown = await page.evaluate(() => window.__velia.m4.ui.hint.el?.textContent ?? ''); if (!/She is already in/.test(shown)) shown = ''; }
+    await page.waitForTimeout(3000);
+    const s = await st(page);
+    check(!r.ok && r.text === 'She is already in.' && !!shown && s.mode === 'docked' && s.sog < 0.05 && errors.length === 0, `already in: "She is already in." on the row, still tied up, not moving (${JSON.stringify({ r, shown, mode: s.mode })})`);
+    await ctx.close();
+  }
+  {
     // a person's first visit, as firstSail.page.mjs seeds it: the pilot runs without the flag; its line first, the intro after it
     const ctx = await browser.newContext(DESK), page = await ctx.newPage();
     await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } });
@@ -132,6 +152,25 @@ try {
     }
     const iPilot = seen.findIndex((h) => /Heading out to open water/.test(h)), iIntro = seen.findIndex((h) => /Drag the wheel to steer/.test(h));
     check(iPilot === 0 && iIntro > iPilot, `person: the pilot's line first, then the first sail's intro (${seen.join(' | ')})`);
+    await ctx.close();
+  }
+  // the gennaker flying at another birthplace, then a fresh start: the slip (the marina's pin, the first card's instant move) or Start
+  // again: the sail in its bag in the physics and in the drawing (the renderer's reused drawn pose kept the flying sail drawn in the slip)
+  const gkSt = (page) => page.evaluate(() => { const V = window.__velia; return { up: V.boat.sim.gennakerUp, gk: !!V.boat.state.gk, drawn: V.boat.render.stats.gennaker, berthed: !!V.sea.berthed }; });
+  for (const [how, act, slip] of [['the marina pin', () => window.__velia.birthplaces.moveTo('harbour'), true], ['the first card\'s move', () => window.__velia.birthplaces.moveTo('harbour', { instant: true }), true], ['Start again', () => window.__velia.knockdown.again(), false]]) {
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
+    await page.goto(`${BASE}/?${Q.replace('birth=harbour', 'birth=fannette')}&gennaker=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__velia?.ready && window.__velia.sea && window.__velia.birthplaces && window.__velia.boat?.render, null, { timeout: 240000, polling: 200 });
+    await page.waitForTimeout(1500);
+    const a = await gkSt(page);
+    check(a.up && a.drawn, `gennaker, ${how}: flying and drawn before (${JSON.stringify(a)})`);
+    await page.evaluate(act);
+    await page.waitForTimeout(1500);   // the veil's 0.8 s and a few frames
+    const b = await gkSt(page);
+    check(!b.up && !b.gk && !b.drawn && (!slip || b.berthed), `gennaker, ${how}: in its bag after, physics and drawing${slip ? ', tied up in the slip' : ''} (${JSON.stringify(b)})`);
+    check(errors.length === 0, `gennaker, ${how}: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
 } finally {

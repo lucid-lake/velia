@@ -8,6 +8,7 @@ import { createBoatSim, waterFor, KN, DESK_TRIM } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { sailParams } from '../../src/boat/rig.js';
 import { DRAWN, drawnPose, drawnSail, followAngle } from '../render/boat/drawnTrim.js';
+import { gkDesc } from '../render/boat/gennaker.js';
 
 const DEG = Math.PI / 180;
 const steady = (ms, d) => ({ sample: (x, z, t) => { const v = steadyWind(ms, d)(x, z, t); return { vx: v.vx, vz: v.vz }; } });
@@ -64,4 +65,20 @@ test('the Pro shape drawn 3 ×: the vang\'s and the lead\'s twist, the lead\'s f
   const basic = sailParams({ boomAngle: 0.2, jibAngle: 0.15, mainFill: 1, jibFill: 1, mainDraft: 0.7, jibDraft: 0.7 });
   assert.deepEqual(drawnSail(basic, null), { main: { ...basic.main }, jib: { ...basic.jib } });
   assert.deepEqual([DRAWN.twist, DRAWN.lead, DRAWN.draft], [3, 3, 3]);
+});
+
+test('a fresh start bags the gennaker on the drawn pose too: flying downwind, then a move to the slip, the reused drawn pose shows no gennaker', () => {
+  // the page's renderer keeps one drawn pose across frames (render/boat.js); a birthplace move to the marina, or Start again, makes a
+  // fresh physics with no gennaker (state.gk gone). The drawn pose must lose it in the same frame, or the flying sail stays drawn
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: null, wind: steady(15 * KN, 0), start: { x: 0, z: 0, headingDeg: 150, speed: 4 }, flags: { gennaker: '1' } });
+  const out = {};
+  for (let i = 0; i < 30; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); drawnPose(B.pose, out); }
+  assert.ok(gkDesc(out), 'flying before the move');
+  B.place({ x: 500, z: 500, headingDeg: 40, speed: 0 });
+  assert.equal(B.state.gk, undefined, 'the physics: in its bag');
+  assert.equal(gkDesc(drawnPose(B.pose, out)), null, 'the drawn pose: in its bag at the first frame after the move');
+  for (let i = 0; i < 30; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); drawnPose(B.pose, out); }
+  assert.equal(gkDesc(out), null, 'and still bagged half a second on');
+  // the rest of the drawn pose still follows the physics' own keys
+  assert.equal(out.x, B.pose.x); assert.equal(out.furl, B.pose.furl);
 });
