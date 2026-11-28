@@ -10,11 +10,13 @@
 //   senseCrew(world, out) → { gust, boat, dock }: a gust on the water upwind (the wind field's own speed there over the boat's: the darker
 //                water the lake draws), the nearest boat that matters (closest approach), the marina's state; WORLD frame
 //   W.draw(pass, c)   W.prime()   W.stats()
-//   clip: ?crewclip=1 (v2/engine/flags.js): the crew's tack crossing from the authored clip (v2/assets/crew/tack-cross.json)
+//   clip: on by default (?crewclip=0 off, v2/engine/flags.js): her crossings from the authored clips (v2/assets/crew/tack-cross.json
+//         seat to seat, winch-cross.json off the winch in a tack), her winch work procedural
 import { createBoatCrewRender } from '../render/boatCrew.js';
 import { parseCrewClip } from '../render/boat/crewClip.js';
 
-const CLIP_URL = new URL('../assets/crew/tack-cross.json', import.meta.url);   // ?crewclip=1: the authored tack crossing (tools/crew-clip-bake.py)
+// the authored crossings (tools/crew-clip-bake.py): seat to seat, and up off the winch in a tack (?crewclip=0: none)
+const CLIP_URLS = { rail: new URL('../assets/crew/tack-cross.json', import.meta.url), winch: new URL('../assets/crew/winch-cross.json', import.meta.url) };
 
 // the crew's lookout: upwind from 25 m to 150 m on three lines 30 m apart (the wind field's speed there over the boat's own true
 // wind: a gust ahead is darker water on the lake, render/water's own wind), the boats within 200 m by their closest approach
@@ -52,13 +54,14 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K
   return out;
 }
 
-export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false, clip = false }) {
+export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false, clip = true }) {
   if (!kayaks?.render || !kayaks.loadAsset) return null;   // ?kayaks=0: no figure to draw them with
   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render, tier });
   let asking = null, due = 0, senseDue = 0;
   const aware = { gust: null, boat: null, dock: null };
   let clipP = null;
-  const askClip = () => (clipP ??= fetch(CLIP_URL.href).then((r) => r.json()).then((j) => { R.setClip(parseCrewClip(j)); return true; }).catch((e) => { errors.push(`crew clip: ${e?.message ?? e}`); return null; }));
+  const one = (k) => fetch(CLIP_URLS[k].href).then((r) => r.json()).then(parseCrewClip).catch((e) => { errors.push(`crew clip ${k}: ${e?.message ?? e}`); return null; });
+  const askClip = () => (clipP ??= Promise.all([one('rail'), one('winch')]).then(([rail, winch]) => { R.setClip({ rail, winch }); return !!(rail || winch); }));
   const ask = () => { if (clip) askClip(); return (asking ??= kayaks.loadAsset().catch((e) => { errors.push(`crew: ${e?.message ?? e}`); return null; })); };
   const self = {
     on: true, render: R,

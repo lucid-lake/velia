@@ -1,7 +1,12 @@
 """Bake the crew's tack crossing from motion capture (Blender, headless): BVH in, a compact clip for the v2 figure out.
 
     Blender -b --factory-startup --python tools/crew-clip-bake.py -- --bvh <dir> --out v2/assets/crew/tack-cross.json
-                                                                       [--debug <dir>] [--root <repo>]
+                                                                       [--start rail|winch] [--debug <dir>] [--root <repo>]
+
+Two clips: --start rail (the default, tack-cross.json): from her port seat to the starboard seat; --start winch
+(winch-cross.json): from the aft end of the port seat, turned to the port winch where she has just trimmed the new sheet
+(render/boat/crew.js stationPose 'winch'), to the starboard seat. The winch clip crosses a little further aft (it starts
+0.3 m aft of the seat's middle).
 
 The takes (CMU Graphics Lab Motion Capture Database, subject 143; ASF/AMC turned into BVH by tools/asfamc-to-bvh.py):
   143_18 "Sit Down And Get Up": the get-up (S1) and the sit-down (S3); 143_41 "Sneak": a crouched sidestep to her right (S2).
@@ -42,7 +47,7 @@ def arg(k, d=None):
 
 ROOT = arg('--root', os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 BVH_DIR = arg('--bvh')
-OUT = arg('--out', os.path.join(ROOT, 'v2/assets/crew/tack-cross.json'))
+OUT = arg('--out', os.path.join(ROOT, 'v2/assets/crew/' + ('winch-cross' if arg('--start', 'rail') == 'winch' else 'tack-cross') + '.json'))
 DEBUG = arg('--debug')
 FPS = 30.0
 SEX = 'female'
@@ -56,6 +61,14 @@ SCALE = float(arg('--scale', '0.9351806640625'))   # the figure's bake scale (re
 COCKPIT = dict(sole=0.49, seatHip=1.15, hipX=1.02, railZ=2.0, footX=0.52, footDz=0.13, crossZ=1.62, hoopZ=1.39,
                hoop=[(1.25, 1.06), (1.10, 1.70), (0.90, 2.05), (0.60, 2.23), (0.30, 2.30), (0.0, 2.31)])
 PLANT_Y = COCKPIT['sole'] + 0.085 * SCALE
+# where she starts (the port side; HULL frame): the rail seat (CREW.crew), or the winch station (crew.js stationPose 'winch' for
+# w = -1: hips at (w 1.0, seat + hipY - 0.02, 2.3), feet round (w 0.6, 2.33) 0.13 m apart across their way, toes at winchFA)
+START = arg('--start', 'rail')
+if START == 'winch':
+    S0 = dict(name='winch-cross', hipX=1.0, seatHip=1.13, z=2.3, footX=0.6, footZ=2.33, footHalf=0.13, footYaw=math.atan2(0.45, 1.0), crossZ=1.9)
+else:
+    S0 = dict(name='tack-cross', hipX=COCKPIT['hipX'], seatHip=COCKPIT['seatHip'], z=COCKPIT['railZ'], footX=COCKPIT['footX'], footZ=COCKPIT['railZ'],
+              footHalf=COCKPIT['footDz'], footYaw=0.0, crossZ=COCKPIT['crossZ'])
 
 def hoop_y(x):
     ax, pts = abs(x), COCKPIT['hoop']
@@ -233,7 +246,7 @@ def run():
     segs = [
         dict(take=t18, a=2.2, b=3.05, speed=0.95, yaw=math.pi, kind='up'),
         dict(take=t41, a=0.55, b=None, speed=0.85, yaw=0.0, kind='side'),
-        dict(take=t18, a=0.55, b=1.7, speed=1.0, yaw=0.0, kind='down'),
+        dict(take=t18, a=0.55, b=1.7, speed=0.85, yaw=0.0, kind='down'),   # (a little slower than the take's chair: she backs onto a seat on a moving boat)
     ]
     XF = 0.45   # s: each crossfade (the turn)
     seat_h = lambda tk, t: tk['hip'][int(round(t * 120))][1]
@@ -245,18 +258,19 @@ def run():
         h0 = tk['hip'][int(round(seatT * 120))]
         y_seat, y_stand = h0[1], 0.88
         s = -1 if start else 1
-        anchor = np.array([s * C['hipX'], C['seatHip'], C['railZ']])
-        k_y = (C['sole'] + y_stand - C['seatHip']) / (y_stand - y_seat)
+        A0 = S0 if start else dict(hipX=C['hipX'], seatHip=C['seatHip'], z=C['railZ'], footX=C['footX'])
+        anchor = np.array([s * A0['hipX'], A0['seatHip'], A0['z']])
+        k_y = (C['sole'] + y_stand - A0['seatHip']) / (y_stand - y_seat)
         # the rise's travel over the feet scaled to the boat's seat: the take's seated and standing hips over its feet against ours
         standT = sg['b'] if start else sg['a']
         i_seat, i_stand = int(round(seatT * 120)), int(round(standT * 120))
         f_ = lambda i: abs(tk['hip'][i][0] - tk['feet'][i][0])
-        k_x = (C['hipX'] - C['footX'] - f_(i_stand)) / max(0.05, f_(i_seat) - f_(i_stand))
+        k_x = (A0['hipX'] - A0['footX'] - f_(i_stand)) / max(0.05, f_(i_seat) - f_(i_stand))
         print(f"  {sg['kind']}: take hips over feet seated {f_(i_seat):.2f} m, standing {f_(i_stand):.2f} m; travel x {k_x:.2f}, height x {k_y:.2f}")
         def hip(t):
             d = Ry @ (tk['hip'][int(round(t * 120))] - h0)
             out = anchor + np.array([d[0] * k_x, 0.0, d[2] * 0.4])
-            out[1] = C['seatHip'] + (tk['hip'][int(round(t * 120))][1] - y_seat) * k_y
+            out[1] = A0['seatHip'] + (tk['hip'][int(round(t * 120))][1] - y_seat) * k_y
             return out
         return hip
     hips = [place_up_down(segs[0], True), None, place_up_down(segs[2], False)]
@@ -264,46 +278,75 @@ def run():
     down_start = hips[2](segs[2]['a'])
     # S2: the sidestep's span: from the get-up's standing hips to the sit-down's, over the crossfades' middles
     tk = segs[1]['take']; i0 = int(round(segs[1]['a'] * 120)); x0 = tk['hip'][i0][0]
-    need = (down_start[0] - up_end[0]) + 0.0
-    i1 = i0
-    while tk['hip'][i1][0] - x0 < need and i1 < len(tk['hip']) - 1:
-        i1 += 1
-    segs[1]['b'] = i1 / 120.0
-    def hip2(t):
-        h = tk['hip'][int(round(t * 120))]
-        return np.array([up_end[0] + (h[0] - x0), C['sole'] + h[1] - 0.02, C['crossZ'] + (h[2] - tk['hip'][i0][2]) * 0.5])
-    hips[1] = hip2
-    # the output timeline: each segment's span in clip time, overlapping by the crossfade
-    t, spans = 0.0, []
-    for k, sg in enumerate(segs):
-        d = (sg['b'] - sg['a']) / sg['speed']
-        spans.append((t, t + d)); t += d - (XF if k < len(segs) - 1 else 0)
-    T = spans[-1][1]
-    N = int(round(T * FPS)) + 1
-    print('segments (take s):', [(round(s['a'], 2), round(s['b'], 2)) for s in segs], 'clip spans:', [(round(a, 2), round(b, 2)) for a, b in spans], f'T {T:.2f} s, {N} frames')
+    # (the sidestep's length found by a few passes: as long as the hips' blended path needs to reach the new seat)
+    extra = 0.0
+    for _pass in range(8):
+        need = (down_start[0] - up_end[0]) + extra
+        i1 = i0
+        while tk['hip'][i1][0] - x0 < need and i1 < len(tk['hip']) - 1:
+            i1 += 1
+        segs[1]['b'] = i1 / 120.0
+        def hip2(t):
+            h = tk['hip'][int(round(t * 120))]
+            return np.array([up_end[0] + (h[0] - x0), C['sole'] + h[1] - 0.02, S0['crossZ'] + (h[2] - tk['hip'][i0][2]) * 0.5])
+        hips[1] = hip2
+        # the output timeline: each segment's span in clip time, overlapping by the crossfade
+        t, spans = 0.0, []
+        for k, sg in enumerate(segs):
+            d = (sg['b'] - sg['a']) / sg['speed']
+            spans.append((t, t + d)); t += d - (XF if k < len(segs) - 1 else 0)
+        T = spans[-1][1]
+        N = int(round(T * FPS)) + 1
+        print('segments (take s):', [(round(s['a'], 2), round(s['b'], 2)) for s in segs], 'clip spans:', [(round(a, 2), round(b, 2)) for a, b in spans], f'T {T:.2f} s, {N} frames')
 
-    def seg_pose(k, tc):
-        sg = segs[k]; a0, a1 = spans[k]
-        tt = sg['a'] + (min(max(tc, a0), a1) - a0) * sg['speed']
-        i = int(round(tt * 120)); Ry = roty(sg['yaw'])
-        R = {b: Ry @ m for b, m in retarget(sg['take'], i, A).items()}
-        return R, hips[k](tt)
+        def seg_pose(k, tc):
+            sg = segs[k]; a0, a1 = spans[k]
+            tt = sg['a'] + (min(max(tc, a0), a1) - a0) * sg['speed']
+            i = int(round(tt * 120)); Ry = roty(sg['yaw'])
+            R = {b: Ry @ m for b, m in retarget(sg['take'], i, A).items()}
+            return R, hips[k](tt)
 
-    frames = []
-    for n in range(N):
-        tc = n / FPS
-        k = max(i for i, (a, b) in enumerate(spans) if tc >= a - 1e-9) if tc > 0 else 0
-        R, h = seg_pose(k, tc)
-        w = 0.0
-        if k + 1 < len(spans) and tc > spans[k + 1][0]:
-            pass
-        # in a crossfade: this segment's end with the next one's start
-        if k > 0 and tc < spans[k - 1][1]:
-            Rp, hp = seg_pose(k - 1, tc)
-            w = smooth(spans[k][0], spans[k - 1][1], tc)
-            R = {b: qmat(slerp(quat(Rp[b]), quat(R[b]), w)) for b in CLIP_BONES}
-            h = hp + (h - hp) * w
-        frames.append({'t': tc, 'R': R, 'hip': np.array(h), 'seg': k, 'w': w})
+        frames = []
+        for n in range(N):
+            tc = n / FPS
+            k = max(i for i, (a, b) in enumerate(spans) if tc >= a - 1e-9) if tc > 0 else 0
+            R, h = seg_pose(k, tc)
+            w = 0.0
+            if k + 1 < len(spans) and tc > spans[k + 1][0]:
+                pass
+            # in a crossfade: this segment's end with the next one's start
+            if k > 0 and tc < spans[k - 1][1]:
+                Rp, hp = seg_pose(k - 1, tc)
+                w = smooth(spans[k][0], spans[k - 1][1], tc)
+                R = {b: qmat(slerp(quat(Rp[b]), quat(R[b]), w)) for b in CLIP_BONES}
+                h = hp + (h - hp) * w
+            frames.append({'t': tc, 'R': R, 'hip': np.array(h), 'seg': k, 'w': w})
+        # the hips across the deck (x, z) through the crossfades: the two segments' velocities blended, not their places (a place
+        # blend adds the gap between them to the travel: in the second turn she slid toward her new seat at 2 m/s while turning her
+        # back to it); the path then ends short of the seat by about that gap, which the sidestep takes up (a slightly longer stride)
+        if '--placeblend' not in argv:
+            def seg_hip(k, tc):
+                return seg_pose(k, tc)[1]
+            P = [frames[0]['hip'].copy()]
+            for n in range(1, N):
+                tc, tp = frames[n]['t'], frames[n - 1]['t']
+                k = frames[n]['seg']; v = seg_hip(k, tc) - seg_hip(k, tp)
+                if k > 0 and tc < spans[k - 1][1]:
+                    # (in the second turn the sidestep's speed hands over to the sit-down's in its first 0.2 s: she slows as she
+                    # turns, so she never backs toward her seat at a walk)
+                    w = smooth(spans[k][0], spans[k - 1][1], tc) if k == 1 else smooth(spans[k][0], spans[k][0] + 0.2, tc)
+                    v = (seg_hip(k - 1, tc) - seg_hip(k - 1, tp)) * (1 - w) + v * w
+                q = P[-1] + v; q[1] = frames[n]['hip'][1]; P.append(q)
+            err = frames[-1]['hip'] - P[-1]
+            for n in range(N):
+                e = smooth(spans[1][0], spans[1][1], frames[n]['t'])
+                frames[n]['hip'] = np.array([P[n][0] + err[0] * e, frames[n]['hip'][1], P[n][2] + err[2] * e])
+            print(f'  hips by velocity through the turns (sidestep {need:.2f} m): the path ends {err[0]:+.2f} m across, {err[2]:+.2f} m along')
+            if abs(err[0]) < 0.02:
+                break
+            extra += err[0]   # (a longer sidestep from the take, not a stretched one)
+        else:
+            break
     # the sidestep's contacts from the take itself (an ankle slow on the floor: under 0.3 m/s, within 3 cm of its lowest), in clip time
     sg = segs[1]; tk = sg['take']; ia, ib = int(round(sg['a'] * 120)), int(round(sg['b'] * 120))
     contacts = [[], []]
@@ -333,6 +376,9 @@ def schedule(frames, spans, contacts):
     T = frames[-1]['t']
     seat = lambda s, f: (s * C['footX'], C['railZ'] + (-1 if f == 0 else 1) * C['footDz'] * (1 if s < 0 else -1), 0.0 if s < 0 else math.pi)
     # (the seated feet: at port facing +x her left foot is forward (-z); at starboard facing -x her left foot is aft (+z))
+    def start_feet(f):   # the start's stance (port): round its centre, apart across the toes' way (the left foot to the toes' left)
+        a, k = S0['footYaw'], (-1 if f == 0 else 1) * S0['footHalf']
+        return (-S0['footX'] - math.sin(a) * k, S0['footZ'] + math.cos(a) * k, a)
     # the sidestep's own contacts (S2's frames outside the crossfades): a foot low and slow is planted
     plants = [[], []]
     for f, nm in enumerate(['foot_l', 'foot_r']):
@@ -350,9 +396,13 @@ def schedule(frames, spans, contacts):
     out = []
     e0, s1 = spans[0][1] - 0.3, spans[2][0] + 0.3   # off the port seat's stance as she turns; on the starboard seat's as she sits
     for f in range(2):
-        x, z, yaw = seat(-1, f); xs, zs, yaws = seat(1, f)
+        x, z, yaw = start_feet(f); xs, zs, yaws = seat(1, f)
         M = [[0.0, e0, x, z, yaw]]
+        arrive = None
         for p in [list(q) for q in plants[f]]:
+            p[2] = min(p[2], xs)   # (a foot stops at the new seat's front, as she backs onto it: never a step up onto the cushion)
+            if math.hypot(p[2] - xs, p[3] - zs) < 0.15 and p[0] > spans[1][0] + 0.5:
+                arrive = p[0]; break   # (a step to her new seat's stance: it stays there; she arrives with that foot early)
             if p[1] <= M[-1][1] - 1e-6 and math.hypot(p[2] - M[-1][2], p[3] - M[-1][3]) < 0.15:
                 continue
             if math.hypot(p[2] - M[-1][2], p[3] - M[-1][3]) < 0.15:
@@ -363,13 +413,14 @@ def schedule(frames, spans, contacts):
                 if p[1] < p[0] + 0.06:
                     continue
             M.append(p)
-        last = [s1, T + 1, xs, zs, yaws]
+        last = [min(s1, arrive) if arrive is not None else s1, T + 1, xs, zs, yaws]
         if math.hypot(M[-1][2] - xs, M[-1][3] - zs) < 0.15 and len(M) > 1:
             M[-1][1] = T + 1; M[-1][2], M[-1][3], M[-1][4] = xs, zs, yaws
         else:
             M.append(last)
         out.append(M)
-    for _ in range(20):
+    for _round in range(4):   # (fix the swings; a plant the fixes squeeze to nothing is dropped and the swings fixed again)
+      for _ in range(20):
         changed = False
         for f in range(2):
             M = out[f]
@@ -389,6 +440,12 @@ def schedule(frames, spans, contacts):
                     changed = True
         if not changed:
             break
+      bad = False
+      for f in range(2):
+          keep = [out[f][0]] + [p for p in out[f][1:-1] if p[1] - p[0] >= 0.06] + [out[f][-1]]
+          bad = bad or len(keep) != len(out[f]); out[f] = keep
+      if not bad:
+          break
     return out
 
 def foot_at(plants, t):
@@ -438,7 +495,7 @@ def holds(spans, T):
     low starboard end of the hoop is used: her forward (right) hand takes it as she turns and sits on the new high side. (A left
     hand on the port end as she rises was tried: it is in reach for under 0.3 s, inside the blend from the procedural seat, and its
     quick grab and release read as a flick)"""
-    return [('r', spans[2][1] - 0.62, spans[2][1] - 0.12, 1.12)]
+    return [('r', spans[2][1] - 0.8, spans[2][1] - 0.45, 1.12)]   # (let go before she is down: the hand back to her lap unhurried)
 
 def grip_at(hand, x0, P, k_slide):
     """the grip on the hoop's edge for this frame: from x0 toward beside its shoulder (k_slide: how far it has slid; 0: fixed)"""
@@ -466,7 +523,7 @@ def hold_weights(frames, H):
             t = fr['t']; P = fk(fr['R'], fr['hip'])
             g = grip_at(hand, x0, P, 0.0); w = wrist_for(g, P[f'upperarm_{hand}'], P)
             r = np.linalg.norm(w - P[f'upperarm_{hand}']) / arm_len(P, hand)
-            raw.append(smooth(t0 - 0.3, t0 + 0.05, t) * (1 - smooth(t1 - 0.05, t1 + 0.3, t)) * (1 - smooth(0.93, 1.0, r)))
+            raw.append(smooth(t0 - 0.3, t0 + 0.05, t) * (1 - smooth(t1 - 0.05, t1 + 0.4, t)) * (1 - smooth(0.93, 1.0, r)))
         raw = np.array(raw); ker = np.exp(-0.5 * (np.arange(-6, 7) / 3.5) ** 2); ker /= ker.sum()
         sm = np.convolve(np.pad(raw, 6, mode='edge'), ker, mode='valid')
         out[hand] = np.minimum(sm, raw + 0.15)
@@ -529,9 +586,9 @@ def bake():
     q16 = np.round(np.array(out_q).reshape(-1) * 32767).astype('<i2')
     h16 = np.round(np.array(out_hip).reshape(-1) * 1000).astype('<i2')
     clip = {
-        'version': 1, 'name': 'tack-cross', 'fps': FPS, 'frames': len(frames), 'duration': round(frames[-1]['t'], 4),
+        'version': 1, 'name': S0['name'], 'start': START, 'fps': FPS, 'frames': len(frames), 'duration': round(frames[-1]['t'], 4),
         'scale': SCALE, 'sex': SEX, 'from': -1,
-        'about': 'The crew crossing the cockpit in a tack, port seat to starboard seat (mirror it for the other tack). Per-bone world turns from the bind (HULL frame: x starboard, y up, z aft) and the pelvis joint (mm). Retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 143, takes 143_18 and 143_41, by tools/crew-clip-bake.py.',
+        'about': ('The crew crossing the cockpit in a tack, port seat to starboard seat' if START == 'rail' else 'The crew getting up from the port winch, where she trimmed the new sheet in a tack, and crossing to the starboard seat') + ' (mirror it for the other tack). Per-bone world turns from the bind (HULL frame: x starboard, y up, z aft) and the pelvis joint (mm). Retargeted from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 143, takes 143_18 and 143_41, by tools/crew-clip-bake.py.',
         'bones': CLIP_BONES,
         'q': base64.b64encode(q16.tobytes()).decode('ascii'),
         'hip': base64.b64encode(h16.tobytes()).decode('ascii'),

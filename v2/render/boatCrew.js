@@ -8,7 +8,8 @@
 //                                               dist } | null, dock } (living/crew.js senses it), turned into the hull's frame here)
 //   R.tail                                       the jib sheet's tail in her hand for the boat's line set (render/boat.js setCrewTail), or null
 //   R.draw(pass, c)                               in the scene pass, opaque, before the water
-//   R.setClip(clip)                               an authored tack crossing for her (render/boat/crewClip.js parseCrewClip; ?crewclip=1), or null
+//   R.setClip({ rail, winch })                     her authored crossings (render/boat/crewClip.js parseCrewClip each; the default mix), or
+//                                                 null (all procedural: ?crewclip=0)
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
 import { createBoatCrew, crewShown } from './boat/crew.js';
@@ -33,7 +34,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
   const C = createBoatCrew();
   const looks = { helm: { ...pickLook(CREW_LOOKS.helm.seed, CREW_LOOKS.helm.o), ...CREW_LOOKS.helm.kit }, crew: { ...pickLook(CREW_LOOKS.crew.seed, CREW_LOOKS.crew.o), ...CREW_LOOKS.crew.kit } };
   const WHO = ['helm', 'crew'];
-  let clip = null, clipFor = null;   // the authored tack crossing (setClip) and the rig it was built for
+  let clip = null, clipFor = null;   // the authored crossings (setClip: { rail, winch }) and the rig they were built for
   let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null;
   const rows = new Float32Array(12), figs = [];
   const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', act: '', tail: 0, gust: '', boat: '' };
@@ -73,7 +74,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (why) { stats.hidden = why; perfAdd(c0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!ensure(share, clips)) { stats.hidden = 'asset'; return; }
-    if (clip && clipFor !== rig) { clipFor = rig; C.useClip(createClipPlayer(clip, kayakRender.json, looks.crew.sex, rig.scale(looks.crew.sex))); }
+    if (clip && clipFor !== rig) { clipFor = rig; const mk = (c) => (c ? createClipPlayer(c, kayakRender.json, looks.crew.sex, rig.scale(looks.crew.sex)) : null); C.useClip({ rail: mk(clip.rail), winch: mk(clip.winch) }); }
     // the hull's rows (column-major mat4 → three rows of a 3 × 4)
     for (let r = 0; r < 3; r++) { rows[r * 4] = M[r]; rows[r * 4 + 1] = M[4 + r]; rows[r * 4 + 2] = M[8 + r]; rows[r * 4 + 3] = M[12 + r]; }
     const px = 1.75 * focal / Math.max(1, d);   // a standing figure's height on screen
@@ -102,6 +103,6 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
       pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; stats.calls++; stats.triangles += cnt / 3;
     }
   }
-  function setClip(c) { clip = c ?? null; clipFor = null; if (!clip) C.useClip(null); }
+  function setClip(c) { clip = c && (c.rail || c.winch) ? c : null; clipFor = null; if (!clip) C.useClip(null); }
   return { update, draw, stats, crew: C, setClip, get tail() { return tail; } };
 }

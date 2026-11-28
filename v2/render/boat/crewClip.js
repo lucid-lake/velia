@@ -5,8 +5,9 @@
 // (forward kinematics), and turns the pose into the rig's targets (the hips, the spine's ups and acrosses, the wrists, the elbows'
 // ways, the palms, the ankles, the toes' ways, the knees' ways, the head's turn), so the rig solves the limbs as it does for the
 // procedural poses: the arm limits and the body's capsules still clamp. Pure: no DOM, no GPU, no allocation per call after creation.
-//   const clip = parseCrewClip(json)        → { name, fps, frames, duration, from, scale, bones, contact [l, r] (Uint8Array a frame),
-//                                              hold [l, r], grips, phases }
+//   const clip = parseCrewClip(json)        → { name, start ('rail' | 'winch': where she gets up from), fps, frames, duration, from,
+//                                              scale, bones, contact [l, r] (Uint8Array a frame), hold [l, r], grips, phases,
+//                                              plants [l, r] ([t0, t1, x, z, yaw] each) }
 //   const P = createClipPlayer(clip, figureJson, sex, sc)
 //   P.sample(t, mirror)  → the pose at t (s, clamped to the clip): { R: per-bone 3 × 3 (row-major, by name), J: joints (by name) }
 //   P.targets(pose, T)   fills the rig's targets T from a sampled pose (T as render/boat/crew.js mkT makes them); a planted foot
@@ -29,7 +30,7 @@ export function parseCrewClip(json) {
   for (let i = 0; i < q16.length; i += 4) { const a = q16[i] / 32767, b = q16[i + 1] / 32767, c = q16[i + 2] / 32767, d = q16[i + 3] / 32767, l = Math.hypot(a, b, c, d) || 1; q[i] = a / l; q[i + 1] = b / l; q[i + 2] = c / l; q[i + 3] = d / l; }
   for (let i = 0; i < h16.length; i++) hip[i] = h16[i] / 1000;
   const bits = (s) => Uint8Array.from(s, (ch) => (ch === '1' ? 1 : 0));
-  return { name: json.name, fps: json.fps, frames: n, duration: json.duration, from: json.from ?? -1, scale: json.scale, sex: json.sex, bones: json.bones, q, hip,
+  return { name: json.name, start: json.start ?? 'rail', fps: json.fps, frames: n, duration: json.duration, from: json.from ?? -1, scale: json.scale, sex: json.sex, bones: json.bones, q, hip,
     contact: json.contact.map(bits), hold: (json.hold ?? []).map(bits), grips: json.grips ?? [], phases: json.phases ?? {}, plants: json.plants ?? [[], []], holds: json.holds ?? [] };
 }
 
