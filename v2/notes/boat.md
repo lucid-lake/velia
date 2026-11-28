@@ -298,6 +298,30 @@ they were (the sail cloth, the stainless rails, the wake's meeting with the hull
   the lettering's gold at half metal over a light outline; the stain fade's window under one cycle). Goldens that show the boat
   from the Boat view change (the kit, the name, the bolster) and are listed, not blessed, in the round's log.
 
+## The buoyancy aid hugs the body (2026-11-28: tools/v2-kayak-pfd.mjs, v2/assets/kayak/kayak.kyb.gz)
+
+Every person on the water near the camera wears the kayakers' figure and its vest: the sloop's crew, the kayakers, the
+paddleboarders and the skippers drawn as the figure (the far paddleboarders' code torso, `render/supMesh.js`, is a few pixels and
+was left). The bake (v1's `figure.js` buildPfd) stood the vest 5–8 cm off the chest and back: each ring took the widest body point
+in a wide angular window, was low-passed and lifted until nothing poked out, and was held up between rings by the raw maximum. Above
+the chest, where the body falls back to the collarbones, the rings kept the chest's radius up to the collar, a shelf 9–13 cm in
+front of the throat; the shoulder straps arced over the shoulder in a hoop.
+- **The refit** (`node tools/v2-kayak-pfd.mjs [--check]`, in place in the asset; same vertex count and format, the size within 1 %):
+  each panel vertex moves along its own ray from the torso's axis (its angle kept, so the zip, the quilting and the hem stay) to
+  the body's convex outline in its horizontal slice (a panel bridges the hollows: between the breasts, over the sternum), eased
+  over 1 cm vertically, plus a thin even foam (`FOAM`: 1.3 cm front and back, 0.8 cm at the sides). The shoulder straps lie on the
+  shoulders as flat bands (0.35 as thick, 1.6 as wide as the tube), the side webbing across the gap on the panels' rays. Each vertex
+  takes the bones and weights of the skin under it (no neck or head share: the head's look does not drag the vest), so it rides the
+  shoulder blades and the chest. Then, through the kayakers' strokes and the crew's behaviours (tack, gybe, hike, the 55° hold,
+  the winch, the wheel, the authored crossings), any vertex that comes within 4 mm of the skin is pushed out by the shortfall,
+  spread over 4 cm, at most 2.5 cm.
+- **Checks:** `tests/pfd-fit.test.mjs` (at the bind the panels' median 1.2 cm over the skin, the front's top band and the straps
+  within 2.5 cm; through every stroke no vertex over 7 mm into the skin). `--check` prints the heights over the skin through 492
+  poses a figure: before min −1.7 cm, median 5.8 cm; after min −0.6 cm (one edge vertex at the helmsman's armhole in a tack),
+  median 1.2 cm.
+- **Left:** the back's armhole edge stands up to 3 cm off the shoulder blade where the crew's poses pushed it; the crew's vest is a
+  shade apart from their shell, so slim it reads mostly by its zip, quilting and straps.
+
 ## The helm seen, and the lights at night (2026-11-26: boat/models.js, sim/wake.js, sim/night.js, render/night.js)
 
 - **The wheel's turn:** the king spoke's whipping (`WHEEL_MARK`: matte tan leather #8E6A44 over 12° of the black leather rim's top

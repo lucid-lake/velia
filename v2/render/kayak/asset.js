@@ -1,4 +1,4 @@
-// The kayaks' asset (KYB1, baked from v1 by tools/v2-kayak-bake.mjs). Pure: no DOM, no three.js.
+// The kayaks' asset (KYB1, baked from v1 by tools/v2-kayak-bake.mjs; its buoyancy aid refitted to the body by tools/v2-kayak-pfd.mjs). Pure: no DOM, no three.js.
 //   const a = await parseKayakAsset(bytes)   → { json, vertexBytes: ArrayBuffer, indices: Uint16Array (local to each part), clipFrames: Int16Array,
 //                                               clipRates: Float32Array, vertices: { count, vertex(i) } }
 //   KYB1: 'KYB1', u32 jsonBytes, the JSON (utf8), zero pad to 4, one blob; json.buffers.* = [byteOffset, byteLength]
