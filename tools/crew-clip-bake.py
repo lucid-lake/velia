@@ -80,9 +80,9 @@ WALK_A, WALK_B = float(arg('--walk-a', '0.72')), float(arg('--walk-b', '2.35'))
 WALK_SPEED = float(arg('--walk-speed', '1.0'))
 if START == 'winch':
     # (crew.js WINCHAT: on the side seat aft of the drum, facing forward a little inboard: hips (w 1.12, seat + hipY - 0.02, 3.05),
-    # feet round (w 0.8, 2.7), toes 35 deg inboard of the bow)
-    S0 = dict(name='winch-cross', hipX=1.12, seatHip=1.13, z=3.05, footX=0.8, footZ=2.7, footHalf=0.13,
-              footYaw=math.atan2(-math.cos(math.radians(35)), math.sin(math.radians(35))), crossZ=1.9)
+    # feet round (w 0.82, 2.65) 0.11 m either side, toes 5 deg inboard of the bow: clear of the helmsman's feet)
+    S0 = dict(name='winch-cross', hipX=1.12, seatHip=1.13, z=3.05, footX=0.82, footZ=2.65, footHalf=0.11,
+              footYaw=math.atan2(-math.cos(math.radians(5)), math.sin(math.radians(5))), crossZ=1.9)
 else:
     S0 = dict(name='tack-cross', hipX=COCKPIT['hipX'], seatHip=COCKPIT['seatHip'], z=COCKPIT['railZ'], footX=COCKPIT['footX'], footZ=COCKPIT['railZ'],
               footHalf=COCKPIT['footDz'], footYaw=0.0, crossZ=COCKPIT['crossZ'])

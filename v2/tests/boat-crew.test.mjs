@@ -285,3 +285,24 @@ test('at the winch she faces forward, toward the jib she trims, hands on the han
     assert.ok(hands / n > 0.9, `${name}: hands on the handle and the tail ${(100 * hands / n).toFixed(0)} % of the time`);
   }
 });
+
+// at the winch she and the helmsman keep a real gap: every part of one at least 0.40 m from every part of the other while she works
+// the winch and he steers (his hands carried round the rim), through a trim and a tack either way
+test('at the winch: 0.40 m between her and the helmsman', () => {
+  const scenes = {
+    trim: (() => { let sheet = 0.5; return (t) => { if (t > 2 && t < 7) sheet -= 0.12 / 60; return { heel: 0.15, pitch: 0, boom: 0.4, rudder: 0.25 * Math.sin(t * 1.3), sheet }; }; })(),
+    tack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: t > 0.5 && t < 2.6 ? 0.3 : 0.1 * Math.sin(t) }; },
+    tackBack: (t) => { const k = Math.min(1, Math.max(0, (t - 1) / 1.6)), sw = -Math.cos(Math.PI * k); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: t > 0.5 && t < 2.6 ? -0.3 : 0.1 * Math.sin(t) }; },
+  };
+  for (const [name, f] of Object.entries(scenes)) {
+    const C = createBoatCrew(); let gap = Infinity, n = 0;
+    for (let t = 0; t < 12; t += 1 / 60) {
+      C.step(1 / 60, f(t)); const st = C.state;
+      if (st.mv || st.at.k !== 'winch') continue;
+      n++; const H = joints(C, 'helm'), K = joints(C, 'crew');
+      for (const [, p] of H) for (const [, q] of K) gap = Math.min(gap, dist(p, q));
+    }
+    assert.ok(n > 30, `${name}: at the winch (${n} frames)`);
+    assert.ok(gap >= 0.4, `${name}: ${gap.toFixed(3)} m between them at the winch`);
+  }
+});

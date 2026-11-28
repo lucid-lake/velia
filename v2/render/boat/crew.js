@@ -394,7 +394,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // boat, across and fore), hp/hy (the head's pitch and yaw)
   const WINCH = (w) => [w * 1.33, 1.40, 2.65];   // the winch's top (models/boat/cockpit.json winch_primary_*: the drum at y 1.30)
   // (the seat runs aft past the winch: cockpit.json seats, |x| 1.10-1.24 for z 1.99-3.31)
-  const WINCHAT = Object.freeze({ chestDeg: 20, feetDeg: 35, hipX: 1.12, z: 3.05, feetX: 0.8, feetZ: 2.7 });
+  const WINCHAT = Object.freeze({ chestDeg: 20, feetDeg: 5, hipX: 1.12, z: 3.05, feetX: 0.82, feetZ: 2.65 });
   const DODGER = (s) => [s * 1.12, 1.62, 1.40];  // the sprayhood's aft frame low on its side (cockpit.glb dodger_trim): a handhold
   const mkPose = () => ({ hip: [0, 0, 0], a: 0, fa: 0, feet: [[0, 0, 0], [0, 0, 0]], hands: [[0, 0, 0], [0, 0, 0]], rest: [0, 0], poles: [[0.6, -0.7, -0.2], [0.6, -0.7, -0.2]], palms: [[0, -1, 0], [0, -1, 0]], wa: 0, wf: 0, hp: 0, hy: 0 });   // rest[h]: 1 where that hand rests on its thigh
   // a hand resting on its own thigh, seated: a little forward of the hip, over the thigh, palm down (the elbow then bends about 110°)
@@ -491,7 +491,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     const w = S.s, Wt = WINCH(w), we = st.workE, WA = WINCHAT;
     P.hip[0] = w * WA.hipX; P.hip[1] = D.seat + K.hipY - 0.02; P.hip[2] = WA.z;
     P.a = winchA(w); P.fa = winchFA(w);
-    footPair(P.feet, w * WA.feetX, WA.feetZ, P.fa, sc, 0.13);
+    footPair(P.feet, w * WA.feetX, WA.feetZ, P.fa, sc, 0.11);
     const th = 2 * Math.PI * 1.05 * st.workT, crank = w > 0 ? 1 : 0, tail = 1 - crank;
     const rest = [[Wt[0] - w * 0.04, Wt[1] + 0.05, Wt[2] - 0.05], onThigh([0, 0, 0], P.hip, P.feet, w > 0 ? 0 : 1)];   // a hand on the winch, the other on her thigh
     const handle = [Wt[0] + 0.19 * Math.cos(th), Wt[1] + 0.06, Wt[2] + 0.19 * Math.sin(th)];
