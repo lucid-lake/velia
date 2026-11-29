@@ -33,10 +33,14 @@ export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races']);
 // the nth nearest point of these kinds to ref (the boat, else the current start, else the map's centre): rows are the chart's, n wraps
 // round (the second tap on a chip is the next one). Left out: the one she is at (lit), a place past the paper (far), the hunts' corners
 // (a card only, nowhere to sail) and Tessie's water (a Place on the bar, never the first suggestion), and any row without a position.
-export function nearestOf(rows, kinds, ref, n = 0) {
+// skip: the id of the card open now; a later tap that lands on it again (the list moved under her: she left an anchorage, so it
+// joined the list, between the taps) takes the one after it, so every tap moves on
+export function nearestOf(rows, kinds, ref, n = 0, skip = null) {
   const c = rows.filter((r) => kinds.includes(r.kind) && r.kind !== 'corner' && r.kind !== 'area' && !r.lit && !r.far && Number.isFinite(r.x) && Number.isFinite(r.z))
     .map((r) => ({ r, d: Math.hypot(r.x - ref.x, r.z - ref.z) })).sort((a, b) => a.d - b.d || (a.r.id < b.r.id ? -1 : 1));
-  return c.length ? c[((n % c.length) + c.length) % c.length].r : null;
+  if (!c.length) return null;
+  const at = (k) => c[((k % c.length) + c.length) % c.length].r;
+  return skip != null && at(n).id === skip ? at(n + 1) : at(n);
 }
 
 // one step of the eased follow: the cursor moves 1 − e^(−dt/tau) of the way to the target (the same feel at 30 and 120 fps)

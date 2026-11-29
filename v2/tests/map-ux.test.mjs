@@ -71,6 +71,12 @@ test('where to: the nearest place or anchorage to the boat, the next on a second
   assert.equal(nearestOf(rows, P, boat, 1).id, 'pl-a');
   assert.equal(nearestOf(rows, P, { x: 0, z: -390 }, 0).id, 'pl-a', 'from the start or the map centre when there is no boat');
   assert.equal(nearestOf([], A, boat), null);
+  // she leaves the anchorage between two taps: it joins the list as the nearest, and the second tap would land on the card open now
+  const left = rows.map((r) => (r.id === 'an-here' ? { ...r, lit: false } : r));
+  assert.equal(nearestOf(left, A, boat, 1).id, 'an-near', 'without skip: the open card again (an-here, then an-near)');
+  assert.equal(nearestOf(left, A, boat, 1, 'an-near').id, 'an-far', 'with the open card skipped: the next one');
+  assert.equal(nearestOf(left, A, boat, 1, 'an-far').id, 'an-near', 'skip changes nothing when the pick is another card');
+  assert.equal(nearestOf([rows[1]], A, boat, 1, 'an-near').id, 'an-near', 'one candidate: it stays');
 });
 
 const memStore = (init = {}) => { const mem = new Map(Object.entries(init)); return { mem, getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) }; };
