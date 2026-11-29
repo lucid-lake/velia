@@ -211,6 +211,10 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   a board, paddles), each part a 3 x 4 world matrix built on the CPU from the joints on the board's pose on the drawn water; about 1.1 k
   triangles a board. Nothing under the waterline for the board and the blade. The blades splash through the kayaks' droplets: the system
   pushes its catches and exits into the kayak fleet's `splash` and `tips` lists before `kayaks-splash.js` steps.
+- **The lake's sailboats drawn** (`lakePlugins.js fillLake`; 2026-11-28): the busy lake's cruising boats and the boats at anchor are one
+  list in the Regatta's level of detail (`regatta/lod.js`, `v2/notes/regatta.md` § the level of detail): by their height on the screen,
+  near on the boat's rival slots (the `fleetDetail` budget), the middle boat and the silhouette on the props' lake layer (bare poles at
+  anchor), every change a 0.5 s crossfade, a fade out past 2.6 km. A boat at anchor beyond 72 px is no longer the full model.
 - **The busy lake** keeps clear of the boards as of the kayakers (`lakePlugins.js` BUSY_LAKE: the boards' marks join `others`, `kayakM`).
 - **Tessie.** A board is splashed only: `tessieHits.js` kind `'sup'` (like a kayak: `splash`, `fall` and `contact` list its id in `spooked`,
   never a target, never a hit; `holdOff` keeps her spine out of it; `SPOOKABLE` names the kinds) so the coming bounty can count it. A

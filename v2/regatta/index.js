@@ -141,7 +141,7 @@ export function createRegatta({ B, windField, clock, terrain, water = null, flag
   // R4: the fleet's level of detail (lod.js): near rivals on the boat renderer's full-detail slots, mid as the props' lite boat, far as
   // the silhouette; the colours once (FLEET's sRGB hulls)
   const markBody = { x: 0, z: 0, vx: 0, vz: 0 }, markProbe = (x, z) => { markBody.x = x; markBody.z = z; return markBody; };
-  const lodOut = [], lodPts = [], lodSt = lodState(), nearPoses = Array.from({ length: MAX_NEAR_RIVALS }, () => ({})), lodN = { near: 0, mid: 0, far: 0 };
+  const lodOut = [], lodNames = [], lodPts = [], lodSt = lodState(), nearPoses = Array.from({ length: MAX_NEAR_RIVALS }, () => ({})), lodN = { near: 0, mid: 0, far: 0, fading: 0 };
   // the rivals' hull floats (rivalFloat.js): the player's float on the same surface, one pose for every band; stepped each frame on the
   // boat's sim clock (B.t: the player's float steps on it too)
   const floats = createRivalFloats({ heightAt: water?.heightAt ? (x, z, o) => water.heightAt(x, z, o) : null, now: () => clock?.t ?? null });
@@ -152,13 +152,13 @@ export function createRegatta({ B, windField, clock, terrain, water = null, flag
   if (artOn) { const arts = FLEET.map((f, i) => rivalArt(f, i + 1)); boat.setRivalArt(arts); props?.setArt?.(arts.map(packArt)); }
   const hullRgba = new Map(FLEET.map((f) => [f.id, rgbaOf(artOn ? WHITE_HULL : f.hull)])), hullTint = new Map(FLEET.map((f) => [f.id, artOn ? 0 : packTint(f.hull)]));
   const artOf = new Map(FLEET.map((f, i) => [f.id, artOn ? i + 1 : 0]));
-  const stats = { rounds: [], lod: lodN, lodBands: lodOut, on: false, ticks: 0, rebuilds: 0, segments: 0, helper: false, status: null, clock: null, events: 0, calls: [], start: null, level: R.level, coach: [], line: null, result: null, fair: null, wheel: 0 };
+  const stats = { rounds: [], lod: lodN, lodBands: lodNames, on: false, ticks: 0, rebuilds: 0, segments: 0, helper: false, status: null, clock: null, events: 0, calls: [], start: null, level: R.level, coach: [], line: null, result: null, fair: null, wheel: 0 };
   const memTrial = new Map();   // a capture's (or a blocked store's) best runs, this page only
   R.raceN = 0;
   function windFromAt(x, z) { const w = R.baseWind(x, z, B.t); return Math.atan2(-w.vx, w.vz); }
   R.boatById = new Map();
   Object.assign(R, { live, rivals, seed, depthAt, short, full, course0, courseOfHand, stormKnocked, look, washTrail, hasF, placeRow,
-    hooked, NAMES, HULLS, mctx, stored, W, pic, gate, zone, sit, markBody, markProbe, lodOut, lodPts, lodSt, nearPoses, lodN, floats,
+    hooked, NAMES, HULLS, mctx, stored, W, pic, gate, zone, sit, markBody, markProbe, lodOut, lodNames, lodPts, lodSt, nearPoses, lodN, floats,
     artOn, WHITE_HULL, hullRgba, hullTint, artOf, stats, memTrial, windFromAt });   // the assembler's constants, read by every part
   installCamera(R);
   installPlaceEvents(R);

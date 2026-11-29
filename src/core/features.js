@@ -343,7 +343,7 @@ export const POLICIES = Object.freeze({
     tier: (p) => (p.gpu != null && p.gpu >= 2 ? 'lite' : 'full') },
   // --- Regatta's fleet (the race fixes, 2026-11-18) ---
   fleetDetail: { fixed: false, axes: 'form, gpu', aliases: '',
-    why: 'Regatta\'s full-detail rivals: every rival within 150 m of the eye on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite)',
+    why: 'the sailboats\' full-detail budget (Regatta\'s rivals, the lake\'s cruising boats and the boats at anchor): every boat 72 px tall or more on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite). The rest draw the middle boat',
     tier: (p) => (lite(p) ? 'lite' : 'full') },
   // --- the load ---
   pipelineDeferral: { fixed: true, axes: '(a live page)', aliases: '?pipes=all (off)',

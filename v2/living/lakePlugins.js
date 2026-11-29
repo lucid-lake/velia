@@ -26,7 +26,7 @@ import { bumpMat, fenderSide } from '../sim/berthMark.js';
 import { packTint, MAX_NEAR_RIVALS } from '../render/boat.js';
 import { packArt } from '../render/sailArt.js';
 import { createRivalFloats } from '../regatta/rivalFloat.js';
-import { fleetLod, LOD_BANDS, lodState } from '../regatta/lod.js';
+import { fleetLod, LOD_BANDS, lodState, lodDither, lodDraws } from '../regatta/lod.js';
 import { DEG } from '../engine/math.js';
 import { actById } from '../stage/acts.js';
 import { REGIONS, residentKayaks, regionsWithBirthplaces, regionLoaded } from './busyLake.js';
@@ -260,67 +260,75 @@ const BIRDS = {
   } } : null }),
 };
 
-// --- the lake's boats: the boats at anchor and the busy lake share the boat's rival slots (nearest first), so one fill places both
-// (fillLake: run by the first of them that is on, once a frame); its records are the page's (LAKE: one set per ctx) ---
+// --- the lake's boats: the boats at anchor and the busy lake's cruising boats in one level of detail (regatta/lod.js: by their size on
+// the screen, each band change a crossfade), sharing the boat's rival slots for near (fillLake: run by the first of them that is on, once
+// a frame); its records are the page's (LAKE: one set per ctx) ---
 const LAKE = new WeakMap();
 const lakeOf = (c) => {
   let k = LAKE.get(c);
-  if (!k) LAKE.set(c, k = { anchoredPoses: Array.from({ length: MAX_NEAR_RIVALS }, () => ({ x: 0, z: 0, heave: 0, heading: 0, heel: 0, pitch: 0, tint: 0, bare: 1, key: null })), anchoredShown: 0,
-    nearPoses: Array.from({ length: MAX_NEAR_RIVALS }, () => ({})), lakePoses: [], cands: [], lodOut: [], lodPts: [], lodSt: lodState(), n: { near: 0, mid: 0, far: 0 }, floatT: null, floats: null, art: new Map() });
+  if (!k) LAKE.set(c, k = { anchoredPoses: Array.from({ length: MAX_NEAR_RIVALS }, () => ({ x: 0, z: 0, heave: 0, heading: 0, heel: 0, pitch: 0, tint: 0, bare: 1, key: null, dither: 0 })), anchoredShown: 0,
+    nearPoses: Array.from({ length: MAX_NEAR_RIVALS }, () => ({})), lakePoses: [], items: [], lodOut: [], lodPts: [], lodSt: lodState(), n: { near: 0, mid: 0, far: 0, fading: 0, anchored: 0 }, floatT: null, floats: null, art: new Map(), view: { eye: null, focalPx: 0 }, mp: { key: null } });
   return k;
 };
-const BUSY_DRAW_M = 2600;
+const BUSY_DRAW_M = 2600;   // the lake's draw distance (v2/sim/anchoredBoats.js ANCHORED.drawM: the bay's length); a boat fades out past it
+const LAKE_BANDS = Object.freeze({ full: Object.freeze({ ...LOD_BANDS.mac, drawM: BUSY_DRAW_M }), lite: Object.freeze({ ...LOD_BANDS.lite, drawM: BUSY_DRAW_M }) });
 const rgbaOf = (hex) => { const h = parseInt(String(hex).replace('#', ''), 16); return (0xff000000 | ((h & 255) << 16) | (h & 0xff00) | ((h >> 16) & 255)) >>> 0; };   // render/raceProps.js rgbaOf (its chunk loads later)
-// the lake's boats on the slots and the props, once a frame (no race on)
-function fillLake(c) {
+// the lake's boats on the slots and the props, once a frame (no race on). f: the frame's fill record (main.js F: dt)
+function fillLake(c, f = null) {
   const { boatR, eye, water } = c, anchored = c.plugins.get('anchored'), busy = c.plugins.get('busy'), k = lakeOf(c), busyN = k.n;
   if (!boatR || (!anchored && !busy)) return;
   const race = !!c.regatta?.on, raceProps = c.raceProps;
   if (anchored) anchored.active = !race;
-  if (race) { k.anchoredShown = 0; busyN.near = busyN.mid = busyN.far = 0; if (raceProps?.stats.lake) { raceProps.lakeBegin(); raceProps.lakeEnd(); } return; }   // the race's rivals hold the slots (regatta/index.js setRivals)
-  const cands = k.cands;
-  cands.length = 0;
+  if (race) { k.anchoredShown = 0; busyN.near = busyN.mid = busyN.far = busyN.fading = busyN.anchored = 0; if (raceProps?.stats.lake) { raceProps.lakeBegin(); raceProps.lakeEnd(); } return; }   // the race's rivals hold the slots (regatta/index.js setRivals)
   const wy = (x, z) => water.heightAt(x, z);
-  const near = anchored ? anchored.near(eye, MAX_NEAR_RIVALS) : [];
-  for (let i = 0; i < near.length; i++) {
-    const b = near[i].boat, o = k.anchoredPoses[i], x = b.x + b.ox, z = b.z + b.oz, fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
-    const yb = wy(x + fx * 3, z + fz * 3), ys = wy(x - fx * 3, z - fz * 3), yp = wy(x - fz * 1.4, z + fx * 1.4), yst = wy(x + fz * 1.4, z - fx * 1.4);
-    o.x = x; o.z = z; o.heading = b.heading; o.heave = (yb + ys + yp + yst) / 4; o.pitch = Math.atan2(yb - ys, 6) * 0.6; o.heel = Math.atan2(yp - yst, 2.8) * 0.5 + (b.kheel || 0);
-    o.tint = packTint(b.tint); o.key = b.id;
-    cands.push({ d: near[i].d, pose: o, live: null });
-  }
-  // the cruising boats: their band (Regatta's LOD: near only when she crosses inward over 150 m), the float on the boat's sim clock
+  // one list: the boats at anchor (bare poles), then the cruising boats; each keeps her record by key
+  const items = k.items, pts = k.lodPts;
+  items.length = 0; pts.length = 0;
+  if (anchored?.active) for (const b of anchored.boats) { const p = b.lodPt ??= { x: 0, z: 0, key: `anchored:${b.id}` }; p.x = b.x + b.ox; p.z = b.z + b.oz; items.push(b); pts.push(p); }
+  const nA = items.length;
   const live = busy?.active ? busy.liveBoats : [];
-  busyN.near = busyN.mid = busyN.far = 0;
+  for (const b of live) { const q = b.phys.state, p = b.lodPt ??= { x: 0, z: 0, key: b.id }; p.x = q.x; p.z = q.z; items.push(b); pts.push(p); }
+  busyN.near = busyN.mid = busyN.far = busyN.fading = busyN.anchored = 0; k.anchoredShown = 0;
   if (raceProps) raceProps.lakeBegin();
-  if (live.length) {
-    k.lodPts.length = live.length; for (let i = 0; i < live.length; i++) k.lodPts[i] = live[i].phys.state;
-    fleetLod(eye, k.lodPts, k.full ? LOD_BANDS.mac : LOD_BANDS.lite, k.lodOut, k.lodSt);
+  const lakePoses = k.lakePoses; lakePoses.length = 0;
+  if (items.length) {
+    const cssH = c.canvas?.clientHeight || c.canvas?.height || 720;
+    k.view.eye = eye; k.view.focalPx = 0.5 * cssH / Math.tan(0.5 * (c.fovDeg ?? 50) * Math.PI / 180);
+    fleetLod(k.view, pts, c.feature('fleetDetail').tier === 'full' ? LAKE_BANDS.full : LAKE_BANDS.lite, k.lodOut, k.lodSt, f?.dt ?? 1 / 60);   // src/core/features.js fleetDetail: every near boat on a desktop, one on a phone
     const bt = c.B.t, fdt = k.floatT == null ? 0 : bt - k.floatT; k.floatT = bt;
-    let nn = 0;
-    for (let i = 0; i < live.length; i++) {
-      const b = live[i], q = b.phys.state, f0 = k.floats.step(b.id, q, bt, fdt), bk = bumpAt(b, bt), d = Math.hypot(q.x - eye[0], q.z - eye[2]);
-      const f = bk ? { ...f0, heave: f0.heave + bk.heave, roll: f0.roll + bk.roll, pitch: f0.pitch + bk.pitch } : f0;   // play as Tessie: the jolt where her jaw meets it
-      b.float = f;
-      if (k.lodOut[i] === 'near' && nn < k.nearPoses.length) {
-        const o = k.nearPoses[nn++];
-        o.x = q.x; o.z = q.z; o.heave = f.heave; o.heading = q.heading; o.heel = (q.heel ?? 0) + f.roll; o.pitch = f.pitch; o.boomAngle = q.boomAngle ?? 0; o.jibAngle = q.jibAngle ?? 0;
-        o.mainFill = q.mainFill ?? 1; o.jibFill = q.jibFill ?? 1; o.mainDraft = q.mainDraft ?? 1; o.jibDraft = q.jibDraft ?? 1; o.jibBacked = q.jibBacked; o.rudderAngle = q.rudderAngle ?? 0;
-        o.tint = b.tintP ??= packTint(b.tint); o.key = b.id; o.bare = b.bare; o.art = k.art.get(b.id)?.i ?? 0;
-        cands.push({ d, pose: o, live: b });
-      } else if (d < BUSY_DRAW_M && raceProps) { raceProps.lakePut(k.lodOut[i] === 'far' ? 'far' : 'sloop', q.x, f.heave, q.z, q.heading, (q.heel ?? 0) + f.roll, q.boomAngle ?? 0, b.rgba ??= rgbaOf(b.tint), f.pitch, k.art.get(b.id)?.packed ?? null); busyN[k.lodOut[i] === 'far' ? 'far' : 'mid']++; }
+    let nA0 = 0;
+    for (let i = 0; i < items.length; i++) {
+      const b = items[i], L = k.lodOut[i], isA = i < nA;
+      let P;
+      if (isA) {   // at anchor: her pose from the water under her (bow, stern and both sides), swung to her rode
+        if (L.band === 'none' && !L.from) continue;
+        const x = pts[i].x, z = pts[i].z, fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
+        const yb = wy(x + fx * 3, z + fz * 3), ys = wy(x - fx * 3, z - fz * 3), yp = wy(x - fz * 1.4, z + fx * 1.4), yst = wy(x + fz * 1.4, z - fx * 1.4);
+        P = lodDraws(L, 'near') && nA0 < k.anchoredPoses.length ? k.anchoredPoses[nA0++] : k.mp;
+        P.x = x; P.z = z; P.heading = b.heading; P.heave = (yb + ys + yp + yst) / 4; P.pitch = Math.atan2(yb - ys, 6) * 0.6; P.heel = Math.atan2(yp - yst, 2.8) * 0.5 + (b.kheel || 0);
+        P.tint = b.tintP ??= packTint(b.tint); P.key = b.id; P.bare = 1; P.boomAngle = 0; P.jibAngle = 0; P.art = 0;
+        busyN.anchored++;
+      } else {   // cruising: her float on the boat's sim clock
+        const q = b.phys.state, f0 = k.floats.step(b.id, q, bt, fdt), bk = bumpAt(b, bt);
+        const fl = bk ? { ...f0, heave: f0.heave + bk.heave, roll: f0.roll + bk.roll, pitch: f0.pitch + bk.pitch } : f0;   // play as Tessie: the jolt where her jaw meets it
+        b.float = fl;
+        if (L.band === 'none' && !L.from) continue;
+        P = lodDraws(L, 'near') ? k.nearPoses[lakePoses.length] ?? k.mp : k.mp;
+        P.x = q.x; P.z = q.z; P.heave = fl.heave; P.heading = q.heading; P.heel = (q.heel ?? 0) + fl.roll; P.pitch = fl.pitch; P.boomAngle = q.boomAngle ?? 0; P.jibAngle = q.jibAngle ?? 0;
+        P.mainFill = q.mainFill ?? 1; P.jibFill = q.jibFill ?? 1; P.mainDraft = q.mainDraft ?? 1; P.jibDraft = q.jibDraft ?? 1; P.jibBacked = q.jibBacked; P.rudderAngle = q.rudderAngle ?? 0;
+        P.tint = b.tintP ??= packTint(b.tint); P.key = b.id; P.bare = b.bare ? 1 : 0; P.art = k.art.get(b.id)?.i ?? 0;
+      }
+      busyN[L.band === 'none' ? 'far' : L.band]++; if (L.from) busyN.fading++;
+      if (lodDraws(L, 'near') && lakePoses.length < MAX_NEAR_RIVALS && P !== k.mp) { P.dither = lodDither(L, 'near'); lakePoses.push(P); if (isA) k.anchoredShown++; }
+      if (!raceProps) continue;
+      const rgba = isA ? 0xffffffff : (b.rgba ??= rgbaOf(b.tint)), art = isA ? null : k.art.get(b.id)?.packed ?? null;
+      if (lodDraws(L, 'mid')) raceProps.lakePutBoat('sloop', P, rgba, art, lodDither(L, 'mid'), P.tint);
+      if (lodDraws(L, 'far')) raceProps.lakePutBoat('far', P, rgba, art, lodDither(L, 'far'), P.tint);
     }
   }
-  // the slots, nearest first; a cruising boat that finds none draws as the lite boat
-  cands.sort((a, b) => a.d - b.d);
-  const lakePoses = k.lakePoses;
-  lakePoses.length = 0; k.anchoredShown = 0;
-  for (const cd of cands) {
-    if (lakePoses.length < MAX_NEAR_RIVALS) { lakePoses.push(cd.pose); if (cd.live) busyN.near++; else k.anchoredShown++; }
-    else if (cd.live && raceProps) { const q = cd.live.phys.state, f = cd.live.float; raceProps.lakePut('sloop', q.x, f.heave, q.z, q.heading, (q.heel ?? 0) + f.roll, q.boomAngle ?? 0, cd.live.rgba ??= rgbaOf(cd.live.tint), f.pitch, k.art.get(cd.live.id)?.packed ?? null); busyN.mid++; }
-  }
   if (raceProps) raceProps.lakeEnd();
-  if (busy && !raceProps && live.length) c.raceKit();   // the far boats' pipeline: Regatta's props (their chunk after the first frame)
+  if (busy && !raceProps && live.length) c.raceKit();   // the middle and far boats' pipeline: Regatta's props (their chunk after the first frame)
+  if (anchored && !raceProps && nA) c.raceKit();
   boatR.setRivals(lakePoses.length, lakePoses);
 }
 
@@ -332,7 +340,7 @@ const ANCHORED = {
   create: (c) => createAnchoredBoats(ANCHORED_BOATS, { depthAt: (x, z) => -c.terrain.field.height(x, z), balls: c.ballBodies.bodies, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: bumpMat(e.id) }) }),   // a neighbour in her slip: her fenders (v2/sim/berthMark.js)
   at: {
     boat: (a, c) => { if (c.B?.sea?.addPost) c.B.sea.addPost((st, dt, t) => a.post(st, dt, t, (x, z) => c.windField.dirAt(x, z, t))); },
-    'fill.boats': (a, c) => fillLake(c),
+    'fill.boats': (a, c, f) => fillLake(c, f),
     'night.lights': (a, c, n, out, o) => (o.on && a.active ? n + a.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt, mastHead: o.mastHead }) : n),   // the riding light (0 by day)
   },
   stats: (a, c) => ({ anchored: { boats: a?.boats.length ?? 0, shown: lakeOf(c).anchoredShown, bumps: a?.stats.bumps ?? 0 } }),
@@ -353,7 +361,7 @@ const BUSY_LAKE = {
     const windO = { vx: 0, vz: 0 }, windAt = (x, z, t) => { const w = windField.sample(x, z, t); if (w.vx != null) { windO.vx = w.vx; windO.vz = w.vz; } else { const to = (w.dirDeg + 180) * DEG; windO.vx = Math.sin(to) * w.speed; windO.vz = -Math.cos(to) * w.speed; } return windO; };   // the lake's wind (WindField: no player's staged gust)
     const anch = anchored ? anchored.boats.map((b) => ({ x: b.ax, z: b.az })) : [];
     const busy = createBusyLake({ seed: P.seed, birthplaces: listBirthplaces(CURRENT_WATERS), depthAt: (x, z) => -c.terrain.field.height(x, z), windAt, tier: busyTier(c), starts, anchored: anch, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
-    const k = lakeOf(c); k.full = busyTier(c) === 'full';
+    const k = lakeOf(c);
     k.floats = createRivalFloats({ heightAt: (x, z, o) => c.water.heightAt(x, z, o), now: () => c.clock.t });
     // their mainsails (busyLake.js REGIONS sail; render/sailArt.js): the near boats' records after Regatta's five (boat.js setRivalArt:
     // records 6 on, so a race's numbers never move), the lite and far boats' packed print on the props' lake layer
@@ -390,7 +398,7 @@ const BUSY_LAKE = {
         if (T?.setOthers) { states.length = 0; if (busy.active) for (const b of busy.boats) if (b.live) states.push(b.phys.state); if (PW?.routed) states.push(PW.boat); T.setOthers(states); }   // the glass boat yields to the paddle-wheeler too
       });
     },
-    'fill.boats': (busy, c) => { if (!c.plugins.has('anchored')) fillLake(c); },   // the anchored boats' row fills both when it is on
+    'fill.boats': (busy, c, f) => { if (!c.plugins.has('anchored')) fillLake(c, f); },   // the anchored boats' row fills both when it is on
   },
   stats: (busy, c) => { const n = lakeOf(c).n; return { busy: busy ? { tier: busyTier(c), live: busy.stats.live, near: n.near, mid: n.mid, far: n.far, stepUs: +busy.stats.stepUs.toFixed(1), evades: busy.stats.evades, contacts: busy.stats.contacts } : null }; },
   hook: (busy, c) => ({ busy: { get lake() { return busy; }, get tier() { return busyTier(c); }, get bands() { return lakeOf(c).n; }, get boats() { return busy ? busy.liveBoats.map((b) => ({ id: b.id, region: b.region, x: b.phys.state.x, z: b.phys.state.z, heading: b.phys.state.heading, u: b.phys.state.u, bare: b.bare, motoring: b.motoring })) : []; } } }),

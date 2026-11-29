@@ -110,7 +110,7 @@ test('the readback\'s whole tiles: a rival far outside the player\'s window read
 const fakeLines = () => ({ stats: { active: false, count: 0 }, setActive(on) { this.stats.active = on; }, write(f, n) { this.stats.count = n; } });
 test('the race draws every rival from her float: the near slots and the props alike, pitch and the waves\' roll included', async () => {
   const sea = seaAt(4), put = [], near = [];
-  const props = { stats: { instances: 0 }, setActive() {}, begin() { put.length = 0; }, put(kind, x, y, z, yaw, heel, boom, rgba, label, seed, pitch) { if (kind === 'sloop' || kind === 'far') put.push({ x, y, z, heel, pitch }); }, end() {} };
+  const props = { stats: { instances: 0 }, setActive() {}, begin() { put.length = 0; }, put() {}, putBoat(kind, p) { if (kind === 'sloop' || kind === 'far') put.push({ x: p.x, y: p.heave, z: p.z, heel: p.heel, pitch: p.pitch }); }, end() {} };
   const boat = { setRivals(n, poses) { near.length = 0; for (let i = 0; i < n; i++) near.push({ ...poses[i] }); } };
   const wind = { sample: (x, z, t) => { const w = steadyWind(7, 210)(x, z, t); return { vx: w.vx, vz: w.vz }; }, base: { dirDeg: 210, speedMs: 7 } };
   const clock = { get t() { return sea.t; } };
@@ -123,7 +123,7 @@ test('the race draws every rival from her float: the near slots and the props al
     Bo.step(1 / 30, { steer: 0, pull: 0 }, 1 / 60); sea.t = Bo.t; R.afterStep();
     R.frame(vp, 1280, 720, 1 / 60, [Bo.state.x, 5, Bo.state.z]);
     const all = [...near, ...put];
-    assert.equal(all.length, R.session.rivals.length, 'every rival drawn once');
+    assert.ok(all.length >= R.session.rivals.length && all.length <= 2 * R.session.rivals.length, 'every rival drawn (twice while she crossfades between bands)');
     for (const b of R.session.rivals) {
       const f0 = R.floats.get(b.id), q = b.phys.state, d = all.find((p) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.z - q.z) < 1e-6);
       assert.ok(f0 && d, `${b.id} has a float and a drawn pose`);
