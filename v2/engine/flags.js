@@ -62,7 +62,6 @@ export const V2_ROWS = Object.freeze([
   str('webgpu', 'the launch gate: ?webgpu=0 shows the WebGPU page as a browser without WebGPU would (the live check of the page; v2/start.js)'),
   str('rockdetail', 'the close rock detail (src/core/features.js rockDetail): ?rockdetail=0 off (the ground before, the A/B), =1 on (a phone too)'),
   str('waterdetail', 'the water\'s detail (src/core/features.js waterDetail; waterDetail): ?waterdetail=0 off (the water before, the A/B), =1 on (a phone too)'),
-  str('sea', 'the sea state (v2/sim/spectrum.js SEA_STATES): real (the default since 2026-11-27) the fetch law\'s sea at the point\'s fetch with nothing on top (the close Boat view needs no exaggeration); ?sea=big the bigger, longer sea before it (a swell on the open lake, the wind sea\'s shape at a 60 km fetch, HS_GAIN 1.3 × SEA_FEEL 1.3–2.5 × 1.4–1.6): the A/B; ?sea=v1 v1\'s exaggerated lake sea'),
   str('portrait', 'phones are landscape-only: an upright phone shows the landscape page turned on its side (ui/landscape.js); ?portrait=1 keeps the upright layouts (the one-thumb controls, the portrait cards) for one release, then they go'),
   str('fit', 'a phone\'s safe areas (ui/screenFit.js): cover (never the fallback), bars (always the fallback: the insets an iPhone has, set by hand); unset: the fallback only on a notched iPhone whose insets read 0 while the page reaches the notch (the Safari 26 viewport-fit bug)'),
   str('install', 'the Home Screen card (ui/install.js): ios or android shows that card at once (the page tests and stills); 0 never shows it'),

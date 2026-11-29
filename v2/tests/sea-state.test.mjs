@@ -1,4 +1,4 @@
-// The sea state (v2/sim/spectrum.js SEA_STATES, ?sea=): v1's fetch-limited lake sea kept as the row `v1` (the pure default, so
+// The sea state (v2/sim/spectrum.js SEA_STATES): v1's fetch-limited lake sea kept as the row `v1` (the pure default, so
 // every v1 parity check holds), `big` (a swell on the open lake and longer, higher wind seas, open lake and bay: the default
 // 2026-11-24 to 2026-11-27) and the default `real`: the fetch law's sea at the point, nothing on top (the close Boat view).
 // The numbers are the composed table's at the boat (spectrum.js composeSea over v1's place weights), Hs = 4σ of the
@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SEA_STATES, SEA_DEFAULT, seaState, swellHs, seaTables, seaWeights, composeSea, significantHeight, seaKey, hsLaw, jonswapParams, LENGTHS, CPU_CASCADES, N } from '../sim/spectrum.js';
 import { shoreParams } from '../sim/shoreField.js';
-import { V2_ROWS } from '../engine/flags.js';
 
 const G = 9.81;
 function tpOf(h0) {
@@ -34,7 +33,6 @@ test('the rows: v1 is v1 (no swell, its 25 / 6 km and gains); real is the defaul
   const r = SEA_STATES.real;
   assert.deepEqual([r.lakeShapeKm, r.bayShapeKm, r.lakeHs, r.bayHs, [...r.feel], r.swell, r.baySwell], [25, 6, 1, 1, [1, 1], null, null], 'no shape stretch, no SEA_FEEL, no added swell');
   assert.equal(r.hsGain, 1, 'no HS_GAIN'); assert.equal(r.law, true, 'the place weights follow the fetch law');
-  assert.ok(V2_ROWS.some((r) => r.name === 'sea' || r[0] === 'sea' || r.key === 'sea'), 'a flag row for ?sea=');
 });
 
 test('v1\'s tables are unchanged: the pure default is v1, its key carries no state, the bytes match an explicit v1', () => {

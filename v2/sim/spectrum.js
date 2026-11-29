@@ -186,7 +186,7 @@ export function seaWeights({ U, fetchM, x = 0, z = 0, st = SEA_STATES.v1 }) {
 // The sea state (2026-11-24, the owner: "make the wave bigger like that competitor repo, at least in open water; in the bay
 // it should be also bigger; in their game we can feel the boat up and down clearly"). v1's sea (the row `v1`) is a lake's
 // physical fetch-limited sea: at 7 m/s Hs 0.73 m, Tp 3.3 s on the open lake, 0.41 m and 2.1 s in Emerald Bay, where the
-// competitor's default sea (web-ocean-3d: 11 m/s, a 40 m peak) is Hs 1.5 m, Tp 5.1 s. The row `big` (the default, ?sea=)
+// competitor's default sea (web-ocean-3d: 11 m/s, a 40 m peak) is Hs 1.5 m, Tp 5.1 s. The row `big` (the default then)
 // keeps v1's weights by place (the fetch map, the bay's share, the shallows' calm) and changes only the two sims' tables:
 //   lakeShapeKm, bayShapeKm: the fetch the spectrum's SHAPE takes (its peak: Tp ∝ F^0.33), v1's 25 and 6 km
 //   lakeHs, bayHs: × each sim's Hs target (v1's 1.3 × the fetch law at 25 and 6 km)
@@ -202,7 +202,7 @@ export function seaWeights({ U, fetchM, x = 0, z = 0, st = SEA_STATES.v1 }) {
 // normal and storm mode"): the row `real`, the default, is the fetch law's sea and nothing on top: no HS_GAIN, no SEA_FEEL,
 // the spectrum's shape at the sims' own fetches (25 and 6 km), no added swell. Its Hs at a point is the JONSWAP fetch law
 // (hsLaw) at the point's fetch (the law's place weights: seaWeights st.law; tested): at 20 km 0.36 m at 5 m/s, 0.58 m
-// at 8 m/s, 0.79 m at 11 m/s; Emerald Bay (1.5 km) 0.10, 0.16, 0.22 m. `big` is the sea before it (?sea=big, the A/B).
+// at 8 m/s, 0.79 m at 11 m/s; Emerald Bay (1.5 km) 0.10, 0.16, 0.22 m. `big` is the sea before it.
 export const SEA_STATES = Object.freeze({
   real: Object.freeze({ id: 'real', lakeShapeKm: 25, bayShapeKm: 6, lakeHs: 1, bayHs: 1, hsGain: 1, feel: Object.freeze([1, 1]), law: true, swell: null, baySwell: null }),
   v1: Object.freeze({ id: 'v1', lakeShapeKm: 25, bayShapeKm: 6, lakeHs: 1, bayHs: 1, hsGain: V1_SEA.hsGain, feel: V1_FEEL, swell: null, baySwell: null }),
@@ -228,7 +228,7 @@ export function seaRows({ speedMs, travelRad = 0, shortFade = SEA.shortWavesFade
 // the two sims' tables for a wind (the slow part: two buildH0, ≈ 40 ms; rebuilt only when the wind's key moves), each with
 // its gain to its Hs target over its displacement tiles (v1: the lake's 600 / 85 / 12 m, the bay's 85 / 12 m)
 // fades: FADES.v1 (the default since #56 M1) or FADES.m5c (the A/B); sea: a SEA_STATES id (the pure default is v1's: the page
-// passes ?sea=, `big` unless set)
+// takes the default, `real`)
 // the tables' key: the wind's speed (0.1) and travel (0.01 rad), and the state unless v1's (render/water.js setWind matches it)
 export const seaKey = (sp, travelRad, id = 'v1') => `${sp.toFixed(1)}|${travelRad.toFixed(2)}${id === 'v1' ? '' : `|${id}`}`;
 export function seaTables({ speedMs, travelRad = 0, seed = 1337, fades = FADES.v1, sea = 'v1' }) {
