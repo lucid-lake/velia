@@ -214,7 +214,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
   const proDials = feature('proDials').on, proLayer = () => pro && proDials;   // PRO's layer on the dials (a phone's stay light)
-  const coach = dialsV2 ? { pro: proLayer, race: () => !!world.raceOn?.(), cues: (s, posId) => {
+  const coach = dialsV2 ? { face: true, pro: proLayer, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
     return { main: trimCue(s, 'main'), jib: trimCue(s, 'jib'), heel: heelCue(heelS) };
   } } : null;
@@ -298,7 +298,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, bezelOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark

@@ -7,6 +7,7 @@
 // A race (html.v2-regatta, v2/regatta/ui.js) owns the top corners (the clock pill top-left, the timing tower top-right): the sky rules
 // stand down there and the dials take ui/dials.js's bottom corners again, still shown (the owner: the dials always shown in Regatta).
 //   mountDialsSky(doc)   → { dispose() }   adds html.lk-sky and its style
+import { BEZEL } from '../../src/ui/proBezel.js';
 export const DIALS_SKY = Object.freeze({
   k: 0.8,     // x --lk-d: each dial (176 px at 1280 x 720, 264 at 1920 x 1080)
   gap: 12,    // px between the two dials, and beside the perf panel
@@ -21,7 +22,7 @@ export function dialsSkyCss() {
 ${S} .lk-chart .small{left:${X}!important;top:${T}!important;bottom:auto!important;right:auto!important;width:var(--lk-skd)!important;height:var(--lk-skd)!important}
 ${S} .lk-cv{--d:var(--lk-skd)!important;left:calc(100vw - ${XR} - var(--lk-skd))!important;top:${T}!important;bottom:auto!important;right:auto!important}
 ${S} .lk-perf{right:calc(${XR} + var(--lk-skd) + ${g + 6}px)!important;top:calc(${T} + var(--lk-skd) * ${DIALS_SKY.drop})!important}
-${S}.lk-tablet .lk-cv{left:${X}!important;top:calc(${T} + var(--lk-skd) + ${g}px)!important}
+${S}.lk-tablet .lk-cv{left:${X}!important;top:calc(${T} + var(--lk-skd) + ${2 * BEZEL.widthPx + 4}px)!important}   /* room for both PRO bezels (src/ui/proBezel.js), so nothing moves when PRO turns on */
 `;
 }
 

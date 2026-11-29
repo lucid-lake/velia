@@ -1,18 +1,21 @@
 // PRO's bezel (2026-11-28): a watch bezel round a round dial. A navy ring outside the face, fine graduation (minor ticks every 5°,
 // majors every 10°), numerals every 30°, and a quiet foot (140°–220°) where values run along the curve. The ring, its ticks and its
 // numerals are built once per size (a static layer); only the pointer, the bugs and the foot's numbers move, written when they change.
-//   kind 'wind':    numerals 30 60 90 120 each side, the bow a cream triangle at 0 (a wind instrument's scale, port and starboard)
-//   kind 'compass': numerals 03 06 … 33 (tens of degrees), north an amber triangle at 0 (north-up; the face keeps its N)
+//   kind 'wind':    numerals 30 60 120 each side (90 a major tick, clear of the screen's edge), the bow a cream triangle at 0, a
+//                   quiet foot (138°-222°) where VMG and TGT run along the curve
+//   kind 'compass': bold cardinals N (amber, an amber marker over it) E S W, numerals 03 06 12 15 21 24 30 33 between, no foot
+// The ring grows outward round a face that never moves; at the screen's side its outer lip may be cut by a few px.
 //   const bz = createProBezel({ host, kind });   host: the dial's element (position fixed or absolute; the ring overflows it)
 //   bz.layout(facePx)                             the face's diameter: rebuild the static layer if it changed
 //   bz.set({ on, pointer: deg | null, pointerLit, bugs: [{ deg, hollow, tone: 'amber' | 'cream' }], foot: [{ k, v, u, warn }] })
 //   bz.el, bz.state, bz.dispose()
 // The foot holds one value centred, or two side by side (left, right). Angles: degrees clockwise from the top of the dial.
 export const BEZEL = Object.freeze({
-  widthPx: 22,       // the ring's width outside the face (a 15 px numeral and its margins)
+  widthPx: 20,       // the ring's width outside the face (a 15 px numeral and its margins)
   numPx: 15,         // numerals and the foot's labels (the floor for any text)
   valPx: 17,         // the foot's numbers
-  foot: Object.freeze([140, 220]),   // the quiet sector: no ticks, no numerals; the values run along it
+  foot: Object.freeze([138, 222]),   // the wind ring's quiet sector: no ticks, no numerals; the values run along it
+  cardPx: 17,        // the compass ring's cardinal letters (bold)
   bugPx: 8,          // a bug's height from the face's edge into the ring
 });
 
@@ -30,7 +33,8 @@ const CSS = `
 .lk-bz .tk.mj{stroke-width:1.3px;stroke:rgb(var(--lk-cream) / .92)}
 .lk-bz text{stroke:none;font-family:var(--lk-ui);font-weight:var(--lk-medium);fill:rgb(var(--lk-cream) / .92);font-variant-numeric:tabular-nums}
 .lk-bz text.n{letter-spacing:.02em}
-.lk-bz text.north{fill:rgb(var(--lk-amber));font-weight:var(--lk-semibold,600)}
+.lk-bz text.card{font-weight:700;fill:rgb(var(--lk-cream))}
+.lk-bz text.card.north{fill:rgb(var(--lk-amber))}
 .lk-bz .bow{fill:rgb(var(--lk-cream) / .95)}
 .lk-bz .bow.north{fill:rgb(var(--lk-amber))}
 .lk-bz .ft .k{fill:rgb(var(--lk-cream) / .8);letter-spacing:.06em}
@@ -54,15 +58,17 @@ export function ensureBezelCss(doc = globalThis.document) {
 // the static layer's geometry (pure: the tests read it): ticks and numerals for a face of facePx
 export function bezelLayout(kind, facePx) {
   const W = BEZEL.widthPx, R = facePx / 2, S = facePx + 2 * W, c = S / 2, ro = R + W, rm = R + W / 2;
-  const nums = kind === 'compass' ? [30, 60, 90, 120, 240, 270, 300, 330].map((a) => ({ a, t: String(a / 10).padStart(2, '0') }))
-    : [30, 60, 90, 120, 240, 270, 300, 330].map((a) => ({ a, t: String(a > 180 ? 360 - a : a) }));
-  const [f0, f1_] = BEZEL.foot, inFoot = (a) => a > f0 && a < f1_;
+  const compass = kind === 'compass';
+  const nums = compass ? [30, 60, 120, 150, 210, 240, 300, 330].map((a) => ({ a, t: String(a / 10).padStart(2, '0') }))
+    : [30, 60, 120, 240, 300, 330].map((a) => ({ a, t: String(a > 180 ? 360 - a : a) }));
+  const cards = compass ? [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']].map(([a, t]) => ({ a, t })) : [];
+  const [f0, f1_] = BEZEL.foot, inFoot = (a) => !compass && a > f0 && a < f1_;
   const ticks = [];
   for (let a = 0; a < 360; a += 5) {
-    if (inFoot(a) || a % 30 === 0) continue;   // the numerals stand where the 30° ticks would
+    if (inFoot(a) || (a % 30 === 0 && (compass || a % 90 !== 0 || a === 0))) continue;   // numerals and letters stand where the 30° ticks would; the wind ring keeps a major at 90
     ticks.push({ a, major: a % 10 === 0, r0: ro - 1.5, r1: ro - 1.5 - (a % 10 === 0 ? 5 : 3) });
   }
-  return { S, c, R, ro, rm, W, nums, ticks };
+  return { S, c, R, ro, rm, W, nums, cards, ticks };
 }
 
 export function createProBezel({ host, kind = 'wind', doc = globalThis.document } = {}) {
@@ -86,13 +92,17 @@ export function createProBezel({ host, kind = 'wind', doc = globalThis.document 
     let dm = '', dn = '';
     for (const t of G.ticks) { const [x0, y0] = P(t.a, t.r0), [x1, y1] = P(t.a, t.r1); const s = `M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}`; if (t.major) dm += s; else dn += s; }
     mk('path', { class: 'tk', d: dn }); mk('path', { class: 'tk mj', d: dm });
-    for (const n of G.nums) { const [x, y] = P(n.a, rm); const e = mk('text', { class: 'n', x: f1(x), y: f1(y + BEZEL.numPx * 0.35), 'font-size': BEZEL.numPx, 'text-anchor': 'middle' }); e.textContent = n.t; }
-    { const [a1, b1] = P(0, ro - 3), [a2, b2] = P(-3.4, ro - 12), [a3, b3] = P(3.4, ro - 12); mk('path', { class: kind === 'compass' ? 'bow north' : 'bow', d: `M${f1(a1)} ${f1(b1)}L${f1(a2)} ${f1(b2)}L${f1(a3)} ${f1(b3)}Z` }); }   // the bow, or north in amber
+    for (const n of G.nums) { const [x, y] = P(n.a, rm + 0.5); const e = mk('text', { class: 'n', x: f1(x), y: f1(y + BEZEL.numPx * 0.35), 'font-size': BEZEL.numPx, 'text-anchor': 'middle' }); e.textContent = n.t; }
+    for (const n of G.cards) {   // E and W stand on the ring's inner half: the outer lip may be cut at the screen's side
+      const [x, y] = P(n.a, n.a % 180 ? R + 9 : rm); const e = mk('text', { class: `card${n.t === 'N' ? ' north' : ''}`, x: f1(x), y: f1(y + BEZEL.cardPx * 0.36), 'font-size': BEZEL.cardPx, 'text-anchor': 'middle' }); e.textContent = n.t;
+    }
+    if (kind === 'compass') { const [a1, b1] = P(0, ro + 5), [a2, b2] = P(-4, ro + 12.5), [a3, b3] = P(4, ro + 12.5); mk('path', { class: 'bow north', d: `M${f1(a1)} ${f1(b1)}L${f1(a2)} ${f1(b2)}L${f1(a3)} ${f1(b3)}Z` }); }   // north's marker over the ring, pointing down at the N
+    else { const [a1, b1] = P(0, ro - 3), [a2, b2] = P(-3.4, ro - 12), [a3, b3] = P(3.4, ro - 12); mk('path', { class: 'bow', d: `M${f1(a1)} ${f1(b1)}L${f1(a2)} ${f1(b2)}L${f1(a3)} ${f1(b3)}Z` }); }   // the bow
     // the foot's paths: run counter-clockwise (right to left over the bottom) so the text stands upright; one centred, or two halves
     const rt = rm + BEZEL.valPx * 0.24, [fa, fb] = BEZEL.foot, mid = (fa + fb) / 2;
     const arc = (a0, a1, id) => { const [x0, y0] = P(a1, rt), [x1, y1] = P(a0, rt); return mk('path', { id, d: `M${f1(x0)} ${f1(y0)} A${f1(rt)} ${f1(rt)} 0 0 0 ${f1(x1)} ${f1(y1)}`, style: 'fill:none;stroke:none' }); };
     const uid = `bz${++bezelIds}`;
-    footPaths = [arc(fa, fb, `${uid}c`), arc(mid, fb, `${uid}l`), arc(fa, mid, `${uid}r`)];
+    footPaths = [arc(fa, fb, `${uid}c`), arc(mid + 2, fb, `${uid}l`), arc(fa, mid - 2, `${uid}r`)];   // two halves, a 4° gap between
     footG = mk('g', { class: 'ftg' });
     ptrU = mk('path', { class: 'ptr u', d: '' }); ptrC = mk('path', { class: 'ptr c', d: '' });
     bugEls = []; footKey = ptrKey = bugKey = '';

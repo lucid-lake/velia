@@ -213,7 +213,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, glance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -1029,7 +1029,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       g.strokeStyle = I(0.85); g.lineWidth = 1.2; g.stroke();
       const fsC = Math.round(clamp(S / 16, 12, 15));
       g.font = `500 ${fsC}px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [d, c] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) {
+      for (const [d, c] of bezelOn() ? [] : [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) {   // PRO's bezel (v2/ui/proDials.js) carries the cardinals: the band's step aside
         const [ux, uy] = view.dirPx(d * DEG), x = R + ux * (R - bandW / 2 - 0.5), y = R + uy * (R - bandW / 2 - 0.5) + 0.5;
         if (gl && d === 0) {   // the glance: north in amber, bold and larger, on a disc of the band's ground, a pointer to the rim
           const f = Math.round(fsC * GLANCE_N), rr = bandW / 2 + 0.5;   // the disc fills the band, the letter its height

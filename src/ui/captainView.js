@@ -141,7 +141,7 @@ const CSS = `
 .lk-cv .cg text.soft{fill:rgb(var(--lk-cream) / .8)}
 .lk-cv .cg text:empty{display:none}
 /* PRO's bezel (proBezel.js) round the face: the face's own 10° ring steps aside for its graduation */
-.lk-cv.pro .dial .tick{opacity:0}
+.lk-cv.pro .dial :is(.tick,.bow){opacity:0}
 `;
 
 const DEG = Math.PI / 180;
@@ -321,9 +321,9 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     // windward (the side the wind comes from) and leeward, near the rim; they give way while PRO's bezel is on (Regatta's too)
     const layer = coachPro({ pro, race, s });
     const aft = Math.abs(awa) > 90 * DEG, yW0 = aft ? by - FS * 1.9 : by + FS * 2.6;
-    const yW = yW0;
+    const yW = coach.face ? by - FS * 1.1 : yW0;   // the v2 face (round 3): mid-height by the rim, clear of SPEED and WIND
     setT(C.ww, layer.vmg ? '' : 'windward', 50 + ws * 43, yW, ws > 0 ? 'end' : 'start');
-    const lwY = by + FS * 2.6;
+    const lwY = coach.face ? by - FS * 1.1 : by + FS * 2.6;
     setT(C.lw, layer.vmg ? '' : 'leeward', 50 - ws * 43, lwY, ws > 0 ? 'start' : 'end');
     // the bezel: the true wind angle a slim pointer, lit amber while within PRO_DIAL.onDeg of the target; the target angle an amber
     // chevron on each tack (upwind or downwind, none on a reach), the own tack's solid, the other's an outline; VMG and TGT along
@@ -338,9 +338,9 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     // the readings: the point of sail (PRO: its TWA); the boat's speed; the wind (PRO or Regatta: VMG)
     rdSpeed.step(KNf(s.sog ?? 0), dt); rdWind.step(KNf(s.trueWind?.speed ?? 0), dt);
     const [sw, st] = splitTenths(rdSpeed.text), sog = `${sw}${st ? `<span class="dp">${st}</span>` : ''}`, tws = rdWind.text;   // the tenths a size down: the eye reads the whole knots
-    const twaT = pro ? `<span class="tw">${Math.round(Math.abs(twa) / DEG)}°</span>` : '';
     wayOn = underWay(KNf(s.sog ?? 0), wayOn);   // tied up or barely moving: the word waits
-    setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '<b></b>');   // blank, its element kept (the page's element count stays the same tied up and under way)
+    // the point of sail: the learner's word; PRO's ring shows the angle (its pointer on the graduation), so PRO drops it
+    setH(C.r1, wayOn && !layer.pip ? `<b>${pointLabel(posId)}</b>` : '<b></b>');   // blank, its element kept (the page's element count stays the same tied up and under way)
     // SPEED in the same place, PRO on or off
     setH(C.r2, `<i>SPEED</i><b>${sog}</b><small>kn</small>`);
     setH(C.r3, `<i>WIND</i><b>${tws}</b><small>kn</small>`);
@@ -382,6 +382,8 @@ export function createCaptainView({ root = document.body, state = () => null, on
     const w = document.documentElement.classList.contains('lk-dials-in') ? el.offsetWidth * 0.8 : (el.getBoundingClientRect().width || 200);   // in the cockpit's instruments: its raised size (the hidden one is shrunk onto the face)
     PLAN_K = w < 130 ? 0.36 : w < 190 ? 0.5 : 0.62; PLAN_AT = w < 130 ? 36 : w < 190 ? 41 : 44;
     if (posOn || coach) PLAN_AT -= w < 190 ? 5 : 3;
+    // v2's face (round 3, coach.face): the boat the hero, a third larger and nearly centred; the readings overlay the lower corners
+    if (coach?.face && w >= 130 && !document.documentElement.classList.contains('lk-flat')) { PLAN_K = 0.66; PLAN_AT = 46; }
     FS = 1500 / Math.max(80, w);   // 15 px in the dial's units   // a third row (the point of sail) under the readings: the boat a little higher
     for (const g of planGs) g.setAttribute('transform', `translate(50 ${PLAN_AT}) scale(${PLAN_K}) translate(-50 -50)`);
     boat.layout();

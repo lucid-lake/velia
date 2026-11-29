@@ -100,13 +100,16 @@ test('PRO\'s layer, the numbers: VMG is SOG × cos TWA; beating or running the t
   assert.equal(PRO_DIAL.upTo < PRO_DIAL.downFrom, true);
 });
 
-test('the bezel\'s static layer: 22 px outside the face; minor ticks every 5°, majors every 10°, numerals every 30° (30 60 90 120 each side, or 03 … 33), none in the foot', () => {
+test('the bezel\'s static layer: 20 px outside the face; minor ticks every 5°, majors every 10°, numerals every 30° (30 60 120 each side; or N E S W bold with 03 … 33 between), none in the wind ring\'s foot', () => {
   for (const px of [176, 264]) {
     const W = bezelLayout('wind', px), Cp = bezelLayout('compass', px);
     assert.equal(W.S, px + 2 * BEZEL.widthPx); assert.equal(W.R, px / 2);
-    assert.deepEqual(W.nums.map((n) => n.t), ['30', '60', '90', '120', '120', '90', '60', '30']);
-    assert.deepEqual(Cp.nums.map((n) => n.t), ['03', '06', '09', '12', '24', '27', '30', '33']);
-    assert.ok(W.ticks.every((t) => t.a % 5 === 0 && t.a % 30 !== 0 && !(t.a > BEZEL.foot[0] && t.a < BEZEL.foot[1])), 'no tick on a numeral or in the foot');
+    assert.deepEqual(W.nums.map((n) => n.t), ['30', '60', '120', '120', '60', '30'], 'no numeral at 90: clear of the screen\'s edge');
+    assert.deepEqual(Cp.nums.map((n) => n.t), ['03', '06', '12', '15', '21', '24', '30', '33']);
+    assert.deepEqual(Cp.cards.map((n) => n.t), ['N', 'E', 'S', 'W'], 'the compass ring\'s bold cardinals');
+    assert.ok(W.ticks.some((t) => t.a === 90 && t.major) && W.ticks.some((t) => t.a === 270 && t.major), 'the wind ring keeps a major tick at 90');
+    assert.ok(W.ticks.every((t) => t.a % 5 === 0 && (t.a % 30 !== 0 || t.a % 90 === 0) && !(t.a > BEZEL.foot[0] && t.a < BEZEL.foot[1])), 'no tick on a numeral or in the foot');
+    assert.ok(Cp.ticks.every((t) => t.a % 30 !== 0) && Cp.ticks.some((t) => t.a > BEZEL.foot[0] && t.a < BEZEL.foot[1]), 'the compass ring: no foot');
     assert.ok(W.ticks.filter((t) => t.major).every((t) => t.a % 10 === 0) && W.ticks.some((t) => !t.major), 'majors every 10°, minors between');
     assert.ok(BEZEL.numPx >= 15 && BEZEL.valPx > BEZEL.numPx, 'no text under 15 px; the values a size up');
   }
@@ -130,7 +133,7 @@ test('PRO\'s bezel on the Coach: SPEED stays put; windward and leeward give way;
     pro = true; run();
     const B = cv.bezel.state;
     assert.equal(txt('.rw.c2'), r2, 'SPEED reads the same, in the same row, with PRO on');
-    assert.ok(B.on && cv.el.classList.contains('pro') && !txt('.cg .ww') && !txt('.cg .lw'), 'the bezel on; windward and leeward give way');
+    assert.ok(B.on && cv.el.classList.contains('pro') && !txt('.cg .ww') && !txt('.cg .lw') && !txt('.rw.c1'), 'the bezel on; windward, leeward and the point-of-sail line give way');
     assert.ok(Math.abs(B.pointer + tgt) < 0.11, `the pointer at the TWA (${B.pointer})`);
     assert.equal(B.bugs.length, 2); assert.deepEqual(B.bugs.map((b) => [Math.round(+b[0]), b[1]]), [[-tgt, false], [tgt, true]], 'own tack (port) solid, starboard an outline');
     assert.ok(B.lit, 'on target: the pointer lit');

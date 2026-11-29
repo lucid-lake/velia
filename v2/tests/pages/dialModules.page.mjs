@@ -154,14 +154,17 @@ try {
     check(!t0.aw && !t0.tw && !/VMG/.test(t0.c3) && !t0.bz?.on && !t0.cbz?.on && t0.ww === 'windward' && !t0.cog && !/°/.test(t0.poi), `${w}×${h} PRO off: no TWA, no bezels, no COG or bearing on the dials (${JSON.stringify(t0)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(2000);
     const t1 = await txt();
-    check(!t1.aw && /^\d+°$/.test(t1.tw) && /^SPEED\d+(\.\d)?kn$/.test(t1.c3) && t1.bz?.on && t1.bz.ptr && /^VMG\d+\.\d$/.test(t1.bz.foot[0]) && /^TGT/.test(t1.bz.foot[1] ?? '') && !t1.ww
-      && t1.cbz?.on && t1.cbz.bugs[0] === 'cream' && /^DPT[\d.]+m$/.test(t1.cbz.foot[0]) && !t1.cog,
-      `${w}×${h} PRO on: TWA by the point of sail; the Coach's bezel (pointer, VMG and TGT on its foot), SPEED alone in its row; the Chart's bezel (COG chevron, DPT), no COG row; no AWA number (${JSON.stringify(t1)})`);
+    check(!t1.aw && !t1.tw && /^SPEED\d+(\.\d)?kn$/.test(t1.c3) && t1.bz?.on && t1.bz.ptr && /^VMG\d+\.\d$/.test(t1.bz.foot[0]) && /^TGT/.test(t1.bz.foot[1] ?? '') && !t1.ww
+      && t1.cbz?.on && t1.cbz.bugs[0] === 'cream' && !t1.cbz.foot.length && !t1.cog,
+      `${w}×${h} PRO on: the Coach's bezel (pointer, VMG and TGT on its foot), SPEED in its place, no point-of-sail line, no AWA or TWA number; the Chart's bezel (COG chevron), no COG row (${JSON.stringify(t1)})`);
     check(t0.sp && t1.sp && Math.abs(t0.sp[0] - t1.sp[0]) <= 1 && Math.abs(t0.sp[1] - t1.sp[1]) <= 1, `${w}×${h}: SPEED in the same place PRO off and on (${JSON.stringify([t0.sp, t1.sp])})`);
-    // the bezels on screen: inside the page with a gutter, clear of the top bar
+    // the bezels grow outward round faces that never move: the faces where they were with PRO off; the rings at most a few px past
+    // the page's sides, clear of the top bar
+    const B1 = await boxes(page);
+    check(Math.abs(B1.chart.x - B.chart.x) < 1 && Math.abs(B1.chart.y - B.chart.y) < 1 && Math.abs(B1.wind.x - B.wind.x) < 1 && Math.abs(B1.wind.y - B.wind.y) < 1, `${w}×${h}: PRO on, the faces stay put (chart ${fmt(B1.chart)}, wind ${fmt(B1.wind)})`);
     const ring = await page.evaluate(() => [...document.querySelectorAll('.lk-bz.on')].map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, r: b.right, b: b.bottom }; }));
     const barB = B.bar ? { x: B.bar.x, y: B.bar.y, r: B.bar.x + B.bar.w, b: B.bar.y + B.bar.h } : null;
-    check(ring.length === 2 && ring.every((q) => q.x >= 12 && q.r <= w - 12 && q.y >= 0 && (!barB || q.r <= barB.x || q.x >= barB.r || q.y >= barB.b)), `${w}×${h}: both bezels inside the page, 12 px or more from its sides, clear of the top bar (${JSON.stringify(ring.map((q) => [q.x, q.y, q.r, q.b].map(Math.round)))})`);
+    check(ring.length === 2 && ring.every((q) => q.x >= -6 && q.r <= w + 6 && q.y >= 0 && (!barB || q.r <= barB.x || q.x >= barB.r || q.y >= barB.b)), `${w}×${h}: both bezels on the page (at most 6 px past a side), clear of the top bar (${JSON.stringify(ring.map((q) => [q.x, q.y, q.r, q.b].map(Math.round)))})`);
     B = await boxes(page);
     noHits(B, ['bar', 'skipper', 'keys', 'perf', 'thr', 'fold'], `${w}×${h} PRO`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(1200);
