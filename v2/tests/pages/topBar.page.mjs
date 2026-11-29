@@ -88,7 +88,7 @@ try {
     const b = await bar(page);
     check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'mode', 'view', 'cond']), `Sail: Menu · Full · Cruise · Boat|Helm · Conditions (${b?.items.join(' · ')})`);
     check(!b.items.includes('settings') && !b.items.includes('sound') && !b.items.includes('wind') && !b.items.includes('weather') && !b.items.includes('clock'), 'Sail: no Setup, Music, Wind, Weather or clock button on the bar');
-    check(/^Conditions · 14:1\d · \d+ kn [NESW]{1,2} · Fair/.test(b.pill ?? ''), `the pill reads the world now ("${b.pill}")`);
+    check(/^Conditions · 14:1\d · \d+ kn [NESW]{1,2} · Clear/.test(b.pill ?? ''), `the pill reads the world now, the page's Clear ("${b.pill}")`);
     {
       const playing = await page.evaluate(() => { const p = window.__velia.music?.player; return !!p && !p.paused && !p.off; });
       const pp = await pillParts(page);
@@ -112,7 +112,7 @@ try {
       const r = await sheetRead(page);
       check(JSON.stringify(r.sections) === JSON.stringify(['time', 'weather', 'wind', 'sound']), `the sheet: Time · Weather · Wind · Sound (${r.sections.join(' · ')})`);
       check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm', `one segmented bar each: ${r.hours.join(' · ')} | ${r.wx.join(' · ')}`);
-      check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:1\d$/.test(r.heads[0]) && r.heads[1] === 'Fair' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
+      check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:1\d$/.test(r.heads[0]) && r.heads[1] === 'Clear' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
       check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume; no VHF switch (${r.snd.join(' · ')})`);
       check(r.fw === 'Fireworks 21:44', `the fireworks marker on the strip ("${r.fw}")`);
       const pp = await pillParts(page);
@@ -122,6 +122,9 @@ try {
     await sheetClick(page, '[data-l="1"]');
     const lv = await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-l]')].find((x) => x.classList.contains('on'))?.dataset.l);
     check(lv === '1', `Wind: Light sets the level (lit row ${lv}, was ${lv0})`);
+    check(await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-w]')].find((x) => x.classList.contains('on'))?.dataset.w) === 'clear', 'Weather: Clear is the lit row at start');
+    await sheetClick(page, '[data-w="fair"]');
+    check(await page.evaluate(() => window.__velia.weatherMenu?.current?.() === 'fair'), 'Weather: Fair sets the sky (weatherMenu.current() = fair)');
     await sheetClick(page, '[data-w="clear"]');
     check(await page.evaluate(() => window.__velia.weatherMenu?.current?.() === 'clear'), 'Weather: Clear sets the sky (weatherMenu.current() = clear)');
     const h0 = await page.evaluate(() => window.__velia.clock.hour);

@@ -16,7 +16,7 @@
 //   vignette   the share of a lens's natural cos^4 fall-off in the corners
 //   haze       × the storm's mist (render/sky.js stormFog: F.rain.z); 1 keeps it as it is
 // Fair is the identity (the approved default; no pixel moves). The rows come from the weather the sim already has: the deck's
-// coverage (Clear 0.12, Fair 0.28, Cloudy 0.85: v2/sim/clouds.js, weatherMenu.js) and the storm's envelopes (stormArc.js arcAt:
+// coverage (Clear at or under 0.12: its deck is cloudless, CLEAR_COVER; Fair 0.28, Cloudy 0.85: v2/sim/clouds.js, weatherMenu.js) and the storm's envelopes (stormArc.js arcAt:
 // dark, rain, gold). Hazy has no row: nothing in the sim makes a hazy day yet, and a row nothing reaches is dead.
 export const IDENTITY = Object.freeze({ exposure: 0, contrast: 1, saturation: 1, tint: [1, 1, 1], shadows: [1, 1, 1], highlights: [1, 1, 1], rim: 0, grad: 0, vignette: 0, haze: 1 });
 export const WEATHER_LOOKS = Object.freeze({

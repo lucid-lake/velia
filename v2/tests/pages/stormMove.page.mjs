@@ -22,7 +22,7 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 async function run(start, label) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?hour=15&wind=3&start=${start}&heading=290&seed=1&hud=0&birds=0&kayaks=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?hour=15&wind=3&start=${start}&heading=290&seed=1&hud=0&birds=0&kayaks=0&weather=fair&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   const clear = PNG.sync.read(await page.screenshot({ type: 'png' }));
   const r = await page.evaluate(async (n) => {

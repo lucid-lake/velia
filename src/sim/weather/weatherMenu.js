@@ -17,7 +17,8 @@
 //           rainbow from 145 s (full at 165 s). 60 would put a strike 2 s after the tap (62.2 s).
 // Clear or Fair during a storm sends it away by the storm's own path (storm.choose('fair'): it clears, or fades out if its rain
 // had not come yet) and the sky then eases to the pick. A storm that ends on its own leaves the sky that was chosen before it.
-// Cruise's Mood adds Cloudy (the deck up to WEATHER.cloudy); it is not a row here. Nothing is saved: a page starts Fair.
+// Cruise's Mood adds Cloudy (the deck up to WEATHER.cloudy); it is not a row here. Nothing is saved: a page starts on `start`
+// (Fair by default; v2 starts Clear).
 // Plain JS, no DOM, no three.js.
 //   const sky = weatherMenu({ storm, deck });   // deck: the cloud deck's coverage uniform ({ value }), src/core/world.js
 //   sky.rows → [{ id, name }] (no Storm row when storm is null: a phone)   sky.current() → 'clear' | 'fair' | 'storm' (| 'cloudy')   sky.pick(id, { at }) → the id, or null
@@ -32,12 +33,15 @@ export const WEATHER = {
   stormS0: 97,     // the arc second Storm lands on (see above)
   cruiseS0: 70,    // Cruise's landing second: a build-up first (src/modes/chill/index.js sets sky.stormS0 while it runs)
   easeS: 1.5,      // the storm's light and cell ease in over this long (it starts mid-arc: no pop)
+  stormDeck: false, // v1: the deck eases to the choice under a storm too; v2 (cloudless Clear) holds it at Fair's while a storm runs
 };
 
-export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER } = {}) {   // sky: false when no clouds are drawn (a phone)
+// start: the sky a page opens on ('fair' by default, v1's; v2 opens on 'clear'), the deck set to it at once (no ease)
+export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER, start = 'fair' } = {}) {   // sky: false when no clouds are drawn (a phone)
   const cover0 = deck?.value ?? null;
   const target = { fair: cover0, clear: cover0 == null ? null : Math.min(cover0, W.clear), cloudy: cover0 == null ? null : Math.max(cover0, W.cloudy) };
-  let choice = 'fair', clearing = false, lastT = null, s0 = W.stormS0, held = false;
+  let choice = start in target ? start : 'fair', clearing = false, lastT = null, s0 = W.stormS0, held = false;
+  if (deck && target[choice] != null) deck.value = target[choice];
   return {
     // no storm (a phone: src/core/features.js storm, owner 2026-11-18) → no Storm row: the menu offers Clear and Fair only
     // no clouds and no storm (a phone, owner 2026-11-21: "let user select weather on phone is a bug") → no rows: Clear and Fair would
@@ -71,7 +75,10 @@ export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER
     },
     update(t) {
       const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
-      const to = held ? target.clear : target[choice];
+      // W.stormDeck (v2's cloudless Clear): while a storm runs, the deck under it is at least Fair's, so a storm picked from Clear
+      // brings its clouds and one sent away by Clear clears by its own path first; the deck eases down to Clear after it ends
+      const pick = held ? target.clear : target[choice];
+      const to = W.stormDeck && storm?.running && pick != null && target.fair != null ? Math.max(pick, target.fair) : pick;
       if (!deck || to == null || deck.value === to) return;
       const v = deck.value;
       deck.value = v < to ? Math.min(to, v + W.rate * dt) : Math.max(to, v - W.rate * dt);

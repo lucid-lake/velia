@@ -10,13 +10,31 @@
 // two complete keys, so neither the sun nor the weather nor the wind's drift ever costs a whole march in one frame.
 // The boat moves 2–3 m/s under clouds 700 m up: the parallax between two keys is a fraction of a texel.
 import { createWeatherState } from '../../src/sim/weather/state.js';
+import { WEATHER } from '../../src/sim/weather/weatherMenu.js';
 import { exposureAt } from '../../src/sim/timeOfDay.js';
 import { exposureFactor, lookBase, TWILIGHT, twilightShare } from './exposure.js';
 
 // v1's CLOUD_DECK (src/sim/core/params.js) but the coverage: the default sky (Fair, the page's own deck) is clearer (owner,
 // 2026-11-19,: v1's 0.6 left the noon zenith a pale L 76, C 9 under the deck; the grade delivers a deep blue
-// only between the clouds): DEFAULT_COVER keeps clouds for life with the blue between; Clear (0.12) and Cloudy (0.85) keep theirs
+// only between the clouds): DEFAULT_COVER keeps clouds for life with the blue between; Cloudy (0.85) keeps its; Clear: CLEAR_COVER
 export const DEFAULT_COVER = 0.28;
+// Clear is a cloudless summer sky (v2 only; v1 keeps its 0.12): the deck's coverage under the weather map's ±0.35 swing
+// (cloudDensity below: cov = coverage + (wR - 0.5) × 0.7, wR in 0..1), so no texel of the deck has a cloud, no small clouds,
+// none at the horizon. The menu eases to it at V2_WEATHER.rate (0.065 a second: Fair's 0.28 to here in about 10 s, the last
+// small cloud gone after about 9 s; back to Fair the first wisps form within about a second). The sky's own air, haze and colour
+// are untouched.
+export const CLEAR_COVER = -0.36;
+// stormDeck: while a storm runs the deck stays at Fair's or more (a storm from Clear brings its clouds; Storm → Clear clears by the
+// storm's own path first, then the deck eases to Clear)
+export const V2_WEATHER = Object.freeze({ ...WEATHER, clear: CLEAR_COVER, rate: 0.065, stormDeck: true });   // the Weather menu's numbers on v2 (main.js)
+// the sky a v2 page opens on: Clear (cloudless), unless ?weather=fair|clear names one, the home card's pick (kept across the start's
+// reload) names Clear or Fair, or the URL sets the deck itself (?cloudcov: comparisons, the storm goldens) or starts a storm
+// (?weather=storm): those open Fair, the page's own deck, as before. flag: ?weather; card: the card's weather; explicit: ?cloudcov set
+export function startSky({ flag = null, card = null, explicit = false, storm = false } = {}) {
+  if (flag === 'fair' || flag === 'clear') return flag;
+  if (card === 'fair' || card === 'clear') return card;
+  return explicit || storm ? 'fair' : 'clear';
+}
 export const DECK = Object.freeze({ coverage: DEFAULT_COVER, type: 0.35, base: 700, thickness: 900, density: 0.04 });
 export const KEY = Object.freeze({
   desktop: [2048, 512], phone: [1024, 256],   // azimuth × elevation texels; phone under PHONE_PX backing pixels

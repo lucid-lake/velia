@@ -515,7 +515,19 @@ at 288 s. Measured before the cuts (all streak points, 32 then 160 puffs, the mi
   `createTheme` (`src/ui/theme.js`) now runs in v2/ui/sail.js on the frame's sun elevation (night under −1°, day back over
   +1°), so `data-lk-theme=night` sets the DOM's red set and the cockpit rig's night ink.
 - **The front door** (v2/ui/front.js): Setup's Weather row works on the Weather menu's state (Clear | Fair | Storm, the same as
-  the top bar's). (The staged first visit's storm beat went with the stage, owner 2026-11-13.)
+  the top bar's).
+- **Clear is cloudless (look/clear-no-cloud, 2026-11-28: sim/clouds.js CLEAR_COVER, V2_WEATHER):** v2's menu takes its own numbers:
+  Clear's deck coverage is −0.36, under the weather map's ±0.35 swing, so no sample of the deck holds a cloud (no small clouds,
+  none at the horizon, none in the water's mirror; v2 draws no cloud shadows and no cirrus, so the deck is the only cloud). The
+  ease is 0.065 a second: Fair to Clear in about 10 s (the last small cloud gone at about 9 s), back to Fair the first wisps
+  within a second. While a storm runs the deck stays at Fair's at least (`stormDeck`): a storm picked from Clear brings its
+  clouds, and Storm → Clear clears by the storm's own path first, then the deck eases to Clear. The sky's air, haze, colour
+  and the Clear grade row are unchanged; the night was already cloudless under Clear. v1 keeps 0.12 and its old ease.
+- **A v2 page opens Clear (2026-11-28: sim/clouds.js startSky, the menu's `start`):** Sail, Cruise and every birthplace start on
+  Clear, the deck at CLEAR_COVER from the first frame (no ease); the top bar's Weather and Setup's Weather row light Clear. Fair
+  and Storm work as before. `?weather=fair|clear` names the start (the goldens pin `weather=fair`, so their references keep the
+  page's old sky; `v2-clear-default` shows the new one); the home card's Clear or Fair, kept across the start's reload, wins; a URL
+  deck (`?cloudcov`) or a URL storm (`?weather=storm`) opens Fair, as before. v1 still opens Fair. (The staged first visit's storm beat went with the stage, owner 2026-11-13.)
 - **Streaming:** the maps, the catalogue and the lights (≈ 1.1 MB) load after the first frame once the sun is under +8°
   (`NIGHT.loadBelowDeg`; a capture: before it); every texture and buffer is made at load at its full size or cap, so nothing
   is created later and the record's `band` stays 0 until the maps are in. `?night=0` is the old black night (the A/B).
