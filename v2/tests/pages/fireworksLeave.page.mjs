@@ -104,7 +104,9 @@ try {
   }
   // ---------------- Fireworks → Golden mid-show: nothing left in the sky, no post, no sound ----------------
   {
-    const up = await waitBursts(page, 14);
+    // (the page starts at Lakeside Marina: the mouth's show is 10 km off and drawn far, with no smoke; South Lake's, 1.25 km off,
+    // starts 15 show s later, so its first smoke is up by 22 s)
+    const up = await waitBursts(page, 22);
     const f0 = await FW(page);
     check(up && f0.live > 0 && f0.puffs > 0 && f0.gpu.post, `the show is up again: stars, smoke, the post (${JSON.stringify(f0)})`);
     const c1 = await cuts(page);

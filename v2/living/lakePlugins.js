@@ -552,7 +552,7 @@ export const FIREWORKS = {
     'sim.show': (fw, c, race, o) => { if (!race || fw.saluting || c.regatta?.showRace) fw.frame(o()); else fw.idle(); },
     'post.bloom': (fw, c, k) => k * fw.mainBloom(),   // the page's bloom's share while the show's own post blooms the stars
   },
-  prime: { stage: 'show', paths: ['capture'], run: (fw, c, simT) => fw.prime(simT) },   // a capture: the show seeked to its pinned time before the first frame
+  prime: { stage: 'show', paths: ['capture'], run: (fw, c, simT) => fw.prime(simT, c.eye) },   // a capture: the show seeked to its pinned time before the first frame
   stats: (fw) => ({ fireworks: fw ? fw.stats() : null }),
   hook: (fw) => ({ fireworks: fw }),   // the show (stats, the state, the GPU side)
 };

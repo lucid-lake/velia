@@ -413,8 +413,35 @@ bursts' wash on the land and the boat (v1's FLASH_LOOK); the show's night (sky �
 copies the picture first (it reads the colour under it); the cost measured in-page (ABBA) is under 0.1 ms on the Mac. Still
 different: the smoke is its brightest 32 lit puffs, added into the stars' target (graded with them; v1: all 160 in its own
 target, covering each other); the glow
-from the bank's brightest 4 slots; no far shows (South Lake, Tahoe City) on the horizon; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers, no barges' tow
+from the bank's brightest 4 slots; no Tahoe City show on the horizon; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers, no barges' tow
 or solidity, no anchor light; the show runs in real time from the page's hour, not on v1's evening clock.
+
+### Two sites: past the mouth and South Lake (feat/south-lake-fireworks, 2026-11-29)
+
+The lake has two July 4th shows on the same evening (barges out 20:30–23:30, show s 0 at 21:44): the mouth's (above) and
+South Lake's own, "Lights on the Lake", at its real place: barges anchored off Stateline (Visit Lake Tahoe's event listing;
+South Tahoe Now, 2018-07-05 and 2023-05-16: "three barges anchored near Stateline"). No source gives coordinates, so
+`sim/fireworksSite.js southSite` puts its middle on the California-Nevada line's run into the lake (38.9700 N, 119.9557 W),
+about 450 m off Lakeside Beach and Edgewood: (12546, −1769), 1.25 km from Lakeside Marina's mouth on 344°, the barges in
+11.6 m or more, 590 m or more from the marina's way out, 600 m or more from the paddle-wheeler (v2's two barges, not the real
+three). The two sites are 10.0 km apart; the mouth's is 10.45 km from the marina on 277°.
+- **One script, one ring** (`sim/fireworks.js lakeShow`): each site's `gameShow` on its own barges with its own seed
+  (seed + 50,000 for South Lake), South Lake's 15 show s later (21:45 on the day clock, the real show's start), joined and
+  sorted; `e.site` and the joined barge index (`lakeBarges`) on each event. The stars, the water's mirror, the occlusion and
+  the props read the one list, so both shows reflect and hide behind the land. `?fwsouth=0` keeps the mouth's alone (the A/B).
+- **The far show draws cheaply** (`FAR`): a shell whose barge is more than 5 km from the camera when it is written keeps 36 stars
+  (v1's horizon tier, `thinStars`), no smoke and no slot in the flash bank (whose 8 slots light the land, the boat and the
+  smoke near the camera; the bank picks by brightness, not distance). A capture whose camera is placed after its prime seeks
+  again on its first frame when the far set changed. Cost (gpuWorkMedian, marina pose facing South Lake, 2332 × 1458, ABBA × 4,
+  load average 2.6–6.6 with another helper's jobs): the show adds +0.73 ms at 100 s, +1.19 at 200, +0.77 at 288 over no
+  fireworks; the mouth's show alone from there +0.47 to +0.56 (main before this: +0.55 to +0.67, 64 k slots at 288, now 5.7 k).
+- **Sound per site** (`audio/fireworks.js` `sites`): each show's own plan, voices, finale wall and crowd (the cheer from its
+  own beach, the murmur falling off past 1 km: src/fireworks/sound.js `crowd`), so the far show is faint and late by its own
+  distance (the mouth's bang about 31 s late at the marina, South Lake's about 4 s).
+- **Cruise** turns toward the nearer show's middle, chosen while its view is not turned (no snap mid-show). The fireworks scene's
+  turn (the Fireworks pick where she is, an evening birth's facing) faces the nearer show too.
+- The fireworks scene's start (`showStartPose`) stays the mouth's; no South Lake start is added: the birthplaces already hold two
+  (Lakeside Marina, 1.27 km from the show on 344°, and Off Ski Run, 1.16 km on 40°), and a saved pick wins over the show's start.
 
 ### Budgets (measured 2026-11-13 on the M5 Pro Mac, headless Chrome, 2560 × 1600 backing, 60 frames, the GPU shared with other helpers' jobs; A/B by `?layers=` with and without `fireworks`, the same camera)
 | Show time | Without (ms) | With (ms) | Fireworks (ms) | What is in the air |
