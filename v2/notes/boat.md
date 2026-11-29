@@ -148,6 +148,39 @@ untouched). **The lines:** the jib sheets and the jib halyard navy, the main hal
 (`mesh.js ROPE`). Not changed: the hull's lines (no plumb bow: the GLB and the physics share the shape), the deck's cream, the
 dodger and the lazy bag (the owner's cockpit).
 
+### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
+With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real
+detail. v1's lazy bag (`src/boat/spars-detail.js lazyBag`, two flat open panels) is no longer drawn by v2; v1 is unchanged.
+
+**The bag** (`boomBag.js bagMesh`): a stack pack in the boat's canvas (`canvas.json`, toast by default: the dodger's colour, faded as
+`models.js canvasColours`; real boats match the two), with the trim's navy on the foot's binding, a thin binding on the top edges and
+the D-rings' reinforcing patches. Shut over the flaked main it is a loaf 0.34 m over the boom's top at its tallest (a third aft, where
+the slides and the head stack), 0.17 m a side, gathered to the boom at both ends; its top edges meet under a canvas zip flap with the
+dark teeth beside it. The cloth is displaced along its normal by the flaked main: soft lumps (0.47 m and 0.81 m periods), creases
+where it over-packs, the sail's three battens as straight ridges along the boom, the bag's own stiffening batten under the top edge,
+tension creases fanning down from each D-ring and the canvas's small wrinkles; vertical seams about a metre apart; the folds' valleys
+darkened in the vertex colour. The top edge sags 14 mm between the lazy jacks shut, 36 mm open. Roughness 0.97 and over is the solid
+shader's fabric (`render/boat.js solidCol`): next to no sky mirror and a weaker sun lobe (the bag read white-blue at a grazing angle).
+
+**The hoist and the drop:** `bagOpen(furl)` unzips it over the first 12 % of the hoist (furl 0.995 to 0.88: about 1 s of the crew's
+8 s), the sides flaring out and up to the jacks; the topology is fixed, so `refillBag` rewrites only positions and normals (2 ms on the
+CPU) when the open amount moves by 1/24. The main is not drawn while furl is over 0.975 (it is the flaked cloth inside the shut bag);
+it shows from there with its head about 0.5 m up at the mast, rising out of the opening bag. The drop runs the same in reverse. The
+lazy jacks end on the bag's D-rings shut or open (`bagTop`, the line set held 3 cm inside the main's belly). A tied-in reef's roll
+rides on the shut bag's top edge (`reefBundle(main, open)`). Two reef pennants run from the end cap's sheaves up the leech to their
+cringles (navy, grey-blue). The near rivals keep an open bag of their own (their sails are set).
+
+**The boom's fine parts** (`boomDetail`, the boom mesh's indices after `coreCount`): the reefing horns at the gooseneck, the pins'
+heads and split ring, the bag's bolt-rope slots, cheek plates at the line exits, three line saddles, a second mainsheet block on its
+own bail 0.32 m aft with a becket, the vang's fork and clevis pin, the end cap's sheaves in their slots, the topping lift's shackle
+and the preventer bail. They and the bag's D-rings draw only inside the models' detail distance (24 ± 1 m) and where
+`src/core/features.js boomDetail` allows them (a phone: off; `?boomdetail=0|1`). They cast no shadow.
+
+**Cost:** the boom 2,896 → 3,208 triangles (1,456 core + 1,752 detail; v1's bag's 1,440 gone), the bag 8,276 (outer 4,400, inner
+2,640 drawn only while open, flap and zip 660, D-rings 576): shut at the marina +5,600 triangles drawn, sailing +10,300. No new
+pipeline, texture or asset bytes (all built in code); the bag's two vertex sets (the player's and the rivals') 0.62 MB of GPU
+buffers; the bag adds one draw a boat (two while it is shut: the outer face, then the flap and zip).
+
 ### The instruments (M4: render/boat/instruments.js, render/boatInstruments.js)
 v1's `src/boat/instruments.js` on the world boat: the compass card (a 0.072 m disc at HULL (0, 1.305, 2.45), canvas north
 held on world north: three's `rotation.x = −90°`, `rotation.z = heading`) with the lubber line on its aft edge, and the

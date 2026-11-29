@@ -11,6 +11,7 @@ import { MeshData, solveRig, buildSpars, sparsFor, wireArrays, srgb, MAT as SPAR
 import { mainPoint, jibPoint, sailParams, boomPoint, jibClew, insideMain, offMast, LUFF_Z, RIG as RIG_DEFAULT } from '../../../src/boat/rig.js';
 import { COCKPIT as CK, toRig } from '../../../src/boat/cockpitPoints.js';
 import { hullShape, toHull } from './hullShape.js';
+import { boomDetail, bagTop as bagRing, bagOpen } from './boomBag.js';
 
 // the art bible's colours (blender/m1_hull.py P.colours, linear RGB) and the materials (metalness, roughness)
 // the race livery (2026-11-25): the boot top cream (boatModels.js LIV_CREAM; the tinted topsides start over it, boat.js topsides())
@@ -153,9 +154,13 @@ function foil(md, { x, zc, y0, y1, chord0, chord1, thick, rake }, col, mr, k = 1
 }
 
 // --- the spars (v1's, as they are) ------------------------------------------------------------------------------------
+// v2's boom (boat/boomBag.js): v1's extrusion and fittings without v1's lazy bag (the bag is its own mesh, unzipped by the furl), then the
+// boom's fine parts after them: boom.coreCount indices are always drawn, the rest only inside the detail distance (boatModels.js LOD)
 export function buildRigParts(dims = DEFAULT_DIMS) {
   const rig = solveRig(sparsFor(dims)), g = buildSpars(rig);
-  return { rig, mast: { ...g.mast.arrays(), triangles: g.mast.triangleCount }, boom: { ...g.boom.arrays(), triangles: g.boom.triangleCount }, wires: g.wires, furler: g.furler };
+  const bare = buildSpars(solveRig({ ...rig.S, stackPack: false })).boom, coreCount = bare.i.length;
+  boomDetail(bare, rig);
+  return { rig, mast: { ...g.mast.arrays(), triangles: g.mast.triangleCount }, boom: { ...bare.arrays(), triangles: bare.triangleCount, coreCount }, wires: g.wires, furler: g.furler };
 }
 // the race look (2026-11-25): v1's anodised spars in carbon: every vertex in the aluminium colour (the mast's and boom's extrusions,
 // the spreaders) goes to a clear-coated carbon (a near-black dielectric at a satin gloss: the sky's mirror on it reads as the weave's
@@ -251,7 +256,7 @@ const legs = (pts, slacks, floor) => pts.slice(1).flatMap((p, i) => sag(pts[i], 
 export const travellerCarX = (boomRad, trav = 0) => Math.max(-0.58, Math.min(0.58, boomPoint(boomRad, DECKPTS.traveller(0)[2] - 0.12)[0] * 0.6 - (Math.sign(boomRad) || 1) * 0.35 * trav));
 // the race look (2026-11-25): colour-coded lines, the Velia palette: the sheets cream, the jib sheets navy, the main halyard brass,
 // the jib halyard navy, the lazy jacks and the topping lift graphite (red and green stay the lights' and the marks')
-const ROPE = { sheet: srgb(0xe8e4da), jibSheet: srgb(0x2b3f6b), mainHal: srgb(0xb08e4c), jibHal: srgb(0x2b3f6b), jack: srgb(0x3a3f45) };
+const ROPE = { sheet: srgb(0xe8e4da), jibSheet: srgb(0x2b3f6b), mainHal: srgb(0xb08e4c), jibHal: srgb(0x2b3f6b), jack: srgb(0x3a3f45), reef2: srgb(0x6b7a8c) };   // reef2: the second reef's pennant, a grey-blue beside the first's navy
 
 // the working jib sheet's tail in the crew's hand (render/boat/crew.js C.tail()): from the self-tailer on its side's winch to her hand
 // (HULL frame), a little slack, then its loose end down to the sole beside her; into out (reused), RIG frame
@@ -295,14 +300,23 @@ export function lineSet(state, t = 0) {
   out.push({ name: 'topping-lift', points: sag([0, RIG.mastTop - 0.05, LUFF_Z + 0.05], boomPoint(p.main.boomRad, RIG.boom - 0.05), 0.004, SEGS, CABIN), diameterM: 0.006, color: ROPE.jack });
   // held inside the main's belly off the mast (rig.js insideMain: the leeward ones ran into the cloth ≈ 0.2 m aft of it)
   // (the first leg gets points 2–12 cm off the mast, so the one crossing stays at the luff groove, inside the mast's width)
-  const jack = (pts) => offMast(pts).map((q, i) => (i < 1 ? q : insideMain(q.slice(), p.main, 0.02)));
+  const open = bagOpen(state.furl ?? 0);
+  const jack = (pts) => offMast(pts).map((q, i) => (i < 1 ? q : insideMain(q.slice(), p.main, 0.03)));
   for (const sx of [1, -1]) {   // the lazy jacks: from the mast under the lower spreaders down to the boom (the bag's top edge)
     const m0 = [sx * 0.06, RIG.spreaders[0].y - 0.15, 0.04], m1 = [sx * 0.06, RIG.spreaders[0].y - 0.65, 0.05];
-    const bag = [0.95, 1.95, 2.80].map((zj) => boomPointSide(p.main.boomRad, zj, sx * 0.14, 0.12));
+    const bag = [0.95, 1.95, 2.80].map((zj) => { const q = bagRing(zj, sx, open); return boomPointSide(p.main.boomRad, zj, q[0], q[1]); });   // the bag's D-rings (boat/boomBag.js), zipped or open
     out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-a`, points: jack(legs([m0, bag[1], bag[2]], [0.002, 0.004], CABIN)), diameterM: 0.005, color: ROPE.jack });
     out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-c`, points: jack(legs([m1, bag[0]], [0.004], CABIN)), diameterM: 0.005, color: ROPE.jack });
   }
-  out.push(...reefBundle(p.main));
+  // the reef pennants: from the end cap's sheaves (src/boat/spars-detail.js boomFittings) up the leech to each reef's cringle (a reef
+  // tied in: its cringle is down on the boom, the pennant short and taut); with the main down they run into the bag's aft end
+  const r0 = (p.main.reef ?? 0) >= 1 ? RIG.reefs[Math.min(RIG.reefs.length - 1, Math.floor(p.main.reef))] : RIG.reefs[1] * Math.max(0, p.main.reef ?? 0);
+  [[1, -0.032, ROPE.jibHal], [2, 0.028, ROPE.reef2]].forEach(([k, y, color], i) => {
+    const v = Math.max(0, (RIG.reefs[k] - r0) / (1 - r0));
+    const cap = boomPointSide(p.main.boomRad, RIG.boom + 0.15 - 0.115, (i ? -1 : 1) * 0.05, y), cr = mainPoint(1, v, p.main, null, [0, 0, 0]);
+    out.push({ name: `pennant-${k}`, points: sag(cap, cr, 0.006 + 0.01 * v, 8, -1), diameterM: 0.008, color });
+  });
+  out.push(...reefBundle(p.main, open));
   return out;
 }
 // The tied-in reef (owner, 2026-11-16: the reef must read on the boom, the main up or down): the reefed cloth flaked along the
@@ -310,18 +324,22 @@ export function lineSet(state, t = 0) {
 // sails.js reef-bundle so it reads from the cockpit), with the reef points tied round it, the bag and the boom every 0.40 m; the same with the main up or down.
 // Nothing without a reef. RIG frame, ribbons.
 export const REEF_ROLL = Object.freeze({ from: 0.45, end: 0.9, base: 0.1, perReef: 0.05, tieEvery: 0.4, tie: 0.014, y: 0.27 });   // y: the roll's axis over the boom's, m: cresting the open lazy bag's top edge (src/boat/spars-detail.js BAG: up to 0.30 m over the boom's top)
-export function reefBundle(main) {
+// open: the lazy bag's (boat/boomBag.js bagOpen): zipped shut over the stowed main, the roll rides on its top edge instead
+export function reefBundle(main, open = 1) {
   const rf = main.reef ?? 0; if (rf <= 0.02) return [];
-  const R = REEF_ROLL, d = R.base + R.perReef * Math.min(2, rf), a = main.boomRad ?? 0, L = RIG.boom * R.end, y = R.y + d * 0.25;
+  const R = REEF_ROLL, d = R.base + R.perReef * Math.min(2, rf), a = main.boomRad ?? 0, L = RIG.boom * R.end;
+  const yAt = (z) => R.y + (bagRing(z, 1, 0)[1] - 0.004 - R.y) * (1 - open) + d * 0.25, y = yAt((R.from + L) / 2);
   // the roll as two strands either side of the cloth's plane (a ribbon faces the camera: one strand centred on the plane
   // would sit in the lowered cloth seen from the beam and vanish)
   const rolls = [-1, 1].map(() => []), ties = [];
-  for (let z = R.from; z <= L + 1e-6; z += (L - R.from) / 10) [-1, 1].forEach((sx, i) => rolls[i].push(boomPointSide(a, z, sx * d * 0.3, y)));
+  for (let z = R.from; z <= L + 1e-6; z += (L - R.from) / 10) [-1, 1].forEach((sx, i) => rolls[i].push(boomPointSide(a, z, sx * d * 0.3, yAt(z))));
   // the reef points: a tie round the bundle, the bag and the boom every 0.40 m (seen from the cockpit below the boom, where the
   // bag hides the roll): a cream line over the navy bag. The ring's points: over the roll, down the bag's sides, under the boom
-  const ring = [[-0.02, y + d * 0.5], [-0.12, R.y - 0.02], [-0.2, 0.17], [-0.07, -0.05], [0, -0.085], [0.07, -0.05], [0.2, 0.17], [0.12, R.y - 0.02], [0.02, y + d * 0.5]];
-  for (let z = R.from + R.tieEvery / 2, k = 0; z < L; z += R.tieEvery, k++)
+  const ringAt = (z) => { const y = yAt(z), dy = y - d * 0.25 - R.y; return [[-0.02, y + d * 0.5], [-0.12, R.y - 0.02 + dy], [-0.2, 0.17], [-0.07, -0.05], [0, -0.085], [0.07, -0.05], [0.2, 0.17], [0.12, R.y - 0.02 + dy], [0.02, y + d * 0.5]]; };
+  for (let z = R.from + R.tieEvery / 2, k = 0; z < L; z += R.tieEvery, k++) {
+    const ring = ringAt(z);
     ties.push({ name: `reef-tie-${k}`, points: [...ring, ring[0]].map(([dx, dy]) => boomPointSide(a, z, dx, dy)), diameterM: R.tie, color: ROPE.sheet });
+  }
   return [...rolls.map((points, i) => ({ name: `reef-bundle-${i ? 'S' : 'P'}`, points, diameterM: d * 0.8, color: REEF_CLOTH })), ...ties];
 }
 const REEF_CLOTH = srgb(0xe9e3d3);   // the cloth's cream, a shade under the hoisted panel in the sun
