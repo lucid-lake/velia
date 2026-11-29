@@ -10,7 +10,9 @@
 // It is off when enabled() says so (Settings › Screen › button tips: html[data-lk-tips=off], src/ui/tips.js).
 //
 //   const tags = createNameTags({ side: 'up' | 'down' });
-//   tags.add(button, { side, shown, name });   // per button: its side, "is its word on screen", its tag text
+//   tags.add(button, { side, shown, name, hold });   // per button: its side, "is its word on screen", its tag text; hold: false
+//                                                    // keeps a finger's long-press off it (a drag control, or one whose click
+//                                                    // handler does not ask consumed()); a mouse's hover still names it
 //   if (tags.consumed(button)) return;   // in the button's click handler
 //   tags.forget(button); tags.dispose();
 // Its name comes from (in order) data-tip, else the aria-label with its "(K)" key, else the .w word.
@@ -29,7 +31,7 @@ const CSS = `
 `;
 
 // the word is on screen: laid out, not display:none (the bars hide their words where they do not fit, and on a phone)
-function wordShown(b) {
+export function wordShown(b) {
   const w = b?.querySelector?.('.w');
   if (!w) return false;
   const cs = globalThis.getComputedStyle?.(w);
@@ -121,7 +123,7 @@ export function createNameTags({ root = document.body, side = 'up', shown = word
       clear();
       if (!touchy(e)) { hide(); return; }   // a mouse press is the press
       eaten = null;
-      if (!enabled()) return;
+      if (!enabled() || o(b).hold === false) return;
       pend = b; timer = setTimeout(() => { timer = null; pend = null; show(b, { touch: true }); eaten = b; }, NAME_TAG.holdMs);
     });
     const up = (e) => {

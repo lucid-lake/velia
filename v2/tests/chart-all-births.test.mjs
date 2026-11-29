@@ -23,8 +23,8 @@ const sha = (f) => createHash('sha256').update(readFileSync(resolve(ROOT, f))).d
 const FAKE = { id: 'fake-cove', region: 'fake-east', name: 'Fake cove', x: 9000, z: -5200, why: 'A test.' };
 const FAR = { id: 'fake-far', region: 'fake-north', name: 'Fake far', x: 3000, z: -26000, why: 'A test.' };
 
-// the sizes the page tests open: the desktop and the tablet beside the panel (its width: clamp(300px, 26vw, 360px)), a phone's box
-const panelW = (w) => Math.min(360, Math.max(300, 0.26 * w));
+// the sizes the page tests open: the desktop and the tablet beside the panel (its width: 300 px at every size), a phone's box
+const panelW = () => 300;
 const PANEL = [[1280, 720], [1920, 1080], [1280, 650], [1180, 820]].map(([w, h]) => ({ name: `${w}x${h}`, w, h, insets: { left: panelW(w) }, size: 'menu', card: false }));
 const BOX = [[611, 228], [451, 213]].map(([w, h]) => ({ name: `box ${w}x${h}`, w, h, insets: {}, size: 'card', card: true }));
 

@@ -5,7 +5,7 @@
 //                  after it); a press sets the target and NAV takes her there with the map still open: the boat closes on it under it
 //   double-click   a double-click on the map's water is Sail here's shortcut (the target moves there, NAV stays on)
 //   the boat       the map draws the Coach's boat (the cockpit's drawing) at her trim in place of the sloop glyph
-//   the dock       the left panel slides out 3 s after the pointer went to the map; the pointer at the left edge brings it back
+//   the panel    the left panel stays open at its narrow 300 px with the pointer on the map (no dock); the map's inset beside it
 //   the line       with a target and NAV on, a line from the boat to the target in the route's dashed ink, through the planner's bends (never over
 //                  land); absent with no target or NAV off; clears when the target clears
 //   the boat       a click on the map's boat closes the map and she sails on from where she is (NAV kept); a click near but not on her still
@@ -66,15 +66,12 @@ try {
   check(a1.mode === 'to' && a1.d < a0.d - 15, `she closes on it under the open map (${a0.d?.toFixed(0)} → ${a1.d?.toFixed(0)} m)`);
   const boat = await page.evaluate(() => { const b = document.querySelector('.lk-livechart .lkp-cb'); return b ? { vis: getComputedStyle(b).visibility, w: b.getBoundingClientRect().width, hull: !!b.querySelector('.hull'), rows: b.querySelector('.rw.c1')?.textContent ?? '' } : null; });
   check(boat && boat.vis !== 'hidden' && boat.hull && /reach|beat|run|close|broad|irons/i.test(boat.rows), `the map draws the Coach's boat (${JSON.stringify(boat)})`);
-  // the dock: out 3 s after the pointer went to the map; back at the left edge
+  // the panel stays open (no dock): 4 s with the pointer on the map
   await page.mouse.move(800, 400); await page.mouse.move(820, 420);
-  await page.waitForTimeout(3800);
-  const out = await page.evaluate(() => ({ dock: document.getElementById('lk-load').dataset.dock ?? null, r: document.querySelector('#lk-load .lk-card').getBoundingClientRect().right, inset: window.__velia.m4.ui.services.get('liveChart').state.insets.left }));
-  check(out.dock === 'out' && out.r <= 0 && out.inset === 0, `the panel slid out like a dock (right ${Math.round(out.r)} px, the map's inset ${out.inset})`);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-chart-sailing-panel-hidden-1280x720.png` });
-  await page.mouse.move(2, 360); await page.waitForTimeout(600);
-  const back = await page.evaluate(() => ({ dock: document.getElementById('lk-load').dataset.dock ?? null, l: document.querySelector('#lk-load .lk-card').getBoundingClientRect().left }));
-  check(!back.dock && Math.abs(back.l) < 2, `the left edge brings it back (${JSON.stringify(back)})`);
+  await page.waitForTimeout(4000);
+  const stay = await page.evaluate(() => ({ dock: document.getElementById('lk-load').dataset.dock ?? null, l: document.querySelector('#lk-load .lk-card').getBoundingClientRect().left, w: document.querySelector('#lk-load .lk-card').getBoundingClientRect().width, inset: window.__velia.m4.ui.services.get('liveChart').state.insets.left }));
+  check(!stay.dock && Math.abs(stay.l) < 2 && Math.abs(stay.w - 300) < 2 && Math.abs(stay.inset - stay.w) < 2, `the panel stays open at its narrow 300 px, the map's inset beside it (${JSON.stringify(stay)})`);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-chart-sailing-panel-open-1280x720.png` });
   await page.mouse.move(700, 400);
   // the double-click: Sail here's shortcut
   const T2 = [3300, -1300], q2 = await toClient(...T2);

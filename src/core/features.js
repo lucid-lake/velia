@@ -134,6 +134,11 @@ export const POLICIES = Object.freeze({
   // Setup over the live scene: a change shows at once. A desktop and a tablet take the chart away while Setup is open and show the
   // lake behind the card, the camera turned so the boat sits in what the card leaves; a phone's Setup card fills the screen, so the
   // lake stays paused under it (no frame drawn, as the menu)
+  // the map moves while the pointer rests at its edge (v2/ui/chart/edgePan.js): it needs a hovering pointer, so a desktop with a mouse
+  // or a trackpad (a touch laptop too); a finger has no hover, and a tablet's map takes a finger's targets (fingerTargets), so neither
+  chartEdgePan: { fixed: false, axes: 'input, form', aliases: '?touch=1|0',
+    why: 'the chart pans while a mouse rests in a band at its edge (after 0.3 s; none beside the open panel) on a desktop with a mouse or trackpad; never on a finger device or a tablet',
+    tier: (p) => (p.input !== 'touch' && p.form === 'desktop' ? 'on' : 'off') },
   setupScene: { fixed: true, axes: 'form', aliases: '',
     why: 'Setup over the live lake (no chart behind it, the boat beside the card) on a desktop and a tablet; a phone keeps its full-screen card and the paused lake',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },

@@ -1,7 +1,10 @@
-// The map's crosshair, layers, wake and the water's card on the real v2 page (owner go 2026-11-18), 1280 × 720, a mouse,
+// The map's cursor reading, edge pan, layers, wake and the water's card on the real v2 page (owner go 2026-11-18), 1280 × 720, a mouse,
 // then a phone at 844 × 390:
-//   cursor    the crosshair is the map's pointer (no grab hand at rest), the hand only while a drag holds it; the eased crosshair
-//             settles on the pointer and snaps to a point within 22 px
+//   cursor    the system crosshair is the map's pointer (no grab hand at rest), the hand only while a drag holds it; no drawn crosshair:
+//             the reading sits beside the pointer with no lag, and reads a point within 22 px
+//   edge      the map moves while the mouse rests at its edge (edgePan.js): the panel always open at 300 px; a hand crossing the west
+//             band to the panel moves nothing; none over a chip; the right edge moves it east with a chevron cursor; resting in the
+//             west band (just right of the panel) moves it west; the phone has none
 //   wake      a short sail leaves a wake; Setup › Sail › your wake › forget clears it; reload voyages: only the last 3 are kept and drawn
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
 //   where to  the bar is Birthplaces · Anchorages; a chip shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
@@ -74,15 +77,36 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
 // ---------------- desktop ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
-  // the entrance: the crosshair is the pointer; the eased crosshair settles on it
-  check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-layers') && !!document.querySelector('.lk-livechart .lkc-xh')), 'entrance: the layer toggles and the crosshair are on by default');
+  // the entrance: the system crosshair is the pointer; the reading sits beside it at once (no drawn crosshair, no lag)
+  check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-layers') && !!document.querySelector('.lk-livechart .lkc-rd') && !document.querySelector('.lk-livechart .lkc-xh')), 'entrance: the layer toggles and the cursor reading are on by default; no drawn crosshair');
   check(await cursorCss(page) === 'crosshair', `cursor: the crosshair at rest, no grab hand (${await cursorCss(page)})`);
   await page.mouse.move(900, 300); await page.mouse.move(940, 340, { steps: 4 }); await wait(page, 120);
   let s = await lc(page);
-  const lagging = s.ux.cursor && Math.hypot(s.ux.cursor.x - 940, s.ux.cursor.y - 340) > 0.5;
-  await wait(page, 700); s = await lc(page);
-  check(s.ux.cursor && Math.hypot(s.ux.cursor.x - 940, s.ux.cursor.y - 340) < 1.5, `crosshair: settles on the pointer (${JSON.stringify(s.ux.cursor)}; trailing it just after the move: ${lagging})`);
-  await shot(page, '01-entrance-crosshair-latlong');
+  check(s.ux.cursor && Math.hypot(s.ux.cursor.x - 940, s.ux.cursor.y - 340) < 1.5 && s.ux.cursor.lines.length === 1 && /′ N/.test(s.ux.cursor.lines[0]), `reading: at the pointer at once, the position alone at the entrance (${JSON.stringify(s.ux.cursor)})`);
+  await shot(page, '01-entrance-reading-latlong');
+
+  // the edge pan at the entrance (the panel always open, 300 px): a hand crossing the west band to the panel moves nothing
+  check(s.edge?.on === true, `edge: on for a desktop mouse (${JSON.stringify(s.edge)})`);
+  await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 2, animate: false }); }); await wait(page, 300);
+  s = await lc(page);
+  const v0 = s.view, panelR = s.insets.left;
+  check(Math.abs(panelR - 300) < 2, `panel: the narrow 300 px at 1280 px (${panelR})`);
+  await page.mouse.move(800, 360, { steps: 3 }); await page.mouse.move(200, 380, { steps: 6 }); await wait(page, 1000); s = await lc(page);
+  check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: crossing the west band to the panel moves nothing (${JSON.stringify(s.edge)}; moved ${(s.view.cx - v0.cx).toFixed(1)} m)`);
+  await shot(page, 'edge-1-to-the-panel-no-scroll');
+  const chip = await page.evaluate(() => { const r = document.querySelector('.lk-livechart .lkc-layers button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 4 }; });
+  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(chip.x, chip.y, { steps: 6 }); await wait(page, 1000); s = await lc(page);
+  check(!s.edge.dir && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: over a chip at the top edge the map stays (${JSON.stringify(s.edge)})`);
+  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(1278, 360, { steps: 6 }); await wait(page, 250); s = await lc(page);
+  const passing = s.view.cx - v0.cx;
+  await wait(page, 250); s = await lc(page);
+  const moving = s.edge.dir, chevron = /^url\("data:image\/svg\+xml/.test(await cursorCss(page));
+  await wait(page, 600); s = await lc(page);   // the whole bay's view reaches the paper's east edge soon: there it stops and the cue goes
+  check(moving === 'e' && s.view.cx - v0.cx > 50 && Math.abs(passing) < 0.01, `edge: at the right edge the map moves east after the delay (still at 0.25 s: ${passing.toFixed(1)} m; then ${(s.view.cx - v0.cx).toFixed(0)} m, ${moving})`);
+  check(chevron, 'edge: the chevron cursor while it moves');
+  await page.mouse.move(800, 360, { steps: 3 }); await wait(page, 120); s = await lc(page);
+  const vStop = s.view.cx; await wait(page, 300); s = await lc(page);
+  check(!s.edge.dir && Math.abs(s.view.cx - vStop) < 0.01 && await cursorCss(page) === 'crosshair', 'edge: back on the middle it stops at once, the crosshair again');
   await page.mouse.down(); await page.mouse.move(980, 360, { steps: 5 });
   check(await cursorCss(page) === 'grabbing', `cursor: the hand only while a drag holds the map (${await cursorCss(page)})`);
   await page.mouse.up(); await wait(page, 200);
@@ -101,19 +125,30 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await shot(page, '02-menu-wake-after-sail');
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 700);
 
-  // the crosshair's reading from the boat, and the magnet
+  // the west band, just right of the always-open panel: resting there moves the map west, like the other edges
+  await page.mouse.move(700, 400, { steps: 4 }); await wait(page, 200); s = await lc(page);
+  const vL = s.view, west = s.insets.left + 6;
+  await page.mouse.move(west, 410, { steps: 6 }); await wait(page, 1100); s = await lc(page);
+  check(s.edge.dir === 'w' && vL.cx - s.view.cx > 50 && s.insets.left >= 298, `edge: resting at the panel's edge (x ${west}) moves the map west; the panel stays (${(vL.cx - s.view.cx).toFixed(0)} m, ${s.edge.dir})`);
+  await shot(page, 'edge-2-west-band-scrolling');
+  await page.mouse.move(160, 450, { steps: 3 }); await wait(page, 300); s = await lc(page);
+  const vP = s.view.cx; await wait(page, 300); s = await lc(page);
+  check(!s.edge.dir && Math.abs(s.view.cx - vP) < 0.01, 'edge: onto the panel it stops at once');
+  await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 700);
+
+  // the cursor's reading from the boat, and the magnet
   const w1 = await spot(page, { dist: 320 });
-  if (w1) { const q = await toClient(page, w1.x, w1.z); await page.mouse.move(q.x, q.y, { steps: 4 }); await wait(page, 700); }
+  if (w1) { const q = await toClient(page, w1.x, w1.z); await page.mouse.move(q.x, q.y, { steps: 4 }); await wait(page, 300); }
   s = await lc(page);
-  check(!!s.ux.cursor && !s.ux.snapped, 'crosshair: on open water, the bearing and distance from the boat (no snap)');
-  await shot(page, '03-crosshair-bearing');
+  check(!!s.ux.cursor && !s.ux.snapped && /°T {2}\d/.test(s.ux.cursor.lines[0]) && s.ux.cursor.lines.length === 2, `reading: on open water, the bearing and distance from the boat over the position, no snap (${JSON.stringify(s.ux.cursor?.lines)})`);
+  await shot(page, '03-reading-bearing');
   const poi = s.pois.find((p) => p.px > s.insets.left + 60 && p.px < s.w - 120 && p.py > 80 && p.py < s.h - 90);
   if (poi) { await page.mouse.move(poi.px + 13, poi.py + 9, { steps: 5 }); await wait(page, 700); }
   s = await lc(page);
   const pNow = s.pois.find((p) => p.id === poi?.id);   // the map follows her: the point's place now
   const dSnap = pNow && s.ux.cursor ? Math.hypot(s.ux.cursor.x - pNow.px, s.ux.cursor.y - pNow.py) : null;
-  check(poi && s.ux.snapped === poi.id && dSnap != null && dSnap < 4, `crosshair: snaps to ${poi?.id} 16 px away (snapped ${s.ux.snapped}, ${dSnap?.toFixed(1)} px off it)`);
-  await shot(page, '04-crosshair-snap');
+  check(poi && s.ux.snapped === poi.id && dSnap != null && dSnap < 4, `reading: reads ${poi?.id} 16 px away (snapped ${s.ux.snapped}, ${dSnap?.toFixed(1)} px off it)`);
+  await shot(page, '04-reading-snap');
   await page.mouse.move(160, 450); await wait(page, 200);
 
   // "where to?" (owner 2026-11-25): the bar is exactly Birthplaces · Anchorages; a chip shows its kind alone AND opens the nearest one's card,
@@ -144,7 +179,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const PREFIX = { birthplaces: /^bp-/, anchorages: /^an-/ };
   for (const id of ['birthplaces', 'anchorages']) {
     s = await where(id);
-    const normal = s.kinds.length;
+    const normal = s.kinds.length, nv = (await lc(page)).view;   // the normal view's kinds, here (a later tap may glide far off)
     await page.click(`.lkc-layers button[data-layer=${id}]`); await wait(page, 900);
     s = await where(id);
     const ok = s.layers.length === 1 && s.layers[0] === id && PREFIX[id].test(s.sel ?? '') && s.card?.action === 'Sail here' && s.pressed.join() === id;
@@ -158,6 +193,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const s2 = await where(id);
     check(s2.sel !== first && PREFIX[id].test(s2.sel ?? '') && s2.card?.action === 'Sail here', `where to: a second tap on ${id} goes to the next nearest (${first} → ${s2.sel})`);
     await page.keyboard.press('Escape'); await wait(page, 600);   // the card's close: Esc
+    await page.evaluate((v) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: v.cx, z: v.cz }, mpp: v.mpp, animate: false }), nv); await wait(page, 500);   // back where normal was counted
     s = await where(id);
     check(s.card === null && s.layers.length === 2 && s.pressed.length === 0 && s.kinds.length >= normal, `where to: Esc closes the card and the normal view returns, no chip lit (${s.kinds}; lit ${s.pressed})`);
   }
@@ -284,6 +320,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await wait(page, 1300);
   const b = await page.evaluate(() => { const e = document.querySelector('.lk-livechart .lkc-lyb'); const r = e?.getBoundingClientRect(); return e ? { w: r.width, h: r.height, x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; });
   check(b && b.w >= 44 && b.h >= 44, `phone: one Layers button in the box, 44 px (${JSON.stringify(b)})`);
+  check((await lc(page)).edge?.on === false, 'phone: no edge pan (a finger has no hover)');
   await shot(page, '15-phone-wake-layers-button');
   if (b) await page.touchscreen.tap(b.x, b.y);
   await wait(page, 300);

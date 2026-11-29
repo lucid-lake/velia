@@ -1,7 +1,9 @@
-// The map's crosshair, layers and wake (2026-11-18, with the defaults): three ideas from the map screens of open-world and sailing games, in the chart's quiet manner:
-//   cursor   a thin full-width crosshair that eases after the pointer (an exponential follow, tau 0.1 s, frame-rate independent;
-//            none under reduced motion), snaps to a shown point within 22 px (the ring tightens, the point lifts), and reads the
-//            spot under it: bearing (true) and distance from the boat, else latitude and longitude. A mouse only: a finger has no hover.
+// The map's cursor reading, layers and wake (2026-11-18, with the defaults): three ideas from the map screens of open-world and sailing games, in the chart's quiet manner:
+//   cursor   the reading beside the pointer, as a chart plotter reads its cursor: bearing (true) and distance from the boat over the
+//            position (at the entrance the position alone), two short lines in the chart's small figures; within 22 px of a shown
+//            point it reads that point, under its name. No lines across the map and no lag (the full-width crosshair that eased
+//            after the pointer is gone: the map now moves at its edge, edgePan.js, and the lines ran into those bands); hidden while
+//            the map moves at its edge (the edge's chevron is the cue then). A mouse only: a finger has no hover.
 //   where to?  the bar at the map's top edge, exactly two chips: Birthplaces · Anchorages (owner 2026-11-25: a sailor always finds a place to explore
 //            and a place to rest; Regatta adds Races). Both kinds draw at every zoom. A chip shows its kind alone AND opens the card of the
 //            one nearest the boat (the start screen: the current start; else the map's centre), Sail here first: one more tap sails
@@ -10,11 +12,11 @@
 //   wake     (no chip: always drawn) the last 3 voyages sailed (newest full, then 60 %, 30 %), kept per device (localStorage, try/catch: a private window simply forgets), drawn
 //            as a soft wash with a fine core under today's track, on the start screen too: an exploring feeling, no fog of war.
 //            Setup › Sail › your wake › forget clears it (ui/wakeRow.js).
-// Plain JS; the DOM and canvas parts take their host. The model parts (easeToward, snapTo, readout, layerOf, createWakeStore) have no
+// Plain JS; the DOM and canvas parts take their host. The model parts (snapTo, readout, readingAt, layerOf, createWakeStore) have no
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';
 
-export const UX = Object.freeze({ tauS: 0.1, snapPx: 22, settlePx: 0.3, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
+export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
 // the bar's own chips (owner 2026-11-25: "the bar only keeps these two"): Birthplaces and Anchorages, what a sailor always finds: a place to
 // explore and a place to rest. Both draw at every zoom (chartModel KINDS: zoom class A). The other points (places, buoys, barges, Tessie's
 // water...) draw as they did, by the zoom rules, and are in no chip. Your wake has no chip: it is always drawn.
@@ -43,12 +45,6 @@ export function nearestOf(rows, kinds, ref, n = 0, skip = null) {
   return skip != null && at(n).id === skip ? at(n + 1) : at(n);
 }
 
-// one step of the eased follow: the cursor moves 1 − e^(−dt/tau) of the way to the target (the same feel at 30 and 120 fps)
-export function easeToward(cur, target, dt, tau = UX.tauS) {
-  if (!cur || tau <= 0) return { x: target.x, y: target.y };
-  const k = 1 - Math.exp(-Math.max(0, dt) / tau);
-  return { x: cur.x + (target.x - cur.x) * k, y: cur.y + (target.y - cur.y) * k };
-}
 // the magnet: the nearest shown point within r px of the pointer, else none (pts: [{ id, px, py }])
 export function snapTo(pts, px, py, r = UX.snapPx) {
   let best = null, bd = r;
@@ -62,13 +58,22 @@ export function dmLine(deg, pos, neg) {   // 38.95416 → 38°57.25′ N (minute
   if (m >= 60) { d += 1; m = 0; }
   return `${d}°${m.toFixed(2).padStart(5, '0')}′ ${deg >= 0 ? pos : neg}`;
 }
-// what the crosshair reads at world (x, z): from the boat, the true bearing and the distance; always the position
+// what the cursor reads at world (x, z): from the boat, the true bearing and the distance; always the position
 export function readout(x, z, boat = null) {
   const [lon, lat] = worldToLonLat(x, z), pos = `${dmLine(lat, 'N', 'S')}  ${dmLine(lon, 'E', 'W')}`;
   if (!boat) return { main: pos, sub: null };
   const dx = x - boat.x, dz = z - boat.z, d = Math.hypot(dx, dz);
   const brg = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;   // x east, z south: north is −z
   return { main: `${String(Math.round(brg) % 360).padStart(3, '0')}°T  ${distWords(d)}`, sub: pos };
+}
+// where the reading sits for a pointer at (px, py) in a w × h map whose free part starts at left: right of and below the pointer (under a
+// snapped point's name: 24 px down), flipped left or up near the far edges. tw, th: the text block's size
+export function readingAt(px, py, { w, h, left = 0, tw, th, snapped = false }) {
+  let x = px + 16, y = py + (snapped ? 24 : 14);
+  if (x + tw > w - 10) x = px - 16 - tw;
+  if (x < left + 6) x = left + 6;
+  if (y + th > h - 60) y = py - 14 - th;
+  return { x, y };
 }
 
 // the wake, by voyage (owner, 2026-11-19: "keep only the last 3 voyages"). A voyage is one page session's sailing: it begins when the session
@@ -132,7 +137,7 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 }
 
 const CSS = `
-.lkc .lkc-xh{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .lkc .lkc-layers{position:absolute;z-index:2;top:14px;left:calc(var(--lkc-in,0px) + (100% - var(--lkc-in,0px)) / 2);transform:translateX(-50%);display:flex;gap:2px;padding:3px 6px;
   background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:999px;white-space:nowrap}
 .lkc .lkc-layers button{appearance:none;background:none;border:0;cursor:pointer;min-height:32px;padding:0 .75em;font:500 15px/1 var(--lk-ui);letter-spacing:.06em;
@@ -152,7 +157,7 @@ const CSS = `
 const LYR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:22px;height:22px"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>';
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
-//   ctx: { el, rgba, ink(), touch(), reduced(), insets(), boat(), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
+//   ctx: { el, rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
 export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, compact = false } = {}) {   // compact: a phone's box (one Layers button opens the chips as a grid)
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -193,56 +198,43 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
       el.querySelector('canvas')?.addEventListener('pointerdown', () => setOpen(false));
     }
   }
-  // ---- the crosshair: its own canvas over the chart's, so the chart's draw never runs for it ----
-  const xc = document.createElement('canvas'); xc.className = 'lkc-xh'; xc.setAttribute('aria-hidden', 'true');
+  // ---- the cursor's reading: its own canvas over the chart's, so the chart's draw never runs for it ----
+  const xc = document.createElement('canvas'); xc.className = 'lkc-rd'; xc.setAttribute('aria-hidden', 'true');
   el.querySelector('canvas')?.after(xc);
-  let ptr = null, cur = null, snap = null, raf = 0, lastT = 0, W = 0, H = 0, dpr = 1, shown = false;
+  let ptr = null, snap = null, lines = null, raf = 0, W = 0, H = 0, dpr = 1, shown = false;
   const wants = () => cursor && !ctx.touch();
   function size() {
     const w = el.clientWidth || 1, h = el.clientHeight || 1, d = Math.min(2, globalThis.devicePixelRatio || 1);
     if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; xc.width = Math.round(w * d); xc.height = Math.round(h * d); }
   }
-  function drawX() {
+  function drawReading() {
     size();
     const g = xc.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (!cur || !ptr) return;
-    const ins = ctx.insets(), ink = ctx.ink(), I = (a) => ctx.rgba(ink, a), x = Math.round(cur.x) + 0.5, y = Math.round(cur.y) + 0.5, gap = snap ? 13 : 9;
-    const L = ins.left, R = W - (ins.right ?? 0);
-    g.lineWidth = 1; g.strokeStyle = I(snap ? 0.42 : 0.3); g.beginPath();
-    g.moveTo(L, y); g.lineTo(x - gap, y); g.moveTo(x + gap, y); g.lineTo(R, y);
-    g.moveTo(x, 0); g.lineTo(x, y - gap); g.moveTo(x, y + gap); g.lineTo(x, H);
-    g.stroke();
-    // the ticks where the lines meet the edges: a chart's border scale, read at a glance
-    g.strokeStyle = I(0.55); g.beginPath(); g.moveTo(L, y); g.lineTo(L + 8, y); g.moveTo(R - 8, y); g.lineTo(R, y); g.moveTo(x, 0); g.lineTo(x, 8); g.moveTo(x, H - 8); g.lineTo(x, H); g.stroke();
-    g.beginPath(); g.arc(x, y, snap ? 11.5 : 5, 0, Math.PI * 2); g.strokeStyle = I(snap ? 0 : 0.75); if (!snap) g.stroke();
-    // the reading: two short lines in the chart's own small figures, a soft dark halo under them
-    const w = ctx.toWorld(snap ? snap.px : cur.x, snap ? snap.py : cur.y), r = readout(w[0], w[1], ctx.boat());
-    g.font = `500 13px ${ctx.uiFont}`; g.textBaseline = 'top';
-    const lines = [r.main, r.sub].filter(Boolean), tw = Math.max(...lines.map((s) => g.measureText(s).width));
-    let tx = x + 16, ty = y + (snap ? 24 : 14); const th = lines.length * 17;   // snapped: under the point's own name
-    if (tx + tw > R - 10) tx = x - 16 - tw; if (ty + th > H - 60) ty = y - 14 - th;
-    g.textAlign = 'left';
-    lines.forEach((s, i) => {
-      g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = ctx.rgba(ctx.halo(), 0.7); g.strokeText(s, tx, ty + i * 17);
-      g.fillStyle = I(i === 0 ? 0.86 : 0.62); g.fillText(s, tx, ty + i * 17);
+    lines = null;
+    if (!ptr || ctx.panning?.()) return;
+    const at = snap ? { x: snap.px, y: snap.py } : ptr, w = ctx.toWorld(at.x, at.y), r = readout(w[0], w[1], ctx.boat());
+    lines = [r.main, r.sub].filter(Boolean);
+    const ink = ctx.ink(), ins = ctx.insets();
+    g.font = `500 13px ${ctx.uiFont}`; g.textBaseline = 'top'; g.textAlign = 'left';
+    const tw = Math.max(...lines.map((s) => g.measureText(s).width)), th = lines.length * 17;
+    const p = readingAt(at.x, at.y, { w: W - (ins.right ?? 0), h: H, left: ins.left ?? 0, tw, th, snapped: !!snap });
+    lines.forEach((s, i) => {   // the chart's own small figures over a soft dark halo
+      g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = ctx.rgba(ctx.halo(), 0.7); g.strokeText(s, p.x, p.y + i * 17);
+      g.fillStyle = ctx.rgba(ink, i === 0 ? 0.86 : 0.62); g.fillText(s, p.x, p.y + i * 17);
     });
   }
   function tick() {
     raf = 0;
     if (!shown) return;
-    const t = performance.now(), dt = Math.min(0.1, lastT ? (t - lastT) / 1000 : 0); lastT = t;
     if (ptr && wants()) {
-      const pts = ctx.points();
-      const s = snapTo(pts, ptr.x, ptr.y);
+      const s = snapTo(ctx.points(), ptr.x, ptr.y);
       if ((s?.id ?? null) !== (snap?.id ?? null)) ctx.hover(s?.id ?? null);
       snap = s;
-      const target = s ? { x: s.px, y: s.py } : ptr;
-      cur = ctx.reduced() ? { ...target } : easeToward(cur ?? target, target, dt);
-      drawX();
-      raf = requestAnimationFrame(tick);   // while the pointer is on the map: the target moves with the map under it too
-    } else { cur = null; snap = null; drawX(); }
+      drawReading();
+      raf = requestAnimationFrame(tick);   // while the pointer is on the map: the map moves under it too (she sails, it follows her)
+    } else { snap = null; drawReading(); }
   }
-  const kick = () => { if (!raf && shown) { lastT = 0; raf = requestAnimationFrame(tick); } };
+  const kick = () => { if (!raf && shown) raf = requestAnimationFrame(tick); };
   const cv = el.querySelector('canvas');
   const onMove = (e) => { if (e.pointerType === 'touch' || !wants()) return; const r = cv.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; kick(); };
   const onLeave = () => { ptr = null; if (snap) ctx.hover(null); snap = null; kick(); };
@@ -265,9 +257,10 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
       fillBar();
     },
     get snapped() { return snap?.id ?? null; },
-    get cursor() { return cur ? { x: +cur.x.toFixed(1), y: +cur.y.toFixed(1), pointer: ptr ? { ...ptr } : null } : null; },
+    // where the reading points (the snapped point, else the pointer) and its lines; null while hidden (no pointer, a finger, the edge pan)
+    get cursor() { const at = snap ? { x: snap.px, y: snap.py } : ptr; return at && lines ? { x: +at.x.toFixed(1), y: +at.y.toFixed(1), pointer: { ...ptr }, lines: [...lines] } : null; },
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
-    show(v) { shown = !!v; if (bar) bar.hidden = !shown || !!lyb; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (shown) kick(); else { ptr = null; cur = null; snap = null; drawX(); } },
+    show(v) { shown = !!v; if (bar) bar.hidden = !shown || !!lyb; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
     destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); bar?.remove(); lyb?.remove(); },
   };
 }

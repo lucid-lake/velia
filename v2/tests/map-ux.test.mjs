@@ -1,16 +1,16 @@
-// the map's crosshair, layers and wake (v2/ui/chart/mapUx.js): the eased follow, the magnet, the reading, the layers, the wake store.
+// the map's cursor reading, layers and wake (v2/ui/chart/mapUx.js): where the reading sits, the magnet, the reading, the layers, the wake store.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { easeToward, snapTo, readout, distWords, dmLine, layerOf, LAYERS, RACES_LAYER, barLayers, nearestOf, createWakeStore, UX } from '../ui/chart/mapUx.js';
+import { readingAt, snapTo, readout, distWords, dmLine, layerOf, LAYERS, RACES_LAYER, barLayers, nearestOf, createWakeStore, UX } from '../ui/chart/mapUx.js';
 import { buildPois, poiShown, hitTest } from '../ui/chart/chartModel.js';
 
-test('the eased crosshair: the same path at 30 and 120 fps, it lags then settles, no lag with tau 0', () => {
-  const run = (fps, secs) => { let c = { x: 0, y: 0 }; for (let i = 0; i < Math.round(fps * secs); i++) c = easeToward(c, { x: 100, y: 50 }, 1 / fps); return c; };
-  const a = run(30, 0.1), b = run(120, 0.1);
-  assert.ok(Math.abs(a.x - b.x) < 1e-9, `frame-rate independent (${a.x} vs ${b.x})`);
-  assert.ok(a.x > 60 && a.x < 66, `one tau in, about 63 % of the way (${a.x.toFixed(1)})`);
-  assert.ok(run(60, 0.5).x > 99, 'settled within 0.5 s');
-  assert.deepEqual(easeToward({ x: 0, y: 0 }, { x: 5, y: 6 }, 0.016, 0), { x: 5, y: 6 });
+test('the cursor\'s reading sits beside the pointer, flips at the far edges, never under the open panel', () => {
+  const box = { w: 1280, h: 720, left: 333, tw: 150, th: 34 };
+  assert.deepEqual(readingAt(600, 300, box), { x: 616, y: 314 }, 'right of and below the pointer');
+  assert.deepEqual(readingAt(600, 300, { ...box, snapped: true }), { x: 616, y: 324 }, 'snapped: under the point\'s name');
+  assert.equal(readingAt(1200, 300, box).x, 1200 - 16 - 150, 'near the right edge: to the left of the pointer');
+  assert.equal(readingAt(600, 680, box).y, 680 - 14 - 34, 'near the bottom: above it');
+  assert.ok(readingAt(340, 300, { ...box, w: 480 }).x >= 333 + 6, 'flipped left, it stays clear of the panel');
 });
 
 test('the magnet: the nearest point within 22 px, none beyond', () => {
