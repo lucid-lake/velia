@@ -1,6 +1,6 @@
 // Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; v2/audio/shuffle.js, playlist.js, music.js,
 // ui/musicRow.js): the deck plays all ten pieces before any repeats; no piece twice in a row and never the A and B of one song back to
-// back, inside a round or across the reshuffle; the gaps stay in 20–45 s; Next song skips to the next card; a race keeps the beds'
+// back, inside a round or across the reshuffle; the music is continuous (each next card 5 s before the last one ends); Next song skips to the next card; a race keeps the beds'
 // scheduler (Regatta does not join the shuffle); Setup's row switches the pick and stores it; a fixed seed gives the same order.
 // A stand-in Web Audio (node has none) runs the music's engine on a hand-set audio clock.
 import test from 'node:test';
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createAudio as createV1Audio } from '../../src/audio.js';
 import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { URLS as RACE_URLS } from '../../classic/src/modes/regatta/raceMusic.js';
-import { createDeck, ShuffleScheduler, gapAt, favouredSong, songOf, SHUFFLE, loadPick, savePick } from '../audio/shuffle.js';
+import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, loadPick, savePick } from '../audio/shuffle.js';
 import { createMusic, cruiseBeds } from '../audio/music.js';
 import { mountMusicRow } from '../ui/musicRow.js';
 
@@ -65,14 +65,6 @@ test('the deck: the hour weighs its song lightly, never exclusively', () => {
   assert.equal(favouredSong({ hour: 13, windSpeed: 8 }), 'wind_rising');
 });
 
-test('the gaps: 20–45 s of the lake alone, spread across the range', () => {
-  const g = Array.from({ length: 5000 }, (_, k) => gapAt(12345, k));
-  assert.ok(g.every((x) => x >= SHUFFLE.gapS[0] && x <= SHUFFLE.gapS[1]), 'every gap in 20–45 s');
-  assert.ok(Math.min(...g) < 21 && Math.max(...g) > 44, `the whole range used (${Math.min(...g).toFixed(1)}–${Math.max(...g).toFixed(1)} s)`);
-  const mean = g.reduce((a, b) => a + b, 0) / g.length;
-  assert.ok(Math.abs(mean - 32.5) < 1, `mean ${mean.toFixed(1)} s`);
-});
-
 // ---- the music's engine on a stand-in Web Audio: sources end when the test says so
 function fakeAudio() {
   const sources = [];
@@ -93,31 +85,30 @@ function fakeAudio() {
 }
 const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
 
-test('Sail on Shuffle: songs play whole, each followed by a 20–45 s gap on the audio clock, the deck\'s order (measured)', async () => {
+test('Sail on Shuffle: songs play whole, each next card 5 s before the last one ends (no lake-only gap), the deck\'s order (measured)', async () => {
   const F = fakeAudio();
   const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
   assert.equal(m.pick, 'shuffle', 'Shuffle by default');
   F.audio.open(); await settle();
   m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
   const ref = createDeck({ pieces: PIECES, seed: 5 });
-  const gaps = [], titles = [];
-  let t = 0;
+  const overlaps = [], titles = [];
   for (let i = 0; i < 12; i++) {
     const c = m.core.shuffle.cues[i];
     assert.ok(c, `card ${i} cued`);
     assert.equal(c.piece, ref.draw(favouredSong({ hour: 13, windSpeed: 2 })), `card ${i} is the deck's`);
     assert.equal(c.end - c.t, 150, 'the whole piece (150 s here), not the beds\' 120 s');
     titles.push(m.player.title);
-    const end = c.end;
-    F.advance(end); await settle();   // the piece's own end; then the lake alone, a frame each 0.5 s, until the next card
-    for (t = end; t < end + 60; t += 0.5) { F.advance(t); m.update(t * 2, { hour: 13, windSpeed: 2 }); if (m.core.shuffle.cues.length > i + 1) { await settle(); break; } }
-    if (i < 11) { const n = m.core.shuffle.cues[i + 1]; gaps.push(n.t - end); }
+    // a frame each 0.5 s until the next card
+    for (let t = c.t; t < c.end + 5 && m.core.shuffle.cues.length === i + 1; t += 0.5) { F.advance(t); m.update(t * 2, { hour: 13, windSpeed: 2 }); await settle(); }
+    const n = m.core.shuffle.cues[i + 1];
+    assert.ok(n, `card ${i + 1} follows`);
+    overlaps.push(c.end - n.t);
   }
-  assert.ok(gaps.every((g) => g >= 20 && g <= 45.5), `gaps ${gaps.map((g) => g.toFixed(1)).join(', ')} s`);
+  assert.ok(overlaps.every((o) => o >= 4.5 && o <= SHUFFLE.overlapS + 0.01), `each next card inside the last one's 6 s fade-out (${overlaps.map((o) => o.toFixed(1)).join(', ')} s before its end)`);
   assert.equal(new Set(m.core.shuffle.cues.slice(0, 10).map((c) => c.piece)).size, 10, 'all ten in the first round');
   assert.ok(titles.every((x) => x), 'the bar shows each title');
   assert.equal(m.core.scheduler.cues.length, 0, 'the beds\' scheduler stays out');
-  console.log(`  measured gaps (s): ${gaps.map((g) => g.toFixed(1)).join(', ')}`);
 });
 
 test('Next song: the next card at once, the one playing fades; pause and play resumes with the next card', async () => {
@@ -166,7 +157,7 @@ test('Regatta is unaffected: a race keeps the beds\' scheduler, v1\'s cues, no s
   assert.ok(m.core.scheduler.next >= 500 + m.core.scheduler.gapS[0], 'after it, the beds wait their shortest gap');
 });
 
-test('Cruise shuffles too: the deck\'s order on Shuffle, v1\'s playlist By time of day', async () => {
+test('Cruise shuffles too, with no gap: the deck\'s order on Shuffle, v1\'s playlist By time of day', async () => {
   const F = fakeAudio();
   const timers = [];
   const m = createMusic({ audio: F.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore(), setTimer: (f, ms) => timers.push([f, ms]) });
@@ -175,7 +166,7 @@ test('Cruise shuffles too: the deck\'s order on Shuffle, v1\'s playlist By time 
   m.setMode('cruise'); await settle();
   assert.ok(m.playlist.shuffle, 'the shuffle playlist');
   assert.equal(m.core.musicHolder, 'cruise');
-  for (let i = 0; i < 25; i++) { const s = F.sources.at(-1); s.onended?.(); const [f, ms] = timers.shift(); assert.ok(ms >= 6000 && ms <= 18000, `v1's 6–18 s between Cruise pieces (${ms} ms)`); f(); await settle(); }
+  for (let i = 0; i < 25; i++) { const s = F.sources.at(-1); const [f, ms] = timers.shift(); assert.equal(ms, 145000, `the next piece 5 s before this one's end (${ms} ms into 150 s)`); f(); await settle(); s.onended?.(); await settle(); assert.equal(timers.length, 1, 'the old piece\'s end starts nothing more'); }
   const order = m.playlist.stats().played.map((p) => `/audio/music/${p.piece}`);
   assert.equal(order.length, 26);
   assert.deepEqual([...order.slice(0, 10)].sort(), [...PIECES].sort(), 'all ten before a repeat');
