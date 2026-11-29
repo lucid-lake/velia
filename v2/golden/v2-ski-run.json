@@ -1,6 +1,6 @@
 {
   "name": "v2-ski-run",
-  "url": "http://127.0.0.1:5174/?hour=15&wind=2&wlook=clear&birth=ski-run&headless=1&seed=1",
+  "url": "http://127.0.0.1:5174/?hour=15&wind=2&wlook=clear&birth=ski-run&weather=fair&headless=1&seed=1",
   "size": [
     1280,
     720
