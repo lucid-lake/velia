@@ -21,8 +21,8 @@ export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far
 export const CUE_GLOW = 0.3;
 // the control hints (ui/controlHints.js, 2026-11-28): a hinted switch's lamp wears the cue material, which breathes between CUE_GLOW and
 // the lit lamp's full glow at HINT_HZ (a raised cosine; under Reduce Motion a steady HINT_STEADY), and its placard word glows amber with
-// it (the word's night backlight, HINT_INK, at HINT_WORD × the pulse by day); the engine's button ring the same. It clears when the hint does.
-export const HINT_HZ = 1, HINT_STEADY = 0.85, HINT_WORD = 1.1, HINT_INK = [1, 0.5, 0.12];   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
+// it (the day map's cream letters lit in HINT_INK, the lamp's amber, at HINT_WORD × the pulse by day); the engine's button ring the same. It clears when the hint does.
+export const HINT_HZ = 1, HINT_STEADY = 0.85, HINT_WORD = 1.1, HINT_INK = [1, 0.45, 0.05];   // the lamp's amber (ledOn's #FF9A1F, linear), over the day map's cream letters   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
 const toward = (v, to, dt, rate) => (Math.abs(to - v) < 1e-4 ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * rate));
 
 export function createCockpitRig(json, { coverFrames = null } = {}) {
@@ -111,7 +111,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
       if (Math.abs(k - hintK) > 1e-3) { hintK = k; matState[R.amberFaint].emissive = matState[R.amberOn].emissive * k; dirty.mats = true; moved = true; }
       const now = new Set(cueIds.filter((id) => id !== 'engine'));
       for (const id of [...hinted].filter((x) => !now.has(x))) { for (const L of R.labels) if (L.text === id.toUpperCase()) labelRest(L); dirty.mats = true; moved = true; }
-      for (const id of now) for (const L of R.labels) if (L.text === id.toUpperCase() && !L.cap) { const S = matState[L.mat]; S.emissiveMap = L.night; S.emissiveColor = HINT_INK; S.emissive = HINT_WORD * k / Math.max(1e-6, expNow); dirty.mats = true; moved = true; }
+      for (const id of now) for (const L of R.labels) if (L.text === id.toUpperCase() && !L.cap) { const S = matState[L.mat]; S.emissiveMap = L.day; S.emissiveColor = HINT_INK; S.emissive = HINT_WORD * k / Math.max(1e-6, expNow); dirty.mats = true; moved = true; }
       hinted = now;
     }
     for (const [id, T] of Object.entries(toggles)) {

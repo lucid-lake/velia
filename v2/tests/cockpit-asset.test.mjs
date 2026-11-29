@@ -19,8 +19,8 @@ const ANCHORS = ['hub', 'wheelTop', 'capMid', 'guardTop', 't:sails', 't:moor', '
 
 const load = async (kind) => parseCockpit(readFileSync(resolve(DIR, `${kind}.ckb.gz`)));
 
-// the bakes stay light (phones load phone.ckb): gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,426,
-// phone 1,164,619, wide 1,241,640 B; before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366, 1,127,784,
+// the bakes stay light (phones load phone.ckb): gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,894,
+// phone 1,166,192, wide 1,241,364 B; before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366, 1,127,784,
 // 1,206,502 B); a new texture on the cockpit shows here first
 const GZ_MAX = { desktop: 1250000, phone: 1170000, wide: 1248000 };
 test('the bakes stay light: each gzipped asset under its byte budget', () => {

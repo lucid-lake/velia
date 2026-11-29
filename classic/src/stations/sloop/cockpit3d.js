@@ -353,7 +353,7 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       reef: { stops: REEF_STOPS, glyphs: ['A', '0', '1', '2'], cap: (i, CAP) => (i ? CAP : CAP * 1.15), lamp: [0, 0.118], plate: ['AUTO', '0', '1', '2'].map((t) => `REEF · ${t}`), shown: 1, key: 'reefWords' },
     };
     const rotaryOn = ({ s: g, l }, cy, x, D = DIALS.reef) => {
-      const NY = -0.015, RR = 0.14, R0 = 0.082, RF = 0.075, CAP = 0.07;   // NY: the name plate's height (the recess reaches below the sole's line here)   // the letters' ring, the bezel, the face, the glyphs' cap height (m)
+      const NY = -0.015, RR = C.reefRing ?? 0.14, R0 = 0.082, RF = 0.075, CAP = 0.07;   // C.reefRing (v2, baked): the glyphs' ring a little tighter, so A stands clear of ANCHOR's placard   // NY: the name plate's height (the recess reaches below the sole's line here)   // the letters' ring, the bezel, the face, the glyphs' cap height (m)
       const at = (d) => [RR * Math.sin(d * DEG), RR * Math.cos(d * DEG)];   // each stop's letter on a ring round the knob, evenly by stop
       M(new THREE.CylinderGeometry(R0, R0 + 0.004, 0.012, 56), steel, 0, cy, 0.006, g).rotation.x = Math.PI / 2;           // the bezel
       M(new THREE.CircleGeometry(RF, 56), dial((gg) => { gg.fillStyle = '#1D3A6B'; gg.beginPath(); gg.arc(256, 256, 256, 0, 7); gg.fill(); }), 0, cy, 0.0125, g);   // the navy face under the knob
