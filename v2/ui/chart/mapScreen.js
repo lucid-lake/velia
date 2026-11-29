@@ -14,16 +14,15 @@
 // fills the screen, so it keeps the paused lake (setupScene off).
 // Desktop and tablet (data-map-card=panel): the host fills the shell and the card is the slim left panel (PANEL_CSS). A phone
 // (data-map-card=box): the approved phone card (layout A, ui/phoneCard.js) stays; the chart takes the left box where its mini chart was.
-//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, setupScene, home, ux, showTessie, deepAt });   ux: the crosshair, layers and wake (liveChart.js)
+//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, setupScene, home, ux, showTessie, deepAt, edgePan });   ux: the cursor's reading, layers and wake (liveChart.js); edgePan: the map moves at its edge (a mouse)
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, CHART_TIMING } from './liveChart.js';
 import { centreFor, zoomRange, frameBirthplaces } from './chartModel.js';
 import { mountPanelPlan } from './panelPlan.js';
 import { mountChartFact } from './chartFact.js';
-import { mountPanelDock } from './panelDock.js';
 
-const PANEL_W = 'clamp(300px,26vw,360px)';
+const PANEL_W = '300px';   // the narrow panel at every window size (was clamp(300px, 26vw, 360px): 300 px was its narrow-window floor)
 const ZOOM_IN_S = 0.9;       // the entrance's zoom into the pin
 const ZOOM_IN_MPP = 1.6;     // how close it ends (the pin's cove)
 const MENU_MPP = 3.2;        // the menu's first zoom: the bay about the boat
@@ -89,7 +88,7 @@ html[data-map-card=box] #lk-load[data-state=home] .lk-livechart:not([hidden]){an
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 
 export function mountMapScreen({ host, root = globalThis.document?.getElementById('lk-load'), services, sources = {}, ground = {}, touch = () => false, reduced = () => false,
-  box = false, glass = true, setupScene = false, mapHint = null, ux = null, home = () => services?.get?.('menu') ?? null, showTessie = () => false, deepAt = null, factDate = () => new Date() } = {}) {
+  box = false, glass = true, setupScene = false, mapHint = null, ux = null, edgePan = () => false, home = () => services?.get?.('menu') ?? null, showTessie = () => false, deepAt = null, factDate = () => new Date() } = {}) {
   if (!host || !root) return null;
   const doc = root.getRootNode?.() ?? globalThis.document, html = doc.documentElement, win = doc.defaultView ?? globalThis;
   if (!doc.getElementById('lk-mapscreen-css')) { const s = doc.createElement('style'); s.id = 'lk-mapscreen-css'; s.textContent = PANEL_CSS + '\n' + BOX_CSS; doc.head.appendChild(s); }
@@ -116,12 +115,11 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
       return (await s.moveTo(row.ref)) ?? { ok: false, why: 'unknown' };
     },
   };
-  const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux: ux && box ? { ...ux, compact: true } : ux,   // ux: the crosshair, layers and wake (?mapux=0 none); a phone's box: one Layers button
+  const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux: ux && box ? { ...ux, compact: true } : ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); a phone's box: one Layers button
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()) } });
   host.hidden = true;
   // the panel's float plan: the ledger rows, the conditions plate, the art (desktop and tablet; the phone card keeps layout A)
   const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt });   // showTessie: feature('playTessie').on; deepAt: her deep pins
-  const dock = box ? null : mountPanelDock({ root, chart, touch, active: () => !entrance });   // the panel hides like a dock in the menu (2026-11-25); a phone's card keeps its box
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
   const fact = mountChartFact(box ? (card() ?? host) : host, { doc, date: factDate });
@@ -216,9 +214,9 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
       if (host.hidden) return;
       if (entrance) { const v = fitPins(); if (v) chart.setView({ ...v, animate: true, duration: CHART_TIMING.glideS }); } else centreOnBoat(true);
     },
-    plan, fact, dock,
+    plan, fact,
     insideHost: (t) => host.contains(t) || !!plan?.contains(t),
-    destroy() { dock?.dispose(); plan?.dispose(); fact?.dispose(); mo?.disconnect(); ro?.disconnect(); offSel(); offAct(); offBoat(); offView(); chart.destroy(); lake(false); html.removeAttribute('data-setup-scene'); host.remove(); delete html.dataset.mapCard; },
+    destroy() { plan?.dispose(); fact?.dispose(); mo?.disconnect(); ro?.disconnect(); offSel(); offAct(); offBoat(); offView(); chart.destroy(); lake(false); html.removeAttribute('data-setup-scene'); host.remove(); delete html.dataset.mapCard; },
   };
   return api;
 }
