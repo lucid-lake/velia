@@ -3,7 +3,7 @@
 // ease takes about 10 s each way (V2_WEATHER.rate) with no cut; Fair and v1's numbers are unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloudDensity, CLEAR_COVER, V2_WEATHER, DEFAULT_COVER } from '../sim/clouds.js';
+import { cloudDensity, CLEAR_COVER, V2_WEATHER, DEFAULT_COVER, startSky } from '../sim/clouds.js';
 import { weatherMenu, WEATHER } from '../../src/sim/weather/weatherMenu.js';
 import { nightCover } from '../sim/night.js';
 import { lookWeights } from '../sim/weatherLook.js';
@@ -88,4 +88,22 @@ test('v1 keeps its numbers: Clear at 0.12, the deck eased under a storm as befor
   const wx = weatherMenu({ storm, deck });
   wx.update(0); wx.pick('clear'); run(wx, deck, 20);
   assert.equal(deck.value, 0.12);
+});
+
+test('a v2 page opens Clear: the deck cloudless from the first frame; ?weather, the card, ?cloudcov and a URL storm keep theirs', () => {
+  assert.equal(startSky(), 'clear');
+  assert.equal(startSky({ flag: 'fair' }), 'fair'); assert.equal(startSky({ flag: 'clear', explicit: true }), 'clear');
+  assert.equal(startSky({ card: 'fair' }), 'fair'); assert.equal(startSky({ card: 'storm' }), 'clear');
+  assert.equal(startSky({ explicit: true }), 'fair'); assert.equal(startSky({ storm: true }), 'fair');
+  const deck = { value: DEFAULT_COVER };
+  const wx = weatherMenu({ storm: null, deck, W: V2_WEATHER, start: startSky() });
+  assert.equal(wx.current(), 'clear'); assert.equal(deck.value, CLEAR_COVER, 'no ease at the start: cloudless at once');
+  assert.equal(maxDensity(deck.value), 0);
+  wx.update(0); wx.pick('fair'); run(wx, deck, 20);
+  assert.equal(deck.value, DEFAULT_COVER, 'Fair is still the page\'s own deck');
+  const deck2 = { value: 0.6 };
+  const wf = weatherMenu({ storm: null, deck: deck2, W: V2_WEATHER, start: 'fair' });
+  assert.equal(wf.current(), 'fair'); assert.equal(deck2.value, 0.6);
+  const d1 = { value: 0.6 };
+  assert.equal(weatherMenu({ storm: null, deck: d1 }).current(), 'fair', 'v1 opens Fair'); assert.equal(d1.value, 0.6);
 });

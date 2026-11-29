@@ -106,7 +106,7 @@ export const SHARED = Object.freeze(['headless', 'hour', 'cam', 'seed', 'exposur
   'pilot', 'hand',   // DRV-6: v1's assists rows (?pilot=0 the pilot off, ?hand=0 the crew trims the main: v2/sim/boat.js assists)
   'birds', 'birddive',   // birds: v1's rows (?birds=0|1; captures leave them out unless =1; ?birddive=0|1 the osprey's plunge)   // M4: the helm view (?view=helm), the live UI on the film clock (?filmui=1), v1's HUD preset, Pro, the dials' place, the panel, the once marks
   'fireworks', 'fwt', 'fwsound', 'show',   // the July 4th show: ?fireworks=0 off, ?fwt= pins the show time, ?fwsound=0 silent, ?show=fireworks (v1's share link: the highlight day)
-  'weather', 'stormt', 'stormrate', 'stormref', 'storms',   // M5e: v1's storm rows (?weather=storm&stormt=&stormrate=&stormref=x,z; ?storms=natural)
+  'weather', 'stormt', 'stormrate', 'stormref', 'storms',   // M5e: v1's storm rows (?weather=storm&stormt=&stormrate=&stormref=x,z; ?storms=natural); ?weather=fair|clear: the sky the page opens on (v2 opens Clear: sim/clouds.js startSky)
   'nowake', 'wake_amp', 'wake_rc', 'wake_r0', 'wake_bow',   // the wake: v1's ?nowake=1 and its four tuning knobs
   'mode', 'cruisecam', 'coursecam', 'chillsettle',   // Cruise (v2/cruise): v1's ?mode=cruise (or chill), its start camera, the Above camera course-up, a capture's sailing before the frame
   'autoplay', 'racet', 'course',   // Regatta (v2/regatta): v1's ?autoplay=1 (a pro skipper sails the player's boat after the start), ?racet= (a capture's race sailed that long), ?course= (short | full | a place race's id: v2/sim/racePlaces.js)

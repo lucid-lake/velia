@@ -27,6 +27,14 @@ export const CLEAR_COVER = -0.36;
 // stormDeck: while a storm runs the deck stays at Fair's or more (a storm from Clear brings its clouds; Storm → Clear clears by the
 // storm's own path first, then the deck eases to Clear)
 export const V2_WEATHER = Object.freeze({ ...WEATHER, clear: CLEAR_COVER, rate: 0.065, stormDeck: true });   // the Weather menu's numbers on v2 (main.js)
+// the sky a v2 page opens on: Clear (cloudless), unless ?weather=fair|clear names one, the home card's pick (kept across the start's
+// reload) names Clear or Fair, or the URL sets the deck itself (?cloudcov: comparisons, the storm goldens) or starts a storm
+// (?weather=storm): those open Fair, the page's own deck, as before. flag: ?weather; card: the card's weather; explicit: ?cloudcov set
+export function startSky({ flag = null, card = null, explicit = false, storm = false } = {}) {
+  if (flag === 'fair' || flag === 'clear') return flag;
+  if (card === 'fair' || card === 'clear') return card;
+  return explicit || storm ? 'fair' : 'clear';
+}
 export const DECK = Object.freeze({ coverage: DEFAULT_COVER, type: 0.35, base: 700, thickness: 900, density: 0.04 });
 export const KEY = Object.freeze({
   desktop: [2048, 512], phone: [1024, 256],   // azimuth × elevation texels; phone under PHONE_PX backing pixels
