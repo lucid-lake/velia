@@ -30,11 +30,11 @@ test('an ultrawide keeps the 16:9 scale and widens the coaming so its ends still
   assert.ok(b.hw > a.hw * 1.3, `half-width ${a.hw} → ${b.hw}`);
 });
 
-test('the control panel in the cockpit form: the three toggles, the engine key and MOOR (near a mooring), no PANEL row', () => {
+test('the control panel in the cockpit form: SAILS, MOOR, ANCHOR, REEF, the engine button and the lines cell, no PANEL row', () => {
   const c = panelCells('cockpit');
   assert.deepEqual(c.main, COCKPIT_CELLS);
   assert.equal(c.more, null);
-  assert.deepEqual([...c.main].sort(), ['anchor', 'engine', 'lines', 'reef', 'sails']);
+  assert.deepEqual([...c.main].sort(), ['anchor', 'engine', 'lines', 'moor', 'reef', 'sails']);
   assert.ok(!panelCells('grid').main.includes('engine') && !panelCells('keys').main.includes('engine'), 'the engine cell only in the cockpit');
 });
 
