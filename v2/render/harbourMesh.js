@@ -13,19 +13,17 @@
 //   The fuel kiosk with its canopy and two pumps; the launch ramp's slab. The shore (the plan's `shore`): the two-storey lodge with its
 //     balcony, the marina office and store with its porch, the pump house, the beach grill's order window and patio; the gravel lane and
 //     its angled parking with low-poly cars, the paths, the rental kayaks on racks and the pedal boats on the sand (the pines are the forest's).
-//   The neighbours' lines and fenders (their boats are the fleet's, v2/sim/anchoredBoats.js slip rows).
+//   The neighbours' lines (their boats are the fleet's, v2/sim/anchoredBoats.js slip rows).
 //   buildHarbour(H, { tier, neighbours }) → { origin: [x, z], V: ArrayBuffer (STRIDE bytes a vertex), I: Uint32Array, shadowCount
 //     (the first indices: the buildings and the canopy, the shadow caster's), box: [x0, y0, z0, x1, y1, z1] world, counts }
-//   dynamicHarbour(pose, lines, fenders, origin, toWorld, cap, scratch, mark) → the player's own lines, their cleats, her four
-//     fenders and the berth's dashed outline on the water (a few hundred vertices, rebuilt a frame while she is tied up, the crew
-//     has the fenders out or the outline shows)
+//   dynamicHarbour(pose, lines, origin, toWorld, cap, scratch, mark) → the player's own lines, their cleats and the berth's dashed
+//     outline on the water (a few hundred vertices, rebuilt a frame while she is tied up or the outline shows)
 
-import { hullHalf } from '../../src/sim/boat/tackle.js';
-import { slipPose, FENDERS } from '../sim/berthMark.js';
+import { slipPose } from '../sim/berthMark.js';
 
 export const STRIDE = 28;   // f32 × 3 position (from the origin), snorm8 × 4 normal, unorm8 × 4 (part, occlusion, code, 0), f32 × 2 uv (m)
 export const PART = Object.freeze({
-  deck: 0, rub: 1, float: 2, pile: 3, cap: 4, metal: 5, pedestal: 6, fender: 7, line: 8, wall: 9, roof: 10, trim: 11, glass: 12,
+  deck: 0, rub: 1, float: 2, pile: 3, cap: 4, metal: 5, pedestal: 6, bumper: 7, line: 8, wall: 9, roof: 10, trim: 11, glass: 12,
   rail: 13, terrace: 14, pole: 15, canopy: 17, pump: 18, rock: 19, lamp: 20, gangway: 21, concrete: 22, sheet: 23,
   timber: 24, door: 25, soffit: 26, core: 27,
   car: 28, tyre: 29, gravel: 30, path: 31, hull: 32, berth: 33,
@@ -471,7 +469,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   const T = TIERS[tier] ?? TIERS.full, HB = HARBOUR;
   const [ox, oz] = H.frame.origin;
   const S = makeSink(ox, oz);
-  const counts = { docks: 0, gangways: 0, piles: 0, cleats: 0, pedestals: 0, bumpers: 0, rocks: 0, lights: 0, buildings: 0, lines: 0, fenders: 0 };
+  const counts = { docks: 0, gangways: 0, piles: 0, cleats: 0, pedestals: 0, bumpers: 0, rocks: 0, lights: 0, buildings: 0, lines: 0 };
 
   // ---- the buildings first (the shadow caster draws the first shadowCount indices) ----
   const byKind = (k) => H.buildings.find((b) => b.kind === k);
@@ -538,7 +536,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], y = d.deckY, hw = d.width / 2;
     const spots = T.cleatsPerFinger >= 4 ? [1.3, L - 0.7] : [L - 0.7];
     for (const s of spots) for (const sv of [-1, 1]) { cleat(S, d.a[0] + e[0] * s + ez[0] * sv * (hw - 0.14), y, d.a[1] + e[1] * s + ez[1] * sv * (hw - 0.14), e, tier === 'lite'); counts.cleats++; }
-    if (T.bumpers) for (const sv of [-1, 1]) { const bx = d.b[0] + ez[0] * sv * (hw + HB.rubOut), bz = d.b[1] + ez[1] * sv * (hw + HB.rubOut); cyl(S, bx, bz, [y - HB.deckT - HB.rubT - 0.05, y + 0.02], 0.075, 8, PART.fender, { capPart: PART.fender }); counts.bumpers++; }
+    if (T.bumpers) for (const sv of [-1, 1]) { const bx = d.b[0] + ez[0] * sv * (hw + HB.rubOut), bz = d.b[1] + ez[1] * sv * (hw + HB.rubOut); cyl(S, bx, bz, [y - HB.deckT - HB.rubT - 0.05, y + 0.02], 0.075, 8, PART.bumper, { capPart: PART.bumper }); counts.bumpers++; }
     // a pedestal at every other finger's root (lite: every fourth), on the main dock's edge beside it
     if (i % (T.pedestals >= 2 ? 2 : 4) === 0) {
       const back = [d.a[0] - e[0] * 0.45 + ez[0] * 0.9, d.a[1] - e[1] * 0.45 + ez[1] * 0.9];
@@ -613,12 +611,11 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   // the launch ramp's slab
   if (H.ramp) { const r = H.ramp; boxAB(S, r.a, r.b, Math.min(r.yA, r.yB) - 0.3, Math.min(r.yA, r.yB), r.width / 2, { top: null, side: PART.concrete }); gangwaySlab(S, r); }
 
-  // ---- the neighbours' lines (bow and stern to the finger's cleats) and fenders on the finger's side ----
+  // ---- the neighbours' lines (bow and stern to the finger's cleats) ----
   for (const nb of neighbours) {
     const h = nb.headingDeg * Math.PI / 180, fwd = [Math.sin(h), -Math.cos(h)], stb = [Math.cos(h), Math.sin(h)];
     const P = (along, across, y) => [nb.x + fwd[0] * along + stb[0] * across, y, nb.z + fwd[1] * along + stb[1] * across];
-    // her port side is to the finger (slipPose): the fenders and the lines on the port side
-    for (const along of [2.0, 0.3, -1.6]) { const f = P(along, -1.66, 0.35); cyl(S, f[0], f[2], [f[1] - 0.28, f[1] + 0.28], 0.11, 8, PART.fender, { capPart: PART.fender }); counts.fenders++; }
+    // her port side is to the finger (slipPose): the lines on the port side
     if (T.neighbourLines) {
       const tip = 4.9 - (H.fingerLen ?? 8.5) + 0.7;   // the finger's tip cleat, m along her from her middle (her bow 0.6 m off the dock)
       for (const [along, deckY, to] of [[3.6, 1.07, [4.6, -2.15]], [-3.8, 0.9, [tip, -2.15]]]) {
@@ -650,14 +647,12 @@ function gangwaySlab(S, r) {
   S.quad(q, n[1] < 0 ? n.map((c) => -c) : n, PART.concrete, [[0, -hw], [L, -hw], [L, hw], [0, hw]]);
 }
 
-// ---- the player's own lines, their cleats and her fenders (rebuilt a frame while tied up, or while the crew has them out) ----
+// ---- the player's own lines and their cleats (rebuilt a frame while tied up) ----
 // pose: the drawn boat (x, z, heave, heading, heel, pitch); lines: the tackle's [{ px, py, cleat: [x, z] }] (body frame: x forward,
-// y starboard); fenders: null or the side (+1 starboard, −1 port) the crew hangs them on; toWorld(pose, [x, y, z] hull frame) →
+// y starboard); toWorld(pose, [x, y, z] hull frame) →
 // world; out: a reused sink. mark: null or { segs: [[x0, z0, x1, z1] …] (v2/sim/berthMark.js dashSegments), width (m), y (x, z) → the
 // water's height + its lift }: each dash a flat strip on the water (part berth). → { V: Float32Array view, verts, I: Uint32Array view, count }
-// the four fenders (docking phase 2, research 102 § 5.8): m forward of her middle, 0.22 × 0.56 m, hung from the rail
-export { FENDERS };
-export function dynamicHarbour(pose, lines, fendersSide, origin, toWorld, cap = { verts: 1024, idx: 4096 }, scratch = null, mark = null) {
+export function dynamicHarbour(pose, lines, origin, toWorld, cap = { verts: 1024, idx: 4096 }, scratch = null, mark = null) {
   const S = makeSink(origin[0], origin[1]);
   for (const L of lines ?? []) {
     const deckY = L.px > 0 ? 1.07 : 0.9;
@@ -665,12 +660,6 @@ export function dynamicHarbour(pose, lines, fendersSide, origin, toWorld, cap = 
     const dx = c[0] - a[0], dz = c[2] - a[2], d = Math.hypot(dx, dz) || 1e-6;
     cleat(S, c[0], HARBOUR.freeboard, c[2], [dz / d, -dx / d]);
     tube(S, sagLine(a, c, Math.min(0.3, 0.04 + 0.06 * d), 12), ROPE_R, 6, PART.line);
-  }
-  if (fendersSide) for (const along of FENDERS) {
-    const w = hullHalf(along);   // against the topsides: the sheer's half-breadth there and the fender's radius
-    const top = toWorld(pose, [fendersSide * (w - 0.06), 0.95, -along]), f = toWorld(pose, [fendersSide * (w + 0.13), 0.35, -along]);
-    cyl(S, f[0], f[2], [f[1] - 0.28, f[1] + 0.28], 0.11, 8, PART.fender, { capPart: PART.fender });
-    tube(S, [[f[0], f[1] + 0.28, f[2]], top], 0.006, 3, PART.line);
   }
   if (mark) for (const [x0, z0, x1, z1] of mark.segs) {
     const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-6, hw = mark.width / 2, nx = -dz / L * hw, nz = dx / L * hw;

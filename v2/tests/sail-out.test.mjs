@@ -91,7 +91,7 @@ test('no input: after the arrival she casts off by herself and the pilot motors 
   const off = Math.abs(wrap((s.trueWind?.angle ?? 0))) / DEG;
   assert.ok(Math.abs(off - BIRTH.offDeg) < 25, `${off.toFixed(0)} degrees off the wind`);
   assert.equal(h.sea.tackle.mode, 'free');
-  // real motion: never inside a pier on the way out (the fenders' 0.14 m may touch: a kiss, never the hull), never faster than the
+  // real motion: never inside a pier on the way out (the tackle's 0.14 m contact spacing may touch: a kiss, never the hull), never faster than the
   // harbour's speed in the basin
   assert.ok(h.minGap > 0, `the hull's nearest gap to a pier on the way out ${h.minGap.toFixed(2)} m`);
   for (const r of RUN.trace) if (r.state !== 'done' && Math.hypot(r.x - 12897, r.z + 530) < 30) assert.ok(r.sog < 1.5, `${r.sog.toFixed(2)} m/s in the basin at ${r.t.toFixed(0)} s`);

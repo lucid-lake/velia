@@ -136,7 +136,7 @@ import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
-import { freeBerths, createBerthMark, dashSegments, fenderSide, contactMat, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
+import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
 import { hullOutline } from '../src/sim/boat/tackle.js';
 import { DOCK_LOOK } from './sim/camTilt.js';   // docking phase 2: the berth seen and heard
 import { segAt as tourSegAt } from './sim/tourBoat.js';   // the hunts: the glass boat out on her open-lake segments
@@ -483,7 +483,7 @@ async function boot() {
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
   tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
-  // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines and fenders only where their
+  // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
   // the forest's yard trees: the buildings' (their yards) and the harbour's (its shore's pines), one list (render/forest.js setYard)
   const yards = { b: [], h: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h]);
@@ -891,8 +891,8 @@ async function boot() {
     sailOut.tick(dt, { ready });
     if (sailOut.state === 'done' && sailOutDoneAt === -Infinity) sailOutDoneAt = B.t;
   };
-  // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines and fenders
-  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, fenders: 0, toWorld: hullToWorld, mark: null };
+  // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines
+  const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, toWorld: hullToWorld, mark: null };
   // the berth seen (docking): the berth's dashed outline on the water at the nearest free berth (the plan's slips and alongside berths less
   // the neighbours' slips); its dashes ride the drawn water, never thinner than 2 px at the eye. The docked rule (sim/berthMark.js
   // createDockRule): stopped in a free berth, the crew ties up, the engine stops, "Docked." and the logbook's line
@@ -935,9 +935,8 @@ async function boot() {
       }
     }
     if (berthMark && B) B.dockLook = !!mark && (B.state.sog ?? 0) < DOCK_LOOK.offMs && insideBasin(dockBasin, B.state.x, B.state.z);   // the dock look: up and back while the outline shows (sim/camTilt.js)
-    if (B && tk && (tk.lines.length || tk.fenders || mark) && !player.played) {
+    if (B && tk && (tk.lines.length || mark) && !player.played) {
       hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
-      hbDyn.fenders = fenderSide(tk, B.state);   // the four fenders on the side nearer the pier: her lines' side, else the nearest pier's
       hbDyn.mark = mark; hbWind.dyn = hbDyn;
     } else hbWind.dyn = null;
     return hbWind;
@@ -1582,8 +1581,8 @@ async function boot() {
     exhaustFx?.upload(sea?.exhaust);   // #14: the clots in the air this frame
     // the anchor seen: this frame's events (the clunk, the splash, the break-out) to the droplets and the sound
     anchorEvents = sea ? sea.drain() : anchorEvents;
-    // docking phase 2: a pier contact's sound (the tackle's events, their closing speed): on the fenders a squeak under 0.5 m/s, else a thud
-    if (sea?.tackle?.drainContacts) for (const e of sea.tackle.drainContacts()) { beds?.cue('thud', { v: e.v, mat: contactMat(e.fenders) }); dockRule?.contact(e.v); }
+    // docking phase 2: a pier contact's sound (the tackle's events, their closing speed): the hull's thud
+    if (sea?.tackle?.drainContacts) for (const e of sea.tackle.drainContacts()) { beds?.cue('thud', { v: e.v, mat: 'wood' }); dockRule?.contact(e.v); }
     dockFrame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only

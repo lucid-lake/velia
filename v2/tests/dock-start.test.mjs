@@ -38,7 +38,7 @@ test('the berth: alongside the north dock, bow into the basin, 0.2 m off the doc
   const tk = createTackle({ piers: PIERS });
   const s = { x: POSE.x, z: POSE.z, heading: POSE.headingDeg * DEG, u: 0, v: 0, yawRate: 0, sog: 0 };
   const gap = tk.hullGap(s);
-  assert.ok(gap > 0.14 && gap < 0.3, `the hull's nearest gap ${gap.toFixed(3)} m: outside the fenders' 0.14 m, inside 0.3 m`);
+  assert.ok(gap > 0.14 && gap < 0.3, `the hull's nearest gap ${gap.toFixed(3)} m: outside the tackle's 0.14 m contact spacing, inside 0.3 m`);
   assert.ok(tk.canTie(s).ok, 'the crew can make her fast there');
   // the pin and the berth are the same spot (the chart's mark is the boat's place, to the metre)
   assert.ok(Math.hypot(ROW.x - POSE.x, ROW.z - POSE.z) < 1);

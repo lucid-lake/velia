@@ -6,10 +6,8 @@
 //     small boats) and the alongside berths on the north dock. It hides once she is docked or moves away (keepM, keepSog: a
 //     little hysteresis so it never flickers at the line). The berth she just left waits until she has been showM clear of it
 //     (the cast-off draws no box round her).
-//   The fenders: the crew hangs four on the side nearer the pier (her lines' side when tied up, else the nearest pier's side).
-//   The contact's sound: the tackle's contact events (src/sim/boat/tackle.js drainContacts) and a neighbour's bump to a cue.
 //     berths = freeBerths(H, { occupied })   const mark = createBerthMark(berths)   mark.update(state, { docked }) → berth | null
-//     fenderSide(tackleState, boatState) → +1 starboard, −1 port, 0 none   dashSegments(corners) → [[x0, z0, x1, z1] …]
+//     dashSegments(corners) → [[x0, z0, x1, z1] …]
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 
 export const BERTH_MARK = Object.freeze({
@@ -25,8 +23,6 @@ export const BERTH_MARK = Object.freeze({
 
 const HULL = DEFAULT_DIMS.HULL;
 const DEG = Math.PI / 180;
-// the four fenders (research 102 § 5.8): m forward of her middle, hung from the rail (v2/render/harbourMesh.js dynamicHarbour)
-export const FENDERS = Object.freeze([2.4, 0.85, -0.7, -2.25]);
 
 // the slip pose of a boat in slip s of the plan: bow in (toward the main dock), her side `toPort` m nearer the port finger than
 // the slip's middle; loa: her length. → { x, z, headingDeg }
@@ -154,22 +150,6 @@ export function dashSegments(corners, M = BERTH_MARK) {
   return out;
 }
 
-// the side the crew hangs the fenders on: +1 starboard, −1 port, 0 none (fenders in). tk: the tackle's state; s: the boat's
-export function fenderSide(tk, s) {
-  if (!tk?.fenders) return 0;
-  if (tk.lines?.length) return Math.sign(tk.lines[0].py) || -1;
-  const p = tk.nearPier;
-  if (!p) return -1;
-  // the pier's nearest point to her middle, then which side of her it lies on (starboard: the body's +y)
-  const ax = p.a[0], az = p.a[1], ux = p.b[0] - ax, uz = p.b[1] - az, L2 = ux * ux + uz * uz || 1;
-  const t = Math.max(0, Math.min(1, ((s.x - ax) * ux + (s.z - az) * uz) / L2)), mx = ax + ux * t - s.x, mz = az + uz * t - s.z;
-  return mx * Math.cos(s.heading) + mz * Math.sin(s.heading) >= 0 ? 1 : -1;
-}
-
-// a contact's material for the cue (src/sfx.js contactCue): on the fenders a squeak or a thud by speed; bare, the hull's thud
-export const contactMat = (fenders) => (fenders ? 'fender' : 'wood');
-// a bump from the fleet's bodies (v2/sim/channelMarks.js onBump): a neighbour in her slip has her fenders out
-export const bumpMat = (id) => (String(id ?? '').startsWith('slip-') ? 'fender' : 'wood');
 
 // ---- docked (slim phase 3): she stops in a free berth and the crew makes her fast ----
 // The rule: her hull inside the berth's outline (every point of the sheer), her heading within headingDeg of the berth's (an alongside

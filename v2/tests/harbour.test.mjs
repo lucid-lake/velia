@@ -4,7 +4,7 @@
 // every finger, pedestals, bumpers, gangways to the bank, riprap, the sheet-pile crib, a light on each entrance head, the fuel kiosk,
 // its canopy and pumps); every
 // triangle faces its own normal (the back faces cull); the lite tier is light; the scale is real (an 8.6 m boat in a 5 m slip, clear of
-// both fingers); the neighbours in their slips are the plan's; the player's own lines and fenders are built from the tackle's.
+// both fingers); the neighbours in their slips are the plan's; the player's own lines are built from the tackle's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -75,7 +75,7 @@ test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn 
   assert.equal(c.cars, H.shore.cars.length);
   assert.equal(c.cleats, 34 * 4 + 4, 'four on every finger (root and tip, both edges) and two at each main dock\'s end');
   assert.ok(c.pedestals >= 10 && c.bumpers === 68 && c.rocks === 0, JSON.stringify(c));
-  assert.equal(c.fenders, 3 * NEIGHBOURS.length); assert.equal(c.lines, 2 * NEIGHBOURS.length);
+  assert.equal(c.fenders, undefined, 'no fenders on the neighbours'); assert.equal(c.lines, 2 * NEIGHBOURS.length);
   // the lite tier keeps the docks, piles, tip cleats, the riprap (fewer, coarser), the buildings and the lights
   assert.equal(LITE.counts.cleats, 34 * 2 + 4); assert.equal(LITE.counts.bumpers, 0); assert.equal(LITE.counts.lines, 0);
   assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2); assert.ok(LITE.counts.cars <= 8);
@@ -137,17 +137,14 @@ test('the neighbours: four boats in the main dock\'s deep slips (slipPose to 1 c
   }
 });
 
-test('her own lines: a cleat and a sagging rope for each of the tackle\'s lines; four fenders on the pier\'s side; nothing when none', () => {
+test('her own lines: a cleat and a sagging rope for each of the tackle\'s lines, no fenders; nothing when none', () => {
   const pose = { x: 12897.15, z: -552.81, heading: 118.22 * DEG, heave: 0, heel: 0, pitch: 0 };
   const lines = [{ px: 3.8, py: -1.2, cleat: [12899.6, -556.6] }, { px: -3.9, py: -1.2, cleat: [12893.0, -560.2] }];
-  const a = dynamicHarbour(pose, lines, -1, FULL.origin, hullToWorld);
+  const a = dynamicHarbour(pose, lines, FULL.origin, hullToWorld);
   assert.ok(a.count > 300 && a.verts > 100, `${a.count} indices`);
   const parts = new Set(); const u8 = new Uint8Array(a.V); for (let k = 0; k < a.verts; k++) parts.add(u8[k * STRIDE + 16]);
-  assert.deepEqual([...parts].sort((p, q) => p - q), [PART.metal, PART.fender, PART.line].sort((p, q) => p - q));
-  const fv = (r) => { const b = new Uint8Array(r.V); let n = 0; for (let k = 0; k < r.verts; k++) if (b[k * STRIDE + 16] === PART.fender) n++; return n; };
-  const one = fv(dynamicHarbour(pose, [], -1, FULL.origin, hullToWorld)) / 4;
-  assert.ok(Number.isInteger(one) && one > 0 && fv(a) === one * 4, `four fenders (${fv(a)} fender vertices)`);
-  const none = dynamicHarbour(pose, [], 0, FULL.origin, hullToWorld);
+  assert.deepEqual([...parts].sort((p, q) => p - q), [PART.metal, PART.line].sort((p, q) => p - q));
+  const none = dynamicHarbour(pose, [], FULL.origin, hullToWorld);
   assert.equal(none.count, 0);
 });
 
