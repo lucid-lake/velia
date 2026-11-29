@@ -8,7 +8,7 @@ import { KN } from '../../src/sim/boat.js';
 import { laneGhost } from './helper.js';
 import { ZONE_M, laylineAhead, laylines, lineReadout, tackAngle } from './geometry.js';
 import { buildRaceLines, laylinesShown } from './lines.js';
-import { LOD_BANDS, fleetLod } from './lod.js';
+import { LOD_BANDS, fleetLod, focalOf, lodDither, lodDraws } from './lod.js';
 import { ladderGap } from './ui.js';
 import { legKind } from './coach.js';
 import { raceLine } from '../../src/ui/phoneQuiet.js';
@@ -21,7 +21,7 @@ import { CARD, DEG, LINES_HZ, TAG_MAX_M, compass } from './tuning.js';
 
 /** @param {object} R the Regatta's shared state (index.js createRegatta) */
 export function installPicture(R) {
-  const { B, W, artOf, boat, canvas, floats, gate, gpuLite, hullRgba, hullTint, lean, lines, lodN, lodOut, lodPts, lodSt, markProbe,
+  const { B, W, artOf, boat, canvas, floats, gate, gpuLite, hullRgba, hullTint, lean, lines, lodN, lodNames, lodOut, lodPts, lodSt, markProbe,
     nearPoses, pic, props, sit, stats, water, windFromAt, zone } = R;
   // the picture: the props every frame (they move), the lines at 10 Hz or when the race's state changes, the tags
   function frame(vp, w, h, dt = 1 / 60, eye = null) {
@@ -46,23 +46,32 @@ export function installPicture(R) {
       const p = tilt(m.at[0], m.at[1]), k = R.course.legs.findIndex((g) => g.toId === m.id), num = k >= 0 ? legMark(R.course, k).num : 0;
       props.put(m.kind === 'cylinder' ? 'markI' : 'markW', m.at[0], p.y, m.at[1], 0.6, p.heel * Math.cos(p.yaw), p.heel * Math.sin(p.yaw), 0xffffffff, (Number(num) || 0) + (m.rounding === 'starboard' ? 100 : 0), 0.2);
     }
-    // R4: each rival in its band from the eye (the boat's position when no eye is given): near on the boat's slots, mid the lite boat,
-    // far the silhouette; the arrays are reused
+    // each rival in her band by her size on the screen (lod.js: the view's focal length, so the binoculars and the zoom count): near on
+    // the boat's slots, mid the middle boat, far the silhouette; while she changes band both are drawn, a screen door between them
     const E = eye ?? [s.x, 0, s.z];
+    LV.eye = E; LV.focalPx = focalOf(vp, canvas?.clientHeight || h);
     lodPts.length = R.S.rivals.length; for (let i = 0; i < R.S.rivals.length; i++) lodPts[i] = R.S.rivals[i].phys.state;
-    fleetLod(E, lodPts, gpuLite() ? LOD_BANDS.lite : LOD_BANDS.mac, lodOut, lodSt);   // gpuLite: a phone or a tablet, L2-L3, the race ladder's lite fleet (main.js; features.js fleetDetail); lodSt: a band changes only past 150 m
-    let nn = 0; lodN.near = lodN.mid = lodN.far = 0;
+    fleetLod(LV, lodPts, gpuLite() ? LOD_BANDS.lite : LOD_BANDS.mac, lodOut, lodSt, dt);   // gpuLite: a phone or a tablet, L2-L3, the race ladder's lite fleet (main.js; features.js fleetDetail)
+    let nn = 0; lodN.near = lodN.mid = lodN.far = 0; lodN.fading = 0;
     // each rival's float on the boat's sim clock since the last frame (the player's float: once a frame on B.step's simDt)
     const bt = B.t ?? R.realT, fdt = R.floatT == null ? 0 : bt - R.floatT; R.floatT = bt;
+    lodNames.length = R.S.rivals.length;
     for (let i = 0; i < R.S.rivals.length; i++) {
-      const b = R.S.rivals[i], q = b.phys.state, band = boat ? lodOut[i] : (lodOut[i] === 'near' ? 'mid' : lodOut[i]);
+      const b = R.S.rivals[i], q = b.phys.state, L = lodOut[i];
       const f = floats.step(b.id, q, bt, fdt);   // heave, pitch and the waves' roll, as the player's pose (src/sim/boat/ride.js)
-      lodN[band]++;
-      if (band === 'near' && nn < nearPoses.length) {
+      const band = boat ? L.band : (L.band === 'near' ? 'mid' : L.band);
+      lodN[band === 'none' ? 'far' : band]++; if (L.from) lodN.fading++; lodNames[i] = band;
+      const P = MP;   // her pose, for whichever models she draws this frame
+      P.x = q.x; P.z = q.z; P.heave = f.heave; P.heading = q.heading; P.heel = (q.heel ?? 0) + f.roll; P.pitch = f.pitch; P.boomAngle = q.boomAngle ?? 0; P.jibAngle = q.jibAngle ?? 0;
+      P.mainFill = q.mainFill ?? 1; P.jibFill = q.jibFill ?? 1; P.mainDraft = q.mainDraft ?? 1; P.jibDraft = q.jibDraft ?? 1; P.jibBacked = q.jibBacked; P.rudderAngle = q.rudderAngle ?? 0; P.key = b.id; P.bare = 0;
+      if (boat && lodDraws(L, 'near') && nn < nearPoses.length) {
         const o = nearPoses[nn++];
-        o.x = q.x; o.z = q.z; o.heave = f.heave; o.heading = q.heading; o.heel = (q.heel ?? 0) + f.roll; o.pitch = f.pitch; o.boomAngle = q.boomAngle ?? 0; o.jibAngle = q.jibAngle ?? 0;
-        o.mainFill = q.mainFill ?? 1; o.jibFill = q.jibFill ?? 1; o.mainDraft = q.mainDraft ?? 1; o.jibDraft = q.jibDraft ?? 1; o.jibBacked = q.jibBacked; o.rudderAngle = q.rudderAngle ?? 0; o.tint = hullTint.get(b.id) ?? 0; o.art = artOf.get(b.id) ?? 0; o.key = b.id;   // key: her own slot (boat.js), her colour with her
-      } else props.put(band === 'far' ? 'far' : 'sloop', q.x, f.heave, q.z, q.heading, (q.heel ?? 0) + f.roll, q.boomAngle ?? 0, hullRgba.get(b.id) ?? 0xff2a3a6a, artOf.get(b.id) ?? 0, 0, f.pitch);   // label: her print (raceProps.setArt)
+        Object.assign(o, P); o.tint = hullTint.get(b.id) ?? 0; o.art = artOf.get(b.id) ?? 0; o.dither = lodDither(L, 'near');   // key: her own slot (boat.js), her colour with her
+      }
+      const rgba = hullRgba.get(b.id) ?? 0xff2a3a6a, label = artOf.get(b.id) ?? 0, tint = hullTint.get(b.id) ?? 0;   // label: her print (raceProps.setArt)
+      if (!boat && L.band === 'near') { putBoat('sloop', P, rgba, label, 0, tint); continue; }
+      if (lodDraws(L, 'mid')) putBoat('sloop', P, rgba, label, lodDither(L, 'mid'), tint);
+      if (lodDraws(L, 'far')) putBoat('far', P, rgba, label, lodDither(L, 'far'), tint);
     }
     boat?.setRivals(nn, nearPoses);
     props.end();
@@ -143,6 +152,9 @@ export function installPicture(R) {
   // the watch, the fleet, the card's line and the tags (DOM, at projected points)
   const proj = (vp, x, y, z, w, h, o) => { const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12], cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13], cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; o.w = cw; o.x = cx / (cw || 1e-6); o.y = cy / (cw || 1e-6); o.px = (o.x * 0.5 + 0.5) * w; o.py = (0.5 - o.y * 0.5) * h; o.vis = cw > 0.1 && Math.abs(o.x) < 1.05 && Math.abs(o.y) < 1.05; return o; };
   const P0 = {}, P1 = {}, ladder = [];
+  const LV = { eye: null, focalPx: 0 }, MP = { key: null };   // the LOD's view and a rival's pose, reused each frame
+  // a rival on the props (render/raceProps.js putBoat: her own trim and screen door); a props without it (a test's stand-in) takes put's
+  const putBoat = (kind, P, rgba, label, dither, tint) => (props.putBoat ? props.putBoat(kind, P, rgba, label, dither, tint) : props.put(kind, P.x, P.heave, P.z, P.heading, P.heel, P.boomAngle, rgba, label, 0, P.pitch));
   function paint(vp, w, h, r, v, s, windFrom, full, dt = 0) {
     const L = R.course.line, cw = canvas.clientWidth, ch = canvas.clientHeight;
     const tws = s.trueWind?.speed ?? 5, tg = polarTargets(tws, B.phys.vessel?.polar), vUp = polarKn(tws, tg.up.twa, B.phys.vessel?.polar) * KN * Math.cos(tg.up.twa * DEG);

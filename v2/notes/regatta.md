@@ -28,10 +28,10 @@ Osprey as props; DOM tags (the ends, the ghost, Osprey, the mark) and an edge ta
 | `regatta/review.js` | pure (R3): the race's faults while she sails, `tipFor` (one tip), `medalFor`, `resultCard` (the card's model) |
 | `regatta/fleet.js` | pure (R4): the fleet's minds, `FleetRival` (v1's `Rival` with no rubber band, the right of way, the windward mark, the penalty spin), `giveWay`, `cpa`, `skillFor`, `startLate` |
 | `regatta/moments.js` | pure (R4): the fleet's moments for the coach's card (a crossing, an overlap, a place, the leader, the last leg, a gust, a quiet board's status) |
-| `regatta/lod.js` | pure (R4; the race fixes 2026-11-18): `fleetLod` (near, mid, far by the camera's distance, with state: a band changes only past 150 m; every rival near on a desktop, 1 on a phone), `LOD_BANDS`, `lodState` |
+| `regatta/lod.js` | pure (R4; by size on the screen 2026-11-28): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop, 1 on a phone), `LOD_BANDS`, `lodState`, `lodDither`, `focalOf`; the lake's sailboats use it too |
 | `ui/raceLevelRow.js` | R3, tiny: Setup's fifth tab, Race, with the "race level" row (ui/front.js mounts it without the race's chunk) |
 | `render/raceLines.js` | **pipeline 1, `race-lines`**: screen-space quads on world segments, one instanced draw (`MAX_SEGMENTS` 1,024 × 48 B storage made at load), after the sky, depth-tested without depth write, premultiplied, the glow a falloff across the quad, the dash in metres along it; the exposure divided out (a cream line reads cream at noon and dusk) |
-| `render/raceProps.js` | **pipeline 2, `race-props`**: lit solid meshes made at load (the committee boat, the pin, W, I, the lite sloop: 1,386 vertices, 44 kB), ≤ 32 instances in a 1.5 kB buffer, one draw per kind present (≤ 5), opaque before the water |
+| `render/raceProps.js` | **pipeline 2, `race-props`**: lit solid meshes made at load (the committee boat, the pin, W, I, the middle sailboat `render/boat/midSloop.js` and the far silhouette), ≤ 48 instances in a 3 kB buffer, 16 sail blocks (80 kB) for the middle boats, one draw per kind present (≤ 7), opaque before the water |
 
 **The start helper.** v1's pro `startPlan` is over early from the box at −0:45 on 4 seeds of 5 (it commits on v1's 60 s sequence;
 measured 2026-11-14), so the helper is v2's: the box is on the close-hauled starboard lay of the ghost's spot (0.62 along the
@@ -118,14 +118,31 @@ camera, the lines and props).
   (`createRace({ meetM: 0 })`: two lanes 8 m apart gave a turn every start) and a 360 has 120 s (`turnS`: this keelboat's turn takes
   55–90 s; v1's 60 s never closed). A rival owing a turn first sails clear of the nearest boat (≤ 8 s), then spins on its own helm.
   Two rivals pressed together (25 touches in about 8 s) slip apart for 8 s.
-- **The level of detail** (`lod.js`; the race fixes, 2026-11-18): from the camera, near (entered crossing 150 m,
-  left past 175 m; every rival on a desktop, 1 on a phone, tablet or at L2-L3: `features.js fleetDetail`) on the boat renderer's
-  full-detail slots, each bound to its boat (`render/boat.js setRivals`, `pose.key`: v1's models without the cabin, the sails with their flutter, the topsides
-  tinted, its shadow into the player's map within 20 m of her; at most one sail refill a frame, on a quantised trim); mid (< 250 m;
-  phone 200 m; ± 15 m) the props' lite sloop (no cloth, no shadow, 102 triangles; white, the boat's colour on the topsides band); far the props' 11-triangle silhouette. No new pipeline,
-  all buffers made at load, nothing allocated a frame; off a race `setRivals(0)` draws nothing. The committee boat is a proper
-  launch now (308 triangles: a flared hull, the wheelhouse and its windows, the hard top, the signal mast with the orange and blue
-  flags) in the same props pipeline.
+- **The level of detail** (`lod.js`; by size on the screen and crossfaded, 2026-11-28; was by distance with a cut, the race fixes
+  2026-11-18): a boat's band is her height on the screen, `BOAT_H_M` 12.6 m (the waterline to the masthead) × the view's focal length
+  in CSS px over her distance from the eye, so the binoculars and the zoom move it. Near from 72 px, mid again under 60 px; far under
+  6 px, mid again over 8 px (`LOD_PX`); one band at a time. Near is the boat renderer's full-detail slots, each bound to its boat
+  (`render/boat.js setRivals`, `pose.key`: v1's models without the cabin, the cloth sails with their flutter, the topsides tinted, its
+  shadow into the player's map within 20 m of her; at most one sail refill a frame, on a quantised trim): every boat on a desktop, 1 on
+  a phone, tablet or at L2-L3 (`features.js fleetDetail`); a boat that grows over 72 px with every slot taken stays mid until one frees.
+  Mid is the middle boat (`render/boat/midSloop.js` on the props' `sloop`, 1,141 triangles): the same Blender hull lines, sheer and
+  trunk on 21 stations, the mast, spreaders and boom (with its lazy bag) at v1's sizes, the dodger's roof, the well in one tone, and
+  the sails from rig.js `mainPoint`/`jibPoint` on 6 × 12 and 5 × 10 grids filled at the near boat's own quantised trim
+  (`sailDescInto`, `rivalSailKey`: the two models agree whenever she changes band); posed in the shader exactly as `render/boat.js`
+  poses the near boat (the heel, pitch, heading, the boom about the gooseneck); lit with the near boat's terms (`BOAT_LIGHT_WGSL`, the
+  cloth's v1 lift and the sun through it, the jib's UV strip, the main's print) and the air (`aerialParts`). It drops the cloth's
+  seams and flutter, the lines, wires, winches and fittings, the stanchions, the keel and rudder (under the water), the shadow and
+  the mirror. Far is the 11-triangle silhouette, lit and aired the same way. **No cut:** while a boat changes band both models are
+  drawn for `fadeS` 0.5 s with a screen door between them (`lodDither`: the leaving model keeps the pixels whose noise is ≥ k, the
+  arriving one those under k; the near boat's records carry it in their normal matrix's spare `n[3].x`, `MODEL lodCut`; the props in
+  the instance), so every pixel belongs to exactly one model and none pops; a fade asked to go back reverses where it is. The first
+  frame, a restart, a camera cut (the eye 40 m in a frame, or the focal length × 1.25) or a boat that jumped 40 m is banded afresh.
+  No new pipeline, all buffers made at load, nothing allocated a frame; off a race `setRivals(0)` draws nothing. The lake's cruising
+  boats and the boats at anchor (bare poles: no sails on the middle or far boat) share the same bands, the near slots and a draw
+  distance (`drawM` 2.6 km: far fades to none). Measured at the switch (the same rival in one frozen frame, near against mid, 61 px
+  tall, 13:00): the boat's pixels differ by 14.7 on average (0-255) and 24 % by more than 24, against 70.8 and 93 % with the
+  102-triangle lite sloop. The committee boat is a proper launch (308 triangles: a flared hull, the wheelhouse and its windows, the
+  hard top, the signal mast with the orange and blue flags) in the same props pipeline.
 - **The ladder** (`ui.js`): place, chip, name, sail number and the gap to the leader (metres on a beat, seconds after it: `ladderGap`),
   the player's row amber; folded on an upright phone to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
   number, chip, the gap along the course ("12 m ahead"); placed once a frame so none lies over a plate (the watch and its level chip,

@@ -20,6 +20,7 @@ import { WATERLINE_WGSL, PATCH_FLOATS, fillPatch } from './boat/waterline.js';
 import { drawnPose, drawnSail } from './boat/drawnTrim.js';
 import { buildHull, buildFoils, buildRigParts, carbonSpars, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAIL_GRIDS, lineSet, ribbonArrays, fillRibbons, wireLines, travellerCarX, tailLine } from './boat/mesh.js';
 import { createBoatModels } from './boatModels.js';
+import { rivalSailKey, sailDescInto } from './boat/midSloop.js';
 import { createBoatDetails, TELL } from './boat/telltales.js';
 const TELL_SEGS = TELL.segs;   // a yarn's segments: its index count is segs × 6
 import { createBoatInstruments } from './boatInstruments.js';
@@ -96,11 +97,9 @@ fn topsides(yl: f32, ny: f32) -> f32 { return (1.0 - smoothstep(0.45, 0.7, abs(n
 // the player's hull colour (the race livery, 2026-11-25): the brand navy a shade lighter, so the gloss reads navy in the sun, not
 // black; packed as a rival's tint (packTint) on her hull and model slots. pose.hullTint (a packed tint) overrides it; 0 is the white gelcoat
 export const PLAYER_HULL = '#1E2A4D';
-// the quantised trim a near rival's sails refill on (boom and clew 0.02 rad, fill and draft 0.1): CPU refills only when it moves
-export function rivalSailKey(p) {   // a number, so a frame's comparison allocates nothing
-  const q = (v, d, k) => Math.round((v ?? d) / k) + 512;
-  return ((((((q(p.boomAngle, 0, 0.02) * 1024 + q(p.jibAngle, 0, 0.02)) * 32 + q(p.mainFill, 1, 0.1)) * 32 + q(p.jibFill, 1, 0.1)) * 32 + q(p.mainDraft, 1, 0.1)) * 32 + q(p.jibDraft, 1, 0.1)) * 2) + (p.jibBacked ? 1 : 0);
-}
+// the quantised trim a near rival's sails refill on (boom and clew 0.02 rad, fill and draft 0.1): CPU refills only when it moves; the
+// middle boat (render/boat/midSloop.js) fills from the same steps
+export { rivalSailKey };
 const DPOSE = {};   // the drawn pose, reused each frame (boat/drawnTrim.js)
 let crewTail = null;   // the crew's hand on the jib sheet's tail (setCrewTail), last frame's
 const tailOut = { name: 'jibsheet-tail', points: [], diameterM: 0.010, color: null };   // its line (mesh.js tailLine), reused
@@ -111,6 +110,10 @@ export const MODEL_BYTES = 256;   // the Model struct's size (m, n, p, q, r, w[5
 
 // --- the WGSL ---
 const MODEL = `struct Model { m: mat4x4f, n: mat4x4f, p: vec4f, q: vec4f, r: vec4f, w: array<vec4f, 5> }
+// the level of detail's crossfade (regatta/lod.js lodDither): a near rival's screen door in n[3].x (the normal matrix's unused
+// translation; every n is read with w = 0): 0 drawn whole, k (0-1) the pixels whose noise is under k gone (she leaves), 2 + k the
+// pixels whose noise is k or over gone (she arrives); the middle boat takes the complement (render/raceProps.js), the same noise
+fn lodCut(px: vec2f) -> bool { let c = M.n[3].x; if (c <= 0.0) { return false; } let g = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715)))); return select((g < c), (g >= c - 2.0), (c >= 2.0)); }
 struct Shadow { vp: mat4x4f, dir: vec4f, nav: array<vec4f, 4> }   // nav: the lenses (world xyz, level: bow, stern, anchor) and the hull's forward (xyz)
 @group(2) @binding(0) var<uniform> M: Model;
 @group(2) @binding(1) var tShadow: texture_depth_2d;
@@ -338,7 +341,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
 }
 @fragment fn fsMirror(v: V) -> MirOut {
   let srcY = -v.world.y;
-  if (srcY < 0.03) { discard; }
+  if (srcY < 0.03 || lodCut(v.pos.xy)) { discard; }
   if (dot(v.n, F.cam.xyz - v.world) < 0.0) { discard; }   // the faces the mirrored view sees
   var s = v; s.world = vec3f(v.air.x, srcY, v.air.z); s.n = vec3f(v.n.x, -v.n.y, v.n.z); s.yl = 1.0;
   let col = solidCol(s);
@@ -347,6 +350,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
   var o: MirOut; o.c = vec4f((col * Tair + inS) * a, a); o.depth = mirDepth(v.world); return o;
 }
 @fragment fn fs(v: V) -> @location(0) vec4f {
+  if (lodCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
   if (M.p.z > 0.0 && fract(52.9829189 * fract(dot(v.pos.xy, vec2f(0.06711056, 0.00583715)))) < M.p.z) { discard; }   // M3b: the M3 hull dissolving out as v1's models come in (boatModels.js ign)
   let col = solidCol(v);
   var Tair = vec3f(1.0);
@@ -424,7 +428,7 @@ fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.
 }
 @fragment fn fsMirror(v: V, @builtin(front_facing) ff: bool) -> MirOut {
   let srcY = -v.world.y;
-  if (srcY < 0.3) { discard; }
+  if (srcY < 0.3 || lodCut(v.pos.xy)) { discard; }
   var s = v; s.world = vec3f(v.world.x, srcY, v.world.z); s.n = vec3f(v.n.x, -v.n.y, v.n.z); s.fn_ = vec3f(v.fn_.x, -v.fn_.y, v.fn_.z); s.tu = vec3f(v.tu.x, -v.tu.y, v.tu.z);
   let c = clothCol(s, !ff);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
@@ -432,6 +436,7 @@ fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.
   var o: MirOut; o.c = vec4f((c.rgb * Tair + inS) * a, a); o.depth = mirDepth(v.world); return o;
 }
 @fragment fn fs(v: V, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  if (lodCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
   let c = clothCol(v, ff);
   if (c.w > 0.0) { return c; }   // a debug view (?boatdebug)
   var Tair = vec3f(1.0);
@@ -681,7 +686,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     const rs = sails.map((S0) => { const g = sailGrid(S0.g.nu, S0.g.nv), nm = `boat-r${i}-${S0.name}`;
       return { name: S0.name, g, fn: S0.fn, uv: S0.uv, idx: S0.idx, hoist: 0, pos: upload(`${nm}-pos`, g.position, VB), nrm: upload(`${nm}-nrm`, g.normal, VB), met: upload(`${nm}-met`, g.metric, VB), fln: upload(`${nm}-fln`, g.flatN, VB), tan: upload(`${nm}-tan`, g.tanU, VB) }; });
     rivals.push({ base: SLOT.rivals + i * RIVAL_SLOT.n, sails: rs, key: -1, boat: null, fresh: false, Mroot: mat4(), Mrig: mat4(), Mboom: mat4(), Mrud: mat4(), W: new Float32Array(PATCH_FLOATS),
-      pose: { x: 0, heave: 0, z: 0, heading: 0, heel: 0, pitch: 0, boomAngle: 0, jibAngle: 0, mainFill: 1, jibFill: 1, mainDraft: 1, jibDraft: 1, jibBacked: 0, rudderAngle: 0, tint: 0, bare: 0, art: 0 },
+      pose: { x: 0, heave: 0, z: 0, heading: 0, heel: 0, pitch: 0, boomAngle: 0, jibAngle: 0, mainFill: 1, jibFill: 1, mainDraft: 1, jibDraft: 1, jibBacked: 0, rudderAngle: 0, tint: 0, bare: 0, art: 0, dither: 0 },
       desc: { main: { boomRad: 0, fill: 1, draft: 1, reef: 0 }, jib: { sheetRad: 0, fill: 1, draft: 1, furl: 0, backed: 0 } } });
   }
   let nRivals = 0, rivalFills = 0, rivalFrame = 0, rivalShadowN = 0;
@@ -849,8 +854,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         if (!r.fresh) refilled = true;
         r.fresh = false; r.key = key; rivalFills++;
         const dm = r.desc.main, dj = r.desc.jib;
-        dm.boomRad = Math.round(p.boomAngle / 0.02) * 0.02; dm.fill = Math.round(p.mainFill * 10) / 10; dm.draft = Math.round(p.mainDraft * 10) / 10;
-        dj.sheetRad = Math.round(p.jibAngle / 0.02) * 0.02; dj.fill = Math.round(p.jibFill * 10) / 10; dj.draft = Math.round(p.jibDraft * 10) / 10; dj.backed = p.jibBacked ? 1 : 0;
+        sailDescInto(p, dm, dj);   // the quantised trim (render/boat/midSloop.js: her middle boat fills from the same)
         for (const rs of r.sails) {
           rs.hoist = fillSail(rs.g, rs.fn, rs.name === 'main' ? dm : dj);
           device.queue.writeBuffer(rs.pos, 0, rs.g.position); device.queue.writeBuffer(rs.nrm, 0, rs.g.normal); device.queue.writeBuffer(rs.met, 0, rs.g.metric); device.queue.writeBuffer(rs.fln, 0, rs.g.flatN); device.queue.writeBuffer(rs.tan, 0, rs.g.tanU);
@@ -863,6 +867,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0);   // the jib takes her cloth too (the print is the main's only)
       }
     }
+    // the crossfade with her middle boat (MODEL lodCut): n[3].x of each of her records (writeSlot zeroes it: the player's stay whole)
+    for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; if (!r.pose.dither) continue; for (let j = 0; j < RIVAL_SLOT.n; j++) models[(STRIDE / 4) * (r.base + j) + 28] = r.pose.dither; }
   }
   // the near rivals' draws (the scene's pipelines, no new one): the M3 hull until v1's models are resident, then the models' static
   // ranges without the cabin; the keel, the rudder, the spars; the cloth. shadow: the depth into the player's map, only for a rival
@@ -906,7 +912,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     // the rivals' sails (1-5: FLEET's order): each one's number, cloth and inks (render/sailArt.js boatArt), kept across races
     setRivalArt(list) { list.forEach((b, i) => { if (b) artR[i + 1] = packArt(b); }); },
     // R4: the near rivals at full detail this frame (n up to MAX_NEAR_RIVALS; poses: { x, heave, z, heading, heel, pitch, boomAngle,
-    // jibAngle, mainFill, jibFill, mainDraft, jibDraft, jibBacked, rudderAngle, tint (packTint), bare (sails stowed: a boat at anchor) },
+    // jibAngle, mainFill, jibFill, mainDraft, jibDraft, jibBacked, rudderAngle, tint (packTint), bare (sails stowed: a boat at anchor),
+    // dither (regatta/lod.js lodDither: her screen door while she crossfades with her middle boat; 0 drawn whole) },
     // copied); n = 0: nothing written or drawn
     // key (the boat's id): a slot stays bound to her while she is near; a boat new to the near set takes a free slot, its sails filled
     // at once; without keys, slot i is pose i
@@ -920,7 +927,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         const q = poses[i], o = rivals[live[i]].pose;
         o.x = q.x; o.heave = q.heave ?? 0; o.z = q.z; o.heading = q.heading ?? 0; o.heel = q.heel ?? 0; o.pitch = q.pitch ?? 0;
         o.boomAngle = q.boomAngle ?? 0; o.jibAngle = q.jibAngle ?? 0; o.mainFill = q.mainFill ?? 1; o.jibFill = q.jibFill ?? 1; o.mainDraft = q.mainDraft ?? 1; o.jibDraft = q.jibDraft ?? 1;
-        o.jibBacked = q.jibBacked ? 1 : 0; o.rudderAngle = q.rudderAngle ?? 0; o.tint = q.tint ?? 0; o.bare = q.bare ? 1 : 0; o.art = q.art ?? 0;
+        o.jibBacked = q.jibBacked ? 1 : 0; o.rudderAngle = q.rudderAngle ?? 0; o.tint = q.tint ?? 0; o.bare = q.bare ? 1 : 0; o.art = q.art ?? 0; o.dither = q.dither > 0 ? q.dither : 0;
       }
     },
     get rivals() { return { n: nRivals, fills: rivalFills, shadows: rivalShadowN, max: MAX_NEAR_RIVALS, slots: rivals.map((r) => r.boat) }; },

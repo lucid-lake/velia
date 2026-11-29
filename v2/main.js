@@ -1553,7 +1553,7 @@ async function boot() {
     underStops = want > underStops ? Math.min(want, underStops + r) : Math.max(want, underStops - 2 * r);   // eased both ways
     return underStops > 0 ? 2 ** underStops : 1;
   }
-  const F = { eye: null, focal: 0, race: false };   // the plug-ins' fills: this frame's eye, focal length (px) and race (living/lakePlugins.js)
+  const F = { eye: null, focal: 0, race: false, dt: 0 };   // the plug-ins' fills: this frame's eye, focal length (px), race and frame time (s; living/lakePlugins.js: the boats' crossfades)
   function fill() {
     const w = canvas.width, h = canvas.height;
     if (B) B.follow.lead = isPortrait(w, h) ? FOLLOW.leadPortrait : m4.phoneCockpit() ? FOLLOW.leadPhoneCockpit : FOLLOW.lead;   // an upright phone: the boat higher, clear of the hands; M4: a phone sideways with the cockpit, above the coaming (deck.js)
@@ -1588,7 +1588,7 @@ async function boot() {
     dockFrame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
-    F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.race = !!regatta?.on; F.sun = sunNow;
+    F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
     plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
     if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
@@ -1616,7 +1616,7 @@ async function boot() {
     night.update({ hour: clock.hour, levels: lv, t: clock.t, pose: B ? B.pose : null, eye, dims: B ? DEFAULT_DIMS.HULL : null, mastHead: B ? MAST_HEAD : null, sunElevDeg: sunNow.elevDeg, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG) });
     m4.fill({ w, h, sun: sunNow, heading: B?.pose.heading ?? 0, exposure: expNow() });   // M4: the cockpit's camera and light
     const raceOn = !!regatta?.on;   // Regatta: the cut systems' CPU stops too
-    F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.race = raceOn;
+    F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = raceOn;
     plugins.run('fill.living', F);   // kayaks: the palettes and the instance records; Tessie: the spine and her water's sources
     plugins.run('fill.birds', F);   // #24: the dive director on a live page; the splash's droplets   // birds: the flock on real time (v1's scene time, never Sail's 2 ×), its records up, its calls; in the storm's rain they go to shelter (L1)
     plugins.run('sim.show', raceOn, () => ({ simT: clock.t - P.t0, hour: clock.hour, dt: lastDt, eye, fwd, h, fovDeg, sunElevDeg: sunNow.elevDeg, exposure: expNow(), rate: clock.rate, speed: modes.speed(), cuts: clock.cuts, gliding: clock.gliding }));   // the fireworks; a race cuts the show but its salute (v2's night exposure; the live show clock's pace, cuts and glides)

@@ -1,55 +1,13 @@
-// Regatta R4's fleet rendering (BACKLOG-v2 #12, § 10.1). No browser: the level of detail by distance (near, mid,
-// far, the near cap), the near rivals on the boat renderer's own slots (no pipeline after load, no buffer made in a frame, nothing
+// Regatta R4's fleet rendering (BACKLOG-v2 #12, § 10.1). No browser: the near rivals on the boat renderer's own slots (no pipeline after load, no buffer made in a frame, nothing
 // drawn with none set), the props' new meshes within their budgets (the committee boat, the far silhouette).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fleetLod, LOD_BANDS, lodState } from '../regatta/lod.js';
 import { buildPropMeshes, PROP_KINDS, MAX_PROPS, rgbaOf, createRaceProps } from '../render/raceProps.js';
 import { createBoat, MAX_NEAR_RIVALS, RIVAL_SLOT, packTint, rivalSailKey } from '../render/boat.js';
 
 const tris = (m) => m.length / 8 / 3;
 
-test('the LOD bands afresh by distance: near under nearM (the nearest maxNear only), mid under midM, far beyond', () => {
-  const eye = [0, 6, 0], out = [];
-  const boats = [{ x: 10, z: 0 }, { x: 0, z: 30 }, { x: 40, z: 0 }, { x: 0, z: 120 }, { x: 300, z: 0 }, { x: -1000, z: 0 }];
-  assert.deepEqual(fleetLod(eye, boats, LOD_BANDS.mac, out), ['near', 'near', 'near', 'near', 'far', 'far'], 'the Mac: every rival within 150 m at full detail');
-  assert.deepEqual(fleetLod(eye, boats, LOD_BANDS.lite, out), ['near', 'mid', 'mid', 'mid', 'far', 'far'], 'lite (a phone, L2-L3): 1 near, mid to 200 m');
-  const same = fleetLod(eye, boats, LOD_BANDS.mac, out); assert.equal(same, out, 'the out array is the caller\'s, reused');
-  assert.ok(LOD_BANDS.mac.maxNear <= MAX_NEAR_RIVALS && LOD_BANDS.lite.maxNear <= MAX_NEAR_RIVALS);
-  assert.equal(LOD_BANDS.mac.maxNear, 5, 'the Mac: all five rivals of the six-boat cap');
-});
-
-// the race fixes (2026-11-18): no model swap in view. A pack wanders round the eye for 2 minutes (deterministic paths, some crossing
-// in and out of the 150 m ring): a boat never changes band while she is within 150 m of the eye (only at a crossing of the ring, or
-// beyond it), on the Mac and on a phone's one slot
-test('the LOD never swaps a boat\'s model within 150 m of the eye (hysteresis; a phone keeps one slot)', () => {
-  for (const bands of [LOD_BANDS.mac, LOD_BANDS.lite]) {
-    const st = lodState(), out = [], eye = [0, 5, 0];
-    const path = (i, t) => { const r = 20 + 45 * i + 70 * Math.sin(t * 0.05 + i), a = t * (0.03 + 0.01 * i) + i * 1.3; return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };
-    let prev = null, prevD = null, swaps = [], near = 0, inRing = 0;
-    for (let f = 0; f < 120 * 60; f++) {
-      const t = f / 60, boats = [0, 1, 2, 3, 4].map((i) => path(i, t));
-      eye[0] = 3 * Math.sin(t * 0.1); eye[2] = 3 * Math.cos(t * 0.1);   // the camera's own small drift (no cut)
-      fleetLod(eye, boats, bands, out, st);
-      const d = boats.map((b) => Math.hypot(b.x - eye[0], b.z - eye[2]));
-      if (prev) for (let i = 0; i < 5; i++) if (out[i] !== prev[i] && d[i] < 150 && prevD[i] < 150) swaps.push(`${i} ${prev[i]}→${out[i]} at ${d[i].toFixed(0)} m, ${t.toFixed(1)} s`);
-      near = Math.max(near, out.filter((b) => b === 'near').length);
-      inRing += d.filter((x) => x < 150).length;
-      prev = out.slice(); prevD = d;
-    }
-    assert.deepEqual(swaps, [], `${bands.maxNear} slot(s): no swap inside 150 m`);
-    assert.ok(near <= bands.maxNear, `at most ${bands.maxNear} near (${near})`);
-    assert.ok(inRing > 5000, 'the pack spent time inside the ring');
-  }
-  // the Mac: a boat inside the ring is always full detail (every slot free); a boat walking out changes past 175 m, back in at 150 m
-  const st = lodState(), out = [], seen = [];
-  for (let d = 5; d < 400; d += 1) { fleetLod([0, 5, 0], [{ x: d, z: 0 }], LOD_BANDS.mac, out, st); if (seen.at(-1)?.[0] !== out[0]) seen.push([out[0], d]); }
-  for (let d = 400; d > 5; d -= 1) { fleetLod([0, 5, 0], [{ x: d, z: 0 }], LOD_BANDS.mac, out, st); if (seen.at(-1)?.[0] !== out[0]) seen.push([out[0], d]); }
-  assert.deepEqual(seen, [['near', 5], ['mid', 175], ['far', 266], ['mid', 234], ['near', 149]]);
-  // a camera cut (the eye jumps): bands afresh at once
-  fleetLod([0, 5, 0], [{ x: 300, z: 0 }], LOD_BANDS.mac, out, st); fleetLod([290, 5, 0], [{ x: 300, z: 0 }], LOD_BANDS.mac, out, st);
-  assert.equal(out[0], 'near', 'a cut re-bands');
-});
+// the level of detail itself (by size on the screen, the crossfade, the budget): v2/tests/boat-lod.test.mjs
 
 test('the colour follows the boat: each near rival keeps her own slot (her tint, her sails) whatever the order; a newcomer fills at once', () => {
   const { device, reg } = gpu();
@@ -71,7 +29,7 @@ test('the colour follows the boat: each near rival keeps her own slot (her tint,
   boat.setRivals(0); assert.equal(boat.rivals.n, 0);
 });
 
-test('the props: a proper committee boat and a far silhouette within their budgets, one pipeline, the lite boat for mid', () => {
+test('the props: a proper committee boat and a far silhouette within their budgets, one pipeline, the middle boat for mid', () => {
   const M = buildPropMeshes();
   assert.ok(PROP_KINDS.includes('far') && PROP_KINDS.includes('sloop') && PROP_KINDS.includes('committee'));
   assert.ok(tris(M.committee) > 150 && tris(M.committee) <= 1500, `committee ${tris(M.committee)} triangles`);
