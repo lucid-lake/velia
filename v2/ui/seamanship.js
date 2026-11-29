@@ -22,16 +22,19 @@ export const SEA_NOTES = Object.freeze({
   holding:  { text: '{anchor|Anchor}’s holding.', speak: 'Anchor’s holding.', status: true, shows: 'Anchor’s holding', lean: 'tip' },
   dragging: { text: 'We’re dragging.', speak: 'We are dragging.', shows: 'We’re dragging', lean: 'must' },
   up:       { text: '{anchor|Anchor}’s up.', speak: 'Anchor’s up.', status: true, shows: 'Anchor’s up', lean: 'chat' },
-  // the control hints (ui/controlHints.js): the skipper names the switch to flip while it glows; text only (no clips yet, speak: null)
-  moorHint:   { text: 'A mooring ball is in reach — flip MOOR', speak: null, shows: 'flip MOOR', lean: 'tip', hint: 'moor' },
-  pierHint:   { text: 'Alongside — flip MOOR to tie up', speak: null, shows: 'flip MOOR', lean: 'tip', hint: 'moor' },
-  anchorHint: { text: 'Good spot to anchor — flip ANCHOR', speak: null, shows: 'flip ANCHOR', lean: 'tip', hint: 'anchor' },
-  sailsHint:  { text: 'Clear of the harbour — flip SAILS to hoist', speak: null, shows: 'flip SAILS', lean: 'tip', hint: 'sails' },
-  engineHint: { text: 'No way on — start the engine on the lever, or flip SAILS', speak: null, shows: 'start the engine', lean: 'tip', hint: 'engine' },
 });
 // the anchor lines' kinds and their lean classes (for v2/ui/leanSkipper.js LEAN_CLASS): deepSpot and dragging must be acted on,
 // "Anchor's holding." teaches once that it held, the rest (the crew at work, "Anchor's up.", the anchorage tap's reply) is chatter
 export const SEA_KINDS = Object.freeze({ ...Object.fromEntries(Object.entries(SEA_NOTES).map(([id, n]) => [`sea.${id}`, n.lean])), 'sea.anchorage': 'chat' });
+// The control hints' lines (ui/controlHints.js, 2026-11-28): the skipper names the switch to flip while its lamp glows. Text only, no
+// clips (speak: null: never voiced; their own table, so the anchor lines' voice set stays whole); classed TIP with a LEAN_REPEAT row.
+export const HINT_NOTES = Object.freeze({
+  moorHint:   { text: 'A mooring ball is in reach — flip MOOR', speak: null, lean: 'tip', hint: 'moor' },
+  pierHint:   { text: 'Alongside — flip MOOR to tie up', speak: null, lean: 'tip', hint: 'moor' },
+  anchorHint: { text: 'Good spot to anchor — flip ANCHOR', speak: null, lean: 'tip', hint: 'anchor' },
+  sailsHint:  { text: 'Clear of the harbour — flip SAILS to hoist', speak: null, lean: 'tip', hint: 'sails' },
+  engineHint: { text: 'No way on — start the engine on the lever, or flip SAILS', speak: null, lean: 'tip', hint: 'engine' },
+});
 
 // The anchor's voice speaks a line only once the skipper's row really shows it (a line the row drops is never spoken over another):
 // say(id) arms it; each poll looks for the line's words in the row (shownText()); seen within waitS it speaks, else it is dropped.
@@ -39,7 +42,7 @@ export const SEA_KINDS = Object.freeze({ ...Object.fromEntries(Object.entries(SE
 export function createShownVoice({ speak = () => {}, shownText = () => '', now = () => 0, waitS = 2.5 } = {}) {
   let pending = null;
   return {
-    say(id) { const n = SEA_NOTES[id]; if (n?.speak) pending = { n, until: now() + waitS }; return !!n?.speak; },   // a text-only line (the hints) is never voiced
+    say(id) { const n = SEA_NOTES[id]; if (n) pending = { n, until: now() + waitS }; return !!n; },
     poll() {
       if (!pending) return false;
       if (String(shownText() ?? '').includes(pending.n.shows)) { const n = pending.n; pending = null; speak(n.speak); return true; }
@@ -76,7 +79,7 @@ export const HOME_REFUSALS = Object.freeze({
   wind: 'Too much wind in the basin for me to lay her alongside. She’s yours: motor her in, slow.',   // at the waiting spot in a fresh wind
 });
 export const homeRefusal = (why) => HOME_REFUSALS[why] ?? null;
-const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? NOTES[id];
+const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? HINT_NOTES[id] ?? NOTES[id];
 // A pilot's one line, asked for again until the row shows it: the row keeps a waiting note only 4 s, so a status line up at the
 // moment (a first find's, a gust's) dropped "Bringing her in…" and the player never learned the pilot had her or why she waits
 // outside. Each poll: shown, the pilot gone (live() false) or forS over → done; else the line again every everyS.

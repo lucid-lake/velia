@@ -15,7 +15,7 @@ import { MOOR_V2 } from '../sim/moorings.js';
 import { listBirthplaces, birthPose } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { createControlHints, hintWants, HINT } from '../ui/controlHints.js';
-import { SEA_NOTES } from '../ui/seamanship.js';
+import { HINT_NOTES } from '../ui/seamanship.js';
 import { LEAN_CLASS, LEAN_REPEAT, TIP } from '../ui/leanSkipper.js';
 import { createCockpitRig } from '../render/cockpit/rig.js';
 import { parseCockpit } from '../render/cockpit/asset.js';
@@ -109,7 +109,7 @@ test('the harbour start: tied up in the slip MOOR is lit and nothing is wanted; 
 test('the lines are repeatable tips for the lean skipper; the words name the switch; none is voiced', () => {
   for (const id of ['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint']) {
     assert.equal(LEAN_CLASS[`sea.${id}`], TIP, id); assert.ok(LEAN_REPEAT[`sea.${id}`]?.everyS >= 30, id);
-    assert.equal(SEA_NOTES[id].speak, null); assert.ok(/MOOR|ANCHOR|SAILS|engine/.test(SEA_NOTES[id].text), SEA_NOTES[id].text);
+    assert.equal(HINT_NOTES[id].speak, null); assert.ok(/MOOR|ANCHOR|SAILS|engine/.test(HINT_NOTES[id].text), HINT_NOTES[id].text);
   }
 });
 
