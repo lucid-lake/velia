@@ -7,9 +7,12 @@ import { checkGpu } from './engine/gpuCheck.js';
 import { showNoGpu } from './engine/device.js';
 import { startPageMetrics, track } from './ui/metrics.js';
 import { profile } from '../src/core/profile.js';
+import { feature } from '../src/core/features.js';
+import { openAudioDoor } from './engine/audioDoor.js';
 import { lmStart, lmEnd, lmPoint, lmFact } from './engine/loadMarks.js';   // the load report's marks (ui/loadReportDoor.js)   // v1's play counts (src/metrics.js), the same events
 
 profile.install();   // the device profile (src/core/profile.js): data-input, data-form, data-screen, data-quirks on <html> before the engine loads
+{ const t = feature('audioDoor').tier; openAudioDoor({ live: t !== 'off', session: t === 'playback' }); }   // the sound's front door: a key or tap during the load starts the sound (engine/audioDoor.js)
 startPageMetrics();   // js_error and session_end from here; nothing on a headless, automated or local page (v1's rules)
 
 // ?webgpu=0 (a V2_ROWS row): the page as a browser without WebGPU sees it, for a live check on any browser

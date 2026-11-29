@@ -366,6 +366,12 @@ export const POLICIES = Object.freeze({
   proHud: { fixed: true, axes: 'form', aliases: '?prohud=0 (off), ?prohud=1 (on for this load), ?profile=form:tablet',
     why: 'the Pro instruments top-left (COG, TWA, VMG, AWA, HEEL, RUD) with the cockpit up, a desktop only; it replaced the nav column',
     tier: (p, c) => (c.flags.prohud === '0' || p.form !== 'desktop' ? 'off' : 'on') },
+  // the sound's front door (v2/engine/audioDoor.js, opened by v2/start.js): the first key or tap while the engine loads makes and
+  // resumes the page's AudioContext, so the music never waits for a second click; an iOS or iPadOS browser also asks for the playback
+  // session first (the silent switch must not mute the game). Never in a capture (captures are silent)
+  audioDoor: { fixed: true, axes: 'quirks', aliases: '?headless (off)',
+    why: 'the first gesture during the load starts the sound (the page\'s AudioContext made in it); ios-webkit: the playback session first; off in a capture',
+    tier: (p, c) => (c.headless ? 'off' : p.quirks.includes('ios-webkit') ? 'playback' : 'on') },
   levelRetry: { fixed: true, axes: 'quirks', aliases: '',
     why: 'a level settled on the frame interval alone is retried one up, unless this GPU compiles slowly (slow-compiler)',
     tier: (p) => (p.quirks.includes('slow-compiler') ? 'off' : 'on') },

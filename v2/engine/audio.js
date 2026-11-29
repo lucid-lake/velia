@@ -13,13 +13,24 @@
 import { GESTURES, UNLOCKERS, playbackSession } from '../../src/audio.js';
 import { setElementPool } from '../../src/audioFormat.js';
 import { createElementPool } from '../audio/elementPool.js';
+import { audioDoor } from './audioDoor.js';
 
-// target: where the gestures are heard (the window); Ctx: the AudioContext class; pool: the music's media elements (null: none)
-export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext, pool = undefined } = {}) {
+//
+// The first gesture is never lost (fix/marina-music): the page's front door (engine/audioDoor.js, opened by start.js) hears the
+// gestures made while the engine loads (a key or a tap on the loading card, a mode picked before the world is in) and makes the
+// context inside the first one; this adopts it and starts at once. And where the browser already lets this page play
+// (navigator.userActivation.hasBeenActive: a gesture earlier in this document, or Chrome's carry-over across the page's own
+// reload, the birthplace's ?birth= reload or Cruise's and Regatta's level reload), it starts at once with no gesture at all.
+// Safari and Firefox keep no activation across a reload: there the first key, click or tap anywhere starts it (the browser's rule).
+// target: where the gestures are heard (the window); Ctx: the AudioContext class; pool: the music's media elements (null: none);
+// door: the page's front door (null: none); nav: navigator (userActivation)
+export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext, pool = undefined, door = audioDoor(), nav = globalThis.navigator, doc = globalThis.document } = {}) {
+  const inView = () => !doc || doc.visibilityState !== 'hidden';
   let ctx = null, master = null, resolve = null;
   const ready = new Promise((r) => { resolve = r; });
-  const state = { started: false, state: 'none' };
-  const elements = live ? (pool === undefined ? (typeof globalThis.Audio === 'function' ? createElementPool() : null) : pool) : null;
+  const state = { started: false, state: 'none', early: null };
+  const met = live && door ? door.adopt() : null;   // the door's context and elements (made in a gesture during the load)
+  const elements = live ? (pool === undefined ? (met?.pool ?? (typeof globalThis.Audio === 'function' ? createElementPool() : null)) : pool) : null;
   if (elements) setElementPool(elements);
   const canResume = () => ctx && ctx.state !== 'running' && ctx.state !== 'closed';
   function unlock() {
@@ -32,7 +43,7 @@ export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx 
   // refactor round 3 B6a: the context made early (prepare(), after the first frame, off any gesture: suspended) and handed over in the
   // first gesture, which only resumes it; `ctx`, `ready` and the gesture's path stay as before. new AudioContext took 101 ms of the
   // 167 ms ENTER frame in headless Chrome. No prepare(): made in the gesture as before
-  let pre = null;
+  let pre = live && met?.ctx && met.ctx.state !== 'closed' ? met.ctx : null;
   function prepare() {
     if (!live || ctx || pre || typeof Ctx !== 'function') return;
     try {
@@ -49,7 +60,10 @@ export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx 
       master = new GainNode(ctx, { gain });
       master.connect(ctx.destination);
       state.started = true; state.state = ctx.state;
-      ctx.addEventListener?.('statechange', () => { state.state = ctx.state; if (ctx.state === 'interrupted') ctx.resume().catch(() => {}); });
+      // a context the browser or the system holds while the page is in view (iOS's 'interrupted', a 'suspended' the page did not ask
+      // for: an output device change) is resumed at once where the browser lets it, else by the next key, click or tap (unlock); the
+      // page's own suspend comes only with the page hidden (bedsLive.js), and stays
+      ctx.addEventListener?.('statechange', () => { state.state = ctx.state; if (ctx.state === 'interrupted' || (ctx.state === 'suspended' && inView())) ctx.resume().catch(() => {}); });
       const done = () => { state.state = ctx.state; resolve({ ctx, master }); };
       if (ctx.state === 'running') done(); else ctx.resume().then(done, done);
     } catch { ctx = null; master = null; }
@@ -60,12 +74,23 @@ export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx 
     for (const k of GESTURES) target.addEventListener(k, start, opts);
     for (const k of UNLOCKERS) target.addEventListener(k, unlock, opts);
   }
+  // the gesture came before this existed (the door heard it), or the browser lets this page play already: start now
+  const allowed = () => { try { return !!nav?.userActivation?.hasBeenActive; } catch { return false; } };
+  function tryStart() {
+    if (!live || ctx) return !!ctx;
+    const why = met?.heard > 0 ? 'door' : allowed() ? 'activation' : null;
+    if (!why) return false;
+    state.early = why;
+    start();
+    return !!ctx;
+  }
+  tryStart();
   return {
     ready, state,
     get ctx() { return ctx; }, get master() { return master; },
     get running() { return !!ctx && ctx.state === 'running'; },
     get pool() { return elements; },
     set gain(g) { if (master) master.gain.value = g; },
-    start, unlock, prepare,
+    start, unlock, prepare, tryStart,
   };
 }
