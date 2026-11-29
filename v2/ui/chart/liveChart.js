@@ -28,7 +28,7 @@
 //     hint: { seen(): bool, done(): void, sailSeen(): bool, sailDone() },   sailSeen/sailDone: the in-play line teaching Sail here, once;   the one-time line near the zoom buttons ("Scroll to zoom · drag to move"; "Pinch…" on a finger): shown on the first
 //                              open while !seen(), marked done at once, fades after 4 s or on the first zoom or drag
 //     view: { center: { x, z }, mpp },        the first view (default: the boat, else the whole bay)
-//     ux: null | { wake, layers, cursor },'s mock behind ?mapux=1 (mapUx.js): the eased crosshair, the layer toggles, your
+//     ux: null | { wake, layers, cursor }, the mock (mapUx.js): the eased crosshair, the layer toggles, your
 //                              wake (a createWakeStore); null (the default) leaves the chart exactly as it was
 //   });
 //   chart.on('select' | 'action' | 'hover' | 'view' | 'close' | 'mark' | 'boat', fn) → off()
@@ -50,7 +50,7 @@ import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted } from './chartModel.js';
-import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // ?mapux=1 only ('s mock): the eased crosshair, the layers, your wake
+import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the eased crosshair, the layers, your wake
 
 const GROUND_URLS = Object.freeze({
   day: new URL('../../assets/chart/emerald-bay-day.webp', import.meta.url).href,
@@ -302,7 +302,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
       areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : src('corners', []) }, { mode: curMode });   // the hunts' corners in play and the hub, not at the entrance (no lake yet)
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
-    if (uxApi) rows = rows.filter((r) => r.lit || uxApi.visible(r));   // the layers (?mapux=1); a lit point (the chosen pin, the cue) always shows
+    if (uxApi) rows = rows.filter((r) => r.lit || uxApi.visible(r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
   }
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
@@ -454,7 +454,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     drawGround(g, v, night);
     const mpp = v.mpp, mc = maxClass(touchNow), inView = (x, z, pad = 40) => { v.toPx(x, z, P); return P[0] > -pad && P[0] < W + pad && P[1] > -pad && P[1] < H + pad; };
 
-    // your wake (?mapux=1): every water sailed on this device, a faint broad band under today's track
+    // your wake (with ux): every water sailed on this device, a faint broad band under today's track
     if (uxApi?.wakeOn()) drawWake(g, v, uxApi.wake.voyages, { rgba, ink, deep: bg, mpp });
     // her track: a thin cream line fading over the last CHART_TIMING.trackMin minutes of points (oldest faintest)
     const tr = src('track', []);
@@ -689,7 +689,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   for (const ty of ['pointerdown', 'pointerup', 'click', 'wheel', 'dblclick']) card.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
 
   // ---- input ----
-  const hitR = () => (touch() ? HIT_PX.touch : uxApi ? UX.snapPx : HIT_PX.mouse);   // ?mapux=1: a click takes the point the crosshair snapped to
+  const hitR = () => (touch() ? HIT_PX.touch : uxApi ? UX.snapPx : HIT_PX.mouse);   // with ux: a click takes the point the crosshair snapped to
   const local = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // the boat on the play map: a press on her resumes sailing from where she is (the page's close, as Esc); a pointer cursor over her
   const boatHit = (px, py) => { const b = curMode === 'play' ? boat() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
@@ -857,7 +857,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size });
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
-  //'s mock (?mapux=1): mounted only when asked; reads the chart through these few calls
+  // the mock (ux): mounted only when asked; reads the chart through these few calls
   let uxApi = null, uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,

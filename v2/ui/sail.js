@@ -331,10 +331,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   function liveChartOn() {
     return liveChartFlag(location.search, !!document.getElementById('lk-load'));
   }
-  // the map's crosshair, layers and wake (on by default, ?mapux=0 none): your wake kept per device, sampled each step below
+  // the map's crosshair, layers and wake: your wake kept per device, sampled each step below
   let wakeStore = null, wakeRow = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
-    const mapUx = parseV2Flags(location.search).mapux !== false;
     // line: a string, or null for the mark's own (markLine: "Mark set. Click NAV to sail there."), then NAV pulses once if it is off
     const markAt = (p, line, { name = '' } = {}) => {
       const m = world.sailMark?.(); if (!m) return { ok: false, why: 'unknown' };
@@ -411,7 +410,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     document.documentElement.classList.add('lk-livechart-on');
     if (!document.getElementById('lk-livechart-host-css')) { const st = document.createElement('style'); st.id = 'lk-livechart-host-css';
       st.textContent = 'html.lk-livechart-on .lk-chart .big{display:none!important}.lk-livechart[hidden]{display:none}'; document.head.appendChild(st); }
-    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), mapUx ? import('./chart/mapUx.js') : null, import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, placesMod, modelMod]) => {
+    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), import('./chart/mapUx.js'), import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, placesMod, modelMod]) => {
       if (uxMod) {
         let ls = null; try { ls = globalThis.localStorage; } catch { /* blocked */ }
         wakeStore = uxMod.createWakeStore({ storage: ls }); services.provide('mapWake', wakeStore);
@@ -763,7 +762,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       captain?.update(dt, { sinceUse: t - lastUse, hands: B.hand.crew ? 'crew' : null, trend: null, nogo: false, cue: hint.current === 'pull' || hint.current === 'ease' ? 'sails' : null });
       pageWatch();   // the chart page and the logbook: one at a time
       chart?.update(dt);
-      wakeStore?.sample(phys.state.x, phys.state.z);   // your wake (a point each 12 m; ?mapux=0 none)
+      wakeStore?.sample(phys.state.x, phys.state.z);   // your wake (a point each 12 m)
       sailCourse?.update(dt);   // U15: the tracker, the marks' props
     },
     // after the boat stepped: the station draws the boat's own rudder and sheets, the panel its lit states

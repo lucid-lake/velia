@@ -1,15 +1,8 @@
-// the map's crosshair, layers and wake (v2/ui/chart/mapUx.js; ?mapux=0 none): the eased follow, the magnet, the reading, the layers, the wake store.
+// the map's crosshair, layers and wake (v2/ui/chart/mapUx.js): the eased follow, the magnet, the reading, the layers, the wake store.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { easeToward, snapTo, readout, distWords, dmLine, layerOf, LAYERS, RACES_LAYER, barLayers, nearestOf, createWakeStore, UX } from '../ui/chart/mapUx.js';
 import { buildPois, poiShown, hitTest } from '../ui/chart/chartModel.js';
-import { parseV2Flags } from '../engine/flags.js';
-
-test('the flag: on by default (owner, 2026-11-18), ?mapux=0 turns it off for one release', () => {
-  assert.equal(parseV2Flags('').mapux, true);
-  assert.equal(parseV2Flags('?mapux=0').mapux, false);
-  assert.equal(parseV2Flags('?mapux=1').mapux, true);
-});
 
 test('the eased crosshair: the same path at 30 and 120 fps, it lags then settles, no lag with tau 0', () => {
   const run = (fps, secs) => { let c = { x: 0, y: 0 }; for (let i = 0; i < Math.round(fps * secs); i++) c = easeToward(c, { x: 100, y: 50 }, 1 / fps); return c; };
