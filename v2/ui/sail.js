@@ -39,7 +39,8 @@ import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
-import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
+import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';
+import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Chart   // the Chart dial at a glance: north-up, the zoom, the place line
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
 import { nightOf } from '../../src/ui/chartplotterData.js';   // the live chart's night palette weight (?livechart=1)
@@ -297,7 +298,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: proLayer, laylinesOn: proLayer, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
@@ -306,12 +307,15 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           for (const r of services.get('birthplace')?.list?.() ?? []) list.push({ kind: 'birthplace', name: r.name, x: r.x, z: r.z });
           for (const a of sea?.anchorages ?? []) list.push({ kind: 'anchorage', name: '', x: a.x, z: a.z });
         }
-        return poiRow(nearestPoi(s, list), proLayer());
+        return poiRow(nearestPoi(s, list), false);   // PRO: the bearing is the bezel's amber chevron (ui/proDials.js)
       } } : {}) });
     // the live chart (Phase 2b; on by default, ?livechart=0 keeps today's card and enlarged chart for one release): the map
     // behind the card at the voyage start and in the menu (v2/ui/chart/mapScreen.js). N and the bar's Chart open the menu, the same screen
     const liveSync = liveChartOn() ? mountLiveChart({ cp, track, courseTool, planLoad, getPlan: () => plan }) : null;
-    chart = { chart: cp, update: (dt) => { if (!planP && cp.toggle?.big && !liveSync) planLoad(); plan?.update(dt); cp.update(dt); liveSync?.(); }, course: courseTool, courseReady: courseP, get state() { return cp.state; },   // state: v1's chart service's (src/sail/chart.js), the passage's mark (Sail Pro's waypoint)
+    // PRO's bezel round the Chart (ui/proDials.js): COG and the set mark's bearing as chevrons, the depth on its foot
+    const chartBezel = dialsV2 ? mountChartBezel({ pane: cp.el.querySelector('.small'), state: () => phys.state, shown: proLayer,
+      mark: () => { const tg = world.navTarget?.(), mk = world.sailMark?.()?.mark; return tg && !tg.arrived ? tg : mk ?? null; } }) : null;
+    chart = { chart: cp, bezel: chartBezel, update: (dt) => { if (!planP && cp.toggle?.big && !liveSync) planLoad(); plan?.update(dt); cp.update(dt); chartBezel?.update(); liveSync?.(); }, course: courseTool, courseReady: courseP, get state() { return cp.state; },   // state: v1's chart service's (src/sail/chart.js), the passage's mark (Sail Pro's waypoint)
       get plan() { return cp.plan; }, get planner() { return plan?.planner ?? null; }, get course() { return plan?.course ?? null; }, get planReady() { return planLoad(); }, get planLoaded() { return !!planP; }, setMode: (m) => plan?.setMode(m) };   // v1's chart service's plan and planner (tools/probe_chart.mjs)
     services.provide('chart', chart);
     // U15: the course tool is Sail's (v1's Cruise chart has none): hidden while Cruise has the page (cruise/index.js sets lk-m-cruise)

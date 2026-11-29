@@ -8,6 +8,8 @@
 // The experts' numbers are PRO's layer on the two dials (2026-11-28; src/ui/captainView.js coachPro: the Coach's bezel marks, its VMG
 // and TGT subdials; the Chart's COG, bearing and laylines to a set mark). Pure helpers, exported for the tests.
 import { DIAL_MODULES } from './dials.js';
+import { BEZEL } from '../../src/ui/proBezel.js';
+const BZ = BEZEL.widthPx;
 
 const DEG = Math.PI / 180;
 export const DIALS_V2 = Object.freeze({
@@ -63,7 +65,17 @@ const CSS = `
 :root.lk-dm.lk-dv2:not(.lk-flat):not(.lk-flat):not(.lk-flat):not(.lk-cockpit):has(#hands) .lk-cv{left:calc(100vw - ${DIAL_MODULES.hands}px - var(--lk-sar,0px) - var(--lk-dmw))}
 :root.lk-dm.lk-dv2.lk-flat:not(.lk-fl-wup) .lk-cv.coach :is(.cg,.rw.c1,.rw.c3){display:none}
 /* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's layer stay off */
-:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.cg .vk,.cg .vv,.cg .tk,.cg .tv,.pz,.rw.c1 .tw){display:none}
+:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.lk-bz,.rw.c1 .tw){display:none}
+/* PRO's bezel (src/ui/proBezel.js, 22 px round each face): each dial steps inward by the ring's width so the ring keeps the page's
+   gutter; in a race (the bottom corners) it also steps up, clear of the fold tabs; a tablet's stacked Coach steps down, clear of the
+   Chart's ring. The chart's pane lets its ring out and clips its own canvas round */
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.pro{translate:-${BZ}px 0}
+:root.lk-dm.lk-dv2.v2-regatta:not(.lk-flat) .lk-cv.pro{translate:-${BZ}px -${BZ}px}
+:root.lk-dm.lk-dv2.lk-tablet:not(.lk-flat):not(.v2-regatta) .lk-cv.pro{translate:${BZ}px ${2 * BZ - 10}px}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro{translate:${BZ}px 0;overflow:visible}
+:root.lk-dm.lk-dv2.v2-regatta:not(.lk-flat) .lk-chart .small.pro{translate:${BZ}px -${BZ}px}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro canvas{clip-path:circle(50%)}
+:root.lk-flat .lk-bz{display:none}
 /* the point of sail sits a line lower, clear of windward and leeward (they print in the same band on a small dial): SPEED and WIND take less line, so the stack still ends where it did */
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw:is(.c2,.c3){line-height:.7}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}

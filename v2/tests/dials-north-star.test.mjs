@@ -4,12 +4,15 @@
 //   the Coach writes no word (owner 2026-11-25): trimCue and heelCue only colour the sails; the skipper's trim tips are never held
 //   the nearest place: the beacon's target (a mark, the race's next mark) first, else the nearest birthplace or anchorage past 200 m
 //   the shore arcs: the bearings with land or shallow water within 240 m, none in open water
-//   PRO's layer (2026-11-28; it replaced the Pro instruments panel): the Coach's bezel pip and target-angle marks, VMG and TGT in
-//     subdials where windward and leeward stood, SPEED where it always is; Regatta keeps VMG; a phone's dials stay light
+//   PRO's layer (2026-11-28; it replaced the Pro instruments panel): a watch bezel round each dial (src/ui/proBezel.js): the Coach's
+//     TWA pointer, target chevrons, VMG and TGT on its foot, SPEED where it always is; the Chart's COG and mark chevrons and DPT;
+//     Regatta shows the Coach's; a phone's dials stay light
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trimCue, heelCue, nearestPoi, nmText, shoreArcs, poiRow, DIALS_V2 } from '../ui/dialsV2.js';
 import { coachPro, PRO_DIAL } from '../../src/ui/captainView.js';
+import { bezelLayout, BEZEL } from '../../src/ui/proBezel.js';
+import { chartBugs } from '../ui/proDials.js';
 import { polarKn, bestVmg } from '../../src/sim/boat/groove.js';
 import { installDom } from '../../tests/helpers/dom-helm.mjs';
 import { POLICIES } from '../../src/core/features.js';
@@ -80,24 +83,36 @@ test('the lean skipper still holds its trim tips for a Coach that says a word (t
   assert.deepEqual(lean.wants([{ hint: 'pull' }]), [{ hint: 'pull' }], 'the Coach quiet: the tip may show');
 });
 
-test('PRO\'s layer, the numbers: VMG is SOG × cos TWA; beating or running the target is the polar\'s best-VMG angle and its speed; on a reach the polar\'s speed at this angle, no mark', () => {
+test('PRO\'s layer, the numbers: VMG is SOG × cos TWA; beating or running the target is the polar\'s best-VMG angle and its speed; on a reach the polar\'s speed at this angle, no target angle', () => {
   const KNs = 1852 / 3600, at = (twaDeg, kn = 5, tws = 12) => ({ sog: kn * KNs, trueWind: { speed: tws * KNs, angle: -twaDeg * D } });
   const up = coachPro({ pro: true, s: at(48) }), b = bestVmg(12, true);
   assert.ok(Math.abs(up.vmgKn - 5 * Math.cos(48 * D)) < 1e-3, `VMG ${up.vmgKn}`);
   assert.equal(up.tgtTwa, b.twa); assert.ok(Math.abs(up.tgtKn - polarKn(12, b.twa)) < 1e-3);
   assert.ok(up.pip && up.vmg && up.tgt);
-  const dn = coachPro({ pro: true, s: at(160) });
-  assert.equal(dn.tgtTwa, bestVmg(12, false).twa, 'running: the downwind target');
+  assert.equal(coachPro({ pro: true, s: at(160) }).tgtTwa, bestVmg(12, false).twa, 'running: the downwind target');
   const reach = coachPro({ pro: true, s: at(100) });
   assert.equal(reach.tgtTwa, null, 'a reach: no target angle');
   assert.ok(Math.abs(reach.tgtKn - polarKn(12, 100)) < 1e-3, 'a reach: the polar\'s speed at this angle');
-  assert.deepEqual([coachPro({ s: at(48) }).pip, coachPro({ s: at(48) }).vmg, coachPro({ s: at(48) }).tgt], [false, false, false], 'PRO off: nothing');
+  const off = coachPro({ s: at(48) });
+  assert.deepEqual([off.pip, off.vmg, off.tgt], [false, false, false], 'PRO off: nothing');
   const race = coachPro({ race: true, s: at(48) });
-  assert.deepEqual([race.pip, race.vmg, race.tgt], [false, true, false], 'Regatta with PRO off: VMG only');
+  assert.deepEqual([race.pip, race.vmg, race.tgt], [true, true, true], 'Regatta with PRO off: the bezel too (Regatta always showed VMG)');
   assert.equal(PRO_DIAL.upTo < PRO_DIAL.downFrom, true);
 });
 
-test('PRO\'s layer on the Coach: SPEED stays put; windward and leeward give way to VMG and TGT; the bezel\'s pip and marks, lit on target; PRO off is the plain Coach', async () => {
+test('the bezel\'s static layer: 22 px outside the face; minor ticks every 5°, majors every 10°, numerals every 30° (30 60 90 120 each side, or 03 … 33), none in the foot', () => {
+  for (const px of [176, 264]) {
+    const W = bezelLayout('wind', px), Cp = bezelLayout('compass', px);
+    assert.equal(W.S, px + 2 * BEZEL.widthPx); assert.equal(W.R, px / 2);
+    assert.deepEqual(W.nums.map((n) => n.t), ['30', '60', '90', '120', '120', '90', '60', '30']);
+    assert.deepEqual(Cp.nums.map((n) => n.t), ['03', '06', '09', '12', '24', '27', '30', '33']);
+    assert.ok(W.ticks.every((t) => t.a % 5 === 0 && t.a % 30 !== 0 && !(t.a > BEZEL.foot[0] && t.a < BEZEL.foot[1])), 'no tick on a numeral or in the foot');
+    assert.ok(W.ticks.filter((t) => t.major).every((t) => t.a % 10 === 0) && W.ticks.some((t) => !t.major), 'majors every 10°, minors between');
+    assert.ok(BEZEL.numPx >= 15 && BEZEL.valPx > BEZEL.numPx, 'no text under 15 px; the values a size up');
+  }
+});
+
+test('PRO\'s bezel on the Coach: SPEED stays put; windward and leeward give way; the TWA pointer, the target chevrons (own tack solid, the other an outline), lit on target; VMG and TGT along the foot; PRO off is the plain Coach', async () => {
   const dom = installDom();
   try {
     const { createCaptainView } = await import('../../src/ui/captainView.js');
@@ -105,30 +120,35 @@ test('PRO\'s layer on the Coach: SPEED stays put; windward and leeward give way 
     const S = { x: 0, z: 0, heading: 0, sog: 5 * KNs, trueWind: { speed: 10 * KNs, angle: -tgt * D }, apparentWind: { speed: 6, angle: -30 * D }, mainFill: 1, jibFill: 1, boomAngle: -0.3, jibAngle: -0.25 };
     let pro = false;
     const cv = createCaptainView({ storage: null, always: true, wedge: 'apparent', luffDeg: () => 25, coach: { pro: () => pro, race: () => false, cues: () => ({}) }, state: () => S });
-    const q = (c) => cv.el.querySelector(c), txt = (c) => q(c)?.textContent ?? '';
+    cv.bezel.layout(176);
+    const txt = (c) => cv.el.querySelector(c)?.textContent ?? '';
     const run = () => { for (let i = 0; i < 30; i++) cv.update(1 / 30); };
     run();
-    const off = { r2: txt('.rw.c2'), ww: txt('.cg .ww'), lw: txt('.cg .lw'), vk: txt('.cg .vk'), tk: txt('.cg .tk'), pip: q('.pz .twi').getAttribute('d'), aw: txt('.cg .aw') };
-    assert.match(off.r2, /^SPEED\d\.\dkn$/); assert.equal(off.ww, 'windward'); assert.equal(off.lw, 'leeward');
-    assert.ok(!off.vk && !off.tk && !off.pip && !off.aw, `PRO off: no subdials, no pip, no AWA (${JSON.stringify(off)})`);
+    const r2 = txt('.rw.c2');
+    assert.match(r2, /^SPEED\d\.\dkn$/); assert.equal(txt('.cg .ww'), 'windward');
+    assert.ok(!cv.bezel.state.on && !cv.el.classList.contains('pro') && !txt('.cg .aw'), 'PRO off: no bezel, no AWA number');
     pro = true; run();
-    assert.equal(txt('.rw.c2'), off.r2, 'SPEED reads the same, in the same row, with PRO on');
-    assert.ok(!txt('.cg .ww') && !txt('.cg .lw'), 'windward and leeward give way');
-    assert.equal(txt('.cg .vk'), 'VMG'); assert.match(txt('.cg .vv'), /^\d\.\d$/);
-    assert.equal(txt('.cg .tk'), 'TGT'); assert.match(txt('.cg .tv'), /^\d+(\.\d)?$/);
-    assert.ok(+q('.cg .vk').getAttribute('x') < 50 && +q('.cg .tk').getAttribute('x') > 50, 'VMG at 9 o\'clock, TGT at 3');
-    assert.ok(q('.pz .twi').getAttribute('d'), 'the true-wind pip on the bezel');
-    const P = q('.pz .tgt.p'), St = q('.pz .tgt.s');
-    assert.ok(P.getAttribute('d') && St.getAttribute('d'), 'a target mark on each tack');
-    assert.ok(P.classList.contains('lit') && !St.classList.contains('lit') && St.classList.contains('off'), 'on target on port: its mark lit, the other tack\'s faint');
-    assert.ok(!txt('.cg .aw'), 'no AWA number: the arrow on the ticked bezel reads it');
+    const B = cv.bezel.state;
+    assert.equal(txt('.rw.c2'), r2, 'SPEED reads the same, in the same row, with PRO on');
+    assert.ok(B.on && cv.el.classList.contains('pro') && !txt('.cg .ww') && !txt('.cg .lw'), 'the bezel on; windward and leeward give way');
+    assert.ok(Math.abs(B.pointer + tgt) < 0.11, `the pointer at the TWA (${B.pointer})`);
+    assert.equal(B.bugs.length, 2); assert.deepEqual(B.bugs.map((b) => [Math.round(+b[0]), b[1]]), [[-tgt, false], [tgt, true]], 'own tack (port) solid, starboard an outline');
+    assert.ok(B.lit, 'on target: the pointer lit');
+    assert.deepEqual(B.foot.map((f) => f.k), ['VMG', 'TGT']); assert.match(B.foot[0].v, /^\d\.\d$/);
     S.trueWind.angle = -(tgt + 8) * D; run();
-    assert.ok(!P.classList.contains('lit'), '8° off the target: not lit');
+    assert.ok(!cv.bezel.state.lit, '8° off the target: not lit');
     S.trueWind.angle = -100 * D; run();
-    assert.ok(!P.getAttribute('d') && !St.getAttribute('d') && q('.pz .twi').getAttribute('d'), 'a reach: no target marks, the pip stays');
+    assert.ok(cv.bezel.state.bugs.length === 0 && cv.bezel.state.pointer != null, 'a reach: no target chevrons, the pointer stays');
     pro = false; run();
-    assert.equal(txt('.cg .ww'), 'windward'); assert.ok(!txt('.cg .vk') && !q('.pz .twi').getAttribute('d'), 'PRO off again: the plain Coach');
+    assert.equal(txt('.cg .ww'), 'windward'); assert.ok(!cv.bezel.state.on && !cv.el.classList.contains('pro'), 'PRO off again: the plain Coach');
   } finally { dom.restore?.(); }
+});
+
+test('PRO\'s bezel on the Chart: COG a cream chevron, the mark\'s true bearing an amber one', () => {
+  assert.deepEqual(chartBugs(null, null), []);
+  const b = chartBugs({ x: 0, z: 0, cog: 90 * D, heading: 80 * D }, { x: 0, z: 500 });
+  assert.deepEqual(b.map((x) => [Math.round(x.deg), x.tone]), [[90, 'cream'], [180, 'amber']]);
+  assert.equal(chartBugs({ x: 0, z: 0, cog: -10 * D }, null).length, 1, 'no mark: COG alone');
 });
 
 test('PRO\'s layer by device (src/core/features.js proDials): a desktop and a tablet, never a phone; the panel\'s row is gone', () => {

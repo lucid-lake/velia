@@ -8,8 +8,9 @@
 //     performance panel, the throttle, the fold tabs; no left-edge column
 //   the Coach: the no-go wedge centred on the apparent wind, its half-angle luffAwaDeg; the point of sail (no tack chip); SPEED and
 //     WIND; no sector ring; no action word and no "feels N" ever (an eased jib: amber on the jib, nothing written, and the skipper's
-//     trim tip is not held); PRO's layer (2026-11-28) adds TWA by the point of sail, the VMG and TGT subdials in place of windward and
-//     leeward, the bezel's true-wind pip, and keeps SPEED where it is; no AWA number; PRO off takes it away; Regatta shows VMG with PRO off
+//     trim tip is not held); PRO's layer (2026-11-28) adds TWA by the point of sail and a watch bezel round each dial (the Coach's TWA
+//     pointer, target chevrons, VMG and TGT; the Chart's COG and mark chevrons and DPT), keeps SPEED where it is; windward, leeward and
+//     the AWA number give way; PRO off takes it away; Regatta shows the Coach's bezel with PRO off
 //   the Chart: the nearest place (the set mark first, else the nearest birthplace or anchorage past 200 m) in its stats; the glance
 //     (ui/chart/chartGlance.js): north-up, an amber N on the band, the bold boat mark and its heading line, a fixed zoom with its
 //     scale label, the place line saying where she is, no more than 3 lines of text; a set mark's row (and line) in place of the
@@ -144,26 +145,28 @@ try {
     noHits(B, ['bar', 'skipper', 'keys', 'perf', 'thr', 'fold'], `${w}×${h}`);
     // the dials' text: PRO off is the default design; PRO on adds its layer; off takes it away; SPEED keeps its row and its box
     const txt = () => page.evaluate(() => ({ aw: document.querySelector('.lk-cv .cg .aw')?.textContent ?? '', tw: document.querySelector('.lk-cv .rw.c1 .tw')?.textContent ?? '', c3: document.querySelector('.lk-cv .rw.c2')?.textContent ?? '',
-      vk: document.querySelector('.lk-cv .cg .vk')?.textContent ?? '', vv: document.querySelector('.lk-cv .cg .vv')?.textContent ?? '', tk: document.querySelector('.lk-cv .cg .tk')?.textContent ?? '', tv: document.querySelector('.lk-cv .cg .tv')?.textContent ?? '',
-      ww: document.querySelector('.lk-cv .cg .ww')?.textContent ?? '', pip: !!document.querySelector('.lk-cv .pz .twi')?.getAttribute('d'),
+      bz: (() => { const b = window.__velia.m4.ui.captain.bezel?.state; return b ? { on: b.on, ptr: b.pointer != null, bugs: b.bugs.length, foot: b.foot.map((f) => `${f.k}${f.v}`) } : null; })(),
+      cbz: (() => { const b = window.__velia.m4.ui.chart.bezel?.bezel.state; return b ? { on: b.on, bugs: b.bugs.map((x) => x[2]), foot: b.foot.map((f) => `${f.k}${f.v}${f.u}`) } : null; })(),
+      ww: document.querySelector('.lk-cv .cg .ww')?.textContent ?? '',
       sp: (() => { const b = document.querySelector('.lk-cv .rw.c2 i')?.getBoundingClientRect(), d = document.querySelector('.lk-cv')?.getBoundingClientRect(); return b && d ? [Math.round(b.x - d.x), Math.round(b.y - d.y)] : null; })(),
       cog: (() => { const r = document.querySelector('.lk-chart .small .cogr'); return !!r && !r.hidden && getComputedStyle(r).display !== 'none' ? r.textContent : ''; })(), poi: document.querySelector('.lk-chart .small .poi')?.textContent ?? '' }));
     const t0 = await txt();
-    check(!t0.aw && !t0.tw && !/VMG/.test(t0.c3) && !t0.vk && !t0.tk && !t0.pip && t0.ww === 'windward' && !t0.cog && !/°/.test(t0.poi), `${w}×${h} PRO off: no TWA, VMG, TGT, pip, COG or bearing on the dials (${JSON.stringify(t0)})`);
+    check(!t0.aw && !t0.tw && !/VMG/.test(t0.c3) && !t0.bz?.on && !t0.cbz?.on && t0.ww === 'windward' && !t0.cog && !/°/.test(t0.poi), `${w}×${h} PRO off: no TWA, no bezels, no COG or bearing on the dials (${JSON.stringify(t0)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(2000);
     const t1 = await txt();
-    check(!t1.aw && /^\d+°$/.test(t1.tw) && /^SPEED\d+(\.\d)?kn$/.test(t1.c3) && t1.vk === 'VMG' && /^\d+\.\d$/.test(t1.vv) && t1.tk === 'TGT' && /^\d+(\.\d)?$/.test(t1.tv) && t1.pip && !t1.ww && /^COG\d{3}°$/.test(t1.cog),
-      `${w}×${h} PRO on: TWA by the point of sail, VMG and TGT subdials, the pip, SPEED alone in its row, COG under HDG, no AWA number (${JSON.stringify(t1)})`);
+    check(!t1.aw && /^\d+°$/.test(t1.tw) && /^SPEED\d+(\.\d)?kn$/.test(t1.c3) && t1.bz?.on && t1.bz.ptr && /^VMG\d+\.\d$/.test(t1.bz.foot[0]) && /^TGT/.test(t1.bz.foot[1] ?? '') && !t1.ww
+      && t1.cbz?.on && t1.cbz.bugs[0] === 'cream' && /^DPT[\d.]+m$/.test(t1.cbz.foot[0]) && !t1.cog,
+      `${w}×${h} PRO on: TWA by the point of sail; the Coach's bezel (pointer, VMG and TGT on its foot), SPEED alone in its row; the Chart's bezel (COG chevron, DPT), no COG row; no AWA number (${JSON.stringify(t1)})`);
     check(t0.sp && t1.sp && Math.abs(t0.sp[0] - t1.sp[0]) <= 1 && Math.abs(t0.sp[1] - t1.sp[1]) <= 1, `${w}×${h}: SPEED in the same place PRO off and on (${JSON.stringify([t0.sp, t1.sp])})`);
-    // the subdials inside the dial's circle, clear of the tick ring
-    const sub = await page.evaluate(() => { const d = document.querySelector('.lk-cv').getBoundingClientRect(), cx = d.x + d.width / 2, cy = d.y + d.height / 2;
-      return ['.vk', '.vv', '.tk', '.tv'].map((c) => { const b = document.querySelector(`.lk-cv .cg ${c}`).getBoundingClientRect(); return Math.max(...[[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].map(([x, y]) => Math.hypot(x - cx, y - cy))) / (d.width / 2); }); });
-    check(sub.every((r) => r < 0.9), `${w}×${h}: the subdials inside 0.9 of the radius, inside the tick ring (${sub.map((r) => r.toFixed(2)).join(', ')})`);
+    // the bezels on screen: inside the page with a gutter, clear of the top bar
+    const ring = await page.evaluate(() => [...document.querySelectorAll('.lk-bz.on')].map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, r: b.right, b: b.bottom }; }));
+    const barB = B.bar ? { x: B.bar.x, y: B.bar.y, r: B.bar.x + B.bar.w, b: B.bar.y + B.bar.h } : null;
+    check(ring.length === 2 && ring.every((q) => q.x >= 12 && q.r <= w - 12 && q.y >= 0 && (!barB || q.r <= barB.x || q.x >= barB.r || q.y >= barB.b)), `${w}×${h}: both bezels inside the page, 12 px or more from its sides, clear of the top bar (${JSON.stringify(ring.map((q) => [q.x, q.y, q.r, q.b].map(Math.round)))})`);
     B = await boxes(page);
     noHits(B, ['bar', 'skipper', 'keys', 'perf', 'thr', 'fold'], `${w}×${h} PRO`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(1200);
     const t2 = await txt();
-    check(!t2.aw && !t2.tw && !/VMG/.test(t2.c3) && !t2.vk && !t2.tk && !t2.pip && t2.ww === 'windward' && !t2.cog, `${w}×${h} PRO off again: the layer gone (${JSON.stringify(t2)})`);
+    check(!t2.aw && !t2.tw && !/VMG/.test(t2.c3) && !t2.bz?.on && !t2.cbz?.on && t2.ww === 'windward' && !t2.cog, `${w}×${h} PRO off again: the layer gone (${JSON.stringify(t2)})`);
     if (w === 1280) {
       // the wind dial: the wedge about the apparent wind, its half-angle the luff angle
       const wd = await page.evaluate(() => {
@@ -266,8 +269,8 @@ try {
     await page.waitForFunction(() => window.__velia.mode.current === 'regatta', null, { timeout: 60000 }); await page.waitForTimeout(3000);
     const B = await boxes(page);
     check(B.chart && B.wind && !B.cls.includes('lk-dm-off'), `Regatta: both modules (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
-    const rv = await page.evaluate(() => ({ pro: window.__velia.m4.ui.pro, c3: document.querySelector('.lk-cv .rw.c2')?.textContent ?? '', vk: document.querySelector('.lk-cv .cg .vk')?.textContent ?? '', tk: document.querySelector('.lk-cv .cg .tk')?.textContent ?? '' }));
-    check(!rv.pro && rv.vk === 'VMG' && !rv.tk && /^SPEED/.test(rv.c3) && !/VMG/.test(rv.c3), `Regatta: the VMG subdial with PRO off, SPEED alone in its row (${JSON.stringify(rv)})`);
+    const rv = await page.evaluate(() => ({ pro: window.__velia.m4.ui.pro, c3: document.querySelector('.lk-cv .rw.c2')?.textContent ?? '', bz: window.__velia.m4.ui.captain.bezel?.state.on, foot: (window.__velia.m4.ui.captain.bezel?.state.foot ?? []).map((f) => f.k).join() }));
+    check(!rv.pro && rv.bz && /^VMG/.test(rv.foot) && /^SPEED/.test(rv.c3) && !/VMG/.test(rv.c3), `Regatta: the Coach's bezel with VMG on its foot with PRO off, SPEED alone in its row (${JSON.stringify(rv)})`);
     check(!errors.length, `Regatta: no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
     await ctx.close();
   }
