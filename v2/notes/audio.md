@@ -147,3 +147,29 @@ iOS only, as before; v2's live page turns it on).
 
 **Still differs from v1:** a piece streams on every device (v1 decodes on desktop); the race score is Regatta's (not in v2); v1's
 loading-card ♪ chip is gone with the reel; the engine's sound and the anchor chain are not here (the engine helper's).
+
+### The first gesture and the clock of a piece (fix/marina-music, 2026-11-28: engine/audioDoor.js, engine/audio.js, src/audioFormat.js)
+
+**Why the music waited for a click.** createAudio listened for gestures only once the engine reached its sound, seconds into the
+load, and started only on a gesture event. Two starts gave it none: a mode picked on the loading card (its tap came before the
+listeners; the queued entry follows with no gesture), and the page's own reload (a birthplace on another detail level, Sail from
+here: the new page enters Sail in Lakeside Marina's slip by itself; Cruise's and Regatta's level reloads too). Now:
+
+| Start | Chrome, Edge | Safari, Firefox |
+|---|---|---|
+| a key or tap during the load | the door (start.js, first module) makes and resumes the page's context inside it; createAudio adopts it and starts at once | the same |
+| the page's own reload | the new page has the activation (`navigator.userActivation.hasBeenActive`, checked on Chrome 158 headless: a click, then `location.reload()` or `replace()`, gives a running context with no gesture); createAudio starts at once | no activation crosses a reload (the browser's rule): the first key, click or tap anywhere starts it (a steering key counts) |
+| a later suspend the page did not ask for (an output change) | resumed at once (statechange), else by the next key, click or tap | the same |
+
+The door also unlocks the music's media elements in that first tap (elementPool.js) and asks iOS for the playback session
+(src/core/features.js `audioDoor`: on, `playback` on ios-webkit, off in a capture). The birds' context starts the same way when the
+page already has the activation.
+
+**The clock of a piece.** Chrome stops pulling a media element while its context is suspended (the page hidden: bedsLive.js), so a
+streamed piece holds with the context; its stop timer ran on the wall clock and cut it early by the time it was held, before its
+fade-out (20 s hidden: cut at 100 s of a 120 s card). The stop now waits the rest on the context's clock (sourceFor).
+
+**Tests:** `v2/tests/audio-door.test.mjs` (a tap during the load, the reload's activation, no activation, iOS, a capture; the device
+row), `v2/tests/music-clock.test.mjs` (a piece held 20 s ends at its own 120 s), `v2/tests/pages/marinaMusic.page.mjs` (the reload
+onto the marina with no press on the new page, and a first visit's one press: the music starts and plays, sampled 4 times a second,
+through the pilot's whole way out).

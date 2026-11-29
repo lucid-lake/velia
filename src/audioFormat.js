@@ -72,7 +72,7 @@ export async function streamFile(url, { ok, Audio = globalThis.Audio, timeoutMs 
 let elementPool = null;
 export const setElementPool = (pool) => { elementPool = pool ?? null; return elementPool; };
 
-export function sourceFor(ctx, buf, { Audio = globalThis.Audio, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, pool = elementPool } = {}) {
+export function sourceFor(ctx, buf, { Audio = globalThis.Audio, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, pool = elementPool, nowMs = () => Date.now() } = {}) {
   if (!buf?.streamed) return new AudioBufferSourceNode(ctx, { buffer: buf });
   const lent = pool?.take?.(ctx) ?? null;
   const el = lent?.el ?? new Audio();
@@ -89,8 +89,21 @@ export function sourceFor(ctx, buf, { Audio = globalThis.Audio, setTimer = globa
       try { el.currentTime = offset; } catch { /* before metadata: from the top */ }
       startT = setTimer(() => { el.play?.()?.catch?.(() => {}); }, wait(when));
     },
-    stop(when) { clearTimer(stopT); stopT = setTimer(end, wait(when)); },
+    stop(when) { clearTimer(stopT); armed = { wall: nowMs(), ctx: ctx.currentTime }; stopT = setTimer(() => due(when), wait(when)); },
   };
+  // the stop is on the context's clock (fix/marina-music): while the context is held (the page hidden, the system's suspend) the
+  // element holds too (Chrome stops pulling it), so the wall-clock timer comes early by the time it was held, before the piece's
+  // fade-out. The timer then waits the rest on the context's clock (polling while it is still held) instead of cutting the piece
+  let armed = null;
+  const held = () => ctx.state === 'suspended' || ctx.state === 'interrupted';
+  function due(when) {
+    const left = (when ?? 0) - ctx.currentTime;
+    const lag = armed ? (nowMs() - armed.wall) / 1000 - (ctx.currentTime - armed.ctx) : 0;   // s the context's clock fell behind
+    const moving = armed?.seen == null || ctx.currentTime > armed.seen;   // a running clock that has not moved since the last look: end
+    if (armed) armed.seen = ctx.currentTime;
+    if (left > 0.02 && (held() || (lag > 0.2 && moving))) { stopT = setTimer(() => due(when), held() ? Math.max(250, left * 1000) : left * 1000); return; }
+    end();
+  }
   function end() {
     if (ended) return; ended = true;
     clearTimer(startT); clearTimer(stopT);
