@@ -6,6 +6,9 @@
 // gone (owner, 2026-11-17; setup.js REMOVED_ROWS): wind, weather (the Conditions sheet), Pro (the cockpit's PRO), auto-reef (the
 // REEF selector), edge instruments (the column follows Pro), and Aids' duplicate "show the welcome again" (Help › Tutorials).
 // Every tab fits with no scroll at 1280 x 720 and 844 x 390.
+// Setup over the live lake (feature setupScene): on a desktop no chart behind Setup on any tab (it fades out and stops, no blur, the lake
+// drawn), the boat turned into view beside the card (ui/setupView.js); Keys brings the chart back, Setup takes it away again, and the
+// card's close leaves no trace. A phone keeps its full-screen card (no scene attribute).
 // The sound and effects switches show on the Sound tab. The music: ENTER (the gesture into Sail) starts the page's sound and cues
 // a piece of the hour's bed (20:30: the golden hour), streamed through a media element (nothing decoded); the bar's Music menu
 // holds Next song, pause and the volume; M mutes.
@@ -83,6 +86,20 @@ try {
     check(await shown(), 'Setup opens from the Menu card on a settled card');
   };
   await openSetup();
+  // the scene behind Setup: the chart gone and stopped, the lake drawn, her hull right of the card
+  const behind = () => page.evaluate(() => {
+    const html = document.documentElement, host = document.querySelector('#lk-load .lk-livechart'), cs = host ? getComputedStyle(host) : null;
+    const card = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), q = window.__velia.hullNdc?.([0, 0.5, 0]);
+    return { scene: html.hasAttribute('data-setup-scene'), chart: cs ? (cs.visibility === 'hidden' || cs.display === 'none' ? 'off' : `on ${cs.opacity}`) : 'none',
+      paused: html.hasAttribute('data-lake-paused'), boatX: q ? Math.round((q[0] + 1) / 2 * innerWidth) : null, cardRight: Math.round(card.right) };
+  });
+  const beside = (b) => b.boatX != null && b.boatX > b.cardRight + 40 && b.boatX < 1280;
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-setup-scene'), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(1800);   // the chart's 0.35 s fade, the camera's turn eased in
+  { const b = await behind(); check(b.scene && b.chart === 'off' && !b.paused, `Setup over the live lake: no chart behind it, the lake drawn (${JSON.stringify(b)})`);
+    check(beside(b), `her hull sits beside the card, not under it (hull x ${b.boatX} px, card right ${b.cardRight} px)`); }
+  { const t0 = await page.evaluate(() => window.__velia.clock.t); await page.waitForTimeout(1000); const t1 = await page.evaluate(() => window.__velia.clock.t);
+    check(t1 > t0, `the game runs on behind Setup, as under the menu (clock +${(t1 - t0).toFixed(2)} s in 1 s)`); }
   const tab = async (k) => { await page.click(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); await page.waitForTimeout(80); };
   const v = (fn) => page.evaluate(fn);
   const press = async (sel) => { await page.click(`#lk-load .pg[data-page=settings] ${sel}`); await page.waitForTimeout(120); };
@@ -159,6 +176,18 @@ try {
     if (!(await pg.evaluate((k) => { const t = document.querySelector(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); if (t) t.click(); return !!t; }, k))) continue;
     await pg.waitForTimeout(150); o[k] = await pg.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b') ?? document.querySelector('#lk-load .pg.on'); return b ? b.scrollHeight - b.clientHeight : -1; }); } return o; };
   { const o = await over(page); check(Object.values(o).length >= 4 && Object.values(o).every((x) => x >= 0 && x <= 1), `1280 x 720: no Setup tab scrolls (${JSON.stringify(o)})`); }
+  // every tab over the live lake; Keys brings the chart back; Setup again takes it away; closing the card leaves no trace
+  { const seen = {}; for (const k of ['sail', 'aids', 'sound', 'screen', 'race']) {
+      if (!(await page.evaluate((k) => { const t = document.querySelector(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); if (t) t.click(); return !!t; }, k))) continue;
+      await page.waitForTimeout(150); const b = await behind(); seen[k] = b.scene && b.chart === 'off' && !b.paused; }
+    check(Object.keys(seen).length >= 4 && Object.values(seen).every(Boolean), `the live lake behind every Setup tab (${JSON.stringify(seen)})`); }
+  await page.click('#lk-load .hn[data-nav=keys]'); await page.waitForTimeout(600);
+  { const b = await behind(); check(!b.scene && b.chart.startsWith('on'), `Keys: the chart is back behind the card (${JSON.stringify(b)})`); }
+  await page.click('#lk-load .hn[data-nav=settings]'); await page.waitForTimeout(600);
+  { const b = await behind(); check(b.scene && b.chart === 'off', `Setup again: the chart goes again (${JSON.stringify(b)})`); }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 5000 }).catch(() => {});
+  check(await page.evaluate(() => !document.documentElement.hasAttribute('data-setup-scene') && !document.documentElement.hasAttribute('data-lake-paused')), 'the card closed: no Setup scene, no paused lake');
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
   {
     const ph = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
@@ -167,6 +196,8 @@ try {
     await ph.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0`, { waitUntil: 'load' });
     await ph.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
     await ph.evaluate(() => document.querySelector('#lk-load .lk-link[data-go=settings]').click()); await ph.waitForTimeout(400);
+    check(await ph.evaluate(() => document.documentElement.dataset.fSetupScene !== 'on' || document.documentElement.dataset.mapCard !== 'box') && await ph.evaluate(() => document.documentElement.dataset.mapCard !== 'box' || !document.documentElement.hasAttribute('data-setup-scene')),
+      `844 x 390: a phone's card keeps its full screen (no Setup scene with the phone card; ${await ph.evaluate(() => `${document.documentElement.dataset.fSetupScene}/${document.documentElement.dataset.mapCard}`)})`);
     const o = await over(ph);
     check(Object.values(o).length >= 4 && Object.values(o).every((x) => x >= 0 && x <= 1), `844 x 390: no Setup tab scrolls (${JSON.stringify(o)})`);
     check(errs.length === 0, `no page errors at 844 x 390 (${errs.slice(0, 3).join(' | ')})`);

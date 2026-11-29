@@ -288,7 +288,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     }
     const places = feature('teaHouse').on ? { teahouse: { x: TEA_HOUSE.x, z: TEA_HOUSE.z, name: TEA_HOUSE.chartName } } : {};
     const cp = createChartplotter({ terrain: terrainShim, places, boat: () => phys.state, track, targets: () => [], kayaks: () => world.kayakMarks?.() ?? [], areas: () => [],
-      sunElevDeg: () => sun(), hidden: () => logOpen() || !!services.get('menu')?.isOpen, pro, course: courseTool,
+      sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: courseTool,
       onPick: (p) => { planLoad().then(() => { return plan?.pick(p); }); }, plan: true,   // v1's: every tap and button of the plan to the planner (the planner loads on the first pick or opening)
       windAt: windField?.sample ? (x, z, t) => windField.sample(x, z, t) : null, time: () => clock?.t ?? 0,   // the barbs: the wind field's 60 s mean
       lake: { bounds: LAKE_CHART, keep: LAKE_BOX, gridM: 40, baseM: 30 },   // the whole lake: two far zooms over its coarse base (the planner charts it all)
@@ -422,7 +422,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         { id: 'falls', name: 'Eagle Falls', x: -896, z: 173, line: 'The creek from Eagle Lake falls into the head of the bay.' },
         ...(feature('teaHouse').on ? [{ id: 'teahouse', name: 'Tea house', x: TEA_HOUSE.x, z: TEA_HOUSE.z, zoomClass: 'C', line: 'A 16 ft square stone ruin from 1929.' }] : []),
       ];
-      screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on,
+      screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track, night: () => nightOf(sun()), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark; return m && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on): the planner's legs round land
           route: () => { const c = mode === 'cruise' ? null : getPlan()?.course; return c && c.route.length ? { pts: c.route, active: !!c.active, leg: c.leg ?? 0 } : null; },
@@ -461,6 +461,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const trimPanel = createTrimPanel({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay, jibLead: ctl.jibLead, wing: !!ctl.jibSide }),
     set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
   const logOpen = () => !!services.get('logbook')?.logbook?.isOpen;   // the logbook's card (ui/logbook.js): v1's stations and bar step aside under it
+  // the card is up: the in-play Menu card, or Setup over the live lake from the home card (ui/chart/mapScreen.js sets data-setup-scene;
+  // the chart hid the bar and the cockpit there until Setup showed the lake)
+  const cardUp = () => !!services.get('menu')?.isOpen || document.documentElement.hasAttribute('data-setup-scene');
   const binoUp = () => !!tools()?.binoUp;   // v1's deck.binoUp: the bar and the station step aside under the glasses
   const chartBig = () => !!chart?.chart?.toggle?.big;   // U9: the enlarged chart takes the screen: the bar and the cockpit fade out and go inert (v1's deck switchShown, station dashHidden)
   const hubUp = () => document.documentElement.classList.contains('v2-rg-hub');   // Regatta's hub (v2/regatta/hub.js) holds the screen as a menu does
@@ -483,7 +486,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   let dialModules = null;   // made below, once calm is
   let ckUp = false;   // the cockpit up this frame (ui/cockpitUp.js; ui.cockpitUp)
-  const dashHidden = () => !sailing() || !!services.get('played')?.played || !!services.get('menu')?.isOpen || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
+  const dashHidden = () => !sailing() || !!services.get('played')?.played || cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
   // quiet: the one-thumb controls (thumb.js) never fade, so "Tap to show the helm" is stale there; ?thumb=0's grid still fades and keeps it
   const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-one-thumb') || document.documentElement.classList.contains('lk-flat'), foldOnDown: true });   // H only folds, on key-down
   if (dialMods) dialModules = createDialModules({ calm, inMode: () => showsDials(world.modeId?.() ?? homeId()), played: () => !!services.get('played')?.played, open: { chart: () => openChartPage(), log: () => openLogPage() } });
@@ -600,7 +603,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
     pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
-    const overlay = () => !!services.get('menu')?.isOpen || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
+    const overlay = () => cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
       tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
@@ -621,7 +624,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the top bar (deck.mountBar)
   const viewSwitch = createViewSwitch({
     services, view: () => views.view, set: (v) => { const r = views.set(v); used(); return r; }, moveS: views.dur,
-    subtitle: (text, o) => hint.flash?.(text, o), windPick, hidden: () => !sailing() || !!services.get('menu')?.isOpen || logOpen() || binoUp() || chartBig(),
+    subtitle: (text, o) => hint.flash?.(text, o), windPick, hidden: () => !sailing() || cardUp() || logOpen() || binoUp() || chartBig(),
     clock: barClock({ get sun() { return { hour: clock.hour }; } }), clockMenu: dayClock.menu, weatherMenu: weather,
     quiet: () => (hint.current === 'none' || hint.current === 'whisper'), modality: () => modality.hand ?? 'mouse', once,
     music: music ? () => music.player : null,   // the ♪ Music menu: the beds in Sail (v1's createBedMusic), Cruise's playlist in Cruise

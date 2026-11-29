@@ -159,6 +159,7 @@ import { lmStart, lmEnd, lmPoint, lmFact, lmSpan, lmHas } from './engine/loadMar
 import { markCardLive } from './ui/loadReportDoor.js';
 import { reducedNow } from './sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
 import { createMenuDrift } from './ui/menuDrift.js';   // step D1: the Menu card's camera drift over the live lake
+import { createSetupView, setupShift } from './ui/setupView.js';   // Setup over the live lake: the boat beside the card
 
 lmEnd('main');   // the engine's chunk and its imports are fetched and run (start.js began the span)
 const errors = [];
@@ -1024,6 +1025,14 @@ async function boot() {
   // M3b: v1's capture-only close shots (?shot=cockpit-astern …: v2/sim/shots.js) ride the drawn pose instead of the follow camera
   let near = pose.near;
   const menuDrift = createMenuDrift(); let menuEl = null;   // step D1 (ui/menuDrift.js)
+  // Setup over the live lake (feature setupScene; ui/chart/mapScreen.js sets data-setup-scene): the aim turned so the boat sits in what
+  // the card leaves (ui/setupView.js); the card's edge read at most 4 times a second
+  const setupView = createSetupView(); let setupCut = 0, setupCutAt = -Infinity;
+  const setupNow = (now) => {
+    if (!document.documentElement.hasAttribute('data-setup-scene')) return 0;
+    if (now - setupCutAt > 250) { setupCutAt = now; const r = menuEl?.querySelector('.lk-card')?.getBoundingClientRect(); setupCut = r ? setupShift(r.right, innerWidth) : 0; }
+    return setupCut;
+  };
   function placeCamera(dt) {
     let cp = cruise?.on ? cruise.camera(dt) : null;   // Cruise: the rig's pose (v1's five cameras), the binoculars over it
     // Cruise in the show (owner, 2026-11-15): the rig's shot turned toward the bursts, eased in and out; a drag or the
@@ -1034,7 +1043,8 @@ async function boot() {
     if (cp && tessie) cp = tessie.cruiseCamera(dt, cp, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) || !!m4?.captain?.binoUp || cruise.view?.() === 'above' });
     let c = cp ? m4.overlay(dt, cp) : (flags.shot && shotPose(flags.shot, B.pose)) || m4.camera(dt, regatta?.on ? regatta.camera(dt, B.camera(dt)) : (gust ? gust.lean(dt, B.camera(dt), B.camState) : B.camera(dt)));   // Regatta: the race camera before the gun   // M4: the views (follow | helm, the move between)
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
-    if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() }); }   // step D1: the Menu card over the live lake: a gentle drift
+    if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() });   // step D1: the Menu card over the live lake: a gentle drift
+      const sh = setupNow(performance.now()); c = setupView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // Setup over the live lake: the boat beside the card
     if (tessie && !cp && !B?.sea?.bowLook) c = tessie.camera(dt, c);
     if (regatta?.on) c = plugins.reduce('camera.race', c, dt, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) });   // Pass the Channel's salute in the frame
     if (arrival.playing && B) { const q = B.phys.state; c = arrival.camera(c, [q.x, 1.5, q.z]); }   // the short arrival: the eye eased in from a wider start (any input ends it at once)
