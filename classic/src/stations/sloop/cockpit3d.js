@@ -398,28 +398,28 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       blob(R1 * 1.5, R1 * 1.5, x, y - 0.006, 0.0004, { parent: g, a: 0.45 });
       return { cap, ring };
     };
-    // ▲ over ▼ beside the pair, one texture: cream triangles in a dark recess (the dials' engraving)
+    // ▲ and ▼ over the two buttons, one texture: cream triangles in a dark recess (the dials' engraving)
     const arrowsOn = (g, x, y, gap) => {
-      const T = canvasTex(112, 320, (gg) => {
-        const tri = (cy, up, dy) => { gg.beginPath(); if (up) { gg.moveTo(56, cy - 34 + dy); gg.lineTo(98, cy + 30 + dy); gg.lineTo(14, cy + 30 + dy); } else { gg.moveTo(56, cy + 34 + dy); gg.lineTo(98, cy - 30 + dy); gg.lineTo(14, cy - 30 + dy); } gg.closePath(); };
+      const T = canvasTex(320, 96, (gg) => {
+        const tri = (cx, up, dy) => { gg.beginPath(); if (up) { gg.moveTo(cx, 14 + dy); gg.lineTo(cx + 30, 72 + dy); gg.lineTo(cx - 30, 72 + dy); } else { gg.moveTo(cx, 82 + dy); gg.lineTo(cx + 30, 24 + dy); gg.lineTo(cx - 30, 24 + dy); } gg.closePath(); };
         gg.lineJoin = 'round';
-        for (const [cy, up] of [[160 - gap * 1600, true], [160 + gap * 1600, false]]) {   // the buttons' centres, 1600 px/m
-          tri(cy, up, 5); gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fill();
-          tri(cy, up, 0); gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 12; gg.stroke(); gg.fillStyle = '#F2E9D6'; gg.fill(); gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 4; gg.stroke();
+        for (const [cx, up] of [[160 - gap * 1600, true], [160 + gap * 1600, false]]) {   // the buttons' centres, 1600 px/m
+          tri(cx, up, 5); gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fill();
+          tri(cx, up, 0); gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 12; gg.stroke(); gg.fillStyle = '#F2E9D6'; gg.fill(); gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 4; gg.stroke();
         }
       });
       const em = new THREE.MeshStandardNodeMaterial({ map: T, transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      M(new THREE.PlaneGeometry(0.07, 0.2), em, x, y, 0.005, g);   // 1600 px/m: 112 × 320 px; 5 mm off the plate: v2's narrow depth band loses a plane at 0.8 mm to the plate (rig.js LAMP_LIFT)
+      M(new THREE.PlaneGeometry(0.2, 0.06), em, x, y, 0.005, g);   // 1600 px/m: 320 × 96 px; 5 mm off the plate: v2's narrow depth band loses a plane at 0.8 mm to the plate (rig.js LAMP_LIFT)
     };
-    // C.anchorPush (v2, baked; v1 never sets it): ANCHOR is a windlass control, two stainless push-buttons one over the other, ▲ (up:
+    // C.anchorPush (v2, baked; v1 never sets it): ANCHOR is a windlass control, two stainless push-buttons side by side, ▲ left (up:
     // the anchor weighed, the lines let go) and ▼ (down: the anchor let go; by a mooring ball or a pier, the lines on). The lower
-    // button's ring lights amber while the anchor or the lines hold her (faint with the anchorage cue), the upper's while the windlass
-    // hauls; a pressed cap dips. The toggle's shape for set(): `pivot` an empty group (nothing turns), `led` the lower ring.
-    const PAIR_Y = 0.045, PAIR_GAP = 0.04;   // the pair's centre over the toggles' nut height, the buttons' half spacing (m, before toggleScale)
+    // the lines on), ▼ right (down). ▼'s ring lights amber while the anchor or the lines hold her (faint with the anchorage cue), ▲'s while
+    // the windlass hauls; a pressed cap dips; the arrows are cut over the buttons. The toggle's shape for set(): `pivot` an empty group
+    // (nothing turns), `led` ▼'s ring. Both sit at the toggles' nut height, inside the recess with the arrows clear of its head.
+    const PAIR_GAP = 0.056, ARROW_Y = 0.085;   // the buttons' half spacing, the arrows' height over them (m, before toggleScale)
     const pushPairOn = ({ s: g, l }, ny) => {
       g.scale.setScalar(C.toggleScale); l.scale.setScalar(C.toggleScale); g.position.y += ny * (1 - C.toggleScale); l.position.y += ny * (1 - C.toggleScale);
-      // the pair stands over the ANCHOR placard (the toggles' height and above), ▲ ▼ beside it on its right
-      const up = pushOn(g, l, 0, ny + PAIR_Y + PAIR_GAP), down = pushOn(g, l, 0, ny + PAIR_Y - PAIR_GAP); arrowsOn(g, 0.08, ny + PAIR_Y, PAIR_GAP);
+      const up = pushOn(g, l, -PAIR_GAP, ny), down = pushOn(g, l, PAIR_GAP, ny); arrowsOn(g, 0, ny + ARROW_Y, PAIR_GAP);
       const pivot = new THREE.Group(); pivot.position.set(0, ny, 0); l.add(pivot);
       return { pivot, led: down.ring, k: -1, push: true, up, down };
     };
@@ -428,7 +428,7 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       if (!dialHere) word(text, C.togglePx * (C.wordScale ?? 1), { x, y: RY0 + 0.03, u: RD, ink: INK.plate, ls: 0.03 });
       const fr = facing(x, 0, RD), ny = C.toggleY;
       parts.toggles[id] = dialHere ? rotaryOn(fr, cy, x, DIALS[id]) : pushHere ? pushPairOn(fr, ny) : toggleOn(fr, ny);
-      anchor(`t:${id}`, fr.l, 0, dialHere ? cy : pushHere ? ny + PAIR_Y : ny - 0.02, 0);
+      anchor(`t:${id}`, fr.l, 0, dialHere ? cy : pushHere ? ny : ny - 0.02, 0);
     }
     // the engine recess beside the lever: the key switch, the tachometer, ENGINE (C.engineOnLever, v2: none; the start / stop push-button
     // sits on the lever's box below)

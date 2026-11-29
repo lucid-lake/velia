@@ -175,6 +175,7 @@ const CSS = `
 .lk-cp[data-form=cockpit] .c>:not(.rk),.lk-cp[data-form=cockpit] .rk button b{opacity:0!important}
 .lk-cp[data-form=cockpit] .rk{position:absolute;inset:0;width:auto;height:auto;background:none!important;box-shadow:none!important}
 .lk-cp[data-form=cockpit] .rk button{background:none!important;box-shadow:none!important;left:0;right:0}
+.lk-cp[data-form=cockpit] .c[data-knob] .rk button{top:0;bottom:0;height:auto;width:50%}.lk-cp[data-form=cockpit] .c[data-knob] .rk button[data-h=up]{left:0;right:auto}.lk-cp[data-form=cockpit] .c[data-knob] .rk button[data-h=down]{left:auto;right:0}
 .lk-cp[data-form=cockpit] .c:focus-visible,.lk-cp[data-form=cockpit] .c:has(:focus-visible){outline:2px solid rgb(var(--lk-amber) / .9);outline-offset:-2px}
 .lk-cp[data-form=cockpit] .c:focus-visible .o{outline:none}
 `;
@@ -242,7 +243,8 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
         else dispatchEvent(new Event('lk-click'));
       };
       const knob = knobs[c.dataset.id];   // the cockpit's push pair: a press runs the half it fell on (its own rules), never the toggle's throw
-      const halfAt = (e) => { const r = c.getBoundingClientRect(); return e && Number.isFinite(e.clientY) && r.height > 0 ? (e.clientY < r.top + r.height / 2 ? 'up' : 'down') : 'down'; };
+      const halfAt = (e) => { const r = c.getBoundingClientRect(); return e && Number.isFinite(e.clientX) && r.width > 0 ? (e.clientX < r.left + r.width / 2 ? 'up' : 'down') : 'down'; };   // the pair side by side: ▲ left, ▼ right
+      if (knob) c.dataset.knob = '';
       const turn = (h) => { knob(h); press(c.dataset.id, h); dispatchEvent(new Event('lk-click')); };
       acts.set(c, (h = 'down') => (form === 'cockpit' && knob ? turn(h) : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
       for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(b.dataset.h === 'up' ? 'up' : 'down'); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
