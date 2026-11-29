@@ -380,8 +380,8 @@ async function boot() {
   // M5e: the night (render/night.js): the Milky Way's maps and the night record (the sky draw's group 2, the water's
   // mirror), the stars, the towns' lights and the boat's nav lights; its data streams after the first frame
   const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn });   //: no Milky Way on a phone
-  let nightOn = flags.night !== false;
-  let spumeOn = flags.spume !== '0';   // the spume (render/spume.js); hook.setSpume, the in-page A/B
+  let nightOn = true;
+  let spumeOn = true;   // the spume (render/spume.js); hook.setSpume, the in-page A/B
   const laneD = [0, 0, 0];   // the lanes' drift so far (x, z m) and the clock it was integrated to (render/spume.js laneDrift)
   const mistD = [0, 0, 0];   // the spray mist's drift so far (x, z m) and its clock (sim/mist.js mistDrift)
   const sky = createSky({ device, reg, frameBGL, frameBG, U, frameStruct, fullscreen: FULLSCREEN, hdrTarget, msaa: P.msaa, depthFormat, clouds, night });
@@ -417,8 +417,8 @@ async function boot() {
     length: DEFAULT_DIMS.HULL.lwl, beam: DEFAULT_DIMS.HULL.beam, knobs: { amp: wakeKnob('wake_amp'), rc: wakeKnob('wake_rc'), r0: wakeKnob('wake_r0'), bowGain: wakeKnob('wake_bow') } }) : null;
   hook.wake = wakeFx;
   // the speed feel (sim/speedFeel.js): the water's lee foam and the spray's two kinds, each frame from the drawn pose, by the
-  // quality level (FEEL_Q: L3 none); ?speedfeel=0 or hook.setSpeedFeel(false): none (the camera and the sound have their own switch)
-  let feelOn = flags.speedfeel !== false;
+  // quality level (FEEL_Q: L3 none); hook.setSpeedFeel(false): none (the camera and the sound have their own switch)
+  let feelOn = true;
   const leeNow = { strength: 0, wet: 0, side: 1, speed: 0 };
   let feelPin = null;   // the budget's worst case (tools/v2-ab-speedfeel.mjs): { strength, wet, speed } held whatever the pose, × the level's share
   const feelFrame = () => { if (!wakeFx || !B) return; const fq = feelQ(Q.level, feelOn); leeFoam(B.pose, fq, leeNow); if (feelPin) { leeNow.strength = fq.foam * feelPin.strength; leeNow.wet = fq.foam * feelPin.wet; leeNow.speed = feelPin.speed ?? leeNow.speed; } wakeFx.setLee(leeNow); const sp = wakeFx.spray; if (sp) { sp.gain.rail = fq.rail; sp.gain.bow = fq.bow; sp.gain.kd = B.knockdownOn ? KD_Q[Math.max(0, Math.min(3, Q.level | 0))] : 0; }
@@ -434,43 +434,42 @@ async function boot() {
   const exhaustFx = flags.boat !== false ? inGroup('boatfx', () => createExhaustFx({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat })) : null;
   const shoreMirror = createShoreMirrorTarget(device);   // #41c: the shore's mirror (the towns fill it in the aerial pass; the water reads it)
   // #56 M3: the shore field (render/shore.js): its buffer and the spray's pipeline now, the baked field after the first frame
-  const shore = flags.shore !== false ? inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, sea: flags.sea, file: shoreFile(levelKey), cap: shoreCap(levelKey) })) : null;
+  const shore = inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, sea: flags.sea, file: shoreFile(levelKey), cap: shoreCap(levelKey) }));
   let shoreLoad = null;
-  const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, m1: flags.m1 !== false, crest: flags.crest !== false, jelly: flags.jelly !== false, shore, detail: feature('waterDetail').tier === 'on', under: underOn, sea: flags.sea });   //: the variation layer and the persistent foam   // #56 M1: ?m1=0 the water before   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
+  const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn, sea: flags.sea });   //: the variation layer and the persistent foam   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
   const boatOn = flags.boat !== false;   // ?boat=0: the scene without it (the frame-time check)
-  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, telltales: flags.telltales, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
+  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
   // M3b: v1's boat models (the packed GLBs, tools/v2-boat-pack.mjs), streamed after the first frame (a capture: before it)
-  const modelOn = boatR && flags.models !== false;
+  const modelOn = !!boatR;
   const modelUrls = Object.fromEntries(['hull', 'cockpit', 'hardware', 'wheel'].map((n) => [n, new URL(`models/boat/${n}.glb.gz`, document.baseURI).href]));
   const { freeboard, anchorPin, throttle, loa, lwl, beam, transomZ } = DEFAULT_DIMS.HULL;   // loa, lwl, beam, transomZ: the hull shape's sheer line (the race livery's datum, boat/models.js hullSkin)
   const modelOpts = { hull: { freeboard, anchorPin, throttle, loa, lwl, beam, transomZ }, canvas: CANVAS_VARIANTS.variants[canvasVariant(location.search)] };
   // M5b: the forest (render/forest.js): lidar crowns + the rules' trees as baked cards, culled on the GPU; its data
-  // streams after the first frame (a capture primes it all first); ?forest=0 leaves the terrain's canopy colour alone
+  // streams after the first frame (a capture primes it all first)
   // --- M5c plug-in: the terrain shadow, the ground (photo tiles + detail), the boulders ---
   // the shadow map (render/shadow.js): the terrain's patches and the boulders from the sun; read by the terrain, the bed,
   // the forest cards and the boulders. ?tshadow=0 leaves the map empty (the A/B)
   const tshadow = createTerrainShadow({ device, reg, frameBGL, frameBG, U, frameStruct, terrain, every: flags.tshadow === 2 ? 1 : LEVELS[Q.level].shadowEvery });   // the phone pass: the level's cadence (4 / 8 / 12)
   const shadowOn = flags.tshadow !== 0;
   // the ground photo (v1's NAIP as 256² tiles, v2/terrain/photo.js) and v1's detail set, streamed after the first frame
-  // (a capture: before it); ?photo=0 / ?detail=0 keep the baked class albedo / no grain (the A/B)
-  const ground = inGroup('ground', () => createGround({ device, reg, terrain, variant: pickVariant(flags), photo: flags.photo !== false, detail: flags.detail !== false, rock: feature('rockDetail').tier === 'on', errors, region: region?.photoLevel ?? null }));   // the close rock's two layers (render/rockDetail.js)
+  // (a capture: before it)
+  const ground = inGroup('ground', () => createGround({ device, reg, terrain, variant: pickVariant(flags), photo: true, detail: true, rock: feature('rockDetail').tier === 'on', errors, region: region?.photoLevel ?? null }));   // the close rock's two layers (render/rockDetail.js)
   // the boulders (render/rocks.js): v1's shore band and the slopes' rocks, scattered on the GPU, culled, one indirect draw
-  const rocks = flags.rocks !== false ? inGroup('rocks', () => createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrain, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
-    bed: feature('bedBoulders').tier === 'full', rules: rocksFor(levelKey), zones: clearZones({ moorings, anchored: ANCHORED_BOATS, birthplaces: listBirthplaces(CURRENT_WATERS, { all: true }) }), under: underOn })) : null;
+  const rocks = inGroup('rocks', () => createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrain, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
+    bed: feature('bedBoulders').tier === 'full', rules: rocksFor(levelKey), zones: clearZones({ moorings, anchored: ANCHORED_BOATS, birthplaces: listBirthplaces(CURRENT_WATERS, { all: true }) }), under: underOn }));
   const rocksOn = () => !!rocks && PG.rocks;   // perf(v2) iOS pipelines: scattered, culled and drawn once their group is built
   if (rocks) { let cp = false; graph.onBeforeSubmit((enc) => { cp = rocksOn() && rocks.copyCount(enc); }); graph.onAfterSubmit(() => { if (cp) rocks.afterSubmit(cp); }); }   // the boulders receive the shadow and do not cast (a 1 m rock in a 2.4 m texel map shadowed itself)
-  if (flags.bed === false) terrain.setLook({ bed: 0, caustics: 0 });
-  terrain.setLook({ fine: LEVELS[Q.level].bedFine });   // the phone pass: L2 takes v1's phone path in the shallows   // ?bed=0: the plain water column (the A/B)
+  terrain.setLook({ fine: LEVELS[Q.level].bedFine });   // the phone pass: L2 takes v1's phone path in the shallows
   terrain.attach({ slope: water.slope.createView({ dimension: '2d-array' }), shadow: tshadow.view, sShadow: tshadow.sampler, shadowU: tshadow.buffer, photo: ground.photoView, detail: ground.detailView });
   // ultra M2: the sun's caustics on the bed (render/caustics.js: Ultra-Water's splat of the 12 m cascade), their own pass
-  // after the water's sim; the bed reads their texture (?caustics=0: the stand-in, flat light)
-  const caustics = flags.caustics !== false && flags.bed !== false ? createCaustics({ device, reg, slope: water.slope, onView: (v) => { terrain.attach({ caustic: v }); rocks?.attachCaustic(v); } }) : null;
+  // after the water's sim; the bed reads their texture
+  const caustics = createCaustics({ device, reg, slope: water.slope, onView: (v) => { terrain.attach({ caustic: v }); rocks?.attachCaustic(v); } });
   hook.caustics = caustics;
   hook.setCaustics = (on) => { caustics?.setLook({ on: !!on }); terrain.setLook({ caustics: on ? 1 : 0 }); };   // the in-page A/B (tools/v2-caustics.mjs ab): the splat and the bed's tap off and on
-  const forest = flags.forest !== false ? inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
+  const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
     region: forestRegion(levelKey, pickVariant(flags)),   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
-    reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) })) : null;   // the phone pass: the level's reach
+    reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
@@ -615,8 +614,8 @@ async function boot() {
   })).catch((e) => { errors.push(`race kit: ${e?.stack ?? e}`); return null; }));
   if (raceKitBoot) await raceKit(true);   // a capture, a page opened in a race, a phone (built before its modes light)
   // --- end Regatta ---
-  // --- the target beacon (owner 2026-11-15: the light pillar; ?beacon=0: nothing made, built or drawn) ---
-  const beaconFx = flags.beacon !== false && flags.boat !== false ? createBeaconFx({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat }) : null;
+  // --- the target beacon (owner 2026-11-15: the light pillar) ---
+  const beaconFx = flags.boat !== false ? createBeaconFx({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat }) : null;
   const beacon = beaconFx ? { fx: beaconFx, sim: createBeacon(), pin: null, draw: true, mark: null, latest: createLatest() } : null;
   let compositeOff = false;   // perf(v2) phone round 2: the sweep's composite case draws 'tonemap-none' (a flat fill: the pass's fixed cost)
   inGroup('sweep', () => { const mod = reg.shader('tonemap-none', `${HEAD}${FULLSCREEN}\n@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(0.1, 0.12, 0.2, 1.0); }`);
@@ -1120,7 +1119,7 @@ async function boot() {
     // (M went with the lean key set,: the sound switch is Conditions › Sound)
   }
   // --- end music ---
-  const beds = B && !P.headless ? createBedsLive({ audio, settings: pageSettings(), seed: P.seed, base: new URL('audio/', document.baseURI).href, groove: music ? (t) => music.groove(t) : null, waveHit: flags.wavehit, speedFeel: flags.speedfeel !== false, rain: stormOn }) : null;
+  const beds = B && !P.headless ? createBedsLive({ audio, settings: pageSettings(), seed: P.seed, base: new URL('audio/', document.baseURI).href, groove: music ? (t) => music.groove(t) : null, waveHit: flags.wavehit, speedFeel: true, rain: stormOn }) : null;
   const engineSound = sea && (music || beds) ? createEngineSound({ core: music?.core ?? null, beds, base: new URL('audio/', document.baseURI).href }) : null;   // #14, #8: the engine and the chain (v1: audio.attach on the effects bus)
   const anchorSound = sea && (music || beds) ? createAnchorSound({ core: music?.core ?? null, beds, base: new URL('audio/', document.baseURI).href }) : null;   // the anchor seen: the clunk, the rattle, the splash (the engine's bus)
   if (sea && anchorSound) sea.hooks.onAnchor = () => anchorSound.prime();
@@ -1595,7 +1594,7 @@ async function boot() {
     // M5e: the moon (v2/sim/moon.js), the night's levels (v2/sim/night.js), the night record and the boat's lights
     const moonNow = night.moon.moonAt(clock.hour);
     const lv = nightLevels({ sunElevDeg: sunNow.elevDeg, moonAltDeg: moonNow.altDeg, moonLit: moonNow.lit });
-    if (!nightOn) { lv.air = 0; lv.domes = 0; lv.band = 0; lv.moonShare = 0; moonNow.y = -1; moonNow.x = 0; moonNow.z = 0; }   // ?night=0: the old black night (the A/B)
+    if (!nightOn) { lv.air = 0; lv.domes = 0; lv.band = 0; lv.moonShare = 0; moonNow.y = -1; moonNow.x = 0; moonNow.z = 0; }   // the night off (an in-page A/B)
     moonShareNow = lv.moonShare; bandNow = lv.band;
     stormDarkNow = storm.weather.on > 0.5 ? (storm.weather.dark ?? 0) : 0;   // fix(v2) frame look: the storm's exposure (sim/exposure.js stormExposure)
     fillAids();   // channel markers: the buoys near the eye on the drawn water
@@ -1652,7 +1651,7 @@ async function boot() {
       else if (!(dtc > 0)) { /* a frozen clock keeps the last */ } else camVel.fill(0);
       camWas = [eye[0], eye[1], eye[2]];
       const rx = -fwd[2], rz = fwd[0], rl = Math.hypot(rx, rz) || 1;   // the camera's right on the water
-      const lensOn = lensPolicy && flags.lensrain !== false && !UNDER_STATE.on && !(!P.headless && reducedNow());   // Reduced Motion: no lens
+      const lensOn = lensPolicy && !UNDER_STATE.on && !(!P.headless && reducedNow());   // Reduced Motion: no lens
       const L = lensWater.update({ rain: storm.weather.on > 0.5 ? storm.weather.rain : 0, on: lensOn, air: { x: weatherWind.eye.vx - camVel[0], z: weatherWind.eye.vz - camVel[2] }, right: [rx / rl, 0, rz / rl], fwd, t: clock.t, cut: clock.cuts });
       const viewK = 1 - (m4?.views?.k ?? 0);   // the helm view's eye takes none (the skipper's eye is not a lens); the follow and chase cameras do
       lensRec.amount = L.amount * viewK; lensRec.gx = L.gx; lensRec.gy = L.gy; lensRec.wet = L.wet;

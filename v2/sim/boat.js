@@ -364,10 +364,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     get carryKeep() { return carryKeep; },
     // the trim camera nudge's amount now (−1 … +1, 0: none; sim/trimNudge.js)
     get nudge() { return nudge.amount; },
-    // the speed camera's amount now (0 … 1; sim/speedFeel.js) and its switch (?speedfeel=0, the A/B: off)
+    // the speed camera's amount now (0 … 1; sim/speedFeel.js) and its switch (hook.setSpeedFeel, the in-page A/B)
     get speedCam() { return speedCam.amount; },
     get camState() { return camState; },   // the heel and heading the camera reads (slow: CAM_SLOW), for the page's lean
-    speedFeel: flags.speedfeel !== false,
+    speedFeel: true,
     // G and the trim panel's WING (DRV-2, v1's controllers/sail.js): the jib held out opposite the boom, and back
     wing() { ctl.jibSide = ctl.jibSide ? 0 : -Math.sign(phys.state.boomAngle || 1); carryJib = false; return ctl.jibSide; },
     // the gennaker (round 2: no key, the crew flies it: gennakerCrew.js): on true up, false down, absent the other way

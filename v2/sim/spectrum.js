@@ -55,7 +55,7 @@ export const CUTS = Object.freeze([(2 * PI / 85) * 6, (2 * PI / 12) * 6, (2 * PI
 export const CPU_CASCADES = 3;   // the cascades the readback window carries (v2/sim/surface.js)
 // the short waves' fades exp(−fade² k²) (m): v1's Ultra water (src/waters/ultra/gpuBridge.js: shortWavesFade 0.012 on the
 // 600 / 85 / 12 m tiles, capillaryFade 0.015 on the 2.1 m tile). #56 M1 (owner 2026-11-14: v1's short-wave fades, "a little
-// more shimmer"): v2 runs v1's; M5c's harder pair (0.025 / 0.05, picked for flicker) stays as `m5c`, the A/B (?m1=0).
+// more shimmer"): v2 runs v1's; M5c's harder pair (0.025 / 0.05, picked for flicker) stays as `m5c`, the A/B (createWater's m1 false).
 // 0.004 on the last tile is the bare capillary spectrum, whose mean square slope is 3 × Cox–Munk's (brushed metal)
 export const FADES = Object.freeze({ v1: Object.freeze({ short: 0.012, capillary: 0.015 }), m5c: Object.freeze({ short: 0.025, capillary: 0.05 }) });
 export const CAPILLARY_FADE = FADES.v1.capillary;

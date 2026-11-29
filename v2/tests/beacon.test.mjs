@@ -1,6 +1,6 @@
 // The target beacon: the rules (sim/waymark.js: one beacon at a time, the arrival radius, a new target lights again),
 // the target in force (targetOf), Sail's double-tap mark (ui/sailMark.js: the beacon, no autopilot, the helm untouched; clear of the
-// helm band, the drag and the pinch) beside Cruise's (its navigator sails to it), and the flag row (on by default, ?beacon=0 off).
+// helm band, the drag and the pinch) beside Cruise's (its navigator sails to it), and no flag rows (always on).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBeacon, targetOf, BEACON, draftTarget, createLatest } from '../sim/waymark.js';
@@ -315,9 +315,8 @@ test('the chart in Cruise (fix 2026-11-15): each tap goes to Cruise\'s mark; Sai
   assert.deepEqual(offs.map((p) => [p.x, p.z]), [[1500, -2500]], 'Sail: past the chart, Sail\'s mark');
 });
 
-test('the flag: the beacon on by default, ?beacon=0 off (the A/B); no option, colour or HUD rows left', () => {
-  assert.equal(parseV2Flags('?hour=13').beacon, true);
-  assert.equal(parseV2Flags('?beacon=0').beacon, false);
+test('the flag: no beacon, option, colour or HUD rows left', () => {
+  assert.equal(parseV2Flags('?beacon=0').beacon, undefined);
   const f = parseV2Flags('?beaconcol=blue&beaconhud=1');
   assert.equal(f.beaconcol, undefined); assert.equal(f.beaconhud, undefined);
 });

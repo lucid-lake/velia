@@ -1,7 +1,7 @@
 // The target beacon's picture (owner ask 2026-11-15; the rules: v2/sim/waymark.js). A soft column of
 // light standing on the water over the mark in force, readable from 2–4 km over the far shore, softer near, gone on arrival with a
 // lift and a ring on the water. The owner's pick (2026-11-15): the light pillar, in cream: a tall soft beam (cream core, warm glow, a
-// slow shimmer), its broken reflection on the water, a pool of light. On by default; ?beacon=0 turns it off (the A/B).
+// slow shimmer), its broken reflection on the water, a pool of light. Always on.
 // ONE pipeline ('beacon'), declared at load with the rest (none after the first frame); ONE instanced draw of 4 quads (the beam, the
 // water's pool and ring, the reflection, the base glow), after the sky: depth-tested (the land in front hides its foot, its top stands
 // over the ridge), no depth written, additive. The widths keep a floor in CSS pixels (pxScale: the backing pixels per CSS pixel, so a
