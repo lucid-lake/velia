@@ -867,7 +867,16 @@ async function boot() {
   const sailOutOn = !!sea && feature('sailOut').on;
   // the pilots' one line each, asked for again until the skipper's row shows it (ui/seamanship.js createLineKeeper)
   const pilotLine = sea ? createLineKeeper({ say: (id) => sea.hooks.say?.(id, '', ''), shownText: () => (m4.ui?.hint?.current === 'note' ? m4.ui.hint.el?.textContent ?? '' : ''), now: () => performance.now() / 1000 }) : null;
-  const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), say: (id) => pilotLine.say(id, () => !!sailOut?.running) });
+  // the other boats the pilot keeps clear of for the hoist outside the mouth: the busy lake's sailboats, the paddle-wheeler, the runabouts, the kayakers
+  const pilotBoats = () => {
+    const out = [], L = plug('busy'), PW = plug('paddle')?.sim, PB = plug('power')?.stats?.(), K = plug('kayaks')?.fleet;
+    if (L?.active) for (const b of L.liveBoats) out.push({ x: b.phys.state.x, z: b.phys.state.z });
+    if (PW?.routed) out.push({ x: PW.boat.x, z: PW.boat.z });
+    if (PB?.boats) for (const b of PB.boats) if (b.live) out.push({ x: b.x, z: b.z });
+    if (K) for (const m of K.marks()) out.push({ x: m.x, z: m.z });
+    return out;
+  };
+  const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), boats: pilotBoats, say: (id) => pilotLine.say(id, () => !!sailOut?.running) });
   let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
   // a calm start: Tessie's first sighting and any strike wait while the pilot motors her out and for SAIL_OUT.calmS after the hand-over
   const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
