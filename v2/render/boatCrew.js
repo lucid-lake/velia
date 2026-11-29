@@ -2,7 +2,7 @@
 // kayakers' figure on the kayaks' skin pipeline ('kayak-skin', render/kayaks.js share), posed by render/figureRig.js in the HULL
 // frame and carried by the hull's own matrix (render/boat.js crewFrame), so they heel, pitch and heave with her exactly.
 // Two figures, two indexed draws at most; nothing on the rivals or the lake's boats (their cost stays flat).
-//   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier })   tier: 'full' (the detail LOD near) | 'lite' (the core LOD, nearer)
+//   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier, leastTurn })   tier: 'full' (the detail LOD near) | 'lite' (the core LOD, nearer); leastTurn false: ?crewturn=0
 //   R.update(frame, { dt, eye, focal, helmK, aware })   once a frame (frame: render/boat.js crewFrame; null draws nothing; aware: what
 //                                               the crew can see, WORLD frame: { gust: { x, z, ratio, inS } | null, boat: { x, z, cpa, tcpa,
 //                                               dist } | null, dock } (living/crew.js senses it), turned into the hull's frame here)
@@ -29,9 +29,9 @@ export const CREW_LOOKS = Object.freeze({
 // draw distances (m from the eye to the hull) and the detail LOD's switch (the figure's height on screen, px)
 export const CREW_DRAW = Object.freeze({ full: Object.freeze({ maxM: 160, detailPx: 140 }), lite: Object.freeze({ maxM: 90, detailPx: Infinity }) });
 
-export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier = 'full' }) {
+export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier = 'full', leastTurn = true }) {
   const lim = CREW_DRAW[tier] ?? CREW_DRAW.full;
-  const C = createBoatCrew();
+  const C = createBoatCrew({ leastTurn });
   const looks = { helm: { ...pickLook(CREW_LOOKS.helm.seed, CREW_LOOKS.helm.o), ...CREW_LOOKS.helm.kit }, crew: { ...pickLook(CREW_LOOKS.crew.seed, CREW_LOOKS.crew.o), ...CREW_LOOKS.crew.kit } };
   const WHO = ['helm', 'crew'];
   let clip = null, clipFor = null;   // the authored crossings (setClip: { rail, winch }) and the rig they were built for

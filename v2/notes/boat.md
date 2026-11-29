@@ -222,6 +222,17 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   forward low under the boom with the weight leading, forward of the wheel's pedestal first when it starts or ends at a winch, the
   lead hand to the new seat's edge, then the new side's frame as she sits, two long steps and a settling one (each foot lifted in its
   own window, along while it is up, set down in place; never both up, never dragged), and a small bounce on landing.
+- **The least turn** (2026-11-28, render/boat/crew.js `TURN`; `?crewturn=0` the old crossings and, with them, the authored clips):
+  she turned 612–625° in a tack (the walk aft to her winch faced aft and came round the long way, 303° and 134° of it on the
+  spot; off the winch she turned to face her way across, then 189° back round to sit). Coaching for crews on small boats says
+  cross facing forward, step sideways, freeze on the new side (less pirouetting). Now her facing goes the short way between
+  stations: inboard on her seat, forward at the winch (70°), across facing the bow in side steps (the lead foot on the side she
+  goes, the trailing one closing up, never crossing: `LT_GAP` 0.17 m), the last 110° as she backs onto the new seat: 189° a tack,
+  191° a gybe, 161° seat to seat, no move over 110°, no turn back over 12°, under 30° on the spot. To the far winch she walks
+  across facing her way, side steps aft along the far side facing its coaming and turns as she sits (110°). The rise and the
+  sit lean over her feet, the push and the walk along her travel. Her winch arrival keeps its timing (0.95 s after the bow is
+  through the wind); the trip to the far winch is 3.3 s (was 3.0). Checked by `tests/crew-turn.test.mjs` (fails on the old
+  crossings: 625°, a 303° move, 134° on the spot).
 - **The arms move like a person's** (2026-11-27, render/figureRig.js `ARM`; before, the arms bent behind the body, twisted like a
   wrapper and passed through it). The choreography asks for a wrist, an elbow's way in the CHEST's frame (`elbowLocal` [out, up, fwd]: a hint)
   and a palm's way (`palm`: the grip's surface); the rig makes it human. The wrist's target is kept out of the torso's capsule
