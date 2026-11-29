@@ -135,7 +135,7 @@ export function createProRecess({ get = () => ({}), set = () => {}, open = () =>
   }
   for (const [id] of [...PRO_BUTTONS, ...PRO_TOOLS]) {
     const b = cell(id);
-    if (id === 'pro') tips.add(b, { side: 'up' });   // the tools carry their engraved words: no tag
+    if (id === 'pro') tips.add(b, { side: 'up' });   // the tools' pills: v2/ui/controlTips.js's table (the binoculars on deck carry no word)
     b.addEventListener('pointerdown', (e) => e.stopPropagation());
     b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); if (tips.consumed(b)) return; if (id === 'pro') onPro(!open()); else onTool(id); onUse(id); });
   }

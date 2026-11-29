@@ -30,6 +30,7 @@ import { createControlsHint } from '../../src/ui/controlsHint.js';
 import { reefNow, reefLever, reefWords } from './reefState.js';
 import { nextReef } from './autoReef.js';   // the reef selector A · 0 · 1 · 2 (owner 2026-11-17)
 import { createAnchorKnob } from './anchorKnob.js';   // the anchor's rotary UP · ANCHOR · MOOR (the cockpit's ANCHOR and MOOR made one knob)
+import { mountControlTips } from './controlTips.js';   // every cockpit control's pill (name · key) from one table
 import { createSkills } from '../../src/sail/skills.js';
 import { createWords } from '../../src/ui/words.js';
 import { createCaptainView } from '../../src/ui/captainView.js';
@@ -515,6 +516,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the pilot's lines: "Plotting a course" is a status (the lean skipper drops it); anything else is a refusal that says why (MUST)
   const pilotSay = (t) => services.get('hint')?.flash?.(t, { secs: 4, kind: t === PILOT_SAY.plotting ? 'pilot.plotting' : 'refuse.pilot' });
   let station = null, panel = null, proRecess = null, tackBtn = null, throttle = null, thrWord = null, thumb = null, flat = null;
+  let controlTips = null;   // the cockpit's pills (ui/controlTips.js): mounted with the station
   // the station waits for the cockpit's asset (streamed beside the first frame); the rig's GPU half is the cockpit's
   function mountStation(rigIn) {
     const fns = { show: (v) => cockpit.show(v), setOpacity: (v) => cockpit.setOpacity(v), setFaces: (c) => cockpit.setFaces(c), faceDrawn: (sd) => cockpit.faceDrawn(sd), setMaxPx: () => {}, setSlots: (l) => cockpit.setSlots?.(l) };
@@ -591,6 +593,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         view: () => views.toggle(), menu: () => services.get('menu')?.open?.() });
     }
     ui.station = station; ui.panel = panel; ui.tackBtn = tackBtn; ui.throttle = throttle; ui.proRecess = proRecess; ui.throttleWord = thrWord; ui.thumb = thumb;
+    if (station) { controlTips = mountControlTips(); ui.controlTips = controlTips; }
     ui.anchorKnob = anchorKnob;   // the anchor rotary (a page test turns it)
     ui.cockpitStates = cockpitStates;   // #8, #14: what the 3D cockpit draws (the key, the lever, ANCHOR, MOOR): the page test reads it
   }
@@ -770,6 +773,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     },
     // after the boat stepped: the station draws the boat's own rudder and sheets, the panel its lit states
     after(dt, hands = null) {
+      controlTips?.update(dt);   // a control that mounts later (the chart dial, MOOR) gets its pill
       if (!sailing()) { station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update(); return; }   // Cruise: the station and its panel fade out (dashHidden), no hands
       if (station) { station.trim('main', hands?.pull ?? 0); station.trim('jib', 0); }
       station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update();
