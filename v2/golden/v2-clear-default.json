@@ -1,0 +1,10 @@
+{
+  "name": "v2-clear-default",
+  "url": "http://127.0.0.1:5174/?hour=13&wind=2&birth=lake&boatcam=far&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "the page's default sky, Clear (no ?weather): Rubicon Point at 13:00 toward the cliffs and the peaks, a cloudless sky (sim/clouds.js CLEAR_COVER, startSky); pending: no reference until the look has been seen"
+}
