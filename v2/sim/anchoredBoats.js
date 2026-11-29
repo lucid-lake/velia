@@ -64,7 +64,7 @@ export const ANCHORED_BOATS = Object.freeze([
   // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
   // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of
   // her would close the 9 m fairway; v2/tests/harbour.test.mjs holds them to the plan). A slip row
-  // never swings and shows no riding light (she is made fast, not at anchor); her lines and fenders are the harbour's mesh
+  // never swings and shows no riding light (she is made fast, not at anchor); her lines are the harbour's mesh
   ...[[7, '#e9e4d8', 0.22, 12889.666, -529.863, 107.27], [5, '#22303f', 0.48, 12886.697, -520.313, 107.27], [13, '#c9c8c0', 0.71, 12898.211, -516.138, 287.27], [15, '#5a2e2a', 0.93, 12901.18, -525.688, 287.27]]
     .map(([id, tint, phase, x, z, headingDeg]) => Object.freeze({ id: `slip-${id}`, anchorage: 'Lakeside Marina', slip: Object.freeze({ id, x, z, headingDeg }), tint, phase })),
 ]);

@@ -1,6 +1,6 @@
 // The marina's way out in every wind (v2/sim/sailOut.js; the slow lane: 36 whole exits, about 2 min on 10 cores): 12 directions at 4, 7
 // and 9 m/s, each from the berth with no input to open water, the sails up and the engine off; never the hull on a pier (its nearest gap
-// over 0.02 m) and no contact at 0.5 m/s or more (a fender's kiss under it is allowed). And in the marina's shelter (v2/sim/shelter.js: the
+// over 0.02 m) and no contact at 0.5 m/s or more (a kiss on the tackle's contact spacing under it is allowed). And in the marina's shelter (v2/sim/shelter.js: the
 // one wind field, about 40 % of the lake's wind inside the breakwater) the winds that pinned her or kept her backing for ever: 195-205
 // degrees at 9-12 m/s (the afternoon breeze), 270 and 330 degrees at 12 m/s; every one ends on open water, never harder than a bump.
 import test from 'node:test';

@@ -44,7 +44,7 @@ export const SAIL_HOME = Object.freeze({
 });
 // her home: the north dock's alongside berth (src/waters/tahoe-emerald.json harbour row), and the way in: the way out's points reversed
 // to the gap, a turn to port just inside it round the dock's head, then east along the dock on the start's own heading, port side to,
-// on the berth's line set 0.3 m in toward the dock so she lies on her fenders. All of it in 3.9-6.9 m of water on the real bed (the
+// on the berth's line set 0.3 m in toward the dock so she lies against the dock. All of it in 3.9-6.9 m of water on the real bed (the
 // south level: the basin's shallow east end, 1.4-2.1 m under a 1.6 m keel, is never used). Her head leads a touch toward the dock for
 // the stop: the prop walk astern swings her stern to port, onto the dock, and her head out
 export const HOME_ROUTE = Object.freeze({
@@ -135,7 +135,7 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
         const q = pursue(R, wp, s.x, s.z, final ? S.finalLookM : S.lookM); wp = q.k;
         const h = bearing(s.x, s.z, q.p[0], q.p[1]), off = Math.abs(wrap(h - s.heading)) / DEG;
         const lead = wp >= home.finalFrom && toBerth() < S.leadM ? leadRad : 0;   // the last metres: her head a touch off the dock (the prop walk astern swings it in as she stops)
-        // along the dock never more than finalDeg off its line (a steep course at it closes on the fenders too fast)
+        // along the dock never more than finalDeg off its line (a steep course at it closes on the dock too fast)
         const hh = wp >= home.finalFrom ? bh + clamp(wrap(h - bh), -S.finalDeg * DEG, S.finalDeg * DEG) : h;
         steerTo(hh + shy(s) + lead);
         const togo = toBerth();

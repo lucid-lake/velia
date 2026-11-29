@@ -22,7 +22,6 @@ import { pageSettings } from '../ui/settingsStore.js';   // Tessie's row: her so
 import { reducedNow } from '../sim/steadyCamera.js';
 import { createBusyLake, BUSY, bumpAt } from './busyLake.js';
 import { createAnchoredBoats, ANCHORED_BOATS } from '../sim/anchoredBoats.js';
-import { bumpMat, fenderSide } from '../sim/berthMark.js';
 import { packTint, MAX_NEAR_RIVALS } from '../render/boat.js';
 import { packArt } from '../render/sailArt.js';
 import { createRivalFloats } from '../regatta/rivalFloat.js';
@@ -68,7 +67,7 @@ const KAYAKS = {
 // the player's sloop crewed (living/crew.js): the helmsman and the crew on the kayaks' figure and skin pipeline,
 // in every mode the boat sails (a race too: only her own, the rivals have none); hidden in the Helm view (src/core/features.js crew)
 // what the crew can see (living/crew.js senseCrew): the boat, the wind field, the boats near her (the paddle-wheeler, the lake's
-// sailboats, the runabouts, the race's rivals), the marina's tackle and the side her fenders hang on
+// sailboats, the runabouts, the race's rivals) and the marina's tackle
 const CREW_WORLD = new WeakMap();
 const crewWorld = (c) => {
   let w = CREW_WORLD.get(c);
@@ -77,7 +76,6 @@ const crewWorld = (c) => {
     w = {
       get B() { return c.B; }, get windField() { return c.windField; },
       get tackle() { return c.B?.sea?.tackle?.state ?? null; },
-      get fenderSide() { const tk = c.B?.sea?.tackle?.state, s = c.B?.state; return tk && s ? fenderSide(tk, s) || -1 : -1; },
       boats() {
         list.length = 0;
         const PW = c.plugins.get('paddle')?.sim; if (PW?.routed) list.push({ x: PW.boat.x, z: PW.boat.z, heading: PW.boat.heading, u: PW.boat.v });
@@ -337,7 +335,7 @@ function fillLake(c, f = null) {
 const ANCHORED = {
   id: 'anchored', createAt: 'anchorage', statsAt: 'lake',
   on: (c) => !!c.B && !!c.boatR && c.feature('anchoredBoats').on,
-  create: (c) => createAnchoredBoats(ANCHORED_BOATS, { depthAt: (x, z) => -c.terrain.field.height(x, z), balls: c.ballBodies.bodies, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: bumpMat(e.id) }) }),   // a neighbour in her slip: her fenders (v2/sim/berthMark.js)
+  create: (c) => createAnchoredBoats(ANCHORED_BOATS, { depthAt: (x, z) => -c.terrain.field.height(x, z), balls: c.ballBodies.bodies, onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) }),   // a bump on a neighbour: the hull's thud
   at: {
     boat: (a, c) => { if (c.B?.sea?.addPost) c.B.sea.addPost((st, dt, t) => a.post(st, dt, t, (x, z) => c.windField.dirAt(x, z, t))); },
     'fill.boats': (a, c, f) => fillLake(c, f),

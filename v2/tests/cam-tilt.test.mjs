@@ -220,3 +220,42 @@ test('the eye\'s guard: a pose nearer her middle than CAM_GUARD.minM is moved st
   const ok = { pos: [10, 3, 12], target: [10, 1.5, -20], fov: 40 };
   assert.equal(guardPose(ok, centre), ok, 'beyond it: the same pose');
 });
+
+test('the marina view moves like a crane: a new pick never starts or stops the swing in a frame; the turn and the tilt accelerate within azAcc and elAcc and stay under azRate and elRate', () => {
+  const centre = [0, 0, 0], h = 0, aim = [0, BOAT_MARINA.aimY, 0], env = { walls: [], piers: [] }, dt = 1 / 60;
+  const astern = Math.PI, el0 = BOAT_MARINA.els[0] * DEG;
+  // the picks a turning boat makes: astern, then 15° and 30° round, then up two levels and back (each a step on the 15° grid)
+  const picks = [[0, 0], [1, 15], [2.5, 30], [4, -15], [5, -15, 2], [8, 0, 0]];
+  let held = marinaStep(null, { az: astern, el: el0, ok: true }, dt), prev = null, prevV = null, maxAccAz = 0, maxAccEl = 0, maxAz = 0, maxEl = 0, maxDvAz = 0;
+  for (let i = 1; i < 12 * 60; i++) {
+    const t = i * dt, p = picks.filter((q) => q[0] <= t).at(-1);
+    const pick = { az: astern + p[1] * DEG, el: BOAT_MARINA.els[p[2] ?? 0] * DEG, ok: true };
+    const n = marinaStep(held, pick, dt, { aim, centre, h, env });
+    const v = [(n.az - held.az) / dt / DEG, (n.el - held.el) / dt / DEG];
+    if (prevV) { const ax = Math.abs(v[0] - prevV[0]) / dt, ae = Math.abs(v[1] - prevV[1]) / dt; maxAccAz = Math.max(maxAccAz, ax); maxAccEl = Math.max(maxAccEl, ae); maxDvAz = Math.max(maxDvAz, Math.abs(v[0] - prevV[0])); }
+    maxAz = Math.max(maxAz, Math.abs(v[0])); maxEl = Math.max(maxEl, Math.abs(v[1]));
+    prevV = v; held = n; prev = pick;
+  }
+  assert.ok(maxDvAz < 1, `no single-frame step in the turn's speed (largest ${maxDvAz.toFixed(2)}°/s in a frame)`);
+  assert.ok(maxAccAz <= BOAT_MARINA.azAcc * 1.05 + 1e-6, `the turn accelerates at most ${BOAT_MARINA.azAcc}°/s² (${maxAccAz.toFixed(1)})`);
+  assert.ok(maxAccEl <= BOAT_MARINA.elAcc * 1.05 + 1e-6, `the tilt accelerates at most ${BOAT_MARINA.elAcc}°/s² (${maxAccEl.toFixed(1)})`);
+  assert.ok(maxAz <= BOAT_MARINA.azRate + 1e-6 && maxEl <= BOAT_MARINA.elRate + 1e-6, `under ${BOAT_MARINA.azRate} and ${BOAT_MARINA.elRate}°/s (${maxAz.toFixed(1)}, ${maxEl.toFixed(1)})`);
+  assert.ok(Math.abs(held.az - astern) < 0.5 * DEG && Math.abs(held.el - el0) < 0.5 * DEG, 'and it settles on the last pick');
+});
+
+test('the marina view holds its view: a pick that is only a little better (under repickCost) does not move it for holdS; one whose view fails moves it at once', () => {
+  const centre = [0, 0, 0], h = 0, aim = [0, BOAT_MARINA.aimY, 0], env = { walls: [], piers: [] }, dt = 1 / 60, el0 = BOAT_MARINA.els[0] * DEG;
+  const start = Math.PI + 30 * DEG;
+  let held = marinaStep(null, { az: start, el: el0, ok: true }, dt);
+  // the picks flicker between astern and 15° round every half second, as the old grid did while she turned
+  for (let i = 1; i <= BOAT_MARINA.holdS * 60 - 1; i++) {
+    const pick = { az: Math.PI + (Math.floor(i / 30) % 2 ? 15 : 0) * DEG, el: el0, ok: true };
+    held = marinaStep(held, pick, dt, { aim, centre, h, env });
+  }
+  assert.ok(Math.abs(held.az - start) < 0.5 * DEG, `held ${((held.az - start) / DEG).toFixed(2)}° off its view for ${BOAT_MARINA.holdS} s`);
+  // a wall now runs through the held view: the goal fails and the move starts (eased) at once
+  const wall = { a: [-30, 10], b: [30, 10], half: 0.4, kind: 'breakwater' };
+  const scene = { aim, centre, h, env: { walls: [wall], piers: [wall] } }, pick = marinaPick(aim, centre, h, held, scene.env);
+  const n = marinaStep(held, pick, dt, scene), n2 = marinaStep(n, pick, dt, scene);
+  assert.ok(Math.abs(n.goal.az - pick.az) < 1e-9 && Math.abs(n2.az - held.az) > 0, 'a failing view re-picks at once and starts to move');
+});

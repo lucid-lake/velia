@@ -38,10 +38,14 @@ export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // from elDeg, on her side of every wall: over the basin's water or a dock, never across a breakwater from her, never over land, with a
 // clear line from the eye to her deck and cockpit (marinaOk). Its bearing round her is the nearest to astern of her that passes
 // (stepDeg candidates, a cost for moving off the bearing it holds); if none passes at the lowest elevation it rises (els) and looks
-// further down. The bearing and elevation move at most azRate / elRate, eased over tau: it swings round her, never snaps. Clear of
+// further down. The camera moves like an operator's crane (marinaStep): the pick is its goal, held until the goal truly fails (a wall,
+// a pier in the line, land, out of the basin) or, after holdS, a pick that beats it by repickCost; the bearing and the elevation
+// follow the goal on a critically damped spring (omega) whose acceleration (azAcc, elAcc) and speed (azRate, elRate) are bounded, so
+// every move eases in and out and none starts or stops in a frame. A move that would carry the eye off fair ground brakes early
+// (its stopping distance looked ahead) and rises instead. Clear of
 // the basin it eases into the player's chosen view over easeS (a smoothstep on a linear ramp); in again the same way. An automatic
 // override: Setup's choice stays as it is. The arrival composes on top.
-export const BOAT_MARINA = Object.freeze({ clearM: 25, easeS: 4, distM: 14, els: Object.freeze([12, 22, 34, 48, 64, 80]), stepDeg: 15, azRate: 45, elRate: 20, tau: 0.5, holdK: 0.6, elCost: 70, roomK: 1.3, roomCost: 60, slipSteps: 2,
+export const BOAT_MARINA = Object.freeze({ clearM: 25, easeS: 4, distM: 14, els: Object.freeze([12, 22, 34, 48, 64, 80]), stepDeg: 15, azRate: 18, elRate: 9, azAcc: 12, elAcc: 7, omega: 1.4, holdS: 3, repickCost: 40, aheadS: 2.5, holdK: 0.6, elCost: 70, roomK: 1.3, roomCost: 60, slipSteps: 2,
   aimY: 1.2, lookDownM: 0.5, wallM: 2.0, insetM: 1.0, wallTopM: 1.4, deckTopM: 0.7, overM: 0.25, pts: Object.freeze([Object.freeze([0, 1.2, 0]), Object.freeze([0, 1.4, 2.6])]) });
 const insidePoly = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); return Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t); };
@@ -79,7 +83,13 @@ export function lineClear(eye, q, piers, M = BOAT_MARINA) {
 }
 // is the eye a fair marina view of her? centre her middle [x, water y, z], h her heading; walls the breakwaters, piers every pier;
 // basin the berth's polygon (the eye inside it, inset, while she is); landAt(x, z) the terrain's height (> 0: land) or null
-export function marinaOk(eye, centre, h, { walls = [], piers = [], basin = null, landAt = null } = {}, M = BOAT_MARINA) {
+export function marinaOk(eye, centre, h, env = {}, M = BOAT_MARINA) {
+  // env.ahead [dx, dz]: where she will be soon (her drift over aheadS); the view must pass there too (eye and boat moved together)
+  if (env.ahead) {
+    const [dx, dz] = env.ahead, rest = { ...env, ahead: null };
+    return marinaOk(eye, centre, h, rest, M) && marinaOk([eye[0] + dx, eye[1], eye[2] + dz], [centre[0] + dx, centre[1], centre[2] + dz], h, rest, M);
+  }
+  const { walls = [], piers = [], basin = null, landAt = null } = env;
   if (landAt && landAt(eye[0], eye[2]) > 0) return false;
   if (basin && insidePoly(basin, centre[0], centre[2]) && (!insidePoly(basin, eye[0], eye[2]) || basinOffEdge(basin, eye[0], eye[2]) < M.insetM)) return false;
   for (const w of walls) {
@@ -117,20 +127,56 @@ export function marinaPick(aim, centre, h, held, env, M = BOAT_MARINA) {
       if (!best || cost[i] < best.cost) best = { az: held.az + Math.atan2(Math.sin(azOf(i) - held.az), Math.cos(azOf(i) - held.az)), el, cost: cost[i], ok: true };
     }
   }
-  return (held ? best : null) ?? anyBest ?? { az: held?.az ?? astern, el: M.els.at(-1) * DEG, ok: false };
+  const out = (held ? best : null) ?? anyBest;
+  if (!out && env?.ahead) return marinaPick(aim, centre, h, held, { ...env, ahead: null }, M);   // nothing passes where she will be: now only
+  return out ?? { az: held?.az ?? astern, el: M.els.at(-1) * DEG, ok: false };
 }
-// the held bearing and elevation one frame on toward the pick (rate-limited, eased); a fresh object. With the scene (aim, centre, h,
-// env): a step that would leave fair ground from fair ground holds the bearing and rises instead (the swing waits above the wall)
+// the cost of a view (az, el) of her: degrees off astern, an elevation's level (elCost each) and too little room (roomK) out there
+export function marinaCost(az, el, aim, centre, h, env, M = BOAT_MARINA) {
+  const astern = h + Math.PI, off = Math.abs(Math.atan2(Math.sin(az - astern), Math.cos(az - astern))) / DEG;
+  const ei = M.els.reduce((b, e, k) => (Math.abs(e * DEG - el) < Math.abs(M.els[b] * DEG - el) ? k : b), 0);
+  return off + ei * M.elCost + (marinaOk(marinaEye(aim, az, el, M.distM * M.roomK), centre, h, env, M) ? 0 : M.roomCost);
+}
+// one axis of the crane one frame on: a critically damped spring toward goal (omega), its acceleration within acc and its speed
+// within rate (rad, rad/s); → [x, v]
+function craneAxis(x, v, goal, dt, omega, acc, rate) {
+  const a = Math.max(-acc, Math.min(acc, omega * omega * (goal - x) - 2 * omega * v));
+  const v1 = Math.max(-rate, Math.min(rate, v + a * dt));
+  return [x + (v + v1) / 2 * dt, v1];
+}
+// the held view one frame on: { az, el, vAz, vEl, goal: { az, el }, since } (a fresh object). pick: this frame's marinaPick. The goal
+// is kept until it fails (scene given) or until holdS has passed and the pick beats it by repickCost; the bearing and elevation move
+// on the crane (craneAxis: eased in and out, bounded acceleration and speed). With the scene (aim, centre, h, env): a move that would
+// leave fair ground from fair ground (the eye where it would come to rest if it braked now, looked ahead) brakes and rises instead;
+// as a last resort, a step that would still land off fair ground holds the bearing for that frame.
 export function marinaStep(held, pick, dt, scene = null, M = BOAT_MARINA) {
-  if (!held) return { az: pick.az, el: pick.el };
-  const k = 1 - Math.exp(-Math.max(0, dt) / M.tau), lim = (v, r) => Math.max(-r * DEG * dt, Math.min(r * DEG * dt, v));
-  const dAz = Math.atan2(Math.sin(pick.az - held.az), Math.cos(pick.az - held.az));
-  const next = { az: held.az + lim(dAz * k, M.azRate), el: held.el + lim((pick.el - held.el) * k, M.elRate) };
-  if (scene) {
-    const fair = (p) => marinaOk(marinaEye(scene.aim, p.az, p.el, M.distM), scene.centre, scene.h, scene.env, M);
-    if (!fair(next) && fair(held)) return { az: held.az, el: Math.min(M.els.at(-1) * DEG, held.el + M.elRate * DEG * Math.max(0, dt)) };
+  if (!held) return { az: pick.az, el: pick.el, vAz: 0, vEl: 0, goal: { az: pick.az, el: pick.el }, since: 0 };
+  const t = Math.max(0, dt);
+  const fair = scene ? (az, el) => marinaOk(marinaEye(scene.aim, az, el, M.distM), scene.centre, scene.h, scene.env, M) : () => true;
+  let goal = held.goal ?? { az: held.az, el: held.el }, since = (held.since ?? 0) + t;
+  const near = (a, b) => Math.abs(Math.atan2(Math.sin(a.az - b.az), Math.cos(a.az - b.az))) < 1e-6 && Math.abs(a.el - b.el) < 1e-6;
+  if (!near(goal, pick)) {
+    const goalFails = !fair(goal.az, goal.el);
+    const better = scene && since >= M.holdS && pick.ok
+      && marinaCost(goal.az, goal.el, scene.aim, scene.centre, scene.h, scene.env, M) - marinaCost(pick.az, pick.el, scene.aim, scene.centre, scene.h, scene.env, M) >= M.repickCost;
+    if (goalFails || better || !scene) { goal = { az: pick.az, el: pick.el }; since = 0; }
   }
-  return next;
+  const gAz = held.az + Math.atan2(Math.sin(goal.az - held.az), Math.cos(goal.az - held.az));   // the shorter way round
+  let [az, vAz] = craneAxis(held.az, held.vAz ?? 0, gAz, t, M.omega, M.azAcc * DEG, M.azRate * DEG);
+  let [el, vEl] = craneAxis(held.el, held.vEl ?? 0, goal.el, t, M.omega, M.elAcc * DEG, M.elRate * DEG);
+  if (scene && fair(held.az, held.el)) {
+    // look ahead: where the bearing would rest if it braked now; off fair ground there, brake now and rise (both eased)
+    const stop = vAz * Math.abs(vAz) / (2 * M.azAcc * DEG);
+    if (!fair(held.az + stop, held.el) || !fair(az, el)) {
+      const top = M.els.at(-1) * DEG;
+      const v0 = held.vAz ?? 0;
+      vAz = Math.sign(v0) * Math.max(0, Math.abs(v0) - M.azAcc * DEG * t);   // the bearing brakes at azAcc
+      az = held.az + (v0 + vAz) / 2 * t;
+      [el, vEl] = craneAxis(held.el, held.vEl ?? 0, top, t, M.omega, M.elAcc * DEG, M.elRate * DEG);
+      if (!fair(az, el)) { az = held.az; vAz = 0; }   // the last resort: never onto unfair ground from fair
+    }
+  }
+  return { az, el, vAz, vEl, goal, since };
 }
 // the pose c blended toward the marina view at weight w (0..1, eased): round the aim point, the bearing on the shorter way, the
 // elevation and the distance lerped, the target toward lookDownM under the aim; a fresh pose

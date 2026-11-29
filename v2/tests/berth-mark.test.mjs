@@ -1,11 +1,11 @@
 // Docking phase 2, the berth seen and heard (v2/sim/berthMark.js on Lakeside Marina's plan v2/assets/towns/harbour.json; the tackle's
 // contact events, src/sim/boat/tackle.js; the cue's split, src/sfx.js contactCue): the outline shows at the nearest free berth inside
-// 25 m under 1.5 m/s and hides otherwise; the four fenders hang on the side nearer the pier; a pier contact is an event with its
-// closing speed; the fenders squeak under 0.5 m/s and the hull thuds from it; the dock look (sim/camTilt.js) eases the Boat view up and back.
+// 25 m under 1.5 m/s and hides otherwise; no fenders are drawn; a pier contact is an event with its closing speed and the hull's thud;
+// the dock look (sim/camTilt.js) eases the Boat view up and back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { freeBerths, createBerthMark, nearestBerth, dashSegments, fenderSide, contactMat, bumpMat, bowOf, FENDERS, BERTH_MARK, insideBasin } from '../sim/berthMark.js';
+import { freeBerths, createBerthMark, nearestBerth, dashSegments, bowOf, BERTH_MARK, insideBasin } from '../sim/berthMark.js';
 import { dynamicHarbour, PART, STRIDE } from '../render/harbourMesh.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { hullToWorld } from '../sim/seamanship.js';
@@ -79,48 +79,20 @@ test('the cast-off draws no box round her: the berth she leaves waits until she 
   assert.equal(m.update(at(10)), a0, 'back within 25 m: her berth outlined');
 });
 
-test('the fenders: four, on the side nearer the pier (her lines\' side tied up, else the nearest pier\'s), none when the crew has them in', () => {
-  assert.equal(fenderSide({ fenders: false, lines: [] }, { x: 0, z: 0, heading: 0 }), 0);
-  assert.equal(fenderSide({ fenders: true, lines: [{ py: -1.2 }] }, { x: 0, z: 0, heading: 0 }), -1, 'tied port side to');
-  assert.equal(fenderSide({ fenders: true, lines: [{ py: 1.2 }] }, { x: 0, z: 0, heading: 0 }), 1, 'tied starboard side to');
-  // the real tackle: a pier 3 m off her port side (heading north: port is west), slow; the crew hangs them, port
-  for (const [px, side] of [[-3, -1], [3, 1]]) {
-    const pier = { a: [px, -20], b: [px, 20], half: 1 };
-    const tk = createTackle({ piers: [pier] });
-    const s = { x: 0, z: 0, heading: 0, u: 0.4, v: 0, yawRate: 0, sog: 0.4 };
-    tk.ext(s, 1 / 60); tk.ext(s, 1 / 60);   // the crew reads the last tick's gap
-    assert.ok(tk.state.fenders, 'slow by a pier: fenders out');
-    assert.equal(fenderSide(tk.state, s), side, `the pier at x ${px}: side ${side}`);
-  }
-  // a long pier whose middle lies far astern still reads by its nearest point (the old midpoint rule could pick the wrong side)
-  const tk = createTackle({ piers: [{ a: [-2.8, -5], b: [-2.8, 200], half: 1 }] });
-  const s = { x: 0, z: 0, heading: 20 * DEG, u: 0.3, v: 0, yawRate: 0, sog: 0.3 };
-  tk.ext(s, 1 / 60); tk.ext(s, 1 / 60);
-  assert.equal(fenderSide(tk.state, s), -1);
-  // the mesh: four fenders hung against her topsides on that side (no doubling with a second set)
+test('no fenders drawn: her lines\' mesh is a cleat and a line for each of the tackle\'s lines, nothing else; no fender part', () => {
   const pose = { x: 100, z: 200, heave: 0, heading: 30 * DEG, heel: 0, pitch: 0 };
-  for (const side of [-1, 1]) {
-    const r = dynamicHarbour(pose, null, side, [100, 200], hullToWorld);
-    const f = new Float32Array(r.V), u8 = new Uint8Array(r.V), stb = [Math.cos(pose.heading), Math.sin(pose.heading)], fwd = [Math.sin(pose.heading), -Math.cos(pose.heading)];
-    const along = new Set();
-    for (let k = 0; k < r.verts; k++) {
-      const o = k * STRIDE; if (u8[o + 16] !== PART.fender) continue;
-      const x = f[o / 4], z = f[o / 4 + 2];   // from the origin = her middle
-      const across = x * stb[0] + z * stb[1];
-      assert.ok(across * side > 1.2 && Math.abs(across) < 1.9, `a fender ${across.toFixed(2)} m across on side ${side}`);
-      along.add(Math.round((x * fwd[0] + z * fwd[1]) * 4) / 4);
-    }
-    const groups = [...along].sort((a, b) => a - b).filter((v, i, a) => i === 0 || v - a[i - 1] > 0.5);
-    assert.equal(groups.length, FENDERS.length, `${groups.length} fenders`);
-    assert.equal(FENDERS.length, 4);
-  }
+  const r = dynamicHarbour(pose, [{ px: 3, py: -1.2, cleat: [98, 197] }], [100, 200], hullToWorld);
+  const u8 = new Uint8Array(r.V), parts = new Set();
+  for (let k = 0; k < r.verts; k++) parts.add(u8[k * STRIDE + 16]);
+  assert.deepEqual([...parts].sort((a, b) => a - b), [PART.metal, PART.line].sort((a, b) => a - b));
+  assert.equal(PART.fender, undefined);
 });
 
 test('a pier contact is an event with its closing speed; one per touch, none while she stays off', () => {
   const pier = { a: [-3, -20], b: [-3, 20], half: 0.5 };   // its face at x = −2.5
   const run = (vSide, startX, ticks = 240) => {
     const tk = createTackle({ piers: [pier] }), dt = 1 / 120;
-    tk.fenders(false);   // the crew holds them in: the bare rubrail's 3 cm gap
+    tk.fenders(false);   // the tackle's spacing off: the bare rubrail's 3 cm gap
     const s = { x: startX, z: 0, heading: 0, u: 0, v: vSide, yawRate: 0, sog: Math.abs(vSide) };
     const ev = [];
     for (let i = 0; i < ticks; i++) {
@@ -142,7 +114,7 @@ test('a pier contact is an event with its closing speed; one per touch, none whi
   assert.equal(run(0, -0.6).length, 0, 'lying 0.3 m off: none');
 });
 
-test('the sound: on the fenders a squeak under 0.5 m/s and a thud from it, louder with speed; bare hull and other bumps thud', () => {
+test('the sound (src/sfx.js contactCue, shared with v1): a fender squeaks under 0.5 m/s and thuds from it, louder with speed; v2\'s bare hull thuds', () => {
   assert.equal(SQUEAK_MS, 0.5);
   assert.equal(contactCue(0.1, 'fender').kind, 'squeak');
   assert.equal(contactCue(0.49, 'fender').kind, 'squeak');
@@ -151,9 +123,6 @@ test('the sound: on the fenders a squeak under 0.5 m/s and a thud from it, loude
   assert.equal(contactCue(0.2, 'wood').kind, 'thud', 'no fenders: the hull');
   assert.ok(contactCue(0.4, 'fender').gain > contactCue(0.1, 'fender').gain, 'a firmer kiss squeaks louder');
   assert.ok(contactCue(1.5, 'fender').gain > contactCue(0.6, 'fender').gain, 'a harder hit thuds louder');
-  assert.equal(contactMat(true), 'fender'); assert.equal(contactMat(false), 'wood');
-  assert.equal(bumpMat('slip-13:1'), 'fender', 'a neighbour in her slip has her fenders out');
-  assert.equal(bumpMat('anc-viking-1:0'), 'wood');
 });
 
 // ---- the dock look (sim/camTilt.js DOCK_LOOK, sim/boat.js camera; the page sets B.dockLook while the outline shows inside the basin) ----
