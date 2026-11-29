@@ -100,7 +100,7 @@ export const CREW_ROW = {
   fetch: (feature) => (feature('crew').tier !== 'off' ? import('./crew.js') : null),
   on: (c) => c.boatOn && c.chunks?.crew != null,
   load: (c) => c.chunks.crew.catch((e) => { c.errors.push(`crew chunk: ${e?.message ?? e}`); return null; }),   // a failed fetch: no crew, the page sails on
-  create: (c, mod) => mod?.createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip }),
+  create: (c, mod) => mod?.createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless, clip: !!c.flags?.crewclip, leastTurn: c.flags?.crewturn !== false }),
   at: {
     'fill.living': (w, c, f) => {
       w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, world: crewWorld(c) });

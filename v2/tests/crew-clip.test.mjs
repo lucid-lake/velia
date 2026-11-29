@@ -40,8 +40,9 @@ function turnDeg(a, b, s) {
 }
 // a manoeuvre through the crew and the rig: per frame the largest bone turn, the clip and its time, the ankles' slip while
 // planted, the hips' speed and her facing (fast frames facing backwards), the stations she was at and the work she did
-function run(f, useClip, T = 11, dt = 1 / 60) {
-  const C = createBoatCrew(); if (useClip) C.useClip(players());
+// (leastTurn false: the old crossings behind ?crewturn=0, where the clips play; the least turn plays none: crew-turn.test.mjs)
+function run(f, useClip, T = 11, dt = 1 / 60, leastTurn = false) {
+  const C = createBoatCrew({ leastTurn }); if (useClip) C.useClip(players());
   const pal = new Float32Array(J.slots * 12), PLANT_Y = HALCYON.sole + 0.085 * sc, r = { frames: [], maxSlip: 0, slid: 0, fast: 0, backFast: 0, clips: new Set(), winchWork: 0, order: [] };
   let prev = null, prevA = null, prevHip = null;
   for (let t = 0; t < T; t += dt) {
@@ -167,7 +168,7 @@ test('the mix is on by default; ?crewclip=0 is all procedural (her winch, then t
   assert.equal(parseV2Flags('').crewclip, true);
   assert.equal(parseV2Flags('?crewclip=1').crewclip, true);
   assert.equal(parseV2Flags('?crewclip=0').crewclip, false);
-  const C = createBoatCrew(); let winch = false, clipSeen = false;
+  const C = createBoatCrew({ leastTurn: false }); let winch = false, clipSeen = false;
   for (let t = 0; t < 9; t += 1 / 60) { C.step(1 / 60, tack(1)(t)); C.targets('crew', sc); if (C.state.at.k === 'winch') winch = true; if (C.state.mv?.clip) clipSeen = true; }
   assert.ok(winch && !clipSeen, 'the procedural tack: to her winch, no clip');
   assert.equal(C.clip, null);
@@ -201,8 +202,8 @@ test('the winch clip\'s steps: none over 0.75 m, the hips at most 1.45 m/s', () 
 // slide to the old winch place gave (1.00 s), with the walk aft of the wheel to the winch now
 test('in a tack her first pull on the new sheet comes within 1.00 s of the bow passing through the wind', () => {
   const tackHelm = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0.3 * ramp(t, 1.0, 0.4) * (1 - ramp(t, 3.6, 0.4)), jibSheet: 0.4, aws: 6, awa: -sw * 40 * DEG }; };
-  for (const useClip of [true, false]) for (const dir of [1, -1]) {
-    const C = createBoatCrew(); if (useClip) C.useClip(players());
+  for (const leastTurn of [true, false]) for (const useClip of [true, false]) for (const dir of [1, -1]) {
+    const C = createBoatCrew({ leastTurn }); if (useClip) C.useClip(players());
     let through = null, pull = null, prev = null; const f = tackHelm(dir);
     for (let t = 0; t < 10; t += 1 / 60) {
       const p = f(t); C.step(1 / 60, p); C.targets('crew', sc); const st = C.state;
@@ -210,7 +211,7 @@ test('in a tack her first pull on the new sheet comes within 1.00 s of the bow p
       if (through != null && pull == null && !st.mv && st.at.k === 'winch' && st.work === 1) pull = t;
     }
     assert.ok(through != null && pull != null, `the tack and her pull (${through}, ${pull})`);
-    assert.ok(pull - through <= 1.0 + 1e-6, `${useClip ? 'mix' : 'procedural'} ${dir}: her first pull ${(pull - through).toFixed(2)} s after the bow passed through the wind`);
+    assert.ok(pull - through <= 1.0 + 1e-6, `${leastTurn ? 'least turn' : 'old'} ${useClip ? 'mix' : 'procedural'} ${dir}: her first pull ${(pull - through).toFixed(2)} s after the bow passed through the wind`);
   }
   // a luff with no tack: she goes back to her seat
   const C = createBoatCrew(), luff = (t) => { const a = 40 - 30 * ramp(t, 3, 0.6) + 30 * ramp(t, 4.5, 1); return { heel: 10 * DEG, pitch: 0, boom: 0.42, rudder: 0.3 * ramp(t, 3, 0.2) * (1 - ramp(t, 3.8, 0.3)), jibSheet: 0.4, aws: 6, awa: -a * DEG }; };
@@ -221,8 +222,8 @@ test('in a tack her first pull on the new sheet comes within 1.00 s of the bow p
 // all procedural (?crewclip=0), off the winch: her lead hand goes ahead of her moving hips, never to a fixed point the hips pass
 // over (the wrist inside the torso flipped the hand 136° in a frame)
 test('all procedural: no hand flips getting up off the winch (each bone under 110° a frame)', () => {
-  for (const dir of [1, -1]) {
-    const R = run(tack(dir), false), worst = R.frames.filter((f) => f.cross).reduce((m, f) => (f.turn > m.turn ? f : m), { turn: 0 });
-    assert.ok(worst.turn < 110, `tack ${dir}: ${worst.bone} turned ${worst.turn.toFixed(1)}° in a frame`);
+  for (const leastTurn of [true, false]) for (const dir of [1, -1]) {
+    const R = run(tack(dir), false, 11, 1 / 60, leastTurn), worst = R.frames.filter((f) => f.cross).reduce((m, f) => (f.turn > m.turn ? f : m), { turn: 0 });
+    assert.ok(worst.turn < 110, `${leastTurn ? 'least turn' : 'old'} tack ${dir}: ${worst.bone} turned ${worst.turn.toFixed(1)}° in a frame`);
   }
 });

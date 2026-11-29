@@ -35,7 +35,7 @@ const SCENES = {
   tack: (t) => { const sw = Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0 }; },
   tackHard: (t) => { const sw = Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 22 * DEG * sw, pitch: 0, boom: 0.5 * sw, rudder: 0 }; },
   gybe: (t) => { const sw = Math.cos(Math.PI * ramp(t, 2, 1.0)); return { heel: 6 * DEG * sw, pitch: 0, boom: 1.2 * sw, rudder: 0 }; },
-  trim: (t) => ({ heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet: 0.5 - 0.12 * clamp(t - 2, 0, 4) }),
+  trim: (t) => ({ heel: 0.15, pitch: 0, boom: 0.4, rudder: 0, sheet: 0.5 - 0.12 * clamp(t - 2, 0, 5) }),   // (5 s: to the far winch she sidesteps across and backs slowly aft along the far side)
   hike: (t) => ({ heel: (4 + 20 * Math.max(0, Math.sin(t * 0.5))) * DEG, pitch: 0, boom: 0.3, rudder: 0 }),
 };
 // her feet through a behaviour: each planted ankle's speed on the deck, each step (its length, along the hips' travel and her
@@ -55,7 +55,10 @@ function feetThrough(f, T = 14) {
         up[i] = null;
       }
     }
-    if (prevHip) { const vx = (hip[0] - prevHip[0]) / dt, vz = (hip[2] - prevHip[2]) / dt, sp = Math.hypot(vx, vz); if (sp > 0.6) { r.fast++; if ((face[0] * vx + face[1] * vz) / sp < 0) r.backFast++; } }
+    // (walking: a foot off the deck; backwards: more than about 107° off her facing. A sidestep across facing the bow is sideways, and
+    // backing onto her seat with both feet down is how anyone sits: neither is walking backwards)
+    const stepping = A.some((a) => a[1] > PLANT_Y + 0.02);
+    if (prevHip && stepping) { const vx = (hip[0] - prevHip[0]) / dt, vz = (hip[2] - prevHip[2]) / dt, sp = Math.hypot(vx, vz); if (sp > 0.6) { r.fast++; if ((face[0] * vx + face[1] * vz) / sp < -0.3) r.backFast++; } }
     prev = A; prevHip = hip;
   }
   return r;

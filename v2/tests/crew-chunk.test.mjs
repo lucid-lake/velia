@@ -61,6 +61,7 @@ test('a desktop (crew on) fetches the crew chunk at once and makes her in create
   assert.equal(list.has('crew'), true);
   assert.equal(args.tier, 'full');
   assert.equal(args.clip, true);
+  assert.equal(args.leastTurn, true, 'the least turn by default (?crewturn=0 the old crossings, the clips with them)');
 });
 
 test('a failed crew chunk leaves no crew and an error, not a broken boot', async () => {

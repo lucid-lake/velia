@@ -10,7 +10,9 @@
 //   senseCrew(world, out) → { gust, boat, dock }: a gust on the water upwind (the wind field's own speed there over the boat's: the darker
 //                water the lake draws), the nearest boat that matters (closest approach), the marina's state; WORLD frame
 //   W.draw(pass, c)   W.prime()   W.stats()
-//   clip: on by default (?crewclip=0 off, v2/engine/flags.js): her crossings from the authored clips (v2/assets/crew/tack-cross.json
+//   leastTurn: on by default (?crewturn=0 off, v2/engine/flags.js): her crossings keyed on the rig, the least turn (render/boat/crew.js
+//         TURN); no clip is fetched
+//   clip: with ?crewturn=0 (and not ?crewclip=0): her crossings from the authored clips (v2/assets/crew/tack-cross.json
 //         seat to seat, winch-cross.json off the winch in a tack), her winch work procedural
 import { createBoatCrewRender } from '../render/boatCrew.js';
 import { parseCrewClip } from '../render/boat/crewClip.js';
@@ -54,9 +56,10 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K
   return out;
 }
 
-export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false, clip = true }) {
+export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'full', errors = [], headless = false, clip = true, leastTurn = true }) {
   if (!kayaks?.render || !kayaks.loadAsset) return null;   // ?kayaks=0: no figure to draw them with
-  const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render, tier });
+  if (leastTurn) clip = false;   // (the least turn's crossings are keyed on the rig: no clip to fetch)
+  const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render, tier, leastTurn });
   let asking = null, due = 0, senseDue = 0;
   const aware = { gust: null, boat: null, dock: null };
   let clipP = null;
