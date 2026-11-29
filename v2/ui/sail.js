@@ -188,7 +188,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the switches (seamanship.js's rows): #8, #14: the sails, the anchor, the engine, MOOR and DAWN are v1's seamanship on v2's
   // sim (v2/sim/seamanship.js: B.sea; its keys, dock rows and lines: ui/seamanship.js); the reef here
   const sea = B.sea;
-  const seaUi = sea ? mountSeamanship({ sea, services, dock, hint, icons: ICONS, used, statusLine: true, speak: seaVoice ? (text) => { voice?.stop?.(); return seaVoice.say(text); } : null }) : null;
+  const seaUi = sea ? mountSeamanship({ sea, services, dock, hint, icons: ICONS, used, statusLine: true, moorSwitch: () => station?.form === 'cockpit', speak: seaVoice ? (text) => { voice?.stop?.(); return seaVoice.say(text); } : null }) : null;
   // the reef now (the physics' target: the player's or the automatic one, whichever is deeper); REEF's tip and the lever say it
   const reefLevel = () => reefNow(phys.state, ctl);
   dock.register({ id: 'reef', key: '', name: 'reef', label: () => reefWords(B.reefSel, reefLevel()), icon: ICONS.reef ?? ICONS.pro, order: 32, action: () => { B.setReef(nextReef(B.reefSel)); used(); }, lit: () => B.reefSel === 'A' || !!B.kdWarn?.(), badge: () => (reefLevel() ? String(reefLevel()) : '') });   // a click steps A → 0 → 1 → 2 → A

@@ -123,7 +123,7 @@ try {
     check(await until(() => window.__velia.m4.ui.hints?.wants?.pier === true, null, 5000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates().cue.moor === true), 'stopped alongside: the hint wants MOOR, its lamp glows faintly');
     await page.evaluate(() => document.querySelector('.lk-cp .c[data-id=moor]').click());   // the MOOR toggle by a pier: the lines
     check(await until(() => window.__velia.sea.state.mode === 'docked', null, 5000), 'MOOR by the pier: the crew ties up alongside');
-    check(await page.evaluate(() => { const c = window.__velia.m4.ui.cockpitStates(); return c.toggles.moor === true && c.cue.moor === false; }), 'MOOR lit, its hint cleared');
+    check(await until(() => { const c = window.__velia.m4.ui.cockpitStates(); return c.toggles.moor === true && c.cue.moor === false; }, null, 3000), 'MOOR lit, its hint cleared (the next frame)');
   }
   check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
 } finally {

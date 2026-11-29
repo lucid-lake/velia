@@ -109,7 +109,7 @@ export function seaKey({ code, repeat = false, ctrlKey = false, metaKey = false,
 }
 export const isLeverKey = (code) => !!LEVER_KEYS[code];
 
-export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, used = () => {}, doc = globalThis.document, statusLine = false, speak = null }) {
+export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, used = () => {}, doc = globalThis.document, statusLine = false, speak = null, moorSwitch = () => true }) {
   // v2's own clips (audio/skipper-v2/: tools/v2-sea-voice.py), spoken only once the row shows the line
   const win = doc?.defaultView ?? globalThis, clockS = () => (win.performance?.now?.() ?? 0) / 1000;
   const voice = speak ? createShownVoice({ speak, shownText: () => hint?.el?.textContent ?? '', now: clockS }) : null;
@@ -141,7 +141,8 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   dock.register({ id: 'engine', key: 'I', name: 'engine', icon: icon('engine'), order: 33, action: () => { sea.actions.engine(); used(); }, lit: () => eng.on, badge: () => (eng.on ? (eng.gear > 0 ? '▲' : eng.gear < 0 ? '▼' : '·') : '') });
   dock.register({ id: 'lines', key: '', name: 'lines', icon: icon('lines'), order: 46, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked', visible: () => sea.linesUp() });
   // the cockpit's MOOR toggle (2026-11-28; controlPanel.js COCKPIT_ONLY): always there; DOWN moors to a ball or a pier in reach (or the skipper says how), UP lets go or casts off
-  dock.register({ id: 'moor', key: '', name: 'moor: ball or pier', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed });
+  // moorSwitch(): where the toggle exists (the desktop cockpit); elsewhere the row is hidden and the phone's and the grid's small MOOR push ('lines') stands
+  dock.register({ id: 'moor', key: '', name: 'moor: ball or pier', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed, visible: () => !!moorSwitch() });
   dock.register({ id: 'dawn', key: '', name: 'wait for dawn', icon: icon('dawn'), order: 45.5, action: () => { sea.actions.sunrise(); used(); }, visible: () => sea.dawnUp() });
   const typing = () => /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   addEventListener('keydown', (e) => {
