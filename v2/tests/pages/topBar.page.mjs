@@ -3,14 +3,14 @@
 //            Wind / Weather / clock buttons; Full right after Menu; the mode button reads where it goes (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
 //            changes the world as the old buttons did (a time cut, the wind's level, the weather, the music's pause and next);
 //            Escape closes the sheet; the music's ] key still skips
-//   Cruise   Menu · Full │ Sail ⇄ │ Boat ▾ │ Conditions: no Take the helm, no Locker; Glasses and Photo in the View menu; the
-//            sheet's VHF row toggles the radio
+//   Cruise   Menu · Full │ Sail ⇄ │ Boat ▾ │ Conditions: no Take the helm, no Locker; Glasses and Photo in the View menu; no VHF
+//            switch in the sheet (since 2026-11-27 the radio speaks by itself)
 //   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, the mode button, the view and Conditions; no dev label
 //            and no key hints; no Glasses in Cruise's View menu; nothing with words or an icon drawn over or under the bar's box, with a 47 px notch too
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
 //            while music plays; no caret, aria-expanded kept) and in the sheet (Time · Weather · Wind · Sound); one segmented bar for
 //            the hours (Dawn · Midday · Golden · Night) and for the weather; every header shows its value; no mute button; no scroll at
-//            1280 × 720, 1280 × 800 and 844 × 390, Sail and Cruise (Cruise's VHF in the sound row)
+//            1280 × 720, 1280 × 800 and 844 × 390, Sail and Cruise
 //   the ✳    the fireworks' marker on the sun strip: Tab reaches it, its tip says "Jump to the fireworks", Enter or a tap jumps: the
 //            clock jumps under a short fade to 10 game s before the show, the sheet closes, no beacon (owner, 2026-11-18); the view, the
 //            helm and Cruise's navigator stay as they were; a touch hit area of 44 px or more
@@ -113,7 +113,7 @@ try {
       check(JSON.stringify(r.sections) === JSON.stringify(['time', 'weather', 'wind', 'sound']), `the sheet: Time · Weather · Wind · Sound (${r.sections.join(' · ')})`);
       check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm', `one segmented bar each: ${r.hours.join(' · ')} | ${r.wx.join(' · ')}`);
       check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:1\d$/.test(r.heads[0]) && r.heads[1] === 'Fair' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
-      check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume', 'vhf']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume, the VHF forecast (${r.snd.join(' · ')})`);
+      check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume; no VHF switch (${r.snd.join(' · ')})`);
       check(r.fw === 'Fireworks 21:44', `the fireworks marker on the strip ("${r.fw}")`);
       const pp = await pillParts(page);
       check(pp.expanded === 'true', 'the open sheet: aria-expanded true');
@@ -183,15 +183,13 @@ try {
     check(rows[0] === 'Boat' && rows.indexOf('Cinematic') === 4, `Cruise: Boat first, Cinematic last of the five cameras (${rows.join(' | ')})`);
     await click(page, '.xt[data-x=views]');   // closed by its own button
     await click(page, '.xt[data-x=cond]');
-    const r0 = await page.evaluate(() => window.__velia.m4.captain?.channel);
-    await sheetClick(page, '.vhf');
-    const r1 = await page.evaluate(() => window.__velia.m4.captain?.channel);
-    check(r1 !== r0, `Cruise: the sheet's VHF button asks for the weather channel (${r0} → ${r1})`);
+    const radio = await page.evaluate(() => ({ vhf: !!document.querySelector('.lk-cond:not([hidden]) .vhf'), on: window.__velia.m4.captain?.on ?? null }));
+    check(!radio.vhf && radio.on === true, `Cruise: no VHF switch in the sheet, the radio stays on by itself (${JSON.stringify(radio)})`);
     await sheetClick(page, '[data-l="4"]');
     check(await page.evaluate(() => document.querySelector('.lk-cond:not([hidden]) [data-l="4"]')?.classList.contains('on') && window.__velia.cruise.c && true), 'Cruise: Wind Strong sets the level');
     {
       const r = await sheetRead(page);
-      check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume', 'vhf']), `Cruise: the sound switch first, the VHF at the sound row's end, no row of its own (${r.snd.join(' · ')})`);
+      check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']), `Cruise: the sound row as Sail's, no VHF (${r.snd.join(' · ')})`);
       const before = await page.evaluate(() => { const V = window.__velia; return { dest: V.cruise.c?.voyage?.nav?.dest ?? null, view: V.cruise.c?.voyage?.rig?.view ?? V.m4?.ui?.services?.get?.("cruiseView")?.view?.() ?? null }; });
       await sheetClick(page, '.fw'); await page.waitForTimeout(2200); await frames(page, 4);
       const after = await page.evaluate(() => { const V = window.__velia, s = V.beacon?.state?.() ?? null; return { dest: V.cruise.c?.voyage?.nav?.dest ?? null, view: V.cruise.c?.voyage?.rig?.view ?? V.m4?.ui?.services?.get?.("cruiseView")?.view?.() ?? null, hour: V.clock.hour, mark: V.beacon?.mark?.mark ?? null, kind: s?.kind ?? null, x: s?.x, z: s?.z, open: !!document.querySelector('.lk-cond:not([hidden])') }; });
