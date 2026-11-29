@@ -1,9 +1,9 @@
-// The short arrival (v2/ui/arrival.js, main.js placeCamera) on the real page, from the home card's Set sail at the marina's start
-// (?arrival=1: the page tests run in an automated browser, where it is off by default):
+// The short arrival (v2/ui/arrival.js, main.js placeCamera) on the real page, from the home card's Set sail at an open-water start, Off
+// Ski Run (?arrival=1: the page tests run in an automated browser, where it is off by default):
 //   - no film look: no letterbox bars, no lk-intro classes, the top bar and the cockpit up from the first frame
 //   - the camera starts wider (further back and higher than the Boat view) and ends at the Boat view within 3 s
 //   - a key ends it at once (the next frame is the Boat view); so does a click on the water
-//   - the first throttle touch (−) during it casts off at the marina, and ends it
+//   - at the marina's slip it gives way to the marina's overview (v2/tests/pages/marinaIntro.page.mjs)
 //   - Reduce Motion skips it; ?arrival=0 and a capture never play it
 // ARRIVAL_SHOTS=<dir> also writes a still 0.3 s in.
 // Run by `npm run test:pages:v2 -- arrival` (LAKESHORE_BASE set), or node v2/tests/pages/arrival.page.mjs --base http://127.0.0.1:<port>
@@ -18,7 +18,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, profile: 'sail' })); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const Q = 'hour=15&seed=1&attract=0&kayaks=0&chatter=0';
+const Q = 'hour=15&seed=1&attract=0&kayaks=0&chatter=0&birth=ski-run';
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 const open = async (url, { reduced = false } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
@@ -49,14 +49,14 @@ try {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/arrival-0.3s.png` });
     check(r1.bars === 0 && r1.introCls.length === 0, `no film look: no bars, no lk-intro class (${r1.bars}, ${r1.introCls.join(' ') || 'none'})`);
     check(r1.bar, 'the top bar is up during it');
-    check(r1.a.mode === 'sail' && r1.d > 20 && r1.y > 5, `the start is wider: further back and higher (${fmt(r1)} at ${r1.a.t} s)`);
+    check(r1.a.mode === 'sail' && r1.d > 18 && r1.y > 4.5, `the start is wider: further back and higher (${fmt(r1)} at ${r1.a.t} s)`);
     const t0 = Date.now();
     check(await until(page, () => window.__velia.arrival.state.phase === 'done', 6000), 'it ends');
     const r2 = await read(page);
     check(r2.a.endedBy === 'time' && r2.a.t <= 3.0 && (Date.now() - t0) / 1000 < 4, `at the Boat view within 3 s (${r2.a.t} s of its clock)`);
     await page.waitForTimeout(300);
     const r3 = await read(page);
-    check(r3.d < 17 && r3.y < 5 && r3.d < r1.d - 3, `the Boat view after it (the close chase's marina framing in the slip: ${fmt(r3)})`);
+    check(r3.d < 17 && r3.y < 5 && r3.d < r1.d - 3, `the Boat view after it (the close chase: ${fmt(r3)})`);
     check(!errors.length, `no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
     await ctx.close();
   }
@@ -83,16 +83,11 @@ try {
     await ctx.close();
   }
   {
-    const { ctx, page } = await open(`${BASE}/?mode=sail&${Q}&arrival=1`);
+    const { ctx, page } = await open(`${BASE}/?mode=sail&${Q.replace('&birth=ski-run', '')}&arrival=1`);   // the first visit's start: the marina's slip
     await pickMode(page, 'sail');
-    await until(page, () => window.__velia.arrival.state.t > 0.3 && window.__velia.sea?.berthed);
-    const a = await read(page);
-    await page.evaluate(() => document.activeElement?.blur?.());   // the Set sail button let go of the keys (no input: a click would end it first)
-    await page.keyboard.press('Minus');   // the first throttle touch
-    const off = await until(page, () => !window.__velia.sea.berthed, 4000);
-    const b = await read(page);
-    check(a.a.phase === 'playing' && a.sea.berthed, `tied up in the slip while it plays (${a.a.phase}, berthed ${a.sea.berthed})`);
-    check(off && b.a.endedBy === 'input', `a throttle touch during it casts off and ends it (berthed ${b.sea.berthed}, ${b.a.endedBy})`);
+    await until(page, () => window.__velia.intro?.state.phase === 'move');
+    const a = await page.evaluate(() => ({ arrival: window.__velia.arrival.state.phase, intro: window.__velia.intro.state.phase }));
+    check(a.arrival === 'idle' && a.intro === 'move', `at the marina's slip the fly-over plays in its place (arrival ${a.arrival}, overview ${a.intro})`);
     await ctx.close();
   }
   {

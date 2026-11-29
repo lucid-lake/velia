@@ -565,6 +565,27 @@ too (a camera ease only, no DOM, no pass; the boat frames clear of the thumb rin
 mode switch, Reduce Motion, a capture, `?headless=1` or an automated browser (`src/core/features.js arrival`; `?arrival=1` turns it on
 there, `=0` off). Tests: `v2/tests/arrival.test.mjs`, `v2/tests/pages/arrival.page.mjs`.
 
+## The marina's opening fly-over (2026-11-29: ui/marinaIntro.js)
+
+At a start tied up in Lakeside Marina's slip (the first visit's start) the arrival takes another form: the first look at the lake is a
+fly-over of the marina, as a racing game shows its track before the start, so the player sees the layout and can plan the way out
+before taking the helm. The camera is never still until it lands (a still first frame read as a frozen game). **The opening:** the eye
+130 m from an aim over the basin's north half, 48° down (97 m up, 137 m from her: inside the crew's 160 m draw, so nothing appears on
+the way down), south-south-east of the aim (bearing 150°), looking up the route out; it orbits clockwise at 6°/s from the first moments
+(a sin² ease in over 0.6 s, under the home card's fade). Her berth, the gap between the walls, the free wall's head, the moored boats and
+the open water beyond stay in a 16:9 or 4:3 frame through the first 3.5 s, the way out reading bottom to top. **The path:** from 2.5 s the
+descent's smooth trapezoid (sin² ramps over 35 % at each end) carries the aim from the basin to her, the rest of the bearing clockwise
+round to the marina view astern of her (148° in all with the orbit's 40°), the elevation down to 12° and the distance in to 14 m on a log
+scale; the orbit eases out over the last 2 s. One clock, 9 s in all, no cut; it starts the orbit gently and lands at rest with bounded
+acceleration; the live Boat view is the end point every frame. **The player never waits:** any key, click, touch or wheel speeds the
+clock (eased over 0.5 s) so the rest takes about 2 s; the input still reaches the game (the first throttle touch casts off). **The
+pilot** may cast off from 3 s (she backs out as the camera comes down, the same time to sailing as the arrival's start), or at the
+first input. **When:** where the arrival plays (`src/core/features.js arrival`), the first Sail of a page load from the slip; never
+Cruise or Regatta, a later Start again or the marina pin, Reduce Motion, a capture or an automated browser (`?arrival=1` turns it on
+there). The camera is on the opening pose from the first frame behind the cards (armed), so the loading card's gate
+(engine/firstView.js) checks that eye; a page with no card (a film) plays it at its first frame. Tests: `v2/tests/marina-intro.test.mjs`,
+`v2/tests/pages/marinaIntro.page.mjs`.
+
 ## The logbook (fix(v2): LOG, 2026-11-13: ui/logbook.js, ui/logbookWorld.json)
 Owner, 2026-11-13: "click Log button nothing happen". The cause: v2 had no logbook, so the front door passed v1's home card
 `can.logbook: () => false` and no `go.logbook`; v1's card then paints LOG italic with its own "in Sail" title and a click returns.

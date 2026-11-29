@@ -10,6 +10,9 @@
 //       instruments, the engine's exhaust, a paddle's splash, a bird's catch, the cabin seen through the hatch) and no load's
 //       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did
 //   a phone fetches none of the crew's code (it draws no crew)
+// At the marina's slip the first view is the marina's fly-over (v2/ui/marinaIntro.js): the camera comes down and swings onto the shore
+// in the first 9 s, so the shore's houses enter the frame then (a view, not a load: the towns and buildings are in at the lift, checked
+// above). The 6 s watch starts when that move ends; the pipelines that first draw during the move are named, not failed.
 // Run by `npm run test:pages:v2 -- noPopIn`, or node v2/tests/pages/noPopIn.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -33,7 +36,7 @@ const LOADS = [/^towns/, /^buildings/, /^harbour/, /^landmarks/, /^forest-draw/,
 // the draw recorder: per frame, what each pipeline drew (vertices × instances; an indirect draw counts 1), the first frame each drew,
 // and the card's lift (the shell leaves: the scene in view); presses Sail the moment the card is live
 function RECORD() {
-  const R = (window.__np = { first: {}, max: {}, grow: [], lift: null, live: null, frames: 0, atLift: null });
+  const R = (window.__np = { first: {}, max: {}, grow: [], lift: null, live: null, frames: 0, atLift: null, still: null });
   const t = () => performance.now();
   const P = GPURenderPassEncoder.prototype;
   const sp = P.setPipeline; P.setPipeline = function (p) { this.__pl = p?.label ?? '?'; return sp.call(this, p); };
@@ -49,8 +52,8 @@ function RECORD() {
       R.frames++;
       for (const [k, n] of cur) {
         if (R.first[k] == null) R.first[k] = now;
-        if (R.lift != null && now > R.lift && n > (R.max[k] ?? 0) * 1.3 && n - (R.max[k] ?? 0) > 600) R.grow.push([now - R.lift, k, R.max[k] ?? 0, n]);
-        if (R.lift == null || n > (R.max[k] ?? 0)) R.max[k] = Math.max(R.max[k] ?? 0, n);
+        if (R.still != null && now > R.still && n > (R.max[k] ?? 0) * 1.3 && n - (R.max[k] ?? 0) > 600) R.grow.push([now - R.still, k, R.max[k] ?? 0, n]);
+        if (R.still == null || n > (R.max[k] ?? 0)) R.max[k] = Math.max(R.max[k] ?? 0, n);
       }
       cur = new Map();
     }
@@ -63,6 +66,7 @@ function RECORD() {
       R.atLift = s && { harbour: { level: s.harbour?.level ?? null, near: !!s.harbour?.near, ready: !!s.harbour?.ready }, buildings: s.buildings ? !!s.buildings.ready : null,
         landmarks: !!s.landmarks?.ready, crew: s.crew?.figures ?? null, stream: s.stream?.doneMs != null, firstView: s.firstView };
     }
+    if (R.lift != null && R.still == null) { const ip = window.__velia?.intro?.state?.phase; if (ip !== 'move') { R.still = now; R.moved = ip === 'done' && ['time', 'input'].includes(window.__velia.intro.state.endedBy); } }   // the camera at rest: the lift, or the end of the marina's overview move
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -77,7 +81,7 @@ async function run(name, ctxOpts, birth, { crew, marina }) {
   const crewReqs = []; page.on('request', (r) => { if (/\/living\/crew\.js|\/crew-[\w-]+\.js$/.test(new URL(r.url()).pathname)) crewReqs.push(r.url()); });
   await page.addInitScript(PERSON); await page.addInitScript(SAVED, birth); await page.addInitScript(RECORD);
   await page.goto(`${BASE}/?hour=13&seed=1&attract=0&music=0${EXTRA}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__np?.lift != null, null, { timeout: 240000, polling: 100 });
+  await page.waitForFunction(() => window.__np?.still != null, null, { timeout: 240000, polling: 100 });
   await page.waitForTimeout(WATCH_MS);
   const R = await page.evaluate(() => window.__np);
   const fv = R.atLift?.firstView;
@@ -88,10 +92,12 @@ async function run(name, ctxOpts, birth, { crew, marina }) {
   check(a.buildings !== false && a.landmarks && a.stream, `${name}: the buildings, the landmarks, her models and the whole grids in at the lift (${JSON.stringify({ b: a.buildings, l: a.landmarks, s: a.stream })})`);
   if (crew) check(a.crew > 0, `${name}: the crew and the helmsman aboard at the lift (${a.crew} figures)`);
   else check(crewReqs.length === 0, `${name}: no crew code fetched (it draws no crew; ${crewReqs.length})`);
-  const late = Object.entries(R.first).filter(([k, at]) => at > R.lift && at - R.lift <= WATCH_MS && !PLAY.some((re) => re.test(k))).map(([k, at]) => `${k} +${Math.round(at - R.lift)} ms`);
-  check(late.length === 0, `${name}: nothing new drawn in the ${WATCH_MS / 1000} s after the lift (${late.join(', ') || 'none'})`);
+  const inView = Object.entries(R.first).filter(([k, at]) => at > R.lift && at <= R.still && !PLAY.some((re) => re.test(k))).map(([k, at]) => `${k} +${Math.round(at - R.lift)} ms`);
+  if (R.moved) console.log(`      ${name}: the overview's move ended ${Math.round(R.still - R.lift)} ms after the lift; drawn first as the view came onto it: ${inView.join(', ') || 'none'}`);
+  const late = Object.entries(R.first).filter(([k, at]) => at > R.still && at - R.still <= WATCH_MS && !PLAY.some((re) => re.test(k))).map(([k, at]) => `${k} +${Math.round(at - R.still)} ms`);
+  check(late.length === 0, `${name}: nothing new drawn in the ${WATCH_MS / 1000} s after the ${R.moved ? 'overview\'s move' : 'lift'} (${late.join(', ') || 'none'})`);
   const grew = R.grow.filter(([ms, k]) => ms <= WATCH_MS && LOADS.some((re) => re.test(k))).map(([ms, k, m, n]) => `${k} ${m}→${n} +${Math.round(ms)} ms`);
-  check(grew.length === 0, `${name}: no load's pipeline draws a third more after the lift (${[...new Set(grew)].slice(0, 6).join(', ') || 'none'})`);
+  check(grew.length === 0, `${name}: no load's pipeline draws a third more after the ${R.moved ? 'overview\'s move' : 'lift'} (${[...new Set(grew)].slice(0, 6).join(', ') || 'none'})`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }

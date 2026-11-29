@@ -127,6 +127,7 @@ import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's wa
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
 import { marinaShelter } from './sim/shelter.js';   // the marina's shelter: the wind inside its breakwater at about 40 %
 import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
+import { createMarinaIntro } from './ui/marinaIntro.js';   // the marina's opening overview: the arrival's form for a start tied up in the slip
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
 import { CHANNEL } from './terrain/channel.js';
@@ -591,6 +592,9 @@ async function boot() {
   // the short arrival (owner, 2026-11-27; ui/arrival.js): once a page load, on the home card's first entry into Sail or Cruise, the camera
   // eases from a wider start into the Boat view (placeCamera); the HUD and the controls are up from the first frame
   const arrival = createArrival({ enabled: feature('arrival').on, reduced: () => reducedNow() });
+  // the marina's opening overview (ui/marinaIntro.js): at a start tied up in the slip it takes the arrival's place; armed below once the
+  // berth is known, so the camera is on the overview from the first frame behind the cards
+  const intro = createMarinaIntro({ enabled: feature('arrival').on && !P.headless, reduced: () => reducedNow() });
   // --- end M4 ---
   // --- birds: living/lakePlugins.js BIRDS (the switch and the early chunk fetch stay above: birdsOn, birdsModP; the flock made
   // once the terrain's heights are whole: plugins.prime('terrain')) ---
@@ -878,6 +882,7 @@ async function boot() {
   };
   const makeSailOut = () => createSailOut({ B, sea, windDeg: (x, z) => windField.sample(x, z, B.t).dirDeg, depthAt: (x, z) => -terrain.field.height(x, z), boats: pilotBoats, say: (id) => pilotLine.say(id, () => !!sailOut?.running) });
   let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
+  if (B && sea?.berthed && !cruiseBoot && !raceBoot && !reducedNow()) intro.arm();   // the slip: the overview first (ui/marinaIntro.js)
   // a calm start: Tessie's first sighting and any strike wait while the pilot motors her out and for SAIL_OUT.calmS after the hand-over
   const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
   let sailOutDoneAt = -Infinity;
@@ -896,7 +901,7 @@ async function boot() {
     if (sea.berthed && !sailOutBerthed) { if (sailOut?.running) sailOut.stop('off'); sailOut = makeSailOut(); sailOutDoneAt = -Infinity; pilotHush(); }
     sailOutBerthed = sea.berthed;
     if (!sailOut || !(dt > 0)) return;
-    const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null;   // after the arrival and the opening look at the hero
+    const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null && !intro.holding;   // after the arrival, the opening look at the hero and the marina overview's hold
     if (sailOut.running && (!ready && (regatta?.on || cruise?.on || player.played || B.driven))) sailOut.stop('off');   // another mode or a driver took her
     sailOut.tick(dt, { ready });
     if (sailOut.state === 'done' && sailOutDoneAt === -Infinity) sailOutDoneAt = B.t;
@@ -1052,6 +1057,7 @@ async function boot() {
     if (cp && tessie) cp = tessie.cruiseCamera(dt, cp, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) || !!m4?.captain?.binoUp || cruise.view?.() === 'above' });
     let c = cp ? m4.overlay(dt, cp) : (flags.shot && shotPose(flags.shot, B.pose)) || m4.camera(dt, regatta?.on ? regatta.camera(dt, B.camera(dt)) : (gust ? gust.lean(dt, B.camera(dt), B.camState) : B.camera(dt)));   // Regatta: the race camera before the gun   // M4: the views (follow | helm, the move between)
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
+    if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before Setup's turn, which frames it beside the card
     if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() });   // step D1: the Menu card over the live lake: a gentle drift
       const sh = setupNow(performance.now()); c = setupView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // Setup over the live lake: the boat beside the card
     if (tessie && !cp && !B?.sea?.bowLook) c = tessie.camera(dt, c);
@@ -1782,6 +1788,7 @@ async function boot() {
     // read and never got them; DRV-9, U13: the skill model sees the keys and fingers)
     const h = P.headless ? handsNow : readHands(dt);
     arrival.step(P.headless ? n * clock.dt : dt);   // the short arrival's clock
+    intro.step(dt);   // the marina overview's clock
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
     if (birthCamUntil != null) {
       const st = cardNow();
@@ -1826,6 +1833,7 @@ async function boot() {
     if (firstFrameMs == null && !P.headless) prepareAudio();   // refactor round 3 B6a
     if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.stage?.('frame'); firstView.start(performance.now()); if (firstView.open) firstViewOpen(); else window.__veliaLoading?.view?.(0, firstView.left(performance.now())); }   // front door: the first live frame; the loading card's ready waits for the first view (below)
     if (!firstView.open && firstView.started) { const n = firstView.landed; if (firstView.tick(performance.now())) firstViewOpen(); else if (firstView.landed > n) window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(performance.now())); }   // the bar: each loader landed pushes it
+    if (intro.active && !intro.playing && (filmUi || (firstView.open && cardNow() == null))) intro.start();   // no loading card: the marina overview plays once the first view is whole (a film: streamed in before its first frame)
     if (pipesDefer && hook.frames > 0) pipesTick();   // perf(v2) iOS pipelines: the deferred groups (start, first use)
     if (!buildGate.ready) gateTick();   // the phone's build gate: its numbers, once a frame until it opens
     if (forest && !forestLoad && !P.headless && cockpitIn && pipeQ.has('forest')) forestLoad = forest.load().catch((e) => errors.push(`forest: ${e?.message ?? e}`)).finally(() => { forestDone = true; });   // M5b: after the first frame
@@ -1966,6 +1974,7 @@ async function boot() {
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)
   hook.arrival = arrival;   // the short arrival's state (the page tests)
+  hook.intro = intro;   // the marina overview's state (the page tests)
   // a hull point (hull frame: x starboard, y up from the waterline, z aft) in the frame drawn now: its ndc [x, y] (y up), null behind
   // the eye; the page tests' framing checks (skySteady's bow heave, boatCam's transom over the console)
   hook.hullNdc = (hp) => {
@@ -1983,7 +1992,7 @@ async function boot() {
   hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
 
   if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
-  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); if (arrival.start(m) && birthCamUntil != null) { birthCamUntil = null; birthCamArm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; } }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
+  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); if ((own ? intro.start() : arrival.start(m)) && birthCamUntil != null) { birthCamUntil = null; birthCamArm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; } }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)
   hook.night = night;   // M5e: the night's stats, its moon and loader
   hook.landmarks = landmarks;   // G1, G2: the landmarks' stats, the flags' sim (flight(i), sites)

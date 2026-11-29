@@ -324,9 +324,11 @@ export const POLICIES = Object.freeze({
     tier: (p, c) => (c.flags.bloom === '0' ? 'off' : c.flags.bloom === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   // owner, 2026-11-27: the short arrival (v2/ui/arrival.js; it replaced the cinematic intro's letterbox, lens look and staged HUD):
   // on the first Sail or Cruise of a page load the camera eases from a wider start into the Boat view in 2.6 s; on every form (a camera
-  // ease only: no DOM, no pass); never in a capture or an automated browser unless ?arrival=1
+  // ease only: no DOM, no pass); never in a capture or an automated browser unless ?arrival=1. At a start tied up in the marina's slip
+  // its form is the marina's fly-over (v2/ui/marinaIntro.js, 2026-11-29): high over the basin, orbiting from the first moments, then
+  // down and round into the Boat view in 9 s, never still; the same on every form (the frame's height binds the fit)
   arrival: { fixed: true, axes: 'form', aliases: '?arrival=0 (off), ?arrival=1 (on: a capture or an automated browser too)',
-    why: 'the first Sail or Cruise of a page load eases in from a slightly wider view of the start; any input ends it at once',
+    why: 'the first Sail or Cruise of a page load eases in from a slightly wider view of the start (at the marina\'s slip: a fly-over of the marina, then a move down behind her); any input ends or shortens it',
     tier: (p, c) => (c.flags.arrival === '0' ? 'off' : c.flags.arrival === '1' ? 'on' : !c.headless && !globalThis.navigator?.webdriver ? 'on' : 'off') },
   // owner, 2026-11-27: the marina's way out (v2/sim/sailOut.js): a berth start casts off by itself after the arrival and the harbour
   // pilot motors her out to open water (throttle and helm only, the real physics), then sails up and the player's; every form (no DOM, a
