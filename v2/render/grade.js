@@ -145,6 +145,6 @@ fn skyMatch(c: vec3f, dy: f32) -> vec3f {
 // water's keep (F.look.x, sim/exposure.js waterKeep): the mirror shows the drawn sky at the frame's exposure
 fn mirrorSky(c: vec3f, ry: f32) -> vec3f { return skyCurve(c, ${SKY_MATCH.lum.toFixed(4)} / select(1.0, F.look.x, F.look.x > 0.0), ${SKY_MATCH.sat.toFixed(4)}, max(F.look.w, 0.0) * (1.0 - smoothstep(${MIRROR_SKY.full.toFixed(3)}, ${MIRROR_SKY.none.toFixed(3)}, ry))); }
 // v1's polariser on the true sky: Y × lum, chroma round Y × sat, at F.look.z (main.js: skyStrength by the sun's height;
-// 0 under ?look=v2 or ?grade=0 | lut)
+// 0 under ?grade=0 | lut)
 fn polarSky(c: vec3f) -> vec3f { return skyCurve(c, ${SKY.lum.toFixed(2)}, ${SKY.sat.toFixed(2)}, F.look.z); }`;
 export const POLAR_WGSL = SKY_CURVE_WGSL;

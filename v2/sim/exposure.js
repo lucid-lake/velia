@@ -1,10 +1,10 @@
 // The camera's exposure. Pure; main.js writes it to F.params.x.
 //   exposureFactor(exposure, sunElevDeg, E, moonShare, look)   exposure as the URL's (6 = the base)
-// M2 (look 'v2', the A/B since the frame look): M1 set exposure 6 = factor 1 on a frame of sky and water only; with sunlit
+// M2 (look 'v2': the camera before the frame look, kept as the reference waterKeep and stormExposure measure against): M1 set exposure 6 = factor 1 on a frame of sky and water only; with sunlit
 // ground in the frame that was about 5× too bright. M2 exposed for the sunlit ground ("sunny 16": the base puts an 18 % grey
 // card at 0.24 into ACES, sRGB ≈ 0.53) and adapted toward dusk as the inverse square root of the light on the ground (a
 // partial adaptation: 3× at the sun's +3°, at most 5×).
-// fix(v2) frame look (look 'v1', the default, 2026-11-14): v1's camera. v1 holds one exposure wherever the sun is above
+// fix(v2) frame look (look 'v1', 2026-11-14): v1's camera. v1 holds one exposure wherever the sun is above
 // +8.5° (src/sim/timeOfDay.js exposureAt: 6 by day) and only below that gives back 70 % of the lost stops; M2's √ adaptation
 // had exposed an 18:45 frame (the sun 12° up) 2 × brighter than v1 (the boathouse walls 62,62,57 against v1's 27,27,32).
 // The day now follows v1's schedule at E.v1Base (M2's noon factor: with AgX, v1's LUT and the sky match it puts v1's noon on
@@ -19,10 +19,6 @@
 // 1 + the share, as a photographer would (the sky still comes out brighter: NIGHT.moonSky lifts it by 1 + 2.5 × the share)
 import { exposureAt } from '../../src/sim/timeOfDay.js';
 
-// the page's look (main.js sets it once from ?look=, before the first frame): every caller's default
-let LOOK = 'v1';
-export const setLook = (look) => { LOOK = look === 'v2' ? 'v2' : 'v1'; return LOOK; };
-export const currentLook = () => LOOK;
 export const EXPOSURE = Object.freeze({ base: 0.26, v1Base: 0.34, nightBase: 0.2, refElevDeg: 70, floor: 0.05, maxGain: 5 });
 
 // the relative light on level ground for a sun at elevation e (deg): sin e plus a floor for the sky's own light
@@ -32,12 +28,12 @@ export const groundLight = (e) => Math.max(0, Math.sin((e * Math.PI) / 180)) + E
 const m2Gain = (e, E) => Math.max(1, Math.min(E.maxGain, Math.sqrt(groundLight(E.refElevDeg) / groundLight(e))));
 const moonDiv = (e, moonShare) => 1 + Math.max(0, moonShare) * Math.min(1, (nightGain(e) - 1) / (NIGHT_GAIN - 1));
 // the factor before the URL's exposure / 6 and the moon (the scene's HDR × this goes into the tone curve)
-export function baseFactor(sunElevDeg = 60, E = EXPOSURE, look = LOOK) {
+export function baseFactor(sunElevDeg = 60, E = EXPOSURE, look = 'v1') {
   if (look === 'v2') return E.base * m2Gain(sunElevDeg, E) * nightGain(sunElevDeg);
   // look/v2-night-look: the night gain over the whole (it was inside the cap of v1's schedule, which held 20:15 at 0.56 × v1's frame)
   return Math.min(E.v1Base * exposureAt(sunElevDeg) / 6, Math.max(E.v1Base, E.nightBase * m2Gain(sunElevDeg, E))) * nightGain(sunElevDeg);
 }
-export function exposureFactor(exposure = 6, sunElevDeg = 60, E = EXPOSURE, moonShare = 0, look = LOOK) {
+export function exposureFactor(exposure = 6, sunElevDeg = 60, E = EXPOSURE, moonShare = 0, look = 'v1') {
   return (exposure / 6) * baseFactor(sunElevDeg, E, look) / moonDiv(sunElevDeg, moonShare);
 }
 // fix(v2) frame look: the navy kept. The water past the shelf (its surface: render/water.js; the column past 16 m: render/bed.js)
@@ -51,11 +47,11 @@ export function waterKeep(exposure = 6, sunElevDeg = 60, moonShare = 0, actual =
 // read 0.64 × main (the deck's undersides 61 against v1's 83). Under a storm (its dark, 0–1) the exposure is never under M2's
 // adaptation (at noon v1's is the higher and holds; at 18:15 × 1.3, at 20:00 × 1.56)
 export function stormExposure(f, exposure = 6, sunElevDeg = 60, moonShare = 0, dark = 0) {
-  if (!(dark > 0) || LOOK === 'v2') return f;
+  if (!(dark > 0)) return f;
   return f + Math.min(1, dark) * Math.max(0, exposureFactor(exposure, sunElevDeg, EXPOSURE, moonShare, 'v2') - f);
 }
 // the day's base of a look (the factor at noon): the clouds' match divides by it (sim/clouds.js cloudLightMatch)
-export const lookBase = (E = EXPOSURE, look = LOOK) => (look === 'v2' ? E.base : E.v1Base);
+export const lookBase = (E = EXPOSURE, look = 'v1') => (look === 'v2' ? E.base : E.v1Base);
 // look/v2-night-look (owner 2026-11-15: "the night is very very very dark … like sailing blind"): the blue hour into the
 // night. The gain came in from −2° to −14° while v2's sky LUT is black past −8°, so 20:30–21:15 fell to 0.4 / 255. It now
 // follows the light that is left, knot by knot in elevation (deg → gain; log-linear between, 1 above the first, the last

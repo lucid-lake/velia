@@ -24,7 +24,7 @@ import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS
 import { createPacer } from './engine/pacer.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
-import { exposureFactor, setLook, waterKeep, stormExposure } from './sim/exposure.js';
+import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
 import { gradeLutData, gradeStrength, skyStrength, skyMatchStrength, GRADE } from './render/grade.js';   // fix(v2) frame look: v1's camera
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
@@ -189,10 +189,9 @@ let idleStop = false;
 async function boot() {
   const flags = parseV2Flags(location.search);
   features.configure({ headless: flags.headless != null, flags });   // the registry reads the page's flags (its aliases) and knows a capture
-  // fix(v2) frame look: v1's camera by default (AgX, v1's noon LUT and sky polariser, v1's day exposure); ?look=v2 the M2 camera;
+  // fix(v2) frame look: v1's camera (AgX, v1's noon LUT and sky polariser, v1's day exposure);
   // v1's ?grade=0 | lut | sky (src/core/grade.js gradeMode) drops the LUT, the polariser or both
-  const look = setLook(flags.look);
-  const gradeLut = look === 'v1' && flags.grade !== '0' && flags.grade !== 'sky', gradeSky = look === 'v1' && flags.grade !== '0' && flags.grade !== 'lut';
+  const gradeLut = flags.grade !== '0' && flags.grade !== 'sky', gradeSky = flags.grade !== '0' && flags.grade !== 'lut';
   // --- the front door: the loading stages (no staged first minute in v2, owner 2026-11-13: a first visit boots as any other) ---
   let diagStage = 'starting';   // perf(v2) phone: the panel's loading line
   const loadStage = (step) => { diagStage = step; window.__veliaLoading?.stage?.(stageOf(step)); };   // v1's loading bar and captions (v2/ui/loading.js)
@@ -1645,7 +1644,7 @@ async function boot() {
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
-    U.set4('look', look === 'v1' ? waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()) : 0, gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, look === 'v1' ? skyMatchStrength(sunNow.elevDeg) : 0);   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
+    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
     const shadeNow = storm.fillFrame(U, eye, lookNow.haze);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
     { // the camera's own velocity on the scene clock (the rain's streaks lie along the drops' motion past it; the air on the lens)
       const dtc = camT == null ? 0 : clock.t - camT; camT = clock.t;

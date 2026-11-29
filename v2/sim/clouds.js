@@ -11,7 +11,7 @@
 // The boat moves 2–3 m/s under clouds 700 m up: the parallax between two keys is a fraction of a texel.
 import { createWeatherState } from '../../src/sim/weather/state.js';
 import { exposureAt } from '../../src/sim/timeOfDay.js';
-import { exposureFactor, lookBase, currentLook, TWILIGHT, twilightShare } from './exposure.js';
+import { exposureFactor, lookBase, TWILIGHT, twilightShare } from './exposure.js';
 
 // v1's CLOUD_DECK (src/sim/core/params.js) but the coverage: the default sky (Fair, the page's own deck) is clearer (owner,
 // 2026-11-19,: v1's 0.6 left the noon zenith a pale L 76, C 9 under the deck; the grade delivers a deep blue
@@ -88,8 +88,8 @@ export function cloudDrift(speedMs, fromDeg, t, mul = KEY.driftMul) {
 // fix(v2) frame look: with v1's camera on the frame (AgX, v1's LUT, v1's day exposure: sim/exposure.js, render/grade.js) the
 // match is re-fitted against v1's samples (tools/v2-cloud-colour.mjs, noon cam E, cam A, the follow camera, 09:00, 18:45):
 // AgX's and the LUT's shoulder takes a white further in than ACES did, so the sun × 1.85 and the sky × 7.7 at the day
-// exposure 0.34, the sky light's chroma × 1.05; the exposure ratio r is 1 all day now (both follow v1's schedule). ?look=v2
-// keeps the ACES camera and its match (LIGHT_MATCH_V2, the numbers above)
+// exposure 0.34, the sky light's chroma × 1.05; the exposure ratio r is 1 all day now (both follow v1's schedule). The ACES
+// camera's match (LIGHT_MATCH_V2, the numbers above) stays as MIRROR_DECK's reference
 export const LIGHT_MATCH_V2 = Object.freeze({ sun: 1.4, sky: 10, chroma: 0.5, dayDeg: [-2, 10] });
 export const LIGHT_MATCH = Object.freeze({ sun: 1.85, sky: 7.7, chroma: 1.05, dayDeg: [-2, 10] });
 // the water's mirror takes the deck's light as before the camera change, not the screen's extra gain for AgX's shoulder
@@ -99,10 +99,10 @@ const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b -
 // → [sun gain, sky gain, sky chroma] for the march (1, 1, 1 at night); weather: kept for the callers (unused since #18 r2)
 //: through the twilight the deck's sky light is lifted with the drawn sky (render/grade.js TWILIGHT.cloudSky),
 // never below the day's match where that is higher; the night (under the twilight's -11 deg) keeps its own look
-export function cloudLightMatch(sunElevDeg, weather = null, M = currentLook() === 'v2' ? LIGHT_MATCH_V2 : LIGHT_MATCH) {
+export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH) {
   const r = Math.min(1, (exposureAt(sunElevDeg) / 6) / (exposureFactor(6, sunElevDeg) / lookBase()));
   const w = smooth01(M.dayDeg[0], M.dayDeg[1], sunElevDeg);   // #18 r2: in a storm too (it faded out under the storm's dark or cover)
-  const tw = currentLook() === 'v2' ? 0 : twilightShare(sunElevDeg);
+  const tw = twilightShare(sunElevDeg);
   return [1 + w * (M.sun * r - 1), Math.max(1 + w * (M.sky * r - 1), 1 + tw * (TWILIGHT.cloudSky - 1)), 1 + w * (M.chroma - 1)];
 }
 

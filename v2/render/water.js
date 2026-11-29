@@ -288,8 +288,8 @@ export const LITE_TAPS = Object.freeze({ land: Object.freeze({ offsets: [-1.2, 0
 // sun's 20 degrees) and v1's camera (its fixed exposure and AgX) holds the navy: the body's sky light x `body` at the storm's
 // full dark, fitted at the follow camera (5, 7, 16) and checked at dusk (8, 9, 15 against 5, 7, 13)
 // fix(v2) frame look: under v1's camera (AgX, then v1's LUT, which lifts a dark blue's chroma × 1.25) the same body read a
-// bright blue (1, 10, 34 at the follow camera), so the body's storm light is re-fitted for it (bodyV1); ?look=v2 keeps 45
-export const STORM_WATER = Object.freeze({ body: 45, bodyV1: 15, foam: 0.6, capLit: 0.75,
+// bright blue (1, 10, 34 at the follow camera), so the body's storm light is re-fitted for it (bodyV1; the ACES camera's was 45)
+export const STORM_WATER = Object.freeze({ bodyV1: 15, foam: 0.6, capLit: 0.75,
   // round 4: the persistent marbled field (jacL's age band, the lace's two scales per m, the web's threshold fresh → old and its
   // softness, the core's age band, opacities and light, the far footprint band m/px and the sheen's share), the caps kept;
   // ageJ [0.5, 0.85] → [0.65, 0.9] with the calmer storm sea (sim/stormSea.js, 2026-11-26): its smaller waves fold less deep, so
@@ -334,7 +334,7 @@ fn w2Back(t: vec4f) -> vec4f {
 `;
 export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState()) => `diagnostic(off, derivative_uniformity);
 ${detail && !lite ? WATER2_WGSL : ''}
-const STORM_BODY = ${STORM_WATER.body.toFixed(1)}; const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
+const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
 ${HEAD(fs)}
 ${ATMO_WGSL}
 ${SKY_READ}
@@ -690,7 +690,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
   // the light on the surface (the foam's): the sky's irradiance (four 45° samples × π) and the sun's
-  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((select(STORM_BODY, STORM_BODY_V1, F.look.x > 0.0) - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
+  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
   let s = normalize(F.sun.xyz);
   let rCam = Rg + F.sky.z;
   let sunPerp = F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
