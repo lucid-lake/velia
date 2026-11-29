@@ -10,7 +10,6 @@
 //       instruments, the engine's exhaust, a paddle's splash, a bird's catch, the cabin seen through the hatch) and no load's
 //       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did
 //   a phone fetches none of the crew's code (it draws no crew)
-// It fails with ?viewwait=0 (the card lifts at the first frame, as before): `--q viewwait=0` shows it.
 // Run by `npm run test:pages:v2 -- noPopIn`, or node v2/tests/pages/noPopIn.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 

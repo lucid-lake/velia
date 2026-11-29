@@ -1714,7 +1714,7 @@ async function boot() {
   // late ones). A capture builds all of it before its first frame and has no card
   const landedSet = new Set();
   function landed(name, p) { Promise.resolve(p).catch(() => {}).finally(() => landedSet.add(name)); return p; }
-  const firstView = createFirstView({ maxMs: P.headless ? 0 : (Number.isFinite(flags.viewwait) ? flags.viewwait : undefined) });
+  const firstView = createFirstView({ maxMs: P.headless ? 0 : undefined });
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
   function firstViewOpen() { const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });

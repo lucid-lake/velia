@@ -2,8 +2,7 @@
 // ceiling (and then it names the late ones); the groups it waits for leave out the ones that wait for their moment.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFirstView, firstViewGroups, FIRST_VIEW, LATER_GROUPS } from '../engine/firstView.js';
-import { V2_ROWS, parseV2Flags } from '../engine/flags.js';
+import { createFirstView, firstViewGroups, LATER_GROUPS } from '../engine/firstView.js';
 
 test('the gate opens on the frame the last check holds, never before', () => {
   let towns = false, crew = false;
@@ -51,7 +50,7 @@ test('a throwing check is not ready (and does not break the frame)', () => {
   assert.equal(fv.tick(100), true);
 });
 
-test('?viewwait=0 (maxMs 0): open at the start, as before the gate', () => {
+test('maxMs 0 (a capture): open at the start', () => {
   const fv = createFirstView({ maxMs: 0 }).need('towns', () => false).start(0);
   assert.equal(fv.open, true); assert.equal(fv.state().why, 'off');
 });
@@ -61,10 +60,4 @@ test('the groups: the first view waits for every group but those that wait for t
   assert.deepEqual(firstViewGroups(order, { modeGroups: ['regatta'] }), ['boatModels', 'kayaks', 'towns', 'birds']);
   assert.deepEqual(firstViewGroups(order, { modeGroups: ['regatta'], now: { night: true, regatta: true } }), ['boatModels', 'kayaks', 'towns', 'night', 'regatta', 'birds']);
   for (const g of ['night', 'storm', 'fireworks', 'under']) assert.ok(LATER_GROUPS.includes(g));
-});
-
-test('the flag row: ?viewwait is in the table with the gate\'s ceiling as its default', () => {
-  assert.ok(V2_ROWS.some((r) => r.name === 'viewwait'), 'a row in V2_ROWS');
-  assert.equal(parseV2Flags('').viewwait, FIRST_VIEW.maxMs);
-  assert.equal(parseV2Flags('?viewwait=0').viewwait, 0);
 });
