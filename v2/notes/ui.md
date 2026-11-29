@@ -111,8 +111,9 @@ the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
 **The anchor's windlass buttons ▲ ▼ and the engine's start / stop on the lever (2026-11-28, `ui/windlass.js`; they replace the
 UP · ANCHOR · MOOR rotary of the same morning, which read as messy):** the cockpit's ANCHOR is two stainless push-buttons side by side at
-the toggles' height, ▲ left and ▼ right (the cap push-buttons' kind: a turned base, a ring that lights amber, a brushed dome that dips 6 mm
-when pressed), ▲ and ▼ cut cream over them, ANCHOR's placard under them (stacked, the upper one sat half behind the coaming's head at 720p) (`COCKPIT.anchorPush` in the bake). A real boat's anchor is a two-way momentary
+the toggles' height, ▲ left and ▼ right (the cap push-buttons' kind: a turned base, a ring that lights amber, a black rubber cap that dips 6 mm
+when pressed), ▲ and ▼ cut cream into the caps as a foot switch is marked, ANCHOR's placard under them (stacked, the upper one sat half
+behind the coaming's head at 720p; arrows over the buttons hid there too) (`COCKPIT.anchorPush` in the bake). A real boat's anchor is a two-way momentary
 control (foot switches or a helm rocker) whose state is read from the deck; mooring has no switch at all, the crew put the lines on. So
 there is **no MOOR switch**: ▼ in open water drops the anchor (the crew's own drop and lines), by a free ball within 25 m it is J's
 pick-up (or "Bow to the ball"), by a pier within 15 m it is the lines (or "Within a metre of the pier"); ▲ weighs the anchor, lets the
@@ -123,7 +124,7 @@ phone's rows are unchanged. **The engine key and its recess are gone** (`COCKPIT
 the same kind on the throttle lever's box, facing the helmsman (a modern engine's start / stop pad beside its lever), its ring amber
 while the engine runs, the cap dipped while it cranks; the hit layer's `key` anchor stands on it and the throttle column's own rect
 ends above it (`ui/station.js`); I stays. One recess now, `[1.18, 2.29]` m: SAILS 1.45, the pair 1.78, REEF 2.11 (about 50 px apart at
-1280 × 720; before 35, 35, 65 with the key). The bakes: desktop 58,073 tris, gz 1,217,982 B (the rotary's 1,220,613; before it
+1280 × 720; before 35, 35, 65 with the key). The bakes: desktop 58,073 tris, gz 1,215,806 B (the rotary's 1,220,613; before it
 1,208,366), within `v2/tests/cockpit-asset.test.mjs` GZ_MAX. The cockpit cell's `knobs` hook (`controlPanel.js`) takes the half the
 click fell on (left ▲, right ▼); the grid form keeps its rocker. Brief and real-boat sources: research 108 (private). `tools/v2-cockpit-bake.mjs`
 re-bakes the three assets.
