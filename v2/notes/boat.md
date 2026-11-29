@@ -170,6 +170,14 @@ lazy jacks end on the bag's D-rings shut or open (`bagTop`, the line set held 3 
 rides on the shut bag's top edge (`reefBundle(main, open)`). Two reef pennants run from the end cap's sheaves up the leech to their
 cringles (navy, grey-blue). The near rivals keep an open bag of their own (their sails are set).
 
+**The boom amidships** (`boat/drawnTrim.js` rule 3, `stowedK`): with the main down or stowed (under engine, at the slip, at anchor,
+on a mooring) the drawn boom sits on the centreline, the sheet hauled in; it eases there as the furl goes 0.15 → 0.85 and back out
+only as the main goes up and draws. The physics' boom is untouched. A near rival at anchor (`pose.bare`) has her boom amidships
+and a shut bag (`bag-rival-shut`). **Readable at 15 m:** fold relief up to about 2.5 cm with its shade baked darker (to 0.66), seams
+0.42 of the canvas with a groove, the zip's teeth bare beside the flap's trim edge, D-ring patches 0.15 m long, the lazy jacks pale
+grey (5/16 in). **Colour:** `?bag=canvas` (default, the dodger's toast) or `?bag=navy` (#1F2A48, a near-black binding): navy reads
+crisper on the cream deck and matches the hull.
+
 **The boom's fine parts** (`boomDetail`, the boom mesh's indices after `coreCount`): the reefing horns at the gooseneck, the pins'
 heads and split ring, the bag's bolt-rope slots, cheek plates at the line exits, three line saddles, a second mainsheet block on its
 own bail 0.32 m aft with a becket, the vang's fork and clevis pin, the end cap's sheaves in their slots, the topping lift's shackle
