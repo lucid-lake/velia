@@ -287,7 +287,7 @@ try {
     const { ctx, page, errors } = await open(`${Q}&hud=full`);
     const S = () => page.evaluate(() => { const sv = window.__velia.m4.ui.services, m = sv.get('menu'), lc = document.querySelector('.lk-livechart');
       return { menu: !!m?.isOpen, state: m?.state, map: !!lc && !lc.hidden && getComputedStyle(lc).display !== 'none', log: !!sv.get('logbook')?.logbook?.isOpen, pinned: !!window.__velia.m4.ui.chart?.chart?.toggle?.pinned }; });
-    const click = async (sel, dx = 0) => { const r = await page.evaluate(([q, f]) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width * (0.5 + f), b.top + b.height / 2]; }, [sel, dx]);   // dx: off the centre (the wind dial's centre line is the rudder's drag handle, which a click leaves alone)
+    const click = async (sel, dx = 0, dy = 0) => { const r = await page.evaluate(([q, f, g]) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width * (0.5 + f), b.top + b.height * (0.5 + g)]; }, [sel, dx, dy]);   // dx: off the centre (the wind dial's centre line is the rudder's drag handle, which a click leaves alone)
       await page.mouse.click(r[0], r[1]); await page.waitForTimeout(1200); };
     // the reference: the page Esc opens
     await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
@@ -300,7 +300,7 @@ try {
     await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
     s1 = await S();
     check(!s1.menu && !s1.map, `Escape closes the chart page (${JSON.stringify(s1)})`);
-    await click('.lk-cv .dial', -0.25);
+    await click('.lk-cv .dial', -0.22, -0.28);   // the face's upper left: clear of the larger boat's sail and rudder handles (they drag)
     s1 = await S();
     check(s1.log && !s1.menu, `a click on the Coach opens the logbook (${JSON.stringify(s1)})`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
