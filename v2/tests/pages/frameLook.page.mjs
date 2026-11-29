@@ -4,7 +4,7 @@
 //     v1's, measured as tools/v2-cloud-colour.mjs does (the deck's mask from a ?clouds=0 twin; v1 at bbe9b1a6: beside
 //     45, 137, 184, 30° up 7, 114, 166). The camera before this read 48, 90, 151 and 32, 66, 125;
 //   the navy: the follow camera's near deep water at noon (wind 3) keeps the value before the change in CIELAB: L* within 3,
-//     chroma within 6 of 29, 39, 88 (L* 17.5, C 33.8, h −67°; the owner's ruling: the deep water stays navy), its hue between
+//     chroma within 6 of 0, 31, 91 (L* 14.0, C 42.3; re-read 2026-11-28 after the real wave heights of 2026-11-27; was 29, 39, 88; the owner's ruling: the deep water stays navy), its hue between
 //     today's and the brand's sampled noon lake (#183461, h −77°), 5° either side (v1's LUT turns a deep blue 10°
 //     toward cyan; the water lands at −79°, on the brand's navy, not on v1's brighter blue). Read at the follow camera's pose of
 //     that day (v1's orbit: ?campitch=20&camdist=3.5&camtilt=0): the owner's Boat view (8fc209dc, 2026-11-18: pitch 8°, 3.95
@@ -19,7 +19,7 @@ const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 export const V1 = Object.freeze({ sky: [45, 137, 184], up30: [7, 114, 166] });
-export const NAVY = Object.freeze([29, 39, 88]);
+export const NAVY = Object.freeze([0, 31, 91]);
 export const BRAND_NAVY = Object.freeze([0x18, 0x34, 0x61]);
 const W = 1280, H = 720, TOL = 10;
 export const V1_DECK = 0.6;   // v1's CLOUD_DECK coverage, the deck v1's samples (V1) were taken under
