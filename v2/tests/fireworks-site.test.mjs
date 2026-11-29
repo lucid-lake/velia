@@ -1,27 +1,23 @@
-// The fireworks launch site's A/B row (v2/sim/fireworksSite.js; owner, 2026-11-18): the bay by default, the mouth on the
-// bay's axis past the channel, clear of the channel and its marks.
+// The fireworks launch site (v2/sim/fireworksSite.js; owner, 2026-11-18): past the mouth on the bay's axis, beyond the
+// channel, clear of the channel and its marks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fireworksSite, SITE, inShowScene, facingShow, showStartHeading, SHOW_VIEW, showStartPose, SHOW_START } from '../sim/fireworksSite.js';
 
-test('the show\'s own start: the deep-water spot past the mouth\'s site, none for the bay\'s', () => {
+test('the show\'s own start: the deep-water spot past the mouth\'s site', () => {
   assert.deepEqual(showStartPose(fireworksSite(parseV2Flags(''))), { x: SHOW_START.x, z: SHOW_START.z });
-  assert.equal(showStartPose(fireworksSite(parseV2Flags('?fwsite=bay'))), null);
+  assert.equal(showStartPose(null), null);
   const h = showStartHeading(fireworksSite(parseV2Flags('')), SHOW_START.x, SHOW_START.z, 195);
   assert.ok(h > 72 && h < 83, `facing the show 18 deg off from there (${h.toFixed(1)})`);
 });
-import { bargesWorld } from '../../src/fireworks/stage.js';
 import { parseV2Flags } from '../engine/flags.js';
 import { channelAt, CHANNEL } from '../terrain/channel.js';
 import { bargeProps, gameShow } from '../sim/fireworks.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
-test('the default site is past the mouth at 1,000 m; ?fwsite=bay keeps the wow round\'s barges', () => {
+test('the default site is past the mouth at 1,000 m', () => {
   const s = fireworksSite(parseV2Flags(''));
   assert.equal(s.id, 'mouth'); assert.equal(s.d, 1000);
-  const b = fireworksSite(parseV2Flags('?fwsite=bay'));
-  assert.equal(b.id, 'bay');
-  assert.deepEqual(b.barges.map((q) => [q.x, q.z]), bargesWorld().map((q) => [q.x, q.z]));
 });
 
 test('the fireworks scene faces the show: the window and the heading from the start', () => {
@@ -46,9 +42,9 @@ test('the show beside the mast: the scene turns her 18 deg off the show, to star
   assert.ok(Math.abs(off(c, f) - SHOW_VIEW.offsetDeg) < 1e-9);
 });
 
-test('?fwsite=mouth puts both barges past the mouth on the start\'s line through it, clear of the channel', () => {
+test('the site puts both barges past the mouth on the start\'s line through it, clear of the channel', () => {
   for (const d of [600, 1000]) {
-    const s = fireworksSite(parseV2Flags(`?fwsite=mouth&fwsited=${d}`)), st = CURRENT_WATERS.start, E = CHANNEL.pts.at(-1);
+    const s = fireworksSite(parseV2Flags(`?fwsited=${d}`)), st = CURRENT_WATERS.start, E = CHANNEL.pts.at(-1);
     assert.equal(s.id, 'mouth'); assert.equal(s.d, d);
     const toE = Math.hypot(E[0] - st.x, E[1] - st.z), toC = Math.hypot(s.centre[0] - st.x, s.centre[1] - st.z);
     assert.ok(Math.abs(toC - (toE + d)) < 1, 'the middle d m past the channel\'s lake end');
@@ -56,11 +52,11 @@ test('?fwsite=mouth puts both barges past the mouth on the start\'s line through
     assert.ok(Math.abs(cross) < 1e-6, 'on the start\'s line through the mouth');
     for (const box of bargeProps(s.barges).boxes) assert.ok(channelAt(box.c[0], box.c[2]).d > 300, 'every prop far from the channel');
   }
-  assert.equal(fireworksSite(parseV2Flags('?fwsite=mouth&fwsited=50')).d, SITE.dMin);
+  assert.equal(fireworksSite(parseV2Flags('?fwsited=50')).d, SITE.dMin);
 });
 
 test('the show spreads over the site\'s barges (deterministic)', () => {
-  const s = fireworksSite(parseV2Flags('?fwsite=mouth&fwsited=600'));
+  const s = fireworksSite(parseV2Flags('?fwsited=600'));
   const a = gameShow(1, { barges: s.barges }), b = gameShow(1, { barges: s.barges });
   assert.deepEqual(a.events.slice(0, 20), b.events.slice(0, 20));
   assert.notDeepEqual(a.events.map((e) => e.tilt), gameShow(1).events.map((e) => e.tilt), 'the leans follow the site\'s axis');

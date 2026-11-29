@@ -1,12 +1,9 @@
 // The July 4th show's launch site (owner, 2026-11-18, after the A/B: "B at 1,000 m outside the mouth, plus the fireworks
-// scene starting with the boat facing the mouth"). One URL row keeps the old site for comparisons (v2/engine/flags.js
-// fwsite, fwsited):
-//   mouth  (default) the two barges out on the big lake, fwsited m (1,000 by default) past the mouth on the bay's axis: the
+// scene starting with the boat facing the mouth"). One URL row tunes the distance (v2/engine/flags.js fwsited):
+//   mouth  the two barges out on the big lake, fwsited m (1,000 by default) past the mouth on the bay's axis: the
 //          line from the start through the channel's lake end (v2/terrain/channel.js), so the start looks out through the
 //          mouth at them. Each barge's long axis square to that line, the pair SPREAD_M apart across it (the line between
 //          them); the patrol boats on the start's side. Clear of the channel and its marks (> 900 m at 1,000 m)
-//   bay    the wow round's two barges inside Emerald Bay, 250 m from v1's viewing spot (src/fireworks/stage.js bargesWorld):
-//          170–260 m from the start, the bursts high overhead (the A/B's A)
 // The fireworks scene faces the show (owner, 2026-11-18): a Sail page opened in the show's window, or a cut (the Fireworks
 // pick) landing in it, turns the boat to face the barges where she is (from the start: about 60°, the mouth dead ahead), so
 // the show is in the default Boat view from the first second. Cheat on where, not on motion: the turn is part of the cut.
@@ -15,7 +12,6 @@
 //   inShowScene(hour, pinned) → true inside the show's window (a minute before the first shell to the show's end)
 //   facingShow(site, x, z) → the heading (deg) from (x, z) to the show's middle
 //   showStartHeading(site, x, z, windFromDeg) → the heading the fireworks scene gives the boat (facing the show, SHOW_VIEW.offsetDeg off)
-import { bargesWorld, VIEW } from '../../src/fireworks/stage.js';
 import { SHOW_START_HOUR, SHOW_LENGTH } from '../../src/fireworks/show.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { CHANNEL } from '../terrain/channel.js';
@@ -36,13 +32,12 @@ function mouthBarges(d = SITE.dDefault, { start = CURRENT_WATERS.start, pts = CH
 }
 
 export function fireworksSite(flags = {}) {
-  const id = flags.fwsite === 'bay' ? 'bay' : 'mouth';
   const raw = Number.isFinite(flags.fwsited) ? flags.fwsited : SITE.dDefault;
   const d = Math.min(SITE.dMax, Math.max(SITE.dMin, raw));
-  const barges = id === 'mouth' ? mouthBarges(d) : bargesWorld();
+  const barges = mouthBarges(d);
   const centre = [barges.reduce((s, b) => s + b.x, 0) / barges.length, barges.reduce((s, b) => s + b.z, 0) / barges.length];
   const st = CURRENT_WATERS.start;
-  return { id, d: id === 'mouth' ? d : null, barges, centre, toward: id === 'mouth' ? [st.x, st.z] : VIEW };
+  return { id: 'mouth', d, barges, centre, toward: [st.x, st.z] };
 }
 
 // the show's window on the day clock: from a minute (show s) before the first shell to two after the finale (v1's 4 game s a
