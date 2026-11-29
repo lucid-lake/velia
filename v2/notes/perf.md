@@ -3,6 +3,55 @@
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
 
+## Look trims from the performance round (2026-11-29: render/night.js, ui/chart/liveChart.js, ui/chart/mapScreen.js)
+
+Three trims the 2026-11-28 round found, each a slight look change. Measured on the M5 Pro Mac, headless Chrome, the built page,
+3024 x 1720 (1512 x 860 at DPR 2), `?gputime=1&gov=0`, ABBA page loads against main, load average named (it swung 3-50).
+
+**The entrance map glides at 'medium' filtering.** The loading card's map zooms into the pin for 0.9 s while the card fades; a
+zoomed-in crop was filtered 'high' every frame of it. Now `chart.setView({ smoothing: 'medium' })` (the entrance's zoom-in only,
+`ZOOM_IN_SMOOTHING`) holds 'medium' while that glide runs; the frame it settles on is drawn 'high' again (`stats().smoothing`).
+Slow frames (> 20 ms) in the 1.2 s after ENTER, a fresh context per load: quiet (load 5-18) main 19 / 25 / 24 / 23, the trim
+0 / 0 / 23 / 21 (the last two at the load's peak); busy (load 14-44) main 24-26 (median 25), the trim 1-27 (median 17); again at load 6-7: main 23-26, the trim 0-8 (median 8). The
+median frame interval over the zoom 33.3 -> 16.7 ms both times; the scene's GPU work meanwhile 26.8 -> 17.8 ms (the 2D canvas
+shares the GPU). The map canvas mid-zoom (350 ms in): 26.9 % of pixels differ, by 2.0 levels on average, 0.8 % by more than 8.
+
+**No town streak in the first 20 m from the eye** (`STREAK_NEAR`: `nearM` 20, `fadeM` 6, `nearK` 0.5; `streakCut`,
+`streakFade`). The strip starts at the cut and the light fades in over the next 6 m (no start line). In the follow camera the
+eye is 11 m behind the boat's centre, so the cut ends about 3 m past the bow. A close, high lamp whose bright part is nearer keeps
+it: the cut is never past half its mirror point. The nav lights and the race marks keep their whole streak.
+
+**The south's facade lamps merged for the streaks** (`STREAK_MERGE`: one lamp a 15 m x 15 m x 13 m cell; `streakLamps`).
+855 lamps -> 401, each standing for m lamps (its colour's luminance: the mean colour at unit luminance x m), at their mean place
+and mean switch-on elevation, merged only with lamps of the same size. The shader (mode 4, its own small list and draw) gives a
+merged lamp m x the intensity and keeps the cut and the soft shoulder per lamp, so it is exactly m lamps at one point: the total
+light is kept (tests/night.test.mjs: energy and summed intensity to 1 %). The lamps on the shore are still drawn one by one.
+
+| Ski Run 21:00, GPU work (median of loads) | main | after | per pair |
+|---|---|---|---|
+| final, 6 rounds, load 12-25 | 38.1 ms | **13.9 ms** | -19.4 |
+| first, 4 rounds, load 18 -> 7 | 49.0 | 22.8 | -25.1 |
+
+The split (one round-robin of 10 builds, 4 rounds, load 3-50; GPU ms, then the look against main at 3024 x 1720: pixels
+changed, by more than 8 levels, the largest change):
+
+| build | GPU | look |
+|---|---|---|
+| main | 43.1 | – |
+| cut 10 m | 25.5 | 1.9 %, 0 %, 4 |
+| cut 15 m | 18.7 | 3.9 %, 0.5 %, 37 |
+| **cut 20 m** | 14.5 | 5.6 %, 1.1 %, 44 |
+| cut 30 m | 18.0 | 7.7 %, 1.7 %, 120 |
+| merge 15 x 13 m only | 31.5 | 4.0 %, 0 % (0.1 % over 2), 20 |
+| merge 25 x 19 m only | 23.4 | 5.1 %, 0.07 %, 46 |
+| **cut 20 + merge 15 (shipped)** | 12.6 | 7.2 %, 1.1 %, 43 (mean 4.4 levels; mean luma 43.44 -> 43.28) |
+| cut 20 + merge 25 | 12.7 | 7.7 %, 1.1 %, 46 |
+
+20 m is the knee (30 m buys nothing more and starts to show); past the cut the merge adds about 2 ms, and a bigger cell saves
+nothing more for more change. What changes: the faint near tail of the hotel's reflection under the boom ends a little further
+out. The marina at 20:30: 11.0 -> 10.9 ms, 0 pixels differ (the sun at -0.9 deg, no streak in view). Ski Run at 20:12 (the sun at
++2.1 deg, the south's lamps switching on): 0.8 % of pixels by up to 19 levels (the merged lamps' mean switch-on). One draw more.
+
 ## Performance round (2026-11-28: render/night.js, engine/governor.js, main.js)
 
 Measured on the M5 Pro Mac, headless Chrome, the built page (`npm run build:v2` served as a visitor sees it), 3024 x 1720 (a

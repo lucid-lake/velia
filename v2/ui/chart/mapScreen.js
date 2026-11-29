@@ -25,6 +25,7 @@ import { mountChartFact } from './chartFact.js';
 const PANEL_W = '300px';   // the narrow panel at every window size (was clamp(300px, 26vw, 360px): 300 px was its narrow-window floor)
 const ZOOM_IN_S = 0.9;       // the entrance's zoom into the pin
 const ZOOM_IN_MPP = 1.6;     // how close it ends (the pin's cove)
+const ZOOM_IN_SMOOTHING = 'medium';   // the ground's image filtering during that zoom (the shell fades over it); 'high' once it settles
 const MENU_MPP = 3.2;        // the menu's first zoom: the bay about the boat
 const MENU_MPP_BOX = 5;      // a phone's small box: more of the bay
 
@@ -161,7 +162,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     const at = pin && Number.isFinite(pin.x) ? pin : b;
     if (!at) return;
     chart.select(null);
-    chart.setView({ center: { x: at.x, z: at.z }, mpp: ZOOM_IN_MPP, animate: true, duration: ZOOM_IN_S });
+    chart.setView({ center: { x: at.x, z: at.z }, mpp: ZOOM_IN_MPP, animate: true, duration: ZOOM_IN_S, smoothing: ZOOM_IN_SMOOTHING });
   }
   // a phone: the lake sleeps under the opaque menu (the render loop reads the attribute; main.js)
   function lake(paused) { html.toggleAttribute('data-lake-paused', !!paused); }

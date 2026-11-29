@@ -12,6 +12,7 @@
 //   night.attachTerrain(terrain.hbgl)               the glitter streaks' pipeline (its shore test reads the terrain's heights)
 //   night.draw(pass, c, sky, heightsBG)             after the sky: the stars, the town lights, the boat's lights, their streaks on the water
 //   night.setRace(f32, n)                           step D: a night race's lit marks (regatta/nightMarks.js raceLights), n 0 for none
+//   streakLamps(L) → { count, data, m }             a region's lamps merged for the streaks only (STREAK_MERGE); the glows keep every lamp
 import { NIGHT, decodeStars, decodeLights, navLights, navMode, NAV_GLOW, FAR_POINT, GLOW_FLOATS, STAR_FLOATS, LIGHT_FLOATS } from '../sim/night.js';
 import { NIGHT_READ } from './night-read.js';
 import { ATMO_WGSL, SKY_READ } from './sky.js';
@@ -26,7 +27,7 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // feat/v2-sky-v1-grade: v1's desktop map (4K, 2.4 MB, its desktop size: src/core/index.js), one channel (r8unorm: the same 8 MB of GPU memory
 // as the 2K map in rgba8 was); a phone never fetches it
 export const NIGHT_FILES = Object.freeze({ mw: '/data/sky/milkyway-4k.webp', tint: '/data/sky/milkyway-tint.png', mwSize: [4096, 2048], tintSize: [256, 128], mwFormat: 'r8unorm' });
-export const CAPS = Object.freeze({ stars: 10000, lights: 32768, nav: 5, race: 24 });   // nav: the sidelights, the sternlight, the anchor light, the steaming light   // race: step D's lit marks (24 since the glass boat's three nav lights, 2026-11-18) (regatta/nightMarks.js NIGHT_MARKS.max: 12), then the channel markers' lamps (v2/sim/channelMarks.js markLights)
+export const CAPS = Object.freeze({ stars: 10000, lights: 32768, nav: 5, race: 24, merged: 1024 });   // nav: the sidelights, the sternlight, the anchor light, the steaming light   // race: step D's lit marks (24 since the glass boat's three nav lights, 2026-11-18) (regatta/nightMarks.js NIGHT_MARKS.max: 12), then the channel markers' lamps (v2/sim/channelMarks.js markLights)   // merged: the streaks' list of a region's merged lamps (streakLamps)
 export const NAV_HALO = Object.freeze({ ring: 0.09, ringK: 2.5, bloom: 0, core: 400 });   // the nav halo's coloured ring (HDR at full on) and its fall (r² × ringK over the quad); bloom: the white bloom's share kept
 export const GLOW = Object.freeze({ townRadiance: 0.5, minPx: 3.0, energyPow: 1.4, townsBelowDeg: 4 });   // a town window's HDR radiance when on; the point's least size on screen; the far light's energy fall-off
 // the lights in the water: each town and nav light's glitter streak, the glint of a point light off the wind's waves (the
@@ -59,6 +60,42 @@ export const GLOW_STREAK = Object.freeze({ gain: 1.0, navGain: 0.003, longShare:
 // six vertices an instance (indexed), as many as the quad had. streakCover and streakStrip are the same in JS (the tests read them)
 export const STREAK_COVER = Object.freeze({ sigmas: 6, margin: 1.25, footK: 2, bisect: 8 });
 export const STREAK_INDEX = Object.freeze([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]);   // near (0 1), xc (2 3), far (4 5): left, right
+// perf(v2) look trims 2026-11-29: a town lamp's streak is not drawn in the first nearM metres from the eye along its column (the
+// part under the boat's bow and just past it: about 60 % of the streaks' pixels at Ski Run after sunset); it fades in over fadeM
+// past that, so there is no start line. A lamp whose bright part is nearer (its mirror point xM: a close, high lamp) keeps it: the
+// cut is never past nearK x xM. The boat's own nav lights and the race marks keep their whole streak
+export const STREAK_NEAR = Object.freeze({ nearM: 20, fadeM: 6, nearK: 0.5 });
+// where a town lamp's streak starts drawing (m from the eye along its column) and its fade-in there: 0 past the cut, 1 from cut + fadeM
+export const streakCut = ({ xM }) => Math.min(STREAK_NEAR.nearM, STREAK_NEAR.nearK * xM);
+export const streakFade = (x, cut) => (cut > 0 ? smoothstep01((x - cut) / STREAK_NEAR.fadeM) : 1);
+const smoothstep01 = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+// perf(v2) look trims 2026-11-29: the south's facade lamps (855, a 7 m x 6.4 m grid on the towers' faces) are merged for the
+// streaks into one lamp a cell (cellM across, rowM up), m lamps in one: at their mean place, the switch-on elevation their mean,
+// the colour the mean of their colours at unit luminance. The streak shader draws a merged lamp as m lamps at one point (its
+// intensity x m, the cut and the soft shoulder per lamp), so its light and its length are those of the m lamps it stands for;
+// only their spread (metres, at hundreds of metres to kilometres) is gone. The lamps on the shore are still drawn one by one
+export const STREAK_MERGE = Object.freeze({ cellM: 15, rowM: 13 });
+const LUM = [0.2126, 0.7152, 0.0722];
+// the shown level of a streak pixel of radiance lum from a lamp standing for m (STREAKS_WGSL fs: the soft shoulder per lamp)
+export const streakShown = (lum, m = 1) => { const x = Math.pow(lum / (GLOW_STREAK.ref * m), GLOW_STREAK.gamma); return m * GLOW_STREAK.cap * x / (1 + x); };
+// L: decoded lights (sim/night.js decodeLights) → glow records (GLOW_FLOATS each: x, y, z, size | r, g, b, on), the colour's
+// luminance the count m; lamps merge only with lamps of the same size (a lamp's streak energy goes with its size)
+export function streakLamps(L, { cellM = STREAK_MERGE.cellM, rowM = STREAK_MERGE.rowM } = {}) {
+  const cells = new Map(), d = L.data;
+  for (let i = 0; i < L.count; i++) {
+    const k = i * LIGHT_FLOATS, key = `${Math.floor(d[k] / cellM)},${Math.floor(d[k + 2] / cellM)},${Math.floor(d[k + 1] / rowM)},${d[k + 6]}`;
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = { n: 0, x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, on: 0, size: d[k + 6] }));
+    const y = Math.max(LUM[0] * d[k + 3] + LUM[1] * d[k + 4] + LUM[2] * d[k + 5], 1e-6);
+    c.n++; c.x += d[k]; c.y += d[k + 1]; c.z += d[k + 2]; c.r += d[k + 3] / y; c.g += d[k + 4] / y; c.b += d[k + 5] / y; c.on += d[k + 7];
+  }
+  const out = new Float32Array(cells.size * GLOW_FLOATS);
+  let o = 0;
+  for (const c of cells.values()) {   // the colour: the mean at unit luminance, x n (its luminance is n)
+    out.set([c.x / c.n, c.y / c.n, c.z / c.n, c.size, c.r, c.g, c.b, c.on / c.n], o); o += GLOW_FLOATS;
+  }
+  return { count: cells.size, data: out, m: L.count / Math.max(cells.size, 1) };
+}
 // the drawn half width (m) at x metres along the column: the eye he and the lamp hl metres up, D metres apart (horizontally),
 // sg the waves' slope rms, fpx the focal length in pixels
 export function streakCover({ x, D, he, hl, sg, fpx }) {
@@ -70,15 +107,19 @@ export function streakCover({ x, D, he, hl, sg, fpx }) {
   }
   return STREAK_COVER.margin * wT;
 }
-// the strip's three cross-sections [[x, half width] x 3] for a quad from xNear (half width wN) to xFar (wF)
-export function streakStrip({ xNear, xFar, wN, wF, ...lamp }) {
+// the strip's three cross-sections [[x, half width] x 3] for a quad from xNear (half width wN) to xFar (wF); cut: the near cut
+// (STREAK_NEAR: drawn from max(xNear, cut)); null when nothing of it is left
+export function streakStrip({ xNear, xFar, wN, wF, cut = 0, ...lamp }) {
   const quad = (x) => wN + (wF - wN) * (x - xNear) / (xFar - xNear), f = (x) => quad(x) - streakCover({ x, ...lamp });
+  const x0 = Math.max(xNear, cut);
+  if (xFar <= x0) return null;
   let xc;
   if (f(xNear) <= 0) xc = xNear;
   else if (f(xFar) >= 0) xc = xFar;
   else { let lo = xNear, hi = xFar; for (let k = 0; k < STREAK_COVER.bisect; k++) { const m = 0.5 * (lo + hi); if (f(m) > 0) lo = m; else hi = m; } xc = hi; }
+  xc = Math.max(xc, x0);
   const w = (x) => Math.min(quad(x), streakCover({ x, ...lamp }));
-  return [[xNear, w(xNear)], [xc, xc === xFar ? w(xc) : quad(xc)], [xFar, w(xFar)]];
+  return [[x0, w(x0)], [xc, xc === xFar ? w(xc) : quad(xc)], [xFar, w(xFar)]];
 }
 export const STREAKS_WGSL = (frameStruct) => `diagnostic(off, derivative_uniformity);
 ${frameStruct}
@@ -89,7 +130,7 @@ struct Glow { p: vec4f, c: vec4f }
 @group(1) @binding(1) var<storage, read> G: array<Glow>;
 ${TERRAIN_BIND(2)}
 ${TERRAIN_HEIGHT}
-struct SV { @builtin(position) pos: vec4f, @location(0) wp: vec2f, @location(1) @interpolate(flat) quad: vec4f, @location(2) @interpolate(flat) lp: vec4f, @location(3) @interpolate(flat) col: vec4f, @location(4) @interpolate(flat) dir: vec2f }
+struct SV { @builtin(position) pos: vec4f, @location(0) wp: vec2f, @location(1) @interpolate(flat) quad: vec4f, @location(2) @interpolate(flat) lp: vec4f, @location(3) @interpolate(flat) col: vec4f, @location(4) @interpolate(flat) dir: vec2f, @location(5) @interpolate(flat) mc: vec2f }   // mc: the lamps in this one (streakLamps), the near cut (m)
 const COX_A = ${AA.cox[0]}; const COX_B = ${AA.cox[1]}; const COX_SHARE = ${AA.coxShare};
 const LONG = ${GLOW_STREAK.longShare.toFixed(3)}; const NMAX = ${GLOW_STREAK.nMax.toFixed(2)}; const CUT = ${(GLOW_STREAK.ref * Math.pow(GLOW_STREAK.cutK / (1 - GLOW_STREAK.cutK), 1 / GLOW_STREAK.gamma)).toExponential(4)};   // the radiance whose shown level is cutK of cap
 const PI = 3.14159265;
@@ -112,9 +153,11 @@ fn cover(x: f32, D: f32, he: f32, hl: f32, sg: f32, fpx: f32) -> f32 {
 }
 fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x, ${GLOW_STREAK.peakMin.toFixed(1)}, ${GLOW_STREAK.peakMax.toFixed(1)}); }
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SV {
-  let g = G[ii]; let nav = GU.mode > 2.5;
+  let g = G[ii]; let nav = GU.mode > 2.5 && GU.mode < 3.5;   // 2: town lamps, 3: nav lights and race marks, 4: merged town lamps
+  // a merged lamp (mode 4) stands for m lamps at one point: its colour's luminance (streakLamps)
+  let lamps = select(1.0, max(dot(g.c.rgb, vec3f(0.2126, 0.7152, 0.0722)), 1.0), GU.mode > 3.5);
   let sec = vi / 2u; let sSide = select(-1.0, 1.0, (vi & 1u) == 1u);   // the strip's cross-section (STREAK_INDEX) and side
-  var o: SV; o.quad = vec4f(0.0); o.wp = vec2f(0.0); o.lp = vec4f(0.0); o.col = vec4f(0.0); o.dir = vec2f(1.0, 0.0);
+  var o: SV; o.quad = vec4f(0.0); o.wp = vec2f(0.0); o.lp = vec4f(0.0); o.col = vec4f(0.0); o.dir = vec2f(1.0, 0.0); o.mc = vec2f(1.0, 0.0);
   let off = vec4f(2.0, 2.0, 2.0, 1.0);
   let sunE = asin(clamp(F.sun.y, -1.0, 1.0)) * 57.29578;
   var on = g.c.w;
@@ -135,7 +178,7 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
   // its intensity; windK: a lamp's real light is far over the night water's, so its streak stays as clear in chop as in light
   // air, where our dimmer lamps' would fade into the wider lobe (the length and the breaks are still the wind's)
   let windK = pow(mssAxis() / (0.5 * COX_SHARE * (COX_A * ${GLOW_STREAK.windRef.toFixed(2)} + COX_B)), ${GLOW_STREAK.windPow.toFixed(2)});
-  let I = ev / (fpx * fpx) * dist * dist * select(windK * ${GLOW_STREAK.gain.toFixed(3)}, ${GLOW_STREAK.navGain.toFixed(4)}, nav);
+  let I = lamps * ev / (fpx * fpx) * dist * dist * select(windK * ${GLOW_STREAK.gain.toFixed(3)}, ${GLOW_STREAK.navGain.toFixed(4)}, nav);
   // the slopes and the streak's extent: the peak at the mirror point, the length where it falls under CUT
   let s2 = mssAxis(); let sg = sqrt(s2);
   let tanM = (he + hl) / D; let bM = atan(tanM); let sinM = sin(bM);
@@ -144,7 +187,7 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
   let gm = smith1(sinM, sg); 
   let sx = sqrt(s2 + pow(0.4 * D / (2.0 * fpx * hl), 2.0)); let sz = sqrt(s2 + pow(0.2 / fpx, 2.0));
   let pk = I / rl2 * fr * gm * gm / (4.0 * sinM) / (2.0 * PI * sx * sz);
-  if (pk < CUT * 1.04) { o.pos = off; return o; }   // too dim to show anywhere: no shore test, no quad (most far lights)
+  if (pk < CUT * 1.04 * lamps) { o.pos = off; return o; }   // too dim to show anywhere: no shore test, no quad (most far lights; a merged lamp: each of its m)
   // the shore test: the ground on the path from the mirror point up to the light (its last 8 % is the lamp's own ground)
   var clear = 1e9;
   for (var k = 1; k <= ${GLOW_STREAK.shoreSteps}; k++) {
@@ -155,12 +198,14 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
     clear = min(clear, hl * t - gh - can);
   }
   let vis = smoothstep(-${GLOW_STREAK.clear.toFixed(1)}, ${GLOW_STREAK.clear.toFixed(1)}, clear);
-  let n = min(sqrt(max(2.0 * log(max(pk * vis / CUT, 1.0)), 0.0)), NMAX);
+  let n = min(sqrt(max(2.0 * log(max(pk * vis / (CUT * lamps), 1.0)), 0.0)), NMAX);
   if (n < 0.25) { o.pos = off; return o; }
   let bNear = min(bM + 2.0 * n * sg, 1.45); let bFar = bM - 2.0 * (n + 0.5) * sg;
   let xNear = max(he / tan(bNear), 0.3);
   let xFar = select(D, min(he / tan(bFar), D), bFar > 1e-5);
-  if (xFar <= xNear) { o.pos = off; return o; }
+  let cut = select(min(${STREAK_NEAR.nearM.toFixed(1)}, ${STREAK_NEAR.nearK.toFixed(2)} * xM), 0.0, nav);   // the near cut (STREAK_NEAR, streakCut)
+  let x0 = max(xNear, cut);
+  if (xFar <= x0) { o.pos = off; return o; }
   // the quad the streak is shaded on (its uv, its fades): from xNear to xFar, its half width at each end (2 s he (1 - x/D)
   // a slope s at a grazing look, wider for a high light, at least 3 px); the fragment rebuilds its uv from these
   let wN = max(3.0 * n * sg * (he + 0.3 * hl) * (1.0 - xNear / D) + 0.3, 3.0 * xNear / fpx);
@@ -176,7 +221,8 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
     for (var k2 = 0; k2 < ${STREAK_COVER.bisect}; k2++) { let m = 0.5 * (lo + hi); if (wN + quadW * (m - xNear) - cover(m, D, he, hl, sg, fpx) > 0.0) { lo = m; } else { hi = m; } }
     xc = hi;
   }
-  let x = select(select(xc, xFar, sec == 2u), xNear, sec == 0u);
+  xc = max(xc, x0);
+  let x = select(select(xc, xFar, sec == 2u), x0, sec == 0u);
   var w = wN + quadW * (x - xNear);
   if (sec != 1u || xc == xFar) { w = min(w, cover(x, D, he, hl, sg, fpx)); }
   let p2 = E.xz + dir * x + side * (sSide * w);
@@ -185,7 +231,7 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
   let k = clamp(1.0 - hOcc / he, 0.5, 0.995);
   let q = E + (vec3f(p2.x, 0.0, p2.y) - E) * k;
   o.pos = F.viewProj * vec4f(q, 1.0);
-  o.wp = p2; o.quad = vec4f(xNear, xFar, wN, wF); o.lp = vec4f(L, I * vis); o.col = vec4f(g.c.rgb, select(${GLOW_STREAK.sat.toFixed(2)}, 1.0, nav)); o.dir = dir;   // w: the chroma lift (a town lamp's; a nav lens is already pure)
+  o.wp = p2; o.quad = vec4f(xNear, xFar, wN, wF); o.lp = vec4f(L, I * vis); o.col = vec4f(g.c.rgb, select(${GLOW_STREAK.sat.toFixed(2)}, 1.0, nav)); o.dir = dir; o.mc = vec2f(lamps, cut);   // w: the chroma lift (a town lamp's; a nav lens is already pure)
   return o;
 }
 // the long waves' slope at p (world xz) and the variance their faded parts hand to the lobe
@@ -243,13 +289,16 @@ fn quadUV(p: vec2f, dir: vec2f, q: vec4f) -> vec2f {
   // the quad's edges fade (its bound is generous; no hard line), the near end too
   let e = ${GLOW_STREAK.edge.toFixed(2)};
   lum *= (1.0 - smoothstep(1.0 - e, 1.0, abs(uv.x))) * smoothstep(0.0, e, uv.y) * (1.0 - smoothstep(1.0 - 0.5 * e, 1.0, uv.y));
+  // the near cut's fade-in (STREAK_NEAR: none before the cut, full fadeM past it, along the column from the eye)
+  if (v.mc.y > 0.0) { lum *= smoothstep(v.mc.y, v.mc.y + ${STREAK_NEAR.fadeM.toFixed(1)}, dot(v.wp - F.cam.xz, v.dir)); }
   // the light's hue, its chroma lifted by sat (the night's Purkinje shift and the tone curve grey a dim warm light on the navy;
   // the eye sees a lamp's streak as warm as the lamp)
   let y0 = dot(v.col.rgb, vec3f(0.2126, 0.7152, 0.0722));
   let c = max(mix(vec3f(y0), v.col.rgb, v.col.w), vec3f(0.0));
   // the shown level: the glint's radiance over a soft shoulder to cap (x^gamma first, 1: none), so a glint never burns white
-  let x = pow(lum / ${GLOW_STREAK.ref.toExponential(3)}, ${GLOW_STREAK.gamma.toFixed(3)});
-  let shown = ${GLOW_STREAK.cap.toFixed(4)} * x / (1.0 + x);
+  // a merged lamp: m lamps' each (the shoulder per lamp, as when they were drawn one by one)
+  let x = pow(lum / (${GLOW_STREAK.ref.toExponential(3)} * v.mc.x), ${GLOW_STREAK.gamma.toFixed(3)});
+  let shown = v.mc.x * ${GLOW_STREAK.cap.toFixed(4)} * x / (1.0 + x);
   return vec4f(c * (shown / max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-3)), 1.0);
 }`;
 
@@ -356,10 +405,12 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
   const navBuf = device.createBuffer({ label: 'night-nav', size: CAPS.nav * GLOW_FLOATS * 4, usage: BUF.STORAGE | BUF.COPY_DST });
   const nav = new Float32Array(CAPS.nav * GLOW_FLOATS);
   const raceBuf = device.createBuffer({ label: 'night-race', size: CAPS.race * GLOW_FLOATS * 4, usage: BUF.STORAGE | BUF.COPY_DST });
+  const mergedBuf = device.createBuffer({ label: 'night-streak-lamps', size: CAPS.merged * GLOW_FLOATS * 4, usage: BUF.STORAGE | BUF.COPY_DST });   // a region's lamps merged for the streaks (streakLamps)
   const stripBuf = device.createBuffer({ label: 'night-streak-strip', size: STREAK_INDEX.length * 2, usage: BUF.INDEX | BUF.COPY_DST });   // perf(v2): the streaks' strip (STREAK_INDEX)
   device.queue.writeBuffer(stripBuf, 0, new Uint16Array(STREAK_INDEX));
   const glowU = [new Float32Array([0, GLOW.townRadiance, GLOW.minPx, 1000]), new Float32Array([1, 0, NAV_GLOW.minPx, 1000]),   // A1: the nav lights' own floor (v1's 22 px)
-    new Float32Array([2, GLOW.townRadiance, GLOW.minPx, 1000]), new Float32Array([3, 0, NAV_GLOW.minPx, 1000])];   // their streaks in the water (the glows' own floors: a streak reflects its light as drawn)
+    new Float32Array([2, GLOW.townRadiance, GLOW.minPx, 1000]), new Float32Array([3, 0, NAV_GLOW.minPx, 1000]),   // their streaks in the water (the glows' own floors: a streak reflects its light as drawn)
+    new Float32Array([4, GLOW.townRadiance, GLOW.minPx, 1000])];   // a region's merged lamps' streaks (streakLamps)
   const glowBufs = glowU.map((_, i) => device.createBuffer({ label: `night-glow-${i}`, size: 16, usage: BUF.UNIFORM | BUF.COPY_DST }));
   // the night group (the sky draw's group 2, the stars' too): the record, the maps, the sampler, the stars
   const bgl = device.createBindGroupLayout({ label: 'night', entries: [
@@ -371,12 +422,13 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
   const bgNav = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[1] } }, { binding: 1, resource: { buffer: navBuf } }] });
   const bgTownsR = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[2] } }, { binding: 1, resource: { buffer: lightsBuf } }] });
   const bgNavR = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[3] } }, { binding: 1, resource: { buffer: navBuf } }] });
+  const bgMergedR = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[4] } }, { binding: 1, resource: { buffer: mergedBuf } }] });
   // step D: the race's lit marks draw as nav lights (the halo, its 22 px floor, the faint image in the water) from their own list
   const bgRace = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[1] } }, { binding: 1, resource: { buffer: raceBuf } }] });
   const bgRaceR = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[3] } }, { binding: 1, resource: { buffer: raceBuf } }] });
   const moon = createMoon(place ?? undefined);
   const M = new Float32Array(9);
-  const state = { loaded: false, loading: null, error: null, stars: 0, lights: 0, base: 0, extra: 0, band: 0, k: 0, bytes: 0, loadMs: 0, race: 0, milkyWay: !!milkyWay, streaks: false };
+  const state = { loaded: false, loading: null, error: null, stars: 0, lights: 0, base: 0, extra: 0, band: 0, k: 0, bytes: 0, loadMs: 0, race: 0, milkyWay: !!milkyWay, streaks: false, merged: 0 };   // merged: the streaks' merged lamps standing for the region's (extra)
   device.queue.writeBuffer(nuBuf, 0, NU);
   for (let i = 0; i < glowU.length; i++) device.queue.writeBuffer(glowBufs[i], 0, glowU[i]);
 
@@ -394,6 +446,9 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
     const m = Math.min(extra.count, CAPS.lights - state.base);
     if (m > 0) device.queue.writeBuffer(lightsBuf, state.base * GLOW_FLOATS * 4, glowsOf(extra, m));
     state.lights = state.base + m; state.extra = m; extra.done = true;
+    // the streaks draw the region's lamps merged (streakLamps), when all of them are in and the merged list fits
+    const S = m === extra.count ? streakLamps(extra) : null;
+    if (S && S.count > 0 && S.count <= CAPS.merged) { device.queue.writeBuffer(mergedBuf, 0, S.data); state.merged = S.count; }
   }
   return {
     // url: a VLT1 file (tools/v2-lights-pack.mjs); idempotent; the lake's lights may come before or after it
@@ -404,7 +459,7 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
         extra = decodeLights(a); writeExtra(); return true;
       })().catch((e) => { errors.push(`night: ${e?.message ?? e}`); return false; }));
     },
-    bgl, bg, moon, stats: state, textures: { tMW, tMWt }, buffers: { nuBuf, starsBuf, lightsBuf, navBuf, raceBuf },
+    bgl, bg, moon, stats: state, textures: { tMW, tMWt }, buffers: { nuBuf, starsBuf, lightsBuf, navBuf, raceBuf, mergedBuf },
     // step D: a night race's lit marks for this frame (GLOW_FLOATS each); n 0 draws none (a day race, outside a race)
     setRace(f32, n = 0) {
       const k = Math.max(0, Math.min(CAPS.race, n | 0));
@@ -469,6 +524,7 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
       state.band = band; state.k = levels.k;
       for (const u of glowU) u[3] = focalPx;
       device.queue.writeBuffer(glowBufs[0], 0, glowU[0]); device.queue.writeBuffer(glowBufs[2], 0, glowU[2]);
+      if (state.merged > 0) device.queue.writeBuffer(glowBufs[4], 0, glowU[4]);
       if (pose && dims) navLights(nav, { pose, sunElevDeg, eye, dims, anchored: !!pose.anchorLight, mastHead, mode: navMode(pose) }), device.queue.writeBuffer(navBuf, 0, nav);
       if ((pose && dims) || state.race > 0) { device.queue.writeBuffer(glowBufs[1], 0, glowU[1]); device.queue.writeBuffer(glowBufs[3], 0, glowU[3]); }   // step D: the race's marks share the nav lights' record
       state.navOn = !!(pose && dims) && sunElevDeg < 1.5;
@@ -488,7 +544,11 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
       // their glitter streaks on the water (most lights cull in the vertex stage: too dim, too far, or no water before them)
       if (!state.streaks || !heightsBG) return;
       pass.setPipeline(reg.get('night-streaks')); pass.setBindGroup(2, heightsBG); pass.setIndexBuffer(stripBuf, 'uint16');
-      if (state.townsOn) { pass.setBindGroup(1, bgTownsR); pass.drawIndexed(STREAK_INDEX.length, state.lights); c.calls++; c.triangles += state.lights * 4; }
+      if (state.townsOn) {   // the lake's lamps one by one; a region's merged (its lamps follow the lake's in the list: drawn as the merged list instead)
+        const n = state.merged > 0 ? state.base : state.lights;
+        pass.setBindGroup(1, bgTownsR); pass.drawIndexed(STREAK_INDEX.length, n); c.calls++; c.triangles += n * 4;
+        if (state.merged > 0) { pass.setBindGroup(1, bgMergedR); pass.drawIndexed(STREAK_INDEX.length, state.merged); c.calls++; c.triangles += state.merged * 4; }
+      }
       if (state.navOn) { pass.setBindGroup(1, bgNavR); pass.drawIndexed(STREAK_INDEX.length, CAPS.nav); c.calls++; c.triangles += CAPS.nav * 4; }
       if (state.race > 0) { pass.setBindGroup(1, bgRaceR); pass.drawIndexed(STREAK_INDEX.length, state.race); c.calls++; c.triangles += state.race * 4; }
     },
