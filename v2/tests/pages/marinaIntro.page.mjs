@@ -1,12 +1,12 @@
-// The marina's opening overview (v2/ui/marinaIntro.js, main.js placeCamera) on the real page, from the home card's Set sail at the
+// The marina's opening fly-over (v2/ui/marinaIntro.js, main.js placeCamera) on the real page, from the home card's Set sail at the
 // marina's slip (?arrival=1: the page tests run in an automated browser, where it is off by default):
-//   - armed behind the home card: the camera is already on the overview (the loading card lifted onto it)
-//   - the overview frame shows her and the gap (and the free wall's head) on screen, above a desktop's cockpit; the crew drawn
-//   - it holds still, the pilot waits; then one move down into the Boat view, the pilot casting off during it; 5-8 s in all
-//   - a key during the hold shortens it (the Boat view within about 2.5 s), no jump on the next frame
-//   - the first throttle touch during the hold casts off and shortens it
+//   - armed behind the home card: the camera is already on the opening pose (the loading card lifted onto it)
+//   - 1 s in, the frame shows her and the gap (and the free wall's head) on screen, above a desktop's cockpit; the crew drawn
+//   - the camera never stops before it lands; the pilot waits, then casts off as it comes down; 9 s in all
+//   - a key during it shortens it (the Boat view within about 2.5 s), no jump on the next frame
+//   - the first throttle touch during it casts off and shortens it
 //   - Reduce Motion skips it; ?arrival=0 never arms it
-// MARINA_INTRO_SHOTS=<dir> also writes a still of the overview frame.
+// MARINA_INTRO_SHOTS=<dir> also writes a still 1 s in.
 // Run by `npm run test:pages:v2 -- marinaIntro` (LAKESHORE_BASE set), or node v2/tests/pages/marinaIntro.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -48,22 +48,27 @@ try {
   {
     const { ctx, page, errors } = await open(`${BASE}/?${Q}&arrival=1`);
     const r0 = await read(page);
-    check(r0.intro.phase === 'armed' && r0.y > 60, `on the card: armed, the camera already on the overview (${r0.intro.phase}, eye ${r0.y.toFixed(0)} m up)`);
+    check(r0.intro.phase === 'armed' && r0.y > 60, `on the card: armed, the camera already on the opening pose (${r0.intro.phase}, eye ${r0.y.toFixed(0)} m up)`);
+    await page.evaluate(() => { const R = (window.__eyes = []); const f = () => { const V = window.__velia; if (V.intro.state.phase === 'move') R.push([performance.now(), V.intro.state.tau, ...V.camera.eye]); if (V.intro.state.phase !== 'done') requestAnimationFrame(f); }; requestAnimationFrame(f); });
     await pickMode(page, 'sail');
-    check(await until(page, () => window.__velia.intro.state.phase === 'hold' && window.__velia.intro.state.t > 1.0), 'it plays on Set sail and holds');
+    check(await until(page, () => window.__velia.intro.state.phase === 'move' && window.__velia.intro.state.t > 1.0), 'it plays on Set sail');
     const r1 = await read(page, { her: BERTH, gap: GAP, head: HEAD });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/marina-intro-overview.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/marina-intro-1s.png` });
     check(onScreen(r1.at.her) && onScreen(r1.at.gap) && onScreen(r1.at.head), `the overview shows her (${fmt(r1.at.her)}), the gap (${fmt(r1.at.gap)}) and the wall's head (${fmt(r1.at.head)})`);
     check(r1.at.her[1] < r1.at.gap[1] && r1.at.gap[1] < r1.at.head[1], 'the way out reads bottom to top: her berth, the gap, the wall\'s head');
     check(r1.dHer < 160 && r1.crew > 0, `the crew drawn from the overview (${r1.dHer.toFixed(0)} m, ${r1.crew} figures)`);
-    check(r1.pilot === 'armed' && r1.berthed, `the pilot waits in the hold (${r1.pilot}, berthed ${r1.berthed})`);
+    check(r1.pilot === 'armed' && r1.berthed, `the pilot waits in the opening (${r1.pilot}, berthed ${r1.berthed})`);
     const t0 = Date.now();
     const cast = await until(page, () => ['astern', 'turn', 'out'].includes(window.__velia.sailOut?.()?.state), 9000);
     const r2 = await read(page);
-    check(cast && r2.intro.phase === 'descend', `the pilot casts off during the move (${r2.pilot}, ${r2.intro.phase} at ${r2.intro.t} s)`);
+    check(cast && r2.intro.phase === 'move', `the pilot casts off as it comes down (${r2.pilot}, ${r2.intro.phase} at ${r2.intro.t} s)`);
     check(await until(page, () => window.__velia.intro.state.phase === 'done', 9000), 'it ends');
     const r3 = await read(page);
-    check(r3.intro.endedBy === 'time' && r3.intro.t >= 5 && r3.intro.t <= 8.2 && (Date.now() - t0) / 1000 < 9, `in the Boat view after ${r3.intro.t} s of its clock`);
+    check(r3.intro.endedBy === 'time' && r3.intro.t >= 7 && r3.intro.t <= 9.2 && (Date.now() - t0) / 1000 < 11, `in the Boat view after ${r3.intro.t} s of its clock`);
+    // never still: over every 100 ms of the path (the first 0.3 s and the last 0.6 s aside: its ease in and the landing) the eye moved
+    const E = await page.evaluate(() => window.__eyes), still = [];
+    for (let i = 0, j = 0; i < E.length; i++) { while (j < E.length && E[j][0] - E[i][0] < 100) j++; if (j >= E.length) break; if (E[i][1] < 0.3 || E[j][1] > 9 - 0.6) continue; const d = Math.hypot(E[j][2] - E[i][2], E[j][3] - E[i][3], E[j][4] - E[i][4]); if (d < 0.05) still.push(`${E[i][1].toFixed(2)} s`); }
+    check(E.length > 100 && still.length === 0, `the camera never stops before it lands (${E.length} frames; still at ${still.slice(0, 4).join(', ') || 'none'})`);
     await page.waitForTimeout(300);
     const r4 = await read(page);
     check(r4.d < 18 && r4.y < 6, `the Boat view after it (the marina view: ${r4.d.toFixed(1)} m off, eye ${r4.y.toFixed(1)} m)`);
@@ -73,14 +78,14 @@ try {
   {
     const { ctx, page } = await open(`${BASE}/?${Q}&arrival=1`);
     await pickMode(page, 'sail');
-    await until(page, () => window.__velia.intro.state.phase === 'hold' && window.__velia.intro.state.t > 0.5);
+    await until(page, () => window.__velia.intro.state.phase === 'move' && window.__velia.intro.state.t > 0.5);
     const a = await read(page);
     await page.keyboard.press('Shift');   // a key with nothing of its own
     const b = await page.evaluate(() => window.__velia.intro.state);
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     const c = await read(page);
     const jump = Math.hypot(...c.eye.map((v, i) => v - a.eye[i]));
-    check(b.phase === 'descend' && b.skipped, `a key in the hold starts the move at once (${b.phase}, skipped ${b.skipped})`);
+    check(b.phase === 'move' && b.skipped, `a key during it speeds it up at once (${b.phase}, skipped ${b.skipped})`);
     check(jump < 8, `no jump: the eye moved ${jump.toFixed(2)} m over the next frames`);
     const t0 = Date.now();
     check(await until(page, () => window.__velia.intro.state.phase === 'done', 6000) && (Date.now() - t0) / 1000 < 3.5, `in the Boat view within about 2.5 s (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
@@ -89,12 +94,12 @@ try {
   {
     const { ctx, page } = await open(`${BASE}/?${Q}&arrival=1`);
     await pickMode(page, 'sail');
-    await until(page, () => window.__velia.intro.state.phase === 'hold' && window.__velia.intro.state.t > 0.3 && window.__velia.sea?.berthed);
+    await until(page, () => window.__velia.intro.state.phase === 'move' && window.__velia.intro.state.t > 0.3 && window.__velia.sea?.berthed);
     await page.evaluate(() => document.activeElement?.blur?.());   // the Set sail button let go of the keys
     await page.keyboard.press('Minus');   // the first throttle touch
     const off = await until(page, () => !window.__velia.sea.berthed, 4000);
     const b = await page.evaluate(() => window.__velia.intro.state);
-    check(off && b.skipped, `a throttle touch in the hold casts off and shortens it (berthed ${!off}, skipped ${b.skipped})`);
+    check(off && b.skipped, `a throttle touch during it casts off and shortens it (berthed ${!off}, skipped ${b.skipped})`);
     await ctx.close();
   }
   {
@@ -103,7 +108,7 @@ try {
     await pickMode(page, 'sail');
     await page.waitForTimeout(1500);
     const r = await read(page);
-    check(r0.intro.phase !== 'armed' && !['hold', 'descend'].includes(r.intro.phase) && r.d < 18, `Reduce Motion skips it (${r0.intro.phase} → ${r.intro.phase}; ${r.d.toFixed(1)} m off)`);
+    check(r0.intro.phase !== 'armed' && r.intro.phase !== 'move' && r.d < 18, `Reduce Motion skips it (${r0.intro.phase} → ${r.intro.phase}; ${r.d.toFixed(1)} m off)`);
     await ctx.close();
   }
   {

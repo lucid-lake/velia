@@ -1,10 +1,10 @@
-// The marina's opening overview (v2/ui/marinaIntro.js): the overview frames the basin, the gap and her in 16:9 and 4:3; it holds, then
-// one continuous move down into the Boat view with bounded acceleration and no velocity step; any input shortens it (never a wait, never
-// a snap); the pilot waits only through the hold; Reduce Motion and a disabled page skip it.
+// The marina's opening fly-over (v2/ui/marinaIntro.js): the opening frames the basin, the gap and her in 16:9 and 4:3 through the orbit's
+// first seconds; one continuous path, never still before it lands, into the Boat view with bounded acceleration and no velocity step; any
+// input shortens it (never a wait, never a snap); the pilot waits until pilotAtS; Reduce Motion and a disabled page skip it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MARINA_INTRO as I, introEase, introPose, overviewPose, createMarinaIntro } from '../ui/marinaIntro.js';
+import { MARINA_INTRO as I, introEase, introPose, overviewPose, spinS, createMarinaIntro } from '../ui/marinaIntro.js';
 import { crewShown } from '../render/boat/crew.js';
 import { marinaEye, BOAT_MARINA } from '../sim/camTilt.js';
 
@@ -56,38 +56,39 @@ test('the ease: 0 to 1, monotone, its speed and acceleration zero at both ends a
   assert.ok(aMax < 8, `the acceleration bounded (${aMax.toFixed(2)} per move²)`);
 });
 
-test('the overview frames the basin, her berth, the gap, the wall head and the moored boats in 16:9 and 4:3, the crew drawn', () => {
-  const o = overviewPose();
-  const eyeBoat = Math.hypot(...o.pos.map((v, i) => v - BERTH[i]));
-  assert.equal(crewShown({ distM: eyeBoat }), '', `the crew drawn at ${eyeBoat.toFixed(0)} m`);
-  assert.ok(o.pos[1] >= 60 && o.pos[1] <= 110, `the eye ${o.pos[1].toFixed(0)} m up`);
-  const down = Math.atan2(o.pos[1] - o.target[1], Math.hypot(o.pos[0] - o.target[0], o.pos[2] - o.target[2])) / DEG;
-  assert.ok(down >= 45 && down <= 65, `${down.toFixed(0)}° down`);
-  assert.ok(o.pos[2] > o.target[2] && Math.abs(o.pos[0] - o.target[0]) < 1e-6, 'north up: the eye due south of the aim, as the Chart');
+test('the opening frames her berth, the gap, the wall head and the moored boats in 16:9 and 4:3 through the orbit, the crew drawn', () => {
   const gap = [H.entrance.centre[0], 1, H.entrance.centre[1]], free = H.breakwaters.find((w) => w.free), head = [...free.path.at(-1)];
   const green = H.breakwaters.find((w) => w.light === 'green'), greenEnd = green.path.at(-1);
   const moored = H.slips.filter((s) => s.boat).map((s) => [s.x, 0, s.z]).filter((p) => p[2] < -515);   // the boats of the slips nearest the gap
   const must = { her: [BERTH[0], 1.5, BERTH[2]], gap, head: [head[0], 1.4, head[1]], green: [greenEnd[0], 1.2, greenEnd[1]], ...Object.fromEntries(moored.map((p, i) => [`moored${i}`, p])) };
-  for (const aspect of [16 / 9, 4 / 3]) {
-    for (const [k, p] of Object.entries(must)) {
-      const [x, y] = ndc(o, p, aspect);
-      assert.ok(Math.abs(x) < 0.9 && y > -0.62 && y < 0.8, `${aspect.toFixed(2)}: ${k} at ${x.toFixed(2)}, ${y.toFixed(2)} (clear of the edges, the top bar and a desktop's cockpit)`);
-    }
-    const [, yb] = ndc(o, must.her, aspect), [, yg] = ndc(o, gap, aspect), [, yh] = ndc(o, must.head, aspect);
-    assert.ok(yb < yg && yg < yh, 'the way out reads bottom to top: her berth, the gap, the wall head');
-    const [, yTop] = ndc(o, [gap[0] - 10, 0, gap[2] - 40], aspect);
-    assert.ok(yTop < 1, 'open water beyond the gap in the frame');
-  }
   assert.ok(moored.length >= 4, `${moored.length} moored boats checked`);
+  // the first 3 s: the opening pose turned by the orbit so far (the descent has barely begun: checked below)
+  for (const tau of [0, 1.5, 3, 3.5]) {
+    const o = overviewPose(I, I.azDeg + I.spinDegS * spinS(tau));
+    const eyeBoat = Math.hypot(...o.pos.map((v, i) => v - BERTH[i]));
+    assert.equal(crewShown({ distM: eyeBoat }), '', `the crew drawn at ${eyeBoat.toFixed(0)} m`);
+    for (const aspect of [16 / 9, 4 / 3]) {
+      for (const [k, p] of Object.entries(must)) {
+        const [x, y] = ndc(o, p, aspect);
+        assert.ok(Math.abs(x) < 0.9 && y > -0.62 && y < 0.8, `${tau} s, ${aspect.toFixed(2)}: ${k} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+      }
+      const [, yb] = ndc(o, must.her, aspect), [, yg] = ndc(o, gap, aspect), [, yh] = ndc(o, must.head, aspect);
+      assert.ok(yb < yg && yg < yh, 'the way out reads bottom to top: her berth, the gap, the wall head');
+    }
+  }
+  const o = overviewPose();
+  assert.ok(o.pos[1] >= 80 && o.pos[1] <= 120, `the eye ${o.pos[1].toFixed(0)} m up`);
+  const m = createMarinaIntro({ enabled: true, win: fakeWin() }); m.arm(); m.start(); for (let t = 0; t < 3.5; t += DT) m.step(DT);
+  assert.ok(m.progress < 0.05, `at 3.5 s the descent has barely begun (${m.progress.toFixed(3)}): the overview still reads`);
 });
 
-test('a whole run: the hold, then one move into the Boat view; 5-8 s, at rest at both ends, bounded acceleration, no velocity step', () => {
-  const { m, eyes, phases, secs } = run();
-  assert.ok(secs >= 5 && secs <= 8 && Math.abs(secs - (I.holdS + I.descS)) < 2 * DT, `${secs.toFixed(2)} s`);
-  assert.ok(I.holdS >= 2 && I.holdS <= 3 && I.descS >= 3 && I.descS <= 5, 'a 2-3 s hold, a 3-5 s move');
-  const holdN = phases.filter((p) => p === 'hold').length;
-  assert.ok(eyes.slice(0, holdN).every((e) => Math.hypot(...e.map((v, i) => v - eyes[0][i])) < 1e-9), 'the hold is still');
-  assert.deepEqual(eyes[0].map((v) => +v.toFixed(6)), overviewPose().pos.map((v) => +v.toFixed(6)), 'it opens on the overview');
+test('a whole run: one path, 7-9 s, never still before the landing, bounded acceleration, no velocity step, lands at rest', () => {
+  const { m, eyes, secs } = run();
+  assert.ok(secs >= 7 && secs <= 9 && Math.abs(secs - I.totalS) < 2 * DT, `${secs.toFixed(2)} s`);
+  assert.deepEqual(eyes[0].map((v) => +v.toFixed(6)), overviewPose().pos.map((v) => +v.toFixed(6)), 'it opens on the opening pose');
+  const sp = eyes.slice(1).map((e, i) => Math.hypot(...e.map((x, k) => x - eyes[i][k])) / DT);
+  const lo = Math.min(...sp.slice(Math.round(0.4 * FPS), sp.length - Math.round(0.4 * FPS)));
+  assert.ok(lo > 0.5, `never still: the eye's slowest from 0.4 s to 0.4 s before the landing ${lo.toFixed(2)} m/s`);
   const mo = motion(eyes);
   assert.ok(mo.dvMax < 1.6, `no one-frame velocity step (the largest change ${mo.dvMax.toFixed(2)} m/s in a frame)`);
   assert.ok(mo.aMax < 95, `bounded acceleration (${mo.aMax.toFixed(1)} m/s²)`);
@@ -103,22 +104,26 @@ test('the move lands on a moving view (the pilot backing her out) with no step',
   assert.equal(m.state.endedBy, 'time');
 });
 
-test('the view turns no faster than 40°/s and tilts no faster than 20°/s', () => {
+test('the view turns at 3-8°/s in the opening, never stops turning or moving before the landing, never faster than 40°/s', () => {
   const win = fakeWin(), m = createMarinaIntro({ enabled: true, win }); m.arm(); m.start();
-  const yp = []; for (let i = 0; i < 9 * FPS && m.active; i++) { const c = m.camera(playView()); const d = c.target.map((v, k) => v - c.pos[k]); yp.push([Math.atan2(d[0], -d[2]), Math.atan2(d[1], Math.hypot(d[0], d[2]))]); m.step(DT); }
-  const rate = (k) => Math.max(...yp.slice(1).map((q, i) => Math.abs(Math.atan2(Math.sin(q[k] - yp[i][k]), Math.cos(q[k] - yp[i][k]))) / DT / DEG));
-  assert.ok(rate(0) < 40, `yaw ${rate(0).toFixed(1)}°/s`); assert.ok(rate(1) < 20, `pitch ${rate(1).toFixed(1)}°/s`);
+  const yp = []; for (let i = 0; i < 10 * FPS && m.active; i++) { const c = m.camera(playView()); const d = c.target.map((v, k) => v - c.pos[k]); yp.push([Math.atan2(d[0], -d[2]), Math.atan2(d[1], Math.hypot(d[0], d[2]))]); m.step(DT); }
+  const rates = (k) => yp.slice(1).map((q, i) => Math.abs(Math.atan2(Math.sin(q[k] - yp[i][k]), Math.cos(q[k] - yp[i][k]))) / DT / DEG);
+  const yaw = rates(0), pitch = rates(1);
+  const open = yaw.slice(Math.round(0.8 * FPS), Math.round(1.5 * FPS));
+  assert.ok(Math.min(...open) >= 3 && Math.max(...open) <= 8, `the opening's orbit ${Math.min(...open).toFixed(1)}-${Math.max(...open).toFixed(1)}°/s`);
+  assert.ok(Math.min(...yaw.slice(Math.round(0.4 * FPS), yaw.length - Math.round(0.6 * FPS))) > 0.5, 'it never stops turning before the landing');
+  assert.ok(Math.max(...yaw) < 40, `yaw at most ${Math.max(...yaw).toFixed(1)}°/s`); assert.ok(Math.max(...pitch) < 20, `pitch at most ${Math.max(...pitch).toFixed(1)}°/s`);
 });
 
-test('any key, click, touch or wheel shortens it: never a wait, never a snap; the input still reaches the game', () => {
+test('any key, click, touch or wheel shortens it: in play within about 2 s, never a snap; the input still reaches the game', () => {
   const full = run().secs;
   for (const at of [0.5, 2.0, 3.5, 5.5]) {
     const { eyes, secs, m } = run({ skipAt: at });
     const mo = motion(eyes), k = Math.round(at * FPS), around = motion(eyes.slice(Math.max(0, k - 4), k + 5));
-    assert.ok(secs < full - 0.3 || at > 5, `an input at ${at} s: ${secs.toFixed(2)} s (the whole run ${full.toFixed(2)} s)`);
-    assert.ok(at > I.holdS || secs <= at + I.skipS + I.rampS, `from the hold: in the Boat view within ${I.skipS + I.rampS} s (${(secs - at).toFixed(2)} s)`);
-    const aCap = 95 * (I.descS / I.skipS) ** 2;   // the whole run's bound at the quicker pace
-    assert.ok(around.daMax < 0.1 * aCap, `an input at ${at} s: no velocity step at the input (the acceleration changes ${around.daMax.toFixed(1)} m/s² in a frame; a step would spike it)`);
+    assert.ok(secs < full - 0.3, `an input at ${at} s: ${secs.toFixed(2)} s (the whole run ${full.toFixed(2)} s)`);
+    assert.ok(secs - at <= I.skipS + I.rampS, `an input at ${at} s: in the Boat view ${(secs - at).toFixed(2)} s later`);
+    const aCap = 95 * ((I.totalS - at) / I.skipS) ** 2;   // the whole run's bound at the quicker clock
+    assert.ok(around.daMax < 0.1 * aCap + 30, `an input at ${at} s: no velocity step at the input (the acceleration changes ${around.daMax.toFixed(1)} m/s² in a frame)`);
     assert.ok(mo.aMax < aCap, `an input at ${at} s: the quicker move's acceleration bounded (${mo.aMax.toFixed(0)} m/s²)`);
     assert.ok(mo.vEnd < 1.5, `an input at ${at} s: it lands softly (${mo.vEnd.toFixed(2)} m/s)`);
     assert.equal(m.state.skipped, true);
@@ -126,22 +131,22 @@ test('any key, click, touch or wheel shortens it: never a wait, never a snap; th
   for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) {
     const win = fakeWin(), m = createMarinaIntro({ enabled: true, win }); m.arm(); m.start(); m.step(0.5);
     win.fire(ev);
-    assert.equal(m.state.phase, 'descend', ev); assert.equal(m.holding, false, `${ev}: the pilot may go`);
+    assert.equal(m.state.skipped, true, ev); assert.equal(m.holding, false, `${ev}: the pilot may go`);
   }
   const win = fakeWin(), m = createMarinaIntro({ enabled: true, win }); m.arm(); m.start();
   let n = 0; while (m.active && n++ < 20 * FPS) m.step(DT);
   assert.equal((win.L.keydown ?? []).length, 0, 'its listeners gone after it');
 });
 
-test('armed on the overview behind the cards; the pilot waits through the hold only; once a page load', () => {
+test('armed on the opening pose behind the cards; the pilot waits until pilotAtS; once a page load', () => {
   const m = createMarinaIntro({ enabled: true, win: fakeWin() });
   assert.equal(m.active, false); assert.deepEqual(m.camera(playView()), playView(), 'not armed: the view itself');
   assert.equal(m.arm(), true); assert.equal(m.holding, true);
-  const o = m.camera(playView()); assert.ok(o.pos[1] > 60, 'armed: the overview (the loading card lifts onto it)');
-  m.start(); for (let t = 0; t < I.holdS - 0.1; t += DT) m.step(DT);
-  assert.equal(m.holding, true, 'the pilot waits in the hold');
+  const o = m.camera(playView()); assert.ok(o.pos[1] > 80, 'armed: the opening pose (the loading card lifts onto it)');
+  m.start(); for (let t = 0; t < I.pilotAtS - 0.1; t += DT) m.step(DT);
+  assert.equal(m.holding, true, 'the pilot waits');
   for (let t = 0; t < 0.2; t += DT) m.step(DT);
-  assert.equal(m.holding, false, 'and casts off in the move');
+  assert.equal(m.holding, false, 'and casts off as the camera comes down');
   let n = 0; while (m.active && n++ < 20 * FPS) m.step(DT);
   assert.equal(m.start(), false, 'once a page load'); assert.equal(m.arm(), false);
   const d = createMarinaIntro({ enabled: true, win: fakeWin() }); d.arm(); d.disarm();
@@ -155,13 +160,12 @@ test('Reduce Motion and a disabled page (a capture, ?headless=1, an automated br
   assert.equal(off.arm(), false); assert.equal(off.start(), false); assert.equal(off.enabled, false); assert.deepEqual(off.camera(playView()), playView());
 });
 
-test('introPose: the ends are the overview and the view; the turn stays continuous across ±180°', () => {
+test('introPose: the ends are the opening and the view; the turn goes clockwise first and stays continuous', () => {
   const o = overviewPose(), v = playView();
   const a = introPose(v, o, 0).pose, b = introPose(v, o, 1).pose;
   assert.ok(Math.hypot(...a.pos.map((x, i) => x - o.pos[i])) < 1e-6 && Math.hypot(...a.target.map((x, i) => x - o.target[i])) < 1e-6);
   assert.equal(b, v);
   const { turn } = introPose(v, o, 0.5);
-  assert.ok(Math.abs(turn / DEG - 118) < 3, `the short way round: ${(turn / DEG).toFixed(1)}° (north up to astern of her)`);
-  const near = introPose(v, o, 0.5, turn + 0.01).turn; assert.ok(Math.abs(near - turn) < 1e-9);
+  assert.ok(Math.abs(turn / DEG - 148) < 3, `clockwise round: ${(turn / DEG).toFixed(1)}° (the opening's 150° to astern of her)`);
   const wrapped = introPose(v, o, 0.5, turn + 2 * Math.PI).turn; assert.ok(Math.abs(wrapped - (turn + 2 * Math.PI)) < 1e-9, 'continuous with the last turn, not wrapped back');
 });

@@ -10,8 +10,8 @@
 //       instruments, the engine's exhaust, a paddle's splash, a bird's catch, the cabin seen through the hatch) and no load's
 //       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did
 //   a phone fetches none of the crew's code (it draws no crew)
-// At the marina's slip the first view is the marina's overview (v2/ui/marinaIntro.js): the camera comes down and swings onto the shore
-// in the first 7.5 s, so the shore's houses enter the frame then (a view, not a load: the towns and buildings are in at the lift, checked
+// At the marina's slip the first view is the marina's fly-over (v2/ui/marinaIntro.js): the camera comes down and swings onto the shore
+// in the first 9 s, so the shore's houses enter the frame then (a view, not a load: the towns and buildings are in at the lift, checked
 // above). The 6 s watch starts when that move ends; the pipelines that first draw during the move are named, not failed.
 // Run by `npm run test:pages:v2 -- noPopIn`, or node v2/tests/pages/noPopIn.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -66,7 +66,7 @@ function RECORD() {
       R.atLift = s && { harbour: { level: s.harbour?.level ?? null, near: !!s.harbour?.near, ready: !!s.harbour?.ready }, buildings: s.buildings ? !!s.buildings.ready : null,
         landmarks: !!s.landmarks?.ready, crew: s.crew?.figures ?? null, stream: s.stream?.doneMs != null, firstView: s.firstView };
     }
-    if (R.lift != null && R.still == null) { const ip = window.__velia?.intro?.state?.phase; if (ip !== 'hold' && ip !== 'descend') { R.still = now; R.moved = ip === 'done' && ['time', 'input'].includes(window.__velia.intro.state.endedBy); } }   // the camera at rest: the lift, or the end of the marina's overview move
+    if (R.lift != null && R.still == null) { const ip = window.__velia?.intro?.state?.phase; if (ip !== 'move') { R.still = now; R.moved = ip === 'done' && ['time', 'input'].includes(window.__velia.intro.state.endedBy); } }   // the camera at rest: the lift, or the end of the marina's overview move
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
