@@ -38,7 +38,7 @@ async function open(q) {
 const until = (page, fn, arg, ms = 8000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 }).then(() => true, () => false);
 
 try {
-  const { page, errors } = await open(`${Q}&hour=13`);
+  const { page, errors } = await open(`${Q}&hour=13&birth=fannette`);
   await page.mouse.click(640, 300); await page.waitForTimeout(300);
   const hintText = () => page.evaluate(() => window.__velia.m4.ui.hint.el?.textContent ?? '');
 
@@ -123,7 +123,7 @@ try {
   await page.close();
 
   // ---- U10: the night chart ----
-  const n = await open(`${Q}&hour=22.5&timerate=0`);
+  const n = await open(`${Q}&hour=22.5&timerate=0&birth=fannette`);
   check(await until(n.page, () => window.__velia.m4.ui.chart.chart.state.ready.night, null, 20000), 'at 22:30 the chart builds its night base (v1\'s sun elevation)');
   await n.page.waitForTimeout(1000);
   const mean = await n.page.evaluate(() => { const c = document.querySelector('.lk-chart .small canvas'); const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const x = t.getContext('2d'); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, t.width, t.height).data; let s = 0, k = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) { s += d[i] + d[i + 1] + d[i + 2]; k++; } return k ? s / k / 3 : null; });
