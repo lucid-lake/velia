@@ -51,6 +51,22 @@ export const GLOW = Object.freeze({ townRadiance: 0.5, minPx: 3.0, energyPow: 1.
 export const GLOW_STREAK = Object.freeze({ gain: 1.0, navGain: 0.003, longShare: 0.65, peakK: 0.85, peakMin: 2.0, peakMax: 14.0, nMax: 3.0, ref: 6e-5, gamma: 1.0, cap: 0.006, cutK: 0.09, windRef: 2.8, windPow: 0.75, sat: 2.2, hOcc: [0.25, 0.9, 1.5], f0: 0.02, edge: 0.15, footAlong: 0.25, footAcross: 1.5, shoreSteps: 12, canopy: 25, canopyNear: 40, clear: 5 });
 
 // --- the glitter streaks: one quad a light on the water, the light's glint evaluated per pixel ---
+// perf(v2) round 2026-11-28: the part of each streak's quad that is drawn (STREAKS_WGSL vs; the fragment shades it with the quad's
+// own uv): SEGS pieces from the eye, each as wide as the across slope's 6-sigma cut (the fragment's q0 test) with the pixel's
+// footprint (footK x the across slope's step a pixel) plus margin. streakCover is the same bound in JS (the tests read it)
+export const STREAK_COVER = Object.freeze({ segs: 4, sigmas: 6, margin: 1.25, footK: 2 });
+export const STREAK_SEGS = STREAK_COVER.segs;
+// the drawn half width (m) at x metres along the column: the eye he and the lamp hl metres up, D metres apart (horizontally),
+// sg the waves' slope rms, fpx the focal length in pixels
+export function streakCover({ x, D, he, hl, sg, fpx }) {
+  let wT = 0;
+  for (let it = 0; it < 3; it++) {
+    const a = Math.sqrt(x * x + wT * wT + he * he), b = Math.sqrt((D - x) * (D - x) + wT * wT + hl * hl);
+    const G = (a + b) / (he * b + hl * a), fc = STREAK_COVER.footK * G * a / fpx * (1 + hl * a / (he * b));
+    wT = Math.max(wT, (STREAK_COVER.sigmas * sg + STREAK_COVER.sigmas * Math.sqrt(1.5) * fc) / G);
+  }
+  return STREAK_COVER.margin * wT;
+}
 export const STREAKS_WGSL = (frameStruct) => `diagnostic(off, derivative_uniformity);
 ${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -60,7 +76,8 @@ struct Glow { p: vec4f, c: vec4f }
 @group(1) @binding(1) var<storage, read> G: array<Glow>;
 ${TERRAIN_BIND(2)}
 ${TERRAIN_HEIGHT}
-struct SV { @builtin(position) pos: vec4f, @location(0) wp: vec2f, @location(1) uv: vec2f, @location(2) @interpolate(flat) lp: vec4f, @location(3) @interpolate(flat) col: vec4f, @location(4) @interpolate(flat) dir: vec2f }
+struct SV { @builtin(position) pos: vec4f, @location(0) wp: vec2f, @location(1) @interpolate(flat) quad: vec4f, @location(2) @interpolate(flat) lp: vec4f, @location(3) @interpolate(flat) col: vec4f, @location(4) @interpolate(flat) dir: vec2f }
+const SEGS = ${STREAK_SEGS}u;
 const COX_A = ${AA.cox[0]}; const COX_B = ${AA.cox[1]}; const COX_SHARE = ${AA.coxShare};
 const LONG = ${GLOW_STREAK.longShare.toFixed(3)}; const NMAX = ${GLOW_STREAK.nMax.toFixed(2)}; const CUT = ${(GLOW_STREAK.ref * Math.pow(GLOW_STREAK.cutK / (1 - GLOW_STREAK.cutK), 1 / GLOW_STREAK.gamma)).toExponential(4)};   // the radiance whose shown level is cutK of cap
 const PI = 3.14159265;
@@ -74,7 +91,8 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SV {
   var corners = array<vec2f, 6>(vec2f(-1.0, 0.0), vec2f(1.0, 0.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0));
   let g = G[ii]; let nav = GU.mode > 2.5;
-  var o: SV; o.uv = corners[vi]; o.wp = vec2f(0.0); o.lp = vec4f(0.0); o.col = vec4f(0.0); o.dir = vec2f(1.0, 0.0);
+  let cn = corners[vi % 6u]; let seg = vi / 6u;
+  var o: SV; o.quad = vec4f(0.0); o.wp = vec2f(0.0); o.lp = vec4f(0.0); o.col = vec4f(0.0); o.dir = vec2f(1.0, 0.0);
   let off = vec4f(2.0, 2.0, 2.0, 1.0);
   let sunE = asin(clamp(F.sun.y, -1.0, 1.0)) * 57.29578;
   var on = g.c.w;
@@ -121,15 +139,33 @@ fn peakLambda() -> f32 { return clamp(${GLOW_STREAK.peakK} * F.wind.x * F.wind.x
   let xNear = max(he / tan(bNear), 0.3);
   let xFar = select(D, min(he / tan(bFar), D), bFar > 1e-5);
   if (xFar <= xNear) { o.pos = off; return o; }
-  let x = mix(xNear, xFar, o.uv.y);
-  let w = max(3.0 * n * sg * (he + 0.3 * hl) * (1.0 - x / D) + 0.3, 3.0 * x / fpx);   // the lobe's half width (2 s he (1 - x/D) a slope s at a grazing look, wider for a high light), at least 3 px
-  let p2 = E.xz + dir * x + side * (o.uv.x * w);
+  // the quad the streak is shaded on (its uv, its fades): from xNear to xFar, its half width at each end (2 s he (1 - x/D)
+  // a slope s at a grazing look, wider for a high light, at least 3 px); the fragment rebuilds its uv from these
+  let wN = max(3.0 * n * sg * (he + 0.3 * hl) * (1.0 - xNear / D) + 0.3, 3.0 * xNear / fpx);
+  let wF = max(3.0 * n * sg * (he + 0.3 * hl) * (1.0 - xFar / D) + 0.3, 3.0 * xFar / fpx);
+  // perf(v2) round 2026-11-28: what is drawn covers only the part of that quad where the fragment can return light. A point
+  // y metres off the column at x has the across slope |sc0| = y (a + b) / (he b + hl a) (a, b: its distances to the eye and
+  // the lamp); past 6 sigma of it, with the pixel's footprint (fwidth, bounded here generously), the fragment returns nothing
+  // (q0 > 36). So the drawn strip runs in SEGS pieces (spaced geometrically from the eye) whose half width is that bound
+  // plus a quarter, never wider than the quad. A high lamp's quad was 5-10 x wider near the eye than its light: 600 of them
+  // at Ski Run in the evening covered 200 screens a frame (40 ms of GPU at 3024 x 1720). Pixel for pixel the same streak
+  let tq = (f32(seg) + cn.y) / f32(SEGS);
+  let x = xNear * pow(xFar / xNear, tq);
+  var wT = 0.0;
+  for (var it = 0; it < 3; it++) {
+    let a = sqrt(x * x + wT * wT + he * he); let b = sqrt((D - x) * (D - x) + wT * wT + hl * hl);
+    let Gk = (a + b) / (he * b + hl * a);
+    let fc = ${STREAK_COVER.footK.toFixed(1)} * Gk * a / fpx * (1.0 + hl * a / (he * b));   // the across slope's step a pixel, both screen axes, with room
+    wT = max(wT, (${STREAK_COVER.sigmas.toFixed(1)} * sg + ${(STREAK_COVER.sigmas * Math.sqrt(1.5)).toFixed(4)} * fc) / Gk);   // sqrt(s2 + 1.5 fc^2) <= sg + 1.22 fc
+  }
+  let w = min(mix(wN, wF, (x - xNear) / (xFar - xNear)), ${STREAK_COVER.margin.toFixed(2)} * wT);
+  let p2 = E.xz + dir * x + side * (cn.x * w);
   // the depth: the eye ray's crossing of a plane hOcc above the water (a homothety about the eye: the quad stays planar)
   let hOcc = clamp(${GLOW_STREAK.hOcc[1].toFixed(2)} * F.windfx.w, ${GLOW_STREAK.hOcc[0].toFixed(2)}, ${GLOW_STREAK.hOcc[2].toFixed(2)});
   let k = clamp(1.0 - hOcc / he, 0.5, 0.995);
   let q = E + (vec3f(p2.x, 0.0, p2.y) - E) * k;
   o.pos = F.viewProj * vec4f(q, 1.0);
-  o.wp = p2; o.lp = vec4f(L, I * vis); o.col = vec4f(g.c.rgb, select(${GLOW_STREAK.sat.toFixed(2)}, 1.0, nav)); o.dir = dir;   // w: the chroma lift (a town lamp's; a nav lens is already pure)
+  o.wp = p2; o.quad = vec4f(xNear, xFar, wN, wF); o.lp = vec4f(L, I * vis); o.col = vec4f(g.c.rgb, select(${GLOW_STREAK.sat.toFixed(2)}, 1.0, nav)); o.dir = dir;   // w: the chroma lift (a town lamp's; a nav lens is already pure)
   return o;
 }
 // the long waves' slope at p (world xz) and the variance their faded parts hand to the lobe
@@ -147,8 +183,22 @@ fn longSlope(p: vec2f, fp: vec2f, t: f32, mssL: f32) -> vec3f {   // fp: the pix
   }
   return vec3f(s, lost);
 }
+// the quad's uv at a point (its offset from the eye, xz): the barycentric mix of the corners' uv in the triangle it is in, as the
+// rasteriser interpolated it when the quad itself was drawn
+fn quadUV(p: vec2f, dir: vec2f, q: vec4f) -> vec2f {
+  let pl = vec2f(dot(p, dir), dot(p, vec2f(-dir.y, dir.x)));
+  let c00 = vec2f(q.x, -q.z); let c10 = vec2f(q.x, q.z); let c01 = vec2f(q.y, -q.w); let c11 = vec2f(q.y, q.w);
+  let e1 = c10 - c01; let e2 = c00 - c01; let r = pl - c01;   // both triangles share the diagonal c01-c10
+  let det = e1.x * e2.y - e1.y * e2.x;
+  let l1 = (r.x * e2.y - r.y * e2.x) / det; let l2 = (e1.x * r.y - e1.y * r.x) / det;   // weights of c10 and c00 (triangle A: c00 c10 c01)
+  if (l2 >= 0.0) { return l1 * vec2f(1.0, 0.0) + l2 * vec2f(-1.0, 0.0) + (1.0 - l1 - l2) * vec2f(-1.0, 1.0); }
+  let f2 = c11 - c01; let det2 = e1.x * f2.y - e1.y * f2.x;   // triangle B: c01 c10 c11
+  let m1 = (r.x * f2.y - r.y * f2.x) / det2; let m2 = (e1.x * r.y - e1.y * r.x) / det2;
+  return m1 * vec2f(1.0, 0.0) + m2 * vec2f(1.0, 1.0) + (1.0 - m1 - m2) * vec2f(-1.0, 1.0);
+}
 @fragment fn fs(v: SV) -> @location(0) vec4f {
   let P = vec3f(v.wp.x, 0.0, v.wp.y);
+  let uv = quadUV(v.wp - F.cam.xz, v.dir, v.quad);
   let Vd = F.cam.xyz - P; let V = normalize(Vd);
   let Ld = v.lp.xyz - P; let rl2 = max(dot(Ld, Ld), 1e-4); let Lv = Ld * inverseSqrt(rl2);
   let H = normalize(V + Lv);
@@ -172,7 +222,7 @@ fn longSlope(p: vec2f, fp: vec2f, t: f32, mssL: f32) -> vec3f {   // fp: the pix
   var lum = v.lp.w / rl2 * fr * smith1(nv, sg) * smith1(nl, sg) * pdf / (4.0 * nv * hy2 * hy2);
   // the quad's edges fade (its bound is generous; no hard line), the near end too
   let e = ${GLOW_STREAK.edge.toFixed(2)};
-  lum *= (1.0 - smoothstep(1.0 - e, 1.0, abs(v.uv.x))) * smoothstep(0.0, e, v.uv.y) * (1.0 - smoothstep(1.0 - 0.5 * e, 1.0, v.uv.y));
+  lum *= (1.0 - smoothstep(1.0 - e, 1.0, abs(uv.x))) * smoothstep(0.0, e, uv.y) * (1.0 - smoothstep(1.0 - 0.5 * e, 1.0, uv.y));
   // the light's hue, its chroma lifted by sat (the night's Purkinje shift and the tone curve grey a dim warm light on the navy;
   // the eye sees a lamp's streak as warm as the lamp)
   let y0 = dot(v.col.rgb, vec3f(0.2126, 0.7152, 0.0722));
@@ -416,9 +466,9 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
       // their glitter streaks on the water (most lights cull in the vertex stage: too dim, too far, or no water before them)
       if (!state.streaks || !heightsBG) return;
       pass.setPipeline(reg.get('night-streaks')); pass.setBindGroup(2, heightsBG);
-      if (state.townsOn) { pass.setBindGroup(1, bgTownsR); pass.draw(6, state.lights); c.calls++; c.triangles += state.lights * 2; }
-      if (state.navOn) { pass.setBindGroup(1, bgNavR); pass.draw(6, CAPS.nav); c.calls++; c.triangles += CAPS.nav * 2; }
-      if (state.race > 0) { pass.setBindGroup(1, bgRaceR); pass.draw(6, state.race); c.calls++; c.triangles += state.race * 2; }
+      if (state.townsOn) { pass.setBindGroup(1, bgTownsR); pass.draw(6 * STREAK_SEGS, state.lights); c.calls++; c.triangles += state.lights * 2 * STREAK_SEGS; }
+      if (state.navOn) { pass.setBindGroup(1, bgNavR); pass.draw(6 * STREAK_SEGS, CAPS.nav); c.calls++; c.triangles += CAPS.nav * 2 * STREAK_SEGS; }
+      if (state.race > 0) { pass.setBindGroup(1, bgRaceR); pass.draw(6 * STREAK_SEGS, state.race); c.calls++; c.triangles += state.race * 2 * STREAK_SEGS; }
     },
   };
 }
