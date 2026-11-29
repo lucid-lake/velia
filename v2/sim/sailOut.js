@@ -1,17 +1,23 @@
 // The marina's way out (the harbour pilot): a berth start (Lakeside Marina, v2/sim/birthplace.js berth rows) casts off by itself after
 // the arrival and the pilot motors her out along the marina's own route, through the gap in the wall to open water, with the
 // throttle and the helm only (the lever through the seamanship's actions, the course through the boat's steady hands: B.holdCourse),
-// as a player would: no teleport, the real engine, prop walk and windage. Out there, once an open-water start would be valid by
-// the birthplace rules (birthPose: a reach clear of land for BIRTH.probeM), she turns onto that reach, the sails go up, the engine
-// stops and the player has her, as an open-water start begins.
+// as a player would: no teleport, the real engine, prop walk and windage. As a skipper does it: once she is clear of the wall's head
+// with sea room (her hull SAIL_OUT.hoistClearM off every pier, clear water and no boat near on her course, the head-up and the reach),
+// she heads up near the wind under engine at a slow way and the crew hoists the sails; with them up she bears away onto the reach an
+// open-water start would take (birthPose: a reach clear of land for BIRTH.probeM), the engine stops and the player has her, as an
+// open-water start begins (the crew's gennaker follows once the wind is aft: v2/sim/gennakerCrew.js). No room near the gap (a boat
+// in the way, land or a wall on every head-up): she motors on and the old rule hands her over SAIL_OUT.openMinM out.
 // Any hand on the helm, a sheet or a winch (B.handCount), a lever move or the engine's switch (not the pilot's own), or the sails'
 // switch stops the pilot at once: the player has her as she is (in the basin with the engine running). Still tied up, the first
 // throttle touch casts off as before and the pilot never starts. AUTO hands her back while she is still on the way out (resume()).
 // Pure: no DOM, no GPU (v2/tests/sail-out.test.mjs drives it on the real pier file in node).
 //   const P = createSailOut({ B, sea, route, windDeg: (x, z) => deg, depthAt, say })
 //   P.tick(dt, { ready })   each frame before the boat's step (ready: Sail, the home card down, the arrival over)
-//   P.stop(why) / P.resume()   P.state: 'armed' | 'astern' | 'turn' | 'out' | 'reach' | 'done' | 'taken' | 'off'
+//   P.stop(why) / P.resume()   P.state: 'armed' | 'astern' | 'turn' | 'out' | 'hoist' | 'reach' | 'done' | 'taken' | 'off'
+//   boats() → [{ x, z }]: the other boats near (optional): the hoist waits while one is near her or on her way
+//   P.hoistT: the sim time the crew began the hoist (null: not yet)
 import { BIRTH } from './birthplace.js';
+import { pierDistance } from '../../src/sim/boat/tackle.js';
 
 const DEG = Math.PI / 180;
 export const SAIL_OUT = Object.freeze({
@@ -36,6 +42,18 @@ export const SAIL_OUT = Object.freeze({
   calmS: 60,             // s after the hand-over a new player's lake stays calm (Tessie's first sighting and strikes wait: main.js)
   runMaxM: 1500,         // m: how far ahead the reach's open water is looked for
   reachDeg: 15,          // within this of the reach: the sails up, the engine off, the player's
+  // the hoist as soon as she is clear (a skipper heads up near the wind under engine outside the mouth and the crew hoists at once)
+  hoistFromM: 18,        // m from the entrance at least (out through the gap, past the wall's head)
+  hoistClearM: 6,        // m: her hull's gap to every pier and wall at least this
+  roomM: 45,             // m of clear water (depth over BIRTH.keelM, no pier within pierMarginM) ahead on her course, the head-up and the reach
+  pierMarginM: 6,        // m: a pier or wall nearer than this to a course line ends its clear water
+  boatM: 45,             // m: another boat this near her, or this near her course within roomM, holds the hoist
+  upDeg: 30,             // the head-up: this far off the true wind (the main luffs as it goes up)
+  upTolDeg: 60,          // within this of the head-up the crew starts the hoist (the wind on or forward of her beam: the main luffs, its sheet eased)
+  upTurnMs: 1.6,         // m/s ahead while she turns for the head-up (the wash and her way on the rudder)
+  hoistMs: 1.0,          // m/s ahead while the sails go up (steerage, the main luffing)
+  upFurl: 0.1,           // the sails this nearly up: she bears away for the reach
+  lookS: 0.25,           // s between the looks for sea room on the way out
   kLever: 0.6, baseLever: 0.22, maxLever: 0.75, maxOutLever: 1,   // outside the walls the whole lever if a headwind holds her under outMs
 });
 
@@ -104,10 +122,12 @@ export function turnFor(route, fromDeg, ms, S = SAIL_OUT) {
   return { turnAt: S.turnAtM, burst: S.burstLever };
 }
 
-export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 270, depthAt = null, say = () => {}, S = SAIL_OUT } = {}) {
+export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 270, depthAt = null, say = () => {}, boats = null, S = SAIL_OUT } = {}) {
   const eng = sea.engine;
   let pts = route.points, turnAt = S.turnAtM, burstBase = S.burstLever;   // the way out, and the turn's place and throttle (set by the wind at the cast-off)
-  let state = 'armed', stuckT = 0, why = null, waitT = 0, wp = 0, berth0 = null, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, reach = null, t = 0, startT = null, doneT = null, said = false;
+  let state = 'armed', stuckT = 0, why = null, waitT = 0, wp = 0, berth0 = null, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null, reach = null, t = 0, startT = null, doneT = null, said = false, hoistT = null, upH = null, upReach = null, lookT = 0;
+  // the piers and walls near the way out (within openMaxM of the entrance), once: the hoist's clear-water lines read them
+  const piersNear = (sea.tackle?.piers ?? []).filter((p) => pierDistance(p, route.entrance[0], route.entrance[1]).d < S.openMaxM);
   const st = () => B.phys.state;
   const mine = () => { lever = eng.lever; hands = B.handCount ?? 0; furl = sea.furlWant; engOn = !!eng.on; };
   const setLever = (v) => { if (Math.abs(v) >= eng.P.detent && !eng.on) eng.start(); eng.setLever(v); };
@@ -132,7 +152,39 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
   const fromEntrance = () => Math.hypot(st().x - route.entrance[0], st().z - route.entrance[1]);
   // the reach an open-water start would take here (birthplace.js: BIRTH.offDeg off the wind, either tack), or null while neither has
   // BIRTH.probeM of open water ahead: of the two, the one with the longer run of open water (a skipper heads for the open lake)
-  const runOf = (x, z, h) => { if (!depthAt) return S.runMaxM; const fx = Math.sin(h), fz = -Math.cos(h); for (let d = BIRTH.probeStepM; d <= S.runMaxM; d += BIRTH.probeStepM) if (!(depthAt(x + fx * d, z + fz * d) >= BIRTH.keelM)) return d - BIRTH.probeStepM; return S.runMaxM; };
+  const runOf = (x, z, h) => { const fx = Math.sin(h), fz = -Math.cos(h); for (let d = BIRTH.probeStepM; d <= S.runMaxM; d += BIRTH.probeStepM) if (!waterAt(x + fx * d, z + fz * d)) return d - BIRTH.probeStepM; return S.runMaxM; };
+  // her hull's gap to the nearest of those (m): five points along her centreline, less half her beam (the hoist's check, not contact)
+  const gapNear = (s) => {
+    const H = B.dims?.HULL ?? { loa: 8.6, beam: 2.9 }, fx = Math.sin(s.heading), fz = -Math.cos(s.heading);
+    let m = Infinity;
+    for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) { const x = s.x + fx * k * H.loa, z = s.z + fz * k * H.loa; for (const p of piersNear) m = Math.min(m, pierDistance(p, x, z).d); }
+    return m - H.beam / 2;
+  };
+  // open water at (x, z): deep enough for her keel and no pier or wall within pierMarginM
+  const waterAt = (x, z) => (!depthAt || depthAt(x, z) >= BIRTH.keelM) && piersNear.every((p) => pierDistance(p, x, z).d >= S.pierMarginM);
+  // roomM of open water along heading h from her (every 3 m), and no other boat within boatM of that line
+  const others = () => (boats ? boats() ?? [] : []);
+  const roomOn = (s, h, list) => {
+    const fx = Math.sin(h), fz = -Math.cos(h);
+    for (let d = 3; d <= S.roomM; d += 3) if (!waterAt(s.x + fx * d, s.z + fz * d)) return false;
+    for (const b of list) { const rx = b.x - s.x, rz = b.z - s.z, al = clamp(rx * fx + rz * fz, 0, S.roomM); if (Math.hypot(rx - fx * al, rz - fz * al) < S.boatM) return false; }
+    return true;
+  };
+  // the head-up for the hoist and the reach after it, on one tack (upDeg and BIRTH.offDeg off the true wind on the same side: she bears
+  // away onto it, never tacks through the wind), the tack nearer her heading first; or null while she has no sea room yet: out of the
+  // basin, hoistFromM from the entrance, hoistClearM off every pier, no boat near, room ahead, on the head-up and on the reach
+  const headUp = () => {
+    const s = st();
+    if (inBasin() || fromEntrance() < S.hoistFromM) return null;
+    if (gapNear(s) < S.hoistClearM) return null;
+    const list = others();
+    if (list.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < S.boatM)) return null;
+    if (!roomOn(s, s.heading, list)) return null;
+    const W = windDeg(s.x, s.z) * DEG;
+    const tacks = [-1, 1].map((k) => ({ up: wrap(W + k * S.upDeg * DEG), reach: wrap(W + k * BIRTH.offDeg * DEG) })).sort((a, b) => Math.abs(wrap(a.up - s.heading)) - Math.abs(wrap(b.up - s.heading)));
+    for (const q of tacks) if (roomOn(s, q.up, list) && roomOn(s, q.reach, list) && runOf(s.x, s.z, q.reach) >= BIRTH.probeM) return q;
+    return null;
+  };
   const reachHere = (force = false) => {
     const s = st(), W = windDeg(s.x, s.z) * DEG, a = W - BIRTH.offDeg * DEG, b = W + BIRTH.offDeg * DEG, ra = runOf(s.x, s.z, a), rb = runOf(s.x, s.z, b);
     const [h, run] = ra >= rb ? [a, ra] : [b, rb];
@@ -144,11 +196,11 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
     assistWas = null;
   }
   const P = {
-    get state() { return state; }, get waypoint() { return wp; }, get running() { return ['astern', 'turn', 'out', 'reach'].includes(state); },
+    get state() { return state; }, get waypoint() { return wp; }, get running() { return ['astern', 'turn', 'out', 'hoist', 'reach'].includes(state); },
     // the pilot has her, or casts off in a moment (armed in the slip): the first sail's intro waits for her (v2/ui/sail.js introHold),
     // so the cast-off's own line never cuts it short a moment after it shows
     get holding() { return state === 'armed' || P.running; },
-    get startT() { return startT; }, get doneT() { return doneT; }, get reach() { return reach; },
+    get startT() { return startT; }, get doneT() { return doneT; }, get reach() { return reach; }, get hoistT() { return hoistT; },
     // AUTO can hand her back to the pilot while she is still on the way out (not once she has the reach)
     get canResume() { return state === 'taken' && !reach && fromEntrance() < S.openMaxM; },
     stop(w = 'hand') { if (!P.running && state !== 'armed') return false; const was = state; state = w === 'off' ? 'off' : 'taken'; why = w; if (was !== 'armed') handBack(); return true; },
@@ -218,7 +270,31 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
         else if (off > S.turnDeg && inBasin()) setLever(s.u > S.turnMs ? S.brakeLever : burst(s));   // outside, way on: the helm turns her (a headwind blows a slow bow off)
         else { const want = inBasin() ? S.basinMs : S.outMs; setLever(clamp(S.baseLever + S.kLever * (want - Math.max(0, s.u)) + (want - S.basinMs) * 0.25, eng.P.detent + 0.02, off > S.easyDeg && inBasin() ? S.easyLever : inBasin() ? S.maxLever : S.maxOutLever)); }
         const far = fromEntrance();
-        if (far >= S.openMinM) { const r = reachHere(far >= S.openMaxM || wp >= pts.length - 2); if (r != null) { reach = r; state = 'reach'; } }
+        lookT -= dt;   // the skipper looks round for sea room four times a second
+        if (hoistT == null && lookT <= 0 && !inBasin()) { lookT = S.lookS; const q = headUp(); if (q != null) { upH = q.up; upReach = q.reach; state = 'hoist'; mine(); return state; } }
+        // the sails up (the hoist done, no reach clear yet) or openMinM out (no room for the hoist near the gap): onto the reach
+        if (far >= S.openMinM || (hoistT != null && (s.furl ?? 1) < S.upFurl)) { const r = reachHere(far >= S.openMaxM || wp >= pts.length - 2); if (r != null) { reach = r; state = 'reach'; } }
+        mine(); return state;
+      }
+      if (state === 'hoist') {
+        // head up near the wind at a slow way under engine; within upTolDeg the crew hoists; the sails up, she bears away for the reach
+        steerTo(upH + shy(s));
+        const off = Math.abs(wrap(upH - s.heading)) / DEG, sl = shyLever(s);
+        // way on through the turn (the rudder bites), slow once she points up
+        const want = off > S.upTolDeg ? S.upTurnMs : S.hoistMs;
+        setLever(sl ?? clamp(S.baseLever + S.kLever * (want - Math.max(0, s.u)), eng.P.detent + 0.02, S.maxLever));
+        if (hoistT == null) {
+          const list = others();
+          // the room gone before the halyard is touched (a boat closing, the wind shifted onto a wall): a fresh pick, or on along the way out
+          if (list.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < S.boatM) || !roomOn(s, upH, list)) { const q = headUp(); if (q == null) { state = 'out'; mine(); return state; } upH = q.up; upReach = q.reach; }
+          if (off < S.upTolDeg) { if (sea.furlWant > 0.5) sea.actions.sails(); hoistT = t; }
+        }
+        if (hoistT != null && (s.furl ?? 1) < S.upFurl) {
+          // the sails up: bear away onto the reach on her tack (still clear), else the reach an open-water start would take here
+          const r = runOf(s.x, s.z, upReach) >= BIRTH.probeM ? upReach : reachHere(fromEntrance() >= S.openMaxM);
+          if (r != null) { reach = r; state = 'reach'; }
+          else state = 'out';   // no reach clear here yet: on along the way out with the sails up, onto the reach once one is
+        }
         mine(); return state;
       }
       if (state === 'reach') {

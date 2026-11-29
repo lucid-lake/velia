@@ -1,6 +1,6 @@
 // The marina's way out (v2/sim/sailOut.js) on the real pier file: the harbour pilot casts off after the arrival and motors her out with
-// the throttle and the helm only, through the gap to open water, then the sails go up, the engine stops and she is the player's on a
-// reach; a steer at any point stops it (the engine running in the basin); a throttle touch in the slip casts off with no pilot; AUTO
+// the throttle and the helm only, through the gap; clear of the wall's head she heads up near the wind under engine and the crew hoists
+// at once, then she bears away onto a reach, the engine stops and she is the player's; a steer at any point stops it (the engine running in the basin); a throttle touch in the slip casts off with no pilot; AUTO
 // hands her back; only the pilot's one line is said while it runs; every form takes it (a phone too), never a capture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { steadyWind } from '../../src/sim/boat.js';
 import { createTackle } from '../../src/sim/boat/tackle.js';
 import { listBirthplaces, birthPose, BIRTH } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
-import { createSailOut, MARINA_ROUTE, SAIL_OUT, pursue } from '../sim/sailOut.js';
+import { createSailOut, MARINA_ROUTE, SAIL_OUT, pursue, insidePoly } from '../sim/sailOut.js';
 import { createPilot } from '../ui/autopilot.js';
 import { createFirstSail } from '../../src/ui/firstSailGuide.js';
 import { classOf } from '../ui/leanSkipper.js';
@@ -26,6 +26,7 @@ const DEG = Math.PI / 180;
 const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8')));
 const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour');
 const TK = createTackle({ piers: PIERS });
+const WALL_HEAD = [12887.4, -579.6];   // the freestanding wall's kinked head (v2/assets/towns/piers.json): the mouth's outer corner
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // her hull's width on screen (px at 1280 x 720): the box loa x beam x 1.2 m projected through the camera pose c
 function hullPx(c, s, hv, dims, W = 1280, H = 720) {
@@ -60,7 +61,7 @@ function marina({ windFrom = 200, windMs = 4 } = {}) {
 const RUN = (() => {
   const h = marina();
   const trace = [], cam = [];
-  let outAt = null, prev = null;
+  let outAt = null, prev = null, pastHead = null, hoist = null, inBasinWhileUp = 0;
   for (let i = 0; i < 300 * 60 && !(h.P.state === 'done' && h.t - h.P.doneT > 8); i++) {
     h.frame();
     const s = h.B.state;
@@ -70,9 +71,13 @@ const RUN = (() => {
       cam.push({ t: h.t, d: Math.hypot(dx, dy, dz), flat: Math.hypot(dx, dz), inHull: Math.abs(dx * fx + dz * fz) < h.B.dims.HULL.loa / 2 + 0.2 && Math.abs(dx * fz - dz * fx) < h.B.dims.HULL.beam / 2 + 0.2 && dy < 3.5, crew: crewShown({ distM: Math.hypot(dx, dy, dz) }), k: h.B.marinaK, off: basinOff(h.sea.basin, s.x, s.z), step,
         px: hullPx(c, s, hv, h.B.dims), los: marinaPoints([s.x, hv, s.z], s.heading).every((q) => lineClear(c.pos, q, PIERS)), across: acrossWall(s, c.pos), eyeIn: basinOff(h.sea.basin, c.pos[0], c.pos[2]) === 0 }); }
     if (outAt == null && h.P.running && Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]) > 25) outAt = h.t;
+    // her stern past the freestanding wall's head (her middle half a hull length north of it, out of the basin)
+    if (pastHead == null && h.P.running && s.z < WALL_HEAD[1] - h.B.dims.HULL.loa / 2 && !h.sea.inBasin) pastHead = h.t;
+    if (hoist == null && h.P.hoistT != null) hoist = { t: h.t, gap: TK.hullGap(s), far: Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]), twa: Math.abs(wrap(s.trueWind?.angle ?? 0)) / DEG, engine: h.sea.engine.on, inBasin: insidePoly(MARINA_ROUTE.basin, s.x, s.z) };
+    if (h.sea.furlWant < 0.5 && insidePoly(MARINA_ROUTE.basin, s.x, s.z)) inBasinWhileUp++;
     if (i % 30 === 0) trace.push({ t: h.t, state: h.P.state, x: s.x, z: s.z, sog: s.sog, lever: h.sea.engine.lever });
   }
-  return { h, trace, cam, outAt };
+  return { h, trace, cam, outAt, pastHead, hoist, inBasinWhileUp };
 })();
 
 test('no input: after the arrival she casts off by herself and the pilot motors her out, through the gap, to open water within 4 minutes; then sails up, engine off, under way on a reach, the player\'s', () => {
@@ -82,7 +87,7 @@ test('no input: after the arrival she casts off by herself and the pilot motors 
   assert.ok(h.P.doneT < 240, `on open water at ${h.P.doneT.toFixed(0)} s`);
   assert.ok(outAt != null && outAt < 120, `out through the gap at ${outAt?.toFixed(0)} s`);
   const far = Math.hypot(s.x - MARINA_ROUTE.entrance[0], s.z - MARINA_ROUTE.entrance[1]);
-  assert.ok(far >= SAIL_OUT.openMinM, `${far.toFixed(0)} m from the entrance`);
+  assert.ok(far >= SAIL_OUT.hoistFromM, `${far.toFixed(0)} m from the entrance`);
   assert.equal(h.sea.engine.on, false, 'the engine off');
   assert.ok((s.furl ?? 1) < 0.05 && h.sea.furlWant === 0, `the sails up (furl ${(s.furl ?? 1).toFixed(2)})`);
   assert.ok(s.sog > 1, `under way, ${s.sog.toFixed(2)} m/s on the wind alone`);
@@ -97,6 +102,22 @@ test('no input: after the arrival she casts off by herself and the pilot motors 
   for (const r of RUN.trace) if (r.state !== 'done' && Math.hypot(r.x - 12897, r.z + 530) < 30) assert.ok(r.sog < 1.5, `${r.sog.toFixed(2)} m/s in the basin at ${r.t.toFixed(0)} s`);
   // the skipper's row carried the pilot's one line only while it ran
   assert.deepEqual(h.said, ['pilotOut']);
+});
+
+test('the hoist right outside the mouth: clear of the wall\'s head she heads up near the wind under engine and the crew hoists within 10 s, never in the basin or near the wall; the sails up, she bears away, the engine stops, the gennaker follows on the reach', () => {
+  const { h, pastHead, hoist, inBasinWhileUp } = RUN;
+  assert.ok(pastHead != null && hoist != null, 'past the wall\'s head, then the hoist');
+  assert.ok(hoist.t - pastHead <= 10, `the hoist ${(hoist.t - pastHead).toFixed(1)} s after her stern passed the wall's head`);
+  assert.ok(hoist.t >= pastHead - 1, 'never before she is past it');
+  assert.equal(hoist.inBasin, false, 'outside the basin');
+  assert.equal(inBasinWhileUp, 0, 'the sails never asked up inside the basin');
+  assert.ok(hoist.gap >= SAIL_OUT.hoistClearM, `her hull ${hoist.gap.toFixed(1)} m off the nearest wall or pier`);
+  assert.ok(hoist.far >= SAIL_OUT.hoistFromM && hoist.far < 45, `${hoist.far.toFixed(0)} m from the entrance`);
+  assert.ok(hoist.engine, 'under engine while the sails go up');
+  assert.ok(hoist.twa <= SAIL_OUT.upDeg + SAIL_OUT.upTolDeg + 1, `the wind ${hoist.twa.toFixed(0)} degrees off her bow: headed up, the main luffing`);
+  // the motion is the boat's own: the sails take furlS to rise, then she bears away and the engine stops
+  assert.ok(h.P.doneT - h.P.hoistT >= h.B.phys.P.furlS, `the engine stopped ${(h.P.doneT - h.P.hoistT).toFixed(1)} s after the hoist began`);
+  assert.ok(h.P.doneT - pastHead < 30, `the player's ${(h.P.doneT - pastHead).toFixed(0)} s after the wall's head`);
 });
 
 test('a new player\'s first line waits for the pilot: never shown in the 2 s before the cast-off (the pilot\'s line would cut it at once), shown once she is the player\'s', () => {
@@ -127,7 +148,7 @@ test('pinned in the basin (a fresh south-south-westerly holds her bow on the doc
 });
 
 test('a steer at any point stops the pilot: the player has her as she is, the engine running in the basin', () => {
-  for (const at of ['astern', 'turn', 'out']) {
+  for (const at of ['astern', 'turn', 'out', 'hoist']) {
     const h = marina();
     assert.ok(h.until(() => h.P.state === at, 120), `reached ${at}`);
     h.frame({ steer: 1, pull: 0 });   // the player's hand on the helm

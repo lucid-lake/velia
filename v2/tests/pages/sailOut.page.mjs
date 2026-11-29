@@ -1,6 +1,6 @@
 // The marina's way out on the real page (v2/sim/sailOut.js; ?sailout=1: an automated browser leaves her in the slip otherwise):
 //   desktop and phone, no input   after the arrival the pilot casts off and motors her out through the gap to open water; then the
-//                                 sails up, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
+//                                 sails up just outside the mouth, the engine off, under way, the player's (her own clock at ?speed=4); no new on-screen
 //                                 element; the skipper's row carries the pilot's line while it runs; no page errors; the Boat view
 //                                 the marina view in the basin, never nearer her than the guard, the crew drawn; the close chase once out
 //   desktop, a steer key          the A key on the way out: the pilot lets go at once, the engine still running
@@ -66,7 +66,7 @@ try {
     await page.waitForTimeout(3000);
     const s = await st(page), ce = await camAt(page);
     check(ce.k === 0 && ce.flat < 16, `${name}: out on the lake, the close chase again (${ce.flat.toFixed(1)} m off)`);
-    check(s.far > 150 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
+    check(s.far > 40 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
     check(s.elements === before, `${name}: no new on-screen element (${s.elements}, ${before} tied up)`);
     if (name === 'desktop') check(await until(page, () => !window.__velia.calmStart(), null, 40000), 'desktop: the calm ends a minute (game time) after the hand-over: Tessie as before');
     check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
