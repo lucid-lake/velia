@@ -205,7 +205,9 @@ test('#32 reconciled: without a GPU timer (Safari without ?diag) the work-done p
     const busy = i > 8 ? f.work * 1.15 : null;   // an upper bound on the span: the promise's own latency on top
     scale = gov.feed(busy != null ? Math.min(busy, dt) : dt, t, dt, null);
   }
-  assert.ok(scale >= 0.75 && scale < 1, `up from the floor on the probe (75 % pixel-bound rule, 15 % over): ${scale.toFixed(3)}`);
+  // perf(v2) round 2026-11-28: 0.747 since the 75 % rule really applies without a timer (a null pixel share read as 0 ms before,
+  // so every raise fitted); the projection then lands at 0.95 x the budget
+  assert.ok(scale >= 0.74 && scale < 1, `up from the floor on the probe (75 % pixel-bound rule, 15 % over): ${scale.toFixed(3)}`);
   const vs = createGovernor({ budgetMs: VSYNC, ...GOV_WORK });
   t = 0; for (let k = 0; k < 1200; k++) { t += VSYNC; vs.feed(VSYNC, t, VSYNC, null); }
   assert.equal(vs.scale, 1, 'the interval alone on vsync: no cut (and no blind raise)');

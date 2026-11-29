@@ -20,7 +20,7 @@ import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
 import { createFrameUniforms } from './engine/uniforms.js';
 import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
 import { createFrameGraph } from './engine/frame.js';
-import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, frameBudget } from './engine/governor.js';
+import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
 import { createPacer } from './engine/pacer.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
@@ -2110,6 +2110,7 @@ async function boot() {
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } }) : null;
   hook.perfHud = perfHud;
   idleStop = true; probe.setIdle(idleBudget(idleDts));   // perf(v2) phone round 2: the refresh as measured during the load
+  let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
   const tick = (ts) => {
     if (pacer && !pacer.due(ts ?? performance.now())) { requestAnimationFrame(tick); return; }   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames)
     const now = performance.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
@@ -2135,6 +2136,13 @@ async function boot() {
     // busy time), never over the frame's interval, and the interval until the probe has its samples; the ladder keeps the
     // interval as its cost and reads the probe for its step ups
     const busy = g ? null : busyProbe?.span ?? null;
+    // perf(v2) round 2026-11-28: the governor holds its cuts while the page is still loading (engine/governor.js hold): the card
+    // up, the first GOV_SETTLE_MS after it lifts, a pipeline built in the last GOV_SETTLE_MS (the groups after the first frame,
+    // the other MSAA set), the terrain and the models still streaming. Frames slowed by that are not a reason to draw blurrier
+    const cardState = window.__veliaLoading?.state;
+    if (cardState && cardState !== 'gone') govCardAt = now;
+    if (reg.built !== govBuilt) { govBuilt = reg.built; govBuiltAt = now; }
+    gov.hold(now - govCardAt < GOV_SETTLE_MS || now - govBuiltAt < GOV_SETTLE_MS || stream.active);
     scale = gov.feed(g ? cost : busy != null ? Math.min(busy, dtMs) : dtMs, now, dtMs, pixMs);
     // perf(v2) phone 30 fps: under the limiter the interval is the limiter's 33.3 ms, not the GPU's: without a timer the
     // ladder reads the probe's span (the frames' own interval still says when they miss), nothing until it has samples
