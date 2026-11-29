@@ -162,6 +162,11 @@ const WANT_G = { ipadTrackpad: 'on', touchLaptop: 'on', smallDesktop: 'on', ipho
 test('the six devices: the menu map\'s glass (a phone is opaque)', () => {
   for (const [dev, want] of Object.entries(WANT_G)) assert.equal(make(dev, LEVEL[dev]).f.feature('chartGlass').tier, want, `${dev} chartGlass`);
 });
+// Setup over the live lake on a desktop and a tablet (no chart behind it); a phone's full-screen card keeps the lake paused
+test('the six devices: Setup over the live scene (a phone keeps its full card and the paused lake)', () => {
+  for (const [dev, want] of Object.entries(WANT_G)) assert.equal(make(dev, LEVEL[dev]).f.feature('setupScene').tier, want, `${dev} setupScene`);
+  assert.equal(make('desktop', 0, {}, '?profile=form:phone').f.feature('setupScene').tier, 'off', 'a desktop forced to a phone');
+});
 
 // the busy lake (owner, 2026-11-18; v2/living/busyLake.js): up to 6 sailboats on a desktop or a tablet at L0-L1 (the tablet rule), 3 at L2-L3, 1 on a phone
 const WANT_BL = { ipadTrackpad: 'full', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'phone', androidSideways: 'phone', desktop: 'full' };
@@ -212,7 +217,7 @@ test('rockDetail: the close rock on a desktop or a tablet at L0-L1, none on a ph
 });
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'chartGlass' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proHud' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */, `${n}: add it to a six-device table`);
+    assert.ok(NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proHud' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */, `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });

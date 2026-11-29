@@ -31,6 +31,16 @@ button on v1's page; `v2/tests/pages/setup.page.mjs` presses each row on the rea
 | Screen | language | acts: English; Chinese disabled "(soon)", as v1 |
 | Screen | quality | acts: auto (the ladder), High L0, Battery L2 (a saved Balanced: L1), held by `quality.pin(k)` in main.js (the ladder's public level and `applyLevel`; quality.js untouched); MSAA follows live (#31: § MSAA live); the cloud key and the boat's shadow wait for a reload; a saved pin starts the page at its level |
 
+**Setup over the live lake (2026-11-28: ui/chart/mapScreen.js, ui/setupView.js, main.js, ui/sail.js; feature `setupScene`).** While
+Setup is the card's page, at home or from the in-play Menu, a desktop and a tablet show the live lake behind it, not the chart, so a
+change is seen at once (boat camera, quality, display, HUD). The chart fades out (0.35 s) and stops its frame loop; nothing blurs the
+lake; `<html data-setup-scene>` is set. The camera turns about its own eye (eased, a cut under Reduce Motion) so the boat sits in the
+middle of what the card leaves (`setupShift`: none when the card leaves under 30 % of the width); the eye, the boat and the sim are
+untouched, and the game runs on behind Setup exactly as under the Menu (it never paused). At home the top bar and the cockpit
+step aside as in the Menu (`cardUp` in sail.js). Every Setup tab gets the lake: no Setup row needs the map (your wake's Forget clears
+lines the chart draws, seen the next time it opens). Keys, Tutorials and the other Help pages keep the chart. A phone's Setup card
+fills the screen, so the lake stays paused under it (`setupScene` off: no extra frames). No URL flag.
+
 **Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):
 the same card, rows and order; v2 adds only the two "soon" marks.
 

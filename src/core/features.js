@@ -131,6 +131,12 @@ export const POLICIES = Object.freeze({
   chartGlass: { fixed: true, axes: 'form', aliases: '?profile=form:phone (opaque)',
     why: 'the in-game menu map as glass (90 % over the live lake, blur 14 px) on a desktop and a tablet; opaque with the lake paused on a phone',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
+  // Setup over the live scene: a change shows at once. A desktop and a tablet take the chart away while Setup is open and show the
+  // lake behind the card, the camera turned so the boat sits in what the card leaves; a phone's Setup card fills the screen, so the
+  // lake stays paused under it (no frame drawn, as the menu)
+  setupScene: { fixed: true, axes: 'form', aliases: '',
+    why: 'Setup over the live lake (no chart behind it, the boat beside the card) on a desktop and a tablet; a phone keeps its full-screen card and the paused lake',
+    tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
   // Fannette Island's granite (owner, 2026-11-18: "our island is not close to the photo"): the terrain's island look; a desktop and a tablet the
   // detailed rock (boulders, cracks, lichen, the boulders' relief), a phone the same colours on their cheap path
   islandGranite: { fixed: true, axes: 'form', aliases: '?granite=full|lite|off (off: the photo alone, the A/B)',

@@ -8,9 +8,13 @@
 //             never covers her), her track behind her; the ground is glass over the live lake on a desktop and a tablet (90 %, a 14 px
 //             blur), opaque with the lake paused on a phone; a pin's one action is Sail from here (a move under the veil, then the menu closes)
 //   gone      the chart stops (no frame loop)
+// Setup over the live lake (feature setupScene, a desktop and a tablet): while Setup is the page on the card, at home or in the menu,
+// the chart fades out and stops, and <html data-setup-scene> is set: the lake shows unblurred beside the card (ui/setupView.js turns the
+// camera so the boat sits there), so a change in Setup is seen at once. Its other pages and the card keep the chart. A phone's card
+// fills the screen, so it keeps the paused lake (setupScene off).
 // Desktop and tablet (data-map-card=panel): the host fills the shell and the card is the slim left panel (PANEL_CSS). A phone
 // (data-map-card=box): the approved phone card (layout A, ui/phoneCard.js) stays; the chart takes the left box where its mini chart was.
-//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, home, ux, showTessie, deepAt });   ux: the crosshair, layers and wake (liveChart.js)
+//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, setupScene, home, ux, showTessie, deepAt });   ux: the crosshair, layers and wake (liveChart.js)
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, CHART_TIMING } from './liveChart.js';
@@ -66,7 +70,10 @@ ${P} .lk-links{position:static!important;flex:1 1 auto;margin:0!important;paddin
 ${P} .lk-links .lk-foot{grid-column:1 / -1;align-self:end}
 ${P} .lk-card .lk-link{font-size:max(.9em,13px);letter-spacing:.12em;padding-left:.4em;padding-right:.4em}
 ${P} .lk-card .lk-link + .lk-link{padding-left:.4em}
-@media (prefers-reduced-motion:reduce){${P} .lk-card,${P}[data-state=menu] .lk-card,${P}[data-state=out] .lk-card{animation:none;transform:none;transition:opacity .2s}}`;
+@media (prefers-reduced-motion:reduce){${P} .lk-card,${P}[data-state=menu] .lk-card,${P}[data-state=out] .lk-card{animation:none;transform:none;transition:opacity .2s}}
+/* Setup over the live lake: the chart fades and goes inert while Setup is the page (setupScene) */
+html[data-setup-scene] #lk-load .lk-livechart{opacity:0!important;visibility:hidden;pointer-events:none;transition:opacity .35s var(--lk-ease),visibility 0s .35s}
+@media (prefers-reduced-motion:reduce){html[data-setup-scene] #lk-load .lk-livechart{transition:none}}`;
 
 // the box on a phone: the chart where the card's mini chart was (ui/phoneCard.js .lk-bp: left 12 px, top 100 px, the left of the thumb's column)
 const PHONE = ':root[data-f-phone-card=on] #lk-load';
@@ -82,7 +89,7 @@ html[data-map-card=box] #lk-load[data-state=home] .lk-livechart:not([hidden]){an
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 
 export function mountMapScreen({ host, root = globalThis.document?.getElementById('lk-load'), services, sources = {}, ground = {}, touch = () => false, reduced = () => false,
-  box = false, glass = true, mapHint = null, ux = null, home = () => services?.get?.('menu') ?? null, showTessie = () => false, deepAt = null, factDate = () => new Date() } = {}) {
+  box = false, glass = true, setupScene = false, mapHint = null, ux = null, home = () => services?.get?.('menu') ?? null, showTessie = () => false, deepAt = null, factDate = () => new Date() } = {}) {
   if (!host || !root) return null;
   const doc = root.getRootNode?.() ?? globalThis.document, html = doc.documentElement, win = doc.defaultView ?? globalThis;
   if (!doc.getElementById('lk-mapscreen-css')) { const s = doc.createElement('style'); s.id = 'lk-mapscreen-css'; s.textContent = PANEL_CSS + '\n' + BOX_CSS; doc.head.appendChild(s); }
@@ -161,6 +168,17 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   // a phone: the lake sleeps under the opaque menu (the render loop reads the attribute; main.js)
   function lake(paused) { html.toggleAttribute('data-lake-paused', !!paused); }
 
+  // Setup over the live lake: the chart out and stopped, the lake drawn, while Setup is the card's page at home or in the menu
+  let sceneUp = false;
+  function behind(s) {
+    const want = !!setupScene && root.dataset.pg === 'settings' && (s === 'home' || (s === 'menu' && !off()));
+    if (want) { chart.show(false); lake(false); }   // again after toMenu or toEntrance (each shows the chart)
+    if (want === sceneUp) return;
+    sceneUp = want;
+    html.toggleAttribute('data-setup-scene', want);
+    if (!want && !host.hidden && (s === 'home' || s === 'menu')) { chart.show(true); lake(s === 'menu' && !entrance && !glass); }
+  }
+
   let prev = st();
   function sync() {
     const s = st();
@@ -168,10 +186,11 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     else if (s === 'menu' && !off() && (prev !== 'menu' || host.hidden)) toMenu();
     else if (s === 'out' && prev === 'home') zoomIn();
     else if (s === 'gone' || s === 'company' || s === 'attract' || s === 'fail') { if (!host.hidden) { chart.show(false); host.hidden = true; } fact?.show(false); lake(false); }
+    behind(s);
     prev = s;
   }
   const mo = win.MutationObserver ? new win.MutationObserver(sync) : null;
-  mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-off'] });
+  mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-off', 'data-pg'] });
   const ro = win.ResizeObserver ? new win.ResizeObserver(() => { if (!host.hidden) { chart.resize(); syncInsets(); } }) : null;
   ro?.observe(root); { const c = card(); if (c && !box) ro?.observe(c); }
 
@@ -188,6 +207,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const api = {
     chart, host, actions,
     get entrance() { return entrance; },
+    get setupScene() { return sceneUp; },   // Setup is up over the live lake (the chart out)
     panelWidth: panelPx,
     // true when the chart took Esc (its open card closed); home.js menuEsc
     escTaken() { if (plan?.escTaken()) return true; if (chart.state.card) { chart.select(null); return true; } return false; },
@@ -198,7 +218,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     },
     plan, fact, dock,
     insideHost: (t) => host.contains(t) || !!plan?.contains(t),
-    destroy() { dock?.dispose(); plan?.dispose(); fact?.dispose(); mo?.disconnect(); ro?.disconnect(); offSel(); offAct(); offBoat(); offView(); chart.destroy(); lake(false); host.remove(); delete html.dataset.mapCard; },
+    destroy() { dock?.dispose(); plan?.dispose(); fact?.dispose(); mo?.disconnect(); ro?.disconnect(); offSel(); offAct(); offBoat(); offView(); chart.destroy(); lake(false); html.removeAttribute('data-setup-scene'); host.remove(); delete html.dataset.mapCard; },
   };
   return api;
 }
