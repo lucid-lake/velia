@@ -40,6 +40,7 @@ import { DECK } from '../sim/clouds.js';
 import { NIGHT, LIGHT_DOMES } from '../sim/night.js';
 import { NIGHT_READ } from './night-read.js';
 import { POLAR_WGSL } from './grade.js';
+import { TWILIGHT_SKY, unitLum } from '../sim/twilight.js';
 
 export const ATMO = Object.freeze({ Rg: 6360, Rt: 6460, rayleigh: [5.802e-3, 13.558e-3, 33.1e-3], rayleighH: 8, mie: 3.996e-3, mieAbs: 4.4e-3, mieH: 1.2, mieG: 0.8,
   ozone: [0.650e-3, 1.881e-3, 0.085e-3], ozoneCentre: 25, ozoneWidth: 15, albedo: 0.1 });
@@ -135,6 +136,31 @@ const [TW, TH] = LUT.trans, [MW, MH] = LUT.ms, [VW, VH] = LUT.view;
 // domes'. HDR scale: NIGHT.airglow at the zenith. The stars, the Milky Way and the moon's disc are the sky draw's and
 // the water mirror's own reads (render/night.js NIGHT_READ), not here: the terrain and the clouds need only the glow
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
+// look/twilight-sky: the twilight's colour on the LUT's sky (sim/twilight.js tells why; twilightSky there is the JS twin). In
+// every sky reader, round the LUT's sample (c: its HDR colour along d): the LUT's luminance in a twilight chromaticity (warm low
+// toward the sun's bearing, pale over it, blue elsewhere) and the blue second-order fill the LUT lacks past the sun's −6°
+function TWILIGHT_SKY_WGSL(T = TWILIGHT_SKY) {
+  const f = (x) => x.toFixed(5), sn = (x) => f(Math.sin(x * Math.PI / 180));
+  const knots = (K) => `select(mix(${f(K[1][1])}, ${f(K[2][1])}, clamp((${f(K[1][0])} - e) / ${f(K[1][0] - K[2][0])}, 0.0, 1.0)), mix(${f(K[0][1])}, ${f(K[1][1])}, clamp((${f(K[0][0])} - e) / ${f(K[0][0] - K[1][0])}, 0.0, 1.0)), e > ${f(K[1][0])})`;
+  return `
+fn twilightSky(d: vec3f, c: vec3f) -> vec3f {
+  let s = normalize(F.sun.xyz);
+  let k = (1.0 - smoothstep(${sn(T.on[1])}, ${sn(T.on[0])}, s.y)) * ${f(T.recolour)};   // in as the sun sinks (WGSL's smoothstep needs low < high)
+  if (k <= 0.0) { return c; }
+  let e = asin(clamp(s.y, -1.0, 1.0)) * 57.29578;
+  let fl = (1.0 - smoothstep(${sn(T.fillOn[1])}, ${sn(T.fillOn[0])}, s.y)) * exp(min(0.0, e - ${f(T.fillOn[1])}) / ${f(T.fillTau)}) * smoothstep(${sn(T.fillOff[1])}, ${sn(T.fillOff[0])}, s.y) * ${f(T.fill * NIGHT.airglow)};
+  let h = max(d.y, 0.0);
+  let ca = dot(normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0)), normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0)));
+  let hdeg = ${knots(T.warmDeg)}; let hw = ${knots(T.warmH)};
+  let lobe = pow(max(ca, 0.0), log(0.5) / log(cos(hdeg * 0.0174533)));
+  let u = h / max(hw * lobe, 1e-4);   // the arch: the band's height × the lobe, so it lowers and thins away from the sun's bearing
+  let wW = 1.0 - smoothstep(${f(T.stops[0])}, ${f(T.stops[1])}, u); let wB = smoothstep(${f(T.stops[2])}, ${f(T.stops[3])}, u);
+  let tint = ${v3(unitLum(T.warm))} * wW + ${v3(unitLum(T.pale))} * max(1.0 - wW - wB, 0.0) + ${v3(unitLum(T.blue))} * wB;
+  let Y = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+  let shape = (1.0 + ${f(T.fillSun)} * ca) * (${f(T.fillLow[0])} + ${f(T.fillLow[1])} * exp(-h / ${f(T.fillLow[2])}));
+  return mix(c, Y * tint, k) + tint * (fl * shape);
+}`;
+}
 export const NIGHT_SKY_WGSL = `
 const AIR_Z = ${v3(NIGHT.airColour)}; const AIR_H = ${v3(NIGHT.airHorizon)}; const DOME_C = ${v3(NIGHT.domeColour)};
 const AIRGLOW = ${NIGHT.airglow}; const DOME_K = ${(NIGHT.band * NIGHT.domes).toFixed(4)}; const MOON_HALO = ${NIGHT.moonHalo}; const MOON_SKY = ${NIGHT.moonSky.toFixed(1)};
@@ -167,7 +193,8 @@ fn nightSkyKD(d: vec3f, airK: f32, domeK: f32) -> vec3f {
   let c = max(dot(d, F.moon.xyz), 0.0);
   let halo = AIR_Z * MOON_HALO * moonShare() * F.night.x / (1.0 + MOON_SKY * moonShare()) * (0.1 + pow(c, 24.0) * 2.0 + pow(c, 200.0) * 6.0);
   return (air + halo) * AIRGLOW + nightDomes(d) * domeK;
-}`;
+}
+${TWILIGHT_SKY_WGSL()}`;
 
 export const ATMO_WGSL = `
 const PI = 3.14159265359;
@@ -346,7 +373,7 @@ ${TRANS_READ}${MS_READ}
 // 0.8 km of height, in the marches that have the frame (the sky view and the aerial perspective; the LUT bakes have none)
 fn mediumHaze(r: f32) -> Medium { return medium(r); }   // #18 r2: the rain's haze is v1's height fog now (AP_READ stormFog), not extra Mie
 ${NIGHT_SKY_WGSL}
-fn skyRad(d: vec3f) -> vec3f { return textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x + nightSkyK(d, ${NIGHT.airLight.toFixed(3)}); }   // look/v2-night-look: the world's sky light takes NIGHT.airLight of the airglow
+fn skyRad(d: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airLight.toFixed(3)}); }   // look/v2-night-look: the world's sky light takes NIGHT.airLight of the airglow
 // fix(v2) terrain shadow: the sky's irradiance on a face of any normal, as v1's environment map gives it (its diffuse:
 // the whole sky cube, the bright horizon and the sun's own side included; a ray under the horizon reads the horizon's
 // haze, as render/towns.js envAt), projected once a frame onto L1 spherical harmonics: ${SKY_SH.bands} bands of equal solid
@@ -548,7 +575,7 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
 // high; `halo` a wide soft disc round the sun, `haloK` its width). Relative to the sky's own luminance, so it follows the exposure
 // and the twilight's fall. In the sky draw (after v1's polariser, under the clouds) and in the far water's sky tint (render/water.js
 // WATER_FAR). About 20 ALU a sky pixel.
-export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], band: 0.5, bandAnti: 0.3, bandH: 0.2, lift: 1.2,
+export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], band: 0.5, bandAnti: 0.3, bandH: 0.2, lift: 1.2, sunsideDeg: [0.5, -1.5],
   pink: [1.0, 0.74, 0.86], warm: [1.0, 0.62, 0.36], glow: 0.55, glowPow: 4, glowH: 0.12, halo: 0.25, haloK: 300 });
 // the share of the low sun's look at a sun elevation (degrees): the JS twin of duskW() (the tests hold it)
 export function duskShare(elevDeg, D = DUSK) {
@@ -570,7 +597,10 @@ fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let h = max(d.y, 0.0);
   let hz = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0)); let sz = normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0));
   let ca = dot(hz, sz);
-  let band = w * exp(-h / ${DUSK.bandH.toFixed(3)}) * (${DUSK.band.toFixed(3)} + ${DUSK.bandAnti.toFixed(3)} * (0.5 - 0.5 * ca));
+  // look/twilight-sky: once the sun is down the pink belt (the Belt of Venus) stands opposite the sun only: toward it the twilight's
+  // arch is orange and pale yellow (twilightSky), not pink. The golden hour (the sun over DUSK.sunsideDeg[0]) keeps the whole band
+  let sunside = 1.0 - (1.0 - smoothstep(${sn(DUSK.sunsideDeg[1])}, ${sn(DUSK.sunsideDeg[0])}, s.y)) * max(ca, 0.0);
+  let band = w * exp(-h / ${DUSK.bandH.toFixed(3)}) * (${DUSK.band.toFixed(3)} * sunside + ${DUSK.bandAnti.toFixed(3)} * (0.5 - 0.5 * ca));
   var o = mix(c, ${v(DUSK.pink, 1 / lumOf(DUSK.pink))} * (Y * ${DUSK.lift.toFixed(3)}), band);
   let glow = pow(max(ca, 0.0), ${DUSK.glowPow.toFixed(1)}) * exp(-h / ${DUSK.glowH.toFixed(3)}) * ${DUSK.glow.toFixed(3)} + ${DUSK.halo.toFixed(3)} / (1.0 + ${DUSK.haloK.toFixed(1)} * max(1.0 - dot(d, s), 0.0));
   o += ${v(DUSK.warm, 1 / lumOf(DUSK.warm))} * (Y * glow * w);
@@ -625,20 +655,20 @@ ${DUSK_WGSL()}
 // the sky's radiance along d, in the scene's HDR scale (no sun disc)
 fn skyRadiance(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSky(d);
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSky(d);
 }
 // the sky as the eye sees it (the sky draw): the night's airglow at NIGHT.airSky (look/v2-night-look), through the air's
 // transmittance along d as v1's (its airglow and domes sit in the sky's stars term: feat/v2-sky-v1-grade), so the low sky
 // goes from deep blue to v1's dim green-amber over the ridges instead of a lighter blue band
 fn skyRadianceShown(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSkyShown(d) * transAt(Rg + F.sky.z, max(d.y, 0.0));
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyShown(d) * transAt(Rg + F.sky.z, max(d.y, 0.0));
 }
 // the sky in the water's mirror: the airglow at NIGHT.airMirror (the long exposure's sheen on the waves: at the drawn sky's
 // share the night water read as one flat navy and its waves were lost)
 fn skyRadianceMirror(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)});
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)});
 }
 // the sun's radiance seen from the camera along s (the disc's own brightness × the air's transmittance), HDR scale
 fn sunRadiance() -> vec3f {

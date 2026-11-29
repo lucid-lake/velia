@@ -465,9 +465,9 @@ at 288 s. Measured before the cuts (all streak points, 32 then 160 puffs, the mi
   air, sealed by the clouds like the sun's disc; its place and lit fraction from a compact Meeus ephemeris (`sim/moon.js`:
   the leading lunar terms, the Sun's low-precision longitude, GMST, the topocentric parallax; the test holds it within 1° of
   astronomy-engine's topocentric altitude and azimuth across the map's day, its nights and a year of first-of-month nights,
-  the lit fraction within 0.02; astronomy-engine itself stays out of the bundle: 330 kB for two directions). The band, the
-  stars and the domes fade in with v1's `nightFade` (−10° → −18°) and dim under the moon (v1's `moonDim`: a full moon high
-  leaves 10 %).
+  the lit fraction within 0.02; astronomy-engine itself stays out of the bundle: 330 kB for two directions). The
+  stars and the domes fade in with v1's `nightFade` (−10° → −18°), the band with its own `bandFade` (−12° → −15°, § The
+  twilight's colour), all dimmed under the moon (v1's `moonDim`: a full moon high leaves 10 %).
 - **The lights in the water** (render/night.js `STREAKS_WGSL`, the `night-streaks` pipeline, `GLOW_STREAK`; 2026-11-25): each
   town, nav and race-mark light's glitter streak, the glint of a point light off the wind's waves. One instanced quad a light,
   laid on the water along the eye-to-light line; each pixel evaluates that light's microfacet glint exactly: the facet slope
@@ -670,6 +670,58 @@ parity sea of 2026-11-13.)
 The deck's undersides stay under v1's (101 vs 136): the lever left is M5a's own underside light (`ambBot` 0.33 of the top,
 owner-approved by day), not a storm term. The water read grey where v1's keeps navy: fixed in #18 (below; these samples
 are at 150 s, where the hero bolt at 150.27 s flashes the frame).
+
+### The twilight's colour and the band by the show (look/twilight-sky, 2026-11-29: sim/twilight.js, render/sky.js, sim/night.js, render/night.js)
+
+**Why the nautical twilight read as a red stripe.** At 21:15 on the map's day (the sun −8°, azimuth 308°) the frame showed a deep,
+saturated red-orange band along the whole western horizon under a nearly black sky. Measured on screen (fov 90, toward the sun):
+the horizon 105, 62, 46 (HSV s 0.56, hue 16°), 5° up a mauve 70, 52, 56, 25° up 8, 17, 37, 65° up 2, 9, 27; at 21:30 a red-brown
+38, 17, 8 (s 0.8) under black. Three terms stack: (1) **the sky model**: the sky-view LUT's multiple scattering is lit by the sun at
+each point, so past the sun's −6° the shadowed air over the eye loses it and what is left is the single-scattered light that skims
+the far limb: red, low, all along the west; real nautical twilight is mostly second-order light, blue from ozone's Chappuis band;
+(2) **the exposure**: `nightGain` is × 24 from −5.8°, lifting that red line; (3) **the night dim** (grade.js TWILIGHT.night) darkens
+the drawn sky × 0.6 overhead but only × 0.94 at the horizon, so the band stood out as a stripe. The grade LUT (warm chroma × 1.06 at
+night strength 0.35) and the Clear row (saturation × 1.05) add a few levels; they are not the cause and are unchanged.
+
+**What real twilight does** (sources, read 2026-11-29): the zenith fades about 1.1–1.5 mag a degree from the sun's −5° and reaches
+the night's level near −15° to −16° at Paranal, a dry 2,635 m site like Tahoe's (Patat, Ugolnikov & Postylyakov 2006, A&A 455, 385,
+https://arxiv.org/abs/astro-ph/0604128: V at the zenith 11.8 mag/arcsec² at −5°, 18.0 at −10°, 21.3 at −15°; colours bluer as
+multiple scattering grows); the blue of the twilight zenith is about two thirds ozone absorption (Hulburt 1953, JOSA 43, 113;
+confirmed by Lange, Rozanov & von Savigny 2023, ACP 23, 14829, https://acp.copernicus.org/articles/23/14829/2023/); the purple light
+is a civil-twilight effect that fades as the civil twilight ends (Lee & Hernández-Andrés 2003, Applied Optics 42, 445,
+https://doi.org/10.1364/AO.42.000445). So: civil, a warm band low in the west fading up to blue; nautical, a thin dim orange line
+at the western horizon only, deep blue above, the east dark blue; no red round the whole horizon.
+
+**The fix, at the sky's source** (`twilightSky(d, c)`, in NIGHT_SKY_WGSL, round every LUT read: skyRad, skyRadiance,
+skyRadianceShown, skyRadianceMirror, the terrain's and the towns' copies and the clouds' haze; sim/twilight.js holds the numbers
+and the JS twin): (1) **the recolour**: the LUT's luminance kept, its chromaticity replaced by an arch toward the sun's bearing,
+orange low (`warm`), pale yellow over it (`pale`), blue elsewhere (`blue`); the arch's height is `warmH` × a lobe in azimuth (half at
+`warmDeg` off the sun's bearing: 70° at −1°, 50° at −6°, 30° at −12°), and only neighbouring stops mix (orange on blue reads mauve);
+its share comes in from the sun's +0.5° to −6° (`on`, `recolour` 0.85); (2) **the second-order fill**: `fill` 0.064 × NIGHT.airglow
+in the same chromaticity map, brighter toward the sun's bearing (1 ± 0.35) and low down, darker in the east (the Earth's shadow),
+in from −2° to −7°, then halving about every 2° (`fillTau`), gone by −18°. DUSK's pink belt now stands opposite the sun only once
+the sun is under +0.5° (`sunsideDeg`); the golden hour keeps the whole band. The day, the golden hour and the sunset to +0.5° are
+the same pixels; the dawn's twilight takes the same change (toward the north-east).
+
+**After** (the same pose): 21:00 the zenith 28, 55, 92 (before 18, 29, 55: the blue hour now fades smoothly from 20:45's), the
+horizon 202, 167, 138; 21:15 the horizon 109, 76, 52 (s 0.52, hue 26°: orange, not red), 10° up a grey-blue 47, 52, 58, 25° up
+15, 35, 65, 65° up 7, 24, 53; 90° and more off the sun's bearing the horizon is blue; 21:30 a thin orange line 46, 31, 17 under deep
+blue; 21:45 a faint 17, 13, 7 line, the zenith 2, 9, 28; 22:00 on the night as before.
+
+**The Milky Way by the show** (`bandFade`, BAND_FADE): in from the sun's −12° (21:40) and whole by −15° (22:05), where v1's
+`nightFade` took it from −10° to −18° (22:30). A real faint band shows from about −15° and whole only past −18°, so this cheats on
+when: −12° → −18° would have left at most a quarter of the band for the whole captured show (21:44–22:04), so it is whole for the
+show's second half. The stars and the domes keep `nightFade` (`levels.stars`). **The moon** that night (sim/moon.js): under the
+horizon from the sunset to about 23:25, then rising waning gibbous (76 % lit) in the east; it does not touch the band during the
+show (the test holds it). **Where the band stands** (21:45–22:00): low across the eastern sky, the core at azimuth 151–154°, 16°
+up, through 36–39° up at azimuth 87–114° to 20° up in the north-north-east. **The show and the band in one frame:** from the
+show's own start (825, −825), looking north-east at the barges (azimuth 59°, 1.96 km), the band stands right over the bursts.
+From Lakeside Marina the show is 10.3–10.5 km away at azimuth 277° (over open water the whole way: the bursts clear the lake by
+the line of sight, the barges' decks just under the curve), small bursts over the far shore, with the band behind the camera.
+
+**Locks:** `v2/tests/twilight-sky.test.mjs` (the identity by day, the 21:15 horizon's saturation and hue toward the sun, blue 90°
+and more off its bearing, the warm sector 30–75° and narrowing, the fill's fall, the band's timing on the map's day, the stars on
+`nightFade`, the moon under the horizon through the show).
 
 ### The storm's water, deck, haze and rain (#18, 2026-11-14: render/water.js, clouds.js, sky.js, storm.js; sim/clouds.js)
 
