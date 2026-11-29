@@ -46,7 +46,10 @@ export const PHONE_CELLS = [
 // the cockpit (cockpit3d.js, a desktop): the panel's DOM is the invisible hit layer over the 3D switches, each cell placed on its
 // part; the engine's key switch is a cell of its own there (I: start / stop), as the 3D panel has one. BINOCULARS, TRIM (PRO), VHF
 // and LOG are the PRO recess's own (stage 2: proRecess.js)
-export const COCKPIT_CELLS = ['sails', 'anchor', 'reef', 'engine', 'lines'];   // MOOR only while a mooring or a pier is near (the layout's cells say)
+// the cockpit's own MOOR toggle (v2, 2026-11-28): a rocker like ANCHOR's on the switch panel; DOWN moors to a ball or a pier in reach (or the
+// skipper says how), UP lets go (in the slip: casts off). The grid and the phone keep MOOR as the small push ('lines').
+export const COCKPIT_ONLY = [['moor', 'MOOR', 'rocker', 'mid', { up: 'Up · let go the lines', down: 'Down · moor to a ball or a pier' }]];
+export const COCKPIT_CELLS = ['sails', 'moor', 'anchor', 'reef', 'engine', 'lines'];   // the cap's MOOR / DAWN push ('lines') only while DAWN is up
 // which cells a layout shows: { main: ids on the panel, more: ids in the PANEL row (null: no row) }
 export function panelCells(form) {
   if (form === 'keys') return { main: [...PHONE_KEYS], more: [...PANEL_MORE] };
@@ -175,15 +178,14 @@ const CSS = `
 .lk-cp[data-form=cockpit] .c>:not(.rk),.lk-cp[data-form=cockpit] .rk button b{opacity:0!important}
 .lk-cp[data-form=cockpit] .rk{position:absolute;inset:0;width:auto;height:auto;background:none!important;box-shadow:none!important}
 .lk-cp[data-form=cockpit] .rk button{background:none!important;box-shadow:none!important;left:0;right:0}
-.lk-cp[data-form=cockpit] .c[data-knob] .rk button{top:0;bottom:0;height:auto;width:50%}.lk-cp[data-form=cockpit] .c[data-knob] .rk button[data-h=up]{left:0;right:auto}.lk-cp[data-form=cockpit] .c[data-knob] .rk button[data-h=down]{left:auto;right:0}
 .lk-cp[data-form=cockpit] .c:focus-visible,.lk-cp[data-form=cockpit] .c:has(:focus-visible){outline:2px solid rgb(var(--lk-amber) / .9);outline-offset:-2px}
 .lk-cp[data-form=cockpit] .c:focus-visible .o{outline:none}
 `;
 
 // lit: per id, the control's state now (a rocker: true = DOWN); progress: per id, 0–1 while the crew works, else null; onPress(id, via): the playtest's count
-// knobs (v2): { cell id: (half) => void } a cockpit cell whose part is not a toggle there: a click (or a finger's tap) presses it with
-// the half it fell on, 'up' or 'down' (v2's anchor windlass buttons ▲ ▼: v2/ui/windlass.js); the grid and the phone keep the cell's own
-// kind. dawnFirst: MOOR's slot is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the windlass's)
+// knobs (v2): { cell id: () => void } a cockpit cell that is a rotary there, not a toggle: a click (or a finger's tap) turns it
+// (v2's anchor rotary UP · ANCHOR · MOOR: v2/ui/anchorKnob.js); the grid and the phone keep the cell's own kind. dawnFirst: MOOR's slot
+// is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the knob's)
 export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false, knobs = {}, dawnFirst = false } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-cp-css')) { const st = document.createElement('style'); st.id = 'lk-cp-css'; st.textContent = CSS; document.head.appendChild(st); }
@@ -196,7 +198,7 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
     : `<button type="button" class="c" data-id="${id}" data-k="push" data-wt="${wt}"><span class="w">${word}</span>`
       + `<span class="o" aria-hidden="true">${capSvg(CAP_ICONS[extra] ?? '')}</span><span class="pg"><i></i></span></button>`);
   const SPEC = Object.fromEntries([...PANEL, ...PHONE_CELLS].map((p) => [p[0], p]));
-  el.innerHTML = PANEL.map(cellHtml).join('') + PHONE_CELLS.slice(0, 2).map(cellHtml).join('') + cellHtml(SPEC.engine);
+  el.innerHTML = PANEL.map(cellHtml).join('') + PHONE_CELLS.slice(0, 2).map(cellHtml).join('') + cellHtml(SPEC.engine) + COCKPIT_ONLY.map(cellHtml).join('');
   root.appendChild(el);
   // the PANEL row (a phone): its own copies of the moved switches, in PANEL_MORE's order
   const row = document.createElement('div'); row.className = 'lk-cpx'; row.hidden = true; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'panel');
@@ -242,17 +244,15 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
         if (want !== now) { dock.run(c.dataset.id); press(c.dataset.id, want); }
         else dispatchEvent(new Event('lk-click'));
       };
-      const knob = knobs[c.dataset.id];   // the cockpit's push pair: a press runs the half it fell on (its own rules), never the toggle's throw
-      const halfAt = (e) => { const r = c.getBoundingClientRect(); return e && Number.isFinite(e.clientX) && r.width > 0 ? (e.clientX < r.left + r.width / 2 ? 'up' : 'down') : 'down'; };   // the pair side by side: ▲ left, ▼ right
-      if (knob) c.dataset.knob = '';
-      const turn = (h) => { knob(h); press(c.dataset.id, h); dispatchEvent(new Event('lk-click')); };
-      acts.set(c, (h = 'down') => (form === 'cockpit' && knob ? turn(h) : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
-      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(b.dataset.h === 'up' ? 'up' : 'down'); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
+      const knob = knobs[c.dataset.id];   // the cockpit's rotary: a press steps it (its own rules), never a half
+      const turn = () => { knob(); press(c.dataset.id, 'knob'); dispatchEvent(new Event('lk-click')); };
+      acts.set(c, () => (form === 'cockpit' && knob ? turn() : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
+      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
       // a finger: the whole cell is the target; the half is the side of the rocker's middle the tap fell on
       c.addEventListener('click', (e) => {
         if (swallowed(c, e)) return;
         if (tips.consumed(c)) { e.stopPropagation(); return; }
-        if (form === 'cockpit' && knob) { e.stopPropagation(); const b = e.target.closest('.rk button'); b?.blur(); turn(b ? (b.dataset.h === 'up' ? 'up' : 'down') : halfAt(e)); return; }   // the push pair: the half the click fell on
+        if (form === 'cockpit' && knob) { e.stopPropagation(); e.target.closest('.rk button')?.blur(); turn(); return; }   // the rotary: a click steps it
         if (form === 'cockpit') { e.stopPropagation(); if (e.target.closest('.rk button')) return; half(c.classList.contains('down') ? 'up' : 'down'); return; }   // the toggle: a click throws it
         if (e.target.closest('.rk button') && !document.documentElement.dataset.input === 'touch') return;
         e.stopPropagation();

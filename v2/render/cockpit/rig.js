@@ -17,7 +17,7 @@ export const LAMP_LIFT = 0.003;   // m: a switch lamp's lift off its plate (belo
 export const CK_NEAR = 3, CK_FAR = 40;
 // the anchorage cue (owner, 2026-11-18): inside a charted anchorage, or by a free mooring ball, the ANCHOR lamp glows
 // faintly: amberOn's own material at this share of its glow (amber is the lit colour; a faint lamp is not "on")
-export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along the plate's normal (the anchor's ▲ ▼, the engine's start / stop)
+export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along its normal (the engine's start / stop while it cranks)
 export const CUE_GLOW = 0.3;   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
 const toward = (v, to, dt, rate) => (Math.abs(to - v) < 1e-4 ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * rate));
 
@@ -98,17 +98,6 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
     if (helmShown !== !s.helm) { helmShown = !s.helm; setVis(R.helm, helmShown); moved = true; }
     for (const [id, T] of Object.entries(toggles)) {
       const TR = R.toggles[id];
-      if (TR.push) {   // the anchor's windlass buttons ▲ ▼ (ui/windlass.js): { up, down: 0 … 1 pressed, on: held by the anchor or the lines, hauling: the windlass bringing it in }
-        const v = s.toggles?.[id] ?? {}, want = { up: v.up ? 1 : 0, down: v.down ? 1 : 0 };
-        T.press ??= { up: -1, down: -1 };
-        for (const h of ['up', 'down']) {
-          const was = T.press[h], k = was < 0 ? want[h] : toward(was, want[h], dt, 12);
-          if (k !== was) { T.press[h] = k; const cap = h === 'up' ? TR.upCap : TR.downCap; nodes[cap].p[2] = base[cap].p[2] - PUSH_DIP * k; mark(); moved = true; }
-        }
-        const lower = v.on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off', upper = v.hauling ? 'on' : 'off', key = `${lower}|${upper}`;
-        if (T.on !== key) { setMat(TR.led, lower === 'on' ? R.amberOn : lower === 'cue' ? R.amberFaint : R.ringOff); setMat(TR.upRing, upper === 'on' ? R.amberOn : R.ringOff); T.on = key; moved = true; }
-        continue;
-      }
       const rot = !!TR.rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A
       const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? to < 0.01 : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
       T.k = T.k < 0 ? to : toward(T.k, to, dt, 8); if (T.k !== was) moved = true;
@@ -122,7 +111,8 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
       const run = s.engine === 'running' || s.engine === 'cranking', crank = s.engine === 'cranking' ? 1 : 0, was = engK;
       engK = engK < 0 ? crank : toward(engK, crank, dt, 12);
       if (engK !== was) { nodes[R.eng.cap].p[2] = base[R.eng.cap].p[2] - PUSH_DIP * engK; mark(); moved = true; }
-      if (engOn !== run) { engOn = run; setMat(R.eng.ring, run ? R.amberOn : R.ringOff); moved = true; }
+      const ring = run ? 'on' : s.cue?.engine && R.amberFaint != null ? 'cue' : 'off';   // s.cue.engine: the hint's faint ring when the engine is wanted
+      if (engOn !== ring) { engOn = ring; setMat(R.eng.ring, ring === 'on' ? R.amberOn : ring === 'cue' ? R.amberFaint : R.ringOff); moved = true; }
     }
     const mo = s.moor ?? null, P2 = R.moor;
     if (moorSt !== mo) { moorSt = mo; setVis(P2.g, !!mo); setVis(P2.lines, mo === 'lines'); setVis(P2.dawn, mo === 'dawn'); if (P2.plate != null) setVis(P2.plate, !!mo); moved = true; }

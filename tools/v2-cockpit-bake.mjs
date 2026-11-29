@@ -188,8 +188,7 @@ function readCockpit() {
     R.amberOn = M(amberOn, 'amberOn'); R.ledOff = M(ledOff, 'ledOff'); R.ringOff = M(ringOff, 'ringOff');
     R.roleNotes = why;
     R.bakeState = { toggles: Object.fromEntries(togs.map(([id, T]) => [id, { on: T.on, k: T.k }])), pro: PR ? { k: PR.k, toggle: PR.toggle ? { on: PR.toggle.on, k: PR.toggle.k } : null } : null, tackKey };
-    // the anchor's windlass buttons (COCKPIT.anchorPush): push: true, the two caps and rings (led is the lower ring)
-    R.toggles = {}; for (const [id, T] of togs) R.toggles[id] = { pivot: N(T.pivot, `toggle ${id}`), led: N(T.led, `led ${id}`), on: !!T.on, ...(T.rotary ? { rotary: true } : {}), ...(T.push ? { push: true, upCap: N(T.up.cap, `${id} up cap`), upRing: N(T.up.ring, `${id} up ring`), downCap: N(T.down.cap, `${id} down cap`) } : {}) };   // the anchor's rotary: its own stops (REEF's four: the rig's default)
+    R.toggles = {}; for (const [id, T] of togs) R.toggles[id] = { pivot: N(T.pivot, `toggle ${id}`), led: N(T.led, `led ${id}`), on: !!T.on, ...(T.rotary ? { rotary: true } : {}) };   // the anchor's rotary: its own stops (REEF's four: the rig's default)
     const MO = P.moor; R.moor = { g: N(MO.g, 'moor.g'), ring: N(MO.ring, 'moor.ring'), lines: N(MO.w1.m, 'moor.lines'), dawn: N(MO.w2.m, 'moor.dawn'), plate: MO.plate ? N(MO.plate, 'moor.plate') : null };
     R.reefWords = (P.reefWords ?? []).map((L, i) => N(L.m, `reef word ${i}`));
     R.key = N(P.key, 'key'); R.needle = P.needle ? N(P.needle, 'needle') : null; R.tach = P.tach ? M(P.tach, 'tach') : null;   // no engine dial in v2 (COCKPIT.noTach)
@@ -428,17 +427,15 @@ try {
     let v2Patched = false;
     await ctx.route(/\/src\/stations\/sloop\/cockpitView\.js(\?.*)?$/, async (route) => {
       const res = await route.fetch(); let body = await res.text();
-      // the anchor's windlass buttons ▲ ▼ (they replace the ANCHOR toggle and MOOR's button; the UP · ANCHOR · MOOR rotary of the same
-      // day is gone) and the engine's start / stop push-button on the lever's box (the key and its recess are gone): one recess for
-      // SAILS · ANCHOR · REEF, widened to the left (1.295 → 1.18 m) now that no engine panel stands there, its three parts spread evenly
-      // (SAILS 1.45, the buttons 1.78, REEF 2.11 m: about 50 px apart at 1280 × 720; the right edge 2.29 m clear of VHF as before)
+      // the engine's start / stop is a push-button on the lever's box (the key is gone; its recess holds the SAILS toggle); the switch panel
+      // is MOOR · ANCHOR · REEF, a toggle, a toggle and the rotary, evenly spaced (1.45, 1.78, 2.11 m: about 50 px apart at 1280 × 720)
       // owner 2026-11-17 (round 2): the switch panel moves left off VHF (a clear cream gap: its right edge 2.38 → 2.29 m, VHF's
       // button from 2.376 m); the two dials grow 17 % (R 0.27 → 0.315 m) upward: their foot stays,
       // the centre rises 0.045 m and the coaming's end steps up 0.09 m more round them (rise 0.32 → 0.41)
       body += `\nCOCKPIT.keyOut = true; COCKPIT.tackOff = true; COCKPIT.reefDial = true; COCKPIT.noTach = true; COCKPIT.wordScale = 0.8;
-COCKPIT.anchorPush = true; COCKPIT.engineOnLever = true;
-COCKPIT.holes = { pro: COCKPIT.holes.pro, switches: [1.18, 2.29, undefined, -0.06] };
-COCKPIT.toggles = [['sails', 'SAILS', 1.45], ['anchor', 'ANCHOR', 1.78], ['reef', 'REEF', 2.11]];
+COCKPIT.engineOnLever = true;
+COCKPIT.holes = { ...COCKPIT.holes, engine: [1.03, 1.275], switches: [1.295, 2.29, undefined, -0.06] };
+COCKPIT.toggles = [['sails', 'SAILS', 1.1525], ['moor', 'MOOR', 1.45], ['anchor', 'ANCHOR', 1.78], ['reef', 'REEF', 2.11]];
 COCKPIT.inst = { ...COCKPIT.inst, R: 0.315, y: 0.41, rise: 0.41 };\n`; v2Patched = true;
       await route.fulfill({ response: res, body });
     });

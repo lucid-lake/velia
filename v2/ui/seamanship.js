@@ -1,6 +1,6 @@
 // The engine and the ground tackle's live half on v2 (#8, #14): what v1's src/sail/seamanship.js wires on a Sail page around
 // its pure rules (v2/sim/seamanship.js): the keys (I the engine, + − the lever a notch, held a notch every 0.3 s, 0 N, J the anchor,
-// Y the sails: v1's KEY table, src/sail/keys.js; the lean set: U, the lines, is the windlass's ▼ by a ball or a pier, ui/windlass.js), the dock's switches the cockpit's panel reads (SAILS, ANCHOR, the
+// Y the sails: v1's KEY table, src/sail/keys.js; the lean set: U, the lines, is the cockpit's MOOR toggle), the dock's switches the cockpit's panel reads (SAILS, MOOR, ANCHOR, the
 // engine, MOOR while a pier is near, DAWN at anchor after dark), the skipper's lines (src/ui/skipper.js NOTES, a finger's
 // wording on a touch screen), the sunrise veil, the arrival's hand-back on any input, and the 'seamanship' service v1's logbook
 // ("at anchor") and the VHF read.
@@ -22,6 +22,12 @@ export const SEA_NOTES = Object.freeze({
   holding:  { text: '{anchor|Anchor}’s holding.', speak: 'Anchor’s holding.', status: true, shows: 'Anchor’s holding', lean: 'tip' },
   dragging: { text: 'We’re dragging.', speak: 'We are dragging.', shows: 'We’re dragging', lean: 'must' },
   up:       { text: '{anchor|Anchor}’s up.', speak: 'Anchor’s up.', status: true, shows: 'Anchor’s up', lean: 'chat' },
+  // the control hints (ui/controlHints.js): the skipper names the switch to flip while it glows; text only (no clips yet, speak: null)
+  moorHint:   { text: 'A mooring ball is in reach — flip MOOR', speak: null, shows: 'flip MOOR', lean: 'tip', hint: 'moor' },
+  pierHint:   { text: 'Alongside — flip MOOR to tie up', speak: null, shows: 'flip MOOR', lean: 'tip', hint: 'moor' },
+  anchorHint: { text: 'Good spot to anchor — flip ANCHOR', speak: null, shows: 'flip ANCHOR', lean: 'tip', hint: 'anchor' },
+  sailsHint:  { text: 'Clear of the harbour — flip SAILS to hoist', speak: null, shows: 'flip SAILS', lean: 'tip', hint: 'sails' },
+  engineHint: { text: 'No way on — start the engine on the lever, or flip SAILS', speak: null, shows: 'start the engine', lean: 'tip', hint: 'engine' },
 });
 // the anchor lines' kinds and their lean classes (for v2/ui/leanSkipper.js LEAN_CLASS): deepSpot and dragging must be acted on,
 // "Anchor's holding." teaches once that it held, the rest (the crew at work, "Anchor's up.", the anchorage tap's reply) is chatter
@@ -33,7 +39,7 @@ export const SEA_KINDS = Object.freeze({ ...Object.fromEntries(Object.entries(SE
 export function createShownVoice({ speak = () => {}, shownText = () => '', now = () => 0, waitS = 2.5 } = {}) {
   let pending = null;
   return {
-    say(id) { const n = SEA_NOTES[id]; if (n) pending = { n, until: now() + waitS }; return !!n; },
+    say(id) { const n = SEA_NOTES[id]; if (n?.speak) pending = { n, until: now() + waitS }; return !!n?.speak; },   // a text-only line (the hints) is never voiced
     poll() {
       if (!pending) return false;
       if (String(shownText() ?? '').includes(pending.n.shows)) { const n = pending.n; pending = null; speak(n.speak); return true; }
@@ -134,6 +140,8 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   dock.register({ id: 'anchor', key: 'J', name: 'anchor', icon: icon('anchor'), order: 31, action: () => { sea.actions.anchor(); used(); }, lit: () => (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored' });   // on a ball picked up with J: lit too, J lets it go
   dock.register({ id: 'engine', key: 'I', name: 'engine', icon: icon('engine'), order: 33, action: () => { sea.actions.engine(); used(); }, lit: () => eng.on, badge: () => (eng.on ? (eng.gear > 0 ? '▲' : eng.gear < 0 ? '▼' : '·') : '') });
   dock.register({ id: 'lines', key: '', name: 'lines', icon: icon('lines'), order: 46, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked', visible: () => sea.linesUp() });
+  // the cockpit's MOOR toggle (2026-11-28; controlPanel.js COCKPIT_ONLY): always there; DOWN moors to a ball or a pier in reach (or the skipper says how), UP lets go or casts off
+  dock.register({ id: 'moor', key: '', name: 'moor: ball or pier', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed });
   dock.register({ id: 'dawn', key: '', name: 'wait for dawn', icon: icon('dawn'), order: 45.5, action: () => { sea.actions.sunrise(); used(); }, visible: () => sea.dawnUp() });
   const typing = () => /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   addEventListener('keydown', (e) => {
@@ -154,7 +162,7 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   services.provide('seamanship', api);   // v1's service: the logbook's anchoredNow ("at anchor"), the VHF's anchored
   return {
     // the cockpit's states (v1's stations/sloop/index.js cockpitStates): the ANCHOR rocker, MOOR (or DAWN) on the cap
-    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored' }),
+    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored', moor: sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed }),
     // the anchorage cue: inside a charted anchorage or by a free ball, the ANCHOR control glows faintly (not while lit)
     cue: () => !!sea.cue?.on,
     moor: () => (dock.spec?.('lines') && dock.visible?.('lines') ? 'lines' : dock.spec?.('dawn') && dock.visible?.('dawn') ? 'dawn' : null),

@@ -40,7 +40,8 @@ const MODES = [
 // the controls: [name, the rig's anchors (the middle of), the hit element, the dock action it runs]; the lever is aimed at its knob
 const CONTROLS = [   // a desktop's cockpit: [name, the rig's anchor, the hit element, the dock action it runs]
   ['REEF', 't:reef', '.lk-cp .c[data-id=reef]', 'reef'],
-  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', null],   // the windlass buttons ▲ ▼ (v2/ui/windlass.js): no dock entry; a click right of the pair's middle is ▼, the anchor goes down
+  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', 'anchor'],
+  ['MOOR', 't:moor', '.lk-cp .c[data-id=moor]', 'moor'],   // the MOOR toggle (2026-11-28): the dock's moor row (nothing in reach here: the lines stay off)
   ['SAILS', 't:sails', '.lk-cp .c[data-id=sails]', 'sails'],
 ];
 
@@ -106,10 +107,9 @@ try {
     for (const [label, anchor, sel, action] of CONTROLS) {
       const p = await page.evaluate((n) => (window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig).project(n), anchor);
       await page.evaluate(() => { window.__pd = []; window.__runs = []; });
-      await page.mouse.click(p.x + (action ? 0 : 8), p.y); await wait(450);   // the windlass pair: 8 px right of its middle, ▼
-      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs], knob: window.__velia.m4.ui.windlass?.mode ?? null }; }, sel);
-      const ran = action ? r.runs.includes(action) : r.knob === 'anchor';   // the windlass: no dock entry, ▼ drops the anchor (open water, no ball near)
-      check(r.reached && ran, `desktop 1280x720: a click on the drawn ${label} reaches it and runs its action (ran ${r.runs.join(',') || 'nothing'}; knob ${r.knob})`);
+      await page.mouse.click(p.x, p.y); await wait(450);
+      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs] }; }, sel);
+      check(r.reached && r.runs.includes(action), `desktop 1280x720: a click on the drawn ${label} reaches it and runs its action (ran ${r.runs.join(',') || 'nothing'})`);
     }
     // the engine's start / stop push-button on the lever's box (no key recess, no dial): its hit cell on the drawn button, ≥ 44 px, and the
     // throttle column's own rect ends above it

@@ -390,48 +390,16 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
     };
     // a stainless push-button on a recess's plate (the cap's push-buttons' kind, lying on the face): a turned base, a ring that
     // lights amber, a brushed dome cap that dips when pressed; a glyph (a filled triangle) cut cream into the plate beside it
-    // a glyph cut into a push-button's cap: a cream ▲ or ▼ (a windlass foot switch's own marking), its own small texture
-    const glyphTex = (glyph) => canvasTex(96, 96, (gg) => {
-      const tri = (dy) => { gg.beginPath(); if (glyph === 'up') { gg.moveTo(48, 14 + dy); gg.lineTo(84, 76 + dy); gg.lineTo(12, 76 + dy); } else { gg.moveTo(48, 82 + dy); gg.lineTo(84, 20 + dy); gg.lineTo(12, 20 + dy); } gg.closePath(); };
-      gg.lineJoin = 'round'; tri(4); gg.fillStyle = 'rgba(0,0,0,.6)'; gg.fill();
-      tri(0); gg.fillStyle = '#F2E9D6'; gg.fill(); gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 4; gg.stroke();
-    });
-    // a stainless push-button on a recess's plate (the cap's push-buttons' kind, lying on the face): a turned base, a ring that lights
-    // amber, a black rubber cap that dips when pressed (`cap`: the group the rig moves), a glyph cut cream into the cap when given
-    const pushOn = (g, l, x, y, { glyph = null, capMat = black } = {}) => {
-      const R1 = 0.036, RC = R1 - 0.009;
-      M(new THREE.CylinderGeometry(R1, R1 + 0.003, 0.012, 28), steel, x, y, 0.006, g).rotation.x = Math.PI / 2;
-      const ring = M(new THREE.TorusGeometry(R1 - 0.006, 0.0032, 6, 28), ringOff, x, y, 0.0125, l);
-      const cap = new THREE.Group(); cap.position.set(x, y, 0.012); l.add(cap);
-      const dome = M(new THREE.SphereGeometry(RC, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), capMat, 0, 0, 0, cap); dome.rotation.x = Math.PI / 2; dome.scale.y = 0.5;
-      if (glyph) {
-        const em = new THREE.MeshStandardNodeMaterial({ map: glyphTex(glyph), transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        M(new THREE.PlaneGeometry(RC * 1.5, RC * 1.5), em, 0, 0, RC * 0.5 + 0.0015, cap);   // on the dome's crown (the dome is RC / 2 high)
-      }
-      blob(R1 * 1.5, R1 * 1.5, x, y - 0.006, 0.0004, { parent: g, a: 0.45 });
-      return { cap, ring };
-    };
-    // C.anchorPush (v2, baked; v1 never sets it): ANCHOR is a windlass control, two stainless push-buttons side by side, ▲ left (up:
-    // the anchor weighed, the lines let go) and ▼ (down: the anchor let go; by a mooring ball or a pier, the lines on). The lower
-    // the lines on), ▼ right (down). ▼'s ring lights amber while the anchor or the lines hold her (faint with the anchorage cue), ▲'s while
-    // the windlass hauls; a pressed cap dips; the arrows are cut cream into the black caps (over the buttons they hid behind the recess's head). The toggle's shape for set(): `pivot` an empty group
-    // (nothing turns), `led` ▼'s ring. Both sit at the toggles' nut height, inside the recess.
-    const PAIR_GAP = 0.056;   // the buttons' half spacing (m, before toggleScale)
-    const pushPairOn = ({ s: g, l }, ny) => {
-      g.scale.setScalar(C.toggleScale); l.scale.setScalar(C.toggleScale); g.position.y += ny * (1 - C.toggleScale); l.position.y += ny * (1 - C.toggleScale);
-      const up = pushOn(g, l, -PAIR_GAP, ny, { glyph: 'up' }), down = pushOn(g, l, PAIR_GAP, ny, { glyph: 'down' });
-      const pivot = new THREE.Group(); pivot.position.set(0, ny, 0); l.add(pivot);
-      return { pivot, led: down.ring, k: -1, push: true, up, down };
-    };
+    // v2's row (the bake's COCKPIT.toggles): SAILS in the engine recess (where the key was), MOOR · ANCHOR · REEF on the switch panel
     for (const [id, text, x] of C.toggles) {
-      const dialHere = C.reefDial && id === 'reef', pushHere = C.anchorPush && id === 'anchor', cy = 0.157;
+      const dialHere = C.reefDial && id === 'reef', cy = 0.157;
       if (!dialHere) word(text, C.togglePx * (C.wordScale ?? 1), { x, y: RY0 + 0.03, u: RD, ink: INK.plate, ls: 0.03 });
       const fr = facing(x, 0, RD), ny = C.toggleY;
-      parts.toggles[id] = dialHere ? rotaryOn(fr, cy, x, DIALS[id]) : pushHere ? pushPairOn(fr, ny) : toggleOn(fr, ny);
-      anchor(`t:${id}`, fr.l, 0, dialHere ? cy : pushHere ? ny : ny - 0.02, 0);
+      parts.toggles[id] = dialHere ? rotaryOn(fr, cy, x, DIALS[id]) : toggleOn(fr, ny);
+      anchor(`t:${id}`, fr.l, 0, dialHere ? cy : ny - 0.02, 0);
     }
-    // the engine recess beside the lever: the key switch, the tachometer, ENGINE (C.engineOnLever, v2: none; the start / stop push-button
-    // sits on the lever's box below)
+    // the engine recess beside the lever: the key switch, the tachometer, ENGINE (C.engineOnLever, v2: no key here, the start / stop
+    // push-button sits on the lever's box below and the recess holds the SAILS toggle, C.toggles)
     if (!C.engineOnLever) {
       const [x0, x1] = C.holes.engine, xc = (x0 + x1) / 2;
       // C.keyOut (v2, baked; v1 never sets it): the key at the recess's outboard end, the tach inboard (owner 2026-11-16: the key

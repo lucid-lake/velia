@@ -45,6 +45,8 @@ export const LEAN_CLASS = Object.freeze({
   // feat/v2-anchor-seen's other lines: "Anchor's holding." teaches once (the anchor's held phase is not a manoeuvre, so it can show);
   // "Rounding up to anchor…", "Anchor's up." and the anchorage tap's "… the mark is set." are statuses
   'sea.holding': TIP, 'sea.rounding': CHAT, 'sea.up': CHAT, 'sea.anchorage': CHAT,
+  // the control hints (v2/ui/controlHints.js, 2026-11-28): the switch to flip now, a tip that may come back (LEAN_REPEAT) as the situation returns
+  'sea.moorHint': TIP, 'sea.pierHint': TIP, 'sea.anchorHint': TIP, 'sea.sailsHint': TIP, 'sea.engineHint': TIP,
   // a knockdown on its way (v2/main.js kdSay, v2/sim/knockdownGame.js: "Overpowered — ease the sails or reef"); once she is over the
   // row is hushed (notes only) until Start again, and the end card is its own UI, not a line
   'knock.warn': MUST,
@@ -111,7 +113,8 @@ export const COACH_HINTS = Object.freeze(['pull', 'ease', 'irons', 'heavy']);   
 // ("Level N: pick one skill to grow: [1] or [2].") is the only door to the pick (a press picks only while it is up), so it jumps the gap
 // too: a why-line or a first-time line that took the row a moment before no longer holds it back 20 s (it waits out a note's 7 s)
 export const LEAN_JUMP = Object.freeze({ 'tip.tessie.be': Object.freeze({ busyMaxS: 3 }), 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
-export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.be': Object.freeze({ everyS: 240, max: 3 }), 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }) });   // the level line keeps its own clock (tessieLevelUp.js)
+export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.be': Object.freeze({ everyS: 240, max: 3 }), 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
+  ...Object.fromEntries(['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
 // A line that arrives with no kind (the shared modules that never pass one: the bar's say, the Calm HUD's line, the logbook's find,
 // the practice marks, the kayaks' and Tessie's call-outs): its kind by its text. The few that teach or must be acted on are named;
 // every other is chatter. sail.js fills the kind in before the hint row sees the line.

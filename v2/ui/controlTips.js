@@ -21,9 +21,10 @@ import { wordShown } from '../../src/ui/nameTag.js';
 export const CONTROL_TIPS = Object.freeze([
   // the switch panel (controlPanel.js, the cockpit form)
   { id: 'sails', sel: '.lk-cp .c[data-id=sails]', name: 'Sails up / down', key: 'furl', hold: true, word: true },
+  { id: 'moorSwitch', sel: '.lk-cp .c[data-id=moor]', name: 'Moor: ball or pier', key: null, hold: true, word: true },   // the cockpit's MOOR toggle (2026-11-28; no key: U left the lean set)
   { id: 'anchor', sel: '.lk-cp .c[data-id=anchor]', name: 'Anchor', key: 'anchor', hold: true, word: true },
   { id: 'reef', sel: '.lk-cp .c[data-id=reef]', live: true, key: null, hold: true, word: true },
-  { id: 'engine', sel: '.lk-cp .c[data-id=engine]', name: 'Engine', key: 'engine', hold: true, word: true },
+  { id: 'engine', sel: '.lk-cp .c[data-id=engine]', name: 'Engine start / stop', key: 'engine', hold: true, word: true },   // the push-button on the lever's box (2026-11-28)
   { id: 'moor', sel: '.lk-cp .c[data-id=lines]', live: true, key: null, hold: true, word: true, optional: true },   // MOOR or DAWN, only when in reach
   // the throttle lever, the wheel and its hub (throttleLever.js, station.js, autopilot.js)
   { id: 'throttle', sel: '.lk-thr .lv', name: 'Throttle', key: 'throttle' },

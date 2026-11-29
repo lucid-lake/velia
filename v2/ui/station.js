@@ -85,7 +85,7 @@ export function cockpitRects(rig, { w, h, moor = null }) {
     out.scr[side] = { c, grip: rig.projectPart(`winch.${side}.spin`, rig.grip(side)), r: half };
   }
   const cells = out.cells, cw = Math.max(44, 0.3 * pxm), ch = Math.max(44, 72 * sc);
-  for (const [id] of COCKPIT.toggles) { const a = P(`t:${id}`); cells[id] = RR(a.x, a.y, cw, ch); }
+  for (const n of (rig.anchorNames ?? COCKPIT.toggles.map(([id]) => `t:${id}`)).filter((k) => k.startsWith('t:'))) { const a = P(n); cells[n.slice(2)] = RR(a.x, a.y, cw, ch); }   // the bake's own row (SAILS, MOOR, ANCHOR, REEF)
   if (moor) { const a = P('moor'), d = Math.max(48, 56 * sc); cells.lines = RR(a.x, a.y, d, d); }
   { const a = P('key'); cells.engine = RR(a.x, a.y, Math.max(44, 52 * sc), Math.max(44, 52 * sc)); }
   { const a = P('lever'), k = P('knob'), key = P('key'), onBox = Math.abs(key.x - a.x) < 40 * sc && Math.abs(key.y - a.y) < 40 * sc;   // the engine's start / stop on the lever's box: the column ends above it
