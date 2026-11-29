@@ -28,8 +28,10 @@
 //     hint: { seen(): bool, done(): void, sailSeen(): bool, sailDone() },   sailSeen/sailDone: the in-play line teaching Sail here, once;   the one-time line near the zoom buttons ("Scroll to zoom · drag to move"; "Pinch…" on a finger): shown on the first
 //                              open while !seen(), marked done at once, fades after 4 s or on the first zoom or drag
 //     view: { center: { x, z }, mpp },        the first view (default: the boat, else the whole bay)
-//     ux: null | { wake, layers, cursor }, the mock (mapUx.js): the eased crosshair, the layer toggles, your
+//     ux: null | { wake, layers, cursor }, the mock (mapUx.js): the cursor's reading, the layer toggles, your
 //                              wake (a createWakeStore); null (the default) leaves the chart exactly as it was
+//     edgePan: () => bool,     the map moves while a mouse rests at its edge (edgePan.js; src/core/features.js chartEdgePan: a desktop
+//                              with a mouse or trackpad); the west band starts at the left inset (the panel's edge)
 //   });
 //   chart.on('select' | 'action' | 'hover' | 'view' | 'close' | 'mark' | 'boat', fn) → off()
 //       water: a single tap on empty water with no card open (the menu closes on it); select: the row (or null when the card closes); action: { row, action, result }; hover: the row or null; view: { cx, cz, mpp,
@@ -50,7 +52,8 @@ import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted } from './chartModel.js';
-import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the eased crosshair, the layers, your wake
+import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
+import { createEdgePan, edgeCursor } from './edgePan.js';   // the map moves while a mouse rests at its edge
 
 const GROUND_URLS = Object.freeze({
   day: new URL('../../assets/chart/emerald-bay-day.webp', import.meta.url).href,
@@ -182,7 +185,7 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '' }) {
 }
 
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
-  touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null } = {}) {
+  touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false } = {}) {
   if (!el) throw new Error('createChart: an el is needed');
   let touchReads = 0;
   const touch = () => { touchReads++; return touchRead(); };   // counted: a draw reads it once at most (stats().touchReadsMax, a work count)
@@ -689,7 +692,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   for (const ty of ['pointerdown', 'pointerup', 'click', 'wheel', 'dblclick']) card.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
 
   // ---- input ----
-  const hitR = () => (touch() ? HIT_PX.touch : uxApi ? UX.snapPx : HIT_PX.mouse);   // with ux: a click takes the point the crosshair snapped to
+  const hitR = () => (touch() ? HIT_PX.touch : uxApi ? UX.snapPx : HIT_PX.mouse);   // with ux: a click takes the point the reading snapped to
   const local = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // the boat on the play map: a press on her resumes sailing from where she is (the page's close, as Esc); a pointer cursor over her
   const boatHit = (px, py) => { const b = curMode === 'play' ? boat() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
@@ -723,7 +726,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (press.moved) setViewNow(panBy(press.v0, e.clientX - press.cx, e.clientY - press.cy), { user: true });
       return;
     }
-    if (e.pointerType !== 'touch') { const [px, py] = local(e), onBoat = boatHit(px, py); setHover(onBoat ? null : hitAt(px, py)); if (onBoat) cv.style.cursor = 'pointer'; }
+    if (e.pointerType !== 'touch') { const [px, py] = local(e), onBoat = boatHit(px, py); ptrAt = { x: px, y: py }; if (edgeDir) return; setHover(onBoat ? null : hitAt(px, py)); if (onBoat) cv.style.cursor = 'pointer'; }
   }
   function onUp(e) {
     fingers.delete(e.pointerId); el.removeAttribute('data-drag');
@@ -786,7 +789,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   cv.addEventListener('pointermove', onMove);
   cv.addEventListener('pointerup', onUp);
   cv.addEventListener('pointercancel', onUp);
-  cv.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' && !press) setHover(null); });
+  cv.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') { ptrAt = null; if (!press) setHover(null); } });
+  const onBlur = () => { ptrAt = null; };   // the window lost focus: the edge pan stops (a pointer that left for another window)
+  globalThis.addEventListener?.('blur', onBlur);
   cv.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('keydown', onKey);
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -798,6 +803,25 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     following = true;
     if (t) glide(t, CHART_TIMING.glideS);
     dirty = true;
+  }
+
+  // ---- the edge pan (edgePan.js): a mouse resting in a band at the free map's edge moves the map, after a short delay ----
+  const edge = createEdgePan();
+  let ptrAt = null, edgeDir = null;   // ptrAt: the mouse on the map's canvas (px), null off it; edgeDir: the direction the map moves now
+  function setEdge(dir) {
+    if (dir === edgeDir) return;
+    edgeDir = dir;
+    if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); hideHint(); }
+    else { delete el.dataset.edge; cv.style.cursor = ''; }
+  }
+  function stepEdge(dt) {
+    const on = shown && !destroyed && !!edgePan() && !touch() && W > 0;
+    const v = edge.step(dt, { x: ptrAt?.x ?? null, y: ptrAt?.y ?? null, w: W - ins.right, h: H, left: ins.left, held: !!press || !!pinch, on });
+    if (!v.dir) { setEdge(null); return; }
+    const before = view;
+    anim = null; following = false;
+    setViewNow(panBy(view, -v.vx * dt, -v.vy * dt), { user: true });
+    setEdge(Math.abs(view.cx - before.cx) + Math.abs(view.cz - before.cz) > 1e-6 || dt === 0 ? v.dir : null);   // the paper's edge: nothing moves, no cue
   }
 
   // ---- the frame loop: only while shown ----
@@ -812,6 +836,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     wantSheets(night);
     bakeLive('day'); if (night > 0.02 && live.day) bakeLive('night');
     const animating = stepAnim();
+    stepEdge(dt);
     if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size }); dirty = true; } }
     const rcWant = !following && !!boat();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
@@ -828,7 +853,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
       if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size }); }
       dirty = true; raf = requestAnimationFrame(frame); showHint();
-    } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); }
+    } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; edge.reset(); setEdge(null); }
   }
 
   // the zoom pair and the one-time hint (owner, 2026-11-18: help users who do not know the map scrolls and drags)
@@ -860,7 +885,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the mock (ux): mounted only when asked; reads the chart through these few calls
   let uxApi = null, uxTimer = 0;
   if (ux) {
-    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
+    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => mix3(TOKENS.cream, NIGHT_INK.ink, nightNow), halo: () => mix3(TOKENS.brandNavy, NIGHT_INK.halo, nightNow), hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo }, ux);
     uxApi.setInset(ins.left);
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
@@ -920,7 +945,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size) };
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size),
+        edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null } };
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
@@ -929,7 +955,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     destroy() {
       destroyed = true; show(false);
-      el.removeEventListener('keydown', onKey);
+      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('blur', onBlur);
       clearInterval(uxTimer); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };

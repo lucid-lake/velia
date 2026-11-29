@@ -331,7 +331,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   function liveChartOn() {
     return liveChartFlag(location.search, !!document.getElementById('lk-load'));
   }
-  // the map's crosshair, layers and wake: your wake kept per device, sampled each step below
+  // the map's cursor reading, layers and wake: your wake kept per device, sampled each step below
   let wakeStore = null, wakeRow = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
     // line: a string, or null for the mark's own (markLine: "Mark set. Click NAV to sail there."), then NAV pulses once if it is off
@@ -432,7 +432,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           racePins: () => { if (!world.raceOn?.()) return []; let st = null; try { st = globalThis.localStorage; } catch { /* blocked */ } return modelMod.racePins(placesMod.listCups({ store: st, has: placesMod.hasFrom(feature) })); },
           corners: () => services.get('hunts')?.chart?.() ?? [] },   //: the cups' hunts' corners (◇, filled once found), in every mode   //: the place races' pins (Races layer), only while Regatta is the mode (owner 2026-11-19); Tessie's Deep only where she can go
         ground: { live: feature('chartGround').tier === 'live', heightAt: terrainShim.heightAt, ready: () => terrain.field?.slot?.(1)?.variant === 'full' },
-        touch: () => feature('fingerTargets').on, reduced: () => reducedNow(),
+        touch: () => feature('fingerTargets').on, reduced: () => reducedNow(), edgePan: () => feature('chartEdgePan').on,
         showTessie: () => feature('playTessie').on, deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the Boat plate's Tessie and her deep pins
         factDate: () => (flags.hour == null ? new Date() : null) });   // the chart's lake fact: the day's; ?hour (a deterministic page): the first
       if (!screen) return;

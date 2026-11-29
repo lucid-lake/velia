@@ -24,7 +24,35 @@ Tests: `v2/tests/map-ux.test.mjs` (the bar by mode, only three kinds in a chip, 
 `nearestOf`), `v2/tests/pages/mapUx.page.mjs` (the chips, the overview, the card, the cycle, the close by Esc and by the water, the wake,
 the phone), `mapCard.page.mjs` (the Regatta bar; the view returns after the card).
 
-## Sail here from the chart (2026-11-25: ui/chart/liveChart.js, ui/sail.js, ui/chart/mapBoat.js, ui/chart/panelDock.js)
+## The map moves at its edge (2026-11-28: ui/chart/edgePan.js, ui/chart/liveChart.js, ui/chart/mapUx.js; src/core/features.js chartEdgePan)
+
+When the mouse rests at the map's boundary, the map moves that way, as a strategy game's map does. Drag, the wheel about the cursor,
+the keys and the chips are unchanged. A desktop with a mouse or trackpad only (`chartEdgePan`: input not touch, form desktop; a finger
+has no hover, a tablet's map takes a finger's targets). No URL flag.
+
+- **The band:** 36 px inside each edge of the free map. Deeper is faster: the depth squared, up to 900 px/s at the very edge; the
+  corners combine.
+- **The delay:** 0.3 s in a band before it moves, then a 0.45 s ramp to full speed, so a pointer passing through a band on its way to
+  a control or the panel moves nothing.
+- **Armed from the middle:** only after the pointer has been on the map's middle since it came onto the map or last pressed. A menu
+  opened with the pointer at an edge, a pointer coming off a chip, the zoom pair, a card or the panel into a band, or a click on a pin
+  near the edge (its card opens there), does not scroll.
+- **Stops at once** when the pointer leaves the map's canvas (a control, a card, the panel, the plate, the lake fact, the window), a
+  button is held (a drag, a pinch), the window loses focus, or the map reaches the paper's edge.
+- **The west edge** is the always-open panel's right edge (the chart's left inset, 300 px): its band runs 36 px into the map from there,
+  with the same delay and arming, so a hand crossing it on its way to the panel moves nothing. All four edges behave the same.
+- **The cue:** while the map moves, a small cream chevron with a navy outline is the cursor, pointing to the edge; the cursor's reading
+  hides. No new element.
+- **The crosshair's lines are gone:** the full-width hairlines, their edge ticks, the ring and the eased lag (they sat in the bands
+  and trailed a map moving under a still pointer). The reading stays beside the pointer with no lag (bearing and distance from the
+  boat over the position; within 22 px it reads that point); the system crosshair stays the pointer at rest.
+
+Tests: `v2/tests/edge-pan.test.mjs` (the bands, the delay and ramp, the arming, the stops, the panel open and out, the cue, the policy),
+`v2/tests/map-ux.test.mjs` (where the reading sits), `v2/tests/pages/mapUx.page.mjs` (none beside the open panel or over a chip; east at
+the right edge after the delay with the chevron; west at the panel's edge; a hand crossing to the panel moves nothing; the reading; none on the
+phone), `sailHere.page.mjs` (the panel stays open at 300 px).
+
+## Sail here from the chart (2026-11-25: ui/chart/liveChart.js, ui/sail.js, ui/chart/mapBoat.js)
 
 Plan is not a mode and adds no UI: it is the live map's routing in Sail, in the chart page's own design (its base map and engraved
 style, its card, its controls, the panel's navy, cream and amber). A click on open water, or on a place, opens the map's existing
@@ -40,15 +68,12 @@ a small navy chip under her: point of sail, SPEED, WIND (no action words, no tac
 under 80 px; port and starboard muted for the map, `--lk-map-port` / `--lk-map-stbd`), in place of the chart's sloop glyph
 (`chart.setOwnBoat(false)`). `setMapBoat(factory)` swaps the drawing in one place.
 
-**The left panel** in the in-game menu hides like a dock (`ui/chart/panelDock.js`, desktop and tablet; the phone card unchanged):
-it slides out past the left edge 3 s after the pointer went to the map (not before the pointer was on the map, not with a plate
-open), the map takes the full width, and it slides back when the pointer touches the left edge, Tab moves into it, or a finger taps
-the edge's 16 px. Its look is unchanged.
+**The left panel** is always open (2026-11-28; the dock that slid it out in the menu, `panelDock.js`, is gone), at its narrow 300 px at every window size (was `clamp(300px, 26vw, 360px)`: 300 px was its narrow-window floor); the phone card unchanged.
 
 Not built (phase 1's first draft, removed on the owner's ruling: no new bars, plates, rails or panels; no extra step): multi-corner
 passages, the ×4–×60 rate and its auto-slow, arrival-time labels, a Plan mode row, the lightened photo. They are in the branch's
 history (56b5105) if ever asked for.
 
-Tests: `v2/tests/sail-here.test.mjs` (the card's action through the services, no Plan row, the dock's rule, the boat's size and its
+Tests: `v2/tests/sail-here.test.mjs` (the card's action through the services, no Plan row, the boat's size and its
 one drawing), `v2/tests/pages/sailHere.page.mjs` (one tap sails; Sail here engages NAV and she closes on the target under the open
-map; the Coach's boat on the map; the dock out and back; the double-click; Esc keeps NAV; no Plan element exists).
+map; the Coach's boat on the map; the panel stays open; the double-click; Esc keeps NAV; no Plan element exists).

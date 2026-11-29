@@ -386,7 +386,7 @@ for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
     const s2 = await chartState(page), nid = `n-${id}`;
     hovers.push(`${id}:${s2.hover === id && (lab(s2, nid)?.alpha ?? 0) > 0.5 ? 'ok' : `hover=${s2.hover} a=${lab(s2, nid)?.alpha}`}`);
   }
-  await page.mouse.move(w - 5, h - 5); await page.waitForTimeout(300);
+  await page.mouse.move(w - 140, h - 60); await page.waitForTimeout(300);   // parked on the map's middle (a corner is an edge band: the map would move)
   check(hovers.every((x) => x.endsWith(':ok')), `${w}×${h}: every pin is pickable and named on hover (Fannette Island, a place, is drawn and named from the bay's zoom) (${hovers.join(' ')})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 250, z: -350 }, mpp: 3.2, animate: false })); await page.waitForTimeout(900);
   const sz = await chartState(page), bayNames = ['n-bp-fannette', 'n-bp-vikingsholm', 'n-bp-narrows', 'n-fannette'];
