@@ -66,7 +66,6 @@ export const V2_ROWS = Object.freeze([
   on('rocks', 'M5c: the shore and island boulders (?rocks=0: none)'),
   on('bed', 'M5c: the clear-water bed\'s detail and caustics (?bed=0: the plain column, the A/B)'),
   on('caustics', 'ultra M2: the sun\'s caustics on the bed, splatted from the 12 m cascade (render/caustics.js; ?caustics=0: no splat, flat light on the bed: the A/B)'),
-  str('sailart', 'the mainsail\'s graphics (2026-11-18, Mix: the compass rose as the class emblem, the Velia mark in it, the sail number; render/sailArt.js), on by default with the Regatta fleet in white hulls, each rival told apart by her sail; ?sailart=off: the plain cream main and the coloured hulls (an off switch for one release)'),
   num('boatdebug', 0, 'the cloth shader\'s debug view: 1 the sun term, 2 the back light, 3 the sun, 4 the layers, 5 the shadow (0: the sail)'),
   on('night', 'M5e: the night (?night=0: no airglow, stars, Milky Way, moon glow or lights: the old black night; the A/B and the budget)'),
   str('bino', '#5: the binoculars raised from the start on a live page (?bino=1; ?bino=228.4,1 aimed at that bearing and pitch, degrees; with ?filmui=1 the golden v2-binoculars)'),

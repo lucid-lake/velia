@@ -9,7 +9,7 @@
 //   (pitch: rad, bow up; a rival's float, regatta/rivalFloat.js, as the near boats' Rx(pitch) in render/boat.js)
 //   RP.draw(pass, c)
 import { ATMO_WGSL, SKY_READ } from './sky.js';
-import { sailArtAtlas, sailArtOn, SAIL_ART_WGSL, CLOTH_LIN } from './sailArt.js';
+import { sailArtAtlas, SAIL_ART_WGSL, CLOTH_LIN } from './sailArt.js';
 
 export const MAX_PROPS = 32;
 // the busy lake's layer (v2/living/busyLake.js): its mid and far sailboats, written with lakeBegin/lakePut/lakeEnd beside a race's or Sail's
@@ -218,7 +218,7 @@ fn spin(p: vec3f, a: f32, pivotZ: f32) -> vec3f { let q = vec3f(p.x, p.y, p.z - 
   return vec4f(col * light / PI, 1.0);
 }`;
 
-export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', sailArt = null }) {
+export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float' }) {
   const meshes = buildPropMeshes();
   const runs = {}; let total = 0;
   for (const k of PROP_KINDS) { runs[k] = { first: total, count: meshes[k].length / VF }; total += meshes[k].length / VF; }
@@ -226,7 +226,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
   const vbuf = device.createBuffer({ label: 'race-props-mesh', size: all.byteLength, usage: BUF.VERTEX | BUF.COPY_DST });
   device.queue.writeBuffer(vbuf, 0, all);
   const inst = new Float32Array(MAX_PROPS * 16), instU = new Uint32Array(inst.buffer);
-  const atlas = sailArtAtlas(device, sailArtOn(sailArt)), artOf = new Float32Array((MAX_PROPS + MAX_LAKE_PROPS) * 4), artTable = [];   // the lite mains' print (setArt)
+  const atlas = sailArtAtlas(device), artOf = new Float32Array((MAX_PROPS + MAX_LAKE_PROPS) * 4), artTable = [];   // the lite mains' print (setArt)
   const ibuf = device.createBuffer({ label: 'race-props', size: inst.byteLength, usage: BUF.STORAGE | BUF.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'race-props', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } },
     { binding: 1, visibility: STAGE.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } }, { binding: 2, visibility: STAGE.FRAGMENT, sampler: { type: 'filtering' } }] });
@@ -249,8 +249,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
     setMarkSink(na) { sink = na ?? null; },
     get markSink() { return sink; },
     // the lite mains' print: list[i] the packed record (render/sailArt.js packArt) a 'sloop' or 'far' put with label i + 1 draws
-    setArt(list) { artTable.length = 0; if (atlas.on) for (const a of list ?? []) artTable.push(a); },
-    get artOn() { return atlas.on; },
+    setArt(list) { artTable.length = 0; for (const a of list ?? []) artTable.push(a); },
     begin() { nq = 0; sink?.raceBegin(); },
     // marks (markW, markI, pin) with a sink: yaw the face (the dan buoy's flag downwind), heel and boom the tilt (rad, x and z), label
     // the mark's number (+ 100 left to starboard), seed the flutter's phase
@@ -263,7 +262,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
     // the busy lake's layer: its own entries (sloop, far), kept until its next lakeBegin; art: the main's packed print (render/sailArt.js
     // packArt) or null (plain cloth)
     lakeBegin() { nl = 0; },
-    lakePut(kind, x, y, z, yaw = 0, heel = 0, boom = 0, rgba = 0xffffffff, pitch = 0, art = null) { if (nl >= MAX_LAKE_PROPS) return false; return queue(MAX_PROPS + nl++, kind, x, y, z, yaw, heel, boom, rgba, pitch, atlas.on ? art : null); },
+    lakePut(kind, x, y, z, yaw = 0, heel = 0, boom = 0, rgba = 0xffffffff, pitch = 0, art = null) { if (nl >= MAX_LAKE_PROPS) return false; return queue(MAX_PROPS + nl++, kind, x, y, z, yaw, heel, boom, rgba, pitch, art); },
     lakeEnd() { stats.lake = nl; upload(); },
     end() {
       if (!stats.active) return;

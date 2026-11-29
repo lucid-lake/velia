@@ -32,7 +32,7 @@ import { RIG } from '../../src/boat/rig.js';
 import { navLevel, NAV_MODES } from '../../src/boat/details.js';
 import { trackY } from '../../src/boat/cockpitPoints.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
-import { sailArtAtlas, sailArtOn, boatArt, packArt, SAIL_ART_WGSL } from './sailArt.js';
+import { sailArtAtlas, boatArt, packArt, SAIL_ART_WGSL } from './sailArt.js';
 import { CURRENT_VESSEL } from '../../src/sim/vessels/current.js';
 import { gkDesc, gennakerPoint, GK_GRID, GK_DRAW } from './boat/gennaker.js';   //: the gennaker's cloth (kind 2), drawn only while it is up
 
@@ -116,7 +116,7 @@ struct Shadow { vp: mat4x4f, dir: vec4f, nav: array<vec4f, 4> }   // nav: the le
 @group(2) @binding(1) var tShadow: texture_depth_2d;
 @group(2) @binding(2) var sShadow: sampler_comparison;
 @group(2) @binding(3) var<uniform> SH: Shadow;`;
-// p: (focalPx, time, luffLow, luffTop)  q: (hoist, chordFoot, kind, 0)  r (the main's print, ?sailart only): (boat + 1 (0: none), cloth, ink A, ink B)
+// p: (focalPx, time, luffLow, luffTop)  q: (hoist, chordFoot, kind, 0)  r (the main's print): (boat + 1 (0: none), cloth, ink A, ink B)
 // w: the water under the boat (render/boat/waterline.js; w[4].w 0: none)
 // one record carries both (merge/v2-keel-on-sails): q, then r (floats 40-43), then w (44-63): 256 B, all of STRIDE; every layout binds MODEL_BYTES
 const MODEL_ART = MODEL;   // design/v2-sail-graphics: the cloth's shader reads r (every record has it now)
@@ -639,8 +639,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, sailArt = null, waterAt = null, mirrors = false, under = false, gkGrid = 'full' }) {   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
-  const artOn = sailArtOn(sailArt);   // the mainsail's graphics: on unless ?sailart=off (render/sailArt.js)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full' }) {   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -714,11 +713,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     { binding: 3, visibility: VF, buffer: { type: 'uniform' } },
     { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
     { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } }] });
-  // the mainsails' graphics: the shared glyph atlas (render/sailArt.js; a 1 x 1 stand-in under ?sailart=off, never sampled)
-  const atlas = sailArtAtlas(device, artOn);
+  // the mainsails' graphics: the shared glyph atlas (render/sailArt.js)
+  const atlas = sailArtAtlas(device);
   const artView = atlas.view, artSmp = atlas.sampler;
   // each boat's record (0 the player; 1-5 the near rivals' FLEET order, their numbers from setRivalArt): FLEET's numbers by default
-  const artR = artOn ? [0, 1, 2, 3, 4, 5].map((i) => packArt(boatArt(i, i ? undefined : 'USA 28'))) : null;
+  const artR = [0, 1, 2, 3, 4, 5].map((i) => packArt(boatArt(i, i ? undefined : 'USA 28')));
   const R0 = [0, 0, 0, 0];
   const RIVAL_R = [0, 0, 0, 1];   // the models' r.w: 1 leaves the transom's name out (render/boatModels.js KIND.name)
   const playerTint = packTint(PLAYER_HULL);   // the race livery: the player's navy topsides
@@ -861,7 +860,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         const main = rs.name === 'main', d = main ? r.desc.main : r.desc.jib;
         RP[0] = focalPx; RP[1] = t; RP[2] = 1 - Math.min(1, Math.max(0, d.fill)); RP[3] = RP[2];
         RQ[0] = rs.hoist; RQ[1] = main ? RIG.boom : RIG.jibLP; RQ[2] = main ? 1 : 0; RQ[3] = 0;
-        writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, artR && p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0);   // the jib takes her cloth too (the print is the main's only)
+        writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0);   // the jib takes her cloth too (the print is the main's only)
       }
     }
   }
@@ -903,9 +902,9 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   return {
     hull, parts, sails, wires, buildMs, bgl, bg, shadowView, SLOT,
     shadowRead: { view: shadowView, sampler: sCmp, buffer: sbuf },   // phase 2b: the hull's shadow column in the light shafts (render/underLight.js)
-    sailArt: artOn ? { bytes: atlas.bytes, bakeMs: atlas.bakeMs } : null,   // the mainsail's graphics (null: ?sailart=off)
+    sailArt: { bytes: atlas.bytes, bakeMs: atlas.bakeMs },   // the mainsail's graphics
     // the rivals' sails (1-5: FLEET's order): each one's number, cloth and inks (render/sailArt.js boatArt), kept across races
-    setRivalArt(list) { if (!artR) return; list.forEach((b, i) => { if (b) artR[i + 1] = packArt(b); }); },
+    setRivalArt(list) { list.forEach((b, i) => { if (b) artR[i + 1] = packArt(b); }); },
     // R4: the near rivals at full detail this frame (n up to MAX_NEAR_RIVALS; poses: { x, heave, z, heading, heel, pitch, boomAngle,
     // jibAngle, mainFill, jibFill, mainDraft, jibDraft, jibBacked, rudderAngle, tint (packTint), bare (sails stowed: a boat at anchor) },
     // copied); n = 0: nothing written or drawn
@@ -1004,7 +1003,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         if (kd?.flog > 0) { luff = Math.max(luff, kd.flog); luffTop = Math.max(luffTop, kd.flog); }   // K2: the sails flogging as the rig meets the water
         const ds = DSAILS[s.name]; ds.g = s.g; ds.luff = luff; ds.luffTop = luffTop;
         ds.shown = s.name === 'main' ? (d.drop ?? 0) < 0.3 : (d.furl ?? 0) < 0.6 && s.hoist > 1;
-        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR ? artR[0] : R0);   // both sails in her cloth; the print on the main
+        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR[0]);   // both sails in her cloth; the print on the main
       }
       //: the gennaker while it is up (its shape refilled when the physics' hoist, fill, side or chord move)
       const gd = gkDesc(pose);

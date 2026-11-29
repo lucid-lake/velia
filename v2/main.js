@@ -440,7 +440,7 @@ async function boot() {
   const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, m1: flags.m1 !== false, crest: flags.crest !== false, jelly: flags.jelly !== false, shore, detail: feature('waterDetail').tier === 'on', under: underOn, sea: flags.sea });   //: the variation layer and the persistent foam   // #56 M1: ?m1=0 the water before   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
   const boatOn = flags.boat !== false;   // ?boat=0: the scene without it (the frame-time check)
-  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, telltales: flags.telltales, sailArt: flags.sailart, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
+  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, telltales: flags.telltales, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
   // M3b: v1's boat models (the packed GLBs, tools/v2-boat-pack.mjs), streamed after the first frame (a capture: before it)
   const modelOn = boatR && flags.models !== false;
   const modelUrls = Object.fromEntries(['hull', 'cockpit', 'hardware', 'wheel'].map((n) => [n, new URL(`models/boat/${n}.glb.gz`, document.baseURI).href]));
@@ -607,7 +607,7 @@ async function boot() {
   // with the load (group 'regatta', as before) ---
   let raceLines = null, raceProps = null, raceKitP = null;
   const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
-    const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, sailArt: flags.sailart };
+    const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
     const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps(a));
     if (!boot) await reg.release(g);
     raceLines = lines; raceProps = props;

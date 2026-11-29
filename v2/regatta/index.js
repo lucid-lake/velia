@@ -146,7 +146,7 @@ export function createRegatta({ B, windField, clock, terrain, water = null, flag
   // boat's sim clock (B.t: the player's float steps on it too)
   const floats = createRivalFloats({ heightAt: water?.heightAt ? (x, z, o) => water.heightAt(x, z, o) : null, now: () => clock?.t ?? null });
   R.floatT = null;
-  // the mainsail's graphics (owner 2026-11-18, render/sailArt.js; off under ?sailart=off): the fleet in white hulls, each rival told
+  // the mainsail's graphics (owner 2026-11-18, render/sailArt.js): the fleet in white hulls, each rival told
   // apart by her sail (her number, cloth and insignia colour: FLEET's order + 1, the same sail every race), near and lite alike
   const artOn = !!boat?.sailArt, WHITE_HULL = '#F2EFE8';
   if (artOn) { const arts = FLEET.map((f, i) => rivalArt(f, i + 1)); boat.setRivalArt(arts); props?.setArt?.(arts.map(packArt)); }

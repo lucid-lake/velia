@@ -1,18 +1,11 @@
-// The mainsail's graphics (owner 2026-11-18, Mix; render/sailArt.js): the flag's off switch, each rival told apart by her sail and the
+// The mainsail's graphics (owner 2026-11-18, Mix; render/sailArt.js): each rival told apart by her sail and the
 // same sail every race, the glyph packing the shader reads, and the layout inside the racing rules (RRS Appendix G1.3). The atlas's
 // painting needs a canvas (the browser's): the page tests and the stills cover it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sailArtOn, boatArt, rivalArt, packArt, packGlyphs, textUnits, CLOTH_KIND, LAYOUT, ATLAS, RIVAL_CLOTH } from '../render/sailArt.js';
+import { boatArt, rivalArt, packArt, packGlyphs, textUnits, CLOTH_KIND, LAYOUT, ATLAS, RIVAL_CLOTH } from '../render/sailArt.js';
 import { FLEET } from '../regatta/session.js';
-import { parseV2Flags } from '../engine/flags.js';
 import { RIG } from '../../src/boat/rig.js';
-
-test('sailart: on by default, ?sailart=off turns it off', () => {
-  assert.equal(sailArtOn(parseV2Flags('').sailart), true);
-  assert.equal(sailArtOn(parseV2Flags('?sailart=off').sailart), false);
-  assert.equal(sailArtOn(parseV2Flags('?sailart=mix').sailart), true);
-});
 
 test('sailart: every rival her own number and a sail unlike the others (cloth or insignia colour), from FLEET, the same each call', () => {
   const arts = FLEET.map((f, i) => rivalArt(f, i + 1));
