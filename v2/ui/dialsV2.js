@@ -76,6 +76,8 @@ const CSS = `
 :root.lk-dm.lk-dv2.v2-regatta:not(.lk-flat) .lk-chart .small.pro{translate:${BZ}px -${BZ}px}
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro canvas{clip-path:circle(50%)}
 :root.lk-flat .lk-bz{display:none}
+/* the perf panel beside the Coach (ui/dialsSky.js) steps inward with it, clear of its ring */
+:root.lk-dm.lk-dv2.lk-sky:not(.lk-flat):not(.v2-regatta):has(.lk-cv.pro) .lk-perf{translate:-${2 * BZ}px 0}
 /* the point of sail sits a line lower, clear of windward and leeward (they print in the same band on a small dial): SPEED and WIND take less line, so the stack still ends where it did */
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw:is(.c2,.c3){line-height:.7}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}

@@ -14,7 +14,7 @@
 //   the Chart: the nearest place (the set mark first, else the nearest birthplace or anchorage past 200 m) in its stats; the glance
 //     (ui/chart/chartGlance.js): north-up, an amber N on the band, the bold boat mark and its heading line, a fixed zoom with its
 //     scale label, the place line saying where she is, no more than 3 lines of text; a set mark's row (and line) in place of the
-//     depth; the shore arcs within 240 m in a narrow bay; PRO adds COG under HDG, the bearing on the mark's row and the mark's laylines
+//     depth; the shore arcs within 240 m in a narrow bay; PRO adds the bezel (COG and the mark's bearing as chevrons, DPT on its foot) and the mark's laylines
 //   the show rules: Calm's idle dims them (still drawn, both), Clear hides them, a played thing (the played seam) hides them,
 //     Cruise hides them and Sail brings them back; Regatta shows them; the helm view keeps their size
 //   a tablet (no cockpit): the dials stacked top-left (its skipper line is wider), clear of the sheet buttons (ui/touch.js)
@@ -218,7 +218,9 @@ try {
       check(!!ll && ll.twaDeg > 25 && ll.twaDeg < 180 && !ll0, `PRO: the mark's laylines on the Chart at ${ll?.twaDeg}° (${ll?.upwind ? 'upwind' : 'downwind'}); PRO off: none (${JSON.stringify(ll0)})`);
       await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(1500);
       const c3 = await cp();
-      check(/\d{3}°$/.test(c3.row), `PRO: the bearing on the mark's row ("${c3.row}")`);
+      const mb = await page.evaluate(() => window.__velia.m4.ui.chart.bezel.bezel.state.bugs);
+      const am = mb.find((b) => b[2] === 'amber');
+      check(!/°/.test(c3.row) && !!am && Math.abs(((+am[0] - c2.poi.brg + 540) % 360) - 180) < 4, `PRO: the mark's bearing an amber chevron on the Chart's bezel at ${am?.[0]}° (the mark at ${c2.poi.brg}°), no digits on its row ("${c3.row}")`);
       await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(800);
       await page.evaluate(() => window.__velia.beacon.mark?.clear?.()); await page.waitForTimeout(800);
       // the show rules on this page: Clear, a played thing, Cruise and back
