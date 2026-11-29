@@ -44,6 +44,8 @@ export const V2_ROWS = Object.freeze([
   str('paddle', 'the paddle-wheeler (src/core/features.js paddleWheeler; on her route in play): ?paddle=0 off; ?paddle=x,z,heading[,kn] places her straight for review (world m, m, degrees true, knots: 8 by default; 0 lies stopped)'),
   str('power', 'South Lake\'s runabouts and jet ski (v2/living/powerTraffic.js; src/core/features.js powerBoats; a South Lake start only): ?power=0 off, =full|lite|phone that tier (=1: full)'),
   str('tourt', 'the glass boat\'s timetable pinned: s into her loop (0: arriving at the head of the bay\'s stop; v2/sim/tourBoat.js tourPhase) in place of the clock\'s natural schedule (the evidence\'s stills)'),
+  str('bag', 'the stowed main\'s lazy bag colour (render/boat/boomBag.js): ?bag=canvas the boat\'s canvas (the dodger\'s), =navy navy'),
+  str('boomdetail', 'the boom\'s fine parts seen close (src/core/features.js boomDetail): ?boomdetail=0 off (a phone\'s boom and bag without them), =1 on (a phone too)'),
   str('anchordetail', 'the ground tackle seen close (src/core/features.js anchorDetail): ?anchordetail=0 off (a phone\'s plain anchor and line), =1 on (a phone too)'),
   str('granite', 'Fannette Island\'s granite look (src/core/features.js islandGranite): ?granite=full the detailed rock, =lite the colours alone (a phone\'s), =off the photo alone (the A/B)'),
   str('boulders', 'the lake bed\'s big boulders (src/core/features.js bedBoulders): ?boulders=full the two packed layers (a desktop\'s, a tablet\'s at L0-L1), =lite v1\'s one layer in the new colours (a phone\'s; the A/B)'),

@@ -163,6 +163,12 @@ export const POLICIES = Object.freeze({
   // --- the ground tackle seen close (owner, 2026-11-18: "The anchor line is too thin to be noticed, and too simple, missing details
   // ... These details are desktop only"; v2/render/anchorGear.js): the real anchor, the chain's links on its catenary, the windlass, one
   // pipeline; a phone keeps hardware.glb's anchor and the one dark line (0 cost: no meshes, no pipeline) ---
+  // --- the boom seen close (v2/render/boat/boomBag.js): with the sails down the boom and the stowed main's bag fill the Boat view, so
+  // inside the models' detail distance (24 m) the boom carries its fine parts (the reefing horns, pins, slots, saddles, the second
+  // mainsheet block, the vang's fork, the end cap's sheaves) and the bag its D-rings. A phone keeps the boom and the bag without them ---
+  boomDetail: { fixed: true, axes: 'form', aliases: '?boomdetail=0 (off), ?boomdetail=1 (on, a phone too), ?profile=form:phone',
+    why: 'the boom\'s fine parts and the bag\'s D-rings inside 24 m (about 2,300 triangles, no new pipeline or draw) on a tablet or a desktop; a phone keeps the boom and the bag without them',
+    tier: (p, c) => (c.flags.boomdetail === '0' ? 'off' : c.flags.boomdetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   anchorDetail: { fixed: true, axes: 'form', aliases: '?anchordetail=0 (off), ?anchordetail=1 (on, a phone too), ?profile=form:phone',
     why: 'the anchor model, the chain as links on its catenary, the windlass and roller detail (1 pipeline, about 600 links near the eye) on a tablet or a desktop; a phone keeps the plain anchor and line',
     tier: (p, c) => (c.flags.anchordetail === '0' ? 'off' : c.flags.anchordetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
