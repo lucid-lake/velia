@@ -124,7 +124,7 @@ import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin,
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
-import { marinaShelter } from './sim/shelter.js';   // the marina's shelter: the wind inside its breakwater at about 40 % (?shelter=0 off)
+import { marinaShelter } from './sim/shelter.js';   // the marina's shelter: the wind inside its breakwater at about 40 %
 import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
@@ -804,7 +804,7 @@ async function boot() {
     : cruiseBoot ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...cruiseWind(flags, P.hour), sailShifts: 'off' })   // Cruise: v1's Cruise wind (Tahoe's day; ?wind= its level: src/modes/chill/index.js coreOptions)
     : new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...sailWindOptions(pendingPick?.wind && (flags.wind == null || flags.wind === '') ? { ...flags, wind: String(pendingPick.wind) } : flags, { hour: P.hour, rate: P.timerate, start: startPin }), sailShifts: shiftNow() ?? 'off' });   // v1's Sail wind (src/sail/options.js): the level (3 unless ?wind=), the first gust line, the shifts, the gust cells (v2/sim/wind.js sailWindOptions)
   windField.setTerrain((x, z) => terrain.field.height(x, z));
-  windField.shelter = marinaShelter(flags);   // inside Lakeside Marina's breakwater the wind is sheltered (sim/shelter.js; src/sim/wind-modifiers.js harbourShelter): everything reading the field sees it
+  windField.shelter = marinaShelter();   // inside Lakeside Marina's breakwater the wind is sheltered (sim/shelter.js; src/sim/wind-modifiers.js harbourShelter): everything reading the field sees it
   windField.nightHold = !cruiseBoot;   // Sail's night holds the chosen level (owner, 2026-11-15: no dead-flat lake at night; src/sim/wind.js heldHour); Cruise keeps v1's calm night (v2/cruise sets it per mode)
   // audit W1–W3: the water's wind texture (sim/windTex.js): a worker's fills on a live page, in place on the sim's steps in a capture
   // (?headless=1 and a ?filmui=1 film: the worker's results land on the wall clock, a different film frame each run)
