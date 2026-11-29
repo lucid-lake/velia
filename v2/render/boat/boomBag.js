@@ -110,7 +110,7 @@ const colours = (opts = {}) => {
 };
 const INNER_K0 = 4;
 const BAG_NAVY = Object.freeze({ canvas: hexLinear('#1F2A48').map((c) => c + (0.6 - c) * 0.04), trim: hexLinear('#0E1015') });   // navy acrylic, barely sun-faded (a navy holds its colour), a near-black binding
-export const BAG_COLOURS = Object.freeze(['canvas', 'navy']), BAG_DEFAULT = 'canvas';   // ?bag= picks (engine/flags.js)
+export const BAG_COLOURS = Object.freeze(['canvas', 'navy']), BAG_DEFAULT = 'navy';   // ?bag= picks (engine/flags.js)
 const MR_CANVAS = [0.0, 0.98], MR_TRIM = [0.0, 0.97], MR_ZIP = [0.0, 0.45];   // roughness 0.97+: the solid shader's fabric (render/boat.js solidCol: no sky mirror)
 
 // --- the bag -------------------------------------------------------------------------------------------------------------------
