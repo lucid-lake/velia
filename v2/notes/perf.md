@@ -3,6 +3,28 @@
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
 
+## Performance round (2026-11-28: render/night.js, engine/governor.js, main.js)
+
+Measured on the M5 Pro Mac, headless Chrome, the built page (`npm run build:v2` served as a visitor sees it), 3024 x 1720 (a
+14-inch MacBook's full window at DPR 2) and 3840 x 2160 (a desk page's 8.3 Mpx cap), `?gputime=1&gov=0`, ABBA page loads with the
+load average named.
+
+**The night streaks were the one big cost.** Each town lamp's glitter streak was one quad from about 4 m off the bow to the
+shore, up to 40 m wide near the eye. Off Ski Run after sunset 660 of them overlapped into 200 screens of fragments a frame:
+40-46 ms of GPU work at 3024 x 1720 (16-23 fps; 59 ms at 3840 x 2160), against 8-10 ms in daylight. Almost all of it was
+rasterising and blending zeros (a constant fragment cost 31 ms, a discarding one 33 ms). Now the drawn strip is only the part of
+the quad the fragment can light (its 6-sigma cut across the column, with the pixel's footprint), three cross-sections drawn
+indexed (6 vertices, as the quad), and the fragment rebuilds the quad's own uv, so the light is the same pixel for pixel (float
+noise: 0.38 % of pixels by 1-2 levels at Ski Run 21:00). Ski Run 21:00: 44.2 -> 27.9 ms quiet; 74.5 -> 49.9 ms under another
+browser's load. `streakCover`/`streakStrip` are the JS twins (tests/night.test.mjs checks the cover and the near-end width).
+
+**The governor (engine/governor.js).** A window's cost and interval are means without the samples over 3x the window's median
+(hitches: a pipeline built, a texture landed, a GC). The page holds its cuts (`hold()`) with the loading card up, for
+`GOV_SETTLE_MS` (3 s) after the card lifts or a pipeline is built, and while the terrain and the models stream; raises still
+count. Without a GPU timer the pixel share is null (it was booked as 0 ms: `null >= 0` is true), so the 75 % rule applies. On a
+desk trace with a 150 ms stall every fifth frame for 12 s the old governor cut to 0.60x and took 21 s to come back; the new one
+holds 1x. `gov.state()` adds `held` and `heldWins`.
+
 ## Wall-time budgets in the tests (2026-11-25)
 
 A time limit in a fast test reads the machine's load as much as the code (load average 20-45 on this Mac failed the forest pick, the long-route planner and the wind texture with the code unchanged). So every wall-clock limit goes through `budget(value, limit, what, unit)` in `tests/helpers/budget.mjs`: the test's correctness part always runs; the limit asserts only with `LAKESHORE_STRICT=1` (run it on a quiet machine: `LAKESHORE_STRICT=1 npm run test:v2`); otherwise one line (`time: ...` or `over budget, not gated: ...`) is logged so drift stays visible. A budget about work done is a count, asserted always (the forest pick: 1000 < box tests < 5500; 3982 on the desktop set on 2026-11-25). `tests/budget-lint.test.mjs` fails a test file that asserts on a clock read, or times with `bestOf` without importing `budget`. The page suite has the same switch (`--strict`).

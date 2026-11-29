@@ -6,11 +6,26 @@
 //   raise it 8 %, at most once per `cooldownMs`, up to `max`. At most `maxCuts` cuts in all (a broken frame never pins
 //   the page at the floor forever: it stops cutting and the number shows in stats).
 //   const g = createGovernor({ budgetMs: 1000 / 60 });  g.feed(gpuMs, nowMs) → scale;  g.state()
+// perf(v2) round 2026-11-28: a window's samples (a 1 s window at 240 Hz is 240), and the hitch line: a sample over HITCH x the
+// window's median (a pipeline built, a texture landed, a GC: frames a resolution cut cannot help) is left out of its mean
+export const WIN_CAP = 512, HITCH = 3;
+// the mean of a[0..n) without its hitches (sorts a[0..n) in place; the window is closed with it)
+export function hitchlessMean(a, n) {
+  if (!n) return null;
+  const v = a.subarray(0, n).sort(), lim = HITCH * v[n >> 1];
+  let s = 0, k = 0; for (let i = 0; i < n && v[i] <= lim; i++) { s += v[i]; k++; }
+  return s / k;
+}
 export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs = 1000, min = 0.6, max = 1, start = 1,
   cooldownMs = 20000, maxCuts = 5, slowWindows = 2, fastWindows = 12, enabled = true, slowK = 1.2, fastK = 1.05,   // perf(v2) phone round 2: slowK, fastK (the page passes 1.05, 0.85 when the cost is the GPU busy span: a span past one vsync misses it)
   paceK = null, targetK = null, holdMs = 0, failMs = 15000 } = {}) {   // fix(v2) governor: see GOV_WORK
   let heatK = null;   // perf(v2) phone 30 fps: setAim
   let scale = Math.min(max, Math.max(min, start)), t0 = null, winStart = null, sum = 0, n = 0, dtSum = 0, dtN = 0, pixSum = 0, pixN = 0;
+  // perf(v2) round 2026-11-28: a window's cost and interval are means without its hitches (hitchlessMean), so a few stalls
+  // (a pipeline built, a texture landed, a GC: frames a resolution cut cannot help) never read as a slow window; and while the
+  // page holds the governor (hold(true): the loading card up, the first seconds after it, pipelines being built) a slow window
+  // does not count toward a cut (fast ones still count toward a raise)
+  const costs = new Float64Array(WIN_CAP), dts = new Float64Array(WIN_CAP); let held = false, heldWins = 0;
   let slow = 0, fast = 0, cuts = 0, raises = 0, lastChange = -Infinity, lastMean = null, lastDt = null, lastRaise = -Infinity, ceiling = null, ceilingUntil = -Infinity, why = 'warming up';
   const clamp = (x) => Math.min(max, Math.max(min, x));
   const r2 = (x) => Math.round(x * 100) / 100;
@@ -22,11 +37,11 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
   // the largest scale whose projection fits `k` × the budget, from `lo` up to `hi` (the projection grows with s: solve it)
   const fitScale = (mean, pix, k) => { const p = Math.min(mean, pix ?? mean * 0.75), fixed = mean - p, room = budgetMs * k - fixed; return room <= 0 || p <= 0 ? (p <= 0 ? max : min) : scale * Math.sqrt(room / p); };
   function closeWindow(now) {
-    const mean = n ? sum / n : null, dt = dtN ? dtSum / dtN : null, pix = pixN ? pixSum / pixN : null;
+    const mean = n ? hitchlessMean(costs, Math.min(n, WIN_CAP)) : null, dt = dtN ? hitchlessMean(dts, Math.min(dtN, WIN_CAP)) : null, pix = pixN ? pixSum / pixN : null;
     lastMean = mean; lastDt = dt; sum = 0; n = 0; dtSum = 0; dtN = 0; pixSum = 0; pixN = 0; winStart = now;
     if (mean == null) return;
     if (targetK == null) {   // the frame-time rule (no GPU timer) and round 2's span rule: thresholds on the cost alone
-      if (mean > budgetMs * slowK) { slow++; fast = 0; } else if (mean < budgetMs * fastK) { fast++; slow = 0; } else { slow = 0; fast = 0; }
+      if (mean > budgetMs * slowK) { if (held) { slow = 0; heldWins++; } else slow++; fast = 0; } else if (mean < budgetMs * fastK) { fast++; slow = 0; } else { slow = 0; fast = 0; }
       if (slow >= slowWindows && cuts < maxCuts && scale > min) {
         scale = clamp(scale * (mean > budgetMs * 1.67 ? 0.8 : 0.9)); cuts++; slow = 0; lastChange = now; why = `cut: ${r2(mean)} ms > ${slowK} × ${r2(budgetMs)}`;
       } else if (fast >= fastWindows && scale < max && now - lastChange >= cooldownMs) {
@@ -48,7 +63,7 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
     const cap = Math.min(max, ceiling != null ? ceiling * 0.98 : max);
     const up = Math.min(cap, scale * 1.25, fitScale(mean, pix, targetK));
     const roomUp = up >= scale * 1.03 - 1e-9 && scale < cap;
-    if (over) { slow++; fast = 0; } else if (roomUp && mean < budgetMs * fastK) { fast++; slow = 0; } else { slow = 0; fast = 0; }
+    if (over) { if (held) { slow = 0; heldWins++; } else slow++; fast = 0; } else if (roomUp && mean < budgetMs * fastK) { fast++; slow = 0; } else { slow = 0; fast = 0; }
     if (slow >= slowWindows && cuts < maxCuts && scale > min) {
       const from = scale, to = clamp(Math.min(scale * 0.95, Math.max(scale * 0.8, fitScale(mean, pix, targetK))));
       if (now - lastRaise <= failMs) { ceiling = from; ceilingUntil = now + holdMs; }   // the last raise did not hold: remember it
@@ -58,9 +73,10 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
       const from = scale; scale = clamp(up); raises++; fast = 0; lastChange = now; lastRaise = now;
       why = `raise ${r2(from)} → ${r2(scale)}: work ${r2(mean)} ms, ${r2(project(mean, pix, scale))} projected`;
       return;
-    } else if (paced) why = `hold: frames on vsync${scale >= max - 1e-6 ? ', scale at max' : fast ? `, raise in ${fastWindows - fast} s` : ceiling != null && scale >= cap - 1e-6 ? `, under ${r2(ceiling)} (failed)` : ', no room up'}`;
+    } else if (paced) why = `hold: frames on vsync${scale >= max - 1e-6 ? ', scale at max' : fast ? `, raise in ${Math.max(fastWindows - fast, Math.ceil((cooldownMs - (now - lastChange)) / 1000))} s` : ceiling != null && scale >= cap - 1e-6 ? `, under ${r2(ceiling)} (failed)` : ', no room up'}`;
+    else if (over && held) why = `hold: work ${r2(mean)} ms > ${r2(budgetMs)}, held (loading)`;
     else if (over) why = `hold: work ${r2(mean)} ms > ${r2(budgetMs)}, slow ${slow}/${slowWindows}${cuts >= maxCuts ? ', no cuts left' : scale <= min + 1e-6 ? ', at the floor' : ''}`;
-    else why = `hold: work ${r2(mean)} of ${r2(budgetMs)} ms${dt != null ? `, frames ${r2(dt)}` : ''}${scale >= max - 1e-6 ? ', scale at max' : fast ? `, raise in ${fastWindows - fast} s` : roomUp ? '' : ', no room up'}`;
+    else why = `hold: work ${r2(mean)} of ${r2(budgetMs)} ms${dt != null ? `, frames ${r2(dt)}` : ''}${scale >= max - 1e-6 ? ', scale at max' : fast ? `, raise in ${Math.max(fastWindows - fast, Math.ceil((cooldownMs - (now - lastChange)) / 1000))} s` : roomUp ? '' : ', no room up'}`;
   }
   return {
     get scale() { return scale; },
@@ -74,6 +90,9 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
     // perf(v2) phone 30 fps: the share of the budget a raise may fill and a cut aims at (lowers targetK and fastK; GOV_WORK's 0.95)
     setAim(k) { if (k > 0 && k <= 1 && targetK != null) { targetK = Math.min(targetK, k); fastK = Math.min(fastK, k); heatK = k < 1 ? k : null; } },
     get aim() { return targetK; },
+    // the page's hold (see costs above): slow windows do not count while held
+    hold(on) { held = !!on; },
+    get held() { return held; },
     reset(to = 1, now = null) { scale = clamp(to); sum = 0; n = 0; dtSum = 0; dtN = 0; pixSum = 0; pixN = 0; slow = 0; fast = 0; cuts = 0; ceiling = null; if (now != null) { winStart = now; lastChange = now; } },
     // ms: the cost (the GPU work with the timer, else the wall frame time); dt: the frame's own rAF interval (ms, optional);
     // pixMs: the cost's pixel-bound part (optional)
@@ -81,14 +100,15 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
       if (!enabled || !(ms >= 0) || !Number.isFinite(now)) return scale;
       if (t0 == null) { t0 = now; winStart = now; return scale; }
       if (now - t0 < warmupMs) return scale;
+      if (n < WIN_CAP) costs[n] = ms;
       sum += ms; n++;
-      if (dt > 0 && dt < 250) { dtSum += dt; dtN++; }
-      if (pixMs >= 0) { pixSum += pixMs; pixN++; }
+      if (dt > 0 && dt < 250) { if (dtN < WIN_CAP) dts[dtN] = dt; dtSum += dt; dtN++; }
+      if (pixMs != null && pixMs >= 0) { pixSum += pixMs; pixN++; }   // perf(v2) round 2026-11-28: null >= 0 is true: a page without a timer booked 0 ms of pixel work, so every raise fitted and every cut was 5 %
       if (now - winStart >= windowMs) closeWindow(now);
       return scale;
     },
     state: () => ({ scale: +scale.toFixed(4), min, cuts, raises, lastMean: lastMean == null ? null : +lastMean.toFixed(2), slow, fast, enabled, budgetMs: +budgetMs.toFixed(2),
-      frameMs: lastDt == null ? null : +lastDt.toFixed(2), ceiling: ceiling == null ? null : +ceiling.toFixed(4), why }),
+      frameMs: lastDt == null ? null : +lastDt.toFixed(2), ceiling: ceiling == null ? null : +ceiling.toFixed(4), held, heldWins, why }),
   };
 }
 // fix(v2) governor: the page's options when the GPU timer exists and the cost is the GPU's work (the passes' own shares:
@@ -96,6 +116,8 @@ export function createGovernor({ budgetMs = 1000 / 60, warmupMs = 3000, windowMs
 // interval over paceK × the budget), two windows running; it goes to the scale projected at 0.95 × the budget. A raise
 // needs 5 windows in a row with room one 3 % step up inside 0.95 × the budget, 8 s after the last change; a raise that is
 // cut within 15 s sets a ceiling for 2 minutes (no oscillation). 5 % steps at the least, up to 12 cuts
+// perf(v2) round 2026-11-28: how long the page holds the governor's cuts after the loading card lifts and after a pipeline is built
+export const GOV_SETTLE_MS = 3000;
 export const GOV_WORK = Object.freeze({ slowK: 1, fastK: 0.95, paceK: 1.1, targetK: 0.95, fastWindows: 5, cooldownMs: 8000, holdMs: 120000, failMs: 15000, maxCuts: 12 });
 
 // The frame budget from the display's refresh: the measured rAF intervals (ms), snapped to the nearest common refresh
