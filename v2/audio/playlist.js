@@ -1,5 +1,5 @@
-// Cruise's playlist on Shuffle (v2/audio/shuffle.js): v1's playlist (src/modes/chill/music.js createMusic: 4 s in, 6 s out, 6–18 s
-// of the lake between pieces, the music bus's player, the passenger's next / pause / volume) with the deck as its order: every card
+// Cruise's playlist on Shuffle (v2/audio/shuffle.js): v1's playlist (src/modes/chill/music.js createMusic: 4 s in, 6 s out; the
+// next piece starts 5 s before the last ends, so the music never stops: v1's 6–18 s of the lake between pieces are gone), the music bus's player, the passenger's next / pause / volume) with the deck as its order: every card
 // once before any again, never the A and B of one song back to back, the hour's song weighed lightly. v1's file stays as it is (v1
 // is frozen); By time of day keeps v1's own playlist (v2/audio/music.js setMode). The same API as v1's createMusic.
 //
@@ -8,12 +8,12 @@
 import { decodeFile, streamsMusic, streamFile, sourceFor } from '../../src/audioFormat.js';
 import { songTitle, soundOff, soundOn } from '../../src/musicControl.js';
 import { MUSIC_XFADE_S } from '../../src/audio.js';
-import { MUSIC, gapAt } from '../../src/modes/chill/music.js';
-import { createDeck, favouredSong } from './shuffle.js';
+import { MUSIC } from '../../src/modes/chill/music.js';
+import { createDeck, favouredSong, SHUFFLE } from './shuffle.js';
 
 const UI = { fadeNextS: 1.2, fadePauseS: 0.4, resumeInS: 1 };   // v1's MUSIC_UI
 
-export function createShufflePlaylist({ audio, settings = () => null, urls, seed = 1, state = () => ({}), fetchFn = globalThis.fetch?.bind(globalThis), setTimer = globalThis.setTimeout?.bind(globalThis), volume = 1, stream = null } = {}) {
+export function createShufflePlaylist({ audio, settings = () => null, urls, seed = 1, state = () => ({}), fetchFn = globalThis.fetch?.bind(globalThis), setTimer = globalThis.setTimeout?.bind(globalThis), volume = 1, stream = null, overlapS = SHUFFLE.overlapS } = {}) {
   let ctx = null, out = null, started = false, stopped = false, k = 0, current = null, finishing = false, paused = false, resumeAt = null, epoch = 0, vol = volume;
   const bufs = new Map(), errors = [], played = [], dead = new Set();
   const deck = createDeck({ pieces: urls, seed });
@@ -38,11 +38,15 @@ export function createShufflePlaylist({ audio, settings = () => null, urls, seed
     src.start(now, offset);
     current = { i, n, src, g, t0: now - offset, len: buf.duration };
     if (!offset) played.push({ piece: urls[i].split('/').pop(), at: +now.toFixed(1) });
+    // the next piece starts overlapS before this one ends, inside its fade-out (no lake-only gap)
+    let followed = false;
+    if (rem > overlapS + MUSIC.fadeInS) setTimer(() => { if (e === epoch && current?.src === src && !paused && !finishing && !stopped) { followed = true; playNext(); } }, (rem - overlapS) * 1000);
     src.onended = () => {
       if (current?.src === src) current = null;
       if (!(paused && resumeAt?.i === i)) bufs.delete(i);
+      if (followed) return;   // the next piece already plays
       if (finishing || stopped) { stopped = true; giveBack(); }
-      else if (!paused) setTimer(() => { if (e === epoch) playNext(); }, gapAt(seed, n) * 1000);
+      else if (!paused) playNext();   // a piece too short to overlap: the next at once
     };
   }
   async function playNext() {

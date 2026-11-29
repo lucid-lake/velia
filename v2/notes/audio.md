@@ -122,22 +122,20 @@ settings store keeps only v1's keys; Regatta's level row does the same). By time
 | Sail's order | a seeded deck of the ten pieces (five songs × A and B): all ten before any repeats; never the same song twice in a row, so never the A and B of one song back to back, inside a round or across the reshuffle (a draw that would force a pair before the round ends is refused) | v1's beds by the hour and the wind (pools of 3–4) |
 | the hour | weighs lightly: the hour's song (first light 05:54–09:00, golden hour 18:18–20:42, dusk after, wind rising past 7 m/s, over the ridge through the day) counts 2 against 1; it opens a 07:00 visit 33 % of the time (uniform: 20 %) | decides the bed; midday in calm wind has no bed, so no music |
 | a piece | plays whole (1:59–3:00) | cut at 120 s |
-| the gap | 20–45 s of the lake alone, hashed per card, on the audio clock (real seconds, from the moment the last piece really stops) | firstS 90, gaps 240–480 scene s: at the game's 2 ×, 60–180 s of silence after a piece |
+| the gap | none (fix/marina-music, 2026-11-28: the music is continuous): the next card starts 5 s before the one playing ends, inside its 6 s fade-out, under its own 4 s fade-in (was 20–45 s of the lake alone) | firstS 90, gaps 240–480 scene s: at the game's 2 ×, 60–180 s of silence after a piece |
 | the entry | a card at once | the hour's bed at once |
 | Next song | the next card; the one playing fades over 1.5 s | a different piece of the hour's pool |
-| Cruise | the deck's order in v2's playlist (`audio/playlist.js`: v1's playlist with the deck; v1's 4 s in, 6 s out, 6–18 s gaps) | v1's playlist |
+| Cruise | the deck's order in v2's playlist (`audio/playlist.js`: v1's playlist with the deck; v1's 4 s in, 6 s out; the next piece 5 s before the last ends, no gap: v1's 6–18 s are gone) | v1's playlist (its 6–18 s gaps kept: v1's own module) |
 | Regatta | **a race keeps the beds' scheduler whatever the pick** (`race()`, main.js): it does not join the shuffle; a song playing at the start plays out first | the same |
 
 The groove's swell never sounds over a shuffled piece; the vista swell is the beds' only. The fireworks, the radio and Cruise still
-claim the bus; when it comes back the shuffle waits one gap. **Randomness:** the deck and the gaps are seeded by the visit seed
+claim the bus; when it comes back the next card plays at once. **Randomness:** the deck is seeded by the visit seed
 (`src/visitSeed.js`: crypto on a live page, `?seed=` on captures, goldens and tests), so a fixed seed gives the same order. Music never
-runs in a headless capture. **The fast clock:** `music.pace({ pieceS, gapScale })` (a page test's hook) cuts each card at pieceS and
-scales the gaps. **API:** `music.setPick('shuffle' | 'time')`, `music.pick`, `music.shuffling`, `music.core.shuffle` (the scheduler),
+runs in a headless capture. **The fast clock:** `music.pace({ pieceS })` (a page test's hook) cuts each card at pieceS. **API:** `music.setPick('shuffle' | 'time')`, `music.pick`, `music.shuffling`, `music.core.shuffle` (the scheduler),
 `stats().shuffle`.
 
 **Tests:** `v2/tests/shuffle.test.mjs` (the deck covers all ten before a repeat, 300 seeds × 6 rounds; no song twice in a row across
-the reshuffle, 2000 seeds × 8 rounds; the weighting; gaps 20–45 s, and measured on the engine: 37.0, 28.5, 44.5, 28.5, 22.5, 36.0,
-43.5, 24.0, 37.0, 41.0, 22.5 s; Next song; a race keeps v1's cues; Cruise's deck; the Setup row stored; a fixed seed's order) and
+the reshuffle, 2000 seeds × 8 rounds; the weighting; each next card 5 s before the last one's end, measured on the engine; Next song; a race keeps v1's cues; Cruise's deck; the Setup row stored; a fixed seed's order) and
 `v2/tests/pages/shuffle.page.mjs` (three songs at the fast clock on the real page, their titles logged; Next song; the Sound tab's row).
 `setup.page.mjs` runs By time of day (the hour's entry piece).
 
@@ -147,3 +145,36 @@ iOS only, as before; v2's live page turns it on).
 
 **Still differs from v1:** a piece streams on every device (v1 decodes on desktop); the race score is Regatta's (not in v2); v1's
 loading-card ♪ chip is gone with the reel; the engine's sound and the anchor chain are not here (the engine helper's).
+
+### The first gesture and the clock of a piece (fix/marina-music, 2026-11-28: engine/audioDoor.js, engine/audio.js, src/audioFormat.js)
+
+**Why the music waited for a click.** createAudio listened for gestures only once the engine reached its sound, seconds into the
+load, and started only on a gesture event. Two starts gave it none: a mode picked on the loading card (its tap came before the
+listeners; the queued entry follows with no gesture), and the page's own reload (a birthplace on another detail level, Sail from
+here: the new page enters Sail in Lakeside Marina's slip by itself; Cruise's and Regatta's level reloads too). Now:
+
+| Start | Chrome, Edge | Safari, Firefox |
+|---|---|---|
+| a key or tap during the load | the door (start.js, first module) makes and resumes the page's context inside it; createAudio adopts it and starts at once | the same |
+| the page's own reload | the new page has the activation (`navigator.userActivation.hasBeenActive`, checked on Chrome 158 headless: a click, then `location.reload()` or `replace()`, gives a running context with no gesture); createAudio starts at once | no activation crosses a reload (the browser's rule): the first key, click or tap anywhere starts it (a steering key counts) |
+| a later suspend the page did not ask for (an output change) | resumed at once (statechange), else by the next key, click or tap | the same |
+
+The door also unlocks the music's media elements in that first tap (elementPool.js) and asks iOS for the playback session
+(src/core/features.js `audioDoor`: on, `playback` on ios-webkit, off in a capture). The birds' context starts the same way when the
+page already has the activation.
+
+**The clock of a piece.** Chrome stops pulling a media element while its context is suspended (the page hidden: bedsLive.js), so a
+streamed piece holds with the context; its stop timer ran on the wall clock and cut it early by the time it was held, before its
+fade-out (20 s hidden: cut at 100 s of a 120 s card). The stop now waits the rest on the context's clock (sourceFor).
+
+**Tests:** `v2/tests/audio-door.test.mjs` (a tap during the load, the reload's activation, no activation, iOS, a capture; the device
+row), `v2/tests/music-clock.test.mjs` (a piece held 20 s ends at its own 120 s), `v2/tests/pages/marinaMusic.page.mjs` (the reload
+onto the marina with no press on the new page, and a first visit's one press: the music starts and plays, sampled 4 times a second,
+through the pilot's whole way out).
+
+**Continuous music (2026-11-28).** No lake-only gap in Sail's shuffle or Cruise's shuffled playlist: the next piece starts 5 s
+before the one playing ends (`SHUFFLE.overlapS`; shuffle.js follow, playlist.js), so its 4 s fade-in runs under the other's 6 s
+fade-out. The first card needs no wait: Sail's entry cues it at once (the home card stays quiet of music, as v1's entry piece). v1's
+"silence first" (firstS 90, gaps 240–480 scene s) lives only in v1's BedScheduler: By time of day and a race keep it, Shuffle never
+reads it. Ducking under the skipper's voice is unchanged. `v2/tests/music-continuous.test.mjs`: 10 simulated minutes (pieces cut at
+40 s) in Sail and in Cruise, the music never silent for more than 1 s (main: 44.3 s and 15.4 s).

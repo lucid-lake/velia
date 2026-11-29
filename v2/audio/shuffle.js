@@ -7,12 +7,11 @@
 //
 //   const deck = createDeck({ pieces, seed });   deck.draw(favoured) → a piece url    (favoured: a song stem, or null)
 //   const s = new ShuffleScheduler({ seed, pieces });   on the audio clock (s): update, arrive, skip, ended, playing, cues
-//   gapAt(seed, k) → 20–45 s of the lake alone before the k-th card (SHUFFLE.gapS)
 //   favouredSong({ hour, windSpeed }) → the song the hour leans to
 //   loadPick(store), savePick(store, 'shuffle' | 'time')   Setup › Sound › music (v2/ui/musicRow.js)
 
 export const SHUFFLE = Object.freeze({
-  gapS: [20, 45],   // the lake alone between two songs, real seconds (v1's silence-first gaps are 60–180 s at the game's 2×: v2/notes/audio.md § The music)
+  overlapS: 5,      // the music is continuous (fix/marina-music): the next card starts this long before the one playing ends, inside its 6 s fade-out
   favour: 2,        // the hour's song: each of its two takes weighs this much in a draw, every other card 1
   key: 'velia.musicPick.v1',
   picks: ['shuffle', 'time'],
@@ -22,19 +21,11 @@ export const SHUFFLE = Object.freeze({
 // "/audio/music/first_light_b.opus" → "first_light" (the song: both takes share it)
 export const songOf = (url) => String(url ?? '').split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/_[ab]$/, '');
 
-function hash01(seed, i) {
-  let h = (Math.imul(seed | 0, 0x2545f491) ^ Math.imul((i | 0) + 0x6a09e667, 0x85ebca6b)) | 0;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 // a seeded stream (mulberry32)
 function rng(seed) {
   let a = (seed ^ 0x5f3759df) >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-
-export const gapAt = (seed, k, [g0, g1] = SHUFFLE.gapS) => g0 + (g1 - g0) * hash01(seed, 0x9a7 + k);
 
 // the song the world leans to (the beds' own windows, src/audio.js BedScheduler): the wind past 7 m/s, the morning calm, the golden
 // hour, the night; the open lake's song through the day
@@ -87,18 +78,18 @@ export function createDeck({ pieces, seed = 1, favour = SHUFFLE.favour } = {}) {
 
 // Sail's shuffle on the audio clock (the page's AudioContext time, real seconds: the gaps are a listener's, not the game's 2×). The
 // same calls as the beds' scheduler (src/audio.js BedScheduler), so v2/audio/music.js plays its cues the same way. A cue's end is
-// open (Infinity) until the piece really ends (music.js: ended(now) when the last piece stops, or when a piece fails to load);
-// then the next card waits a gap. out: Cruise holds it (its own playlist plays).
+// open (Infinity) until the piece really ends. The music is continuous: follow(now) cues the next card overlapS before the one
+// playing ends, so its fade-in covers the other's fade-out and the music bus is never silent between two pieces; when the last
+// piece stops with none after it (a failed load, the bus handed back: music.js ended(now)) the next card comes at once. out:
+// Cruise holds it (its own playlist plays).
 export class ShuffleScheduler {
-  constructor({ seed = 1, pieces, gapS = SHUFFLE.gapS, favour = SHUFFLE.favour } = {}) {
-    Object.assign(this, { seed, gapS, pieces: [...pieces] });
+  constructor({ seed = 1, pieces, favour = SHUFFLE.favour, overlapS = SHUFFLE.overlapS } = {}) {
+    Object.assign(this, { seed, overlapS, pieces: [...pieces] });
     this.deck = createDeck({ pieces, seed, favour });
     this.cues = [];
-    this.gapScale = 1;              // a page test's fast clock (music.js pace)
-    this.next = this.gap(0);        // the first card waits one gap after the sound starts, if no entry cues one first
+    this.next = Infinity;           // the first card comes with the entry into Sail (arrive), at once; none behind the home card
     this.out = false;
   }
-  gap(k) { return gapAt(this.seed, k, this.gapS) * this.gapScale; }
   playing(now) { const c = this.cues[this.cues.length - 1]; return c && now < c.end ? c : null; }
   update(now, state = {}) {
     if (this.out || now < this.next || this.playing(now)) return [];
@@ -108,11 +99,19 @@ export class ShuffleScheduler {
   arrive(now, state = {}) { return this.out || this.playing(now) ? null : this.cue(now, state); }
   // the bar's Next song: the next card now; the one playing ends here (the caller fades it out)
   skip(now, state = {}) { const p = this.playing(now); if (p) p.end = now; return this.cue(now, state); }
-  // the last piece stopped at `now` (its end, a fade, a failed load, the bus handed back): the next card after a gap
-  // (a card still loading counts as playing: its own end comes later). rest(now): the music bus came back (Cruise's playlist, the
-  // fireworks or the radio let go): the same gap
-  ended(now) { if (!this.playing(now)) this.next = now + this.gap(this.cues.length); return this.next; }
+  // the last piece stopped at `now` (its end, a fade, a failed load, the bus handed back): the next card at once (a card still
+  // loading counts as playing: its own end comes later). rest(now): the music bus came back (Cruise's playlist, the fireworks or
+  // the radio let go): the same
+  ended(now) { if (!this.playing(now)) this.next = now; return this.next; }
   rest(now) { return this.ended(now); }
+  // continuous: the next card when the one playing (its end known: it started) is within overlapS of its end; once per card
+  follow(now, state = {}) {
+    if (this.out) return null;
+    const p = this.playing(now);
+    if (!p || p.followed || !Number.isFinite(p.end) || now < p.end - this.overlapS) return null;
+    p.followed = true;
+    return this.cue(now, state);
+  }
   vista() { return null; }   // the open lake's swell is the beds'; the deck plays songs only
   cue(now, state = {}) {
     const piece = this.deck.draw(favouredSong(state));

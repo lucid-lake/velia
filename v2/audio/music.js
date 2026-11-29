@@ -19,7 +19,7 @@
 //   music.setMode('cruise' | 'sail', { finish })   // Cruise's music (v2/notes/audio.md § The music: the API for Cruise)
 //   music.core                                // v1's audio contract for v1's players: attach(fn, bus), claimMusic, yieldMusic, duck, …
 //   music.setPick('shuffle' | 'time')         // Setup › Sound › music (v2/ui/musicRow.js): the shuffle (default) or the beds by time of day
-//   music.pace({ pieceS, gapScale })          // a page test's fast clock: each shuffled piece cut at pieceS, the gaps scaled
+//   music.pace({ pieceS })                    // a page test's fast clock: each shuffled piece cut at pieceS
 //
 // Shuffle (owner, 2026-11-14; v2/audio/shuffle.js): in Sail the pieces come from a seeded deck (all ten before any again, never the A
 // and B of one song back to back, the hour's song weighed lightly), each played whole, 20–45 s of the lake between them on the audio
@@ -180,7 +180,10 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
   function update(t, state = {}) {
     lastT = t; lastState = state;
     if (held || !bedsOwn()) return;
-    if (shuffling()) { if (ctx && !sounding()) for (const c of shuffle.update(now(), state)) cue(c); }
+    if (shuffling()) {
+      if (ctx && !sounding()) for (const c of shuffle.update(now(), state)) cue(c);
+      else if (ctx) { const c = shuffle.follow(now(), state); if (c) cue(c); }   // continuous: the next card inside the last one's fade-out
+    }
     else if (!shuffleSounding()) for (const c of sched.update(t, state)) cue(c);   // a shuffled piece plays out before the beds (a race, a switch)
   }
   function groove(t) {
@@ -200,7 +203,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     if (playlist && mode === 'cruise' && !!playlist.shuffle !== (p === 'shuffle')) { playlist.stop(); startPlaylist(); }   // Cruise's playlist follows
     return pickNow;
   }
-  function pace({ pieceS = Infinity, gapScale = 1 } = {}) { capS = Math.max(1, pieceS); shuffle.gapScale = Math.max(0.01, gapScale); if (ctx && !sounding()) shuffle.rest(now()); return { pieceS: capS, gapScale: shuffle.gapScale }; }
+  function pace({ pieceS = Infinity } = {}) { capS = Math.max(1, pieceS); return { pieceS: capS }; }
 
   // ---- the switches (v1's setBus, setMuted, duck); Settings' rows follow
   function setBus(name, on) {
@@ -281,7 +284,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     stats() {
       return { started: !!ctx, state: ctx?.state ?? 'none', mode, holder: owner?.name ?? 'beds', muted, buses: { ...busOn }, held, volume: musicVol, t: +lastT.toFixed(2),
         song: core.song, pick: pickNow, shuffling: shuffling(), cues: active().cues.map((c) => ({ bed: c.bed, piece: c.piece?.split('/').pop() ?? null, t: +c.t.toFixed(2), end: +c.end.toFixed(2), ...(c.clock ? { clock: c.clock } : {}) })), next: active().next,
-        shuffle: { cues: shuffle.cues.length, round: shuffle.deck.round, drawn: shuffle.deck.drawn, next: +shuffle.next.toFixed(2), now: +now().toFixed(2), gapScale: shuffle.gapScale, pieceS: capS },
+        shuffle: { cues: shuffle.cues.length, round: shuffle.deck.round, drawn: shuffle.deck.drawn, next: +shuffle.next.toFixed(2), now: +now().toFixed(2), pieceS: capS },
         grooves: (sched.grooves ?? []).length, loads: { ...loads }, streaming: streaming(), log: log.slice(-20), playlist: playlist?.stats() ?? null };
     },
   };

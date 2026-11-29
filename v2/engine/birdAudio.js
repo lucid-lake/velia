@@ -32,6 +32,9 @@ export function createAudio({ on = true, g = globalThis } = {}) {
     // the first gesture makes the context; iOS lets it run only from a touchend, pointerup, click or key (v1's UNLOCKERS,
     // src/audio.js), so those re-try resume() until it runs (fix/v2-ios-audio: a touchstart-made context stayed suspended)
     for (const e of [...GESTURES, ...UNLOCKERS]) g.addEventListener(e, api.start, { passive: true, capture: true });
+    // a gesture already in this document, or carried across the page's own reload (Chrome): start now, as the page's sound does
+    // (engine/audio.js tryStart), so the birds do not wait for one more click either
+    try { if (g.navigator?.userActivation?.hasBeenActive) api.start(); } catch { /* no activation API */ }
   }
   return api;
 }

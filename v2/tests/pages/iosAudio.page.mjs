@@ -59,7 +59,7 @@ try {
   await page.addInitScript(IOS_AUDIO);
   await page.goto(`${BASE}/?mode=sail&hour=13&seed=3&attract=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.music, null, { timeout: 240000 });
-  await page.evaluate(() => window.__velia.music.pace({ pieceS: 30, gapScale: 0.1 }));
+  await page.evaluate(() => window.__velia.music.pace({ pieceS: 30 }));
 
   // one tap on ENTER (touch only: touchstart, touchend, then the click the browser makes from it)
   await page.tap('#lk-load .lk-pick[data-mode=sail]');

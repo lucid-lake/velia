@@ -1,7 +1,7 @@
 // Shuffle on the real v2 page (owner, 2026-11-14: "play songs randomly so users don't get bored"; v2/audio/shuffle.js, music.js,
-// ui/musicRow.js): ENTER starts the page's sound and the deck's first card; at a fast clock (music.pace: each piece cut at 9 s, the
-// gaps × 0.1, so 2–4.5 s) the page plays through three songs on its own, each a different song, each streamed, with the lake alone
-// between them, and logs the titles. Next song skips to the next card. Setup › Sound › music shows Shuffle checked; By time of day
+// ui/musicRow.js): ENTER starts the page's sound and the deck's first card; at a fast clock (music.pace: each piece cut at 9 s) the
+// page plays through three songs on its own, each a different song, each streamed, each starting inside the last one's fade-out
+// (no lake-only gap), and logs the titles. Next song skips to the next card. Setup › Sound › music shows Shuffle checked; By time of day
 // switches the music to the beds' scheduler and is stored; Shuffle again.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/shuffle.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -25,7 +25,7 @@ try {
   await page.goto(`${BASE}/?mode=sail&hour=7&seed=3&attract=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front && window.__velia.music, null, { timeout: 240000 });
   check(await page.evaluate(() => window.__velia.music.pick === 'shuffle'), 'Shuffle by default');
-  await page.evaluate(() => window.__velia.music.pace({ pieceS: 9, gapScale: 0.1 }));   // the fast clock
+  await page.evaluate(() => window.__velia.music.pace({ pieceS: 9 }));   // the fast clock
 
   // ENTER: the first card at once; then the page plays on by itself
   await pickMode(page, 'sail');
@@ -46,8 +46,8 @@ try {
   check(seen.slice(0, 3).every((c) => c.title), `the bar's title for each: ${titles.join(' | ')}`);
   const songs = cues.slice(0, 3).map((c) => songOf(c.piece));
   check(new Set(songs).size === 3, `three different songs (${songs.join(', ')})`);
-  const gaps = [cues[1].t - cues[0].end, cues[2].t - cues[1].end];
-  check(gaps.every((g) => g >= 1.8 && g <= 5), `the lake alone between them, the 20–45 s gaps × 0.1 (${gaps.map((g) => g.toFixed(2)).join(', ')} s)`);
+  const lead = [cues[0].end - cues[1].t, cues[1].end - cues[2].t];
+  check(lead.every((g) => g >= 3 && g <= 5.1), `no lake-only gap: each next song starts inside the last one's fade-out (${lead.map((g) => g.toFixed(2)).join(', ')} s before its end)`);
   check(cues.slice(0, 2).every((c) => Math.abs(c.end - c.t - 9) < 0.6), `each cut at the fast clock's 9 s (${cues.slice(0, 2).map((c) => (c.end - c.t).toFixed(2)).join(', ')} s)`);
   check(fin.loads.streamed >= 3 && fin.loads.decoded === 0 && fin.loads.errors === 0, `streamed, nothing decoded (${JSON.stringify(fin.loads)})`);
 
