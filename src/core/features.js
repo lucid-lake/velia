@@ -117,7 +117,7 @@ export const POLICIES = Object.freeze({
     why: 'Tessie\'s engraved chart mark in the Tutorials chapter on a desktop or a tablet (her tessieMark.js chunk); a phone never fetches her code',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   // --- Fannette Island's tea house (owner, 2026-11-18: "build it, desktop only"): its mesh is a separate chunk,
-  // fetched and built only when this is on; a phone never fetches it (and draws no ruin: oldRuin, below) ---
+  // fetched and built only when this is on; a phone never fetches it (and draws no ruin: main.js hides it where no tea house replaces it) ---
   teaHouse: { fixed: true, axes: 'form', aliases: '?teahouse=0 (off), ?profile=form:phone',
     why: 'the tea house on Fannette Island\'s summit (its chunk, about 13,600 triangles in the landmarks\' own draw, no new pipeline) on a desktop or a tablet; a phone never fetches it',
     tier: (p, c) => (c.flags.teahouse === '0' || c.flags.teahouse === false || !desktopLike(p) ? 'off' : 'on') },
@@ -131,11 +131,6 @@ export const POLICIES = Object.freeze({
   chartGlass: { fixed: true, axes: 'form', aliases: '?profile=form:phone (opaque)',
     why: 'the in-game menu map as glass (90 % over the live lake, blur 14 px) on a desktop and a tablet; opaque with the lake paused on a phone',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
-  // owner, 2026-11-18: v1's box-and-gable ruin leaves the phones too (it was not the real tea house); ?oldruin=1 brings it
-  // back where the tea house is off (the owner's switch)
-  oldRuin: { fixed: true, axes: 'form', aliases: '?oldruin=1 (on where the tea house is off)',
-    why: 'v1\'s simple ruin on the summit: off everywhere (a desktop draws the tea house); ?oldruin=1 shows it where the tea house is off',
-    tier: (p, c, m, get) => (c.flags.oldruin === '1' && get('teaHouse') !== 'on' ? 'on' : 'off') },
   // Fannette Island's granite (owner, 2026-11-18: "our island is not close to the photo"): the terrain's island look; a desktop and a tablet the
   // detailed rock (boulders, cracks, lichen, the boulders' relief), a phone the same colours on their cheap path
   islandGranite: { fixed: true, axes: 'form', aliases: '?granite=full|lite|off (off: the photo alone, the A/B)',

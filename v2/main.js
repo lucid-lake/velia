@@ -513,7 +513,7 @@ async function boot() {
   // after the landmarks (a live page: after the first frame, behind the home card; a capture: before its first frame) and drawn by
   // the landmarks' own pipeline in place of v1's ruin; a phone and a tablet never fetch it
   const teaOn = feature('teaHouse').on;
-  if (!teaOn && !feature('oldRuin').on) landmarks.hideRuin();   // owner, 2026-11-18: no box-and-gable ruin on a phone or a tablet (?oldruin=1 keeps it)
+  if (!teaOn) landmarks.hideRuin();   // owner, 2026-11-18: no box-and-gable ruin on a phone or a tablet
   // the Rubicon Point light (render/lighthouse.js): its own chunk, fetched only for a start on its level (the Rubicon start), its
   // parts drawn with the tea house's (one extra range of the landmarks' own pipeline); every tier (14 boxes, 174 triangles)
   const lightOn = levelKey === 'tahoe-west';
