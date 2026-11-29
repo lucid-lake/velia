@@ -83,7 +83,7 @@ function propBodies({ barges = [], toward = [0, 0], wet = null, sailboats = [] }
     const ax = B.axis ?? [0, 1], yaw = Math.atan2(ax[0], ax[1]);
     body({ kind: 'barge', group: 'barges', barge: i, x: B.x, z: B.z, heading: -yaw, polys: BARGE_POLYS, light: null });
     // the patrol boats: their spot on the zone (barges.js), their group's rotation.y a + π/2 (heading −a − π/2)
-    const base = Math.atan2(toward[0] - B.x, toward[1] - B.z);
+    const tw = B.toward ?? toward, base = Math.atan2(tw[0] - B.x, tw[1] - B.z);   // B.toward: its own site's viewer (two sites: v2/sim/fireworksSite.js)
     for (const s of [-1, 1]) {
       const a = patrolAngle(base, s, B, wet);
       body({ kind: 'patrol', group: 'barges', barge: i, side: s < 0 ? 0 : 1, x: B.x + Math.sin(a) * BARGE.zone, z: B.z + Math.cos(a) * BARGE.zone, heading: -a - Math.PI / 2, polys: [PATROL_POLY], light: LIGHT.patrol });

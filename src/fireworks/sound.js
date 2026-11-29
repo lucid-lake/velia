@@ -147,27 +147,29 @@ export function cuesFor(e, { barges, scale = 1, listener, far = false, neighbour
 
 // The cheer: the shore's crowd (the state park's beach, ≈ 450 m south-west of the sill) cheers 1.5 s after it sees the
 // last salvo; the sound then crosses to the listener. One cue.
-const CHEER = { offsetS: 1.5, pos: [1400, 2, -930] };
-export function cheerCue(show, listener) {
+export const CHEER = Object.freeze({ offsetS: 1.5, pos: Object.freeze([1400, 2, -930]) });
+export function cheerCue(show, listener, pos = CHEER.pos) {
   const last = show.events.reduce((m, e) => (e.ground ? m : Math.max(m, e.burst)), -Infinity);
-  const dist = dist3(CHEER.pos, listener), emit = last + CHEER.offsetS;
-  return { id: 'cheer', kind: 'cheer', bank: 'fw_cheer', slot: 0, emit, at: emit + delayFor(dist), dist, gain: SOUND.cheer * distanceGain(dist) * 0.5, rate: 1, lp: clamp(airLowpassHz(dist) * 2.5, 1200, 6000), wet: 0.5, pos: CHEER.pos };
+  const dist = dist3(pos, listener), emit = last + CHEER.offsetS;
+  return { id: 'cheer', kind: 'cheer', bank: 'fw_cheer', slot: 0, emit, at: emit + delayFor(dist), dist, gain: SOUND.cheer * distanceGain(dist) * 0.5, rate: 1, lp: clamp(airLowpassHz(dist) * 2.5, 1200, 6000), wet: 0.5, pos };
 }
 
 // The opening cheer: the shore greets the opening salvo (the aerials bursting in the show's first 12 s) 1.5 s after its
 // last burst, as it greets the finale. One cue (id 'cheer0').
-function openCheerCue(show, listener) {
+function openCheerCue(show, listener, pos = CHEER.pos) {
   const last = show.events.reduce((m, e) => (e.ground || e.burst > 12 ? m : Math.max(m, e.burst)), -Infinity);
   if (!Number.isFinite(last)) return null;
-  const dist = dist3(CHEER.pos, listener), emit = last + CHEER.offsetS;
-  return { id: 'cheer0', kind: 'cheer', bank: 'fw_cheer', slot: 0, emit, at: emit + delayFor(dist), dist, gain: SOUND.cheer * distanceGain(dist) * 0.9, rate: 0.97, lp: clamp(airLowpassHz(dist) * 2.5, 1200, 6000), wet: 0.5, pos: CHEER.pos };
+  const dist = dist3(pos, listener), emit = last + CHEER.offsetS;
+  return { id: 'cheer0', kind: 'cheer', bank: 'fw_cheer', slot: 0, emit, at: emit + delayFor(dist), dist, gain: SOUND.cheer * distanceGain(dist) * 0.9, rate: 0.97, lp: clamp(airLowpassHz(dist) * 2.5, 1200, 6000), wet: 0.5, pos };
 }
 
 // first index with events[i].t >= t (events by launch time)
 function lowerBound(events, t) { let lo = 0, hi = events.length; while (lo < hi) { const m = (lo + hi) >> 1; if (events[m].t < t) lo = m + 1; else hi = m; } return lo; }
 
 // A plan: the show, its barges and scale, a listener; cues per event, cached until the listener moves 25 m
-export function createPlan({ show, barges, scale = 1, far = null }) {
+// crowd: the shore that cheers (pos; CHEER.pos, the state park's beach, by default)
+export function createPlan({ show, barges, scale = 1, far = null, crowd = null }) {
+  const crowdPos = crowd?.pos ?? CHEER.pos;
   let L0 = null, cache = new Map(), cheer = null, cheer0;
   // each aerial's neighbours: the other aerial bursts within ±SOUND.single.window s (a burst alone is heard fuller)
   const bursts = show.events.filter((e) => !e.ground).map((e) => e.burst).sort((a, b) => a - b);
@@ -189,9 +191,9 @@ export function createPlan({ show, barges, scale = 1, far = null }) {
     };
     scan(show.events, false);
     if (far) scan(far.show.events, true);
-    cheer ??= cheerCue(show, L);
+    cheer ??= cheerCue(show, L, crowdPos);
     if (cheer.at >= t0 && cheer.at < t1) out.push(cheer);
-    if (cheer0 === undefined) cheer0 = openCheerCue(show, L);
+    if (cheer0 === undefined) cheer0 = openCheerCue(show, L, crowdPos);
     if (cheer0 && cheer0.at >= t0 && cheer0.at < t1) out.push(cheer0);
     return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   }
@@ -327,9 +329,12 @@ async function decodeAll(ctx, base, fetchFn, decode) {
   return out;
 }
 
+// crowd (optional): { pos, fall } the shore that cheers and murmurs; fall: the murmur falls off past SOUND.refM from it (two shows
+// on one lake, Velia v2: each crowd heard from its own shore); without it the cheer is the state park's and the murmur everywhere
 export function createFireworksSound({ audio = null, show, barges, scale = 1, far = null, base = '/audio/fireworks/', seed = 1, phone = false,
-  fetchFn = globalThis.fetch?.bind(globalThis), decode = null, onBang = null } = {}) {
-  const plan = createPlan({ show, barges, scale, far });
+  fetchFn = globalThis.fetch?.bind(globalThis), decode = null, onBang = null, crowd = null } = {}) {
+  const plan = createPlan({ show, barges, scale, far, crowd });
+  const crowdGain = (L) => (crowd?.fall ? Math.min(1, SOUND.refM / Math.max(SOUND.refM, dist3(crowd.pos ?? CHEER.pos, L))) : 1);
   const pool = new VoicePool(phone ? SOUND.voices.phone : SOUND.voices.desktop);
   let ctx = null, g = null, bufs = null, loading = null, wall = null, murmur = null, lastShowT = null, scheduledTo = null;
   const live = new Map();   // id → { src, gain, end }
@@ -398,7 +403,7 @@ export function createFireworksSound({ audio = null, show, barges, scale = 1, fa
     // the wall: the burst rate where the sound now arriving left the barges
     const w = showT > 230 && showT < 320 ? wallLevel(show, showT - plan.wallDelay(listener)) : 0;
     setWall(w, now);
-    const mu = murmurLevel(show, showT);
+    const mu = murmurLevel(show, showT) * crowdGain(listener);
     if (!murmur && mu > 0) { murmur = murmurNode(ctx, g, bufs.fw_cheer); murmur?.src.start(now); }
     murmur?.gain.gain.setTargetAtTime(mu, now, 1);
     stats.voices = live.size;

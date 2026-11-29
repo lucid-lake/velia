@@ -59,6 +59,40 @@ export const bargesOut = (hour) => hour > BARGE_HOURS[0] && hour < BARGE_HOURS[1
 // The game's show (v1's: world.js attachFireworks): the wow show over seed's script; the tall layout on an upright screen
 export const gameShow = (seed = 1, { tall = false, barges = bargesWorld() } = {}) => wowShow(makeShow, seed, { tall, barges });   // barges: the launch site (sim/fireworksSite.js)
 
+// The lake's evening (two sites since feat/south-lake-fireworks: past the mouth and off Stateline, sim/fireworksSite.js
+// fireworksSites): each site's own show (gameShow on its own barges, with its own seed, seed + site.seedOffset, so the two
+// never burst in step), started site.offsetS show s late, joined into one script for one ring of slots: the stars, the
+// water's mirror, the occlusion and the sound's plan read the one script. Each event keeps its site (e.site) and its barge
+// in the joined barge list (e.barge: the sites' barges in order); one site gives gameShow's own script.
+//   lakeShow(seed, { tall, sites }) → { seed, length, events, sites: n }      lakeBarges(sites) → the joined barges ({ ..., site })
+export const lakeBarges = (sites) => sites.flatMap((s, k) => s.barges.map((b) => ({ ...b, site: k })));
+export function lakeShow(seed = 1, { tall = false, sites } = {}) {
+  if (!sites?.length) return gameShow(seed, { tall });
+  if (sites.length === 1 && !sites[0].offsetS && !sites[0].seedOffset) return gameShow(seed, { tall, barges: sites[0].barges });
+  let base = 0, length = 0, first = null;
+  const all = [];
+  sites.forEach((s, k) => {
+    const one = gameShow(seed + (s.seedOffset ?? 0), { tall, barges: s.barges }), off = s.offsetS ?? 0;
+    first ??= one;
+    length = Math.max(length, (one.length ?? SHOW_LENGTH) + off);
+    for (const e of one.events) all.push({ ...e, t: +(e.t + off).toFixed(4), burst: +(e.burst + off).toFixed(4), barge: base + (e.barge % s.barges.length), site: k });
+    base += s.barges.length;
+  });
+  all.sort((a, b) => a.t - b.t || a.site - b.site || a.i - b.i);
+  return { ...first, seed, length, events: all.map((e, i) => ({ ...e, i })), sites: sites.length };
+}
+// one site's part of a joined script, on its own barges (its events' barge back to the site's own index): the sound's plan per site
+export function siteShow(show, k, sites) {
+  const base = sites.slice(0, k).reduce((n, s) => n + s.barges.length, 0);
+  const events = show.events.filter((e) => (e.site ?? 0) === k).map((e) => ({ ...e, barge: e.barge - base }));
+  return { ...show, length: SHOW_LENGTH + (sites[k].offsetS ?? 0), events };
+}
+// The far show's cheap draw: a shell bursting more than FAR.m from the eye (the camera, when it is written) keeps FAR.stars
+// of its stars (src/fireworks/shells.js thinStars, v1's horizon tier: past a few km a full shell's heads merge into one
+// disc), lights neither the flash bank (its 8 slots are the near show's light on the land, the boat and the smoke) nor any
+// smoke. Decided per shell when it is written (0.5 s before its launch), so a boat sailing in sees whole shells from then on.
+export const FAR = Object.freeze({ m: 5000, stars: 36 });
+
 // The show clock of a v2 page (v1's evening runs the game's clock at 4 game s a show s from 21:44; v2's clock has a fixed
 // rate, so a page that opens inside the show's window plays it in real time from the hour it opened at): ?fwt pins it.
 //   showClock({ pin, hour0, timerate }) → (simT, hourNow) → show s or null (outside the window)
@@ -124,12 +158,13 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
   const staging = new Float32Array(N * STAR_FLOATS);
   for (let j = 0; j < N; j++) staging[j * STAR_FLOATS + 3] = 1e9;   // every slot dead (born far in the future)
   const useSmoke = T.smoke > 0, useFlash = T.flash;
-  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, overflow: 0, peak: 0, live: 0 };
+  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, overflow: 0, peak: 0, live: 0, far: 0 };
   const burstCache = new Map();
   const span = createDrawSpan();
   const puffs = [];
   let dirty = [];
-  let windNow = [0, 0, 0];
+  let windNow = [0, 0, 0], eyeNow = null;
+  const farOf = (e) => { if (!eyeNow) return false; const b = bargeOf(e); return Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2]) > FAR.m; };   // the far show's cheap draw (FAR)
   const bargeOf = (e) => barges[e.barge % barges.length];
   const mortarOf = (e) => {
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
@@ -170,8 +205,8 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
   function spawn(e) {
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
     const shell = buildShell(e.type, { inches: e.inches, colour: e.colour, colour2: e.colour2, seed: e.seed, tier, plane: [ax[0], 0, ax[1]], spread: e.spread ?? 1 });
-    const bo = burstOf(e), m = mortarOf(e);
-    const stars = shell.stars;
+    const bo = burstOf(e), m = mortarOf(e), far = farOf(e);
+    const stars = far ? thinStars(shell.stars, FAR.stars) : shell.stars;
     const n = stars.length + (e.ground ? 0 : 1), start = alloc(n);
     let k0 = start, until = -Infinity;
     if (!e.ground) until = write(k0++, { ...riserStar({ v0: 1, t: e.rise, k: RISER_K / scale, trunk: e.type === 'palm' }), p: m, v: riserV(e, bo.v0 ?? e.v0) }, e.t);
@@ -187,8 +222,9 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
     dirty.push([start, n]);
     S.ranges.push({ start, end: start + n, expiry: e.burst + life + 0.5, n, from: e.t });
     span.add(start, start + n, until);
-    if (useFlash) S.bursts.push(bo);
-    if (useSmoke && !e.ground && e.inches >= SMOKE.minInches) for (const pf of puffsFor(bo, { seed: e.seed, scale, tier, radius: burstRadius(e.inches) * (e.spread ?? 1) })) puffs.push(pf);
+    if (far) S.far++;
+    if (useFlash && !far) S.bursts.push(bo);
+    if (useSmoke && !far && !e.ground && e.inches >= SMOKE.minInches) for (const pf of puffsFor(bo, { seed: e.seed, scale, tier, radius: burstRadius(e.inches) * (e.spread ?? 1) })) puffs.push(pf);
     S.spawned++;
   }
   const flash = { pos: new Float32Array(FLASH_SLOTS * 4), col: new Float32Array(FLASH_SLOTS * 4), sum: [0, 0, 0] };
@@ -203,6 +239,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
     get show() { return show; },
     setShow(s) { show = s; burstCache.clear(); },
     setWind(w) { windNow = [w[0], w[1] ?? 0, w[2]]; },
+    setEye(eye) { eyeNow = eye ? [eye[0], eye[1] ?? 0, eye[2]] : null; },   // the camera (the far show's cheap draw: FAR)
     spawnDue(tEnd) { const ev = show.events; let k = 0; while (S.next < ev.length && ev[S.next].t <= tEnd) { spawn(ev[S.next++]); k++; } return k; },
     advance(dt) { S.t += dt; },
     drawnAt() { return span.count(S.t); },   // the slots a dispatch must cover now (v1 ran all of them)
@@ -217,7 +254,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
       for (const e of ev) if (e.t <= t && e.burst + shellLife(e.type, e.inches) > t) t0 = Math.min(t0, e.t);
       t0 = Math.floor(Math.max(t0, t - PREROLL) / STEP) * STEP - STEP;
       while (S.next < ev.length && ev[S.next].t < t0) S.next++;
-      if (useSmoke) for (const e of ev) if (!e.ground && e.inches >= SMOKE.minInches && e.t < t0 && e.burst > t - SMOKE.life && e.burst <= t) for (const pf of puffsFor(burstOf(e), { seed: e.seed, scale, tier, radius: burstRadius(e.inches) * (e.spread ?? 1) })) puffs.push(pf);
+      if (useSmoke) for (const e of ev) if (!farOf(e) && !e.ground && e.inches >= SMOKE.minInches && e.t < t0 && e.burst > t - SMOKE.life && e.burst <= t) for (const pf of puffsFor(burstOf(e), { seed: e.seed, scale, tier, radius: burstRadius(e.inches) * (e.spread ?? 1) })) puffs.push(pf);
       S.t = t0;
       return { t0, n: Math.round((t - t0) / STEP) };
     },
@@ -264,7 +301,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
         for (const { q, seed } of cand.slice(0, T.draw)) { puffData.set([q.pos[0], q.pos[1], q.pos[2], q.radius, q.alpha, seed, 0, 0], puffCount * PUFF_FLOATS); puffCount++; }
       }
     },
-    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
+    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, far: S.far, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
   };
 }
 

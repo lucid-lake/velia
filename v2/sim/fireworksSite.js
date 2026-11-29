@@ -15,6 +15,8 @@
 import { SHOW_START_HOUR, SHOW_LENGTH } from '../../src/fireworks/show.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { CHANNEL } from '../terrain/channel.js';
+import { lonLatToWorld } from '../../src/sim/geo.js';
+import { MARINA_ROUTE } from './sailOut.js';
 
 export const SITE = Object.freeze({ dDefault: 1000, dMin: 300, dMax: 2500, spreadM: 160 });
 export const SCENE = Object.freeze({ preS: 60, postS: 120, gameRate: 4 });   // v1's window: 4 game s a show s (sim/fireworks.js showTimeAt)
@@ -77,3 +79,34 @@ export function showStartHeading(site, x, z, windFromDeg = null) {
 // site keeps the start. The Fireworks pick still turns her where she is (no move)
 export const SHOW_START = Object.freeze({ x: 825, z: -825 });
 export const showStartPose = (site) => (site?.id === 'mouth' ? { x: SHOW_START.x, z: SHOW_START.z } : null);
+
+// South Lake's own July 4th show ("Lights on the Lake", the real one: barges anchored off Stateline, about 21:45 to 22:05;
+// Visit Lake Tahoe's listing and South Tahoe Now, 2018-07-05 and 2023-05-16), the second site beside the mouth's. No public
+// source gives the barges' coordinates, so the middle is on the California-Nevada line's run into the lake, 38.9700 N,
+// 119.9557 W: about 450 m off Lakeside Beach and Edgewood's shore (over the 256 m a 12" shell keeps from a crowd, NFPA
+// 1123's 70 ft an inch), both barges in 11.6 m or more of water (the props 8.6 m or more) on the south shelf, where it
+// starts to drop; about 1.25 km from Lakeside Marina's mouth on 344 deg, 590 m or more from the marina's way out and 600 m or
+// more from the paddle-wheeler's route. The pair SOUTH.spreadM apart, each barge's
+// long axis square to the line from the marina's mouth (its viewer: the patrol boats on that side). Its own seed and a
+// start SOUTH.offsetS show s after the mouth's (15 show s is 21:45 on the day clock's 4 game s a show s: the real show's
+// 21:45), so the two never burst in step and their finales do not land together.
+//   southSite() → { id: 'south', barges, centre, toward, offsetS, seedOffset }
+//   fireworksSites(flags) → [the mouth's site, South Lake's (unless ?fwsouth=0)]: the plug-in's sites, in barge order
+export const SOUTH = Object.freeze({ lat: 38.9700, lon: -119.9557, spreadM: 160, offsetS: 15, seedOffset: 50000 });
+export function southSite({ S = SOUTH, from = MARINA_ROUTE.entrance } = {}) {
+  const c = lonLatToWorld(S.lon, S.lat);
+  const dx = c[0] - from[0], dz = c[1] - from[1], L = Math.hypot(dx, dz);
+  const bearing = ((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360, a = bearing * Math.PI / 180;
+  const axis = [Math.cos(a), Math.sin(a)];   // the viewer's right, as the mouth's
+  const toward = [from[0], from[1]];
+  const barges = [-1, 1].map((s) => {
+    const x = c[0] + axis[0] * s * S.spreadM / 2, z = c[1] + axis[1] * s * S.spreadM / 2;
+    return { x, z, axis, bearing, d: Math.hypot(x - from[0], z - from[1]), toward };
+  });
+  return { id: 'south', d: L, bearing, barges, centre: [c[0], c[1]], toward, offsetS: S.offsetS, seedOffset: S.seedOffset };
+}
+export function fireworksSites(flags = {}) {
+  const mouth = { ...fireworksSite(flags), offsetS: 0, seedOffset: 0 };
+  for (const b of mouth.barges) b.toward ??= mouth.toward;
+  return flags.fwsouth === false ? [mouth] : [mouth, southSite()];
+}
