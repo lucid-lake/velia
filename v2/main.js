@@ -45,6 +45,7 @@ import { createCaustics } from './render/caustics.js';
 import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
+import { V2_WEATHER } from './sim/clouds.js';   // the Weather menu's numbers: Clear has no cloud
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
@@ -1080,7 +1081,7 @@ async function boot() {
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
   if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
   const deckCover = { value: clouds.deck.coverage };
-  const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false });   // a phone: no Storm row (the top bar's, Setup's, Cruise's)
+  const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, W: V2_WEATHER });   // a phone: no Storm row (the top bar's, Setup's, Cruise's); V2_WEATHER: Clear is cloudless (sim/clouds.js CLEAR_COVER)
   if (pendingPick?.weather && pendingPick.weather !== 'fair' && wx.rows.some((r) => r.id === pendingPick.weather)) wx.pick(pendingPick.weather);   // the card's weather, kept across the start's reload
   // the storm's place (2026-11-27, the real sea; sim/stormSea.js STORM_PLACE): Storm picked in Sail from short fetch (a bay, a lee)
   // moves her to the open lake first, so the real sea there reads as a storm; enough sea room, a race, Cruise, the slip or a

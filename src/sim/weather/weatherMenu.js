@@ -32,6 +32,7 @@ export const WEATHER = {
   stormS0: 97,     // the arc second Storm lands on (see above)
   cruiseS0: 70,    // Cruise's landing second: a build-up first (src/modes/chill/index.js sets sky.stormS0 while it runs)
   easeS: 1.5,      // the storm's light and cell ease in over this long (it starts mid-arc: no pop)
+  stormDeck: false, // v1: the deck eases to the choice under a storm too; v2 (cloudless Clear) holds it at Fair's while a storm runs
 };
 
 export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER } = {}) {   // sky: false when no clouds are drawn (a phone)
@@ -71,7 +72,10 @@ export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER
     },
     update(t) {
       const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
-      const to = held ? target.clear : target[choice];
+      // W.stormDeck (v2's cloudless Clear): while a storm runs, the deck under it is at least Fair's, so a storm picked from Clear
+      // brings its clouds and one sent away by Clear clears by its own path first; the deck eases down to Clear after it ends
+      const pick = held ? target.clear : target[choice];
+      const to = W.stormDeck && storm?.running && pick != null && target.fair != null ? Math.max(pick, target.fair) : pick;
       if (!deck || to == null || deck.value === to) return;
       const v = deck.value;
       deck.value = v < to ? Math.min(to, v + W.rate * dt) : Math.max(to, v - W.rate * dt);
