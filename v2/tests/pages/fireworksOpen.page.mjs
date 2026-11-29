@@ -23,8 +23,10 @@ async function open(query, settings = SEEN) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, settings);
-  // the boat's pose at the loading card's ready (the first frame)
-  await page.addInitScript(() => { let cur = null; window.__atReady = null; Object.defineProperty(window, '__veliaLoading', { configurable: true, get: () => cur, set: (v) => { cur = v; const r = v?.ready; if (v) v.ready = function () { const V = window.__velia, s = V?.boat?.state; window.__atReady ??= s ? { x: s.x, z: s.z, h: s.heading, fw: !!V.fireworks } : {}; return r?.call(this); }; } }); });
+  // the boat's pose at the loading card's ready, with the pose her sim started from (x0, z0) and the sim seconds run by then (t):
+  // since the card waits for the whole first view (fix/v2 first view, 2026-11-28) the sim runs behind it, about 4 s on a
+  // desktop, so the ready pose is a few metres on from the start
+  await page.addInitScript(() => { let cur = null; window.__atReady = null; Object.defineProperty(window, '__veliaLoading', { configurable: true, get: () => cur, set: (v) => { cur = v; const r = v?.ready; if (v) v.ready = function () { const V = window.__velia, s = V?.boat?.state, s0 = V?.boat?.sim?.start; window.__atReady ??= s ? { x: s.x, z: s.z, h: s.heading, fw: !!V.fireworks, x0: s0?.x, z0: s0?.z, t: V.boat.sim.t } : {}; return r?.call(this); }; } }); });
   await page.goto(`${BASE}/?${query}&seed=1&attract=0&music=0&fwsound=0&once=0&kayaks=0`, { waitUntil: 'load' });
   return { page, errors };
 }
@@ -37,6 +39,8 @@ const bearing = (fwd) => ((Math.atan2(fwd[0], -fwd[2]) * 180 / Math.PI) + 360) %
 const SHOW_C = [1134.84, -850.37];
 const bearingTo = (eye) => ((Math.atan2(SHOW_C[0] - eye[0], -(SHOW_C[1] - eye[1])) * 180 / Math.PI) + 360) % 360;
 const off = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+// she started at (x, z): the sim's start pose there, and the ready pose no further on than she can sail in the sim's seconds (6 m/s)
+const startedAt = (a, x, z) => Math.hypot(a.x0 - x, a.z0 - z) < 0.01 && Math.hypot(a.x - a.x0, a.z - a.z0) <= 6 * (a.t ?? 0) + 0.01;
 const drag = async (page) => { await page.mouse.move(640, 400); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(640 + i * 25, 400, { steps: 2 }); await page.mouse.up(); };
 
 try {
@@ -55,7 +59,7 @@ try {
     // SHOW_START (825, −825; 16.6 m or more for 500 m ahead): the show off keeps the general start (1200, −1050)
     const dh = Math.abs(Math.atan2(Math.sin(a.h - b.h), Math.cos(a.h - b.h)));
     const lv = { on: await on.page.evaluate(() => window.__velia.terrainLevel?.key), off: await offP.page.evaluate(() => window.__velia.terrainLevel?.key), tied: await on.page.evaluate(() => window.__velia.sea?.tackle?.mode) };
-    check(a.fw && !b.fw && Math.abs(a.x - 825) < 0.01 && Math.abs(a.z + 825) < 0.01 && Math.abs(b.x - 12897.15) < 1 && Math.abs(b.z + 552.81) < 1, `Sail, a first visit: in the show she starts at the show's deep-water spot, the show off in Lakeside Marina's slip (${JSON.stringify({ on: a, off: b })})`);
+    check(a.fw && !b.fw && startedAt(a, 825, -825) && Math.abs(b.x - 12897.15) < 1 && Math.abs(b.z + 552.81) < 1, `Sail, a first visit: in the show she starts at the show's deep-water spot, the show off in Lakeside Marina's slip (${JSON.stringify({ on: a, off: b })})`);
     check(lv.on === 'bay' && lv.off === 'south-lake' && lv.tied !== 'docked', `Sail, a first visit: the show's start loads the bay's level, under way (${JSON.stringify(lv)})`);
     check(Math.abs(a.h * 180 / Math.PI - 77.4) < 3 && dh > 0.1, `Sail: in the show she starts 18° off the barges past the mouth, the show beside the mast (heading ${(a.h * 180 / Math.PI).toFixed(1)}°)`);
     await on.page.waitForTimeout(3000);
@@ -74,7 +78,7 @@ try {
     const p = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, { ...SEEN, birthplace: 'vikingsholm' });
     await p.page.waitForFunction(() => window.__velia?.ready === true && window.__atReady != null, null, { timeout: 240000, polling: 200 });
     const a = await p.page.evaluate(() => window.__atReady);
-    check(a.fw && Math.hypot(a.x + 220, a.z - 220) < 1, `Sail in the show with a saved pick (Vikingsholm): she starts at her pick, not the show's spot (${JSON.stringify(a)})`);
+    check(a.fw && startedAt(a, -220, 220), `Sail in the show with a saved pick (Vikingsholm): she starts at her pick, not the show's spot (${JSON.stringify(a)})`);
     check(p.errors.length === 0, `saved pick: no page errors (${p.errors.slice(0, 2).join(' | ')})`);
     await p.page.close();
   }
@@ -94,8 +98,9 @@ try {
     const L = [...lines].filter(Boolean);
     check(!L.some((t) => /night passes|anchor at the mouth|fireworks off|see it best/i.test(t)), `Sail: no show lines, no "The night passes…" (${JSON.stringify(L)})`);
     // the bay's base holds level 3's band (13 kn and up) and the sea keeps its waves (the start spot itself is in the walls' lee
-    // at any hour: about 3 m/s at the boat at 20:00 too)
-    check(rows.every((r) => r.base != null && r.base >= 13 * 0.5144 && r.hs > 0.2), `Sail: a sailable wind through the show (level 3: the bay's base ${Math.min(...rows.map((r) => r.base)).toFixed(2)} m/s, Hs ${Math.min(...rows.map((r) => r.hs)).toFixed(2)} m at least; ${Math.min(...rows.map((r) => r.tws)).toFixed(2)} m/s at the boat in the lee)`);
+    // at any hour: about 3 m/s at the boat at 20:00 too). The waves are the fetch law's since the real sea (2026-11-27; was
+    // over 0.2 m with v1's gains): in Emerald Bay about 0.15 m at 8 m/s, so 0.1 m at least
+    check(rows.every((r) => r.base != null && r.base >= 13 * 0.5144 && r.hs >= 0.1), `Sail: a sailable wind through the show (level 3: the bay's base ${Math.min(...rows.map((r) => r.base)).toFixed(2)} m/s, Hs ${Math.min(...rows.map((r) => r.hs)).toFixed(2)} m at least; ${Math.min(...rows.map((r) => r.tws)).toFixed(2)} m/s at the boat in the lee)`);
     check(rows.every((r) => r.cam === 'follow'), 'Sail: the follow camera throughout');
     check(errors.length === 0, `Sail across: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
