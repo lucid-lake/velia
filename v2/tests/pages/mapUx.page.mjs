@@ -4,8 +4,8 @@
 //             settles on the pointer and snaps to a point within 22 px
 //   wake      a short sail leaves a wake; Setup › Sail › your wake › forget clears it; reload voyages: only the last 3 are kept and drawn
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
-//   where to  the bar is All · Places · Anchorages; a chip shows its kind alone and opens the nearest card, Sail here first; a second tap the next
-//             nearest; All restores and closes; the wake needs no chip
+//   where to  the bar is Birthplaces · Anchorages; a chip shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
+//             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
 //   water     a click on open water opens its card (Set as target, Add waypoint) and the menu stays open; Set as target sets Sail's
 //             mark and NAV sails to it; two waypoints draw the route; on land both refuse in plain words
 //   phone     the box's Layers button opens the grid of the same chips; a chip works
@@ -137,7 +137,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 600);
   const where = (id) => page.evaluate(([id]) => { const c = window.__velia.m4.ui.services.get('liveChart'), b = window.__velia.boat.state, st = c.state;
     const at = (pid) => { const m = /^an-(-?\d+)-(-?\d+)$/.exec(pid); return m ? Math.hypot(+m[1] - b.x, +m[2] - b.z) : null; };
-    return { sel: st.selected, card: st.card, layers: c.ux.layers, wake: c.ux.wakeOn(), kinds: [...new Set(st.pois.map((p) => p.kind))], dist: at(st.selected), shown: st.pois.filter((p) => p.id.startsWith('an-')).map((p) => at(p.id)),
+    const cue = window.__velia.sea?.cue?.spot, inAt = cue ? `an-${Math.round(cue.x)}-${Math.round(cue.z)}` : null;   // the anchorage she is in: lit, so always drawn
+    return { sel: st.selected, card: st.card, layers: c.ux.layers, wake: c.ux.wakeOn(), kinds: [...new Set(st.pois.map((p) => p.kind))], inAt,
+      alone: [...new Set(st.pois.filter((p) => p.id !== inAt).map((p) => p.kind))], dist: at(st.selected), shown: st.pois.filter((p) => p.id.startsWith('an-')).map((p) => at(p.id)),
       pressed: [...document.querySelectorAll('.lkc-layers button[aria-pressed=true]')].map((x) => x.dataset.layer) }; }, [id]);
   const PREFIX = { birthplaces: /^bp-/, anchorages: /^an-/ };
   for (const id of ['birthplaces', 'anchorages']) {
@@ -146,7 +148,8 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await page.click(`.lkc-layers button[data-layer=${id}]`); await wait(page, 900);
     s = await where(id);
     const ok = s.layers.length === 1 && s.layers[0] === id && PREFIX[id].test(s.sel ?? '') && s.card?.action === 'Sail here' && s.pressed.join() === id;
-    check(ok && s.kinds.every((k) => k === (id === 'anchorages' ? 'anchorage' : 'birthplace') || k === 'birthplace'), `where to: ${id} shows its kind alone, lit, and opens the nearest card with Sail here first (${s.sel}, ${JSON.stringify(s.card)}, kinds ${s.kinds})`);
+    // a lit point always shows (the current start's pin; the anchorage she is in, as at the marina start): the rest is the chip's kind alone
+    check(ok && s.alone.every((k) => k === (id === 'anchorages' ? 'anchorage' : 'birthplace') || k === 'birthplace'), `where to: ${id} shows its kind alone, lit, and opens the nearest card with Sail here first (${s.sel}, ${JSON.stringify(s.card)}, kinds ${s.kinds}; in ${s.inAt ?? 'no anchorage'})`);
     check(s.wake === true, `where to: the wake is drawn with ${id} lit (no chip for it)`);
     if (id === 'anchorages') check(s.dist != null && s.shown.every((d) => d == null || d >= s.dist - 0.5), `where to: it is the nearest anchorage (${s.dist?.toFixed(0)} m; in view ${s.shown.map((d) => Math.round(d))})`);
     await shot(page, `0${id === 'birthplaces' ? 5 : 6}-where-to-${id}`);

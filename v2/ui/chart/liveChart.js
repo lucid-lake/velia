@@ -633,7 +633,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!kinds) { closeCard(); return false; }
     refreshRows();
     const b = boat(), at = litAt(), ref = b ? { x: b.x, z: b.z } : at ?? { x: view.cx, z: view.cz };
-    const r = nearestOf(rows, kinds, ref, n);
+    const r = nearestOf(rows, kinds, ref, n, n > 0 ? selId : null);   // a later tap never reopens the card open now
     if (!r) { closeCard(); return false; }
     const q = visView().toPx(r.x, r.z, [0, 0]);
     if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(r.x, r.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); }
