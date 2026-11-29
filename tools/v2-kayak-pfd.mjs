@@ -29,7 +29,6 @@ import { createClips } from '../v2/sim/kayak-clip.js';
 import { createFigureRig } from '../v2/render/figureRig.js';
 import { createBoatCrew } from '../v2/render/boat/crew.js';
 import { CREW_LOOKS } from '../v2/render/boatCrew.js';
-import { parseCrewClip, createClipPlayer } from '../v2/render/boat/crewClip.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => (a.startsWith('--') ? [a.slice(2), arr[i + 1]?.startsWith('--') || arr[i + 1] === undefined ? true : arr[i + 1]] : [])).filter((x) => x.length));
@@ -66,8 +65,6 @@ function buildPoses() {
   const DEG = Math.PI / 180, SEX = { helm: CREW_LOOKS.helm.o.sex, crew: CREW_LOOKS.crew.o.sex };
   const ramp = (t, t0, d) => Math.min(1, Math.max(0, (t - t0) / d));
   const tack = (fromBoom, heelDeg, swingS = 1.6) => (t) => { const k = ramp(t, 2, swingS), sw = Math.cos(Math.PI * k); return { heel: Math.sign(fromBoom) * heelDeg * DEG * sw, pitch: 0, boom: fromBoom * sw, rudder: 0.3 * ramp(t, 1.5, 0.4) * (1 - ramp(t, 2 + swingS, 0.4)) }; };
-  const clip = (n) => parseCrewClip(JSON.parse(readFileSync(resolve(ROOT, `v2/assets/crew/${n}.json`), 'utf8')));
-  const CLIPS = { rail: clip('tack-cross'), winch: clip('winch-cross') };
   const scenes = {
     hike: { f: (t) => ({ heel: (6 + 18 * ramp(t, 3, 0.6)) * DEG, pitch: 0, boom: 0.4, rudder: 0 }) },
     hold: { f: (t) => ({ heel: t < 2 ? 0.15 : Math.min(55 * DEG, 0.15 + (t - 2) * 0.9), pitch: 0, boom: 0.5, rudder: 0 }) },
@@ -76,12 +73,10 @@ function buildPoses() {
     work: { f: (t) => ({ heel: (10 + 10 * ramp(t, 7, 2)) * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4 + 0.05 * Math.sin(t * 0.8), gust: t > 4 && t < 9 ? { dir: [-0.6, 0, -0.8], ratio: 1.25, inS: 9 - t } : null }) },
     tack: { f: tack(0.42, 14) },
     gybe: { f: tack(1.2, 6, 0.5) },
-    tackClip: { f: tack(0.42, 14), clip: true },
-    tackBackClip: { f: tack(-0.42, 14), clip: true },
+    tackBack: { f: tack(-0.42, 14) },
   };
   for (const [name, S] of Object.entries(scenes)) {
     const B = createBoatCrew();
-    if (S.clip) B.useClip({ rail: createClipPlayer(CLIPS.rail, J, SEX.crew, rig.scale(SEX.crew)), winch: createClipPlayer(CLIPS.winch, J, SEX.crew, rig.scale(SEX.crew)) });
     for (let i = 0, t = 0; i < 660; i++, t += 1 / 60) {
       B.step(1 / 60, S.f(t));
       if (i % 15) continue;

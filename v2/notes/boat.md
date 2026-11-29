@@ -222,7 +222,7 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   forward low under the boom with the weight leading, forward of the wheel's pedestal first when it starts or ends at a winch, the
   lead hand to the new seat's edge, then the new side's frame as she sits, two long steps and a settling one (each foot lifted in its
   own window, along while it is up, set down in place; never both up, never dragged), and a small bounce on landing.
-- **The least turn** (2026-11-28, render/boat/crew.js `TURN`; `?crewturn=0` the old crossings and, with them, the authored clips):
+- **The least turn** (2026-11-28, render/boat/crew.js `TURN`; the old crossings and the authored motion-capture clips went with their flags):
   she turned 612–625° in a tack (the walk aft to her winch faced aft and came round the long way, 303° and 134° of it on the
   spot; off the winch she turned to face her way across, then 189° back round to sit). Coaching for crews on small boats says
   cross facing forward, step sideways, freeze on the new side (less pirouetting). Now her facing goes the short way between

@@ -1,5 +1,5 @@
 // The phone downloads none of the crew's code (living/lakePlugins.js CREW_ROW; src/core/features.js crew: a phone has none). The
-// crew (living/crew.js, render/boatCrew.js, render/boat/crew.js, crewFeet, crewMind, crewClip) is its own chunk, fetched early in boot
+// crew (living/crew.js, render/boatCrew.js, render/boat/crew.js, crewFeet, crewMind) is its own chunk, fetched early in boot
 // only where feature('crew') is on, as the fireworks' is. These walk the static imports from the engine's entry (v2/main.js: the main
 // chunk every device loads) and from the chunks a phone loads in play, as the bundler follows them, and fail on any crew module
 // reached that way, naming the path; then the row itself: no fetch where the crew is off, and where it is on the crew is made in
@@ -13,7 +13,7 @@ import { CREW_ROW } from '../living/lakePlugins.js';
 import { createPluginList, fetchChunks } from '../engine/plugins.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const CREW = ['v2/living/crew.js', 'v2/render/boatCrew.js', 'v2/render/boat/crew.js', 'v2/render/boat/crewFeet.js', 'v2/render/boat/crewMind.js', 'v2/render/boat/crewClip.js'].map((f) => resolve(ROOT, f));
+const CREW = ['v2/living/crew.js', 'v2/render/boatCrew.js', 'v2/render/boat/crew.js', 'v2/render/boat/crewFeet.js', 'v2/render/boat/crewMind.js'].map((f) => resolve(ROOT, f));
 // the main chunk, then the chunks a phone fetches in play (Sail's UI, the logbook, the first sail, the captain, Cruise, the Regatta)
 const PHONE_ENTRIES = ['v2/main.js', 'v2/ui/m4.js', 'v2/ui/sail.js', 'v2/ui/logbook.js', 'v2/ui/firstSail.js', 'v2/ui/captain.js', 'v2/cruise/index.js', 'v2/regatta/index.js'];
 const pathTo = (via, f) => { const out = []; for (let x = f; x; x = via.get(x)) out.unshift(relative(ROOT, x)); return out.join(' -> '); };
@@ -52,7 +52,7 @@ test('a desktop (crew on) fetches the crew chunk at once and makes her in create
   // the made plug-in, through a stand-in for createCrewPlugin (the real one needs the kayaks' GPU renderer)
   let args = null;
   const ctx = { boatOn: true, chunks: { crew: Promise.resolve({ createCrewPlugin: (o) => { args = o; return { stand: true }; } }) }, feature: feature('full'), inGroup: (g, f) => f(),
-    errors: [], P: { headless: true }, flags: { crewclip: true }, plugins: null, device: {}, reg: {}, sky: {}, shadow: {} };
+    errors: [], P: { headless: true }, flags: {}, plugins: null, device: {}, reg: {}, sky: {}, shadow: {} };
   ctx.plugins = { get: () => null };
   const list = createPluginList([CREW_ROW], ORDER, ctx);
   const made = list.create('living');
@@ -60,8 +60,6 @@ test('a desktop (crew on) fetches the crew chunk at once and makes her in create
   await made;
   assert.equal(list.has('crew'), true);
   assert.equal(args.tier, 'full');
-  assert.equal(args.clip, true);
-  assert.equal(args.leastTurn, true, 'the least turn by default (?crewturn=0 the old crossings, the clips with them)');
 });
 
 test('a failed crew chunk leaves no crew and an error, not a broken boot', async () => {

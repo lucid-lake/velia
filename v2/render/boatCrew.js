@@ -2,18 +2,15 @@
 // kayakers' figure on the kayaks' skin pipeline ('kayak-skin', render/kayaks.js share), posed by render/figureRig.js in the HULL
 // frame and carried by the hull's own matrix (render/boat.js crewFrame), so they heel, pitch and heave with her exactly.
 // Two figures, two indexed draws at most; nothing on the rivals or the lake's boats (their cost stays flat).
-//   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier, leastTurn })   tier: 'full' (the detail LOD near) | 'lite' (the core LOD, nearer); leastTurn false: ?crewturn=0
+//   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier })   tier: 'full' (the detail LOD near) | 'lite' (the core LOD, nearer)
 //   R.update(frame, { dt, eye, focal, helmK, aware })   once a frame (frame: render/boat.js crewFrame; null draws nothing; aware: what
 //                                               the crew can see, WORLD frame: { gust: { x, z, ratio, inS } | null, boat: { x, z, cpa, tcpa,
 //                                               dist } | null, dock } (living/crew.js senses it), turned into the hull's frame here)
 //   R.tail                                       the jib sheet's tail in her hand for the boat's line set (render/boat.js setCrewTail), or null
 //   R.draw(pass, c)                               in the scene pass, opaque, before the water
-//   R.setClip({ rail, winch })                     her authored crossings (render/boat/crewClip.js parseCrewClip each; the default mix), or
-//                                                 null (all procedural: ?crewclip=0)
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
 import { createBoatCrew, crewShown } from './boat/crew.js';
-import { createClipPlayer } from './boat/crewClip.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 
 // the two looks (fixed: the same people every sail), dressed to be found at the Boat view's 36 m: a foul-weather jacket in a muted
@@ -29,12 +26,11 @@ export const CREW_LOOKS = Object.freeze({
 // draw distances (m from the eye to the hull) and the detail LOD's switch (the figure's height on screen, px)
 export const CREW_DRAW = Object.freeze({ full: Object.freeze({ maxM: 160, detailPx: 140 }), lite: Object.freeze({ maxM: 90, detailPx: Infinity }) });
 
-export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier = 'full', leastTurn = true }) {
+export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier = 'full' }) {
   const lim = CREW_DRAW[tier] ?? CREW_DRAW.full;
-  const C = createBoatCrew({ leastTurn });
+  const C = createBoatCrew();
   const looks = { helm: { ...pickLook(CREW_LOOKS.helm.seed, CREW_LOOKS.helm.o), ...CREW_LOOKS.helm.kit }, crew: { ...pickLook(CREW_LOOKS.crew.seed, CREW_LOOKS.crew.o), ...CREW_LOOKS.crew.kit } };
   const WHO = ['helm', 'crew'];
-  let clip = null, clipFor = null;   // the authored crossings (setClip: { rail, winch }) and the rig they were built for
   let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null;
   const rows = new Float32Array(12), figs = [];
   const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', act: '', tail: 0, gust: '', boat: '' };
@@ -74,7 +70,6 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (why) { stats.hidden = why; perfAdd(c0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!ensure(share, clips)) { stats.hidden = 'asset'; return; }
-    if (clip && clipFor !== rig) { clipFor = rig; const mk = (c) => (c ? createClipPlayer(c, kayakRender.json, looks.crew.sex, rig.scale(looks.crew.sex)) : null); C.useClip({ rail: mk(clip.rail), winch: mk(clip.winch) }); }
     // the hull's rows (column-major mat4 → three rows of a 3 × 4)
     for (let r = 0; r < 3; r++) { rows[r * 4] = M[r]; rows[r * 4 + 1] = M[4 + r]; rows[r * 4 + 2] = M[8 + r]; rows[r * 4 + 3] = M[12 + r]; }
     const px = 1.75 * focal / Math.max(1, d);   // a standing figure's height on screen
@@ -103,6 +98,5 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
       pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; stats.calls++; stats.triangles += cnt / 3;
     }
   }
-  function setClip(c) { clip = c && (c.rail || c.winch) ? c : null; clipFor = null; if (!clip) C.useClip(null); }
-  return { update, draw, stats, crew: C, setClip, get tail() { return tail; } };
+  return { update, draw, stats, crew: C, get tail() { return tail; } };
 }

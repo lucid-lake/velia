@@ -1,6 +1,5 @@
 // The crew's arms move like a person's (render/figureRig.js ARM, render/boat/crew.js): through every behaviour (idle on the
-// windward seat, the hike, the hold, the winch work, a tack's scramble with the sprayhood handhold (and the default mix: her
-// winch work, then the authored crossing off the winch; ?crewclip=0 the scramble), a gybe, the helmsman at the
+// windward seat, the hike, the hold, the winch work, a tack's scramble with the sprayhood handhold, a gybe, the helmsman at the
 // turning wheel) each elbow bends only forward and within range, each upper arm's twist and reach stay within a shoulder's, the
 // palm's turn is split between the forearm and the wrist (no candy-wrapper), no hand, elbow or forearm goes inside the torso or a
 // thigh, and no elbow flips to the other side of the arm between two frames. Angles are read from the posed bones, as the skin
@@ -16,7 +15,6 @@ const { createFigureRig } = figureRig;
 const ARM = figureRig.ARM ?? { elbowMin: 8, elbowMax: 145, twist: 95, backDown: 0.75, backLevel: 0.45, backUp: 0.1, inLow: 0.75, inFwd: 0.97, pron: 110, pronForearm: 0.4, wrist: 70, torsoR: 0.11, thighR: 0.075, clavicle: 0.05 };
 import { createBoatCrew } from '../render/boat/crew.js';
 import { CREW_LOOKS } from '../render/boatCrew.js';
-import { parseCrewClip, createClipPlayer } from '../render/boat/crewClip.js';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
 const J = asset.json, clips = createClips(asset), rig = createFigureRig(J, clips);
@@ -73,8 +71,6 @@ function measure(pal, sex) {
   return arms;
 }
 const SEX = { helm: CREW_LOOKS.helm.o.sex, crew: CREW_LOOKS.crew.o.sex };
-const clipOf = (n) => parseCrewClip(JSON.parse(readFileSync(new URL(`../assets/crew/${n}.json`, import.meta.url), 'utf8')));
-const CLIPS = { rail: clipOf('tack-cross'), winch: clipOf('winch-cross') };
 const pal = new Float32Array(J.slots * 12);
 const armsOf = (C, who) => { rig.pose(SEX[who], C.targets(who, rig.scale(SEX[who])), pal); return measure(pal, SEX[who]); };
 
@@ -93,11 +89,6 @@ const SCENES = {
   // her job: the jib sheet's tail in hand while it eases and comes in, a point at a gust upwind (behind her over the coaming), a hike
   work: { T: 12, f: (t) => ({ heel: (10 + 10 * ramp(t, 7, 2)) * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4 + 0.05 * Math.sin(t * 0.8), gust: t > 4 && t < 9 ? { dir: [-0.6, 0, -0.8], ratio: 1.25, inS: 9 - t } : null }) },
   brace: { T: 8, f: (t) => ({ heel: 10 * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4, heave: t > 3 ? 0.12 * Math.sin(t * 6) : 0 }) },   // a short steep sea: she braces a hand on the coaming
-  // the default mix (render/boat/crewClip.js): her winch work, then the clip off the winch; the arms through the rig's limits and
-  // capsules, either way, and in a gybe
-  tackClip: { T: 11, f: tack(0.42, 14), clip: true },
-  tackBackClip: { T: 11, f: tack(-0.42, 14), clip: true },
-  gybeClip: { T: 11, f: tack(1.2, 6, 0.5), clip: true },
   pointFwd: { T: 9, f: (t) => ({ heel: 12 * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4, gust: t > 4 ? { dir: [0.3, 0, -0.95], ratio: 1.25, inS: 8 } : null }) },
 };
 // the limits checked (ARM's, with the slack the eased targets and the sampled circle need)
@@ -106,7 +97,6 @@ const coneOf = (c) => ({ bm: c.up < 0 ? lerp(ARM.backLevel, ARM.backDown, -c.up)
 
 function runScene(name, dt = 1 / 60) {
   const S = SCENES[name], C = createBoatCrew(), faults = [], worst = { twist: 0, flexMax: 0, flexMin: 180, back: 0, in: 0, torso: 1, thigh: 1, pronH: 0, pronF: 0, pronW: 0, flips: 0, jump: 0 };
-  if (S.clip) C.useClip({ rail: createClipPlayer(CLIPS.rail, J, SEX.crew, rig.scale(SEX.crew)), winch: createClipPlayer(CLIPS.winch, J, SEX.crew, rig.scale(SEX.crew)) });
   const prev = { helm: [null, null], crew: [null, null] };
   let frames = 0;
   for (let t = 0; t <= S.T; t += dt) {
