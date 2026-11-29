@@ -126,8 +126,8 @@ import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
 import { marinaShelter } from './sim/shelter.js';   // the marina's shelter: the wind inside its breakwater at about 40 %
-import { createArrival } from './ui/arrival.js';   // (below) the marina's opening overview: the arrival's form for a start tied up in the slip
-import { createMarinaIntro } from './ui/marinaIntro.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
+import { createArrival } from './ui/arrival.js';   // the short arrival (owner, 2026-11-27): the first Sail or Cruise of a page load eases in from a wider start
+import { createMarinaIntro } from './ui/marinaIntro.js';   // the marina's opening overview: the arrival's form for a start tied up in the slip
 import CHANNEL_MARKS from './sim/channelMarks.json';   // channel markers (BACKLOG): the waters' aids to navigation, each row's public source
 import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGBA } from './sim/channelMarks.js';
 import { CHANNEL } from './terrain/channel.js';
