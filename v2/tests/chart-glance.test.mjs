@@ -3,7 +3,7 @@
 // north-up by default.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GLANCE, glanceScale, placeLine, probeAround, chartUp } from '../ui/chart/chartGlance.js';
+import { GLANCE, glanceScale, placeLine, probeAround } from '../ui/chart/chartGlance.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
@@ -64,10 +64,4 @@ test('the place line names where she is, short', () => {
   assert.equal(placeLine({ x: 9600, z: -300 }, { places: BPS, landM: 700 }), 'South Lake Tahoe');   // near the south shore, off no named point
   assert.equal(placeLine({ x: 1010, z: -900 }, { places: BPS, landM: 150 }), 'The narrows');
   assert.equal(placeLine(null), '');
-});
-
-test('north-up by default; ?chartup=head the heading-up card', () => {
-  assert.equal(chartUp(undefined), 'north');
-  assert.equal(chartUp('head'), 'head');
-  assert.equal(chartUp('north'), 'north');
 });

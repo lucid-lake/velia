@@ -38,7 +38,7 @@ import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
-import { chartUp, probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
+import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
 import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
@@ -271,9 +271,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // no Tessie mark on the cockpit's chart dial: Off Fannette's pin carries her tiny logo on the map (ui/chart/tessieGlyph.js)
     // the tea house's name on the enlarged chart (owner, 2026-11-18: desktop only, as the ruin itself: feature('teaHouse'))
     // the Chart dial at a glance (ui/chart/chartGlance.js): the land and the landmarks probed again each 40 m she moves, the zoom
-    // stepped from them, the place line from the map's names; north-up unless ?chartup=head
+    // stepped from them, the place line from the map's names; north-up
     function chartGlance() {
-      const up = chartUp(parseV2Flags(location.search).chartup);
+      const up = 'north';
       let at = null, out = null;
       return (s) => {
         if (out && Math.hypot(s.x - at.x, s.z - at.z) < 40) return out;
