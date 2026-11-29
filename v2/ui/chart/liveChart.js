@@ -38,7 +38,8 @@
 //       following }; close: Esc with no card open (the owner closes the chart); mark: { x, z } (a double-tap on the water: Sail's mark)
 //   chart.focus(id)                 glide to a point (a row id, e.g. 'bp-tessie', or a birthplace id) and open its card
 //   chart.select(id | null)         open or close a point's card where it is
-//   chart.setView({ center, mpp, animate, duration })   center { x, z }; mpp metres per pixel (1.2 a cove … 6.5 the whole bay); duration s
+//   chart.setView({ center, mpp, animate, duration, smoothing })   center { x, z }; mpp metres per pixel (1.2 a cove … 6.5 the whole bay); duration s;
+//                                   smoothing: the ground's image filtering while it glides ('medium': the entrance's zoom-in; 'high' again once it settles)
 //   chart.setGlass(a)               the ground at opacity a (0.9: the menu over the live lake; the host blurs what is behind, mapScreen.js)
 //   chart.recentre()                follow the boat again (0.4 s glide)
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
@@ -235,10 +236,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     emit('view', { ...view, following });
   }
   // glide to v over s seconds (reduced motion: at once)
-  function glide(v, s = CHART_TIMING.zoomS) {
+  function glide(v, s = CHART_TIMING.zoomS, smoothing = null) {
     const to = clampView(v, { w: W, h: H, size });
     if (reduced() || s <= 0 || !W) { setViewNow(to); anim = null; return; }
-    anim = { from: { ...view }, to, t0: now(), dur: s * 1000 };
+    anim = { from: { ...view }, to, t0: now(), dur: s * 1000, smoothing };
     dirty = true;
   }
   function stepAnim() {
@@ -332,7 +333,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0 };
+  const stats = { draws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null };   // smoothing: the last ground raster's image filtering
   const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
@@ -365,7 +366,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (sx1 - sx0 < 1 || sy1 - sy0 < 1) return false;
       v.toPx(B.x0 + sx0 * mpp, B.z0 + sy0 * mpp, P);
       g.globalAlpha = a * glass;
-      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = k > 1.5 ? 'high' : 'medium';
+      // a zoomed-in crop is filtered 'high' (a scaled-up raster stays smooth), except during a glide that asks for less: the
+      // entrance's zoom-in redrew 'high' every frame of its 0.9 s (+9.5 ms a frame at 3024 x 1720, 16-19 slow frames as the
+      // card opened); it glides at 'medium' and the frame it settles on is drawn 'high' (stepAnim clears anim first)
+      const q = k > 1.5 ? (anim?.smoothing ?? 'high') : 'medium';
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = q; stats.smoothing = q;
       g.drawImage(src, sx0, sy0, sx1 - sx0, sy1 - sy0, P[0], P[1], (sx1 - sx0) * k, (sy1 - sy0) * k);
       g.globalAlpha = 1;
       return true;
@@ -906,10 +911,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       return true;
     },
     select(id) { if (id == null) { closeCard(); return true; } refreshRows(); const r = rowById(id); if (!r) return false; openCard(r); return true; },
-    setView({ center = null, mpp = null, animate = true, duration = null } = {}) {   // duration: seconds of the glide (default 0.25; the entrance's zoom-in is 0.9)
+    setView({ center = null, mpp = null, animate = true, duration = null, smoothing = null } = {}) {   // duration: seconds of the glide (default 0.25; the entrance's zoom-in is 0.9); smoothing: the ground's filtering while it glides
       following = false;
       const to = { cx: center?.x ?? view.cx, cz: center?.z ?? view.cz, mpp: mpp ?? view.mpp };
-      if (animate) glide(to, duration ?? CHART_TIMING.zoomS); else setViewNow(to);
+      if (animate) glide(to, duration ?? CHART_TIMING.zoomS, smoothing); else setViewNow(to);
     },
     setOwnBoat(on) { ownBoat = !!on; dirty = true; },
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
@@ -950,7 +955,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-      return { navLine: drawn.navLine, draws: stats.draws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum,
+      return { navLine: drawn.navLine, draws: stats.draws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
         bake: { day: +bakeMs.day.toFixed(1), night: +bakeMs.night.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
