@@ -32,6 +32,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The phone speed pass (perf(v2) phone, 2026-11-13 night: engine/quality.js, diag.js, sweep.js, frame.js; render/water.js, clouds.js, shadow.js, boat.js) | `phone.md` |
 | The phone speed pass, round 2 (perf(v2), 2026-11-14 night: engine/frame.js, sweep.js, diag.js, governor.js, quality.js; render/shaders.js, water.js, boat.js, clouds.js) | `phone.md` |
 | The governor on the GPU's work (fix(v2), 2026-11-14 morning: engine/governor.js, quality.js, diag.js, sweep.js, frame.js) | `phone.md` |
+| Look trims from the performance round (2026-11-29: render/night.js, ui/chart/liveChart.js, ui/chart/mapScreen.js) | `perf.md` |
 | MSAA live (BACKLOG-v2 #31, 2026-11-14: engine/pipelines.js, frame.js, quality.js, diag.js; main.js, render/forest.js) | `perf.md` |
 | Budgets (the speed pass, measured 2026-11-13 evening on the M5 Pro Mac, headless Chrome) | `perf.md` |
 | Budgets (M3b, measured 2026-11-13 on the M5 Pro Mac, headless Chrome, 60 frames, per-pass medians, two runs) | `perf.md` |
