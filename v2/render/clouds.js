@@ -122,7 +122,7 @@ ${NIGHT_SKY_WGSL}
 // The town domes at the cloud's own height dT (fix/v2-fireworks-view-clouds: taken at the horizon's 1°, every far cloud of the
 // towns' half of the sky, 30° up too, took South Lake Tahoe's and Reno's whole dome and read orange), × NIGHT.cloudDomes: a dim warm
 // glow on the low deck over the towns only
-fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x + nightSkyKD(d, ${NIGHT.cloudHaze.toFixed(3)}, 0.0) + nightDomes(dT) * ${NIGHT.cloudDomes.toFixed(3)}; }
+fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyKD(d, ${NIGHT.cloudHaze.toFixed(3)}, 0.0) + nightDomes(dT) * ${NIGHT.cloudDomes.toFixed(3)}; }
 // the moon's light on the deck (feat/v2-night-clouds): its share of the night land light (sky.js moonShare: the phase and the height)
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
 const W = ${W}.0; const H = ${H}.0; const N = ${KEY.steps}; const NL = ${KEY.lightSteps};

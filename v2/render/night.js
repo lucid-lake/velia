@@ -428,7 +428,7 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
   const bgRaceR = device.createBindGroup({ layout: glowBGL, entries: [{ binding: 0, resource: { buffer: glowBufs[3] } }, { binding: 1, resource: { buffer: raceBuf } }] });
   const moon = createMoon(place ?? undefined);
   const M = new Float32Array(9);
-  const state = { loaded: false, loading: null, error: null, stars: 0, lights: 0, base: 0, extra: 0, band: 0, k: 0, bytes: 0, loadMs: 0, race: 0, milkyWay: !!milkyWay, streaks: false, merged: 0 };   // merged: the streaks' merged lamps standing for the region's (extra)
+  const state = { loaded: false, loading: null, error: null, stars: 0, lights: 0, base: 0, extra: 0, band: 0, starK: 0, k: 0, bytes: 0, loadMs: 0, race: 0, milkyWay: !!milkyWay, streaks: false, merged: 0 };   // merged: the streaks' merged lamps standing for the region's (extra)
   device.queue.writeBuffer(nuBuf, 0, NU);
   for (let i = 0; i < glowU.length; i++) device.queue.writeBuffer(glowBufs[i], 0, glowU[i]);
 
@@ -517,11 +517,11 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
     update({ hour, levels, t = 0, pose = null, eye, dims = null, sunElevDeg = 90, focalPx = 1000, mastHead = null }) {   // mastHead: the anchor light's hull-frame point (lit while pose.anchorLight)
       moon.skyMatrix(hour, M);
       NU[0] = M[0]; NU[1] = M[1]; NU[2] = M[2]; NU[4] = M[3]; NU[5] = M[4]; NU[6] = M[5]; NU[8] = M[6]; NU[9] = M[7]; NU[10] = M[8];
-      const band = state.loaded ? levels.band : 0;
-      NU[12] = milkyWay ? band * NIGHT.band * NIGHT.bandShow * NIGHT.airglow : 0; NU[13] = band * NIGHT.starScale; NU[14] = NIGHT.starPx; NU[15] = t;
+      const band = state.loaded ? levels.band : 0, starK = state.loaded ? (levels.stars ?? levels.band) : 0;   // look/twilight-sky: the band its own fade, the stars v1's
+      NU[12] = milkyWay ? band * NIGHT.band * NIGHT.bandShow * NIGHT.airglow : 0; NU[13] = starK * NIGHT.starScale; NU[14] = NIGHT.starPx; NU[15] = t;
       NU[16] = state.stars; NU[17] = state.lights; NU[18] = GLOW.townRadiance; NU[19] = NIGHT.starPxMax;
       device.queue.writeBuffer(nuBuf, 0, NU);
-      state.band = band; state.k = levels.k;
+      state.band = band; state.starK = starK; state.k = levels.k;
       for (const u of glowU) u[3] = focalPx;
       device.queue.writeBuffer(glowBufs[0], 0, glowU[0]); device.queue.writeBuffer(glowBufs[2], 0, glowU[2]);
       if (state.merged > 0) device.queue.writeBuffer(glowBufs[4], 0, glowU[4]);
@@ -532,7 +532,7 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
     },
     // after the sky: the stars (where the sky is), then the glows (depth-tested against the world)
     draw(pass, c, sky, heightsBG = null) {   // heightsBG: the terrain's heights group (the streaks' shore test; none: no streaks)
-      if (state.band > 0 && state.stars > 0) {
+      if (state.starK > 0 && state.stars > 0) {
         pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
         pass.setPipeline(reg.get('night-stars')); pass.draw(6, state.stars); c.calls++; c.triangles += state.stars * 2;
       }

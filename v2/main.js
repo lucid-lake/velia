@@ -1613,7 +1613,7 @@ async function boot() {
     // M5e: the moon (v2/sim/moon.js), the night's levels (v2/sim/night.js), the night record and the boat's lights
     const moonNow = night.moon.moonAt(clock.hour);
     const lv = nightLevels({ sunElevDeg: sunNow.elevDeg, moonAltDeg: moonNow.altDeg, moonLit: moonNow.lit });
-    if (!nightOn) { lv.air = 0; lv.domes = 0; lv.band = 0; lv.moonShare = 0; moonNow.y = -1; moonNow.x = 0; moonNow.z = 0; }   // the night off (an in-page A/B)
+    if (!nightOn) { lv.air = 0; lv.domes = 0; lv.band = 0; lv.stars = 0; lv.moonShare = 0; moonNow.y = -1; moonNow.x = 0; moonNow.z = 0; }   // the night off (an in-page A/B)
     moonShareNow = lv.moonShare; bandNow = lv.band;
     stormDarkNow = storm.weather.on > 0.5 ? (storm.weather.dark ?? 0) : 0;   // fix(v2) frame look: the storm's exposure (sim/exposure.js stormExposure)
     fillAids();   // channel markers: the buoys near the eye on the drawn water

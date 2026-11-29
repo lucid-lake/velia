@@ -14,7 +14,7 @@ import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-test('the levels: nothing by day, the airglow in from the sunset (full by −8°), the band from −10° (full by −18°); the moon lifts the sky and dims the band', () => {
+test('the levels: nothing by day, the airglow in from the sunset (full by −8°), the band from −12° (full by −15°: bandFade); the moon lifts the sky and dims the band', () => {
   const day = nightLevels({ sunElevDeg: 30 });
   assert.deepEqual([day.air, day.domes, day.band, day.k], [0, 0, 0, 0]);
   const dusk = nightLevels({ sunElevDeg: -4 });

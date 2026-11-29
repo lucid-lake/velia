@@ -942,11 +942,11 @@ ${STORM_FOG_WGSL}
 // the sky as drawn (nightSkyShown): with the whole airglow the far shore mirrored as a pale cyan sheet by night
 fn skyRadiance(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSkyK(d, ${NIGHT.airLight.toFixed(3)});
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airLight.toFixed(3)});
 }
 fn skyRadianceShown(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSkyShown(d);
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyShown(d);
 }
 const NB = ${REFLECT.bins}u; const EMAX = ${(REFLECT.maxDeg * Math.PI / 180).toFixed(6)}; const NS = ${REFLECT.steps}u;
 var<workgroup> first: array<atomic<u32>, ${REFLECT.bins}>;

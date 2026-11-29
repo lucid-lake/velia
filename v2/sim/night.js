@@ -91,6 +91,12 @@ import { smooth } from '../../src/sim/core/math.js';
 // the night's levels for a frame: air the airglow's scale (0 by day; the moon lifts it), domes the light domes' scale,
 // band the Milky Way's and the stars' (the sun's fade × the moon's dimming), k the lamps' and the theme's switch (0 day
 // … 1 night), moonShare the moon's share of its full light
+// The Milky Way's own fade (look/twilight-sky): in from the end of the nautical twilight (the sun at −12°, 21:40 on the map's
+// day) and whole by −15° (22:05), where v1's nightFade takes it from −10° to −18° (22:30). A real faint band shows from about the
+// sun's −15° and whole only past −18°; the fireworks (21:44, the captured show ending at 22:04) would have had at most a quarter of
+// it, so this cheats on when: the band is whole for the show's second half. The stars and the light domes keep nightFade.
+export const BAND_FADE = Object.freeze({ fromDeg: -12, toDeg: -15 });
+export const bandFade = (sunElevDeg, B = BAND_FADE) => (Number.isFinite(sunElevDeg) ? smooth(B.fromDeg, B.toDeg, sunElevDeg) : 0);
 export function nightLevels({ sunElevDeg, moonAltDeg = -90, moonLit = 0 }) {
   const fade = nightFade(sunElevDeg);
   const share = moonLightShare(moonAltDeg, moonLit);
@@ -99,7 +105,8 @@ export function nightLevels({ sunElevDeg, moonAltDeg = -90, moonLit = 0 }) {
   return {
     air: smooth(NIGHT.airFade[0], NIGHT.airFade[1], sunElevDeg) * moon,
     domes: fade > 0 ? fade * (0.5 + 0.5 * dim) : 0,   // v1: the domes fade by half of the band's dimming
-    band: fade * dim,
+    band: bandFade(sunElevDeg) * dim,   // the Milky Way (BAND_FADE)
+    stars: fade * dim,                  // the stars (v1's nightFade)
     k: nightK(sunElevDeg),
     moonShare: share,
   };

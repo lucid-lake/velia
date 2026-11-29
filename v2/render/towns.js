@@ -399,7 +399,7 @@ ${TRANS_READ}
 ${NIGHT_SKY_WGSL}
 fn skyRadiance(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x + nightSky(d);
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSky(d);
 }
 ${SHORE_LIGHT_WGSL}
 const AZ = ${MIRROR.az}u; const NB = ${MIRROR.bins}u; const NC = ${MIRROR.cand}u; const SUB = ${MIRROR.sub}u; const HEAD = ${MIRROR_HEAD}u;
