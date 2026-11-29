@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { NIGHT, nightLevels, decodeLights, decodeStars, navLights, GLOW_FLOATS, LIGHT_FLOATS, STAR_FLOATS, nightFade, isNight, nightLoadDue } from '../sim/night.js';
 import { exposureFactor, nightGain, NIGHT_GAIN } from '../sim/exposure.js';
 import { packLights, LIGHT_BYTES, HEADER_BYTES } from '../../tools/v2-lights-pack.mjs';
-import { createNight, CAPS, GLOW, streakStrip, STREAK_COVER, STREAK_INDEX } from '../render/night.js';
+import { createNight, CAPS, GLOW, streakStrip, STREAK_COVER, STREAK_INDEX, STREAK_NEAR, STREAK_MERGE, streakCut, streakFade, streakLamps, streakShown } from '../render/night.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -195,4 +195,77 @@ test('the streaks\' drawn strip covers the across cut of every lamp inside its q
   const S = streakStrip({ xNear: 4.5, xFar: 1700, wN: wide(4.5), wF: wide(1700), ...lamp });
   assert.ok(S[0][1] < 0.2 * wide(4.5), `near end: strip ${S[0][1].toFixed(2)} m against the quad's ${wide(4.5).toFixed(2)} m`);
   assert.equal(STREAK_INDEX.length, 12); assert.equal(new Set(STREAK_INDEX).size, 6, 'six vertices an instance, as the quad');
+});
+
+// perf(v2) look trims 2026-11-29: no town streak in the first STREAK_NEAR.nearM metres from the eye (it fades in over fadeM), never
+// past half a lamp's mirror point; the nav lights keep theirs
+test('the streaks\' near cut: none before it, a smooth fade-in over fadeM, never past half the mirror point, and the strip starts there', () => {
+  const { nearM, fadeM, nearK } = STREAK_NEAR;
+  assert.ok(nearM >= 10 && nearM <= 30 && fadeM >= 3 && fadeM <= 10, JSON.stringify(STREAK_NEAR));
+  assert.equal(streakCut({ xM: 400 }), nearM, 'a far lamp: the cut at nearM');
+  assert.equal(streakCut({ xM: 10 }), nearK * 10, 'a close, high lamp keeps its bright part: half its mirror point');
+  // the fade: 0 up to the cut, 1 from cut + fadeM, rising with no step (largest change over 1 cm under 1 %)
+  const cut = nearM;
+  assert.equal(streakFade(cut - 5, cut), 0); assert.equal(streakFade(cut, cut), 0); assert.equal(streakFade(cut + fadeM, cut), 1); assert.equal(streakFade(cut + 50, cut), 1);
+  let prev = 0, maxStep = 0;
+  for (let x = cut; x <= cut + fadeM + 1; x += 0.01) { const f = streakFade(x, cut); assert.ok(f >= prev - 1e-12, 'never falls'); maxStep = Math.max(maxStep, f - prev); prev = f; }
+  assert.ok(maxStep < 0.01, `no visible start line: largest step a centimetre ${maxStep.toFixed(4)}`);
+  assert.equal(streakFade(0.5, 0), 1, 'no cut (a nav light): the whole streak');
+  // the strip: from max(xNear, cut), covering what the fragment can light past it; nothing when the cut is past its far end
+  const sc = (x, y, D, he, hl) => { const a = Math.hypot(x, y, he), b = Math.hypot(D - x, y, hl); return Math.abs(y) * (a + b) / (he * b + hl * a); };
+  let checked = 0, cutFirst = 0;
+  for (const he of [1.5, 2.8, 6]) for (const hl of [8, 30, 90]) for (const D of [150, 700, 3000]) for (const sg of [0.03, 0.1, 0.16]) for (const n of [0.5, 2, 3]) {
+    const fpx = 1860, xM = D * he / (he + hl), c = streakCut({ xM });
+    const xNear = Math.max(he / Math.tan(Math.min(Math.atan((he + hl) / D) + 2 * n * sg, 1.45)), 0.3), xFar = D * 0.8;
+    const wide = (x) => Math.max(3 * n * sg * (he + 0.3 * hl) * (1 - x / D) + 0.3, 3 * x / fpx), wN = wide(xNear), wF = wide(xFar);
+    const S = streakStrip({ xNear, xFar, wN, wF, cut: c, D, he, hl, sg, fpx });
+    assert.ok(S, 'a lamp far enough keeps a strip');
+    assert.equal(S[0][0], Math.max(xNear, c)); assert.ok(S[1][0] >= S[0][0] && S[2][0] === xFar);
+    if (c > xNear) cutFirst++;
+    const quad = (x) => wN + (wF - wN) * (x - xNear) / (xFar - xNear);
+    const strip = (x) => { const k = x <= S[1][0] ? 0 : 1, [x0, w0] = S[k], [x1, w1] = S[k + 1]; return x1 > x0 ? w0 + (w1 - w0) * (x - x0) / (x1 - x0) : w1; };
+    for (let k = 0; k <= 30; k++) {
+      const x = S[0][0] + (xFar - S[0][0]) * k / 30, w = strip(x);
+      assert.ok(w <= quad(x) + 1e-6, 'never wider than the quad');
+      for (const f of [1.02, 1.5, 3]) { const y = w * f; if (y < quad(x)) { assert.ok(sc(x, y, D, he, hl) > STREAK_COVER.sigmas * sg, 'past the strip the cut holds'); checked++; } }
+    }
+  }
+  assert.ok(checked > 1000 && cutFirst > 50, `checked ${checked}, the cut first in ${cutFirst}`);
+  assert.equal(streakStrip({ xNear: 2, xFar: 15, wN: 1, wF: 2, cut: 20, D: 30, he: 2.8, hl: 3, sg: 0.1, fpx: 1860 }), null, 'a streak wholly inside the cut is not drawn');
+});
+
+// perf(v2) look trims 2026-11-29: the south's facade lamps merge for the streaks (the shore's lamps stay one by one)
+test('the south\'s lamps merged for the streaks: fewer, each m lamps, the total light the same, each in its own cell', () => {
+  const L = decodeLights(new Uint8Array(readFileSync(resolve(ROOT, 'v2/assets/night/lights-south.bin'))));
+  const S = streakLamps(L);
+  assert.ok(S.count < L.count / 2 && S.count <= CAPS.merged, `${L.count} lamps → ${S.count} streak lamps`);
+  const lum = (d, k) => 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2];
+  let total = 0, e0 = 0, e1 = 0, wOn0 = 0, wOn1 = 0;
+  for (let i = 0; i < L.count; i++) { const k = i * LIGHT_FLOATS; e0 += L.data[k + 6] ** 2; wOn0 += L.data[k + 7]; }
+  for (let i = 0; i < S.count; i++) {
+    const k = i * GLOW_FLOATS, m = lum(S.data, k + 4);
+    assert.ok(Math.abs(m - Math.round(m)) < 1e-4 && m >= 1, `a whole number of lamps: ${m}`);
+    total += m; e1 += m * S.data[k + 3] ** 2; wOn1 += m * S.data[k + 7];
+  }
+  assert.ok(Math.abs(total - L.count) < 1e-2, `every lamp counted once: ${total}`);
+  assert.ok(Math.abs(e1 / e0 - 1) < 1e-6, 'the total light (each lamp\'s streak goes with its size squared) is kept');
+  assert.ok(Math.abs(wOn1 / wOn0 - 1) < 1e-6, 'the mean switch-on elevation is kept');
+  // the streak each merged lamp casts is the sum of its lamps' at a far eye: a JS twin of the shader's intensity (its visible
+  // energy, the least size on screen, the far fall) at Ski Run's eye, to 1 %
+  const eye = [13200, 2.8, -300], fpx = 1860;
+  const I = (x, y, z, size) => { const dist = Math.hypot(x - eye[0], y - eye[1], z - eye[2]), pxT = size / dist * fpx, px = Math.max(pxT, GLOW.minPx); return Math.pow(Math.min(pxT / px, 1), GLOW.energyPow) * 0.77 * px * px / (fpx * fpx) * dist * dist; };
+  let sum0 = 0, sum1 = 0;
+  for (let i = 0; i < L.count; i++) { const k = i * LIGHT_FLOATS; sum0 += I(L.data[k], L.data[k + 1], L.data[k + 2], L.data[k + 6]); }
+  for (let i = 0; i < S.count; i++) { const k = i * GLOW_FLOATS; sum1 += lum(S.data, k + 4) * I(S.data[k], S.data[k + 1], S.data[k + 2], S.data[k + 3]); }
+  assert.ok(Math.abs(sum1 / sum0 - 1) < 0.01, `the summed streak intensity: ${(sum1 / sum0).toFixed(4)}`);
+  // each lamp is within its merged lamp's cell (no light moved more than a cell's diagonal)
+  const reach = Math.hypot(STREAK_MERGE.cellM, STREAK_MERGE.cellM, STREAK_MERGE.rowM);
+  for (let i = 0; i < L.count; i++) {
+    const k = i * LIGHT_FLOATS; let best = Infinity;
+    for (let j = 0; j < S.count; j++) { const q = j * GLOW_FLOATS; best = Math.min(best, Math.hypot(S.data[q] - L.data[k], S.data[q + 1] - L.data[k + 1], S.data[q + 2] - L.data[k + 2])); }
+    assert.ok(best <= reach, `lamp ${i}: ${best.toFixed(1)} m from its merged lamp`);
+  }
+  // the shader draws a merged lamp as m lamps at one point: m coincident lamps' shown levels, the soft shoulder per lamp
+  for (const lum0 of [1e-6, 6e-5, 1e-3]) for (const m of [1, 3, 7]) assert.ok(Math.abs(streakShown(m * lum0, m) - m * streakShown(lum0)) < 1e-12);
+  assert.ok(streakShown(4e-4, 4) > streakShown(4e-4, 1) * 1.5, 'brighter than one lamp of the same radiance would be (no shared shoulder)');
 });
