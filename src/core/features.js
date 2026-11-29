@@ -367,11 +367,12 @@ export const POLICIES = Object.freeze({
     why: 'the performance stats top-right (FPS, the worst frame, the level and scale, draws, GPU memory, the adapter) with the cockpit up, a desktop only',
     tier: (p, c) => (c.flags.perfhud === '0' || p.form !== 'desktop' ? 'off' : c.flags.perfhud === '1' ? 'on'
       : c.headless || c.flags.filmui === true || c.flags.filmui === '1' || (c.flags.shot != null && c.flags.shot !== '') || globalThis.navigator?.webdriver ? 'off' : 'on') },
-  // the Pro instruments panel (2026-11-25; v2/ui/proHud.js): the performance panel's twin at the top-left, a desktop only (a layout
-  // row beside the top bar and the cockpit). On: the page may show it (Setup's stored choice, off by default, and the cockpit decide)
-  proHud: { fixed: true, axes: 'form', aliases: '?prohud=0 (off), ?prohud=1 (on for this load), ?profile=form:tablet',
-    why: 'the Pro instruments top-left (COG, TWA, VMG, AWA, HEEL, RUD) with the cockpit up, a desktop only; it replaced the nav column',
-    tier: (p, c) => (c.flags.prohud === '0' || p.form !== 'desktop' ? 'off' : 'on') },
+  // PRO's layer on the dials (2026-11-28; src/ui/captainView.js coachPro, src/ui/chartplotter.js; it replaced the Pro instruments
+  // panel): the PRO switch adds the Coach's bezel marks and subdials and the Chart's COG and laylines to a set mark. A layout row: a
+  // desktop and a tablet; a phone's small dials stay light (the boat, the sails' colours, SPEED)
+  proDials: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'PRO adds the target angles and the true-wind pip on the Coach\'s bezel, VMG and the target speed in its subdials, COG and the laylines on the Chart; a phone keeps its small dials light',
+    tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
   // the sound's front door (v2/engine/audioDoor.js, opened by v2/start.js): the first key or tap while the engine loads makes and
   // resumes the page's AudioContext, so the music never waits for a second click; an iOS or iPadOS browser also asks for the playback
   // session first (the silent switch must not mute the game). Never in a capture (captures are silent)

@@ -40,7 +40,6 @@ import { mountSteadyRow } from './steadyHands.js';   // Setup › Aids › stead
 import { mountTessieRow } from './tessieSettings.js';   // play as Tessie, phase 2a: her two settings
 import { mountPerfRow } from './perfHud.js';
 import { mountBoatCamRow } from './boatCamRow.js';
-import { mountProRow } from './proHud.js';   // Setup › Screen › Pro instruments (the top-left panel, a desktop only)   // Setup › Screen › performance stats (the top-right panel, a desktop only)
 import { mountMusicRow } from './musicRow.js';   // Setup › Sound › music: Shuffle or By time of day (v2/audio/shuffle.js)   // Regatta R3: Setup's race level row (tiny; the race's chunk stays out)
 import { V2_NEWS } from './news.js';
 import { mountTutorials } from './tutorials.js';   // Help › Tutorials: twelve short chapters (owner 2026-11-18: "a true tutorial")
@@ -151,7 +150,6 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // play as Tessie, phase 2a: Invert up/down, Camera follows her (only where she is playable)
   const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › boat camera: close · far (ui/boatCamRow.js; main.js applies it)
   const perfRow = feature('perfHud').on ? mountPerfRow(root) : null;   // Setup › Screen › performance stats (a desktop only: ui/perfHud.js)
-  const proRow = feature('proHud').on ? mountProRow(root) : null;   // Setup › Screen › Pro instruments (a desktop only: ui/proHud.js)
   let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
@@ -184,7 +182,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       home.paint();
       return this.birthplaceCard;
     },
-    birthplaceCard: null, menuCard, buildCard, perfRow, proRow, boatCamRow, get musicRow() { return musicRow; }, get steadyRow() { return steadyRow; },
+    birthplaceCard: null, menuCard, buildCard, perfRow, boatCamRow, get musicRow() { return musicRow; }, get steadyRow() { return steadyRow; },
     get ui() { return ui; },
     // Sail's UI is up: the card is its 'menu'; Pro from the setting
     wire(u) {

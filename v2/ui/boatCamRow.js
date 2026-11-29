@@ -41,8 +41,8 @@ export function boatCamSettings(store = pageStore()) {
 const LOW_CSS = `
 #lk-load .pg[data-page=settings] #tp-set-screen:not([hidden]):has(> .set[data-set=boatcam] + .set[data-set=text]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1.2em;align-content:start}
 #lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > *{grid-column:1 / -1}
-#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=boatcam]:has(+ .set[data-set=text]),#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=perfhud]:has(+ .set[data-set=prohud]){grid-column:1}
-#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=boatcam] + .set[data-set=text],#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=perfhud] + .set[data-set=prohud]{grid-column:2}
+#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=boatcam]:has(+ .set[data-set=text]){grid-column:1}
+#lk-load .pg[data-page=settings] #tp-set-screen:has(> .set[data-set=boatcam] + .set[data-set=text]) > .set[data-set=boatcam] + .set[data-set=text]{grid-column:2}
 :where(:root[data-screen~=low]) #lk-load[data-help] .pg[data-page=settings] #tp-set-screen > .set:is([data-set=boatcam],[data-set=text]){grid-template-columns:min-content minmax(0,1fr)}
 `;
 // the row (the home card's row style, homePages.js setRow / opt), after the HUD row; lit for the camera in force (the default when

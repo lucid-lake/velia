@@ -5,8 +5,11 @@
 //     shore and the shallows as amber arcs on the compass band, the depth; a set mark's row and line
 //   the Coach (boat-centric: a new sailor's cheat sheet, src/ui/captainView.js coach): no action words (owner 2026-11-25: too
 //     noisy): the sail colours (amber on a sail that needs trim), the point of sail, windward and leeward, SPEED and WIND
-// The experts' numbers are the Pro instruments panel (ui/proHud.js). Pure helpers, exported for the tests.
+// The experts' numbers are PRO's layer on the two dials (2026-11-28; src/ui/captainView.js coachPro: the Coach's bezel marks, its VMG
+// and TGT subdials; the Chart's COG, bearing and laylines to a set mark). Pure helpers, exported for the tests.
 import { DIAL_MODULES } from './dials.js';
+import { BEZEL } from '../../src/ui/proBezel.js';
+const BZ = BEZEL.widthPx;
 
 const DEG = Math.PI / 180;
 export const DIALS_V2 = Object.freeze({
@@ -61,10 +64,28 @@ const CSS = `
 :root.lk-dm.lk-dv2:not(.lk-flat):not(.lk-flat):not(.lk-flat) .lk-cv{--d:var(--lk-dmw);left:calc(var(--lk-dm-wx,calc(100vw - var(--lk-mx) - var(--lk-sar,0px) - var(--lk-dmw) / 2)) - var(--lk-dmw) / 2);bottom:calc(var(--lk-by) + ${DIALS_V2.liftPx}px)}
 :root.lk-dm.lk-dv2:not(.lk-flat):not(.lk-flat):not(.lk-flat):not(.lk-cockpit):has(#hands) .lk-cv{left:calc(100vw - ${DIAL_MODULES.hands}px - var(--lk-sar,0px) - var(--lk-dmw))}
 :root.lk-dm.lk-dv2.lk-flat:not(.lk-fl-wup) .lk-cv.coach :is(.cg,.rw.c1,.rw.c3){display:none}
-/* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's extras stay off */
-:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.rw.c1 .tw){display:none}
-/* the point of sail sits a line lower, clear of windward and leeward (they print in the same band on a small dial): SPEED and WIND take less line, so the stack still ends where it did */
-:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw:is(.c2,.c3){line-height:.7}
+/* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's layer stay off */
+:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.lk-bz,.rw.c1 .tw){display:none}
+/* PRO's bezel (src/ui/proBezel.js, 20 px round each face) grows outward: the face never moves; at the screen's side its outer lip may
+   be cut by a few px (no numeral stands there). The chart's pane lets its ring out and clips its own canvas round; the perf panel
+   beside the Coach steps clear of the ring */
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro{overflow:visible}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro canvas{clip-path:circle(50%)}
+:root.lk-flat .lk-bz{display:none}
+:root.lk-dm.lk-dv2.lk-sky:not(.lk-flat):not(.v2-regatta):has(.lk-cv.pro) .lk-perf{translate:-${BZ}px 0}
+/* the Coach's face (round 3): the boat the hero; SPEED (label over number) at the lower left beside the stern, WIND at the lower
+   right, on a navy halo, no scrim band; the point of sail one small word at the foot (PRO drops it); windward and leeward by the rim */
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .dial::after{display:none}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .inr{top:0;bottom:0;display:block}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw{position:absolute;line-height:1;text-shadow:0 0 3px rgb(var(--lk-brand-navy) / .95),0 0 7px rgb(var(--lk-brand-navy) / .8)}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach :is(.rw.c2,.rw.c3){top:61%;display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:.12em;row-gap:.08em}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach :is(.rw.c2,.rw.c3) i{grid-column:1 / -1;font-size:var(--lk-fs-caption);letter-spacing:.06em;color:rgb(var(--lk-cream) / .82)}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c2{left:12%;justify-items:start}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c3{right:12%;justify-items:end}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c3 i{text-align:right}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c2 b{font-size:var(--lk-fs-num)}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c1{left:0;right:0;bottom:7%;display:flex;justify-content:center}
+:root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw.c1 b{font-size:var(--lk-fs-caption)}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}
 /* the glance (ui/chart/chartGlance.js): lighter, shorter scrims inside the compass band (the amber N stays bright) so the map shows; the place line in the foot, over a small depth or
    mark row; a phone's compact dial keeps the map, north and the boat (its place line would be under 8 px) */

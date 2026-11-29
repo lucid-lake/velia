@@ -3,8 +3,8 @@
 //   - the pro trim panel (src/stations/sloop/trimPanel.js, .lk-tp): when shown (.in) its box intersects none of the top bar
 //     (.lk-view), the helm strip (#hands), the instruments (.lk-cv, the cockpit's .lk-inst) or the diag panel (#diag); upright
 //     it is not shown at all (v1 never places it on an upright phone either: its layout has no trim rect)
-//   - no left-edge column on a phone (the nav column went on 2026-11-25) and no Pro instruments panel (a desktop only, even with
-//     ?prohud=1: v2/ui/proHud.js)
+//   - no left-edge column on a phone (the nav column went on 2026-11-25) and no Pro instruments panel (gone everywhere since
+//     2026-11-28: PRO's numbers live on the dials, and a phone's dials stay light: src/core/features.js proDials)
 //   - since a phone has the flat controls (no station, no trim panel, no nav column): Pro's own panel in the ⋯ drawer
 //     is on screen and clear of the top bar
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/proColumn.page.mjs --base http://127.0.0.1:<port>
@@ -26,7 +26,7 @@ try {
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-    await page.goto(`${BASE}/?start=1200,-1050&heading=251&mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&quality=1&diag=1&pro=1&prohud=1`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?start=1200,-1050&heading=251&mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&quality=1&diag=1&pro=1`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.ready && (window.__velia.m4?.ui?.station || window.__velia.m4?.ui?.flat?.shown) && window.__velia.boat?.sim?.t > 1, null, { timeout: 240000 });   // a phone has the flat controls, no station
     await page.waitForTimeout(2500);
     const L = await page.evaluate(() => {
