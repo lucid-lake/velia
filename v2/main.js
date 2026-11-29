@@ -58,7 +58,7 @@ import { stormSea, stormMove } from './sim/stormSea.js';   // storm round 2: the
 import { createAudio } from './engine/audio.js';
 import { createGust } from './sim/gust.js';
 import { createWindTex, windTexLive } from './sim/windTex.js';   // audit W1–W3: v1's wind texture for the water (the gusts, the caps' and the lanes' local wind)
-import { BITS as WIND_BITS, createWindBlend, lanesMode } from './render/windWater.js';   // audit W4: v1's gust payoff (src/gustFx.js): the sail-fill snap, the rush, the camera's lean
+import { BITS as WIND_BITS, createWindBlend } from './render/windWater.js';   // audit W4: v1's gust payoff (src/gustFx.js): the sail-fill snap, the rush, the camera's lean
 import { createBedsLive } from './audio/bedsLive.js';   // step 3: the sound beds (hybrid: the wind in code; hull, water, sails, rain: v1's recordings; v2/audio/)
 import { createReefStore } from './ui/autoReef.js';
 import { pageSettings } from './ui/settingsStore.js';   // step 3: v1's sound and effects switches
@@ -808,7 +808,7 @@ async function boot() {
   // (?headless=1 and a ?filmui=1 film: the worker's results land on the wall clock, a different film frame each run)
   const windTex = createWindTex({ field: windField, live: windTexLive({ headless: P.headless, filmui: flags.filmui }), makeWorker: () => { lmPoint('worker.wind'); return new Worker(new URL('./sim/wind-worker.js', import.meta.url), { type: 'module', name: 'velia-wind' }); }, terrain, seed: P.seed });
   const mistFlag = mistFlagOf(flags.spray, flags.spraymist);   // ?mist= (the A/B) over ?spraymist=
-  const windFx = { tex: true, gust: true, ...lanesMode(flags.lanes), caps: true };   // the in-page A/B (hook.setWindFx); the wind lanes and the aged foam's streaks: off by default (render/windWater.js lanesMode)
+  const windFx = { tex: true, gust: true, lanes: false, streaks: false, caps: true };   // the in-page A/B (hook.setWindFx); the wind lanes and the aged foam's streaks: off by default (render/windWater.js lanesMode)
   // Tahoe's day follows the light while the clock runs on its own (v1's core: wind.setClock(clock.hourAt), unwrapped hours); a
   // frozen capture keeps the wind's own day, as before
   if (P.clockMode === 'day' || P.clockMode === 'rate') windField.setClock?.((tt) => clock.hourUnwrappedAt(tt));
