@@ -427,15 +427,16 @@ try {
     let v2Patched = false;
     await ctx.route(/\/src\/stations\/sloop\/cockpitView\.js(\?.*)?$/, async (route) => {
       const res = await route.fetch(); let body = await res.text();
-      // the engine's start / stop is a push-button on the lever's box (the key is gone; its recess holds the SAILS toggle); the switch panel
-      // is MOOR · ANCHOR · REEF, a toggle, a toggle and the rotary, evenly spaced (1.45, 1.78, 2.11 m: about 50 px apart at 1280 × 720)
+      // the engine's start / stop is a push-button on the lever's box (the key and its recess are gone). The switch panel is ONE continuous
+      // recess, as the PRO panel is one piece: SAILS · MOOR · ANCHOR · REEF at one pitch (0.30 m: about 43 px at 1280 × 720) with the same
+      // margin at both ends (0.18 m), the toggles at one height and size, their placards on one baseline
       // owner 2026-11-17 (round 2): the switch panel moves left off VHF (a clear cream gap: its right edge 2.38 → 2.29 m, VHF's
       // button from 2.376 m); the two dials grow 17 % (R 0.27 → 0.315 m) upward: their foot stays,
       // the centre rises 0.045 m and the coaming's end steps up 0.09 m more round them (rise 0.32 → 0.41)
       body += `\nCOCKPIT.keyOut = true; COCKPIT.tackOff = true; COCKPIT.reefDial = true; COCKPIT.noTach = true; COCKPIT.wordScale = 0.8;
 COCKPIT.engineOnLever = true;
-COCKPIT.holes = { ...COCKPIT.holes, engine: [1.03, 1.275], switches: [1.295, 2.29, undefined, -0.06] };
-COCKPIT.toggles = [['sails', 'SAILS', 1.1525], ['moor', 'MOOR', 1.45], ['anchor', 'ANCHOR', 1.78], ['reef', 'REEF', 2.11]];
+COCKPIT.holes = { pro: COCKPIT.holes.pro, switches: [1.03, 2.29, undefined, -0.06] };
+COCKPIT.toggles = [['sails', 'SAILS', 1.21], ['moor', 'MOOR', 1.51], ['anchor', 'ANCHOR', 1.81], ['reef', 'REEF', 2.11]];
 COCKPIT.inst = { ...COCKPIT.inst, R: 0.315, y: 0.41, rise: 0.41 };\n`; v2Patched = true;
       await route.fulfill({ response: res, body });
     });

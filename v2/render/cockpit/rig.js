@@ -18,7 +18,11 @@ export const CK_NEAR = 3, CK_FAR = 40;
 // the anchorage cue (owner, 2026-11-18): inside a charted anchorage, or by a free mooring ball, the ANCHOR lamp glows
 // faintly: amberOn's own material at this share of its glow (amber is the lit colour; a faint lamp is not "on")
 export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along its normal (the engine's start / stop while it cranks)
-export const CUE_GLOW = 0.3;   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
+export const CUE_GLOW = 0.3;
+// the control hints (ui/controlHints.js, 2026-11-28): a hinted switch's lamp wears the cue material, which breathes between CUE_GLOW and
+// the lit lamp's full glow at HINT_HZ (a raised cosine; under Reduce Motion a steady HINT_STEADY), and its placard word glows amber with
+// it (the word's night backlight, HINT_INK, at HINT_WORD × the pulse by day); the engine's button ring the same. It clears when the hint does.
+export const HINT_HZ = 1, HINT_STEADY = 0.85, HINT_WORD = 1.1, HINT_INK = [1, 0.5, 0.12];   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
 const toward = (v, to, dt, rate) => (Math.abs(to - v) < 1e-4 ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * rate));
 
 export function createCockpitRig(json, { coverFrames = null } = {}) {
@@ -66,21 +70,24 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   // ---- the states (cockpit3d.js set()) ----
   const toggles = Object.fromEntries(Object.keys(R.toggles).map((id) => [id, { k: -1, on: null }]));
   const proT = { k: -1, on: null };
+  let hintT = 0, hintK = -1, hinted = new Set();   // the hints' clock, the pulse's last value, the switches glowing now
   let reefWordK = -1, engK = -1, engOn = null, proK = -1, moorSt, tackKey = null, toolKey = {}, sliderF = {}, sliderHv = {}, nightK = -1, expNow = 1, coverE = -1, sinkNow = -1;
   const glow = { chart: 1, wind: 1 };
   let helmShown = true, plain = false;   // plain: the faces dark glass (the dials are 2D modules: ?dials=modules)
+  // a label's material at rest for the night k and the exposure's 1/exp (the day's cut, the night's backlight)
+  function labelRest(L, k = nightK, e = 1 / Math.max(1e-6, expNow)) {
+    if (L.cap) return;
+    const nn = k >= 0.5, floor = L.plate && !nn, S = matState[L.mat];
+    S.map = nn ? L.night : L.day; S.emissiveMap = floor ? L.day : L.night;
+    S.emissiveColor = floor ? [1, 1, 1] : [1, 0.3564, 0.2159];   // INK.night #FF9F80, linear
+    S.emissive = nn && L.plate ? 1.3 * e : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
+    S.colorScale = nn && L.plate ? 0.08 : 1;
+  }
   function setNight(k, exp) {
     if (Math.abs(k - nightK) < 1e-3 && Math.abs(exp - expNow) / Math.max(1e-6, exp) < 0.05) return false;
     nightK = k; expNow = exp;
     const e = 1 / Math.max(1e-6, exp);
-    for (const L of R.labels) {
-      if (L.cap) continue;
-      const nn = k >= 0.5, floor = L.plate && !nn, S = matState[L.mat];
-      S.map = nn ? L.night : L.day; S.emissiveMap = floor ? L.day : L.night;
-      S.emissiveColor = floor ? [1, 1, 1] : [1, 0.3564, 0.2159];   // INK.night #FF9F80, linear
-      S.emissive = nn && L.plate ? 1.3 * e : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
-      S.colorScale = nn && L.plate ? 0.08 : 1;
-    }
+    for (const L of R.labels) labelRest(L, k, e);
     matState[R.cardMat].emissive = 0.12 * k * e;
     matState[R.amberOn].emissive = (2.2 - 1.0 * k) * Math.min(1, 6 * e / 6);
     if (R.amberFaint != null) matState[R.amberFaint].emissive = matState[R.amberOn].emissive * CUE_GLOW;
@@ -96,6 +103,17 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   function set(s, dt = 0) {
     let moved = false;
     if (helmShown !== !s.helm) { helmShown = !s.helm; setVis(R.helm, helmShown); moved = true; }
+    // the hints' pulse: the cue material's glow this frame (a lamp or the engine's ring wearing it breathes), the hinted words with it
+    const cueIds = Object.keys(s.cue ?? {}).filter((id) => s.cue[id]);
+    if (R.amberFaint != null) {
+      hintT += dt;
+      const k = cueIds.length ? (s.reduced ? HINT_STEADY : CUE_GLOW + (1 - CUE_GLOW) * (0.5 - 0.5 * Math.cos(2 * Math.PI * HINT_HZ * hintT))) : CUE_GLOW;
+      if (Math.abs(k - hintK) > 1e-3) { hintK = k; matState[R.amberFaint].emissive = matState[R.amberOn].emissive * k; dirty.mats = true; moved = true; }
+      const now = new Set(cueIds.filter((id) => id !== 'engine'));
+      for (const id of [...hinted].filter((x) => !now.has(x))) { for (const L of R.labels) if (L.text === id.toUpperCase()) labelRest(L); dirty.mats = true; moved = true; }
+      for (const id of now) for (const L of R.labels) if (L.text === id.toUpperCase() && !L.cap) { const S = matState[L.mat]; S.emissiveMap = L.night; S.emissiveColor = HINT_INK; S.emissive = HINT_WORD * k / Math.max(1e-6, expNow); dirty.mats = true; moved = true; }
+      hinted = now;
+    }
     for (const [id, T] of Object.entries(toggles)) {
       const TR = R.toggles[id];
       const rot = !!TR.rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A

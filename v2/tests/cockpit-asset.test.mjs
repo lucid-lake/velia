@@ -12,15 +12,15 @@ import { parseCockpit, composeNodes, setRotation, quatFromEulerXYZ } from '../re
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'cockpit');
 // the bake's count (cockpit3d.js count(), every mesh under the root) of v1's cockpit with v2's seams (owner 2026-11-16: the engine key
 // outboard, no TACK on the cap): 56,633 on a desktop at 1280 x 720 (v1's own 58,627 − TACK); the phone's read at its bake
-const V1_TRIS = { desktop: 58235, phone: 58167 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17; SAILS in the key's recess, a MOOR toggle, the engine's start / stop on the lever, 2026-11-28)
+const V1_TRIS = { desktop: 58261, phone: 58193 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17; SAILS in the key's recess, a MOOR toggle, the engine's start / stop on the lever, 2026-11-28)
 const ANCHORS = ['hub', 'wheelTop', 'capMid', 'guardTop', 't:sails', 't:moor', 't:anchor', 't:reef', 'key', 'lever', 'knob', 'tack', 'moor', 'binos', 'vhf',
   ...['chart', 'wind'].flatMap((s) => [`i:${s}`, `i:${s}:t`, `i:${s}:b`, `i:${s}:l`, `i:${s}:r`]),
   ...['traveller', 'jibLead', 'vang', 'backstay'].flatMap((id) => [`p:${id}:a`, `p:${id}:b`]), 'p:btn:pro', 'p:g0', 'p:r0', 'p:r1'];
 
 const load = async (kind) => parseCockpit(readFileSync(resolve(DIR, `${kind}.ckb.gz`)));
 
-// the bakes stay light (phones load phone.ckb): gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,569,
-// phone 1,164,721, wide 1,241,852 B; before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366, 1,127,784,
+// the bakes stay light (phones load phone.ckb): gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,426,
+// phone 1,164,619, wide 1,241,640 B; before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366, 1,127,784,
 // 1,206,502 B); a new texture on the cockpit shows here first
 const GZ_MAX = { desktop: 1250000, phone: 1170000, wide: 1248000 };
 test('the bakes stay light: each gzipped asset under its byte budget', () => {

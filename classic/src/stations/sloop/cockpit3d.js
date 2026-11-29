@@ -398,8 +398,8 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       parts.toggles[id] = dialHere ? rotaryOn(fr, cy, x, DIALS[id]) : toggleOn(fr, ny);
       anchor(`t:${id}`, fr.l, 0, dialHere ? cy : ny - 0.02, 0);
     }
-    // the engine recess beside the lever: the key switch, the tachometer, ENGINE (C.engineOnLever, v2: no key here, the start / stop
-    // push-button sits on the lever's box below and the recess holds the SAILS toggle, C.toggles)
+    // the engine recess beside the lever: the key switch, the tachometer, ENGINE (C.engineOnLever, v2: none; the start / stop
+    // push-button sits on the lever's box below and the switch panel is one continuous recess holding SAILS too, C.toggles)
     if (!C.engineOnLever) {
       const [x0, x1] = C.holes.engine, xc = (x0 + x1) / 2;
       // C.keyOut (v2, baked; v1 never sets it): the key at the recess's outboard end, the tach inboard (owner 2026-11-16: the key
@@ -478,14 +478,15 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
       // helmsman (a modern engine's start / stop pad beside its lever), its ring amber while the engine runs, the cap dipped while it
       // cranks; the key (`parts.key`, an empty group here) and its recess are gone. The hit layer's 'key' anchor stands on the button.
       if (C.engineOnLever) {
-        const hA = bh - bd / 2 * ts, by = hA * 0.5, R1 = 0.032, bg = new THREE.Group(); bg.position.set(0, by, bd / 2); g.add(bg);
+        // high on the face (by) and a size down, so its 44 px hit cell stays on a 720 px screen with margin; the 'key' anchor a little above its centre
+        const hA = bh - bd / 2 * ts, by = hA * 0.66, R1 = 0.026, bg = new THREE.Group(); bg.position.set(0, by, bd / 2); g.add(bg);
         M(new THREE.CylinderGeometry(R1, R1 + 0.003, 0.012, 28), steel, 0, 0, 0.006, bg).rotation.x = Math.PI / 2;
         const ring = M(new THREE.TorusGeometry(R1 - 0.006, 0.0032, 6, 28), ringOff, 0, 0, 0.0125, bg);
         const cap = new THREE.Group(); cap.position.set(0, 0, 0.012); bg.add(cap);
         const dome = M(new THREE.SphereGeometry(R1 - 0.009, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), black, 0, 0, 0, cap); dome.rotation.x = Math.PI / 2; dome.scale.y = 0.5;
         const key = new THREE.Group(); bg.add(key);
         parts.key = key; parts.engBtn = { cap, ring };
-        anchor('key', bg, 0, 0, 0);
+        anchor('key', bg, 0, 0.03, 0);
       }
     }
     // C.tackOff (v2, baked; v1 never sets it): no TACK on the cap (v2's pilot head carries TACK, owner 2026-11-16)

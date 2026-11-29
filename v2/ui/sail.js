@@ -540,6 +540,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     hover: proRecess?.hover ?? null,
     hideTool: { binoculars: !feature('binoculars').on },   // a finger-only device has no binoculars (owner 2026-11-15; src/core/features.js): BINOS's button leaves the 3D cockpit too
     toggles: { sails: furlWantNow() < 0.5, moor: !!seaUi?.toggles().moor, anchor: !!seaUi?.toggles().anchor, reef: reefLever(B.reefSel) },   // ANCHOR: the windlass buttons (a pressed cap, the lower ring amber while she is held, the upper while the windlass hauls)
+    reduced: reducedNow(),   // the hint glow holds steady under Reduce Motion (render/cockpit/rig.js HINT_STEADY)
     cue: { ...hintCue, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
     reefWarn: !!B.kdWarn?.(),   // K2: the knockdown's warning lights REEF's lamp amber (ease the sails or reef)
     moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the MOOR toggle's)

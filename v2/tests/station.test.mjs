@@ -13,11 +13,11 @@ import { cockpitRects, WHEEL_PAD } from '../ui/station.js';
 import { proLayout } from '../../src/stations/sloop/proRecess.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const V1 = { wheel: { x: 551, y: 628, w: 179, h: 179 }, jib: { x: 364, y: 546, w: 103, h: 103 }, main: { x: 819, y: 557, w: 91, h: 91 }, thr: { x: 736, y: 584, w: 44, h: 102 },   // the throttle column ends above the engine's push-button on the lever's box (2026-11-28; was 136 tall)
-  // ENGINE: the start / stop push-button on the lever's box (2026-11-28; v2's key stood at { x: 778, y: 652 }, v1's at { x: 758, y: 651 }); TACK is
-  // the pilot head's (no cell here). SAILS in the key's old recess (778), MOOR · ANCHOR · REEF on the switch panel (820, 862, 913: 7–8 px left
-  // of v1's 827, 869, 921 since the panel moved off VHF, owner 2026-11-17)
-  cells: { sails: { x: 778, y: 651, w: 44, h: 48 }, moor: { x: 820, y: 653, w: 44, h: 48 }, anchor: { x: 862, y: 655, w: 44, h: 48 }, reef: { x: 913, y: 657, w: 44, h: 48 }, engine: { x: 736, y: 680, w: 44, h: 44 } },
+const V1 = { wheel: { x: 551, y: 628, w: 179, h: 179 }, jib: { x: 364, y: 546, w: 103, h: 103 }, main: { x: 819, y: 557, w: 91, h: 91 }, thr: { x: 736, y: 584, w: 44, h: 91 },   // the throttle column ends above the engine's push-button on the lever's box (2026-11-28; was 136 tall)
+  // ENGINE: the start / stop push-button high on the lever's box (2026-11-28; its cell whole on a 720 px screen; v2's key stood at
+  // { x: 778, y: 652 }, v1's at { x: 758, y: 651 }); TACK is the pilot head's (no cell here). The switch panel is one continuous recess,
+  // SAILS · MOOR · ANCHOR · REEF at one pitch (785, 827, 869, 913: REEF where the panel moved off VHF, owner 2026-11-17)
+  cells: { sails: { x: 785, y: 652, w: 44, h: 48 }, moor: { x: 827, y: 653, w: 44, h: 48 }, anchor: { x: 869, y: 656, w: 44, h: 48 }, reef: { x: 913, y: 657, w: 44, h: 48 }, engine: { x: 736, y: 670, w: 44, h: 44 } },
   pro: { traveller: { x: 369, y: 632, w: 74, h: 44 }, jibLead: { x: 443, y: 632, w: 73, h: 44 }, vang: { x: 369, y: 676, w: 74, h: 44 }, backstay: { x: 443, y: 676, w: 73, h: 44 }, pro: { x: 324, y: 632, w: 45, h: 88 },
     binoculars: { x: 274, y: 670, w: 44, h: 44 }, radio: { x: 964, y: 670, w: 44, h: 44 } } };
 const near = (a, b, name, tol = 2) => { for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(a[k] - b[k]) <= tol, `${name}.${k}: v2 ${a[k]} v1 ${b[k]}`); };

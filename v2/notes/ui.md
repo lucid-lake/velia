@@ -113,23 +113,28 @@ drawn at the scene's resolution (v1's crisp second canvas on dense phones is not
 `ui/controlHints.js`; they replace the UP · ANCHOR · MOOR rotary of the same morning):** the engine key and its dial are gone
 (`COCKPIT.engineOnLever` in the bake); the start / stop is a stainless push-button with a black rubber cap on the throttle lever's box,
 facing the helmsman (a modern engine's start / stop pad beside its lever), its ring amber while the engine runs, the cap dipped 6 mm
-while it cranks; the hit layer's `key` anchor stands on it and the throttle column's own rect ends above it (`ui/station.js`); I stays.
-The key's recess holds the SAILS toggle (1.1525 m); the switch panel is MOOR · ANCHOR · REEF (1.45, 1.78, 2.11 m: about 50 px apart at
-1280 × 720): a **MOOR toggle** of SAILS' kind (the dock's `moor` row: down, the lines to a free ball within 6 m under 0.8 m/s or a pier
+while it cranks; it sits high on the box's face (0.66 of its height, R 0.026 m) so its 44 px hit cell is whole on a 720 px screen; the hit
+layer's `key` anchor stands a little above it and the throttle column's own rect ends above it (`ui/station.js`); I stays.
+**The switch panel is one continuous recess** (owner, 2026-11-28: "one continuous panel like the pro panel, not two pieces"; never a
+cream gap between two switches): SAILS · MOOR · ANCHOR · REEF in one black recess `[1.03, 2.29]` m at one pitch (0.30 m: 1.21, 1.51, 1.81,
+2.11; about 43 px apart at 1280 × 720) with the same margin at both ends (0.18 m), the toggles at one height and size, their placards on
+one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row: down, the lines to a free ball within 6 m under 0.8 m/s or a pier
 within 1 m under 0.3 m/s, else the skipper's "Bow to the ball" / "Within a metre of the pier"; up, let go, or cast off in the slip; lit
 while she is made fast), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
 cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the
-seamanship and says which switch is wanted (its lamp glows faintly amber: the anchorage cue's own `amberFaint`; the engine's ring) and
-when the skipper's line should name it, once per situation after 1.5 s of it holding, with a 90 s cooldown before the same situation
+seamanship and says which switch is wanted and when the skipper's line should name it. **The hinted switch glows so it is seen at 1×:**
+its lamp wears the cue material, which breathes between `CUE_GLOW` and the lit lamp's full amber at 1 Hz (a raised cosine; under Reduce
+Motion a steady 0.85), and its placard word glows amber with it (the word's night backlight in `HINT_INK`, `HINT_WORD` × the pulse; the
+engine's button ring the same); it clears when the hint does (`render/cockpit/rig.js`). The line comes once per situation after 1.5 s of it holding, with a 90 s cooldown before the same situation
 says it again, never in a race or while a pilot drives: a free ball within 40 m "A mooring ball is in reach — flip MOOR"; a pier within
 15 m under 1.5 m/s "Alongside — flip MOOR to tie up"; inside a charted anchorage "Good spot to anchor — flip ANCHOR"; the sails down and
 out of the harbour basin for 8 s "Clear of the harbour — flip SAILS to hoist"; drifting under 0.4 m/s with the sails down and no engine
 for 12 s "No way on — start the engine on the lever, or flip SAILS" (SAILS and the engine's ring glow). The lines are text only (no
 clips), classed TIP with a LEAN_REPEAT row (60 s, 8 a session). The anchorage cue on the cockpit's ANCHOR lamp is the charted spot
 alone now; a ball near is MOOR's. The bakes carry one more placard word (MOOR: a day and a night texture, about 16 KB gzipped):
-desktop 58,235 tris, gz 1,244,569 B (`v2/tests/cockpit-asset.test.mjs` GZ_MAX 1,250,000); the pill table (`ui/controlTips.js`) names the
+desktop 58,261 tris, gz 1,244,426 B (`v2/tests/cockpit-asset.test.mjs` GZ_MAX 1,250,000); the pill table (`ui/controlTips.js`) names the
 MOOR switch and the engine button. Brief: research 108 (private). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
 **#46 (2026-11-14):** the night words switch on: v2/ui/sail.js runs v1's theme (`src/ui/theme.js`, since M5e) on the running
 clock; checked on live pages (21:36 frozen, and 18:45 run at `?timerate=300` into 22:05: `data-lk-theme=night`, the cockpit's
