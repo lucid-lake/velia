@@ -45,7 +45,7 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K
     out.boat = best;
   }
   const tk = world.tackle;
-  if (tk) out.dock = { docked: tk.mode === 'docked' && (tk.lines?.length ?? 0) > 0, fenders: tk.fenders ? (world.fenderSide ?? -1) : 0, motoring: !!s.engineOn && (s.furl ?? 0) > 0.5 };
+  if (tk) out.dock = { docked: tk.mode === 'docked' && (tk.lines?.length ?? 0) > 0, side: tk.lines?.length ? (Math.sign(tk.lines[0].py) || -1) : 0, motoring: !!s.engineOn && (s.furl ?? 0) > 0.5 };
   return out;
 }
 

@@ -88,7 +88,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     case ${P.cap}u: { m.a = hexLin(0xd6d4cbu); m.rough = 0.5; }
     case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
     case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
-    case ${P.fender}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }
+    case ${P.bumper}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }   // the docks' corner bumpers: white vinyl
     case ${P.line}u: {   // a white double-braid dock line with a navy tracer: the braid's herringbone along it (filtered when small), a satin sheen
       let br = seam(uv.y * 1.0 + uv.x * 0.045, 0.045, 0.014) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.y / 0.045)));
       let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
@@ -347,7 +347,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       if (failed || !nearHarbour(eye, null, farRange)) return true;
       return !!plan && ready() && !levels.some((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK));
     },
-    // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, fenders, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
+    // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
     update(eye, viewProj, o = {}) {
       if (!loadP && nearHarbour(eye, null, farRange)) load();
       // a level is built once the eye comes within its range (one a frame: the near one first)
@@ -361,8 +361,8 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       device.queue.writeBuffer(ubuf, 0, U4);
       dynCount = 0;
       const d = o.dyn;
-      if (near && d && ((d.lines?.length ?? 0) > 0 || d.fenders || d.mark)) {
-        const r = dynamicHarbour(d.pose, d.lines, d.fenders, mesh.origin, d.toWorld, DYN_CAP, scratch, d.mark ?? null);
+      if (near && d && ((d.lines?.length ?? 0) > 0 || d.mark)) {
+        const r = dynamicHarbour(d.pose, d.lines, mesh.origin, d.toWorld, DYN_CAP, scratch, d.mark ?? null);
         if (r.count) { device.queue.writeBuffer(dvbuf, 0, r.V, 0, r.verts * STRIDE); device.queue.writeBuffer(dibuf, 0, r.I.buffer, 0, r.count * 4); dynCount = r.count; stats.dynVerts = r.verts; }
       }
       stats.draws = 1 + (dynCount ? 1 : 0);

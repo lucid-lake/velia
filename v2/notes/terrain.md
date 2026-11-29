@@ -784,8 +784,8 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   lite mesh beyond, out to 25 km (a phone: lite to 12 km), the old towns' harbour ranges: the only harbour drawn.
 - Floating docks: a composite deck (the boards are the shader's), a dark rub rail, the float's body to 0.35 m under the water, 0.45 m
   of freeboard; gangways with handrails; round piles with caps, their tops varied, the wet band and growth at the waterline.
-- Cast-aluminium horn cleats (0.28 m) on every finger; pedestals; corner bumpers; her own white braided lines and fenders while tied up
-  (dynamicHarbour); the neighbours' lines and fenders (four of the fleet's sloops on the main dock's deep slips: the small-boat rows
+- Cast-aluminium horn cleats (0.28 m) on every finger; pedestals; corner bumpers; her own white braided lines while tied up
+  (dynamicHarbour); the neighbours' lines (four of the fleet's sloops on the main dock's deep slips: the small-boat rows
   stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
 - Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
   steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.

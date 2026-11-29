@@ -1,6 +1,6 @@
 {
   "name": "v2-harbour-dusk",
-  "url": "http://127.0.0.1:5174/?hour=21.1&wlook=clear&birth=harbour&campos=12858,9,-592&camlook=12930,2,-505&headless=1&seed=1",
+  "url": "http://127.0.0.1:5174/?hour=21.1&wlook=clear&birth=harbour&campos=12858,9,-592&camlook=12930,2,-505&weather=fair&headless=1&seed=1",
   "size": [
     1280,
     720

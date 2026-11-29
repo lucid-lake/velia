@@ -21,12 +21,12 @@ const DEG = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ram
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 
 // the manoeuvres (dir 1: from the port seat, −1 from starboard): a tack with the bow swinging through the wind (she goes to her
-// winch on "ready about"), a gybe, a cross from seat to seat (fenders out on the other side under engine), a trim at the far winch
+// winch on "ready about"), a gybe, a cross from seat to seat (the lines let go on the other side under engine: the coil), a trim at the far winch
 const tack = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.6)); return { heel: 14 * DEG * sw, pitch: 0, boom: 0.42 * sw, rudder: 0, jibSheet: 0.4, aws: 6, awa: -sw * 40 * DEG }; };
 const gybe = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.0)); return { heel: 6 * DEG * sw, pitch: 0, boom: 1.2 * sw, rudder: 0, jibSheet: 0.9 }; };
-const fenders = (dir) => (t) => ({ heel: 0, pitch: 0, boom: 0.3 * dir, rudder: 0, jibSheet: 0.4, furl: 1, dock: { docked: false, fenders: t > 3 ? dir : 0, motoring: true } });
+const coil = (dir) => (t) => ({ heel: 0, pitch: 0, boom: 0.3 * dir, rudder: 0, jibSheet: 0.4, furl: 1, dock: { docked: t <= 3, side: dir, motoring: true } });
 const trim = (dir) => (t) => ({ heel: 0.15 * dir, pitch: 0, boom: 0.4 * dir, rudder: 0, sheet: 0.5 - 0.12 * clamp(t - 2, 0, 5) });
-const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [fenders, 10], 'far winch and back': [trim, 16] };
+const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [coil, 10], 'far winch and back': [trim, 16] };
 
 // her body's yaw each frame (the facing of the pelvis from the posed thighs: atan2 of the right-hand way), the hips, which move
 function run(f, T) {

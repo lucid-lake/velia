@@ -189,18 +189,13 @@ test('her business between tasks: sparse, never the same twice running, several 
   assert.ok(M.state.brace > 0.9, `braced on the wave (${M.state.brace.toFixed(2)})`);
 });
 
-test('the marina: the fenders in after leaving, a coil after the lines are let go; under engine no tail in her hand', () => {
-  const C = createBoatCrew(), d = { docked: true, fenders: -1, motoring: true };
+test('the marina: a coil after the lines are let go; under engine no tail in her hand', () => {
+  const C = createBoatCrew(), d = { docked: true, side: -1, motoring: true };
   for (let t = 0; t < 3; t += 1 / 60) C.step(1 / 60, { heel: 0, pitch: 0, boom: 0, rudder: 0, furl: 1, dock: d });
   d.docked = false;
   for (let t = 0; t < 1; t += 1 / 60) C.step(1 / 60, { heel: 0, pitch: 0, boom: 0, rudder: 0, furl: 1, dock: d });
   assert.equal(C.state.task?.k, 'coil', 'coiling the line after casting off');
   assert.equal(C.state.tail.held, 0, 'no tail under engine');
-  for (let t = 0; t < 5; t += 1 / 60) C.step(1 / 60, { heel: 0, pitch: 0, boom: 0, rudder: 0, furl: 1, dock: d });
-  d.fenders = 0;
-  let out = 0;
-  for (let t = 0; t < 4; t += 1 / 60) { C.step(1 / 60, { heel: 0, pitch: 0, boom: 0, rudder: 0, furl: 1, dock: d }); const T = pose(C); if (!C.state.mv && C.state.task?.k === 'fendersIn') out = Math.max(out, Math.min(...T.hands.map((h) => -h[0]))); }
-  assert.ok(out > HALCYON.coamingX[1], `both hands over the port coaming for the fenders (${out.toFixed(2)} m out)`);
 });
 
 test('the lookout: a gust upwind on the wind field, the nearest boat by its closest approach', () => {
