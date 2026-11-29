@@ -14,7 +14,6 @@
 //   the ✳    the fireworks' marker on the sun strip: Tab reaches it, its tip says "Jump to the fireworks", Enter or a tap jumps: the
 //            clock jumps under a short fade to 10 game s before the show, the sheet closes, no beacon (owner, 2026-11-18); the view, the
 //            helm and Cruise's navigator stay as they were; a touch hit area of 44 px or more
-//   ?bar=old the old bars, word for word (Sail: Setup, Music, Wind, Weather; Cruise: Take the helm, Locker), the fallback for one release
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/topBar.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -235,21 +234,6 @@ try {
     const fwPick = await page.evaluate(() => ({ btn: !!document.querySelector('.lk-cond:not([hidden]) [data-t=fireworks], .lk-cond:not([hidden]) .fw'), text: document.querySelector('.lk-cond:not([hidden])')?.innerText ?? '', hours: [...document.querySelectorAll('.lk-cond:not([hidden]) .seg [data-t]')].map((b) => b.textContent.trim()).join('|') }));
     check(phone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn, `${at}: ${phone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet (owner, 2026-11-19), the four cuts stay' : 'desktop keeps the ✳ Fireworks pick'} (${fwPick.hours})`);
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
-    await page.close();
-  }
-  // ---------------- ?bar=old: the old bars ----------------
-  {
-    const { page } = await open('bar=old', 'sail');
-    await wake(page);
-    const b = await bar(page);
-    check(!b.nb && b.items.includes('settings') && b.items.includes('sound') && b.items.includes('wind') && !b.items.includes('cond') && !b.items.includes('chart'), `?bar=old: Sail's old bar (${b.items.join(' · ')})`);
-    await page.close();
-  }
-  {
-    const { page } = await open('bar=old', 'cruise');
-    await wake(page);
-    const b = await bar(page);
-    check(!b.nb && b.words.includes('Take the helm') && b.items.includes('locker'), `?bar=old: Cruise's old bar (${b.words.join(' · ')})`);
     await page.close();
   }
 } finally { await browser.close(); }

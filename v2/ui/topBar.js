@@ -1,4 +1,4 @@
-// The new top bar (owner, 2026-11-15), the default since the owner's OK (2026-11-15); ?bar=old keeps today's bar
+// The new top bar (owner, 2026-11-15), the default since the owner's OK (2026-11-15)
 // for one release. It re-lays v1's bar
 // (src/ui/viewSwitch.js, frozen) from the v2 side, as v2 patches v1 elsewhere: the same buttons and menus, moved and parked, never
 // rewritten. Five things, left to right, by how often a player reaches for them:
@@ -24,13 +24,9 @@ import { WEATHER_ICONS, WIND_LEVELS } from '../../src/ui/viewSwitch.js';
 import { ICONS } from '../../src/ui/toolDock.js';
 import { sharedTips } from '../../src/ui/tips.js';
 import { shipClock } from '../../src/ui/shipClock.js';
-import { parseV2Flags } from '../engine/flags.js';
 import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { setTouchRow } from '../../src/ui/keysContent.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
-
-// the bar flag (v2/engine/flags.js): the new bar by default (owner, 2026-11-15); ?bar=old is the fallback to the old bar for one release
-export const newBarOn = (search = globalThis.location?.search ?? '') => parseV2Flags(search).bar !== 'old';
 
 export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'mode', 'view', 'cond'], cruise: ['menu', 'fullscreen', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];

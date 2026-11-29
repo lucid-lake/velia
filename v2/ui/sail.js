@@ -71,7 +71,7 @@ import { createSkipperVoice } from '../../src/ui/skipperVoice.js';   // music: t
 import { touchDevice } from '../../src/ui/device.js';
 import { attachGrounding } from '../../src/sail/grounding.js';   // Setup's shallow water: v1's assist, sounder and words (three-free)
 import { groundTerrain } from '../../src/sim/boat/groundTerrain.js';
-import { mountTopBar, newBarOn } from './topBar.js';   // the new top bar, the default (?bar=old: the old one)
+import { mountTopBar } from './topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { StatusWatch } from '../../src/ui/statusLine.js';   // U12: v1's status line in the top bar's event line ("Sails coming down…", "Reefing…", "Stop", "Engine off")
 import { createThrottleWord } from './throttleWord.js';   // the lever's lit word only while it is touched (owner, 2026-11-14)
@@ -629,8 +629,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     fullKey: false,   // v2 has no Shift+F: the bar's Full button is full screen
   });
   services.provide('viewSwitch', viewSwitch);
-  // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions by default; ?bar=old the old bar for one release
-  if (newBarOn()) mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
+  // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions
+  mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)

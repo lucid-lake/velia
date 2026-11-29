@@ -1,16 +1,8 @@
 // The new top bar's pure parts (v2/ui/topBar.js): the flag, the pill's words, the compass, the sun strip.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newBarOn, condWords, compass8, sunPoint, SUN, BAR_ORDER, PARKED, fwMark, SEG_NAMES } from '../ui/topBar.js';
+import { condWords, compass8, sunPoint, SUN, BAR_ORDER, PARKED, fwMark, SEG_NAMES } from '../ui/topBar.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
-import { parseV2Flags, V2_ROWS } from '../engine/flags.js';
-
-test('the new bar is the default; ?bar=old keeps the old bar for one release', () => {
-  for (const q of ['', '?mode=sail', '?mode=cruise&seed=1', '?bar=new', '?bar=1']) assert.equal(newBarOn(q), true, q);
-  for (const q of ['?bar=old', '?mode=cruise&bar=old&seed=1']) assert.equal(newBarOn(q), false, q);
-  assert.ok(V2_ROWS.some((r) => r.name === 'bar'), 'a row of v2\'s flag table');
-  assert.equal(parseV2Flags('?bar=old').bar, 'old');
-});
 
 test('the pill says the time and the wind as a sailor does', () => {
   const w = condWords({ hour: 14.3, kn: 14.6, fromDeg: 205 });
