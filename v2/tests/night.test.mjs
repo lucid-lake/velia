@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { NIGHT, nightLevels, decodeLights, decodeStars, navLights, GLOW_FLOATS, LIGHT_FLOATS, STAR_FLOATS, nightFade, isNight, nightLoadDue } from '../sim/night.js';
 import { exposureFactor, nightGain, NIGHT_GAIN } from '../sim/exposure.js';
 import { packLights, LIGHT_BYTES, HEADER_BYTES } from '../../tools/v2-lights-pack.mjs';
-import { createNight, CAPS, GLOW, streakCover, STREAK_COVER, STREAK_SEGS } from '../render/night.js';
+import { createNight, CAPS, GLOW, streakStrip, STREAK_COVER, STREAK_INDEX } from '../render/night.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -166,28 +166,33 @@ test('the clear night (owner 2026-11-18): Clear and Fair thin to no cloud from t
   assert.equal(nightCover({ cover: 0.6, sunElevDeg: -15, explicit: true }), 0.6, 'a URL\'s ?cloudcov keeps its deck');
 });
 
-// perf(v2) round 2026-11-28: the streaks draw only the lit part of their quads. Ski Run at 21:00: 600 lamps' quads covered 200
-// screens a frame (40 ms of GPU at 3024 x 1720); the strip keeps every pixel the fragment can light (its 6-sigma cut across) and
-// drops the rest of the quad's width near the eye
-test('the streaks\' drawn strip covers the across cut of every lamp, and a high lamp\'s strip near the eye is a fraction of its quad', () => {
+// perf(v2) round 2026-11-28: the streaks draw only the lit part of their quads. Ski Run at 21:00: 660 lamps' quads covered 200
+// screens a frame (44 ms of GPU at 3024 x 1720); the strip keeps every pixel the fragment can light (its 6-sigma cut across) and
+// drops the rest of the quad's width near the eye, with as many vertices as the quad had
+test('the streaks\' drawn strip covers the across cut of every lamp inside its quad, and a high lamp\'s strip near the eye is a fraction of it', () => {
   // the across slope of a point y metres off the column at x (the fragment's sc0, exact)
   const sc = (x, y, D, he, hl) => { const a = Math.hypot(x, y, he), b = Math.hypot(D - x, y, hl); return Math.abs(y) * (a + b) / (he * b + hl * a); };
   let checked = 0;
-  for (const he of [1.5, 2.8, 6]) for (const hl of [1, 8, 30, 90]) for (const D of [150, 700, 3000]) for (const sg of [0.03, 0.1, 0.16]) for (const fpx of [600, 1900]) {
-    for (let k = 1; k < 20; k++) {
-      const x = D * k / 20, w = streakCover({ x, D, he, hl, sg, fpx });
-      assert.ok(Number.isFinite(w) && w > 0, `finite at ${JSON.stringify({ x, D, he, hl })}`);
-      for (const f of [1, 1.5, 3, 10]) { assert.ok(sc(x, w * f, D, he, hl) > STREAK_COVER.sigmas * sg, `past the strip the cut holds: ${JSON.stringify({ x, D, he, hl, sg, f })}`); checked++; }
+  for (const he of [1.5, 2.8, 6]) for (const hl of [1, 8, 30, 90]) for (const D of [150, 700, 3000]) for (const sg of [0.03, 0.1, 0.16]) for (const fpx of [600, 1900]) for (const n of [0.5, 2, 3]) {
+    const xNear = Math.max(he / Math.tan(Math.min(Math.atan((he + hl) / D) + 2 * n * sg, 1.45)), 0.3), xFar = D * (0.6 + 0.4 * (hl % 2));
+    const wide = (x) => Math.max(3 * n * sg * (he + 0.3 * hl) * (1 - x / D) + 0.3, 3 * x / fpx), wN = wide(xNear), wF = wide(xFar);
+    const S = streakStrip({ xNear, xFar, wN, wF, D, he, hl, sg, fpx });
+    assert.equal(S.length, 3); assert.ok(S[0][0] === xNear && S[2][0] === xFar && S[1][0] >= xNear && S[1][0] <= xFar);
+    const quad = (x) => wN + (wF - wN) * (x - xNear) / (xFar - xNear);
+    const strip = (x) => { const k = x <= S[1][0] ? 0 : 1, [x0, w0] = S[k], [x1, w1] = S[k + 1]; return x1 > x0 ? w0 + (w1 - w0) * (x - x0) / (x1 - x0) : w1; };
+    for (let k = 0; k <= 40; k++) {
+      const x = xNear + (xFar - xNear) * k / 40, w = strip(x);
+      assert.ok(w <= quad(x) + 1e-6, 'never wider than the quad');
+      // every point inside the quad that the fragment can light (|sc0| within the cut) is inside the strip
+      for (const f of [1.02, 1.5, 3]) { const y = w * f; if (y < quad(x)) { assert.ok(sc(x, y, D, he, hl) > STREAK_COVER.sigmas * sg, `past the strip the cut holds: ${JSON.stringify({ x, D, he, hl, sg, n, f })}`); checked++; } }
     }
   }
-  assert.ok(checked > 10000);
-  // a hotel's lamp 82 m up, 1.7 km off, the follow camera 2.8 m up, wind 8 m/s (slope rms 0.106), 1720 px high: near the eye
-  // (the first 20 m) the old quad was 20 m wide either side, the strip under 3 m
+  assert.ok(checked > 3000, `checked ${checked}`);
+  // a hotel's lamp 82 m up, 1.7 km off, the follow camera 2.8 m up, wind 8 m/s (slope rms 0.106), 1720 px high: the quad was 20 m
+  // wide either side at its near end, the strip under 3 m
   const lamp = { D: 1700, he: 2.78, hl: 82, sg: 0.106, fpx: 1860 }, n = 2.36;
   const wide = (x) => Math.max(3 * n * lamp.sg * (lamp.he + 0.3 * lamp.hl) * (1 - x / lamp.D) + 0.3, 3 * x / lamp.fpx);
-  for (const x of [4.5, 10, 20]) {
-    const w = streakCover({ x, ...lamp });
-    assert.ok(w < 0.2 * wide(x), `x ${x} m: strip ${w.toFixed(2)} m against the quad's ${wide(x).toFixed(2)} m`);
-  }
-  assert.ok(STREAK_SEGS >= 3, 'the strip bends with the lobe in pieces');
+  const S = streakStrip({ xNear: 4.5, xFar: 1700, wN: wide(4.5), wF: wide(1700), ...lamp });
+  assert.ok(S[0][1] < 0.2 * wide(4.5), `near end: strip ${S[0][1].toFixed(2)} m against the quad's ${wide(4.5).toFixed(2)} m`);
+  assert.equal(STREAK_INDEX.length, 12); assert.equal(new Set(STREAK_INDEX).size, 6, 'six vertices an instance, as the quad');
 });
