@@ -1,7 +1,6 @@
 // The mainsail's graphics (owner, 2026-11-18: option 4 "Mix" picked from the Phase A mock-ups): the compass rose with the fleur-de-lis
 // as the class emblem, the Velia mark in its medallion, the sail number under it, on white Dacron; in Regatta every hull white, each
 // rival told apart by her sail (her number, her cloth, her insignia's colour), the same rival the same sail in every race.
-// ?sailart=off turns it all off for one release (v2/engine/flags.js): the plain cream main and the coloured hulls.
 //   const atlas = sailArtAtlas(device)   one shared r8 glyph atlas (the rose, the mark, 0-9 U S A V) with its mips, ≈ 0.7 MB for the fleet
 //   boatArt(i, number)                   the boat's spec (0 the player, 1-5 FLEET's order); packArt(spec) its 4 floats for a record
 //   SAIL_ART_WGSL                        artInk(sx, h, starboard, glyphs, grads) -> vec2f (A: number + mark, B: the rose), composed per
@@ -17,8 +16,7 @@
 // boats read the atlas's small mips (a faint emblem, never a pop).
 import { RIG } from '../../src/boat/rig.js';
 
-export const sailArtOn = (v) => String(v ?? '').toLowerCase() !== 'off';
-// the cloths (render/boat.js and raceProps.js: the same order): 0 v1's cream (the plain sail, ?sailart=off), 1 white Dacron,
+// the cloths (render/boat.js and raceProps.js: the same order): 0 v1's cream (the plain sail), 1 white Dacron,
 // 2 cream / tan Dacron, 3 grey laminate (a scrim of threads, glossier, little light through), 4 black laminate, 5 silver laminate
 // (the player's race sails, 2026-11-25: a pale grey film over a dark scrim, tri-radial seams)
 export const CLOTH_KIND = Object.freeze({ cream: 0, white: 1, tan: 2, grey: 3, black: 4, silver: 5 });
@@ -152,19 +150,19 @@ function bakeAtlas() {
   while (mips.length < ATLAS.mips) { const p = mips[mips.length - 1]; mips.push(downsample(p.data, p.w, p.h)); }
   return { mips, bytes: mips.reduce((a, q) => a + q.data.byteLength, 0) };
 }
-// the GPU atlas, one per device (the boat's cloth and the lite boats share it). on false: a 1 × 1 stand-in, never sampled
+// the GPU atlas, one per device (the boat's cloth and the lite boats share it)
 const ATLASES = new WeakMap();
-export function sailArtAtlas(device, on = true) {
-  const key = on ? 'on' : 'off', have = ATLASES.get(device) ?? {};
-  if (have[key]) return have[key];
+export function sailArtAtlas(device) {
+  const have = ATLASES.get(device);
+  if (have) return have;
   const T = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, COPY_DST: 2 };
   const canPaint = typeof Path2D !== 'undefined' && (typeof OffscreenCanvas !== 'undefined' || typeof document !== 'undefined');   // the node tests' stand-in GPU: no canvas, an empty atlas
-  const t0 = performance.now(), baked = on && canPaint ? bakeAtlas() : null;
+  const t0 = performance.now(), baked = canPaint ? bakeAtlas() : null;
   const tex = device.createTexture({ label: 'sail-art-atlas', size: baked ? [ATLAS.w, ATLAS.h] : [1, 1], format: 'r8unorm', mipLevelCount: baked ? baked.mips.length : 1, usage: T.TEXTURE_BINDING | T.COPY_DST });
   if (baked) baked.mips.forEach((q, lv) => device.queue.writeTexture({ texture: tex, mipLevel: lv }, q.data, { bytesPerRow: q.w, rowsPerImage: q.h }, [q.w, q.h]));
   const sampler = device.createSampler({ label: 'sail-art', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-  const a = { tex, view: tex.createView(), sampler, bytes: baked?.bytes ?? 0, bakeMs: +(performance.now() - t0).toFixed(1), on };
-  ATLASES.set(device, { ...have, [key]: a });
+  const a = { tex, view: tex.createView(), sampler, bytes: baked?.bytes ?? 0, bakeMs: +(performance.now() - t0).toFixed(1) };
+  ATLASES.set(device, a);
   return a;
 }
 

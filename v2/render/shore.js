@@ -164,7 +164,7 @@ fn swashAt(xz: vec2f, g: f32, hs: f32, t: f32, tx: ShTex) -> vec4f {
   let dry = select(s + 1.0 - sPass, s - sPass, s > sPass) * 2.0 * PI / w0;
   return vec4f(max(th, 0.0), edge, select(exp(-dry / SH_DRY), 1.0, th > 0.0), R);
 }`;
-// without a field (tests, a page with ?shore=0): the same names, nothing on
+// without a field (tests): the same names, nothing on
 export const SHORE_STUB_WGSL = `
 const SH_DIN = ${SHORE.dIn.toFixed(2)}; const SH_LAND = ${SHORE.landMax.toFixed(2)};
 fn shOn() -> bool { return false; }

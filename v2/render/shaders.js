@@ -50,7 +50,7 @@ fn rainbowLight(dir: vec3f, sunDir: vec3f, toRain: vec2f) -> Bow {
 }`;
 
 // tonemap + sRGB encode to the swap chain; exposure factor = F.params.x. The post chain (2026-11-18, render/bloom.js): the
-// bloom's mip 0 added to the exposed colour before the tone curve, the dither after the grade (group 2 bindings 2 and 3). fix(v2) frame look: v1's AgX then v1's noon LUT (group 2, render/grade.js) by default, M2's ACES fit (Narkowicz 2015) under ?look=v2 (F.look). M5e: under a storm
+// bloom's mip 0 added to the exposed colour before the tone curve, the dither after the grade (group 2 bindings 2 and 3). fix(v2) frame look: v1's AgX then v1's noon LUT (group 2, render/grade.js) (F.look). M5e: under a storm
 // (F.storm.x) the scene is graded first, in HDR before the exposure (v1's post grade): the rainbow on what lies past
 // ≈ 900 m (the scene's depth, loaded once a pixel), the storm's steel (flattened, cooler, darker), a vignette that
 // closes in, the clearing's warm lift, the lightning's flash (the whole scene lit blue-white; its lift in scene light,
@@ -114,9 +114,6 @@ ${mode === 'bow' ? `  // the depth is read only for the bow (its distance mask a
   // clearing rows, after the exposure); here only the flash: the whole scene lit blue-white, its lift held at the day's level
   return c * (vec3f(0.85, 0.92, 1.12) * (F.rain.y * 3.0) + 1.0) + vec3f(0.6, 0.68, 0.9) * (F.bow.z * ${FLASH_ADD});
 }`}
-fn aces(x: vec3f) -> vec3f {
-  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
-}
 fn srgb(c: vec3f) -> vec3f {
   let lo = c * 12.92;
   let hi = 1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055;
@@ -132,15 +129,14 @@ fn srgb(c: vec3f) -> vec3f {
     c = c * (1.0 + min(lr.w, 0.0)) + vec3f(max(lr.w, 0.0) * ${LENS_RAIN.glintHdr} / max(F.params.x, 1e-6));
   }`}
   ${mode === 'plain' ? '' : mode === 'storm' ? 'c = stormGrade(c, px, v.ndc);' : 'if (F.storm.x > 0.5) { c = stormGrade(c, px, v.ndc); }'}
-  // fix(v2) frame look: v1's camera (F.look.x > 0: AgX, then v1's LUT at F.look.y on the encoded picture) or M2's ACES (?look=v2)
+  // fix(v2) frame look: v1's camera (AgX, then v1's LUT at F.look.y on the encoded picture)
   // the post chain: the bloom (exposed HDR, thresholded and blurred) added before the tone curve, so a glow rolls off as the light does
   // feat/v2-look-ponlai: the night's Purkinje shift on the exposed colour, before the bloom's glow (render/purkinje.js; 0 by day)
   var e = c * F.params.x;
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
   var x = e + textureSampleLevel(tBloom, sLut, v.pos.xy / dim, 0.0).rgb * PO.b.x;
-  var o: vec3f;
-  if (F.look.x > 0.0) { o = srgb(agx(x)); } else { o = srgb(aces(x)); }
+  var o = srgb(agx(x));
   if (F.look.y > 0.0) { o = mix(o, textureSampleLevel(tLut, sLut, clamp(o, vec3f(0.0), vec3f(1.0)) * (16.0 / 17.0) + 0.5 / 17.0, 0.0).rgb, F.look.y); }
   o += vec3f(dither(v.pos.xy, PO.b.y));   // the 8-bit swap chain's bands broken by a fixed ±1 LSB triangular pattern (render/bloom.js)
   return vec4f(o, 1.0);

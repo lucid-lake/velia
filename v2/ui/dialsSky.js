@@ -3,7 +3,7 @@
 // mirrored, at 0.8 x --lk-d. The Pro panel (PRO on) and the performance panel (?perfhud=1, Setup) step inward beside their dial (the Pro
 // panel right of the Chart, the perf panel left of the Coach), so nothing overlaps whichever are up. A tablet stacks the dials on the
 // left as before (its skipper's line is wider). A phone keeps ui/flat.js's compact corners (every rule guards .lk-flat). The show rules are
-// ui/dials.js's (lk-dm-off, lk-dm-dim), untouched. ?cockpit=wide: the old coaming and the dials in the bottom corners (one release).
+// ui/dials.js's (lk-dm-off, lk-dm-dim), untouched. ?dials=cockpit or top: the old coaming and the dials in the cockpit.
 // A race (html.v2-regatta, v2/regatta/ui.js) owns the top corners (the clock pill top-left, the timing tower top-right): the sky rules
 // stand down there and the dials take ui/dials.js's bottom corners again, still shown (the owner: the dials always shown in Regatta).
 //   mountDialsSky(doc)   → { dispose() }   adds html.lk-sky and its style

@@ -2,7 +2,7 @@
 // the cruise mode, difference is the boat will not automatically sail to it";'s mark). The gesture is Cruise's
 // (src/modes/chill/markTap.js DoubleTap: two taps within 350 ms and 24 px, no drag between); the mark only lights the beacon
 // (render/waymark.js): no autopilot, the helm and the sheets stay the player's. A double-tap near the mark clears it; a new one moves
-// it; the beacon's arrival clears it (main.js). Off with the beacon (?beacon=0).
+// it; the beacon's arrival clears it (main.js).
 // It keeps clear of Sail's other gestures: a drag (the look) or a second finger (the camera's pinch) cancels the pair; a tap on an
 // upright phone's lower band (the helm strip and the one-thumb steer zone) never counts; a mouse counts only its main button; the
 // listener is on the canvas only (the bar, the cockpit's DOM and the chart take their own taps).

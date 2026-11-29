@@ -34,6 +34,5 @@ test('the sky match: v1\'s polariser over it is the fitted whole-sky curve (lum 
   assert.ok(Math.abs(SKY_MATCH.lum * SKY.lum - 1.62) < 1e-12 && Math.abs(SKY_MATCH.sat * SKY.sat - 1.2) < 1e-12);
   assert.match(SKY_CURVE_WGSL, /fn skyMatch/); assert.match(SKY_CURVE_WGSL, /fn polarSky/);
   assert.deepEqual(FRAME_FIELDS.find(([n]) => n === 'look'), ['look', 'vec4f', 4]);   // the spume's and the wind's rows follow it
-  assert.equal(parseV2Flags('?look=v2').look, 'v2'); assert.equal(parseV2Flags('').look, null);
   assert.equal(parseV2Flags('?grade=0').grade, '0');
 });

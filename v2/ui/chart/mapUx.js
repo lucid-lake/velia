@@ -1,5 +1,4 @@
-// The map's crosshair, layers and wake (owner go 2026-11-18 with the defaults; on by default, ?mapux=0 turns them off for
-// one release): three ideas from the map screens of open-world and sailing games, in the chart's quiet manner:
+// The map's crosshair, layers and wake (2026-11-18, with the defaults): three ideas from the map screens of open-world and sailing games, in the chart's quiet manner:
 //   cursor   a thin full-width crosshair that eases after the pointer (an exponential follow, tau 0.1 s, frame-rate independent;
 //            none under reduced motion), snaps to a shown point within 22 px (the ring tightens, the point lifts), and reads the
 //            spot under it: bearing (true) and distance from the boat, else latitude and longitude. A mouse only: a finger has no hover.

@@ -226,7 +226,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   return {
     stats, load, prime: () => load(), addParts,
     get ruinHidden() { return ruinHidden; },
-    hideRuin(v = true) { ruinHidden = !!v; },   // the owner's ruling (src/core/features.js oldRuin): v1's ruin off where no tea house replaces it
+    hideRuin(v = true) { ruinHidden = !!v; },   // the owner's ruling (2026-11-18): v1's ruin off where no tea house replaces it
     get shown() { return shown; }, set shown(v) { shown = !!v; },   // the in-page A/B (tools/v2-ab-world.mjs): every draw off and on
     get flags() { return flags; }, get sites() { return flagSites; },
     // each frame (fill): the scene's time for the waterfall; the flags from the wind at windT (the wind's clock), their wave on

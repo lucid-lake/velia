@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { cameraPose, NEAR, FOV } from '../engine/camera.js';
 import { exposureFactor, EXPOSURE, NIGHT_GAIN, NIGHT_KNOTS, nightGain, groundLight, waterKeep, stormExposure } from '../sim/exposure.js';
 import { exposureAt } from '../../src/sim/timeOfDay.js';
-const ef2 = (x, e, E = undefined, m = 0) => exposureFactor(x, e, E, m, 'v2');   // M2's camera (?look=v2)
+const ef2 = (x, e, E = undefined, m = 0) => exposureFactor(x, e, E, m, 'v2');   // M2's camera (the reference waterKeep measures against)
 import { CAMERAS } from '../../src/sim/core/presets.js';
 
 const close = (a, b, e = 1e-9) => a.every((x, i) => Math.abs(x - b[i]) < e);
@@ -32,7 +32,7 @@ test('campos/camlook, camyaw/campitch and camfov', () => {
   assert.ok(Math.abs(Math.asin(t.fwd[1]) * 180 / Math.PI + 10) < 1e-9, 'a pitch alone keeps the preset\'s yaw');
 });
 
-test('M2 exposure (?look=v2, the A/B): the base for a high sun, more toward dusk, capped, linear in ?exposure', () => {
+test('M2 exposure (the reference camera): the base for a high sun, more toward dusk, capped, linear in ?exposure', () => {
   assert.ok(Math.abs(ef2(6, 70) - EXPOSURE.base) < 1e-12);
   assert.ok(Math.abs(ef2(6, 85) - EXPOSURE.base) < 1e-12, 'never darker than the base');
   const noon = ef2(6, 72), seven = ef2(6, 15), dusk = ef2(6, 4), night = ef2(6, -20);

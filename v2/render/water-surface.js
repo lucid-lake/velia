@@ -4,7 +4,7 @@
 //   (src/waters/ultra/LICENSE; ATTRIBUTION.md). The permission notice applies to the ported foam bake, foam erosion and
 //   shading, crest subsurface and glint below.
 // Pure: constants, the JS twins the tests call (v2/tests/water-surface.test.mjs) and the WGSL render/water.js includes.
-// What each part is (render/water.js WATER_DRAW_WGSL uses them; ?m1=0 is the water before, the A/B):
+// What each part is (render/water.js WATER_DRAW_WGSL uses them; water.m1 = false is the water before, an in-page A/B):
 //   1. v1's short-wave fades (sim/spectrum.js FADES): the h0 table, no per-frame cost.
 //   2. v1's slope gain (src/water.js BAY_SLOPE = 2: the bay sim's slopes × 2 against its heights, shading only). v2 runs one FFT
 //      whose 85 m and 12 m tiles hold the lake's and the bay's waves summed, so the gain is the same energy:
@@ -19,8 +19,8 @@
 //   6. Ultra's crest subsurface: sun through thin crests seen against the sun (its k1 term, the crest's height in Hs units).
 //   7. Ultra's glint: its height-correlated Smith term over the slope variance from the mips (on v1's Beckmann lobe: GGX's tails
 //      greyed the navy), its facet glitter with the twinkle smoothed (a slow crossfade, a capped count, cells of 4 px and more), rolled off as before.
-//   8. web-ocean-3d's backlit crest glow (bit crest, ?crest=0 the A/B: Ultra's k1 of step 6 in its place) and its wave body,
-//      the "jelly" (bit jelly, ?jelly=0): SURF.crest and SURF.jelly below. Port of web-ocean-3d (MIT, LICENSES/web-ocean-3d-MIT.txt).
+//   8. web-ocean-3d's backlit crest glow (bit crest; off: Ultra's k1 of step 6 in its place) and its wave body,
+//      the "jelly" (bit jelly): SURF.crest and SURF.jelly below. Port of web-ocean-3d (MIT, LICENSES/web-ocean-3d-MIT.txt).
 // Not here: step 4 (gust patches and v1's two fine gust ripples) is the spume and wind helper's (W1).
 
 export const SURF = Object.freeze({

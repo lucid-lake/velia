@@ -2,7 +2,7 @@
 // answers the round mini map gives in one look, which way she heads and where she is. Pure: no DOM; src/ui/chartplotter.js draws
 // what these return (its `glance` option, v2/ui/sail.js).
 //   north-up by default: players know Lake Tahoe's outline north-up (the bay opening east, the long lake north), so the shore on the
-//     dial matches the lake in their head; the boat mark turns with her heading. ?chartup=head keeps the old heading-up card.
+//     dial matches the lake in their head; the boat mark turns with her heading.
 //   the zoom: the smallest of GLANCE.scales (the rim's radius, m) with land and one landmark (a birthplace or an anchorage other than
 //     the one she is at) inside GLANCE.fit of the rim, so a shore she can name is always on the card; a step down waits for a margin
 //   the place line: where she IS in plain words, from the map's own names: a birthplace she is at ("Lakeside Marina", "Off
@@ -11,7 +11,6 @@
 //   glanceScale(probe, prevR)  → { rimM, ringNm, label }   probe: { landM, markM } (distances, Infinity: none within reach)
 //   probeAround(heightAt, x, z, marks) → { landM, markM }   land: the nearest ground above the lake on 24 bearings, out to reach
 //   placeLine({ x, z }, { places, names, regions, landM }) → a short string (≤ GLANCE.maxChars)
-//   chartUp(flag)              → 'north' | 'head'   (?chartup=head: heading-up)
 import { NAMES } from './chartModel.js';
 import { regionsOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
@@ -28,8 +27,6 @@ export const GLANCE = Object.freeze({
   bearings: 24,
   maxChars: 18,      // the place line fits the dial's foot at 176 px
 });
-
-export const chartUp = (flag) => (flag === 'head' ? 'head' : 'north');   // flag: ?chartup= (v2/engine/flags.js)
 
 // the probe: the nearest land (ground above the lake, the shore itself) on n bearings, out to the largest scale's fit; and the
 // nearest landmark past hereM. heightAt(x, z): m above the lake (negative: the bed). marks: [{ x, z }].

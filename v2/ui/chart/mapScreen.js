@@ -10,7 +10,7 @@
 //   gone      the chart stops (no frame loop)
 // Desktop and tablet (data-map-card=panel): the host fills the shell and the card is the slim left panel (PANEL_CSS). A phone
 // (data-map-card=box): the approved phone card (layout A, ui/phoneCard.js) stays; the chart takes the left box where its mini chart was.
-//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, home, ux, showTessie, deepAt });   ux: ?mapux=1's mock (liveChart.js)
+//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, home, ux, showTessie, deepAt });   ux: the crosshair, layers and wake (liveChart.js)
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, CHART_TIMING } from './liveChart.js';

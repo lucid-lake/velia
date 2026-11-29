@@ -18,7 +18,7 @@ const BERTHS = freeBerths(H, { occupied: [5, 7, 13, 15] });
 const OUTLINE = hullOutline(15);
 
 // a steady lake wind on the one field (no gusts, no wander, no terrain) with the marina's shelter
-export const shelteredWind = (windFrom, windMs) => { const f = new WindField({ seed: 1, base: { dirDeg: windFrom, speedMs: windMs }, gust: { strength: 0 }, shift: { deg: 0 } }); f.shelter = marinaShelter({}); return f; };
+export const shelteredWind = (windFrom, windMs) => { const f = new WindField({ seed: 1, base: { dirDeg: windFrom, speedMs: windMs }, gust: { strength: 0 }, shift: { deg: 0 } }); f.shelter = marinaShelter(); return f; };
 
 export function homeRun({ windFrom = 200, windMs = 4, from = { x: 12800, z: -855, headingDeg: 163, speed: 2.4 }, until = (P) => !P.running && P.state !== 'idle', maxS = 420, inputAt = null, S = undefined, shelter = false, heightAt = null } = {}) {
   const wind = shelter ? shelteredWind(windFrom, windMs) : { sample: (x, z, t) => steadyWind(windMs, windFrom)(x, z, t) };

@@ -7,7 +7,7 @@
 //   where to  the bar is All · Places · Anchorages; a chip shows its kind alone and opens the nearest card, Sail here first; a second tap the next
 //             nearest; All restores and closes; the wake needs no chip
 //   water     a click on open water opens its card (Set as target, Add waypoint) and the menu stays open; Set as target sets Sail's
-//             mark and NAV sails to it; two waypoints draw the route; on land both refuse in plain words; ?mapux=0: no crosshair or layers
+//             mark and NAV sails to it; two waypoints draw the route; on land both refuse in plain words
 //   phone     the box's Layers button opens the grid of the same chips; a chip works
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { chromium } from 'playwright-core';
@@ -272,13 +272,6 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ center: { x: -100, z: -240 }, mpp: 2.6, animate: false }); }); await wait(page, 900);
   await shot(page, '17-wake-last-three-voyages');
   check(errors.length === 0, `wake voyages: no page errors (${errors.slice(0, 3).join(' | ')})`);
-  await ctx.close();
-}
-// ---------------- ?mapux=0: none of it; the water's card stays (it is the chart's own) ----------------
-{
-  const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } }, `${Q}&mapux=0`);
-  check(await page.evaluate(() => !document.querySelector('.lk-livechart .lkc-layers') && !document.querySelector('.lk-livechart .lkc-xh') && !window.__velia.m4.ui.services.get('mapWake')), '?mapux=0: no layers, no crosshair, no wake');
-  check(errors.length === 0, `?mapux=0: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
 // ---------------- a phone: the box's Layers button ----------------

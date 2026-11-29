@@ -9,8 +9,6 @@
 //     toward cyan; the water lands at −79°, on the brand's navy, not on v1's brighter blue). Read at the follow camera's pose of
 //     that day (v1's orbit: ?campitch=20&camdist=3.5&camtilt=0): the owner's Boat view (8fc209dc, 2026-11-18: pitch 8°, 3.95
 //     hull lengths, the 5.5° tilt) looks at that box at a grazing angle, where the water is mostly mirror (24, 65, 103 there);
-//   ?look=v2 still draws the camera before it: noon cam E's clear sky reads the camera before's 48, 90, 151 within 10 levels
-//     (a fixed camera, so the lock does not move with the Boat view), and the deep water differs from the default's.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/frameLook.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -22,10 +20,9 @@ const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : proces
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 export const V1 = Object.freeze({ sky: [45, 137, 184], up30: [7, 114, 166] });
 export const NAVY = Object.freeze([29, 39, 88]);
-export const BEFORE = Object.freeze({ sky: [48, 90, 151] });   // ?look=v2, the camera before 2026-11-14, noon cam E
 export const BRAND_NAVY = Object.freeze([0x18, 0x34, 0x61]);
 const W = 1280, H = 720, TOL = 10;
-export const V1_DECK = 0.6;   // v1's CLOUD_DECK coverage, the deck v1's samples (V1, BEFORE) were taken under
+export const V1_DECK = 0.6;   // v1's CLOUD_DECK coverage, the deck v1's samples (V1) were taken under
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -62,10 +59,6 @@ try {
   const hLo = Math.min(n0.h, nb.h) - 5, hHi = Math.max(n0.h, nb.h) + 5;
   check(Math.abs(n.L - n0.L) <= 3 && Math.abs(n.C - n0.C) <= 6 && n.h >= hLo && n.h <= hHi,
     `the deep water ${deep.join(', ')} stays navy: L* ${n.L.toFixed(1)} (${n0.L.toFixed(1)}), C ${n.C.toFixed(1)} (${n0.C.toFixed(1)}), h ${n.h.toFixed(0)}° in ${hLo.toFixed(0)}…${hHi.toFixed(0)}°`);
-  const old = median((await shot(`${POSE}&look=v2`, true)).png, box);
-  const ev2 = await pair('hour=13&cam=E&look=v2'), dv2 = ev2.sky ? ev2.sky.map((x, i) => Math.abs(x - BEFORE.sky[i])) : [999];
-  check(Math.max(...dv2) <= TOL && old.some((x, i) => Math.abs(x - deep[i]) > 2),
-    `?look=v2 draws the camera before: cam E's sky ${ev2.sky?.join(', ')} vs ${BEFORE.sky.join(', ')} within ${TOL} (max ${Math.max(...dv2)}); the deep water ${old.join(', ')}, not the default's ${deep.join(', ')}`);
 } finally { await browser.close(); }
 if (fails) { console.log(`${fails} FAIL`); process.exit(1); }
 console.log('all PASS');

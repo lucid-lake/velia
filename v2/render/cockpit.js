@@ -270,7 +270,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   P('ck-blend-dw', { write: true, blended: true });
   P('ck-blend-po', { write: false, blended: true, bias: true });
 
-  const fl = parseV2Flags(globalThis.location?.search ?? ''), trim = fl.cockpit !== 'wide' && fl.dials !== 'cockpit' && fl.dials !== 'top';   // the trimmed coaming is the default (render/cockpit/trim.js)
+  const fl = parseV2Flags(globalThis.location?.search ?? ''), trim = fl.dials !== 'cockpit' && fl.dials !== 'top';   // the trimmed coaming is the default (render/cockpit/trim.js)
   const isPhone = phone ?? feature('cockpitModel').tier === 'phone';   // src/core/features.js: a phone-sized frame of a phone or tablet
   const bake = cockpitBake({ phone: isPhone, w: globalThis.innerWidth ?? 16, h: globalThis.innerHeight ?? 9 });
   const url = bake === 'phone' ? new URL('../assets/cockpit/phone.ckb.gz', import.meta.url) : bake === 'wide' ? new URL('../assets/cockpit/wide.ckb.gz', import.meta.url) : new URL('../assets/cockpit/desktop.ckb.gz', import.meta.url);   // three literals: a build emits each
@@ -287,7 +287,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
       dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
       stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the anchor rotary) clear REEF's numbers
-      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?cockpit=wide: the old coaming
+      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
     }
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);

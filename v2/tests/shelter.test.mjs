@@ -1,6 +1,6 @@
 // The marina's shelter (v2/sim/shelter.js; src/sim/wind-modifiers.js harbourShelter): inside Lakeside Marina's breakwater the one wind
 // field gives about 40 % of the lake's wind, ramped smoothly over the walls and the gap; everything reading the field (the boat, the
-// water's wind texture and its worker) sees the same; the lake outside is untouched to the bit; ?shelter=0 turns it off. With it the
+// water's wind texture and its worker) sees the same; the lake outside is untouched to the bit (compared with a field with no shelter). With it the
 // harbour pilot gets her out of the slip in the marina's afternoon breeze (200 degrees, 11 m/s: pinned on the dock's head without it),
 // and the home pilot judges its wind line on the wind at her berth.
 import test from 'node:test';
@@ -10,7 +10,6 @@ import { WindField } from '../../src/sim/wind.js';
 import { windState, applyWindState } from '../../src/sim/wind-texture.js';
 import { shelterAt } from '../../src/sim/wind-modifiers.js';
 import { marinaShelter, SHELTER } from '../sim/shelter.js';
-import { parseV2Flags, V2_ROWS } from '../engine/flags.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { createSeamanship, piersOf } from '../sim/seamanship.js';
 import { listBirthplaces, birthPose } from '../sim/birthplace.js';
@@ -22,11 +21,10 @@ const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.jso
 const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour');
 const BERTH = [HOME_ROUTE.berth.x, HOME_ROUTE.berth.z], MID = [12895, -515], OPEN = [12700, -1100];
 // a steady lake wind on the real field (no gusts, no wander, no terrain): what changes in the basin is the shelter alone
-const field = (dirDeg, speedMs, flags = {}) => { const f = new WindField({ seed: 1, base: { dirDeg, speedMs }, gust: { strength: 0 }, shift: { deg: 0 } }); f.shelter = marinaShelter(flags); return f; };
+const field = (dirDeg, speedMs, sheltered = true) => { const f = new WindField({ seed: 1, base: { dirDeg, speedMs }, gust: { strength: 0 }, shift: { deg: 0 } }); f.shelter = sheltered ? marinaShelter() : null; return f; };
 
 test('the field: about 40 % of the lake\'s wind at her berth and in the basin, the direction kept; the open lake untouched to the bit', () => {
-  const on = field(200, 11), off = field(200, 11, { shelter: '0' });
-  assert.equal(off.shelter, null, '?shelter=0: no shelter');
+  const on = field(200, 11), off = field(200, 11, false);
   for (const [x, z] of [BERTH, MID]) {
     const a = on.sample(x, z, 5), b = off.sample(x, z, 5);
     assert.ok(Math.abs(a.speed / b.speed - SHELTER.k) < 1e-9, `${(a.speed / b.speed).toFixed(3)} of the lake's at (${x}, ${z})`);
@@ -37,7 +35,7 @@ test('the field: about 40 % of the lake\'s wind at her berth and in the basin, t
 });
 
 test('the ramp: no step over the gap or a wall, the lake\'s wind whole 15 m out', () => {
-  const sh = marinaShelter({});
+  const sh = marinaShelter();
   // a line from open water north of the gap, through it, into the basin; and one across the west wall
   for (const [[x0, z0], [x1, z1]] of [[[12890, -610], MID], [[12830, -520], MID]]) {
     let last = shelterAt(sh, x0, z0);
@@ -50,7 +48,7 @@ test('the ramp: no step over the gap or a wall, the lake\'s wind whole 15 m out'
 });
 
 test('one wind: the water\'s wind texture and the worker\'s field read the same sheltered wind', () => {
-  const on = field(270, 12), off = field(270, 12, { shelter: '0' });
+  const on = field(270, 12), off = field(270, 12, false);
   const size = 64, ext = 256, cx = 12896, cz = -528, cell = ext / size;
   const A = on.toTexture(size, ext, 3, cx, cz), Bt = off.toTexture(size, ext, 3, cx, cz);
   const at = (T, x, z) => { const i = Math.floor((x - (cx - ext / 2)) / cell), j = Math.floor((z - (cz - ext / 2)) / cell), p = j * size + i; return Math.hypot(T[2 * p], T[2 * p + 1]); };
@@ -61,16 +59,9 @@ test('one wind: the water\'s wind texture and the worker\'s field read the same 
   assert.ok(Math.abs(worker.sample(...MID, 3).speed / on.sample(...OPEN, 3).speed - SHELTER.k) < 1e-6, 'the worker\'s field in the basin');
 });
 
-test('?shelter=0 is a flag row (the A/B); unset, the shelter is on', () => {
-  assert.ok(V2_ROWS.some((r) => r.name === 'shelter'));
-  assert.equal(parseV2Flags('?shelter=0').shelter, '0');
-  assert.ok(marinaShelter(parseV2Flags('')).zones.length === 1);
-  assert.equal(marinaShelter(parseV2Flags('?shelter=0')), null);
-});
-
 // the harbour pilot from the slip with no input in a wind from the real field (sheltered or not), on the flat test bed
-function sailOut(flags) {
-  const wind = field(200, 11, flags), pose = birthPose(ROW, { windDeg: 200 });
+function sailOut(sheltered) {
+  const wind = field(200, 11, sheltered), pose = birthPose(ROW, { windDeg: 200 });
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -7, wind, start: pose });
   const sea = createSeamanship({ B, depthAt: () => 7, piers: PIERS, say: () => {}, timeScale: 1 });
   B.sea = sea; sea.berth(pose.berth);
@@ -84,16 +75,16 @@ function sailOut(flags) {
 }
 
 test('the marina\'s afternoon breeze (200 degrees, 11 m/s): sheltered, the pilot takes her out to open water; the lake\'s wind in the basin pins her', () => {
-  const on = sailOut({}), off = sailOut({ shelter: '0' });
+  const on = sailOut(true), off = sailOut(false);
   assert.ok(Math.abs(on.felt - 4.4) < 0.05, `she feels ${on.felt.toFixed(2)} m/s in the slip`);
   assert.equal(on.state, 'done', `sheltered: ${on.state} ${on.why ?? ''}`);
   assert.ok(on.doneT < 180, `on open water at ${on.doneT?.toFixed(0)} s`);
-  assert.deepEqual([off.state, off.why], ['taken', 'stuck'], 'unsheltered: pinned (the A/B)');
+  assert.deepEqual([off.state, off.why], ['taken', 'stuck'], 'unsheltered: pinned');
 });
 
-test('Sail here home in a 9 m/s lake wind: judged on the wind at her berth (3.6 m/s sheltered) she is brought in; with ?shelter=0 she waits outside', () => {
-  for (const [flags, want, line] of [[{}, 'prep', 'pilotHome'], [{ shelter: '0' }, 'prep', 'pilotWait']]) {
-    const wind = field(270, 9, flags);
+test('Sail here home in a 9 m/s lake wind: judged on the wind at her berth (3.6 m/s sheltered) she is brought in; with no shelter she waits outside', () => {
+  for (const [sheltered, want, line] of [[true, 'prep', 'pilotHome'], [false, 'prep', 'pilotWait']]) {
+    const wind = field(270, 9, sheltered);
     const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -7, wind, start: { x: 12875, z: -700, headingDeg: 165, speed: 2 } });
     const said = [], sea = createSeamanship({ B, depthAt: () => 7, piers: PIERS, say: () => {}, timeScale: 1 });
     B.sea = sea;
@@ -101,6 +92,6 @@ test('Sail here home in a 9 m/s lake wind: judged on the wind at her berth (3.6 
     B.step(1 / 60, { steer: 0, pull: 0 });
     assert.equal(H.start(), true);
     assert.equal(H.state, want);
-    assert.deepEqual(said, [line], JSON.stringify(flags));
+    assert.deepEqual(said, [line], `sheltered ${sheltered}`);
   }
 });

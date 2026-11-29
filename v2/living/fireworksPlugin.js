@@ -19,7 +19,7 @@ import { createFireworksAudio } from '../audio/fireworks.js';
 import { showNeed, createLazy } from '../sim/lazyShow.js';   // the show's script off the boot path (perf/v2-phone-load)
 import { createOccluder } from '../sim/fireworksOcclude.js';   // the bursts' light behind the land (owner, 2026-11-18)
 import { createSolids } from '../sim/solids.js';   // L3: v1's solid props (src/fireworks/solids.js, copied three-free): the barges, tugs and patrol boats stop our boat
-import { fireworksSite, inShowScene, showStartHeading, showStartPose } from '../sim/fireworksSite.js';   // the launch site: the bay (default) or past the mouth (?fwsite, the 2026-11-18 A/B)
+import { fireworksSite, inShowScene, showStartHeading, showStartPose } from '../sim/fireworksSite.js';   // the launch site: past the mouth (?fwsited m)
 import { isHighlightDay } from '../../src/sim/day.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { feature } from '../../src/core/features.js';

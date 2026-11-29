@@ -149,7 +149,7 @@ var<workgroup> w1: array<vec4f, 256>;
 }`;
 
 export const ASSEMBLE_WGSL = (fs, dt, rec = SEA.foamRecovery) => `${COMMON(fs)}
-const DT = ${dt}; const REC = ${rec};   // #56 M1: the foam's memory (render/water-surface.js SURF.foamRec; ?m1=0 Ultra's 0.7)
+const DT = ${dt}; const REC = ${rec};   // #56 M1: the foam's memory (render/water-surface.js SURF.foamRec; m1 false: Ultra's 0.7)
 @group(1) @binding(0) var<storage, read> p0: array<vec4f>;
 @group(1) @binding(1) var<storage, read> p1: array<vec4f>;
 @group(1) @binding(2) var<storage, read_write> turb: array<f32>;
@@ -288,8 +288,8 @@ export const LITE_TAPS = Object.freeze({ land: Object.freeze({ offsets: [-1.2, 0
 // sun's 20 degrees) and v1's camera (its fixed exposure and AgX) holds the navy: the body's sky light x `body` at the storm's
 // full dark, fitted at the follow camera (5, 7, 16) and checked at dusk (8, 9, 15 against 5, 7, 13)
 // fix(v2) frame look: under v1's camera (AgX, then v1's LUT, which lifts a dark blue's chroma × 1.25) the same body read a
-// bright blue (1, 10, 34 at the follow camera), so the body's storm light is re-fitted for it (bodyV1); ?look=v2 keeps 45
-export const STORM_WATER = Object.freeze({ body: 45, bodyV1: 15, foam: 0.6, capLit: 0.75,
+// bright blue (1, 10, 34 at the follow camera), so the body's storm light is re-fitted for it (bodyV1; the ACES camera's was 45)
+export const STORM_WATER = Object.freeze({ bodyV1: 15, foam: 0.6, capLit: 0.75,
   // round 4: the persistent marbled field (jacL's age band, the lace's two scales per m, the web's threshold fresh → old and its
   // softness, the core's age band, opacities and light, the far footprint band m/px and the sheen's share), the caps kept;
   // ageJ [0.5, 0.85] → [0.65, 0.9] with the calmer storm sea (sim/stormSea.js, 2026-11-26): its smaller waves fold less deep, so
@@ -334,7 +334,7 @@ fn w2Back(t: vec4f) -> vec4f {
 `;
 export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState()) => `diagnostic(off, derivative_uniformity);
 ${detail && !lite ? WATER2_WGSL : ''}
-const STORM_BODY = ${STORM_WATER.body.toFixed(1)}; const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
+const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
 ${HEAD(fs)}
 ${ATMO_WGSL}
 ${SKY_READ}
@@ -581,7 +581,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // --- the wind on the water (render/windWater.js, audit W1–W3): the local wind, the lanes, the gust patch ---
   let wl = windLocal(v.world.xz); let wv = wl.xy; let localU = length(wv); let aroundU = wl.z;
   let fpV = v1Footprint(toEye);
-  // off by default, 2026-11-26 (?lanes=on restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
+  // off by default, 2026-11-26 (hook.setWindFx restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
   var lane = 0.0;   // W3: v1's wind lanes as drawn (signed: rough lanes, smooth slicks), along the local wind
   var lanePos = 0.0;   // its positive part (the lanes' darkening, the roughening and the spume read it)
   if (localU > ${STREAK_ONSET[0]}.0) {
@@ -599,7 +599,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   var sl = vec2f(0.0); var slC = vec2f(0.0); var vr = vec2f(0.0); var jac = 1.0;
   var jacL = 1.0;   // the folds of the 600 and 85 m tiles alone (the whitecaps read the 12 m tile's through foldCells)
   var gn = v.gain;
-  let on = SU.hs.w > 0.5;   // #56 M1 (?m1=0, water.m1 = false: the water before)
+  let on = SU.hs.w > 0.5;   // #56 M1 (water.m1 = false: the water before)
   // the displacement tiles first: the folds (the foam) and, #56 M1, the long waves' height here (v1's eta, the MTF's and the crest's)
   var eta = 0.0;
   for (var c = 0u; c < CPU_C; c++) {
@@ -690,14 +690,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
   // the light on the surface (the foam's): the sky's irradiance (four 45° samples × π) and the sun's
-  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((select(STORM_BODY, STORM_BODY_V1, F.look.x > 0.0) - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
+  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
   let s = normalize(F.sun.xyz);
   let rCam = Rg + F.sky.z;
   let sunPerp = F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
   // the glint over a lobe never narrower than half the clean sea's for the wind (a glitter path stays broad from the
   // sub-pixel ripples), rolled off softly toward 4 × the sky's luminance round the sun: no facet blows a pixel to white
   // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance, its facet glitter with the twinkle smoothed
-  // (render/water-surface.js); ?m1=0 v1's Beckmann lobe
+  // (render/water-surface.js); m1 off: v1's Beckmann lobe
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
   if (suOn(${SURF_BITS.glint}u)) {
@@ -1056,7 +1056,7 @@ export function coarseGridIndices(side) {
 }
 
 // --- the GPU side ---
-export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT }) {   // sea: the sea state (?sea=; v2/sim/spectrum.js SEA_STATES)   // crest, jelly: ?crest=0, ?jelly=0 (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
+export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT }) {   // sea: the sea state (v2/sim/spectrum.js SEA_STATES)   // crest, jelly: off for an A/B (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
   const seaSt = seaState(seaName), seaId = seaSt.id;   // the sea state's row: its tables (seaId) and its place weights (the real sea: the fetch law's at every point)
   const count = C * NN, ST = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
   const buf = (label, bytes, usage, init = null) => { const b = device.createBuffer({ label, size: bytes, usage, mappedAtCreation: !!init }); if (init) { new Float32Array(b.getMappedRange()).set(init); b.unmap(); } return b; };
@@ -1227,7 +1227,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
     get significantHeight() { return hs; },
     windTexture,   // audit W1–W3: main.js uploads sim/windTex.js's fills into it
     // #56 M1's shading on (true) or the water before (false), live: the in-page A/B (tools/v2-ab-m1.mjs). The fades are the h0
-    // table's (fixed at load: ?m1=0 builds M5c's); this switch is the shading's (the slope gain, MTF, mirror ray, foam, crest, glint)
+    // table's (fixed at load: m1 false builds M5c's); this switch is the shading's (the slope gain, MTF, mirror ray, foam, crest, glint)
     get m1() { return surfU[3] > 0.5; },
     set m1(v) { surfU[3] = v ? surfDef : 0; device.queue.writeBuffer(surfBuf, 0, surfU); },
     // the parts one by one (render/water-surface.js SURF_BITS: the ablations, the per-part A/B)

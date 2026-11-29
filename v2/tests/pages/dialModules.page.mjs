@@ -2,8 +2,7 @@
 // 2026-11-25; v2/ui/dialsV2.js) on live pages:
 //   the trimmed coaming (the default, owner 2026-11-27: render/cockpit/trim.js, lens.js, ui/dialsSky.js): no dial pods, no BINOS or
 //     VHF; the ends are a boat's quarters (the unit test holds their radius) and no point of them is higher on screen than the console's top line;
-//     the 3D binoculars on deck glow under the pointer and a click raises the glasses; ?cockpit=wide
-//     keeps the old coaming and the dials in the bottom corners
+//     the 3D binoculars on deck glow under the pointer and a click raises the glasses
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the Pro instruments and the
 //     performance panels, the throttle, the fold tabs; no left-edge column
@@ -301,14 +300,6 @@ try {
     await ctx.close();
   }
 
-  // ---------------- ?cockpit=wide: the old coaming for one release ----------------
-  {
-    const { ctx, page } = await open(`${Q}&hud=full&cockpit=wide`, { w: 1280, h: 720 });
-    const B = await boxes(page);
-    const pods = await page.evaluate(() => { const r = window.__velia.m4.cockpit?.rig; return !!r && !!r.nodes[r.json.roles.inst.g].visible && !r.json.trim; });
-    check(pods && B.chart.x + B.chart.w / 2 < 1280 / 3 && B.wind.x + B.wind.w / 2 > 2 * 1280 / 3 && B.chart.y + B.chart.h > 660 && B.wind.y + B.wind.h > 660, `?cockpit=wide: the old coaming with its pods, the dials bottom-left and bottom-right (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
-    await ctx.close();
-  }
   // ---------------- a tablet (no cockpit: the finger's hands) ----------------
   {
     const { ctx, page, errors } = await open(`${Q}&hud=full`, { w: 1180, h: 820, ctxOpts: { isMobile: true, hasTouch: true, userAgent: IPAD } });

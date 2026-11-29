@@ -1,9 +1,9 @@
-// The crew turns the least (v2/render/boat/crew.js TURN; on by default, ?crewturn=0 the old crossings): through a tack, a gybe, a
+// The crew turns the least (v2/render/boat/crew.js TURN): through a tack, a gybe, a
 // cross from seat to seat and a trip to the far winch and back, her body's yaw (read from the posed figure: the thighs, as the skin
 // is drawn) goes the short way between her stations. From her seat (facing inboard) to her winch (facing forward) and across to the
 // new seat (facing inboard again) is 180° in all, one way; she crosses facing the bow in side steps and backs onto the new seat, as
 // a crew does in a small cockpit. Checked: the yaw turned through each manoeuvre, no move turning over 180°, no turn back within a
-// move, no turn on the spot (hips nearly still), the old crossings still behind the flag.
+// move, no turn on the spot (hips nearly still).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,6 @@ import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { createBoatCrew } from '../render/boat/crew.js';
 import { CREW_LOOKS } from '../render/boatCrew.js';
-import { parseV2Flags } from '../engine/flags.js';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
 const J = asset.json, rig = createFigureRig(J, createClips(asset)), bi = (n) => J.bones.indexOf(n);
@@ -30,8 +29,8 @@ const trim = (dir) => (t) => ({ heel: 0.15 * dir, pitch: 0, boom: 0.4 * dir, rud
 const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [fenders, 10], 'far winch and back': [trim, 16] };
 
 // her body's yaw each frame (the facing of the pelvis from the posed thighs: atan2 of the right-hand way), the hips, which move
-function run(f, T, leastTurn = true) {
-  const C = createBoatCrew({ idle: false, leastTurn }), out = [];
+function run(f, T) {
+  const C = createBoatCrew({ idle: false }), out = [];
   for (let t = 0; t < T; t += 1 / 60) {
     C.step(1 / 60, f(t)); rig.pose(sex, C.targets('crew', sc), pal);
     const l = at(bi('thigh_l'), Jt[bi('thigh_l')]), r = at(bi('thigh_r'), Jt[bi('thigh_r')]), hip = at(bi('pelvis'), Jt[bi('pelvis')]);
@@ -89,10 +88,3 @@ test('the least turn across: facing the bow mid-cockpit, her back to the new sea
   }
 });
 
-test('?crewturn=0 keeps the old crossings (facing her way, turning round to sit)', () => {
-  assert.equal(parseV2Flags('').crewturn, true);
-  assert.equal(parseV2Flags('?crewturn=0').crewturn, false);
-  const F = run(tack(1), 11, false), first = F.findIndex((x) => x.mv), s = yawStats(F.slice(first - 1));
-  assert.ok(s.total > 400 && s.moveMax > 180, `the old tack turned ${s.total.toFixed(0)}°, a move ${s.moveMax.toFixed(0)}°`);
-  const C = createBoatCrew(); assert.equal(C.leastTurn, true); C.leastTurn = false; assert.equal(C.leastTurn, false);
-});

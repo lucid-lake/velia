@@ -20,7 +20,7 @@ import { cruiseSchedule, cruiseSpeed } from './plan.js';
 import { crownSolid } from '../../src/forest/crowns.js';
 import { quietLine } from '../../src/modes/chill/quietLine.js';
 import { createViewSwitch, VIEW_ICONS, barClock } from '../../src/ui/viewSwitch.js';
-import { mountTopBar, newBarOn } from '../ui/topBar.js';   // the new top bar, the default (?bar=old: the old one)
+import { mountTopBar } from '../ui/topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { createToolDock, ICONS, lockerMenu } from '../../src/ui/toolDock.js';
 import { CAMERA_WORDS, MOVE_S, easePose } from '../../src/modes/chill/cameras.js';
@@ -176,13 +176,12 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     const markName = () => (V.nav.dest ? `Chart · ${V.nav.dest.name === 'your mark' ? 'your mark' : V.nav.dest.name}` : 'Chart');
     const locker = lockerMenu({ dock, lit: { chart: () => !!V.nav.dest, binoculars: () => !!tools()?.latched, radio: () => !!tools()?.on }, name: { chart: markName },
       extra: [{ id: 'photo', name: 'Photo', icon: ICONS.photo, go: () => photo() }] });
-    const newBar = newBarOn();
     const windApi = { level: () => windField.level ?? 3, set: (n) => windField.setLevel?.(n, { t: B.t, at: { x: B.state.x, z: B.state.z }, overS: LEVEL_BLOW.overS * cruiseSpeed(flags) }) };
     view0 = createViewSwitch({
       services: u.services, view: () => V.rig.view, set: (v) => V.rig.set(v), moveS: MOVE_S, once: false, nudge: false, label: 'app',
       subtitle: (text, o) => sayAs(o?.kind ?? 'status', text, Math.round((o?.secs ?? 2.4) * 1000)),   // a status goes to Cruise's one quiet line (the lean skipper: never)
       segments: [], extras: ['wind', 'weather', 'sound', 'fullscreen', 'settings'], clock: barClock({ get sun() { return { hour: clock.hour }; } }),
-      views: { cameras: [...CAMERAS.map((id) => [id, VIEW_ICONS[id === 'astern' ? 'boat' : id], CAMERA_WORDS[id]]), ...(newBar ? [...(feature('binoculars').on ? [['glasses', ICONS.binoculars, 'Glasses']] : []), ['photo', ICONS.photo, 'Photo']] : [])],
+      views: { cameras: [...CAMERAS.map((id) => [id, VIEW_ICONS[id === 'astern' ? 'boat' : id], CAMERA_WORDS[id]]), ...(feature('binoculars').on ? [['glasses', ICONS.binoculars, 'Glasses']] : []), ['photo', ICONS.photo, 'Photo']],
         get: () => V.rig.view, set: (v) => (v === 'glasses' ? dock.run('binoculars') : v === 'photo' ? photo() : V.rig.set(v)) },   // the new bar: the Locker's Glasses and Photo join the View menu
       primary: { word: 'Take the helm', icon: VIEW_ICONS.take, label: 'Take the helm (A D)', go: () => takeHelm({ button: true }) },
       windPick: windApi, locker, weatherMenu: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
@@ -190,8 +189,8 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       music: () => music.player(), titles: false,
     });
     view0.el.classList.add('cruisecam');
-    // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked; ?bar=old the old bar
-    if (newBar) mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
+    // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked
+    mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
       music: () => music.player(), radio: null,   // the weather channel now, again back to 16 (what O did; O went)
       sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => pageMusic.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
       swap: { to: () => 'sail', go: () => takeHelm({}), show: () => true },   // Sail ⇄ Cruise (owner, 2026-11-18): the hand-over, in place

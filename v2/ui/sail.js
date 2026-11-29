@@ -38,7 +38,7 @@ import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
-import { chartUp, probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
+import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
 import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
@@ -71,7 +71,7 @@ import { createSkipperVoice } from '../../src/ui/skipperVoice.js';   // music: t
 import { touchDevice } from '../../src/ui/device.js';
 import { attachGrounding } from '../../src/sail/grounding.js';   // Setup's shallow water: v1's assist, sounder and words (three-free)
 import { groundTerrain } from '../../src/sim/boat/groundTerrain.js';
-import { mountTopBar, newBarOn } from './topBar.js';   // the new top bar, the default (?bar=old: the old one)
+import { mountTopBar } from './topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { StatusWatch } from '../../src/ui/statusLine.js';   // U12: v1's status line in the top bar's event line ("Sails coming down…", "Reefing…", "Stop", "Engine off")
 import { createThrottleWord } from './throttleWord.js';   // the lever's lit word only while it is touched (owner, 2026-11-14)
@@ -210,7 +210,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const dialMods = flags.dials !== 'cockpit' && flags.dials !== 'top';
   const dialsV2 = dialMods;   // the Chart and the Coach (owner, 2026-11-25): the modules' one design; ?dials=cockpit keeps the old dials
   if (dialsV2) mountDialsLayout();
-  if (dialMods && parseV2Flags(location.search).cockpit !== 'wide') mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js); ?cockpit=wide the old layout
+  if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
   const coach = dialsV2 ? { pro: () => pro, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
@@ -271,9 +271,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // no Tessie mark on the cockpit's chart dial: Off Fannette's pin carries her tiny logo on the map (ui/chart/tessieGlyph.js)
     // the tea house's name on the enlarged chart (owner, 2026-11-18: desktop only, as the ruin itself: feature('teaHouse'))
     // the Chart dial at a glance (ui/chart/chartGlance.js): the land and the landmarks probed again each 40 m she moves, the zoom
-    // stepped from them, the place line from the map's names; north-up unless ?chartup=head
+    // stepped from them, the place line from the map's names; north-up
     function chartGlance() {
-      const up = chartUp(parseV2Flags(location.search).chartup);
+      const up = 'north';
       let at = null, out = null;
       return (s) => {
         if (out && Math.hypot(s.x - at.x, s.z - at.z) < 40) return out;
@@ -331,10 +331,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   function liveChartOn() {
     return liveChartFlag(location.search, !!document.getElementById('lk-load'));
   }
-  // the map's crosshair, layers and wake (on by default, ?mapux=0 none): your wake kept per device, sampled each step below
+  // the map's crosshair, layers and wake: your wake kept per device, sampled each step below
   let wakeStore = null, wakeRow = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
-    const mapUx = parseV2Flags(location.search).mapux !== false;
     // line: a string, or null for the mark's own (markLine: "Mark set. Click NAV to sail there."), then NAV pulses once if it is off
     const markAt = (p, line, { name = '' } = {}) => {
       const m = world.sailMark?.(); if (!m) return { ok: false, why: 'unknown' };
@@ -411,7 +410,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     document.documentElement.classList.add('lk-livechart-on');
     if (!document.getElementById('lk-livechart-host-css')) { const st = document.createElement('style'); st.id = 'lk-livechart-host-css';
       st.textContent = 'html.lk-livechart-on .lk-chart .big{display:none!important}.lk-livechart[hidden]{display:none}'; document.head.appendChild(st); }
-    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), mapUx ? import('./chart/mapUx.js') : null, import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, placesMod, modelMod]) => {
+    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), import('./chart/mapUx.js'), import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, placesMod, modelMod]) => {
       if (uxMod) {
         let ls = null; try { ls = globalThis.localStorage; } catch { /* blocked */ }
         wakeStore = uxMod.createWakeStore({ storage: ls }); services.provide('mapWake', wakeStore);
@@ -629,8 +628,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     fullKey: false,   // v2 has no Shift+F: the bar's Full button is full screen
   });
   services.provide('viewSwitch', viewSwitch);
-  // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions by default; ?bar=old the old bar for one release
-  if (newBarOn()) mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
+  // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions
+  mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
@@ -763,7 +762,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       captain?.update(dt, { sinceUse: t - lastUse, hands: B.hand.crew ? 'crew' : null, trend: null, nogo: false, cue: hint.current === 'pull' || hint.current === 'ease' ? 'sails' : null });
       pageWatch();   // the chart page and the logbook: one at a time
       chart?.update(dt);
-      wakeStore?.sample(phys.state.x, phys.state.z);   // your wake (a point each 12 m; ?mapux=0 none)
+      wakeStore?.sample(phys.state.x, phys.state.z);   // your wake (a point each 12 m)
       sailCourse?.update(dt);   // U15: the tracker, the marks' props
     },
     // after the boat stepped: the station draws the boat's own rudder and sheets, the panel its lit states

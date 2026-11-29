@@ -5,10 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK, KEY, keySizeFor, dirToKeyUV, keyUVToDir, createKeySchedule, cloudDrift, fillParams, PARAM_FLOATS, createWeatherState,
-  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH, LIGHT_MATCH_V2 } from '../sim/clouds.js';
+  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH } from '../sim/clouds.js';
 import { createClouds, keyMips, KEY_WGSL, NOISE_BAKE_WGSL, WEATHER_BAKE_WGSL } from '../render/clouds.js';
 import { CLOUD_READ } from '../render/cloud-read.js';
-import { setLook } from '../sim/exposure.js';
 import { TWILIGHT } from '../render/grade.js';
 import { SKY_READ } from '../render/sky.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
@@ -201,13 +200,6 @@ test('the cloud light as v1\'s camera shows it: the fitted gains at noon, less t
   // fix(v2) frame look: under v1's camera both exposures follow v1's schedule, so the match holds all day and fades only under the sun's 10°
   const dusk = cloudLightMatch(17.8), late = cloudLightMatch(5);
   assert.deepEqual(dusk, noon, 'the 18:45 sun: noon\'s gains (v1\'s exposure on both)'); assert.ok(late[1] < dusk[1], 'fading under 10°');
-  // ?look=v2: the ACES camera and its match (M2 adapts toward dusk, v1 holds its base)
-  setLook('v2');
-  try {
-    const n2 = cloudLightMatch(73.8), d2 = cloudLightMatch(17.8), l2 = cloudLightMatch(9.5);
-    near(n2[0], LIGHT_MATCH_V2.sun, 1e-9); near(n2[1], LIGHT_MATCH_V2.sky, 1e-9);
-    assert.ok(d2[0] < n2[0] && d2[1] < n2[1] && l2[1] < d2[1], `v2 adapts toward dusk, v1 holds its base: ${n2[1]} > ${d2[1]} > ${l2[1]}`);
-  } finally { setLook('v1'); }
   for (const e of [-12, -20]) assert.deepEqual(cloudLightMatch(e), [1, 1, 1], `night (${e}°): v2's own look`);
   //: the twilight lifts the deck's sky light with the drawn sky (render/grade.js TWILIGHT), the sun's and the chroma's untouched
   const tw = cloudLightMatch(-4.4);
