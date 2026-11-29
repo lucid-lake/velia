@@ -578,6 +578,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     A: AN0,
     // the dock's MOOR (lines) and DAWN rules (v1's dock.register visible())
     linesUp() { return tk.mode === 'moored' || tk.mode === 'docked' || (tk.nearestBall(phys.state)?.d ?? 1e9) < 40 || tk.state.pierGap < 15; },
+    ballNear() { return tk.nearestBall(phys.state)?.d ?? Infinity; },   // m: the nearest free mooring ball from the bow (the windlass buttons, ui/windlass.js: ▼ by a ball is J's pick-up)
     dawnUp() { return tk.mode === 'anchor' && tk.state.anchor.phase === 'held' && !waking && sun() < 0; },
     get state() { const s = phys.state; return { engine: eng.state, rpm: Math.round(eng.rpm), lever: +eng.lever.toFixed(2), gear: eng.gear ?? 0, thrust: Math.round(s.thrust), mode: tk.mode, anchor: { ...tk.state.anchor }, fenders: tk.state.fenders, furl: +(s.furl ?? 0).toFixed(2), sog: +s.sog.toFixed(2), depth: depthAt(s.x, s.z), why: tk.state.why, exhaust: exhaust.stats(), chainMs: +chainMs.toFixed(3), arrival: api.arrival }; },
   };

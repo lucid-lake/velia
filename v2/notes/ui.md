@@ -109,18 +109,24 @@ below) the Music menu drives v1's beds (§ The music) (the binoculars and the VH
 so); an upright phone draws v1's grid form since #2 (§ The phone's controls);
 the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
-**The anchor rotary UP · ANCHOR · MOOR (2026-11-28, `ui/anchorKnob.js`):** the cockpit's ANCHOR toggle and MOOR's button are one
-knob, built as REEF's (`COCKPIT.anchorDial` in the bake: the same bezel, navy face, black knob and pointer; stops at −90°, 0°, +90°;
-UP · ANCHOR · MOOR engraved round it in REEF's weight and cream (cap 0.046 m, baked at 1200 px/m); its lamp amber past UP, faint on
-UP with the anchorage cue; no name plate: each plate word is a day and a night texture, about 60 KB of bake, so the pointer and the
-lamp say the state). The bakes stay within about 12 KB of their size before it (`v2/tests/cockpit-asset.test.mjs` GZ_MAX). It stands where the boat is: MOOR on a ball, alongside or in the slip; ANCHOR while the crew stops her for it
-or the anchor is out; UP when free or the anchor is coming in. A click steps it: UP → MOOR by a ball or a pier (the old MOOR
-button's 40 m / 15 m rule), else UP → ANCHOR; ANCHOR → UP weighs; MOOR → UP lets go (in the slip: casts off). Each move is the
-seamanship's own action (`sea.actions.anchor()`, `.lines()`), so its rules and lines are today's; MOOR that cannot take shows for
-0.45 s and springs back to UP. J is unchanged (the anchor key; by a free ball it picks it up). U stays off the lean key set. MOOR's
-cap button is DAWN's alone now (at anchor after dark). The switch panel closed up to the engine panel (left edge 1.32 → 1.295 m,
-SAILS 1.47 → 1.405 m), the knob at 1.668 m, REEF 2.09 → 2.11 m; the engine key and its panel are unchanged. The phone keeps its
-More drawer's Anchor Up | Down (J's action). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
+**The anchor's windlass buttons ▲ ▼ and the engine's start / stop on the lever (2026-11-28, `ui/windlass.js`; they replace the
+UP · ANCHOR · MOOR rotary of the same morning, which read as messy):** the cockpit's ANCHOR is two stainless push-buttons one over the
+other (the cap push-buttons' kind: a turned base, a ring that lights amber, a brushed dome that dips 6 mm when pressed), ▲ and ▼ cut
+cream beside them, ANCHOR's placard under them (`COCKPIT.anchorPush` in the bake). A real boat's anchor is a two-way momentary
+control (foot switches or a helm rocker) whose state is read from the deck; mooring has no switch at all, the crew put the lines on. So
+there is **no MOOR switch**: ▼ in open water drops the anchor (the crew's own drop and lines), by a free ball within 25 m it is J's
+pick-up (or "Bow to the ball"), by a pier within 15 m it is the lines (or "Within a metre of the pier"); ▲ weighs the anchor, lets the
+ball or the lines go, casts off in the slip; while she is held ▼ does nothing, free ▲ does nothing. The lower ring is amber while the
+anchor or the lines hold her (faint with the anchorage cue), the upper while the windlass hauls; a pressed cap shows 0.35 s. Each press
+is the seamanship's own action (`sea.actions.anchor()`, `.lines()`; `sea.ballNear()`), so the rules and lines are today's; J and the
+phone's rows are unchanged. **The engine key and its recess are gone** (`COCKPIT.engineOnLever`): the start / stop is a push-button of
+the same kind on the throttle lever's box, facing the helmsman (a modern engine's start / stop pad beside its lever), its ring amber
+while the engine runs, the cap dipped while it cranks; the hit layer's `key` anchor stands on it and the throttle column's own rect
+ends above it (`ui/station.js`); I stays. One recess now, `[1.18, 2.29]` m: SAILS 1.45, the pair 1.78, REEF 2.11 (about 50 px apart at
+1280 × 720; before 35, 35, 65 with the key). The bakes: desktop 58,073 tris, gz 1,217,337 B (the rotary's 1,220,613; before it
+1,208,366), within `v2/tests/cockpit-asset.test.mjs` GZ_MAX. The cockpit cell's `knobs` hook (`controlPanel.js`) takes the half the
+click fell on; the grid form keeps its rocker. Brief and real-boat sources: research 108 (private). `tools/v2-cockpit-bake.mjs`
+re-bakes the three assets.
 **#46 (2026-11-14):** the night words switch on: v2/ui/sail.js runs v1's theme (`src/ui/theme.js`, since M5e) on the running
 clock; checked on live pages (21:36 frozen, and 18:45 run at `?timerate=300` into 22:05: `data-lk-theme=night`, the cockpit's
 label materials on their night maps, SAILS / ANCHOR / REEF / PRO in the night red); the note here was stale. **An ultrawide's

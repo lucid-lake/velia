@@ -188,11 +188,12 @@ function readCockpit() {
     R.amberOn = M(amberOn, 'amberOn'); R.ledOff = M(ledOff, 'ledOff'); R.ringOff = M(ringOff, 'ringOff');
     R.roleNotes = why;
     R.bakeState = { toggles: Object.fromEntries(togs.map(([id, T]) => [id, { on: T.on, k: T.k }])), pro: PR ? { k: PR.k, toggle: PR.toggle ? { on: PR.toggle.on, k: PR.toggle.k } : null } : null, tackKey };
-    R.toggles = {}; for (const [id, T] of togs) R.toggles[id] = { pivot: N(T.pivot, `toggle ${id}`), led: N(T.led, `led ${id}`), on: !!T.on, ...(T.rotary ? { rotary: true } : {}), ...(T.rotary && id !== 'reef' ? { stops: T.stops } : {}) };   // the anchor's rotary: its own stops (REEF's four: the rig's default)
+    // the anchor's windlass buttons (COCKPIT.anchorPush): push: true, the two caps and rings (led is the lower ring)
+    R.toggles = {}; for (const [id, T] of togs) R.toggles[id] = { pivot: N(T.pivot, `toggle ${id}`), led: N(T.led, `led ${id}`), on: !!T.on, ...(T.rotary ? { rotary: true } : {}), ...(T.push ? { push: true, upCap: N(T.up.cap, `${id} up cap`), upRing: N(T.up.ring, `${id} up ring`), downCap: N(T.down.cap, `${id} down cap`) } : {}) };   // the anchor's rotary: its own stops (REEF's four: the rig's default)
     const MO = P.moor; R.moor = { g: N(MO.g, 'moor.g'), ring: N(MO.ring, 'moor.ring'), lines: N(MO.w1.m, 'moor.lines'), dawn: N(MO.w2.m, 'moor.dawn'), plate: MO.plate ? N(MO.plate, 'moor.plate') : null };
     R.reefWords = (P.reefWords ?? []).map((L, i) => N(L.m, `reef word ${i}`));
-    if (P.anchorWords) R.anchorWords = P.anchorWords.map((L, i) => N(L.m, `anchor word ${i}`));   // ANCHOR · UP | ANCHOR · DOWN | MOORED under the anchor's rotary
     R.key = N(P.key, 'key'); R.needle = P.needle ? N(P.needle, 'needle') : null; R.tach = P.tach ? M(P.tach, 'tach') : null;   // no engine dial in v2 (COCKPIT.noTach)
+    R.eng = P.engBtn ? { cap: N(P.engBtn.cap, 'eng.cap'), ring: N(P.engBtn.ring, 'eng.ring') } : null;   // the engine's start / stop push-button on the lever's box (COCKPIT.engineOnLever)
     R.tools = {}; for (const [id, T] of Object.entries(P.tools ?? {})) R.tools[id] = { ring: N(T.ring, `${id}.ring`), cap: N(T.cap, `${id}.cap`), capMat: M(T.cap.material, `${id}.cap`) };
     R.stem = N(P.stem, 'stem');
     R.tack = P.tack ? { ring: N(P.tack.ring, 'tack.ring'), cap: N(P.tack.cap, 'tack.cap'), tack: N(P.tack.tack.m, 'tack.word'), gybe: N(P.tack.gybe.m, 'gybe.word') } : null;   // v2: TACK is the pilot head's
@@ -427,17 +428,17 @@ try {
     let v2Patched = false;
     await ctx.route(/\/src\/stations\/sloop\/cockpitView\.js(\?.*)?$/, async (route) => {
       const res = await route.fetch(); let body = await res.text();
-      // the anchor's rotary UP · ANCHOR · MOOR (it replaces the ANCHOR toggle and MOOR's button): the switch panel's left edge closes the
-      // gap to the engine panel (1.32 → 1.295 m, a 2 cm wall kept) and SAILS moves left with it (1.47 → 1.405 m); the anchor's knob takes the
-      // room, REEF 0.02 m right (2.09 → 2.11 m, its 2 still 2 cm inside the panel's end)
-      // the engine dial goes, the engine key sits where it did, the switch row keeps its places and the REEF rotary takes the freed width (owner 2026-11-17)
+      // the anchor's windlass buttons ▲ ▼ (they replace the ANCHOR toggle and MOOR's button; the UP · ANCHOR · MOOR rotary of the same
+      // day is gone) and the engine's start / stop push-button on the lever's box (the key and its recess are gone): one recess for
+      // SAILS · ANCHOR · REEF, widened to the left (1.295 → 1.18 m) now that no engine panel stands there, its three parts spread evenly
+      // (SAILS 1.45, the buttons 1.78, REEF 2.11 m: about 50 px apart at 1280 × 720; the right edge 2.29 m clear of VHF as before)
       // owner 2026-11-17 (round 2): the switch panel moves left off VHF (a clear cream gap: its right edge 2.38 → 2.29 m, VHF's
-      // button from 2.376 m), the engine panel 0.015 m with it; the two dials grow 17 % (R 0.27 → 0.315 m) upward: their foot stays,
+      // button from 2.376 m); the two dials grow 17 % (R 0.27 → 0.315 m) upward: their foot stays,
       // the centre rises 0.045 m and the coaming's end steps up 0.09 m more round them (rise 0.32 → 0.41)
       body += `\nCOCKPIT.keyOut = true; COCKPIT.tackOff = true; COCKPIT.reefDial = true; COCKPIT.noTach = true; COCKPIT.wordScale = 0.8;
-COCKPIT.anchorDial = true;
-COCKPIT.holes = { ...COCKPIT.holes, engine: [1.03, 1.275], switches: [1.295, 2.29, undefined, -0.06] };
-COCKPIT.toggles = [['sails', 'SAILS', 1.405], ['anchor', 'ANCHOR', 1.668], ['reef', 'REEF', 2.11]];
+COCKPIT.anchorPush = true; COCKPIT.engineOnLever = true;
+COCKPIT.holes = { pro: COCKPIT.holes.pro, switches: [1.18, 2.29, undefined, -0.06] };
+COCKPIT.toggles = [['sails', 'SAILS', 1.45], ['anchor', 'ANCHOR', 1.78], ['reef', 'REEF', 2.11]];
 COCKPIT.inst = { ...COCKPIT.inst, R: 0.315, y: 0.41, rise: 0.41 };\n`; v2Patched = true;
       await route.fulfill({ response: res, body });
     });

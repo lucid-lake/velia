@@ -180,9 +180,9 @@ const CSS = `
 `;
 
 // lit: per id, the control's state now (a rocker: true = DOWN); progress: per id, 0–1 while the crew works, else null; onPress(id, via): the playtest's count
-// knobs (v2): { cell id: () => void } a cockpit cell that is a rotary there, not a toggle: a click (or a finger's tap) turns it
-// (v2's anchor rotary UP · ANCHOR · MOOR: v2/ui/anchorKnob.js); the grid and the phone keep the cell's own kind. dawnFirst: MOOR's slot
-// is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the knob's)
+// knobs (v2): { cell id: (half) => void } a cockpit cell whose part is not a toggle there: a click (or a finger's tap) presses it with
+// the half it fell on, 'up' or 'down' (v2's anchor windlass buttons ▲ ▼: v2/ui/windlass.js); the grid and the phone keep the cell's own
+// kind. dawnFirst: MOOR's slot is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the windlass's)
 export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false, knobs = {}, dawnFirst = false } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-cp-css')) { const st = document.createElement('style'); st.id = 'lk-cp-css'; st.textContent = CSS; document.head.appendChild(st); }
@@ -241,15 +241,16 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
         if (want !== now) { dock.run(c.dataset.id); press(c.dataset.id, want); }
         else dispatchEvent(new Event('lk-click'));
       };
-      const knob = knobs[c.dataset.id];   // the cockpit's rotary: a press steps it (its own rules), never a half
-      const turn = () => { knob(); press(c.dataset.id, 'knob'); dispatchEvent(new Event('lk-click')); };
-      acts.set(c, () => (form === 'cockpit' && knob ? turn() : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
-      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
+      const knob = knobs[c.dataset.id];   // the cockpit's push pair: a press runs the half it fell on (its own rules), never the toggle's throw
+      const halfAt = (e) => { const r = c.getBoundingClientRect(); return e && Number.isFinite(e.clientY) && r.height > 0 ? (e.clientY < r.top + r.height / 2 ? 'up' : 'down') : 'down'; };
+      const turn = (h) => { knob(h); press(c.dataset.id, h); dispatchEvent(new Event('lk-click')); };
+      acts.set(c, (h = 'down') => (form === 'cockpit' && knob ? turn(h) : half(c.classList.contains('down') ? 'up' : 'down')));   // the cockpit's toggle: a tap throws it
+      for (const b of c.querySelectorAll('.rk button')) b.addEventListener('click', (e) => { if (swallowed(c, e)) return; e.stopPropagation(); b.blur(); if (tips.consumed(c)) return; if (form === 'cockpit' && knob) { turn(b.dataset.h === 'up' ? 'up' : 'down'); return; } half(form === 'cockpit' && e.detail > 0 ? (c.classList.contains('down') ? 'up' : 'down') : b.dataset.h); });   // the cockpit's toggle: a click throws it (a key press keeps its half)
       // a finger: the whole cell is the target; the half is the side of the rocker's middle the tap fell on
       c.addEventListener('click', (e) => {
         if (swallowed(c, e)) return;
         if (tips.consumed(c)) { e.stopPropagation(); return; }
-        if (form === 'cockpit' && knob) { e.stopPropagation(); e.target.closest('.rk button')?.blur(); turn(); return; }   // the rotary: a click steps it
+        if (form === 'cockpit' && knob) { e.stopPropagation(); const b = e.target.closest('.rk button'); b?.blur(); turn(b ? (b.dataset.h === 'up' ? 'up' : 'down') : halfAt(e)); return; }   // the push pair: the half the click fell on
         if (form === 'cockpit') { e.stopPropagation(); if (e.target.closest('.rk button')) return; half(c.classList.contains('down') ? 'up' : 'down'); return; }   // the toggle: a click throws it
         if (e.target.closest('.rk button') && !document.documentElement.dataset.input === 'touch') return;
         e.stopPropagation();

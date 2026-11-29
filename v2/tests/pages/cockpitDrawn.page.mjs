@@ -40,7 +40,7 @@ const MODES = [
 // the controls: [name, the rig's anchors (the middle of), the hit element, the dock action it runs]; the lever is aimed at its knob
 const CONTROLS = [   // a desktop's cockpit: [name, the rig's anchor, the hit element, the dock action it runs]
   ['REEF', 't:reef', '.lk-cp .c[data-id=reef]', 'reef'],
-  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', null],   // the anchor rotary UP · ANCHOR · MOOR (v2/ui/anchorKnob.js): no dock entry; the anchor goes down
+  ['ANCHOR', 't:anchor', '.lk-cp .c[data-id=anchor]', null],   // the windlass buttons ▲ ▼ (v2/ui/windlass.js): no dock entry; a click under the pair's middle is ▼, the anchor goes down
   ['SAILS', 't:sails', '.lk-cp .c[data-id=sails]', 'sails'],
 ];
 
@@ -106,15 +106,17 @@ try {
     for (const [label, anchor, sel, action] of CONTROLS) {
       const p = await page.evaluate((n) => (window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig).project(n), anchor);
       await page.evaluate(() => { window.__pd = []; window.__runs = []; });
-      await page.mouse.click(p.x, p.y); await wait(450);
-      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs], knob: window.__velia.m4.ui.anchorKnob?.stop ?? null }; }, sel);
-      const ran = action ? r.runs.includes(action) : r.knob === 'anchor';   // the anchor rotary: no dock entry, the knob turns to ANCHOR (open water, no ball near)
+      await page.mouse.click(p.x, p.y + (action ? 0 : 8)); await wait(450);   // the windlass pair: 8 px under its middle, the lower button
+      const r = await page.evaluate((sl) => { const t = window.__pd[0], hit = document.querySelector(sl); return { reached: !!t && !!hit && (t === hit || hit.contains(t)), runs: [...window.__runs], knob: window.__velia.m4.ui.windlass?.mode ?? null }; }, sel);
+      const ran = action ? r.runs.includes(action) : r.knob === 'anchor';   // the windlass: no dock entry, ▼ drops the anchor (open water, no ball near)
       check(r.reached && ran, `desktop 1280x720: a click on the drawn ${label} reaches it and runs its action (ran ${r.runs.join(',') || 'nothing'}; knob ${r.knob})`);
     }
-    // the engine key (owner 2026-11-16: at its recess's outboard end, the gauge inboard): its hit cell on the drawn key, ≥ 44 px
-    { const k = await page.evaluate(() => { const rig = window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig, p = rig.project('key'), t = rig.project('tach'), c = document.querySelector('.lk-cp .c[data-id=engine]').getBoundingClientRect();
-        return { p, t, c: { x: c.x + c.width / 2, y: c.y + c.height / 2, w: c.width, h: c.height } }; });
-      check(!Number.isFinite(k.t.x) && Math.abs(k.c.x - k.p.x) < 1.5 && Math.abs(k.c.y - k.p.y) < 1.5 && k.c.w >= 44 && k.c.h >= 44, `desktop 1280x720: no engine dial (owner 2026-11-17), the key's ${k.c.w} x ${k.c.h} cell on the drawn key (${JSON.stringify(k)})`); }
+    // the engine's start / stop push-button on the lever's box (no key recess, no dial): its hit cell on the drawn button, ≥ 44 px, and the
+    // throttle column's own rect ends above it
+    { const k = await page.evaluate(() => { const rig = window.__velia.m4.rig ?? window.__velia.m4.cockpit.rig, p = rig.project('key'), t = rig.project('tach'), l = rig.project('lever'), c = document.querySelector('.lk-cp .c[data-id=engine]').getBoundingClientRect(), th = document.querySelector('.lk-thr')?.getBoundingClientRect();
+        return { p, t, l, c: { x: c.x + c.width / 2, y: c.y + c.height / 2, w: c.width, h: c.height }, thr: th ? { bottom: th.bottom } : null }; });
+      check(!Number.isFinite(k.t.x) && Math.abs(k.c.x - k.p.x) < 1.5 && Math.abs(k.c.y - k.p.y) < 1.5 && k.c.w >= 44 && k.c.h >= 44 && Math.abs(k.p.x - k.l.x) < 6, `desktop 1280x720: no engine dial, the start / stop's ${k.c.w} x ${k.c.h} cell on the drawn button on the lever's box (${JSON.stringify(k)})`);
+      check(!k.thr || k.thr.bottom <= k.p.y - 10, `the throttle column ends above the button (${JSON.stringify(k.thr)} vs ${k.p.y.toFixed(0)})`); }
     // the pilot pad (v2/ui/autopilot.js) in the rudder readout's spot: the round assist key at the hub's x, AUTO's half-moon on its right;
     // hit areas the drawn shapes (≥ 44 px, none overlapping); AUTO's ring lit while on, the wheel gives it back; the key fires and reads
     // GYBE downwind; AUTO with a target sails there from where she is

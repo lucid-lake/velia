@@ -152,20 +152,20 @@ test('the seamanship\'s cue: on while she sails inside a charted anchorage, off 
   assert.equal(sea.cue.on, false, 'the anchor is going down: the toggle is lit, the cue is quiet');
 });
 
-test('the cockpit lamp: ANCHOR\'s LED wears a faint copy of amberOn while the cue is on and the toggle off; the lit lamp wins', async () => {
+test('the cockpit lamp: ANCHOR\'s lower ring wears a faint copy of amberOn while the cue is on and she is free; the lit ring wins', async () => {
   const a = await parseCockpit(gunzipSync(readFileSync(resolve(ROOT, 'v2/assets/cockpit/desktop.ckb.gz'))));
   const rig = createCockpitRig(a.json, { coverFrames: a.coverFrames });
   const R = a.json.roles, led = R.toggles.anchor.led, mesh = a.json.meshes.findIndex((m) => m.node === led);
   assert.ok(R.amberFaint != null && a.json.materials.length - 1 === R.amberFaint, 'the faint material appended once');
   createCockpitRig(a.json, { coverFrames: a.coverFrames });
   assert.equal(a.json.materials.length - 1, R.amberFaint, 'a second rig on the same asset adds none');
-  const base = { toggles: { sails: true, anchor: false, reef: 1 / 3 }, night: 0, exposure: 1 };
-  rig.set(base, 0); assert.equal(rig.matOf[mesh], R.ledOff);
+  const base = { toggles: { sails: true, anchor: { on: false }, reef: 1 / 3 }, night: 0, exposure: 1 };   // the windlass buttons (ui/windlass.js): the lower ring is the lamp, ringOff when dark
+  rig.set(base, 0); assert.equal(rig.matOf[mesh], R.ringOff);
   rig.set({ ...base, cue: { anchor: true } }, 0.016); assert.equal(rig.matOf[mesh], R.amberFaint, 'faint');
   const S = rig.matState;
   assert.ok(Math.abs(S[R.amberFaint].emissive - S[R.amberOn].emissive * CUE_GLOW) < 1e-6, 'its glow a share of the lit lamp\'s');
-  rig.set({ ...base, toggles: { ...base.toggles, anchor: true }, cue: { anchor: true } }, 0.016); assert.equal(rig.matOf[mesh], R.amberOn, 'lit wins');
-  rig.set(base, 0.016); assert.equal(rig.matOf[mesh], R.ledOff, 'off again');
+  rig.set({ ...base, toggles: { ...base.toggles, anchor: { on: true } }, cue: { anchor: true } }, 0.016); assert.equal(rig.matOf[mesh], R.amberOn, 'lit wins');
+  rig.set(base, 0.016); assert.equal(rig.matOf[mesh], R.ringOff, 'off again');
 });
 
 // ---- the boats at anchor ----

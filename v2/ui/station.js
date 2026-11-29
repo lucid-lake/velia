@@ -88,7 +88,8 @@ export function cockpitRects(rig, { w, h, moor = null }) {
   for (const [id] of COCKPIT.toggles) { const a = P(`t:${id}`); cells[id] = RR(a.x, a.y, cw, ch); }
   if (moor) { const a = P('moor'), d = Math.max(48, 56 * sc); cells.lines = RR(a.x, a.y, d, d); }
   { const a = P('key'); cells.engine = RR(a.x, a.y, Math.max(44, 52 * sc), Math.max(44, 52 * sc)); }
-  { const a = P('lever'), k = P('knob'), tt = k.y - 30 * sc, b = a.y + 30 * sc, hh = Math.max(60, b - tt), ww = Math.max(44, 56 * sc); out.thr = RR(a.x, (tt + b) / 2, ww, hh); }
+  { const a = P('lever'), k = P('knob'), key = P('key'), onBox = Math.abs(key.x - a.x) < 40 * sc && Math.abs(key.y - a.y) < 40 * sc;   // the engine's start / stop on the lever's box: the column ends above it
+    const tt = k.y - 30 * sc, b = onBox ? Math.min(a.y + 30 * sc, key.y - 24 * sc) : a.y + 30 * sc, hh = Math.max(60, b - tt), ww = Math.max(44, 56 * sc); out.thr = RR(a.x, (tt + b) / 2, ww, hh); }
   return out;
 }
 
