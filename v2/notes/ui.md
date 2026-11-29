@@ -109,18 +109,34 @@ below) the Music menu drives v1's beds (§ The music) (the binoculars and the VH
 so); an upright phone draws v1's grid form since #2 (§ The phone's controls);
 the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
-**The anchor rotary UP · ANCHOR · MOOR (2026-11-28, `ui/anchorKnob.js`):** the cockpit's ANCHOR toggle and MOOR's button are one
-knob, built as REEF's (`COCKPIT.anchorDial` in the bake: the same bezel, navy face, black knob and pointer; stops at −90°, 0°, +90°;
-UP · ANCHOR · MOOR engraved round it in REEF's weight and cream (cap 0.046 m, baked at 1200 px/m); its lamp amber past UP, faint on
-UP with the anchorage cue; no name plate: each plate word is a day and a night texture, about 60 KB of bake, so the pointer and the
-lamp say the state). The bakes stay within about 12 KB of their size before it (`v2/tests/cockpit-asset.test.mjs` GZ_MAX). It stands where the boat is: MOOR on a ball, alongside or in the slip; ANCHOR while the crew stops her for it
-or the anchor is out; UP when free or the anchor is coming in. A click steps it: UP → MOOR by a ball or a pier (the old MOOR
-button's 40 m / 15 m rule), else UP → ANCHOR; ANCHOR → UP weighs; MOOR → UP lets go (in the slip: casts off). Each move is the
-seamanship's own action (`sea.actions.anchor()`, `.lines()`), so its rules and lines are today's; MOOR that cannot take shows for
-0.45 s and springs back to UP. J is unchanged (the anchor key; by a free ball it picks it up). U stays off the lean key set. MOOR's
-cap button is DAWN's alone now (at anchor after dark). The switch panel closed up to the engine panel (left edge 1.32 → 1.295 m,
-SAILS 1.47 → 1.405 m), the knob at 1.668 m, REEF 2.09 → 2.11 m; the engine key and its panel are unchanged. The phone keeps its
-More drawer's Anchor Up | Down (J's action). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
+**SAILS in the key's recess, MOOR · ANCHOR · REEF, the engine's start / stop on the lever, and the control hints (2026-11-28;
+`ui/controlHints.js`; they replace the UP · ANCHOR · MOOR rotary of the same morning):** the engine key and its dial are gone
+(`COCKPIT.engineOnLever` in the bake); the start / stop is a stainless push-button with a black rubber cap on the throttle lever's box,
+facing the helmsman (a modern engine's start / stop pad beside its lever), its ring amber while the engine runs, the cap dipped 6 mm
+while it cranks; it sits high on the box's face (0.66 of its height, R 0.026 m) so its 44 px hit cell is whole on a 720 px screen; the hit
+layer's `key` anchor stands a little above it and the throttle column's own rect ends above it (`ui/station.js`); I stays.
+**The switch panel is one continuous recess** (owner, 2026-11-28: "one continuous panel like the pro panel, not two pieces"; never a
+cream gap between two switches): SAILS · MOOR · ANCHOR · REEF in one black recess `[1.01, 2.29]` m: the three toggles at one pitch (0.28 m: 1.19,
+1.47, 1.75; about 40 px apart at 1280 × 720), REEF's rotary at 2.12 with its ring of glyphs tightened to 0.13 m (`COCKPIT.reefRing`) so its A
+stands off ANCHOR's placard by the same clear space the placards keep between them, the same margin at both ends, the toggles at one
+height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row: down, the lines to a free ball within 6 m under 0.8 m/s or a pier
+within 1 m under 0.3 m/s, else the skipper's "Bow to the ball" / "Within a metre of the pier"; up, let go, or cast off in the slip; lit
+while she is made fast), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
+a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
+(`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
+cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the
+seamanship and says which switch is wanted and when the skipper's line should name it. **The hinted switch glows so it is seen at 1×:**
+its lamp wears the cue material, which breathes between `CUE_GLOW` and the lit lamp's full amber at 1 Hz (a raised cosine; under Reduce
+Motion a steady 0.85), and its placard word glows the lamp's amber with it (the day map's cream letters lit in `HINT_INK`, `HINT_WORD` × the pulse; the
+engine's button ring the same); it clears when the hint does (`render/cockpit/rig.js`). The line comes once per situation after 1.5 s of it holding, with a 90 s cooldown before the same situation
+says it again, never in a race or while a pilot drives: a free ball within 40 m "A mooring ball is in reach — flip MOOR"; a pier within
+15 m under 1.5 m/s "Alongside — flip MOOR to tie up"; inside a charted anchorage "Good spot to anchor — flip ANCHOR"; the sails down and
+out of the harbour basin for 8 s "Clear of the harbour — flip SAILS to hoist"; drifting under 0.4 m/s with the sails down and no engine
+for 12 s "No way on — start the engine on the lever, or flip SAILS" (SAILS and the engine's ring glow). The lines are text only (no
+clips), classed TIP with a LEAN_REPEAT row (60 s, 8 a session). The anchorage cue on the cockpit's ANCHOR lamp is the charted spot
+alone now; a ball near is MOOR's. The bakes carry one more placard word (MOOR: a day and a night texture, about 16 KB gzipped):
+desktop 58,261 tris, gz 1,244,894 B (`v2/tests/cockpit-asset.test.mjs` GZ_MAX 1,250,000); the pill table (`ui/controlTips.js`) names the
+MOOR switch and the engine button. Brief: research 108 (private). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
 **#46 (2026-11-14):** the night words switch on: v2/ui/sail.js runs v1's theme (`src/ui/theme.js`, since M5e) on the running
 clock; checked on live pages (21:36 frozen, and 18:45 run at `?timerate=300` into 22:05: `data-lk-theme=night`, the cockpit's
 label materials on their night maps, SAILS / ANCHOR / REEF / PRO in the night red); the note here was stale. **An ultrawide's

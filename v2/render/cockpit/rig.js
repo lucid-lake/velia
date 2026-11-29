@@ -17,7 +17,12 @@ export const LAMP_LIFT = 0.003;   // m: a switch lamp's lift off its plate (belo
 export const CK_NEAR = 3, CK_FAR = 40;
 // the anchorage cue (owner, 2026-11-18): inside a charted anchorage, or by a free mooring ball, the ANCHOR lamp glows
 // faintly: amberOn's own material at this share of its glow (amber is the lit colour; a faint lamp is not "on")
-export const CUE_GLOW = 0.3;   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
+export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along its normal (the engine's start / stop while it cranks)
+export const CUE_GLOW = 0.3;
+// the control hints (ui/controlHints.js, 2026-11-28): a hinted switch's lamp wears the cue material, which breathes between CUE_GLOW and
+// the lit lamp's full glow at HINT_HZ (a raised cosine; under Reduce Motion a steady HINT_STEADY), and its placard word glows amber with
+// it (the day map's cream letters lit in HINT_INK, the lamp's amber, at HINT_WORD × the pulse by day); the engine's button ring the same. It clears when the hint does.
+export const HINT_HZ = 1, HINT_STEADY = 0.85, HINT_WORD = 1.1, HINT_INK = [1, 0.45, 0.05];   // the lamp's amber (ledOn's #FF9A1F, linear), over the day map's cream letters   // cockpit3d.js layout(): everything on screen is 6.5 to 12 m away
 const toward = (v, to, dt, rate) => (Math.abs(to - v) < 1e-4 ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * rate));
 
 export function createCockpitRig(json, { coverFrames = null } = {}) {
@@ -65,21 +70,24 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   // ---- the states (cockpit3d.js set()) ----
   const toggles = Object.fromEntries(Object.keys(R.toggles).map((id) => [id, { k: -1, on: null }]));
   const proT = { k: -1, on: null };
-  let reefWordK = -1, anchorWordK = -1, proK = -1, moorSt, tackKey = null, toolKey = {}, sliderF = {}, sliderHv = {}, nightK = -1, expNow = 1, coverE = -1, sinkNow = -1;
+  let hintT = 0, hintK = -1, hinted = new Set();   // the hints' clock, the pulse's last value, the switches glowing now
+  let reefWordK = -1, engK = -1, engOn = null, proK = -1, moorSt, tackKey = null, toolKey = {}, sliderF = {}, sliderHv = {}, nightK = -1, expNow = 1, coverE = -1, sinkNow = -1;
   const glow = { chart: 1, wind: 1 };
   let helmShown = true, plain = false;   // plain: the faces dark glass (the dials are 2D modules: ?dials=modules)
+  // a label's material at rest for the night k and the exposure's 1/exp (the day's cut, the night's backlight)
+  function labelRest(L, k = nightK, e = 1 / Math.max(1e-6, expNow)) {
+    if (L.cap) return;
+    const nn = k >= 0.5, floor = L.plate && !nn, S = matState[L.mat];
+    S.map = nn ? L.night : L.day; S.emissiveMap = floor ? L.day : L.night;
+    S.emissiveColor = floor ? [1, 1, 1] : [1, 0.3564, 0.2159];   // INK.night #FF9F80, linear
+    S.emissive = nn && L.plate ? 1.3 * e : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
+    S.colorScale = nn && L.plate ? 0.08 : 1;
+  }
   function setNight(k, exp) {
     if (Math.abs(k - nightK) < 1e-3 && Math.abs(exp - expNow) / Math.max(1e-6, exp) < 0.05) return false;
     nightK = k; expNow = exp;
     const e = 1 / Math.max(1e-6, exp);
-    for (const L of R.labels) {
-      if (L.cap) continue;
-      const nn = k >= 0.5, floor = L.plate && !nn, S = matState[L.mat];
-      S.map = nn ? L.night : L.day; S.emissiveMap = floor ? L.day : L.night;
-      S.emissiveColor = floor ? [1, 1, 1] : [1, 0.3564, 0.2159];   // INK.night #FF9F80, linear
-      S.emissive = nn && L.plate ? 1.3 * e : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
-      S.colorScale = nn && L.plate ? 0.08 : 1;
-    }
+    for (const L of R.labels) labelRest(L, k, e);
     matState[R.cardMat].emissive = 0.12 * k * e;
     matState[R.amberOn].emissive = (2.2 - 1.0 * k) * Math.min(1, 6 * e / 6);
     if (R.amberFaint != null) matState[R.amberFaint].emissive = matState[R.amberOn].emissive * CUE_GLOW;
@@ -95,18 +103,35 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   function set(s, dt = 0) {
     let moved = false;
     if (helmShown !== !s.helm) { helmShown = !s.helm; setVis(R.helm, helmShown); moved = true; }
+    // the hints' pulse: the cue material's glow this frame (a lamp or the engine's ring wearing it breathes), the hinted words with it
+    const cueIds = Object.keys(s.cue ?? {}).filter((id) => s.cue[id]);
+    if (R.amberFaint != null) {
+      hintT += dt;
+      const k = cueIds.length ? (s.reduced ? HINT_STEADY : CUE_GLOW + (1 - CUE_GLOW) * (0.5 - 0.5 * Math.cos(2 * Math.PI * HINT_HZ * hintT))) : CUE_GLOW;
+      if (Math.abs(k - hintK) > 1e-3) { hintK = k; matState[R.amberFaint].emissive = matState[R.amberOn].emissive * k; dirty.mats = true; moved = true; }
+      const now = new Set(cueIds.filter((id) => id !== 'engine'));
+      for (const id of [...hinted].filter((x) => !now.has(x))) { for (const L of R.labels) if (L.text === id.toUpperCase()) labelRest(L); dirty.mats = true; moved = true; }
+      for (const id of now) for (const L of R.labels) if (L.text === id.toUpperCase() && !L.cap) { const S = matState[L.mat]; S.emissiveMap = L.day; S.emissiveColor = HINT_INK; S.emissive = HINT_WORD * k / Math.max(1e-6, expNow); dirty.mats = true; moved = true; }
+      hinted = now;
+    }
     for (const [id, T] of Object.entries(toggles)) {
-      const rot = !!R.toggles[id].rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A
-      // the anchor's rotary (its own stops in the bake): k 0, ½, 1 = UP, ANCHOR, MOOR; its lamp is lit past UP (the anchor or the lines hold her)
-      const stops = R.toggles[id].stops ?? null, sweep = stops ? [stops[0], stops[stops.length - 1]] : [-120, 120];
-      const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? (stops ? to > 0.01 : to < 0.01) : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
+      const TR = R.toggles[id];
+      const rot = !!TR.rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A
+      const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? to < 0.01 : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
       T.k = T.k < 0 ? to : toward(T.k, to, dt, 8); if (T.k !== was) moved = true;
-      if (T.k !== was) { if (rot) setRotation(nodes, R.toggles[id].pivot, 'z', -(sweep[0] + (sweep[1] - sweep[0]) * T.k) * DEG); else setRotation(nodes, R.toggles[id].pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
+      if (T.k !== was) { if (rot) setRotation(nodes, TR.pivot, 'z', -(-120 + 240 * T.k) * DEG); else setRotation(nodes, TR.pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
       const lamp = on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off';   // s.cue.anchor: the anchorage cue's faint glow while the toggle is off
-      if (T.on !== lamp) { setMat(R.toggles[id].led, lamp === 'on' ? R.amberOn : lamp === 'cue' ? R.amberFaint : R.ledOff); T.on = lamp; moved = true; }
+      if (T.on !== lamp) { setMat(TR.led, lamp === 'on' ? R.amberOn : lamp === 'cue' ? R.amberFaint : R.ledOff); T.on = lamp; moved = true; }
     }
     if (R.reefWords?.length) { const k = Math.round((s.toggles?.reef ?? 1 / 3) * 3); if (k !== reefWordK) { reefWordK = k; R.reefWords.forEach((n, i) => setVis(n, i === k)); moved = true; } }   // REEF · AUTO | 0 | 1 | 2 under the selector
-    if (R.anchorWords?.length) { const k = Math.round(Math.max(0, Math.min(1, +(s.toggles?.anchor ?? 0))) * 2); if (k !== anchorWordK) { anchorWordK = k; R.anchorWords.forEach((n, i) => setVis(n, i === k)); moved = true; } }   // ANCHOR · UP | ANCHOR · DOWN | MOORED under the anchor's rotary
+    // the engine's start / stop push-button on the lever's box (COCKPIT.engineOnLever): the ring amber while it runs, the cap dipped while it cranks
+    if (R.eng) {
+      const run = s.engine === 'running' || s.engine === 'cranking', crank = s.engine === 'cranking' ? 1 : 0, was = engK;
+      engK = engK < 0 ? crank : toward(engK, crank, dt, 12);
+      if (engK !== was) { nodes[R.eng.cap].p[2] = base[R.eng.cap].p[2] - PUSH_DIP * engK; mark(); moved = true; }
+      const ring = run ? 'on' : s.cue?.engine && R.amberFaint != null ? 'cue' : 'off';   // s.cue.engine: the hint's faint ring when the engine is wanted
+      if (engOn !== ring) { engOn = ring; setMat(R.eng.ring, ring === 'on' ? R.amberOn : ring === 'cue' ? R.amberFaint : R.ringOff); moved = true; }
+    }
     const mo = s.moor ?? null, P2 = R.moor;
     if (moorSt !== mo) { moorSt = mo; setVis(P2.g, !!mo); setVis(P2.lines, mo === 'lines'); setVis(P2.dawn, mo === 'dawn'); if (P2.plate != null) setVis(P2.plate, !!mo); moved = true; }
     const keyTo = s.engine === 'cranking' ? 0.75 : s.engine === 'running' ? 0 : -0.65, kn = nodes[R.key];

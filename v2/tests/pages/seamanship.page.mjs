@@ -3,9 +3,9 @@
 // throttle column's own steps do the same, and the 3D cockpit's lever and key follow; the engine's sound is v1's engineAudio on
 // the beds' bus; J drops the anchor (too fast the crew rounds her up and stops her first: the anchor seen, 2026-11-17), the splash's
 // droplets at the bow and the Boat view's ease toward it, "Anchor's holding." on the hint row; too deep the skipper names the nearest
-// anchorage; the cockpit's ANCHOR rocker lights, the chain runs (its sound), the anchor
+// anchorage; the cockpit's ANCHOR toggle lights, the chain runs (its sound), the anchor
 // leaves the bow and the rode is drawn, the crew takes the sails down; it sets, the boat swings to it, the logbook records "at
-// anchor"; J weighs it. Near a pier the anchor rotary's click (UP → MOOR) ties up; U is off the lean set. No page errors.
+// anchor"; J weighs it. Near a pier the MOOR toggle ties up and lights (U is off the lean set); the hint named it first. No page errors.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/seamanship.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -70,7 +70,7 @@ try {
   check(fx.drops > 20 || fx.msMax > 0, `the droplets fly (${JSON.stringify(fx)})`);
   check(await until(() => window.__velia.sea.state.chainMs > 0.3, null, 8000), 'the chain runs (its speed feeds the chain\'s sound)');
   s = await st();
-  check(s.cockpit?.anchor === 0.5, `the cockpit's anchor rotary stands on ANCHOR (${s.cockpit?.anchor})`);
+  check(s.cockpit?.anchor === true, `the cockpit's ANCHOR toggle is down and lit (${JSON.stringify(s.cockpit?.anchor)})`);
   check(s.pose.drop > 0.2 && (s.pose.rode >= 2 || s.pose.links > 0), `the anchor leaves the bow, the rode is drawn (drop ${s.pose.drop.toFixed(2)} m, ${s.pose.rode ?? 0} line points, ${s.pose.links} links near the eye: render/anchorGear.js on a desktop)`);
   const chainGain = await page.evaluate(() => window.__velia.engineSound()?.mix?.gains?.chain ?? 0);
   check(chainGain > 1, `the chain heard (gain ${chainGain.toFixed(2)})`);
@@ -92,7 +92,7 @@ try {
   await page.keyboard.press('KeyJ');
   check(await until(() => window.__velia.sea.state.anchor.phase === 'stowed', null, 90000), 'J weighs it: hauled in, stowed');
 
-  // ---- MOOR: a pier within 15 m; stopped alongside, the anchor rotary's MOOR ties up (U does nothing) ----
+  // ---- the lines: a pier within 15 m; stopped alongside, the MOOR toggle ties up (U does nothing); the hint wants MOOR first ----
   const near = await page.evaluate(() => {
     const V = window.__velia, tk = V.sea.tackle, s = V.boat.sim.phys.state, H = (x, z) => V.terrain.field.height(x, z);
     // a pier side with clear water: the hull 0.3–0.9 m off it (no finger or other deck in the way) and ≥ 2.5 m deep under her
@@ -114,15 +114,16 @@ try {
   });
   check(!!near, `beside a dock (${JSON.stringify(near)})`);
   if (near) {
-    check(await until(() => window.__velia.sea.linesUp(), null, 8000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates?.()?.moor == null), 'near a pier: no MOOR button on the cap (the anchor rotary has MOOR)');
+    check(await until(() => window.__velia.sea.linesUp(), null, 8000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates?.()?.moor == null), 'near a pier: no MOOR button on the cap (the MOOR toggle takes the lines)');
     await page.keyboard.press('KeyY');   // the sails down again (free, the crew set them), then back beside the dock, stopped
     await until(() => window.__velia.sea.state.furl > 0.9, null, 20000);
     await page.evaluate(() => window.__placeDock());
     await page.keyboard.press('KeyU'); await page.waitForTimeout(600);
     check(await page.evaluate(() => window.__velia.sea.state.mode !== 'docked'), 'U does nothing: not docked yet');
-    await page.evaluate(() => document.querySelector('.lk-cp .c[data-id=anchor]').click());   // the anchor rotary's click: UP → MOOR by a pier
-    check(await until(() => window.__velia.sea.state.mode === 'docked', null, 5000), 'the rotary to MOOR: the crew ties up alongside');
-    check(await page.evaluate(() => window.__velia.m4.ui.cockpitStates().toggles.anchor === 1), 'the rotary stands on MOOR');
+    check(await until(() => window.__velia.m4.ui.hints?.wants?.pier === true, null, 5000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates().cue.moor === true), 'stopped alongside: the hint wants MOOR, its lamp glows faintly');
+    await page.evaluate(() => document.querySelector('.lk-cp .c[data-id=moor]').click());   // the MOOR toggle by a pier: the lines
+    check(await until(() => window.__velia.sea.state.mode === 'docked', null, 5000), 'MOOR by the pier: the crew ties up alongside');
+    check(await until(() => { const c = window.__velia.m4.ui.cockpitStates(); return c.toggles.moor === true && c.cue.moor === false; }, null, 3000), 'MOOR lit, its hint cleared (the next frame)');
   }
   check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
 } finally {

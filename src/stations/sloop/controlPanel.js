@@ -46,7 +46,10 @@ export const PHONE_CELLS = [
 // the cockpit (cockpit3d.js, a desktop): the panel's DOM is the invisible hit layer over the 3D switches, each cell placed on its
 // part; the engine's key switch is a cell of its own there (I: start / stop), as the 3D panel has one. BINOCULARS, TRIM (PRO), VHF
 // and LOG are the PRO recess's own (stage 2: proRecess.js)
-export const COCKPIT_CELLS = ['sails', 'anchor', 'reef', 'engine', 'lines'];   // MOOR only while a mooring or a pier is near (the layout's cells say)
+// the cockpit's own MOOR toggle (v2, 2026-11-28): a rocker like ANCHOR's on the switch panel; DOWN moors to a ball or a pier in reach (or the
+// skipper says how), UP lets go (in the slip: casts off). The grid and the phone keep MOOR as the small push ('lines').
+export const COCKPIT_ONLY = [['moor', 'MOOR', 'rocker', 'mid', { up: 'Up · let go the lines', down: 'Down · moor to a ball or a pier' }]];
+export const COCKPIT_CELLS = ['sails', 'moor', 'anchor', 'reef', 'engine', 'lines'];   // the cap's MOOR / DAWN push ('lines') only while DAWN is up
 // which cells a layout shows: { main: ids on the panel, more: ids in the PANEL row (null: no row) }
 export function panelCells(form) {
   if (form === 'keys') return { main: [...PHONE_KEYS], more: [...PANEL_MORE] };
@@ -195,7 +198,7 @@ export function createControlPanel({ dock, lit = {}, progress = {}, onPress = nu
     : `<button type="button" class="c" data-id="${id}" data-k="push" data-wt="${wt}"><span class="w">${word}</span>`
       + `<span class="o" aria-hidden="true">${capSvg(CAP_ICONS[extra] ?? '')}</span><span class="pg"><i></i></span></button>`);
   const SPEC = Object.fromEntries([...PANEL, ...PHONE_CELLS].map((p) => [p[0], p]));
-  el.innerHTML = PANEL.map(cellHtml).join('') + PHONE_CELLS.slice(0, 2).map(cellHtml).join('') + cellHtml(SPEC.engine);
+  el.innerHTML = PANEL.map(cellHtml).join('') + PHONE_CELLS.slice(0, 2).map(cellHtml).join('') + cellHtml(SPEC.engine) + COCKPIT_ONLY.map(cellHtml).join('');
   root.appendChild(el);
   // the PANEL row (a phone): its own copies of the moved switches, in PANEL_MORE's order
   const row = document.createElement('div'); row.className = 'lk-cpx'; row.hidden = true; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'panel');

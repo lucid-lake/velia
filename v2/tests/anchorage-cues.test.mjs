@@ -163,7 +163,8 @@ test('the cockpit lamp: ANCHOR\'s LED wears a faint copy of amberOn while the cu
   rig.set(base, 0); assert.equal(rig.matOf[mesh], R.ledOff);
   rig.set({ ...base, cue: { anchor: true } }, 0.016); assert.equal(rig.matOf[mesh], R.amberFaint, 'faint');
   const S = rig.matState;
-  assert.ok(Math.abs(S[R.amberFaint].emissive - S[R.amberOn].emissive * CUE_GLOW) < 1e-6, 'its glow a share of the lit lamp\'s');
+  const share = S[R.amberFaint].emissive / S[R.amberOn].emissive;
+  assert.ok(share >= CUE_GLOW - 1e-6 && share <= 1 + 1e-6, `its glow between CUE_GLOW and the lit lamp's: the hint's pulse (${share.toFixed(3)})`);
   rig.set({ ...base, toggles: { ...base.toggles, anchor: true }, cue: { anchor: true } }, 0.016); assert.equal(rig.matOf[mesh], R.amberOn, 'lit wins');
   rig.set(base, 0.016); assert.equal(rig.matOf[mesh], R.ledOff, 'off again');
 });

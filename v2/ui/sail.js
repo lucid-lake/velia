@@ -29,7 +29,7 @@ import { createCalmHud } from '../../src/ui/calmHud.js';
 import { createControlsHint } from '../../src/ui/controlsHint.js';
 import { reefNow, reefLever, reefWords } from './reefState.js';
 import { nextReef } from './autoReef.js';   // the reef selector A · 0 · 1 · 2 (owner 2026-11-17)
-import { createAnchorKnob } from './anchorKnob.js';   // the anchor's rotary UP · ANCHOR · MOOR (the cockpit's ANCHOR and MOOR made one knob)
+import { createControlHints } from './controlHints.js';   // the control hints: the skipper names the switch to flip while it glows (2026-11-28)
 import { mountControlTips } from './controlTips.js';   // every cockpit control's pill (name · key) from one table
 import { createSkills } from '../../src/sail/skills.js';
 import { createWords } from '../../src/ui/words.js';
@@ -188,13 +188,15 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the switches (seamanship.js's rows): #8, #14: the sails, the anchor, the engine, MOOR and DAWN are v1's seamanship on v2's
   // sim (v2/sim/seamanship.js: B.sea; its keys, dock rows and lines: ui/seamanship.js); the reef here
   const sea = B.sea;
-  const seaUi = sea ? mountSeamanship({ sea, services, dock, hint, icons: ICONS, used, statusLine: true, speak: seaVoice ? (text) => { voice?.stop?.(); return seaVoice.say(text); } : null }) : null;
+  const seaUi = sea ? mountSeamanship({ sea, services, dock, hint, icons: ICONS, used, statusLine: true, moorSwitch: () => station?.form === 'cockpit', speak: seaVoice ? (text) => { voice?.stop?.(); return seaVoice.say(text); } : null }) : null;
   // the reef now (the physics' target: the player's or the automatic one, whichever is deeper); REEF's tip and the lever say it
   const reefLevel = () => reefNow(phys.state, ctl);
   dock.register({ id: 'reef', key: '', name: 'reef', label: () => reefWords(B.reefSel, reefLevel()), icon: ICONS.reef ?? ICONS.pro, order: 32, action: () => { B.setReef(nextReef(B.reefSel)); used(); }, lit: () => B.reefSel === 'A' || !!B.kdWarn?.(), badge: () => (reefLevel() ? String(reefLevel()) : '') });   // a click steps A → 0 → 1 → 2 → A
-  // the cockpit's anchor rotary (render/cockpit/rig.js): a click on the cockpit's ANCHOR cell steps it UP → ANCHOR (or MOOR by a ball
-  // or a pier) → UP; J stays the anchor's own key (the dock's 'anchor')
-  const anchorKnob = sea ? createAnchorKnob({ sea }) : null;
+  // the cockpit's switches (render/cockpit/rig.js): SAILS in the old key's recess, MOOR · ANCHOR · REEF on the panel; the engine's start / stop on
+  // the lever's box. The control hints (ui/controlHints.js): each frame they say which switch is wanted (its lamp glows faintly) and when
+  // the skipper's line should say so (once per situation)
+  const hints = sea ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
+  let hintCue = { sails: false, moor: false, anchor: false, engine: false };
   const eng = phys.engine;
   const furlWantNow = () => sea?.furlWant ?? ctl.furl ?? 0;
   dock.register({ id: 'pro', key: '', name: 'pro trim', icon: ICONS.pro, order: 80, action: () => setPro(!pro, { user: true }), visible: () => true });
@@ -529,18 +531,19 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)
   // the panel's switches: in the cockpit, and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form);
   // a station with no form (a tablet) keeps M3's helm strip and no panel
-  panel = rig ? createControlPanel({ dock, hidden: () => dashHidden() || !['cockpit', 'grid'].includes(station?.form), onPress: () => {}, knobs: anchorKnob ? { anchor: () => { anchorKnob.step(); used(); } } : {}, dawnFirst: true,
-    lit: { sails: () => furlWantNow() >= 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, pro: () => pro },
+  panel = rig ? createControlPanel({ dock, hidden: () => dashHidden() || !['cockpit', 'grid'].includes(station?.form), onPress: () => {}, dawnFirst: true,
+    lit: { sails: () => furlWantNow() >= 0.5, anchor: () => !!seaUi?.toggles().anchor, moor: () => !!seaUi?.toggles().moor, binoculars: binoLit, pro: () => pro },
     progress: { sails: () => { const f = phys.state.furl ?? 0, w = furlWantNow(); return Math.abs(f - w) > 0.03 ? (w >= 0.5 ? f : 1 - f) : null; }, anchor: () => seaUi?.anchorProgress() ?? null,
       reef: () => { const s = phys.state, d = Math.abs((s.reefing ?? 0) - (s.reef ?? 0)); return d > 0.03 ? 1 - d : null; } } }) : null;
   const cockpitStates = () => ({
     pro: { open: pro, f: proRecess?.shownF, lit: { pro, binoculars: binoLit(), radio: radioLit() } },
     hover: proRecess?.hover ?? null,
     hideTool: { binoculars: !feature('binoculars').on },   // a finger-only device has no binoculars (owner 2026-11-15; src/core/features.js): BINOS's button leaves the 3D cockpit too
-    toggles: { sails: furlWantNow() < 0.5, anchor: anchorKnob ? anchorKnob.lever() : 0, reef: reefLever(B.reefSel) },   // ANCHOR: the rotary's place, UP 0 · ANCHOR ½ · MOOR 1 (MOOR a moment, then back, when nothing is in reach)
-    cue: { anchor: !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: ANCHOR's lamp faintly amber inside an anchorage or by a free ball (render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
+    toggles: { sails: furlWantNow() < 0.5, moor: !!seaUi?.toggles().moor, anchor: !!seaUi?.toggles().anchor, reef: reefLever(B.reefSel) },   // ANCHOR: the windlass buttons (a pressed cap, the lower ring amber while she is held, the upper while the windlass hauls)
+    reduced: reducedNow(),   // the hint glow holds steady under Reduce Motion (render/cockpit/rig.js HINT_STEADY)
+    cue: { ...hintCue, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
     reefWarn: !!B.kdWarn?.(),   // K2: the knockdown's warning lights REEF's lamp amber (ease the sails or reef)
-    moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the anchor rotary's)
+    moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the MOOR toggle's)
     engine: eng?.state ?? 'off', rpm: eng?.rpm ?? 0, lever: eng?.lever ?? 0,
     tack: { offer: !!tackBtn?.offer, active: !!tackBtn?.active, kind: tackBtn?.kind },
   });
@@ -594,7 +597,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     }
     ui.station = station; ui.panel = panel; ui.tackBtn = tackBtn; ui.throttle = throttle; ui.proRecess = proRecess; ui.throttleWord = thrWord; ui.thumb = thumb;
     if (station) { controlTips = mountControlTips(); ui.controlTips = controlTips; }
-    ui.anchorKnob = anchorKnob;   // the anchor rotary (a page test turns it)
+    ui.hints = hints;   // the control hints (a page test reads them)
     ui.cockpitStates = cockpitStates;   // #8, #14: what the 3D cockpit draws (the key, the lever, ANCHOR, MOOR): the page test reads it
   }
   // a phone (C, owner 2026-11-16): no 3D cockpit (main.js never loads it on a touch phone), so no station, panel, lever or
@@ -687,6 +690,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // "Rounding up to anchor"); "Anchor going down" stays up until the skipper's "Anchor's holding." (v1's "Anchor holding" came
     // at the end of the chain, before it bit)
     const crew = !!sea && (sea.crewHands || sea.crewEngine), crewHeld = a.phase === 'held' && !sea?.holdSaid;
+    if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, moor: false, anchor: false, engine: false };   // the control hints: the desktop cockpit's switches only
     const line = status.step({ furl: s.furl ?? 0, furlWant: furlWantNow(), engine: crew ? 'off' : eng?.state, lever: crew ? 0 : eng?.lever ?? 0, anchor: { phase: crewHeld ? 'down' : a.phase, depth: a.depth },
       tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view }, t);
     // the crew's own work on the same line: "Rounding up to anchor" while they stop her (said again each second, over the sails'
