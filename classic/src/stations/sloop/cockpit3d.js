@@ -390,36 +390,36 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
     };
     // a stainless push-button on a recess's plate (the cap's push-buttons' kind, lying on the face): a turned base, a ring that
     // lights amber, a brushed dome cap that dips when pressed; a glyph (a filled triangle) cut cream into the plate beside it
-    const pushOn = (g, l, x, y) => {
-      const R1 = 0.036;
+    // a glyph cut into a push-button's cap: a cream ▲ or ▼ (a windlass foot switch's own marking), its own small texture
+    const glyphTex = (glyph) => canvasTex(96, 96, (gg) => {
+      const tri = (dy) => { gg.beginPath(); if (glyph === 'up') { gg.moveTo(48, 14 + dy); gg.lineTo(84, 76 + dy); gg.lineTo(12, 76 + dy); } else { gg.moveTo(48, 82 + dy); gg.lineTo(84, 20 + dy); gg.lineTo(12, 20 + dy); } gg.closePath(); };
+      gg.lineJoin = 'round'; tri(4); gg.fillStyle = 'rgba(0,0,0,.6)'; gg.fill();
+      tri(0); gg.fillStyle = '#F2E9D6'; gg.fill(); gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 4; gg.stroke();
+    });
+    // a stainless push-button on a recess's plate (the cap's push-buttons' kind, lying on the face): a turned base, a ring that lights
+    // amber, a black rubber cap that dips when pressed (`cap`: the group the rig moves), a glyph cut cream into the cap when given
+    const pushOn = (g, l, x, y, { glyph = null, capMat = black } = {}) => {
+      const R1 = 0.036, RC = R1 - 0.009;
       M(new THREE.CylinderGeometry(R1, R1 + 0.003, 0.012, 28), steel, x, y, 0.006, g).rotation.x = Math.PI / 2;
       const ring = M(new THREE.TorusGeometry(R1 - 0.006, 0.0032, 6, 28), ringOff, x, y, 0.0125, l);
-      const cap = M(new THREE.SphereGeometry(R1 - 0.009, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), brushed, x, y, 0.012, l); cap.rotation.x = Math.PI / 2; cap.scale.y = 0.5;
+      const cap = new THREE.Group(); cap.position.set(x, y, 0.012); l.add(cap);
+      const dome = M(new THREE.SphereGeometry(RC, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), capMat, 0, 0, 0, cap); dome.rotation.x = Math.PI / 2; dome.scale.y = 0.5;
+      if (glyph) {
+        const em = new THREE.MeshStandardNodeMaterial({ map: glyphTex(glyph), transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        M(new THREE.PlaneGeometry(RC * 1.5, RC * 1.5), em, 0, 0, RC * 0.5 + 0.0015, cap);   // on the dome's crown (the dome is RC / 2 high)
+      }
       blob(R1 * 1.5, R1 * 1.5, x, y - 0.006, 0.0004, { parent: g, a: 0.45 });
       return { cap, ring };
-    };
-    // ▲ and ▼ over the two buttons, one texture: cream triangles in a dark recess (the dials' engraving)
-    const arrowsOn = (g, x, y, gap) => {
-      const T = canvasTex(320, 96, (gg) => {
-        const tri = (cx, up, dy) => { gg.beginPath(); if (up) { gg.moveTo(cx, 14 + dy); gg.lineTo(cx + 30, 72 + dy); gg.lineTo(cx - 30, 72 + dy); } else { gg.moveTo(cx, 82 + dy); gg.lineTo(cx + 30, 24 + dy); gg.lineTo(cx - 30, 24 + dy); } gg.closePath(); };
-        gg.lineJoin = 'round';
-        for (const [cx, up] of [[160 - gap * 1600, true], [160 + gap * 1600, false]]) {   // the buttons' centres, 1600 px/m
-          tri(cx, up, 5); gg.fillStyle = 'rgba(0,0,0,.7)'; gg.fill();
-          tri(cx, up, 0); gg.strokeStyle = 'rgba(8,16,38,.95)'; gg.lineWidth = 12; gg.stroke(); gg.fillStyle = '#F2E9D6'; gg.fill(); gg.strokeStyle = '#F2E9D6'; gg.lineWidth = 4; gg.stroke();
-        }
-      });
-      const em = new THREE.MeshStandardNodeMaterial({ map: T, transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      M(new THREE.PlaneGeometry(0.2, 0.06), em, x, y, 0.005, g);   // 1600 px/m: 320 × 96 px; 5 mm off the plate: v2's narrow depth band loses a plane at 0.8 mm to the plate (rig.js LAMP_LIFT)
     };
     // C.anchorPush (v2, baked; v1 never sets it): ANCHOR is a windlass control, two stainless push-buttons side by side, ▲ left (up:
     // the anchor weighed, the lines let go) and ▼ (down: the anchor let go; by a mooring ball or a pier, the lines on). The lower
     // the lines on), ▼ right (down). ▼'s ring lights amber while the anchor or the lines hold her (faint with the anchorage cue), ▲'s while
-    // the windlass hauls; a pressed cap dips; the arrows are cut over the buttons. The toggle's shape for set(): `pivot` an empty group
-    // (nothing turns), `led` ▼'s ring. Both sit at the toggles' nut height, inside the recess with the arrows clear of its head.
-    const PAIR_GAP = 0.056, ARROW_Y = 0.085;   // the buttons' half spacing, the arrows' height over them (m, before toggleScale)
+    // the windlass hauls; a pressed cap dips; the arrows are cut cream into the black caps (over the buttons they hid behind the recess's head). The toggle's shape for set(): `pivot` an empty group
+    // (nothing turns), `led` ▼'s ring. Both sit at the toggles' nut height, inside the recess.
+    const PAIR_GAP = 0.056;   // the buttons' half spacing (m, before toggleScale)
     const pushPairOn = ({ s: g, l }, ny) => {
       g.scale.setScalar(C.toggleScale); l.scale.setScalar(C.toggleScale); g.position.y += ny * (1 - C.toggleScale); l.position.y += ny * (1 - C.toggleScale);
-      const up = pushOn(g, l, -PAIR_GAP, ny), down = pushOn(g, l, PAIR_GAP, ny); arrowsOn(g, 0, ny + ARROW_Y, PAIR_GAP);
+      const up = pushOn(g, l, -PAIR_GAP, ny, { glyph: 'up' }), down = pushOn(g, l, PAIR_GAP, ny, { glyph: 'down' });
       const pivot = new THREE.Group(); pivot.position.set(0, ny, 0); l.add(pivot);
       return { pivot, led: down.ring, k: -1, push: true, up, down };
     };
@@ -513,7 +513,8 @@ export function createCockpit3d({ boat, wheel, winches, faces = null, labels = '
         const hA = bh - bd / 2 * ts, by = hA * 0.5, R1 = 0.032, bg = new THREE.Group(); bg.position.set(0, by, bd / 2); g.add(bg);
         M(new THREE.CylinderGeometry(R1, R1 + 0.003, 0.012, 28), steel, 0, 0, 0.006, bg).rotation.x = Math.PI / 2;
         const ring = M(new THREE.TorusGeometry(R1 - 0.006, 0.0032, 6, 28), ringOff, 0, 0, 0.0125, bg);
-        const cap = M(new THREE.SphereGeometry(R1 - 0.009, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), brushed, 0, 0, 0.012, bg); cap.rotation.x = Math.PI / 2; cap.scale.y = 0.5;
+        const cap = new THREE.Group(); cap.position.set(0, 0, 0.012); bg.add(cap);
+        const dome = M(new THREE.SphereGeometry(R1 - 0.009, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), black, 0, 0, 0, cap); dome.rotation.x = Math.PI / 2; dome.scale.y = 0.5;
         const key = new THREE.Group(); bg.add(key);
         parts.key = key; parts.engBtn = { cap, ring };
         anchor('key', bg, 0, 0, 0);
