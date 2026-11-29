@@ -210,7 +210,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const dialMods = flags.dials !== 'cockpit' && flags.dials !== 'top';
   const dialsV2 = dialMods;   // the Chart and the Coach (owner, 2026-11-25): the modules' one design; ?dials=cockpit keeps the old dials
   if (dialsV2) mountDialsLayout();
-  if (dialMods && parseV2Flags(location.search).cockpit !== 'wide') mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js); ?cockpit=wide the old layout
+  if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
   const coach = dialsV2 ? { pro: () => pro, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
