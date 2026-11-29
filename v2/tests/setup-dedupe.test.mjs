@@ -1,7 +1,7 @@
 // Setup holds only what has no other on-screen path (owner, 2026-11-17: "On my left I no longer see the Pro status even though I
 // toggled the Pro button … remove redundant settings from Setup if they can be done from the cockpit and the top bar").
 //   the cause    a stored edgeInstruments 'off' (v1's Setup › Aids row) hid the nav column while the cockpit's PRO was on (v2's
-//                column has since gone: the Pro instruments panel, ui/proHud.js)
+//                column has since gone: PRO's numbers live on the dials)
 //   the fix      v2 takes wind, weather, Pro, auto-reef and edge instruments off its card (setup.js REMOVED_ROWS) and reads a retired
 //                key as its default (v2Settings), so no old stored value can hide the column; v1's page and store are untouched
 import test from 'node:test';
@@ -75,7 +75,7 @@ function column(stored, { pro }) {
   return { v1: v1.el.classList.contains('on') };
 }
 
-// v2 has no nav column since 2026-11-25 (the Pro instruments panel, ui/proHud.js, has its own Setup row): v1 keeps its row
+// v2 has no nav column since 2026-11-25 (PRO's numbers live on the dials since 2026-11-28; no Setup row): v1 keeps its row
 test('v1 (/classic/) still honours its edge instruments row', () => {
   assert.equal(column({ edgeInstruments: 'off' }, { pro: true }).v1, false, 'v1 (/classic/) keeps its row: off hides it there');
 });

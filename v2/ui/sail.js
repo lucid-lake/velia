@@ -15,8 +15,8 @@
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
 //   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; Setup's key
 //                        hints row; ?keylegend=0|1), v1's shell.js wiring
-//   the Pro panel        ui/proHud.js top-left (COG, TWA, VMG, AWA, HEEL, RUD; Setup › Screen › Pro instruments, off by default;
-//                        the cockpit up); it replaced the nav column (src/ui/navColumn.js stays v1's); the passage service stays
+//   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
+//                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
 //   const ui = createSailUi({ B, windField, clock, rig, terrain, flags, canvas });
 //   each frame: ui.update(dt, hands) (before the boat steps: the station's hands go in; hands: main.js's keys and fingers this
@@ -34,12 +34,11 @@ import { createSkills } from '../../src/sail/skills.js';
 import { createWords } from '../../src/ui/words.js';
 import { createCaptainView } from '../../src/ui/captainView.js';
 import { createChartplotter } from '../../src/ui/chartplotter.js';
-import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance stats and the Pro instruments panels follow it
+import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance stats panel follows it
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
 import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';   // the Chart dial at a glance: north-up, the zoom, the place line
-import { createProHud, proHudAllowed, proHudShown, proHudSettings } from './proHud.js';   // the Pro instruments panel, top-left (Setup › Screen; replaced the nav column)
 import { showsDials, homeId } from '../engine/modes.js';
 import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
 import { nightOf } from '../../src/ui/chartplotterData.js';   // the live chart's night palette weight (?livechart=1)
@@ -212,18 +211,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   if (dialsV2) mountDialsLayout();
   if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
-  const coach = dialsV2 ? { pro: () => pro, race: () => !!world.raceOn?.(), cues: (s, posId) => {
+  const proDials = feature('proDials').on, proLayer = () => pro && proDials;   // PRO's layer on the dials (a phone's stay light)
+  const coach = dialsV2 ? { pro: proLayer, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
     return { main: trimCue(s, 'main'), jib: trimCue(s, 'jib'), heel: heelCue(heelS) };
   } } : null;
   const captain = createCaptainView({ state: () => phys.state, once, always: true,
     ...(dialMods ? { wedge: 'apparent', luffDeg: (s) => Math.round(luffAwaDeg(BOAT_P, s.leeway ?? 0)), pos: !dialsV2, coach } : {}) });
-  // the Pro instruments panel (ui/proHud.js): a desktop, Setup's row (off by default) or ?prohud=1, the cockpit up
-  const proPolicy = feature('proHud').on, proStore = proHudSettings(), proFlag = parseV2Flags(globalThis.location?.search ?? '').prohud ?? null;
-  let proClosed = false;   // the ×: Setup's off, and closed for this load even under ?prohud=1
-  if (proPolicy) proStore.listen((on) => { proClosed = !on; });
-  const proHud = proPolicy ? createProHud({ state: () => phys.state, onClose: () => { proClosed = true; proStore.set(false); },
-    shown: () => proHudShown({ allowed: proHudAllowed({ policy: proPolicy, flag: proFlag, stored: proStore.on }), closed: proClosed, cockpitUp: ckUp }) }) : null;
   services.provide('captain', captain);
   const terrainShim = { heightAt: (x, z) => terrain.field.height(x, z) };
   // Setup's shallow water (v1's src/sail/grounding.js: the assist bears away from a shoal, the sounder, R.'s words), on the boat's
@@ -302,7 +296,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => pro, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: proLayer, laylinesOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
@@ -311,7 +305,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           for (const r of services.get('birthplace')?.list?.() ?? []) list.push({ kind: 'birthplace', name: r.name, x: r.x, z: r.z });
           for (const a of sea?.anchorages ?? []) list.push({ kind: 'anchorage', name: '', x: a.x, z: a.z });
         }
-        return poiRow(nearestPoi(s, list), pro);
+        return poiRow(nearestPoi(s, list), proLayer());
       } } : {}) });
     // the live chart (Phase 2b; on by default, ?livechart=0 keeps today's card and enlarged chart for one release): the map
     // behind the card at the voyage start and in the menu (v2/ui/chart/mapScreen.js). N and the bar's Chart open the menu, the same screen
@@ -646,7 +640,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   views.onChange(() => viewSwitch.used?.());
   // the key legend (v1's shell.js): the sailor's few keys on the right edge while the cockpit is up, desktop only
   const keyLegend = createKeyLegend({ services, settings, getMode: () => mode, words: { tack: 'tack · gybe · free' }, six: true, always: true });   // owner, 2026-11-20: learned rows dim, never all hidden   // Space is the assist key (ui/assist.js) services.provide('keyLegend', keyLegend);
-  if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (the Pro instruments panel, ui/proHud.js); the passage service stays
+  if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 
   // the keys this page owns beside the boat's (main.js: A/D ←/→, W/S ↑/↓): C and Space (H is the Calm HUD's own; the lean set)
   addEventListener('keydown', (e) => {
@@ -706,8 +700,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   // the chart's grid needs the whole terrain: mounted when the stream is done (a capture: at once)
   const ui = {
-    services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyLegend, proHud, voice, grounding, music, seaUi,
-    get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js), the Pro instruments panel's (ui/proHud.js)
+    services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyLegend, voice, grounding, music, seaUi,
+    get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js)
     get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; }, chartEsc: () => !!chart?.chart?.toggle?.pinned,   // U8: the card's Esc waits while the enlarged chart is pinned (the card listens in the capture phase, the chart's own Esc unpins after it)
     mountChart, setLevel, setPro, get pro() { return pro; }, weather,
     get mode() { return mode; }, setMode(m) { mode = m === 'cruise' ? 'cruise' : 'sail'; if (mode === 'cruise') { assist?.cancel(); B.station({ free: null }); } H.dataset.lkPlay = mode; /* data-lk-play: Cruise's autopilot sails, so the Tack pill stands down (tackButton.js CSS; owner 2026-11-15) */ services.provide('modeOptions', { hud: 'calm' }); chart?.setMode(mode); if (mode === 'cruise' && sailCourse) { sailCourse.clear(); sailCourse.update(0); } },   // U15: Cruise has no practice marks (v1's Cruise chart has no course tool)   // v2/cruise
@@ -719,13 +713,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // clean layout never forces one
       calm.update(Math.min(0.1, dt));
       dialModules?.update();
-      // the cockpit up (ui/cockpitUp.js): the performance stats panel reads it (main.js), the Pro instruments panel (ui/proHud.js) and
-      // the key legend follow it while a desktop cockpit sails (2026-11-25: folded, Clear, Instruments, Tessie take them; the helm view
+      // the cockpit up (ui/cockpitUp.js): the performance stats panel reads it (main.js) and
+      // the key legend follows it while a desktop cockpit sails (2026-11-25: folded, Clear, Instruments, Tessie take them; the helm view
       // keeps the panels, the legend's own rule takes it there). Cruise, a tablet and a phone (no drawn cockpit) keep their own rules
       ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played });
       keyLegend.hidden = station?.form === 'cockpit' && sailing() && !ckUp;   // the key legend too (its own rules stay: key hints, the helm view)
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
-      if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); keyLegend.update(); proHud?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
+      if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); keyLegend.update(); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
       // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it
       // (after the first sail's intro, never mid-manoeuvre, its 20 s gap) and remembers it, so asking every 2 s costs nothing
       if (helmLineAsk({ cockpit: station?.form === 'cockpit', up: ckUp, race: !!world.race?.(), pilotRuns: !!world.sailOut?.()?.running || !!world.sailHome?.()?.running }) && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
@@ -761,7 +755,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       dayClock.update(dt);   // v1's night-sky line in the bar
       keyLegend.update();    // v1's shell.js: each frame (it writes the DOM only when its lines change)
       if (navPulseWait && !dashHidden()) { navPulseWait = false; apHead?.pulse?.(); flat?.pulse?.(); }   // NAV's one calm pulse once the cockpit is in view
-      proHud?.update(dt);
       captain?.update(dt, { sinceUse: t - lastUse, hands: B.hand.crew ? 'crew' : null, trend: null, nogo: false, cue: hint.current === 'pull' || hint.current === 'ease' ? 'sails' : null });
       pageWatch();   // the chart page and the logbook: one at a time
       chart?.update(dt);

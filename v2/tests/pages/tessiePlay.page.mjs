@@ -111,9 +111,9 @@ try {
     const be = await beLine(page);
     check(/^Tessie's up\. ?T to be her\.$/.test(be.text) && be.caps.join() === 'T' && !be.tap && !be.pill && be.barB > 0 && be.top >= be.barB && be.top < be.barB + 60, `the line: "Tessie's up. [T] to be her." on the skipper's row under the bar, no pill (${JSON.stringify(be)})`);
     // owner, 2026-11-21: the boat's instruments showed while you were her. The boat's HUD is the two dials (the wind dial .lk-cv, the
-    // chart dial .lk-chart .small; ui/dials.js) with the Pro instruments panel .lk-proi when it is on; Pro puts the boat's HUD up first
+    // chart dial .lk-chart .small; ui/dials.js), PRO's layer on them; Pro puts the boat's HUD up first
     const DIALS = ['.lk-cv', '.lk-chart .small'];
-    const boatHud = () => page.evaluate(() => ['.lk-cv', '.lk-chart .small', '.lk-proi', '.lk-pro', '.lk-cp', '.lk-thr', '.lk-guide', '.lk-calm-mark'].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05)));
+    const boatHud = () => page.evaluate(() => ['.lk-cv', '.lk-chart .small', '.lk-pro', '.lk-cp', '.lk-thr', '.lk-guide', '.lk-calm-mark'].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05)));
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(1200);
     const hud0 = await boatHud();
     check(DIALS.every((q) => hud0.includes(q)), `the boat's HUD: the dials up as the Halcyon with Pro (${JSON.stringify(hud0)})`);

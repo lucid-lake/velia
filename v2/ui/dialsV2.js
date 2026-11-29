@@ -5,7 +5,8 @@
 //     shore and the shallows as amber arcs on the compass band, the depth; a set mark's row and line
 //   the Coach (boat-centric: a new sailor's cheat sheet, src/ui/captainView.js coach): no action words (owner 2026-11-25: too
 //     noisy): the sail colours (amber on a sail that needs trim), the point of sail, windward and leeward, SPEED and WIND
-// The experts' numbers are the Pro instruments panel (ui/proHud.js). Pure helpers, exported for the tests.
+// The experts' numbers are PRO's layer on the two dials (2026-11-28; src/ui/captainView.js coachPro: the Coach's bezel marks, its VMG
+// and TGT subdials; the Chart's COG, bearing and laylines to a set mark). Pure helpers, exported for the tests.
 import { DIAL_MODULES } from './dials.js';
 
 const DEG = Math.PI / 180;
@@ -61,8 +62,8 @@ const CSS = `
 :root.lk-dm.lk-dv2:not(.lk-flat):not(.lk-flat):not(.lk-flat) .lk-cv{--d:var(--lk-dmw);left:calc(var(--lk-dm-wx,calc(100vw - var(--lk-mx) - var(--lk-sar,0px) - var(--lk-dmw) / 2)) - var(--lk-dmw) / 2);bottom:calc(var(--lk-by) + ${DIALS_V2.liftPx}px)}
 :root.lk-dm.lk-dv2:not(.lk-flat):not(.lk-flat):not(.lk-flat):not(.lk-cockpit):has(#hands) .lk-cv{left:calc(100vw - ${DIAL_MODULES.hands}px - var(--lk-sar,0px) - var(--lk-dmw))}
 :root.lk-dm.lk-dv2.lk-flat:not(.lk-fl-wup) .lk-cv.coach :is(.cg,.rw.c1,.rw.c3){display:none}
-/* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's extras stay off */
-:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.rw.c1 .tw){display:none}
+/* a phone's enlarged Coach is still small: the point of sail; windward, leeward and PRO's layer stay off */
+:root.lk-dm.lk-dv2.lk-flat .lk-cv.coach :is(.cg .ww,.cg .lw,.cg .aw,.cg .vk,.cg .vv,.cg .tk,.cg .tv,.pz,.rw.c1 .tw){display:none}
 /* the point of sail sits a line lower, clear of windward and leeward (they print in the same band on a small dial): SPEED and WIND take less line, so the stack still ends where it did */
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .rw:is(.c2,.c3){line-height:.7}
 :root.lk-dm.lk-dv2.lk-flat .lk-chart .small :is(.poi,.cogr){display:none}

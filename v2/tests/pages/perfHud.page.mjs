@@ -1,9 +1,9 @@
-// The performance stats panel on the live v2 page (v2/ui/perfHud.js, wired in v2/main.js) and the cockpit-up rule it shares with the Pro
-// instruments panel (v2/ui/proHud.js, top-left; 'nav' below: it replaced the nav column) and the key legend (v2/ui/cockpitUp.js, v2/ui/sail.js):
+// The performance stats panel on the live v2 page (v2/ui/perfHud.js, wired in v2/main.js) and the cockpit-up rule it shares with the
+// key legend (v2/ui/cockpitUp.js, v2/ui/sail.js; PRO's numbers live on the dials since 2026-11-28, no left-edge panel):
 //   - a desktop in Sail with the cockpit up: the glass plate top-right, six lines, clear of the top bar, the skipper's line, the wind
-//     module, the key legend and the nav column at 1280 x 720 and 1920 x 1080; its text 2-4 times a second; its own cost
-//   - folded (H), Clear, Tessie played (the played seam), Cruise: the panel, the nav column (Pro on) and the key legend go; raised, they
-//     come back; the helm view keeps the panel and the column (the legend's own rule takes it there)
+//     module and the key legend at 1280 x 720 and 1920 x 1080; its text 2-4 times a second; its own cost
+//   - folded (H), Clear, Tessie played (the played seam), Cruise: the panel and the key legend go; raised, they
+//     come back; the helm view keeps the panel (the legend's own rule takes it there)
 //   - off by default on a fresh profile; Setup › Screen › performance stats on shows it; the panel's × hides it, the row reads off, and
 //     that survives a reload; ?perfhud=1 shows it whatever Setup holds
 //   - the colours: normal play at 13:00 reads all cream; a lowered render scale reads amber with its ▲
@@ -25,20 +25,19 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 const ready = (page) => page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.station?.shown && window.__velia.m4.ui.cockpitUp, null, { timeout: 240000 });
 const vis = (page) => page.evaluate(() => {
   const on = (q) => [...document.querySelectorAll(q)].some((e) => { const cs = getComputedStyle(e); return e.getClientRects().length && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05; });
-  return { perf: on('.lk-perf'), nav: on('.lk-proi'), keys: on('.lk-keys.on'), up: window.__velia.m4.ui.cockpitUp };
+  return { perf: on('.lk-perf'), keys: on('.lk-keys.on'), up: window.__velia.m4.ui.cockpitUp };
 });
 const boxes = (page) => page.evaluate(() => {
   const r = (q) => { const e = [...document.querySelectorAll(q)].find((n) => { const cs = getComputedStyle(n); return n.getClientRects().length && cs.visibility !== 'hidden' && +cs.opacity > 0.05; }); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
   const keys = [...document.querySelectorAll('.lk-keys.on .r:not(.off), .lk-keys.on > *:not(.off)')].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0);
   const kb = keys.length ? { x: Math.min(...keys.map((b) => b.x)), y: Math.min(...keys.map((b) => b.y)), r: Math.max(...keys.map((b) => b.right)), b: Math.max(...keys.map((b) => b.bottom)) } : null;
-  return { perf: r('.lk-perf'), bar: r('.nb .isl'), skipper: r('.lk-hint .row.in'), wind: r('.lk-cv'), nav: r('.lk-proi'), keys: kb ? { ...kb, w: kb.r - kb.x, h: kb.b - kb.y } : null, vw: innerWidth, vh: innerHeight };
+  return { perf: r('.lk-perf'), bar: r('.nb .isl'), skipper: r('.lk-hint .row.in'), wind: r('.lk-cv'), keys: kb ? { ...kb, w: kb.r - kb.x, h: kb.b - kb.y } : null, vw: innerWidth, vh: innerHeight };
 });
 const hit = (a, b) => !!a && !!b && a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
 const fmt = (b) => (b ? `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.w)}x${Math.round(b.h)}` : 'none');
 const open = async (url, { person = true, viewport = { width: 1280, height: 720 }, keep = null } = {}) => {
   const ctx = await browser.newContext({ viewport });
   await ctx.addInitScript(seen, SEEN); if (person) await ctx.addInitScript(PERSON);
-  await ctx.addInitScript(() => { try { localStorage.setItem('lakeshore.v2.prohud', JSON.stringify({ on: true })); } catch {} });   // the Pro instruments panel on (the nav column's place: it follows the same rule)
   if (keep) await ctx.addInitScript(keep.fn, keep.arg);
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${BASE}/?${url}`, { waitUntil: 'load' });
@@ -51,7 +50,7 @@ const layout = async (page, label) => {
   const B = await boxes(page);
   // the dials in the sky (ui/dialsSky.js, owner 2026-11-27): the Coach holds the top-right corner, the panel steps inward beside it, under the bar
   check(!!B.perf && !!B.wind && B.perf.r <= B.wind.x - 12 && B.perf.y >= B.bar.y + B.bar.h && B.perf.h < 200, `${label}: the panel inboard of the Coach, under the bar (${fmt(B.perf)}, wind ${fmt(B.wind)})`);
-  for (const k of ['bar', 'skipper', 'wind', 'keys', 'nav']) check(!hit(B.perf, B[k]), `${label}: clear of the ${k} (${fmt(B.perf)} vs ${fmt(B[k])})`);
+  for (const k of ['bar', 'skipper', 'wind', 'keys']) check(!hit(B.perf, B[k]), `${label}: clear of the ${k} (${fmt(B.perf)} vs ${fmt(B[k])})`);
   check(!!B.skipper, `${label}: the skipper's line was up for the check (${fmt(B.skipper)})`);
   // the line is centred and at most half the width (the design rule): it never reaches past 75 % of the width, where the panel starts beyond
   check(!hit(B.perf, B.skipper), `${label}: clear of the skipper's line even at its widest (${fmt(B.perf)} vs ${fmt(B.skipper)})`);
@@ -63,11 +62,11 @@ try {
     await ready(page); await page.waitForTimeout(2500);
     let v = await vis(page);
     const row0 = await page.evaluate(() => { const r = document.querySelector('#tp-set-screen [data-set="perfhud"]'); return r ? { k: r.querySelector('.k').textContent, on: r.querySelector('[data-ph=on]').getAttribute('aria-checked'), off: r.querySelector('[data-ph=off]').getAttribute('aria-checked') } : null; });
-    check(!v.perf && v.up && v.nav && v.keys, `a fresh profile: off by default, the cockpit up (${JSON.stringify(v)})`);
+    check(!v.perf && v.up && v.keys, `a fresh profile: off by default, the cockpit up (${JSON.stringify(v)})`);
     check(row0?.k === 'performance stats' && row0.off === 'true' && row0.on === 'false', `Setup › Screen has the row, reading off (${JSON.stringify(row0)})`);
     await page.evaluate(() => document.querySelector('#tp-set-screen [data-ph=on]').click()); await page.waitForTimeout(800);
     v = await vis(page);
-    check(v.perf && v.nav && v.keys && v.up, `Sail, the cockpit up, Pro on: the panel, the nav column and the key legend show (${JSON.stringify(v)})`);
+    check(v.perf && v.keys && v.up, `Sail, the cockpit up, Pro on: the panel and the key legend show (${JSON.stringify(v)})`);
     const st = await page.evaluate(() => window.__velia.perfHud.state);
     st.lines = st.lines?.map(([k, v, l]) => [k, v.replace(/^▲ /, ''), l]);   // the load's own hitch may mark a line amber: read the values
     check(st.lines?.length === 6 && st.lines.map((l) => l[0]).join() === 'FPS,Worst,Quality,Draws,Memory,GPU', `six lines: ${JSON.stringify(st.lines)}`);
@@ -83,27 +82,27 @@ try {
     await layout(page, '1280x720');
     // the fold: the panel, the column and the legend go together; raised, they come back
     await page.mouse.move(640, 300); await page.keyboard.press('KeyH'); await page.waitForTimeout(1200);
-    v = await vis(page); check(!v.perf && !v.nav && !v.keys && !v.up, `folded (H): the panel, the nav column and the key legend go (${JSON.stringify(v)})`);
+    v = await vis(page); check(!v.perf && !v.keys && !v.up, `folded (H): the panel and the key legend go (${JSON.stringify(v)})`);
     await page.keyboard.press('KeyH'); await page.waitForTimeout(1200);
-    v = await vis(page); check(v.perf && v.nav && v.keys, `raised: they come back (${JSON.stringify(v)})`);
+    v = await vis(page); check(v.perf && v.keys, `raised: they come back (${JSON.stringify(v)})`);
     // the fold tab too
     await page.evaluate(() => window.__velia.m4.ui.station.foldTab.click()); await page.waitForTimeout(1200);
-    v = await vis(page); check(!v.perf && !v.nav && !v.keys, `the fold tab: all three go (${JSON.stringify(v)})`);
+    v = await vis(page); check(!v.perf && !v.keys, `the fold tab: both go (${JSON.stringify(v)})`);
     await page.evaluate(() => window.__velia.m4.ui.station.foldTab.click()); await page.waitForTimeout(1200);
     // Clear
     await page.evaluate(() => window.__velia.m4.ui.calm.setPreset('clear')); await page.waitForTimeout(1000);
-    v = await vis(page); check(!v.perf && !v.nav && !v.keys, `Clear: all three go (${JSON.stringify(v)})`);
+    v = await vis(page); check(!v.perf && !v.keys, `Clear: both go (${JSON.stringify(v)})`);
     await page.evaluate(() => window.__velia.m4.ui.calm.setPreset('full')); await page.waitForTimeout(1000);
-    v = await vis(page); check(v.perf && v.nav && v.keys, `Full again: back (${JSON.stringify(v)})`);
-    // the helm view: the boat's own cockpit on screen, nothing hidden by the player: the panel and the column stay, the legend goes (its rule)
+    v = await vis(page); check(v.perf && v.keys, `Full again: back (${JSON.stringify(v)})`);
+    // the helm view: the boat's own cockpit on screen, nothing hidden by the player: the panel stays, the legend goes (its rule)
     await page.evaluate(() => window.__velia.m4.ui.views.set('helm')); await page.waitForTimeout(1500);
-    v = await vis(page); check(v.perf && v.nav && !v.keys, `the helm view: the panel and the column stay, the key legend goes (${JSON.stringify(v)})`);
+    v = await vis(page); check(v.perf && !v.keys, `the helm view: the panel stays, the key legend goes (${JSON.stringify(v)})`);
     await page.evaluate(() => window.__velia.m4.ui.views.set('follow')); await page.waitForTimeout(1500);
     // something played in the boat's place (the played seam: Tessie's path)
     await page.evaluate(() => { window.__probeThing = { active: true }; window.__velia.played.add('probe', window.__probeThing); }); await page.waitForTimeout(1000);
-    v = await vis(page); check(!v.perf && !v.nav && !v.keys, `played (Tessie's seam): all three go (${JSON.stringify(v)})`);
+    v = await vis(page); check(!v.perf && !v.keys, `played (Tessie's seam): both go (${JSON.stringify(v)})`);
     await page.evaluate(() => { window.__probeThing.active = false; }); await page.waitForTimeout(1200);
-    v = await vis(page); check(v.perf && v.nav, `back on the boat: the panel and the column return (${JSON.stringify(v)})`);
+    v = await vis(page); check(v.perf, `back on the boat: the panel returns (${JSON.stringify(v)})`);
     // Cruise: no cockpit to sail with, no panel
     await page.evaluate(() => window.__velia.mode.go('cruise')); await page.waitForFunction(() => window.__velia.mode.now() === 'cruise', null, { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(2000);

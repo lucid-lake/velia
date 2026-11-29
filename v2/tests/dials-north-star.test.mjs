@@ -1,17 +1,19 @@
-// The dials' north star (owner, 2026-11-25): the Coach's cues, the Chart's nearest place and shore arcs, the Pro instruments panel,
+// The dials' north star (owner, 2026-11-25): the Coach's cues, the Chart's nearest place and shore arcs, PRO's layer on the dials,
 // the lean skipper holding the same advice while the Coach says it. No browser (the live page: v2/tests/pages/dialModules.page.mjs,
-// proColumn.page.mjs, navColumn.page.mjs).
+// proColumn.page.mjs).
 //   the Coach writes no word (owner 2026-11-25): trimCue and heelCue only colour the sails; the skipper's trim tips are never held
 //   the nearest place: the beacon's target (a mark, the race's next mark) first, else the nearest birthplace or anchorage past 200 m
 //   the shore arcs: the bearings with land or shallow water within 240 m, none in open water
-//   the Pro panel: off by default, the stored choice persists, ?prohud= overrides, the shown rule (the cockpit up, not
-//     closed), the × calls onClose, its six lines
+//   PRO's layer (2026-11-28; it replaced the Pro instruments panel): the Coach's bezel pip and target-angle marks, VMG and TGT in
+//     subdials where windward and leeward stood, SPEED where it always is; Regatta keeps VMG; a phone's dials stay light
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trimCue, heelCue, nearestPoi, nmText, shoreArcs, poiRow, DIALS_V2 } from '../ui/dialsV2.js';
-import { createProHud, proHudAllowed, proHudShown, proHudSettings, proLines, mountProRow, PRO_HUD } from '../ui/proHud.js';
+import { coachPro, PRO_DIAL } from '../../src/ui/captainView.js';
+import { polarKn, bestVmg } from '../../src/sim/boat/groove.js';
+import { installDom } from '../../tests/helpers/dom-helm.mjs';
+import { POLICIES } from '../../src/core/features.js';
 import { createLeanSkipper, COACH_HINTS } from '../ui/leanSkipper.js';
-import { createReadings } from '../../src/ui/navColumn.js';
 
 const D = Math.PI / 180;
 const boat = (o = {}) => ({ mainFill: 1, jibFill: 1, mainStall: 0, jibStall: 0, boomAngle: 35 * D, jibAngle: 32 * D, apparentWind: { angle: -60 * D, speed: 5 }, trueWind: { angle: -75 * D, speed: 4 }, heel: 0, sog: 2.5, cog: 0, rudderAngle: 0, ...o });
@@ -78,84 +80,59 @@ test('the lean skipper still holds its trim tips for a Coach that says a word (t
   assert.deepEqual(lean.wants([{ hint: 'pull' }]), [{ hint: 'pull' }], 'the Coach quiet: the tip may show');
 });
 
-test('the Pro panel: off by default; the stored choice persists; ?prohud overrides; a desktop only', () => {
-  const mem = { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); } };
-  const S = proHudSettings(mem);
-  assert.equal(S.on, false, 'off by default');
-  assert.equal(proHudAllowed({ policy: true, stored: S.on }), false);
-  let heard = null; S.listen((v) => { heard = v; });
-  S.set(true); assert.equal(heard, true);
-  assert.equal(JSON.parse(mem.getItem(PRO_HUD.key)).on, true, 'stored under its own key');
-  S.forget(); assert.equal(S.on, true, 'read back from the store (a reload)');
-  assert.equal(proHudAllowed({ policy: true, stored: true }), true);
-  assert.equal(proHudAllowed({ policy: true, stored: true, flag: '0' }), false, '?prohud=0 never');
-  assert.equal(proHudAllowed({ policy: true, stored: false, flag: '1' }), true, '?prohud=1 for this load');
-  assert.equal(proHudAllowed({ policy: false, stored: true, flag: '1' }), false, 'a tablet or a phone: never');
-  S.set(false);
+test('PRO\'s layer, the numbers: VMG is SOG × cos TWA; beating or running the target is the polar\'s best-VMG angle and its speed; on a reach the polar\'s speed at this angle, no mark', () => {
+  const KNs = 1852 / 3600, at = (twaDeg, kn = 5, tws = 12) => ({ sog: kn * KNs, trueWind: { speed: tws * KNs, angle: -twaDeg * D } });
+  const up = coachPro({ pro: true, s: at(48) }), b = bestVmg(12, true);
+  assert.ok(Math.abs(up.vmgKn - 5 * Math.cos(48 * D)) < 1e-3, `VMG ${up.vmgKn}`);
+  assert.equal(up.tgtTwa, b.twa); assert.ok(Math.abs(up.tgtKn - polarKn(12, b.twa)) < 1e-3);
+  assert.ok(up.pip && up.vmg && up.tgt);
+  const dn = coachPro({ pro: true, s: at(160) });
+  assert.equal(dn.tgtTwa, bestVmg(12, false).twa, 'running: the downwind target');
+  const reach = coachPro({ pro: true, s: at(100) });
+  assert.equal(reach.tgtTwa, null, 'a reach: no target angle');
+  assert.ok(Math.abs(reach.tgtKn - polarKn(12, 100)) < 1e-3, 'a reach: the polar\'s speed at this angle');
+  assert.deepEqual([coachPro({ s: at(48) }).pip, coachPro({ s: at(48) }).vmg, coachPro({ s: at(48) }).tgt], [false, false, false], 'PRO off: nothing');
+  const race = coachPro({ race: true, s: at(48) });
+  assert.deepEqual([race.pip, race.vmg, race.tgt], [false, true, false], 'Regatta with PRO off: VMG only');
+  assert.equal(PRO_DIAL.upTo < PRO_DIAL.downFrom, true);
 });
 
-test('the Pro panel\'s rule matches the perf panel\'s: the cockpit up (folded, Clear, Cruise, Tessie take it), not closed', () => {
-  assert.equal(proHudShown({ allowed: true, cockpitUp: true }), true);
-  assert.equal(proHudShown({ allowed: true, cockpitUp: false }), false, 'folded, Clear, Instruments, Cruise, Tessie: cockpitUp false');
-  assert.equal(proHudShown({ allowed: true, cockpitUp: true, closed: true }), false, 'the ×');
-  assert.equal(proHudShown({ allowed: false, cockpitUp: true }), false, 'Setup off');
+test('PRO\'s layer on the Coach: SPEED stays put; windward and leeward give way to VMG and TGT; the bezel\'s pip and marks, lit on target; PRO off is the plain Coach', async () => {
+  const dom = installDom();
+  try {
+    const { createCaptainView } = await import('../../src/ui/captainView.js');
+    const KNs = 1852 / 3600, tgt = bestVmg(10, true).twa;
+    const S = { x: 0, z: 0, heading: 0, sog: 5 * KNs, trueWind: { speed: 10 * KNs, angle: -tgt * D }, apparentWind: { speed: 6, angle: -30 * D }, mainFill: 1, jibFill: 1, boomAngle: -0.3, jibAngle: -0.25 };
+    let pro = false;
+    const cv = createCaptainView({ storage: null, always: true, wedge: 'apparent', luffDeg: () => 25, coach: { pro: () => pro, race: () => false, cues: () => ({}) }, state: () => S });
+    const q = (c) => cv.el.querySelector(c), txt = (c) => q(c)?.textContent ?? '';
+    const run = () => { for (let i = 0; i < 30; i++) cv.update(1 / 30); };
+    run();
+    const off = { r2: txt('.rw.c2'), ww: txt('.cg .ww'), lw: txt('.cg .lw'), vk: txt('.cg .vk'), tk: txt('.cg .tk'), pip: q('.pz .twi').getAttribute('d'), aw: txt('.cg .aw') };
+    assert.match(off.r2, /^SPEED\d\.\dkn$/); assert.equal(off.ww, 'windward'); assert.equal(off.lw, 'leeward');
+    assert.ok(!off.vk && !off.tk && !off.pip && !off.aw, `PRO off: no subdials, no pip, no AWA (${JSON.stringify(off)})`);
+    pro = true; run();
+    assert.equal(txt('.rw.c2'), off.r2, 'SPEED reads the same, in the same row, with PRO on');
+    assert.ok(!txt('.cg .ww') && !txt('.cg .lw'), 'windward and leeward give way');
+    assert.equal(txt('.cg .vk'), 'VMG'); assert.match(txt('.cg .vv'), /^\d\.\d$/);
+    assert.equal(txt('.cg .tk'), 'TGT'); assert.match(txt('.cg .tv'), /^\d+(\.\d)?$/);
+    assert.ok(+q('.cg .vk').getAttribute('x') < 50 && +q('.cg .tk').getAttribute('x') > 50, 'VMG at 9 o\'clock, TGT at 3');
+    assert.ok(q('.pz .twi').getAttribute('d'), 'the true-wind pip on the bezel');
+    const P = q('.pz .tgt.p'), St = q('.pz .tgt.s');
+    assert.ok(P.getAttribute('d') && St.getAttribute('d'), 'a target mark on each tack');
+    assert.ok(P.classList.contains('lit') && !St.classList.contains('lit') && St.classList.contains('off'), 'on target on port: its mark lit, the other tack\'s faint');
+    assert.ok(!txt('.cg .aw'), 'no AWA number: the arrow on the ticked bezel reads it');
+    S.trueWind.angle = -(tgt + 8) * D; run();
+    assert.ok(!P.classList.contains('lit'), '8° off the target: not lit');
+    S.trueWind.angle = -100 * D; run();
+    assert.ok(!P.getAttribute('d') && !St.getAttribute('d') && q('.pz .twi').getAttribute('d'), 'a reach: no target marks, the pip stays');
+    pro = false; run();
+    assert.equal(txt('.cg .ww'), 'windward'); assert.ok(!txt('.cg .vk') && !q('.pz .twi').getAttribute('d'), 'PRO off again: the plain Coach');
+  } finally { dom.restore?.(); }
 });
 
-// a tiny DOM for the plate and the row
-function fakeDoc() {
-  const byId = new Map();
-  const mk = (tag) => {
-    const set = new Set(), L = {};
-    const n = { tagName: tag, children: [], style: {}, dataset: {}, attrs: {}, textContent: '', innerHTML: '', parent: null,
-      classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), toggle: (c, on) => ((on ?? !set.has(c)) ? set.add(c) : set.delete(c)), contains: (c) => set.has(c) },
-      setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') byId.set(v, this); }, getAttribute(k) { return this.attrs[k] ?? null; },
-      append(...cs) { for (const c of cs) this.appendChild(c); }, appendChild(c) { this.children.push(c); c.parent = this; if (c.id) byId.set(c.id, c); return c; },
-      addEventListener(t, f) { (L[t] ??= []).push(f); }, removeEventListener() {}, fire(t, e = {}) { for (const f of L[t] ?? []) f({ stopPropagation() {}, ...e }); },
-      blur() {}, remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); } };
-    Object.defineProperty(n, 'className', { get: () => [...set].join(' '), set: (v) => { set.clear(); for (const c of String(v).split(/\s+/).filter(Boolean)) set.add(c); } });
-    return n;
-  };
-  const head = mk('head'), body = mk('body');
-  return { head, body, documentElement: mk('html'), createElement: mk, getElementById: (id) => byId.get(id) ?? head.children.find((c) => c.id === id) ?? null };
-}
-const all = (n, out = []) => { out.push(n); for (const c of n.children) all(c, out); return out; };
-
-test('the Pro panel: six lines (COG, TWA, VMG, AWA, HEEL, RUD), shown only by its rule, the × calls onClose', () => {
-  const doc = fakeDoc();
-  let shown = false, closed = 0;
-  const hud = createProHud({ doc, state: () => boat({ heel: 12 * D, rudderAngle: -3 * D, cog: 236 * D }), shown: () => shown, onClose: () => { closed++; } });
-  assert.ok(hud.el.classList.contains('gone'), 'hidden at first');
-  hud.update(0.3); assert.equal(hud.state.paints, 0, 'no paint while hidden');
-  shown = true; hud.update(0.3);
-  assert.equal(hud.shown, true); assert.ok(!hud.el.classList.contains('gone'));
-  assert.deepEqual(hud.state.lines.map((l) => l[0]), ['COG', 'TWA', 'VMG', 'AWA', 'HEEL', 'RUD']);
-  const L = Object.fromEntries(hud.state.lines.map(([k, v, s]) => [k, [v, s]]));
-  assert.deepEqual(L.COG, ['236°', '']); assert.deepEqual(L.AWA, ['60°', 'P']); assert.deepEqual(L.TWA, ['75°', 'P']);
-  assert.deepEqual(L.HEEL, ['12°', 'S']); assert.deepEqual(L.RUD, ['3°', 'P']);
-  assert.match(L.VMG[0], /^\d+\.\d kn$/);
-  hud.close.fire('click'); assert.equal(closed, 1, 'the × calls onClose');
-  assert.equal(hud.close.getAttribute('aria-label'), 'Close Pro instruments');
-  // the readings' own maths, as the panel reads them
-  const r = createReadings().step({ cog: 0, twsMs: 4, twa: 60 * D, sogMs: 2.572, heel: 0, rudder: 0 }, 0.25);
-  assert.equal(proLines(r, 0.5)[2][1], '2.5 kn', 'VMG = SOG × cos TWA');
-});
-
-test('Setup › Screen › Pro instruments: the row reads the store, a click stores it, the panel\'s × repaints it', () => {
-  const doc = fakeDoc(), tab = doc.createElement('div'); tab.id = 'tp-set-screen';
-  const rows = [];
-  tab.querySelector = (q) => (q === '[data-set="prohud"]' ? rows.find((r) => r.dataset.set === 'prohud') ?? null : null);
-  tab.insertBefore = (c) => { rows.push(c); };
-  tab.appendChild = (c) => { rows.push(c); return c; };
-  const root = { querySelector: (q) => (q === '#tp-set-screen' ? tab : null) };
-  const mem = { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); } };
-  const settings = proHudSettings(mem);
-  const btn = (pi) => { const b = doc.createElement('button'); b.dataset.pi = pi; b.closest = (q) => (q === '[data-pi]' ? b : null); return b; };
-  const on = btn('on'), off = btn('off');
-  const origCreate = doc.createElement;
-  doc.createElement = (t) => { const n = origCreate(t); n.querySelectorAll = () => [on, off]; return n; };
-  const R = mountProRow(root, { settings, doc });
-  assert.ok(R, 'mounted'); assert.equal(off.getAttribute('aria-checked'), 'true', 'reads off by default');
-  R.row.fire('click', { target: on }); assert.equal(settings.on, true); assert.equal(on.getAttribute('aria-checked'), 'true');
-  settings.set(false); assert.equal(off.getAttribute('aria-checked'), 'true', 'the ×\'s off repaints the row');
-  R.dispose();
+test('PRO\'s layer by device (src/core/features.js proDials): a desktop and a tablet, never a phone; the panel\'s row is gone', () => {
+  const P = POLICIES.proDials, c = { flags: {}, headless: false };
+  assert.equal(P.tier({ form: 'desktop' }, c), 'on'); assert.equal(P.tier({ form: 'tablet' }, c), 'on'); assert.equal(P.tier({ form: 'phone' }, c), 'off');
+  assert.equal(POLICIES.proHud, undefined, 'no Pro instruments panel');
 });

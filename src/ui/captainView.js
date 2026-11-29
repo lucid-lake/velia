@@ -9,7 +9,8 @@
 // coach (v2, the Coach: owner 2026-11-25): { cues(s, posId) → { main, jib, heel }, pro(), race() }: the
 // Coach draws no action words, no tack chip and no "feels N": the boat with its sail colours (amber when a sail needs trim), the
 // point of sail, SPEED, WIND, windward and leeward, the wedge and the arrow;
-// PRO adds AWA, TWA and VMG, Regatta VMG.
+// PRO's layer (2026-11-28, coachPro): the bezel's true-wind pip and the target angles, the TWA by the point of sail, and two
+// subdials at 9 and 3 o'clock, VMG and TGT (the polar's target speed), in place of windward and leeward; Regatta keeps VMG.
 //
 //   const cv = createCaptainView({ state: () => phys.state });   // state(): the boat state (contract.js + crewSheet, mainStall, jibStall)
 //   cv.update(dt, { sinceUse })   // each frame; shows on use, fades `hold` s after; rests faint in a first session
@@ -25,6 +26,7 @@
 import { ensureTokens, TOKENS } from './tokens.js';
 import { pointOfSail, pointLabel, POINTS, underWay } from './pointOfSail.js';
 import { createReadout, READOUT, splitTenths } from './steadyReadout.js';
+import { polarKn, bestVmg } from '../sim/boat/groove.js';
 export const KN = 1.943844;   // m/s → kn
 
 export const CAPTAIN = {
@@ -37,6 +39,31 @@ export const CAPTAIN = {
   awsFull: 10,                         // m/s of apparent wind for the longest arrow
   hitPx: 18,                           // px, the width of the invisible stroke that takes the pointer over a line
 };
+
+// PRO's layer on the Coach (2026-11-28; replaced the Pro instruments panel): what a racer reads at a glance, around and in the dial
+export const PRO_DIAL = Object.freeze({
+  subX: 33,          // the subdials' centres this far either side of the dial's centre (of 100): inside the tick ring
+  numK: 1.13,        // a subdial's number × the words' size (17 px over a 15 px label at 1280 × 720)
+  pipDeg: 5,         // the true-wind pip's half-width on the bezel
+  markDeg: 12,       // a target-angle mark's length on the bezel
+  onDeg: 3,          // the pip within this of its tack's mark: on target, the mark lit
+  upTo: 90, downFrom: 110,   // TWA under upTo: the upwind target; from downFrom: the downwind one; between: a reach (no mark)
+});
+// The layer's numbers (pure: the tests read it). s: the boat state; pro: the PRO switch; race: Regatta (VMG with PRO off too).
+// → { pip, vmg, tgt (bools: shown), vmgKn, tgtKn (the polar's speed: at the best VMG angle beating or running, at this angle on a
+// reach), tgtTwa (°, the target angle beating or running; null on a reach) }
+export function coachPro({ pro = false, race = false, s = null } = {}) {
+  const kn = (s?.sog ?? 0) * KN, twsKn = (s?.trueWind?.speed ?? 0) * KN, twa = Math.abs(s?.trueWind?.angle ?? 0) / DEG;
+  const vmgKn = Math.abs(kn * Math.cos(twa * DEG));
+  let tgtKn = null, tgtTwa = null;
+  if (pro && twsKn > 0.5) {
+    if (twa < PRO_DIAL.upTo || twa >= PRO_DIAL.downFrom) {
+      const b = bestVmg(twsKn, twa < PRO_DIAL.upTo);
+      tgtTwa = b.twa; tgtKn = polarKn(twsKn, b.twa);
+    } else tgtKn = polarKn(twsKn, twa);
+  }
+  return { pip: pro, vmg: pro || race, tgt: pro && tgtKn != null, vmgKn, tgtKn, tgtTwa };
+}
 
 // Every value is a token (src/ui/tokens.css), but the glyph's own geometry (CAPTAIN.size) and its stroke weights.
 const CSS = `
@@ -115,6 +142,13 @@ const CSS = `
 .lk-cv .cg text.warn{fill:rgb(var(--lk-amber))}
 .lk-cv .cg text.soft{fill:rgb(var(--lk-cream) / .8)}
 .lk-cv .cg text:empty{display:none}
+/* PRO's layer: the subdials' numbers (the label in .soft above), the bezel's true-wind pip and the target-angle marks (lit amber on target) */
+.lk-cv .cg text.pv{fill:rgb(var(--lk-cream) / .95);font-variant-numeric:tabular-nums}
+.lk-cv .pz .tgt{fill:none;stroke:rgb(var(--lk-cream) / .9);stroke-width:3px;stroke-linecap:butt;vector-effect:none}
+.lk-cv .pz .tgt.off{stroke:rgb(var(--lk-cream) / .4)}
+.lk-cv .pz .tgt.lit{stroke:rgb(var(--lk-amber))}
+.lk-cv .pz .twi{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .85);stroke-width:1px;stroke-linejoin:round}
+.lk-cv .pz [d=""]{display:none}
 `;
 
 const DEG = Math.PI / 180;
@@ -201,7 +235,8 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     </g>
     <g class="windg"><path class="ln wind" d="M0 0 L0 0"/><path class="ln wind head" d=""/></g>
     <path class="ln trend" d="" style="opacity:0"/>
-    ${coach ? '<g class="cg"><text class="ww soft"></text><text class="lw soft"></text><text class="aw soft" text-anchor="middle"></text></g>' : ''}`);
+    ${coach ? '<g class="pz"><path class="tgt p" d=""/><path class="tgt s" d=""/><path class="twi" d=""/></g>' : ''}
+    ${coach ? '<g class="cg"><text class="ww soft"></text><text class="lw soft"></text><text class="aw soft" text-anchor="middle"></text><text class="vk soft" text-anchor="middle"></text><text class="vv pv" text-anchor="middle"></text><text class="tk soft" text-anchor="middle"></text><text class="tv pv" text-anchor="middle"></text></g>' : ''}`);
   const q = (c) => svg.querySelector(c);
   const planG = q('g.plan'), wedge = q('.wedge'), nedgeP = q('.nedge.p'), nedgeS = q('.nedge.s'), boom = q('.boom'), sheetM = q('.sheet.main'), sheetJ = q('.sheet.jib'), main = q('.sail.main'), jib = q('.sail.jib'), rud = q('.rud'), wind = q('.wind'), head = q('.wind.head'), trendEl = q('.trend');
   // every moving line has a dark under-stroke, a hair wider (the chart-plotter way of keeping a line on any ground)
@@ -213,8 +248,10 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
   // SPEED and WIND as a boat's display shows them (steadyReadout.js): damped, looked at twice a second, held against flicker; the
   // raw speed surged with each wave and its tenths flipped several times a second
   const rdSpeed = coach ? createReadout(READOUT.speed) : null, rdWind = coach ? createReadout(READOUT.wind) : null;
+  const rdVmg = coach ? createReadout(READOUT.speed) : null, rdTgt = coach ? createReadout(READOUT.speed) : null;   // PRO's subdials, as steady
   let lastT = null;
-  const C = coach ? { ww: q('.cg .ww'), lw: q('.cg .lw'), aw: q('.cg .aw'), r1: rows?.[0] ?? null, r2: rows?.[1] ?? null, r3: rows?.[2] ?? null } : null;
+  const C = coach ? { ww: q('.cg .ww'), lw: q('.cg .lw'), aw: q('.cg .aw'), vk: q('.cg .vk'), vv: q('.cg .vv'), tk: q('.cg .tk'), tv: q('.cg .tv'),
+    tgtP: q('.pz .tgt.p'), tgtS: q('.pz .tgt.s'), twi: q('.pz .twi'), r1: rows?.[0] ?? null, r2: rows?.[1] ?? null, r3: rows?.[2] ?? null } : null;
   const setT = (n, text, x, y, anchor) => { if (n.textContent !== text) n.textContent = text; if (!text) return; n.setAttribute('x', f1(x)); n.setAttribute('y', f1(y)); n.setAttribute('font-size', f1(FS)); if (anchor) n.setAttribute('text-anchor', anchor); };
   const setH = (n, html) => { if (!n) return; if (n._h !== html) { n._h = html; n.innerHTML = html; } };
   const toDial = (p) => [50 + (p[0] - 50) * K, AT + (p[1] - 50) * K];
@@ -288,25 +325,49 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     }
     const ux = Math.sin(awa), uy = -Math.cos(awa), sx = Math.sign(ux || 1);
     const ws = awa >= 0 ? 1 : -1;
-    // PRO: the apparent wind angle on the arrow's other side
-    const aw = Math.round(Math.abs(awa) / DEG);
-    setT(C.aw, pro ? `${aw}°` : '', clamp(tx - ux * 24 - (-uy) * FS * 1.2 * sx, 14 + FS, 86 - FS), clamp(ty - uy * 24 - ux * FS * 1.2 * sx + FS * 0.35, 12, 60));
-    // windward (the side the wind comes from) and leeward, near the rim
+    // the apparent wind angle's number left the dial (2026-11-28): the arrow on the ticked bezel reads it; PRO steers by the TWA
+    setT(C.aw, '', 0, 0);
+    // windward (the side the wind comes from) and leeward, near the rim; PRO's subdials take their places (Regatta's VMG too)
+    const layer = coachPro({ pro, race, s });
     const aft = Math.abs(awa) > 90 * DEG, yW0 = aft ? by - FS * 1.9 : by + FS * 2.6;
     const yW = yW0;
-    setT(C.ww, 'windward', 50 + ws * 43, yW, ws > 0 ? 'end' : 'start');
+    setT(C.ww, layer.vmg ? '' : 'windward', 50 + ws * 43, yW, ws > 0 ? 'end' : 'start');
     const lwY = by + FS * 2.6;
-    setT(C.lw, 'leeward', 50 - ws * 43, lwY, ws > 0 ? 'start' : 'end');
+    setT(C.lw, layer.vmg ? '' : 'leeward', 50 - ws * 43, lwY, ws > 0 ? 'start' : 'end');
+    // the subdials: a label over its number at 9 o'clock (VMG) and 3 o'clock (TGT), inside the tick ring, level with the beam
+    rdVmg.step(layer.vmgKn, dt); rdTgt.step(layer.tgtKn ?? 0, dt);
+    const yK = by + FS * 1.05, yV = yK + FS * 1.25, xd = PRO_DIAL.subX;
+    setT(C.vk, layer.vmg ? 'VMG' : '', 50 - xd, yK); setT(C.vv, layer.vmg ? rdVmg.text : '', 50 - xd, yV);
+    setT(C.tk, layer.tgt ? 'TGT' : '', 50 + xd, yK); setT(C.tv, layer.tgt ? rdTgt.text : '', 50 + xd, yV);
+    for (const n of [C.vv, C.tv]) if (n.textContent) n.setAttribute('font-size', f1(FS * PRO_DIAL.numK));
+    // the bezel: a pip at the true wind angle, and a mark at the target angle on each tack (upwind or downwind; none on a reach),
+    // lit amber while the pip sits on its own tack's mark
+    drawBezel(layer, twa);
     // the readings: the point of sail (PRO: its TWA); the boat's speed; the wind (PRO or Regatta: VMG)
     rdSpeed.step(KNf(s.sog ?? 0), dt); rdWind.step(KNf(s.trueWind?.speed ?? 0), dt);
     const [sw, st] = splitTenths(rdSpeed.text), sog = `${sw}${st ? `<span class="dp">${st}</span>` : ''}`, tws = rdWind.text;   // the tenths a size down: the eye reads the whole knots
     const twaT = pro ? `<span class="tw">${Math.round(Math.abs(twa) / DEG)}°</span>` : '';
     wayOn = underWay(KNf(s.sog ?? 0), wayOn);   // tied up or barely moving: the word waits
     setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '<b></b>');   // blank, its element kept (the page's element count stays the same tied up and under way)
-    // PRO or Regatta: VMG beside SPEED at the foot (one unit for both, so the row stays inside the circle)
-    const vmg = pro || race ? Math.abs(KNf(s.sog ?? 0) * Math.cos(twa)).toFixed(1) : null;
-    setH(C.r2, vmg != null ? `<i>SPEED</i><b>${sog}</b><i class="vm">VMG</i><b>${vmg}</b><small>kn</small>` : `<i>SPEED</i><b>${sog}</b><small>kn</small>`);
+    // SPEED in the same place, PRO on or off
+    setH(C.r2, `<i>SPEED</i><b>${sog}</b><small>kn</small>`);
     setH(C.r3, `<i>WIND</i><b>${tws}</b><small>kn</small>`);
+  }
+  // the bezel's PRO marks, on the tick band (r 43.4-48.4 about the dial's centre; bow up, + to starboard)
+  const P = (deg, r) => `${f1(50 + Math.sin(deg * DEG) * r)} ${f1(50 - Math.cos(deg * DEG) * r)}`;
+  function drawBezel(layer, twa) {
+    const t = twa / DEG, side = t >= 0 ? 1 : -1;
+    if (!layer.pip) { C.twi.setAttribute('d', ''); C.tgtP.setAttribute('d', ''); C.tgtS.setAttribute('d', ''); return; }
+    const w = PRO_DIAL.pipDeg;
+    C.twi.setAttribute('d', `M${P(t - w, 48.8)} L${P(t + w, 48.8)} L${P(t, 42.4)} Z`);
+    const g = layer.tgtTwa, R = 45.9, h = PRO_DIAL.markDeg / 2;
+    for (const [n, sd] of [[C.tgtP, -1], [C.tgtS, 1]]) {
+      if (g == null) { n.setAttribute('d', ''); continue; }
+      const c = sd * g, a0 = c - h, a1 = c + h;
+      n.setAttribute('d', `M${P(a0, R)} A${R} ${R} 0 0 1 ${P(a1, R)}`);
+      const own = sd === side;
+      n.classList.toggle('off', !own); n.classList.toggle('lit', own && Math.abs(Math.abs(t) - g) <= PRO_DIAL.onDeg);
+    }
   }
   return { layout, draw, planG, get posId() { return posId; } };
 }

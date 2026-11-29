@@ -213,7 +213,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, glance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, glance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -1072,6 +1072,18 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       }
       const pq0 = s && poi ? poi() : null, pq = gl && pq0 && pq0.kind !== 'mark' && pq0.kind !== 'race' ? null : pq0;   // the glance: the place line says where she is; the line points only to a mark she set
       drawn.poi = pq0 ? { kind: pq0.kind, name: pq0.name ?? '', dM: Math.round(pq0.dM), brg: Math.round(pq0.brgDeg) } : null;
+      // PRO's layer (laylinesOn, 2026-11-28): the set mark's two laylines at the polar's target angle, inside the card (a racing
+      // plotter's; the enlarged chart draws them for its waypoint)
+      drawn.laylines = null;
+      if (pq && s && windFrom != null && isPro && laylinesOn() && (pq.kind === 'mark' || pq.kind === 'race')) {
+        const lp = laylinePlan(s, pq, windFrom, twsKn);
+        g.save(); g.beginPath(); g.arc(R, R, R - bandW - 1, 0, Math.PI * 2); g.clip();
+        g.lineWidth = 1.1; g.strokeStyle = I(0.62);
+        g.setLineDash([]); g.beginPath(); seg(g, view, ...lp.rays[0]); g.stroke();
+        g.setLineDash([4, 3]); g.beginPath(); seg(g, view, ...lp.rays[1]); g.stroke();
+        g.setLineDash([]); g.restore();
+        drawn.laylines = { twaDeg: lp.twaDeg, upwind: lp.upwind };
+      }
       if (pq) {
         view.toPx(s.x, s.z, P); const x0 = P[0], y0 = P[1];
         const [ux, uy] = view.dirPx(pq.brgDeg * DEG), rin = R - bandW - 4;
@@ -1203,7 +1215,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     get route() { return route.map((p) => ({ ...p })); }, get routeActive() { return routeActive; },
     // the enlarged chart's pixel (page coordinates) for a world point, or null when it is not up (probes, tests)
     toClient(x, z) { if (!lastBig || !big.classList.contains('in')) return null; const r = cvB.getBoundingClientRect(), q = lastBig.toPx(x, z); return { x: r.left + q[0], y: r.top + q[1] }; },
-    get state() { return { ...tog.state, hidden: hidden(), pro: isPro, waypoint, dest, zoom, route: route.length ? route.map((p) => ({ ...p })) : null, routeActive, zooms: bigRs.length, rangeM: bigRs[zoom], mark: drawn.mark ?? null, areas: { big: drawn.areasBig ?? [], small: drawn.areasSmall ?? [] }, anchorages: { big: drawn.anchorsBig ?? [], small: drawn.anchorsSmall ?? [] }, pins: drawn.pinsBig ?? [], pinCard: selPin, aids: { big: drawn.aidsBig ?? [], small: drawn.aidsSmall ?? [] }, ready: { day: !!bases.day, night: !!bases.night, lake: far ? !!far.bases.day : null } }; },
+    get state() { return { ...tog.state, hidden: hidden(), pro: isPro, waypoint, dest, zoom, route: route.length ? route.map((p) => ({ ...p })) : null, routeActive, zooms: bigRs.length, rangeM: bigRs[zoom], mark: drawn.mark ?? null, laylines: drawn.laylines ?? null, areas: { big: drawn.areasBig ?? [], small: drawn.areasSmall ?? [] }, anchorages: { big: drawn.anchorsBig ?? [], small: drawn.anchorsSmall ?? [] }, pins: drawn.pinsBig ?? [], pinCard: selPin, aids: { big: drawn.aidsBig ?? [], small: drawn.aidsSmall ?? [] }, ready: { day: !!bases.day, night: !!bases.night, lake: far ? !!far.bases.day : null } }; },
     // the enlarged chart's zoom step (0 nearest; probes and tests: the wheel and the pinch step it)
     setZoom(z) { zoom = clamp(z | 0, 0, bigRs.length - 1); dirty = true; return zoom; },
     get plan() { return plan; }, get pro() { return isPro; },
