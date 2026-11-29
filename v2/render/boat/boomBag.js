@@ -20,6 +20,7 @@ import { MeshData, MAT as SPAR_MAT, box, member, sweepRings, circle } from '../.
 import { turned, disc, ring } from '../../../src/boat/spars-detail.js';
 import { CANVAS_VARIANTS, canvasVariant } from '../../../src/sim/boat/canvasHex.js';
 import { canvasColours } from './models.js';
+import { hexLinear } from './colour.js';
 
 // the bag's numbers (m, boom frame). z0/z1: its ends (from the gooseneck pin; z1 short of the boom's end); jacks: where the lazy
 // jacks hold its top edge (spars-detail.js BAG.jacks, kept); h: the stack's height over the boom's top by the fraction along
@@ -31,7 +32,7 @@ export const BAG2 = Object.freeze({
   w: Object.freeze([[0, 0.10], [0.12, 0.155], [0.4, 0.172], [0.75, 0.160], [1, 0.105]]),
   ow: 0.19, oh: 0.30, sag: 0.014, osag: 0.036, end: 0.11,
   seams: Object.freeze([1.05, 2.05]),   // vertical seams (m from the gooseneck pin): panels about a metre wide
-  patch: 0.055,                         // a D-ring's reinforcing patch: half its length along the bag
+  patch: 0.075,                         // a D-ring's reinforcing patch: half its length along the bag
   nS: 10,                               // rows round each side, foot to top edge
 });
 const BOOM_TOP = 0.07;   // spars.js boom depth 0.14 / 2
@@ -54,16 +55,17 @@ const BATTENS = Object.freeze([[0.50, 0.35, 1.65], [0.66, 0.70, 2.15], [0.80, 1.
 function fold(z, s, side, closed) {
   const band = Math.sin(Math.PI * clamp((s - 0.06) / 0.86, 0, 1)) ** 0.8;   // nothing at the foot's bolt rope or the zip's binding
   const ph = side > 0 ? 0 : 1.7;
-  let d = 0.012 * Math.sin(z * 2 * Math.PI / 0.47 + ph + 0.9 * Math.sin(z * 1.3)) + 0.0065 * Math.sin(z * 2 * Math.PI / 0.81 + 2 * ph + s * 2.2);
-  for (const [zc, a] of CREASES) { const u = (z - zc) / 0.035; if (Math.abs(u) < 3) d -= 0.012 * a * Math.exp(-u * u) * (1 - Math.abs(s - 0.5)); }
+  let d = 0.018 * Math.sin(z * 2 * Math.PI / 0.47 + ph + 0.9 * Math.sin(z * 1.3)) + 0.010 * Math.sin(z * 2 * Math.PI / 0.81 + 2 * ph + s * 2.2);
+  for (const [zc, a] of CREASES) { const u = (z - zc) / 0.035; if (Math.abs(u) < 3) d -= 0.018 * a * Math.exp(-u * u) * (1 - Math.abs(s - 0.5)); }
   // the D-rings hold the top edge up: tension creases fan down and away from each (three a side of a ring, fading with the drop)
   for (const zj of BAG2.jacks) for (const [k, sl] of [[-1, 0.42], [-1, 0.95], [1, 0.42], [1, 0.95], [0, 0]]) {
     if (s > 0.9 || s < 0.3) continue;
     const zl = zj + k * sl * (0.9 - s), u = (z - zl) / 0.022;
     if (Math.abs(u) < 3) d -= 0.0055 * Math.exp(-u * u) * smooth(0.3, 0.55, s) * (1 - smooth(0.78, 0.9, s) * 0.5) * (k === 0 ? 0.6 : 1);
   }
+  for (const zs of BAG2.seams) { const u = (z - zs) / 0.006; if (Math.abs(u) < 3) d -= 0.003 * Math.exp(-u * u) / Math.max(band, 0.05); }   // the seam's felled ridge sunk a little: a groove the light finds
   d += 0.0022 * Math.sin(z * 2 * Math.PI / 0.13 + 3.1 * hash(Math.floor(z / 0.13) + (side > 0 ? 0 : 50))) * Math.sin(Math.PI * s);   // the canvas's small wrinkles
-  for (const [sb, za, zb] of BATTENS) { const e = smooth(za, za + 0.08, z) * (1 - smooth(zb - 0.08, zb, z)); d += 0.0055 * e * Math.exp(-(((s - sb) / 0.035) ** 2)); }
+  for (const [sb, za, zb] of BATTENS) { const e = smooth(za, za + 0.08, z) * (1 - smooth(zb - 0.08, zb, z)); d += 0.008 * e * Math.exp(-(((s - sb) / 0.035) ** 2)); }
   d += 0.004 * Math.exp(-(((s - 0.86) / 0.03) ** 2)) / Math.max(band, 0.05);   // the bag's own stiffening batten in a sleeve under the top edge: a straight bead
   return d * band * (0.35 + 0.65 * closed);   // the open bag's cloth hangs freer of the stack
 }
@@ -94,7 +96,7 @@ function stations(L) {
   const z0 = BAG2.z0, z1 = L + BAG2.z1, set = new Set();
   const n = 90;
   for (let j = 0; j <= n; j++) set.add(+(z0 + (z1 - z0) * j / n).toFixed(4));
-  for (const zs of BAG2.seams) for (const d of [-0.012, -0.004, 0.004, 0.012]) set.add(+(zs + d).toFixed(4));
+  for (const zs of BAG2.seams) for (const d of [-0.016, -0.006, 0.006, 0.016]) set.add(+(zs + d).toFixed(4));
   for (const zj of BAG2.jacks) for (const d of [-BAG2.patch - 0.006, -BAG2.patch, BAG2.patch, BAG2.patch + 0.006]) set.add(+(zj + d).toFixed(4));
   return [...set].filter((z) => z >= z0 && z <= z1).sort((a, b) => a - b);
 }
@@ -102,10 +104,13 @@ const sagAt = (z, amt) => { const dj = Math.min(...BAG2.jacks.map((zj) => Math.a
 
 const colours = (opts = {}) => {
   const v = CANVAS_VARIANTS.variants[opts.canvas ?? canvasVariant()] ?? CANVAS_VARIANTS.variants[CANVAS_VARIANTS.default];
+  if (opts.colour === 'navy') return BAG_NAVY;   // a navy stack pack (the hull's navy, sun-faded as the canvas is), a charcoal binding
   const cc = canvasColours(v);
   return { canvas: cc.canvas, trim: cc.trim };
 };
 const INNER_K0 = 4;
+const BAG_NAVY = Object.freeze({ canvas: hexLinear('#1F2A48').map((c) => c + (0.6 - c) * 0.04), trim: hexLinear('#0E1015') });   // navy acrylic, barely sun-faded (a navy holds its colour), a near-black binding
+export const BAG_COLOURS = Object.freeze(['canvas', 'navy']), BAG_DEFAULT = 'canvas';   // ?bag= picks (engine/flags.js)
 const MR_CANVAS = [0.0, 0.98], MR_TRIM = [0.0, 0.97], MR_ZIP = [0.0, 0.45];   // roughness 0.97+: the solid shader's fabric (render/boat.js solidCol: no sky mirror)
 
 // --- the bag -------------------------------------------------------------------------------------------------------------------
@@ -118,12 +123,12 @@ export function bagMesh(open = 0, opts = {}) {
   // a shade darker, grime toward the foot and the ends, the top sun-faded paler; set once (positions move, colours do not)
   const tone = (z, s, side) => {
     const t = (z - z0) / (z1 - z0);
-    const patch = BAG2.jacks.some((zj) => Math.abs(z - zj) <= BAG2.patch + 1e-4) && s >= 0.78;
+    const patch = BAG2.jacks.some((zj) => Math.abs(z - zj) <= BAG2.patch + 1e-4) && s >= 0.68;
     if (s >= 0.97 || s <= 0.05 || patch) return [trim, MR_TRIM];
-    const seam = BAG2.seams.some((zs) => Math.abs(z - zs) < 0.0045) ? 0.72 : 1;
+    const seam = BAG2.seams.some((zs) => Math.abs(z - zs) < 0.0065) ? 0.42 : 1;
     const grime = (0.80 + 0.20 * smooth(0.05, 0.45, s)) * (0.88 + 0.12 * smooth(0, 0.1, t) * smooth(0, 0.1, 1 - t));
     const fade = 0.075 * smooth(0.45, 0.9, s), hv = 0.97 + 0.06 * hash(Math.round(z * 37) + (side > 0 ? 0 : 999));   // the panels a touch apart in their weathering
-    const ao = clamp(1 + 12 * fold(z, s, side, 1), 0.78, 1.08);   // the folds' own shade: a valley darker, a lump's crown a touch lighter
+    const ao = clamp(1 + 15 * fold(z, s, side, 1), 0.66, 1.12);   // the folds' own shade: a valley darker, a lump's crown a touch lighter
     return [canvas.map((c) => (c + (0.62 - c) * fade) * seam * grime * hv * ao), MR_CANVAS];
   };
   const base = { outer: [], inner: [] };
@@ -151,7 +156,7 @@ export function bagMesh(open = 0, opts = {}) {
   // the zip's flap: a strip along the port side's top edge, two-faced (lying over the zip shut; hanging outward open)
   const flap = md.vertexCount;
   const flapC = canvas.map((c) => c + (0.62 - c) * 0.09);   // the flap in the bag's own canvas, the sun-faded top's shade; its underside darker
-  for (let j = 0; j < nZ; j++) for (let k = 0; k < 4; k++) md.vert([0, 0, 0], [0, 1, 0], k < 2 ? flapC : canvas.map((c) => c * 0.5), k < 2 ? MR_CANVAS : MR_CANVAS);
+  for (let j = 0; j < nZ; j++) for (let k = 0; k < 4; k++) md.vert([0, 0, 0], [0, 1, 0], k === 0 ? flapC : k === 1 ? trim : canvas.map((c) => c * 0.5), MR_CANVAS);   // its free edge's binding in the trim
   for (let j = 0; j + 1 < nZ; j++) {
     const a = flap + j * 4, d = a + 4;
     md.tri(a, d, d + 1); md.tri(a, d + 1, a + 1);            // the top face
@@ -159,7 +164,7 @@ export function bagMesh(open = 0, opts = {}) {
   }
   // the zip itself: a dark ribbon of teeth on the starboard top edge (seen when the flap lifts, and as a dark line beside it)
   const zip = md.vertexCount;
-  for (let j = 0; j < nZ; j++) for (let k = 0; k < 2; k++) md.vert([0, 0, 0], [0, 1, 0], [0.018, 0.019, 0.022], MR_ZIP);
+  for (let j = 0; j < nZ; j++) for (let k = 0; k < 2; k++) md.vert([0, 0, 0], [0, 1, 0], [0.010, 0.011, 0.013], MR_ZIP);
   for (let j = 0; j + 1 < nZ; j++) { const a = zip + j * 2, d = a + 2; md.tri(a, d, d + 1); md.tri(a, d + 1, a + 1); }
   const coreN = md.i.length;
   // detail: the D-rings at the jacks (stainless, both sides) and their webbing tabs
@@ -222,7 +227,7 @@ export function refillBag(m, open) {
   for (let j = 0; j < nZ; j++) {
     const pt = tops[1][j], st = tops[0][j];
     const a = [pt[0] - 0.004, pt[1] + 0.004, Z[j]];
-    const shutB = [st[0] + 0.024, st[1] + 0.003, Z[j]], openB = [pt[0] - 0.012, pt[1] - 0.034, Z[j]];
+    const shutB = [st[0] - 0.003, st[1] + 0.004, Z[j]], openB = [pt[0] - 0.012, pt[1] - 0.034, Z[j]];
     const b = [lerp(shutB[0], openB[0], open), lerp(shutB[1], openB[1], open), Z[j]];
     let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     if (ny < 0) { nx = -nx; ny = -ny; }
@@ -231,7 +236,7 @@ export function refillBag(m, open) {
     put(v + 2, [a[0] - nx * 0.002, a[1] - ny * 0.002, Z[j]], [-nx, -ny, 0]); put(v + 3, [b[0] - nx * 0.002, b[1] - ny * 0.002, Z[j]], [-nx, -ny, 0]);
     // the teeth on the starboard top edge, facing up and a little inboard
     const zv = m.zip + j * 2;
-    put(zv, [st[0] - 0.009, st[1] + 0.0015, Z[j]], [-0.3, 0.95, 0]); put(zv + 1, [st[0] + 0.002, st[1] + 0.003, Z[j]], [-0.3, 0.95, 0]);
+    put(zv, [st[0] - 0.014, st[1] + 0.006, Z[j]], [0.1, 0.99, 0]); put(zv + 1, [st[0] + 0.016, st[1] + 0.003, Z[j]], [0.3, 0.95, 0]);   // the teeth left bare beside the flap's edge: the zip's dark line along the top
   }
   // the D-rings: on each top edge at the jacks, standing up off the edge (the ring's plane across the boom), the tab under them
   for (const d of m.det) {

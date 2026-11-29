@@ -12,13 +12,16 @@
 // 2. The Pro shape changes drawn DRAWN.twist × (the vang's and the backstay's leech twist, the jib lead's twist) and the jib
 //    lead's foot depth DRAWN.lead × (the car's own move stays v1's 0.3 m); a Pro backstay's flattening drawn DRAWN.draft ×
 //    down to DRAWN.draftMin (0.5 at full backstay would need a negative depth at 3 ×). Basic sailing's descriptors are unchanged.
+// 3. The main down or stowed (the crew's furl): the mainsheet hauled in, the boom on the centreline (a crew never leaves a bare
+//    boom swinging out over the water under engine, at anchor or on a mooring). It eases amidships as the sail comes down and back
+//    out to the sheet's angle only as the main goes up and draws: × (1 − smooth(DRAWN.stow)) of the furl.
 const DEG = Math.PI / 180;
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';
 
 // MAIN_TWIST / JIB_TWIST: src/sim/boat.js MAIN_TWIST_DEG, JIB_TWIST_DEG (the boom and the clew are the sheet's angle less them);
 // MAIN_MAX: the boom's stop (the vessel's main.maxDeg 80, less the twist)
-export const DRAWN = { follow: 0.6, centreDeg: [2, 10], twist: 3, lead: 3, draft: 3, draftMin: 0.15, MAIN_TWIST: 8, JIB_TWIST: 8, MAIN_MAX: 72 };
+export const DRAWN = { follow: 0.6, centreDeg: [2, 10], twist: 3, lead: 3, draft: 3, draftMin: 0.15, MAIN_TWIST: 8, JIB_TWIST: 8, MAIN_MAX: 72, stow: [0.15, 0.85] };
 
 // the drawn angle (rad, signed) for a physics angle `a` (rad, signed) under a sheet (rad, the sheet's own angle, its twist in)
 export function followAngle(a, sheet, twistDeg, maxDeg, D = DRAWN) {
@@ -28,12 +31,15 @@ export function followAngle(a, sheet, twistDeg, maxDeg, D = DRAWN) {
   return Math.sign(a) * Math.min(maxDeg * DEG, m + D.follow * slack * w);
 }
 
+// the main's stowed share for the crew's furl (0 set … 1 down): 0 while it draws, 1 once it is down on the boom
+export const stowedK = (furl = 0, D = DRAWN) => smooth(D.stow[0], D.stow[1], furl ?? 0);
+
 // pose → the drawn pose (into out, reused; the physics' pose untouched). A key the pose no longer carries leaves out too: the
 // gennaker's (state.gk) goes when a fresh start bags it, and a reused out kept the last frame's flying sail drawn in the slip
 export function drawnPose(pose, out = {}, D = DRAWN) {
   for (const k in out) if (!(k in pose)) delete out[k];
   Object.assign(out, pose);
-  out.boomAngle = followAngle(pose.boomAngle ?? 0, pose.mainSheet, D.MAIN_TWIST, D.MAIN_MAX, D);
+  out.boomAngle = followAngle(pose.boomAngle ?? 0, pose.mainSheet, D.MAIN_TWIST, D.MAIN_MAX, D) * (1 - stowedK(pose.furl, D));
   if (!pose.jibBacked && !(pose.furl > 0.5)) out.jibAngle = followAngle(pose.jibAngle ?? 0, pose.jibSheet, D.JIB_TWIST, 90, D);
   return out;
 }

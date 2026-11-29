@@ -256,7 +256,7 @@ const legs = (pts, slacks, floor) => pts.slice(1).flatMap((p, i) => sag(pts[i], 
 export const travellerCarX = (boomRad, trav = 0) => Math.max(-0.58, Math.min(0.58, boomPoint(boomRad, DECKPTS.traveller(0)[2] - 0.12)[0] * 0.6 - (Math.sign(boomRad) || 1) * 0.35 * trav));
 // the race look (2026-11-25): colour-coded lines, the Velia palette: the sheets cream, the jib sheets navy, the main halyard brass,
 // the jib halyard navy, the lazy jacks and the topping lift graphite (red and green stay the lights' and the marks')
-const ROPE = { sheet: srgb(0xe8e4da), jibSheet: srgb(0x2b3f6b), mainHal: srgb(0xb08e4c), jibHal: srgb(0x2b3f6b), jack: srgb(0x3a3f45), reef2: srgb(0x6b7a8c) };   // reef2: the second reef's pennant, a grey-blue beside the first's navy
+const ROPE = { sheet: srgb(0xe8e4da), jibSheet: srgb(0x2b3f6b), mainHal: srgb(0xb08e4c), jibHal: srgb(0x2b3f6b), jack: srgb(0x3a3f45), reef2: srgb(0x6b7a8c), lazy: srgb(0xd6d8da) };   // lazy: the lazy jacks in pale grey polyester (they read against the water and the dark canvas)   // reef2: the second reef's pennant, a grey-blue beside the first's navy
 
 // the working jib sheet's tail in the crew's hand (render/boat/crew.js C.tail()): from the self-tailer on its side's winch to her hand
 // (HULL frame), a little slack, then its loose end down to the sole beside her; into out (reused), RIG frame
@@ -305,8 +305,8 @@ export function lineSet(state, t = 0) {
   for (const sx of [1, -1]) {   // the lazy jacks: from the mast under the lower spreaders down to the boom (the bag's top edge)
     const m0 = [sx * 0.06, RIG.spreaders[0].y - 0.15, 0.04], m1 = [sx * 0.06, RIG.spreaders[0].y - 0.65, 0.05];
     const bag = [0.95, 1.95, 2.80].map((zj) => { const q = bagRing(zj, sx, open); return boomPointSide(p.main.boomRad, zj, q[0], q[1]); });   // the bag's D-rings (boat/boomBag.js), zipped or open
-    out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-a`, points: jack(legs([m0, bag[1], bag[2]], [0.002, 0.004], CABIN)), diameterM: 0.005, color: ROPE.jack });
-    out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-c`, points: jack(legs([m1, bag[0]], [0.004], CABIN)), diameterM: 0.005, color: ROPE.jack });
+    out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-a`, points: jack(legs([m0, bag[1], bag[2]], [0.002, 0.004], CABIN)), diameterM: 0.008, color: ROPE.lazy });
+    out.push({ name: `lazyjack-${sx > 0 ? 'S' : 'P'}-c`, points: jack(legs([m1, bag[0]], [0.004], CABIN)), diameterM: 0.008, color: ROPE.lazy });   // 5/16 in line (a 35 ft boat's)
   }
   // the reef pennants: from the end cap's sheaves (src/boat/spars-detail.js boomFittings) up the leech to each reef's cringle (a reef
   // tied in: its cringle is down on the boom, the pennant short and taut); with the main down they run into the bag's aft end

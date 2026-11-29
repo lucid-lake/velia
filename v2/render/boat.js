@@ -20,7 +20,7 @@ import { WATERLINE_WGSL, PATCH_FLOATS, fillPatch } from './boat/waterline.js';
 import { drawnPose, drawnSail } from './boat/drawnTrim.js';
 import { buildHull, buildFoils, buildRigParts, carbonSpars, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAIL_GRIDS, lineSet, ribbonArrays, fillRibbons, wireLines, travellerCarX, tailLine } from './boat/mesh.js';
 import { createBoatModels, LOD as MODEL_LOD } from './boatModels.js';
-import { bagMesh, refillBag, bagOpen, BAG_OPEN } from './boat/boomBag.js';   // the stowed main's lazy bag (the boom's hero detail)
+import { bagMesh, refillBag, bagOpen, BAG_OPEN, BAG_DEFAULT } from './boat/boomBag.js';   // the stowed main's lazy bag (the boom's hero detail)
 import { rivalSailKey, sailDescInto } from './boat/midSloop.js';
 import { createBoatDetails, TELL } from './boat/telltales.js';
 const TELL_SEGS = TELL.segs;   // a yarn's segments: its index count is segs × 6
@@ -646,7 +646,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true }) {   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT }) {   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -666,8 +666,9 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     { name: 'boom', slot: SLOT.boom, mesh: parts.boom },
     // the lazy bag (boat/boomBag.js): the player's refilled as the crew unzips it for the hoist (bagState); the near rivals' stays open
     // (their sails are set). player / rival: whose draws carry it
-    { name: 'bag', slot: SLOT.boom, mesh: bagMesh(1), player: true },
-    { name: 'bag-rival', slot: SLOT.boom, mesh: bagMesh(1), rival: true },
+    { name: 'bag', slot: SLOT.boom, mesh: bagMesh(1, { colour: bagColour }), player: true },
+    { name: 'bag-rival', slot: SLOT.boom, mesh: bagMesh(1, { colour: bagColour }), rival: true, shut: false },
+    { name: 'bag-rival-shut', slot: SLOT.boom, mesh: bagMesh(0, { colour: bagColour }), rival: true, shut: true },   // a boat at anchor (pose.bare): her main stowed
   ].map((s) => ({ ...s, pos: upload(`boat-${s.name}-pos`, s.mesh.position, VB), nrm: upload(`boat-${s.name}-nrm`, s.mesh.normal, VB), col: upload(`boat-${s.name}-col`, s.mesh.color, VB), mr: upload(`boat-${s.name}-mr`, s.mesh.mr, VB),
     idx: upload(`boat-${s.name}-idx`, s.mesh.index, IB), fmt: s.mesh.index instanceof Uint32Array ? 'uint32' : 'uint16', count: s.mesh.index.length }));
   // the boom's level of detail: its fine parts and the bag's D-rings only inside the models' detail distance (boatModels.js LOD.detailM,
@@ -901,12 +902,12 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       any = true;
       pass.setPipeline(reg.get(shadow ? 'boat-shadow-solid' : underPipe(reg, 'boat-solid')));
       for (const sd of solids) {
-        if ((sd.slot === SLOT.hull && glb) || sd.player) continue;
+        if ((sd.slot === SLOT.hull && glb) || sd.player || (sd.shut != null && sd.shut !== !!r.pose.bare)) continue;
         const slot = r.base + (sd.slot === SLOT.hull ? RIVAL_SLOT.hull : sd.slot === SLOT.keel ? RIVAL_SLOT.keel : sd.slot === SLOT.rudder ? RIVAL_SLOT.rudder : sd.slot === SLOT.rig ? RIVAL_SLOT.rig : RIVAL_SLOT.boom);
         pass.setBindGroup(2, g2, [slot * STRIDE]);
         pass.setVertexBuffer(0, sd.pos);
         if (!shadow) { pass.setVertexBuffer(1, sd.nrm); pass.setVertexBuffer(2, sd.col); pass.setVertexBuffer(3, sd.mr); }
-        pass.setIndexBuffer(sd.idx, sd.fmt); const tr = drawRuns(pass, sd, false, 1, c); if (!shadow) drawnTriangles += tr;   // a rival: the core (her fine parts are past the detail distance at a race's spacing)
+        pass.setIndexBuffer(sd.idx, sd.fmt); const tr = drawRuns(pass, sd, false, sd.shut ? 0 : 1, c); if (!shadow) drawnTriangles += tr;   // a rival: the core (her fine parts are past the detail distance at a race's spacing)
       }
       if (glb) {
         if (shadow) gm.bindVB(pass, false); else { pass.setBindGroup(3, gm.bg); gm.bindVB(pass); pass.setPipeline(reg.get(underPipe(reg, 'boat-glb'))); }
@@ -945,7 +946,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       for (let i = 0; i < nRivals; i++) {
         const q = poses[i], o = rivals[live[i]].pose;
         o.x = q.x; o.heave = q.heave ?? 0; o.z = q.z; o.heading = q.heading ?? 0; o.heel = q.heel ?? 0; o.pitch = q.pitch ?? 0;
-        o.boomAngle = q.boomAngle ?? 0; o.jibAngle = q.jibAngle ?? 0; o.mainFill = q.mainFill ?? 1; o.jibFill = q.jibFill ?? 1; o.mainDraft = q.mainDraft ?? 1; o.jibDraft = q.jibDraft ?? 1;
+        o.boomAngle = q.bare ? 0 : q.boomAngle ?? 0; o.jibAngle = q.jibAngle ?? 0; o.mainFill = q.mainFill ?? 1; o.jibFill = q.jibFill ?? 1; o.mainDraft = q.mainDraft ?? 1; o.jibDraft = q.jibDraft ?? 1;
         o.jibBacked = q.jibBacked ? 1 : 0; o.rudderAngle = q.rudderAngle ?? 0; o.tint = q.tint ?? 0; o.bare = q.bare ? 1 : 0; o.art = q.art ?? 0; o.dither = q.dither > 0 ? q.dither : 0;
       }
     },
@@ -1201,7 +1202,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       if (!helm) for (const sd of solids) if (!sd.rival) solid(sd, sd.slot, bagState.open);
       const near = [];
       for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; if (!eye || Math.hypot(r.pose.x - eye[0], r.pose.z - eye[2]) < MIRROR_M) near.push(r); }
-      for (const r of near) for (const sd of solids) if (!sd.player) solid(sd, r.base + (sd.slot === SLOT.hull ? RIVAL_SLOT.hull : sd.slot === SLOT.keel ? RIVAL_SLOT.keel : sd.slot === SLOT.rudder ? RIVAL_SLOT.rudder : sd.slot === SLOT.rig ? RIVAL_SLOT.rig : RIVAL_SLOT.boom));
+      for (const r of near) for (const sd of solids) if (!sd.player && !(sd.shut != null && sd.shut !== !!r.pose.bare)) solid(sd, r.base + (sd.slot === SLOT.hull ? RIVAL_SLOT.hull : sd.slot === SLOT.keel ? RIVAL_SLOT.keel : sd.slot === SLOT.rudder ? RIVAL_SLOT.rudder : sd.slot === SLOT.rig ? RIVAL_SLOT.rig : RIVAL_SLOT.boom), sd.shut ? 0 : 1);
       pass.setPipeline(reg.get('boat-cloth-mirror'));
       const cloth = (rs, slot) => { pass.setBindGroup(2, bg, [slot * STRIDE]); pass.setVertexBuffer(0, rs.pos); pass.setVertexBuffer(1, rs.nrm); pass.setVertexBuffer(2, rs.uv); pass.setVertexBuffer(3, rs.met); pass.setVertexBuffer(4, rs.fln); pass.setVertexBuffer(5, rs.tan); pass.setIndexBuffer(rs.idx, 'uint16'); pass.drawIndexed(rs.g.index.length); calls++; tris += rs.g.triangles; };
       for (const sd of sails) if (!(sd.name === 'main' && bagState.mainStowed)) cloth(sd, sd.slot);

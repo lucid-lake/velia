@@ -84,3 +84,15 @@ test('the boom\'s fine parts are a detail range after its core; the policy keeps
   assert.equal(tier({ form: 'phone', gpu: 0 }, false, { boomdetail: '1' }), 'on');
   assert.equal(tier({ form: 'desktop', gpu: 0 }, false, { boomdetail: '0' }), 'off');
 });
+
+test('the main down or stowed: the drawn boom sits on the centreline, eased there as the sail drops and out again as it goes up', async () => {
+  const { drawnPose, stowedK } = await import('../render/boat/drawnTrim.js');
+  const pose = (furl) => drawnPose({ boomAngle: 1.2, mainSheet: 1.4, furl }).boomAngle;
+  assert.ok(Math.abs(pose(1)) < 1e-9, 'down: amidships');
+  assert.ok(pose(0) > 1.1, 'set: the sheet\'s angle');
+  const steps = [0, 0.2, 0.4, 0.6, 0.8, 1].map(pose);
+  for (let k = 1; k < steps.length; k++) assert.ok(steps[k] <= steps[k - 1] + 1e-9, 'it eases in steadily as the furl grows');
+  assert.equal(stowedK(0), 0); assert.equal(stowedK(1), 1);
+  const navy = bagMesh(0, { colour: 'navy' }), toast = bagMesh(0, { colour: 'canvas' });
+  assert.ok(navy.color[3 * navy.base.outer[0] + 3 * 11 + 5 * 3 + 2] !== toast.color[3 * toast.base.outer[0] + 3 * 11 + 5 * 3 + 2], 'the navy bag differs');
+});
