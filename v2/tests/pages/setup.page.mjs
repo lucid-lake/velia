@@ -29,8 +29,10 @@ try {
   await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
   await page.goto(`${BASE}/?mode=sail&hour=20.5&seed=1&attract=0&fireworks=1&arrival=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front, null, { timeout: 240000 });
-  const pre = await page.evaluate(() => ({ music: window.__velia.music.stats() }));
-  check(!pre.music.started && pre.music.cues.length === 0 && pre.music.loads.streamed === 0, `before the gesture: no context, no cue, nothing loaded (${JSON.stringify({ s: pre.music.started, c: pre.music.cues.length })})`);
+  const pre = await page.evaluate(() => ({ music: window.__velia.music.stats(), active: navigator.userActivation?.hasBeenActive ?? null }));
+  // the context may already run where the page has the browser's activation (engine/audio.js tryStart; this harness's calls lend the
+  // page one, as a reload carries it in Chrome): still no cue and nothing loaded before the entry
+  check((!pre.music.started || pre.active === true) && pre.music.cues.length === 0 && pre.music.loads.streamed === 0, `before the gesture: no cue, nothing loaded, no context without the activation (${JSON.stringify({ s: pre.music.started, active: pre.active, c: pre.music.cues.length })})`);
   const res0 = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/audio\/music\//.test(r.name)).length);
   check(res0 === 0, 'no music file fetched before the first gesture');
 
