@@ -24,6 +24,7 @@
 // hairline; the rest of the glyph lets clicks through to the water. Hovering or dragging wakes the glyph as a key does.
 import { ensureTokens, TOKENS } from './tokens.js';
 import { pointOfSail, pointLabel, POINTS, underWay } from './pointOfSail.js';
+import { createReadout, READOUT, splitTenths } from './steadyReadout.js';
 export const KN = 1.943844;   // m/s → kn
 
 export const CAPTAIN = {
@@ -104,6 +105,7 @@ const CSS = `
 .lk-cv.coach .rw{gap:.22em}
 .lk-cv.coach .rw em{margin-left:.15em;padding:.1em .3em}
 .lk-cv.coach .rw b{font-size:var(--lk-fs-label)}
+.lk-cv.coach .rw b .dp{font-size:var(--lk-fs-caption);color:var(--lk-ink-soft)}
 .lk-cv.coach .rw.c1 b{font-size:var(--lk-fs-caption);letter-spacing:.02em;color:rgb(var(--lk-cream) / .9)}
 .lk-cv.coach .rw i{font-size:var(--lk-fs-caption);letter-spacing:.03em}
 .lk-cv.coach .rw i.vm{margin-left:.3em}
@@ -208,6 +210,10 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
   const layout = () => { const o = scale(); K = o.k; AT = o.at; FS = o.fs; planG.setAttribute('transform', `translate(50 ${AT}) scale(${K}) translate(-50 -50)`); };
   layout();
   let posId = null, wayOn = false;   // wayOn: the Coach's point of sail shows (hysteresis in pointOfSail.js underWay)
+  // SPEED and WIND as a boat's display shows them (steadyReadout.js): damped, looked at twice a second, held against flicker; the
+  // raw speed surged with each wave and its tenths flipped several times a second
+  const rdSpeed = coach ? createReadout(READOUT.speed) : null, rdWind = coach ? createReadout(READOUT.wind) : null;
+  let lastT = null;
   const C = coach ? { ww: q('.cg .ww'), lw: q('.cg .lw'), aw: q('.cg .aw'), r1: rows?.[0] ?? null, r2: rows?.[1] ?? null, r3: rows?.[2] ?? null } : null;
   const setT = (n, text, x, y, anchor) => { if (n.textContent !== text) n.textContent = text; if (!text) return; n.setAttribute('x', f1(x)); n.setAttribute('y', f1(y)); n.setAttribute('font-size', f1(FS)); if (anchor) n.setAttribute('text-anchor', anchor); };
   const setH = (n, html) => { if (!n) return; if (n._h !== html) { n._h = html; n.innerHTML = html; } };
@@ -264,13 +270,14 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     nedgeP.style.opacity = nedgeS.style.opacity = hot ? 1 : 0.95;
     // the point of sail (from the true wind, with its hysteresis) and the sector ring about the true wind
     posId = pointOfSail(twa / DEG, posId);
-    if (coach) drawCoach(s, { awa, aws, twa, bx, by, sm, sj, tx, ty });
+    const dt = lastT == null ? 0 : Math.min(1, Math.max(0, t - lastT)); lastT = t;
+    if (coach) drawCoach(s, { awa, aws, twa, bx, by, sm, sj, tx, ty, dt });
     return { awa, aws, twa, side };
   }
   // One quiet design for every player (owner, 2026-11-25): no action words, no tack chip, no "feels N"; the sail colours, the point of
   // sail, windward and leeward, SPEED and WIND. coach.pro(): the PRO switch adds AWA by the arrow, TWA by the point of sail and VMG beside SPEED; coach.race():
   // VMG beside SPEED in Regatta.
-  function drawCoach(s, { awa, aws, twa, bx, by, sm, sj, tx, ty }) {
+  function drawCoach(s, { awa, aws, twa, bx, by, sm, sj, tx, ty, dt = 0 }) {
     const pro = !!coach.pro?.(), race = !!coach.race?.();
     const cues = coach.cues?.(s, posId) ?? {};
     const KNf = (v) => (v * KN);
@@ -291,7 +298,8 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
     const lwY = by + FS * 2.6;
     setT(C.lw, 'leeward', 50 - ws * 43, lwY, ws > 0 ? 'start' : 'end');
     // the readings: the point of sail (PRO: its TWA); the boat's speed; the wind (PRO or Regatta: VMG)
-    const sog = KNf(s.sog ?? 0).toFixed(1), tws = Math.round(KNf(s.trueWind?.speed ?? 0));
+    rdSpeed.step(KNf(s.sog ?? 0), dt); rdWind.step(KNf(s.trueWind?.speed ?? 0), dt);
+    const [sw, st] = splitTenths(rdSpeed.text), sog = `${sw}${st ? `<span class="dp">${st}</span>` : ''}`, tws = rdWind.text;   // the tenths a size down: the eye reads the whole knots
     const twaT = pro ? `<span class="tw">${Math.round(Math.abs(twa) / DEG)}°</span>` : '';
     wayOn = underWay(KNf(s.sog ?? 0), wayOn);   // tied up or barely moving: the word waits
     setH(C.r1, wayOn ? `<b>${pointLabel(posId)}${twaT}</b>` : '<b></b>');   // blank, its element kept (the page's element count stays the same tied up and under way)
