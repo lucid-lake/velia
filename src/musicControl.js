@@ -4,10 +4,11 @@
 // A player is { title, songId, paused, off, next(), toggle(), setVolume(v), turnOn() }: songId counts the pieces
 // started (the bar shows a caption when it changes); off is true while the sound or the music is switched off.
 
-// the titles in ATTRIBUTION.md § Music (both takes of a brief share one)
+// the titles in ATTRIBUTION.md § Music (both takes of a brief share one) and § Fireworks music ("Full Moon": v2's song library)
 export const TITLES = {
   first_light: 'Lake at first light', over_the_ridge: 'Over the ridge', wind_rising: 'Wind rising on the water',
   golden_hour: 'Golden hour on the lake', dusk_water: 'Dusk over the water', race_main: 'Close reach', race_prestart: 'Ten minutes to the gun',
+  full_moon: 'Full Moon',
 };
 // "/audio/music/over_the_ridge_a.opus" → "Over the ridge"; a piece with no entry gets a short name from its file, never the raw filename
 export function songTitle(url) {

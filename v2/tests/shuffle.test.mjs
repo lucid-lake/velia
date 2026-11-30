@@ -9,10 +9,15 @@ import { createAudio as createV1Audio } from '../../src/audio.js';
 import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { URLS as RACE_URLS } from '../../classic/src/modes/regatta/raceMusic.js';
 import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, loadPick, savePick } from '../audio/shuffle.js';
-import { createMusic, cruiseBeds } from '../audio/music.js';
+import { createMusic, cruiseBeds, libraryPieces, LIBRARY_EXTRA } from '../audio/music.js';
+import { BEDS as V1_CRUISE } from '../../src/modes/chill/music.js';
+import { songTitle } from '../../src/musicControl.js';
 import { mountMusicRow } from '../ui/musicRow.js';
 
 const PIECES = cruiseBeds('/audio/');
+// the song library Shuffle plays: v1's ten and "Full Moon" (the fireworks evening's score, the same file)
+const LIBRARY = libraryPieces('/audio/');
+const byName = (name) => LIBRARY.find((u) => u.endsWith(`/${name}`));
 const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 // the hour the deck sees as it draws: a day moving on, so the weighting changes through each sequence
 const hourAt = (k) => (5 + k * 0.7) % 24;
@@ -42,6 +47,41 @@ test('the deck: never the same piece or the A and B of one song back to back, ac
     }
   }
   assert.equal(boundaries, 2000 * 7);
+});
+
+test('the library: v1\'s ten and "Full Moon", one file, its own title; v1\'s Cruise list unchanged', () => {
+  assert.equal(LIBRARY.length, 11);
+  assert.deepEqual(LIBRARY.slice(0, 10), PIECES, 'v1\'s ten first, as they were');
+  assert.deepEqual(LIBRARY.slice(10), ['/audio/fireworks/music/full_moon.opus'], 'the fireworks\' file itself, no copy under music/');
+  assert.equal(new Set(LIBRARY).size, 11);
+  assert.equal(new Set(LIBRARY.map(songOf)).size, 6, 'six songs: five with two takes, "Full Moon" with one');
+  assert.equal(songTitle(LIBRARY[10]), 'Full Moon');
+  assert.equal(V1_CRUISE.length, 10, 'v1\'s playlist keeps its ten');
+  assert.ok(!V1_CRUISE.some((u) => u.includes('full_moon')) && !Object.values(SAIL_BEDS).flat().some((u) => u.includes('full_moon')), 'v1\'s lists never name it');
+  assert.ok(libraryPieces('/x/').every((u) => u.startsWith('/x/')), 'under the page\'s base');
+  assert.equal(LIBRARY_EXTRA.length, 1);
+});
+
+test('the library deck: all eleven before any repeats (300 seeds x 6 rounds); never the same song twice in a row across the reshuffle (2000 seeds x 8 rounds)', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const d = createDeck({ pieces: LIBRARY, seed });
+    for (let round = 0; round < 6; round++) {
+      const got = Array.from({ length: 11 }, (_, j) => d.draw(favouredSong({ hour: hourAt(round * 11 + j) })));
+      assert.deepEqual([...got].sort(), [...LIBRARY].sort(), `seed ${seed} round ${round}: each piece once`);
+    }
+  }
+  let moon = 0;
+  for (let seed = 1; seed <= 2000; seed++) {
+    const d = createDeck({ pieces: LIBRARY, seed });
+    let prev = null;
+    for (let k = 0; k < 88; k++) {
+      const p = d.draw(favouredSong({ hour: hourAt(k), windSpeed: k % 13 === 0 ? 8 : 2 }));
+      if (prev) assert.notEqual(songOf(p), songOf(prev), `seed ${seed} card ${k}: ${prev} then ${p}`);
+      if (songOf(p) === 'full_moon') moon++;
+      prev = p;
+    }
+  }
+  assert.equal(moon, 2000 * 8, '"Full Moon" once a round');
 });
 
 test('the deck: a fixed seed gives the same order; another seed another order', () => {
@@ -91,10 +131,11 @@ test('Sail on Shuffle: songs play whole, each next card 5 s before the last one 
   assert.equal(m.pick, 'shuffle', 'Shuffle by default');
   F.audio.open(); await settle();
   m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
-  const ref = createDeck({ pieces: PIECES, seed: 5 });
+  const ref = createDeck({ pieces: LIBRARY, seed: 5 });
   const overlaps = [], titles = [];
   for (let i = 0; i < 12; i++) {
     const c = m.core.shuffle.cues[i];
+    if (c && songOf(c.piece) === 'full_moon') assert.equal(m.player.title, 'Full Moon', 'its title in the bar');
     assert.ok(c, `card ${i} cued`);
     assert.equal(c.piece, ref.draw(favouredSong({ hour: 13, windSpeed: 2 })), `card ${i} is the deck's`);
     assert.equal(c.end - c.t, 150, 'the whole piece (150 s here), not the beds\' 120 s');
@@ -106,7 +147,7 @@ test('Sail on Shuffle: songs play whole, each next card 5 s before the last one 
     overlaps.push(c.end - n.t);
   }
   assert.ok(overlaps.every((o) => o >= 4.5 && o <= SHUFFLE.overlapS + 0.01), `each next card inside the last one's 6 s fade-out (${overlaps.map((o) => o.toFixed(1)).join(', ')} s before its end)`);
-  assert.equal(new Set(m.core.shuffle.cues.slice(0, 10).map((c) => c.piece)).size, 10, 'all ten in the first round');
+  assert.deepEqual(m.core.shuffle.cues.slice(0, 11).map((c) => c.piece).sort(), [...LIBRARY].sort(), 'all eleven in the first round, "Full Moon" among them');
   assert.ok(titles.every((x) => x), 'the bar shows each title');
   assert.equal(m.core.scheduler.cues.length, 0, 'the beds\' scheduler stays out');
 });
@@ -116,7 +157,7 @@ test('Next song: the next card at once, the one playing fades; pause and play re
   const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 11, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
   F.audio.open(); await settle();
   m.update(0, { hour: 13 }); m.arrive(); await settle();
-  const ref = createDeck({ pieces: PIECES, seed: 11 });
+  const ref = createDeck({ pieces: LIBRARY, seed: 11 });
   const first = m.core.shuffle.cues[0];
   assert.equal(first.piece, ref.draw(favouredSong({ hour: 13 })));
   F.advance(30);
@@ -167,11 +208,11 @@ test('Cruise shuffles too, with no gap: the deck\'s order on Shuffle, v1\'s play
   assert.ok(m.playlist.shuffle, 'the shuffle playlist');
   assert.equal(m.core.musicHolder, 'cruise');
   for (let i = 0; i < 25; i++) { const s = F.sources.at(-1); const [f, ms] = timers.shift(); assert.equal(ms, 145000, `the next piece 5 s before this one's end (${ms} ms into 150 s)`); f(); await settle(); s.onended?.(); await settle(); assert.equal(timers.length, 1, 'the old piece\'s end starts nothing more'); }
-  const order = m.playlist.stats().played.map((p) => `/audio/music/${p.piece}`);
+  const order = m.playlist.stats().played.map((p) => byName(p.piece));
   assert.equal(order.length, 26);
-  assert.deepEqual([...order.slice(0, 10)].sort(), [...PIECES].sort(), 'all ten before a repeat');
+  assert.deepEqual([...order.slice(0, 11)].sort(), [...LIBRARY].sort(), 'all eleven ("Full Moon" too) before a repeat');
   for (let i = 1; i < order.length; i++) assert.notEqual(songOf(order[i]), songOf(order[i - 1]), `${order[i - 1]} then ${order[i]}`);
-  const ref = createDeck({ pieces: PIECES, seed: 4 });
+  const ref = createDeck({ pieces: LIBRARY, seed: 4 });
   assert.deepEqual(order, order.map(() => ref.draw(favouredSong({ hour: 13 }))), 'the deck\'s order (seeded)');
   m.setMode('sail');
   assert.equal(m.core.musicHolder, 'beds');
@@ -180,6 +221,7 @@ test('Cruise shuffles too, with no gap: the deck\'s order on Shuffle, v1\'s play
   const t = createMusic({ audio: G.audio, seed: 4, base: '/audio/', stream: false, fetchFn: G.fetchFn, pick: 'time', setTimer: () => {} });
   G.audio.open(); await settle(); t.setMode('cruise');
   assert.ok(!t.playlist.shuffle, 'v1\'s own playlist');
+  assert.ok(PIECES.some((u) => u.endsWith(t.playlist.stats().piece ?? '')) || t.playlist.stats().piece === null, 'v1\'s ten, not the library');
 });
 
 test('Setup\'s row: Shuffle and By time of day on the Sound tab, stored, and the music follows', async () => {

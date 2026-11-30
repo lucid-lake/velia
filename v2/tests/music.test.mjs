@@ -14,7 +14,7 @@ import { pagesHtml } from '../../src/ui/homePages.js';
 import { featureSettings } from '../../src/features/setup.js';
 import { WATERS, WATERS_SOON } from '../../src/sim/waters/index.js';
 import { VESSELS, VESSELS_SOON } from '../../src/sim/vessels/index.js';
-import { createMusic, createLateCore, sailBeds, cruiseBeds, MUSIC_FILES, CRUISE_HANDBACK_S } from '../audio/music.js';
+import { createMusic, createLateCore, sailBeds, cruiseBeds, libraryPieces, MUSIC_FILES, LIBRARY_EXTRA, CRUISE_HANDBACK_S } from '../audio/music.js';
 import { SETUP_ROWS, applySetup, qualityLevel, qualityStatus } from '../ui/setup.js';
 
 // ---- a stand-in Web Audio: params remember their last target; sources count their starts
@@ -178,7 +178,7 @@ test('Cruise: setMode(\'cruise\') starts v1\'s playlist on the music bus, holds 
   assert.equal(m.core.scheduler.next, Infinity, 'the beds stay out');
   assert.ok(m.player === m.playlist, 'the bar drives the playlist');
   assert.ok(m.playlist.stats().started && m.playlist.stats().playing, 'a piece plays');
-  assert.ok(cruiseBeds('/audio/').some((u) => u.endsWith(m.playlist.stats().piece)), 'from v1\'s Cruise list');
+  assert.ok(libraryPieces('/audio/').some((u) => u.endsWith(`/${m.playlist.stats().piece}`)), 'from the song library (Shuffle: v1\'s Cruise list and "Full Moon")');
   m.update(300, { hour: 19, windSpeed: 2 });
   m.setMode('sail');
   assert.equal(m.core.musicHolder, 'beds', 'the bus back to the beds');
@@ -202,8 +202,14 @@ test('fireworks: the late door queues the evening\'s players until the music exi
 });
 
 test('files: the pieces the music can play are the ones the build ships (vite.config.js musicAudio)', async () => {
-  const { MUSIC_PIECES: shipped } = await import('../vite.config.js');
+  const { MUSIC_PIECES: shipped, FW_MUSIC } = await import('../vite.config.js');
   assert.deepEqual([...shipped].sort(), [...MUSIC_FILES].sort());
+  // the library's extra pieces ship once, with the fireworks' music (its pattern), never again under music/
+  for (const u of LIBRARY_EXTRA) {
+    const name = u.split('/').pop(), stem = name.replace(/\.opus$/, '');
+    assert.ok(u.startsWith('/audio/fireworks/music/') && FW_MUSIC.test(name) && FW_MUSIC.test(`${stem}.m4a`), `${name}: shipped by the fireworks' copy`);
+    assert.ok(!shipped.includes(stem) && !MUSIC_FILES.includes(stem), `${name}: not a second copy under music/`);
+  }
   assert.deepEqual(Object.keys(sailBeds('/x/')), Object.keys(SAIL_BEDS));
   assert.ok(Object.values(sailBeds('/x/')).flat().every((u) => u.startsWith('/x/music/')), 'v1\'s paths under the page\'s base');
 });

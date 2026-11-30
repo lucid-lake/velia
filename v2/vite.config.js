@@ -230,9 +230,24 @@ function vhfAudio() {
 // ≈ 4.3 MB; v2/audio/fireworks.js fetches them after the player's first gesture): served from the repo in dev and copied
 // into dist-v2/audio/fireworks/ in a build. Nothing else from audio/
 const FW_AUDIO = ['audio/fireworks', 'audio/fireworks/music'];
-// Sail's piece only from music/ ("Over The Clouds"): Cruise's score and the radio's marches are not played on v2's page yet
-// music: the evening's three pieces now (Sail's "Over The Clouds", Cruise's score "Full Moon", the boat radio's two Sousa marches)
-const fwAudioFiles = (d) => { try { return readdirSync(resolve(ROOT, d)).filter((f) => /\.(opus|m4a)$/.test(f) && (!d.endsWith('/music') || /^(over_the_clouds|full_moon|radio_[a-z_]+)\./.test(f))); } catch { return []; } };
+// music: the evening's three pieces now (Sail's "Over The Clouds", Cruise's score "Full Moon", the boat radio's two Sousa marches);
+// "Full Moon" is also in the song library (v2/audio/music.js LIBRARY_EXTRA): this is its one copy in a build
+export const FW_MUSIC = /^(over_the_clouds|full_moon|radio_[a-z_]+)\./;
+const fwAudioFiles = (d) => { try { return readdirSync(resolve(ROOT, d)).filter((f) => /\.(opus|m4a)$/.test(f) && (!d.endsWith('/music') || FW_MUSIC.test(f))); } catch { return []; } };
+// a media file to the dev server's client, by ranges when asked (a media element streams by ranges; Safari asks for bytes=0-1
+// first and refuses a source that ignores it): the music's pieces, and the library's "Full Moon" from the fireworks' folder
+function sendMedia(req, res, file, type) {
+  const size = statSync(file).size;
+  res.setHeader('Content-Type', type); res.setHeader('Accept-Ranges', 'bytes');
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (m) {
+    const a = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]), b = m[1] !== '' && m[2] !== '' ? Math.min(size - 1, Number(m[2])) : size - 1;
+    res.statusCode = 206; res.setHeader('Content-Range', `bytes ${a}-${b}/${size}`); res.setHeader('Content-Length', b - a + 1);
+    return res.end(readFileSync(file).subarray(a, b + 1));
+  }
+  res.setHeader('Content-Length', size);
+  res.end(readFileSync(file));
+}
 function fireworksAudio() {
   let build = false;
   return {
@@ -244,10 +259,7 @@ function fireworksAudio() {
         server.middlewares.use(`/${d}/`, (req, res, next) => {
           const name = decodeURIComponent((req.url ?? '').split('?')[0]).replace(/^\//, '');
           if (!allowed.has(name)) return next();
-          const file = resolve(ROOT, d, name);
-          res.setHeader('Content-Type', name.endsWith('.opus') ? 'audio/ogg' : 'audio/mp4');
-          res.setHeader('Content-Length', statSync(file).size);
-          res.end(readFileSync(file));
+          sendMedia(req, res, resolve(ROOT, d, name), name.endsWith('.opus') ? 'audio/ogg' : 'audio/mp4');
         });
       }
     },
@@ -319,17 +331,7 @@ function musicAudio() {
         server.middlewares.use(`/${d}/`, (req, res, next) => {
           const name = decodeURIComponent((req.url ?? '').split('?')[0]).replace(/^\//, '');
           if (!allowed.has(name)) return next();
-          const file = resolve(ROOT, d, name), size = statSync(file).size;
-          res.setHeader('Content-Type', MUSIC_TYPES[name.split('.').pop()]); res.setHeader('Accept-Ranges', 'bytes');
-          // a media element streams by ranges (Safari asks for bytes=0-1 first and refuses a source that ignores it)
-          const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-          if (m) {
-            const a = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]), b = m[1] !== '' && m[2] !== '' ? Math.min(size - 1, Number(m[2])) : size - 1;
-            res.statusCode = 206; res.setHeader('Content-Range', `bytes ${a}-${b}/${size}`); res.setHeader('Content-Length', b - a + 1);
-            return res.end(readFileSync(file).subarray(a, b + 1));
-          }
-          res.setHeader('Content-Length', size);
-          res.end(readFileSync(file));
+          sendMedia(req, res, resolve(ROOT, d, name), MUSIC_TYPES[name.split('.').pop()]);
         });
       }
     },
