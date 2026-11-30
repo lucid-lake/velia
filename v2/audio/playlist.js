@@ -9,7 +9,7 @@ import { decodeFile, streamsMusic, streamFile, sourceFor } from '../../src/audio
 import { songTitle, soundOff, soundOn } from '../../src/musicControl.js';
 import { MUSIC_XFADE_S } from '../../src/audio.js';
 import { MUSIC } from '../../src/modes/chill/music.js';
-import { createDeck, favouredSong, SHUFFLE } from './shuffle.js';
+import { createDeck, favouredSong, SHUFFLE, trackGain } from './shuffle.js';
 
 const UI = { fadeNextS: 1.2, fadePauseS: 0.4, resumeInS: 1 };   // v1's MUSIC_UI
 
@@ -29,11 +29,11 @@ export function createShufflePlaylist({ audio, settings = () => null, urls, seed
   }
   function startPiece(i, n, buf, offset = 0) {
     const e = epoch, now = ctx.currentTime, rem = buf.duration - offset, inS = offset > 0 ? UI.resumeInS : MUSIC.fadeInS;
-    const src = sourceFor(ctx, buf), g = new GainNode(ctx, { gain: 0 });
+    const src = sourceFor(ctx, buf), g = new GainNode(ctx, { gain: 0 }), peak = trackGain(urls[i]);   // the library's per-track trim
     src.connect(g); g.connect(out);
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(1, now + Math.min(inS, rem));
-    g.gain.setValueAtTime(1, now + Math.max(inS, rem - MUSIC.fadeOutS));
+    g.gain.linearRampToValueAtTime(peak, now + Math.min(inS, rem));
+    g.gain.setValueAtTime(peak, now + Math.max(inS, rem - MUSIC.fadeOutS));
     g.gain.linearRampToValueAtTime(0, now + rem);
     src.start(now, offset);
     current = { i, n, src, g, t0: now - offset, len: buf.duration };

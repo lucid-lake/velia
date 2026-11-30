@@ -30,7 +30,7 @@ import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { decodeFile, streamFile, sourceFor, streamsMusic } from '../../src/audioFormat.js';
 import { songTitle, createBedMusic } from '../../src/musicControl.js';
 import { createMusic as createPlaylist, BEDS as CRUISE_BEDS } from '../../src/modes/chill/music.js';
-import { ShuffleScheduler, SHUFFLE, loadPick, pageStore } from './shuffle.js';
+import { ShuffleScheduler, SHUFFLE, loadPick, pageStore, trackGain } from './shuffle.js';
 import { createShufflePlaylist } from './playlist.js';
 
 export const MODES = Object.freeze(['sail', 'cruise']);
@@ -40,7 +40,12 @@ import { clamp01 } from '../../src/sim/core/math.js';
 export const rebase = (url, base) => String(url).replace(/^\/audio\//, base);
 export const sailBeds = (base = '/audio/') => Object.fromEntries(Object.entries(SAIL_BEDS).map(([k, v]) => [k, v.map((u) => rebase(u, base))]));
 export const cruiseBeds = (base = '/audio/') => CRUISE_BEDS.map((u) => rebase(u, base));
-// every file the music may play (the vite config serves and copies these)
+// the song library Shuffle draws from (Sail's deck and Cruise's shuffled playlist): v1's ten pieces plus v2's own additions, which
+// stay off v1's lists (v1 is frozen; By time of day and v1's Cruise playlist keep the ten). "Full Moon" is the fireworks evening's
+// score: the same file, shipped once by vite.config.js fireworksAudio (FW_MUSIC), streamed like the others
+export const LIBRARY_EXTRA = Object.freeze(['/audio/fireworks/music/full_moon.opus']);
+export const libraryPieces = (base = '/audio/') => [...cruiseBeds(base), ...LIBRARY_EXTRA.map((u) => rebase(u, base))];
+// every file of audio/music/ the music may play (the vite config serves and copies these; LIBRARY_EXTRA ships with the fireworks)
 export const MUSIC_FILES = Object.freeze([...new Set([...Object.values(SAIL_BEDS).flat(), ...CRUISE_BEDS])].map((u) => u.split('/').pop().replace(/\.opus$/, '')));
 
 // audio: { ready: Promise<{ ctx, master }>, start(), master } (engine/audio.js; an offline render passes its own)
@@ -49,7 +54,7 @@ export const MUSIC_FILES = Object.freeze([...new Set([...Object.values(SAIL_BEDS
 export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed, base = '/audio/', stream = null, fetchFn = (u) => fetch(u), scheduler = null, setTimer, pick = null, pickStore = pageStore(), race = () => false } = {}) {
   const beds = sailBeds(base);
   const sched = scheduler ?? new BedScheduler({ seed, pieceSeed: musicSeed, pools: beds });
-  const shuffle = new ShuffleScheduler({ seed: musicSeed, pieces: cruiseBeds(base) });
+  const shuffle = new ShuffleScheduler({ seed: musicSeed, pieces: libraryPieces(base) });
   let pickNow = SHUFFLE.picks.includes(pick) ? pick : loadPick(pickStore), capS = Infinity;
   const raceOn = () => { try { return !!race(); } catch { return false; } };
   const shuffling = () => pickNow === 'shuffle' && !raceOn();
@@ -130,9 +135,10 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     };
     const now = ctx.currentTime, len = card ? Math.min(buf.duration, capS) : Math.min(buf.duration, c.end - c.t) - at;
     if (card) { c.t = now; c.end = now + len; }
+    const level = BED_LEVEL * (card ? trackGain(url) : 1);   // a shuffled card: the library's per-track trim
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(BED_LEVEL, now + Math.min(4, len / 3));
-    gain.gain.setValueAtTime(BED_LEVEL, now + Math.max(0, len - 6));
+    gain.gain.linearRampToValueAtTime(level, now + Math.min(4, len / 3));
+    gain.gain.setValueAtTime(level, now + Math.max(0, len - 6));
     gain.gain.linearRampToValueAtTime(0, now + len);
     src.start(now, at); src.stop(now + len);
     const node = { src, gain, url, streamed: !!src.streamed, shuffle: card };
@@ -269,7 +275,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
   // Cruise's playlist: on Shuffle the deck's (v2/audio/playlist.js), By time of day v1's own (src/modes/chill/music.js)
   function startPlaylist() {
     const o = { audio: core, seed: musicSeed, settings: () => settings, urls: cruiseBeds(base), fetchFn, ...(setTimer ? { setTimer } : {}) };
-    playlist = pickNow === 'shuffle' ? createShufflePlaylist({ ...o, state: () => lastState, stream }) : createPlaylist(o);
+    playlist = pickNow === 'shuffle' ? createShufflePlaylist({ ...o, urls: libraryPieces(base), state: () => lastState, stream }) : createPlaylist(o);
     playlist.start();
   }
 

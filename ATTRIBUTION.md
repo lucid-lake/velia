@@ -120,11 +120,13 @@ Credit lines, as the licence asks (also on the in-game Credits page):
 - "Full Moon" by Marcelo Fernandez (marcelofernandezmusic.com), CC BY 4.0.
 - "Over The Clouds" by Marcelo Fernandez (marcelofernandezmusic.com), CC BY 4.0.
 
+"Full Moon" also plays in v2's song library (Shuffle in Sail and Cruise: `v2/audio/music.js` LIBRARY_EXTRA), from the same file; v1 plays it only as the fireworks evening's score.
+
 The marches: recordings by the United States Marine Band ("The President's Own"), made by serving Marines as part of their official duties, so a work of the U.S. federal government and in the public domain (17 U.S.C. § 105; Wikimedia Commons tag PD-USGov-Military-Marines). The Marine Band's page for "The Complete Marches of John Philip Sousa" says the recordings "are all available for public use". The compositions (Sousa, d. 1932) are public domain. Changes: each file loudness-normalised and re-encoded; the marches mono and band-passed (a small cockpit speaker).
 
 | File | Title | Source | Author | Licence | Fetched | Cut |
 |---|---|---|---|---|---|---|
-| `audio/fireworks/music/full_moon.opus` | Full Moon | [OpenGameArt: Full Moon](https://opengameart.org/content/full-moon-0) | Marcelo Fernandez (marcelofernandezmusic.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2026-11-08 | whole piece (3:38), -23 LUFS, stereo Opus 64 kb/s |
+| `audio/fireworks/music/full_moon.opus` | Full Moon | [OpenGameArt: Full Moon](https://opengameart.org/content/full-moon-0) | Marcelo Fernandez (marcelofernandezmusic.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2026-11-08 | whole piece (3:38), stereo Opus 64 kb/s; measured -20.6 LUFS integrated, -6.1 dBTP (2026-11-29, ffmpeg ebur128) |
 | `audio/fireworks/music/over_the_clouds.opus` | Over The Clouds (loop version) | [OpenGameArt: Over The Clouds](https://opengameart.org/content/over-the-clouds) | Marcelo Fernandez (marcelofernandezmusic.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2026-11-08 | whole loop (2:42), -23 LUFS, stereo Opus 64 kb/s |
 | `audio/fireworks/music/radio_stars_and_stripes.opus` | The Stars and Stripes Forever (2017) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sousa%27s_%22The_Stars_and_Stripes_Forever%22_-_United_States_Marine_Band_(2017).mp3) | United States Marine Band, Lt Col Jason K. Fettig | Public domain (U.S. government work) | 2026-11-08 | whole (3:34), mono, 280 Hz-3.8 kHz, -26 LUFS, Opus 32 kb/s |
 | `audio/fireworks/music/radio_semper_fidelis.opus` | Semper Fidelis (2016) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sousa%27s_%22Semper_Fidelis%22_-_United_States_Marine_Band_(2016).mp3) | United States Marine Band, Lt Col Jason K. Fettig | Public domain (U.S. government work) | 2026-11-08 | whole (2:48), mono, 280 Hz-3.8 kHz, -26 LUFS, Opus 32 kb/s |

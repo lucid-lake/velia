@@ -128,6 +128,15 @@ settings store keeps only v1's keys; Regatta's level row does the same). By time
 | Cruise | the deck's order in v2's playlist (`audio/playlist.js`: v1's playlist with the deck; v1's 4 s in, 6 s out; the next piece 5 s before the last ends, no gap: v1's 6–18 s are gone) | v1's playlist (its 6–18 s gaps kept: v1's own module) |
 | Regatta | **a race keeps the beds' scheduler whatever the pick** (`race()`, main.js): it does not join the shuffle; a song playing at the start plays out first | the same |
 
+**The library (2026-11-29).** Shuffle draws from eleven pieces: v1's ten and "Full Moon" (Marcelo Fernandez, CC BY 4.0; the
+fireworks evening's score, `v2/audio/music.js` LIBRARY_EXTRA, `libraryPieces(base)`). It is the fireworks' own file
+(`audio/fireworks/music/full_moon.{opus,m4a}`), shipped once by `vite.config.js` fireworksAudio (`FW_MUSIC`; its dev route now serves
+byte ranges, as the music's) and streamed like the rest. Six songs: it has one take, so the no-song-twice rule needs no change. v1's
+lists (`src/modes/chill/music.js` BEDS, `src/core/sailMusic.js`) and By time of day keep the ten. Title "Full Moon" (src/musicControl.js
+TITLES). Loudness: −20.6 LUFS integrated, −6.1 dBTP, against −22.9 to −23.1 LUFS for the ten (2026-11-29, ffmpeg ebur128): about 2.4 dB
+louder, so the library trims it −2.4 dB (`v2/audio/shuffle.js` TRACK_GAIN_DB, applied by Sail's shuffled cards and Cruise's shuffled
+playlist only; every other piece 0 dB; the fireworks evening keeps its own level).
+
 The groove's swell never sounds over a shuffled piece; the vista swell is the beds' only. The fireworks, the radio and Cruise still
 claim the bus; when it comes back the next card plays at once. **Randomness:** the deck is seeded by the visit seed
 (`src/visitSeed.js`: crypto on a live page, `?seed=` on captures, goldens and tests), so a fixed seed gives the same order. Music never
