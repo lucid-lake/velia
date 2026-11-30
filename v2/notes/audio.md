@@ -134,7 +134,8 @@ fireworks evening's score, `v2/audio/music.js` LIBRARY_EXTRA, `libraryPieces(bas
 byte ranges, as the music's) and streamed like the rest. Six songs: it has one take, so the no-song-twice rule needs no change. v1's
 lists (`src/modes/chill/music.js` BEDS, `src/core/sailMusic.js`) and By time of day keep the ten. Title "Full Moon" (src/musicControl.js
 TITLES). Loudness: −20.6 LUFS integrated, −6.1 dBTP, against −22.9 to −23.1 LUFS for the ten (2026-11-29, ffmpeg ebur128): about 2.4 dB
-louder; the library has no per-track gain (every card plays at BED_LEVEL), so none is set.
+louder, so the library trims it −2.4 dB (`v2/audio/shuffle.js` TRACK_GAIN_DB, applied by Sail's shuffled cards and Cruise's shuffled
+playlist only; every other piece 0 dB; the fireworks evening keeps its own level).
 
 The groove's swell never sounds over a shuffled piece; the vista swell is the beds' only. The fireworks, the radio and Cruise still
 claim the bus; when it comes back the next card plays at once. **Randomness:** the deck is seeded by the visit seed

@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { createAudio as createV1Audio } from '../../src/audio.js';
 import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { URLS as RACE_URLS } from '../../classic/src/modes/regatta/raceMusic.js';
-import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, loadPick, savePick } from '../audio/shuffle.js';
+import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, loadPick, savePick, TRACK_GAIN_DB, trackGain } from '../audio/shuffle.js';
+import { BED_LEVEL } from '../../src/audio.js';
 import { createMusic, cruiseBeds, libraryPieces, LIBRARY_EXTRA } from '../audio/music.js';
 import { BEDS as V1_CRUISE } from '../../src/modes/chill/music.js';
 import { songTitle } from '../../src/musicControl.js';
@@ -108,9 +109,9 @@ test('the deck: the hour weighs its song lightly, never exclusively', () => {
 // ---- the music's engine on a stand-in Web Audio: sources end when the test says so
 function fakeAudio() {
   const sources = [];
-  const param = (v = 0) => ({ value: v, target: v, setValueAtTime(x) { this.target = x; }, setTargetAtTime(x) { this.target = x; }, linearRampToValueAtTime(x) { this.target = x; }, cancelScheduledValues() {} });
+  const param = (v = 0) => ({ value: v, target: v, hist: [], setValueAtTime(x) { this.target = x; this.hist.push(x); }, setTargetAtTime(x) { this.target = x; }, linearRampToValueAtTime(x) { this.target = x; this.hist.push(x); }, cancelScheduledValues() {} });
   const ctx = { currentTime: 0, state: 'running', sampleRate: 48000, destination: {}, decodeAudioData: async () => ({ duration: 150, numberOfChannels: 2, length: 150 * 48000, sampleRate: 48000 }) };
-  class Node { constructor(c, o = {}) { this.context = c; Object.assign(this, o); } connect(n) { return n; } disconnect() {} }
+  class Node { constructor(c, o = {}) { this.context = c; Object.assign(this, o); } connect(n) { this.to = n; return n; } disconnect() {} }
   globalThis.GainNode = class extends Node { constructor(c, o = {}) { super(c); this.gain = param(o.gain ?? 1); } };
   globalThis.AudioBufferSourceNode = class extends Node { constructor(c, o) { super(c, o); this.stopAt = null; sources.push(this); } start(when, off) { this.startAt = when; this.offset = off; } stop(when) { this.stopAt = when; } };
   globalThis.OscillatorNode = class extends Node { start() {} stop() {} };
@@ -222,6 +223,38 @@ test('Cruise shuffles too, with no gap: the deck\'s order on Shuffle, v1\'s play
   G.audio.open(); await settle(); t.setMode('cruise');
   assert.ok(!t.playlist.shuffle, 'v1\'s own playlist');
   assert.ok(PIECES.some((u) => u.endsWith(t.playlist.stats().piece ?? '')) || t.playlist.stats().piece === null, 'v1\'s ten, not the library');
+});
+
+test('the library\'s trim: "Full Moon" plays at -2.4 dB in Sail\'s and Cruise\'s shuffle, every other piece at 0 dB', async () => {
+  assert.deepEqual({ ...TRACK_GAIN_DB }, { full_moon: -2.4 });
+  assert.ok(Math.abs(20 * Math.log10(trackGain(byName('full_moon.opus'))) + 2.4) < 1e-9);
+  for (const u of PIECES) assert.equal(trackGain(u), 1, `${u}: 0 dB`);
+  const peakDb = (src, ref) => 20 * Math.log10(Math.max(...src.to.gain.hist) / ref);
+  // Sail: each card's gain peaks at BED_LEVEL times its trim
+  const F = fakeAudio();
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
+  F.audio.open(); await settle();
+  m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
+  const sail = new Map();
+  for (let i = 0; i < 11; i++) {
+    const c = m.core.shuffle.cues[i];
+    sail.set(songOf(c.piece), peakDb(F.sources.at(-1), BED_LEVEL));
+    for (let t = c.t; t < c.end + 5 && m.core.shuffle.cues.length === i + 1; t += 0.5) { F.advance(t); m.update(t * 2, { hour: 13, windSpeed: 2 }); await settle(); }
+  }
+  // Cruise: the playlist's piece gain peaks at its trim (1 = 0 dB)
+  const G = fakeAudio(), timers = [];
+  const q = createMusic({ audio: G.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: G.fetchFn, pickStore: memStore(), setTimer: (f, ms) => timers.push([f, ms]) });
+  G.audio.open(); await settle();
+  q.update(0, { hour: 13 }); q.setMode('cruise'); await settle();
+  const cruise = new Map();
+  for (let i = 0; i < 11; i++) {
+    cruise.set(songOf(q.playlist.stats().piece), peakDb(G.sources.at(-1), 1));
+    const s = G.sources.at(-1), [f] = timers.shift(); f(); await settle(); s.onended?.(); await settle();
+  }
+  for (const [name, got] of [['Sail', sail], ['Cruise', cruise]]) {
+    assert.equal(got.size, 6, `${name}: every song played`);
+    for (const [song, db] of got) assert.ok(Math.abs(db - (song === 'full_moon' ? -2.4 : 0)) < 1e-6, `${name} ${song}: ${db.toFixed(3)} dB`);
+  }
 });
 
 test('Setup\'s row: Shuffle and By time of day on the Sound tab, stored, and the music follows', async () => {

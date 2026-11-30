@@ -18,6 +18,11 @@ export const SHUFFLE = Object.freeze({
   pick: 'shuffle',  // the default (owner, 2026-11-14)
 });
 
+// the library's per-track trims (dB), by song: each piece sits at the library's -23 LUFS. "Full Moon" measures -20.6 LUFS
+// integrated (ffmpeg ebur128, 2026-11-29); its trim applies only in the library (the fireworks evening keeps its own level)
+export const TRACK_GAIN_DB = Object.freeze({ full_moon: -2.4 });
+export const trackGain = (url) => 10 ** ((TRACK_GAIN_DB[songOf(url)] ?? 0) / 20);
+
 // "/audio/music/first_light_b.opus" → "first_light" (the song: both takes share it)
 export const songOf = (url) => String(url ?? '').split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/_[ab]$/, '');
 

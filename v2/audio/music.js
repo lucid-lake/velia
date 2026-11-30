@@ -30,7 +30,7 @@ import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { decodeFile, streamFile, sourceFor, streamsMusic } from '../../src/audioFormat.js';
 import { songTitle, createBedMusic } from '../../src/musicControl.js';
 import { createMusic as createPlaylist, BEDS as CRUISE_BEDS } from '../../src/modes/chill/music.js';
-import { ShuffleScheduler, SHUFFLE, loadPick, pageStore } from './shuffle.js';
+import { ShuffleScheduler, SHUFFLE, loadPick, pageStore, trackGain } from './shuffle.js';
 import { createShufflePlaylist } from './playlist.js';
 
 export const MODES = Object.freeze(['sail', 'cruise']);
@@ -135,9 +135,10 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     };
     const now = ctx.currentTime, len = card ? Math.min(buf.duration, capS) : Math.min(buf.duration, c.end - c.t) - at;
     if (card) { c.t = now; c.end = now + len; }
+    const level = BED_LEVEL * (card ? trackGain(url) : 1);   // a shuffled card: the library's per-track trim
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(BED_LEVEL, now + Math.min(4, len / 3));
-    gain.gain.setValueAtTime(BED_LEVEL, now + Math.max(0, len - 6));
+    gain.gain.linearRampToValueAtTime(level, now + Math.min(4, len / 3));
+    gain.gain.setValueAtTime(level, now + Math.max(0, len - 6));
     gain.gain.linearRampToValueAtTime(0, now + len);
     src.start(now, at); src.stop(now + len);
     const node = { src, gain, url, streamed: !!src.streamed, shuffle: card };
