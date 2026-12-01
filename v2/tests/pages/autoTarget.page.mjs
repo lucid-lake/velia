@@ -2,8 +2,8 @@
 // and trim"; the target was a double-click on the water). Desktop 1280 × 720, a mouse. Each path: AUTO sails there (the navigator drives
 // her, the target nearer), whichever came first, the target or AUTO:
 //   double-click   a double-click on the water (Sail's mark, ui/sailMark.js), then AUTO a moment later; and AUTO first, then the mark
-//   chart          the live map (the menu's map, Phase 2b): the water's card, Add waypoint (the draft's first waypoint), then AUTO; AUTO first,
-//                  then Add waypoint and Set course (Sail route); and the card's Sail here
+//   chart          the live map (the menu's map, Phase 2b): the water's card, Plan route (the destination), then AUTO; AUTO first,
+//                  then Plan route and Sail route (its pin's card); and the card's Sail here
 //   live           AUTO sailing to one target, a new double-click: she re-targets to it
 //   out of the bay  from Sail's start, a mark 6 km off on the open lake: AUTO sails for it and down the entrance channel through
 //                 the bar (terrain/channel.js)
@@ -23,10 +23,17 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+// a fresh browser per page: headless Chrome's newPage hung for good after a WebGPU page closed (seen 2026-12-01, at a random section)
+async function freshPage(opts) {
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+  const page = await b.newPage(opts);
+  page.on('close', () => { b.close().catch(() => {}); });
+  return page;
+}
 const wait = (page, ms) => page.waitForTimeout(ms);
 
 async function open(query = '') {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await freshPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
   await page.goto(`${BASE}/?start=1200,-1050&heading=251&mode=sail&once=0&seed=1&kayaks=0&attract=0&noload=1&hour=13&chatter=0&hud=full${query}`, { waitUntil: 'load' });
@@ -51,7 +58,7 @@ async function dblWater(page) {
 // the live map's path (Phase 2b): the page with its card, Sail from the card, then she is put at (x, z) on heading h; the menu's map,
 // the water's card (v2/tests/pages/liveMap.mjs)
 async function openLive(place) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await freshPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
   await page.goto(`${BASE}/?mode=sail&once=0&seed=1&kayaks=0&attract=0&hour=13&chatter=0&hud=full&chartground=webp`, { waitUntil: 'load' });
@@ -98,9 +105,9 @@ try {
   // ---- the live map (in the bay): the water's card, Add waypoint (the draft's waypoint), then AUTO ----
   { const o = await openLive(IN_BAY);
     await openMap(o.page);
-    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'waypoint');
+    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'planRoute');
     const n = await o.page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route?.length ?? 0);
-    check(r.pressed && !r.say && n === 1, `chart: the waypoint (300, -300) from the water's card (route ${n}${r.say ? `; "${r.say}"` : ''})`);
+    check(r.pressed && !r.say && n === 1, `chart: Plan route (300, -300) from the water's card (route ${n}${r.say ? `; "${r.say}"` : ''})`);
     await closeMap(o.page);
     await auto(o.page);
     await sails(o.page, 'chart, a waypoint from the water\'s card, then AUTO');
@@ -110,10 +117,10 @@ try {
   { const o = await openLive(IN_BAY);
     await auto(o.page); await wait(o.page, 400);
     await openMap(o.page);
-    await waterAct(o.page, mouseTap(o.page), 300, -300, 'waypoint');
-    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'setCourse');   // the waypoint's own water: its card offers Set course
+    await waterAct(o.page, mouseTap(o.page), 300, -300, 'planRoute');
+    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'sailRoute');   // the destination's pin: its card offers Sail route
     const active = await o.page.evaluate(() => !!window.__velia.m4.ui.services.get('chart').course?.active);
-    check(r.pressed && active, `chart: Set course from the water's card (active ${active}${r.say ? `; "${r.say}"` : ''})`);
+    check(r.pressed && active, `chart: Sail route from the destination's card (active ${active}${r.say ? `; "${r.say}"` : ''})`);
     await closeMap(o.page);
     await sails(o.page, 'AUTO holding, then Set course on the live map');
     await o.page.close(); }

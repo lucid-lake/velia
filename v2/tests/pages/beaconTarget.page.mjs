@@ -1,8 +1,8 @@
 // The target beacon from the player's own gestures on a live v2 page (owner bug report 2026-11-15: "Sail: setting a target from the
 // chart does not place the beacon; Cruise: the chart does not work at all, the player cannot add a target, and the beacon is not
 // created in Cruise either"). Desktop (1280 × 720, a mouse) and an upright phone (390 × 844, touch; the landscape page turned on its side since 2026-11-15):
-//   Sail     the live map (the menu's map, Phase 2b), the water's card, Add waypoint: the beacon lights on that waypoint at once
-//            (before Set course), and Set course keeps it; Add waypoint on the open lake past the bay's bar (the whole-lake chart,
+//   Sail     the live map (the menu's map, Phase 2b), the water's card, Plan route: the beacon lights on that destination at once
+//            (before Sail route), and Sail route (its pin's card) keeps it; Plan route on the open lake past the bay's bar (the whole-lake chart,
 //            through the entrance channel) is a waypoint, the beacon on
 //            it; a double-tap on the water near the boat (most of the water in the chase view is within 40 m) lights the beacon
 //            at least 140 m out on that bearing, no autopilot
@@ -85,19 +85,19 @@ try {
       const o = await openLive(dev, 'sail', { x: -350, z: 150, headingDeg: 20 });
       await openMap(o.page);
       check(!!(await live(o.page))?.shown, `${at} Sail: the menu opens the live map`);
-      const r = await waterAct(o.page, tapper(o), 300, -300, 'waypoint');
-      check(r.pressed, `${at} Sail: the water's card at (300, -300) offers Add waypoint (${JSON.stringify(r.card)})`);
+      const r = await waterAct(o.page, tapper(o), 300, -300, 'planRoute');
+      check(r.pressed, `${at} Sail: the water's card at (300, -300) offers Plan route (${JSON.stringify(r.card)})`);
       await closeMap(o.page);
       const b1 = await beacon(o.page), n = await routeN(o.page);
-      check(n === 1 && b1.lit && Math.hypot(b1.x - 300, b1.z + 300) < 30, `${at} Sail: Add waypoint on the map's water lights the beacon on it before Set course (route ${n}, ${b1.phase}/${b1.kind} at ${Math.round(b1.x)}, ${Math.round(b1.z)})`);
+      check(n === 1 && b1.lit && Math.hypot(b1.x - 300, b1.z + 300) < 30, `${at} Sail: Plan route on the map's water lights the beacon on it before Sail route (route ${n}, ${b1.phase}/${b1.kind} at ${Math.round(b1.x)}, ${Math.round(b1.z)})`);
       await openMap(o.page);
-      const r2 = await waterAct(o.page, tapper(o), 300, -300, 'setCourse');   // the waypoint's own water: its card offers Set course
+      const r2 = await waterAct(o.page, tapper(o), 300, -300, 'sailRoute');   // the destination's own pin: its card offers Sail route
       await closeMap(o.page);
       const b2 = await beacon(o.page);
-      check(r2.pressed && b2.lit && b2.key === b1.key, `${at} Sail: Set course keeps the same light (${b2.phase}, ${b2.key}; card ${JSON.stringify(r2.water?.actions ?? r2.card)}${r2.say ? `, "${r2.say}"` : ''})`);
+      check(r2.pressed && b2.lit && b2.key === b1.key, `${at} Sail: Sail route keeps the same light (${b2.phase}, ${b2.key}; card ${JSON.stringify(r2.water?.actions ?? r2.card)}${r2.say ? `, "${r2.say}"` : ''})`);
       await o.page.waitForTimeout(900);
       check((await beacon(o.page)).lit, `${at} Sail: the map closed, the beacon stays`);
-      check(await o.page.evaluate(() => window.__velia.boat.sim.driven !== true), `${at} Sail: no autopilot`);
+      check(await o.page.evaluate(() => window.__velia.m4.ui.services.get('pilot').mode !== 'off'), `${at} Sail: Sail route engages NAV`);
       check(o.errors.length === 0, `${at} Sail: no page errors (${o.errors.join(' | ')})`);
       await o.page.close();
     }
@@ -119,13 +119,13 @@ try {
       });
       check(!!far, `${at} Sail: a spot on the open lake past the bay's bar (${far ? `${Math.round(far.x)}, ${Math.round(far.z)}` : 'none'})`);
       if (far) {
-        const r = await waterAct(o.page, tapper(o), far.x, far.z, 'waypoint', { mpp: 6.5 });
+        const r = await waterAct(o.page, tapper(o), far.x, far.z, 'planRoute', { mpp: 6.5 });
         await closeMap(o.page);
         const b = await beacon(o.page), n2 = await routeN(o.page);
-        check(r.pressed && b.lit && n2 === 1 && Math.hypot(b.x - far.x, b.z - far.z) < 40, `${at} Sail: Add waypoint past the bay's bar is a waypoint (the entrance channel) and lights the beacon there (route ${n2}, ${b.phase}/${b.kind} at ${Math.round(b.x)}, ${Math.round(b.z)}${r.say ? `; "${r.say}"` : ''})`);
+        check(r.pressed && b.lit && n2 === 1 && Math.hypot(b.x - far.x, b.z - far.z) < 40, `${at} Sail: Plan route past the bay's bar is a destination (the entrance channel) and lights the beacon there (route ${n2}, ${b.phase}/${b.kind} at ${Math.round(b.x)}, ${Math.round(b.z)}${r.say ? `; "${r.say}"` : ''})`);
         await openMap(o.page);
-        await waterAct(o.page, tapper(o), far.x + 200, far.z + 200, 'clearRoute', { mpp: 6.5 });
-        check((await routeN(o.page)) === 0, `${at} Sail: Clear route on the water's card clears it`);
+        await waterAct(o.page, tapper(o), far.x, far.z, 'endRoute', { mpp: 6.5 });   // the destination's pin
+        check((await routeN(o.page)) === 0, `${at} Sail: End route on the destination's card clears it`);
       }
       await closeMap(o.page);
       await o.page.evaluate(() => window.__velia.beacon.mark?.clear());

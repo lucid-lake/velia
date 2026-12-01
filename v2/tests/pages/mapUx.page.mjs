@@ -9,8 +9,8 @@
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
 //   where to  the bar is Birthplaces · Anchorages; a chip shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
 //             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
-//   water     a click on open water opens its card (Set as target, Add waypoint) and the menu stays open; Set as target sets Sail's
-//             mark and NAV sails to it; two waypoints draw the route; on land both refuse in plain words
+//   water     a click on open water opens its card (Sail here, Plan route) and the menu stays open; Sail here sets Sail's
+//             mark and NAV sails to it; Plan route and Make this the destination draw the route (the panel lists it); on land both refuse
 //   phone     the box's Layers button opens the grid of the same chips; a chip works
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { chromium } from 'playwright-core';
@@ -211,7 +211,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const t1 = await spot(page, { dist: 380, lo: 8 });
   await clickAt(page, t1);
   let c = await cardState(page);
-  check(c?.name === 'Open water' && c.action === 'Sail here' && !(await lc(page)).water?.actions.includes('waterTarget') && (await lc(page)).water?.actions.includes('waypoint'), `water: a click opens its card (${JSON.stringify(c)})`);
+  check(c?.name === 'Open water' && c.action === 'Sail here' && !(await lc(page)).water?.actions.includes('waterTarget') && (await lc(page)).water?.actions.includes('planRoute'), `water: a click opens its card (Sail here · Plan route) (${JSON.stringify(c)})`);
   check(await menuOpen(page), 'water: a click on the water no longer closes the menu');
   await shot(page, '10-water-card');
   await page.click('.lk-livechart .lkc-card .go'); await wait(page, 400);
@@ -228,48 +228,49 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await auto(page); await wait(page, 300);   // NAV off: the helm is the player's again
   await page.evaluate(() => window.__velia.beacon?.mark?.clear?.());
 
-  // two waypoints: the route draws (dashed, numbered), and the card offers Set course and Clear route
+  // Plan route, then Make this the destination: the route draws (dashed, numbered); the panel lists it with Sail route and Clear route
   await openMenu(page);
   await page.evaluate(() => window.__velia.m4.ui.services.get('chart').planReady);
   const p1 = await spot(page, { dist: 300, lo: 8, wp: true });
   await clickAt(page, p1);
-  await page.locator('.lk-livechart .lkc-card .more button[data-act=waypoint]').click();
+  await page.locator('.lk-livechart .lkc-card .more button[data-act=planRoute]').click();
   await page.waitForFunction(() => !window.__velia.m4.ui.services.get('liveChart').state.card, null, { timeout: 30000 }).catch(() => {});
   await wait(page, 300);
   const p2 = await spot(page, { dist: 280, lo: 8, from: p1, avoid: [p1], wp: true });
   await clickAt(page, p2);
   c = await lc(page);
-  check(c.water?.actions.includes('clearRoute') && c.water.actions.includes('setCourse'), `waypoints: with a route the card adds Set course and Clear route (${c.water?.actions.join(', ')})`);
-  await page.locator('.lk-livechart .lkc-card .more button[data-act=waypoint]').click();
+  check(c.water?.actions.join() === 'addStop,makeDest', `route: a planned route's water card offers Add stop · Make this the destination (${c.water?.actions.join(', ')})`);
+  await page.locator('.lk-livechart .lkc-card .more button[data-act=makeDest]').click();
   await page.waitForFunction(() => !window.__velia.m4.ui.services.get('liveChart').state.card, null, { timeout: 30000 }).catch(() => {});
   await page.waitForFunction(() => (window.__velia.m4.ui.services.get('chart').course?.route ?? []).length >= 2, null, { timeout: 5000 }).catch(() => {});   // the second waypoint lands a beat after the card closes
   await wait(page, 300);
   const route = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
-  check(route.length === 2 && Math.hypot(route[0].x - p1.x, route[0].z - p1.z) < 60 && Math.hypot(route[1].x - p2.x, route[1].z - p2.z) < 60, `waypoints: two added, the route drawn through them (${route.map((w) => `${w.x.toFixed(0)},${w.z.toFixed(0)}`).join(' → ')})`);
+  check(route.length === 2 && Math.hypot(route[0].x - p1.x, route[0].z - p1.z) < 60 && Math.hypot(route[1].x - p2.x, route[1].z - p2.z) < 60, `route: a destination and a new one after it, the route drawn through them (${route.map((w) => `${w.x.toFixed(0)},${w.z.toFixed(0)}`).join(' → ')})`);
   await page.mouse.move(160, 450); await wait(page, 300);
+  const list = await page.evaluate(() => { const r = document.querySelector('#lk-load .lk-route'); return r && !r.hidden && r.getClientRects().length ? { n: r.querySelectorAll('li').length, go: !r.querySelector('[data-ra=go]').hidden, x: r.querySelectorAll('li .x').length } : null; });
+  check(list?.n === 2 && list.go && list.x === 2, `route: the panel lists the two points, each with an x, and Sail route (${JSON.stringify(list)})`);
   await shot(page, '12-route-two-waypoints');
 
   // land: both refuse in plain words; nothing set
-  const land = await spot(page, { lo: -1e9, hi: -3, dist: 260 });
+  const land = (await spot(page, { lo: -1e9, hi: -3, dist: 260 })) ?? (await spot(page, { lo: -1e9, hi: -3, dist: 600 }));   // the shore near her, or further off
   await clickAt(page, land);
   c = await cardState(page);
   check(c?.name === 'The shore', `land: the card names the shore (${c?.name})`);
   await page.click('.lk-livechart .lkc-card .go'); await wait(page, 300);
   c = await cardState(page);
   const mk2 = await page.evaluate(() => window.__velia.beacon?.mark?.mark ?? null);
-  check(c?.say === 'That is dry land. Pick open water.' && !mk2, `land: Set as target refuses (${c?.say})`);
-  await page.locator('.lk-livechart .lkc-card .more button[data-act=waypoint]').click(); await wait(page, 600);
+  check(c?.say === 'That is dry land. Pick open water.' && !mk2, `land: Add stop refuses (${c?.say})`);
+  await page.locator('.lk-livechart .lkc-card .more button[data-act=makeDest]').click(); await wait(page, 600);
   c = await cardState(page);
   const route2 = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
-  check(!!c?.say && route2.length === 2, `land: Add waypoint refuses (${c?.say})`);
+  check(!!c?.say && route2.length === 2, `land: Make this the destination refuses (${c?.say})`);
   await shot(page, '13-land-refusal');
   await page.keyboard.press('Escape'); await wait(page, 200);
   check(await menuOpen(page) && !(await cardState(page)), 'Esc closes the card first; the menu stays');
-  // Clear route
-  const w3 = await spot(page, { dist: 340, lo: 8 });
-  await clickAt(page, w3);
-  await page.locator('.lk-livechart .lkc-card .more button[data-act=clearRoute]').click(); await wait(page, 500);
-  check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'waypoints: Clear route clears it');
+  // Clear route (the panel's list)
+  await page.click('#lk-load .lk-route [data-ra=clear]'); await wait(page, 500);
+  check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the panel\'s Clear route clears it');
+  check(await page.evaluate(() => document.querySelector('#lk-load .lk-route')?.hidden === true), 'route: the panel\'s list goes with it');
 
   // Setup › Sail › your wake › forget
   await page.evaluate(() => window.__velia.m4.front.home.show('settings', false)); await wait(page, 400);
