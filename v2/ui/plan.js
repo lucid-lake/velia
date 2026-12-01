@@ -52,7 +52,7 @@ export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTo
     return !c.ok && (c.reason === 'route' || c.reason === 'off') ? c.reason : null;
   }
   function sailPick(p) {
-    if (offChart && (p.op === 'add' || p.op === 'insert')) { const why = noWay(p); if (why) return offChart(p, why); }
+    if (offChart && !p.strict && (p.op === 'add' || p.op === 'insert')) { const why = noWay(p); if (why) return offChart(p, why); }
     return planner ? planner.pick(p) : null;
   }
   return {

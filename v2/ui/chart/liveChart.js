@@ -129,6 +129,7 @@ const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new Offscre
 // the default service calls behind the four actions; mode() reads where the chart is open
 export function chartActions(services, mode = () => 'play') {
   const get = (n) => services?.get?.(n) ?? null;
+  const spot = (row, aim) => (row.kind === 'water' || !aim ? { x: row.x, z: row.z } : { ...aim, name: row.name });   // a place: the water by it (its aim)
   return {
     async sail(row) {
       const s = get('birthplace');
@@ -149,10 +150,10 @@ export function chartActions(services, mode = () => 'play') {
     setCourse() { const t = get('chartTarget'); return t?.setCourse ? t.setCourse() : { ok: false, why: 'unknown' }; },
     clearRoute() { const t = get('chartTarget'); return t?.clearRoute ? t.clearRoute() : { ok: false, why: 'unknown' }; },
     // the route, Google-Maps-like (owner, 2026-12-01)
-    planRoute(row) { const t = get('chartTarget'); return t?.planRoute ? t.planRoute({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
-    addStop(row) { const t = get('chartTarget'); return t?.addStop ? t.addStop({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
-    makeDest(row) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
-    newDest(row) { const t = get('chartTarget'); return t?.newDestination ? t.newDestination({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
+    planRoute(row, aim) { const t = get('chartTarget'); return t?.planRoute ? t.planRoute(spot(row, aim)) : { ok: false, why: 'unknown' }; },
+    addStop(row, aim) { const t = get('chartTarget'); return t?.addStop ? t.addStop(spot(row, aim)) : { ok: false, why: 'unknown' }; },
+    makeDest(row, aim) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint(spot(row, aim)) : { ok: false, why: 'unknown' }; },
+    newDest(row, aim) { const t = get('chartTarget'); return t?.newDestination ? t.newDestination(spot(row, aim)) : { ok: false, why: 'unknown' }; },
     removeStop(row) { const t = get('chartTarget'); return t?.removeStop ? t.removeStop(row.index) : { ok: false, why: 'unknown' }; },
     endRoute() { const t = get('chartTarget'); return t?.endRoute ? t.endRoute() : { ok: false, why: 'unknown' }; },
     legStop(row) { const t = get('chartTarget'); return t?.addStop ? t.addStop({ x: row.x, z: row.z }, row.index) : { ok: false, why: 'unknown' }; },
@@ -632,9 +633,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   // a place's card in play offers Sail here before Set as target (Sail only: the chart's routing; Cruise and the entrance as before)
   // sailFirst ("where to?", a chip's nearest point): Sail here leads whatever the card's first action was (Anchor here, Sail from here)
-  const actsOf = (r, sailFirst = false) => { const a = r.actions ?? (r.action ? [r.action] : []); if (sailFirst && r.kind !== 'water' && sailHereOn()) return ['sailHere', ...a.filter((x) => x !== 'sailHere')]; return a[0] === 'target' && r.kind !== 'water' && sailHereOn() ? ['sailHere', ...a.slice(1)] : a; };   // Sail: Sail here replaces Set as target (owner, 2026-12-01)
+  // Sail's route actions by state (owner, 2026-12-01, map-app-like): no route, Sail here · Plan route; a planned route, Add stop · Make
+  // this the destination; sailing (a route under way, or the Sail-here mark), Add stop · New destination
+  const routeActs = () => {
+    const rt = src('route', null), mk = src('mark', null), has = !!rt?.pts?.length, going = has ? !!rt.active : !!(mk && Number.isFinite(mk.x));
+    return going ? ['addStop', 'newDest'] : has ? ['addStop', 'makeDest'] : ['sailHere', 'planRoute'];
+  };
+  const actsOf = (r, sailFirst = false) => {
+    const a = r.actions ?? (r.action ? [r.action] : []);
+    if (r.kind === 'water' || !sailHereOn() || !(sailFirst || a[0] === 'target')) return null;   // null: the row's own actions
+    return [...routeActs(), ...a.filter((x) => x !== 'sailHere' && x !== 'target')];   // Sail: the route's actions replace Set as target
+  };
   function openCard(r0, sailFirst = false) {
-    const a0 = actsOf(r0, sailFirst), r = a0 !== (r0.actions ?? null) && a0[0] === 'sailHere' ? { ...r0, action: null, actions: a0 } : r0;
+    const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
     cardT.textContent = r.name; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
     const first = r.action ?? r.actions?.[0] ?? null;
@@ -690,7 +701,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       waterRow = { id: 'water', kind: 'water', x: pts[i].x, z: pts[i].z, index: i, name: last ? 'Destination' : `Stop ${i + 1}`, line: pts[i].name ?? '',
         actions: last ? (rt.active ? ['endRoute'] : ['sailRoute', 'endRoute']) : (rt.active ? ['removeStop'] : ['sailRoute', 'removeStop']) };
       openCard(waterRow); return true; } }
-    const b = boat(); let prev = rt.active && b ? [b.x, b.z] : null;
+    const b = boat(); let prev = b ? [b.x, b.z] : null;   // the drawn line starts at the boat, planned or sailing
     for (let i = from; i < n; i++) {
       if (prev) {
         const A = v.toPx(prev[0], prev[1], [0, 0]), B = v.toPx(pts[i].x, pts[i].z, [0, 0]), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1;
@@ -720,15 +731,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       return true;
     }
     const [x, z] = visView().toWorld(px, py), d = ct.depth?.(x, z), rt = src('route', null);
-    if (ct.mode?.() !== 'cruise' && rt?.pts?.length && routeCard(rt, px, py, x, z)) return true;
+    if (sailHereOn() && rt?.pts?.length && routeCard(rt, px, py, x, z)) return true;
     const land = Number.isFinite(d) && d <= 0, shoal = Number.isFinite(d) && d > 0 && d < 2;
     // Cruise: its navigator's one mark (no route). Sail (owner, 2026-12-01, Google-Maps-like): no route, Sail here · Plan route;
     // a planned route, Add stop · Make this the destination; sailing (a route under way or the Sail-here mark), Add stop · New destination
-    let acts = ['waterTarget'];
-    if (ct.mode?.() !== 'cruise') {
-      const has = !!rt?.pts?.length, going = has ? !!rt.active : !!(mk && Number.isFinite(mk.x));
-      acts = going ? ['addStop', 'newDest'] : has ? ['addStop', 'makeDest'] : [sailHereOn() ? 'sailHere' : 'waterTarget', 'planRoute'];
-    }
+    const acts = sailHereOn() ? routeActs() : ['waterTarget'];   // Cruise: its navigator's one mark (no route)
     waterRow = { id: 'water', kind: 'water', x, z, name: land ? 'The shore' : shoal ? 'Shallows' : 'Open water',
       line: !Number.isFinite(d) ? '' : land ? 'Dry land.' : `${d < 10 ? d.toFixed(1) : Math.round(d)} m of water.`, actions: acts };
     openCard(waterRow);
@@ -794,7 +801,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const t = now();
     if (lastTap && t - lastTap.t < CHART_TIMING.dblMs && Math.hypot(lastTap.px - p.px, lastTap.py - p.py) < 24) {
       lastTap = null;
-      const base = anim?.to ?? view; glide(zoomAbout({ ...base, w: W, h: H }, p.px, p.py, base.mpp / 2));   // a double click zooms in, as every map (owner, 2026-12-01)
+      const base = anim?.to ?? view; following = false; glide(zoomAbout({ ...base, w: W, h: H }, p.px, p.py, base.mpp / 2));   // a double click zooms in, as every map (owner, 2026-12-01)
       return;
     }
     lastTap = { t, px: p.px, py: p.py };
