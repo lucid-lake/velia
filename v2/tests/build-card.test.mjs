@@ -32,13 +32,13 @@ test('the card: stage, percentage and line follow the gate; the modes dimmed unt
   assert.ok(c, 'mounted on a shut gate');
   const q = (s) => root.querySelector(s);
   assert.equal(root.dataset.build, 'wait', 'the modes dimmed (data-build=wait)');
-  assert.equal(q('.lk-bld-st').textContent, 'Filling the lake');
+  assert.equal(q('.lk-bld-st').textContent, 'The lake · shaders');
   gate.update({ built: 40, total: 88, group: 'forest' });
-  assert.equal(q('.lk-bld-st').textContent, 'Raising the forest');
+  assert.equal(q('.lk-bld-st').textContent, 'The forest · shaders 40/88');
   assert.equal(q('.lk-bld-pc').textContent, `${Math.floor(4000 / 91)} %`);
   assert.equal(q('.lk-bld-ln').getAttribute('aria-valuenow'), String(Math.floor(4000 / 91)));
-  gate.update({ built: 70, total: 88, group: 'boatDetail' }); assert.equal(q('.lk-bld-st').textContent, 'Rigging the boat');
-  gate.update({ built: 80, total: 88, group: 'night' }); assert.equal(q('.lk-bld-st').textContent, 'Setting the sails');
+  gate.update({ built: 70, total: 88, group: 'boatDetail' }); assert.equal(q('.lk-bld-st').textContent, 'The boat · shaders 70/88');
+  gate.update({ built: 80, total: 88, group: 'night' }); assert.equal(q('.lk-bld-st').textContent, 'The modes · shaders 80/88');
   assert.equal(ready, 0);
   gate.update({ built: 88, total: 88, group: null, assets: { lake: true, forest: true, towns: true } });
   assert.equal(q('.lk-bld-st').textContent, 'Ready'); assert.equal(q('.lk-bld-pc').textContent, '100 %');

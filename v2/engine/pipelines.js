@@ -103,13 +103,15 @@ export function createPipelineRegistry(device, { errors = [], msaa = null, count
       }
       descs.set(name, { ...desc, label: desc.label ?? name });
     },
-    async buildAll() {
+    async buildAll({ onBuilt = null } = {}) {   // onBuilt(built, total): after each pipeline (the loading caption's live count)
       if (sealed) { late++; fail('buildAll() after the first frame'); }
       const t = now();
       loadBuilt = true;
       const pending = [...descs].filter(([n]) => !built.has(n) && isReleased(n)).map(([n, d]) => [n, d, null]);
       for (const [n, m] of perCount) if (!builtAt.get(n).has(msaa) && isReleased(n)) pending.push([n, m.get(msaa), msaa]);
-      const results = await Promise.all(pending.map(async ([n, d, c]) => [...(await create(n, d)), c]));
+      let done = 0; const tell = (k) => { try { onBuilt?.(k, pending.length); } catch { /* a caption never fails the build */ } };
+      tell(0);
+      const results = await Promise.all(pending.map(async ([n, d, c]) => { const r = [...(await create(n, d)), c]; tell(++done); return r; }));
       for (const [n, p, err, , , c] of results) {
         if (err || !p) fail(await failed(n, err));
         if (c == null) built.set(n, p); else builtAt.get(n).set(c, p);

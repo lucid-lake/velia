@@ -52,36 +52,43 @@ test('a desktop: the stage caption alone, never lent, no advice and no new eleme
   s.w.dispose();
 });
 
-test('a phone: the caption slot shows only the advice, Add to Home Screen then a computer, about 3 s each in turn while the load runs', (t) => {
+test('a phone: the advice first (Add to Home Screen, then a computer, about 3 s each, once), then the stage caption\'s own lines', (t) => {
   const s = shell(t);
-  assert.equal(s.text(), ADVICE.tab[0], 'from the first line: no stage caption');
+  s.say.dataset.cap = 'The shaders · 12/29 compiled';   // the newest stage line, waiting while the slot is lent (ui/loading.js)
+  assert.equal(s.text(), ADVICE.tab[0], 'from the first line: the advice');
   assert.equal(document.documentElement.dataset.lkWords, 'phone', 'the slot may show now (the shell hides it on a touch screen until the words are there)');
   const seq = [];
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 2; k++) {
     const t0 = k * ADVICE_MIN_MS;
     s.to(t0 + FADE_MS + 60); seq.push(s.text()); assert.ok(!s.off(), `${t0} ms: faded back in (${s.say.className})`);
     s.to(t0 + ADVICE_MIN_MS - 1); assert.equal(s.text(), seq.at(-1), `${t0} ms: the line stands its turn`);
   }
-  assert.deepEqual(seq, [0, 1, 0, 1, 0, 1].map((i) => ADVICE.tab[i]));
-  s.to(6 * ADVICE_MIN_MS + 20); assert.ok(s.off(), 'each swap is the caption\'s own fade');
+  assert.deepEqual(seq, [0, 1].map((i) => ADVICE.tab[i]));
+  s.to(2 * ADVICE_MIN_MS + 20); assert.ok(s.off(), 'each swap is the caption\'s own fade');
+  s.to(2 * ADVICE_MIN_MS + FADE_MS + 60);
+  assert.equal(s.text(), 'The shaders · 12/29 compiled', 'then the load\'s real work'); assert.equal(s.say.dataset.lent, undefined, 'the slot given back');
+  s.to(30000); assert.equal(s.text(), 'The shaders · 12/29 compiled', 'the advice does not come round again');
   assert.deepEqual(s.ps(), s.before, 'no plate: the same lines under the bar as the shell has');
   s.w.dispose();
 });
 
-test('the Home Screen app: the computer line alone, never the Home Screen line, never a stage caption', (t) => {
+test('the Home Screen app: the computer line alone, never the Home Screen line, then the stage caption', (t) => {
   const s = shell(t, { standalone: true });
+  s.say.dataset.cap = 'The boat · hull, sails and crew';
   const seen = new Set();
   for (let ms = 0; ms <= 30000; ms += 100) { s.to(ms); seen.add(s.text()); }
-  assert.deepEqual([...seen], [ADVICE.app[0]]);
+  assert.deepEqual([...seen], [ADVICE.app[0], 'The boat · hull, sails and crew']);
   s.w.dispose();
 });
 
-test('a stage caption on a phone waits in data-cap, never in the slot, and is back in its place once the words go', (t) => {
+test('a stage caption on a phone waits in data-cap while the advice stands, and takes the slot after it', (t) => {
   const s = shell(t, { reducedMotion: true });
-  s.say.dataset.cap = 'Raising the trees…';   // src/ui/loading.js line() while the slot is lent (tests/loading.test.mjs)
-  for (let ms = 0; ms <= 12000; ms += 250) { s.to(ms); assert.ok(ADVICE.tab.includes(s.text()), `${ms} ms: ${s.text()}`); }
+  s.say.dataset.cap = 'The game engine · downloading';   // src/ui/loading.js line() while the slot is lent (tests/loading.test.mjs)
+  for (let ms = 0; ms < 2 * ADVICE_MIN_MS; ms += 250) { s.to(ms); assert.ok(ADVICE.tab.includes(s.text()), `${ms} ms: ${s.text()}`); }
+  s.say.dataset.cap = 'Your GPU · Apple metal 3';   // a newer line meanwhile: the newest comes back
+  s.to(2 * ADVICE_MIN_MS + 20);
+  assert.equal(s.text(), 'Your GPU · Apple metal 3'); assert.equal(s.say.dataset.lent, undefined);
   s.w.dispose();
-  assert.equal(s.text(), 'Raising the trees…'); assert.equal(s.say.dataset.lent, undefined);
 });
 
 test('the hold on a fast phone load: the card waits until both lines had their turn; the hold line never takes the slot', async (t) => {
