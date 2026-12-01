@@ -11,30 +11,26 @@
 //   ready: a short ease to 1 (the card's own hand-off then fades the bar, src/ui/loading.js)
 // v1's own progress (api.progress, --p, aria-valuenow, the card's chart sloop) is untouched; this only moves the two pieces.
 
-// name → [floor, cap, half ms]: the floor the bar jumps to when the milestone arrives, the cap its creep approaches, how
-// fast (half: the creep covers half the gap in that time). From the phone-profile timeline: the
-// modules and the gate ≈ 0.3–0.8 s, the world's build after the device the long one, the pipelines and the sky short, the
-// terrain's first stage (the boat waits on it) a network wait.
-export const MILESTONES = Object.freeze({
-  js: [0, 0.3, 1500],         // this module runs (the shell's CSS creep hands over here)
-  gate: [0.06, 0.4, 2500],    // start.js: WebGPU checked, the engine's chunk asked for (a slow link: seconds)
-  gpu: [0.16, 0.64, 500],     // main.js: the device is up; the world builds (≈ 0.35 s at 4× CPU since perf/v2-phone-load: the show off the boot path; was 2.6 s)
-  terrain: [0.62, 0.86, 900], // the pipelines build
-  water: [0.68, 0.86, 900],   // every pipeline built
-  sky: [0.72, 0.88, 1200],    // the sky baked; the terrain's first stage awaited
-  boat: [0.84, 0.9, 500],     // the boat made; the first frame next
-});
+import { milestones, viewFloor } from './loadLines.js';
+
+// name → [floor, cap, half ms]: the floor the bar jumps to when the milestone arrives, the cap its creep approaches (the next
+// stage's floor), how fast (half: the creep covers half the gap in that time). The floors are each stage's measured share of the
+// load (ui/loadLines.js WEIGHTS: a desk's table and a phone's, by the form policy), so the line sails as the work goes: on a desk
+// the first view is two thirds of the wait, on a slow phone link the engine's chunk a fifth.
+export const MILESTONES = milestones('desk');
 export const MAX_BEFORE_READY = 0.9;
 // the first view's wait (engine/firstView.js: after the first frame, until everything the first view draws is drawn, at most its
-// ceiling): the line sails on at an even pace from where it is toward VIEW_CAP, arriving at the ceiling, so it never sits still
-// however long the wait; each loader that lands pushes it ahead (VIEW_PUSH of the gap left at the wait's start, shared out),
-// never back; ready() then eases it to 1
+// ceiling): each loader that lands moves the line by its share (VIEW_PUSH of the gap left at the wait's start, shared out), never
+// back; between landings it glides at an even pace toward the next loader's share (never past it), arriving at the ceiling, so it
+// never sits still however long the wait; ready() then eases it to 1
 export const VIEW_CAP = 0.99;
-export const VIEW_PUSH = 0.5;
+export const VIEW_MIN_RATE = 0.004;   // the first view's least glide, of the line a second (about 1.6 px/s on a 390 px phone line)
+export const VIEW_PUSH = 1;   // each loader landed moves the line by its whole share (real units)
 const READY_MS = 260;
 // a stage that runs long past its plan (a slow link's chunk, a slow phone): every REARM_MS without a milestone, while the
-// main thread is free to notice, the creep restarts from where it is toward a cap a quarter of the way on to 0.9, so the
-// line keeps a visible pace instead of crawling into its cap
+// main thread is free to notice, the creep restarts from where it is toward a cap a quarter of the way on to 0.9, so the line keeps
+// a visible pace (the owner's rule: never still); only a stall does this: the milestones' own creeps stay under the first view's
+// floor, so a load on plan shows the measured shares
 export const REARM_MS = 2500;
 const AHEAD = 0.25;   // the least step a creep takes toward 0.9 (rearm's, and a milestone's that arrives past its cap)
 
@@ -65,11 +61,15 @@ export function scaleOf(transform) {
   return parseFloat(m[2].split(',')[0]);
 }
 
-export function installLoadBar({ root, now = () => performance.now(), every = (fn, ms) => setInterval(fn, ms), clear = (id) => clearInterval(id) } = {}) {
+export function installLoadBar({ root, table = 'desk', now = () => performance.now(), every = (fn, ms) => setInterval(fn, ms), clear = (id) => clearInterval(id) } = {}) {
   const sailed = root?.querySelector('.lk-sailed'), sloop = root?.querySelector('.lk-psloop');
   const noop = { mark() {}, ready() {}, stop() {}, rearm() {}, value: () => 0, log: [] };
   if (!sailed || !sloop || typeof sailed.animate !== 'function') return noop;
   const log = [];   // [name, value, ms]: what the bar did (tests and the timeline)
+  const MS = milestones(table);
+  // before the first frame the creeps (and the rearms against a stall) stay under the first view's floor: the line never claims
+  // the view's share before the first frame is drawn
+  const PRE = Math.min(MAX_BEFORE_READY, viewFloor(table));
   let cur = null;   // { c: creep, t0 }
   let stopped = false, done = false;
   // the value on screen now: the running creep's, else the shell's CSS creep's (read once, at the hand-over)
@@ -82,42 +82,47 @@ export function installLoadBar({ root, now = () => performance.now(), every = (f
     anims.push(sloop.animate(frames.map((v, i) => ({ transform: `translateX(${(v * 100).toFixed(2)}%)`, offset: opts.offsets?.[i] })), { duration: opts.duration, easing: opts.easing ?? 'linear', fill: 'forwards' }));
     sailed.style.animation = 'none'; sloop.style.animation = 'none';   // the shell's CSS creep is replaced (script animations sit above it anyway)
   }
-  function go(floor, cap, half, name) {
+  function go(floor, cap, half, name, lim = PRE) {   // lim: a milestone's creep stays under the first view's floor; a rearm (a stall) may go on to 0.9
     if (stopped || done) return;
     // a little ahead of now: the compositor's frame runs ahead of this thread's clock, so the new creep never starts behind it
     // (the shell's CSS creep, read on this thread, can trail its compositor frame by a pixel: a hair ahead of it)
     const v = Math.min(MAX_BEFORE_READY, Math.max(floor, cur ? cur.c.at(now() - cur.t0 + 34) : css() + 0.004));
     // a bar already at or past this milestone's cap (a long gate on a slow link: its rearms carried it there) still creeps on: a
     // quarter of the way to 0.9 at least, the rearm's own step, so the build after it never sits still
-    const c = creep(v, Math.max(v + AHEAD * (MAX_BEFORE_READY - v), Math.min(MAX_BEFORE_READY, cap)), half);
+    const top = v >= lim - 1e-6 ? MAX_BEFORE_READY : lim;   // a stall's rearms carried it past the view's floor: creep on toward 0.9
+    const c = creep(v, Math.min(MAX_BEFORE_READY, Math.max(v + AHEAD * (top - v), Math.min(top, cap))), half);
     cur = { c, t0: now(), cap: c.values.at(-1), half };
     play(c.values, { offsets: c.offsets, duration: c.duration });
     log.push([name, +v.toFixed(4), Math.round(now())]);
   }
   let view = null;   // the first view's wait: { v0, end (ms on this clock) }
-  function glide(v, name) {   // an even pace from v to VIEW_CAP, arriving at the wait's ceiling
-    const left = Math.max(1000, view.end - now());
-    cur = { c: { at: (ms) => v + (VIEW_CAP - v) * Math.min(1, Math.max(0, ms) / left), values: [v, VIEW_CAP] }, t0: now(), cap: VIEW_CAP, half: left };
-    play([v, VIEW_CAP], { duration: left });
+  function glide(v, name, to = VIEW_CAP) {   // an even pace from v toward the next real unit (to), arriving at the wait's ceiling
+    // the least pace (VIEW_MIN_RATE a second): a loader that takes long still shows the line moving (owner's rule: never still);
+    // it may pass the next loader's share by that much, never VIEW_CAP
+    const left = Math.max(1000, view.end - now()), end = Math.max(v, Math.min(VIEW_CAP, Math.max(to, v + (VIEW_MIN_RATE * left) / 1000)));
+    cur = { c: { at: (ms) => v + (end - v) * Math.min(1, Math.max(0, ms) / left), values: [v, end] }, t0: now(), cap: end, half: left };
+    play([v, end], { duration: left });
     log.push([name, +v.toFixed(4), Math.round(now())]);
   }
   const api = {
     log, value,
     // the first view's wait: start (f = 0, leftMs: the ceiling's time left), then each loader landed (f: the share landed, 0..1)
-    view(f = 0, leftMs = 22000) {
+    // next: the share once the next loader lands (the glide never passes it); omitted, the glide runs on to VIEW_CAP
+    view(f = 0, leftMs = 22000, next = null) {
       if (stopped || done) return;
       clear(timer);   // the even glide needs no rearm
       const now0 = value();
       if (!view) view = { v0: now0, end: now() + leftMs };
       const floor = view.v0 + VIEW_PUSH * Math.min(1, Math.max(0, f)) * (VIEW_CAP - view.v0);
-      glide(Math.min(VIEW_CAP, Math.max(now0 + 0.0005, floor)), f > 0 ? 'landed' : 'view');
+      const to = next == null ? VIEW_CAP : view.v0 + Math.min(1, Math.max(0, next)) * (VIEW_CAP - view.v0);
+      glide(Math.min(VIEW_CAP, Math.max(now0 + 0.0005, floor)), f > 0 ? 'landed' : 'view', to);
     },
-    mark(name) { const m = MILESTONES[name]; if (m && !view) go(m[0], m[1], m[2], name); },
+    mark(name) { const m = MS[name]; if (m && !view) go(m[0], m[1], m[2], name); },
     // the long-stage pace (the interval below calls it): a creep older than REARM_MS restarts toward a farther cap
     rearm() {
       if (stopped || done || view || !cur || now() - cur.t0 < REARM_MS) return;
       const v = cur.c.at(now() - cur.t0 + 34);
-      go(v, Math.max(cur.cap, v + AHEAD * (MAX_BEFORE_READY - v)), Math.max(cur.half, REARM_MS), 'rearm');
+      go(v, Math.max(cur.cap, v + AHEAD * (MAX_BEFORE_READY - v)), Math.max(cur.half, REARM_MS), 'rearm', MAX_BEFORE_READY);
     },
     ready() {
       clear(timer);

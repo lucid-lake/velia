@@ -749,7 +749,7 @@ async function boot() {
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
   const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPE_ORDER);
-  try { await reg.buildAll(); } catch (e) {   // the phone pass: never a black screen: the card, and the failing pipeline's name and message in the diag panel
+  try { await reg.buildAll({ onBuilt: (built, n) => window.__veliaLoading?.tell?.('pipes', { built, n }) }); } catch (e) {   // the phone pass: never a black screen: the card, and the failing pipeline's name and message in the diag panel
     console.error(e); const f = reg.failure;
     diag.setInfo(() => ({ why: f ? `pipeline "${f.name}" failed` : 'the pipelines failed', pipeline: f, mem: memNow(), crash: crash?.line(), ua: navigator.userAgent, adapter: gpu.info, dpr: devicePixelRatio, level: Q.level, levelName: LEVELS[Q.level].name }));
     crash?.beat(true);
@@ -766,6 +766,7 @@ async function boot() {
   try { if (storage && !P.headless) storage.setItem(PIPE_STORE, JSON.stringify({ gpu: qKey, ms: Math.round(pipelineBuildMs), n: reg.timings().n })); } catch { /* storage blocked */ }
   lmStart('sky');
   sky.bakeOnce();   // the transmittance and multi-scattering LUTs, once, before the first frame
+  window.__veliaLoading?.tell?.('terrain', { files: terrain.stats.files, bytes: terrain.stats.firstBytes });   // the caption's lake-bed line
   loadStage('sky');
   clouds.bakeOnce();   // M5a: the clouds' noise and weather tiles, once
   lmEnd('sky'); lmStart('terrain.wait');
@@ -1739,6 +1740,7 @@ async function boot() {
   function landed(name, p) { Promise.resolve(p).catch(() => {}).finally(() => landedSet.add(name)); return p; }
   const firstView = createFirstView({ maxMs: P.headless ? 0 : undefined });
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
+  const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, next: firstView.pending()[0] ?? null });   // the caption's first-view line
   function firstViewOpen() { const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
   firstView
@@ -1831,8 +1833,8 @@ async function boot() {
     if (switched) { MS.switches.at(-1).cpuMs = +cpu.toFixed(2); MS.dtNext = true; }   // #31
     if (stream.active && hook.frames > 2) { stream.worstCpuMs = Math.max(stream.worstCpuMs, cpu); }   // the first frame (the wave table's 25 ms build) is the first frame's number
     if (firstFrameMs == null && !P.headless) prepareAudio();   // refactor round 3 B6a
-    if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.stage?.('frame'); firstView.start(performance.now()); if (firstView.open) firstViewOpen(); else window.__veliaLoading?.view?.(0, firstView.left(performance.now())); }   // front door: the first live frame; the loading card's ready waits for the first view (below)
-    if (!firstView.open && firstView.started) { const n = firstView.landed; if (firstView.tick(performance.now())) firstViewOpen(); else if (firstView.landed > n) window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(performance.now())); }   // the bar: each loader landed pushes it
+    if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.stage?.('frame'); firstView.start(performance.now()); if (firstView.open) firstViewOpen(); else window.__veliaLoading?.view?.(0, firstView.left(performance.now()), viewInfo()); }   // front door: the first live frame; the loading card's ready waits for the first view (below)
+    if (!firstView.open && firstView.started) { const n = firstView.landed; if (firstView.tick(performance.now())) firstViewOpen(); else if (firstView.landed > n) window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(performance.now()), viewInfo()); }   // the bar: each loader landed pushes it
     if (intro.active && !intro.playing && (filmUi || (firstView.open && cardNow() == null))) intro.start();   // no loading card: the marina overview plays once the first view is whole (a film: streamed in before its first frame)
     if (pipesDefer && hook.frames > 0) pipesTick();   // perf(v2) iOS pipelines: the deferred groups (start, first use)
     if (!buildGate.ready) gateTick();   // the phone's build gate: its numbers, once a frame until it opens

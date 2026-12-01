@@ -4,9 +4,9 @@
 // (ui/loading.js); the lake facts that ran under it left on 2026-11-24 (owner: nobody had the time to read a second line there) for the
 // chart, one a visit (ui/chart/chartFact.js).
 //   the advice     a phone (feature loadPhoneAdvice: the device profile's form) gets it as lines in the stage caption's own place
-//                  under the bar, never a plate, and no stage caption there: from the first line to the card the slot shows only
-//                  the advice, each line ADVICE_MIN_MS in turn with the caption's own fade (Add to Home Screen, then a computer; in
-//                  the Home Screen app the computer line alone). The slot is lent (psay data-lent: src/ui/loading.js keeps the
+//                  under the bar, never a plate: the advice first, each line ADVICE_MIN_MS once with the caption's own fade (Add to
+//                  Home Screen, then a computer; in the Home Screen app the computer line alone), then the stage caption's own
+//                  lines (the load's real work, ui/loadLines.js). Meanwhile the slot is lent (psay data-lent: src/ui/loading.js keeps the
 //                  stage captions in data-cap meanwhile). The hold waits until every line has had its turn once
 //   the hold       the shell turns to data-state=home at the first frame, but the card's own layout (the desktop panel on the live
 //                  map, the phone's card in its box: ui/chart/mapScreen.js sets data-map-card) arrives with Sail's UI chunk after it.
@@ -18,7 +18,7 @@
 export const ADVICE_MIN_MS = 3000;    // each advice line stands this long; the card may cover them only after every line had its turn
 export const FADE_MS = 250;           // the caption's own swap (src/ui/loading.js line())
 export const HOLD_MAX_MS = 20000;     // the hold never outlasts this from the first frame (a map that never comes)
-export const HOLD_LINE = 'Unrolling the chart…';
+export const HOLD_LINE = 'The chart · map and controls';   // the hold waits on Sail's UI chunk and the map's layout (ui/loadLines.js tone)
 // each 60 characters or fewer a line (two lines at most on a sideways phone)
 export const ADVICE = Object.freeze({
   tab: ['Add Velia to your Home Screen.', 'A computer runs it best.'],   // the UI audit (owner, 2026-11-21): short sentences
@@ -71,10 +71,12 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
     const cap = say.dataset.cap ?? say.textContent;
     delete say.dataset.lent; delete say.dataset.cap; say.textContent = cap; say.classList.remove('off');
   }
-  // the turns: each line ADVICE_MIN_MS, round again while the load runs (until the hold lifts); one line simply stays
+  // the turns: each line ADVICE_MIN_MS, once; then the slot goes back to the stage caption (its newest line, kept in data-cap:
+  // the load's real work, ui/loadLines.js), so a phone reads the advice first, then what the load is doing
   function step() {
     if (!held || done) return;
-    turn = (turn + 1) % lines.length;
+    turn += 1;
+    if (turn >= lines.length) { if (say?.dataset.lent) swap(() => { const c = say.dataset.cap ?? say.textContent; delete say.dataset.lent; delete say.dataset.cap; say.textContent = c; }); return; }
     lend(lines[turn]);
     later(step, ADVICE_MIN_MS);
   }
@@ -82,7 +84,7 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
     lines = adviceLines({ standalone: !!standalone() });
     turn = 0; lend(lines[0], { now: true });   // from the first line: the stage caption never shows on a phone
     adviceAt = clock.now();
-    if (lines.length > 1) later(step, ADVICE_MIN_MS);
+    later(step, ADVICE_MIN_MS);
     later(check, lines.length * ADVICE_MIN_MS + 50);
   }
 
@@ -99,7 +101,7 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
     }
     if (holdDone({ mapSet: !!H.dataset.mapCard, waitMap, adviceAt, lines: lines.length, now: clock.now(), homeAt })) release('ready');
   }
-  // the hold line: a desktop's caption only (a phone's slot stays lent to the advice)
+  // the hold line: the caption's own slot (a phone's slot while still lent to the advice keeps it)
   function holdSay() { if (held && !done && say && !say.dataset.lent && say.textContent !== HOLD_LINE) { say.textContent = HOLD_LINE; say.classList.remove('off'); } }
   function release(why) {
     if (!held) return;

@@ -55,6 +55,7 @@ export function markMode(card, H = document.documentElement) {
 export function installLoading({
   root = document.getElementById('lk-load'),
   minCard = MIN_CARD, gate = true, still = null, mode = null, onDone = null, reducedMotion = null, reel = null,   // reel: a test's own film api
+  stageLines = true,   // false: the stages leave the status line alone (Velia v2 writes its own honest lines: v2/ui/loadLines.js)
   prefetch = true,   // false: no boat prefetch at the first stage (Velia v2: its boat models are its own packed files; v2/ui/loading.js)
   home =root?.hasAttribute('data-auto') ?? false,   // wait for src/ui/home.js (the float plan's logic) before the card goes live; the demo page has none
 } = {}) {
@@ -220,7 +221,7 @@ export function installLoading({
     target = f; goal = f + 0.7 * (next - f);
     log.push([name, +f.toFixed(3), t]);
     if (known?.[0]) caption(known[0]);
-    if (known?.[2]) line(known[2]);
+    if (known?.[2] && stageLines) line(known[2]);
     api.reel?.stage(name);   // a phone's film starts at 'sky' (the downloads are in)
   }
 

@@ -3,7 +3,7 @@
 // buildAllFirst, v2/engine/buildGate.js, v2/ui/buildCard.js). On the real v2 page with an emulated slow compiler (?pipedelay=: one
 // pipeline at a time, a wait before each, as iPhone WebKit builds them):
 //   - a phone (844 × 390 and 844 × 340, Safari's UA, touch): the first card shows Sail, Cruise and Regatta dimmed (never hidden), the
-//     stage line (one of the five words), one percentage that only rises, the slim line, a fact of 60 characters or fewer; the block
+//     stage line (the stage and its shader count), one percentage that only rises, the slim line, a fact of 60 characters or fewer; the block
 //     sits inside the card, overlapping neither a mode button nor the links
 //   - a tap on Sail while building is remembered (lit) and enters the moment the build is done; the modes light then
 //   - 0 pipelines built after play starts, through 25 s of Sail and a quality step down and back (the sample count holds)
@@ -22,7 +22,7 @@ const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { g
 const WELCOMED = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch {} };
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const WORDS = ['Filling the lake', 'Raising the forest', 'Rigging the boat', 'Setting the sails', 'Ready'];
+const WORDS = /^(The (lake|forest|boat|modes) · (shaders( \d+\/\d+)?|streaming the view)|Ready)$/;   // ui/loadLines.js stageLine
 const DELAY = 200;   // ms before each pipeline: 88 × 200 ≈ 17 s of build on this Mac (the card shows only at the build's tail: the hold below)
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 
@@ -62,7 +62,7 @@ async function phone(W, H, { tap = true, shots = '' } = {}) {
   const a = await cardRead(page);
   check(a.build === 'wait' && a.gate && !a.gate.ready, `${name}: the card is live while the shaders still build (data-build=${a.build}, ${a.gate?.built}/${a.gate?.total})`);
   check(a.picks.length === 3 && a.picks.every((p) => p.vis && !p.disabled && p.op < 0.7), `${name}: Sail, Cruise and Regatta dimmed, not hidden (${a.picks.map((p) => `${p.m} ${p.op.toFixed(2)}`).join(', ')})`);
-  check(a.block && WORDS.includes(a.stage), `${name}: the stage line shows the work (${a.stage})`);
+  check(a.block && WORDS.test(a.stage ?? ''), `${name}: the stage line shows the work (${a.stage})`);
   check(/^\d{1,2} %$/.test(a.pc ?? ''), `${name}: one percentage (${a.pc})`);
   check(a.factVis && a.fact && a.fact.length <= 60, `${name}: a fact of 60 characters or fewer (${a.fact})`);
   check(a.stSize >= 15 && a.fxSize >= 15, `${name}: text 15 px or more (stage ${a.stSize}, fact ${a.fxSize})`);

@@ -17,6 +17,8 @@ import { installHomeScreen } from './install.js';
 import { parseV2Flags, liveChartOn } from '../engine/flags.js';
 import { installLoadReportDoor } from './loadReportDoor.js';
 import { installLoadWords } from './loadWords.js';   // a phone's advice lines in the caption's place, and the hold until the card's layout is there
+import { lineFor, viewLine, createCaption } from './loadLines.js';   // the caption's honest lines (the real stage, live counts) and the bar's measured weights
+import { lmFacts } from '../engine/loadMarks.js';
 import { feature } from '../../src/core/features.js';   // the load report (?loadreport=1, a long press on the bar or the version, Setup › Screen)
 
 // the load's marks start here (engine/loadMarks.js): the page's first module; the recorder only with ?loadreport=1
@@ -49,19 +51,50 @@ if (root) {
   const off = document.documentElement.classList.contains('lk-nol');
   shellWords(root);
   const reel = off ? null : installNoReel({ root });   // a first visit and a returning one alike: no staged minute in v2
-  const L = installLoading({ gate: frontGate({ flags: FLAGS, webdriver, resumeAt, now: Date.now() }), home: true, prefetch: false, reel });
+  const L = installLoading({ gate: frontGate({ flags: FLAGS, webdriver, resumeAt, now: Date.now() }), home: true, prefetch: false, stageLines: false, reel });
   // the voyage bar's motion (loadBar.js: compositor-driven, a creep between the real milestones): the boot's stages and
   // ready reach it through the same api main.js already calls; start.js marks the gate (api.bar)
   if (!off && L && !L.off) {
     // the words under the line and the hold (loadWords.js): the old big card never paints before the panel or the phone card
-    L.words = installLoadWords({ root, phone: feature('loadPhoneAdvice').on, waitMap: liveChartOn(location.search, true),
+    const phone = feature('loadPhoneAdvice').on;   // the form policy: a phone's advice lines first, and the phone's weights for the bar
+    L.words = installLoadWords({ root, phone, waitMap: liveChartOn(location.search, true),
       standalone: () => document.documentElement.classList.contains('lk-standalone') || navigator.standalone === true });
-    const bar = installLoadBar({ root });
+    const bar = installLoadBar({ root, table: phone ? 'phone' : 'desk' });
     const { stage, ready, dispose } = L;
+    // the caption (loadLines.js): each stage's line, its counters in place; a phone's advice holds the slot first (the lines
+    // wait in data-cap, loadWords.js gives the newest back)
+    const psay = root.querySelector('.lk-psay');
+    // the caption's own swap (its fade, as src/ui/loading.js line()); a counter that lands during the fade waits for it, so a
+    // stale line never comes back over a newer count
+    const rm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    let latest = null, fadeT = null;
+    const put = (t, { fade }) => {
+      latest = t;
+      if (!psay) return;
+      if (psay.dataset.lent) { psay.dataset.cap = t; return; }
+      if (fadeT != null) return;
+      if (!fade || rm) { psay.textContent = t; psay.classList.remove('off'); return; }
+      psay.classList.add('off');
+      fadeT = setTimeout(() => { fadeT = null; if (psay.dataset.lent) psay.dataset.cap = latest; else { psay.textContent = latest; psay.classList.remove('off'); } }, 250);
+    };
+    const cap = createCaption({ put });
+    const counts = {};
+    let at = null;
+    const facts = () => ({ ...lmFacts(), ...counts });
+    const mark0 = bar.mark;
+    bar.mark = (name) => { mark0(name); const t = lineFor(name, facts()); if (t) { at = name; cap.show(t, name); } };   // start.js marks the gate here too
+    { at = 'js'; cap.show(lineFor('js', {}), 'js'); }   // over the shell's first words (tools/loading_shell.py writes v1's)
     L.bar = bar;
     L.stage = (name, f) => { stage(name, f); bar.mark(name); };
-    L.ready = () => { ready(); bar.ready(); };
-    L.view = (f, leftMs) => bar.view(f, leftMs);   // the first view's wait after the first frame (engine/firstView.js): the line sails on evenly, each loader landed pushes it
-    L.dispose = () => { bar.stop(); L.words?.dispose(); return dispose(); };
+    // main.js's live counts: tell('pipes', { built, n }), tell('terrain', { files, bytes }); the stage's line updates in place
+    L.tell = (k, v) => { counts[k] = { ...counts[k], ...v }; if (at) { const t = lineFor(at, facts()); if (t && cap.key === at) cap.show(t, at); } };
+    L.ready = () => { cap.dispose(); clearTimeout(fadeT); fadeT = null; ready(); bar.ready(); };
+    // the first view's wait after the first frame (engine/firstView.js): each loader landed moves the line by its share, the glide
+    // runs toward the next one; the caption names what streams now (info: { landed, total, next })
+    L.view = (f, leftMs, info) => {
+      bar.view(f, leftMs, info?.total ? Math.min(1, (info.landed + 1) / info.total) : null);
+      if (info) { at = 'view'; cap.show(viewLine(info), 'view'); }
+    };
+    L.dispose = () => { cap.dispose(); clearTimeout(fadeT); bar.stop(); L.words?.dispose(); return dispose(); };
   }
 }

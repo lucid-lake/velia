@@ -1,7 +1,7 @@
 // The phone's home card while the shaders build (owner, 2026-11-17: "For phones, the best experience is to build the shaders, then
 // present … while loading show more info on the phone to hold the user"; engine/buildGate.js, src/core/features.js buildAllFirst).
 // On the card, in the chart's gap between the mode row and the page links, three calm lines, no game-style bar:
-//   the stage     what the phone is doing now (Filling the lake, Raising the forest, Rigging the boat, Setting the sails, Ready)
+//   the stage     what the phone is doing now, with its live count (The lake · shaders 12/88, The forest …, The boat …, Ready)
 //                 and one honest percentage (every pipeline and the first view's assets, one item each)
 //   the line      a slim 2 px line, the built part in the card's cream ink; it glides on the compositor between the real steps
 //                 (ui/lineGlide.js: one transform animation a step, toward the next pipeline, never past it), so it keeps moving
@@ -14,6 +14,7 @@
 import { LINES } from './loadFacts.js';
 import { createLineGlide } from './lineGlide.js';
 import { ASSETS } from '../engine/buildGate.js';
+import { stageLine } from './loadLines.js';   // the stage line: the plain noun, then the shaders built ("The forest · shaders 31/88")
 
 export const FACT_MS = 5000;
 
@@ -117,7 +118,7 @@ export function mountBuildCard(root, gate, { doc = globalThis.document, storage 
   let readyDone = false;
   const glide = reduced() ? null : createLineGlide(ln.querySelector('i'));
   const paint = (s = gate.state()) => {
-    st.textContent = s.words; pc.textContent = `${s.percent} %`;
+    st.textContent = stageLine(s); pc.textContent = `${s.percent} %`;
     setLineProgress(ln, s.percent / 100);
     if (glide) { if (s.ready) glide.done(); else { const [p, next] = lineSteps(s); glide.step(p, next); } }
     root.dataset.build = s.ready ? 'ready' : 'wait';
