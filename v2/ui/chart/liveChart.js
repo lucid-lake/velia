@@ -54,7 +54,8 @@ import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the har
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
-import { createEdgePan, edgeCursor } from './edgePan.js';   // the map moves while a mouse rests at its edge
+import { createEdgePan, edgeCursor } from './edgePan.js';
+import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
 const GROUND_URLS = Object.freeze({
   day: new URL('../../assets/chart/emerald-bay-day.webp', import.meta.url).href,
@@ -345,7 +346,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null };   // smoothing: the last ground raster's image filtering
-  const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], lay: [], nById: new Map() };
+  const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
   // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
@@ -490,12 +491,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     // the passage plan's route (dashed ink: from the boat, through each waypoint, numbered) and Sail's mark (a brass ring: the beacon)
     const rt = src('route', null), bNow = boat();
+    drawn.routeLine = [];
     if (rt?.pts?.length) {
-      const pts = rt.pts, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0;
+      const pts = rt.pts, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, line = routeLine(bNow, rt, src('navLine', null));   // each leg round land (the planner's bends)
+      drawn.routeLine = line;
       g.save(); g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.82); g.beginPath();
-      let started = false;
-      if (bNow) { v.toPx(bNow.x, bNow.z, P); g.moveTo(P[0], P[1]); started = true; }
-      for (let i = from; i < pts.length; i++) { v.toPx(pts[i].x, pts[i].z, P); if (started) g.lineTo(P[0], P[1]); else { g.moveTo(P[0], P[1]); started = true; } }
+      line.forEach((q, i) => { v.toPx(q[0], q[1], P); if (i) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); });
       g.stroke(); g.restore();
       g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       pts.forEach((w, i) => {
@@ -1003,7 +1004,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-      return { navLine: drawn.navLine, draws: stats.draws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
+      return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
         bake: { day: +bakeMs.day.toFixed(1), night: +bakeMs.night.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
