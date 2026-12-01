@@ -43,7 +43,7 @@ test('every key cap named is one of its key-map row\'s caps (v2/ui/keyMap.js)', 
   assert.ok(!caps.some((c) => ['K', 'G', 'U', 'L', 'O', 'M', '`', '1', '2', '3', '4', '?'].includes(c.k)), 'no cap for a removed key');
   const all = text(tutorialsHtml());
   assert.doesNotMatch(all, /hold H|Hold H|press K|\[K\]/, 'no hold-H list, no reef key');
-  assert.ok(all.includes('Mark set. Click NAV to sail there.') && all.includes('Mark set. Tap NAV to sail there.'), 'the mark\'s own line, by hand');
+  assert.ok(all.includes('NAV takes her there.') && !all.includes('Set as target'), 'Sail here, one step (owner, 2026-12-01)');
 });
 
 test('a cap that is not in the key map cannot be written', async () => {
@@ -64,9 +64,9 @@ test('the finger\'s and the phone\'s words name no key; the keyboard\'s say clic
 
 test('the facts the owner asked for are there, true to the code', () => {
   const all = text(tutorialsHtml());
-  for (const s of ['NAV', 'Set as target', 'beating', 'layline', 'no-go zone', 'in irons', 'Overpowered — ease the sails or reef', 'past 55°', 'Start again',
+  for (const s of ['NAV', 'Sail here', 'beating', 'layline', 'no-go zone', 'in irons', 'Overpowered — ease the sails or reef', 'past 55°', 'Start again',
     'Cruise never knocks down', 'A · 0 · 1 · 2', '3 to 20 m', 'Boat Camp', '22 white balls', 'Sail from here', 'Tessie’s water',
-    'Never charge her', 'Tessie said no.', '21:44', 'Dawn 05:36', 'Osprey 17', 'to port', 'starboard tack', 'Settings that help', 'your sailing', 'Set sail', 'Resume', 'Cruise ⇄', 'Add waypoint', 'Set course', 'Clear route', 'double-click']) assert.ok(all.includes(s), s);
+    'Never charge her', 'Tessie said no.', '21:44', 'Dawn 05:36', 'Osprey 17', 'to port', 'starboard tack', 'Settings that help', 'your sailing', 'Set sail', 'Resume', 'Cruise ⇄', 'Add waypoint', 'Sail route', 'Clear route', 'double-click']) assert.ok(all.includes(s), s);
   // what is not on main stays out: no glass boat, no white rival hulls, no meteors; the top bar has no Chart button since the Sail ⇄ Cruise one
   assert.doesNotMatch(all, /glass[- ]bottom|glass boat|white hull|meteor|shooting star|Chart on the top bar|Tap Chart/i);
   assert.doesNotMatch(all, /Surprise me|for a random one/, 'Surprise me is gone (owner, 2026-11-25)');

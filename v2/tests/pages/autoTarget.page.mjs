@@ -3,7 +3,7 @@
 // her, the target nearer), whichever came first, the target or AUTO:
 //   double-click   a double-click on the water (Sail's mark, ui/sailMark.js), then AUTO a moment later; and AUTO first, then the mark
 //   chart          the live map (the menu's map, Phase 2b): the water's card, Add waypoint (the draft's first waypoint), then AUTO; AUTO first,
-//                  then Add waypoint and Set course; and the card's Set as target, then AUTO
+//                  then Add waypoint and Set course (Sail route); and the card's Sail here
 //   live           AUTO sailing to one target, a new double-click: she re-targets to it
 //   out of the bay  from Sail's start, a mark 6 km off on the open lake: AUTO sails for it and down the entrance channel through
 //                 the bar (terrain/channel.js)
@@ -117,15 +117,14 @@ try {
     await closeMap(o.page);
     await sails(o.page, 'AUTO holding, then Set course on the live map');
     await o.page.close(); }
-  // ---- the live map: the water's card, Set as target (Sail's mark), then AUTO ----
+  // ---- the live map: the water's card, Sail here (Sail's mark and NAV at once; owner, 2026-12-01: Set as target gone in Sail) ----
   { const o = await openLive(IN_BAY);
     await openMap(o.page);
-    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'waterTarget');
+    const r = await waterAct(o.page, mouseTap(o.page), 300, -300, 'sailHere');
     const m = await o.page.evaluate(() => window.__velia.beacon.mark?.mark ?? null);
-    check(r.pressed && m && Math.hypot(m.x - 300, m.z + 300) < 15, `chart: Set as target puts Sail's mark there (${m ? `${Math.round(m.x)}, ${Math.round(m.z)}` : 'none'})`);
+    check(r.pressed && m && Math.hypot(m.x - 300, m.z + 300) < 15, `chart: Sail here puts Sail's mark there (${m ? `${Math.round(m.x)}, ${Math.round(m.z)}` : 'none'})`);
     await closeMap(o.page);
-    await auto(o.page);
-    await sails(o.page, 'chart, Set as target, then AUTO');
+    await sails(o.page, 'chart, Sail here (NAV on at once)');
     await o.page.close(); }
   // ---- from Sail's start (inside the bay): a mark 6 km off on the open lake, then AUTO: she makes for the entrance channel ----
   { const o = await open();

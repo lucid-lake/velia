@@ -211,7 +211,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const t1 = await spot(page, { dist: 380, lo: 8 });
   await clickAt(page, t1);
   let c = await cardState(page);
-  check(c?.name === 'Open water' && c.action === 'Sail here' && (await lc(page)).water?.actions.includes('waterTarget') && (await lc(page)).water?.actions.includes('waypoint'), `water: a click opens its card (${JSON.stringify(c)})`);
+  check(c?.name === 'Open water' && c.action === 'Sail here' && !(await lc(page)).water?.actions.includes('waterTarget') && (await lc(page)).water?.actions.includes('waypoint'), `water: a click opens its card (${JSON.stringify(c)})`);
   check(await menuOpen(page), 'water: a click on the water no longer closes the menu');
   await shot(page, '10-water-card');
   await page.click('.lk-livechart .lkc-card .go'); await wait(page, 400);

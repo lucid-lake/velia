@@ -66,7 +66,7 @@ const SHEET_URLS = Object.freeze({
   south: Object.freeze({ day: new URL('../../assets/chart/south-day.webp', import.meta.url).href, night: new URL('../../assets/chart/south-night.webp', import.meta.url).href }),
   rubicon: Object.freeze({ day: new URL('../../assets/chart/rubicon-day.webp', import.meta.url).href, night: new URL('../../assets/chart/rubicon-night.webp', import.meta.url).href }),
 });
-const WATER_WORDS = Object.freeze({ sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Set course', clearRoute: 'Clear route', clearTarget: 'Clear target' });
+const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
 export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
 
@@ -148,6 +148,16 @@ export function chartActions(services, mode = () => 'play') {
     waypoint(row) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
     setCourse() { const t = get('chartTarget'); return t?.setCourse ? t.setCourse() : { ok: false, why: 'unknown' }; },
     clearRoute() { const t = get('chartTarget'); return t?.clearRoute ? t.clearRoute() : { ok: false, why: 'unknown' }; },
+    // the route, Google-Maps-like (owner, 2026-12-01)
+    planRoute(row) { const t = get('chartTarget'); return t?.planRoute ? t.planRoute({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
+    addStop(row) { const t = get('chartTarget'); return t?.addStop ? t.addStop({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
+    makeDest(row) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
+    newDest(row) { const t = get('chartTarget'); return t?.newDestination ? t.newDestination({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
+    removeStop(row) { const t = get('chartTarget'); return t?.removeStop ? t.removeStop(row.index) : { ok: false, why: 'unknown' }; },
+    endRoute() { const t = get('chartTarget'); return t?.endRoute ? t.endRoute() : { ok: false, why: 'unknown' }; },
+    legStop(row) { const t = get('chartTarget'); return t?.addStop ? t.addStop({ x: row.x, z: row.z }, row.index) : { ok: false, why: 'unknown' }; },
+    skipTo(row) { const t = get('chartTarget'); return t?.skipTo ? t.skipTo(row.index) : { ok: false, why: 'unknown' }; },
+    sailRoute() { const t = get('chartTarget'); return t?.sailRoute ? t.sailRoute() : { ok: false, why: 'unknown' }; },
     clearTarget() { const t = get('chartTarget'); return t?.clearTarget ? t.clearTarget() : { ok: false, why: 'unknown' }; },
   };
 }
@@ -622,7 +632,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   // a place's card in play offers Sail here before Set as target (Sail only: the chart's routing; Cruise and the entrance as before)
   // sailFirst ("where to?", a chip's nearest point): Sail here leads whatever the card's first action was (Anchor here, Sail from here)
-  const actsOf = (r, sailFirst = false) => { const a = r.actions ?? (r.action ? [r.action] : []); if (sailFirst && r.kind !== 'water' && sailHereOn()) return ['sailHere', ...a.filter((x) => x !== 'sailHere')]; return a[0] === 'target' && r.kind !== 'water' && sailHereOn() ? ['sailHere', ...a] : a; };
+  const actsOf = (r, sailFirst = false) => { const a = r.actions ?? (r.action ? [r.action] : []); if (sailFirst && r.kind !== 'water' && sailHereOn()) return ['sailHere', ...a.filter((x) => x !== 'sailHere')]; return a[0] === 'target' && r.kind !== 'water' && sailHereOn() ? ['sailHere', ...a.slice(1)] : a; };   // Sail: Sail here replaces Set as target (owner, 2026-12-01)
   function openCard(r0, sailFirst = false) {
     const a0 = actsOf(r0, sailFirst), r = a0 !== (r0.actions ?? null) && a0[0] === 'sailHere' ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
@@ -670,6 +680,33 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (result.ok) { closeCard(); refreshRows(); dirty = true; } else cardSay.textContent = result.text ?? REFUSALS[result.why] ?? REFUSALS.unknown;
     return result;
   }
+  // a route's pin or leg under the pointer (owner, 2026-12-01): a stop, Remove stop; the destination, End route (planned: Sail route
+  // first); a leg ("Leg N · bearing · nm"), Add stop here, and on a leg still ahead while sailing, Skip to this leg
+  function routeCard(rt, px, py, x, z) {
+    const v = visView(), P = [0, 0], pts = rt.pts, n = pts.length, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, hit = touch() ? 22 : 12;
+    const ends = [];
+    for (let i = from; i < n; i++) { v.toPx(pts[i].x, pts[i].z, P); if (Math.hypot(P[0] - px, P[1] - py) <= hit) {
+      const last = i === n - 1;
+      waterRow = { id: 'water', kind: 'water', x: pts[i].x, z: pts[i].z, index: i, name: last ? 'Destination' : `Stop ${i + 1}`, line: pts[i].name ?? '',
+        actions: last ? (rt.active ? ['endRoute'] : ['sailRoute', 'endRoute']) : (rt.active ? ['removeStop'] : ['sailRoute', 'removeStop']) };
+      openCard(waterRow); return true; } }
+    const b = boat(); let prev = rt.active && b ? [b.x, b.z] : null;
+    for (let i = from; i < n; i++) {
+      if (prev) {
+        const A = v.toPx(prev[0], prev[1], [0, 0]), B = v.toPx(pts[i].x, pts[i].z, [0, 0]), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / L2));
+        if (Math.hypot(A[0] + t * dx - px, A[1] + t * dy - py) <= hit * 0.7) {
+          const ex = pts[i].x - prev[0], ez = pts[i].z - prev[1], brg = Math.round((Math.atan2(ex, -ez) * 180 / Math.PI + 360) % 360), nm = Math.hypot(ex, ez) / 1852;
+          const ahead = rt.active && i > from;
+          waterRow = { id: 'water', kind: 'water', x, z, index: i, name: `Leg ${i + 1}`, line: `${String(brg).padStart(3, '0')}\u00b0T \u00b7 ${nm.toFixed(nm < 10 ? 2 : 1)} nm`,
+            actions: ahead ? ['legStop', 'skipTo'] : ['legStop'] };
+          openCard(waterRow); return true;
+        }
+      }
+      prev = [pts[i].x, pts[i].z];
+    }
+    return false;
+  }
   // the open water's card (owner, 2026-11-18: "I can no longer set a target on the map"): its depth in the line; Set as target (Sail's
   // mark: the beacon, NAV), Add waypoint (the passage plan), and with a route Set course and Clear route. In play only.
   function openWater(px, py) {
@@ -683,10 +720,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       return true;
     }
     const [x, z] = visView().toWorld(px, py), d = ct.depth?.(x, z), rt = src('route', null);
+    if (ct.mode?.() !== 'cruise' && rt?.pts?.length && routeCard(rt, px, py, x, z)) return true;
     const land = Number.isFinite(d) && d <= 0, shoal = Number.isFinite(d) && d > 0 && d < 2;
-    const acts = ['waterTarget'];   // Cruise: its navigator's one mark (no route)
-    if (sailHereOn()) { acts.unshift('sailHere'); if (touch()) acts.splice(acts.indexOf('waterTarget'), 1); }   // Sail: Sail here first (the target and the pilot on it); a finger's small box keeps the card's old size (Sail here in place of Set as target)
-    if (ct.mode?.() !== 'cruise') { acts.push('waypoint'); if (rt?.pts?.length) { if (!rt.active) acts.push('setCourse'); acts.push('clearRoute'); } }
+    // Cruise: its navigator's one mark (no route). Sail (owner, 2026-12-01, Google-Maps-like): no route, Sail here · Plan route;
+    // a planned route, Add stop · Make this the destination; sailing (a route under way or the Sail-here mark), Add stop · New destination
+    let acts = ['waterTarget'];
+    if (ct.mode?.() !== 'cruise') {
+      const has = !!rt?.pts?.length, going = has ? !!rt.active : !!(mk && Number.isFinite(mk.x));
+      acts = going ? ['addStop', 'newDest'] : has ? ['addStop', 'makeDest'] : [sailHereOn() ? 'sailHere' : 'waterTarget', 'planRoute'];
+    }
     waterRow = { id: 'water', kind: 'water', x, z, name: land ? 'The shore' : shoal ? 'Shallows' : 'Open water',
       line: !Number.isFinite(d) ? '' : land ? 'Dry land.' : `${d < 10 ? d.toFixed(1) : Math.round(d)} m of water.`, actions: acts };
     openCard(waterRow);
@@ -752,8 +794,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const t = now();
     if (lastTap && t - lastTap.t < CHART_TIMING.dblMs && Math.hypot(lastTap.px - p.px, lastTap.py - p.py) < 24) {
       lastTap = null;
-      const w = visView().toWorld(p.px, p.py);
-      emit('mark', { x: w[0], z: w[1] });
+      const base = anim?.to ?? view; glide(zoomAbout({ ...base, w: W, h: H }, p.px, p.py, base.mpp / 2));   // a double click zooms in, as every map (owner, 2026-12-01)
       return;
     }
     lastTap = { t, px: p.px, py: p.py };
@@ -890,7 +931,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the mock (ux): mounted only when asked; reads the chart through these few calls
   let uxApi = null, uxTimer = 0;
   if (ux) {
-    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
+    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => mix3(TOKENS.cream, NIGHT_INK.ink, nightNow), halo: () => mix3(TOKENS.brandNavy, NIGHT_INK.halo, nightNow), hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo }, ux);
     uxApi.setInset(ins.left);
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }

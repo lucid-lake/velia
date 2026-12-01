@@ -404,6 +404,38 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       canWaypoint(p) { const c = getPlan()?.check(p.x, p.z); return c ? c.ok : null; },   // the navigator's verdict now (null: its chart not in yet)
       setCourse() { const pl = getPlan(); if (!pl?.course?.route.length) return { ok: false, text: 'Add a waypoint first.' }; pl.pick({ op: 'set' }); used(); return { ok: true }; },
       clearRoute() { const pl = getPlan(); if (!pl) return { ok: false, text: 'No route to clear.' }; pl.pick({ op: 'clear' }); return { ok: true }; },
+      // the route, Google-Maps-like (owner, 2026-12-01): one destination and its stops. A lone Sail here is the mark; a stop added while
+      // she sails to it makes a route of the two (the stop first), and NAV sails it leg by leg
+      async addStop(p, index = null) {
+        const no = waterCheck(p); if (no) return { ok: false, text: no };
+        await planLoad(); const pl = getPlan(); if (pl) await pl.ready;
+        if (!pl?.course) return { ok: false, text: 'The chart is still loading. Try again in a moment.' };
+        const m = world.sailMark?.(), mk = m?.mark, n0 = pl.course.route.length;
+        if (!n0 && mk) {   // sailing to the mark: [stop, mark], then go
+          pl.pick({ op: 'add', x: mk.x, z: mk.z });
+          if (pl.course.route.length !== 1) return { ok: false, text: 'No safe course to your mark from here.' };
+          pl.pick({ op: 'insert', index: 0, x: p.x, z: p.z });
+          if (pl.course.route.length !== 2) { pl.pick({ op: 'clear' }); return { ok: false, text: 'No safe course through there.' }; }
+          m.clear?.(); pl.pick({ op: 'set' }); navToMark(); used(); return { ok: true };
+        }
+        if (!n0) return { ok: false, text: 'Pick a destination first.' };
+        const r = pl.course.route, lo = pl.course.active ? Math.max(0, pl.course.leg) : 0;
+        let at = index;
+        if (at == null) {   // the cheapest place before the destination (the fewest extra metres)
+          const b = phys.state, pts = [{ x: b.x, z: b.z }, ...r], d = (u, v) => Math.hypot(u.x - v.x, u.z - v.z);
+          let best = Infinity;
+          for (let i = lo; i < r.length; i++) { const c = d(pts[i], p) + d(p, pts[i + 1]) - d(pts[i], pts[i + 1]); if (c < best) { best = c; at = i; } }
+        }
+        pl.pick({ op: 'insert', index: at, x: p.x, z: p.z });
+        if (pl.course.route.length !== n0 + 1) return { ok: false, text: '' };   // the planner said why
+        used(); return { ok: true };
+      },
+      async planRoute(p) { world.sailMark?.()?.clear?.(); return this.addWaypoint(p); },   // the destination, nothing moves yet
+      newDestination(p) { getPlan()?.pick({ op: 'clear' }); return this.sailHere(p); },   // while sailing: a fresh route, go now
+      sailRoute() { const r = this.setCourse(); if (r.ok) { world.sailMark?.()?.clear?.(); navToMark(); } return r; },
+      removeStop(i) { const pl = getPlan(); if (!pl?.course?.route.length) return { ok: false, text: 'No route.' }; pl.pick({ op: 'remove', index: i }); return { ok: true }; },
+      endRoute() { getPlan()?.pick({ op: 'clear' }); world.sailMark?.()?.clear?.(); hint.flash?.('Route ended.', { secs: 4, kind: 'chart.target' }); return { ok: true }; },
+      skipTo(i) { const pl = getPlan(), c = pl?.course; if (!c?.active || i <= c.leg) return { ok: false, text: '' }; for (let k = c.leg; k < i; k++) pl.pick({ op: 'remove', index: c.leg }); return { ok: true }; },
     });
     const host = document.createElement('div'); host.className = 'lk-livechart'; host.hidden = true;
     document.body.appendChild(host);   // the map screen moves it into the shell
