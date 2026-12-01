@@ -1754,7 +1754,7 @@ async function boot() {
     .need('shore', () => !shore || landedSet.has('shore'))
     .need('harbour', () => harbourR.settled(eye))
     .need('crew', () => { const w = plug('crew'); if (!w) return true; const h = w.stats().hidden; return h !== 'asset' && h !== 'no boat'; })
-    .need('kayaks', () => { const k = plug('kayaks'); return buildFirst || !k || !!k.fleet; });
+    .need('kayaks', () => { const k = plug('kayaks'); return buildFirst || !k || !!k.fleet || !!regatta?.on; });   // a race cuts the kayaks (their fleet is never made in one)
   let firstFrameMs = null, firstFrameFromNavMs = null, lateBuilds = 0, probeResult = null;   // from main.js's start; from the navigation start
   let simMs = 0, simMsMax = 0, filmOn = false;   // the boat's CPU: the physics ticks, the float, the hands (per frame); filmOn: v1's film contract (the harness)
   // the sim's part of a frame: `n` fixed clock steps → the boat steps that much sim time with this frame's hands, then the camera
