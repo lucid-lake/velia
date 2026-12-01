@@ -18,7 +18,7 @@
 //     0 when endless) before the screenshot: the inking-in and the still's drift were the home frame's flake.
 import { chromium } from 'playwright-core';
 import { createServer as netServer } from 'node:net';
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
@@ -53,12 +53,16 @@ if (!existsSync(CHROME)) { console.error(`Chrome not found at ${CHROME}; set LAK
 
 const { createServer } = await import('vite');
 const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
-const server = await createServer({ root: V2 ? resolve(ROOT, 'v2') : ROOT, configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'), cacheDir: resolve(ROOT, V2 ? 'renders/.vite-goldens-v2' : 'renders/.vite-goldens'),
+// a fresh Vite cache per run (removed at the end): a cache kept across a code change left a page waiting for a dep reload that
+// never comes (hmr is off), so a frame was "not shot" after 120 s while a deleted cache passed
+const CACHE = resolve(ROOT, 'renders', `${V2 ? '.vite-goldens-v2' : '.vite-goldens'}-run-${process.pid}`);
+rmSync(CACHE, { recursive: true, force: true });
+const server = await createServer({ root: V2 ? resolve(ROOT, 'v2') : ROOT, configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'), cacheDir: CACHE,
   clearScreen: false, logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
 await server.listen();
 const BASE = `http://127.0.0.1:${port}`;
 let browser = null;
-const stop = async () => { try { await browser?.close(); } catch {} try { await server.close(); } catch {} };
+const stop = async () => { try { await browser?.close(); } catch {} try { await server.close(); } catch {} rmSync(CACHE, { recursive: true, force: true }); };
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stop(); process.exit(130); });
 
 const pinOf = (f) => f.pin ?? CFG.pin;   // a frame about the live UI may override the pin (the home card needs the loading shell)
