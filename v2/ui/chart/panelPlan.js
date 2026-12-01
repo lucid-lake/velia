@@ -158,11 +158,33 @@ ${P} .lk-card .lk-pick[aria-checked=true]::before{content:none!important}
 #lk-load .lk-cond .seg button[disabled]{cursor:not-allowed;opacity:.5}
 html[data-hand=touch] #lk-load .lk-cond .seg button{min-height:44px}
 html[data-hand=touch] ${P} .lk-ledger .lr{min-height:44px}
+/* the route (owner, 2026-12-01, map-app-like): in the menu, while a route exists, its stops in the ledger, each with an x, and Sail route
+   (while planned) and Clear route; the chart's cards add and change stops, this list shows and trims them */
+${P} .lk-route{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding:8px 0 0;border-top:1px solid rgb(var(--ink3) / .14);color:var(--navy);font:400 15px/1.2 var(--lk-ui);pointer-events:auto}
+${P} .lk-route[hidden]{display:none}
+${P} .lk-route .rh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 4px;font-weight:500;letter-spacing:.02em}
+${P} .lk-route .rh .rs{font-weight:400;font-size:14px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
+${P} .lk-route ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:150px;overflow-y:auto}
+${P} .lk-route li{display:grid;grid-template-columns:22px 1fr auto 32px;align-items:center;column-gap:8px;min-height:32px}
+${P} .lk-route li .n{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:1.2px solid currentColor;border-radius:50%;font:500 11px/1 var(--lk-ui);font-style:normal}
+${P} .lk-route li .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${P} .lk-route li .d{font-size:14px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
+${P} .lk-route li.past{opacity:.45}
+${P} .lk-route li .x{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;cursor:pointer;font:400 20px/1 var(--lk-ui);opacity:.7}
+${P} .lk-route li .x:hover{opacity:1;background:rgb(var(--ink3) / .1)}
+${P} .lk-route .rb{display:flex;gap:8px;margin:6px 0 0}
+${P} .lk-route .rb button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:34px;padding:0 10px;cursor:pointer;border:1px solid rgb(var(--ink3) / .42);border-radius:999px;font:400 15px/1 var(--lk-ui);white-space:nowrap}
+${P} .lk-route .rb button:hover{background:rgb(var(--ink3) / .1)}
+${P} .lk-route .rb button.go{background:var(--navy);border-color:var(--navy);color:var(--paper);font-weight:500}
+${P} .lk-route .rb button.go:hover{background:var(--navy2)}
+${P} .lk-route :is(.x,.rb button):focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+html[data-hand=touch] ${P} .lk-route li .x{width:44px;height:44px}
+html[data-hand=touch] ${P} .lk-route .rb button{min-height:44px}
 ${P} .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}`;
 
-export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, deepAt = null, route = null, boatAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
   if (!root) return null;
   if (!doc.getElementById('lk-panelplan-css')) { const s = doc.createElement('style'); s.id = 'lk-panelplan-css'; s.textContent = PLAN_CSS + '\n' + PLATES_CSS; doc.head.appendChild(s); }
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
@@ -182,6 +204,43 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   led.innerHTML = (WATERS_OPENS ? row('waters', 'Waters', POP) : label('waters', 'Waters')) + vessel + row('place', 'Where she starts', POP) + row('cond', 'Conditions', POP);
   plan.insertBefore(led, plan.querySelector('.lk-row.plan'));
   const R = (id) => led.querySelector(`[data-lr=${id}]`);
+
+  // the route list (menu only, while a route exists): route() → { pts, active, leg } | null (sail.js's chart source); the actions are
+  // the chart target's (sail.js: removeStop, sailRoute, endRoute)
+  const rte = doc.createElement('div'); rte.className = 'lk-route'; rte.hidden = true; rte.setAttribute('role', 'group'); rte.setAttribute('aria-label', 'Route');
+  rte.innerHTML = '<div class="rh"><span>Route</span><span class="rs"></span></div><ol></ol><div class="rb"><button type="button" class="go" data-ra="go">Sail route</button><button type="button" data-ra="clear">Clear route</button></div>';
+  led.appendChild(rte);
+  let rteKey = '';
+  const nm = (m) => { const n = m / 1852; return `${n.toFixed(n < 10 ? 2 : 1)} nm`; };
+  function paintRoute() {
+    let rt = null; try { rt = root.dataset.state === 'menu' ? route?.() ?? null : null; } catch { rt = null; }
+    const pts = rt?.pts ?? [];
+    rte.hidden = !pts.length;
+    if (!pts.length) { rteKey = ''; return; }
+    const from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, b = boatAt?.() ?? null;
+    let prev = b && Number.isFinite(b.x) ? b : null, total = 0;
+    const rows = pts.map((p, i) => {
+      const past = i < from, d = !past && prev ? Math.hypot(p.x - prev.x, p.z - prev.z) : null;
+      if (!past) { if (d != null) total += d; prev = p; }
+      return { i, past, name: p.name || (i === pts.length - 1 ? 'Destination' : `Stop ${i + 1}`), d: d == null ? '' : nm(d) };
+    });
+    const key = JSON.stringify([rows, !!rt.active, total.toFixed(0)]);
+    if (key === rteKey) return;
+    rteKey = key;
+    const stops = pts.length - 1 - from;
+    rte.querySelector('.rs').textContent = [stops > 0 ? `${stops} stop${stops > 1 ? 's' : ''}` : '', total ? nm(total) : ''].filter(Boolean).join(' \u00b7 ');
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    rte.querySelector('ol').innerHTML = rows.map((r) => `<li${r.past ? ' class="past"' : ''}><i class="n">${r.i + 1}</i><span class="v">${esc(r.name)}</span><span class="d">${r.d}</span>${r.past ? '<span></span>' : `<button type="button" class="x" data-ri="${r.i}" aria-label="Remove ${esc(r.name)}">\u00d7</button>`}</li>`).join('');
+    rte.querySelector('[data-ra=go]').hidden = !!rt.active;
+  }
+  rte.addEventListener('click', async (e) => {
+    const t = e.target.closest?.('button'); if (!t) return;
+    const ct = services?.get?.('chartTarget'); if (!ct) return;
+    if (t.dataset.ri != null) await ct.removeStop?.(+t.dataset.ri);
+    else if (t.dataset.ra === 'go') await ct.sailRoute?.();
+    else if (t.dataset.ra === 'clear') await ct.endRoute?.();
+    rteKey = ''; paintRoute();
+  });
 
   // the side plate: one element, rebuilt for the row that opens it (waters · boat · start · conditions)
   const pl = doc.createElement('div'); pl.className = 'lk-cond'; pl.id = 'lk-cond'; pl.hidden = true; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Conditions');
@@ -315,6 +374,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     el.setAttribute('aria-label', `Conditions: ${[clock?.label, sky, [kn, dir].filter(Boolean).join(' ')].filter(Boolean).join(', ')}`);
     if (boat === 'tessie' && root.dataset.state === 'home') goBtn?.setAttribute('aria-label', 'Dive in');
     R('place').setAttribute('aria-label', `Where she starts: ${place}`);
+    paintRoute();
     paintPlate();
   }
   // the art: the coast fills the free gap between the links and the foot (gone when it is short); the rose is always in its corner
@@ -345,7 +405,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   ro?.observe(card); { const ln = root.querySelector('.lk-links'); if (ln) ro?.observe(ln); }
   const offPick = bp()?.on?.('pick', paint) ?? null, offMoved = bp()?.on?.('moved', paint) ?? null;
   // the clock reads live in the menu (once a second while the panel shows)
-  const tick = win.setInterval?.(() => { const s = root.dataset.state; if (s === 'home' || s === 'menu') { paint(); fitArt(); } else closePlate(); }, 1000);   // fitArt too: the panel lays out after it mounts, and the card's own size never changes
+  const tick = win.setInterval?.(() => { const s = root.dataset.state; if (s === 'home' || s === 'menu') { paint(); fitArt(); } else { closePlate(); paintRoute(); } }, 1000);   // fitArt too: the panel lays out after it mounts, and the card's own size never changes
   // the keyboard starts on Set sail at the entrance (the panel mounts after the card went live, so home.js's first focus missed it)
   const go = () => root.querySelector('.lk-links .lk-go');
   const focusGo = () => { const g = go(), a = doc.activeElement; if (root.dataset.state !== 'home' || root.dataset.pg || !g || !g.getClientRects().length || g.closest('[inert]')) return; if (!a || a === doc.body || a === doc.documentElement) g.focus({ preventScroll: true }); };
