@@ -74,14 +74,15 @@ export const CLOTH = Object.freeze({ color: [0.8632, 0.7913, 0.6445], albedo: 0.
 export const CLOTH_AMB = Object.freeze({ k: 2.3, d: 0.45, back: Object.freeze({ w: 0.95, p: 1.25, sunY: 0.15 }) });
 //: the gennaker's nylon, linear: navy #26386B, brass #C9A45A (the compass rose's gold); the head is the sails' cream
 export const GK_CLOTH = Object.freeze({ navy: [0.0194, 0.0395, 0.147], brass: [0.584, 0.371, 0.102] });
-// the gennaker's look candidates (?genn=a|b; the look above stays the default until one is picked). Both are nylon: a little
+// the gennaker's looks: a is the default (picked 2026-12-01); ?genn=b the other candidate, ?genn=old the first look (GK_CLOTH: navy,
+// one brass stripe, a cream head). a and b are nylon: a little
 // glossier and more translucent than the Dacron (rough, transmit); the seams a double layer that darkens against the sun,
 // drawn coverage-true (gkSeam: a sub-pixel seam fades, it never widens), so they hold still from the follow camera
 //   a  tri-radial: radial head panels (lines of constant u meet at the head), a horizontal-cut belly, clew and tack radials;
 //      navy head and belly, one lake-blue belly panel, cream foot corners (the colours change on the seams, as cut cloth does)
 //   b  horizontal cut, a stepped gradient by panel: deep navy at the head down to cream at the foot; a cream ring mark up high
 export const GK_LOOKS = Object.freeze({
-  a: Object.freeze({ navy: '#1F2E57', lake: '#5E86AE', cream: '#EFE6D2', rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
+  a: Object.freeze({ navy: '#1F2E57', lake: '#5E86AE', cream: '#EFE6D2', seam: '#55689A', rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6, headW: 0.05, seamLift: 0.7 }),
   b: Object.freeze({ bands: Object.freeze(['#EFE6D2', '#D7DCD8', '#A9BDCB', '#7593B2', '#4C6A93', '#324C78', '#24375F', '#1C2A4C', '#172241']), rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
 });
 const v3 = (hex) => `vec3f(${hexLinear(hex).map((x) => x.toFixed(5)).join(', ')})`;
@@ -91,7 +92,7 @@ function gkLookDecl(id) {
   const L = GK_LOOKS[id];
   if (!L) return 'const GK_LOOK = 0; const GK_ROUGH = ROUGH; const GK_TAU = CTAU;';
   const nylon = `const GK_LOOK = 1; const GK_ROUGH = ${L.rough}; const GK_TAU = ${L.transmit};\n${GK_SEAM_FN}\n`;
-  if (id === 'a') return `${nylon}const GKA_NAVY = ${v3(L.navy)}; const GKA_LAKE = ${v3(L.lake)}; const GKA_CREAM = ${v3(L.cream)};`;
+  if (id === 'a') return `${nylon}const GKA_NAVY = ${v3(L.navy)}; const GKA_LAKE = ${v3(L.lake)}; const GKA_CREAM = ${v3(L.cream)}; const GKA_SEAM = ${v3(L.seam)};`;
   return `${nylon}fn gkBand(i: f32) -> vec3f { ${L.bands.slice(0, -1).map((c, j) => `if (i < ${j}.5) { return ${v3(c)}; }`).join(' ')} return ${v3(L.bands.at(-1))}; }`;
 }
 function gkLookBody(id) {
@@ -102,7 +103,7 @@ function gkLookBody(id) {
     let gu = v.uv.x; let gv = v.uv.y; let lh = h / max(gv, 1e-3); let lu = max(chordHere, 1e-3);   // the luff's length, the chord here (m)
     let wv = ${L.seamW} / max(lh, 1e-3); let wu = ${L.seamW} / lu;
     var gs = 0.0;
-    if (gv > 0.62) { gs = gkSeam(gu, 1.0 / 7.0, wu); }                                                  // head radials
+    if (gv > 0.62) { gs = gkSeam(gu, 1.0 / 7.0, ${L.headW} / lu); }                                                  // head radials
     else if (gv > 0.3) { gs = gkSeam(h, 1.1, ${L.seamW}); }                                              // the belly, horizontal
     else if (gu > 0.5) { gs = gkSeam(atan2(gv * lh, (1.0 - gu) * lu) / 1.5708, 1.0 / 6.0, wu * 1.5); }  // clew radials
     else { gs = gkSeam(atan2(gv * lh, gu * lu) / 1.5708, 1.0 / 5.0, wu * 1.5); }                        // tack radials
@@ -111,7 +112,9 @@ function gkLookBody(id) {
     seam = gs * ${K};
     let fwv = clamp(fwidth(gv), 1e-4, 0.02);
     let up = smoothstep(0.3 - fwv, 0.3 + fwv, gv);
-    gkBase = mix(GKA_CREAM, mix(GKA_LAKE, GKA_NAVY, smoothstep(0.37 - fwv, 0.37 + fwv, gv)), up);`;
+    gkBase = mix(GKA_CREAM, mix(GKA_LAKE, GKA_NAVY, smoothstep(0.37 - fwv, 0.37 + fwv, gv)), up);
+    // on the dark cloth a sewn seam reads lighter (the thread and the doubled nylon catch the light): lift it toward GKA_SEAM
+    gkBase = mix(gkBase, GKA_SEAM, gs * ${L.seamLift} * smoothstep(0.37, 0.4, gv));`;
   return `
     let gu = v.uv.x; let gv = v.uv.y; let lh = h / max(gv, 1e-3);
     seam = gkSeam(gv, 1.0 / 18.0, ${L.seamW} / max(lh, 1e-3)) * ${K};                                // horizontal panels, ~0.8 m
@@ -427,6 +430,7 @@ fn solidCol(v: V) -> vec3f {
   return col;
 }`;
 
+export const gkLookId = (genn) => (genn === 'old' ? '' : GK_LOOKS[genn] ? genn : 'a');   // ?genn: '' / unknown → a
 export const CLOTH_WGSL = (fs, genn = '') => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -438,7 +442,7 @@ ${MODEL_ART}
 ${LIGHT_FN}
 const CREAM = vec3f(${CLOTH.color.join(", ")}); const GK_NAVY = vec3f(${GK_CLOTH.navy.join(', ')}); const GK_BRASS = vec3f(${GK_CLOTH.brass.join(', ')}); const CALB = ${CLOTH.albedo}; const ROUGH = ${CLOTH.roughness}; const CTAU = ${CLOTH.transmit}; const FLUTTER = ${CLOTH.flutter};
 const CLOTH_AMB_K = ${CLOTH_AMB.k}; const CLOTH_AMB_D = ${CLOTH_AMB.d}; const CLOTH_AMB_BW = ${CLOTH_AMB.back.w}; const CLOTH_AMB_BP = ${CLOTH_AMB.back.p}; const CLOTH_AMB_BS = ${CLOTH_AMB.back.sunY};
-${gkLookDecl(genn)}
+${gkLookDecl(gkLookId(genn))}
 const UVSTRIP = vec3f(${UV_STRIP.map((x) => x.toFixed(5)).join(', ')}); const CAMBER = ${CLOTH.camberShade};
 // the mainsail's graphics (render/sailArt.js; Mix, 2026-11-18): the shared glyph atlas, composed per fragment in the cloth's metres
 @group(2) @binding(4) var tArt: texture_2d<f32>;
@@ -503,7 +507,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let tilt = select(0.32, 0.08, isMain); let panel = select(${CLOTH.panelM.jib}, ${CLOTH.panelM.main}, isMain);
   var seam = line(h - sx * tilt, panel, 0.025);
   var gkBase = GK_NAVY;
-  if (isGk) {${gkLookBody(genn)}
+  if (isGk) {${gkLookBody(gkLookId(genn))}
   }
   let tapes = max(max(band(sx, 0.07), band(chordHere - sx, 0.045)), band(h, 0.05));
   let tack = 1.0 - smoothstep(0.55, 0.75, sqrt(sx * sx + h * h));
