@@ -60,7 +60,7 @@ export const V2_ROWS = Object.freeze([
   num('pipedelay', 0, 'perf(v2) phone build: ms added before each pipeline build, one at a time (an emulated slow compiler: iPhone WebKit builds one pipeline at a time, about 280 ms each; tools/v2-phone-load.mjs --slow); 0 by default'),
   num('tshadow', 1, 'M5c: the terrain\'s sun shadow map: 1 re-drawn every 4th live frame or when the sun or the box moved (the default), 2 every frame (the budget\'s measure), 0 off (the map stays empty, everything sunlit: the A/B)'),
   num('boatdebug', 0, 'the cloth shader\'s debug view: 1 the sun term, 2 the back light, 3 the sun, 4 the layers, 5 the shadow (0: the sail)'),
-  str('bino', '#5: the binoculars raised from the start on a live page (?bino=1; ?bino=228.4,1 aimed at that bearing and pitch, degrees; with ?filmui=1 the golden v2-binoculars)'),
+  str('bino', '#5: the binoculars raised from the start on a live page (?bino=1; ?bino=228.4,1 aimed at that bearing and pitch, degrees)'),
   on('timer', '#32: the GPU timer where the page asks for one (?timer=0: none, as Safari or iOS without timestamp-query: the forced no-timer mode for the quality ladder\'s work-done probe; with ?diag the panel still shows)'),
   str('webgpu', 'the launch gate: ?webgpu=0 shows the WebGPU page as a browser without WebGPU would (the live check of the page; v2/start.js)'),
   str('rockdetail', 'the close rock detail (src/core/features.js rockDetail): ?rockdetail=0 off (the ground before, the A/B), =1 on (a phone too)'),

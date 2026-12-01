@@ -4,7 +4,7 @@
 // sim-cruise.mjs, the same world and wall clock: the first 4.6 s tick for tick, 60 s within 0.5 m and 1°); the start is v1's
 // chooseStart; the hook hands the boat back to the hands; place() is a fresh boat; the cameras run the director and v1's
 // five views on the boat; the chart objects v2 ships are v1's page's (tools/v2-cruise-bake.mjs); the clock's new schedule.
-// The browser half: v2/tests/pages/cruise.page.mjs; the frame: the v2-cruise golden.
+// The browser half: v2/tests/pages/cruise.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

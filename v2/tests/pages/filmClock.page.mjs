@@ -1,4 +1,4 @@
-// The film clock is deterministic (?filmui=1: the live-UI goldens v2-hud-full, v2-hud-calm, v2-home). The hook
+// The film clock is deterministic (?filmui=1: the live-UI goldens v2-hud-full, v2-home). The hook
 // (window.__velia.filmFrame) must appear only once the page is fully in: the first frame drawn and its water readback adopted (the
 // boat's float reads it on film frame 0), no readback in flight, the ground photo primed, the front door's chunk wired. Then two
 // runs of the same film, one of them under a 4 × CPU throttle, give the same boat state to the last bit at frame N.

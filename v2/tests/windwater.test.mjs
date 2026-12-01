@@ -64,7 +64,7 @@ test('the wind texture: v1\'s fill (the same half floats), packed four a texel f
 });
 
 test('a capture never waits on the worker: ?headless=1 and a ?filmui=1 film fill in place, on the sim\'s steps', () => {
-  // the goldens' film frames (v2-hud-full, v2-hud-calm) are live pages on the film clock: the worker's fills landed on the wall
+  // the goldens' film frames (v2-hud-full, v2-home) are live pages on the film clock: the worker's fills landed on the wall
   // clock, a different film frame each run (59 px run to run, 2026-11-14)
   assert.equal(windTexLive({ headless: true }), false, 'a headless capture');
   assert.equal(windTexLive({ headless: false, filmui: true }), false, 'a ?filmui=1 film');

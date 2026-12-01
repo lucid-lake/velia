@@ -4,13 +4,13 @@
 //   npm run test:pages -- clouds sails       # only the files whose name contains one of these words
 //   node tools/test_pages.mjs --serve        # just start the private server and print its URL (Ctrl-C stops it)
 //   npm run test:pages:v2                    # --app v2: the Velia v2 page (v2/vite.config.js, root v2/), v2/tests/pages/*.page.mjs,
-//                                            #   its own cache renders/.vite-pages-v2; the files get LAKESHORE_APP=v2 (hook window.__velia)
-// It starts its own Vite on a free port with its own cache (renders/.vite-pages/, never the shared node_modules/.vite),
+//                                            #   its own fresh cache per run; the files get LAKESHORE_APP=v2 (hook window.__velia)
+// It starts its own Vite on a free port with its own fresh cache per run (renders/.vite-pages-run-<pid>/, never the shared node_modules/.vite),
 // runs each page file with LAKESHORE_BASE=<that server> and generous timeouts, and stops the server, pass or fail.
 // Never touches the shared dev server on :5173.
 import { spawn } from 'node:child_process';
 import { createServer as netServer } from 'node:net';
-import { readdirSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,10 +30,12 @@ const freePort = () => new Promise((ok, no) => {
 
 const { createServer } = await import('vite');
 const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
+const CACHE = resolve(ROOT, 'renders', `${V2 ? '.vite-pages-v2' : '.vite-pages'}-run-${process.pid}`);
+rmSync(CACHE, { recursive: true, force: true });
 const server = await createServer({
   root: V2 ? resolve(ROOT, 'v2') : ROOT,
   configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'),
-  cacheDir: resolve(ROOT, V2 ? 'renders/.vite-pages-v2' : 'renders/.vite-pages'),   // git-ignored; per checkout, so no other server's deps go stale
+  cacheDir: CACHE,   // git-ignored, fresh per run: a cache kept across a code change can leave a page waiting for a dep reload (hmr off)
   clearScreen: false,
   logLevel: 'error',   // the pages' forwarded console warnings (three's deprecations) drown the checks
   server: { host: '127.0.0.1', port, strictPort: true, hmr: false },
@@ -41,9 +43,9 @@ const server = await createServer({
 await server.listen();
 const BASE = `http://127.0.0.1:${port}`;
 let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; await server.close(); };
+const stop = async () => { if (stopping) return; stopping = true; await server.close(); rmSync(CACHE, { recursive: true, force: true }); };
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stop(); process.exit(130); });
-console.log(`test:pages${V2 ? ' (v2)' : ''}: private Vite at ${BASE} (cache renders/.vite-pages${V2 ? '-v2' : ''})${STRICT ? ', strict' : ''}`);
+console.log(`test:pages${V2 ? ' (v2)' : ''}: private Vite at ${BASE} (fresh cache ${CACHE.slice(ROOT.length + 1)})${STRICT ? ', strict' : ''}`);
 
 if (SERVE) { console.log('serving; Ctrl-C stops it'); await new Promise(() => {}); }
 
