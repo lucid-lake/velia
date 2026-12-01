@@ -74,6 +74,53 @@ export const CLOTH = Object.freeze({ color: [0.8632, 0.7913, 0.6445], albedo: 0.
 export const CLOTH_AMB = Object.freeze({ k: 2.3, d: 0.45, back: Object.freeze({ w: 0.95, p: 1.25, sunY: 0.15 }) });
 //: the gennaker's nylon, linear: navy #26386B, brass #C9A45A (the compass rose's gold); the head is the sails' cream
 export const GK_CLOTH = Object.freeze({ navy: [0.0194, 0.0395, 0.147], brass: [0.584, 0.371, 0.102] });
+// the gennaker's look candidates (?genn=a|b; the look above stays the default until one is picked). Both are nylon: a little
+// glossier and more translucent than the Dacron (rough, transmit); the seams a double layer that darkens against the sun,
+// drawn coverage-true (gkSeam: a sub-pixel seam fades, it never widens), so they hold still from the follow camera
+//   a  tri-radial: radial head panels (lines of constant u meet at the head), a horizontal-cut belly, clew and tack radials;
+//      navy head and belly, one lake-blue belly panel, cream foot corners (the colours change on the seams, as cut cloth does)
+//   b  horizontal cut, a stepped gradient by panel: deep navy at the head down to cream at the foot; a cream ring mark up high
+export const GK_LOOKS = Object.freeze({
+  a: Object.freeze({ navy: '#1F2E57', lake: '#5E86AE', cream: '#EFE6D2', rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
+  b: Object.freeze({ bands: Object.freeze(['#EFE6D2', '#D7DCD8', '#A9BDCB', '#7593B2', '#4C6A93', '#324C78', '#24375F', '#1C2A4C', '#172241']), rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
+});
+const v3 = (hex) => `vec3f(${hexLinear(hex).map((x) => x.toFixed(5)).join(', ')})`;
+const GK_SEAM_FN = 'fn gkSeam(x: f32, period: f32, wm: f32) -> f32 { let fw = max(fwidth(x), 1e-5); let d = abs(fract(x / period + 0.5) - 0.5) * period; let we = max(wm, fw); return (wm / we) * (1.0 - smoothstep(we * 0.5 - fw * 0.5, we * 0.5 + fw * 0.5, d)); }';
+// the look's module-scope WGSL (its colours, gkSeam) and its body in clothCol (sets seam and gkBase); '' for the default
+function gkLookDecl(id) {
+  const L = GK_LOOKS[id];
+  if (!L) return 'const GK_LOOK = 0; const GK_ROUGH = ROUGH; const GK_TAU = CTAU;';
+  const nylon = `const GK_LOOK = 1; const GK_ROUGH = ${L.rough}; const GK_TAU = ${L.transmit};\n${GK_SEAM_FN}\n`;
+  if (id === 'a') return `${nylon}const GKA_NAVY = ${v3(L.navy)}; const GKA_LAKE = ${v3(L.lake)}; const GKA_CREAM = ${v3(L.cream)};`;
+  return `${nylon}fn gkBand(i: f32) -> vec3f { ${L.bands.slice(0, -1).map((c, j) => `if (i < ${j}.5) { return ${v3(c)}; }`).join(' ')} return ${v3(L.bands.at(-1))}; }`;
+}
+function gkLookBody(id) {
+  const L = GK_LOOKS[id];
+  if (!L) return '';
+  const K = (L.seamK / 0.35).toFixed(4);   // seam enters layers × 0.35
+  if (id === 'a') return `
+    let gu = v.uv.x; let gv = v.uv.y; let lh = h / max(gv, 1e-3); let lu = max(chordHere, 1e-3);   // the luff's length, the chord here (m)
+    let wv = ${L.seamW} / max(lh, 1e-3); let wu = ${L.seamW} / lu;
+    var gs = 0.0;
+    if (gv > 0.62) { gs = gkSeam(gu, 1.0 / 7.0, wu); }                                                  // head radials
+    else if (gv > 0.3) { gs = gkSeam(h, 1.1, ${L.seamW}); }                                              // the belly, horizontal
+    else if (gu > 0.5) { gs = gkSeam(atan2(gv * lh, (1.0 - gu) * lu) / 1.5708, 1.0 / 6.0, wu * 1.5); }  // clew radials
+    else { gs = gkSeam(atan2(gv * lh, gu * lu) / 1.5708, 1.0 / 5.0, wu * 1.5); }                        // tack radials
+    gs = max(gs, max(gkSeam(gv - 0.62, 4.0, wv), max(gkSeam(gv - 0.3, 4.0, wv), gkSeam(gv - 0.37, 4.0, wv))));
+    if (gv < 0.3) { gs = max(gs, gkSeam(gu - 0.5, 4.0, wu)); }
+    seam = gs * ${K};
+    let fwv = max(fwidth(gv), 1e-4);
+    let up = smoothstep(0.3 - fwv, 0.3 + fwv, gv);
+    gkBase = mix(GKA_CREAM, mix(GKA_LAKE, GKA_NAVY, smoothstep(0.37 - fwv, 0.37 + fwv, gv)), up);`;
+  return `
+    let gu = v.uv.x; let gv = v.uv.y; let lh = h / max(gv, 1e-3);
+    seam = gkSeam(gv, 1.0 / 18.0, ${L.seamW} / max(lh, 1e-3)) * ${K};                                // horizontal panels, ~0.8 m
+    let k = gv * 9.0; let i = min(floor(k), 8.0); let fk = max(fwidth(k), 1e-4);
+    gkBase = mix(gkBand(i), gkBand(min(i + 1.0, 8.0)), smoothstep(1.0 - fk, 1.0, k - i));                // the colour steps on a seam
+    let dx = (gu - 0.40) * chordHere; let dy = (gv - 0.80) * lh; let rr = sqrt(dx * dx + dy * dy); let fr = max(fwidth(rr), 1e-4);
+    let ring = smoothstep(0.40 - fr, 0.40 + fr, rr) * (1.0 - smoothstep(0.55 - fr, 0.55 + fr, rr)) + (1.0 - smoothstep(0.14 - fr, 0.14 + fr, rr));
+    gkBase = mix(gkBase, ${v3(L.bands[0])}, ring);`;
+}
 const CLOTH_UV = Object.freeze({ leech: 0.16, foot: 0.12 });   // v1's furling jib's UV strip widths (m)
 const UV_STRIP = hexLinear(canvasHex(0.78));                    // v1: the boat's canvas a shade darker (sun-side acrylic)
 // M3b: glb (v1's models, the hull frame, dissolving in at the swap), wheel (the profile's socket, turned 4 x the rudder),
@@ -380,7 +427,7 @@ fn solidCol(v: V) -> vec3f {
   return col;
 }`;
 
-export const CLOTH_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
+export const CLOTH_WGSL = (fs, genn = '') => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -391,6 +438,7 @@ ${MODEL_ART}
 ${LIGHT_FN}
 const CREAM = vec3f(${CLOTH.color.join(", ")}); const GK_NAVY = vec3f(${GK_CLOTH.navy.join(', ')}); const GK_BRASS = vec3f(${GK_CLOTH.brass.join(', ')}); const CALB = ${CLOTH.albedo}; const ROUGH = ${CLOTH.roughness}; const CTAU = ${CLOTH.transmit}; const FLUTTER = ${CLOTH.flutter};
 const CLOTH_AMB_K = ${CLOTH_AMB.k}; const CLOTH_AMB_D = ${CLOTH_AMB.d}; const CLOTH_AMB_BW = ${CLOTH_AMB.back.w}; const CLOTH_AMB_BP = ${CLOTH_AMB.back.p}; const CLOTH_AMB_BS = ${CLOTH_AMB.back.sunY};
+${gkLookDecl(genn)}
 const UVSTRIP = vec3f(${UV_STRIP.map((x) => x.toFixed(5)).join(', ')}); const CAMBER = ${CLOTH.camberShade};
 // the mainsail's graphics (render/sailArt.js; Mix, 2026-11-18): the shared glyph atlas, composed per fragment in the cloth's metres
 @group(2) @binding(4) var tArt: texture_2d<f32>;
@@ -453,7 +501,10 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   // --- v1's sails.js clothMaterial, term for term ---
   // the layers: crosscut seams (0.35), the tapes (1), the corner patches (2), the battens' pockets (1), the reef bands (0.5)
   let tilt = select(0.32, 0.08, isMain); let panel = select(${CLOTH.panelM.jib}, ${CLOTH.panelM.main}, isMain);
-  let seam = line(h - sx * tilt, panel, 0.025);
+  var seam = line(h - sx * tilt, panel, 0.025);
+  var gkBase = GK_NAVY;
+  if (isGk) {${gkLookBody(genn)}
+  }
   let tapes = max(max(band(sx, 0.07), band(chordHere - sx, 0.045)), band(h, 0.05));
   let tack = 1.0 - smoothstep(0.55, 0.75, sqrt(sx * sx + h * h));
   let clew = 1.0 - smoothstep(0.65, 0.85, sqrt((chordFoot - sx) * (chordFoot - sx) + h * h));
@@ -472,7 +523,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let across = 0.92 + smoothstep(0.0, 0.45, v.uv.x) * 0.08 - smoothstep(0.8, 1.0, v.uv.x) * 0.04;
   // the cloth's colour: cream Dacron; the gennaker's nylon navy with a cream head and one brass stripe between
   var base = CREAM;
-  if (isGk) { let vv = v.uv.y; let fwv = max(fwidth(vv), 1e-4); base = mix(mix(GK_NAVY, GK_BRASS, smoothstep(${0.735} - fwv, ${0.735} + fwv, vv)), CREAM, smoothstep(${0.765} - fwv, ${0.765} + fwv, vv)); }
+  if (isGk && GK_LOOK == 1) { base = gkBase; } else if (isGk) { let vv = v.uv.y; let fwv = max(fwidth(vv), 1e-4); base = mix(mix(GK_NAVY, GK_BRASS, smoothstep(${0.735} - fwv, ${0.735} + fwv, vv)), CREAM, smoothstep(${0.765} - fwv, ${0.765} + fwv, vv)); }
   let alb = mix(base * CALB * across * (1.0 - min(layers, 2.0) * 0.06) * (1.0 - pockets * 0.10), UVSTRIP, uvStrip) * (1.0 - reefPts * 0.45);
   // the shading normal (v1's normalNode): the camber amplified, a plain weave (1.6 mm, faded once a thread is under a
   // pixel) and soft crinkles (0.2–0.5 m), the flutter's slope along the chord; on the face's side (faceDirection)
@@ -503,15 +554,16 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let day = boatDay(); let amb = ambientAt(n);
   let eSky = clothAmb(mix(amb, LIGHT.sky.rgb * (0.5 + 0.5 * n.y) + amb + LIGHT.sky.rgb * 0.25 * (0.5 - 0.5 * n.y), day), mix(1.0, CLOTH_AMB_K * (1.0 - CLOTH_AMB_BW * pow(max(back, 1e-6), CLOTH_AMB_BP) * smoothstep(0.0, CLOTH_AMB_BS, s.y)), day), CLOTH_AMB_D * day);
   // the night light through the cloth from its far side (the moon behind the sail: CTAU per layer, as the sun's below)
-  let thru = (1.0 - day) * CTAU * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam);
+  let rgh = select(ROUGH, GK_ROUGH, isGk); let tau = select(CTAU, GK_TAU, isGk);   // the gennaker's nylon (GK_LOOKS; the default: the Dacron's)
+  let thru = (1.0 - day) * tau * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam);
   let F0 = vec3f(0.04);
   let fres = F0 + (1.0 - F0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   var col = alb / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // three: Lambert, no (1 − F) on the diffuse
-  col += ggxSpec(n, V, s, ROUGH, F0) * eSun * sh;
+  col += ggxSpec(n, V, s, rgh, F0) * eSun * sh;
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
-  col += skyMirror(R) * fres * (1.0 - 0.7 * ROUGH);   // the environment's specular, blurred at 0.72
+  col += skyMirror(R) * fres * (1.0 - 0.7 * rgh);   // the environment's specular, blurred at 0.72
   // the sun through the cloth (back, above), each layer passing ≈ 0.45; the UV strip blocks it
-  col += eSun / PI * CTAU * pow(0.45, layers) * (1.0 - uvStrip) * back * base;
+  col += eSun / PI * tau * pow(0.45, layers) * (1.0 - uvStrip) * back * base;
   col += thru / PI * base;
   // the mainsail's graphics (the main only; r: cloth code, ink A, ink B, the number's glyphs; render/sailArt.js packArt): the boat's
   // cloth and its print. The print is on the cloth: the near face's ink takes the cloth's own shading; the far face's shows through
@@ -646,7 +698,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT }) {   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '' }) {   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -771,7 +823,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   const f2 = (loc) => ({ arrayStride: 8, attributes: [{ shaderLocation: loc, offset: 0, format: 'float32x2' }] });
   const f1 = (loc) => ({ arrayStride: 4, attributes: [{ shaderLocation: loc, offset: 0, format: 'float32' }] });
   const depth = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' };
-  const mSolid = reg.shader('boat-solid', SOLID_WGSL(frameStruct)), mCloth = reg.shader('boat-cloth', CLOTH_WGSL(frameStruct)), mRib = reg.shader('boat-ribbon', RIBBON_WGSL(frameStruct));
+  const mSolid = reg.shader('boat-solid', SOLID_WGSL(frameStruct)), mCloth = reg.shader('boat-cloth', CLOTH_WGSL(frameStruct, genn)), mRib = reg.shader('boat-ribbon', RIBBON_WGSL(frameStruct));
   reg.add('boat-solid', { layout, vertex: { module: mSolid, entryPoint: 'vs', buffers: [f3(0), f3(1), f3(2), f2(3)] }, fragment: { module: mSolid, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back' }, depthStencil: depth, multisample: { count: msaa } });
   if (under) {   // phase 2a: the solid's under-water twin (its own module; the deferred 'under' group)
