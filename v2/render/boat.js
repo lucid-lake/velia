@@ -109,17 +109,17 @@ function gkLookBody(id) {
     gs = max(gs, max(gkSeam(gv - 0.62, 4.0, wv), max(gkSeam(gv - 0.3, 4.0, wv), gkSeam(gv - 0.37, 4.0, wv))));
     if (gv < 0.3) { gs = max(gs, gkSeam(gu - 0.5, 4.0, wu)); }
     seam = gs * ${K};
-    let fwv = max(fwidth(gv), 1e-4);
+    let fwv = clamp(fwidth(gv), 1e-4, 0.02);
     let up = smoothstep(0.3 - fwv, 0.3 + fwv, gv);
     gkBase = mix(GKA_CREAM, mix(GKA_LAKE, GKA_NAVY, smoothstep(0.37 - fwv, 0.37 + fwv, gv)), up);`;
   return `
     let gu = v.uv.x; let gv = v.uv.y; let lh = h / max(gv, 1e-3);
     seam = gkSeam(gv, 1.0 / 18.0, ${L.seamW} / max(lh, 1e-3)) * ${K};                                // horizontal panels, ~0.8 m
-    let k = gv * 9.0; let i = min(floor(k), 8.0); let fk = max(fwidth(k), 1e-4);
+    let k = gv * 9.0; let i = min(floor(k), 8.0); let fk = clamp(fwidth(k), 1e-4, 0.5);
     gkBase = mix(gkBand(i), gkBand(min(i + 1.0, 8.0)), smoothstep(1.0 - fk, 1.0, k - i));                // the colour steps on a seam
-    let dx = (gu - 0.40) * chordHere; let dy = (gv - 0.80) * lh; let rr = sqrt(dx * dx + dy * dy); let fr = max(fwidth(rr), 1e-4);
+    let dx = (gu - 0.40) * chordHere; let dy = (gv - 0.80) * lh; let rr = sqrt(dx * dx + dy * dy); let fr = clamp(fwidth(rr), 1e-4, 0.05);   // clamped: a silhouette's helper pixels give a huge fwidth (a cream fringe on the leech)
     let ring = smoothstep(0.40 - fr, 0.40 + fr, rr) * (1.0 - smoothstep(0.55 - fr, 0.55 + fr, rr)) + (1.0 - smoothstep(0.14 - fr, 0.14 + fr, rr));
-    gkBase = mix(gkBase, ${v3(L.bands[0])}, ring);`;
+    gkBase = mix(gkBase, ${v3(L.bands[0])}, ring * (1.0 - step(0.8, rr)));   // only near the mark: no stray cream at the silhouette`;
 }
 const CLOTH_UV = Object.freeze({ leech: 0.16, foot: 0.12 });   // v1's furling jib's UV strip widths (m)
 const UV_STRIP = hexLinear(canvasHex(0.78));                    // v1: the boat's canvas a shade darker (sun-side acrylic)

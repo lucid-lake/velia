@@ -24,6 +24,9 @@ export const SHOTS = Object.freeze({
   stern: { target: [0.7, 1.15, 4.0], cam: [2.0, 0.55, 3.6], fov: 40 },
   quarter: { target: [0, 4.4, 1.6], cam: [6.0, 2.6, 10.5], fov: 50 },   // the starboard quarter, high: the main, the leech ribbons and the jib's yarns beside it
   trim: { target: [0.4, 5.0, -0.2], cam: [6.5, -0.6, -2.6], fov: 56 },   // the leeward side on port tack: the jib's leeward yarns and the main's leech in one frame
+  // the gennaker's look stills (capture-only): the whole sail, head to tack, from its own side's bow quarter (s: it flies to starboard, p: to port)
+  'genn-s': { target: [2.6, 6.4, -3.0], cam: [11.5, -2.2, -7.0], fov: 50 },
+  'genn-p': { target: [-2.6, 6.4, -3.0], cam: [-11.5, -2.2, -7.0], fov: 50 },
 });
 
 // a HULL-frame point to the world through the drawn pose (Boat.update: position · Ry(−heading) · Rx(pitch) · Rz(−heel))
