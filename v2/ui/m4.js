@@ -18,7 +18,7 @@ import { exposureFactor } from '../sim/exposure.js';
 
 
 // ?bino=1: the binoculars raised from the start; ?bino=228.4,1: raised and aimed at that bearing and pitch (degrees); ?bino=0: down
-// (a ?filmui=1 page builds them only when the row is there: the golden v2-binoculars, tools/v2-captain-film.mjs)
+// (a ?filmui=1 page builds them only when the row is there: tools/v2-captain-film.mjs)
 export const binoFlag = (v) => { if (v == null || v === '' || v === '0') return false; const a = String(v).split(',').map(parseFloat); return a.length === 2 && a.every(Number.isFinite) ? a : true; };
 
 export function createM4({ flags, P, errors = [], cockpit = null }) {
@@ -58,7 +58,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
       }).catch((e) => { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); return null; });
       // the logbook (v1's src/sail/logbook.js on v2: ui/logbook.js): its own chunk once Sail's UI is up; the card's LOG and the
       // Menu's LOG open it (front.js), L toggles it (its own key, as v1's). Not on a ?filmui=1 page (the goldens' hud frames, v1's
-      // rule that captures never build it): its chunk landing mid-film moved the boat's readback timing (v2-hud-calm 0.29 %)
+      // rule that captures never build it): its chunk landing mid-film moved the boat's readback timing (a film golden 0.29 %)
       // the Tessie RPG's page (?tessierpg=1 where she is playable): its own small chunk, never fetched otherwise (a phone never)
       const rpg = flags.tessierpg === true && feature('playTessie').on;
       logReady = uiReady.then((u) => (u && flags.filmui !== true ? Promise.all([import('./logbook.js'), rpg ? import('./tessieLog.js') : null]) : null)).then((mm) => {
@@ -74,7 +74,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
         if (u) first = mountFirstSail({ ui: u, settings, menu: () => (front?.home ?? (frontOn ? { state: 'loading' } : null)), modes });   // the card not in yet: not quiet
       }).catch((e) => { errors.push(`first sail: ${e?.stack ?? e}`); console.error(e); });
       // the binoculars and the VHF (#5, #6: ui/captain.js, v1's captainTools on v2): their own chunk once Sail's UI is up (the
-      // radio's clips only after that, and only while it is on). Not on a ?filmui=1 page unless ?bino=1 (the golden v2-binoculars):
+      // radio's clips only after that, and only while it is on). Not on a ?filmui=1 page unless ?bino=1:
       // the hud goldens stay as they were
       if (flags.filmui !== true || flags.bino != null) captainReady = uiReady.then((u) => (u ? Promise.all([import('./captain.js'), settingsP]) : null)).then((r) => {
         if (!r) return null;

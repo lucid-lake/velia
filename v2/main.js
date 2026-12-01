@@ -2099,7 +2099,7 @@ async function boot() {
     // first, so film frame 0's float read either the flat start or the first frame's surface, by a race with the GPU map
     // (two boat states, ≈ 5 cm apart after 400 frames: the hud frames' glint drift, fix(v2) 2026-11-13)
     drawFrame(); await graph.settle();
-    await m4.captainReady;   // #5: the binoculars' chunk (?bino=1: the golden v2-binoculars) in before the film
+    await m4.captainReady;   // #5: the binoculars' chunk (?bino=1) in before the film
     await m4.frontReady;   // the front door's chunk (it wires Sail's UI: Pro, the menu) in before the film too, never on a film frame of its own
     hook.filmFrame = filmFrame;
     return;
