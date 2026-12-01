@@ -120,7 +120,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()) } });
   host.hidden = true;
   // the panel's float plan: the ledger rows, the conditions plate, the art (desktop and tablet; the phone card keeps layout A)
-  const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt });   // showTessie: feature('playTessie').on; deepAt: her deep pins
+  const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, route: () => sources.route?.() ?? null, boatAt: rawBoat });   // showTessie: feature('playTessie').on; deepAt: her deep pins
+  chart.on?.('action', () => plan?.paint?.());   // a card's route action shows in the panel's list at once
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
   const fact = mountChartFact(box ? (card() ?? host) : host, { doc, date: factDate });

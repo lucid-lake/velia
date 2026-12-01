@@ -1,9 +1,9 @@
 // The chart's routing (2026-11-25) on the real v2 page, 1280 × 720, a mouse:
 //   the hint       the map's own one-time line, in play, once: "Click the water to sail there · scroll to zoom"
 //   one tap        Sail on the card starts sailing at once (no other mode, no extra step); no rail, panel or plate of Plan's exists
-//   Sail here      in play, Esc opens the live map; a click on open water opens the map's own card with "Sail here" first (Set as target
+//   Sail here      in play, Esc opens the live map; a click on open water opens the map's own card with "Sail here" first (Plan route
 //                  after it); a press sets the target and NAV takes her there with the map still open: the boat closes on it under it
-//   double-click   a double-click on the map's water is Sail here's shortcut (the target moves there, NAV stays on)
+//   double-click   a double-click on the map zooms in (no action); while sailing the card's New destination moves the target (NAV stays on)
 //   the boat       the map draws the Coach's boat (the cockpit's drawing) at her trim in place of the sloop glyph
 //   the panel    the left panel stays open at its narrow 300 px with the pointer on the map (no dock); the map's inset beside it
 //   the line       with a target and NAV on, a line from the boat to the target in the route's dashed ink, through the planner's bends (never over
@@ -53,7 +53,7 @@ try {
   const T = [2900, -2000], q = await toClient(...T);
   await page.mouse.click(q.x, q.y); await page.waitForTimeout(700);
   const card = await page.evaluate(() => ({ st: window.__velia.m4.ui.services.get('liveChart').state.card, more: [...document.querySelectorAll('.lk-livechart .lkc-card .more button')].map((b) => b.textContent) }));
-  check(card.st?.name === 'Open water' && card.st.action === 'Sail here' && card.more.includes('Set as target'), `water: the map's card offers Sail here first (${card.st?.action}; ${card.more.join(', ')})`);
+  check(card.st?.name === 'Open water' && card.st.action === 'Sail here' && card.more.includes('Plan route'), `water: the map's card offers Sail here first, then Plan route (${card.st?.action}; ${card.more.join(', ')})`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-chart-sail-here-card-1280x720.png` });
   await page.click('.lk-livechart .lkc-card .go');
   await page.waitForFunction(() => window.__velia.m4.ui.services.get('pilot').mode === 'to', null, { timeout: 20000 }).catch(() => {});
@@ -73,11 +73,19 @@ try {
   check(!stay.dock && Math.abs(stay.l) < 2 && Math.abs(stay.w - 300) < 2 && Math.abs(stay.inset - stay.w) < 2, `the panel stays open at its narrow 300 px, the map's inset beside it (${JSON.stringify(stay)})`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-chart-sailing-panel-open-1280x720.png` });
   await page.mouse.move(700, 400);
-  // the double-click: Sail here's shortcut
-  const T2 = [3300, -1300], q2 = await toClient(...T2);
-  await page.mouse.dblclick(q2.x, q2.y); await page.waitForTimeout(900);
+  // the double-click zooms in, as every map (no action); New destination on the card moves the target while she sails
+  const T2 = [3300, -1300];
+  const mpp0 = await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').state.view.mpp);
+  { const q = await toClient(...T2); await page.mouse.dblclick(q.x, q.y); await page.waitForTimeout(900); }
+  const z2 = await page.evaluate(() => ({ mpp: window.__velia.m4.ui.services.get('liveChart').state.view.mpp, card: !!window.__velia.m4.ui.services.get('liveChart').state.card }));
+  const p2 = await pilot();
+  check(z2.mpp < mpp0 * 0.75 && !z2.card && p2.target && Math.hypot(p2.target.x - T[0], p2.target.z - T[1]) < 10, `double-click: zooms in (${mpp0.toFixed(2)} → ${z2.mpp.toFixed(2)} m/px), no card, the target kept`);
+  { const q = await toClient(...T2); await page.mouse.click(q.x, q.y); await page.waitForTimeout(700); }
+  const c2 = await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').state.water?.actions ?? []);
+  check(c2.join() === 'addStop,newDest', `sailing: the water's card offers Add stop · New destination (${c2.join(', ')})`);
+  await page.click('.lk-livechart .lkc-card .more button[data-act=newDest]'); await page.waitForTimeout(900);
   const a2 = await pilot();
-  check(a2.mode === 'to' && a2.target && Math.hypot(a2.target.x - T2[0], a2.target.z - T2[1]) < 10, `double-click: the target moves there, NAV on (${a2.mode})`);
+  check(a2.mode === 'to' && a2.target && Math.hypot(a2.target.x - T2[0], a2.target.z - T2[1]) < 10, `New destination: the target moves there, NAV on (${a2.mode})`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-chart-boat-sailing-to-target-1280x720.png` });
   // the line: from the boat to the target through the planner's legs, never over land
   const line = () => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'), ct = window.__velia.m4.ui.services.get('chartTarget'), L = c.stats().navLine;

@@ -211,7 +211,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
     size();
     const g = xc.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     lines = null;
-    if (!ptr || ctx.panning?.()) return;
+    if (!ptr || ctx.panning?.() || ctx.cardOpen?.()) return;   // hidden under an open card (owner, 2026-12-01)
     const at = snap ? { x: snap.px, y: snap.py } : ptr, w = ctx.toWorld(at.x, at.y), r = readout(w[0], w[1], ctx.boat());
     lines = [r.main, r.sub].filter(Boolean);
     const ink = ctx.ink(), ins = ctx.insets();
