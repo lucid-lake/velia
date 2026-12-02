@@ -38,7 +38,7 @@ import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the tree lin
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
 // width R (≥ rho), the kind (0 pine clumps, 1 fir whorls, 2 cedar, 3 snag, 4 shrub dome), tiers, droop, trunk radius;
-// the needle and bark albedos (linear: v1's species colours, src/forest/species.js). 2026-12-02 (the owner: the near cards
+// the needle and bark albedos (linear: v1's species colours, src/forest/species.js). (the near cards
 // read as game assets, a lime-green fir): every needle darker and greyer (Jeffrey pine a dark grey-green, the firs a dark
 // blue-green, the cedar no longer yellow-green), the pine's bark the Jeffrey's cinnamon plates, the red fir's redder
 // T1: a frame wide enough for the whole crown (R = the mesh's reach + about 0.01: the bake clips no bough;

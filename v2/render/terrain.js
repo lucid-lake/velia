@@ -674,7 +674,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let southBox = step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)});
     let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox;
     shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
-    // the lawns (2026-12-02, the owner: the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
+    // the lawns (the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
     // grain (the detail layer's streaks and the photo's smear rode in on lum), uneven at 1 to 5 m, dry straw patches at about
     // 10 m, worn ground in spots, needle litter where the trees stand; a little of the photo's own light and dark kept (paths,
     // shade); the sand's soft edge is lowFlat's blend

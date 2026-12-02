@@ -119,7 +119,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
     case ${P.wall}u: {   // siding: code 0 the kiosk's olive lap, 1 dark-stained board and batten, 2 cedar lap, 3 brown lap, 4 forest-green lap
-      // the basin's palette (2026-12-02, the owner: bright walls read as a toy): dark, muted, desaturated natural stains, Munsell value
+      // the basin's palette (bright walls read as a toy): dark, muted, desaturated natural stains, Munsell value
       // about 3 to 4.5 (sRGB 0x45 to 0x6c), the TRPA scenic contrast matrix's lowest-contrast band (white and light, value 7+, score
       // worst): code 0 a weathered olive, 1 dark-stained cedar board and batten, 2 weathered cedar, 3 brown stain, 4 forest green
       // (2026-12-02: the TRPA chart has no grey: code 0 an olive, 3 a brown stain, 4 a forest green)
@@ -186,7 +186,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.5; m.metal = 0.2; m.spec = 0.8;
       }
     }
-    case ${P.trim}u: {   // painted trim: a weathered grey-brown (2026-12-02, the owner: bright white trim read as a cartoon outline), Munsell
+    case ${P.trim}u: {   // painted trim: a weathered grey-brown (bright white trim read as a cartoon outline), Munsell
                          // value about 4.5, its paint dulled in patches and worn through to the wood
       m.a = hexLin(0x4a4239u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
       m.a = mix(m.a, hexLin(0x4a3d30u), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
@@ -362,7 +362,7 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
   let facade = abs(n.y) < 0.35 && (part == ${P.wall}u || part == ${P.trim}u || part == ${P.glass}u || part == ${P.door}u || part == ${P.concrete}u || part == ${P.timber}u);
   let al = dot(p.xz, normalize(vec2f(-n.z, n.x) + vec2f(1e-5)));   // along the wall (m)
   if (facade) {
-    // the splash: soil and rain-splash up to about 1.2 m, darker and browner at the foot, its top edge ragged
+    // the splash: soil and rain-splash up to about 1.2 m, darker and more brown at the foot, its top edge ragged
     let rag = 0.3 * nz(vec2f(al * 0.9, 3.7)) + 0.15 * nz(vec2f(al * 4.0, 9.1));
     let sp = 1.0 - smoothstep(0.0, 1.0, (above - 0.35 - rag) / 1.0);
     o.a = mix(o.a, o.a * vec3f(0.62, 0.57, 0.5), sp * 0.6);
