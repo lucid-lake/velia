@@ -1,6 +1,6 @@
 // The binoculars and the VHF on the real v2 page (#5, #6: v2/ui/captain.js, v1's captainTools on v2):
 //   B raises the glasses: the field narrows to 6.5°, v1's lens mask and HUD fade in, the top bar and the 3D cockpit step aside;
-//   the mouse aims with no drag; a click on the water lowers them; B again lowers them; the binoculars' target (the 3D binoculars
+//   the mouse aims with no drag; the wheel zooms, a click sails there, a right click removes the mark; B again lowers them; the binoculars' target (the 3D binoculars
 //   on deck, the dock's 'binoculars') raises them too; the frames after it build no pipeline. The VHF: nothing fetched from audio/vhf/ before the first
 //   frame; always on (the clip table only); its forecast plays through the page's sound (the sprite fetched then, the radio's own bus
 //   on the master; #35: the set's LCD on the pedestal shows WX 1, RX and the words); no VHF switch anywhere, and a stored 'vhf' off is
@@ -60,9 +60,24 @@ try {
   const dn = await pitchNow();
   check(dn <= -15 && dn >= -20.01, `down to the water by the boat: pitch ${dn}° (<= -15°, floor -20°)`);
   await page.mouse.move(640, 360); await page.waitForTimeout(500);
+  // the wheel zooms (2× … 12×), the rangefinder's line reads the aim; a click sails there and keeps them up; a right click removes the mark
+  await page.evaluate(() => { window.__velia.m4.captain.bino.pitch = -1.2 * Math.PI / 180; }); await page.waitForTimeout(400);   // down on the open water (the mouse's return aimed them up)
+  await page.mouse.wheel(0, -100); await page.waitForTimeout(500);
+  { const z = await page.evaluate(() => window.__velia.m4.captain.zoom), line = await page.evaluate(() => [...document.querySelectorAll('.lk-bhud .rng text')].map((t) => t.textContent).join(' '));
+    check(z.target === 8 && z.mag > 7.9, `a wheel notch up zooms to 8× (${JSON.stringify(z)})`);
+    check(new RegExp(`^RNG ${String(Math.round(z.aim.bearing) % 360).padStart(3, '0')}°T · ${Math.round(z.aim.dist).toLocaleString('en-US')} m$`).test(line), `one readout: the RNG plate reads the click's own point, bearing and range ("${line}" vs ${JSON.stringify(z.aim)})`); }
+  const menuShown = await page.evaluate(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('canvas').dispatchEvent(e); return !e.defaultPrevented; });
+  check(!menuShown, 'no browser menu while they are up');
+  const mark = () => page.evaluate(() => window.__velia.m4.ui.services.get('chartLook')?.mark?.() ?? null);
   await page.mouse.click(640, 360); await page.waitForTimeout(800);
   r = await row(page);
-  check(!r.latched && r.k === 0 && r.fov > 30 && r.cockpit === true, `a click on the water lowers them; the cockpit back (${JSON.stringify({ k: r.k, fov: r.fov, cockpit: r.cockpit })})`);
+  const m1 = await mark();
+  check(r.latched && m1 != null, `a click on the water sails there and keeps them up (mark ${JSON.stringify(m1)})`);
+  await page.mouse.click(640, 360, { button: 'right' }); await page.waitForTimeout(500);
+  check((await mark()) == null && (await row(page)).latched, 'a right click removes the mark under the aim');
+  await page.keyboard.press('KeyB'); await page.waitForTimeout(900);
+  r = await row(page);
+  check(!r.latched && r.k === 0 && r.fov > 30 && r.cockpit === true, `B lowers them; the cockpit back (${JSON.stringify({ k: r.k, fov: r.fov, cockpit: r.cockpit })})`);
   await page.keyboard.press('KeyB'); await page.waitForTimeout(900); await page.keyboard.press('KeyB'); await page.waitForTimeout(800);
   check((await row(page)).k === 0, 'B again lowers them');
   await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(300);

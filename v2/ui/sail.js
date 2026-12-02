@@ -467,6 +467,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         showTessie: () => feature('playTessie').on, deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the Boat plate's Tessie and her deep pins
         factDate: () => (flags.hour == null ? new Date() : null) });   // the chart's lake fact: the day's; ?hour (a deterministic page): the first
       if (!screen) return;
+      // what the binoculars can name and act on (ui/captain.js, ui/binoAim.js): the chart's places (sailed to by their anchorage's water
+      // when one shares the name), the anchorages, the route's stops and the mark
+      const lookPlaces = (A) => places.map((p) => { const a = A.find((q) => q.name && p.name.toLowerCase().includes(String(q.name).replace(/^the /i, '').toLowerCase())); return { id: `p:${p.id}`, name: p.name, x: p.x, z: p.z, y: Math.max(0, terrainShim.heightAt(p.x, p.z)), r: 120, ...(a ? { go: { x: a.x, z: a.z } } : {}) }; });
+      services.provide('chartLook', {
+        targets: () => { const A = world.raceOn?.() ? [] : sea?.anchorages ?? []; return lookPlaces(A).concat(A.map((a, i) => ({ id: `a:${i}`, name: a.name, x: a.x, z: a.z, r: 60 }))); },
+        route: () => { const c = sailPlan()?.course; return c?.route?.length ? c.route : []; },
+        mark: () => world.sailMark?.()?.mark ?? null });
       screen.chart.on('mark', (p) => { const ct = services.get('chartTarget'), r = ct?.sailHere ? ct.sailHere(p) : setWater(p); if (!r.ok && r.text) hint.flash?.(r.text, { secs: 5, kind: 'refuse.mark' }); });   // a double-click (a double-tap) on the map's water: Sail here's shortcut (the target, NAV on it)
       // the Coach's boat on the map in play (mapBoat.js: the cockpit Coach's own drawing, turned to her heading), in place of the sloop glyph
       import('./chart/mapBoat.js').then(({ mountMapBoatLayer }) => { mapBoatLayer = mountMapBoatLayer({ chart: screen.chart, host, state: () => phys.state, shown: () => !screen.entrance && !host.hidden }); }).catch((e) => console.error(e));
