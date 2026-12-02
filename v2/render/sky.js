@@ -94,7 +94,6 @@ export const LAND_LOOK = Object.freeze({
   // rock reads as the wallpaper's (L 39, C 27, h 270; ours was a light grey L 48, C 12, h 249) and stands a little further under
   // the horizon sky; full past far[1] m, by day only (the sun over 0–6°: the twilight and the night keep their look)
   farRock: { tint: [0.6, 0.76, 1.0], far: [4000, 16000], dayDeg: [0, 6] },
-  snowLine: 2500, snowNoise: [70, 25], snowSlope: [0.32, 0.5],
   cavitySky: 0.8,      // the sky's share by the bake's cavity (−1 gully … +1 ridge): v1's skyline occlusion on the ground
   rough: 0.9,          // the ground's roughness for its specular (v1's layers 0.8–1, MeshStandardMaterial)
 });
@@ -168,7 +167,9 @@ fn vanRhijn(cosZ: f32) -> f32 { return 1.0 / sqrt(1.0 - 0.9724 * (1.0 - cosZ * c
 fn moonShare() -> f32 { return pow(clamp(F.moon.w, 0.0, 1.0), 1.2) * smoothstep(-2.0, 10.0, asin(clamp(F.moon.y, -1.0, 1.0)) * 57.29578); }
 // v1's NIGHT_LAND (round 5, 2026-11-07: "land not pure black"): a cool light on the land and the lake's body by night, as an
 // irradiance added to the sky's (the terrain, the forest, the boulders, the water's body); 0 by day, × the moon's lift
-fn nightLand() -> vec3f { return ${v3(NIGHT.landColour)} * (${NIGHT.landLift} * F.night.x); }
+// fix/snowline: v1's starlit lift at the drawn sky's share of the airglow (NIGHT.airSky), as the world's sky light (skyRad): one
+// source, so the land, the trees, the props and the lake's body are never lit by more night sky than the sky shows
+fn nightLand() -> vec3f { return ${v3(NIGHT.landColour)} * (${(NIGHT.landLift * NIGHT.airSky).toFixed(5)} * F.night.x); }
 // airK: the airglow's weight. The light the sky casts (the world's sky light, the clouds, the haze) takes all of it; the sky
 // as drawn, and as the water mirrors it, takes NIGHT.airSky (nightSkyShown: v1's dark zenith, so the stars and the band read)
 fn nightSky(d: vec3f) -> vec3f { return nightSkyK(d, 1.0); }
@@ -373,7 +374,7 @@ ${TRANS_READ}${MS_READ}
 // 0.8 km of height, in the marches that have the frame (the sky view and the aerial perspective; the LUT bakes have none)
 fn mediumHaze(r: f32) -> Medium { return medium(r); }   // #18 r2: the rain's haze is v1's height fog now (AP_READ stormFog), not extra Mie
 ${NIGHT_SKY_WGSL}
-fn skyRad(d: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airLight.toFixed(3)}); }   // look/v2-night-look: the world's sky light takes NIGHT.airLight of the airglow
+fn skyRad(d: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyShown(d); }   // fix/snowline: the world's sky light is the sky as drawn (NIGHT.airSky of the airglow, NIGHT.domeSky of the domes), one source: the land never outshines the sky behind it
 // fix(v2) terrain shadow: the sky's irradiance on a face of any normal, as v1's environment map gives it (its diffuse:
 // the whole sky cube, the bright horizon and the sun's own side included; a ray under the horizon reads the horizon's
 // haze, as render/towns.js envAt), projected once a frame onto L1 spherical harmonics: ${SKY_SH.bands} bands of equal solid
@@ -563,7 +564,12 @@ fn depthTintTree(col: vec3f, p: vec3f) -> vec3f {
   let farW = smoothstep(${LAND_LOOK.treeHaze.far[0].toFixed(1)}, ${LAND_LOOK.treeHaze.far[1].toFixed(1)}, d);
   let lum = dot(col, vec3f(0.3, 0.55, 0.15));
   let rich = mix(vec3f(lum), col, ${LAND_LOOK.tint.rich.toFixed(2)}) * ${LAND_LOOK.tint.value.toFixed(2)};
-  return mix(mix(col, max(rich, vec3f(0.0)), near), H * dayLight(), farW * ${LAND_LOOK.treeHaze.farK.toFixed(2)});
+  // fix/snowline: the haze a far forest fades into is never brighter than the sky light it stands under (LIGHT.sky, which is the
+  // sky as drawn: one source). dayLight()'s floor kept a quarter of the noon haze through the night, so under the night's long
+  // exposure the far forested slopes glowed pale blue-white over a dark sky (they read as snow at 21:23); by day the sky light
+  // is many times the haze and nothing changes
+  let hz = H * min(dayLight(), dot(LIGHT.sky.rgb, vec3f(0.2126, 0.7152, 0.0722)) / (${Math.PI.toFixed(5)} * max(dot(H, vec3f(0.2126, 0.7152, 0.0722)), 1e-6)));
+  return mix(mix(col, max(rich, vec3f(0.0)), near), hz, farW * ${LAND_LOOK.treeHaze.farK.toFixed(2)});
 }
 const LAND_LOOK_TREE_HAZE = vec3f(${LAND_LOOK.treeHaze.colour.map((x) => x.toFixed(4)).join(', ')});
 fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {

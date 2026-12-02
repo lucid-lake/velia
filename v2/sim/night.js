@@ -19,7 +19,6 @@ export const NIGHT = Object.freeze({
   landLift: 0.075,                       // v1's NIGHT_LAND (src/core/night.js): the starlit night's cool light on the land and the lake's body, HDR irradiance at the night's full level
   landColour: [0.62, 0.72, 0.9],        // v1's NIGHT_LAND_COLOUR
   airFade: [0, -8],                   // the airglow comes in over these sun elevations: v2's LUT is black past −8° (the whole air in the shadow), where v1's night exposure still showed its twilight
-  airLight: 0.7,                        // look/v2-night-look: the airglow's share in the light the sky casts on the world (the exposure doubled: the land and the ridges stay darker than a lit frame)
   bedLight: 0.5,                        // look/v2-night-look: the bed's light through the water by night (× the night's level): the shallows no brighter than the beach
   cloudNight: 0.2,                      // the clouds' sky light by night (× the night's level): the deck reads dark grey-blue against the band (feat/v2-night-clouds: 0.3 → 0.2)
   cloudAir: 0.12,                       // and in the clouds' own top light (on top of the world's sky light: their night deck grey-blue, not lit white) (feat/v2-night-clouds: 0.2 → 0.12)

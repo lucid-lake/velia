@@ -639,7 +639,7 @@ moon's share); and AgX's tone curve lifts the shadows where ACES keeps them dark
   shallows had glowed teal, the water 4.5 × the land at 22:00);
 - the airglow's three shares (look/v2-night-look, 2026-11-15): the sky as drawn and as the water mirrors it takes
   `NIGHT.airSky` 0.08 through the air's transmittance since feat/v2-sky-v1-grade (was 0.06 without it) (`skyRadianceShown`: v1's dark zenith, so the band and the stars read; the zenith 92 → 30 / 255 at
-  22:30), the light it casts on the world and on the mirrored land `NIGHT.airLight` 0.7, the clouds' own top light
+  22:30), the light it casts on the world and on the mirrored land (was `NIGHT.airLight` 0.7; since fix/snowline the drawn sky itself, `NIGHT.airSky`), the clouds' own top light
   `NIGHT.cloudAir` 0.12 and their sky light × `NIGHT.cloudNight` 0.2 by night (grey-blue, not lit white; 0.2 and 0.3 before
   feat/v2-night-clouds);
 - the night deck toward v1's (feat/v2-night-clouds, owner 2026-11-18): the air between the eye and the deck takes the

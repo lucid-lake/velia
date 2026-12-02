@@ -44,13 +44,12 @@ test('the light record holds the level sky, the sun and three channels of harmon
 import { LAND_LOOK } from '../render/sky.js';
 import { FAR_LOOK } from '../../classic/src/core/farLook.js';
 const lin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-test('the land\'s far look is v1\'s: the haze kept, the mist, the far albedo, the slate and the spring snow line', () => {
+test('the land\'s far look is v1\'s: the haze kept, the mist, the far albedo and the slate (the snow is summer\'s now: v2/terrain/snow.js)', () => {
   assert.equal(LAND_LOOK.hazeK, FAR_LOOK.hazeK);
   assert.equal(LAND_LOOK.mistGain, FAR_LOOK.mistGain);
   assert.equal(LAND_LOOK.mistK, FAR_LOOK.mistK);
   assert.equal(LAND_LOOK.albedoK, FAR_LOOK.albedoK);
   assert.deepEqual([LAND_LOOK.albedoNear, LAND_LOOK.albedoFar], [FAR_LOOK.albedoNear, FAR_LOOK.albedoFar]);
-  assert.equal(LAND_LOOK.snowLine, FAR_LOOK.snowLine);
   lin(FAR_LOOK.slate).forEach((v, i) => assert.ok(Math.abs(v - LAND_LOOK.slate[i]) < 1e-3, `slate ${i}`));
   lin(0x55697a).forEach((v, i) => assert.ok(Math.abs(v - LAND_LOOK.treeFar[i]) < 1e-3, `tree far ${i}`));
 });
