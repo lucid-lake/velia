@@ -63,9 +63,9 @@ try {
   // the wheel zooms (2× … 12×), the rangefinder's line reads the aim; a click sails there and keeps them up; a right click removes the mark
   await page.evaluate(() => { window.__velia.m4.captain.bino.pitch = -1.2 * Math.PI / 180; }); await page.waitForTimeout(400);   // down on the open water (the mouse's return aimed them up)
   await page.mouse.wheel(0, -100); await page.waitForTimeout(500);
-  { const z = await page.evaluate(() => window.__velia.m4.captain.zoom), line = await page.evaluate(() => document.querySelector('.lk-bhud .x text')?.textContent ?? '');
+  { const z = await page.evaluate(() => window.__velia.m4.captain.zoom), line = await page.evaluate(() => [...document.querySelectorAll('.lk-bhud .rng text')].map((t) => t.textContent).join(' '));
     check(z.target === 8 && z.mag > 7.9, `a wheel notch up zooms to 8× (${JSON.stringify(z)})`);
-    check(/^\d{3}°T · /.test(line), `the rangefinder's line under the reticle ("${line}")`); }
+    check(new RegExp(`^RNG ${String(Math.round(z.aim.bearing) % 360).padStart(3, '0')}°T · ${Math.round(z.aim.dist).toLocaleString('en-US')} m$`).test(line), `one readout: the RNG plate reads the click's own point, bearing and range ("${line}" vs ${JSON.stringify(z.aim)})`); }
   const menuShown = await page.evaluate(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('canvas').dispatchEvent(e); return !e.defaultPrevented; });
   check(!menuShown, 'no browser menu while they are up');
   const mark = () => page.evaluate(() => window.__velia.m4.ui.services.get('chartLook')?.mark?.() ?? null);

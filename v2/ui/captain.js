@@ -27,7 +27,7 @@
 import { Binoculars, blendPose as binoBlend } from '../../src/boat/binoculars.js';
 import { createBinocularsView } from '../../src/ui/binocularsView.js';
 import { createBinocularsHud } from '../../src/ui/binocularsHud.js';
-import { ZOOM, fovFor, wheelZoom, pinchZoom, easeZoom, reticleRay, aimAt, fmtRangeLine, pickTarget, dwellStep, binoClick } from './binoAim.js';   // the zoom, the aim, the names, the clicks
+import { ZOOM, fovFor, wheelZoom, pinchZoom, easeZoom, reticleRay, aimAt, pickTarget, dwellStep, binoClick } from './binoAim.js';   // the zoom, the aim, the names, the clicks
 import { createRadio } from '../../src/vhf/radio.js';
 import { forecastJob } from '../../src/vhf/forecast.js';
 import { createHarbourMaster } from '../../src/vhf/harbourMaster.js';
@@ -205,7 +205,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     }
     const named = lastPose ? dwellStep(dwell, under, dt) : dwellStep(dwell, null, 0);
     if (!lastPose) { aim = null; under = null; }
-    if (lastPose) hud?.setExtras?.({ mag, range: aim?.dist ?? null, line: fmtRangeLine(aim?.bearing, aim?.dist), name: named?.name ?? null });
+    if (lastPose) hud?.setExtras?.({ mag, range: aim?.dist ?? null, bearing: aim?.bearing ?? null, name: named?.name ?? null });
     else if (hud?.extras) hud.setExtras(null);
     if (dom && doc.documentElement.classList.contains('lk-bino-up') !== up()) doc.documentElement.classList.toggle('lk-bino-up', up());   // v1's deck.setBino: no chart circle over the glasses
     return pose;

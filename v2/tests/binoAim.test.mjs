@@ -2,7 +2,8 @@
 // and their dwell, and the clicks (left: Sail here, or a stop on a route; right: the stop or mark under the aim, else the last one).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ZOOM, fovFor, zoomStep, wheelZoom, pinchZoom, easeZoom, reticleRay, aimAt, fmtRangeLine, pickTarget, dwellStep, DWELL_S, stopUnder, binoClick, RETICLE_NDC_X } from '../ui/binoAim.js';
+import { fmtBearingRange } from '../../src/ui/binocularsHud.js';
+import { ZOOM, fovFor, zoomStep, wheelZoom, pinchZoom, easeZoom, reticleRay, aimAt, pickTarget, dwellStep, DWELL_S, stopUnder, binoClick, RETICLE_NDC_X } from '../ui/binoAim.js';
 
 test('zoom: 2× … 12× in steps, clamped at both ends; 7× keeps the glasses\' 6.5° field; eased toward the step', () => {
   assert.equal(fovFor(7), 6.5);
@@ -31,7 +32,7 @@ const camLooking = (yaw = 0, pitch = 0) => {
   const e = new Float64Array(16); e[0] = r[0]; e[1] = r[1]; e[2] = r[2]; e[8] = -f[0]; e[9] = -f[1]; e[10] = -f[2]; return e;
 };
 
-test('aim: the ray through the left eyepiece\'s cross; the point on the water; land flagged; the line reads bearing and miles', () => {
+test('aim: the ray through the left eyepiece\'s cross; the point on the water; land flagged; the plate reads bearing and range', () => {
   const d0 = reticleRay(camLooking(), 6.5, 0);
   assert.ok(Math.abs(d0.x) < 1e-12 && Math.abs(d0.z + 1) < 1e-12, 'no offset: straight ahead');
   const d = reticleRay(camLooking(), 6.5);
@@ -46,10 +47,9 @@ test('aim: the ray through the left eyepiece\'s cross; the point on the water; l
   const shore = aimAt(o, dir, (x, z) => (z < -200 ? 5 : -20));
   assert.ok(shore.land && shore.dist > 199 && shore.dist < 215, `a bank at 200 m is land (${shore.dist.toFixed(1)} m)`);
   assert.equal(aimAt(o, reticleRay(camLooking(0, 0.2), 6.5, 0), () => -20), null, 'the sky: nothing');
-  assert.equal(fmtRangeLine(87.2, 2593), '087°T · 1.4 nm');
-  assert.equal(fmtRangeLine(359.7, 463), '000°T · 0.25 nm');
-  assert.equal(fmtRangeLine(12, 120), '012°T · 120 m');
-  assert.equal(fmtRangeLine(null, null), '– – –°T · – – nm');
+  assert.equal(fmtBearingRange(229.3, 1574.6), '229°T · 1,575 m', 'the RNG plate: the bearing and the range of the same point');
+  assert.equal(fmtBearingRange(359.7, 463), '000°T · 463 m');
+  assert.equal(fmtBearingRange(null, null), '– – –°T · – – – m');
 });
 
 test('names: the nearest named thing inside the reticle\'s ring; a 0.4 s dwell names it; moving off clears it', () => {

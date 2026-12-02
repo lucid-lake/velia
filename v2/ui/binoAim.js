@@ -2,7 +2,8 @@
 // reticle rests on, and the clicks (left: Sail here or a stop, as the map's; right: the stop or mark under the aim, else the last).
 // Pure: no DOM, no engine (v2/tests/binoAim.test.mjs).
 //   zoom:   mag steps 2× … 12× (a wheel notch or a trackpad's 60 px a step), eased; fovFor(mag) keeps the glasses' 7× = 6.5°
-//   aim:    reticleRay(camera, fovDeg, aspectH) → the ray through the left eyepiece's cross; aimAt(o, d, heightAt) → { x, z, dist, land }
+//   aim:    reticleRay(camera, fovDeg) → the ray through the left eyepiece's cross; aimAt(o, d, heightAt) → { x, z, dist, bearing, land }:
+//           the click's point, and the RNG plate's range and bearing (one ray, one readout)
 //   name:   pickTarget(targets, o, d, fovDeg) → the nearest named thing inside the reticle's ring; a dwell of DWELL_S names it
 //   clicks: binoClick({ button, aim, target, route, mark, ct }) → the chartTarget call (chartTarget's own checks refuse land/shoal)
 import { BINO } from '../../src/boat/binoculars.js';
@@ -11,7 +12,6 @@ import { VIGNETTE } from '../../src/ui/binocularsView.js';
 
 export const ZOOM = { steps: [2, 3, 4, 5, 6, 7, 8, 10, 12], start: 7, notchPx: 60, tau: 0.09 };
 export const DWELL_S = 0.4;
-export const NM = 1852;
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -59,14 +59,6 @@ export function aimAt(o, d, heightAt, opts) {
   const x = o.x + d.x * dist, z = o.z + d.z * dist;
   return { x, z, dist, bearing: bearingOf(x - o.x, z - o.z), land: !!heightAt && heightAt(x, z) >= 0 };
 }
-// the rangefinder's line: "087°T · 1.4 nm" (two decimals under half a mile, metres under 0.1 nm)
-export function fmtRangeLine(bearing, m) {
-  if (bearing == null || m == null) return '– – –°T · – – nm';
-  const b = String(Math.round(bearing) % 360).padStart(3, '0'), nm = m / NM;
-  const d = nm < 0.1 ? `${Math.round(m / 10) * 10} m` : nm < 0.5 ? `${nm.toFixed(2)} nm` : `${nm.toFixed(1)} nm`;
-  return `${b}°T · ${d}`;
-}
-
 // the named thing under the reticle: each target { id, name, x, z, y?, r (its half-size, m) }; inside the ring when the angle off
 // the ray is under 4 % of the field plus the target's own half-size seen from the eye; the best fit wins
 export function pickTarget(targets, o, d, fovDeg, { maxM = 6000 } = {}) {
