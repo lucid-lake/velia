@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, hash, inBox } from '../v2/towns/buildings.js';
+import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, hash, inBox } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'v2/assets/towns');
@@ -32,6 +32,7 @@ export const RULES = Object.freeze({
   // roofs 8/12 to 12/12, the roof at least 45 % of the height). OSM carries no levels here, so the towns tool's storey roll (55 %
   // two storeys) is redone: two storeys only on a big footprint and wide enough to carry the roof share, a share of those
   house: Object.freeze({ rolled: [3.5, 6.5], oneM: 3.2, lowM: 2.6, twoM: 6.1, twoShare: 0.3, twoMinM2: 150, pitch: [8 / 12, 12 / 12], roofShare: 0.45 }),
+  lakeside: Object.freeze({ m: 150, stepM: 10, bearings: 24, waterM: -0.3 }),   // a house this near the lake faces it (render/buildings.js HOUSE.lakeM)
   types: Object.freeze({ maxM: 20, marginM: 4,
     motel: Object.freeze({ levels: [1, 2], storeyM: 2.9, extraM: 0.5, pitch: 4 / 12, maxRoofM: 3.5 }),
     hotel: Object.freeze({ levels: [3, 3], storeyM: 3.1, extraM: 0.7, pitch: 9 / 12, maxRoofM: 8 }),
@@ -86,6 +87,17 @@ export function typeShape(t, k, wid) {
   return { wall: lv * T.storeyM + T.extraM, roof: Math.min(wid / 2 * T.pitch, T.maxRoofM) };
 }
 
+// the way to the lake from (x, z) within RULES.lakeside.m: [dx, dz] (unit) toward the nearest water among the bearings, or null
+export function lakeward(heightAt, x, z) {
+  const L = RULES.lakeside;
+  for (let d = L.stepM; d <= L.m + 1e-6; d += L.stepM) {
+    let sx = 0, sz = 0;
+    for (let k = 0; k < L.bearings; k++) { const a = (k / L.bearings) * 2 * Math.PI, dx = Math.cos(a), dz = Math.sin(a); if (heightAt(x + dx * d, z + dz * d) < L.waterM) { sx += dx; sz += dz; } }
+    const n = Math.hypot(sx, sz); if (n > 1e-6) return [sx / n, sz / n];
+  }
+  return null;
+}
+
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
   const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]));
@@ -113,6 +125,17 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; }
+    // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
+    if (r.kind === KIND.house && !style && inBox(SETS.south.box, x, z)) {
+      const lk = lakeward(heightAt, x, z);
+      if (lk) {
+        // the long wall (−z) or the end (−x, its gable) toward the lake, whichever faces it more
+        const dz = lk[0] * -Math.sin(r.yaw) + lk[1] * -Math.cos(r.yaw), dx = lk[0] * -Math.cos(r.yaw) + lk[1] * Math.sin(r.yaw);
+        const end = Math.abs(dx) > Math.abs(dz) * 1.2;
+        if ((end ? dx : dz) < 0) r.yaw += Math.PI;
+        r.facade = LAKE_FACING | (end ? LAKE_END : 0); stats.lakeside = (stats.lakeside ?? 0) + 1;
+      }
+    }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
     else if (big || nearRegion(x, z)) out.lake.push(r);
     else stats.dropped++;

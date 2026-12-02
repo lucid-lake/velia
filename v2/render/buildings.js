@@ -43,6 +43,7 @@ export const HOUSE = Object.freeze({
   litShare: [0.3, 0.65], houseGain: 4.0,                                      // a lit window's share at night, its radiance × LOOK.winRad
   skyNeutral: 0.6,                                                           // the sky's light toward neutral (the tea house's rule: no blue cast)
   yardM: [3.5, 6.0], lotM: 5.0, treeN: [3, 6], lotTreeShare: 0.5, treeM: [20.0, 35.0], treeOffM: [1.5, 6.0],   // the yard; its trees (the forest's: yardTrees)
+  lakeM: 150, lakeOhM: 0.95, lakeRakeM: 0.6, lakeMetalShare: 0.65, deckM: 2.4,   // a lakeside house (within lakeM of the water): eaves, rakes, metal roofs, its deck
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
   wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
@@ -51,11 +52,11 @@ export const HOUSE = Object.freeze({
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
 // and how the vertex stage moves it (out along x by the rake, out along z by the eave, down by the eave's drop at the roof's
 // pitch, on the roof's height scale, down by the fascia's depth)
-export const PART = Object.freeze({ wall: 0, slope: 1, top: 2, bow: 3, gable: 4, fascia: 5, soffit: 6, chimney: 7, apron: 8 });
+export const PART = Object.freeze({ wall: 0, slope: 1, top: 2, bow: 3, gable: 4, fascia: 5, soffit: 6, chimney: 7, apron: 8, deck: 9, rail: 10 });
 export const CODE = Object.freeze({ pushX: 8, pushZ: 16, drop: 32, roofY: 64, fdown: 128 });
 // the blocks: the main body, the wing, the chimney (a big block's rooftop plant), the yard (a ring draped on the terrain round
 // the footprint). The yard's trees are the forest's own (yardTrees below, render/forest.js setYard)
-export const BLOCK = Object.freeze({ main: 0, wing: 1, chimney: 2, apron: 3 });
+export const BLOCK = Object.freeze({ main: 0, wing: 1, chimney: 2, apron: 3, deck: 4 });
 
 // the unit mesh, in blocks: each block x, z ∈ [−0.5, 0.5], y ∈ [0, 1] (walls: base to eaves; with CODE.roofY: eaves to ridge).
 // The main block: the walls (their bow third, x > 0.15: part bow, which a hull pinches to a point), the flat top, two slopes
@@ -124,6 +125,17 @@ export function unitMesh() {
     face([[s * 0.5, 0, -0.5], [s * 0.5, 0, 0.5], [s * 0.5, 1, 0.5], [s * 0.5, 1, -0.5]], [s, 0, 0], PART.chimney, [ch, ch, ch, ch], false);
   }
   face([[-0.5, 1, -0.5], [0.5, 1, -0.5], [0.5, 1, 0.5], [-0.5, 1, 0.5]], [0, 1, 0], PART.chimney, [ch, ch, ch, ch], false);
+  // a lakeside house's deck (block 4) off the main block's −z wall: x ∈ [−0.5, 0.5], z ∈ [−1, 0] (0 at the wall), y 0 (the ground)
+  // to 1 (the deck), its railing y 1 to 2 on the three open edges, both faces (the shader cuts the pickets); the far mesh keeps
+  // the deck and its skirt
+  const dk = BLOCK.deck, d4 = [dk, dk, dk, dk];
+  face([[-0.5, 1, -1], [0.5, 1, -1], [0.5, 1, 0], [-0.5, 1, 0]], [0, 1, 0], PART.deck, d4, true);
+  face([[-0.5, 0, -1], [0.5, 0, -1], [0.5, 1, -1], [-0.5, 1, -1]], [0, 0, -1], PART.deck, d4, true);
+  for (const sx of [-1, 1]) face([[sx * 0.5, 0, -1], [sx * 0.5, 0, 0], [sx * 0.5, 1, 0], [sx * 0.5, 1, -1]], [sx, 0, 0], PART.deck, d4, true);
+  for (const sg of [-1, 1]) {
+    face([[-0.5, 1, -1], [0.5, 1, -1], [0.5, 2, -1], [-0.5, 2, -1]], [0, 0, -sg], PART.rail, d4, false);
+    for (const sx of [-1, 1]) face([[sx * 0.5, 1, -1], [sx * 0.5, 1, 0], [sx * 0.5, 2, 0], [sx * 0.5, 2, -1]], [sx * sg, 0, 0], PART.rail, d4, false);
+  }
   // free vertices with their own (smooth) normals; a triangle wound counter-clockwise seen along `out` (its outside)
   const vtx = (p, part, n, code) => { V.push(p[0], p[1], p[2], part, n[0], n[1], n[2], code); return V.length / 8 - 1; };
   const tri3 = (a, b, c, out, isFar, P) => {
@@ -273,7 +285,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   @location(4) @interpolate(flat) info: vec4f, @location(5) @interpolate(flat) ex: vec4f, @location(6) rf: vec2f }
 @vertex fn vs(v: VI, @builtin(instance_index) k: u32) -> VO {
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
-  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
+  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
   let len = q.b.x; let wid = q.b.y; let base = g.x;
   let isBld = kind < ${KIND.hull}u;
   let house = isHouse(kind);
@@ -281,8 +293,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // the spread: a house's roof pitch and its eaves' height vary by its hash, so a row never repeats
   let roof = select(q.b.w, q.b.w * mix(${HOUSE.pitchK[0].toFixed(2)}, ${HOUSE.pitchK[1].toFixed(2)}, hr(rid, 13u)), house && pitched);
   let top = g.y + select(0.0, (hr(rid, 14u) - 0.5) * 0.9, house);
-  let oh = select(select(0.0, ${HOUSE.copingOhM.toFixed(2)}, isBld), ${HOUSE.ohM.toFixed(2)}, pitched);
-  let ohx = select(oh, ${HOUSE.rakeM.toFixed(2)}, pitched);
+  // the eaves: a lakeside house's deeper (snow country: the eave shades the lake glass and drops the snow clear of the deck)
+  let oh = select(select(0.0, ${HOUSE.copingOhM.toFixed(2)}, isBld), select(${HOUSE.ohM.toFixed(2)}, ${HOUSE.lakeOhM.toFixed(2)}, lakeH), pitched);
+  let ohx = select(oh, select(${HOUSE.rakeM.toFixed(2)}, ${HOUSE.lakeRakeM.toFixed(2)}, lakeH), pitched);
   let fh = select(select(0.0, ${HOUSE.copingM.toFixed(2)}, isBld), ${HOUSE.fasciaM.toFixed(2)}, pitched);
   let pitch = select(0.0, roof / max(wid * 0.5, 0.1), pitched);
   // the massing: an L (a cross-gabled wing inside the footprint) and a chimney, by the building's hash
@@ -330,6 +343,17 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     fx = select(-sgn * (len * 0.5 - 1.1), (hr(rid, 18u) - 0.5) * (len - BL) * 0.8, plant) + mx;
     fz = select(mCz + 0.15 * mW, (hr(rid, 19u) - 0.5) * (wid - BW) * 0.8, plant) + mz;
   }
+  var deckY = 0.0;
+  if (blk == ${BLOCK.deck}u) {
+    // the deck: along the main block's −z wall (the lake's side), its top at the floor, its railing a metre over it
+    // (on a lake end: along the −x end wall instead, the mesh turned a quarter about y)
+    let dl = select(min(len * 0.75, len - 1.0), min(wid * 0.8, wid - 0.6), lakeEnd) * select(0.0, 1.0, lakeH && pitched && style == 0u); let dd = ${HOUSE.deckM.toFixed(2)};
+    deckY = top - q.b.z + ${HOUSE.footM.toFixed(2)} + 0.1;
+    let on = select(0.0, 1.0, dl > 0.0);
+    fx = v.p.x * dl; fz = -wid * 0.5 + v.p.z * dd * on; nf = v.n.xyz;
+    if (lakeEnd) { fx = -len * 0.5 + v.p.z * dd * on; fz = -v.p.x * dl; nf = vec3f(v.n.z, v.n.y, -v.n.x); }
+    ly = select(deckY + (v.p.y - 1.0) * 1.0, mix(base, deckY, v.p.y), v.p.y <= 1.001);
+  }
   if (blk == ${BLOCK.apron}u) {
     let i = u32(v.p.y + 0.5); let out = select(e, 0.0, i >= 8u);
     fx = v.p.x * (len * 0.5 + out); fz = v.p.z * (wid * 0.5 + out); ly = yardH(k, i) + 0.07;
@@ -350,7 +374,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
     let wv = desat(wallC, 0.25) * vec3f(1.04, 1.0, 0.93) * (0.55 + 0.25 * hr(rid, 7u));   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
-    let metal = hr(rid, 8u) < select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u);
+    let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
     if (part == ${PART.gable}u) { mat = 9u; alb = wv; }
@@ -365,18 +389,24 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x5e5b55))}; }
     if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
   }
+  if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
+  if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
   if (part == ${PART.apron}u) { mat = 10u; alb = select(${v3(hexLin(0x3a3b3b))}, ${v3(hexLin(0x3a3529))}, house) * (0.8 + 0.25 * hr(rid, 27u)); }
   o.alb = alb;
   o.wl = vec4f(select(along, fx, part == ${PART.apron}u), select(ly - base, fz, part == ${PART.apron}u), halfX, top - ly);
+  if (blk == ${BLOCK.deck}u) { o.wl = vec4f(select(fz, fx, abs(nf.x) < 0.5), ly - deckY, select(fz, fx, lakeEnd), 0.0); }
   let ground = top - q.b.z - base;
   let lit = select(q.c.z, mix(${HOUSE.litShare[0].toFixed(2)}, ${HOUSE.litShare[1].toFixed(2)}, hr(rid, 11u)), house);
   // info.y: the kind, the style (× 16), the main block's front (+z) wall (256) and back (−z) wall (512), a lakeside house (1024)
-  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, blk == 0u && wallPart && v.n.z < -0.5) + select(0u, 1024u, lakeH);
+  // (512 is the lake's wall: the −z wall, or on a lake end the −x end wall and its gable)
+  let lakeWall = select(blk == 0u && wallPart && v.n.z < -0.5, blk == 0u && (wallPart || part == ${PART.gable}u) && v.n.x < -0.5, lakeEnd);
+  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH);
   o.info = vec4f(f32(mat), f32(kind + 16u * style + faceBits), lit, hb);
   // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
   let doorX = -sgn * len * mix(0.05, 0.25, hr(rid, 12u));
   let frontOrYard = (blk == 0u && wallPart && v.n.z > 0.5) || part == ${PART.apron}u;
-  let door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
+  var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
+  if (house && roofPart) { door = 0.5 * BW * sqrt(1.0 + pitch * pitch); }   // a roof: its slope's length from the ridge to the walls' line
   o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(0.0, oh, pitched));
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
@@ -472,7 +502,7 @@ ${SHORE_LIGHT_WGSL}
     let ww = select(select(0.5 + 0.25 * fract(hb * 7.31), 0.7, motel || hotel || condo), 1.15, lakeW);
     let isDoor = abs(v.wl.x - v.ex.y) < 0.55 && fl == 0.0 && style == 0u;
     let doorBay = abs(floor(v.ex.y / bay + 0.5) - ci) < 0.5 && fl == 0.0 && style == 0u;
-    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > select(0.15, -1.0, style != 0u) && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
+    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > select(0.15, -1.0, style != 0u || lakeW) && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
     let sharp = 1.0 - smoothstep(0.3, 0.8, max(fwx, fwy) / 0.35);
     // a motel's front: a door and a slider in every bay; the lake wall: tall glass, floor to near the ceiling
     let wx0 = select(0.0, 0.35, motel && frontW);
@@ -508,6 +538,14 @@ ${SHORE_LIGHT_WGSL}
       let fin = band(fract(v.wl.x / (2.0 * bay) + 0.5), 0.0, 0.05, fwx / (2.0 * bay));
       A = mix(A, ${v3(hexLin(0x2e2822))}, fin * mix(0.5, 1.0, sharp));
     }
+    if (lakeW && mat == 9u) {
+      // a lake end's gable: a tall window up into it over the lake glass, framed
+      let up = -v.wl.w;
+      let gw = band(v.wl.x, -0.95, 0.95, fwx * 0.5) * band(up, 0.25, 2.1, fwy * 0.5);
+      let gi = band(v.wl.x, -0.87, 0.87, fwx * 0.5) * band(up, 0.33, 2.02, fwy * 0.5) * (1.0 - band(v.wl.x, -0.03, 0.03, fwx * 0.5));
+      A = mix(A, trimC, mix(0.1, gw - gi, sharp));
+      A = mix(A, ${v3(hexLin(HOUSE.glass))}, mix(0.25 * gw, gi, sharp)); rough = mix(rough, 0.12, gi);
+    }
     if (hotel && mat == 1u) {
       // the hotel's ground storey in local granite, the timber above it
       let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
@@ -541,11 +579,33 @@ ${SHORE_LIGHT_WGSL}
     A = mix(A, A * vec3f(0.9, 1.02, 0.85), smoothstep(0.55, 0.85, vnoise(v.rf * 0.35 + id)));
     rough = 0.93; specK = 0.6;
   }
+  if (mat == 11u) {
+    // the deck: boards along it on the top (a gap every 14 cm), the skirt dark with its posts every 1.8 m
+    let fw = max(fwidth(v.wl.x), 1e-4);
+    if (n.y > 0.5) { A *= mix(0.92, 1.0 - 0.45 * band(fract(v.world.x * 0.0 + v.wl.z / 0.14), 0.0, 0.12, max(fwidth(v.wl.z) / 0.14, 1e-4)), 1.0 - smoothstep(0.3, 0.8, fwidth(v.wl.z) / 0.14)); rough = 0.8; }
+    else { A *= 0.45 + 0.4 * band(fract(v.wl.x / 1.8), 0.0, 0.08, fw / 1.8); ao *= 0.7; }
+  }
+  if (mat == 12u) {
+    // the railing: a cap rail, a bottom rail and pickets every 13 cm; between them open (cut), their mean coverage when small
+    let fw = max(fwidth(v.wl.x), 1e-4); let fy = max(fwidth(v.wl.y), 1e-4);
+    let solid = max(band(v.wl.y, 0.92, 1.02, fy * 0.5), band(v.wl.y, 0.06, 0.14, fy * 0.5));
+    let pk = band(fract(v.wl.x / 0.13), 0.0, 0.3, fw / 0.26);
+    let sharpR = 1.0 - smoothstep(0.3, 0.9, fw / 0.13);
+    let cov = mix(0.42, max(solid, pk), sharpR);
+    if (cov < hash2(floor(v.pos.xy)) * 0.98 + 0.01) { discard; }
+    rough = 0.8;
+  }
   if (mat == 4u) {
     // standing-seam metal: a seam every 0.45 m along the ridge catches the light; aged paint, not shiny
     let u = v.rf.x / 0.45; let fw = max(fwidth(u), 1e-4); let sh = 1.0 - smoothstep(0.2, 0.6, fw);
     let seam = band(fract(u), 0.0, 0.07, fw * 0.5);
     A *= mix(1.0, 1.0 + 0.35 * seam, sh) * (0.93 + 0.1 * vnoise(v.rf * vec2f(0.2, 0.6) + id));
+    // a lakeside house's snow guards: two rows of bars above the eave, so the snow drops in small slides, not over the deck
+    if ((u32(v.info.y + 0.5) & 1024u) != 0u) {
+      let te = v.ex.y - v.rf.y; let fy = max(fwidth(te), 1e-4); let shG = 1.0 - smoothstep(0.2, 0.6, fy / 0.08);
+      let rowG = max(band(te, 0.5, 0.58, fy * 0.5), band(te, 1.3, 1.38, fy * 0.5));
+      A = mix(A, A * 0.5, rowG * mix(0.5, 1.0, shG));
+    }
     rough = 0.5;
   }
   if (mat == 5u) { A *= 0.85 + 0.25 * vnoise(v.rf * 0.3 + id); rough = 0.95; specK = 0.5; }

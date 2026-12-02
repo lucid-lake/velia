@@ -772,6 +772,12 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   exterior walkway's slab, shadow and railing on the upper floor), the 2013 three-storey timber hotel's two buildings (51 × 23 m,
   storeys of 3.1 m, a granite ground storey, balconies, a 9/12 roof), 11 1970s condo buildings (two or three storeys, 10/12
   gables, decks, a fin every two bays). The casinos and the 9-storey resort keep their towers (the towns data, 31–63 m).
+- **Lakeside houses (2026-12-02):** a south-shore house with the lake within 150 m (1,044 of them; `lakeward`, RULES.lakeside: the
+  nearest water over 24 bearings) is turned to face it: its −z wall, or its −x end where the lake lies off the end (the facade
+  byte's LAKE_FACING and LAKE_END; the yaw flipped by half a turn, the footprint unchanged). It gets a deck on that side (block 4:
+  2.4 m deep, its top at the floor, a railing with pickets cut in the fragment stage, 20 triangles; the far mesh keeps the deck),
+  tall lake glass on that wall (and a tall window up into the gable on a lake end), eaves of 0.95 m and rakes of 0.6 m (were
+  0.55 and 0.35), a standing-seam roof on 65 % with two rows of snow guards over the eave.
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's
