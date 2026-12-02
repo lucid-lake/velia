@@ -26,7 +26,7 @@ export const STATIONS = Object.freeze([
   [-0.94, 0.64, 0.55, 2.28], [-0.30, 0.64, 0.55, 2.31], [0.40, 0.63, 0.56, 2.29], [1.00, 0.60, 0.62, 2.21], [1.50, 0.52, 0.80, 2.12],
   [2.10, 0.44, 1.06, 2.02], [2.70, 0.31, 1.38, 1.96], [3.10, 0.20, 1.63, 1.93],
 ]);
-const BOOM = Object.freeze({ z0: 3.0, z1: 6.08, y0: 1.78, y1: 1.97, r0: 0.17, r1: 0.075 });
+const BOOM = Object.freeze({ z0: 3.0, z1: 6.08, y0: 1.8, y1: 1.97, r0: 0.13, r1: 0.065 });
 
 // a superellipse ring across the body at station z (n points, exponent e: rounded-square)
 const ring = (z, a, yb, yt, n, e = 2.5) => { const yc = (yb + yt) / 2, b = (yt - yb) / 2; return Array.from({ length: n }, (_, i) => { const t = (i / n) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.abs(c) ** (2 / e), yc + b * Math.sign(s) * Math.abs(s) ** (2 / e), z]; }); };
@@ -75,6 +75,8 @@ function body(lod) {
     if (near) {
       const toe = [[x, 0.32, -2.05], [x, 0.17, -1.9], [x, 0.07, -1.68], [x, 0.04, -1.4], [x, 0.04, 1.55], [x, 0.07, 1.7]];
       B.tube(toe, 0.042, 8, S.metal);
+      B.box(x - 0.05, 0.0, 1.2, x + 0.05, 0.035, 1.55, S.dark);   // the skid's wear shoe aft
+      B.box(x * 0.92 - 0.12, 0.3, -0.35, x * 0.92 + 0.12, 0.33, 0.05, S.metal);   // the boarding step on the front cross tube's side
       for (const z of [-0.85, 1.05]) B.tube([[x, 0.04, z], [x * 0.93, 0.36, z], [x * 0.72, 0.6, z], [x * 0.42, z > 0 ? 0.72 : 0.62, z]], 0.045, 8, S.metal);
     } else {
       B.box(x - 0.04, 0.0, -1.85, x + 0.04, 0.08, 1.6, S.metal);

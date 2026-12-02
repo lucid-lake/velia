@@ -9,6 +9,7 @@
 import { buildTracks, createHelicopters, flybyTrack, parseHeli, DAY } from '../sim/helicopter.js';
 import { createHeliRender } from '../render/helicopter.js';
 import { createHeliSound } from './helicopter-sound.js';
+import { createHeliGlance } from '../sim/heliGlance.js';
 
 const OUT_M = 200;   // m from the slip: out of the marina's basin
 const STEADY = Object.freeze({ s: 6, rad: 1.2 * Math.PI / 180 });   // her heading turning under 1.2°/s for 6 s: steady
@@ -18,6 +19,7 @@ const KEEP_M = 3000;   // m: a helicopter nearer the player than this is never r
 export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full' }) {
   const opt = parseHeli(flags.heli);
   const R = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
+  const G = createHeliGlance({ on: !(flags.heliglance === '0' || flags.heliglance === 0 || flags.heliglance === false || flags.heliglance === 'off') });
   let S = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
   const self = {
     on: true,   // the harness's A/B (hook.heli.on)
@@ -36,6 +38,9 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       return self;
     },
     setAudio(audio) { if (!sound && audio && tier === 'full') sound = createHeliSound({ audio }); },
+    glance: G,
+    // the look up at a passing helicopter (sim/heliGlance.js): the follow camera's pose in, the pose to draw out
+    look(dt, pose, input) { return S && active ? G.step(dt, pose, { helis: S.helis, input }) : pose; },
     hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
     post(dt, ctx = {}) {
       if (!S) return;
@@ -79,7 +84,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       if (!S) return null;
       return { tier, mode: opt.mode, birth: self.birth ? { x: Math.round(self.birth.x), z: Math.round(self.birth.z), headingDeg: Math.round(self.birth.headingDeg), sailSide: self.birth.sailSide ?? 0, berth: !!self.birth.berth } : null, shift: S.stats.shift, departures: S.stats.departures, sunset: S.stats.sunset, cuts: S.stats.cuts,
         helis: S.helis.map((H) => ({ id: H.id, flight: H.flight, tIn: +H.tIn.toFixed(1), on: H.pose.on, x: Math.round(H.pose.x), y: Math.round(H.pose.y), z: Math.round(H.pose.z), kn: +(H.pose.v / 0.514444).toFixed(0), bankDeg: +(H.pose.bank * 180 / Math.PI).toFixed(1), pitchDeg: +(H.pose.pitch * 180 / Math.PI).toFixed(1), headingDeg: +(H.pose.heading * 180 / Math.PI).toFixed(1) })),
-        render: { ...R.stats }, sound: sound ? { ...sound.stats } : null };
+        render: { ...R.stats }, sound: sound ? { ...sound.stats } : null, glance: { ...G.stats, on: G.on } };
     },
   };
   return self;

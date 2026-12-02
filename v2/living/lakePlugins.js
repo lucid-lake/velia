@@ -202,6 +202,7 @@ const HELI = {
       h.attach({ groundAt: (x, z) => c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: heliBirth(c, true), boat, sunsetH: heliSunset(), birthNow: (out = false) => heliBirth(c, false, out) });
     },
     'audio.late': (h, c, audio) => h.setAudio(audio),
+    'camera.sail': (h, c, pose, dt, input) => h.look(dt, pose, input),   // the look up at a passing helicopter (Sail's follow camera)
     'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race }),
     'night.lights': (h, c, n, out, o) => (o.on && !c.regatta?.on ? n + h.lights(out, n * 8, { sunElevDeg: o.sunElevDeg }) : n),
     'scene.solid2': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.draw(pass, cc); },
@@ -638,6 +639,7 @@ export const ORDER = {
   'sim.tessie': ['tessie'],
   'camera.cruise': ['fireworks'],
   'camera.race': ['fireworks'],
+  'camera.sail': ['heli'],
   'race.salute': ['fireworks'],
   'show.t': ['fireworks'],
   'sim.show': ['fireworks'],

@@ -41,6 +41,7 @@ const RECORDED = {
   'sim.tessie': ['tessie'],
   'camera.cruise': ['fireworks'],
   'camera.race': ['fireworks'],
+  'camera.sail': ['heli'],
   'race.salute': ['fireworks'],
   'show.t': ['fireworks'],
   'sim.show': ['fireworks'],

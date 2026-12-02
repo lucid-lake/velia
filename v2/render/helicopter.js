@@ -34,38 +34,76 @@ fn hn3(p: vec3f) -> f32 {
 }
 // a band [a, b] in t, antialiased by w
 fn band(t: f32, a: f32, b: f32, w: f32) -> f32 { return smoothstep(a - w, a + w, t) * (1.0 - smoothstep(b - w, b + w, t)); }
+// the boats' light (render/kayaks.js shade), its mirror and highlight scaled by spK (matte paint keeps a soft sheen; the glass a mirror)
+fn shadeH(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32) -> vec3f {
+  let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
+  let eSun = sunPerp(); let eSky0 = ambientAt(n); let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
+  let f0 = mix(vec3f(0.04), alb, metal);
+  let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky);
+  var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
+  let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  return diff + (skyMirror(R) * fres * (1.0 - 0.8 * rough) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
+}
 @fragment fn fsSolid(v: HV) -> @location(0) vec4f {
   let lp = v.lp; let p3 = HI[v.inst * ${REC}u + 3u];
   let aaY = max(fwidth(lp.y), 1e-4); let aaZ = max(fwidth(lp.z), 1e-4);
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
   let lo = hn3(lp * 2.1); let hi = hn3(lp * 23.0);
-  let trim = select(vec3f(0.36, 0.04, 0.035), vec3f(0.035, 0.07, 0.18), p3.w > 0.5);   // deep red (the second: navy)
-  var alb = vec3f(0.74, 0.74, 0.72) * (0.96 + 0.04 * hi); var rough = 0.3 + 0.08 * lo; var metal = 0.0;
+  let trim = select(vec3f(0.34, 0.035, 0.03), vec3f(0.03, 0.065, 0.17), p3.w > 0.5);   // the main stripe: deep red (the second: navy)
+  let trim2 = select(vec3f(0.03, 0.065, 0.17), vec3f(0.34, 0.035, 0.03), p3.w > 0.5);  // the pinstripe under it: navy (red)
+  // matte paint: a broad, soft sheen (no plastic gloss), a faint orange peel
+  var alb = vec3f(0.70, 0.705, 0.69) * (0.97 + 0.03 * hi); var rough = 0.5 + 0.08 * lo; var metal = 0.0; var spK = 0.55;
+  var emit = vec3f(0.0);
   switch (v.slot) {
     case ${SLOT.body}u: {
-      // the cheat line and the belly in the trim colour, along the cabin and the engine bay (not the boom)
       let cab = 1.0 - smoothstep(2.9 - aaZ, 2.9 + aaZ, lp.z);
-      let belly = band(lp.y, 0.6, 0.82, aaY) * smoothstep(0.3, 0.42, abs(lp.x)) * cab;
-      let line = band(lp.y, 0.98, 1.1, aaY) * cab * step(-2.25, lp.z);
-      alb = mix(alb, trim * (0.94 + 0.06 * hi), max(belly, line));
-      // panel seams (the doors' and the cowl's) and a little exhaust soot aft
-      let seam = 1.0 - smoothstep(0.0, aaZ * 1.2 + 0.006, min(abs(lp.z - 0.12), min(abs(lp.z - 1.02), abs(lp.z + 0.72))));
-      alb *= 1.0 - 0.2 * seam * step(0.6, lp.y) * cab;
-      alb = mix(alb, vec3f(0.08, 0.075, 0.07), smoothstep(2.4, 3.1, lp.z) * smoothstep(1.35, 1.0, lp.y) * 0.5 * cab);
-      // the bubble: the windscreen over the nose and the roof's front (a centre post), the four doors' windows (their frames)
-      let side = abs(lp.x);
-      let front = step(lp.z, -0.7) * smoothstep(0.93 - aaY, 0.93 + aaY, lp.y + 0.12 * smoothstep(-1.2, -2.3, lp.z)) * (1.0 - band(lp.x, -0.02, 0.02, max(fwidth(lp.x), 1e-4)));
-      let door = band(lp.z, -0.66, 0.98, aaZ) * band(lp.y, 1.13, 2.06, aaY) * step(0.3, side) * (1.0 - band(lp.z, 0.06, 0.18, aaZ));
-      let glass = max(front * step(lp.y, 2.4), door);
-      if (glass > 0.5) { alb = vec3f(0.02, 0.026, 0.03); rough = 0.03; }
+      let side = abs(lp.x); let sideK = smoothstep(0.3, 0.42, side);
+      // the livery: a broad stripe low along the cabin and the engine bay, a pinstripe under it, the belly white
+      let stripe = band(lp.y, 0.70, 0.96, aaY) * sideK * cab * step(-2.3, lp.z);
+      let pin = band(lp.y, 1.0, 1.05, aaY) * sideK * cab * step(-2.2, lp.z);
+      alb = mix(alb, trim * (0.95 + 0.05 * hi), stripe); alb = mix(alb, trim2, pin);
+      // panel lines: the doors' edges, the cowl's, the belly's seam; a little exhaust soot aft
+      let seamZ = min(min(abs(lp.z + 0.70), abs(lp.z - 0.12)), min(abs(lp.z - 1.00), abs(lp.z - 1.45)));
+      let seam = (1.0 - smoothstep(0.0, aaZ * 1.2 + 0.005, seamZ)) * step(0.62, lp.y) * cab;
+      let seamY = (1.0 - smoothstep(0.0, aaY * 1.2 + 0.005, abs(lp.y - 2.08))) * sideK * cab;
+      alb *= 1.0 - 0.22 * max(seam, seamY);
+      alb = mix(alb, vec3f(0.09, 0.085, 0.08), smoothstep(2.4, 3.1, lp.z) * smoothstep(1.35, 1.0, lp.y) * 0.45 * cab);
+      // the bubble's panes, each with its frame: the windscreen in two halves (a centre post), the chin windows under it, the four
+      // doors' windows (rounded corners), the skylight strip over the seats
+      let fw = 0.055;
+      var pane = -1.0;   // > 0 inside a pane (its depth from the edge, m); the frame where it is near 0
+      // the windscreen: forward of the door post, over the chin line, both sides of the centre post
+      let ws = min(min(-0.70 - lp.z, lp.y - (0.98 + 0.10 * smoothstep(-1.4, -2.3, lp.z))), min(2.22 - lp.y, abs(lp.x) - 0.025));
+      pane = max(pane, ws);
+      // the chin windows: low at the nose, either side
+      let chin = min(min(-1.55 - lp.z, lp.y - 0.70), min(0.90 - lp.y, abs(lp.x) - 0.1));
+      pane = max(pane, chin);
+      // the doors' windows: rounded rectangles on each side (front door z -0.66..0.06, rear door 0.18..0.95)
+      let dy = min(lp.y - 1.12, 2.02 - lp.y);
+      let d1 = min(min(lp.z + 0.64, 0.05 - lp.z), dy) - 0.0; let d2 = min(min(lp.z - 0.19, 0.93 - lp.z), dy);
+      pane = max(pane, max(d1, d2) * step(0.35, side) - select(0.0, 9.0, side < 0.35));
+      if (pane > -fw) {
+        let frameK = 1.0 - smoothstep(fw - aaZ, fw + aaZ, pane + fw);   // the frame band just outside the glass
+        if (pane > 0.0) {
+          // tinted glass with the cabin behind it: dark seats and a figure's shoulders low down, the far windows' light high up
+          let depthIn = smoothstep(0.0, 0.08, pane);
+          let inside = mix(vec3f(0.035, 0.04, 0.045), vec3f(0.11, 0.12, 0.13), smoothstep(1.25, 1.9, lp.y));
+          alb = mix(vec3f(0.06, 0.07, 0.08), inside, 0.6) * depthIn + vec3f(0.06, 0.07, 0.08) * (1.0 - depthIn);
+          rough = 0.06; spK = 1.0;
+        } else { alb = vec3f(0.07, 0.07, 0.075); rough = 0.45; }   // the frames: black rubber and paint
+        alb = mix(alb, vec3f(0.12, 0.12, 0.125), frameK * step(pane, 0.0));
+      }
     }
-    case ${SLOT.dark}u: { alb = vec3f(0.06, 0.062, 0.066) * (0.9 + 0.2 * lo); rough = 0.45; }
-    case ${SLOT.metal}u: { alb = vec3f(0.62, 0.63, 0.64) * (0.9 + 0.1 * lo); rough = 0.32; metal = 0.85; }
-    case ${SLOT.red}u: { alb = mix(vec3f(0.74, 0.74, 0.72), trim, smoothstep(2.35, 2.45, lp.y) + (1.0 - smoothstep(1.55, 1.65, lp.y))); }
+    case ${SLOT.dark}u: {   // the engine bay's louvres (dark slats), the mast, the gearbox
+      let slat = 0.5 + 0.5 * sin(lp.y * 60.0);
+      alb = vec3f(0.07, 0.072, 0.076) * (0.75 + 0.35 * slat) * (0.9 + 0.2 * lo); rough = 0.5; spK = 0.6;
+    }
+    case ${SLOT.metal}u: { alb = vec3f(0.55, 0.56, 0.57) * (0.88 + 0.12 * lo); rough = 0.42; metal = 0.7; spK = 0.8; }   // the skids: brushed aluminium
+    case ${SLOT.red}u: { alb = mix(vec3f(0.70, 0.705, 0.69), trim, smoothstep(2.35, 2.45, lp.y) + (1.0 - smoothstep(1.55, 1.65, lp.y))); rough = 0.5; spK = 0.55; }
     default: {}
   }
-  return finish(shade(v.world, n, alb, rough, metal, 0.0), v.pos.xy, v.world);
+  return finish(shadeH(v.world, n, alb, rough, metal, spK) + emit, v.pos.xy, v.world);
 }
 fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f { var Tair = vec3f(1.0); let inS = aerialParts(px, world, &Tair); return vec4f(rgb * Tair + inS * a, a); }
 // the rotors: two blades each, angle ang (rad) turning counter-clockwise from above (the main; the tail its own way); in the disc
@@ -75,8 +113,8 @@ fn blades(th: f32, ang: f32, r: f32, chord: f32, trail: f32, px: f32) -> f32 {
   let d = fract((th - ang) / ${f(Math.PI)}) * ${f(Math.PI)};
   let cw = max(chord / max(r, 0.05), px);
   let edge = (chord / max(r, 0.05)) / cw * (1.0 - smoothstep(0.0, cw, d));
-  let blur = 0.32 * exp(-d / trail) * min(1.0, trail / (px * 3.0));
-  return clamp(max(edge * 0.9, blur), 0.0, 0.92);
+  let blur = 0.36 * exp(-d / trail) * min(1.0, trail / (px * 3.0));
+  return clamp(max(edge * 0.95, blur), 0.0, 0.95);
 }
 @fragment fn fsRotor(v: HV) -> @location(0) vec4f {
   let lp = v.lp; let p3 = HI[v.inst * ${REC}u + 3u];

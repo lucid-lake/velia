@@ -206,6 +206,14 @@ once, nothing after it.
   500-1,500 ft) so a pass sits under the frame's top; the frame test leaves out the sails' side (`SAIL_DEG`) and the two dials
   (`HUD_DEG`). The fleet waits while the menu card is up; a marina start is timed once the harbour pilot has her out on a steady
   heading (retried every 8 s, never moving a helicopter within 3 km).
+- **The look up (sim/heliGlance.js, the 'camera.sail' anchor).** A person in the cockpit hears the rotors and raises their head:
+  when a pass is audible (≤ 600 m) and about 5 s from its closest point (or has just gone over within 320 m) and within the head's
+  reach (±75° of the view), the follow camera's aim turns toward it (the eye stays: a head, not a crane) on a critically damped
+  spring behind an eased aim (≈ 1.1 s, trailing it), follows the crossing (≥ 3.6 s, on while it still draws nearer, ≤ 7.5 s),
+  then drifts back (≈ 1.5 s). Capped at 75° each way and 36° up. Never while the player steers hard, pulls a sheet or holds a
+  trim key, turns the camera, sits at the helm, races, plays Tessie, under the menu card or the marina's intro, the boat turning
+  fast (a tack, a gybe), or within 3 min of the last look; a camera input hands the camera back in ≈ 0.25 s. `?heliglance=0` and
+  the reduced-motion preference turn it off.
 - **Motion (never cheated).** Each route is a polyline with fillets sized for a 24° bank at the corner's speed, the heading eased
   along the path (a roll-in, `FLY.rollM`), the speed profile accel-limited (±1.2 m/s²) and capped by the bank (≤ 30°), the
   altitude terrain-following (≤ 5 m/s up, ≤ 4 m/s down), the bank coordinated (atan(v²κ/g)), nose down with speed, up in a flare;

@@ -87,7 +87,7 @@ export const ROUTES = Object.freeze({
   // out along the north side), up the west shore off the map; back down the east shore past Zephyr Cove, the Stateline casinos,
   // Lakeside and Ski Run
   cl: Object.freeze({ name: 'Circle the Lake', dur: 2700, pts: [w(A, 110, 300), w(P.keys, 110, 140), w(P.pope, 100, 120), w(P.baldwin, 90, 110), w(P.mouth, 75, 70),
-    w(P.bayS, 65, 55), w(P.baySW, 65, 50), w(P.headS, 60, 55), w(P.headN, 65, 50), w(P.bayN, 70, 50), w(P.bayNE, 80, 60), w(P.mouth, 110, 120),
+    w(P.bayNE, 70, 55), w(P.bayN, 65, 50), w(P.headN, 60, 55), w(P.headS, 65, 50), w(P.baySW, 70, 50), w(P.bayS, 80, 60), w(P.mouth, 110, 120),
     w(P.rubicon, 110, 70), w(P.westN, 110, 150), w(P.northW, 110, 220), w(P.beyondW, 110, 300), GAP,
     w(P.beyondE, 110, 300), w(P.northE, 110, 200), w(P.eastN, 110, 150), w(P.zephyr, 110, 110), w(P.eastS, 100, 90), w(P.stateOff, 80, 60), w(P.lakeside, 80, 50),
     w(P.skiRunS, 80, 50), w(P.skiRunW, 100, 70), w(P.inland, 110, 300), w(A, 0, 0)] }),
@@ -380,7 +380,7 @@ export function inFrame(p, eye, headingDeg, V = VIEW.open, marginDeg = 3, sailSi
 // maxS from now and stays in it, big enough to read (≥ minPx), for as long as the routes allow; it starts at least farM off (it
 // comes in from the distance, never pops). The seed picks among the best few. Without such a phase: the nearest pass.
 // → { heli (index), phase, t (s to the first readable frame), frameS (s readable in the frame), px (the biggest), d, slant (closest) } | null
-export const BIRTH_PASS = Object.freeze({ minS: 15, maxS: 100, spanS: 150, berthMinS: 55, berthMaxS: 150, farM: 1500, minPx: 16, minFrameS: 4, speeds: Object.freeze([1.4]), stepS: 4, probeS: 1, keep: 0.85, nearM: 450 });
+export const BIRTH_PASS = Object.freeze({ minS: 15, maxS: 100, spanS: 150, berthMinS: 55, berthMaxS: 150, hearM: 600, lookYawDeg: 75, lookPitchDeg: 36, besideM: 170, lookM: 260, farM: 1500, minPx: 16, minFrameS: 4, speeds: Object.freeze([1.4]), stepS: 4, probeS: 1, keep: 0.85, nearM: 450 });
 // in play (a retry on a live page): a coarser search, a quarter of the work
 export const PLAY_PASS = Object.freeze({ ...BIRTH_PASS, stepS: 8, probeS: 2 });
 export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, speed = null }, { tracks, hour = 15, seed = 1, sunsetH = DAY.sunsetH, fleet = FLEET, K = BIRTH_PASS, only = null, frameOnly = false } = {}) {
@@ -398,21 +398,34 @@ export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, 
       if (!p0 || Math.hypot(p0.x - x, p0.z - z) < K.farM) continue;
       let frameS = Infinity, first = 0, px = Infinity, dmin = 0, slant = 0, ok = true;
       for (const u of (Number.isFinite(speed) && !berth ? [Math.min(6, speed)] : K.speeds)) {
-        let fs = 0, f0 = -1, pk = 0, dm = Infinity, sl = 0;
+        let fs = 0, f0 = -1, pk = 0, dm = Infinity, sl = 0, tm = 0, heard = 0, look = false;
         for (let t = K.probeS; t <= K.spanS; t += K.probeS) {
           const r = poseAtPhase(heli, tracks, p + t, q);
           if (!r) break;
           const eye = { x: x + sx * u * t, z: z + sz * u * t }, v = inFrame(r, eye, headingDeg, V, 3, sailSide);
-          if (v.d < dm) { dm = v.d; sl = v.slant; }
+          if (v.d < dm) { dm = v.d; sl = v.slant; tm = t; }
           if (v.on && v.px >= K.minPx) { fs += K.probeS; if (f0 < 0) f0 = t; pk = Math.max(pk, v.px); }
+          // the look up (sim/heliGlance.js): where it is when its sound first carries; a head turns that way within its reach
+          if (!look && t >= K.minS && v.slant <= K.hearM && Math.abs(v.az) <= K.lookYawDeg && v.el >= 1 && v.el <= K.lookPitchDeg) { look = true; heard = t; }
         }
-        if (f0 < K.minS || f0 > K.maxS || fs < K.minFrameS) { ok = false; if (dm <= K.nearM) near.push({ heli: hi, phase: p, t: 0, frameS: 0, px: 0, d: Math.round(dm), slant: Math.round(sl) }); break; }
+        if (f0 < K.minS || f0 > K.maxS || fs < K.minFrameS) {
+          ok = false;
+          if (dm <= K.nearM && tm <= K.maxS + 10 && (look ? heard <= K.maxS : tm >= K.minS + 10)) near.push({ heli: hi, phase: p, t: heard, frameS: 0, px: 0, d: Math.round(dm), slant: Math.round(sl), look });
+          break;
+        }
         frameS = Math.min(frameS, fs); first = Math.max(first, f0); px = Math.min(px, pk); dmin = Math.max(dmin, dm); slant = Math.max(slant, sl);
       }
       if (ok) cands.push({ heli: hi, phase: p, t: first, frameS, px: Math.round(px), d: Math.round(dmin), slant: Math.round(slant), score: frameS + 0.25 * px - 0.06 * first });
     }
   });
-  if (!cands.length) { if (frameOnly || !near.length) return null; const b = Math.min(...near.map((c) => c.d)); const pool = near.filter((c) => c.d <= b + 100); return pool[Math.floor(h01(seed, 7272) * pool.length)]; }
+  // none in the frame: a close pass the player hears and turns to look at (the glance), passing beside (not overhead) at ≈ 250 m
+  if (!cands.length) {
+    const L1 = near.filter((c) => c.look && c.d >= K.besideM), L = L1.length ? L1 : near.filter((c) => c.look);   // beside, side-on (head-on it is a dot)
+    const pool0 = L.length ? L : frameOnly ? [] : near;
+    if (!pool0.length) return null;
+    const b = Math.min(...pool0.map((c) => Math.abs(c.d - K.lookM))); const pool = pool0.filter((c) => Math.abs(c.d - K.lookM) <= b + 60);
+    return pool[Math.floor(h01(seed, 7272) * pool.length)];
+  }
   const best = Math.max(...cands.map((c) => c.score)), pool = cands.filter((c) => c.score >= best * K.keep);
   const c = pool[Math.min(pool.length - 1, Math.floor(h01(seed, 7272) * pool.length))];
   delete c.score;
