@@ -798,6 +798,17 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
 
+- **The conifers, round 2 (2026-12-02, the whole lake; render/forest.js SHAPES, TREE_LIGHT; forest/trees.js):** needles darker and
+  greyer (Jeffrey pine a dark grey-green, the firs a dark blue-green, the cedar no longer yellow-green), the per-tree hue never toward
+  yellow and its value ± 12 %, the light through the needles less yellow, the lit side and tips quieter, the crown's inside darker;
+  plated bark in the bake (plates split by dark fissures; the pine's cinnamon, the red fir's redder); the firs half again as many
+  boughs, narrower sprays, tier jitter near half a tier, more missing boughs, half again the droop, longer curtains; the incense cedar
+  a ragged column; the pines more open; a few dead lower boughs in weathered dark wood on every live tree. The bake's meshes grow
+  (a fir about 4.7k triangles); the frame pass is unchanged within noise.
+- **Lawns (2026-12-02, the whole lake; render/terrain.js):** a lawn on the low shore takes a mown green of its own (uneven at 1–5 m,
+  dry straw patches at about 10 m, worn spots, needle litter under the trees, 30 % of the photo's own light), not the photo's grain;
+  no sand ripples or swash on it; the photo's boats and concrete smeared on the bank east of Lakeside Marina's basin are lawn
+  (NAIP). Under the town's pines the forest floor's own detail (duff, needles), not a flat brown.
 - **Big blocks, round 2 (2026-12-02):** the typed blocks clad (hotel and condo board and batten, a batten every 0.32 m and its
   shadow line; the motels' panel siding, grooves every 0.2 m and a joint every 1.22 m), floor trim lines with their shadow,
   deeper balcony shadows, rain stains under the sills, broad weathering darker at the ground and under the eave; the other big
