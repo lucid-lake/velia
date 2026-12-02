@@ -42,7 +42,6 @@ import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIAL
 import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';
 import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Chart   // the Chart dial at a glance: north-up, the zoom, the place line
 import { showsDials, homeId } from '../engine/modes.js';
-import { luffAwaDeg, BOAT as BOAT_P } from '../../src/sim/boat.js';
 import { nightOf } from '../../src/ui/chartplotterData.js';   // the live chart's night palette weight (?livechart=1)
 import { REFUSALS } from './birthplaceCard.js';   // the birthplace move's refusals, in plain words
 import { createToolDock, ICONS } from '../../src/ui/toolDock.js';
@@ -222,7 +221,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     return { main: trimCue(s, 'main'), jib: trimCue(s, 'jib'), heel: heelCue(heelS) };
   } } : null;
   const captain = createCaptainView({ state: () => phys.state, once, always: true,
-    ...(dialMods ? { wedge: 'apparent', luffDeg: (s) => Math.round(luffAwaDeg(BOAT_P, s.leeway ?? 0)), pos: !dialsV2, coach } : {}) });
+    ...(dialMods ? { pos: !dialsV2, coach } : {}) });
   services.provide('captain', captain);
   const terrainShim = { heightAt: (x, z) => terrain.field.height(x, z) };
   // Setup's shallow water (v1's src/sail/grounding.js: the assist bears away from a shoal, the sounder, R.'s words), on the boat's
