@@ -25,7 +25,7 @@ test('nothing under src/sim/ reaches three or @takram/*', () => {
 // frame's controls sounds: Web Audio) and the fetch gate it waits on (ui/deferLoad.js: a phone fetches sound only once
 // the home card is live), with the device profile (core/profile.js, through ui/device.js) with its feature registry (core/features.js: terrain-data.js's terrainSet). They move with the audio area (a later sprint);
 // the list is exact, so a new import from outside fails here and a cut one asks to shrink it.
-const PENDING = ['src/audioFormat.js', 'src/boatAudio.js', 'src/core/features.js', 'src/core/profile.js', 'src/sfx.js', 'src/ui/deferLoad.js', 'src/ui/device.js'];
+const PENDING = ['src/audioFormat.js', 'src/boatAudio.js', 'src/core/features.js', 'src/core/profile.js', 'src/filterParams.js', 'src/sfx.js', 'src/ui/deferLoad.js', 'src/ui/device.js'];
 
 test('every JS module src/sim/ reaches lives in src/sim/ (but the audio area, listed)', () => {
   const outside = reach(files).files.filter((f) => /\.m?js$/.test(f) && !f.startsWith(SIM + '/')).map((f) => relative(ROOT, f)).sort();

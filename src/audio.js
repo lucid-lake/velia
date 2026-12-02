@@ -32,6 +32,7 @@ export const BED_LEVEL = 0.9;   // the pieces are at −23 LUFS (tools/music_pac
 export const BUS_LEVELS = Object.freeze({ music: 1.8, effects: 0.6 });
 
 import { smooth as smoothstep } from './sim/core/math.js';
+import { setFilterHz } from './filterParams.js';
 
 // The gains for one state. state: { hour (0–24), windSpeed (m/s at the listener), shoreDist (m, signed; negative on
 // the lake), rain (0–1) }. Returns { gains: { <loop>: 0–1 }, lakeLowpassHz }.
@@ -454,7 +455,7 @@ export function createAudio({ base = '/audio/', files = {}, beds = {}, seed = 1,
     if (!ctx) return mix;
     const now = ctx.currentTime;
     for (const k of LOOPS) layers[k]?.gain.gain.setTargetAtTime(mix.gains[k], now, 0.4);   // 0.4 s: smooth, not laggy
-    layers.lake_lap?.filter?.frequency.setTargetAtTime(mix.lakeLowpassHz, now, 0.4);
+    setFilterHz(layers.lake_lap?.filter, mix.lakeLowpassHz, now, 0.4);
     return mix;
   }
 

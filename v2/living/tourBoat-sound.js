@@ -3,6 +3,7 @@
 // higher while she makes way, a soft idle at a stop. On v2's page sound (engine/audio.js: made in the first gesture; a capture is
 // silent); nothing plays beyond FAR_M.
 //   const S = createTourSound({ audio })   S.update(T, eye) once a frame (T: v2/sim/tourBoat.js)
+import { setFilterHz } from '../../src/filterParams.js';
 const TOUR_SOUND = Object.freeze({ gain: 0.32, near: 18, farM: 450, idleHz: 41, runHz: 58, churnHz: 420 });
 
 // the level by distance (m): full within a few metres, half at ≈ 18 m, faint at 200 m, none past farM
@@ -35,7 +36,7 @@ export function createTourSound({ audio } = {}) {
       out.gain.setTargetAtTime(g * TOUR_SOUND.gain, now, 0.3);
       const f = TOUR_SOUND.idleHz + (TOUR_SOUND.runHz - TOUR_SOUND.idleHz) * k;
       o1.frequency.setTargetAtTime(f, now, 0.6); o2.frequency.setTargetAtTime(f * 1.013, now, 0.6);
-      lp.frequency.setTargetAtTime(220 + 260 * k, now, 0.6);
+      setFilterHz(lp, 220 + 260 * k, now, 0.6);
       engG.gain.setTargetAtTime(0.35 + 0.45 * k, now, 0.5);
       chG.gain.setTargetAtTime(0.5 * k, now, 0.5);
     },
