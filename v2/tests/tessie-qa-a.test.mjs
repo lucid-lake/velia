@@ -279,7 +279,7 @@ test('swapped back mid-Surge wind-up: no slap ever lands, no boat heels; the coo
   assert.equal(P.pressSlot('surge'), 'fire', 'ready once the rest of it ran in play');
 });
 
-test('a Breach-slot press while the level-up line is up picks (a point to Breach); its key-up launches nothing', () => {
+test('the grow button spends a point on Breach; its key-up launches nothing', () => {
   const hint = { current: 'note', notes: [], note(text, k, sp, o) { this.notes.push(o?.kind); return true; }, drop() {} };
   const services = () => ({ get: (k) => (k === 'hint' ? hint : null), provide() {} });
   const world = lake();
@@ -289,7 +289,7 @@ test('a Breach-slot press while the level-up line is up picks (a point to Breach
   P.levelUp.levelUp(); step(0.2);
   assert.ok(P.levelUp.open, `the line is up (${JSON.stringify(hint.notes)})`);
   assert.ok(P.levelUp.halo().includes('breach'), 'Breach glows');
-  assert.equal(P.pressSlot('breach'), 'pick');
+  assert.equal(P.growSkill('breach').ok, true);
   assert.equal(P.bounty.state().ranks.breach, 1, 'the point spent on Breach');
   assert.equal(P.bounty.state().trials.breach, 5, 'no trial spent');
   assert.equal(P.releaseSlot('breach'), false, 'the key-up: nothing to launch');

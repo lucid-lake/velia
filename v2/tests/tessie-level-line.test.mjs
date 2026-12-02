@@ -1,4 +1,4 @@
-// The Tessie RPG: the level-up line ("Level N: pick one skill to grow: [1] or [2].") comes before a why-line. It is the only door to
+// The Tessie RPG: the level-up line ("Level N: click the ▲ above a skill to grow it.") comes before a why-line. It is the
 // the pick (a press picks only while it is up), so it jumps the lean skipper's 20 s gap (v2/ui/leanSkipper.js LEAN_JUMP): a Breach
 // pressed with no boat ahead ("Breach needs a boat ahead, within 60 m.") just before used to win the row when the gap ended and push
 // the level line 20 s later still. And a press that picks while the line is up is a pick only: no skill fires, no why-line.
@@ -51,7 +51,7 @@ test('a Breach pressed with no boat just after her first tip: the level line sti
     assert.equal(k[0], 'tip.tessie.swim', `${pressAt} s: her first tip first (${k})`);
     const lv = R.notes.find((n) => n.kind === LEVEL_UP.kind), why = R.notes.find((n) => n.kind === WHY);
     assert.ok(lv, `${pressAt} s: the level line shows (${k})`);
-    assert.match(lv.text, /^Level 4: pick one skill to grow: /);
+    assert.match(lv.text, /^Level 4: click the ▲ above a skill to grow it/);
     assert.ok(!why || k.indexOf(LEVEL_UP.kind) < k.indexOf(WHY), `${pressAt} s: the level line before the why-line (${JSON.stringify(R.notes)})`);
     const first = R.notes[0].t;
     assert.ok(lv.t - first >= 7 - 1e-6 && lv.t - first < 12, `${pressAt} s: the level line once her first tip has been read (7 s), not after the 20 s gap (${(lv.t - first).toFixed(1)} s)`);
@@ -72,14 +72,17 @@ test('a why-line already up: a fresh level\'s line jumps the 20 s gap (after 7 s
   assert.ok(lv && lv.t - why.t >= 7 - 1e-6 && lv.t - why.t < 10, `the fresh level line 7 s after the why-line, not 20 s (${JSON.stringify(R.notes.slice(n0))})`);
 });
 
-test('a press that picks while the level line is up is a pick only: no skill fired, no why-line asked', () => {
+test('a slot press never spends a point (it fires the skill); the ▲ spends and fires nothing', () => {
   const R = rig(); for (let i = 0; i < 60 && !R.P.stats().rpg.open; i++) R.step(0.5);
   assert.equal(R.P.stats().rpg.open, true, 'the level line is up');
-  const dash0 = R.P.stats().rpg.dash.count;
-  assert.equal(R.P.pressSlot('lure'), 'pick');
-  assert.equal(R.P.stats().rpg.dash.count, dash0);
-  assert.deepEqual(R.P.stats().tipsWant, [], 'no line waits to be said');
-  assert.equal(R.P.stats().log.lure ?? null, null, 'the Lure did not fire');
-  const n0 = R.notes.length; R.step(30);
-  assert.ok(!R.notes.slice(n0).some((n) => n.kind === WHY || /^tip\.tessie\.(try|tried|locked)/.test(n.kind ?? '')), `no why or trial line after the pick (${JSON.stringify(R.notes.slice(n0))})`);
+  const pts = R.P.bounty.state().points, dash0 = R.P.stats().rpg.dash.count;
+  assert.notEqual(R.P.pressSlot('lure'), 'pick');
+  assert.equal(R.P.bounty.state().points, pts, 'the press spent nothing');
+  assert.equal(R.P.bounty.state().ranks.lure, 0);
+  const g = R.P.growSkill('lure');
+  assert.equal(g.ok, true); assert.equal(g.rank, 1);
+  assert.equal(R.P.bounty.state().points, pts - 1);
+  assert.equal(R.P.stats().rpg.dash.count, dash0, 'growing fired no skill');
+  assert.equal(R.P.growSkill('sonar').ok, true, 'a second point');
+  assert.equal(R.P.growSkill('breach'), null, 'no points left: nothing');
 });
