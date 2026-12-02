@@ -1,6 +1,6 @@
 {
   "name": "v2-home",
-  "url": "http://127.0.0.1:5174/?mode=sail&seed=1&hour=15&gate=1&attract=0&hud=full&start=1200,-1050&heading=251&seed=1&filmui=1&once=0",
+  "url": "http://127.0.0.1:5174/?mode=sail&seed=1&hour=15&gate=1&attract=0&hud=full&start=1200,-1050&heading=251&weather=fair&seed=1&filmui=1&once=0",
   "size": [
     1280,
     720
