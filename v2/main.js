@@ -77,6 +77,7 @@ import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from 
 import { createModeSwitch, proWanted } from './ui/modeSwitch.js';
 import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
 const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's start on another level's pin (the reload sails from there)
+const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: { x, z, name } the map's pending destination across a start's reload (ui/chart/mapScreen.js DEST_KEY)
 const ENTER_KEY = 'velia.enterOnLoad';   // sessionStorage: { mode, hour } of a mode entered from the first card on another level   // the mode table (refactor round 3 C1)   // the mode switch's rules (Sail | Cruise | Regatta; ` )
 import { createTouch, TOUCH_CSS } from './ui/touch.js';
 import { profile } from '../src/core/profile.js';   // the device profile: input, form, screen, gpu, quirks (the only reader of device facts)
@@ -1268,6 +1269,7 @@ async function boot() {
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
+    try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
     // the reload empties): the pick rides in the address as ?birth=<pick> (sim/birthplace.js pickReloadHref)
     const next = pickReloadHref(location.href, pick, { carry: !!globalThis.__veliaMemStore?.sessionStorage });

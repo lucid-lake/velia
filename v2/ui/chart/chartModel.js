@@ -11,8 +11,9 @@
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
 //   buildPois(src, { mode })                   → [{ id, kind, x, z, name, line, zoomClass, action }]
-//   actionFor(kind, mode)                      → 'sail' | 'target' | 'anchor' | 'race' | null
-//   hitTest(rows, toPx, px, py, r, mpp)        → the nearest shown row within r px, or null
+//   actionFor(kind, mode)                      → 'sail' | 'target' | 'startNear' | 'anchor' | 'race' | null
+//   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
+//   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
 //   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
@@ -43,8 +44,8 @@ export const INK = Object.freeze({ water: 0.55, land: 0.68, lifted: 0.94, soundi
 // the night's names (owner, 2026-11-18: the night chart readable at arm's length, names at 4.5:1 or better): a cool moonlight cream at
 // higher alphas over a soft dark halo (the halo's colour and strength under the glyphs); v2/tests/live-chart.test.mjs checks the contrast
 export const NIGHT_INK = Object.freeze({ ink: Object.freeze([214, 222, 236]), water: 0.86, land: 0.9, sounding: 0.7, halo: Object.freeze([12, 18, 30]), haloA: 0.7 });
-export const HIT_PX = Object.freeze({ mouse: 16, touch: 24 });
-export const ACTION_WORDS = Object.freeze({ sail: 'Sail from here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie' });   // beTessie: her water's card in play
+export const HIT_PX = Object.freeze({ mouse: 16, touch: 24, anchorage: Object.freeze({ mouse: 9, touch: 16 }) });   // anchorage: about its glyph, fixed on screen (a click near but off it is the water's)
+export const ACTION_WORDS = Object.freeze({ sail: 'Sail from here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here' });   // beTessie: her water's card in play
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 
@@ -154,12 +155,13 @@ const KINDS = Object.freeze({
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
 });
 // the one action each kind offers, by where the chart is open: 'entrance' (the first card: no lake yet), 'play' (Sail, Cruise), 'hub'
-// (Regatta's hub). At the entrance a place can be the first sail's target; anchoring and racing wait for play and the hub
+// (Regatta's hub). At the entrance (no boat yet) an anchorage or a place offers one action, Start nearby and sail here (the nearest start,
+// then Sail here to it); anchoring, targets and racing wait for play and the hub
 export function actionFor(kind, mode = 'play') {
   switch (kind) {
     case 'birthplace': return mode === 'hub' ? null : 'sail';
-    case 'anchorage': return mode === 'play' ? 'anchor' : mode === 'entrance' ? 'target' : null;
-    case 'place': case 'area': case 'channel': case 'barge': return mode === 'hub' ? null : 'target';
+    case 'anchorage': return mode === 'play' ? 'anchor' : mode === 'entrance' ? 'startNear' : null;
+    case 'place': case 'area': case 'channel': case 'barge': return mode === 'hub' ? null : mode === 'entrance' ? 'startNear' : 'target';
     case 'raceMark': return mode === 'hub' ? 'race' : null;
     case 'racePin': return mode === 'entrance' ? null : 'raceHere';   // a place race's pin: Race here, in play and in the hub; the entrance has no lake yet
     default: return null;   // a buoy: a card only
@@ -211,16 +213,24 @@ export function aimOf(row, boat = null) {
 }
 export const poiShown = (row, mpp, maxClass = 'C') => row.lit || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
 
-export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C') {
-  let hit = null, hd = r;
+// rOf(row): a row's own radius in px (null: r), e.g. the anchorage's small one
+export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null) {
+  let hit = null, hd = Infinity;
   const q = [0, 0];
   for (const row of rows) {
     if (!poiShown(row, mpp, maxClass)) continue;
     toPx(row.x, row.z, q);
     const d = Math.hypot(q[0] - px, q[1] - py);
+    if (d >= (rOf?.(row) ?? r)) continue;
     if (d < hd || (d === hd && hit && row.zoomClass < hit.zoomClass)) { hd = d; hit = row; }
   }
   return hit;
+}
+// the start nearest a spot (Start nearby and sail here): the birthplace list's own points ({ id, x, z }), the nearest by distance
+export function nearestStart(list, p) {
+  let best = null, bd = Infinity;
+  for (const b of list ?? []) { if (!Number.isFinite(b?.x) || !Number.isFinite(b?.z)) continue; const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < bd || (d === bd && b.id < best.id)) { bd = d; best = b; } }
+  return best;
 }
 export const walkOrder = (rows, cx, cz, mpp, maxClass = 'C') => rows.filter((r) => poiShown(r, mpp, maxClass))
   .map((r) => [r, Math.hypot(r.x - cx, r.z - cz)]).sort((a, b) => a[1] - b[1] || (a[0].id < b[0].id ? -1 : 1)).map((e) => e[0]);

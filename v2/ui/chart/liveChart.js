@@ -4,7 +4,7 @@
 // are set quietly into the land and the water (Jost small caps letter-spaced 0.14 em, 55 % on the water, 68 % on the land, no chips),
 // fading in and out by three zoom classes; zoom is continuous (the wheel about the pointer, a pinch, + and −, the 1 · 2 · 3 bookmarks),
 // a drag pans (and un-follows the boat; the ⌖ chip, Home or a double-tap re-centres); hover or focus lifts a name and rings its point; a
-// click, a tap or Enter selects it: a small glass card with its name, one line and one action (Sail from here · Set as target · Anchor
+// click, a tap or Enter selects it: a small glass card with its name, one line and one action (Sail from here · Set as target · Start nearby and sail here · Anchor
 // here · Start a race here), wired to the page's services. The boat, her track and the wind (one quiet arrow) are drawn over it all.
 // Cost: the dynamic layer under 1.5 ms a frame while open at 1280 × 720 (stats()), nothing while hidden (no frame loop).
 //
@@ -53,7 +53,7 @@ import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
@@ -86,6 +86,7 @@ const CSS = `
 .lkc .lkc-card{position:absolute;z-index:2;box-sizing:border-box;width:220px;display:flex;flex-direction:column;gap:7px;padding:12px 14px 14px;
   color:var(--lk-ink);background:var(--lk-glass-dense);border:var(--lk-line,1px) solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 6px 24px rgb(var(--lk-shade) / .5)}
 .lkc .lkc-card[hidden]{display:none}
+.lkc .lkc-card[data-first=startNear]{width:256px}
 .lkc .lkc-card .t{font:500 15px/1.2 var(--lk-font);letter-spacing:.02em}
 .lkc .lkc-card .w{font:400 15px/1.3 var(--lk-ui);color:var(--lk-ink-soft)}
 .lkc .lkc-card .w:empty{display:none}
@@ -138,6 +139,14 @@ export function chartActions(services, mode = () => 'play') {
       if (!s) return { ok: false, why: 'unknown' };
       if (mode() === 'entrance') return s.pick(row.ref) ? { ok: true, picked: row.ref } : { ok: false, why: 'unknown' };
       return (await s.moveTo(row.ref)) ?? { ok: false, why: 'unknown' };
+    },
+    // the entrance (no boat yet): the start nearest the spot, picked and started as Sail from here; the chart keeps the spot as its one
+    // pending destination, and the map screen runs Sail here to it once she is in play (mapScreen.js takeDest)
+    async startNear(row, aim) {
+      const s = get('birthplace'), b = nearestStart(s?.list?.() ?? [], aim ?? row);
+      if (!b) return { ok: false, why: 'unknown' };
+      const r = await this.sail({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace' });
+      return r?.ok ? { ...r, ok: true, picked: b.id } : (r ?? { ok: false, why: 'unknown' });
     },
     target(row, aim) { const t = get('chartTarget'); return t?.set ? (t.set({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
     anchor(row, aim) { const t = get('chartTarget'); return t?.anchor ? (t.anchor({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
@@ -323,6 +332,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
+  // the entrance's one pending destination ({ id, x, z, name }): an anchorage's or a place's card opened before the boat exists; a start
+  // picked after it carries it into play (takeDest); another such card replaces it, closing its own card drops it
+  let pendingDest = null;
+  const destOf = (r) => { const a = aimOf(r, null); return { id: r.id, x: a.x, z: a.z, name: r.name }; };
   let waterRow = null;   // the open water's card (a click or a tap on the water in play): Set as target, Add waypoint (owner, 2026-11-18)
   const rowById = (id) => (id === 'water' ? waterRow : rows.find((r) => r.id === id || r.ref === id) ?? null);
   // a point's name: its own label in NAMES when it has one (the area, the places), else set off its mark (a pin's)
@@ -442,9 +455,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         break;
       }
       case 'anchorage': {   // a chart's anchorage symbol, in the ink; lit (the anchorage cue): a size up with a fine amber ring
-        const s = r.lit ? 6.8 : visView().mpp > 6 ? 6.6 : 5.2;   // a size up at the overview, where the glyph is the only mark (owner 2026-11-25)
+        // a size up at the overview, where the glyph is the only mark; a little smaller close in; at the entrance quieter than the starts
+        // (smaller, dimmer: the start is the task there), full strength in play
+        const mpp = visView().mpp, quiet = curMode === 'entrance' && !r.lit;
+        const s = (r.lit ? 6.8 : mpp > 6 ? 6.6 : mpp < 2.5 ? 4.6 : 5.2) * (quiet ? 0.78 : 1);
         if (r.lit) { g.beginPath(); g.arc(x, y, s * 1.25 + 2.5, 0, Math.PI * 2); g.lineWidth = 1.2; g.strokeStyle = A(0.9); g.stroke(); }
-        g.strokeStyle = I(0.95); g.lineWidth = s > 6 ? 1.3 : 1.1; g.beginPath();
+        g.strokeStyle = I(quiet ? 0.5 : 0.95); g.lineWidth = s > 6 ? 1.3 : 1.1; g.beginPath();
         g.arc(x, y - s * 0.74, s * 0.2, 0, Math.PI * 2); g.moveTo(x, y - s * 0.54); g.lineTo(x, y + s * 0.74);
         g.moveTo(x - s * 0.42, y - s * 0.3); g.lineTo(x + s * 0.42, y - s * 0.3);
         g.moveTo(x - s * 0.68, y + s * 0.18); g.quadraticCurveTo(x - s * 0.52, y + s * 0.84, x, y + s * 0.74); g.quadraticCurveTo(x + s * 0.52, y + s * 0.84, x + s * 0.68, y + s * 0.18);
@@ -677,9 +693,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function openCard(r0, sailFirst = false) {
     const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
+    if (curMode === 'entrance' && r.kind !== 'birthplace') pendingDest = (r.action ?? r.actions?.[0]) === 'startNear' ? destOf(r) : null;
     cardT.textContent = r.name; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
     const first = r.action ?? r.actions?.[0] ?? null;
-    cardGo.hidden = !first; cardGo.textContent = first ? WORDS[first] : ''; cardGo.dataset.act = first ?? '';
+    cardGo.hidden = !first; cardGo.textContent = first ? WORDS[first] : ''; cardGo.dataset.act = first ?? ''; card.dataset.first = first ?? '';   // the entrance's Start nearby and sail here: a wider card, the button on one line
     cardMore.replaceChildren(...(r.actions ?? []).slice(1).map((a) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.act = a; b.textContent = WORDS[a]; return b; }));
     card.setAttribute('aria-label', r.name); card.hidden = false; dirty = true;
     placeCard();
@@ -701,6 +718,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   function closeCard() {
     if (card.hidden) return;
+    if (pendingDest && selId === pendingDest.id) pendingDest = null;
     card.hidden = true; selId = null; waterRow = null; dirty = true;
     uxApi?.cardClosed?.();   // a chip's view of one kind ends with its card (Esc, a tap on the water, the card's own close)
     if (card.contains(document.activeElement)) el.focus({ preventScroll: true });
@@ -718,7 +736,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     busy = false;
     result = result ?? { ok: false, why: 'unknown' };
     emit('action', { row: r, action, result });
-    if (result.ok) { closeCard(); refreshRows(); dirty = true; } else cardSay.textContent = result.text ?? REFUSALS[result.why] ?? REFUSALS.unknown;
+    if (result.ok) { closeCard(); if (action === 'startNear') pendingDest = destOf(r); refreshRows(); dirty = true; } else cardSay.textContent = result.text ?? REFUSALS[result.why] ?? REFUSALS.unknown;
     return result;
   }
   // a route's pin or leg under the pointer (owner, 2026-12-01): a stop, Remove stop; the destination, End route (planned: Sail route
@@ -780,7 +798,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const local = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // the boat on the play map: a press on her resumes sailing from where she is (the page's close, as Esc); a pointer cursor over her
   const boatHit = (px, py) => { const b = curMode === 'play' ? boat() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
-  const hitAt = (px, py) => hitTest(rows, (x, z, o) => visView().toPx(x, z, o), px, py, hitR(), view.mpp, maxClass());
+  const rowHitR = (row) => (row.kind === 'anchorage' ? HIT_PX.anchorage[touch() ? 'touch' : 'mouse'] : null);   // the anchorage: about its glyph, the same px at every zoom
+  const hitAt = (px, py) => hitTest(rows, (x, z, o) => visView().toPx(x, z, o), px, py, hitR(), view.mpp, maxClass(), rowHitR);
   function setHover(r) { const id = r?.id ?? null; if (id === hover) return; hover = id; cv.style.cursor = id ? 'pointer' : ''; dirty = true; emit('hover', r ?? null); }
   const fingers = new Map();
   let press = null, pinch = null, lastTap = null, lastPin = null;
@@ -1019,7 +1038,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get following() { return following; },
     recentre,
     show,
-    setMode(m) { curMode = m; refreshRows(); closeCard(); dirty = true; },
+    setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
+    carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
+    peekDest() { return pendingDest ? { x: pendingDest.x, z: pendingDest.z, name: pendingDest.name } : null; },
+    takeDest() { const d = pendingDest; pendingDest = null; return d ? { x: d.x, z: d.z, name: d.name } : null; },   // the entrance's pending destination, once: the map screen's Sail here when she is in play
     setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size }); dirty = true; },
     setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },
     get ux() { return uxApi; },
@@ -1048,7 +1070,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+      return { pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
         ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },

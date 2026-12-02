@@ -24,11 +24,11 @@ const DESK = { viewport: { width: 1280, height: 720 } };
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 
-async function open(opt, query = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp') {
+async function open(opt, query = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp', init = WELCOMED) {
   const ctx = await browser.newContext(opt);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+  await page.addInitScript(PERSON); await page.addInitScript(init);
   await page.goto(`${BASE}/${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front?.birthplaceCard && window.__velia.m4.ui.services.get('mapScreen'), null, { timeout: 240000 });
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
@@ -175,6 +175,58 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await page.waitForTimeout(1500);
   check(Math.hypot((await boat(page)).x - 210, (await boat(page)).z - 50) < 120, `phone: "Sail from here" moves her Off Fannette (${JSON.stringify(await boat(page))})`);
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 2).join(' | ')})`);
+  await ctx.close();
+}
+
+// the entrance's anchorages (no boat yet): quieter than the starts; their card offers one action, Start nearby and sail here: the nearest
+// start, then Sail here to the anchorage once she is in play; an anchorage picked first, then a start chosen by hand, carries over too
+// welcomed once (a start on another level reloads, and the reload keeps what the page saved)
+const WELCOMED_ONCE = () => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch { /* blocked */ } };
+const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : process.env.LAKESHORE_SHOTS ?? null;
+const anRow = (page) => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return c.state.pois.find((p) => p.kind === 'anchorage' && /vikingsholm/i.test(p.id + '')) ?? c.state.pois.find((p) => p.kind === 'anchorage'); });
+const sailedTo = (page) => page.evaluate(() => ({ mark: window.__velia.beacon.mark.mark, pilot: window.__velia.m4.ui.services.get('pilot')?.state?.target ?? null }));
+const anXZ = (id) => { const m = /^an-(-?\d+)-(-?\d+)$/.exec(id); return m ? { x: +m[1], z: +m[2] } : null; };
+{
+  const { ctx, page, errors } = await open(DESK, undefined, WELCOMED_ONCE);
+  const a = await anRow(page);
+  check(!!a, `entrance: an anchorage shows at the first view (${a?.id})`);
+  await page.evaluate((id) => window.__velia.m4.ui.services.get('liveChart').select(id), a.id); await page.waitForTimeout(400);
+  const st = await chartState(page);
+  const more = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-card .more button').length);
+  check(st.card?.action === 'Start nearby and sail here' && more === 0 && st.pendingDest?.id === a.id, `entrance: the anchorage's card has one action, Start nearby and sail here (${JSON.stringify(st.card)}, ${more} more)`);
+  if (SHOTS) { await page.screenshot({ path: `${SHOTS}/entrance-start-nearby.png` }); }
+  await page.click('.lk-livechart .lkc-card .go');
+  await page.waitForFunction(() => window.__veliaLoading?.state === 'gone' && !!window.__velia?.m4?.ui, null, { timeout: 240000 });   // a start on another level reloads once
+  await page.waitForTimeout(2500);
+  const at = anXZ(a.id), tg = await sailedTo(page), cur = await page.evaluate(() => window.__velia.birthplaces.current);
+  check(!!at && tg.mark && Math.hypot(tg.mark.x - at.x, tg.mark.z - at.z) < 40 && !!tg.pilot, `entrance: Start nearby starts at ${cur} and sails to the anchorage (mark ${JSON.stringify(tg.mark)}, NAV ${!!tg.pilot})`);
+  check(errors.length === 0, `entrance: no page errors (${errors.slice(0, 2).join(' | ')})`);
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open(DESK, undefined, WELCOMED_ONCE);
+  const a = await anRow(page);
+  await page.evaluate((id) => window.__velia.m4.ui.services.get('liveChart').select(id), a.id); await page.waitForTimeout(300);
+  const fn = await pinAt(page, 'fannette');
+  await page.mouse.click(fn.x, fn.y); await page.waitForTimeout(400);
+  const st = await chartState(page);
+  check(st.selected === 'bp-fannette' && st.pendingDest?.id === a.id, `entrance: a start picked after the anchorage keeps it as the destination (${st.selected}, ${st.pendingDest?.id})`);
+  await page.click('.lk-livechart .lkc-card .go');
+  await page.waitForFunction(() => window.__veliaLoading?.state === 'gone' && !!window.__velia?.m4?.ui, null, { timeout: 240000 });   // a start on another level reloads once
+  await page.waitForTimeout(2500);
+  const at = anXZ(a.id), tg = await sailedTo(page);
+  check(near(await boat(page), ROW.fannette, 120) && tg.mark && Math.hypot(tg.mark.x - at.x, tg.mark.z - at.z) < 40 && !!tg.pilot, `entrance: she starts Off Fannette and sails to the anchorage picked first (mark ${JSON.stringify(tg.mark)})`);
+  // in play: the anchorage's glyph answers only on itself; a click near but off it (14 px) is the water's card
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+  await page.evaluate((p) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: p.x, z: p.z + 120 }, mpp: 2, animate: false }), at); await page.waitForTimeout(600);
+  const q = await page.evaluate((p) => window.__velia.m4.ui.services.get('liveChart').toClient(p.x, p.z), at);
+  await page.mouse.click(q.x + 14, q.y); await page.waitForTimeout(900);
+  const w = await chartState(page);
+  check(w.selected !== a.id && !!w.water, `play: a click 14 px off the anchor opens the water card, not the anchorage (${w.selected}, water ${!!w.water})`);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.mouse.click(q.x + 2, q.y + 1); await page.waitForTimeout(500);
+  check((await chartState(page)).selected === a.id, 'play: a click on the anchor opens its card');
+  check(errors.length === 0, `entrance carry: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
 
