@@ -15,7 +15,7 @@ import { WATER_WGSL } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { buildHarbour, dynamicHarbour, shoreShrubs, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
@@ -111,16 +111,19 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.rough = 0.7; m.spec = 0.7;
     }
     case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
-    case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
-    case ${P.bumper}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }   // the docks' corner bumpers: white vinyl
+    case ${P.pedestal}u: { m.a = hexLin(0xa8a49au) * (0.88 + 0.14 * nz(p.xz * 9.0 + vec2f(p.y * 5.0))); m.rough = 0.6; }   // grey composite, sun-chalked
+    case ${P.bumper}u: { m.a = hexLin(0xbdbab1u) * (0.85 + 0.15 * nz(p.xz * 12.0 + vec2f(p.y * 8.0))); m.rough = 0.5; }   // the docks' corner bumpers: vinyl gone grey with grime
     case ${P.line}u: {   // a white double-braid dock line with a navy tracer: the braid's herringbone along it (filtered when small), a satin sheen
       let br = seam(uv.y * 1.0 + uv.x * 0.045, 0.045, 0.014) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.y / 0.045)));
       let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
     case ${P.wall}u: {   // siding: code 0 the kiosk's blue-grey lap, 1 dark-stained board and batten, 2 cream lap, 3 grey lap, 4 forest-green lap
-      var wallC = hexLin(0x6b777cu);
-      if (code == 1u) { wallC = hexLin(0x4b3727u); } else if (code == 2u) { wallC = hexLin(0xcfc6adu); } else if (code == 3u) { wallC = hexLin(0x8a8d8cu); } else if (code == 4u) { wallC = hexLin(0x34483bu); }
+      // the basin's palette (2026-12-02, the owner: bright walls read as a toy): dark, muted, desaturated natural stains, Munsell value
+      // about 3 to 4.5 (sRGB 0x45 to 0x6c), the TRPA scenic contrast matrix's lowest-contrast band (white and light, value 7+, score
+      // worst): code 0 a weathered blue-grey, 1 dark-stained cedar board and batten, 2 weathered cedar, 3 grey stain, 4 grey-green
+      var wallC = hexLin(0x535b5bu);
+      if (code == 1u) { wallC = hexLin(0x45372bu); } else if (code == 2u) { wallC = hexLin(0x6f5d4au); } else if (code == 3u) { wallC = hexLin(0x5d5e5au); } else if (code == 4u) { wallC = hexLin(0x3f453cu); }
       m.a = wallC * (0.93 + 0.12 * nz(p.xz * 0.5 + vec2f(p.y * 0.3))) * (0.86 + 0.22 * nz(vec2f(uv.x * 0.8, p.y * 0.15)));   // weathering streaks
       // runs of boards replaced or re-stained at different times (about 1.3 m wide, kept at every distance), and the paint or
       // stain faded in broad clouds: the wall is never one flat colour from across the water
@@ -177,8 +180,10 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.5; m.metal = 0.2; m.spec = 0.8;
       }
     }
-    case ${P.trim}u: {   // painted trim: an aged warm white (never a clean CG white), chalky, its paint dulled in patches
-      m.a = hexLin(0xc6bea9u) * (0.92 + 0.08 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.9 + 0.12 * nz(vec2f(p.x + p.z, p.y) * 0.9));
+    case ${P.trim}u: {   // painted trim: a weathered grey-brown (2026-12-02, the owner: bright white trim read as a cartoon outline), Munsell
+                         // value about 4.5, its paint dulled in patches and worn through to the wood
+      m.a = hexLin(0x584f44u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
+      m.a = mix(m.a, hexLin(0x4a3d30u), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
       m.rough = 0.7;
     }
     case ${P.soffit}u: { m.a = hexLin(0x6d665cu) * 0.55; m.rough = 0.92; m.spec = 0.2; }   // the eaves' undersides: in their own shade
@@ -191,16 +196,16 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       // the room behind the glass: dark, darker under the head (the casing's shadow), a curtain at the sides of some panes
       let ux = fract(uv.x / bay); let curtain = step(hh(vec2f(pane, floor(p.y * 0.3) + 7.0)), 0.4) * (1.0 - smoothstep(0.16, 0.2, min(ux, 1.0 - ux)));
       let room = mix(hexLin(0x0e1317u) * mix(1.25, 0.55, smoothstep(0.1, 1.3, uv.y)), hexLin(0x6f6252u) * 0.7, curtain);
-      m.a = mix(room, hexLin(0xe9e6dcu), max(fr, edge)); m.rough = mix(0.1, 0.6, max(fr, edge)); m.spec = mix(1.15, 1.0, max(fr, edge));
+      m.a = mix(room, hexLin(0x3b3833u), max(fr, edge));   // dark bronze sashes (no bright white frames) m.rough = mix(0.1, 0.6, max(fr, edge)); m.spec = mix(1.15, 1.0, max(fr, edge));
       let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
       m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
     }
     case ${P.door}u: { m.a = hexLin(0x2c3a3bu) * (1.0 - 0.3 * seam(uv.x, 0.5, 0.03)); m.rough = 0.55; }
-    case ${P.rail}u: { m.a = hexLin(0xe8e6dfu); m.rough = 0.55; }
+    case ${P.rail}u: { m.a = hexLin(0x584f44u) * (0.88 + 0.14 * nz(p.xz * 4.0)); m.rough = 0.7; }
     case ${P.terrace}u: { m.a = hexLin(0x8a7357u) * (0.85 + 0.2 * hh(vec2f(floor(uv.x / 0.14), 2.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.14, 0.01); m.rough = 0.85; }
-    case ${P.pole}u: { m.a = hexLin(0xe6e6e1u); m.rough = 0.35; m.metal = 0.2; }
+    case ${P.pole}u: { m.a = hexLin(0xa5a49eu) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 3.0)); m.rough = 0.5; m.metal = 0.2; }   // painted steel, chalked (no bright white)
     case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
-      m.a = hexLin(0xecebe5u); m.rough = 0.5;
+      m.a = hexLin(0xaeaaa0u) * (0.9 + 0.1 * nz(p.xz * 2.0)); m.rough = 0.6;
       if (code == 1u && (*n).y < 0.5) { m.a = hexLin(0x1d2b4au); }   // the canopy's fascia
       if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
       if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
@@ -240,7 +245,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         if ((*n).y > 0.3 && cpt < 1.0) { m.a = select(hexLin(0x15171au), hexLin(0x2a2c2eu), cpt > 0.8); m.rough = 0.8; m.spec = 0.4; }
       }
     }
-    case ${P.pump}u: { m.a = mix(hexLin(0xe6e4dcu), hexLin(0xa3241eu), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
+    case ${P.pump}u: { m.a = mix(hexLin(0xb3b0a8u), hexLin(0x8e2a22u), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
     case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it
       let s = nz(uv * 2.3) * 0.6 + nz(uv * 9.0) * 0.4;
       m.a = hexLin(0x6f6b65u) * (0.7 + 0.45 * s) * (0.9 + 0.2 * hh(floor(uv * 1.4)));
@@ -265,7 +270,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         let mortar = 1.0 - smoothstep(0.03, 0.09, min(min(fx, 1.0 - fx) * 0.36, min(fy, 1.0 - fy) * 0.22) / 0.22 * 2.2);
         let fwS = max(fwidth(yy / 0.22), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fwS);
         let h0 = hh(vec2f(cell, row));
-        let stone = mix(hexLin(0x6a645bu), hexLin(0x8c8476u), h0) * (0.85 + 0.25 * nz(vec2f(along, yy) * 6.0));
+        let stone = mix(hexLin(0x5c574fu), hexLin(0x7a7367u), h0) * (0.85 + 0.25 * nz(vec2f(along, yy) * 6.0));
         m.a = mix(hexLin(0x77716au) * 0.95, mix(stone, hexLin(0x4a4640u), mortar), k);
         m.rough = 0.92; m.spec = 0.5;
         break;
@@ -321,20 +326,6 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     case ${P.berth}u: {   // the berth's outline (docking phase 2): the chart's cream dashed stroke laid on the water, matte, a faint glow of its own
                           // so it reads in the dock's shade and at dusk (never a light: no bloom)
       m.a = hexLin(0xefe6d2u) * 0.85; m.rough = 0.95; m.spec = 0.15; m.emit = hexLin(0xefe6d2u) * ${LOOK.berthRad.toFixed(3)} * (1.0 - 0.7 * night);
-    }
-    case ${P.shrub}u: {   // a foundation shrub (juniper, manzanita): clumps of dark foliage, each its own green, gaps of shade between
-                          // them, sunlit tips paler; the clumps bend the normal so the ball never shades as a smooth sphere
-      let q = vec2f(p.x + p.y * 0.7, p.z - p.y * 0.6);
-      let c1 = nz(q * 3.1); let c2 = nz(q * 9.0 + vec2f(4.0)); let c3 = nz(q * 1.2 + vec2f(9.0));
-      let gap = smoothstep(0.25, 0.5, c1 * 0.6 + c2 * 0.4);
-      let pal = hh(floor(p.xz * 0.7) + vec2f(2.0, 5.0));   // each shrub its own plant: juniper blue-green, manzanita olive, a fresh green
-      var dk = hexLin(0x2a3a1fu); var lt = hexLin(0x6f8546u);
-      if (pal > 0.66) { dk = hexLin(0x2a3b34u); lt = hexLin(0x6e8c78u); } else if (pal > 0.33) { dk = hexLin(0x363a24u); lt = hexLin(0x86854cu); }
-      m.a = mix(dk, lt, c3 * 0.6 + c2 * 0.4) * mix(0.45, 1.0, gap);
-      m.a = mix(m.a, hexLin(0x6d6a3au), smoothstep(0.75, 0.95, c2) * 0.35);
-      let gx = nz(q * 3.1 + vec2f(0.37, 0.0)) - c1 + 0.5 * (nz(q * 9.0 + vec2f(4.12, 0.0)) - c2); let gz = nz(q * 3.1 + vec2f(0.0, 0.37)) - c1 + 0.5 * (nz(q * 9.0 + vec2f(4.0, 0.12)) - c2);
-      *n = normalize(*n + vec3f(gx, 0.25 * (c1 - 0.5), gz) * 4.5);
-      m.rough = 0.92; m.spec = 0.3;
     }
     case ${P.timber}u: { m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6; }
     default: {}
@@ -476,7 +467,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
       // the shore's pines are the forest's own trees (render/forest.js setYard, through main.js with the buildings' yards)
       const T = plan.shore?.trees ?? [];
-      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })) }); stats.trees = T.length; }
+      // and the foundation shrubs round the shore buildings, the forest's own shrub cards (harbourMesh.js shoreShrubs; desktop's shrubs)
+      const Sh = tier === 'full' ? shoreShrubs(plan.shore) : [];
+      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: [...T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })), ...Sh.map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.h * 1.05, layer: q.layer }))] }); stats.trees = T.length; stats.shrubs = Sh.length; }
       dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     })().catch((e) => { failed = true; errors.push(`harbour: ${e?.message ?? e}`); }));

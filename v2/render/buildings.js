@@ -45,7 +45,8 @@ export const HOUSE = Object.freeze({
   yardM: [2.5, 4.5], lotM: 5.0, treeShare: 0.65, lotTreeShare: 0.4, treeM: [12.0, 24.0],   // the yard; its tree (the forest's: yardTrees)
   pitchK: [0.75, 1.35], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
-  wall: 0x5f5548, trim: [0xb9b1a1, 0x3a2c22, 0x34402f], stone: 0x6f6a62, glass: 0x141a20, door: 0x3a281c,
+  wall: 0x5f5548, trim: [0x564e44, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
+  stone: 0x6f6a62, glass: 0x141a20, door: 0x3a281c,
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
 // and how the vertex stage moves it (out along x by the rake, out along z by the eave, down by the eave's drop at the roof's
@@ -326,7 +327,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wallPart = part == ${PART.wall}u || part == ${PART.bow}u;
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
-    let wv = desat(wallC, 0.05) * vec3f(1.05, 1.0, 0.92) * (0.72 + 0.3 * hr(rid, 7u));   // stained wood and paint, warmer and a touch darker than the palette
+    let wv = desat(wallC, 0.25) * vec3f(1.04, 1.0, 0.93) * (0.55 + 0.25 * hr(rid, 7u));   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
     let metal = hr(rid, 8u) < select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
@@ -338,7 +339,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
     if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
-    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x8a867d))}; }
+    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x6e6a62))}; }
     if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x5e5b55))}; }
     if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
   }

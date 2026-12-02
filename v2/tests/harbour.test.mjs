@@ -81,7 +81,7 @@ test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn 
   assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2); assert.ok(LITE.counts.cars <= 8);
 });
 
-test('budgets: the full tier under 58k triangles (40k before the shore buildings\' gutters, drip beds and foundation shrubs and the sheet piles\' pans in geometry), the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
+test('budgets: the full tier under 58k triangles (40k before the shore buildings\' gutters and drip beds and the sheet piles\' pans in geometry), the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
   assert.ok(FULL.I.length / 3 < 58000, `full ${FULL.I.length / 3}`);
   assert.ok(LITE.I.length / 3 < 15000, `lite ${LITE.I.length / 3}`);
   assert.ok(LITE.V.byteLength < 0.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
@@ -166,7 +166,7 @@ test('device policy: the full harbour on a desktop and a tablet, the lite one on
   assert.equal(tier('iphoneTurned', true), 'full');
 });
 
-test('the shore buildings weather from their own ground and eave: each house\'s walls carry its ground and eave line (the end walls the ridge, flagged negative), nothing else does; gutters, drip beds and foundation shrubs on the full tier, beds without shrubs on the lite', () => {
+test('the shore buildings weather from their own ground and eave: each house\'s walls carry its ground and eave line (the end walls the ridge, flagged negative), nothing else does; and a drip bed on the plan\'s ground ring round each', () => {
   const lodge = H.shore.buildings.find((b) => b.kind === 'lodge');
   const e = lodge.dir, near = VF.filter((v) => { if (v.part !== PART.wall) return false; const dx = v.p[0] - lodge.x, dz = v.p[2] - lodge.z; return Math.abs(dx * e[0] + dz * e[1]) < lodge.w / 2 + 0.2 && Math.abs(-dx * e[1] + dz * e[0]) < lodge.d / 2 + 0.2; });
   const long = near.filter((v) => Math.abs(v.n[0] * e[0] + v.n[2] * e[1]) < 0.1), ends = near.filter((v) => Math.abs(v.n[0] * e[0] + v.n[2] * e[1]) > 0.9);
@@ -174,9 +174,6 @@ test('the shore buildings weather from their own ground and eave: each house\'s 
   for (const v of long) { assert.ok(Math.abs(v.ground - (lodge.y - 0.6)) < 0.07, `ground ${v.ground}`); assert.ok(Math.abs(v.eave - (lodge.y + lodge.h)) < 0.07, `eave ${v.eave}`); }
   for (const v of ends) assert.ok(v.eave < -(lodge.y + lodge.h), `end wall ${v.eave}`);
   for (const v of VF.filter((q) => q.part === PART.deck || q.part === PART.pile)) assert.equal(v.eave, 0);
-  const count = (M, part, code) => verts(M).filter((v) => v.part === part).length;
-  assert.ok(count(FULL, PART.shrub) > 500, 'shrubs on the full tier');
-  assert.equal(count(LITE, PART.shrub), 0);
   assert.equal(H.shore.buildings.every((b) => Array.isArray(b.ring) && b.ring.every((g) => g > 0.3 && g < b.y)), true);
 });
 

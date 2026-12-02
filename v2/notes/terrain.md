@@ -791,6 +791,12 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
 - Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
   steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.
+- No bright walls or white trim (2026-12-02, the owner: bright white trim and bright walls read as a game and a toy): every
+  building's walls in dark, muted natural stains at about Munsell value 3 to 4.5 (the TRPA scenic review's colour matrix scores
+  white and light, value 7+, as the highest contrast and dark browns, greens and greys as the lowest: TRPA Appendix H, Visual
+  Assessment for Scenic Review, draft 2023-07-31); trim a weathered grey-brown (sRGB 0x584f44), worn through to the wood in
+  patches; window sashes dark bronze; railings, poles, pedestals, pumps, bumpers and the fuel canopy chalked greys, never white;
+  corner boards 14 cm (were 20). render/buildings.js the same: trim[0] grey-brown, the walls desaturated a quarter and darker.
 - The walls up close (2026-12-02): on the full tier the piles' pans are geometry (harbourMesh.js SHEET: a trapezoid every 0.6 m,
   0.16 m deep, from 0.9 m under the water to the cap; flat and silted below, flat on the lite tier); the dark coating worn to rust
   in narrow runs from the cap, the lake's pale ring 0.2 to 0.45 m over the water, the wet band and an algae film at the line. The
@@ -816,8 +822,8 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   map is too coarse for it). Roofs show their age at every distance (broad faded patches, runoff streaks, shingle bundles each a
   little off, needle drifts, dirt toward the eave, a ridge cap); siding in runs of boards each its own stain; trim an aged warm
   white. Geometry: a gutter on each eave with two downspouts and kick-outs; a bark-mulch drip bed round each building on the
-  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); foundation shrubs (clusters of 3 to 5 balls, three
-  plants' greens) along the walls but the porch sides, full tier only. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
+  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); foundation shrubs as the forest's own shrub cards
+  (harbourMesh.js shoreShrubs → render/forest.js setYard, layer 6; 44 of them, desktop only) along the walls but the porch sides. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
   data), lite 14.1k to 14.9k; the plan +540 B; the scene pass +0.05 ms in an ABBA at the slip (noise level, load 8.5).
 
 ## The low shore's ground (render/terrain.js, the whole lake)
