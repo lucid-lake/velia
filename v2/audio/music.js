@@ -51,7 +51,7 @@ export const MUSIC_FILES = Object.freeze([...new Set([...Object.values(SAIL_BEDS
 // audio: { ready: Promise<{ ctx, master }>, start(), master } (engine/audio.js; an offline render passes its own)
 // stream: play the pieces through media elements (default: src/audioFormat.js streamsMusic(): v2's live page sets it on)
 // pick: 'shuffle' | 'time' (default: the stored choice, loadPick(pickStore), else Shuffle); race: () => a race is on (main.js)
-export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed, base = '/audio/', stream = null, fetchFn = (u) => fetch(u), scheduler = null, setTimer, pick = null, pickStore = pageStore(), race = () => false } = {}) {
+export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed, base = '/audio/', stream = null, fetchFn = (u) => fetch(u), scheduler = null, setTimer, pick = null, pickStore = pageStore(), race = () => false, after = null } = {}) {   // after(): a promise the pieces' fetches wait for (feat/audio-defer: the beds' first files; null: none)
   const beds = sailBeds(base);
   const sched = scheduler ?? new BedScheduler({ seed, pieceSeed: musicSeed, pools: beds });
   const shuffle = new ShuffleScheduler({ seed: musicSeed, pieces: libraryPieces(base) });
@@ -99,7 +99,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
   function bedBuffer(bed, piece = null) {
     const url = piece ?? beds[bed]?.[0];
     if (!url) return Promise.resolve(null);
-    bedBufs[url] ??= (streaming() ? streamFile(url).then((b) => { loads.streamed++; return b; }) : decodeFile(ctx, fetchFn, url, undefined, { mono: false }).then((b) => { loads.decoded++; return b; }))
+    bedBufs[url] ??= Promise.resolve(after ? after() : null).catch(() => null).then(() => (streaming() ? streamFile(url).then((b) => { loads.streamed++; return b; }) : decodeFile(ctx, fetchFn, url, undefined, { mono: false }).then((b) => { loads.decoded++; return b; })))
       .catch((e) => { loads.errors++; log.push({ bed, piece: url, error: String(e?.message ?? e) }); return null; });
     return bedBufs[url];
   }

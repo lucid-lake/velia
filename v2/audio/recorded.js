@@ -55,23 +55,32 @@ export function createRecorded(ctx, { effects, ambience, base = 'audio/', seed =
   const sfx = wantSfx ? createSfx({ ctx, destination: inE, base: `${base}sfx/`, boatBase: `${base}boat/`, windUrl: null, seed, preload: false, fetchFn: fetchOnce }) : null;
   const ambKeep = only ? new Set(only.flatMap((k) => AMB_BY_BED[k])) : new Set(AMB_LOOPS);
   if (!rain) ambKeep.delete('rain_water');
-  const amb = {};
-  const ambReady = Promise.all(AMB_LOOPS.filter((k) => ambKeep.has(k)).map(async (k) => {
-    const buf = await decodeFile(ctx, fetchOnce, `${base}${k}.opus`);
-    const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(inA);
-    const filter = k === 'lake_lap' ? ctx.createBiquadFilter() : null;
-    if (filter) { filter.type = 'lowpass'; filter.frequency.value = 12000; filter.Q.value = 0.5; filter.connect(gain); }
-    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(filter ?? gain); src.start(0, 0);
-    amb[k] = { gain, filter, v: NaN, f: NaN };
-  })).catch(() => {});
-  const ready = Promise.all([boat?.ready(), sfx?.ready(), ambReady]).then(() => {
-    const t = ctx.currentTime;
-    for (const g of [inE, inA]) g.gain.setTargetAtTime(1, t, fadeS / 3);
-  });
+  // the load order (feat/audio-defer): the boat's files, the controls' and the lake's lap first (the sound the first second needs);
+  // the rain, the dawn chorus and the loons only on first use (their gain above 0: a storm, 05:54–08:30, night), each faded up from
+  // 0 like the rest. The boat's bus comes up when its files are in, the lake's when the lap is: one slow file holds back nothing else.
+  const amb = {}, ambLoads = {};
+  function loop(k) {
+    if (!ambKeep.has(k)) return Promise.resolve(null);
+    return (ambLoads[k] ??= decodeFile(ctx, fetchOnce, `${base}${k}.opus`).then((buf) => {
+      const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(inA);
+      const filter = k === 'lake_lap' ? ctx.createBiquadFilter() : null;
+      if (filter) { filter.type = 'lowpass'; filter.frequency.value = 12000; filter.Q.value = 0.5; filter.connect(gain); }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(filter ?? gain); src.start(0, 0);
+      amb[k] = { gain, filter, v: NaN, f: NaN };
+      return amb[k];
+    }).catch(() => null));
+  }
+  const up = (g) => () => g.gain.setTargetAtTime(1, ctx.currentTime, fadeS / 3);
+  const boatIn = Promise.all([boat?.ready(), sfx?.ready()]).then(up(inE), up(inE));
+  const lapIn = loop('lake_lap').then(up(inA));
+  const ready = Promise.all([boatIn, lapIn]).then(() => {});
+  const LAZY = { rain_water: 'rain', birds_dawn: 'birds', loon: 'loon' };
   const set = (o, key, p, v, at, tau) => { if (Math.abs(v - o[key]) <= 0.006 * Math.max(Math.abs(v), Math.abs(o[key]) || 0, 0.02)) return; o[key] = v; p.setTargetAtTime(v, at, tau); };
   return {
     ready,
+    loop,   // loop(k): load one lake loop now (first use does it by itself); resolves with its gain, or null
     update(inp, mix, at = ctx.currentTime) {
+      for (const k in LAZY) if (!ambLoads[k] && (mix.gains?.[LAZY[k]] ?? 0) > 0) loop(k);
       const s = inp.state ?? {};
       const bm = boat?.update(inp.t ?? 0, { ...s, pitch: inp.pitch ?? s.pitch ?? 0, seaRough: mix.rough ?? 0, heelDrawn: inp.heelDrawn ?? s.heel ?? 0, kdRoll: inp.kdRoll ?? 0, kdT: inp.t ?? 0 }, { camDist: inp.camDist ?? 20, extra: inp.gustEvents ?? undefined, rushMul: inp.rushMul ?? undefined, adjust }, at);   // audit W4: the gust's snap and rush (v1's opts); the speed feel's re-weighting
       sfx?.update(inp.wallT ?? inp.t ?? 0, { pull: inp.pull ?? 0, sheet: inp.sheet ?? null, rudder: inp.rudder ?? 0, steer: inp.steer ?? 0, sog: s.sog ?? 0, load: Math.hypot(s.drive ?? 0, s.side ?? 0) / 2000 }, at);

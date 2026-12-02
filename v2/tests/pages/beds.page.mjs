@@ -3,7 +3,7 @@
 //      (OfflineAudioContext, the live page's mixer, code wind and v1's files on v1's engines): peak ≤ −1 dBFS, no silence over
 //      0.5 s, no click (no sample-to-sample step over 0.25) before the rain; in the rain the steps are v1's rain recording's
 //      drops (v1's own sound under the same 60 s: 0.56), held under 0.45; the gated loudness inside −36 … −24 dBFS; the code
-//      graph made at build; v1's 15 files and the recorded wave hits (hull_slap, ?wavehit=rec) loaded once (S1a: + the dawn chorus and the loons);
+//      graph made at build; v1's 15 files and the recorded wave hits (hull_slap, ?wavehit=rec) loaded once (S1a: + the dawn chorus and the loons, each on first use);
 //   2. the live page: after a click the beds run on the page's context; the graph does not grow over 3 s of sailing and the
 //      main thread's audio work stays ≤ 0.1 ms a frame (the lower quartile of 15-frame windows: load-proof, #54); the Settings' sound switch fades them out;
 //   3. a headless capture never starts them.
@@ -40,7 +40,8 @@ try {
   check(wet.maxStep <= 0.45, `in the rain, v1's recorded drops under 0.45 (${wet.maxStep.toFixed(3)}; v1's own: 0.56)`);
   check(m.gatedDb >= -36 && m.gatedDb <= -24, `loudness inside −36 … −24 dBFS gated (${m.gatedDb.toFixed(1)})`);
   check(s.nodes === s.nodesAfterBuild && s.events >= 10, `the code graph made at build (${s.nodes}), ${s.events} one-shots`);
-  check(s.files.length === 16 && new Set(s.files).size === 16 && s.files.every((f) => f.startsWith('/audio/')), `v1's files by v1's paths, each once (${s.files.length})`);
+  // the dawn chorus and the loons load on first use (feat/audio-defer): this script's hour has neither, its rain has the rain loop
+  check(s.files.length === 14 && new Set(s.files).size === 14 && s.files.every((f) => f.startsWith('/audio/')), `v1's files by v1's paths, each once, the unheard loops not fetched (${s.files.length})`);
   check(s.updateMsMean <= 0.1, `the main thread's update ≤ 0.1 ms a frame on average (${(s.updateMsMean * 1000).toFixed(1)} µs)`);
   await page.close();
 
@@ -58,7 +59,8 @@ try {
   await live.waitForTimeout(1500);
   const b = await live.evaluate(() => window.__velia.stats().beds);
   check(!!a?.on && b.nodes === a.nodes && a.nodes > 20, `live: the beds run on the page's context, the code graph built once (${a?.nodes} → ${b?.nodes} nodes)`);
-  check(b.files === 16 && b.bytes > 500000, `live: v1's recordings loaded after the gesture (${b.files} files, ${(b.bytes / 1024).toFixed(0)} KB)`);
+  check(b.files === 13 && b.bytes > 500000,   // 15:00, dry: no rain, chorus or loon loop fetched (first use only)
+    `live: v1's recordings loaded after the gesture (${b.files} files, ${(b.bytes / 1024).toFixed(0)} KB)`);
   // #54: judged on the quiet windows, not the whole mean. A loaded Mac read 105–120 µs (68–72 alone): a few frames preempted
   // mid-update (up to 1–5 ms each) carry the extra. The lower quartile of the 15-frame windows' means ignores them; a code
   // that costs 2× reads 2× in every window. (The page's clock ticks in 100 µs, so one frame reads 0, 100 or 200 µs; 15 of

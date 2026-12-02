@@ -69,7 +69,8 @@ test('the recordings: v1\'s files by their v1 paths, each fetched once; no node 
   await rec.ready;
   assert.deepEqual([...new Set(seen)].sort(), seen.slice().sort(), 'each file fetched once');
   for (const f of ['audio/boat/hull_chuckle.opus', 'audio/boat/hull_rush.opus', 'audio/boat/sail_flutter.opus', 'audio/boat/sail_flog.opus', 'audio/boat/creak_rig.opus', 'audio/boat/creak_sheet.opus',
-    'audio/boat/sail_snap.opus', 'audio/sfx/winch_click.opus', 'audio/sfx/sheet_run.opus', 'audio/lake_lap.opus', 'audio/rain_water.opus']) assert.ok(seen.includes(f), f);
+    'audio/boat/sail_snap.opus', 'audio/sfx/winch_click.opus', 'audio/sfx/sheet_run.opus', 'audio/lake_lap.opus']) assert.ok(seen.includes(f), f);
+  assert.ok(!seen.includes('audio/rain_water.opus'), 'the rain loop waits for its first use');
   assert.ok(!seen.some((u) => /wind_(light|strong)/.test(u)), 'no wind recording: the wind is code');
   const mix = new BedsMix({ seed: 1 }), fr = frames(60, 60);
   let quiet = 0, quietNodes = 0, events = 0, eventNodes = 0;
@@ -84,6 +85,7 @@ test('the recordings: v1\'s files by their v1 paths, each fetched once; no node 
     if (m.events.length || hands) { events += m.events.length + (hands ? 1 : 0); eventNodes += made; } else { quiet++; quietNodes += made; }
   }
   assert.equal(quietNodes, 0, `no node on the ${quiet} frames without a one-shot`);
+  assert.equal(seen.filter((u) => u === 'audio/rain_water.opus').length, 1, 'the rain loop fetched once, at the rain');
   assert.ok(events >= 10 && eventNodes / events <= 20, `${events} one-shots made ${eventNodes} nodes (${(eventNodes / events).toFixed(1)} each, v1's)`);
   const played = rec.stats().boat.events.map((e) => e.kind);
   assert.ok(played.some((k) => k === 'snap' || k === 'creak' || k === 'sheet' || k === 'slap'), `v1's engines played the one-shots (${[...new Set(played)].join(', ')})`);
