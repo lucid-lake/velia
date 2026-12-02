@@ -427,10 +427,10 @@ fn solidCol(v: V) -> vec3f {
   var n = normalize(v.n);
   var alb = v.col;
   var metal = v.mr.x; var rough = clamp(v.mr.y, 0.05, 1.0); var cloth = smoothstep(0.93, 0.97, v.mr.y);   // a fabric (roughness 0.97 and over: the lazy bag's canvas, boat/boomBag.js) mirrors next to no sky at a grazing angle
-  var fuzz = 0.0; var skyK = 1.0; var envK = 1.0;
+  var fuzz = 0.0; var skyK = 1.0; var envK = 1.0; var specK = 1.0;
   if (v.mr.x < -0.5) {   // a rope (boat/deckRopes.js: mr = (−(1 + s), kind + 0.9 t)): the braided cover's colour and relief
-    let rp = ropeLook(v, n, V); n = rp.n; alb = rp.alb; metal = 0.0; rough = ROPE_ROUGH; cloth = 1.0; fuzz = 1.0;
-    skyK = mix(0.3, 1.0, smoothstep(0.55, 1.1, v.yl)); envK = 0.3 * skyK;   // down in the cockpit well the walls and seats hide most of the sky (the models bake that into the sole; a rope there must not glow against it)   // fibres: next to no sky mirror (a thin tube is mostly grazing: a mirror there read as white wire)
+    let rp = ropeLook(v, n, V); n = rp.n; alb = rp.alb * 0.88; metal = 0.0; rough = ROPE_ROUGH; cloth = 1.0; fuzz = 1.0;   // (alb × 0.88, round 3: duller in the sun: the cover's fibres scatter, a season's grime)
+    skyK = mix(0.3, 1.0, smoothstep(0.55, 1.1, v.yl)); envK = 0.3 * skyK; specK = 0.3;   // (specK: a matte braid's sun sheen is faint: a broad GGX lobe at full strength greyed the navy to a pale blue); down in the cockpit well the walls and seats hide most of the sky (the models bake that into the sole; a rope there must not glow against it)   // fibres: next to no sky mirror (a thin tube is mostly grazing: a mirror there read as white wire)
   }
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
@@ -443,7 +443,7 @@ fn solidCol(v: V) -> vec3f {
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   let env = skyMirror(R) * fres * (1.0 - 0.7 * rough);   // the sky's mirror, dull on a rough surface
   let spec = ggxSpec(n, V, s, rough, f0) * eSun;
-  var col = diff + env * envK * (1.0 - 0.88 * cloth) + spec * (1.0 - 0.6 * cloth);   // (envK: a rope's grazing Fresnel off loose fibres is no mirror: it outlined each tube in sky blue in the shaded well)
+  var col = diff + env * envK * (1.0 - 0.88 * cloth) + spec * specK * (1.0 - 0.6 * cloth);   // (envK: a rope's grazing Fresnel off loose fibres is no mirror: it outlined each tube in sky blue in the shaded well)
   // the rope's fibre fuzz: loose filaments at the silhouette catch the light (a soft rim, the cover's own colour, a little lighter)
   let rim = pow(1.0 - abs(dot(n, V)), 3.0);
   col += fuzz * skyK * rim * ROPE_FUZZ * mix(alb, vec3f(dot(alb, vec3f(0.33))), 0.4) / PI * (eSun * (0.35 + 0.65 * nl) + eSky);
@@ -457,7 +457,7 @@ fn solidCol(v: V) -> vec3f {
 const ROPE_ROUGH = 0.82; const ROPE_FUZZ = 0.12; const ROPE_LAY = 0.042; const ROPE_NC = 8.0; const ROPE_BUMP = 0.0006;
 fn ropeFleck(kind: f32) -> vec3f {
   if (kind < 0.5) { return vec3f(-1.0); }
-  if (kind < 1.5) { return vec3f(0.42, 0.42, 0.40); }     // white (a season of sun and grime: a fleck reads off-white, not paper)
+  if (kind < 1.5) { return vec3f(0.34, 0.34, 0.32); }     // white (a season of sun and grime: a fleck reads off-white, not paper)
   if (kind < 2.5) { return vec3f(0.55, 0.035, 0.03); }    // red
   if (kind < 3.5) { return vec3f(0.03, 0.10, 0.42); }     // blue
   if (kind < 4.5) { return vec3f(0.03, 0.26, 0.07); }     // green
@@ -486,7 +486,8 @@ fn ropeLook(v: V, n0: vec3f, Vd: vec3f) -> RopeL {
   let fl = ropeFleck(kind);
   let flA = select(0.0, 1.0, fract(ia / ROPE_NC) < 0.01) * select(0.0, 1.0, topA);
   let flB = select(0.0, 1.0, abs(fract(ib / ROPE_NC) - 0.5) < 0.01) * select(1.0, 0.0, topA);
-  if (fl.x >= 0.0) { alb = mix(alb, mix(alb, fl, 0.07), 1.0 - sharp); alb = mix(alb, fl, (flA + flB) * sharp); }   // (1 carrier in 8, on top half the time, a fleck thinner than its strand: about 7 % of the mean)
+  let fdot = smoothstep(0.55, 0.85, prof) * step(0.35, fract(select(ib, ia, topA) * 0.37 + floor(select(fb, fa, topA) * 2.0) * 0.5 + sA * 3.1));   // round 3: a fleck is a short dash mid-strand, not the whole carrier
+  if (fl.x >= 0.0) { alb = mix(alb, mix(alb, fl, 0.03), 1.0 - sharp); alb = mix(alb, fl, (flA + flB) * fdot * sharp); }   // (1 carrier in 8, on top half the time, a fleck thinner than its strand: about 7 % of the mean)
   alb = alb * mix(1.0, tone * (0.62 + 0.38 * prof * dip), sharp) * mix(1.0, 0.93, 1.0 - sharp);   // the groove's shade (its mean under a pixel)
   // the life it has had: sun fade (lighter, greyer) and handling dirt in long patches along it; a soft fibre speckle
   let dirt = smoothstep(0.35, 0.95, rnoise(sA * 2.3 + kind * 7.1)) * 0.7 + 0.3 * rnoise(sA * 11.0 + 3.0);

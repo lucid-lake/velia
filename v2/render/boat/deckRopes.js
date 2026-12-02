@@ -52,10 +52,10 @@ export const ROPE_SURF = Object.freeze({
 export const ROPE_KIND = Object.freeze({ plain: 0, white: 1, red: 2, blue: 3, green: 4, black: 5, gold: 6 });
 // the colours: the running rigging's codes (render/boat/mesh.js ROPE), a season of sun on them (a little greyed and lighter)
 export const ROPE_COL = Object.freeze({
-  jibSheet: srgb(0x34466e), mainHal: srgb(0xa68b55), jibHal: srgb(0x34466e), sheet: srgb(0xe2ddd0),
+  jibSheet: srgb(0x26324c), mainHal: srgb(0x9a8152), jibHal: srgb(0x283550), sheet: srgb(0xe2ddd0),
   whiteLine: srgb(0xe6e2d8), dock: srgb(0xd9d4c6), furl: srgb(0xd8d6d0), whipping: srgb(0x1c1d20),
 });
-export const ROPE_D = Object.freeze({ dock: 0.012, sheet: 0.012, halyard: 0.009, control: 0.008, mainsheet: 0.010, furl: 0.008 });
+export const ROPE_D = Object.freeze({ fender: 0.008, dock: 0.012, sheet: 0.012, halyard: 0.009, control: 0.008, mainsheet: 0.010, furl: 0.008 });
 // the mesh's density by tier: sides round the tube, the step along it (m), the curve's step on tight bends
 export const ROPE_TIER = Object.freeze({ full: Object.freeze({ sides: 8, step: 0.02, bend: 0.009 }), lite: Object.freeze({ sides: 5, step: 0.035, bend: 0.02 }) });
 
@@ -161,6 +161,51 @@ export function dropPath(seed, p0, h0, C, R, L, minR, { trail = null, trailL = 0
   }
   return pts;
 }
+// round 3: a tail paid out from above and left to fall ("an irregular pile biased to one side ... no radial symmetry"). The rope
+// lands where it falls: a walk whose curvature drifts at random (an Ornstein-Uhlenbeck wander, never tighter than minR: the
+// rope's stiffness), now and then lying straight for a stretch, now and then half-coiling as it falls on itself. Nothing pulls it
+// to a centre: when it would leave the ellipse C ± R it turns (as tight as it may) toward a fresh random point inside, picked
+// toward the `bias` side (where the fall from the winch lands), and goes on from there. layPath then stacks it where it crosses
+// itself. → [[x, z]...]
+export function fallPile(seed, p0, h0, C, R, L, minR, { bias = [0, 0], trail = null, trailL = 0.3 } = {}) {
+  // round 3, take 2: a rope paid out from above falls in loops round a landing point that drifts slowly as the pile grows (a
+  // random walk, nudged back when it strays and leaning to the `bias` side); each loop's size wanders on its own (log-radius
+  // noise, never tighter than minR), the hand flips now and then (a figure-8), and a stretch now and then falls straight.
+  // The drift is a translation under the loops, not a pull on the heading, so the loops fall at random places over each
+  // other rather than radiating from a centre.
+  const g = rnd(seed), ds = 0.01, pts = [[p0[0], p0[1]]];
+  const gauss = () => { let a = 0; for (let i = 0; i < 4; i++) a += g(); return (a - 2) * 1.732; };
+  let x = p0[0], z = p0[1], h = h0, k = 0, hand = g() < 0.5 ? 1 : -1, lr = Math.log(minR * 2.2), straight = 0;
+  let dx = bias[0] * 0.04, dz = bias[1] * 0.04;   // the landing point's drift (m per m of rope)
+  const lrMin = Math.log(minR * 1.05), lrMax = Math.log(Math.min(R[0], R[1]) * 0.5); let guardHits = 0;
+  for (let s = 0; s < L; s += ds) {
+    lr += (-(lr - Math.log(minR * 2.4)) * 1.5 + gauss() * 1.6) * ds; lr = Math.max(lrMin, Math.min(lrMax, lr));
+    if (g() < ds * 0.55) hand = -hand;                       // about one flip in 1.8 m: figure-8s
+    if (straight <= 0 && g() < ds * 0.4) straight = 0.08 + 0.18 * g();
+    const kWant = straight > 0 ? 0 : hand / Math.exp(lr); straight -= ds;
+    k += (kWant - k) * Math.min(1, ds / 0.05);
+    // the drift: a slow random walk, pulled back in proportion to how far the landing point has strayed
+    const ex = (x - C[0]) / R[0], ez = (z - C[1]) / R[1];
+    const pull = 0.5 + 2.5 * Math.max(0, Math.hypot(ex, ez) - 0.6);   // (harder the further out: the guard below should almost never bite, it made a straight edge)
+    dx += (gauss() * 0.06 - ex * pull + bias[0] * 0.02 - dx * 0.8) * ds * 3; dz += (gauss() * 0.06 - ez * pull + bias[1] * 0.02 - dz * 0.8) * ds * 3;
+    h += k * ds; x += (Math.cos(h) + dx) * ds; z += (Math.sin(h) + dz) * ds;
+    const d = Math.hypot((x - C[0]) / R[0], (z - C[1]) / R[1]);
+    if (d > 1.3) { x = C[0] + (x - C[0]) * 1.3 / d; z = C[1] + (z - C[1]) * 1.3 / d; guardHits++; }   // (a last guard: never off the surface)
+    if (Math.round(s / ds) % 2 === 0) pts.push([x, z]);
+  }
+  pts.guardHits = guardHits;
+  let ou = 0;
+  const kMax = 1 / minR;
+  for (let s = 0; s < trailL; s += 0.02) {   // the loose end, kicked out of the pile
+    ou += (-ou * 4 + gauss() * kMax * 1.6) * 0.02;
+    let kk = ou * 0.6;
+    if (trail) { let da = Math.atan2(trail[1] - z, trail[0] - x) - h; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; kk += da * 4; }
+    k += (Math.max(-kMax * 0.5, Math.min(kMax * 0.5, kk)) - k) * 0.4;
+    h += k * 0.02; x += Math.cos(h) * 0.02; z += Math.sin(h) * 0.02; pts.push([x, z]);
+  }
+  return pts;
+}
+
 // a coil laid flat (a dockline coiled down on deck): over-under loops of about the same size stacked a little offset, each a little
 // out of round, the bitter end tucked under, the working end trailing out. → [[x, z]...]
 export function flatCoil2d(seed, c, r0, loops, { trailDir = 0, trailL = 0.3 } = {}) {
@@ -178,7 +223,7 @@ export function flatCoil2d(seed, c, r0, loops, { trailDir = 0, trailL = 0.3 } = 
 // lays a path on the surfaces: each point's y = the surface + r (flagged lay), lifted over the rope already there (a later
 // crossing rests on the earlier one: two tubes touching), the lifts eased into ramps so the rope drapes over, never steps;
 // `prior` (points of other ropes already laid, [x, y, z, r]) adds the crossings with them. Free points keep their y.
-export function layPath(pts, r, prior = [], { slope = 0.55, skip = null } = {}) {
+export function layPath(pts, r, prior = [], { slope = 0.55, skip = null, maxLift = 5 * r } = {}) {   // maxLift: a pile settles to about 2–3 layers; it never stands as a tower
   const n = pts.length, y = new Float64Array(n), lay = pts.map((p) => p.lay !== false && p.length < 4);
   for (let i = 0; i < n; i++) y[i] = pts[i][1];
   const own = [], near = Math.ceil((5 * r) / 0.01);
@@ -188,7 +233,7 @@ export function layPath(pts, r, prior = [], { slope = 0.55, skip = null } = {}) 
     const test = (q, rq) => { const dx = q[0] - pts[i][0], dz = q[2] - pts[i][2], dd = Math.hypot(dx, dz), R2 = r + rq; if (dd < R2) top = Math.max(top, q[1] + Math.sqrt(R2 * R2 - dd * dd) * 0.96); };
     for (let j = 0; j < own.length - (skip ?? near); j++) test(own[j], r);
     for (const q of prior) test(q, q[3]);
-    y[i] = top; own.push([pts[i][0], y[i], pts[i][2], r]);
+    y[i] = Math.min(top, y[i] + maxLift); own.push([pts[i][0], y[i], pts[i][2], r]);
   }
   // ramps: a lifted point lifts its neighbours along the slope (forward, then back)
   for (let pass = 0; pass < 2; pass++) {
@@ -222,7 +267,7 @@ function winchWraps(c, { R, y0, y1, jawY, jawR, outR, turns, outDir }) {
 }
 
 // --- the ropes ---------------------------------------------------------------------------------------------------------
-export function deckRopes({ tier = 'full' } = {}) {
+export function deckRopes({ tier = 'full', fenders = [] } = {}) {
   const S = ROPE_SURF, out = [], prior = [];
   const T = ROPE_TIER[tier] ?? ROPE_TIER.full;
   const add = (name, ctrl, d, col, kind, opts = {}) => {
@@ -249,8 +294,9 @@ export function deckRopes({ tier = 'full' } = {}) {
         free(sx * (S.seatFront(0.56) - r * 1.2), 0.56, zx + 0.04),
         on(sx * 0.955, zx + 0.095, r),
       ];
-      const h2 = dropPath(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), [sx * 0.735, 3.2], [0.17, 0.25], tier === 'lite' ? 3.4 : 5.6, 4 * ROPE_D.sheet, { trail: [sx * 0.45, 3.5], trailL: 0.3 });
-      const heap = h2.slice(1).map(([x, z]) => on(x, z, r));
+      // the starboard tail's end kicked aft across the sole behind the helmsman (seen over the transom from the chase camera)
+      const h2 = fallPile(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), [sx * 0.72, 3.2], [0.19, 0.27], tier === 'lite' ? 3.4 : 5.6, 4 * ROPE_D.sheet, { bias: [sx * 0.6, -0.5], trail: sx > 0 ? [-0.05, 3.5] : [sx * 0.5, 3.52], trailL: sx > 0 ? 0.62 : 0.3 });
+      const heap = h2.slice(1).map(([x, z]) => on(Math.max(-0.955, Math.min(0.955, x)), Math.max(2.86, Math.min(3.58, z)), r));   // (the pile's guard and its loose end kept on the sole)
       add(`jibsheet-tail-${side}`, [...wraps, ...drop, ...heap], ROPE_D.sheet, ROPE_COL.jibSheet, ROPE_KIND.white);
     }
     // 2. the halyard on the cabin-top winch (CK.halyardWinch: drum r 0.047 at y 1.41-1.44, jaws 1.485 r 0.062), its coil hung
@@ -287,6 +333,19 @@ export function deckRopes({ tier = 'full' } = {}) {
     const H = [-0.95, 1.497 + r, 4.285];
     const hang = hangingCoil(87, H, -1, 5, r, S, () => 4.262, 0.68);   // (shorter: the loops hang clear of the pushpit's mid rail at y 1.20)
     add('pushpit-coil', [free(H[0] + 0.06, H[1] + 0.004, H[2] - 0.004), ...hang], ROPE_D.dock, ROPE_COL.dock, ROPE_KIND.blue);
+    // round 3: a dockline coiled and hung on the backstay over the transom (two turns round the wire, the coil below them, clear of the
+    // wire's slope aft), and two fenders tied to the starboard pushpit's top rail, hanging inboard over the stern seat
+    const B = BACKSTAY, hy = 1.78, t = (hy - B.a[1]) / (B.b[1] - B.a[1]), bz = B.a[2] + (B.b[2] - B.a[2]) * t, wr = B.r + r;
+    const wraps = []; for (let i = 0; i <= 28; i++) { const a = i / 28 * 4 * Math.PI; wraps.push(free(Math.cos(a) * wr, hy + 0.012 - i * 0.0009, bz + Math.sin(a) * wr)); }
+    const bc = hangingCoil(89, [0.0, hy - 0.03, bz - 0.006], 1, 5, r, S, () => bz - 0.012, 0.95);
+    add('backstay-coil', [...wraps, ...bc], ROPE_D.dock, ROPE_COL.dock, ROPE_KIND.red);
+    for (const [i, fx] of [[0, 0.80], [1, 1.02]]) {
+      const top = 1.497, rz = 4.30, hitch = [];
+      for (let j = 0; j <= 20; j++) { const a = j / 20 * 4 * Math.PI; hitch.push(free(fx + (j / 20 - 0.5) * 0.03, top - 0.0125 + Math.cos(a) * (0.0125 + 0.004), rz + Math.sin(a) * (0.0125 + 0.004))); }
+      const eyeY = top - 0.0125 - 0.10 - 0.03 * i;
+      add(`fender-line-${i}`, [...hitch, free(fx, top - 0.05, rz - 0.04), free(fx, eyeY, FENDER.z), free(fx + 0.01, eyeY - 0.01, FENDER.z + 0.005)], ROPE_D.fender, ROPE_COL.whiteLine, ROPE_KIND.blue);
+      fenders.push([fx, eyeY - 0.02, FENDER.z]);
+    }
   }
   // 4. the furling line (port): from the drum at the stem aft along the side deck, 0.15 m inboard of the toe rail (the stanchions'
   //    fairleads), to a cam cleat at the coaming's forward end; its tail flaked on the side deck forward of the coaming.
@@ -302,6 +361,10 @@ export function deckRopes({ tier = 'full' } = {}) {
   }
   return out;
 }
+// the backstay (render/boat/mesh.js buildRigParts' wire 'backstay', HULL frame): from its plate on the transom to the masthead
+export const BACKSTAY = Object.freeze({ a: Object.freeze([0, 1.103, 3.990]), b: Object.freeze([0, 12.291, -0.519]), r: 0.0035 });
+// the fenders hung on the starboard pushpit: a soft PVC cylinder with domed ends, length L, radius R, its line's eye at the top
+export const FENDER = Object.freeze({ L: 0.36, R: 0.055, z: 4.215, col: Object.freeze(srgb(0x1f2a48)), mr: Object.freeze([0, 0.45]) });
 // the side deck's height inboard of the port toe rail (hull.glb, probed): a function of z only there (it is near flat across)
 const sideDeckY = (x, z) => 0.005 + lerpTab([-0.5, 0, 0.5, 1.0, 1.4], [0.952, 0.952, 0.955, 0.958, 0.960], z) + (Math.abs(x) - 1.2) * -0.07;
 // the furling line's run (HULL frame): the drum (the tack, z −3.30), the bow fairlead, along the side deck to the cleat's lead
@@ -401,6 +464,19 @@ function contactShade(ropes) {
 }
 
 // the cam cleat for the furling line (a black nylon body with its two jaws, on the coaming top), merged into the ropes' mesh
+function fenderInto(acc, [fx, topY, fz], F = FENDER) {
+  const N = 14, prof = [];   // the profile from the top dome down: [y below the top, radius]
+  for (let i = 0; i <= 4; i++) { const a = (i / 4) * Math.PI / 2; prof.push([F.R * (1 - Math.cos(a)) * 0.7, F.R * Math.sin(a)]); }
+  prof.push([F.L * 0.5, F.R * 1.02]);
+  for (let i = 4; i >= 0; i--) { const a = (i / 4) * Math.PI / 2; prof.push([F.L - F.R * (1 - Math.cos(a)) * 0.7, F.R * Math.sin(a)]); }
+  const base = acc.p.length / 3;
+  for (const [dy, rr] of prof) for (let k = 0; k <= N; k++) {
+    const a = 2 * Math.PI * k / N, c = Math.cos(a), s2 = Math.sin(a);
+    acc.p.push(fx + c * rr, topY - dy, fz + s2 * rr); const ny = rr < F.R * 0.98 ? (dy < F.L / 2 ? 0.7 : -0.7) * (1 - rr / F.R) : 0; const l = Math.hypot(c, ny, s2); acc.n.push(c / l, ny / l, s2 / l);
+    acc.c.push(...F.col); acc.m.push(...F.mr);
+  }
+  for (let i = 0; i + 1 < prof.length; i++) for (let k = 0; k < N; k++) { const a = base + i * (N + 1) + k, b = a + N + 1; acc.i.push(a, a + 1, b, a + 1, b + 1, b); }
+}
 function cleatInto(acc) {
   const [cx, cy, cz] = FURL_CLEAT, col = srgb(0x202124), mr = [0, 0.55];
   const box = (x0, x1, y0, y1, z0, z1) => {
@@ -414,12 +490,12 @@ function cleatInto(acc) {
 }
 
 export function deckRopesMesh({ tier = 'full' } = {}) {
-  const T = ROPE_TIER[tier] ?? ROPE_TIER.full, ropes = deckRopes({ tier });
+  const T = ROPE_TIER[tier] ?? ROPE_TIER.full, fenders = [], ropes = deckRopes({ tier, fenders });
   const acc = { p: [], n: [], c: [], m: [], i: [] }, shade = contactShade(ropes);
   let lengthM = 0;
   for (const rp of ropes) lengthM += tube(acc, rp, T.sides, { prior: shade });
   const extras = tier !== 'lite' ? 1 : 0;
-  if (extras) cleatInto(acc);
+  if (extras) { cleatInto(acc); for (const f of fenders) fenderInto(acc, f); }
   const nv = acc.p.length / 3;
   return {
     position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m),

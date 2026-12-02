@@ -160,17 +160,23 @@ are on the player's boat only (`player: true` solids, which the rivals' draws sk
 - **The control lines** (reef 1 and vang starboard, reef 2 and outhaul port) run from the organisers into clutches 2 and 3. Their tails
   lie in small piles between the handrail and the winch.
 - **The mainsheet's tail** runs off the traveller car's cam to a pile on the hatch. Its leg is refilled when the car moves 1 cm.
-- **The docklines** (round 2, so the close chase camera sees rope) are coiled down on both stern corner seats, with a spare coil
-  hung on the port pushpit's top rail.
+- **The docklines** (rounds 2 and 3, so the close chase camera sees rope) are coiled down on both stern corner seats.
+  - A spare coil hangs on the port pushpit's top rail.
+  - A dockline is coiled and hung on the backstay, at 1.78 m behind the helmsman, with two turns round the wire.
+  - Two navy fenders hang on the starboard pushpit, inboard over the stern seat, each on a line tied with two turns round the
+    top rail.
 - **The furling line** runs from the drum along the port side deck to a small cam cleat at the coaming's forward end. Its tail is
   flaked on the side deck.
 
-**The heaps** (round 2, `dropPath`) are a rope dropped in a pile.
-- The path never bends tighter than 4 diameters (48 mm for a sheet).
-- Its curvature wanders over about 4 cm between loops of 6–19 cm, and the hand flips now and then, making figure-8s.
-- It is steered softly back into an ellipse; hard walls made kinks.
-- A loose end runs out of each pile.
-- A crossing rests on the rope under it (two tubes touching), eased into ramps.
+**The heaps** (round 3, `fallPile`) are a rope paid out from above and left to fall. Round 2's `dropPath`, steered back to a centre,
+read as a flower.
+- The rope falls in loops round a landing point, and that point drifts slowly as the pile grows: a random walk, nudged back
+  harder the further it strays, leaning to the side the fall lands on.
+- The drift moves the landing point under the loops; it is not a pull on the heading, so nothing radiates from a centre.
+- Each loop's radius wanders on its own (log-radius noise, 1.05–5 diameters, never tighter than 4 diameters).
+- The hand flips about every 1.8 m (figure-8s), and now and then a stretch falls straight.
+- A crossing rests on the rope under it, settled to at most about 2–3 layers (`layPath` maxLift: a tower coil was possible).
+- The starboard tail's loose end wanders aft across the sole behind the helmsman.
 - The docklines are flat over-under coils (`flatCoil2d`) on the stern corner seats.
 
 **The contact shade:** a soft band 2.6 cm either side of every laid stretch, darkest at the rope (0.62) and fading as a strand lifts
@@ -199,15 +205,15 @@ Bands overlap, so a dense heap darkens its own floor. The vertex colour adds rop
 - Lite on a phone: 5 sides, 3.5 cm steps, no organiser runs, no furling line, no docklines, shorter heaps.
 - Drawn only inside the models' detail distance (24 m). The ropes cast into the boat's shadow map and are left out of the mirrors.
 
-**Cost** (round 2):
-- Full: 65,900 triangles and 37,200 vertices for the ropes, plus a 20,400-triangle contact shade. That is 2.69 MB of GPU buffers,
-  built once at load in about 145 ms on the CPU (load average 8–11).
-- Inside 24 m the ropes draw in the scene and the boat's shadow map, and the shade draws in the scene only: +152,000 triangles,
+**Cost** (round 3):
+- Full: 71,900 triangles for the ropes, fenders and cleat, plus a 21,500-triangle contact shade. That is 2.91 MB of GPU buffers,
+  built once at load in about 160 ms on the CPU (under load).
+- Inside 24 m the ropes draw in the scene and the shadow map, and the shade draws in the scene only: about +165,000 triangles,
   5 draws and 1 pipeline.
-- Lite: 11,400 triangles plus a 5,700-triangle shade (0.55 MB, 18 ms).
+- Lite: 11,700 triangles plus a 6,100-triangle shade (0.57 MB).
 - No texture or asset bytes. Past 24 m: nothing.
-- GPU time at 1600 × 900, headless, round 1 off / round 2 on: follow 11.34 / 15.68 ms, helm 11.36 / 10.50 ms. That is within this
-  machine's run-to-run noise under load, so no per-frame cost can be named; an ABBA run on a quiet machine is still owed.
+- GPU time at 1600 × 900, headless, round 1 off / round 3 on: follow 11.34 / 11.67 ms, helm 11.36 / 10.80 ms. That is within the
+  run-to-run noise under load (8–11); an ABBA run on a quiet machine is still owed.
 
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real

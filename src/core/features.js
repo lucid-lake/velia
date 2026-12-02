@@ -175,8 +175,8 @@ export const POLICIES = Object.freeze({
   // --- Halcyon's loose ropes (owner, 2026-12-02: "on a real boat, there are ropes everywhere hang on the floor"; v2/render/boat/deckRopes.js):
   // the sheets' wraps and heaps in the cockpit, the halyards' hung coils, the clutch tails, the mainsheet's tail and the furling
   // line, as braided tubes inside the models' detail distance (24 m), the player's boat only. 'full' on a tablet or a desktop
-  // (8 sides, 2 cm steps, about 66,000 triangles and a 20,000-triangle contact shade); 'lite' on a phone (5 sides, 3.5 cm steps, no
-  // organiser runs, furling line or docklines, about 11,400 + 5,700); one pipeline (the contact shade), no texture ---
+  // (8 sides, 2 cm steps, about 72,000 triangles and a 21,500-triangle contact shade); 'lite' on a phone (5 sides, 3.5 cm steps, no
+  // organiser runs, furling line or docklines, about 11,700 + 6,100); one pipeline (the contact shade), no texture ---
   deckRopes: { fixed: true, axes: 'form', aliases: '?ropes=full|lite|off (the A/B), ?profile=form:phone',
     why: 'the loose ropes on the player\'s boat (sheet heaps, hung coils, clutch tails) inside 24 m: full on a tablet or a desktop, lite (fewer segments and coils) on a phone; one pipeline (their contact shade), no texture',
     tier: (p, c) => (['full', 'lite', 'off'].includes(c.flags.ropes) ? c.flags.ropes : phoneOnly(p, c) ? 'lite' : 'full') },
