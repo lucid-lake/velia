@@ -109,6 +109,10 @@ fn gelcoat(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, s: ptr<function, Surf>) 
 // and without the cruiser's yellowing, streaks and scuffs, and two stripes under the sheer that follow it (d: the depth under the
 // sheer line, baked in uv.x): a gold cove line and a thin cream pinstripe. All edges 6 mm soft: crisp at any distance
 const LIV_BOOT0 = 0.028; const LIV_BOOT1 = 0.118; const LIV_COVE = 0.19; const LIV_COVE_W = 0.030; const LIV_PIN = 0.248; const LIV_PIN_W = 0.011; const LIV_E = 0.006;
+// the race hull's polished gelcoat (fix/hull-gloss): base and clear-coat roughness. Real gloss gelcoat (F0 0.04-0.05) shows a
+// compact sun glint and a clear mirror; the old 0.10 / 0.05 sat on the GGX floor (a2 1e-4), whose long tail spread a soft white
+// haze over the navy round the sun's mirror point (the transom at a low sun)
+const HULL_GLOSS = vec2f(0.06, 0.03);
 const LIV_CREAM = vec3f(0.80, 0.77, 0.70); const LIV_GOLD = vec3f(0.62, 0.41, 0.12);
 fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, s: ptr<function, Surf>) {
   gelcoat(lp, nl, vc, scale, s);
@@ -121,7 +125,7 @@ fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, s: ptr
   if (tint > 0.5) {
     let gloss = 1.0 + noise3(lp * vec3f(0.55, 0.9, 0.42) + 3.1) * 0.05;   // the coat's faint unevenness (gelcoat's drift)
     a = mix(a, tintOf(tint) * gloss, tops);
-    (*s).rough = mix((*s).rough, 0.10, tops); (*s).coat = mix((*s).coat, 0.78, tops); (*s).coatRough = mix((*s).coatRough, 0.05, tops);
+    (*s).rough = mix((*s).rough, HULL_GLOSS.x, tops); (*s).coat = mix((*s).coat, 0.78, tops); (*s).coatRough = mix((*s).coatRough, HULL_GLOSS.y, tops);
     (*s).lake = tops;   // the close chase camera (2026-11-27): a gloss navy hull seen from astern mirrors the water under the horizon, not a flat horizon sky
   }
   a = mix(a, LIV_CREAM, boot);
@@ -255,6 +259,42 @@ fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy
 // lighting a surface (the M3 solid's terms + the clear coat as a second lobe): sun through the shadow map, the sky and
 // the lake, the sky's mirror, the GGX highlight; below the waterline the column, then the air
 const SHADE_FN = `
+// the hull's GGX on a2 directly: floored at the sun's disc (0.53 deg: a2 2e-5), not the shared 1e-4 (render/boat.js ggxSpec), so a
+// polished gelcoat's glint stays compact; widened by the normal's change across the pixel (Tokuyoshi & Kaplanyan 2019) so a
+// curved face cannot sparkle
+const HULL_A2_SUN = 2e-5; const HULL_A2_AA = 0.002;   // AA: capped low, the GLB's packed normals step across a face
+fn hullA2(rough: f32, nW: vec3f) -> f32 {
+  let dx = dpdx(nW); let dy = dpdy(nW);
+  return max(rough * rough * rough * rough, HULL_A2_SUN) + min(0.5 * (dot(dx, dx) + dot(dy, dy)), HULL_A2_AA);
+}
+fn ggxA2(n: vec3f, v: vec3f, l: vec3f, a2: f32, f0: vec3f) -> vec3f {
+  let h = normalize(v + l);
+  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
+  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
+  return d * f * vis * nl;
+}
+// the sunlit water's light on the hull (fix/hull-gloss): the sun mirrored up off the lake (its Fresnel at the sun's height: strong at a
+// low sun, near nothing at noon) onto the faces that look toward it, focused by the moving waves into rippled caustic bands that blur
+// out within about a metre of the waterline. h: the face's height over the drawn water (m)
+const SHIM_H = 0.6; const SHIM_K = 0.6;   // K: the bands keep about 0.35 of the mirrored light on average (the rest scattered by the waves)
+fn hullShimmer(nW: vec3f, world: vec3f, h: f32, eSun: vec3f) -> vec3f {
+  let s = normalize(F.sun.xyz);
+  let up = vec3f(s.x, -s.y, s.z);   // toward the sun's image in the water
+  let face = max(dot(nW, up), 0.0) * (1.0 - smoothstep(0.55, 0.85, nW.y));
+  let fw = 0.02 + 0.98 * pow(1.0 - max(s.y, 0.0), 5.0);
+  let near = smoothstep(-0.02, 0.03, h) * exp(-max(h, 0.0) / SHIM_H);
+  if (face * near * fw <= 0.0) { return vec3f(0.0); }
+  let tt = F.cam.w * (0.7 + 0.8 * uwWindK());
+  let u = dot(world.xz, normalize(vec2f(s.z, -s.x)));   // along the hull, across the sun
+  var q = vec2f(u * 1.8 + tt * 0.3, h * 4.5 - tt * 0.8);
+  q += vec2f(mirNoise(q * 0.6 + vec2f(tt * 0.2, 3.1)), mirNoise(q * 0.6 + vec2f(7.7, -tt * 0.25))) * 1.6;   // the waves' warp: wandering lines
+  let r1 = 1.0 - abs(2.0 * mirNoise(q) - 1.0); let r2 = 1.0 - abs(2.0 * mirNoise(q * vec2f(1.9, 1.4) + vec2f(5.2, 1.3)) - 1.0);
+  let sharp = mix(5.0, 14.0, exp(-max(h, 0.0) / 0.35));   // crisp lines at the water, softer up the side
+  let bands = pow(r1, sharp) * 4.0 + pow(r2, sharp) * 2.5;
+  return eSun * fw * face * near * bands * SHIM_K;
+}
 fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, air: vec3f) -> vec3f {
   let V = normalize(F.cam.xyz - world);
   let sd = normalize(F.sun.xyz);
@@ -298,14 +338,18 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
   if (kdK > 0.0) { fres = mix(fres, f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0), kdK); }   // a rough face's Fresnel (Fdez-Agüera 2019)
   if (lk > 0.0) { envL = mix(envL, lakeR, below); }
   let env = envL * fres * (1.0 - 0.7 * rough);
-  let spec = ggxSpec(nW, V, sd, rough, f0) * eSun;
+  let spec = ggxA2(nW, V, sd, hullA2(rough, nW), f0) * eSun;
   var col = diff + env + spec;
+  if (s.coat > 0.0 && kdK <= 0.0) {   // the gelcoat near the water: the lake's light in moving bands (upright; a knockdown keeps its look)
+    let h = world.y - select(M.q.y, waterAt(world.xz), wpOn());
+    col += (s.alb * (1.0 - metal) + vec3f(0.02)) / PI * hullShimmer(nW, world, h, eSun);
+  }
   if (coat > 0.0) {
     let fc = 0.04 + 0.96 * pow(1.0 - max(dot(cW, V), 0.0), 5.0);
     var Rc = reflect(-V, cW); Rc = normalize(vec3f(Rc.x, max(Rc.y, 0.02), Rc.z));
     var skyC = skyMirror(Rc);
     if (lk > 0.0) { skyC = mix(skyC, lakeC, lk); }
-    let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxSpec(cW, V, sd, max(coatRough, 0.04), vec3f(0.04)) * eSun;
+    let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxA2(cW, V, sd, hullA2(coatRough, cW), vec3f(0.04)) * eSun;
     col = col * (1.0 - coat * fc) + coatL * coat;
   }
   col = underwater(col, s.alb, nW, world, air, yl);
