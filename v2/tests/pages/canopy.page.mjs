@@ -1,6 +1,7 @@
 // T3: the far forest's canopy grid on the GPU (render/canopy.js) against its JS twin (forest/canopy.js) over
 // the lidar's crowns round Fannette Island: the same cover where the trees are, none on the bay's water; two page loads
 // give the same grid word for word (deterministic); the far hillside's frame has fewer cards than T1's 40,903.
+// The page starts at Emerald Bay (?birth=fannette): the first visit's start is Lakeside Marina, where the south level's grids load
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/canopy.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 const grab = async () => {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?hour=13&cam=B&camyaw=270&seed=1&headless=1&hud=0&birds=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?hour=13&cam=B&camyaw=270&seed=1&headless=1&hud=0&birds=0&birth=fannette`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   const r = await page.evaluate(async () => { const V = window.__velia; for (let i = 0; i < 4; i++) await V.renderOnce(); const d = await V.forest.canopy.read(); return { ...d, words: Array.from(d.words), visible: V.stats().forest?.visible ?? 0 }; });
   await page.close();

@@ -1,11 +1,12 @@
 // The passage plan on a live v2 page (v2/ui/plan.js, sail.js; v1's src/sail/passagePlan.js as it is), the player's way since Phase 2b
 // (the in-game menu is the live map; the old enlarged chart, its first-time line, its sheet and tools row are gone):
 //   the map      Menu opens the live map; a tap on the water opens its card (helper liveMap.mjs)
-//   the taps     three Add waypoint presses: three waypoints, three legs, leg 1 bends round the island; the card then offers Set course
-//                and Clear route; Add waypoint on dry land is refused with the navigator's words
-//   Set course   the card's word: "Course set"; the passage service (src/ui/passage.js, the beacon reads it) holds the route's
-//                mark WP 1 · 3 and its leg (the nav column that showed it went on 2026-11-25)
-//   arrival      the boat placed by waypoint 1: WP 2 · 3; Clear route empties the passage
+//   the taps     the route cards (2026-12-01): Plan route, then Make this the destination twice: three waypoints, three legs, leg 1
+//                bends round the island; the water's card then offers Add stop and Make this the destination; Make this the
+//                destination on dry land is refused with the navigator's words
+//   Sail route   the destination pin's card: "Course set"; the passage service (src/ui/passage.js, the beacon reads it) holds the
+//                route's mark WP 1 · 3 and its leg (the nav column that showed it went on 2026-11-25)
+//   arrival      the boat placed by waypoint 1: WP 2 · 3; End route (the destination pin's card) empties the passage
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/passagePlan.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { openMap, closeMap, waterAct, live } from './liveMap.mjs';
@@ -48,25 +49,27 @@ try {
   const tap = (x, y) => page.mouse.click(x, y);
   // three waypoints from the water's card
   const acts = [];
-  for (const [x, z] of WPS) acts.push(await waterAct(page, tap, x, z, 'waypoint'));
+  for (const [i, [x, z]] of WPS.entries()) acts.push(await waterAct(page, tap, x, z, i ? 'makeDest' : 'planRoute'));
   await page.waitForTimeout(1200);
-  check(acts.every((a) => a.pressed && !a.say), `three Add waypoint presses, none refused (${acts.map((a) => a.say || 'ok').join(' | ')})`);
+  check(acts.every((a) => a.pressed && !a.say), `Plan route, then Make this the destination twice, none refused (${acts.map((a) => a.say || 'ok').join(' | ')})`);
   const R = await page.evaluate(() => { const c = window.__velia.m4.ui.chart; return { n: c.course?.route.length ?? 0, legs: c.planner?.plan?.legs?.length ?? 0, bend: !!c.planner?.plan?.legs?.[0]?.path }; });
   check(R.n === 3 && R.legs === 3, `three waypoints: ${R.n} waypoints, ${R.legs} legs`);
   check(R.bend, 'leg 1 bends round the island (the navigator\'s A*)');
   // the card on open water now offers the route's words
   const card = await waterAct(page, tap, ...OPEN, 'none');
   const words = await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-card [data-act]')].filter((b) => !b.hidden).map((b) => b.dataset.act));
-  check(words.includes('setCourse') && words.includes('clearRoute'), `with a route the water's card offers Set course and Clear route (${words.join(' · ')}; ${card.card?.name ?? ''})`);
+  check(words.includes('addStop') && words.includes('makeDest'), `with a planned route the water's card offers Add stop and Make this the destination (${words.join(' · ')}; ${card.card?.name ?? ''})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   // dry land: refused, the route unchanged
-  const land = await waterAct(page, tap, -900, 300, 'waypoint');
+  const land = await waterAct(page, tap, -900, 300, 'makeDest');
   check((await page.evaluate(() => window.__velia.m4.ui.chart.course.route.length)) === 3 && /dry land/.test(land.say), `dry land refused: "${land.say}"`);
   if ((await live(page))?.card) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
-  // Set course (the column steps aside under the map; it shows once the map closes)
-  const set = await waterAct(page, tap, ...OPEN, 'setCourse');
+  // Sail route from the destination's pin (the column steps aside under the map; it shows once the map closes)
+  await page.evaluate(() => { window.__said.length = 0; });
+  const set = await waterAct(page, tap, ...WPS[2], 'sailRoute');
   await page.waitForTimeout(600);
-  check(set.pressed && /^Course set\./.test(await hintText(page)), `the skipper: "${await hintText(page)}"`);
+  const saidSet = await page.evaluate(() => window.__said.slice());   // Sail route sets the course, then NAV takes her ("Plotting a course …")
+  check(set.pressed && saidSet.some((t) => /^Course set\./.test(t)), `the skipper: ${JSON.stringify(saidSet)}`);
   await closeMap(page); await page.waitForTimeout(1200);
   const C = await col(page);
   check(C.on && C.mark === 'WP 1 · 3' && C.from && !C.nav, `the map closed, the course stays: MARK ${C.mark}, a leg from the boat`);
@@ -75,11 +78,11 @@ try {
   await page.waitForTimeout(1800);
   const A = await col(page);
   check(A.mark === 'WP 2 · 3', `arrival: MARK ${A.mark} ("${await hintText(page)}")`);
-  // Clear route (the water's card): the passage block goes
+  // End route (the destination pin's card): the passage block goes
   await openMap(page);
-  const clr = await waterAct(page, tap, ...OPEN, 'clearRoute');
+  const clr = await waterAct(page, tap, ...WPS[2], 'endRoute');
   await closeMap(page); await page.waitForTimeout(1600);
-  check(clr.pressed && (await col(page)).on === false && (await page.evaluate(() => window.__velia.m4.ui.chart.course.route.length)) === 0, 'Clear route: no route, no route mark');
+  check(clr.pressed && (await col(page)).on === false && (await page.evaluate(() => window.__velia.m4.ui.chart.course.route.length)) === 0, 'End route: no route, no route mark');
   check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
   await page.close();
 } finally {

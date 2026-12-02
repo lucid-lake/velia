@@ -2,9 +2,10 @@
 // see. Two loads at 1280 × 720:
 //   storm (10:00, stormt=150, birds on): the birds shelter (L1: shelter 1, no airborne bird left after 10 s of their film
 //     clock; before the fix shelter 0 and 15 in the air), the kayak fleet wants v1's 2 (L2; before: 5), the landmarks and
-//     the five flags in, each flag flying downwind of the local wind (G1, G2; before: none)
+//     the three flags in (the stone house's two and the camp pier's), each flag flying downwind of the local wind (G1, G2; before: none)
 //   night (21:30 on July 4th, the deck pose): the red bow light's halo at v1's size (A1: ≥ 40 red pixels; before: 5), the
 //     show's props solid (L3; before: no solids), and moored to a ball the pennant drawn (A2; before: none)
+// The page starts at Emerald Bay (?birth=fannette): the first visit's start is Lakeside Marina, away from the bay's birds, kayaks and buoys
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/worldAudit.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -18,7 +19,7 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 async function open(q) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?${q}&seed=1&hud=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?${q}&seed=1&hud=0&headless=1&birth=fannette`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   return { page, errors };
 }
@@ -42,14 +43,14 @@ try {
     check(r.airborne === 0, `L1: no bird left in the air after 10 s (${r.airborne}; before 15)`);
     check(r.want === 2, `L2: the kayak fleet wants v1's 2 at 10:00 in the storm (${r.want}; before 5)`);
     check(r.landmarks.ready && r.landmarks.parts.solid > 300 && r.landmarks.parts.blend > 40, `G1: the ruin, the house and the waterfall drawn (${JSON.stringify(r.landmarks.parts)})`);
-    check(r.flags.length === 5 && r.flags.every((f) => f.dot > 0.95), `G2: five flags, each flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
+    check(r.flags.length === 3 && r.flags.every((f) => f.dot > 0.95), `G2: three flags (the old harbour's two went with it to Lakeside Marina), each flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
   }
   {
     const { page, errors } = await open('mode=sail&hour=21.5&settle=5&camyaw=135&camdist=3&timerate=0');
     const r = await page.evaluate(async () => {
       const h = window.__velia;
       for (let i = 0; i < 40; i++) await h.renderOnce();
-      return { fw: h.fireworks?.stats?.() ?? null, solids: h.fireworks?.solids?.bodies?.filter((b) => b.on).length ?? 0 };
+      return { fw: h.fireworks?.stats?.() ?? null, solids: h.fireworks?.solids?.bodies?.filter((b) => b.on).length ?? 0, sites: h.fireworks?.sites?.length ?? 0 };
     });
     const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
     let red = 0;
@@ -65,7 +66,7 @@ try {
     await page.close();
     check(!errors.length, `night: no page errors (${errors.slice(0, 2).join(' | ')})`);
     check(red >= 40, `A1: the red bow light's halo at v1's size (${red} red pixels; v1 148, before 5)`);
-    check(r.fw?.solid === true && r.solids === 6, `L3: the barges, tugs and patrol boats solid in their evening (${r.solids} bodies on, solid ${r.fw?.solid})`);
+    check(r.fw?.solid === true && r.sites >= 1 && r.solids === 6 * r.sites, `L3: the barges, tugs and patrol boats solid in their evening, six a show (${r.solids} bodies on, ${r.sites} shows, solid ${r.fw?.solid})`);   // two shows since South Lake's own (the mouth's and Stateline's)
     check(m.ok && m.pennant === 8, `A2: moored, the pennant's 8 points drawn (${m.pennant})`);
   }
 } finally { await browser.close(); }

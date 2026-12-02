@@ -6,8 +6,8 @@
 //              on the sideways phone, where it is the identity), and must land where the finger is in the turned frame:
 //                - a drag across open water turns the camera the same way on both phones
 //                - a double-tap on the water lights the beacon on the bearing of the water under the finger
-//                - on the live map (the menu's map, Phase 2b; a page with its card), the water's card under the finger: Add waypoint sets
-//                  the waypoint there
+//                - on the live map (the menu's map, Phase 2b; a page with its card), the water's card under the finger: Plan route sets
+//                  the destination there (the route cards since 2026-12-01)
 //                - a sweep on the flat steer arc turns the rudder the same way on both phones; one finger on the water never steers
 //   first paint the turn and the stylesheet flips are in place before any module runs (ui/landscape.js earlyTurn, inline)
 //   ?portrait=1  the upright layouts for one release: no turn, the page's frame 390 × 844
@@ -136,11 +136,11 @@ try {
       });
       check(!!target, `${name}: a water spot for the map (${target ? `${Math.round(target.x)}, ${Math.round(target.z)}` : 'none'})`);
       if (target) {
-        const r = await waterAct(lp, (x, y) => tapAt(lo, x, y), target.x, target.z, 'waypoint');
+        const r = await waterAct(lp, (x, y) => tapAt(lo, x, y), target.x, target.z, 'planRoute');
         const route = await lp.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []), w = route[0];
         const wx = w?.x ?? w?.[0], wz = w?.z ?? w?.[1];
         const near = Number.isFinite(wx) && Math.hypot(wx - target.x, wz - target.z) < 30;
-        check(r.pressed && near, `${name}: a tap on the live map's water, Add waypoint, sets the waypoint under the finger (route ${route.length}${Number.isFinite(wx) ? ` at ${Math.round(wx)}, ${Math.round(wz)}` : ''}; wanted ${Math.round(target.x)}, ${Math.round(target.z)}${r.say ? `; "${r.say}"` : ''})`);
+        check(r.pressed && near, `${name}: a tap on the live map's water, Plan route, sets the destination under the finger (route ${route.length}${Number.isFinite(wx) ? ` at ${Math.round(wx)}, ${Math.round(wz)}` : ''}; wanted ${Math.round(target.x)}, ${Math.round(target.z)}${r.say ? `; "${r.say}"` : ''})`);
       }
       await closeMap(lp);
       check(lerr.length === 0, `${name}: the live map, no page errors (${lerr.join(' | ')})`);

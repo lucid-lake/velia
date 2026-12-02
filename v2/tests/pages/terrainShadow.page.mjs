@@ -22,7 +22,8 @@ export const CASES = Object.freeze([
   { name: 'the mountain\'s back side at 18:30', q: 'hour=18.5&campos=1050,3,-820&camlook=-1950,40,-820', box: [400, 300, 600, 350], v1: [8, 28, 34] },
   // fix(v2) mountains: the W slopes at 13:00 (v2 before: the rock 98,104,98 olive, the peak 110,117,108 bare)
   { name: 'the sunlit granite at 13:00', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [600, 180, 660, 200], v1: [123, 122, 116], tol: 16 },
-  { name: 'the snow cap at 13:00', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [770, 95, 800, 105], v1: [230, 229, 228], tol: 30 },
+  // the July snowline (summer snow only on the high crest, 2,750 m on the map's day): this slope, v1's spring snow cap, is bare rock
+  { name: 'the old snow cap\'s slope at 13:00, bare in July', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [770, 95, 800, 105], bare: true },
 ]);
 export const NIGHT = Object.freeze({ q: 'hour=21.6&campos=1050,3,-820&camlook=-1071,40,-2941', box: [120, 300, 400, 350], sky: [800, 20, 1200, 140], silhouette: 0.7, green: 12 });
 const luma = (m) => 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2];
@@ -43,7 +44,9 @@ try {
     return png;
   };
   for (const c of CASES) {
-    const m = median(await shot(c.q), c.box), d = Math.max(...m.map((x, i) => Math.abs(x - c.v1[i]))), tol = c.tol ?? TOL;
+    const m = median(await shot(c.q), c.box);
+    if (c.bare) { check(Math.min(...m) < 190 && m[1] >= 15, `${c.name}: ${m.join(', ')}, no snow white (min < 190), green ${m[1]} ≥ 15 (not black)`); continue; }
+    const d = Math.max(...m.map((x, i) => Math.abs(x - c.v1[i]))), tol = c.tol ?? TOL;
     check(d <= tol && m[1] >= 15, `${c.name} ${m.join(', ')} vs v1's ${c.v1.join(', ')}: within ${tol} (max ${d}), green ${m[1]} ≥ 15 (not black)`);
   }
   const nightPng = await shot(NIGHT.q), n = median(nightPng, NIGHT.box), sky = median(nightPng, NIGHT.sky);

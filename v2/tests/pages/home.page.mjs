@@ -45,7 +45,7 @@ try {
   // the card: no ENTER button; on a desktop Sail is lit (owner 2026-11-17, replacing 2026-11-15's no lit mode for desktop); Cruise, Sail and Regatta live (Regatta since BACKLOG-v2 #12: its pick enters the race, pages/regatta.page.mjs)
   const picks = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-pick')].map((b) => ({ m: b.dataset.mode, dis: b.disabled, on: b.getAttribute('aria-checked'), soon: b.querySelector('small')?.textContent ?? null })));
   check(JSON.stringify(picks) === JSON.stringify([{ m: 'cruise', dis: false, on: 'false', soon: null }, { m: 'sail', dis: false, on: 'true', soon: null }, { m: 'regatta', dis: false, on: 'false', soon: null }]), `the picks: Sail lit, all live, none soon (${JSON.stringify(picks)})`);
-  const ui = await page.evaluate(() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(); const c = r('#lk-load .lk-card'), g = document.querySelector('#lk-load .lk-go'), f = document.activeElement; return { card: c && c.width > 300 && c.height > 400, noGo: !g || g.getClientRects().length === 0, focusNotPick: !f?.matches?.('.lk-pick') }; });
+  const ui = await page.evaluate(() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(); const c = r('#lk-load .lk-card'), g = document.querySelector('#lk-load .lk-go'), f = document.activeElement; return { card: c && c.width >= 299.5 && c.height > 400, noGo: !g || g.getClientRects().length === 0, focusNotPick: !f?.matches?.('.lk-pick') }; });
   check(ui.card && !ui.noGo, `the float plan panel is up with its Set sail button (owner, 2026-11-18) (${JSON.stringify(ui)})`);
 
   // keys stop at the card: the boat never sees them

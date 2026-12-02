@@ -46,7 +46,10 @@ try {
       check(r.works.length >= 4 && r.works.some((w) => /Safari 26/.test(w)) && r.works.some((w) => /Chrome/.test(w)), `${tag}: the browsers that work (${r.works.join(' | ')})`);
       check(r.fits && /Jost/.test(r.font) && r.bg !== 'rgb(0, 0, 0)', `${tag}: inside the screen, the front door's type, never black (${r.font.split(',')[0]})`);
       check(name !== 'a null adapter' || (/null/.test(r.why) && r.gate === 'no-adapter'), `${tag}: the small print says why (${r.why}; ${r.gate})`);
-      const engine = reqs.filter((u) => /\/main\.js|\/assets\/main-/.test(u)), heavy = reqs.filter((u) => /^\/(terrain|models|audio|photo|data)\//.test(u));
+      // the dev server serves v2/audio/*.js at /audio/ too: the sound's front door (engine/audioDoor.js, the gate's own chunk in a
+      // build) imports audio/elementPool.js; that one module is code, not an asset; any other file there counts
+      const DOOR_CODE = new Set(['/audio/elementPool.js']);
+      const engine = reqs.filter((u) => /\/main\.js|\/assets\/main-/.test(u)), heavy = reqs.filter((u) => /^\/(terrain|models|audio|photo|data)\//.test(u) && !DOOR_CODE.has(u));
       check(engine.length === 0 && heavy.length === 0, `${tag}: no engine and no asset fetched (${engine.concat(heavy).slice(0, 3).join(', ') || 'none'}; ${reqs.length} requests)`);
       check(errors.length === 0, `${tag}: no page errors (${errors.slice(0, 2).join(' | ')})`);
       if (vp.width === 1280 && name === 'no navigator.gpu') {   // the visitor chooses the classic page: a plain link, no redirect on its own

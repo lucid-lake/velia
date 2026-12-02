@@ -2,7 +2,7 @@
 //   ?mode=cruise    she sails herself: the autopilot ticks, the boat moves at Cruise's 1 ×, the clock runs at Cruise's pace;
 //                   one bar (the new bar, the default since 2026-11-15: Menu · Full │ Chart │ Boat ▾ │ Conditions), Sail's bar,
 //                   cockpit, hints and key legend away; C steps the cameras; the old Locker's Glasses and Photo in the View menu,
-//                   its VHF in the Conditions sheet; a double-tap on the water
+//                   no VHF switch in the Conditions sheet; a double-tap on the water
 //                   sets your mark (the navigator makes for it, the quiet line says so), a double-tap on its ring clears it
 //   the hand-over   a steering key (A) takes the helm (no Take the helm button on the new bar): Sail's bar and cockpit, the boat in
 //                   the player's hands at Sail's 2 ×; ` hands her back
@@ -72,7 +72,7 @@ try {
     check((await S(page)).c.view === 'cinematic', 'Shift+C steps back (helm → above → astern → cinematic, the end of the list)');
     await page.keyboard.press('KeyC'); await page.waitForTimeout(1300);
     check((await S(page)).c.view === 'astern', 'C from Cinematic: round to Boat');
-    // the old Locker's rows: Glasses and Photo in the View menu, VHF in the Conditions sheet (Chart is on the bar, Logbook on the Menu card)
+    // the old Locker's rows: Glasses and Photo in the View menu; the VHF speaks by itself (no switch in the Conditions sheet) (Chart is on the bar, Logbook on the Menu card)
     await wake(page);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(250);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((b) => b.textContent.trim())));
@@ -80,7 +80,7 @@ try {
     check(JSON.stringify(rows.slice(0, 5)) === JSON.stringify(['Boat', 'Above', 'Helm', 'Island', 'Cinematic']), `the View menu: Boat first, Cinematic last of the cameras (${JSON.stringify(rows.slice(0, 5))})`);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(200);
     await page.click('.lk-view.cruisecam [data-x=cond]'); await page.waitForTimeout(250);
-    check(await page.evaluate(() => !!document.querySelector('.lk-cond:not([hidden]) .vhf')), 'the Conditions sheet holds the VHF');
+    check(await page.evaluate(() => !!document.querySelector('.lk-cond:not([hidden])') && !document.querySelector('.lk-cond .vhf')), 'the Conditions sheet opens, with no VHF switch (the radio speaks by itself)');
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     if (await page.evaluate(() => window.__velia.m4.front?.home?.isOpen)) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
     // your mark: a double-click on the water
