@@ -817,8 +817,11 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   checks up the grain, a faint pale ring over the water; the dock piles' caps chalked and grimed. The old pier's pilings weathered
   silver with ragged broken tops and end grain (the end grain on the full tier only). The kayak racks are timber frames (a
   galvanised frame read as a white toy rack); the kayaks' plastic sun-faded and scuffed, each with its cockpit.
-- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
-  lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
+- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark hip roof (about 26 × 16 m)
+  as the beach grill's one-storey pavilion (8/12 hip, eaves 1.0 m, a glass lake end onto a railed patio with tables and umbrellas;
+  it was a two-storey lodge with a balcony until 2026-12-02: no source shows one), the brown-roofed marina office (one storey,
+  9/12) with its porch, the grey roof at the basin's corner as the restrooms and snack bar (10 × 8 m, 9/12; was a 4 × 3 m pump
+  house: NAIP shows a roof of about 10 m there), the Beach Patio and Grill's order window
   with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
   pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
   are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
