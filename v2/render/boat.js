@@ -182,13 +182,19 @@ const MODEL_ART = MODEL;   // design/v2-sail-graphics: the cloth's shader reads 
 // share of that light (its lift, NIGHT.moonSky × its share) comes from the moon's direction: soft (moon.wrap of it reaches
 // every face), cool (NIGHT_LAND's colour), the moonlit side brighter. The reflections mirror the sky as the water does
 // (skyRadianceMirror: identical by day; by night the airglow at NIGHT.airMirror, not the whole glow the world is lit by).
-export const BOAT_LIGHT = Object.freeze({ nightDeg: LAND_SKY.nightDeg, night: 0.5, moon: Object.freeze({ wrap: 0.35, dir: 1.3 }) });
+export const BOAT_LIGHT = Object.freeze({ nightDeg: LAND_SKY.nightDeg, night: 0.5, moon: Object.freeze({ wrap: 0.35, dir: 1.3 }),
+  // the boat's own night light (owner, 2026-12-01: a small lift on the boat only): her deck and running lights and the cabin's
+  // glow catching the sails, the deck and the crew. Warm, soft (up and side faces), HDR irradiance at full; in from the sunset
+  // (0 at the sun's 0°) to astronomical twilight (full at −18°). The land, the water and the sky never take it
+  own: Object.freeze({ level: 0.03, colour: [1.0, 0.86, 0.68], deg: [0, -18] }) });
 const dayY = (deg) => Math.sin(deg * Math.PI / 180).toFixed(5);
 // the diffuse light a surface with normal n gets from the sky and the lake: the level ground's sky irradiance scaled by
 // the hemisphere it sees, plus, for a surface facing sideways, the sky's own radiance in its direction over half its
 // hemisphere (the horizon band is brighter than the zenith: a sail edge-on to the sun still reads cream, as v1's), and
 // the lake's upwelling under it. Shared by the boat, the cockpit, the gear and the kayaks (render/kayaks.js)
-export const BOAT_LIGHT_WGSL = `
+const OWN_LIGHT_BODY = `let k = 1.0 - smoothstep(${dayY(BOAT_LIGHT.own.deg[1])}, ${dayY(BOAT_LIGHT.own.deg[0])}, normalize(F.sun.xyz).y);
+  return vec3f(${BOAT_LIGHT.own.colour.map((c) => (c * BOAT_LIGHT.own.level).toFixed(5)).join(', ')}) * (k * (0.55 + 0.45 * (0.5 + 0.5 * clamp(n.y, -1.0, 1.0))));`;
+export function boatLightWgsl({ own = false } = {}) { return `
 const STORM_BOAT_SKY = ${STORM_BOAT_SKY.toFixed(2)};
 // 1 by day, 0 by night: the land's own fade (render/sky.js landSky)
 fn boatDay() -> f32 { return smoothstep(${dayY(BOAT_LIGHT.nightDeg[0])}, ${dayY(BOAT_LIGHT.nightDeg[1])}, normalize(F.sun.xyz).y); }
@@ -209,10 +215,16 @@ fn ambientAt(n: vec3f) -> vec3f {
   // its light down as sky light (the storm water's own reasoning: render/water.js STORM_WATER); the boat lacked it and read
   // dark grey where v1's sail and hull stay a light grey in the rain. × STORM_BOAT_SKY at the storm's full dark
   let amb = max(sky, vec3f(0.0)) + lake;   // the overcast's light is grey (the storm's steel, render/shaders.js stormGrade): its share neutral
-  return amb + vec3f(0.86, 0.92, 1.0) * dot(amb, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BOAT_SKY - 1.0) * F.storm.x * F.storm.z) + nightLightAt(n);
+  return amb + vec3f(0.86, 0.92, 1.0) * dot(amb, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BOAT_SKY - 1.0) * F.storm.x * F.storm.z) + nightLightAt(n) + ownNightLight(n);
 }
 // the sky a glossy face mirrors: the water's (render/sky.js skyRadianceMirror)
-fn skyMirror(d: vec3f) -> vec3f { return skyRadianceMirror(d); }`;
+fn skyMirror(d: vec3f) -> vec3f { return skyRadianceMirror(d); }
+// the boat's own deck light (BOAT_LIGHT.own): the boat's shaders only; others (the kayaks, the race props) take none
+fn ownNightLight(n: vec3f) -> vec3f {
+  ${own ? OWN_LIGHT_BODY : 'return vec3f(0.0);'}
+}`; }
+export const BOAT_LIGHT_WGSL = boatLightWgsl();
+export const BOAT_OWN_LIGHT_WGSL = boatLightWgsl({ own: true });
 
 const LIGHT_FN = `
 // the sun's irradiance across its rays at the camera's altitude (zero below the horizon), the sky's on level ground
@@ -261,7 +273,7 @@ fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
   return d * f * vis * nl;
 }
-${BOAT_LIGHT_WGSL}
+${BOAT_OWN_LIGHT_WGSL}
 // Under the water (fix/v2-keel-visible, 2026-11-18: the keel unseen in a knockdown; a dark fin through clear water is right as
 // long as the physics holds, each water clarity its own). Below the drawn
 // surface at its own world point (the boat's water patch, render/boat/waterline.js; not the hull frame's y < 0, which kept a
