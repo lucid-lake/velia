@@ -1951,6 +1951,14 @@ async function boot() {
   hook.setForestDraw = (on) => { L.forest = !!on && !!forest && layer('forest'); };   // T5: the in-page A/B (the cards' draw off and on, the same frame)
   hook.ground = ground; hook.rocks = rocks; hook.tshadow = tshadow;   // M5c: the photo stream, the boulders, the shadow (the harness and the A/B)
   Object.assign(hook, plugins.hooks());   // the plug-ins' handles (living/lakePlugins.js): kayaks, Tessie (and her player, tessiePose), the fireworks
+  // what the binoculars can name on the water (ui/captain.js): the busy lake's sailboats, the kayakers, Tessie while she is up
+  m4.uiReady.then((u) => u?.services?.provide?.('livingLook', () => {
+    const out = [], L = plug('busy'), F = plug('kayaks')?.fleet, n = plug('tessie')?.sim?.state?.nose;
+    if (L?.active) for (const b of L.liveBoats) { const q = b.phys?.state; if (q) out.push({ id: `b:${b.id}`, name: 'A sailboat', x: q.x, z: q.z, y: 2, r: 9 }); }
+    F?.marks?.()?.forEach((m, i) => out.push({ id: `k:${m.id ?? i}`, name: 'A kayaker', x: m.x, z: m.z, y: 0.5, r: 4 }));
+    if (n && Number.isFinite(n.x) && (n.y ?? 0) > -1.5) out.push({ id: 'tessie', name: 'Tessie', x: n.x, z: n.z, y: 0.5, r: 6 });
+    return out;
+  })).catch(() => {});
   hook.stage = stage;       // the stage director: its state and timeline (the tests, films)
   hook.played = player;   // the played seam (engine/player.js); Tessie's handles (tessie, tessiePlay, tessiePose) are her row's hooks
   // play as Tessie, phase 2a: the eye under the water (the page tests and the evidence): the flag, the frame rows, which twins are built

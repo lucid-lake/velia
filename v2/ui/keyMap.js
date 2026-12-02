@@ -31,7 +31,7 @@ const KEY_GROUPS = [
   ] },
   { id: 'view', title: 'View', rows: [
     { id: 'view', k: ['C'], codes: ['KeyC'], v: 'boat or {helm|helm|wheel} view', a: 'tap Boat | Helm', modes: SR },
-    { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims', a: 'the mouse aims', modes: ALL },
+    { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there, a right-click removes the mark', a: 'drag aims, pinch zooms, tap sails there', modes: ALL },
     { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
   ] },
   { id: 'tools', title: 'Tools', rows: [
