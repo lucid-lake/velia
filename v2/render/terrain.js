@@ -661,7 +661,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
     let green = smoothstep(1.1, 1.18, A.g / max(0.5 * (A.r + A.b), 1e-4));
     // sand: the photo's hue dropped (it carries the shade's green-grey) for a decomposed-granite tan; lawn: its own green, richer
-    let shoreA = mix(vec3f(lum) * vec3f(1.12, 1.0, 0.8) * 0.82, mix(vec3f(lum) * vec3f(0.62, 0.92, 0.45), A, 0.35), green);   // lawn: a summer green from the photo's brightness, a little of its own hue
+    var shoreA = mix(vec3f(lum) * vec3f(1.12, 1.0, 0.8) * 0.82, mix(vec3f(lum) * vec3f(0.62, 0.92, 0.45), A, 0.35), green);   // lawn: a summer green from the photo's brightness, a little of its own hue
+    // a dark green in the photo on the low shore is the pines' canopy seen from above (Lakeside Park's cabins stand under Jeffrey
+    // pines: NAIP 2022 shows lawns only as bright, smooth patches), not a lawn: the ground under it is needle duff, sand and grit
+    let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum));
+    shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
     A = mix(A, shoreA * shoreCap, lowFlat * top * (1.0 - snow));
     A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow));   // the sand at the water's edge: the photo's palest band, warmed and darkened

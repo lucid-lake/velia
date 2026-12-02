@@ -24,7 +24,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { inflate } from '../terrain/decode.js';
-import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS } from '../towns/buildings.js';
+import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, hash } from '../towns/buildings.js';
 
 export const BUILDING_FILES = Object.freeze(Object.fromEntries(Object.values(SETS).map((s) => [s.id, new URL(`../assets/towns/${s.file}`, import.meta.url)])));
 // the look: the big blocks' window grid (m), the panes' share of a cell, the glass, the night's radiance of a lit window (HDR,
@@ -42,7 +42,7 @@ export const HOUSE = Object.freeze({
   boardM: 0.21, bayM: 3.0, storeyM: 2.9, footM: 0.55, cornerM: 0.14,          // siding, window bays, storeys, foundation, corner boards (m)
   litShare: [0.3, 0.65], houseGain: 4.0,                                      // a lit window's share at night, its radiance × LOOK.winRad
   skyNeutral: 0.6,                                                           // the sky's light toward neutral (the tea house's rule: no blue cast)
-  yardM: [2.5, 4.5], lotM: 5.0, treeShare: 0.65, lotTreeShare: 0.4, treeM: [12.0, 24.0],   // the yard; its tree (the forest's: yardTrees)
+  yardM: [3.5, 6.0], lotM: 5.0, treeN: [3, 6], lotTreeShare: 0.5, treeM: [20.0, 35.0], treeOffM: [1.5, 6.0],   // the yard; its trees (the forest's: yardTrees)
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
   wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
@@ -157,22 +157,44 @@ export const pcgJS = (v) => { const st = (Math.imul(v >>> 0, 747796405) + 289133
 export const hrJS = (i, k) => (pcgJS((Math.imul(i, 16) + k) >>> 0) >>> 8) / 16777216;
 const isHouseKind = (k) => k === KIND.house || k === KIND.lodge || k === KIND.boathouse;
 export const yardMJS = (rid, kind) => (isHouseKind(kind) ? HOUSE.yardM[0] + (HOUSE.yardM[1] - HOUSE.yardM[0]) * hrJS(rid, 15) : kind < KIND.hull ? HOUSE.lotM : 0);
-// the yard's tree: about two houses in three and two big lots in five get one at a corner of the yard (0.7 of the way out), a
-// Jeffrey pine, a white fir or a lodgepole of 12–24 m (the forest's own cards, lod and tier: render/forest.js setYard).
-// D: a decoded set; first: its records' global index (the draw's hash runs on it) → [{ x, z, h, r, layer }]
+// the yard's trees: the south shore's houses stand under tall pines (Lakeside Park: cabins tucked under Jeffrey pines that tower
+// over the roofs and hide them from above; Jeffrey pine 24–43 m): three to six trees round every house (HOUSE.treeN), one or two
+// at a big lot's edge, 20–35 m, 1.5 to 6 m out from the walls so their crowns reach over the eaves; Jeffrey pines mostly, white
+// firs and lodgepoles among them (the forest's own cards, lod and tier: render/forest.js setYard). None inside another record's
+// footprint (a 1 m margin), none in the lake (the place pass drops those). D: a decoded set; first: its records' global index
+// (the draw's hash runs on it) → [{ x, z, h, r, layer }]
 export function yardTrees(D, first = 0) {
-  const out = [];
+  const out = [], recs = [], grid = new Map(), G = 40;
   for (let i = 0; i < D.count; i++) {
-    const r = D.rec(i), rid = first + i;
+    const r = D.rec(i); recs.push(r);
+    if (r.kind >= KIND.hull || r.mode !== MODE.ground) continue;
+    const k = `${Math.floor(r.x / G)},${Math.floor(r.z / G)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+  }
+  const inside = (x, z) => {
+    const gx = Math.floor(x / G), gz = Math.floor(z / G);
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const j of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+      const q = recs[j], ca = Math.cos(q.yaw), sa = Math.sin(q.yaw), ux = x - q.x, uz = z - q.z;
+      if (Math.abs(ux * ca - uz * sa) < q.len / 2 + 1 && Math.abs(ux * sa + uz * ca) < q.wid / 2 + 1) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < D.count; i++) {
+    const r = recs[i], rid = first + i;
     if (r.kind >= KIND.hull || r.mode !== MODE.ground) continue;
     const house = isHouseKind(r.kind);
-    if (hrJS(rid, 25) >= (house ? HOUSE.treeShare : HOUSE.lotTreeShare)) continue;
-    const e = yardMJS(rid, r.kind), c = Math.floor(hrJS(rid, 20) * 4) % 4;
-    const sx = c === 1 || c === 2 ? 1 : -1, sz = c >= 2 ? 1 : -1;
-    const lx = sx * (r.len / 2 + 0.7 * e), lz = sz * (r.wid / 2 + 0.7 * e), ca = Math.cos(r.yaw), sa = Math.sin(r.yaw);
-    const h = HOUSE.treeM[0] + (HOUSE.treeM[1] - HOUSE.treeM[0]) * hrJS(rid, 24);
-    const u = hrJS(rid, 28), layer = u < 0.6 ? 0 : u < 0.85 ? 2 : 1;
-    out.push({ x: r.x + lx * ca + lz * sa, z: r.z - lx * sa + lz * ca, h, r: (0.9 + 0.09 * h) * (0.8 + 0.4 * hrJS(rid, 29)) * 1.2, layer });
+    const n = house ? HOUSE.treeN[0] + Math.floor(hash(rid, 101) * (HOUSE.treeN[1] - HOUSE.treeN[0] + 1)) : hash(rid, 101) < HOUSE.lotTreeShare ? 1 + Math.floor(hash(rid, 102) * 2) : 0;
+    const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), c0 = Math.floor(hash(rid, 103) * 4);
+    for (let j = 0; j < n; j++) {
+      // round the lot: each tree on its own side (then round again), along it anywhere, out from the wall by 1.5 to 6 m
+      const side = (c0 + j) % 4, t = hash(rid, 110 + j) * 2 - 1, off = HOUSE.treeOffM[0] + (HOUSE.treeOffM[1] - HOUSE.treeOffM[0]) * hash(rid, 120 + j);
+      const lx = side < 2 ? t * (r.len / 2 + off * 0.6) : (side === 2 ? 1 : -1) * (r.len / 2 + off);
+      const lz = side < 2 ? (side === 0 ? 1 : -1) * (r.wid / 2 + off) : t * (r.wid / 2 + off * 0.6);
+      const x = r.x + lx * ca + lz * sa, z = r.z - lx * sa + lz * ca;
+      if (inside(x, z)) continue;
+      const h = HOUSE.treeM[0] + (HOUSE.treeM[1] - HOUSE.treeM[0]) * hash(rid, 130 + j);
+      const u = hash(rid, 140 + j), layer = u < 0.7 ? 0 : u < 0.88 ? 2 : 1;
+      out.push({ x, z, h, r: (0.9 + 0.09 * h) * (0.8 + 0.4 * hash(rid, 150 + j)) * 1.1, layer });
+    }
   }
   return out;
 }
@@ -504,7 +526,7 @@ ${SHORE_LIGHT_WGSL}
     let nz = vnoise(p.xz * 0.45 + id) * 0.5 + vnoise(p.xz * 1.9) * 0.3 + vnoise(p.xz * 6.0) * 0.2;
     if (t > 0.25 + 0.7 * nz) { discard; }
     A *= 0.75 + 0.4 * vnoise(p.xz * 2.3 + id) * (0.6 + 0.4 * vnoise(p.xz * 9.0));
-    A = mix(A, A * vec3f(0.8, 0.95, 0.7), smoothstep(0.3, 0.9, t));   // greener toward the edge, into the ground
+    A = mix(A, A * vec3f(1.05, 0.95, 0.85), smoothstep(0.3, 0.9, t));   // needles and sand toward the edge, never lawn (the lots stand under pines)
     let drive = band(v.wl.x - v.ex.y, -1.4, 1.4, max(fwidth(v.wl.x), 1e-3)) * step(v.ex.x * 0.6, v.wl.y) * select(0.0, 1.0, v.ex.y < 1e8);
     A = mix(A, ${v3(hexLin(0x6a655c))} * (0.85 + 0.3 * vnoise(p.xz * 3.0)), drive);
     rough = 0.97; specK = 0.3; ao *= mix(0.7, 1.0, t);

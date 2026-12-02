@@ -13,6 +13,7 @@ import { packBuildings, inputs, sameContent, southLights, RULES } from '../../to
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
 import { unitMesh, yardTrees, HOUSE } from '../render/buildings.js';
+import { CAP as FOREST_CAP } from '../render/forest.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
@@ -171,11 +172,11 @@ test('no brand text: what ships (the sets, the south\'s lights, the pack\'s stat
   for (const v of Object.values(D.rec(0))) assert.equal(typeof v, 'number');
 });
 
-test('the yards\' trees: the forest\'s own species, 12–24 m, beside a building (never on a hull or a part), the same every load', () => {
+test('the yards\' trees: the forest\'s own species, 20–35 m, three to six round a house, none inside a footprint, beside a building (never on a hull or a part), the same every load', () => {
   const lake = decodeBuildings(shipped(SETS.lake.file));
   const a = yardTrees(lake, 0), b = yardTrees(lake, 0);
   assert.deepEqual(a, b, 'deterministic');
-  assert.ok(a.length > 500 && a.length < lake.count, `${a.length} trees for ${lake.count} records`);
+  assert.ok(a.length > 500 && a.length < 6 * lake.count, `${a.length} trees for ${lake.count} records`);
   for (const t of a) {
     assert.ok([0, 1, 2].includes(t.layer), `layer ${t.layer}`);
     assert.ok(t.h >= HOUSE.treeM[0] && t.h <= HOUSE.treeM[1], `h ${t.h}`);
@@ -183,7 +184,12 @@ test('the yards\' trees: the forest\'s own species, 12–24 m, beside a building
   }
   // each stands within its building's yard: no farther from some record than its half-diagonal plus the yard
   const recs = Array.from({ length: lake.count }, (_, i) => lake.rec(i)).filter((r) => r.kind < KIND.hull);
-  for (const t of a.slice(0, 200)) assert.ok(recs.some((r) => Math.hypot(t.x - r.x, t.z - r.z) <= Math.hypot(r.len, r.wid) / 2 + HOUSE.lotM + 1), 'beside a building');
+  for (const t of a.slice(0, 200)) assert.ok(recs.some((r) => Math.hypot(t.x - r.x, t.z - r.z) <= Math.hypot(r.len, r.wid) / 2 + HOUSE.treeOffM[1] + 1), 'beside a building');
+  for (const t of a.slice(0, 400)) assert.ok(!recs.some((r) => { const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), ux = t.x - r.x, uz = t.z - r.z; return Math.abs(ux * ca - uz * sa) < r.len / 2 && Math.abs(ux * sa + uz * ca) < r.wid / 2; }), 'never inside a footprint');
+  const south = decodeBuildings(shipped(SETS.south.file)), ts = yardTrees(south, lake.count);
+  let houses = 0; for (let i = 0; i < south.count; i++) if (south.rec(i).kind === KIND.house) houses++;
+  assert.ok(ts.length > 3 * houses && ts.length < 6 * houses + 1000, `${ts.length} trees round ${houses} houses`);
+  assert.ok(a.length + ts.length < FOREST_CAP.yard, 'within the forest\'s yard slots');
 });
 
 test('the south shore\'s houses: mostly one storey under a steep roof (8/12 to 12/12, the roof at least 45 % of the height)', () => {

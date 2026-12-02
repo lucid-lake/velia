@@ -760,6 +760,12 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   roll for the south box: walls 3.2 m, two storeys (6.1 m) only on a footprint over 150 m² wide enough to carry the roof, a
   share of 0.3 of those (11 % of the houses); the pitch 8/12 to 12/12, raised until the roof is 45 % of the height; a narrow
   cabin's walls come down to 2.6 m instead of a roof over 12/12. The draw's pitch spread is ±5 % (was −25 to +35 %).
+- **Under the pines (2026-12-02):** three to six trees round every house (`yardTrees`, HOUSE.treeN), one or two at a big lot's
+  edge, 20–35 m (Jeffrey pine 24–43 m), 1.5–6 m out from the walls so the crowns reach over the eaves, none inside another
+  footprint; about 26,000 on the south shore (the forest's yard slots raised 16,384 → 32,768). The yard ring is needles and
+  sand to its edge (3.5–6 m), never lawn. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
+  (needle duff and grit under it), not a lawn: NAIP 2022 shows the lawns behind the marina only as bright, smooth patches
+  (render/terrain.js `canopy`; lake-wide). The marina's own pines are 20–35 m too.
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's

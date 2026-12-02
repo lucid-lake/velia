@@ -65,7 +65,7 @@ if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
 export const ATLAS_LAYERS = SHAPES.length;
 // the instance buffer: the lidar's trees, its shrubs, then the region's slots (fixed offsets: the tile picker's)
-export const CAP = Object.freeze({ trees: 131072, shrubs: 655360, yard: 16384 });   // yard: the trees beside the buildings (setYard)
+export const CAP = Object.freeze({ trees: 131072, shrubs: 655360, yard: 32768 });   // yard: the trees beside the buildings (setYard)
 export const LIDAR_MIN_Y = 1.0;   // v1's LIDAR_LAND.minY: a crown under this (m above the lake) is no tree
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 // the lidar's crown radius (a local-maximum segmentation) runs small against the canopy-height model's cover (71 % of the

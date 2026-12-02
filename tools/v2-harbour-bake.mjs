@@ -181,13 +181,14 @@ export function shorePlan(depthAt, S) {
     }
   });
   const paths = S.paths.map((pts) => { const out = []; for (let i = 1; i < pts.length; i++) { const sg = strip(pts[i - 1], pts[i], 2.0, 3); out.push(...(i > 1 ? sg.pts.slice(1) : sg.pts)); } return { w: 2.0, pts: out }; });
-  // the pines: clusters round each centre (the forest's own trees: render/forest.js setYard), clear of the buildings and the water
+  // the pines: clusters round each centre (the forest's own trees: render/forest.js setYard), clear of the buildings and the water;
+  // 20–35 m (Jeffrey pines reach 24–43 m: they stand over every roof here)
   const trees = [];
   S.trees.forEach(([cx, cz, n], ci) => { for (let k = 0; k < n; k++) {
     const a = hash(ci * 31 + k, 1) * Math.PI * 2, r = (n > 2 ? 3 + 6 * hash(ci * 31 + k, 2) : 2.5 * k), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (depthAt(x, z) > -0.3) continue;
     if (buildings.some((b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 2)) continue;
-    const h = 16 + 12 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
+    const h = 20 + 15 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
     trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1, ground(x, z)]);   // the last: its ground (the duff under it)
   } });
   return { buildings, racks, pedal, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
