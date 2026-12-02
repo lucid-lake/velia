@@ -147,8 +147,9 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
   // a spot on screen whose water takes a mark (the shots, the page test), over the lower middle of the frame
   function markSpot() {
     const r = canvas.getBoundingClientRect(), s = B.state;
-    // the low rows first; then higher ones toward the horizon (the Boat view, Cruise's start since 2026-11-15, sees water past 120 m only there)
-    for (const fy of [0.62, 0.7, 0.55, 0.78, 0.5, 0.45, 0.4, 0.35, 0.3]) for (const fx of [0.5, 0.38, 0.62, 0.3, 0.7]) {
+    // the low rows first; then higher ones toward the horizon (the Boat view, Cruise's start since 2026-11-15, sees water past 120 m only
+    // there; Sail's close chase, Cruise's Boat view since 2026-12-01, sees it in the last rows under the horizon, beside her sails)
+    for (const fy of [0.62, 0.7, 0.55, 0.78, 0.5, ...Array.from({ length: 17 }, (_, i) => 0.48 - i * 0.02)]) for (const fx of [0.5, 0.38, 0.62, 0.3, 0.7, 0.2, 0.8]) {
       const x = r.left + r.width * fx, y = r.top + r.height * fy, pt = waterAt(x, y);
       if (pt && Math.hypot(pt.x - s.x, pt.z - s.z) > 120 && checkDestination(V.chart, pt.x, pt.z, { from: [s.x, s.z] }).ok) return [x, y];
     }
@@ -293,7 +294,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
   function attach() {
     V.nav.pickNearest(B.state.x, B.state.z);
     V.attach(); on = true;
-    B.followPose?.('cruise');   // Cruise's astern view keeps v1's follow pose (the Boat view's low, near pose is Sail's: sim/camTilt.js)
+    B.followPose?.('sail');   // Cruise's Boat view is Sail's: the same low, near chase (sim/camTilt.js BOAT_VIEW; v1's far pose stays as followPose('cruise'))
     cruiseClock();
     if (weather) weather.stormS0 = WEATHER.cruiseS0;   // ENG-5: v1's Cruise Storm lands with a build-up first (70 s, not Sail's 97)
     setMode('cruise');

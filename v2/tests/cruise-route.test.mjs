@@ -90,7 +90,11 @@ test('no swing in a tack, under Reduce Motion; a tack mid-swing eases back; a dr
   const sd = createFrontSwing({ seed: 3 }); let folded = 0, last = 0;
   run(sd, 200, () => { if (sd.phase === 'hold' && !folded) { last = sd.yaw; return { drag: true }; } return {}; }).forEach((x) => { if (x.fold) folded = x.fold; });
   assert.ok(folded && Math.abs(folded - last) < 1e-9, 'the drag takes the swing over');
-  // a pose turned round her centre keeps its distance and height
+  // a pose turned round her centre: no turn, no change; a full swing backs off by SWING.dollyK and aims at her middle
   const p = { pos: [0, 5, 20], target: [0, 1, -5], fov: 40 }, q = rotatePose(p, [0, 0, 0], Math.PI - 40 * DEG);
-  assert.ok(Math.abs(Math.hypot(q.pos[0], q.pos[2]) - 20) < 1e-9 && q.pos[1] === 5);
+  assert.equal(rotatePose(p, [0, 0, 0], 0), p);
+  assert.ok(Math.abs(Math.hypot(q.pos[0], q.pos[2]) - 20 * SWING.dollyK) < 1e-9 && Math.abs(q.pos[1] - 5 * SWING.dollyK) < 1e-9);
+  assert.ok(Math.hypot(q.target[0], q.target[2]) < 1e-9, 'aimed at her middle');
+  const az = Math.atan2(q.pos[0], -q.pos[2]);   // the eye 40° off her bow (her bow toward −z here)
+  assert.ok(Math.abs(Math.abs(az) - 40 * DEG) < 1e-9);
 });

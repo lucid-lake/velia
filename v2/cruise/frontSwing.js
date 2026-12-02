@@ -12,7 +12,7 @@
 import { hash01 } from '../../src/sim/modes/chill/navigator.js';
 
 const DEG = Math.PI / 180;
-export const SWING = Object.freeze({ gapS: [45, 90], moveS: 5.5, holdS: [6, 10], offBowDeg: [30, 45], waitS: 10, minBackS: 2 });
+export const SWING = Object.freeze({ gapS: [45, 90], moveS: 5.5, holdS: [6, 10], offBowDeg: [30, 45], waitS: 10, minBackS: 2, dollyK: 1.7 });
 const ease = (u) => { const t = Math.min(1, Math.max(0, u)); return t * t * (3 - 2 * t); };
 const lerp = (r, u) => r[0] + (r[1] - r[0]) * u;
 
@@ -44,9 +44,12 @@ export function createFrontSwing({ seed = 1, S = SWING } = {}) {
   };
 }
 
-export function rotatePose(p, c, yaw) {
+// the pose turned by yaw round the vertical through c; on the way round the eye also backs off (up to SWING.dollyK × at a
+// full swing: the close chase's distance from the bow side would crop her bow and sails) and the aim comes in to her middle
+export function rotatePose(p, c, yaw, { dollyK = SWING.dollyK } = {}) {
   if (!yaw || !p) return p;
-  const cs = Math.cos(yaw), sn = Math.sin(yaw);
-  const turn = (q) => { const dx = q[0] - c[0], dz = q[2] - c[2]; return [c[0] + dx * cs - dz * sn, q[1], c[2] + dz * cs + dx * sn]; };
-  return { ...p, pos: turn(p.pos), target: turn(p.target) };
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), w = Math.min(1, Math.abs(yaw) / (0.75 * Math.PI)), k = 1 + (dollyK - 1) * w;
+  const turn = (q, kk) => { const dx = q[0] - c[0], dz = q[2] - c[2]; return [c[0] + (dx * cs - dz * sn) * kk, c[1] + (q[1] - c[1]) * kk, c[2] + (dz * cs + dx * sn) * kk]; };
+  const t = turn(p.target, 1);
+  return { ...p, pos: turn(p.pos, k), target: [t[0] + (c[0] - t[0]) * w, t[1], t[2] + (c[2] - t[2]) * w] };
 }
