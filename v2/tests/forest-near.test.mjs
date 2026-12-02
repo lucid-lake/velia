@@ -3,7 +3,7 @@
 // the policy (desktop meshes, phone cards). The GPU side (the cull's list, the sort, the draw) is checked on a page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, NEAR_CAP_MAX, SLOT_BITS, nearWeight, nearKey, mergeMeshes } from '../forest/near.js';
+import { NEAR, NEAR_CAP_MAX, SLOT_BITS, nearWeight, nearKey, mergeMeshes, nearAt } from '../forest/near.js';
 import { buildAll, FL, KIND } from '../forest/trees.js';
 import { SHAPES, CAP } from '../render/forest.js';
 import { FOREST } from '../forest/lod.js';
@@ -60,4 +60,10 @@ test('the merged buffers: each layer\'s vertices and indices where its range say
   });
   assert.ok(M.V.byteLength + M.I.byteLength < 16e6, `${((M.V.byteLength + M.I.byteLength) / 1e6).toFixed(1)} MB`);
   assert.ok(CAP.trees > 0);
+});
+
+test('per quality level: L0 the band, L1 later (a tree bigger on the screen), none from L2', () => {
+  assert.deepEqual(nearAt(0), { ...N });
+  assert.ok(nearAt(1).px0 > N.px0 && nearAt(1).px1 > N.px1);
+  assert.equal(nearAt(2), null); assert.equal(nearAt(3), null);
 });

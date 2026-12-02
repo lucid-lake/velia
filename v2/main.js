@@ -14,7 +14,7 @@ import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, gue
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
-import { NEAR } from './forest/near.js';   // the near trees' band and cap   // forestRegion: the rules' trees' box follows the start's level (South Lake)
+import { NEAR, nearAt } from './forest/near.js';   // the near trees' band and cap, per quality level   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
 import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
@@ -1471,6 +1471,7 @@ async function boot() {
     sizer.setCaps({ dprCap: qExplicit.has('dpr') ? P.dprCap : Lc.dprCap, maxPx: qExplicit.has('maxpx') ? P.maxPx : Lc.maxPx });
     if (flags.tshadow !== 2) tshadow.setEvery(Lv.shadowEvery);
     forest?.setReach(forestAt(forest.base, k));
+    forest?.setNearBand?.(nearAt(k));   // the near trees: L0's band, L1's later (bigger on the screen first), none from L2
     terrain.setLook({ fine: Lv.bedFine });
     applyLevers(Lv);   // perf(v2) phone: the phone path's rows
     if (k !== Q.level) { gov.reset(1, now); scale = gov.scale; busyProbe?.reset(); }   // #32: the new level's pixels are a new span

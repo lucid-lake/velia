@@ -576,7 +576,7 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   if (selfS >= 0.0) { ownS = selfS; }   // the near tree's own: its crown marched toward the sun   // a shrub is a mound, not a crown on a stem: its far side half
   // M5c: the terrain's shadow where the pixel stands (near cards 4 taps, far cards one)
   let distC = distance(world, F.cam.xyz);
-  var tsh = 1.0; if (distC < 800.0) { tsh = shadowAt(wt, 0.7); } else { tsh = shadowAt1(wt); }
+  var tsh = 1.0; if (distC < 800.0 && selfS < 0.0) { tsh = shadowAt(wt, 0.7); } else { tsh = shadowAt1(wt); }   // (a near mesh: one tap, its own crown carries the fine shade)
   let sh = tsh * ownS;
   // the albedo, chosen here: the species' needles by the tone (a tree its own tint), or its bark
   var alb = NEEDLE[layer] * (0.72 + 0.56 * B.z) * tint * hue;   // T1: × the tree's hue
@@ -608,6 +608,19 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
 // the crossfade's dither (interleaved gradient noise on the pixel): a card and its near mesh each show where the other does
 // not, so a tree in the band is one tree, never two, and no pixel is left empty
 fn nearDither(p: vec2f) -> f32 { let q = floor(p); return fract(52.9829189 * fract(0.06711056 * q.x + 0.00583715 * q.y)); }
+// under MSAA 4 the crossfade splits each pixel's samples instead: round(w × 4) of them the mesh's, the rest the card's, the run
+// turned per pixel; the resolve then mixes the two (five steps a pixel, no stipple left in a still frame)
+fn nearMask(p: vec2f, w: f32, mesh: bool) -> u32 {
+  let n = u32(round(saturate(w) * 4.0)); let r = u32(nearDither(p) * 4.0) & 3u;
+  let m = ((((1u << n) - 1u) << r) | (((1u << n) - 1u) >> (4u - r))) & 15u;
+  return select(~m & 15u, m, mesh);
+}
+// alpha to coverage done here (a pipeline that writes the sample mask cannot also turn it on): round(a × 4) samples, the run
+// turned per pixel by another hash than the crossfade's
+fn covMask(p: vec2f, a: f32) -> u32 {
+  let n = u32(round(saturate(a) * 4.0)); let r = u32(nearDither(p.yx + vec2f(17.0, 5.0)) * 4.0) & 3u;
+  return ((((1u << n) - 1u) << r) | (((1u << n) - 1u) >> (4u - r))) & 15u;
+}
 `;
 
 export const CARD_DRAW_WGSL = (frameStruct, msaa, fw, fh) => `${DRAW_HEAD(frameStruct, `@group(2) @binding(1) var tA: texture_2d_array<f32>;
@@ -689,8 +702,9 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
   let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)});   // half a texel: never the next frame's
   return vec2f((f32(fa) + clamp(uv.x, m.x, 1.0 - m.x)) / f32(NA), (f32(fe) + clamp(uv.y, m.y, 1.0 - m.y)) / f32(NE));
 }
-@fragment fn fs(v: CV) -> @location(0) vec4f {
-  if (v.nf > 0.0 && nearDither(v.pos.xy) < v.nf) { discard; }   // its near mesh shows here (the crossfade)
+struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
+@fragment fn fs(v: CV) -> CO {
+  ${msaa > 1 ? 'var smask = 15u; if (v.nf > 0.0) { smask = nearMask(v.pos.xy, v.nf, false); if (smask == 0u) { discard; } }   // its near mesh takes the other samples (the crossfade)' : 'if (v.nf > 0.0 && nearDither(v.pos.xy) < v.nf) { discard; }   // its near mesh shows here (the crossfade)'}
   let L = i32(v.fr.w); let layer = v.fr.w;
   let u0 = atlasUV(v.uv01.xy, v.fr.x, v.fr.z); let u1 = atlasUV(v.uv01.zw, v.fr.y, v.fr.z);
   let u2 = atlasUV(v.uv23.xy, v.fr.x, v.fr.z + 1u); let u3 = atlasUV(v.uv23.zw, v.fr.y, v.fr.z + 1u);
@@ -725,7 +739,8 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
-  return vec4f(out, aa);
+  ${msaa > 1 ? 'smask = smask & covMask(v.pos.xy, aa); if (smask == 0u) { discard; }' : ''}
+  return CO(vec4f(out, aa)${msaa > 1 ? ', smask' : ''});
 }`;
 
 // --- the near trees (LOD0, forest/near.js): the trees big on the screen drawn as their real meshes ---
@@ -888,8 +903,9 @@ fn crownToSun(bp: vec3f, su: vec3f, layer: u32) -> f32 {
 }
 // the depth pass: the crossfade's dither and the needles' cut (alpha to coverage), depth only; the shading pass then lights
 // only what the depth kept (equal: each pixel once, however many sheets lie behind it)
-@fragment fn fsDepth(v: NV) -> @location(0) vec4f {
-  if (nearDither(v.pos.xy) >= v.misc.y) { discard; }   // the card shows here (the crossfade)
+struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
+@fragment fn fsDepth(v: NV) -> DO {
+  ${msaa > 1 ? 'let smask = nearMask(v.pos.xy, v.misc.y, true); if (smask == 0u) { discard; }   // the card takes the other samples (the crossfade)' : 'if (nearDither(v.pos.xy) >= v.misc.y) { discard; }   // the card shows here (the crossfade)'}
   let layer = u32(v.misc.w + 0.5);
   // the needles' cut first (most of a sheet's pixels go here), then the rest
   let txp = v.tx.xy * v.tx.w;
@@ -914,7 +930,8 @@ fn crownToSun(bp: vec3f, su: vec3f, layer: u32) -> f32 {
   }
   else if (k > 4.5) { cut = leafCut(v.tx, sd, fwp); }
   ${msaa > 1 ? 'let aa = saturate((cut - 0.5) / max(fwidth(cut), 0.02) + 0.5);   // (the mask sharpened to the pixel: crisp needles, coverage for the edge)\n  if (aa <= 0.02) { discard; }' : 'if (cut < 0.5) { discard; }\n  let aa = 1.0;'}
-  return vec4f(0.0, 0.0, 0.0, aa);
+  ${msaa > 1 ? 'let cm = smask & covMask(v.pos.xy, aa); if (cm == 0u) { discard; }' : ''}
+  return DO(vec4f(0.0, 0.0, 0.0, aa)${msaa > 1 ? ', cm' : ''});
 }
 @fragment fn fs(v: NV) -> @location(0) vec4f {
   let layer = u32(v.misc.w + 0.5);
@@ -1001,7 +1018,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const nearList = merged && device.createBuffer({ label: 'forest-near-list', size: NEAR_CAP_MAX * 16, usage: GPUBufferUsage.STORAGE });
   const nearArgs = merged && device.createBuffer({ label: 'forest-near-args', size: ATLAS_LAYERS * 20, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC });
   const nearStart = merged && device.createBuffer({ label: 'forest-near-starts', size: 64, usage: GPUBufferUsage.STORAGE });
-  let nearOn = !!merged;
+  let nearOn = !!merged, nearLevelOff = false;
   const bakeRes = [];
   const mk = (r) => { bakeRes.push(r); return r; };
   const vbs = meshes.map((m, l) => { const b = mk(device.createBuffer({ label: `forest-tree-${l}-v`, size: m.V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST })); device.queue.writeBuffer(b, 0, m.V); return b; });
@@ -1079,7 +1096,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const drawLayout = pl(frameBGL, sky.skyBGL, drawBGL);
   reg.add('forest-draw', (n) => { const mDraw = reg.shader(n === msaa ? 'forest-draw' : `forest-draw@${n}x`, CARD_DRAW_WGSL(frameStruct, n, fw, fh));
     return { layout: drawLayout, vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
-      primitive: { topology: 'triangle-strip', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n, alphaToCoverageEnabled: n > 1 } }; });
+      primitive: { topology: 'triangle-strip', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n } }; });   // (coverage: the shader's sample mask, covMask and nearMask)
 
   // the near trees: the sort (one workgroup) and the meshes' draw (a pipeline per sample count, as the cards')
   let nearSortBG = null, nearDrawBG = null, tuftTex = null, tuftBGs = [], branchTex = null, branchBGs = [], tuftsBaked = false;
@@ -1123,7 +1140,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // two passes over the same vertices: the depth (the cut, alpha to coverage, no colour) and the shading (depth equal)
     reg.add('forest-near-depth', (n) => { const m = nearMod(n);
       return { layout: ndLayout, vertex: nearVert(m), fragment: { module: m, entryPoint: 'fsDepth', targets: [{ ...hdrTarget, writeMask: 0 }] },
-        primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n, alphaToCoverageEnabled: n > 1 } }; });
+        primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n } }; });   // (coverage: the shader's sample mask, covMask and nearMask)
     reg.add('forest-near', (n) => { const m = nearMod(n);
       return { layout: ndLayout, vertex: nearVert(m), fragment: { module: m, entryPoint: 'fs', targets: [hdrTarget] },
         primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'equal' }, multisample: { count: n } }; });
@@ -1253,7 +1270,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     if (!copied) return;
     const r = ring[slot]; r.busy = true;
     r.buf.mapAsync(GPUMapMode.READ).then(() => { const a = new Uint32Array(r.buf.getMappedRange()); stats.visible = a[1]; stats.guard = a[4]; stats.total = a[5]; stats.overflow = Math.max(0, a[5] - L.cap);
-      if (merged) { let n = 0, tris = 0; for (let l = 0; l < ATLAS_LAYERS; l++) { const c = nearOn ? a[12 + l * 5 + 1] : 0; n += c; tris += c * merged.ranges[l].ni / 3; } stats.near = { trees: n, wanted: nearOn ? a[8] : 0, tris }; }
+      if (merged) { let n = 0, tris = 0; for (let l = 0; l < ATLAS_LAYERS; l++) { const c = fuData[35] > 0 ? a[12 + l * 5 + 1] : 0; n += c; tris += c * merged.ranges[l].ni / 3; } stats.near = { trees: n, wanted: fuData[35] > 0 ? a[8] : 0, tris }; }
       r.buf.unmap(); r.busy = false; }, () => { r.busy = false; });
     slot = (slot + 1) % ring.length;
   });
@@ -1267,7 +1284,9 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     setSway(g = 1) { fuData[32] = Math.max(0, +g || 0); },
     // the near trees (LOD0) on or off in place (the A/B; off: every tree a card, as before); read by the next update
     setNear(on = true) { nearOn = !!on && !!merged; },
-    get nearOn() { return nearOn; }, near: merged ? { ...near, bytes: merged.V.byteLength + merged.I.byteLength, tris: merged.ranges.map((r) => r.ni / 3), ms: nearMeshMs } : null,
+    // the quality level's band (forest/near.js nearAt): null turns the meshes off until a level brings them back
+    setNearBand(b) { if (!merged) return; nearLevelOff = !b; if (b) { fuData[33] = b.px0; fuData[34] = b.px1; } },
+    get nearOn() { return nearOn && !nearLevelOff; }, near: merged ? { ...near, bytes: merged.V.byteLength + merged.I.byteLength, tris: merged.ranges.map((r) => r.ni / 3), ms: nearMeshMs } : null,
     get sway() { return fuData[32]; },
     setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(L, true); },
     get queued() { return queue.length; },
@@ -1335,7 +1354,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[20] = L.thin; fuData[21] = L.fade; fuData[22] = L.far; fuData[23] = L.wmax;
       fuData[24] = L.shrubFar; fuData[25] = focalPx; fuData[26] = L.cap; fuData[27] = stats.mipsDone ? 1 : 0;
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
-      fuData[35] = nearOn && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
+      fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       device.queue.writeBuffer(fu, 0, fuData);
       active = stats.mipsDone && tileCount > 0;
     },
@@ -1348,7 +1367,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       pass.setPipeline(reg.get('forest-countTiles')); pass.dispatchWorkgroups(tileCount);
       pass.setPipeline(reg.get('forest-scanTiles')); pass.dispatchWorkgroups(1);
       pass.setPipeline(reg.get('forest-writeTiles')); pass.dispatchWorkgroups(tileCount); c.dispatches += 3;
-      if (merged && nearOn) { pass.setBindGroup(0, nearSortBG); pass.setPipeline(reg.get('forest-nearSort')); pass.dispatchWorkgroups(1); c.dispatches++; }
+      if (merged && fuData[35] > 0) { pass.setBindGroup(0, nearSortBG); pass.setPipeline(reg.get('forest-nearSort')); pass.dispatchWorkgroups(1); c.dispatches++; }
     },
     // in the scene pass after the terrain: every survivor, one indirect draw (the count stays on the GPU)
     draw(pass, c) {
@@ -1356,7 +1375,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
       pass.setPipeline(reg.get('forest-draw')); pass.drawIndirect(args, 0); c.calls++; c.triangles += (CARD_VERTS - 2) * stats.visible;
       // the near trees' meshes: a drawIndexedIndirect a layer (the shrub too), the counts never leave the GPU
-      if (merged && nearOn && tuftsBaked) {
+      if (merged && fuData[35] > 0) {
         pass.setBindGroup(2, nearDrawBG); pass.setVertexBuffer(0, nearV); pass.setIndexBuffer(nearI, 'uint32');
         for (const pipe of ['forest-near-depth', 'forest-near']) { pass.setPipeline(reg.get(pipe)); for (let l = 0; l < ATLAS_LAYERS; l++) { pass.drawIndexedIndirect(nearArgs, l * 20); c.calls++; } }
         c.triangles += stats.near?.tris ?? 0;

@@ -218,7 +218,7 @@ export function buildTree(layer, shape, lod0 = false) {
     const tuft = (p0, rt, seed) => {
       const p = [p0[0], Math.min(p0[1], top - rt * 1.1), p0[2]];   // (inside the frame's top)
       const tr = RNG(seed), q = inCrown(Math.hypot(p[0] - axis(p[1])[0], p[2] - axis(p[1])[1]), p[1]);
-      const NSH = lod0 ? 6 : 5, roll = tr() * TAU;
+      const NSH = 5, roll = tr() * TAU;
       for (let s = 0; s < NSH; s++) {
         const zz = 1 - (2 * s + 1) / NSH, rr = Math.sqrt(1 - zz * zz), ph = s * 2.39996 + roll;
         const nrm = norm([rr * Math.cos(ph), zz * 0.8 + 0.2 * (tr() - 0.5), rr * Math.sin(ph)]);

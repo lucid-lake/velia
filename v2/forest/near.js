@@ -15,8 +15,16 @@
 //   px0, px1   the crossfade's band (pixels of the tree's height on the render target)
 //   cap        the most mesh trees a frame (the rest stay cards; stats().forest.near counts the overflow)
 export const NEAR = Object.freeze({
-  desktop: Object.freeze({ px0: 440, px1: 600, cap: 2048 }),
+  desktop: Object.freeze({ px0: 480, px1: 580, cap: 2048 }),
 });
+// per quality level (engine/quality.js): L0 the band above, L1 a tree must stand 35 % bigger on the screen, L2 and below
+// none (the cards alone; a page that starts there never builds the meshes: src/core/features.js nearTrees). The governor's
+// render scale shrinks every tree's pixels too, so a busy frame meshes fewer trees by itself
+export const NEAR_LEVEL_K = Object.freeze([1, 1.35]);
+export function nearAt(level, N = NEAR.desktop) {
+  const k = NEAR_LEVEL_K[level];
+  return k == null ? null : { ...N, px0: N.px0 * k, px1: N.px1 * k };
+}
 export const NEAR_CAP_MAX = 2048;   // the sort's workgroup array (2048 keys, 8 kB)
 // a near key: the layer (bits 28–31), the distance (log2 of metres × DIST_Q, bits 18–27: nearest first, so the depth test
 // turns the trees behind away before their needles are cut), the card's slot in the visible list (bits 0–17: cap ≤ 2^18)
