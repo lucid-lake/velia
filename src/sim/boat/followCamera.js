@@ -74,7 +74,7 @@ export class FollowCamera {
       this.look = Math.min(F.lookUp, Math.max(0, F.pitchMin - p));
       this.pitch = Math.min(F.pitchMax, Math.max(F.pitchMin, p));
     }
-    if (input.zoom) this.dist = Math.min(FOLLOW.distMax, Math.max(FOLLOW.distMin, this.dist * input.zoom));
+    if (input.zoom) this.dist = Math.min(this.F.distMax ?? FOLLOW.distMax, Math.max(this.F.distMin ?? FOLLOW.distMin, this.dist * input.zoom));   // a pose may set its own range (the close chase: v2/sim/camTilt.js)
     if (this.chase && !input.orbit) {
       const d = wrap(state.heading - this.yaw), step = FOLLOW.chaseRate * dt;
       this.yaw = wrap(this.yaw + Math.max(-step, Math.min(step, d)));

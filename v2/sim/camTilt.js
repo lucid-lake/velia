@@ -25,7 +25,8 @@ export const BOAT_VIEW_FLAT = Object.freeze({ ...BOAT_VIEW });
 // 3 m up, her transom large in the frame; its yaw follows her heading (sim/boat.js CLOSE_YAW_TAU), no speed pull, no tilt up
 // speedDropK 0: the speed camera widens the lens only (sim/speedFeel.js speedPose); its 0.6 m eye drop, 10 m from her, swung the
 // horizon 0.75 px at 720p with each long swell's surge (v2/tests/follow-steady.test.mjs), and the eye at 2.7 m is low already
-export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0, speedDropK: 0 });
+// distMin 0.85: the wheel may bring her a little closer than the default (owner, 2026-12-01: "zoom in little bit"), the eye still clear astern of her transom
+export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, distMin: 0.85, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0, speedDropK: 0 });
 // the flat controls' close pose (a phone): the desk's close pose
 export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // The Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed"): Close
