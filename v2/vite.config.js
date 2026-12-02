@@ -151,7 +151,7 @@ const UI_DIRS = [
   ['fonts', 'fonts', /\.(woff2)$/], ['fonts/sub', 'fonts/sub', /\.(woff2)$/], ['brand/dash', 'brand/dash', /\.webp$/], ['brand/dial', 'brand/dial', /\.webp$/],
   ['brand', 'brand', /^favicon\.svg$/], ['brand/stills', 'brand/stills', new RegExp(`^load-(${LOAD_STILLS.join('|')})-\\d+\\.webp$`)], ['brand/card', 'brand/card', /\.webp$/],
   ['brand/lucidlake', 'brand/lucidlake', /^lucidlake-g1-\d+\.webp$/],
-  ['brand/social', 'brand/social', /^velia-share(-2)?\.jpg$/],   //: the share card (og:image) once v2 is the public page (137 kB)
+  ['brand/social', 'brand/social', /^velia-share(-[23])?\.jpg$/],   //: the share card (og:image) once v2 is the public page (137 kB)
   ['brand/app', 'brand/app', /^(velia\.webmanifest|velia-icon-(180|192|512|maskable-512)\.png)$/],   //: the Home Screen's manifest and icons (≈ 22 kB)
 ];
 const uiFiles = (d, re) => { try { return readdirSync(resolve(ROOT, d)).filter((f) => re.test(f)); } catch { return []; } };

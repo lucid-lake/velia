@@ -35,8 +35,9 @@ SHARE_DESC = TAGLINE + " " + WHAT   # og / twitter description: the hero line an
 SHARE_CARDS = {
     "velia-share.jpg": "Emerald Bay on Lake Tahoe at sunrise, seen from a pine-covered overlook: the sun glitters on blue water, Fannette Island sits in the middle and a few sailboats lie at anchor.",
     "velia-share-2.jpg": "Velia: Lake Tahoe Sim. Emerald Bay on Lake Tahoe from a pine-covered ridge: Fannette Island in blue water under soft clouds, a sailboat small on the bay, and the words The real Lake Tahoe, in your browser.",
+    "velia-share-3.jpg": "Velia: Lake Tahoe Sim. Emerald Bay on Lake Tahoe from the forested slope above: deep blue water, Fannette Island, a few sailboats and the open lake under summer clouds, with the words The real Lake Tahoe, in your browser.",
 }
-SHARE_IMAGE = "velia-share.jpg"
+SHARE_IMAGE = "velia-share-3.jpg"
 SHARE_URL = "https://velia.lucidlakelabs.com/brand/social/" + SHARE_IMAGE
 BYLINE = "By Lucid Lake Studio."
 COURSE = (tuple(LAKE["chart"]["course"]["from"]), tuple(LAKE["chart"]["course"]["to"]))   # the pencilled course in the map box
