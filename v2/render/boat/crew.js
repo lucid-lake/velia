@@ -16,7 +16,7 @@
 // The crew sits on the windward seat facing inboard, compensating about half the heel, hips riding the seat; past ~12-22° of
 // windward heel she leans out over the coaming (the aft hand on its top). When she crosses (a tack or a gybe, a job on the other
 // side) she moves as a person does in a small cockpit: up off the seat leaning over her feet, a push-off, across upright in a few
-// planned steps (STRIDE), the knees bent under a boom overhead, a braking last step, down onto the new seat with a little bounce
+// planned steps (render/boat/crewSteps.js: the feet first, the pelvis carried between them, PACE, PELVIS), the knees bent under a boom overhead, a braking last step, down onto the new seat with a little bounce
 // (the landing excites the same spring). She turns the least (TURN, 2026-11-28): her facing goes the short way between stations, never over 180° in a move; across she faces the bow and side
 // steps (as crews are coached to cross a small boat: facing forward, sideways), backing onto the new seat; along her side she side steps
 // and turns as she backs onto the winch seat. Rising and sitting she leans over her own feet; the push and the walk lean along her
@@ -31,7 +31,7 @@
 // tail across to the new high side. At the winch she sits on the side seat aft of the drum facing forward (WINCHAT), cranking the
 // handle ahead of her and tailing past her hip, her eyes on the jib she trims, a glance down at the drum now and then; she walks
 // the metre aft to it along her side, not a slide. Her feet are planted while they bear weight and step where the body goes (render/boat/
-// crewFeet.js); a side step never crosses her legs (LT_GAP).
+// crewFeet.js); a side step never crosses her legs (crewSteps.js STEPS.minGap).
 //   const C = createBoatCrew()
 //   C.step(dt, { heel, pitch, boom, rudder, heave, u, yawRate, jibSheet, jibFill, furl, awa, aws, gust, boat, dock })   once a frame
 //     (dt: the living clock; boom: drawn, + to starboard; jibSheet: rad, the jib sheet's angle (else `sheet`); awa: the apparent
@@ -43,6 +43,7 @@
 //     fore-aft) }
 //   HALCYON: the deck's numbers the poses are built on (HULL frame, measured from models/boat/*.glb)
 import { createFeet, FEET as FEET_K } from './crewFeet.js';
+import { planSteps, routeOf, STEPS } from './crewSteps.js';
 import { createCrewMind, MIND as MIND_K } from './crewMind.js';
 import { helmHipX, CREW_ENGINE_SEAT } from '../../sim/crewWeight.js';
 const DEG = Math.PI / 180;
@@ -66,7 +67,7 @@ export const CREW = Object.freeze({
   crew: Object.freeze({ z: 2.0, hipX: 1.02, hipY: 0.1, footX: 0.52, footDz: 0.13, backDeg: 8, hikeDeg: Object.freeze([12, 22]), hikeLeanDeg: 34,
     hikeFrom: 3, lullX: 0.1, puffLeadS: 0.7, zLight: -0.38, zRun: 0.22, lightMs: 3.6, runDeg: 115, zStep: 0.15, standHip: 0.84 }),   // standHip: the hips standing over the sole (m); hikeFrom: the heel (deg) the hike starts to follow; lullX: inboard when flat (m); zLight/zRun: her seat forward in light air, aft running (m)
   tail: Object.freeze({ mPerRad: 4.5, regrab: Object.freeze([-0.17, 0.24]), regrabS: 0.38, pickS: 0.9, settleS: 0.7, assist: 1.2 * Math.PI / 180 }),   // the working sheet's tail: m of tail per rad of sheet; the hand's travel before it slides back for a new grip; the assist hand's rate
-  crossS: 2.8, crossWinchS: 3.3, slideS: 0.9, walkS: 1.4, walkM: 0.5, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, restS: 5, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
+  waitS: 1.2, riseK: 1.4, sitK: 1.25, crossS: 2.8, crossWinchS: 3.3, slideS: 0.9, walkS: 1.4, walkM: 0.5, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, restS: 5, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
   prep: Object.freeze({ closeDeg: 50, minDeg: 8, fastDeg: 25, rateDeg: 6, rudder: 0.15, holdS: 0.2, giveUpS: 5 }),   // the tack coming: |awa| under closeDeg and over minDeg, closing faster than fastDeg/s (or rateDeg/s with the rudder over), held holdS; giveUpS with no tack: back to her seat
 });
 // the balance (per body): k the share of the heel (and kp of the pitch) the chest takes out (1: held world-upright, 0: rides the
@@ -84,8 +85,9 @@ export const BAL = Object.freeze({
 // stance foot (leanPerM rad per m of sway) and the hips rise a little at mid-stance (bob, m). The sway goes from the feet's
 // middle to insideM inside the stance foot, at most maxM, across her facing (a side step's way), on top of the walk's path; w
 // (rad/s) its spring, swayV (m/s) its top speed. Only while she walks (eased in over the move's ramp[0..1], out over
-// ramp[2..3]); seated the seat bears her. Rail to rail she crosses in crossS (was 2.4 s), to or from the winch in crossWinchS
-export const GAIT = Object.freeze({ stanceS: 0.14, insideM: 0.03, maxM: 0.07, w: 25, swayV: 0.8, leanPerM: 0.9, bob: 0.012, ramp: Object.freeze([0.04, 0.2, 0.62, 0.8]) });
+// ramp[2..3]); seated the seat bears her. On her feet in a crossing the pelvis's place between the feet (PELVIS, in crew())
+// carries this weight shift itself and the sway on top fades out. Rail to rail she crosses in crossS (was 2.4 s), to or from the winch in crossWinchS
+export const GAIT = Object.freeze({ stanceS: 0.09, insideM: 0.03, maxM: 0.07, w: 25, swayV: 0.8, leanPerM: 0.9, bob: 0.012, ramp: Object.freeze([0.04, 0.2, 0.62, 0.8]) });
 
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -289,7 +291,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     }
     // the plan: a move (a slide along her seat, or a scramble across the cockpit), a dwell (at the winch: tailing, releasing, trimming)
     if (st.mv) {
-      st.mv.u += dt / st.mv.dur;
+      { const m = st.mv, u1 = m.u + dt / m.dur * (m.u < (m.uUp ?? -1) ? C.riseK : m.gate === 1 && m.u >= m.uS ? C.sitK : 1), g = m.gate ?? 1; if (u1 > g && (m.waitS = (m.waitS ?? 0) + dt) > C.waitS) m.gate = 1; m.u = Math.max(m.u, Math.min(u1, m.gate ?? 1)); }   // (gate: the clock waits for her feet before she sits, crew(); never longer than waitS in all; with planned steps she comes up off the seat riseK and backs onto the new one sitK as fast as the keys say: the steps take the time)
       if (st.mv.u >= 1) {
         st.at = st.mv.b; st.arrived = st.t;
         if (st.mv.cross || st.at.k === 'rail') st.body.crew.yV -= st.mv.cross ? 0.45 : 0.2;   // down onto the seat: the landing's bounce
@@ -599,22 +601,28 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     }
     return out;
   }
-  // the crossing's steps (STRIDE: [0 the lead foot | 1 the trail foot, the lift's u, the landing's u on the hips' path (1: the new
-  // seat's stance)]): three steps and a closing one, the lead foot first; LEAN: the crossing's forward lean (rad) in her own way
-  const STRIDE = Object.freeze([[0, 0.17, 0.4], [1, 0.34, 0.54], [0, 0.52, 1], [1, 0.68, 1]]);
-  const STRIDE_LONG = Object.freeze([[0, 0.15, 0.32], [1, 0.28, 0.47], [0, 0.42, 0.62], [1, 0.56, 0.78], [0, 0.7, 1], [1, 0.8, 1]]);   // across to or from the winch aft of the wheel (about 3 m): five steps and a closing one
-  const STRIDE_ALONG = Object.freeze([[0, 0.14, 0.36], [1, 0.3, 0.5], [0, 0.44, 0.66], [1, 0.6, 1], [0, 0.76, 1]]);   // least turn, along her own side: side steps, the trailing foot closing up each time, the last two onto the winch stance
-  // least turn across, facing the bow: side steps of about 0.4 m, the lead foot out and the trailing one closing up each time (off the
-  // winch: two walking steps forward along her side first)
-  const STRIDE_SIDE_WINCH = Object.freeze([[0, 0.12, 0.28], [1, 0.25, 0.4], [0, 0.4, 0.55], [1, 0.54, 0.68], [0, 0.68, 1], [1, 0.82, 1]]);   // (GAIT: six steps, not nine: a careful pace, time for the weight to go over)
-  const STRIDE_SIDE = Object.freeze([[0, 0.14, 0.32], [1, 0.3, 0.46], [0, 0.46, 0.62], [1, 0.6, 0.76], [0, 0.74, 1], [1, 0.84, 1]]);
-  const STRIDE_REACH = 0.42;   // m (at the figure's scale 1): the farthest a step lands from the hips across the deck
-  const LEAN = Object.freeze({ rise: 0.55, push: 0.14, walk: 0.1, brake: 0.08, sit: 0.5, duck: 0.12 });
+  // the crossing's steps are planned as it begins (render/boat/crewSteps.js): the feet first, the pelvis carried between them
+  // the steps' pace (PACE): the first foot lifts at u0 of the move (as she comes up off the seat), each next one as the one ahead
+  // lands; she starts down onto the new seat (after the last of the hips' keys at standing height) when only the closing step is left
+  const PACE = Object.freeze({ u0: 0.08, overM: 0.22, sitQ: 0.85, standM: 0.05, downM: 0.08, most: Object.freeze([6, 4]), sep: Object.freeze([[0.6, 0.45], [0.66, 0.5], [0.72, 0.55], [0.72, 0.6]]) });   // downM: a foot this near its step's place is down; most: the most steps wanted (across, along her side), sep: the widest step tried in turn to keep to it (m: to her side, ahead)
+  // the pelvis between the feet (PELVIS): on her feet it is carried by them, not by the clock. From the foot that bears the weight
+  // (the one not swinging or due to step: crewFeet's next) a share of the way to the other: with the feet close, GAIT's sway off
+  // their middle (to insideM inside the stance foot, at most maxM); k of the way when they are sep[1] apart or more to her side, kFwd ahead or behind (the weight stays over the stance foot until the other is down;
+  // a side step's far leg has the hip's width to help it reach, a stride's has not; over fall of the swing, its last part, the share
+  // goes to half: she is falling onto the foot coming down), back (m) behind the ankles
+  // in her facing; w (rad/s) the spring that carries the weight from one foot to the other, v (m/s) its top speed. y: the hips'
+  // height over the seat's top (m) from which the feet carry it (below: rising off a seat or backing onto one, the keyed path);
+  // and from the moment the hips come over the feet as she rises (PACE.overM), eased in over onS (s), until she starts to sit
+  const PELVIS = Object.freeze({ k: 0.32, kFwd: 0.42, sep: Object.freeze([0.2, 0.55]), back: 0.05, onS: 0.2, fall: Object.freeze([0.7, 1]), w: 24, v: 2.2, y: Object.freeze([0.13, 0.2]) });
+  const shareOf = (sep, along) => 0.5 - Math.max(clamp(sep / 2 - GAIT.insideM, 0, GAIT.maxM), (0.5 - lerp(PELVIS.k, PELVIS.kFwd, along * along)) * sep * smooth(PELVIS.sep[0], PELVIS.sep[1], sep)) / Math.max(sep, 1e-3);
+  const PF = { t: -1, x: 0, z: 0, vx: 0, vz: 0, w: 0 };   // (w: the share of her weight her feet carry, PELVIS.y)
+  // (LEAN: the crossing's forward lean (rad) in her own way; upShare: the share of the rising lean taken off once her feet carry her)
+  const LEAN = Object.freeze({ upShare: 0.35, rise: 0.55, push: 0.14, walk: 0.1, brake: 0.08, sit: 0.5, duck: 0.12 });
   // the least turn (TURN): her facing from her old station's way to her new one's the short way (never over 180° in a move); when the
   // bow lies on that arc (a crossing: or the two ways opposite) she turns to face it as she gets up, sidesteps across facing it, and
   // turns the rest as she backs onto the new seat; else (along her own side) one turn as she slows to sit. Windows on the move's u
   const TURN = Object.freeze({ up: Object.freeze([0.04, 0.3]), sit: Object.freeze([0.72, 0.98]), along: Object.freeze([0.58, 0.97]) });
-  const BOW = -Math.PI / 2, LT_GAP = 0.17;   // LT_GAP (m): the least gap between the feet across her facing as a foot lands
+  const BOW = -Math.PI / 2;
   function turnPlan(mv, a0, a1) {
     let d = wrap(a1 - a0); const db = wrap(BOW - a0);
     if (Math.PI - Math.abs(d) < 0.03) d = (db >= 0 ? 1 : -1) * Math.abs(d);   // opposite ways: through the bow, never round behind her
@@ -628,27 +636,30 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   const FYA = [0, 0]; let hasFya = false;
   const HK = [0, 0, 0], RIDE = [0, 0, 0], TA = [0, 0, 0], TB = [0, 0, 0], WALK = [[0, 0, 0], [0, 0, 0]], WANT = [[0, 0], [0, 0]], WYAW = [0, 0], HIPXZ = [0, 0, 0];
   const WS = { init: false, t: 0, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0 };   // the pelvis's weight shift over the stance foot (GAIT)
-  // the body over its feet (STEP, 2026-12-01): walking, both legs are never straight at once: if both feet are further from
-  // their hip joints (hipX, hipY off the pelvis) than legFrac of the leg (legM: the figure's thigh + shin, all × its scale; legFrac
-  // kept well short of straight, as the rig's pelvis tilts with the lean), the hips sink until the nearer one bends (at most
-  // dropM; down over downS, up over upS): a long step bends the knees under a lower body instead of
-  // the hips running ahead of two straight legs
-  const STEP = Object.freeze({ legM: 0.876, hipX: 0.112, hipY: -0.07, legFrac: 0.85, dropM: 0.16, downS: 0.04, upS: 0.15 });
+  // the legs under the body (STEP): on her feet no leg is ever straight: if a foot (planted or swinging) is further from its
+  // hip joint (hipX, hipY off the pelvis) than legFrac of the leg (legM: the figure's thigh + shin, all × its scale; legFrac short
+  // of straight, as the rig's pelvis tilts with the lean), the hips sink until it bends (at most dropM; down over downS, up over
+  // upS): a wide step dips the body, as a person's does, instead of a straight leg reaching for the sole
+  const STEP = Object.freeze({ legM: 0.876, hipX: 0.112, hipY: 0, legFrac: 0.95, dropM: 0.16, downS: 0.06, upS: 0.15, seat: Object.freeze([0.76, 1.0, 2.3]) });   // seat: the seats' fronts (|x|, m) forward and aft of z seat[2] (HALCYON.seatX; aft the footwell is wider: the winch stance)
   const LD = { t: -1, drop: 0 };
   function stepHold(T, Q, sc) {
     const dt = LD.t < 0 ? 0 : Math.min(0.1, Math.max(0, st.t - LD.t)); LD.t = st.t;
     const moving = !!(st.mv && (st.mv.cross || st.mv.walk));
-    // the knees: never both straight
     let drop = 0;
     if (moving) {
-      const r = acrossOf(Q.a), L = STEP.legFrac * STEP.legM * sc, fy = D.sole + 0.085 * sc, hy = T.hip[1] + STEP.hipY * sc; let need = Infinity, both = true;
+      const r = acrossOf(Q.a), L = STEP.legFrac * STEP.legM * sc, fy = D.sole + 0.085 * sc, hy = T.hip[1] + STEP.hipY * sc;
       for (let f = 0; f < 2; f++) {
         const o = FEET.foot(f), k = f === 1 ? 1 : -1, hx = T.hip[0] + r[0] * k * STEP.hipX * sc, hz = T.hip[2] + r[2] * k * STEP.hipX * sc;
-        const hor = Math.hypot(o.x - hx, o.z - hz), v = hy - (fy + o.lift), d = Math.hypot(hor, v);
-        if (d <= L) { both = false; break; }
-        need = Math.min(need, v - Math.sqrt(Math.max(0, L * L - hor * hor)));
+        const hor = Math.hypot(o.x - hx, o.z - hz), v = hy - (fy + o.lift), sink = (h, y) => { if (Math.hypot(h, y) > L) drop = Math.max(drop, y - Math.sqrt(Math.max(0, L * L - h * h))); };
+        sink(hor, v);
+        if (!o.planted) {   // (a swinging foot: where it will land too, from where the pelvis will be then, so the body is down as it lands)
+          const S = FEET.foot(1 - f), wx = Q.feet[f][0], wz = Q.feet[f][2], dx = wx - S.x, dz = wz - S.z, sep = Math.hypot(dx, dz) || 1, fw = fwdOf(Q.a), al = Math.abs(dx * fw[0] + dz * fw[2]) / sep;
+          const kk = shareOf(sep, al), px = S.x + dx * kk - fw[0] * PELVIS.back + r[0] * k * STEP.hipX * sc, pz = S.z + dz * kk - fw[2] * PELVIS.back + r[2] * k * STEP.hipX * sc;
+          sink(Math.hypot(wx - px, wz - pz) * smooth(0, 0.5, o.q), hy - fy);
+        }
       }
-      if (both && need < Infinity) drop = clamp(need, 0, STEP.dropM);
+      const overSeat = Math.abs(T.hip[0]) > (T.hip[2] >= STEP.seat[2] ? STEP.seat[1] : STEP.seat[0]);   // (over a seat's top the hips cannot go down through it)
+      drop = clamp(drop, 0, overSeat ? Math.max(0, T.hip[1] - (D.seat + C.crew.hipY)) : STEP.dropM);
     }
     LD.drop += (drop - LD.drop) * Math.min(1, dt / (drop > LD.drop ? STEP.downS : STEP.upS));   // (down quickly, up eased: no jump)
     T.hip[1] -= LD.drop;
@@ -689,40 +700,56 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         if (mv.turn === 0) { const k = mv.walk || mv.b.k === 'winch' ? clamp(HD.tw, -0.12, 0.12) : HD.tw; turnPlan(mv, A.a + k, Bp.a); HD.tw -= k; mv.turn = 1; }   // (from where her chest is: a glance's twist carried into the turn, not undone first; along her side only a little of it, so she steps aft square, not backing)
         const a = turnAt(mv, u), fwd = fwdOf(a);
         const fa = a;
-        // the feet: a few planned steps, not a shuffle (STRIDE: each foot's lift on the move's clock and where it lands, a stance on
-        // the hips' path further on); a foot is wanted where it stands until its step, then where that step lands, so it steps once
-        // (render/boat/crewFeet.js); the last two land on the new seat's stance, turned to sit (a step-turn: the toes already round)
-        const gx = Bp.hip[0] - A.hip[0], gz = Bp.hip[2] - A.hip[2], gl = Math.hypot(gx, gz) || 1;
-        // (the lead foot: the one on the side she goes; least turn, the side of her travel off her facing mid-move: a sidestep's
-        // leading foot)
+        // the feet first (render/boat/crewSteps.js): the steps planned as the move begins, from the stance she stands in to the new
+        // one along a route clear of the wheel; each lifts on the move's clock (PACE), a foot wanted where it stands until its step,
+        // then where that step lands, so it steps once (render/boat/crewFeet.js); the last two land on the new seat's stance, turned
+        // to sit (a step-turn: the toes already round). The lead foot: the one on the side she goes, off her facing mid-move
+        const gx = Bp.hip[0] - A.hip[0], gz = Bp.hip[2] - A.hip[2];
         const rm5 = acrossOf(turnAt(mv, 0.5)), lead = gx * rm5[0] + gz * rm5[2] >= 0 ? 1 : 0, fl = [0, 0, 0], ft = [0, 0, 0];
-        const stance = (f, ul, lift) => {   // foot f's place on the path at ul: a stance across her way there, a little ahead of the hips
-          const w = turnAt(mv, ul), fw2 = fwdOf(w); cr(HKEYS, ul, TA);   // (least turn: the stance across her facing then, a sidestep's)
-          footPair(WALK, TA[0] + fw2[0] * 0.08, TA[2] + fw2[2] * 0.08, w, sc, 0.12);
-          const o = WALK[f];
-          // (within a leg's reach of where the hips will be as it lands, about 0.25 s after the lift: a long fast stretch takes a
-          // longer step, never one the leg cannot reach)
-          cr(HKEYS, Math.min(1, lift + 0.25 / mv.dur), TB); const dx = o[0] - TB[0], dz = o[2] - TB[2], dl = Math.hypot(dx, dz), rm = STRIDE_REACH * sc;
-          if (dl > rm) { o[0] = TB[0] + dx * rm / dl; o[2] = TB[2] + dz * rm / dl; }
-          if (Math.abs(o[0]) < (mv.walk ? 0.42 : 0.7)) o[2] = Math.min(o[2], 2.12);   // clear of the wheel's pedestal: across forward of it
-          const fx = mv.walk ? 0.9 : 0.62; o[0] = sB > 0 ? Math.min(o[0], fx) : Math.max(o[0], -fx);   // the feet stop at the new seat's front; the hips go on back onto it (aft, the footwell runs out to 0.95)
-          const bk = ((o[0] - A.feet[f][0]) * gx + (o[2] - A.feet[f][2]) * gz) / gl;   // never behind where it stood (a moonwalk)
-          if (bk < 0) { o[0] -= bk * gx / gl; o[2] -= bk * gz / gl; }
-          // (a sidestep never crosses the legs: each foot stays on its own side of the other, across her facing as it lands, a
-          // foot's width and more apart; the trailing foot closes up to the leading one, never past it)
-          const L = mv.land?.[1 - f], q = L ? [L[1], L[2], L[3]] : A.feet[1 - f], rr = acrossOf(w), k = f === 1 ? 1 : -1;
-          const gap = ((o[0] - q[0]) * rr[0] + (o[2] - q[2]) * rr[2]) * k;
-          if (gap < LT_GAP) { o[0] += rr[0] * k * (LT_GAP - gap); o[2] += rr[2] * k * (LT_GAP - gap); }
-          return [o[0], o[1], o[2], w];
-        };
-        const strideOf = (m) => (m.walk ? STRIDE_ALONG : m.cross && m.a.k === 'winch' && m.b.k === 'rail' ? STRIDE_SIDE_WINCH : m.cross && m.a.k === 'rail' && m.b.k === 'rail' ? STRIDE_SIDE
-          : m.cross && (m.a.k === 'winch' || m.b.k === 'winch') ? STRIDE_LONG : STRIDE);
+        if (!mv.plan) {
+          const xz = (q) => [q[0], q[2]], mid = (q) => [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2], Af = A.feet.map(xz), Bf = Bp.feet.map(xz);
+          const cA = mid(Af), cB = mid(Bf), route = routeOf(cA, cB), yawW = turnAt(mv, 0.5);
+          for (const [sepMax, sepFwd] of PACE.sep) { mv.plan = planSteps({ A: Af, B: Bf, yawW, yawB: Bp.fa, route, lead, K: { ...STEPS, sepMax, sepFwd } }); if (mv.plan.length <= PACE.most[mv.cross ? 0 : 1]) break; }
+          mv.pi = 0; PF.w = 0; mv.uS = PACE.u0; mv.uUp = -1; for (const k of HKEYS) if (k[2] >= HS - PACE.standM) { mv.uS = k[0]; if (mv.uUp < 0) mv.uUp = k[0]; }   // the first and the last of the hips' keys at standing height
+          if (mv.cross && mv.uS > mv.lt.w2[0]) mv.lt = { ...mv.lt, w2: [mv.uS, mv.lt.w2[1]] };   // (the turn to sit starts with the sit: she steps across facing the bow until then)
+        }
+        // (the first step is let go as she comes up, her hips within overM of over her feet or at standing height; each next one when the step ahead of it is down: one foot in the
+        // air at a time, at the stepper's own cadence. The move's clock waits at the last standing key until the step onto the new
+        // stance is down and the closing step nearly so (sitQ of its swing): she backs onto the seat once her feet are there,
+        // never ahead of them)
+        if (mv.onT == null && (u >= mv.uUp || Math.hypot((A.feet[0][0] + A.feet[1][0]) / 2 - HK[0], (A.feet[0][2] + A.feet[1][2]) / 2 - HK[2]) < PACE.overM)) mv.onT = st.t;   // on her feet: the hips have come over them
+        if (mv.pi === 0 && u >= PACE.u0 && mv.onT != null) mv.pi = 1;
+        for (; FEET.ready && mv.pi > 0 && mv.pi < mv.plan.length; mv.pi++) {
+          const q = mv.plan[mv.pi - 1], o = FEET.foot(q.f), tx = q.last ? Bp.feet[q.f][0] : q.x, tz = q.last ? Bp.feet[q.f][2] : q.z;
+          if (!o.planted || Math.hypot(o.x - tx, o.z - tz) > PACE.downM) break;
+        }
+        if (mv.gate !== 1 && FEET.ready) {
+          const n = mv.plan.length, q = mv.plan[n - 1], o = FEET.foot(q.f);
+          mv.gate = mv.pi >= n && (o.q >= PACE.sitQ || (o.planted && Math.hypot(o.x - Bp.feet[q.f][0], o.z - Bp.feet[q.f][2]) <= PACE.downM)) ? 1 : mv.uS;
+        }
         for (const [f, o] of [[lead, fl], [1 - lead, ft]]) {
-          let land = null;
-          let lft = 0; for (const [sf, lift, ul] of strideOf(mv)) if (sf === (f === lead ? 0 : 1) && u >= lift) { land = ul; lft = lift; }
-          if (land == null) { for (let i = 0; i < 3; i++) o[i] = A.feet[f][i]; FYA[f] = A.fa; }
-          else if (land >= 1) { for (let i = 0; i < 3; i++) o[i] = Bp.feet[f][i]; FYA[f] = Bp.fa; }
-          else { if (mv.land?.[f]?.[0] !== land) { (mv.land ??= [])[f] = [land, ...stance(f, land, lft)]; } const L = mv.land[f]; for (let i = 0; i < 3; i++) o[i] = L[1 + i]; FYA[f] = L[4]; }
+          let q = null; for (let i = 0; i < mv.pi; i++) if (mv.plan[i].f === f) q = mv.plan[i];
+          if (!q) { for (let i = 0; i < 3; i++) o[i] = A.feet[f][i]; FYA[f] = A.fa; }
+          else if (q.last) { for (let i = 0; i < 3; i++) o[i] = Bp.feet[f][i]; FYA[f] = Bp.fa; }
+          else { o[0] = q.x; o[1] = A.feet[f][1]; o[2] = q.z; FYA[f] = q.yaw; }
+        }
+        // the pelvis between the feet (PELVIS), as they stand and swing (last frame's: a frame's lag is nothing)
+        if (FEET.ready) {
+          const K = PELVIS, f0 = FEET.foot(0), f1 = FEET.foot(1), nx = FEET.next >= 0 ? FEET.next : mv.pi > 0 && mv.pi < mv.plan.length ? mv.plan[mv.pi].f : -1, S = nx === 0 ? f1 : f0, O = nx === 0 ? f0 : f1;   // (the foot to go: swinging or picked, else the plan's next)
+          const dx = O.x - S.x, dz = O.z - S.z, sep = Math.hypot(dx, dz), along = sep > 1e-3 ? Math.abs(dx * fwd[0] + dz * fwd[2]) / sep : 0;   // along: 1 a stride ahead or behind, 0 a side step
+          const k = nx < 0 ? 0.5 : lerp(shareOf(sep, along), 0.5, smooth(K.fall[0], K.fall[1], O.q));   // (as the swinging foot comes down the body is already falling onto it)
+          let tx = S.x + (O.x - S.x) * k - fwd[0] * K.back, tz = S.z + (O.z - S.z) * k - fwd[2] * K.back;
+          if (mv.walk) tx = mv.onT != null ? (mv.sideX ??= HK[0]) : HK[0];   // (along her own side the feet carry her fore and aft; across the boat her hips stay where she got up, back by the seat she has just left, clear of the wheel: a side step along the footwell, never a diagonal backed)
+          if (!mv.pf) { mv.pf = true; PF.t = st.t; PF.x = tx; PF.z = tz; PF.vx = PF.vz = 0; }
+          const dt = Math.min(0.1, Math.max(0, st.t - PF.t)); PF.t = st.t;
+          const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+          for (let i = 0; i < n && dt > 0; i++) {
+            PF.vx += (K.w * K.w * (tx - PF.x) - 2 * K.w * PF.vx) * h; PF.vz += (K.w * K.w * (tz - PF.z) - 2 * K.w * PF.vz) * h;
+            const sv = Math.hypot(PF.vx, PF.vz); if (sv > K.v) { PF.vx *= K.v / sv; PF.vz *= K.v / sv; }
+            PF.x += PF.vx * h; PF.z += PF.vz * h;
+          }
+          const sitting = mv.gate === 1 && u >= mv.uS, w = PF.w = Math.max(smooth(K.y[0], K.y[1], HK[1] - D.seat), mv.onT != null && !sitting ? smooth(0, K.onS, st.t - mv.onT) : 0);
+          HK[0] = lerp(HK[0], PF.x, w); HK[2] = lerp(HK[2], PF.z, w);
         }
         hasFya = true;
         // the hands: the trailing hand on a handhold as she rises (the sprayhood's frame from the seat, the seat's edge from the winch), the lead
@@ -757,7 +784,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         const bump = (x0, x1, x2) => smooth(x0, x1, u) * (1 - smooth(x1, x2, u));
         // (least turn: rising and sitting she bends over her own feet; the push, the walk and the braking step lean along her travel, which
         // across is to her side)
-        const leanF = LEAN.rise * bump(0.0, 0.1, 0.26) + LEAN.sit * bump(0.74, 0.88, 1.0) + LEAN.duck * dk;
+        const leanF = LEAN.rise * bump(0.0, 0.1, 0.26) * (1 - LEAN.upShare * PF.w) + LEAN.sit * bump(0.74, 0.88, 1.0) + LEAN.duck * dk;
         const leanT = LEAN.push * bump(0.18, 0.3, 0.44) + LEAN.walk * smooth(0.2, 0.32, u) * (1 - smooth(0.66, 0.78, u)) - LEAN.brake * bump(0.6, 0.7, 0.8);
         const tw = fwdOf(tau(u) ?? a);
         Q.wa = leanF * fwd[0] + leanT * tw[0]; Q.wf = -(leanF * fwd[2] + leanT * tw[2]); Q.hp = 0.25 * dk; Q.hy = 0;
@@ -786,7 +813,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     {
       const G = GAIT, nx = FEET.next, f0 = FEET.foot(0), f1 = FEET.foot(1);
       const mvW = st.mv && (st.mv.cross || st.mv.walk) ? smooth(G.ramp[0], G.ramp[1], st.mv.u) * (1 - smooth(G.ramp[2], G.ramp[3], st.mv.u)) : 0;   // (eased in as she rises, out as she sits: no snap)
-      const stand = mvW * (1 - hold);
+      const walking = !!(st.mv && (st.mv.cross || st.mv.walk)), stand = mvW * (1 - hold) * (walking ? 1 - PF.w : 1);   // (on her feet PELVIS carries the weight over the stance foot: no second sway on top)
       let tx = 0, tz = 0, ty = 0;
       if (stand > 0 && nx >= 0) {
         const S = nx === 0 ? f1 : f0, O = nx === 0 ? f0 : f1, mx = (S.x + O.x) / 2, mz = (S.z + O.z) / 2, r = acrossOf(Q.a);
@@ -801,8 +828,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         WS.x += WS.vx * h; WS.z += WS.vz * h;
         WS.vy += (G.w * G.w * (ty - WS.y) - 2 * G.w * WS.vy) * h; WS.y += WS.vy * h;
       }
-      st.gait.next = nx; st.gait.shift[0] = WS.x; st.gait.shift[1] = WS.z;
-      Q.wa += G.leanPerM * WS.x; Q.wf -= G.leanPerM * WS.z;   // (wf: + toward the bow, -z)
+      // (the weight's shift off the feet's middle: the sway, and on her feet the pelvis's place between them)
+      const pw = walking ? PF.w : 0, sx = WS.x + pw * (PF.x - (f0.x + f1.x) / 2), sz = WS.z + pw * (PF.z - (f0.z + f1.z) / 2), sl = Math.hypot(sx, sz), sk = sl > G.maxM ? G.maxM / sl : 1;
+      st.gait.next = nx; st.gait.shift[0] = sx; st.gait.shift[1] = sz;
+      Q.wa += G.leanPerM * sx * sk; Q.wf -= G.leanPerM * sz * sk;   // (wf: + toward the bow, -z; the chest's lean over the stance foot, to maxM's worth)
     }
     T.hip[0] = Q.hip[0] + WS.x; T.hip[1] = Q.hip[1] + b.y + WS.y; T.hip[2] = Q.hip[2] + WS.z;
     stepHold(T, Q, sc);
