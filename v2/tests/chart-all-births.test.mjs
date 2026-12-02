@@ -94,23 +94,21 @@ test('the sheets cover Emerald Bay to South Lake: every birthplace, x 14,500 and
   const G = GROUND.box;
   assert.ok(G.x0 >= PAPER.x0 && G.x1 <= PAPER.x1 && G.z0 >= PAPER.z0 && G.z1 <= PAPER.z1, 'the bay\'s ground lies on the paper');
   // the art's size: the lake's sheet ships with the bay's (small), the south's detail is lazy
-  for (const id of ['lake', 'south']) for (const p of ['day', 'night']) {
-    const B = SHEET_BAKE[id][p];
-    assert.equal(sha(`v2/assets/chart/${id}-${p}.webp`), B.webp, `${id} ${p}: the committed WebP`);
-    assert.ok(B.bytes < 160 * 1024, `${id} ${p}: ${B.bytes} B`);
+  for (const id of ['lake', 'south', 'rubicon']) {
+    const B = SHEET_BAKE[id].sunlit;
+    assert.equal(sha(`v2/assets/chart/${id}-sunlit.webp`), B.webp, `${id}: the committed WebP`);
+    assert.ok(B.bytes < 100 * 1024, `${id}: ${B.bytes} B`);
+    assert.ok(!SHEET_BAKE[id].day && !SHEET_BAKE[id].night, `${id}: one palette`);
   }
   assert.ok(SHEET_BAKE.south.soundings.length > 100 && SHEET_BAKE.lake.soundings.length === 0, 'the south\'s soundings with its lazy sheet');
 });
 
-test('the bay\'s art is byte for byte as before: its box, size, pixels, WebPs and soundings', () => {
+test('the bay\'s art: its box, size, pixels and WebP (the sunlit palette; tools/v2-chart-bake.mjs)', () => {
   assert.deepEqual(GROUND.box, { x0: -2400, z0: -3000, x1: 4000, z1: 1400 });
   assert.equal(GROUND_BAKE.w, 1024); assert.equal(GROUND_BAKE.h, 704); assert.equal(GROUND_BAKE.mpp, 6.25);
-  assert.equal(GROUND_BAKE.day.sha, '70a17934c67675efc44d27b4f9a20d1da71f06879d9f3a983bde82c68bf928ff', 'day pixels');
-  assert.equal(GROUND_BAKE.night.sha, '600295eed39b7249040c6112e4730d468ab53686cc1b888ba77c9425d4561ada', 'night pixels');
-  assert.equal(sha('v2/assets/chart/emerald-bay-day.webp'), 'df87131a70ce11be0d0b426038873891e18de3031c2aa71e8b25e1b790e3c0e8', 'day WebP');
-  assert.equal(GROUND_BAKE.day.webp, 'df87131a70ce11be0d0b426038873891e18de3031c2aa71e8b25e1b790e3c0e8');
-  assert.equal(sha('v2/assets/chart/emerald-bay-night.webp'), GROUND_BAKE.night.webp, 'night WebP');
-  assert.equal(GROUND_BAKE.night.webp.slice(0, 12), '9dad8627169c', 'night WebP as before');
+  assert.equal(GROUND_BAKE.sunlit.sha, 'dd0f23cd0312fd9a3e019cbaafa734b229faa1fbbf9b51bca46e5a1dd3f11a57', 'sunlit pixels');
+  assert.equal(sha('v2/assets/chart/emerald-bay-sunlit.webp'), GROUND_BAKE.sunlit.webp, 'sunlit WebP');
+  assert.ok(!GROUND_BAKE.day && !GROUND_BAKE.night, 'one palette');
   assert.equal(sha('v2/ui/chart/groundData.js'), BAY_DATA_SHA, 'groundData.js unchanged');
 });
 const BAY_DATA_SHA = createHash('sha256').update(readFileSync(resolve(ROOT, 'v2/ui/chart/groundData.js'))).digest('hex');

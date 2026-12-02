@@ -42,7 +42,6 @@ import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIAL
 import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';
 import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Chart   // the Chart dial at a glance: north-up, the zoom, the place line
 import { showsDials, homeId } from '../engine/modes.js';
-import { nightOf } from '../../src/ui/chartplotterData.js';   // the live chart's night palette weight (?livechart=1)
 import { REFUSALS } from './birthplaceCard.js';   // the birthplace move's refusals, in plain words
 import { createToolDock, ICONS } from '../../src/ui/toolDock.js';
 import { createModality } from '../../src/ui/pointer.js';
@@ -453,7 +452,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         ...(feature('teaHouse').on ? [{ id: 'teahouse', name: 'Tea house', x: TEA_HOUSE.x, z: TEA_HOUSE.z, zoomClass: 'C', line: 'A 16 ft square stone ruin from 1929.' }] : []),
       ];
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
-        sources: { boat: () => phys.state, track, night: () => nightOf(sun()), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
+        sources: { boat: () => phys.state, track, mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
           route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },

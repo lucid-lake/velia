@@ -31,6 +31,7 @@ const MENU_MPP = 3.2;        // the menu's first zoom: the bay about the boat
 const MENU_MPP_BOX = 5;      // a phone's small box: more of the bay
 
 const P = 'html[data-map-card=panel] #lk-load:not([data-pg])';
+// the panel: solid navy, the chart's frame (no map through it: three colours, the navy, the warm neutral and the amber)
 const PANEL_CSS = `#lk-load .lk-livechart{display:none;position:absolute;inset:0;z-index:1;pointer-events:auto}
 #lk-load .lk-livechart:not([hidden]){display:block}
 #lk-load[data-state=menu] .lk-livechart{opacity:0;transition:opacity .4s var(--lk-ease)}
@@ -42,7 +43,7 @@ html[data-map-card=panel] #lk-load[data-pg] .lk-livechart :is(.lkc-ctl,.lkc-hint
 ${P}{--lk-panel:${PANEL_W}}
 html[data-map-card=panel] #lk-load{--lk-panel:${PANEL_W}}
 ${P} .lk-card{--cw:var(--lk-panel);--F:calc(var(--lk-panel) / 23.5);left:0;top:0;bottom:0;width:var(--lk-panel);height:auto;min-height:0;display:flex;flex-direction:column;border-radius:0;transform:none;z-index:3;
-  background:rgb(var(--pan) / .78);backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
+  background:rgb(var(--pan));border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
 @keyframes lk-panelin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 ${P}[data-state=menu] .lk-card{animation:none;transform:translateX(-24px);transition:opacity .4s var(--lk-ease),transform .4s cubic-bezier(.2,0,0,1)}
 ${P}[data-state=menu][data-on] .lk-card{transform:none}
@@ -51,8 +52,6 @@ ${P}[data-state=out][data-out-from=card]:not([data-strip=on]) .lk-card{animation
 ${P} .lk-card > .lk-art-n,${P} .lk-card > .lk-art,${P} .lk-card .lk-map,${P} .lk-light,${P} .lk-rose,${P} .lk-bp{display:none!important}
 ${P} .lk-card::before,${P} .lk-card::after{display:none}
 ${P} .lk-links{background:none}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){${P} .lk-card{background:rgb(var(--pan) / .97)}}
-@media (prefers-reduced-transparency:reduce){${P} .lk-card{background:rgb(var(--pan));backdrop-filter:none;-webkit-backdrop-filter:none}}
 ${P} .lk-sheet{position:relative!important;inset:auto!important;flex:none;padding:1.5em 1.5em 0!important}
 ${P} .lk-word{font-size:2.5em}
 ${P} .lk-by{flex-wrap:wrap;gap:.4em .7em;white-space:normal;letter-spacing:.2em}
