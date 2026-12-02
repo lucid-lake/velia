@@ -8,6 +8,7 @@ import { showNoGpu } from './engine/device.js';
 import { startPageMetrics, track } from './ui/metrics.js';
 import { profile } from '../src/core/profile.js';
 import { feature } from '../src/core/features.js';
+import { recoverFromChunkError, chunkRecoverOk, watchPreloadErrors } from './engine/chunkRecover.js';
 import { openAudioDoor } from './engine/audioDoor.js';
 import { lmStart, lmEnd, lmPoint, lmFact } from './engine/loadMarks.js';   // the load report's marks (ui/loadReportDoor.js)   // v1's play counts (src/metrics.js), the same events
 
@@ -23,7 +24,9 @@ if (r.ok) {
   globalThis.__veliaGate = { adapter: r.adapter, kind: r.kind };
   window.__veliaLoading?.bar?.mark('gate');   // the voyage bar's milestone (ui/loadBar.js): the engine's chunk is on its way
   lmStart('main');   // the engine's chunk fetched and run (main.js ends it at its first line)
-  await import('./main.js');
+  watchPreloadErrors();
+  try { await import('./main.js'); chunkRecoverOk(); }
+  catch (e) { if (!recoverFromChunkError(e)) throw e; }   // a chunk that failed to load: one reload with a cache-busting query (engine/chunkRecover.js)
 } else {
   lmPoint('fail');
   globalThis.__veliaGate = { adapter: null, kind: r.kind, why: r.why };   // tests and the diag read why the gate shut
