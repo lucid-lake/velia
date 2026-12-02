@@ -32,16 +32,8 @@ export function stormSea(o, W, S = STORM_SEA) {
   return o;
 }
 
-// The storm's place (2026-11-27, the real sea): with real heights a storm reads as one only where the wind has sea room. Off
-// Emerald Bay's mouth (1 km of fetch along the day's wind) the real storm sea is 0.1–0.2 m and flat. The cheat is on where,
-// never on the heights: the storm's own starts (the Weather menu's Storm in Sail when the boat sits in short fetch, the storm
-// golden and page) play out mid-lake east of centre, 468 m deep, with 16–22 km of fetch for a day's wind from 180° to 250°
-// (the south-westerlies; the sea field caps it at 20 km). A storm can still run wherever the player is; its heights stay real.
-//   x, z: the spot (m, world); minFetchM: the Storm pick moves the boat there only from less fetch than this along the day's wind
-export const STORM_PLACE = Object.freeze({ x: 11000, z: -19000, minFetchM: 8000 });
-// the boat's move for the Storm pick: null to stay (enough sea room already), else { x, z, headingDeg } on a beam reach to the
-// day's wind (dirDeg: where it blows from). fetchM: the boat's fetch along the day's wind (m)
-export function stormMove({ fetchM, dirDeg }, P = STORM_PLACE) {
-  if (!(fetchM < P.minFetchM)) return null;
-  return { x: P.x, z: P.z, headingDeg: (((dirDeg + 90) % 360) + 360) % 360 };
-}
+// The storm's spot for the storm golden and page (2026-11-27): mid-lake east of centre, 468 m deep, 16-22 km of fetch for a day's
+// wind from 180 to 250 degrees, where the real storm sea is big. A storm from the Weather menu never moves the boat here (2026-12-01):
+// it builds where she is, and in a bay its sea is the bay's short-fetch sea, small and real.
+//   x, z: the spot (m, world)
+export const STORM_PLACE = Object.freeze({ x: 11000, z: -19000 });

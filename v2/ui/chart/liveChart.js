@@ -52,7 +52,7 @@ import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, edgeCursor } from './edgePan.js';   // the map moves while a mouse rests at its edge
 
@@ -225,7 +225,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const act = { ...chartActions(services, () => curMode), ...(actions ?? {}) };
   const WORDS = { ...ACTION_WORDS, ...WATER_WORDS };
   const src = (k, d) => { try { return sources[k]?.() ?? d; } catch { return d; } };
-  const boat = () => src('boat', null);
+  const boat = () => boatMark(src('boat', null));   // past the paper: at its edge toward her (chartModel.js boatMark)
   const maxClass = (t = touch()) => (t && S.maxClass === 'C' ? 'B' : S.maxClass);
 
   // ---- the size and the view ----
@@ -591,6 +591,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
       g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.6; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.6; g.stroke();
       g.restore(); }   // ownBoat false: the map's boat layer (mapBoat.js) draws her, her heading and her wake instead
+      if (b.far) { g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = P[1] < H / 2 ? P[1] + 26 : P[1] - 26; g.lineWidth = 3; g.strokeStyle = rgba(bg, 0.85); g.strokeText(`${b.km} km ${b.dir} ›`, P[0], ty); g.fillStyle = A(0.95); g.fillText(`${b.km} km ${b.dir} ›`, P[0], ty); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }   // past the chart's edge: how far, which way
     }
     // the wind: one quiet arrow in the top-left corner (past the owner's inset), the knots beside it in tabular numerals at 60 %
     const tw = b?.trueWind, wind = src('wind', null) ?? (tw ? { fromRad: (b.heading ?? 0) + tw.angle, kn: tw.speed / 0.514444 } : null);
@@ -993,6 +994,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       for (const p of drawn.pois) out.push([ox + p.px - 9, oy + p.py - 9, ox + p.px + 9, oy + p.py + 9]);
       return out;
     },
+    boatMark: (b) => boatMark(b),   // the boat as the chart draws her (past the paper: at its edge); the map's boat layer reads it
     toClient(x, z) { const r = cv.getBoundingClientRect(), q = visView().toPx(x, z); return { x: r.left + q[0], y: r.top + q[1] }; },
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card

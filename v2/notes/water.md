@@ -458,11 +458,11 @@ knockdowns do not move (heel max 19.0 → 19.5° in the storm, speed 3.20 → 3.
 storm's spot off the bay's mouth (1 km of fetch along the day's wind) reads almost flat: its crests no longer fold, so
 the whitecaps mostly go. A real storm sea needs the open lake's fetch, so the storm moved, not the heights (below).
 
-**The storm's place (same day: `sim/stormSea.js` STORM_PLACE, `stormMove`; main.js wraps the Weather menu's pick).** A storm is
-a weather state: it runs wherever the player is (its cell starts at the eye), and its heights stay real everywhere. Its own
-starts play out mid-lake at (11000, −19000), 468 m deep, with 16–22 km of fetch for a day's wind from 180° to 250°:
-- the Weather menu's Storm in Sail, when the boat's fetch along the day's wind is under 8 km (a bay, a lee): she is placed
-  there on a beam reach, her speed kept. Not in a race, Cruise, the slip or as a played thing; not the card's weather at a start;
+**The storm's place (same day: `sim/stormSea.js` STORM_PLACE).** A storm is a weather state: it runs wherever the player is (its
+cell starts at the eye), and its heights stay real everywhere. Since 2026-12-01 the Weather menu's Storm never moves the boat: picked
+in Emerald Bay it builds over her there (wind, sky, rain, lightning), and the bay's short fetch gives a small, real sea; no open-lake
+sea is faked in a bay (`tests/pages/stormHere.page.mjs`). The 2026-11-27 move to the open lake is gone. The spot at (11000, −19000),
+468 m deep, with 16–22 km of fetch for a day's wind from 180° to 250°, stays for the fixed poses:
 - the storm golden (`v2-storm`), the stormWater page and `tools/v2-storm.mjs` (follow, dusk). The rainbow golden, cam E
   (stormMouth) and the cell's cam L poses stay: they frame the sky and the mouth, not the sea.
 At the spot at 18:25 the day's wind is from 200°: at wind 2 the storm's sea wind is 8.8 m/s, Hs 0.63 m; at wind 3 (the

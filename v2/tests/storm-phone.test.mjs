@@ -121,12 +121,12 @@ test('a phone (no clouds, no storm) has no Weather rows; clouds or a storm bring
   assert.deepEqual(weatherMenu({ storm: { running: false }, deck: { value: 0.4 }, sky: false }).rows.map((r) => r.id), ['clear', 'fair', 'storm']);
 });
 
-// the storm's place (2026-11-27, the real sea): the open-lake spot has sea room for the south-westerlies; the Storm pick moves
-// the boat there only from short fetch, on a beam reach
-import { STORM_PLACE, stormMove } from '../sim/stormSea.js';
+// the storm's place: the golden's open-lake spot has sea room for the south-westerlies; a storm in Emerald Bay keeps the bay's
+// own short-fetch sea (she is never moved to the open lake), smaller and real
+import { STORM_PLACE } from '../sim/stormSea.js';
 import { heightAt as groundHeight } from './helpers/ground.mjs';
 import { fetchAt as fetchOn, hsLaw as law } from '../sim/spectrum.js';
-test('the storm\'s place: deep open water with 15 km of fetch or more for a day\'s wind from 180 to 250 degrees; the move only from short fetch', () => {
+test('the storm\'s place: deep open water with 15 km of fetch or more for a day\'s wind from 180 to 250 degrees; a bay\'s storm sea stays the bay\'s', () => {
   assert.ok(groundHeight(STORM_PLACE.x, STORM_PLACE.z) < -100, 'deep water');
   for (const from of [180, 200, 225, 250]) {
     const a = from * Math.PI / 180, t = Math.atan2(Math.cos(a), -Math.sin(a));
@@ -135,11 +135,11 @@ test('the storm\'s place: deep open water with 15 km of fetch or more for a day\
     // the real storm sea there at the default level's outflow wind (15 kn x 1.4 = 10.8 m/s): 2 to 4 ft, NWS Reno's band
     const h = law(10.8, Math.min(F, 20000)); assert.ok(h > 0.6 && h < 1.2, `from ${from}: Hs ${h.toFixed(2)} m`);
   }
-  // Emerald Bay's mouth (the old storm pose, about 1 km of fetch): she moves, on a beam reach to the day's wind
-  const mv = stormMove({ fetchM: 1005, dirDeg: 200 });
-  assert.deepEqual(mv, { x: STORM_PLACE.x, z: STORM_PLACE.z, headingDeg: 290 });
-  assert.equal(stormMove({ fetchM: 12000, dirDeg: 200 }), null, 'sea room already: she stays');
-  assert.equal(stormMove({ fetchM: NaN, dirDeg: 200 }), null, 'no fetch read: she stays');
+  // off Fannette in Emerald Bay (the bay start): the same storm wind over the bay's short fetch, a smaller sea, honestly
+  const a = 200 * Math.PI / 180, t = Math.atan2(Math.cos(a), -Math.sin(a));
+  const Fb = fetchOn(groundHeight, 1200, -1050, [Math.cos(t), Math.sin(t)], { maxM: 40000 });
+  const Fo = fetchOn(groundHeight, STORM_PLACE.x, STORM_PLACE.z, [Math.cos(t), Math.sin(t)], { maxM: 40000 });
+  assert.ok(Fb < 5000 && law(10.8, Fb) < 0.6 * law(10.8, Math.min(Fo, 20000)), `the bay: ${Fb.toFixed(0)} m of fetch, Hs ${law(10.8, Fb).toFixed(2)} m`);
 });
 
 // the Storm pick's place (fix, 2026-11-27): a pick that moved the boat starts the storm over her new place; a plain pick at the

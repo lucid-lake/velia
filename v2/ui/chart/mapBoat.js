@@ -180,7 +180,7 @@ export function mountMapBoatLayer({ chart, host, state, shown = () => true }) {
     if (on === own) { own = !on; chart.setOwnBoat?.(own); }
     if (!on) { if (b) b.el.style.visibility = 'hidden'; return; }
     b ??= mountMapBoat({ root, state });
-    const s = state(), r = root.getBoundingClientRect(), q = chart.toClient(s.x, s.z), ahead = chart.toClient(s.x + Math.sin(s.heading) * 100, s.z - Math.cos(s.heading) * 100);
+    const s0 = state(), s = chart.boatMark ? chart.boatMark(s0) : s0, r = root.getBoundingClientRect(), q = chart.toClient(s.x, s.z), ahead = chart.toClient(s.x + Math.sin(s.heading) * 100, s.z - Math.cos(s.heading) * 100);
     const pxPerM = Math.hypot(ahead.x - q.x, ahead.y - q.y) / 100, deg = (Math.atan2(ahead.x - q.x, -(ahead.y - q.y)) * 180) / Math.PI;
     b.el.style.visibility = '';
     b.place({ x: q.x - r.left, y: q.y - r.top, sizePx: mapBoatPx(pxPerM), headingDeg: deg, marks: chart.marks?.() ?? null, at: q });
