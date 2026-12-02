@@ -188,8 +188,12 @@ const sailedTo = (page) => page.evaluate(() => ({ mark: window.__velia.beacon.ma
 const anXZ = (id) => { const m = /^an-(-?\d+)-(-?\d+)$/.exec(id); return m ? { x: +m[1], z: +m[2] } : null; };
 {
   const { ctx, page, errors } = await open(DESK, undefined, WELCOMED_ONCE);
+  // the first view (every start) shows the starts and no anchorage (owner 2026-12-01: they arrive at the middle zoom); zoomed in, one shows
+  const a0 = await anRow(page);
+  check(!a0, `entrance: no anchorage at the first view (${a0?.id})`);
+  await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: -300, z: 200 }, mpp: 4, animate: false })); await page.waitForTimeout(700);
   const a = await anRow(page);
-  check(!!a, `entrance: an anchorage shows at the first view (${a?.id})`);
+  check(!!a, `entrance: an anchorage shows at the middle zoom (${a?.id})`);
   await page.evaluate((id) => window.__velia.m4.ui.services.get('liveChart').select(id), a.id); await page.waitForTimeout(400);
   const st = await chartState(page);
   const more = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-card .more button').length);
@@ -205,6 +209,7 @@ const anXZ = (id) => { const m = /^an-(-?\d+)-(-?\d+)$/.exec(id); return m ? { x
 }
 {
   const { ctx, page, errors } = await open(DESK, undefined, WELCOMED_ONCE);
+  await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: -300, z: 200 }, mpp: 4, animate: false })); await page.waitForTimeout(700);   // the anchorages' zoom
   const a = await anRow(page);
   await page.evaluate((id) => window.__velia.m4.ui.services.get('liveChart').select(id), a.id); await page.waitForTimeout(300);
   const fn = await pinAt(page, 'fannette');

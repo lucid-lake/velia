@@ -26,6 +26,7 @@
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
 import { plateHtml, KIND_OF, PLATES_CSS } from './panelPlates.js';
+import { glyphSvg, GLYPH_CSS } from '../../../src/ui/voyageBar.js';   // the Boat buttons' sloop and Tessie: the loading line's glyphs
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -66,7 +67,9 @@ ${P} .lk-ledger .lr.vs{cursor:default;grid-template-columns:1fr 1fr;column-gap:8
 ${P} .lk-ledger .lr.vs:hover{background:none}
 ${P} .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 10px;cursor:pointer;border:1px solid rgb(var(--ink3) / .42);border-radius:999px;color:var(--navy);font:400 max(1em,15px)/1 var(--lk-ui);letter-spacing:.02em;white-space:nowrap}
 ${P} .lk-ledger .lr.vs .vb svg{width:20px;height:20px;margin:0;opacity:.9;flex:none}
-${P} .lk-ledger .lr.vs .vb[data-vb=tessie] svg{width:26px;height:17px}
+${P} .lk-ledger .lr.vs .vb svg.vg-s{width:23px;height:20px;opacity:1}
+${P} .lk-ledger .lr.vs .vb svg.vg-t{width:34px;height:13px;opacity:1}
+${GLYPH_CSS(`${P} .lk-ledger .lr.vs .vb`)}
 ${P} .lk-ledger .lr.vs .vb:hover{background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(var(--lk-amber) / .12);border-color:rgb(var(--lk-amber) / .95);color:rgb(var(--lk-amber));font-weight:500}   /* the chosen one lit amber, as Conditions' lit part (the UI audit's decision D: amber for any on/lit choice) */
 ${P} .lk-ledger .lr.vs .vb:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
@@ -199,7 +202,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const row = (id, label, extra = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${extra}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v"></span><i class="ch" aria-hidden="true">›</i></button>`;
   const label = (id, lab) => `<div class="lr lbl" data-lr="${id}" role="note" aria-label="${lab}">${MARKS[id]}<span class="v"></span><i aria-hidden="true"></i></div>`;   // a plain label (one lake)
   // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
-  const vb = (id, name) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-checked="false" tabindex="-1">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span>${name}</span></button>`;
+  const vb = (id, name) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-checked="false" tabindex="-1">${glyphSvg(id)}<span>${name}</span></button>`;
   const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Boat">${vb('halcyon', 'Halcyon')}${vb('tessie', 'Tessie')}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
   led.innerHTML = (WATERS_OPENS ? row('waters', 'Waters', POP) : label('waters', 'Waters')) + vessel + row('place', 'Where she starts', POP) + row('cond', 'Conditions', POP);
   plan.insertBefore(led, plan.querySelector('.lk-row.plan'));

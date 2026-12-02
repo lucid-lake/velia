@@ -244,6 +244,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
   return {
     // the chart's filter: false hides a point (and its name)
     visible: (row) => !only || layerOf(row.kind) === only,
+    picked: (row) => !!only && layerOf(row.kind) === only,   // its chip is on: every one of its kind shows at any zoom
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     wake,
     get layers() { return only ? [only] : active.map((l) => l.id); },   // the kinds shown now: one chip's, or all of them

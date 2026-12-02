@@ -37,6 +37,11 @@ export const GROUND = Object.freeze({
 //   south   South Lake at the bay's own scale (6.25 m a pixel): fetched only when the view comes to it close up or the start is
 //           there (chartModel.js sheetWanted), the region-load rule
 //   rubicon Rubicon Point and the D.L. Bliss shore (terrain/rubicon) at the same scale, by the same rule
+// The chart's extent: one straight rectangle, the owner's crop of the full chart (2026-12-01, drawn on the stitched sheets): x −2,860 to
+// 14,800, z −9,600 (the sheets' north edge) to 6,280 (world m; Fannette Island's summit 0, 0): the south lake, its shore and towns. The
+// sheets stay whole; the live chart crops every raster to it and clamps the view to it. Heavenly's runs (east of 15 km) and Diamond
+// Peak (the north-east shore) lie outside.
+export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -2860, z0: -9600, x1: 14800, z1: 6280 }) });
 export const SHEETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),

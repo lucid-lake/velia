@@ -4,20 +4,21 @@
 //   chartView({ cx, cz, mpp, w, h })          → { toPx(x, z), toWorld(px, py), … }: world (x east, z south, m) ↔ px, north up
 //   zoomAbout(view, px, py, mpp)               → { cx, cz, mpp }: the world point under (px, py) stays under it
 //   panBy(view, dx, dy)                        → { cx, cz, mpp }: the map moves with a drag of (dx, dy) px
-//   clampView(v, { w, h, size, box, insets })  → v inside the size's zoom range and the paper (ground.js PAPER)
+//   clampView(v, { w, h, size, box, insets })  → v inside the size's zoom range and the extent (ground.js EXTENT.box; the free part past insets)
 //   frameBirthplaces(list, { w, h, insets, size, card })  → { center: { x, z }, mpp }: the entrance's first view, every birthplace (where
 //                                              the chart draws it) inside what the insets leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
+//   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
 //   buildPois(src, { mode })                   → [{ id, kind, x, z, name, line, zoomClass, action }]
 //   actionFor(kind, mode)                      → 'sail' | 'target' | 'startNear' | 'anchor' | 'race' | null
 //   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
 //   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
-//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps
+//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel)
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
-import { GROUND, PAPER } from './ground.js';
+import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
@@ -65,17 +66,25 @@ export function zoomAbout(v, px, py, mpp) {
 export const panBy = (v, dx, dy) => ({ cx: v.cx - dx * v.mpp, cz: v.cz - dy * v.mpp, mpp: v.mpp });
 
 // the widest mpp at which a w × h view still lies inside the box
-const fitMpp = (w, h, box = PAPER) => Math.min((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));
-export function zoomRange(w, h, size = 'play', box = PAPER) {
-  const S = SIZES[size] ?? SIZES.play, hi = Math.min(S.maxMpp, fitMpp(w, h, box), S.bayWide ? fitMpp(w, h, GROUND.box) : Infinity);
+const fitAll = (w, h, box = EXTENT.box) => Math.max((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));   // the widest at which the whole box is in view
+const fitMpp = (w, h, box = EXTENT.box) => Math.min((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));
+// insets (the menu's panel on the left: insets.left px): the free part of the map, the only part held inside the box (the panel's
+// side may show the navy paper under the panel, never past the extent where the eye is)
+const freeW = (w, insets) => Math.max(1, w - (insets?.left ?? 0) - (insets?.right ?? 0));
+export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) {
+  // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part, the paper's navy round it on the longer side;
+  // in play (bayWide) the bay's ground fills the view as before
+  const S = SIZES[size] ?? SIZES.play, whole = insets ? fitAll(freeW(w, insets), h, box) : fitMpp(w, h, box);
+  const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
-export function clampView(v, { w, h, size = 'play', box = PAPER } = {}) {
-  const r = zoomRange(w, h, size, box), mpp = clamp(v.mpp, r.min, r.max);
-  const hw = (w / 2) * mpp, hh = (h / 2) * mpp;
-  const cx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx, box.x0 + hw, box.x1 - hw);
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null } = {}) {
+  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max);
+  const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
+  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
+  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, box.x0 + hw, box.x1 - hw);
   const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, box.z0 + hh, box.z1 - hh);
-  return { cx, cz, mpp };
+  return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)
 export function centreFor(x, z, mpp, insets = {}) {
@@ -86,7 +95,7 @@ export function centreFor(x, z, mpp, insets = {}) {
 // the boat as the chart draws her: where she is on the paper; past it (the lake runs some 20 km north of the sheets) at the paper's
 // edge on the line toward her, 400 m in so the glyph shows whole, with far, km and dir for the note beside her and trueX, trueZ.
 // The follow view, the glyph, the press on her and the map's boat layer all read this, so she is never off the canvas
-export function boatMark(b, box = PAPER) {
+export function boatMark(b, box = EXTENT.box) {
   if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return b ?? null;
   const e = edgePoint(b.x, b.z, box, 400);
   return e.far ? { ...b, x: e.x, z: e.z, far: true, km: Math.max(1, e.km), dir: e.dir, trueX: b.x, trueZ: b.z } : { ...b, far: false };
@@ -98,7 +107,7 @@ export function boatMark(b, box = PAPER) {
 //   panel   the desktop's and the tablet's map beside the panel: 95 each side for the names, 75 top and bottom (the layer bar, the fact)
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
 export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = PAPER } = {}) {
+export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box } = {}) {
   const pts = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z)).map((r) => edgePoint(r.x, r.z, box));
   if (!pts.length || !w) return null;
   const m = card ? FRAME.card : FRAME.panel;
@@ -106,7 +115,7 @@ export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card 
   const freeW = Math.max(120, w - ins.left - ins.right), freeH = Math.max(120, h - ins.top - ins.bottom);
   const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  const { min, max } = zoomRange(w, h, size, box);
+  const { min, max } = zoomRange(w, h, size, box, insets);
   const mpp = clamp(Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k, min, max);
   const c = centreFor((x0 + x1) / 2, (z0 + z1) / 2, mpp, ins);
   return { center: { x: c.cx, z: c.cz }, mpp };
@@ -150,7 +159,7 @@ export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.m
 // ---- the points of interest: one list from what the page has ----
 // kind → its zoom class and its line when the source gives none
 const KINDS = Object.freeze({
-  birthplace: { cls: 'A' }, anchorage: { cls: 'A' },   // anchorage: its glyph shows at every zoom (owner 2026-11-25); its name stays class B (drops when the view is wide)
+  birthplace: { cls: 'A' }, anchorage: { cls: 'B' },   // anchorage: from the middle zoom up, fading in (owner 2026-12-01, replacing every zoom: the wide view keeps only the big things); the Anchorages chip shows them all at any zoom
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
 });
@@ -177,7 +186,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
   // a birthplace past the chart's paper (a region its sheets do not cover yet; South Lake's is on the paper) stands at the paper's edge
   // toward it, its name with the continuation mark; a tap picks it as any pin (the service moves her to the real place)
-  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, PAPER); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
+  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, EXTENT.box); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
   for (const a of src.anchorages ?? []) add({ id: `an-${Math.round(a.x)}-${Math.round(a.z)}`, kind: 'anchorage', x: a.x, z: a.z, name: a.name,
     line: a.depth != null ? `${Math.round(a.depth)} m of water, good holding.` : 'Good holding.', lit: !!a.lit });   // lit: the boat is inside it (the anchorage cue)
   for (const p of src.places ?? []) add({ id: `pl-${p.id}`, ref: p.id, kind: 'place', x: p.x, z: p.z, name: p.name, line: p.line ?? '', zoomClass: p.zoomClass });
@@ -211,7 +220,7 @@ export function aimOf(row, boat = null) {
   }
   return row.at ? { x: row.at.x, z: row.at.z } : { x: row.x, z: row.z };
 }
-export const poiShown = (row, mpp, maxClass = 'C') => row.lit || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
+export const poiShown = (row, mpp, maxClass = 'C') => row.lit || row.picked || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
 
 // rOf(row): a row's own radius in px (null: r), e.g. the anchorage's small one
 export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null) {
@@ -238,7 +247,7 @@ export const walkOrder = (rows, cx, cz, mpp, maxClass = 'C') => rows.filter((r) 
 // the names' layout: each shown class's names in class order, then nearest the view's centre first, at their own spot, or at their
 // alternative spots in order (alt: [[x, z], …]: an island's name under it, else over it; pri: first within its class); a name that overlaps a placed one, a kept box
 // (a pin, the boat) or the edge at every spot waits. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line)
-export function layoutLabels(labels, toPx, measure, { w, h, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4 } = {}) {
+export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4 } = {}) {
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
@@ -253,7 +262,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, mpp, maxClass = 'C',
       first ??= [q[0], q[1]];
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
-      if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the chart, never cut by its edge
+      if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
         const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;

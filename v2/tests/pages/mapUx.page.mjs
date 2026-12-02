@@ -155,18 +155,25 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   // Sail here first; a second tap the next nearest; the normal view returns when the card closes
   const barWords = () => page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button')].map((b) => b.dataset.layer).join());
   check(await barWords() === 'birthplaces,anchorages', `bar: exactly Birthplaces and Anchorages; no All, no Marks, no Wildlife, no Your wake (${await barWords()})`);
-  // the overview (owner: "anchorages are not visible unless I zoom in"): at the widest zoom every birthplace pin and anchorage glyph shows, and is tappable
+  // the overview, Airbnb-style (owner 2026-12-01, replacing "anchorages at every zoom"): at the widest zoom every birthplace pin shows and
+  // no anchorage (but the one she is in: lit); from the middle zoom (6 m a px) the anchorages fade in and are tappable
+  const inCue = () => page.evaluate(() => { const c = window.__velia.sea?.cue?.spot; return c ? `an-${Math.round(c.x)}-${Math.round(c.z)}` : null; });
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: c.state.zoom.max, animate: false }); });
   await wait(page, 900);
   s = await lc(page);
-  const ans = s.pois.filter((p) => p.kind === 'anchorage'), bps = s.pois.filter((p) => p.kind === 'birthplace');
-  check(ans.length >= 1 && bps.length >= 1 && s.view.mpp >= s.zoom.max - 0.01, `overview: pins and anchorage glyphs show at the widest zoom (${bps.length} birthplaces, ${ans.length} anchorages at ${s.view.mpp.toFixed(1)} m/px)`);
+  const cue0 = await inCue(), wide = s.pois.filter((p) => p.kind === 'anchorage' && p.id !== cue0), bps = s.pois.filter((p) => p.kind === 'birthplace');
+  check(wide.length === 0 && bps.length >= 1 && s.view.mpp >= s.zoom.max - 0.01, `overview: the pins show at the widest zoom, no anchorage (${bps.length} birthplaces, ${wide.length} anchorages at ${s.view.mpp.toFixed(1)} m/px)`);
+  await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ center: { x: 300, z: 0 }, mpp: 5, animate: false }); });
+  await wait(page, 900);
+  s = await lc(page);
+  const ans = s.pois.filter((p) => p.kind === 'anchorage' && p.px > s.insets.left + 20 && p.px < s.w - 60 && p.py > 70 && p.py < s.h - 60);
+  check(ans.length >= 1, `middle zoom: anchorages show (${ans.length} at ${s.view.mpp.toFixed(1)} m/px)`);
   await page.mouse.move(160, 450);
   await shot(page, '07-overview-anchorages');
   if (ans.length) {
     const a = ans[0], cr = await page.evaluate(() => document.querySelector('.lk-livechart canvas').getBoundingClientRect().toJSON());
     await page.mouse.click(cr.left + a.px, cr.top + a.py); await wait(page, 700);
-    check((await lc(page)).selected === a.id, `overview: a tap on an anchorage glyph opens its card (${(await lc(page)).selected})`);
+    check((await lc(page)).selected === a.id, `middle zoom: a tap on an anchorage glyph opens its card (${(await lc(page)).selected})`);
     await page.keyboard.press('Escape'); await wait(page, 300);
   }
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 600);

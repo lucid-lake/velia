@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boatMark, clampView, centreFor, chartView, zoomRange } from '../ui/chart/chartModel.js';
-import { PAPER } from '../ui/chart/ground.js';
+import { EXTENT } from '../ui/chart/ground.js';
+const PAPER = EXTENT.box;   // the extent: a boat past it is drawn at its edge
 
 const W = 1280, H = 720;
 const inFrame = (b) => {

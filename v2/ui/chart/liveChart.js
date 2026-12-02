@@ -46,7 +46,7 @@
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
-import { GROUND, SHEETS, GROUND_PALETTES, groundSteps, groundSize } from './ground.js';
+import { GROUND, SHEETS, GROUND_PALETTES, EXTENT, groundSteps, groundSize } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE } from './sheetData.js';
 import { REFUSALS } from '../birthplaceCard.js';
@@ -55,7 +55,7 @@ import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the har
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
-import { createEdgePan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
+import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
 const GROUND_URLS = Object.freeze({
@@ -217,7 +217,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   el.classList.add('lkc');
   el.tabIndex = 0;
   el.setAttribute('role', 'application');
-  el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag or arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
+  el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
   const cv = document.createElement('canvas'); el.appendChild(cv);
   const card = document.createElement('div'); card.className = 'lkc-card'; card.hidden = true; card.setAttribute('role', 'dialog');
   card.innerHTML = '<b class="t"></b><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';
@@ -231,6 +231,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const cardT = card.querySelector('.t'), cardW = card.querySelector('.w'), cardGo = card.querySelector('.go'), cardSay = card.querySelector('.say'), cardMore = card.querySelector('.more');
 
   let S = SIZES[size] ?? SIZES.play, curMode = mode, ins = { left: 0, right: 0, top: 0, bottom: 0, ...insets };
+  const freeIns = () => (size === 'play' ? null : ins);   // the menu's and the entrance's clamp hold the free part (past the panel) inside the extent
   const listeners = new Map();
   const emit = (type, e) => { for (const fn of [...(listeners.get(type) ?? [])]) { try { fn(e); } catch (err) { console.error(err); } } };
   const act = { ...chartActions(services, () => curMode), ...(actions ?? {}) };
@@ -247,19 +248,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const w = el.clientWidth || 1, h = el.clientHeight || 1, d = Math.min(2, globalThis.devicePixelRatio || 1);
     if (w === W && h === H && d === dpr) return false;
     W = w; H = h; dpr = d; touchAt = -Infinity; cv.width = Math.round(w * d); cv.height = Math.round(h * d); sprites.clear(); dirty = true;
-    view = clampView(view, { w: W, h: H, size });
+    view = clampView(view, { w: W, h: H, size, insets: freeIns() });
     return true;
   }
   const sprites = new Map();
   let nightNow = 0, glass = 1;   // glass: the ground's opacity (1 opaque; 0.9 over the live lake,: the host blurs what is behind)
   function setViewNow(v, { user = false } = {}) {
-    view = clampView(v, { w: W, h: H, size }); dirty = true;
+    view = clampView(v, { w: W, h: H, size, insets: freeIns() }); dirty = true;
     if (user && following) following = false;
     emit('view', { ...view, following });
   }
   // glide to v over s seconds (reduced motion: at once)
   function glide(v, s = CHART_TIMING.zoomS, smoothing = null) {
-    const to = clampView(v, { w: W, h: H, size });
+    const to = clampView(v, { w: W, h: H, size, insets: freeIns() });
     if (reduced() || s <= 0 || !W) { setViewNow(to); anim = null; return; }
     anim = { from: { ...view }, to, t0: now(), dur: s * 1000, smoothing };
     dirty = true;
@@ -269,7 +270,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const k = ease(clamp((now() - anim.t0) / anim.dur, 0, 1)), f = anim.from, t = anim.to;
     // zoom in log space, the centre so the zoom's own fixed point stays (a plain lerp of both reads well at these spans)
     const mpp = Math.exp(Math.log(f.mpp) + (Math.log(t.mpp) - Math.log(f.mpp)) * k);
-    view = clampView({ cx: f.cx + (t.cx - f.cx) * k, cz: f.cz + (t.cz - f.cz) * k, mpp }, { w: W, h: H, size });
+    view = clampView({ cx: f.cx + (t.cx - f.cx) * k, cz: f.cz + (t.cz - f.cz) * k, mpp }, { w: W, h: H, size, insets: freeIns() });
     if (k >= 1) { anim = null; emit('view', { ...view, following }); }
     dirty = true;
     return true;
@@ -328,7 +329,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
       areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : src('corners', []) }, { mode: curMode });   // the hunts' corners in play and the hub, not at the entrance (no lake yet)
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
-    if (uxApi) rows = rows.filter((r) => r.lit || uxApi.visible(r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
+    if (uxApi) rows = rows.filter((r) => r.lit || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
   }
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
@@ -348,13 +349,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // a pin's name: class A at the entrance (the pins are what the first view is for: every birthplace, so the far zoom keeps them), the
       // lit one first; in play and the hub class B but the lit one
       if (r.kind === 'birthplace') out.push({ id: `n-${r.id}`, text: r.name, mark: r.mark ?? '', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'water', dx: 13, dy: 0, align: 'left', poi: r.id, altPx: [[0, 19, 'center'], [0, -19, 'center'], [13, 19, 'left'], [13, -19, 'left'], [-13, 0, 'right']] });   // a pin's name: right, else below, above, left before it yields (hover or focus always shows it)
-      else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
+      else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
     }
     return out;
   }
   const alphas = new Map();   // name id → its alpha now (the 0.2 s fades)
+  const poiAlpha = new Map();   // point id → its alpha now (the same fades); the first draw starts each at its target
+  let poiFading = false, firstPoiDraw = true;
   let hover = null, focusId = null, selId = null;
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
@@ -401,6 +404,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       return true;
     };
+    // past the extent's rectangle the paper stays plain navy: every raster (the bay's ground, the sheets) is cropped to it
+    g.save(); g.beginPath();
+    { const E = EXTENT.box; v.toPx(E.x0, E.z0, P); const ex = P[0], ez = P[1]; v.toPx(E.x1, E.z1, P); g.rect(ex, ez, P[0] - ex, P[1] - ez); }
+    g.clip();
     for (const [p, a] of [['day', 1], ['night', night]]) {
       if (a <= 0.01) continue;
       // the sheets past the bay first (the lake's overview, then the south's detail), the bay's own ground over them
@@ -410,6 +417,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       kind = gd.kind;
       raster(gd.src, GROUND.box, gd.mpp, a);
     }
+    g.restore();
     drawn.sheets = sheets;
     if (kind === 'none' && sheets.length) kind = 'sheet';
     drawn.ground = kind;
@@ -565,16 +573,25 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.beginPath(); g.arc(P[0], P[1], 12.5, 0, Math.PI * 2); g.lineWidth = 1; g.strokeStyle = A(0.4); g.stroke();
     }
     // the points
+    // a point fades in and out with its zoom class as the names do (0.2 s): the anchorages arrive at the middle zoom
     const pois = [], keep = [];
+    poiFading = false;
     for (const r of rows) {
-      if (!poiShown(r, mpp, mc) || !inView(r.x, r.z)) continue;
+      const want = poiShown(r, mpp, mc) ? 1 : 0, a0 = poiAlpha.get(r.id) ?? (firstPoiDraw ? want : 0), pa = reduced() ? want : fadeTo(a0, want, dt);
+      poiAlpha.set(r.id, pa);
+      if (pa !== want) poiFading = true;
+      if (pa <= 0 || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
+      if (pa < 1) g.globalAlpha = pa;
       drawPoi(g, r, x, y, I, A, bg, hot(r.id));
+      g.globalAlpha = 1;
+      if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
       const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
+    firstPoiDraw = false;
     // the boat reserves no room: names, pins and anchorages keep their own spots; she and her words are drawn light over them
     const b = boat();
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
@@ -582,7 +599,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, ink); return { w: s.w, h: s.h }; };
-    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });
+    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });   // left: past the panel
     // the soundings, the closest zoom only: italic numerals in the ink at half alpha, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, most of all in the night's brighter ink: the panel helper's night menu, 2026-11-18)
     if (classVisible('C', mpp, mc) && !touchNow) {
@@ -660,7 +677,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const ms = now() - t0;
     stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
     stats.draws++; stats.ms.push(ms); if (stats.ms.length > 300) stats.ms.shift(); stats.max = Math.max(stats.max, ms);
-    return fading;
+    return fading || poiFading;
   }
 
   // ---- the card ----
@@ -905,7 +922,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const onWinOut = (e) => { if (e.relatedTarget == null && e.pointerType !== 'touch' && !press && !pinch && westBand(e)) ptrWest = true; };
   globalThis.addEventListener?.('pointermove', onWinMove, true);
   globalThis.document?.addEventListener?.('pointerout', onWinOut, true);
-  const onBlur = () => { ptrAt = null; ptrOut = null; ptrWest = false; };   // the window lost focus or was hidden: the edge pan stops
+  const onBlur = () => { ptrAt = null; ptrOut = null; ptrWest = false; keyPan?.clear(); };   // the window lost focus or was hidden: the edge pan stops
   const onBack = () => { ptrOut = null; };   // the pointer came back into the window (anywhere), or pressed
   const onEsc = (e) => { if (e.key === 'Escape') { ptrOut = null; ptrWest = false; } };
   const onVis = () => { if (globalThis.document?.hidden) onBlur(); };
@@ -945,6 +962,20 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     setViewNow(panBy(view, -v.vx * dt, -v.vy * dt), { user: true });
     setEdge(Math.abs(view.cx - before.cx) + Math.abs(view.cz - before.cz) > 1e-6 || dt === 0 ? v.dir : null);   // the paper's edge: nothing moves, no cue
   }
+  // ---- the keys (edgePan.js createKeyPan): W A S D or the arrows, held, move the map while the map screen is open (the menu's and the
+  // entrance's chart; the in-play chart leaves them to the helm). One key map a screen: while it is open those keys are the map's, so the
+  // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest)
+  const keyPan = createKeyPan();
+  const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0;
+  const { down: onPanDown, up: onPanUp } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
+  globalThis.addEventListener?.('keydown', onPanDown, true);
+  globalThis.addEventListener?.('keyup', onPanUp, true);
+  function stepKeys(dt) {
+    const v = keyPan.step(dt, { on: keyPanOn() });
+    if (!v.dir) return;
+    anim = null; following = false;
+    setViewNow(panBy(view, -v.vx * dt, -v.vy * dt), { user: true });   // clamped to the extent as a drag is
+  }
 
   // ---- the frame loop: only while shown ----
   let shown = false, raf = 0, since = 1;
@@ -959,7 +990,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     bakeLive('day'); if (night > 0.02 && live.day) bakeLive('night');
     const animating = stepAnim();
     stepEdge(dt);
-    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size }); dirty = true; } }
+    stepKeys(dt);
+    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns() }); dirty = true; } }
     const rcWant = !following && !!boat();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
     if (dirty || animating || fadingNow || (boat() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
@@ -969,11 +1001,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function show(on) {
     on = !!on;
     if (on === shown) return;
-    shown = on;
+    shown = on; keyPan.clear();
     uxApi?.show(on);
     if (on) {
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
-      if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size }); }
+      if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns() }); }
       dirty = true; raf = requestAnimationFrame(frame); showHint();
     } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
@@ -998,10 +1030,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the first view: the caller's, else the boat, else the whole bay
   layout();
   {
-    const b = boat(), r = zoomRange(W, H, size);
-    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size });
-    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size });
-    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size });
+    const b = boat(), r = zoomRange(W, H, size, undefined, freeIns());
+    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns() });
+    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns() });
+    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns() });
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls
@@ -1042,7 +1074,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
     peekDest() { return pendingDest ? { x: pendingDest.x, z: pendingDest.z, name: pendingDest.name } : null; },
     takeDest() { const d = pendingDest; pendingDest = null; return d ? { x: d.x, z: d.z, name: d.name } : null; },   // the entrance's pending destination, once: the map screen's Sail here when she is in play
-    setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size }); dirty = true; },
+    setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns() }); dirty = true; },
     setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },
     get ux() { return uxApi; },
     resize() { layout(); placeCard(); dirty = true; },
@@ -1071,7 +1103,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size),
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
@@ -1081,7 +1113,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     destroy() {
       destroyed = true; show(false);
-      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
+      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('keydown', onPanDown, true); globalThis.removeEventListener?.('keyup', onPanUp, true); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
       clearInterval(uxTimer); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };
