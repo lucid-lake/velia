@@ -1122,7 +1122,9 @@ async function boot() {
   // Music; Settings' sound, music and effects; M; Cruise's playlist by music.setMode('cruise'). Live pages only, not a ?filmui=1
   // film (v1's goldens film muted) or ?music=0; nothing loads before the first gesture and the first frame ---
   if (musicOn) setStreamMusic(true);
-  const music = musicOn ? createMusic({ audio, settings: pageSettings(), seed: P.seed, musicSeed: visitSeed(flags), base: new URL('audio/', document.baseURI).href, race: () => !!regatta?.on }) : null;   // Shuffle by default (Setup › Sound › music); a race keeps the beds' scheduler
+  // feat/audio-defer: a piece's fetch waits for the beds' first files (the boat and the lap: the first second's sound), at most 1.5 s
+  const MUSIC_AFTER_BEDS_MS = 1500;
+  const music = musicOn ? createMusic({ audio, settings: pageSettings(), seed: P.seed, musicSeed: visitSeed(flags), base: new URL('audio/', document.baseURI).href, race: () => !!regatta?.on, after: () => Promise.race([beds?.firstIn, new Promise((r) => setTimeout(r, MUSIC_AFTER_BEDS_MS))]) }) : null;   // Shuffle by default (Setup › Sound › music); a race keeps the beds' scheduler
   if (music) {
     musicDoor.bind(music, pageSettings());
     plugins.run('music', music);   // the birds' own door: the sound switch and M mute it too

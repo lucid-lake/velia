@@ -19,6 +19,7 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
   const attached = [];   // #14: more of v1's sound on the boat's bus (the engine and the chain: v2/audio/engine.js)
   const ms = { n: 0, sum: 0, max: 0, wSum: 0, wN: 0, windows: [] };
   const WIN = 15, WINS = 32;
+  let firstRes = null; const firstIn = new Promise((r) => { firstRes = r; });   // the boat's and the lap's files in (feat/audio-defer: the music waits for them)
   const visible = () => !doc || doc.visibilityState !== 'hidden';
   const sw = (k) => (settings ? settings.get(k) !== false : true);
   audio.ready.then(({ ctx: c, master }) => {
@@ -29,6 +30,7 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
     beds.sound(sw('sound')); beds.effects(sw('effects'));
     beds.fade(visible() ? 1 : 0, c.currentTime, 0.5 / 3);   // up over ≈ 0.5 s
     for (const fn of attached) fn({ ctx: c, effects: beds.inputs.effects });
+    rec.ready.then(firstRes, firstRes);
   });
   settings?.on?.((k, v) => { if (k === 'sound') beds?.sound(v !== false); if (k === 'effects') beds?.effects(v !== false); });
   // going to the background: fade first (a clock stopped dead leaves a click), then suspend; back: resume, then come up
@@ -39,6 +41,7 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
     else { ctx.resume().catch(() => {}); beds.fade(dipNow, ctx.currentTime, 0.25 / 3); }
   });
   return {
+    firstIn,
     // #14: fn({ ctx, effects }) once the beds are built (at once if they are): v1's engine sound joins the boat's bus (v1: audio.attach on 'effects')
     // the speed feel's sound on or off in place (the A/B; ?speedfeel=0 starts it off)
     setSpeedFeel(v) { speedFeel = !!v; if (rec) rec.feel.on = speedFeel; return speedFeel; },

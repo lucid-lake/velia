@@ -225,5 +225,7 @@ test('S1a: the dawn chorus (05:54–08:30) and the loons (night and twilight) at
   const beds = createBeds(ctx);
   const rec = createRecorded(ctx, { effects: beds.inputs.effects, ambience: beds.inputs.ambience, base: 'audio/', fetchFn: async (u) => { seen.push(u); return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1000) }; } });
   await rec.ready;
+  for (const f of ['audio/birds_dawn.opus', 'audio/loon.opus']) assert.ok(!seen.includes(f), `${f} waits for its first use`);
+  await Promise.all([rec.loop('birds_dawn'), rec.loop('loon'), rec.loop('loon')]);
   for (const f of ['audio/birds_dawn.opus', 'audio/loon.opus']) assert.equal(seen.filter((u) => u === f).length, 1, f);
 });
