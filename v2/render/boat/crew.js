@@ -276,7 +276,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       // (not while she is heeled hard or rolling: then she stays up on the rail, holding on; not in her first restS back on the rail:
       // the sheets settling after a tack are the trim's own)
       // a task on the other side (the lines): across to it; the seat's place along the rail changed: slide to it
-      // under engine, the jib furled, under way: to the centreline seat once her lines are done (CREW_ENGINE_SEAT: her weight where
+      // under engine, the jib furled, under way: to the engine seat once her lines are done (CREW_ENGINE_SEAT: her weight where
       // the sim counts it); tied up, back to the lines' side; the sails set, back to the windward rail
       const idle0 = !st.plan.length && !st.mv && st.hold < 0.1;
       if (idle0 && SIT.furled && !SIT.docked && !st.task && st.at.k === 'rail' && st.t - st.arrived > 1) st.plan.push({ go: { k: 'centre', s: 0, z: CREW_ENGINE_SEAT.z } });
@@ -486,7 +486,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     const K = C.crew, hold = st.hold, b = st.body.crew;
     if (S.k === 'centre') {
       // under engine, the jib furled (CREW_ENGINE_SEAT, sim/crewWeight.js: the sim counts her weight here): on the companionway's
-      // sill on the centreline, under the dodger, facing aft toward the helmsman, her feet on the sole ahead of her, hands on her thighs
+      // sill 0.3 m to starboard of the centreline (beside the helmsman as seen from astern), under the dodger, facing aft, her feet on the sole ahead of her, hands on her thighs
       const E = CREW_ENGINE_SEAT, ws = shift(st.t, 6.7, 0.3);
       P.hip[0] = E.x + 0.02 * ws; P.hip[1] = E.y; P.hip[2] = E.z;
       P.a = Math.PI / 2; P.fa = P.a;

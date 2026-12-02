@@ -78,7 +78,7 @@ test('her weight balances the boat: the more the heel, the further to windward h
   for (let i = 1; i < r.length; i++) assert.ok(r[i].out > r[i - 1].out + 0.005, `more heel, further out (${r[i - 1].out.toFixed(3)} → ${r[i].out.toFixed(3)} m)`);
 });
 
-test('under engine, the jib furled: she sits on the centreline seat the sim counts her weight on, facing aft; sails set, back to windward', () => {
+test('under engine, the jib furled: she sits on the engine seat the sim counts her weight on, facing aft; sails set, back to windward', () => {
   const C = createBoatCrew({ idle: false }); for (let t = 0; t < 8; t += H) C.step(H, engine(1)(0));
   let X = C.targets('crew', 1);
   assert.equal(C.state.at.k, 'centre');

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBoatSim, waterFor } from '../sim/boat.js';
-import { CREW_WEIGHT, crewRestX, crewMoment, createCrewWeight } from '../sim/crewWeight.js';
+import { CREW_WEIGHT, CREW_ENGINE_SEAT, crewRestX, crewMoment, createCrewWeight } from '../sim/crewWeight.js';
 import { rightingArm } from '../../src/sim/boat.js';
 import { WindField } from '../../src/sim/wind.js';
 
@@ -46,5 +46,6 @@ test('a tack moves her weight across: the moment changes sign within the crossin
   const E = createCrewWeight(); for (let i = 0; i < 300; i++) E.step(1 / 60, { ...st(1, -45), furl: 1 });
   const s0 = E.state.side; for (let i = 0; i < 300; i++) E.step(1 / 60, { ...st(-1, 45), furl: 1 });
   assert.equal(E.state.side, s0, 'under engine she stays on her side');
-  assert.ok(Math.abs(E.state.M) < 5, `under engine, the jib furled: her weight on the centreline (${E.state.M.toFixed(1)} N·m)`);
+  const seatM = CREW_WEIGHT.crew.kg * CREW_WEIGHT.g * CREW_ENGINE_SEAT.x;
+  assert.ok(Math.abs(E.state.M - seatM) < 5, `under engine, the jib furled: her weight on the engine seat (${E.state.M.toFixed(1)} N·m, the seat's ${seatM.toFixed(1)})`);
 });
