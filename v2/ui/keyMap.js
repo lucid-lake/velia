@@ -93,7 +93,7 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', note: 'Drag to look. 
   { id: 't-bite', k: ['Space', 'click'], codes: ['Space'], v: 'bite', g: 'Space, or a left click on the water', modes: ['tessie'] },   // no F (owner, 2026-11-24)
   { id: 't-updown', k: ['E', 'Q'], codes: ['KeyE', 'KeyQ'], v: 'up, down', g: 'held', modes: ['tessie'] },
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
-  { id: 't-swap', k: ['T'], codes: ['KeyT'], v: 'be Tessie, back to the Halcyon', g: 'in Sail while she shows herself', modes: ['sail', 'tessie'] },
+  { id: 't-swap', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'Sail ⇄ Tessie (in Sail, while she shows herself)', modes: ['sail', 'tessie'] },
 ] };
 const KEY_COLUMNS = [['helm', 'sails', 'view'], ['engine', 'tools']];
 export const KEY_TABLE = { groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: KEY_FOOT, pro: KEY_PRO, extra: [KEY_CRUISE], hands: KEY_HANDS };

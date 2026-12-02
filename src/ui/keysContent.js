@@ -156,6 +156,6 @@ function tablePageHtml(T, { pro = false, cruise = false } = {}) {
   const proRows = T.pro.rows.map((r) => tRow(r)).join('');
   const half = (g) => Math.ceil(g.rows.length / 2);
   const extraPanel = (g) => `<div class="kcols">${[g.rows.slice(0, half(g)), g.rows.slice(half(g))].map((rs) => `<div class="kcol"><section class="ks">${rs.map((r) => tRow(r)).join('')}</section></div>`).join('')}</div>${g.note ? `<p class="kpad">${g.note}</p>` : ''}`;
-  return `<span class="tabs" role="tablist" aria-label="Keys">${tab('keys', two('Keys', 'Sailing'), true)}${extra.map((g) => tab(g.id, g.title, false, cruise && g.id === 'cruise' ? ' lit' : '')).join('')}${tab('hand', two('Mouse, touch', 'Touch'), false)}${tab('pro', two(T.pro.title, 'Pro'), false, pro ? ' lit' : '')}</span>`
+  return `<span class="tabs" role="tablist" aria-label="Keys">${tab('keys', 'Sail', true)}${extra.map((g) => tab(g.id, g.title, false, cruise && g.id === 'cruise' ? ' lit' : '')).join('')}${tab('hand', two('Mouse, touch', 'Touch'), false)}${tab('pro', two(T.pro.title, 'Pro'), false, pro ? ' lit' : '')}</span>`
     + `<div class="kpage">${panel('keys', `<div class="kcols t2">${cols}</div>${foot}`, true)}${extra.map((g) => panel(g.id, extraPanel(g), false)).join('')}${panel('hand', `<div class="hands">${hands}</div>`, false)}${panel('pro', `<div class="kpro">${proRows}</div>`, false)}</div>`;
 }

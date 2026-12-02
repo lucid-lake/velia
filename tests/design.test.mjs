@@ -167,13 +167,13 @@ test('credits: every name is in ATTRIBUTION.md, and every section of it is cover
 
 test('the public name is Velia wherever the player reads a name; Lakeshore stays the code name', () => {
   const html = read('index.html');
-  assert.match(html, /<title>Velia · Sail Lake Tahoe in your browser<\/title>/);
+  assert.match(html, /<title>Lake Tahoe Sim · Velia · Sail the real lake in your browser<\/title>/);
   assert.match(html, /aria-label="Velia"/);
   assert.match(html, /Your browser can.t run Velia/);
   const menu = pagesHtml({ waters: WATERS, vessels: VESSELS, wChosen: WATERS[0].id, vChosen: VESSELS[0].id, wSoon: WATERS_SOON, vSoon: VESSELS_SOON });
   assert.match(read('index.html'), /<h1 class="lk-word" aria-label="Velia">Velia<\/h1>/, 'the card\'s title is the public name');
   const page = (id) => menu.match(new RegExp(`<section[^>]*data-page="${id}"[\\s\\S]*?</section>`))?.[0] ?? '';
-  assert.match(page('credits'), /<p>Velia, by Lucid Lake Studio\. The lake is real: [^<]+\.<\/p>/, 'the credits open with the studio');
+  assert.match(page('credits'), /<p>Velia: Lake Tahoe Sim, by Lucid Lake Studio\. The lake is real: [^<]+\.<\/p>/, 'the credits open with the studio');
   assert.match(page('about'), /<span class="by">Velia is made by Zhao Lou at Lucid Lake Studio\.<\/span>/, 'the About page names the studio in full');
   assert.equal(FEEDBACK.subject, 'Velia feedback');
   for (const f of ['brand/velia-lockup-plush.svg', 'brand/velia-word-plush.svg']) assert.ok(read(f).includes('<path'), f);

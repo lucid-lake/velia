@@ -33,7 +33,7 @@ test('Credits: one page, the opening line, a heading per topic, every credit onc
   const pg = c.q('.pg[data-page=credits]');
   assert.equal(pg.querySelectorAll('[role=tab], [role=tablist], [role=tabpanel]').length, 0, 'no numbered page buttons');
   assert.ok(pg.classList.contains('scr'), 'a scrolling page');
-  assert.match(pg.querySelector('.pg-b > p').textContent, /^Velia, by Lucid Lake Studio\./);
+  assert.match(pg.querySelector('.pg-b > p').textContent, /^Velia: Lake Tahoe Sim, by Lucid Lake Studio\./);
   const heads = [...pg.querySelectorAll('.cgrp > .ch3')].map((h) => h.textContent);
   assert.deepEqual(heads, CREDIT_TOPICS.filter(([k]) => CREDITS.some((x) => x.topic === k)).map(([, h]) => h), 'the topics in order');
   assert.equal(pg.querySelectorAll('.credit').length, CREDITS.length, 'every credit once');

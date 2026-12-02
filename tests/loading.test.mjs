@@ -59,17 +59,17 @@ test('the shell: paints before any script, hides in headless captures, the hero 
   assert.match(head, /#lk-load\[data-state=company\] \.lk-card\{opacity:0!important/, 'the card waits for ready');
   assert.match(body, /<button class="lk-skip"[^>]*aria-label="Skip the film">/);
   assert.match(body, /<button class="lk-sound"[^>]*aria-pressed="false"/);
-  assert.match(body, /<div class="lk-brand"><div class="lk-bword">Velia<\/div><p class="lk-bslogan">The water is real\. The helm is yours\.<\/p>/);
+  assert.match(body, /<div class="lk-brand"><div class="lk-bword">Velia<\/div><p class="lk-bslogan">The real Lake Tahoe, in your browser\.<\/p>/);
   // the copy: the place, the boat (a name, never a maker or a model), the invitation; no key table, no mode row
-  for (const line of ['by Lucid Lake Studio', 'Emerald Bay · Lake Tahoe', 'Halcyon · 28 ft', 'The water is real. The helm is yours.', 'Checking the wind…', 'English', '中文 (soon)', 'ENTER', '38°57′ N 120°06′ W']) assert.ok(body.includes(line), line);
+  for (const line of ['by Lucid Lake Studio', 'Emerald Bay · Lake Tahoe', 'Halcyon · 28 ft', 'The real Lake Tahoe, in your browser.', 'Checking the wind…', 'English', '中文 (soon)', 'ENTER', '38°57′ N 120°06′ W']) assert.ok(body.includes(line), line);
   // the card's order (V2, owner 2026-11-06): title, the hero paragraph, byline, the choices, the (screen-reader) status line
   const order = ['lk-word', 'lk-sub', 'lk-by', 'lk-plan', 'lk-status', 'lk-fail'].map((c) => body.indexOf(`class="${c}"`));
   assert.ok(order.every((i, k) => i > (order[k - 1] ?? -1)), `card order ${order}`);
-  assert.doesNotMatch(body.match(/<p class="lk-sub">[\s\S]*?<\/p>/)[0], /Tahoe/, 'the hero line names no lake');
+  assert.match(body.match(/<p class="lk-sub">[\s\S]*?<\/p>/)[0], /Lake Tahoe/, 'the hero line names the lake (2026-12-01: Velia: Lake Tahoe Sim)');
   assert.doesNotMatch(body, /class="lk-rule"|class="lk-what"/, 'no rule under the byline; the plain line is the hero\'s second sentence');
-  assert.match(main0(), /A sailing game in your browser: real wind, real water on Lake Tahoe's Emerald Bay\. Free, no sign-up\./, 'the meta description says what Velia is');
-  assert.match(body, /<p class="lk-sub">The water is real\. The helm is yours\. <span class="lk-free">Free, no sign-up\.<\/span><\/p>/, 'one hero paragraph, two sentences (V2); the one tagline (owner, 2026-11-07)');
-  assert.doesNotMatch(body, /Sail a real lake in your browser/, 'the earlier hero line is gone');
+  assert.match(main0(), /A Lake Tahoe simulator in your browser: real terrain, wind and water\. Sail, or swim as Tahoe Tessie, the lake monster\. Free, no sign-up\./, 'the meta description says what Velia is');
+  assert.match(body, /<p class="lk-sub">The real Lake Tahoe, in your browser\. <span class="lk-free">Sail it now\. Free, no sign-up\.<\/span><\/p>/, 'one hero paragraph, two sentences (V2); the one tagline (owner, 2026-11-07)');
+  assert.doesNotMatch(body, /Sail a real lake in your browser|The water is real|The helm is yours/, 'the earlier hero lines are gone');
   assert.doesNotMatch(body, /Catalina|C ?28\b/i, 'never the maker or the model');
   assert.doesNotMatch(body, /lk-keys|class="lk-cap"|lk-place|lk-where|lk-snd|lk-boat/, 'the key table, the place block and the boat line are gone: the float plan has them as rows');
   // the float plan (V2): the lake and the boat as one summary line (inert while loading) that opens the chooser, then the mode
@@ -88,11 +88,13 @@ test('the shell: paints before any script, hides in headless captures, the hero 
   const main = read('index.html');
   assert.ok(main.indexOf('/src/ui/loading.js') < main.indexOf('/classic/src/main.js'), 'the module loads before main.js');
   // the share card: absolute og:image (crawlers need it), summary_large_image
-  assert.match(main, /<meta property="og:image" content="https:\/\/velia\.lucidlakelabs\.com\/brand\/social\/velia-share\.jpg" \/>/);
+  const card = main.match(/<meta property="og:image" content="https:\/\/velia\.lucidlakelabs\.com\/(brand\/social\/velia-share(?:-\d+)?\.jpg)" \/>/)?.[1];
+  assert.ok(card, 'an absolute og:image under brand/social');
+  assert.ok(main.includes(`<meta name="twitter:image" content="https://velia.lucidlakelabs.com/${card}" />`), 'twitter:image is the same card');
   assert.match(main, /<meta name="twitter:card" content="summary_large_image" \/>/);
-  assert.match(main, /<meta property="og:description" content="The water is real\. The helm is yours\. Free, no sign-up\." \/>/);
-  assert.match(main, /<meta property="og:title" content="Velia" \/>/);
-  assert.ok(statSync(resolve(ROOT, 'brand/social/velia-share.jpg')).size <= 150_000);
+  assert.match(main, /<meta property="og:description" content="The real Lake Tahoe, in your browser\. Sail it now\. Free, no sign-up\." \/>/);
+  assert.match(main, /<meta property="og:title" content="Velia: Lake Tahoe Sim" \/>/);
+  assert.ok(statSync(resolve(ROOT, card)).size <= 150_000);
 });
 
 // loading.js on the shell markup: installLoading() (or, with auto, the module's own start as index.html runs it: data-auto, the
@@ -247,4 +249,14 @@ test('the language chip: English picked and announced (the shell saves it: shell
   assert.equal(b.D.document.documentElement.lang, 'en');
   assert.equal(b.L.setLang('en', { silent: true }), true); assert.deepEqual(heard, ['en'], 'the shell\'s own restore is silent');
   b.L.dispose();
+});
+
+test('the search copy (2026-12-02, Velia: Lake Tahoe Sim): the title fits 60 characters, the description 155, both name the lake', () => {
+  const L = JSON.parse(read('src/waters/tahoe-emerald.json'));
+  assert.ok([...L.title].length <= 60, `title ${[...L.title].length}`);
+  assert.ok([...L.description].length <= 155, `description ${[...L.description].length}`);
+  for (const s of [L.title, L.description]) assert.match(s, /Lake Tahoe Sim|Lake Tahoe simulator/, s);
+  assert.equal(L.hero, 'The real Lake Tahoe, in your browser.');
+  assert.equal(L.what, 'Sail it now. Free, no sign-up.');
+  assert.equal(L.sim, 'Lake Tahoe Sim');
 });

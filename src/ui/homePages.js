@@ -35,7 +35,7 @@ export function dm(deg, pos, neg) {   // 38.954 -> 38°57′ N
 // PAGES_CSS shows one. byHand('Keys', 'Controls'): a finger reads Controls
 export const byHand = (keys, touch) => `<span class="hk-k">${esc(keys)}</span><span class="hk-t">${esc(touch)}</span>`;
 const HAND_TITLE = { keys: ['Keys', 'Controls'] };
-const page = (id, title, body, { back = 'Float plan', to = 'home', help = false, scroll = false } = {}) =>
+const page = (id, title, body, { back = 'Menu', to = 'home', help = false, scroll = false } = {}) =>
   `<section class="pg${help ? ' hs' : ''}${scroll ? ' scr' : ''}" data-page="${id}" hidden><header class="pg-h"><button class="pg-back${to === 'help' ? ' hb' : ''}" type="button" data-go="${to}">${icon('back')}${esc(back)}</button><span class="pg-esc"><span class="kc">esc</span></span></header><h2>${HAND_TITLE[id] ? byHand(...HAND_TITLE[id]) : esc(title)}</h2><div class="pg-b">${body}</div></section>`;
 
 // tabs: a tablist (sits on the title's line) and its panels; home.js switches them (a click, Enter or Space)
@@ -47,7 +47,7 @@ export const tabPanel = (id, k, body, first = false) => `<div class="tp" role="t
 // as its own screen first); on a wider screen the nav stands beside the section and carries the way back to the card.
 export const HELP = [['tutorials', 'Tutorials'], ['keys', 'Keys'], ['settings', 'Setup'], ['news', 'What’s new'], ['credits', 'Credits'], ['contact', 'Contact'], ['support', 'Support'], ['about', 'About']];
 const help = (id, title, body, o = {}) => page(id, title, body, { back: 'Help', to: 'help', help: true, ...o });
-const helpNav = () => `<nav class="hnav" aria-label="Help"><header class="pg-h"><button class="pg-back" type="button" data-go="home">${icon('back')}Float plan</button></header><h2 class="hn-t">Help</h2><div class="hn-list">${HELP.map(([k, name]) =>
+const helpNav = () => `<nav class="hnav" aria-label="Help"><header class="pg-h"><button class="pg-back" type="button" data-go="home">${icon('back')}Menu</button></header><h2 class="hn-t">Help</h2><div class="hn-list">${HELP.map(([k, name]) =>
   `<button class="hn" type="button" data-go="${k}" data-nav="${k}">${HAND_TITLE[k] ? byHand(...HAND_TITLE[k]) : esc(name)}<i class="ch" aria-hidden="true">›</i></button>`).join('')}</div></nav>`;
 // what can be learnt in Velia today (Help › Tutorials): each row names a real feature and where it lives; nothing promised
 export const TUTORIALS = [
@@ -106,7 +106,7 @@ export const welcomeHtml = () => [
 // Credits: one scrolling page, the opening line, then a heading per topic (credits.js CREDIT_TOPICS) over its lines
 const creditRow = (c) => `<div class="credit"><span class="w">${esc(c.what)}</span><span><span class="n">${esc(c.who)}</span><span class="d">${esc(c.note)}</span></span></div>`;
 function creditsHtml(list = CREDITS, lake = null) {
-  return `<p>Velia, by Lucid Lake Studio.${lake ? ` The lake is real: ${esc(lake.place)}, ${esc(lake.region)}.` : ''}</p>`
+  return `<p>Velia: Lake Tahoe Sim, by Lucid Lake Studio.${lake ? ` The lake is real: ${esc(lake.region)}.` : ''}</p>`
     + CREDIT_TOPICS.map(([k, head]) => { const rows = list.filter((c) => c.topic === k); return rows.length ? `<div class="cgrp" data-topic="${k}"><h3 class="ch3">${esc(head)}</h3>${rows.map(creditRow).join('')}</div>` : ''; }).join('');
 }
 // What's new: one scrolling page, newest first; a date heading per release (news.js newsReleases). The newest is open, the

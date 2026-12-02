@@ -2,7 +2,7 @@
   "name": "velia",
   "version": "0.0.1",
   "private": true,
-  "description": "A sailing game on a real Lake Tahoe, in a custom WebGPU engine.",
+  "description": "Velia: Lake Tahoe Sim. The real Lake Tahoe in your browser, in a custom WebGPU engine.",
   "license": "MIT",
   "type": "module",
   "scripts": {

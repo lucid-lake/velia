@@ -1,7 +1,7 @@
 {
-  "name": "Velia",
+  "name": "Velia: Lake Tahoe Sim",
   "short_name": "Velia",
-  "description": "A sailing game in your browser: real wind, real water on Lake Tahoe's Emerald Bay.",
+  "description": "Velia: Lake Tahoe Sim. Real terrain, wind and water in your browser.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

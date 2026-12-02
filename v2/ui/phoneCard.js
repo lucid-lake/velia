@@ -112,7 +112,7 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   if (!card || card.querySelector('.lk-pmore')) return null;
   if (!doc.getElementById('lk-phonecard-css')) { const s = doc.createElement('style'); s.id = 'lk-phonecard-css'; s.textContent = PHONE_CSS; doc.head.appendChild(s); }
   card.classList.add('pc');
-  doc.defaultView?.document?.fonts?.load?.("23px 'Velia Script'", 'The water is real.')?.catch?.(() => {});
+  doc.defaultView?.document?.fonts?.load?.("23px 'Velia Script'", 'The real Lake Tahoe, in your browser.')?.catch?.(() => {});
   const onKey = () => root.setAttribute('data-kbd', ''), onPtr = () => root.removeAttribute('data-kbd');   // the focus ring is for a keyboard player (as on the desktop panel)
   doc.addEventListener('keydown', onKey, true); doc.addEventListener('pointerdown', onPtr, true);
   if (liveChart) root.dataset.pcLive = '';   // the live map will take the box: the card drops its engraving now (one chart on the card)
