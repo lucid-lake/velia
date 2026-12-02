@@ -347,9 +347,28 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (key && inkWhole) { if (boxInk.size > 600) boxInk.clear(); boxInk.set(key, k); }
     return k;
   }
-  // a sounding's ink from its own depth (no lookup)
-  const soundInk = new Map();
-  const inkForDepth = (d) => { let k = soundInk.get(d); if (!k) { k = inkFor(groundLum(-d)); soundInk.set(d, k); } return k; };
+  // a sounding: its ink from its own depth (no lookup), drawn once into a small sprite (the numeral on its outline) and kept
+  const soundSprites = new Map();
+  function soundSprite(d) {
+    const key = `${d}|${dpr}`;
+    let s = soundSprites.get(key);
+    if (s) return s;
+    const k = inkFor(groundLum(-d)), font = `italic 400 11px ${UI}`, m = canvas2d(1, 1).getContext('2d'); m.font = font;
+    const w = Math.ceil(m.measureText(d).width) + 6, h = 16, cv = canvas2d(Math.ceil(w * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
+    g.scale(dpr, dpr); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2.6;
+    g.strokeStyle = rgba(k.halo, INK.soundingHalo); g.strokeText(d, w / 2, h / 2); g.fillStyle = rgba(k.ink, INK.sounding); g.fillText(d, w / 2, h / 2);
+    s = { cv, w, h }; soundSprites.set(key, s); if (soundSprites.size > 400) soundSprites.delete(soundSprites.keys().next().value);
+    return s;
+  }
+  // a point's ink, kept per point (its ground does not move)
+  const poiInk = new Map();
+  function inkForPoi(r, x, y, v) {
+    const key = `${r.id}|${r.x}|${r.z}`, k0 = poiInk.get(key);
+    if (k0) return k0;
+    const k = inkOver([[x, y]], v);
+    if (inkWhole) { if (poiInk.size > 400) poiInk.clear(); poiInk.set(key, k); }
+    return k;
+  }
 
   // ---- the points of interest and the names ----
   let rows = [];
@@ -615,7 +634,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (pa <= 0 || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
-      const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1 })[r.kind] ? inkOver([[x, y]], v) : INK_DARK;
+      const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
       drawPoi(g, r, x, y, I, A, bg, hot(r.id), K);
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
@@ -643,13 +662,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         const cs = Math.cos(a), sn = Math.sin(a), pts = [[x0, -L.h / 2], [x0 + L.w, -L.h / 2], [x0, L.h / 2], [x0 + L.w, L.h / 2]].map(([px, py]) => [L.x + px * cs - py * sn, L.y + px * sn + py * cs]);
         boxes.push([Math.min(...pts.map((q) => q[0])) - 6, Math.min(...pts.map((q) => q[1])) - 4, Math.max(...pts.map((q) => q[0])) + 6, Math.max(...pts.map((q) => q[1])) + 4]);
       }
-      g.font = `italic 400 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2.6;
       for (const [x, z, d] of soundingList()) {
         if (!inView(x, z, 10)) continue;
         const sx = P[0], sy = P[1];
         if (boxes.some((bx) => sx + 8 > bx[0] && sx - 8 < bx[2] && sy + 6 > bx[1] && sy - 6 < bx[3])) continue;
-        const k = inkForDepth(+d);
-        g.strokeStyle = rgba(k.halo, INK.soundingHalo); g.strokeText(d, sx, sy); g.fillStyle = rgba(k.ink, INK.sounding); g.fillText(d, sx, sy);
+        const s = soundSprite(d); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h);
       }
     }
     let fading = false;
