@@ -45,7 +45,7 @@ export const FLY = Object.freeze({
 });
 
 // --- places (world m from the terrain's origin, Fannette Island; the places' coordinates in the note beside each) ---
-const A = [9104, 6663];   // Lake Tahoe Airport, 38.8939 N 119.9953 W (380 m past the chart's south edge: off the map)
+const A = [9104, 6663];   // Lake Tahoe Airport, 38.8939 N 119.9953 W (on the chart since its extent reached z 7,100)
 const P = Object.freeze({
   keys: [7700, 1250],          // off the Tahoe Keys
   pope: [5400, 1150],          // off Pope Beach (38.9395 N 120.0386 W)
@@ -104,7 +104,8 @@ export const FLEET = Object.freeze([
 ]);
 export const DAY = Object.freeze({ firstH: 9, sunsetH: 20.48 });   // the first departure; sunset on the map's day (4 July: 20:29 PDT)
 
-// the chart's paper (v2/ui/chart/ground.js EXTENT.box): the mapped south half
+// the helicopters' shown box: the old south half's chart (the chart now holds the whole lake, ground.js EXTENT; the circle tour's north
+// stays hidden until the helicopter activity flies it)
 export const MAP_BOX = Object.freeze({ x0: -2860, z0: -9600, x1: 14800, z1: 6280 });
 
 // --- geometry ---

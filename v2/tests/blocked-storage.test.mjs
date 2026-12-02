@@ -62,12 +62,12 @@ test('site data blocked: a far pick survives its reload in the address, and only
 
   // blocked: the reload's address carries the pick; the new load (a fresh, empty store in memory) starts at it
   const blocked = page({ blocked: true }).g;
-  const next = pickReloadHref(before, 'vikingsholm', { carry: !!blocked.__veliaMemStore?.sessionStorage });
-  assert.equal(new URL(next).searchParams.get('birth'), 'vikingsholm');
+  const next = pickReloadHref(before, 'narrows', { carry: !!blocked.__veliaMemStore?.sessionStorage });
+  assert.equal(new URL(next).searchParams.get('birth'), 'narrows');
   assert.equal(new URL(next).searchParams.get('hour'), '13', 'the rest of the address kept');
   const fresh = page({ blocked: true }).g;   // the reloaded page: nothing kept in memory
   const s = startOf(next, fresh.localStorage);
-  assert.deepEqual([s.id, s.source], ['vikingsholm', 'flag']);
+  assert.deepEqual([s.id, s.source], ['narrows', 'flag']);
   assert.equal(startOf(before, fresh.localStorage).source, 'first', 'without it the reload opens at the first visit\'s row (the bug)');
   // that load drops it: a later reload of the address starts as a fresh page would, never at the old pick again
   const after = carriedBirthDropped(next);
@@ -76,7 +76,7 @@ test('site data blocked: a far pick survives its reload in the address, and only
   assert.equal(carriedBirthDropped(before), null, 'no ?birth=: the address is left alone');
 
   // a working store: the pick rides in storage as before; the address carries no ?birth= (an old one goes: it would win)
-  assert.equal(new URL(pickReloadHref(before, 'vikingsholm', { carry: false })).searchParams.has('birth'), false);
-  assert.equal(pickReloadHref(`${before}&birth=fannette`, 'vikingsholm', { carry: false }), before);
-  assert.equal(new URL(pickReloadHref(`${before}&birth=fannette`, 'vikingsholm', { carry: true })).searchParams.getAll('birth').join(), 'vikingsholm');
+  assert.equal(new URL(pickReloadHref(before, 'narrows', { carry: false })).searchParams.has('birth'), false);
+  assert.equal(pickReloadHref(`${before}&birth=fannette`, 'narrows', { carry: false }), before);
+  assert.equal(new URL(pickReloadHref(`${before}&birth=fannette`, 'narrows', { carry: true })).searchParams.getAll('birth').join(), 'narrows');
 });

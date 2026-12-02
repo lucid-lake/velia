@@ -47,10 +47,10 @@ test('the region row: South Lake Tahoe, its level, the pin, neighbours both ways
   const bp = S.birthplaces.find((b) => b.id === 'ski-run');
   assert.deepEqual([bp.x, bp.z], [11800, -875]);
   assert.ok(Math.hypot(bp.x - S.centre[0], bp.z - S.centre[1]) < S.radiusM, 'the pin inside its region\'s circle');
-  assert.deepEqual(regionLevels(W).map((l) => l.id), ['tahoe-west', 'south-lake'], 'Rubicon Point\'s (the tahoe-west row: v2/tests/rubicon.test.mjs) and South Lake\'s rows declare a level today');
+  assert.deepEqual(regionLevels(W).map((l) => l.id), ['tahoe-west', 'south-lake', 'tahoe-city', 'incline-village'], 'Rubicon Point\'s (the tahoe-west row: v2/tests/rubicon.test.mjs), South Lake\'s and the north shore\'s two rows declare a level today');
   // the chart: the region's name and its towns, from the region table
   for (const t of ['South Lake Tahoe', 'Ski Run', 'Tahoe Keys', 'Camp Richardson']) assert.ok(NAMES.some((n) => n.text === t), t);
-  assert.deepEqual(regionNamesOf(W).map((n) => n.text), ['Rubicon Point', 'Ski Run', 'Tahoe Keys', 'Camp Richardson']);
+  assert.deepEqual(regionNamesOf(W).filter((n) => ['tahoe-west', 'south-lake'].some((id) => R[id].names.includes(n))).map((n) => n.text).filter((t) => ['Rubicon Point', 'Ski Run', 'Tahoe Keys', 'Camp Richardson'].includes(t)), ['Rubicon Point', 'Ski Run', 'Tahoe Keys', 'Camp Richardson']);
   assert.ok(listBirthplaces(W).some((b) => b.id === 'ski-run' && b.region === 'south-lake' && !b.locked), 'the pin is on the list (the card, the chart)');
   // the chart's pin: on the chart's paper since its south sheet (ui/chart/ground.js SHEETS), a plain pin at its own place; a tap picks ski-run
   const pin = buildPois({ birthplaces: listBirthplaces(W) }).find((r) => r.ref === 'ski-run');
@@ -63,7 +63,7 @@ test('the loader picks a region\'s level only for a start at one of its birthpla
     const want = levelOfRegion(W, b.region);
     assert.deepEqual(startRegionLevel({ waters: W, birth: { id: b.id, source: 'flag' } }), want, b.id);
     assert.equal(levelKeyOfBirth(W, b.id), want ? b.region : 'bay');
-    assert.equal(!!want, b.region === 'south-lake' || b.id === 'lake', `${b.id}: a level only for South Lake's and Rubicon Point's starts`);
+    assert.equal(!!want, b.region !== 'emerald-bay', `${b.id}: a level for every start outside the bay (South Lake's, Rubicon Point's, the north shore's)`);
   }
   const skiRun = { id: 'ski-run', source: 'saved' };
   assert.deepEqual(startRegionLevel({ waters: W, birth: skiRun }), south);
@@ -95,13 +95,13 @@ function checkEveryBirthplace(waters, levelOf) {
 test('every birthplace: its start fetches its own region\'s level (or the bay\'s) and no other region\'s', () => {
   checkEveryBirthplace(W, levelFor);
   // a fake second region with its own level: every reader picks it up from the row alone
-  const north = { id: 'tahoe-city', name: 'Tahoe City', centre: [0, -40000], radiusM: 2000, neighbours: [], level: { dir: 'north', full: 'n.json', phone: 'n-phone.json', photo: 'photo/manifest.json' },
+  const north = { id: 'fake-north', name: 'Fake north', centre: [0, -40000], radiusM: 2000, neighbours: [], level: { dir: 'north', full: 'n.json', phone: 'n-phone.json', photo: 'photo/manifest.json' },
     birthplaces: [{ id: 'commons', name: 'Commons Beach', x: 0, z: -40000, look: [0, -41000], why: 'A test row.' }] };
   const fake = { ...W, regions: [...W.regions, north] };
   const southLv = levelOfRegion(W, 'south-lake');
   const asNorth = (lv, variant) => { const r = levelFor(southLv, variant), man = r.manifest; return { level: lv, manifest: man, photo: r.photo, composed: composeLevel(lv, man), photoLevel: { ...r.photoLevel, base: 'terrain/north/photo/' } }; };
-  checkEveryBirthplace(fake, (lv, v) => (lv.id === 'tahoe-city' ? asNorth(lv, v) : levelFor(lv, v)));
-  assert.deepEqual(regionLevels(fake).map((l) => l.id), ['tahoe-west', 'south-lake', 'tahoe-city']);
+  checkEveryBirthplace(fake, (lv, v) => (lv.id === 'fake-north' ? asNorth(lv, v) : levelFor(lv, v)));
+  assert.deepEqual(regionLevels(fake).map((l) => l.id), ['tahoe-west', 'south-lake', 'tahoe-city', 'incline-village', 'fake-north']);
 });
 
 test('the plan: South Lake\'s grid in the bay\'s slot in stage 0; the bay\'s heights and photo not fetched; the budget', () => {

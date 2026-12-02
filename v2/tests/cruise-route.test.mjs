@@ -17,7 +17,7 @@ const DEG = Math.PI / 180;
 let chartC = null;
 const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(new URL(PLAN_FILE))))),
   chartInputs(JSON.parse(readFileSync(new URL('../cruise/chartWorld.json', import.meta.url), 'utf8')))));
-const WANT = { fannette: 'emerald', vikingsholm: 'emerald', narrows: 'emerald', lake: 'rubicon', 'ski-run': 'south', harbour: 'south' };
+const WANT = { fannette: 'emerald', narrows: 'emerald', lake: 'rubicon', 'ski-run': 'south', harbour: 'south', 'tahoe-city': 'tahoeCity', incline: 'incline' };
 
 test('every birthplace sails its own round: deep, plan-safe stops near her, each leg a path, the loop closed', () => {
   const C = chart(), rows = listBirthplaces(CURRENT_WATERS, { all: true });

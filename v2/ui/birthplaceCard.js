@@ -11,13 +11,15 @@
 // The desktop card (no phoneCard; owner 2026-11-18): the box is the card's mini chart, larger, in the sheet's own column between the studio line
 // and the voyage line (its caption). The chart is the real shoreline of the bay (v2/ui/miniChartData.js, baked by tools/v2-minichart-bake.mjs
 // from the planner's grid) drawn in the engraved manner, in the world's metres: each pin stands at its birthplace's x, z, so Fannette Island
-// is the island at (0, 0) with Off Fannette (Tessie's tiny logo on its pin) east of it and Vikingsholm at the head. A short frame falls back to the row.
+// is the island at (0, 0) with Off Fannette (Tessie's tiny logo on its pin) east of it. A short frame falls back to the row.
 //   const m = mountBirthplaceCard(root, { service, home, touch: () => bool }); m.paint(); m.dispose()
 
 import { edgePoint, farName } from './chart/edge.js';   // a pin past the mini chart's window at its edge (none of today's table)
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { tessieGlyphSvg } from './chart/tessieGlyph.js';
+import { FRAME } from './chart/chartModel.js';   // the starts near the first one (FRAME.nearM): the window's rows
+import { BIRTH } from '../sim/birthplace.js';
 import { HARBOUR_GLYPH } from './chart/harbourGlyph.js';   // the harbour's pin (a start tied up in a slip): the cleat in its ring   // Tessie's tiny logo on a pin that carries her flag (Off Fannette)
 
 export const REFUSALS = Object.freeze({
@@ -39,12 +41,15 @@ export function miniBoxOf(rows) {
   const zc = (Math.min(...zs) + Math.max(...zs)) / 2, h = r100(Math.max(Math.max(...zs) - Math.min(...zs) + 2 * Math.max(700, 0.07 * w), w / 2.4));
   return Object.freeze([x0, r100(zc - h / 2), w, h]);
 }
-export const MINI_BOX = miniBoxOf(birthplaceRows(CURRENT_WATERS));
+// the window's rows: the starts within FRAME.nearM of the first visit's (Off Fannette: the south half's; the whole lake's north starts stand
+// at the window's edge toward their places, their names with ›)
+export const miniRows = (rows) => { const f = rows.find((r) => r.id === BIRTH.first) ?? rows[0]; return f ? rows.filter((r) => Math.hypot(r.x - f.x, r.z - f.z) <= FRAME.nearM) : rows; };
+export const MINI_BOX = miniBoxOf(miniRows(birthplaceRows(CURRENT_WATERS)));
 // where a pin's name sits on the desktop chart (r right, l left, br below and to the right), clear of its neighbours at the chart's scale
-const DESK_SIDE = { vikingsholm: 'l', fannette: 'br', narrows: 'r', lake: 'r', 'ski-run': 'l' };   // Off Ski Run: near the east edge, its name inward
+const DESK_SIDE = { fannette: 'br', narrows: 'r', lake: 'r', 'ski-run': 'l' };   // Off Ski Run: near the east edge, its name inward
 // the pins' places in the box, percent of its width and height: a loose chart of the bay (west left, north up), not a survey
 const SPOT = {
-  vikingsholm: [9, 74, 'r'], fannette: [34, 56, 'r'], narrows: [64, 30, 'r'], lake: [50, 8, 'r'],
+  fannette: [34, 56, 'r'], narrows: [64, 30, 'r'], lake: [50, 8, 'r'],
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

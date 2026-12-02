@@ -37,18 +37,20 @@ export const GROUND = Object.freeze({
 //   south   South Lake at the bay's own scale (6.25 m a pixel): fetched only when the view comes to it close up or the start is
 //           there (chartModel.js sheetWanted), the region-load rule
 //   rubicon Rubicon Point and the D.L. Bliss shore (terrain/rubicon) at the same scale, by the same rule
-// The chart's extent: one straight rectangle, the owner's crop of the full chart (2026-12-01, drawn on the stitched sheets): x −2,860 to
-// 14,800, z −9,600 (the sheets' north edge) to 6,280 (world m; Fannette Island's summit 0, 0): the south lake, its shore and towns. The
-// sheets stay whole; the live chart crops every raster to it and clamps the view to it. Heavenly's runs (east of 15 km) and Diamond
-// Peak (the north-east shore) lie outside.
-export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -2860, z0: -9600, x1: 14800, z1: 6280 }) });
+// The chart's extent: one straight rectangle round the whole lake (the full-lake map, 2026-12-02; it was the south half's crop,
+// x -2,860 to 14,800, z -9,600 to 6,280): x -6,800 (the west shore's towns, Homewood and Tahoma) to 16,000 (Heavenly's runs, Sand
+// Harbor and Diamond Peak above Incline Village), z -34,400 (the north shore and Diamond Peak) to 7,100 (Lake Tahoe Airport, 820 m
+// past the old south edge). World m (x east, z south; Fannette Island's summit 0, 0). The sheets stay whole; the live chart crops
+// every raster to it and clamps the view to it.
+export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -6800, z0: -34400, x1: 16000, z1: 7100 }) });
 export const SHEETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
   rubicon: Object.freeze({ id: 'rubicon', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
 });
-// the paper: the widest box any sheet covers (the view's clamp, the zoom-out's limit, where a pin counts as past the chart: edge.js)
-export const PAPER = SHEETS.lake.box;
+// the paper: the widest box the chart covers, every sheet and the extent (the view's clamp, the zoom-out's limit, where a pin counts as
+// past the chart: edge.js)
+export const PAPER = Object.freeze(Object.values(SHEETS).reduce((b, S) => ({ x0: Math.min(b.x0, S.box.x0), z0: Math.min(b.z0, S.box.z0), x1: Math.max(b.x1, S.box.x1), z1: Math.max(b.z1, S.box.z1) }), { ...EXTENT.box }));
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';

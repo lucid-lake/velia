@@ -16,7 +16,13 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // the rows added since the merge into one table (South Lake, Phase A: its row, its pin, its chart names, its level; the harbour's slip,
 // docking phase 1: birthplace.test.mjs), taken out so the
 // old rows still read digit for digit; the added rows have their own test (region-level.test.mjs)
-const ADDED = { regions: ['south-lake'], birthplaces: ['ski-run', 'harbour'], names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon'] };
+// the whole lake (2026-12-02): the north shore's two rows (Tahoe City, Incline Village), their pins and names, the west and east shores' names
+const ADDED = { regions: ['south-lake', 'tahoe-city', 'incline-village'], birthplaces: ['ski-run', 'harbour', 'tahoe-city', 'incline'],
+  names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon', 'n-meeks-bay', 'n-sugar-pine', 'n-tahoma', 'n-homewood', 'n-sunnyside',
+    'n-zephyr-cove', 'n-cave-rock', 'n-tahoe-city', 'n-lake-forest', 'n-dollar-point', 'n-carnelian-bay', 'n-tahoe-vista', 'n-incline', 'n-kings-beach',
+    'n-crystal-bay', 'n-diamond-peak', 'n-sand-harbor', 'n-glenbrook'] };
+// the rows taken out since (two starts a region with the whole lake: Vikingsholm stays a name and an anchorage, its saved pick reads Off Fannette)
+const REMOVED = { birthplaces: ['vikingsholm'] };
 // the rows moved since (the open lake's start moved to Rubicon Point: its pin, its region's circle and level, one kayak lane, the lake boats near it;
 // v2/tests/rubicon.test.mjs holds the new values; tessie and fannette became one pin: birthplace.test.mjs): compared without the moved parts, the rest digit for digit
 const MOVED = { birthplaces: ['lake', 'tessie', 'fannette'], kayaks: ['kayak-lake-round'], boats: ['lake-north', 'lake-point', 'lake-rubicon'] };
@@ -28,9 +34,9 @@ test('region table: the busy lake, the launch spots, the cups and the birthplace
   assert.deepEqual(unmoved(old(REGIONS)), unmoved(BEFORE.REGIONS));
   assert.deepEqual(Object.fromEntries(Object.entries(plain(LAUNCH_SPOTS)).filter(([id]) => !ADDED.regions.includes(id))), BEFORE.LAUNCH_SPOTS);   // (South Lake's put-ins: south-paddlers.test.mjs)
   assert.deepEqual(plain(CUPS), BEFORE.CUPS);
-  const keep = (b) => !ADDED.birthplaces.includes(b.id) && !MOVED.birthplaces.includes(b.id);
+  const keep = (b) => !ADDED.birthplaces.includes(b.id) && !MOVED.birthplaces.includes(b.id) && !REMOVED.birthplaces.includes(b.id);
   assert.deepEqual(plain(listBirthplaces(CURRENT_WATERS, { all: true })).filter(keep), BEFORE.birthplaces.filter(keep));
-  assert.deepEqual(REGIONS.map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake']);
+  assert.deepEqual(REGIONS.map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake', 'tahoe-city', 'incline-village']);
   assert.deepEqual(listCups().map((c) => c.hunt.name), ['Chart the Bay', 'Chart the Mouth']);
 });
 

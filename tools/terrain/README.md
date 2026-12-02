@@ -43,7 +43,7 @@ Mercator on Fannette Island's summit, x east, z south, y up from the lake surfac
 A region level is one fine grid over a shore away from Emerald Bay, built alone into `terrain/<region>/`, in the
 lake-wide frame and codes. The page fetches it in place of the bay's only when the player starts at a birthplace in that region
 (the region row's `level` in `src/waters/<lake>.json`; `v2/terrain/region.js`, `v2/notes/terrain.md` § Region levels).
-Today there are two: `south` (South Lake Tahoe, Camp Richardson to Stateline) and `rubicon` (below):
+Today there are four: `south` (South Lake Tahoe, Camp Richardson to Stateline), `rubicon`, `tahoecity` and `incline` (below):
 
 | | Desktop | Phone |
 |---|---|---|
@@ -84,6 +84,21 @@ TAHOE_SETS="rubicon" bash tools/terrain/fetch_tahoe.sh                          
 .venv/bin/python -I tools/ground/build_naip.py --raw .cache/naip/raw --work .cache/naip/work --out .cache/naip/out --levels rubicon
 node tools/v2-photo-tiles.mjs --region rubicon
 node tools/v2-shore-bake.mjs --region tahoe-west                                     # v2/assets/shore/shore-rubicon.vsf.gz
+```
+
+The north shore's two (the whole-lake map, 2026-12-02), by the same rules: `tahoecity` (Tahoe City's sandy shelf and town, world
+x -4,600 to -1,400, z -25,000 to -22,400; 800 x 650 at 4 m; desktop 343 kB of grids and 180 kB of photo, phone 120 kB and 50 kB;
+the pin "Off Tahoe City" at (-2,400, -23,500), 8 m deep) and `incline` (Incline Village's shore and the drop off it, world x 11,000
+to 14,600, z -33,000 to -30,400; 900 x 650; desktop 451 kB and 230 kB, phone 155 kB and 70 kB; the pin "Off Incline Village" at
+(12,500, -31,100), 103 m deep, Diamond Peak ahead):
+
+```sh
+TAHOE_SETS="tahoecity incline" bash tools/terrain/fetch_tahoe.sh                     # 1 m lidar, about 108 MB
+.venv/bin/python -I tools/terrain/build_tahoe.py --region tahoecity                  # and --region incline
+.venv/bin/python -I tools/ground/fetch_naip.py --out .cache/naip/raw --levels tahoecity,incline
+.venv/bin/python -I tools/ground/build_naip.py --raw .cache/naip/raw --work .cache/naip/work --out .cache/naip/out --levels tahoecity,incline
+node tools/v2-photo-tiles.mjs --region tahoecity                                      # and --region incline
+node tools/v2-shore-bake.mjs --region tahoe-city                                      # and --region incline-village
 ```
 
 The full-size albedo files stay in `.cache/naip/out/` (git-ignored); only the tiles are committed. The build is

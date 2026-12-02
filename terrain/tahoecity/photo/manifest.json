@@ -1,0 +1,97 @@
+{
+ "source": "USDA FSA NAIP 2022 (public domain), de-lit and graded by tools/ground/build_naip.py --levels tahoecity; cut by tools/v2-photo-tiles.mjs --region tahoecity",
+ "region": "tahoecity",
+ "flights": null,
+ "sun": {
+  "az": 144,
+  "el": 68,
+  "date": "2022-07-21",
+  "note": "azimuth fitted from the image; elevation from the NOAA formula at that azimuth; flight time not published"
+ },
+ "grade": {
+  "median_before": {
+   "forest": 0.0588996484875679,
+   "brush": 0.13472004234790802,
+   "bare": 0.23667296767234802,
+   "sand": 0.3088681697845459
+  },
+  "gain_class": {
+   "forest": 0.17826931517624017,
+   "brush": 0.13732180956583015,
+   "bare": 0.16900958480132097,
+   "sand": 0.9712881719384293
+  },
+  "share": {
+   "forest": 0.11412717401981354,
+   "brush": 0.32593393325805664,
+   "bare": 0.5213074088096619,
+   "sand": 0.04812685400247574
+  }
+ },
+ "tile": 256,
+ "quality": 0.84,
+ "sets": {
+  "full": {
+   "levels": {
+    "tahoecity": {
+     "file": "albedo-tahoecity-4m.webp",
+     "texel": 4,
+     "w": 800,
+     "h": 650,
+     "x0": -4600,
+     "z0": -25000,
+     "cols": 4,
+     "rows": 3,
+     "tiles": 12,
+     "bytes": 184654,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 59882,
+      "1-0": 33946,
+      "2-0": 2208,
+      "3-0": 760,
+      "0-1": 49278,
+      "1-1": 3956,
+      "2-1": 1494,
+      "3-1": 654,
+      "0-2": 29548,
+      "1-2": 1682,
+      "2-2": 666,
+      "3-2": 580
+     }
+    }
+   },
+   "bytes": 184654
+  },
+  "phone": {
+   "levels": {
+    "tahoecity": {
+     "file": "albedo-tahoecity-8m.webp",
+     "texel": 8,
+     "w": 400,
+     "h": 325,
+     "x0": -4600,
+     "z0": -25000,
+     "cols": 2,
+     "rows": 2,
+     "tiles": 4,
+     "bytes": 54840,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 42984,
+      "1-0": 1476,
+      "0-1": 9774,
+      "1-1": 606
+     }
+    }
+   },
+   "bytes": 54840
+  }
+ }
+}

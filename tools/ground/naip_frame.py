@@ -18,9 +18,11 @@ LEVELS = {
     'lake':  dict(x0=-14000.0, z0=-46000.0, x1=26960.0, z1=15440.0),
     'south': dict(x0=6992.0, z0=-1504.0, x1=14512.0, z1=3008.0),          # the south region level (terrain/south/south.json): 4 m texels, 1880 x 1128
     'rubicon': dict(x0=-900.0, z0=-6300.0, x1=1700.0, z1=-3700.0),        # the Rubicon region level (terrain/rubicon/rubicon.json): 4 m texels, 650 x 650
+    'tahoecity': dict(x0=-4600.0, z0=-25000.0, x1=-1400.0, z1=-22400.0),  # the Tahoe City region level (terrain/tahoecity): 4 m texels, 800 x 650
+    'incline': dict(x0=11000.0, z0=-33000.0, x1=14600.0, z1=-30400.0),    # the Incline Village region level (terrain/incline): 4 m texels, 900 x 650
 }
 # the region levels: their DEM comes from terrain/<name>/<name>.json, laid over the lake-wide levels (lsh.load)
-REGION_LEVELS = ('south', 'rubicon')
+REGION_LEVELS = ('south', 'rubicon', 'tahoecity', 'incline')
 
 def utm_bbox(L, margin=0.0):
     """Envelope in UTM 10N (EPSG:26910) of a world rectangle, plus a margin (m)."""

@@ -5,8 +5,9 @@
 //   zoomAbout(view, px, py, mpp)               → { cx, cz, mpp }: the world point under (px, py) stays under it
 //   panBy(view, dx, dy)                        → { cx, cz, mpp }: the map moves with a drag of (dx, dy) px
 //   clampView(v, { w, h, size, box, insets })  → v inside the size's zoom range and the extent (ground.js EXTENT.box; the free part past insets)
-//   frameBirthplaces(list, { w, h, insets, size, card })  → { center: { x, z }, mpp }: the entrance's first view, every birthplace (where
-//                                              the chart draws it) inside what the insets leave, with a margin
+//   frameBirthplaces(list, { w, h, insets, size, card, near })  → { center: { x, z }, mpp }: the entrance's first view, every birthplace
+//                                              (where the chart draws it) within FRAME.nearM of near (the start's) inside what the insets
+//                                              leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
@@ -34,8 +35,8 @@ export const FADE_S = 0.2;
 //   follow           the view follows the boat until a pan (in play)
 //   bayWide          the widest zoom is the bay's ground's (in play: the whole bay at most, as before the sheets; it pans the paper)
 export const SIZES = Object.freeze({
-  card: Object.freeze({ minMpp: 2.5, maxMpp: 48, maxClass: 'B', follow: false }),
-  menu: Object.freeze({ minMpp: 1.2, maxMpp: 48, maxClass: 'C', follow: false }),
+  card: Object.freeze({ minMpp: 2.5, maxMpp: 160, maxClass: 'B', follow: false }),   // 160: the whole lake (41.5 km tall) in a phone's box
+  menu: Object.freeze({ minMpp: 1.2, maxMpp: 160, maxClass: 'C', follow: false }),
   play: Object.freeze({ minMpp: 1.2, maxMpp: 6.5, maxClass: 'C', follow: true, bayWide: true }),
 });
 // the bookmarks (keys 1 · 2 · 3): the whole bay, mid, a cove
@@ -92,7 +93,7 @@ export function centreFor(x, z, mpp, insets = {}) {
   return { cx: x - ((l - r) / 2) * mpp, cz: z - ((t - b) / 2) * mpp };
 }
 
-// the boat as the chart draws her: where she is on the paper; past it (the lake runs some 20 km north of the sheets) at the paper's
+// the boat as the chart draws her: where she is on the paper (the whole lake); past it (a pose past the shores) at the paper's
 // edge on the line toward her, 400 m in so the glyph shows whole, with far, km and dir for the note beside her and trueX, trueZ.
 // The follow view, the glyph, the press on her and the map's boat layer all read this, so she is never off the canvas
 export function boatMark(b, box = EXTENT.box) {
@@ -106,9 +107,13 @@ export function boatMark(b, box = EXTENT.box) {
 // leave less a margin a side, 12 % more round them, at the size's zoom range; centred in that free part. The margins (px):
 //   panel   the desktop's and the tablet's map beside the panel: 95 each side for the names, 75 top and bottom (the layer bar, the fact)
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
-export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box } = {}) {
-  const pts = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z)).map((r) => edgePoint(r.x, r.z, box));
+// With the whole lake (2026-12-02) the frame holds the starts near the chosen one (near: { x, z }, within FRAME.nearM, 18 km): Off Fannette's
+// view is the south half's six as before; a north start frames the north's; a zoom out shows the rest. No near: every start
+export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 18000 });
+export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null } = {}) {
+  const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
+  const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;
+  const pts = (close.length ? close : ok).map((r) => edgePoint(r.x, r.z, box));
   if (!pts.length || !w) return null;
   const m = card ? FRAME.card : FRAME.panel;
   const ins = { left: (insets.left ?? 0) + m.l, right: (insets.right ?? 0) + m.r, top: (insets.top ?? 0) + m.t, bottom: (insets.bottom ?? 0) + m.b };

@@ -39,11 +39,13 @@ export const RANGE = Object.freeze({ [CLASS.far]: 16000, [CLASS.near]: 4000 });
 // The sets: which records ship in which file, and when a page loads each (the owner's rule: a birthplace outside the bay loads
 // its region's detail only when it is picked). lake: the bay's buildings, every big one round the lake (a footprint of
 // BIG_M2 or more, the mid- and high-rises) and the gondola; south: the south shore's other buildings and the marina's
-// boats, loaded only for a start inside its box (the Ski Run pin and the south shore's coming pins).
+// boats, loaded only for a start inside its box (the Ski Run pin and the south shore's coming pins); north: the north shore's the same way.
 export const BIG_M2 = 600;
 export const SETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', file: 'buildings-lake.vbd.gz', always: true }),
   south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]) }),
+  // north: the north shore's other buildings (Tahoe City to Incline Village and Sand Harbor), loaded only for a start or a move inside its box
+  north: Object.freeze({ id: 'north', file: 'buildings-north.vbd.gz', box: Object.freeze([-8000, 18000, -36000, -17000]) }),
 });
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)

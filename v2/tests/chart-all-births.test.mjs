@@ -21,7 +21,7 @@ const BIRTHS = birthplaceRows(WATERS);
 const sha = (f) => createHash('sha256').update(readFileSync(resolve(ROOT, f))).digest('hex');
 // a fake extra region row: a cove 5 km off the south shore, inside the paper (it widens the frame) and a far one past it (an edge pin)
 const FAKE = { id: 'fake-cove', region: 'fake-east', name: 'Fake cove', x: 9000, z: -5200, why: 'A test.' };
-const FAR = { id: 'fake-far', region: 'fake-north', name: 'Fake far', x: 3000, z: -26000, why: 'A test.' };
+const FAR = { id: 'fake-far', region: 'fake-north', name: 'Fake far', x: 3000, z: -40000, why: 'A test.' };   // past the north shore (Truckee's way)
 
 // the sizes the page tests open: the desktop and the tablet beside the panel (its width: 300 px at every size), a phone's box
 const panelW = () => 300;
@@ -39,10 +39,17 @@ function landed(list, s) {
 // the part a pin must land in: past the panel, clear of the box's right column (layers, + and −) and of the edges by its mark
 const freePart = (s) => ({ l: (s.insets.left ?? 0) + 8, r: s.w - (s.card ? 56 : 8), t: 8, b: s.h - 8 });
 
-test('the first view frames every birthplace of the region table, on the paper, at every landscape size', () => {
-  assert.equal(BIRTHS.length, 6, 'the bay\'s three (Off Fannette, Vikingsholm, the narrows), Open lake, Off Ski Run and Lakeside Marina');
-  for (const s of [...PANEL, ...BOX]) {
-    const { v, rows } = landed(BIRTHS, s), F = freePart(s);
+// the starts a first view frames: those within FRAME.nearM of the chosen one (Off Fannette: the south half's five; a north start: the north's two)
+const near = (id) => BIRTHS.find((b) => b.id === id);
+const framedFor = (id) => BIRTHS.filter((b) => Math.hypot(b.x - near(id).x, b.z - near(id).z) <= FRAME.nearM).map((b) => b.id);
+test('the first view frames the starts near the chosen one, on the paper, at every landscape size; with none chosen, every start', () => {
+  assert.equal(BIRTHS.length, 7, 'the bay\'s two (Off Fannette, the narrows), Rubicon Point, Off Ski Run and Lakeside Marina, Off Tahoe City and Off Incline Village');
+  assert.deepEqual(framedFor('fannette'), ['fannette', 'narrows', 'lake', 'ski-run', 'harbour'], 'Off Fannette: the south half');
+  assert.deepEqual(framedFor('tahoe-city'), ['tahoe-city', 'incline'], 'a north start: the north shore');
+  for (const [pick, s] of [...PANEL, ...BOX].flatMap((q) => [['fannette', q], ['tahoe-city', q], [null, q]])) {
+    const list = pick ? BIRTHS.filter((b) => framedFor(pick).includes(b.id)) : BIRTHS;
+    const { v, rows: all } = landed(BIRTHS, { ...s, near: pick ? near(pick) : null }), F = freePart(s);
+    const rows = all.filter((r) => list.some((b) => b.id === r.ref));
     for (const r of rows) assert.ok(r.px[0] >= F.l && r.px[0] <= F.r && r.px[1] >= F.t && r.px[1] <= F.b, `${s.name}: ${r.ref} at ${r.px.map((q) => q.toFixed(0))} inside ${JSON.stringify(F)} (${v.mpp.toFixed(1)} m/px)`);
     assert.ok(v.mpp <= SIZES[s.size].maxMpp, `${s.name}: inside the size's zoom range`);
     // the free part (past the panel) stays inside the extent (the owner's crop) at every size
@@ -57,13 +64,15 @@ test('the first view frames every birthplace of the region table, on the paper, 
 test('a fake extra region row is framed too: a cove inside the paper at every size; a place past the paper at its edge, beside the panel', () => {
   const add = (...rows) => birthplaceRows({ ...WATERS, regions: [...WATERS.regions, ...rows.map((b) => ({ id: b.region, name: b.name, centre: [b.x, b.z], radiusM: 500, birthplaces: [b] }))] });
   const cove = add(FAKE);
-  assert.equal(cove.length, 7);
+  assert.equal(cove.length, 8);
   for (const s of [...PANEL, ...BOX]) {
-    const { v, rows } = landed(cove, s), F = freePart(s);
+    const { v, rows: all } = landed(cove, { ...s, near: near('fannette') }), F = freePart(s);
+    const rows = all.filter((r) => Math.hypot(r.x - near('fannette').x, r.z - near('fannette').z) <= FRAME.nearM);
+    assert.ok(rows.some((r) => r.ref === 'fake-cove'), 'the cove is near Off Fannette');
     for (const r of rows) assert.ok(r.px[0] >= F.l && r.px[0] <= F.r && r.px[1] >= F.t && r.px[1] <= F.b, `${s.name}: ${r.ref} at ${r.px.map((q) => q.toFixed(0))} inside ${JSON.stringify(F)} (${v.mpp.toFixed(1)} m/px)`);
   }
-  // a pin past the paper stands at its edge (26 km north: the paper's north edge); the desktop's and the tablet's maps frame it there
-  // (a phone's box, 2.7 : 1, cannot hold the paper's whole height: its widest zoom is the paper's width)
+  // a pin past the paper stands at its edge (40 km north: past the north shore); the desktop's and the tablet's maps frame it there,
+  // with every start (none chosen)
   const far = add(FAKE, FAR);
   for (const s of PANEL) {
     const { v, rows } = landed(far, s);
@@ -88,7 +97,7 @@ test('Off Ski Run is a normal pin on the paper; the edge pin only for a place pa
 test('the sheets cover Emerald Bay to South Lake: every birthplace, x 14,500 and the south level\'s box; the bay\'s ground inside the paper', () => {
   const south = JSON.parse(readFileSync(resolve(ROOT, 'terrain/south/south.json'), 'utf8')).box;
   const inside = (B, x, z) => x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1;
-  for (const b of BIRTHS) assert.ok(inside(SHEETS.lake.box, b.x, b.z), `${b.id} on the lake's sheet`);
+  for (const b of BIRTHS) assert.ok(inside(b.z < SHEETS.lake.box.z0 ? EXTENT.box : SHEETS.lake.box, b.x, b.z), `${b.id} on the lake's sheet (a north start: on the extent)`);
   assert.ok(SHEETS.lake.box.x1 >= 14500 && SHEETS.south.box.x1 >= 14500, 'east to x 14,500 at least');
   for (const S of [SHEETS.lake, SHEETS.south]) assert.ok(S.box.x0 <= south.x0 && S.box.x1 >= south.x1 && S.box.z0 <= south.z0 && S.box.z1 >= south.z1, `${S.id} covers the south level's box`);
   const G = GROUND.box;
@@ -124,7 +133,7 @@ test('the south\'s detail sheet loads only near it: close up on South Lake or a 
   const S = SHEETS.south, lake = SHEETS.lake;
   assert.ok(!S.lazy === false && lake.lazy === false);
   assert.equal(sheetWanted(lake, { cx: 0, cz: 0, mpp: 40 }, { w: 1280, h: 720 }), true, 'the lake\'s sheet always');
-  const desk = PANEL[0], f = frameBirthplaces(BIRTHS, desk);
+  const desk = PANEL[0], f = frameBirthplaces(BIRTHS, { ...desk, near: near('fannette') });
   assert.equal(sheetWanted(S, { cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: desk.w, h: desk.h, lit: { x: 460, z: -50 } }), false, `not for the 1280 x 720 first view (${f.mpp.toFixed(1)} m/px)`);
   assert.equal(sheetWanted(S, { cx: 11800, cz: -500, mpp: 4 }, { w: 1280, h: 720 }), true, 'close up on Ski Run');
   assert.equal(sheetWanted(S, { cx: 400, cz: -200, mpp: 3 }, { w: 1280, h: 720, lit: { x: 460, z: -50 } }), false, 'a bay start in the bay');

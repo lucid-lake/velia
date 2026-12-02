@@ -4,10 +4,11 @@
 // heights from building:levels or height, else a default by type, its kind and, for the Stateline high-rises, a facade and
 // their towers' floors from public sources), its aerialways (the gondola from Stateline) and its marinas and piers (Ski Run
 // Marina's docks). Projected into the world frame as v1's towns are (UTM 10N → lon/lat → the shared projection).
-// Output (v2/towns/buildings.js has the format): v2/assets/towns/buildings-lake.vbd.gz and buildings-south.vbd.gz.
+// Output (v2/towns/buildings.js has the format): v2/assets/towns/buildings-lake.vbd.gz, buildings-south.vbd.gz and buildings-north.vbd.gz.
 //   lake    the bay's buildings, every big building round the lake (a footprint of BIG_M2 or more, the mid- and high-rises,
 //           the Stateline towers among them) and the gondola (its terminals, pylons, two cables and cabins)
 //   south   the south shore's other buildings (inside SETS.south.box) and the boats in the marina's slips
+//   north   the north shore's other buildings (inside SETS.north.box: Tahoe City, Kings Beach, Incline Village)
 // The night's extra lights for the south (the towers' facades, the docks) are tools/v2-lights-pack.mjs's lights-south.bin,
 // from southLights() here. No names: the data carries kinds and generic ids only, and no record has a sign or a word.
 // --check (and v2/tests/buildings.test.mjs) compares the decoded content with a fresh pack (zlib builds differ in bytes).
@@ -100,10 +101,10 @@ export function lakeward(heightAt, x, z) {
 
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
-  const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]));
+  const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
-  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
+  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
   for (let k = 0; k < D.length / F; k++) {
     const o = k * F, len = D[o + 2] / 2, wid = D[o + 3] / 2, ang = D[o + 4] / 10 * DEG;
     const [x, z] = toW(D[o], D[o + 1]), [x2, z2] = toW(D[o] + Math.cos(ang) * 10, D[o + 1] + Math.sin(ang) * 10);
@@ -137,6 +138,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       }
     }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
+    else if (inBox(SETS.north.box, x, z)) out[big ? 'lake' : 'north'].push(r);
     else if (big || nearRegion(x, z)) out.lake.push(r);
     else stats.dropped++;
   }
@@ -296,8 +298,8 @@ export async function packBuildings(I = null) {
   const B = buildingRecords(I), Gd = gondolaRecords(I), Mr = marinaRecords(I);
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
-    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt) },
-    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks } },
+    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt) },
+    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks } },
   };
 }
 

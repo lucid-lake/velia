@@ -1,0 +1,64 @@
+// The whole lake's north shore: two starts (Off Tahoe City, Off Incline Village), each on its own 4 m level fetched only for its start,
+// with its breakers, rocks, rule forest and the north buildings set (loaded only there); the chart's extent holds them; Emerald Bay
+// keeps two starts (a saved Vikingsholm starts Off Fannette); every region rounds two starts at most.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { CURRENT_WATERS as W } from '../../src/sim/waters/current.js';
+import { birthplaceRows, regionsOf } from '../sim/regions.js';
+import { levelOfBirth, levelKeyOfBirth, levelFiles } from '../terrain/region.js';
+import { chooseBirthplace, listBirthplaces } from '../sim/birthplace.js';
+import { setsFor } from '../towns/buildings.js';
+import { forestRegion, regionSlots, REGION } from '../forest/lod.js';
+import { rocksFor } from '../terrain/rocks-rules.js';
+import { shoreFile, SHORE_FILES } from '../render/shore.js';
+import { EXTENT } from '../ui/chart/ground.js';
+import { checkRows, bakedDepth, regionDepths } from '../../tools/birthplace-check.mjs';
+
+const terrain = new URL('../../terrain/', import.meta.url);
+const readJson = (f) => JSON.parse(readFileSync(new URL(f, terrain), 'utf8'));
+const NORTH = { 'tahoe-city': 'tahoe-city', incline: 'incline-village' };
+
+test('the north starts: their rows, regions and levels; the checks pass; two starts a region at most', async () => {
+  const rows = birthplaceRows(W), by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  for (const [id, region] of Object.entries(NORTH)) {
+    assert.equal(by[id]?.region, region, `${id} in ${region}`);
+    assert.equal(levelKeyOfBirth(W, id), region, `${id} starts on its own level`);
+    const b = by[id], B = EXTENT.box;
+    assert.ok(b.x > B.x0 && b.x < B.x1 && b.z > B.z0 && b.z < B.z1, `${id} on the chart`);
+    assert.ok(b.z < -20000, `${id} on the north shore`);
+  }
+  for (const r of regionsOf(W)) assert.ok((r.birthplaces ?? []).length <= 2, `${r.id}: ${r.birthplaces?.length} starts`);
+  assert.deepEqual(rows.filter((r) => r.region === 'emerald-bay').map((r) => r.id), ['fannette', 'narrows']);
+  const checks = checkRows(W, bakedDepth(), await regionDepths());
+  for (const c of checks.filter((q) => NORTH[q.id])) assert.ok(c.ok, `${c.id}: ${c.fail.join('; ')}`);
+  assert.equal(chooseBirthplace(listBirthplaces(W), 'vikingsholm').id, 'fannette', 'a saved Vikingsholm starts Off Fannette');
+});
+
+test('the north levels: in the lake-wide frame, their files small, their photo tiles present; only their starts fetch them', () => {
+  const budget = { 'tahoe-city': 760e3, 'incline-village': 960e3 };   // measured 701 kB and 914 kB (2026-12-02)   // bytes: every file of both sets (grids, manifests, photo)
+  for (const [id, region] of Object.entries(NORTH)) {
+    const L = levelOfBirth(W, id), files = levelFiles(L, readJson);
+    const bytes = files.reduce((s, f) => s + statSync(new URL(f, terrain)).size, 0);
+    assert.ok(bytes < budget[region], `${region}: ${bytes} B`);
+    const M = readJson(`${L.dir}/${L.full}`);
+    assert.equal(M.y0, readJson('tahoe.json').y0, 'the lake\'s surface');
+    assert.equal(M.levels[0].step, 4);
+    for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.notEqual(levelOfBirth(W, b.id)?.id, region, `${b.id} never fetches ${region}`);
+  }
+});
+
+test('the north starts\' life: breakers, rocks and a rule forest round each; the north buildings only there', () => {
+  for (const region of Object.values(NORTH)) {
+    assert.ok(SHORE_FILES[region] && shoreFile(region) !== shoreFile('bay'), `${region}: its own breakers`);
+    assert.ok(statSync(shoreFile(region)).size < 400e3, `${region}: its breakers' file`);
+    assert.notEqual(rocksFor(region).key, 'bay', `${region}: rocks over its box`);
+    const F = forestRegion(region);
+    assert.notEqual(F, REGION, `${region}: a forest round it`);
+    assert.equal(regionSlots(F), regionSlots(REGION), 'the bay\'s slot count (the same buffers)');
+    const b = birthplaceRows(W).find((q) => q.region === region);
+    assert.ok(b.x > F.x0 && b.x < F.x0 + F.tw * F.tile && b.z > F.z0 && b.z < F.z0 + F.th * F.tile, `${region}: the start inside its forest`);
+    assert.deepEqual(setsFor(b.x, b.z), ['lake', 'north'], `${region}: the north buildings with the lake's`);
+  }
+  for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
+});
