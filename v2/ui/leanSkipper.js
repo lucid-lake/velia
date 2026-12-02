@@ -113,7 +113,7 @@ export const COACH_HINTS = Object.freeze(['pull', 'ease', 'irons', 'heavy']);   
 // ("Level N: pick one skill to grow: [1] or [2].") is the only door to the pick (a press picks only while it is up), so it jumps the gap
 // too: a why-line or a first-time line that took the row a moment before no longer holds it back 20 s (it waits out a note's 7 s)
 export const LEAN_JUMP = Object.freeze({ 'tip.tessie.be': Object.freeze({ busyMaxS: 3 }), 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
-export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.be': Object.freeze({ everyS: 240, max: 3 }), 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
+export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.be': Object.freeze({ everyS: 0, max: Infinity }), 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
   ...Object.fromEntries(['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
 // A line that arrives with no kind (the shared modules that never pass one: the bar's say, the Calm HUD's line, the logbook's find,
 // the practice marks, the kayaks' and Tessie's call-outs): its kind by its text. The few that teach or must be acted on are named;

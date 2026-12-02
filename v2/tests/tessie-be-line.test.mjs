@@ -33,7 +33,7 @@ function session({ storage = null, touch = false, busy = () => false } = {}) {
 test('the line: a tip.tessie.be TIP, "Tessie\'s up. [T] to be her." with the T cap inline', () => {
   assert.equal(BE_LINE.kind, 'tip.tessie.be');
   assert.equal(classOf(BE_LINE.kind), TIP);
-  assert.deepEqual({ ...LEAN_REPEAT[BE_LINE.kind] }, { everyS: 240, max: 3 });
+  assert.deepEqual({ ...LEAN_REPEAT[BE_LINE.kind] }, { everyS: 0, max: Infinity });   // every sighting (owner, 2026-12-01)
   const S = session();
   S.sight(2);
   assert.equal(S.h.shown.length, 1, 'shown on the first sighting');
@@ -54,25 +54,14 @@ test('a tablet: "Tessie\'s up. Tap here to be her." with no cap, and the line is
   assert.equal(S.taps, 1, 'the tap swaps her in');
 });
 
-test('once a sighting, again after 4 min, at most 3 a session; gone with her', () => {
+test('once a sighting, on every sighting (owner, 2026-12-01); gone with her', () => {
   const S = session();
   S.sight(10);
   assert.equal(S.h.shown.length, 1, 'once per sighting, not every second');
   S.away(2);
   assert.deepEqual(S.h.dropped, ['tip.tessie.be'], 'she dives out of the window: the line goes too');
-  S.away(50); S.sight(10);
-  assert.equal(S.h.shown.length, 1, 'a sighting a minute later: no line (4 min)');
-  S.away(150); S.sight(10);
-  assert.equal(S.h.shown.length, 1, 'nor 3.7 min later');
-  S.away(30);
-  assert.equal(S.h.shown.length, 1, 'she is gone at the 4 min mark: nothing');
-  S.sight(6);
-  assert.equal(S.h.shown.length, 2, 'past 4 min, a new sighting: again');
-  S.away(LEAN_REPEAT[BE_LINE.kind].everyS); S.sight(6);
-  assert.equal(S.h.shown.length, 3, 'a third');
-  for (let i = 0; i < 4; i++) { S.away(LEAN_REPEAT[BE_LINE.kind].everyS); S.sight(6); }
-  assert.equal(S.h.shown.length, 3, 'at most 3 a session');
-  assert.equal(S.lean.state.counts[BE_LINE.kind], 3);
+  for (let i = 0; i < 5; i++) { S.away(50); S.sight(6); }
+  assert.equal(S.h.shown.length, 6, 'every later sighting asks again, a minute apart, past three');
 });
 
 test('the only door in: it jumps the 20 s gap after another line; a manoeuvre holds it at most 3 s; the line after it waits 20 s', () => {
@@ -142,7 +131,7 @@ test('the skipper\'s row: a note with onTap is its own tap target (data-tap, a b
 });
 
 // the player: no pill in her DOM; T in Sail while she shows herself swaps her in and retires the line
-test('the player: no .tp-be pill in the DOM; T while she shows herself swaps in and retires the line', () => {
+test('the player: no .tp-be pill in the DOM; T while she shows herself swaps in and the line stays for the next sighting', () => {
   const html = []; const keys = {};
   const mk = (tag = 'div') => { const kids = {}; return { tagName: tag.toUpperCase(), dataset: {}, style: {}, hidden: false, children: [],
     set innerHTML(h) { html.push(h); }, get innerHTML() { return ''; },
@@ -167,7 +156,7 @@ test('the player: no .tp-be pill in the DOM; T while she shows herself swaps in 
     const kd = (keys.keydown ?? [])[0]; assert.ok(kd, 'the capture key listener');
     kd({ code: 'KeyT', repeat: false, preventDefault() {}, stopImmediatePropagation() {} });
     assert.equal(P.as, 'tessie', 'T swaps you in');
-    assert.ok(lean.state.seen.includes('tip.tessie.be'), 'the line retired for good');
+    assert.ok(!(lean.state.seen ?? []).includes('tip.tessie.be'), 'a swap no longer retires the line (owner, 2026-12-01)');
     assert.ok(html.length > 0, 'her DOM was built');
     for (const s of html) assert.doesNotMatch(s, /tp-be|Be Tessie/, 'no pill');
   } finally { delete globalThis.document; delete globalThis.addEventListener; delete globalThis.removeEventListener; }
