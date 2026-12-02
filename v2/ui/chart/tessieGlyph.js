@@ -13,12 +13,13 @@ export const tessieGlyphSvg = (cls = 'tg', hPx = 11) => {
   const G = TESSIE_GLYPH;
   return `<svg class="${cls}" viewBox="0 0 ${G.w} ${G.h}" width="${+(hPx * G.w / G.h).toFixed(1)}" height="${hPx}" role="img" aria-label="${G.title}" focusable="false"><title>${G.title}</title><path d="${G.d}" fill="none" stroke="currentColor" stroke-width="${G.stroke}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 };
-// the canvas mark: drawn at (x, y) = the glyph's left and baseline-bottom, hPx tall, in the context's current stroke style; returns its width
-export function drawTessieGlyph(g, x, y, hPx, style = null) {
+// the canvas mark: drawn at (x, y) = the glyph's left and baseline-bottom, hPx tall, in the context's current stroke style; returns its
+// width. lwPx: the stroke's width in px (a wider one under it: the name's outline)
+export function drawTessieGlyph(g, x, y, hPx, style = null, lwPx = TESSIE_GLYPH.stroke) {
   const G = TESSIE_GLYPH, s = hPx / G.h, w = G.w * s;
   if (typeof Path2D === 'undefined') return w;
   g.save(); if (style) g.strokeStyle = style;
-  g.translate(x, y - hPx); g.scale(s, s); g.lineWidth = G.stroke / s; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.translate(x, y - hPx); g.scale(s, s); g.lineWidth = lwPx / s; g.lineCap = 'round'; g.lineJoin = 'round';
   g.stroke(new Path2D(G.d)); g.restore();
   return w;
 }

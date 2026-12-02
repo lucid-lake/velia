@@ -1,7 +1,8 @@
 // The live chart (Phase 2a): one chart component, 2D canvas only (no WebGPU pipeline, nothing for the
-// build gate), at three sizes: the card's map, the full-window menu map and the in-play chart. The ground is Emerald Bay in the engraved
-// N3 manner (v2/ui/chart/ground.js: relief, granite, forest, sand, depth as soft tone, the channel lighter, Fannette Island); the names
-// are set quietly into the land and the water (Jost small caps letter-spaced 0.14 em, 55 % on the water, 68 % on the land, no chips),
+// build gate), at three sizes: the card's map, the full-window menu map and the in-play chart. The ground is Emerald Bay as a sunlit
+// chart (v2/ui/chart/ground.js: depth tones, soft relief in granite and sage, sand, the channel lighter, Fannette Island; the same by day
+// and by night); the names are set into the land and the water (Jost small caps letter-spaced 0.14 em, no chips), each in navy with a
+// cream outline on light ground or cream with a navy outline on deep water (the ink picked from the ground's tone under the name),
 // fading in and out by three zoom classes; zoom is continuous (the wheel about the pointer, a pinch, + and −, the 1 · 2 · 3 bookmarks),
 // a drag pans (and un-follows the boat; the ⌖ chip, Home or a double-tap re-centres); hover or focus lifts a name and rings its point; a
 // click, a tap or Enter selects it: a small glass card with its name, one line and one action (Sail from here · Set as target · Start nearby and sail here · Anchor
@@ -16,13 +17,13 @@
 //     services,                the page's service registry (get(name)): 'birthplace' (the pins, Sail from here: pick() at the entrance,
 //                              moveTo() in play), 'chartTarget' ({ set(p), anchor(p) }: Set as target, Anchor here), 'chart' (its
 //                              course.lay(kind): Start a race here)
-//     sources: { boat, track, wind, night, anchorages, aids, places, areas, channel, barges, raceMarks, racePins },   getters, each optional:
+//     sources: { boat, track, wind, anchorages, aids, places, areas, channel, barges, raceMarks, racePins },   getters, each optional:
 //                              boat() → { x, z, heading, sog, cog, trueWind: { angle, speed } } | null; track() → [{ x, z }];
-//                              wind() → { fromRad, kn } | null (default: the boat's true wind); night() → 0…1; the rest as buildPois' src
+//                              wind() → { fromRad, kn } | null (default: the boat's true wind); the rest as buildPois' src
 //     actions,                 optional overrides of the default service calls: { sail(row), target(row, aim), anchor(row, aim), race(row) }
 //                              → { ok, why? } or its promise
 //     ground: { heightAt, ready, live },  a desktop's live bake from the terrain (live true; ready() once the full grids are in); without
-//                              it, the shipped WebP (the phones; every device's first paint)
+//                              it, the shipped WebP (the phones; every device's first paint); heightAt also picks each name's ink
 //     insets: { left, right, top, bottom },   px the owner covers (2b's panel: left 320): re-centring keeps the boat in what is left
 //     touch: () => bool, reduced: () => bool,  a finger device (44 px targets, hit radius 24 px, names A and B); reduced motion (no glides)
 //     hint: { seen(): bool, done(): void, sailSeen(): bool, sailDone() },   sailSeen/sailDone: the in-play line teaching Sail here, once;   the one-time line near the zoom buttons ("Scroll to zoom · drag to move"; "Pinch…" on a finger): shown on the first
@@ -46,28 +47,26 @@
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
-import { GROUND, SHEETS, GROUND_PALETTES, EXTENT, groundSteps, groundSize } from './ground.js';
+import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE } from './sheetData.js';
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
-import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
+import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
-const GROUND_URLS = Object.freeze({
-  day: new URL('../../assets/chart/emerald-bay-day.webp', import.meta.url).href,
-  night: new URL('../../assets/chart/emerald-bay-night.webp', import.meta.url).href,
-});
+const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
 // the sheets past the bay (ground.js SHEETS), drawn under the bay's ground: the lake's at once, the south's when sheetWanted says
 const SHEET_URLS = Object.freeze({
-  lake: Object.freeze({ day: new URL('../../assets/chart/lake-day.webp', import.meta.url).href, night: new URL('../../assets/chart/lake-night.webp', import.meta.url).href }),
-  south: Object.freeze({ day: new URL('../../assets/chart/south-day.webp', import.meta.url).href, night: new URL('../../assets/chart/south-night.webp', import.meta.url).href }),
-  rubicon: Object.freeze({ day: new URL('../../assets/chart/rubicon-day.webp', import.meta.url).href, night: new URL('../../assets/chart/rubicon-night.webp', import.meta.url).href }),
+  lake: new URL('../../assets/chart/lake-sunlit.webp', import.meta.url).href,
+  south: new URL('../../assets/chart/south-sunlit.webp', import.meta.url).href,
+  rubicon: new URL('../../assets/chart/rubicon-sunlit.webp', import.meta.url).href,
 });
+const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light;
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
 export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
@@ -75,12 +74,12 @@ export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.
 const CSS = `
 .lkc{position:relative;overflow:hidden;background:rgb(var(--lk-brand-navy));touch-action:none;user-select:none;-webkit-user-select:none;outline:none;-webkit-tap-highlight-color:transparent}
 .lkc>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-/* the night: the map is moonlit (owner, 2026-11-18: "too dark to read"; NIGHT_INK), so its own glass and ink stay the moonlight cream on a
-   cool navy, not the instruments' night red (src/ui/tokens.css :root[data-lk-theme=night] turns every ink red: the zoom pair, the layer pill
-   and the cards drew red over a blue chart). A lit state keeps the night's amber */
-:root[data-lk-theme=night] .lkc{--lk-cream:214 222 236;--lk-brand-navy:12 18 30;--lk-ink:rgb(214 222 236 / .94);--lk-ink-soft:rgb(214 222 236 / .84);
-  --lk-ink-faint:rgb(214 222 236 / .8);--lk-rest:rgb(214 222 236 / .7);--lk-hair:rgb(214 222 236 / .5);--lk-glass:rgb(12 18 30 / .86);--lk-glass-dense:rgb(12 18 30 / .93);
-  --lk-glass-edge:rgb(214 222 236 / .3);--lk-shade:4 6 12}
+/* the night: the chart keeps its sunlit paper and the brand's day inks, so its own glass and ink stay cream on navy, not the instruments'
+   night red (src/ui/tokens.css :root[data-lk-theme=night] turns every ink red: the zoom pair, the layer pill and the cards would draw red
+   over a blue and sand chart) */
+:root[data-lk-theme=night] .lkc{--lk-cream:239 230 210;--lk-brand-navy:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(239 230 210 / .94);--lk-ink-soft:rgb(239 230 210 / .84);
+  --lk-ink-faint:rgb(239 230 210 / .8);--lk-rest:rgb(239 230 210 / .7);--lk-hair:rgb(239 230 210 / .5);--lk-glass:rgb(28 35 64 / .8);--lk-glass-dense:rgb(28 35 64 / .93);
+  --lk-glass-edge:rgb(239 230 210 / .25);--lk-shade:6 12 18}
 .lkc[data-glass]{background:transparent}
 .lkc:focus-visible{box-shadow:inset 0 0 0 2px rgb(var(--lk-cream) / .42)}
 .lkc .lkc-card{position:absolute;z-index:2;box-sizing:border-box;width:220px;display:flex;flex-direction:column;gap:7px;padding:12px 14px 14px;
@@ -111,7 +110,7 @@ const CSS = `
 .lkc .lkc-zb:hover,.lkc .lkc-zb:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-zb{width:44px;height:44px;font-size:24px}
 .lkc .lkc-hint{position:absolute;z-index:1;right:64px;bottom:40px;white-space:nowrap;pointer-events:none;font:italic 400 15px/1 var(--lk-font);letter-spacing:.03em;
-  color:var(--lk-ink-soft);text-shadow:0 0 6px rgb(var(--lk-shade) / .85);opacity:0;transition:opacity .6s var(--lk-ease)}
+  color:rgb(28 35 64);text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8);opacity:0;transition:opacity .6s var(--lk-ease)}
 .lkc .lkc-hint[data-on]{opacity:1}
 .lkc[data-touch] .lkc-hint{bottom:18px}
 .lkc .lkc-rc{position:static;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
@@ -125,7 +124,6 @@ const RC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;wid
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 const rgba = (c, a) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0} / ${(+a).toFixed(3)})`;
-const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const now = () => performance.now();
 const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
@@ -179,7 +177,8 @@ export function chartActions(services, mode = () => 'play') {
 }
 
 // a name drawn once into a sprite in the engraved manner: small caps (each word's first letter full height, the rest at 0.78), letter-
-// spaced 0.14 em, italic on the water; the sprite carries full ink, the frame draws it at the name's alpha
+// spaced 0.14 em, italic on the water; the sprite carries full ink over its outline (halo at GROUND_INK.haloA), the frame draws it at
+// the name's alpha
 function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '' }) {
   const sc = 0.78, track = 0.14 * fs, font = (s) => `${italic ? 'italic ' : ''}400 ${s}px ${FONT}`;
   const meas = canvas2d(1, 1).getContext('2d');
@@ -200,14 +199,15 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '' }) {
   if (mark) w = gx + tessieGlyphWidth(gh);
   const h = Math.ceil(fs * 1.4), cv = canvas2d(Math.ceil((w + 4) * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
   g.scale(dpr, dpr); g.textBaseline = 'alphabetic'; g.fillStyle = rgba(ink, 1);
-  if (halo) { g.shadowColor = rgba(halo, NIGHT_INK.haloA); g.shadowBlur = Math.max(2, fs * 0.22); }   // the night's soft halo: the name reads on the bright sand
-  if (halo) {   // the night's halo: a soft dark rim under every glyph, so a name reads on the brightest ground (the sand)
-    g.strokeStyle = rgba(halo, NIGHT_INK.haloA); g.lineWidth = Math.max(2.5, fs * 0.24); g.lineJoin = 'round';
+  if (halo) {   // the outline: a rim of the other ink under every glyph (and a soft edge to it), so the name reads on any ground
+    g.shadowColor = rgba(halo, GROUND_INK.haloA); g.shadowBlur = Math.max(2, fs * 0.2);
+    g.strokeStyle = rgba(halo, GROUND_INK.haloA); g.lineWidth = Math.max(3, fs * 0.26); g.lineJoin = 'round';
     for (const q of glyphs) { g.font = font(q.s); g.strokeText(q.c, 2 + q.x, fs * 1.05); }
     g.shadowBlur = 0;
   }
   for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + q.x, fs * 1.05); }
-  if (mark) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.82));
+  if (mark && halo) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(halo, GROUND_INK.haloA), 3.6);   // its outline, as the letters'
+  if (mark) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.95));
   return { cv, w: w + 4, h };
 }
 
@@ -256,7 +256,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     return true;
   }
   const sprites = new Map();
-  let nightNow = 0, glass = 1;   // glass: the ground's opacity (1 opaque; 0.9 over the live lake,: the host blurs what is behind)
+  let glass = 1;   // glass: the ground's opacity (1 opaque; 0.9 over the live lake,: the host blurs what is behind)
   function setViewNow(v, { user = false } = {}) {
     view = clampView(v, { w: W, h: H, size, insets: freeIns() }); dirty = true;
     if (user && following) following = false;
@@ -282,48 +282,93 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const followTarget = (mpp = view.mpp) => { const b = boat(); return b ? { ...centreFor(b.x, b.z, mpp, ins), mpp } : null; };
 
   // ---- the ground: the shipped WebP at once; a desktop's live bake swaps in when its slices finish ----
-  const imgs = { day: null, night: null }, live = { day: null, night: null };
-  const bakeMs = { day: 0, night: 0, slices: 0, maxSliceMs: 0 };
-  let baking = null, destroyed = false;
-  function loadImg(p) {
-    if (imgs[p] || typeof Image === 'undefined') return;
-    const im = new Image(); im.decoding = 'async'; im.src = GROUND_URLS[p];
-    imgs[p] = im; im.onload = () => { dirty = true; };
+  let img = null, live = null;
+  const bakeMs = { ms: 0, slices: 0, maxSliceMs: 0 };
+  let baking = false, destroyed = false;
+  function loadImg() {
+    if (img || typeof Image === 'undefined') return;
+    const im = new Image(); im.decoding = 'async'; im.src = GROUND_URL;
+    img = im; im.onload = () => { dirty = true; };
   }
-  function bakeLive(p) {
-    if (live[p] || baking || !ground?.live || !ground.heightAt || !(ground.ready?.() ?? true)) return;
-    const { w, h } = groundSize(GROUND.liveMpp), c = canvas2d(w, h), g = c.getContext('2d'), img = g.createImageData(w, h);
-    const it = groundSteps({ heightAt: ground.heightAt, mpp: GROUND.liveMpp, palette: p, out: img.data, rowsPerStep: 4 });
+  function bakeLive() {
+    if (live || baking || !ground?.live || !ground.heightAt || !(ground.ready?.() ?? true)) return;
+    const { w, h } = groundSize(GROUND.liveMpp), c = canvas2d(w, h), g = c.getContext('2d'), id = g.createImageData(w, h);
+    const it = groundSteps({ heightAt: ground.heightAt, mpp: GROUND.liveMpp, palette: PALETTE, out: id.data, rowsPerStep: 4 });
     const t0 = now();
-    baking = p;
+    baking = true;
     const run = () => {
       if (destroyed) return;
       const t = now();
       let done = false;
       while (now() - t < CHART_TIMING.sliceMs) { if (it.next().done) { done = true; break; } }
       bakeMs.slices++; bakeMs.maxSliceMs = Math.max(bakeMs.maxSliceMs, now() - t);
-      if (done) { g.putImageData(img, 0, 0); live[p] = c; bakeMs[p] = now() - t0; baking = null; dirty = true; return; }
+      if (done) { g.putImageData(id, 0, 0); live = c; bakeMs.ms = now() - t0; baking = false; dirty = true; return; }
       setTimeout(run, 0);
     };
     setTimeout(run, 0);
   }
-  // the sheets: { [id]: { day, night } } images, each fetched once (a lazy sheet only when wanted)
-  const sheetImgs = Object.fromEntries(Object.keys(SHEETS).map((id) => [id, { day: null, night: null }]));
-  function loadSheet(id, p) {
-    if (sheetImgs[id][p] || typeof Image === 'undefined') return;
-    const im = new Image(); im.decoding = 'async'; im.src = SHEET_URLS[id][p];
-    sheetImgs[id][p] = im; im.onload = () => { dirty = true; };
+  // the sheets: { [id]: image }, each fetched once (a lazy sheet only when wanted)
+  const sheetImgs = Object.fromEntries(Object.keys(SHEETS).map((id) => [id, null]));
+  function loadSheet(id) {
+    if (sheetImgs[id] || typeof Image === 'undefined') return;
+    const im = new Image(); im.decoding = 'async'; im.src = SHEET_URLS[id];
+    sheetImgs[id] = im; im.onload = () => { dirty = true; };
   }
-  const sheetOf = (id, p) => { const im = sheetImgs[id][p]; return im?.complete && im.naturalWidth ? im : null; };
+  const sheetOf = (id) => { const im = sheetImgs[id]; return im?.complete && im.naturalWidth ? im : null; };
   const litAt = () => { const r = rows.find((q) => q.kind === 'birthplace' && q.lit); return r ? (r.at ? { x: r.at[0], z: r.at[1] } : { x: r.x, z: r.z }) : null; };
-  function wantSheets(night) {
+  function wantSheets() {
     const v = { ...view }, lit = litAt();
-    for (const S of Object.values(SHEETS)) {
-      if (!sheetWanted(S, v, { w: W, h: H, lit })) continue;
-      loadSheet(S.id, 'day'); if (night > 0.02) loadSheet(S.id, 'night');
-    }
+    for (const S of Object.values(SHEETS)) if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
   }
-  const groundOf = (p) => (live[p] ? { src: live[p], mpp: GROUND.liveMpp, kind: 'live' } : imgs[p]?.complete && imgs[p].naturalWidth ? { src: imgs[p], mpp: GROUND_BAKE.mpp, kind: 'webp' } : null);
+  const groundOf = () => (live ? { src: live, mpp: GROUND.liveMpp, kind: 'live' } : img?.complete && img.naturalWidth ? { src: img, mpp: GROUND_BAKE.mpp, kind: 'webp' } : null);
+
+  // ---- the inks: picked from the ground's tone under a mark (ground.js groundLum over the terrain's heights), never read back from
+  // the canvas. Without a height field (a test's bare chart) every mark takes the navy ink on its cream outline, which reads anywhere
+  const heightAt = typeof ground?.heightAt === 'function' ? ground.heightAt : null;
+  const lumAtWorld = (x, z) => { if (!heightAt) return null; let h; try { h = heightAt(x, z); } catch { return null; } return Number.isFinite(h) ? groundLum(h) : null; };
+  const INK_DARK = Object.freeze({ ink: NAVY, halo: CREAM });
+  // the mean luminance over n sample points (px, py: css px of the view) → its ink pair
+  let inkWhole = true;   // the last inkOver read every point (else it is not kept)
+  function inkOver(pts, v) {
+    let s = 0, k = 0;
+    for (const [px, py] of pts) { const [x, z] = v.toWorld(px, py); const L = lumAtWorld(x, z); if (L != null) { s += L; k++; } }
+    stats.inkSamples += pts.length; inkWhole = k === pts.length;
+    return k ? inkFor(s / k) : INK_DARK;
+  }
+  // a name's box (its anchor L.x, L.y; its width and height; its alignment and angle): 5 × 3 points over it. Kept per name, zoom and
+  // place beside its point (a pan or the boat's follow moves the name and its point together: the same water under it, no new reads)
+  const boxInk = new Map(), BP = [0, 0];
+  function inkForBox(L, n, v) {
+    let key = null;
+    if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = boxInk.get(key); if (k) return k; }
+    const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
+    const k = inkOver(pts, v);
+    if (key && inkWhole) { if (boxInk.size > 600) boxInk.clear(); boxInk.set(key, k); }
+    return k;
+  }
+  // a sounding: its ink from its own depth (no lookup), drawn once into a small sprite (the numeral on its outline) and kept
+  const soundSprites = new Map();
+  function soundSprite(d) {
+    const key = `${d}|${dpr}`;
+    let s = soundSprites.get(key);
+    if (s) return s;
+    const k = inkFor(groundLum(-d)), font = `italic 400 11px ${UI}`, m = canvas2d(1, 1).getContext('2d'); m.font = font;
+    const w = Math.ceil(m.measureText(d).width) + 6, h = 16, cv = canvas2d(Math.ceil(w * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
+    g.scale(dpr, dpr); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2.6;
+    g.strokeStyle = rgba(k.halo, INK.soundingHalo); g.strokeText(d, w / 2, h / 2); g.fillStyle = rgba(k.ink, INK.sounding); g.fillText(d, w / 2, h / 2);
+    s = { cv, w, h }; soundSprites.set(key, s); if (soundSprites.size > 400) soundSprites.delete(soundSprites.keys().next().value);
+    return s;
+  }
+  // a point's ink, kept per point (its ground does not move)
+  const poiInk = new Map();
+  function inkForPoi(r, x, y, v) {
+    const key = `${r.id}|${r.x}|${r.z}`, k0 = poiInk.get(key);
+    if (k0) return k0;
+    const k = inkOver([[x, y]], v);
+    if (inkWhole) { if (poiInk.size > 400) poiInk.clear(); poiInk.set(key, k); }
+    return k;
+  }
 
   // ---- the points of interest and the names ----
   let rows = [];
@@ -366,7 +411,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null };   // smoothing: the last ground raster's image filtering
+  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
   const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
@@ -378,27 +423,26 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (n.id === 'n-bay') return t ? 19 : 17;
     return n.cls === 'A' ? (t ? 17 : 15) : n.cls === 'B' ? (t ? 15 : 13) : (t ? 15 : 12);
   }
-  function spriteOf(n, ink) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${dpr}|${ink.join(',')}|${touchNow ? 1 : 0}|${nightNow > 0.5 ? 1 : 0}`;
+  function spriteOf(n, ink, halo = CREAM) {
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water', ink, dpr, halo: nightNow > 0.5 ? NIGHT_INK.halo : null }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water', ink, dpr, halo }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
-  function drawGround(g, v, night, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
-    const deep = mix3(GROUND_PALETTES.day.water.at(-1)[1], GROUND_PALETTES.night.water.at(-1)[1], night);
+  function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
     if (glass < 1) g.clearRect(0, 0, w, h);
-    g.fillStyle = rgba(deep, glass); g.fillRect(0, 0, w, h);
+    g.fillStyle = rgba(NAVY, glass); g.fillRect(0, 0, w, h);   // past the chart's edge: the panel's navy, its frame
     let kind = 'none';
     const sheets = [];
     // one raster over its box at mpp m a pixel: the visible part only (a cove's zoom draws a small crop, scaled)
-    const raster = (src, B, mpp, a) => {
+    const raster = (src, B, mpp) => {
       const k = mpp / v.mpp;
       const [wx0, wz0] = v.toWorld(0, 0), [wx1, wz1] = v.toWorld(w, h);
       const sx0 = clamp((wx0 - B.x0) / mpp - 1, 0, src.width), sy0 = clamp((wz0 - B.z0) / mpp - 1, 0, src.height);
       const sx1 = clamp((wx1 - B.x0) / mpp + 1, 0, src.width), sy1 = clamp((wz1 - B.z0) / mpp + 1, 0, src.height);
       if (sx1 - sx0 < 1 || sy1 - sy0 < 1) return false;
       v.toPx(B.x0 + sx0 * mpp, B.z0 + sy0 * mpp, P);
-      g.globalAlpha = a * glass;
+      g.globalAlpha = glass;
       // a zoomed-in crop is filtered 'high' (a scaled-up raster stays smooth), except during a glide that asks for less: the
       // entrance's zoom-in redrew 'high' every frame of its 0.9 s (+9.5 ms a frame at 3024 x 1720, 16-19 slow frames as the
       // card opened); it glides at 'medium' and the frame it settles on is drawn 'high' (stepAnim clears anim first)
@@ -412,49 +456,46 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     g.save(); g.beginPath();
     { const E = EXTENT.box; v.toPx(E.x0, E.z0, P); const ex = P[0], ez = P[1]; v.toPx(E.x1, E.z1, P); g.rect(ex, ez, P[0] - ex, P[1] - ez); }
     g.clip();
-    for (const [p, a] of [['day', 1], ['night', night]]) {
-      if (a <= 0.01) continue;
-      // the sheets past the bay first (the lake's overview, then the south's detail), the bay's own ground over them
-      for (const S of Object.values(SHEETS)) { const im = sheetOf(S.id, p); if (im && raster(im, S.box, S.mpp, a) && p === 'day') sheets.push(S.id); }
-      const gd = groundOf(p);
-      if (!gd) continue;
-      kind = gd.kind;
-      raster(gd.src, GROUND.box, gd.mpp, a);
-    }
+    // the sheets past the bay first (the lake's overview, then the south's detail), the bay's own ground over them
+    for (const S of Object.values(SHEETS)) { const im = sheetOf(S.id); if (im && raster(im, S.box, S.mpp)) sheets.push(S.id); }
+    const gd = groundOf();
+    if (gd) { kind = gd.kind; raster(gd.src, GROUND.box, gd.mpp); }
     g.restore();
     drawn.sheets = sheets;
     if (kind === 'none' && sheets.length) kind = 'sheet';
     drawn.ground = kind;
-    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(TOKENS.cream, 0.7); g.fillText('charting…', w / 2, h / 2); }
+    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(CREAM, 0.8); g.fillText('charting…', w / 2, h / 2); }
   }
   // the ground layer, kept: the rasters are drawn into a layer GROUND_MARGIN css px wider than the view on every side and
   // copied 1:1 (at whole device pixels), so a follow or a drag inside the margin moves the copy and draws no raster. They are
-  // drawn again only when the zoom, the size, the glass, the loaded images, the glide's filtering or the night (by more than
-  // 1/512) change, or the view leaves the margin. The 'high' filtered crop of a zoomed-in sheet cost the GPU about 55 ms a
+  // drawn again only when the zoom, the size, the glass, the loaded images or the glide's filtering change, or the view leaves the
+  // margin. The 'high' filtered crop of a zoomed-in sheet cost the GPU about 55 ms a
   // redraw at 3456 x 2000: the menu and the first card, redrawn for her mark, ran at 13-15 fps and clicks waited on it
   const GROUND_MARGIN = 96;
-  let groundLayer = null, groundView = null, groundKey = '', groundNight = -1;
+  let groundLayer = null, groundView = null, groundKey = '';
   const LT = [0, 0];
-  function paintGround(g, v, night) {
-    const ready = Object.values(SHEETS).map((S) => `${sheetOf(S.id, 'day') ? 1 : 0}${sheetOf(S.id, 'night') ? 1 : 0}`).join('') + (groundOf('day')?.kind ?? '-') + (groundOf('night')?.kind ?? '-');
+  function paintGround(g, v) {
+    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (groundOf()?.kind ?? '-');
     const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
     const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
     let ox = 0, oy = 0;
     if (groundView) { v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr); }
     const covers = groundView && ox <= 0 && oy <= 0 && ox + lw >= cv.width && oy + lh >= cv.height;
-    if (!groundLayer || !covers || key !== groundKey || Math.abs(night - groundNight) > 1 / 512) {
+    if (!groundLayer || !covers || key !== groundKey) {
       if (!groundLayer) groundLayer = canvas2d(lw, lh);
       else if (groundLayer.width !== lw || groundLayer.height !== lh) { groundLayer.width = lw; groundLayer.height = lh; }
       groundView = chartView({ cx: v.cx, cz: v.cz, mpp: v.mpp, w: lw / dpr, h: lh / dpr });
       const lg = groundLayer.getContext('2d');
       lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, lw, lh); lg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawGround(lg, groundView, night, lw / dpr, lh / dpr);
-      groundKey = key; groundNight = night; stats.groundDraws++;
+      drawGround(lg, groundView, lw / dpr, lh / dpr);
+      groundKey = key; stats.groundDraws++;
       v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr);
     }
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(groundLayer, ox, oy); g.restore();
   }
-  function drawPoi(g, r, x, y, I, A, bg, lifted) {
+  // K: the ground's ink pair under the point (the anchorage symbol, a place's square, an area's ring: drawn in it on its casing)
+  function drawPoi(g, r, x, y, I, A, bg, lifted, K = INK_DARK) {
+    const cased = (a, lw) => { g.save(); g.strokeStyle = rgba(K.halo, 0.75 * a); g.lineWidth = lw + 2; g.stroke(); g.restore(); g.strokeStyle = rgba(K.ink, a); g.lineWidth = lw; g.stroke(); };
     g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
     switch (r.kind) {
       case 'birthplace': {   // a small compass-point mark; the chosen one brass with a filled heart
@@ -472,11 +513,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         const mpp = visView().mpp, quiet = curMode === 'entrance' && !r.lit;
         const s = (r.lit ? 6.8 : mpp > 6 ? 6.6 : mpp < 2.5 ? 4.6 : 5.2) * (quiet ? 0.78 : 1);
         if (r.lit) { g.beginPath(); g.arc(x, y, s * 1.25 + 2.5, 0, Math.PI * 2); g.lineWidth = 1.2; g.strokeStyle = A(0.9); g.stroke(); }
-        g.strokeStyle = I(quiet ? 0.5 : 0.95); g.lineWidth = s > 6 ? 1.3 : 1.1; g.beginPath();
+        g.beginPath();
         g.arc(x, y - s * 0.74, s * 0.2, 0, Math.PI * 2); g.moveTo(x, y - s * 0.54); g.lineTo(x, y + s * 0.74);
         g.moveTo(x - s * 0.42, y - s * 0.3); g.lineTo(x + s * 0.42, y - s * 0.3);
         g.moveTo(x - s * 0.68, y + s * 0.18); g.quadraticCurveTo(x - s * 0.52, y + s * 0.84, x, y + s * 0.74); g.quadraticCurveTo(x + s * 0.52, y + s * 0.84, x + s * 0.68, y + s * 0.18);
-        g.stroke();
+        cased(quiet ? 0.6 : 0.95, s > 6 ? 1.3 : 1.1);
         break;
       }
       case 'buoy': {   // the lateral buoys in port red and starboard green, the no-wake buoy cream: a small leaning body on a ring
@@ -499,9 +540,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         break;
       }
       case 'raceMark': { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = rgba([255, 106, 26], 0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke(); break; }
-      case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.strokeStyle = I(0.32); g.lineWidth = 1; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]); return;
+      case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.setLineDash([3, 4]); cased(0.6, 1); g.setLineDash([]); return;
       case 'channel': if (!lifted) return; break;
-      default: { g.beginPath(); g.rect(x - 1.6, y - 1.6, 3.2, 3.2); g.strokeStyle = I(0.75); g.lineWidth = 1; g.stroke(); }
+      default: { g.beginPath(); g.rect(x - 1.6, y - 1.6, 3.2, 3.2); cased(0.85, 1); }
     }
     if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : 11.5) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
   }
@@ -514,7 +555,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the soundings to set: the bay's, then each loaded detail sheet's (the numerals as strings), rebuilt only when a sheet comes in
   let sndKey = null, sndList = [];
   function soundingList() {
-    const lazy = Object.values(SHEETS).filter((S) => S.lazy && sheetOf(S.id, 'day')), key = lazy.map((S) => S.id).join(',');
+    const lazy = Object.values(SHEETS).filter((S) => S.lazy && sheetOf(S.id)), key = lazy.map((S) => S.id).join(',');
     if (key !== sndKey) { sndKey = key; sndList = [...GROUND_BAKE.soundings, ...lazy.flatMap((S) => SHEET_BAKE[S.id]?.soundings ?? [])].map(([x, z, d]) => [x, z, String(d)]); }
     return sndList;
   }
@@ -522,17 +563,17 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function draw(dt, t0 = now()) {
     const v = visView(), g = cv.getContext('2d'), reads0 = touchReads;
     if (t0 - touchAt >= 500) { touchNow = !!touch(); touchAt = t0; }
-    const night = clamp(+src('night', 0) || 0, 0, 1);
-    nightNow = night;
-    const ink = mix3(TOKENS.cream, NIGHT_INK.ink, night), amber = mix3(TOKENS.amber, TOKENS.night.amber, night), bg = mix3(TOKENS.brandNavy, NIGHT_INK.halo, night);
-    const I = (a) => rgba(ink, Math.min(1, a * (1 + 0.25 * night))), A = (a) => rgba(amber, a);
+    // the inks: the cream on a navy disc or edge (the pins, the route, the track: drawn the same on any ground); the names, the soundings,
+    // the wind and the scale in the ink their ground picks (inkFor*), each on an outline of the other; the amber for a lit state
+    const ink = CREAM, amber = TOKENS.amber, bg = NAVY;
+    const I = (a) => rgba(ink, Math.min(1, a)), A = (a) => rgba(amber, a);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintGround(g, v, night);
+    paintGround(g, v);
     const mpp = v.mpp, mc = maxClass(touchNow), inView = (x, z, pad = 40) => { v.toPx(x, z, P); return P[0] > -pad && P[0] < W + pad && P[1] > -pad && P[1] < H + pad; };
 
     // your wake (with ux): every water sailed on this device, a faint broad band under today's track
     if (uxApi?.wakeOn()) drawWake(g, v, uxApi.wake.voyages, { rgba, ink, deep: bg, mpp });
-    // her track: a thin cream line fading over the last CHART_TIMING.trackMin minutes of points (oldest faintest)
+    // her track: a thin cream line on a navy edge, fading over the last CHART_TIMING.trackMin minutes of points (oldest faintest)
     const tr = src('track', []);
     if (tr.length > 1) {
       const n = tr.length, keep = Math.min(n, Math.round(CHART_TIMING.trackMin * 60 / 1.5)), parts = 4;
@@ -545,7 +586,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
           const q = tr[Math.max(0, i - 1)]; v.toPx(tr[i].x, tr[i].z, P);
           if (trackJump(q, tr[i])) g.moveTo(P[0], P[1]); else g.lineTo(P[0], P[1]);
         }
-        g.strokeStyle = I(0.18 + 0.5 * ((p + 1) / parts)); g.stroke();
+        const ta = 0.18 + 0.5 * ((p + 1) / parts);
+        g.strokeStyle = rgba(bg, 0.5 * ta); g.lineWidth = 3.2; g.stroke(); g.strokeStyle = I(ta + 0.15); g.lineWidth = 1.2; g.stroke();
       }
     }
     // the passage plan's route (dashed ink: from the boat, through each waypoint, numbered) and Sail's mark (a brass ring: the beacon)
@@ -554,9 +596,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (rt?.pts?.length) {
       const pts = rt.pts, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, line = routeLine(bNow, rt, src('navLine', null));   // each leg round land (the planner's bends)
       drawn.routeLine = line;
-      g.save(); g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.82); g.beginPath();
+      g.save(); g.beginPath();
       line.forEach((q, i) => { v.toPx(q[0], q[1], P); if (i) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); });
-      g.stroke(); g.restore();
+      g.lineWidth = 3.6; g.strokeStyle = rgba(bg, 0.6); g.stroke();   // the navy edge under the dash
+      g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.92); g.stroke(); g.restore();
       g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       pts.forEach((w, i) => {
         v.toPx(w.x, w.z, P);
@@ -568,9 +611,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const navPts = src('navLine', null);
     drawn.navLine = navPts && navPts.length > 1 ? navPts.map((q) => [q[0], q[1]]) : [];
     if (drawn.navLine.length) {
-      g.save(); g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.82); g.beginPath();
+      g.save(); g.beginPath();
       navPts.forEach((q, i) => { v.toPx(q[0], q[1], P); if (i) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); });
-      g.stroke(); g.restore();
+      g.lineWidth = 3.6; g.strokeStyle = rgba(bg, 0.6); g.stroke();
+      g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.92); g.stroke(); g.restore();
     }
     const mk = src('mark', null);
     if (mk && Number.isFinite(mk.x)) {
@@ -590,7 +634,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (pa <= 0 || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
-      drawPoi(g, r, x, y, I, A, bg, hot(r.id));
+      const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
+      drawPoi(g, r, x, y, I, A, bg, hot(r.id), K);
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
@@ -605,10 +650,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
-    const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, ink); return { w: s.w, h: s.h }; };
+    const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });   // left: past the panel
-    // the soundings, the closest zoom only: italic numerals in the ink at half alpha, never under a name or a point (a sounding inside
-    // "Fannette Island" or "Emerald Bay" garbled both, most of all in the night's brighter ink: the panel helper's night menu, 2026-11-18)
+    // the soundings, the closest zoom only: italic numerals in their depth's ink on a soft outline, never under a name or a point (a sounding inside
+    // "Fannette Island" or "Emerald Bay" garbled both, 2026-11-18)
     if (classVisible('C', mpp, mc) && !touchNow) {
       const boxes = keep.slice();
       for (const L of lay) {
@@ -617,12 +662,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         const cs = Math.cos(a), sn = Math.sin(a), pts = [[x0, -L.h / 2], [x0 + L.w, -L.h / 2], [x0, L.h / 2], [x0 + L.w, L.h / 2]].map(([px, py]) => [L.x + px * cs - py * sn, L.y + px * sn + py * cs]);
         boxes.push([Math.min(...pts.map((q) => q[0])) - 6, Math.min(...pts.map((q) => q[1])) - 4, Math.max(...pts.map((q) => q[0])) + 6, Math.max(...pts.map((q) => q[1])) + 4]);
       }
-      g.font = `italic 400 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = rgba(ink, INK.sounding + (NIGHT_INK.sounding - INK.sounding) * night);
       for (const [x, z, d] of soundingList()) {
         if (!inView(x, z, 10)) continue;
         const sx = P[0], sy = P[1];
         if (boxes.some((bx) => sx + 8 > bx[0] && sx - 8 < bx[2] && sy + 6 > bx[1] && sy - 6 < bx[3])) continue;
-        g.fillText(d, sx, sy);
+        const s = soundSprite(d); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h);
       }
     }
     let fading = false;
@@ -633,10 +677,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const target = L.shown || lifted ? 1 : 0, a0 = alphas.get(L.id) ?? 0, a = reduced() ? target : fadeTo(a0, target, dt);
       if (a !== target) fading = true;
       alphas.set(L.id, a);
-      out.push({ id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) });
+      const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
+      out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const s = spriteOf(n, lit ? amber : ink), base = lifted ? INK.lifted : (n.kind === 'land' ? INK.land + (NIGHT_INK.land - INK.land) * night : INK.water + (NIGHT_INK.water - INK.water) * night);
-      g.save(); g.globalAlpha = a * base * (lit ? 1.15 : 1);
+      const k = lit ? { ink: amber, halo: NAVY } : inkForBox(L, n, v), s = spriteOf(n, k.ink, k.halo), base = lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water'];
+      row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
+      g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
       const al = L.align ?? n.align; g.drawImage(s.cv, al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2, -s.h / 2, s.w, s.h);
       g.restore();
@@ -645,8 +691,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     for (const r of rows) {
       if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
-      const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, s = spriteOf(n, ink);
-      g.globalAlpha = INK.lifted; g.drawImage(s.cv, P[0] + 12, P[1] - s.h / 2, s.w, s.h); g.globalAlpha = 1;
+      const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
+      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo);
+      g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12, py - s.h / 2, s.w, s.h); g.globalAlpha = 1;
       out.push({ id: n.id, shown: true, alpha: 1 });
     }
     drawn.labels = out; drawn.lay = lay; drawn.nById = nById;
@@ -668,18 +715,22 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const ax = ins.left + 30, ay = ins.top + 30, [ux, uy] = v.dirPx(wind.fromRad), L2 = 18;
       const bx = ax + ux * L2 / 2, by = ay + uy * L2 / 2, hx = ax - ux * L2 / 2, hy = ay - uy * L2 / 2, px = -uy, py = ux;
       g.beginPath(); g.moveTo(bx, by); g.lineTo(hx, hy); g.moveTo(hx + ux * 4.5 + px * 3.2, hy + uy * 4.5 + py * 3.2); g.lineTo(hx, hy); g.lineTo(hx + ux * 4.5 - px * 3.2, hy + uy * 4.5 - py * 3.2);
-      g.strokeStyle = I(0.6); g.lineWidth = 1.5; g.stroke();
-      g.font = `500 13px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = I(0.6); g.fillText(`${Math.round(wind.kn)} kn`, ax + 18, ay + 0.5);
+      const k = inkOver([[ax - 8, ay - 8], [ax + 8, ay + 8], [ax + 28, ay], [ax + 48, ay]], v);
+      g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.5; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.5; g.stroke();
+      g.font = `500 13px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; const kt = `${Math.round(wind.kn)} kn`;
+      g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(kt, ax + 18, ay + 0.5); g.fillStyle = rgba(k.ink, 0.95); g.fillText(kt, ax + 18, ay + 0.5);
     }
     // the scale in nautical miles and north, bottom-right
     {
-      const { nm, x0, x1, y, nx } = sc;
-      g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); g.strokeStyle = I(0.7); g.lineWidth = 1.2; g.stroke();
-      g.font = `500 12px ${UI}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillStyle = I(0.66);
-      g.fillText(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x0 - 8, y + 1);
+      const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
+      const line = () => { g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.2; g.stroke(); };
+      const text = (t, x, ty) => { g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(t, x, ty); g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, x, ty); };
+      g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); line();
+      g.font = `500 12px ${UI}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+      text(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x0 - 8, y + 1);
       const ny = y;
-      g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx, ny - 14); g.moveTo(nx - 3.5, ny - 9); g.lineTo(nx, ny - 14); g.lineTo(nx + 3.5, ny - 9); g.strokeStyle = I(0.66); g.lineWidth = 1.2; g.stroke();
-      g.textAlign = 'center'; g.fillText('N', nx, ny - 18);
+      g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx, ny - 14); g.moveTo(nx - 3.5, ny - 9); g.lineTo(nx, ny - 14); g.lineTo(nx + 3.5, ny - 9); line();
+      g.textAlign = 'center'; text('N', nx, ny - 18);
     }
     const ms = now() - t0;
     stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
@@ -991,10 +1042,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!shown || destroyed) return;
     const t = now(), dt = Math.min(0.1, (t - lastT) / 1000); lastT = t; since += dt;
     if (layout()) placeCard();
-    const night = clamp(+src('night', 0) || 0, 0, 1);
-    loadImg('day'); if (night > 0.02) loadImg('night');
-    wantSheets(night);
-    bakeLive('day'); if (night > 0.02 && live.day) bakeLive('night');
+    loadImg(); wantSheets(); bakeLive();
     const animating = stepAnim();
     stepEdge(dt);
     stepKeys(dt);
@@ -1047,7 +1095,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let uxApi = null, uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
-      ink: () => mix3(TOKENS.cream, NIGHT_INK.ink, nightNow), halo: () => mix3(TOKENS.brandNavy, NIGHT_INK.halo, nightNow), hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo }, ux);
+      ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo }, ux);
     uxApi.setInset(ins.left);
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
@@ -1110,13 +1158,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id].day), live: { day: !!live.day, night: !!live.night }, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
       return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
-        bake: { day: +bakeMs.day.toFixed(1), night: +bakeMs.night.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
+        inkSamples: stats.inkSamples, bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
       destroyed = true; show(false);
