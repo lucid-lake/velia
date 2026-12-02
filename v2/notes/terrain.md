@@ -754,6 +754,12 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   6 m apart (one sheared box a span), a cabin every 110 m under each, a terminal at each end. The marina's boats lie bow-on in
   the slips along OSM's docks inside the marina's ring, where the water is 1.2 m deep and no other dock or boat is in the way
   (39 boats: hull, cabin, a mast on 40 %).
+- **The south shore's houses (2026-12-02):** mostly one storey under a dominant steep roof, as the real Lakeside Park block is and
+  as the Tourist Core plan asks (roofs 5:12 to 12:12, the sloped roof at least 40 % of a one- to three-storey building's height).
+  OSM has no levels here, so the pack (`tools/v2-buildings-pack.mjs` `houseShape`, RULES.house) redoes the towns tool's storey
+  roll for the south box: walls 3.2 m, two storeys (6.1 m) only on a footprint over 150 m² wide enough to carry the roof, a
+  share of 0.3 of those (11 % of the houses); the pitch 8/12 to 12/12, raised until the roof is 45 % of the height; a narrow
+  cabin's walls come down to 2.6 m instead of a roof over 12/12. The draw's pitch spread is ±5 % (was −25 to +35 %).
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's

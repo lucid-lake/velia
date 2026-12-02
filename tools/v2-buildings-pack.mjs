@@ -28,6 +28,10 @@ export const RULES = Object.freeze({
   lit: Object.freeze({ [KIND.high]: 0.7, [KIND.mid]: 0.4, [KIND.low]: 0.3 }),   // v1's lit window shares at night; the towers brighter (0.55 in v1)
   gondola: Object.freeze({ spacingM: 220, headM: 18, clearM: 10, gaugeM: 6, cableM: 0.5, cabinEveryM: 110, cabinDropM: 3.2, cabin: [2.4, 2.6, 2.4],
     pylon: [2.0, 2.0], arm: [1.0, 0.8, 8.0], bottom: [36, 18, 12], top: [28, 16, 10] }),
+  // the south shore's houses (survey of Lakeside Park and the Tourist Core plan: mostly one storey under a dominant steep roof;
+  // roofs 8/12 to 12/12, the roof at least 45 % of the height). OSM carries no levels here, so the towns tool's storey roll (55 %
+  // two storeys) is redone: two storeys only on a big footprint and wide enough to carry the roof share, a share of those
+  house: Object.freeze({ rolled: [3.5, 6.5], oneM: 3.2, lowM: 2.6, twoM: 6.1, twoShare: 0.3, twoMinM2: 150, pitch: [8 / 12, 12 / 12], roofShare: 0.45 }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
 
@@ -45,6 +49,20 @@ export async function inputs() {
   return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION };
 }
 
+// a south-shore house's walls and ridge (m): OSM's rolled defaults redone (RULES.house); a tagged height is kept. The roof's pitch
+// is 8/12 to 12/12 by the footprint's hash, raised (to 12/12 at most) until the roof is roofShare of the height; a two-storey
+// house too narrow for that stays one storey, and a narrow cabin's walls come down
+export function houseShape(k, len, wid, wall, roof) {
+  const R = RULES.house;
+  if (!R.rolled.includes(wall)) return { wall, roof };
+  const half = wid / 2, need = (h) => h * R.roofShare / (1 - R.roofShare);
+  const two = len * wid > R.twoMinM2 && hash(k, 31) < R.twoShare && half * R.pitch[1] >= need(R.twoM);
+  // a narrow cabin keeps the share with lower walls (down to lowM) rather than a roof over 12/12
+  const h = two ? R.twoM : Math.max(R.lowM, Math.min(R.oneM, half * R.pitch[1] * (1 - R.roofShare) / R.roofShare));
+  const pitch = R.pitch[0] + (R.pitch[1] - R.pitch[0]) * hash(k, 32);
+  return { wall: h, roof: Math.min(half * R.pitch[1], Math.max(half * pitch, need(h))), two };
+}
+
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion }) {
   const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]));
@@ -58,10 +76,12 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion }) {
     let y1 = -Infinity;
     for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) y1 = Math.max(y1, heightAt(x + u * len * ca + v * wid * sa, z - u * len * sa + v * wid * ca));
     if (y1 < RULES.inLakeM) { stats.inLake++; continue; }
-    const kind = D[o + 7], facade = D[o + 8], wall = D[o + 5] / 2, roof = D[o + 6] / 2;
+    const kind = D[o + 7], facade = D[o + 8], shape = { wall: D[o + 5] / 2, roof: D[o + 6] / 2 };
     if (kind === KIND.boathouse && inShore(x, z)) { stats.bayBoathouse++; continue; }   // the bay's boathouses are the shoreline's (render/towns.js)
     if (x > SB.x0 && x < SB.x1 && z > SB.z0 && z < SB.z1) { stats.marinaShore = (stats.marinaShore ?? 0) + 1; continue; }   // Lakeside Marina's shore: its own buildings (render/harbour.js)
+    if (kind === KIND.house && inBox(SETS.south.box, x, z)) Object.assign(shape, houseShape(k, len, wid, shape.wall, shape.roof));
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
+    const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);

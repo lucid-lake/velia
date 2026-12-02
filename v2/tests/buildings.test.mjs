@@ -185,3 +185,18 @@ test('the yards\' trees: the forest\'s own species, 12–24 m, beside a building
   const recs = Array.from({ length: lake.count }, (_, i) => lake.rec(i)).filter((r) => r.kind < KIND.hull);
   for (const t of a.slice(0, 200)) assert.ok(recs.some((r) => Math.hypot(t.x - r.x, t.z - r.z) <= Math.hypot(r.len, r.wid) / 2 + HOUSE.lotM + 1), 'beside a building');
 });
+
+test('the south shore\'s houses: mostly one storey under a steep roof (8/12 to 12/12, the roof at least 45 % of the height)', () => {
+  const D = decodeBuildings(shipped(SETS.south.file)), H = RULES.house;
+  let n = 0, two = 0;
+  for (let i = 0; i < D.count; i++) {
+    const r = D.rec(i);
+    if (r.kind !== KIND.house || ((r.h < H.lowM - 0.01 || r.h > H.oneM + 0.01) && Math.abs(r.h - H.twoM) > 0.01)) continue;
+    n++; if (r.h > H.oneM + 0.5) { two++; assert.ok(r.len * r.wid > H.twoMinM2, `a small two-storey house ${i}`); }
+    if (r.wid >= 2 * H.lowM * H.roofShare / (1 - H.roofShare) / H.pitch[1]) assert.ok(r.roof / (r.h + r.roof) >= H.roofShare - 0.01, `house ${i}: roof ${r.roof} over walls ${r.h}`);
+    const pitch = r.roof / (r.wid / 2);
+    assert.ok(pitch >= H.pitch[0] - 0.03 && pitch <= H.pitch[1] + 0.03, `house ${i}: pitch ${pitch.toFixed(2)}`);
+  }
+  assert.ok(n > 3000, `${n} houses`);
+  assert.ok(two / n < 0.2, `two storeys on ${(100 * two / n).toFixed(1)} %`);
+});
