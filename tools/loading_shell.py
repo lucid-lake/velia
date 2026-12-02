@@ -296,7 +296,7 @@ def v2_navy_tokens(tokens):
 V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)"
 # v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the glass
 # boat on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
-STILL_IDS = ('glassboat', 'emerald', 'fireworks', 'milkyway', 'rainbow')   # the ids in v2/ui/loadStills.js LOAD_STILLS (a test checks they match)
+STILL_IDS = ('glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow')   # the ids in v2/ui/loadStills.js LOAD_STILLS (a test checks they match)
 V2_STILL_JS = """      var S = 'glassboat';
       try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(""" + "|".join(STILL_IDS) + """)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
       H.dataset.still = S;

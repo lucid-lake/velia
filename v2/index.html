@@ -50,7 +50,7 @@
       });
       var q = location.search, H = document.documentElement;
       var S = 'glassboat';
-      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|emerald|fireworks|milkyway|rainbow)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|emerald|fireworks|tessie|milkyway|rainbow)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
       H.dataset.still = S;
       try {   // the one preload (a stub document in the tests has none)
         var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
@@ -1044,7 +1044,7 @@
       </div>
       </nav>
     </div>
-    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
+    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;tessie&quot;:[&quot;Off Eagle Point \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
     <script>(function () { try { var p = document.currentScript.previousElementSibling, m = JSON.parse(p.dataset.places || '{}')[document.documentElement.dataset.still]; if (m) { p.firstChild.textContent = m[0]; p.lastChild.textContent = m[1]; } } catch (e) { /* the lake's own caption stays */ } })();</script>
     <div class="lk-veil"></div>
     <div class="lk-tab" role="status"><span class="lk-k"><span class="cap">any key</span> for the float plan</span><span class="lk-t">tap for the float plan</span></div>
