@@ -193,7 +193,7 @@ fn tNoise(p: vec2f) -> f32 {
   }
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, 1.0);
 }`;
 

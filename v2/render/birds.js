@@ -51,7 +51,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
 fn throughAir(col: vec3f, px: vec2f, p: vec3f) -> vec3f {
   var out = aerial(col, px, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return out;
 }`;
 

@@ -650,7 +650,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, aa);
 }`;
 

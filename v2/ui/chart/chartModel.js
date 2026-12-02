@@ -82,6 +82,15 @@ export function centreFor(x, z, mpp, insets = {}) {
   return { cx: x - ((l - r) / 2) * mpp, cz: z - ((t - b) / 2) * mpp };
 }
 
+// the boat as the chart draws her: where she is on the paper; past it (the lake runs some 20 km north of the sheets) at the paper's
+// edge on the line toward her, 400 m in so the glyph shows whole, with far, km and dir for the note beside her and trueX, trueZ.
+// The follow view, the glyph, the press on her and the map's boat layer all read this, so she is never off the canvas
+export function boatMark(b, box = PAPER) {
+  if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return b ?? null;
+  const e = edgePoint(b.x, b.z, box, 400);
+  return e.far ? { ...b, x: e.x, z: e.z, far: true, km: Math.max(1, e.km), dir: e.dir, trueX: b.x, trueZ: b.z } : { ...b, far: false };
+}
+
 // The entrance's first view (owner, 2026-11-24: the default chart view includes every birthplace): the birthplaces of every region row
 // (list: [{ x, z, locked? }], the service's), each where the chart draws it (a pin past the paper at its edge), framed in what the insets
 // leave less a margin a side, 12 % more round them, at the size's zoom range; centred in that free part. The margins (px):

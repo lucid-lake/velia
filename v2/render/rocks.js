@@ -464,7 +464,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, p), p.y < 0.0);   // the land's air (v1's far look)
   let toP = p - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, 1.0);
 }`;
 

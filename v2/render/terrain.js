@@ -738,7 +738,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   out *= mix(vec3f(1.0), ${v3(LAND_LOOK.farRock.tint)}, farRock * smoothstep(${Math.sin(LAND_LOOK.farRock.dayDeg[0] * Math.PI / 180).toFixed(4)}, ${Math.sin(LAND_LOOK.farRock.dayDeg[1] * Math.PI / 180).toFixed(4)}, s.y));   // the far crest's rock filter
   // M5a: a cloud nearer than this ground along the view ray lies over it (the key's mean distance; one fetch each)
   let toP = p - F.cam.xyz;
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }   // under a storm the deck's grey (sky.js stormKeyOver)
   return vec4f(out, 1.0);
 }`;
 

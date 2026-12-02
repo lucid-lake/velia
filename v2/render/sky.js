@@ -491,6 +491,15 @@ fn stormCellAt(q: vec2f) -> f32 {
   let m = (1.0 - smoothstep(0.38, 1.0, length(rel2) / max(F.cell.z, 1.0))) * F.cell.w;
   return clamp(m, 0.0, 1.0) * smoothstep(0.25, 0.75, F.storm.z) * (1.0 - F.storm.w);
 }
+// a cloud of the key that lies over the land or the water (premultiplied light, a its transmittance), seen along d, under the
+// storm (2026-12-01): its light taken to the deck's grey as the sky draw takes the key, by the view's cell (stormDeckK) or the
+// sky's overcast ramp, the larger. The key's far clouds carry the clear sky's haze (clouds.js cloudHazeSky); laid raw over the
+// far peaks they stood as bright blue slivers above the ridge under a dark storm sky. 0 fair: the key unchanged
+fn stormKeyOver(k: vec4f, d: vec3f) -> vec4f {
+  if (F.storm.x < 0.5) { return k; }
+  let w = max(stormDeckK(d), smoothstep(0.4, 1.0, F.storm.z) * (1.0 - F.storm.w));
+  return vec4f(mix(k.rgb, stormDeckColour(max(d.y, 0.0)) * (1.0 - k.a), w * ${STORM_DECK.cover.toFixed(2)}), k.a);
+}
 // the cloud on the ridges: land above the deck's base is inside the deck (STORM_DECK.ridge), its edge ragged with the height
 // (a slow value of x and z, no texture), as dark as the deck there; under the cell only (stormDeckK along the view), 0 fair
 fn stormRidge(p: vec3f) -> f32 {
