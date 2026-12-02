@@ -19,8 +19,9 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 
 function engine({ dir = 195, tessie = null, flags = {}, store = mem() } = {}) {
   const wind = { pattern: null, base: { dirDeg: dir, speedMs: 6 }, setLevel() { return 1; }, sample(x, z, t) { const v = steadyWind(6, dir)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
-  const clock = createSimClock({ step: 1 / 120, maxSteps: 20, t0: 0, hour0: 15, timerate: 1 });   // main.js's: 1/120 s steps, the stall cap at 2 ×
+  let clock = null;
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true, lead: () => clock?.acc ?? 0 });   // main.js's: the pose leads by the page clock's remainder
+  clock = createSimClock({ step: 1 / 120, maxSteps: 20, t0: 0, hour0: 15, timerate: 1 });   // main.js's: 1/120 s steps, the stall cap at 2 ×
   const writes = [];
   const R = createRegatta({ B, windField: wind, clock, terrain: { field: { height: () => -40 } }, flags: { seed: '1', handseed: '7', ...flags }, P: { headless: true },
     lines: { stats: {}, setActive() {}, write(f32, n) { writes.push(f32.slice(0, n * SEG_FLOATS)); } }, props: { stats: {}, setActive() {}, begin() {}, put() {}, end() {} }, store, persist: true,
@@ -67,9 +68,9 @@ test('cold start: Pass the Channel\'s race camera moves smoothly in sim time ove
     prev = cur; frames++;
   }
   assert.ok(frames > 100, `${frames} frames`);
-  // the boat's drawn pose moves in whole 1/60 s ticks: between uneven frames its speed jumps, about 10 m/s² of sim time (the check can
-  // fail: this is what an eye locked to the pose showed)
-  assert.ok(worstPose > 6, `the pose's tick steps are seen by the probe (${worstPose.toFixed(2)} m/s²)`);
+  // the boat's drawn pose leads by the sim time owed (v2/sim/boat.js leadPose): it no longer moves in whole 1/60 s ticks (10.27 m/s²
+  // between these uneven frames before, what an eye locked to the pose showed)
+  assert.ok(worstPose < 6, `the pose moves evenly (${worstPose.toFixed(2)} m/s²)`);
   // the eye: only its own smooth swing toward the line (2.45 m/s² measured on these frames, 2026-11-20; an eye on the raw pose read
   // 9.98 m/s², the pose itself 10.27)
   assert.ok(worstEye < 4, `the race camera's eye: worst acceleration between frames ${worstEye.toFixed(2)} m/s² (the pose's ${worstPose.toFixed(2)} m/s²)`);

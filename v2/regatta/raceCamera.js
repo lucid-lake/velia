@@ -76,7 +76,7 @@ export function installCamera(R) {
   // sim time owed and not yet stepped (the boat's stepper and the page clock's remainders, each under one tick)
   const anchor = { x: 0, z: 0 };
   function anchorNow() {
-    const q = B.pose ?? B.phys.state, rem = Math.max(0, (B.sim?.acc ?? 0) + (clock?.acc ?? 0)), v = q.sog ?? 0, c = q.cog ?? q.heading ?? 0;
+    const q = B.pose ?? B.phys.state, rem = Math.max(0, (B.sim?.acc ?? 0) + (clock?.acc ?? 0) - (q.lead ?? 0)), v = q.sog ?? 0, c = q.cog ?? q.heading ?? 0;
     anchor.x = q.x + Math.sin(c) * v * rem; anchor.z = q.z - Math.cos(c) * v * rem;
     return anchor;
   }

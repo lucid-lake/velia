@@ -97,7 +97,7 @@ export function waterFor(heightAt, { velocityAt = null, now = null } = {}) {
 // wind: { sample(x, z, t) → { vx, vz } | { speed, dirDeg } } (src/sim/wind.js WindField, or any)
 // wake, makeSpray: the wake's track and the spray's flight (v2/render/wake.js), stepped by the shared ride as v1's are
 // trim: the held sheet's rates ({ winch, easeRate }: DESK_TRIM on a desk page); null keeps v1's (feel.js WINCH, HAND.easeRate)
-export function createBoatSim({ water, heightAt = null, wind, start = START, vessel = CURRENT_VESSEL, flags = {}, t0 = 0, headless = false, wake = null, makeSpray = null, trim = null } = {}) {
+export function createBoatSim({ water, heightAt = null, wind, start = START, vessel = CURRENT_VESSEL, flags = {}, t0 = 0, headless = false, wake = null, makeSpray = null, trim = null, lead = null } = {}) {
   const dims = vesselDims(vessel);
   let heading0 = (start.headingDeg ?? 0) * DEG;   // the start heading (Cruise's place() moves it: the settle and the film helm hold it)
   // the physics as the vessel's craft builds it (src/sim/craft/: craftOf(vessel).createPhysics; a sloop's is v1's BoatPhysics)
@@ -327,6 +327,20 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const r = gkCrew.update(dt, { mode: gkCtx.mode, twa: s.trueWind?.angle ?? 0, tws: s.trueWind?.speed ?? 0, sailsUp: (s.furl ?? 0) < 0.5, blocked, wait: gkCtx.card, up: !!ctl.gennaker, manual });
     if (r.want !== !!ctl.gennaker) B.gennaker(r.want, r.said ? { said: r.said, hand: !!manual } : null);
   }
+  // the drawn pose at the time this frame was fed (fix: the boat shook along her track, seen from the side): the physics ticks
+  // at a fixed 1/60 s, so a frame drew her up to a tick behind, a different share each frame (one, two or three ticks a frame on
+  // a 60 Hz display's uneven intervals: 4, 9 and 13 cm at 6 kn), while the follow camera's spring moved evenly. She is carried
+  // along her course over the ground, and turned at her yaw rate, by the sim time owed and not yet stepped: this stepper's
+  // remainder and the page clock's (opts.lead(), s), each under one tick; only with opts.lead (a live page). pose.lead: the seconds carried (a camera that leads
+  // the pose itself subtracts them: v2/regatta/raceCamera.js)
+  const leadPose = (p) => {
+    if (!lead) return p;   // no page clock given (a capture's one step a frame, the film traces): the pose at the last tick, as before
+    const rem = Math.min(2 * DT, Math.max(0, stepper.acc + (lead?.() ?? 0))), v = p.sog ?? 0, c = p.cog ?? p.heading ?? 0;
+    p.lead = rem;
+    if (rem > 0 && v > 0) { p.x += Math.sin(c) * v * rem; p.z -= Math.cos(c) * v * rem; }
+    if (rem > 0 && Number.isFinite(p.yawRate) && Number.isFinite(p.heading)) p.heading = wrap(p.heading + p.yawRate * rem);
+    return p;
+  };
   let pose = { ...phys.state }, filmHelm = null, tiltK = null;   // tiltK: the Boat view's tilt share (camera(): eased when a drive comes or goes)
   const helmLook = { look: null, zoom: 1 };   // this frame's look and zoom for the helm camera (camera() fills it)
   const filmInputs = { ...CONTROLS };
@@ -402,7 +416,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (!driver || driverSea) B.sea?.pre(handDt);   // #8, #14: the seamanship's rules are Sail's (AUTO's passage keeps them: the lever, the sails, the anchor)
       if (!driver) hands(handDt);   // an autopilot writes the helm and trim itself, each tick
       sim.step(simDt, ctl);
-      pose = ride.step(null, phys.state, simT, simDt);
+      pose = leadPose(ride.step(null, phys.state, simT, simDt));
       pose.proBackstay = pro && ctl.backstay != null ? ctl.backstay : null;   // the drawing's Pro backstay (render/boat/drawnTrim.js); null: the crew's
       B.sea?.post(handDt);  // the exhaust, the anchor on the bow, the rode, the chain's speed
       return pose;
