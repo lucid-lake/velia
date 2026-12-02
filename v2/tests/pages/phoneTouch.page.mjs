@@ -56,7 +56,8 @@ try {
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&quality=1`, { waitUntil: 'load' });
+    // on open water with the sails up (Sail's first start is tied up in a slip, the sails stowed: no sheet to trim)
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&quality=1&start=1200,-1050&heading=251`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.ready && window.__velia.boat && window.__velia.m4?.ui?.flat?.shown, null, { timeout: 240000 });
     await page.waitForTimeout(1500);
     const cdp = await ctx.newCDPSession(page);

@@ -167,6 +167,7 @@ import { createSetupView, setupShift } from './ui/setupView.js';   // Setup over
 lmEnd('main');   // the engine's chunk and its imports are fetched and run (start.js began the span)
 const errors = [];
 const hook = createHook({ errors });
+let viewOpened = false;   // the first view open (firstViewOpen: the loading card's ready); the fireworks' idle build waits for it
 window.__velia = hook;
 let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a pin, the race's next mark, Cruise's, Sail's mark): the Chart's nearest place reads it
 const t0 = performance.now();
@@ -1622,7 +1623,7 @@ async function boot() {
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = raceOn;
     plugins.run('fill.living', F);   // kayaks: the palettes and the instance records; Tessie: the spine and her water's sources
     plugins.run('fill.birds', F);   // #24: the dive director on a live page; the splash's droplets   // birds: the flock on real time (v1's scene time, never Sail's 2 ×), its records up, its calls; in the storm's rain they go to shelter (L1)
-    plugins.run('sim.show', raceOn, () => ({ simT: clock.t - P.t0, hour: clock.hour, dt: lastDt, eye, fwd, h, fovDeg, sunElevDeg: sunNow.elevDeg, exposure: expNow(), rate: clock.rate, speed: modes.speed(), cuts: clock.cuts, gliding: clock.gliding }));   // the fireworks; a race cuts the show but its salute (v2's night exposure; the live show clock's pace, cuts and glides)
+    plugins.run('sim.show', raceOn, () => ({ simT: clock.t - P.t0, hour: clock.hour, dt: lastDt, eye, fwd, h, fovDeg, sunElevDeg: sunNow.elevDeg, exposure: expNow(), rate: clock.rate, speed: modes.speed(), cuts: clock.cuts, gliding: clock.gliding, loading: !P.headless && !viewOpened }));   // the fireworks; a race cuts the show but its salute (v2's night exposure; the live show clock's pace, cuts and glides)
     if (beacon) {   // the target beacon: the mark in force (a pin, Regatta's next mark, Cruise's mark, Sail's waypoint), the rules, the picture
       // Sail: the double-tap mark or the chart's (the course's active waypoint, else a drafted route's first: a tap on the chart lights
       // it before Set course; fix 2026-11-15), whichever the player set last
@@ -1729,7 +1730,7 @@ async function boot() {
   const firstView = createFirstView({ maxMs: P.headless ? 0 : undefined });
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
   const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, next: firstView.pending()[0] ?? null });   // the caption's first-view line
-  function firstViewOpen() { const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
+  function firstViewOpen() { viewOpened = true; const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
   firstView
     // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the

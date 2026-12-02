@@ -132,10 +132,11 @@ try {
       await o.page.waitForTimeout(1000);
       // a double-tap on the water just ahead of the boat: within 40 m in the chase view. The page's frame is the landscape layout on a
       // phone too (innerWidth x innerHeight; the fingers land at __veliaTurn.toScreen); the Boat view's horizon sits near 52 % of the
-      // height (owner 2026-11-17: the lower camera), so the water ahead is the band just under it, above the rings
+      // height (owner 2026-11-17: the lower camera), so the water ahead is the band just under it, above the rings; the closer
+      // chase (0.85 hull lengths) fills the band under 58 % with the boat on a phone, so the search steps up to 50 %
       const vp = await o.page.evaluate(() => ({ width: innerWidth, height: innerHeight })), spot = await o.page.evaluate(([w, h, phone]) => {
         const M = window.__velia.beacon.mark, b = window.__velia.boat.state;
-        for (const fy of phone ? [0.6, 0.58, 0.64] : [0.55, 0.5, 0.6]) { let got = null; const keep = M.set; M.set = (x, z) => { got = { x, z }; return got; }; try { M.at(w * 0.5, h * fy); } finally { M.set = keep; M.clear(); } if (got) return { fy }; }
+        for (const fy of phone ? [0.6, 0.58, 0.64, 0.55, 0.5] : [0.55, 0.5, 0.6]) { let got = null; const keep = M.set; M.set = (x, z) => { got = { x, z }; return got; }; try { M.at(w * 0.5, h * fy); } finally { M.set = keep; M.clear(); } if (got) return { fy }; }
         return { fy: phone ? 0.6 : 0.55 };
       }, [vp.width, vp.height, o.phone]);
       await o.page.waitForTimeout(400);

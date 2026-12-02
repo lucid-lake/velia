@@ -23,7 +23,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
 const page = await ctx.newPage();
 const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
-await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&chartground=webp`, { waitUntil: 'load' });
+await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front?.birthplaceCard, null, { timeout: 240000 });
 await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
 await page.waitForTimeout(600);

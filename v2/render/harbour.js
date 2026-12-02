@@ -223,7 +223,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = mix(m.a, hexLin(0x6a3f26u), smoothstep(0.5, 0.9, nz(vec2f(uv.x * 4.0, p.y * 0.8))) * 0.55);
       m.a = mix(m.a, m.a * 0.45, wet); m.rough = 0.6; m.metal = 0.4;
       // under the water: the pans grown over with the lake's pale silt and algae (bare steel read as a black box through clear water)
-      let under = smoothstep(-0.3, -1.8, p.y);
+      let under = 1.0 - smoothstep(-1.8, -0.3, p.y);   // the same ramp with low < high (a reversed smoothstep is undefined in WGSL)
       m.a = mix(m.a, hexLin(0x8a8466u) * (0.8 + 0.35 * nz(vec2f(uv.x * 0.7, p.y * 0.5))), under * 0.85);
       m.metal = mix(m.metal, 0.0, under); m.rough = mix(m.rough, 0.95, under);
     }

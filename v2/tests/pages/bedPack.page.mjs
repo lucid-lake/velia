@@ -4,6 +4,7 @@
 //                 (__velia.terrain.runBedProbe)
 //   the caustics  render/caustics.js splats with the sun up (its pass drawn, the light's mean ≈ 1 over a tile) and not at
 //                 night (no pass: the bed reads no caustic then)
+// The page starts at Emerald Bay (?birth=fannette): the first visit's start is Lakeside Marina, where the south level's grids load
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/bedPack.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -16,7 +17,7 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 async function open(q) {
   const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?${q}&seed=1&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?${q}&seed=1&headless=1&birth=fannette`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   return { page, errors };
 }

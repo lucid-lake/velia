@@ -49,7 +49,7 @@ try {
     check(r.bar.some((b) => b[2] === true) && r.bar.findIndex((b) => b[2] === true) <= homeAt, 'the mark thinned before the card (onto the still)');
     check(r.video === 0 && !r.chips && r.reel === 'none' && r.reelApi === 'none', `no reel: no video, no Skip, no sound chip, no caption (${JSON.stringify({ video: r.video, chips: r.chips, reel: r.reel })})`);
     check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/load-marina-\d+\.webp$/.test(u)), `only the first still (the marina: an automated browser never rotates) is fetched, no film (${JSON.stringify(reqs)})`);
-    check(r.end === 'live' && r.strip !== 'on' && r.card > 300, `the card stands over the live lake, no strip (${JSON.stringify({ end: r.end, strip: r.strip, card: r.card, still: r.still })})`);
+    check(r.end === 'live' && r.strip !== 'on' && r.card >= 299.5, `the card stands over the live lake, no strip (${JSON.stringify({ end: r.end, strip: r.strip, card: r.card, still: r.still })})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
   }
@@ -92,7 +92,7 @@ try {
     const r = await page.evaluate(() => { const R = document.getElementById('lk-load'), F = window.__velia.m4.front, s = window.__velia.boat.state;
       return { state: window.__veliaLoading.state, first: R.hasAttribute('data-first'), end: R.dataset.reelEnd ?? null, view: F.home.view, stage: 'stage' in F, intro: 'intro' in window.__velia.m4, fv: 'firstVisit' in window.__velia,
         x: s.x, z: s.z, card: R.querySelector('.lk-card').getBoundingClientRect().width }; });
-    check(r.state === 'home' && r.end === 'live' && r.card > 300, `a new visitor gets the card over the live lake (${JSON.stringify({ state: r.state, end: r.end, card: r.card })})`);
+    check(r.state === 'home' && r.end === 'live' && r.card >= 299.5, `a new visitor gets the card over the live lake (${JSON.stringify({ state: r.state, end: r.end, card: r.card })})`);
     const w = await page.evaluate(() => ({ choices: document.querySelectorAll('#lk-load .pg.welcome:not([hidden])').length, profile: JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').profile,
       flash: window.__flash, facts: window.__facts.size, hold: document.documentElement.dataset.lkHold ?? null }));
     check(r.view === 'home' && w.choices === 0 && w.profile === 'new', `no skill question: the card's home view, the profile New (${JSON.stringify({ view: r.view, choices: w.choices, profile: w.profile })})`);

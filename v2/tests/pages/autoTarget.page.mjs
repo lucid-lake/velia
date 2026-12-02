@@ -174,12 +174,13 @@ try {
     check(o.errors.length === 0, `engine: no page errors (${o.errors.join(' | ')})`);
     await o.page.close(); }
   // ---- a phone: the left corner's Auto is the same AUTO (owner, 2026-11-16): a mark before the press and after it, sails and engine ----
+  // (on open water, as the desktop cases: Sail starts tied up in a slip, where the first throttle touch casts off, not Auto)
   for (const [what, engine, markFirst, far] of [['phone, sails, mark then Auto', false, true], ['phone, sails, Auto then mark', false, false], ['phone, engine, mark then Auto', true, true], ['phone, sails, a far mark (6 km) then Auto', false, true, true]]) {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript((s2) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s2)); } catch { /* blocked */ } }, SEEN);
-    await page.goto(`${BASE}/?mode=sail&once=0&seed=1&kayaks=0&attract=0&noload=1&hour=13&chatter=0${far ? '&start=1900,-1900&heading=60' : ''}`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&once=0&seed=1&kayaks=0&attract=0&noload=1&hour=13&chatter=0${far ? '&start=1900,-1900&heading=60' : '&start=1200,-1050&heading=251'}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.flat?.shown && window.__velia.beacon && window.__velia.boat?.sim?.t > 1, null, { timeout: 240000 });
     await wait(page, 1500);
     if (engine) { await page.evaluate(() => { const sea = window.__velia.boat.sim.sea; sea.actions.engine(); sea.actions.lever(0.6); }); await wait(page, 2500); }

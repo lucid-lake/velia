@@ -126,7 +126,7 @@ try {
       const sheet = await vis('.lk-thumb .sheet');
       check((await T()).drawer && sheet && sheet.y > H * 0.3, `${name}: ⋯ opens the drawer from the bottom (${JSON.stringify(sheet)})`);
       const cells = await page.evaluate(() => [...document.querySelectorAll('.lk-thumb .sheet .dc, .lk-thumb .sheet .pair button')].map((b) => { const c = b.getBoundingClientRect(); return { w: c.width, h: c.height }; }));
-      check(cells.length === 15 && cells.every((c) => c.w >= 44 && c.h >= 44), `${name}: 15 drawer targets (no Binoculars on a phone), each ≥ 44 px (${cells.length})`);
+      check(cells.length === 14 && cells.every((c) => c.w >= 44 && c.h >= 44), `${name}: 14 drawer targets (no VHF, no Binoculars on a phone), each ≥ 44 px (${cells.length})`);
       // owner 2026-11-15: every drawer word whole (Trim reads Manual, not a cut word): each label's text inside its own box, no ellipsis
       const cut = await page.evaluate(() => [...document.querySelectorAll('.lk-thumb .sheet .lbl, .lk-thumb .sheet .pair button, .lk-thumb .sheet .dc span')].filter((e) => {
         const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = (e.closest('button,.seg') ?? e).getBoundingClientRect();
@@ -151,17 +151,13 @@ try {
       await inDrawer('.seg[data-seg=sails] button[data-v="0"]');
       check(sailsUp === 'Sails up' && (await page.evaluate(() => window.__velia.boat.sim.sea?.furlWant)) === 0, `${name}: with the sails down the action button is Sails up (${sailsUp}); Sails Up raises them`);
       await inDrawer('.seg[data-seg=anchor] button[data-v="1"]');
-      const tools = () => page.evaluate(() => { const T2 = window.__velia.m4.ui.services.get('captainTools'); return { on: !!T2?.on, latched: !!T2?.latched }; });
-      const radio0 = (await tools()).on;
-      await inDrawer('.dc[data-id=radio]');
-      const radioOn = (await tools()).on !== radio0;   // the VHF is on by default: the tap turns it off (and back)
-      await inDrawer('.dc[data-id=radio]');
+      const noVhf = await page.evaluate(() => !document.querySelector('.lk-thumb .dc[data-id=radio]'));   // the VHF speaks by itself: no player switch
       await inDrawer('.dc[data-id=reef]');
       const reefed = await page.evaluate(() => window.__velia.boat.sim.reefSel === 0 ? 0 : 1);   // Sail starts on 0: the cell steps it to A
       const noBino = await page.evaluate(() => !document.querySelector('.lk-thumb .dc[data-id=binoculars]'));   // owner 2026-11-15: no binoculars on a phone
       const ran = await page.evaluate(() => window.__ran);
-      check(['sails', 'anchor', 'radio', 'reef'].every((id) => ran.includes(id)), `${name}: Sails, Anchor, VHF and Reef run their actions (${ran.join(', ')})`);
-      check(radioOn && reefed > 0 && noBino, `${name}: VHF switches the radio, Reef steps the selector, the drawer has no Binoculars (${JSON.stringify({ radioOn, reefed, noBino })})`);
+      check(['sails', 'anchor', 'reef'].every((id) => ran.includes(id)), `${name}: Sails, Anchor and Reef run their actions (${ran.join(', ')})`);
+      check(noVhf && reefed > 0 && noBino, `${name}: Reef steps the selector, the drawer has no VHF switch and no Binoculars (${JSON.stringify({ noVhf, reefed, noBino })})`);
       await page.waitForTimeout(1500);
       await inDrawer('.dc[data-id=chart]');
       // Phase 2b: the old enlarged chart is gone; Chart opens the live map (the in-game menu), as N and the chart dial do
