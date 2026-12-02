@@ -23,6 +23,7 @@ import { createBoatModels, LOD as MODEL_LOD } from './boatModels.js';
 import { bagMesh, refillBag, bagOpen, BAG_OPEN, BAG_DEFAULT } from './boat/boomBag.js';   // the stowed main's lazy bag (the boom's hero detail)
 import { rivalSailKey, sailDescInto } from './boat/midSloop.js';
 import { createBoatDetails, TELL } from './boat/telltales.js';
+import { deckRopesMesh, mainTailLive, refillMainTail } from './boat/deckRopes.js';   // Halcyon's loose ropes (the player's boat only)
 const TELL_SEGS = TELL.segs;   // a yarn's segments: its index count is segs × 6
 import { createBoatInstruments } from './boatInstruments.js';
 import { cardLocal, podLocal } from './boat/instruments.js';
@@ -423,23 +424,82 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
 fn solidCol(v: V) -> vec3f {
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n);
+  var alb = v.col;
+  var metal = v.mr.x; var rough = clamp(v.mr.y, 0.05, 1.0); var cloth = smoothstep(0.93, 0.97, v.mr.y);   // a fabric (roughness 0.97 and over: the lazy bag's canvas, boat/boomBag.js) mirrors next to no sky at a grazing angle
+  var fuzz = 0.0; var skyK = 1.0; var envK = 1.0;
+  if (v.mr.x < -0.5) {   // a rope (boat/deckRopes.js: mr = (−(1 + s), kind + 0.9 t)): the braided cover's colour and relief
+    let rp = ropeLook(v, n, V); n = rp.n; alb = rp.alb; metal = 0.0; rough = ROPE_ROUGH; cloth = 1.0; fuzz = 1.0;
+    skyK = mix(0.3, 1.0, smoothstep(0.55, 1.1, v.yl)); envK = 0.3 * skyK;   // down in the cockpit well the walls and seats hide most of the sky (the models bake that into the sole; a rope there must not glow against it)   // fibres: next to no sky mirror (a thin tube is mostly grazing: a mirror there read as white wire)
+  }
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp() * shadowAt(v.world, nl);
-  let eSky = ambientAt(n);
-  let metal = v.mr.x; let rough = clamp(v.mr.y, 0.05, 1.0);
-  var alb = v.col;
+  let eSky = ambientAt(n) * skyK;
   if (M.p.w > 0.5) { alb = mix(alb, tintOf(M.p.w), topsides(v.yl, n.y)); }   // R4: a rival's topsides colour (0 for the player: unchanged)
   let f0 = mix(vec3f(0.04), alb, metal);
   let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky + navLightAt(v.world, n));
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   let env = skyMirror(R) * fres * (1.0 - 0.7 * rough);   // the sky's mirror, dull on a rough surface
-  let cloth = smoothstep(0.93, 0.97, v.mr.y);   // a fabric (roughness 0.97 and over: the lazy bag's canvas, boat/boomBag.js) mirrors next to no sky at a grazing angle
   let spec = ggxSpec(n, V, s, rough, f0) * eSun;
-  var col = diff + env * (1.0 - 0.88 * cloth) + spec * (1.0 - 0.6 * cloth);
+  var col = diff + env * envK * (1.0 - 0.88 * cloth) + spec * (1.0 - 0.6 * cloth);   // (envK: a rope's grazing Fresnel off loose fibres is no mirror: it outlined each tube in sky blue in the shaded well)
+  // the rope's fibre fuzz: loose filaments at the silhouette catch the light (a soft rim, the cover's own colour, a little lighter)
+  let rim = pow(1.0 - abs(dot(n, V)), 3.0);
+  col += fuzz * skyK * rim * ROPE_FUZZ * mix(alb, vec3f(dot(alb, vec3f(0.33))), 0.4) / PI * (eSun * (0.35 + 0.65 * nl) + eSky);
   col = underwater(col, alb, n, v.world, v.air, v.yl);
   return col;
+}
+// --- the rope's cover (boat/deckRopes.js; a double-braid polyester: 16 carriers, 8 each way, in a 2-over-2 twill) ---
+// t (0..1 round), s (m along): the carriers wind helically both ways (ROPE_LAY m a turn); in each crossing cell one direction is
+// on top by the twill's rule; each strand a rounded bulge with a groove between; the fleck carriers (one each way) in the
+// kind's colour. Under a pixel the relief and the strands fade to their mean (no shimmer at the chase camera)
+const ROPE_ROUGH = 0.82; const ROPE_FUZZ = 0.12; const ROPE_LAY = 0.042; const ROPE_NC = 8.0; const ROPE_BUMP = 0.0006;
+fn ropeFleck(kind: f32) -> vec3f {
+  if (kind < 0.5) { return vec3f(-1.0); }
+  if (kind < 1.5) { return vec3f(0.42, 0.42, 0.40); }     // white (a season of sun and grime: a fleck reads off-white, not paper)
+  if (kind < 2.5) { return vec3f(0.55, 0.035, 0.03); }    // red
+  if (kind < 3.5) { return vec3f(0.03, 0.10, 0.42); }     // blue
+  if (kind < 4.5) { return vec3f(0.03, 0.26, 0.07); }     // green
+  if (kind < 5.5) { return vec3f(0.025, 0.025, 0.03); }   // black
+  return vec3f(0.62, 0.42, 0.12);                         // gold
+}
+fn rhash(x: f32) -> f32 { return fract(sin(x * 12.9898) * 43758.5453); }
+fn rnoise(x: f32) -> f32 { let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f); return mix(rhash(i), rhash(i + 1.0), u); }
+struct RopeL { n: vec3f, alb: vec3f }
+fn ropeLook(v: V, n0: vec3f, Vd: vec3f) -> RopeL {
+  let sA = -v.mr.x - 1.0; let kind = floor(v.mr.y); let t = fract(v.mr.y) / 0.9;
+  let a = (t + sA / ROPE_LAY) * ROPE_NC; let b = (t - sA / ROPE_LAY) * ROPE_NC;
+  let ia = floor(a); let ib = floor(b); let fa = fract(a); let fb = fract(b);
+  let topA = fract((ia + ib) * 0.25) < 0.49;   // the 2-over-2 twill: along a strand, over two, under two
+  // the footprint: the strands fade to their mean once a strand spans about a pixel
+  let fw = max(fwidth(a), fwidth(b));
+  let sharp = 1.0 - smoothstep(0.6, 1.5, fw);
+  let fTop = select(fb, fa, topA); let fUnder = select(fa, fb, topA);
+  let prof = sin(PI * fTop);                                   // across the top strand: a rounded bulge
+  let dip = 0.55 + 0.45 * sin(PI * fUnder);                    // along it: lower where it dives under the next pair
+  let h = prof * dip * sharp;
+  // the strands' own tones (each carrier a little different), the groove's shade, the flecks
+  let carrier = select(ib, ia, topA);
+  let tone = 0.9 + 0.2 * rhash(carrier + select(17.0, 3.0, topA));
+  var alb = v.col;
+  let fl = ropeFleck(kind);
+  let flA = select(0.0, 1.0, fract(ia / ROPE_NC) < 0.01) * select(0.0, 1.0, topA);
+  let flB = select(0.0, 1.0, abs(fract(ib / ROPE_NC) - 0.5) < 0.01) * select(1.0, 0.0, topA);
+  if (fl.x >= 0.0) { alb = mix(alb, mix(alb, fl, 0.07), 1.0 - sharp); alb = mix(alb, fl, (flA + flB) * sharp); }   // (1 carrier in 8, on top half the time, a fleck thinner than its strand: about 7 % of the mean)
+  alb = alb * mix(1.0, tone * (0.62 + 0.38 * prof * dip), sharp) * mix(1.0, 0.93, 1.0 - sharp);   // the groove's shade (its mean under a pixel)
+  // the life it has had: sun fade (lighter, greyer) and handling dirt in long patches along it; a soft fibre speckle
+  let dirt = smoothstep(0.35, 0.95, rnoise(sA * 2.3 + kind * 7.1)) * 0.7 + 0.3 * rnoise(sA * 11.0 + 3.0);
+  let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
+  alb = mix(alb, vec3f(lum) * vec3f(0.93, 0.9, 0.84), 0.18 * dirt);
+  alb = alb * (1.0 - 0.16 * dirt);
+  // the relief: Mikkelsen's surface gradient from the screen derivatives of h (metres), no tangent frame needed
+  let dpx = dpdx(v.world); let dpy = dpdy(v.world);
+  let r1 = cross(dpy, n0); let r2 = cross(n0, dpx); let det = dot(dpx, r1);
+  let hx = dpdx(h) * ROPE_BUMP; let hy = dpdy(h) * ROPE_BUMP;
+  let grad = sign(det) * (hx * r1 + hy * r2);
+  var n = normalize(abs(det) * n0 - grad);
+  if (!(abs(det) > 1e-14) || dot(n, n0) < 0.3) { n = n0; }
+  var o: RopeL; o.n = n; o.alb = alb; return o;
 }`;
 
 export const gkLookId = (genn) => (genn === 'old' ? '' : GK_LOOKS[genn] ? genn : 'a');   // ?genn: '' / unknown → a
@@ -716,7 +776,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '' }) {   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full' }) {   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -739,11 +799,19 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     { name: 'bag', slot: SLOT.boom, mesh: bagMesh(1, { colour: bagColour }), player: true },
     { name: 'bag-rival', slot: SLOT.boom, mesh: bagMesh(1, { colour: bagColour }), rival: true, shut: false },
     { name: 'bag-rival-shut', slot: SLOT.boom, mesh: bagMesh(0, { colour: bagColour }), rival: true, shut: true },   // a boat at anchor (pose.bare): her main stowed
+    // Halcyon's loose ropes (boat/deckRopes.js): the HULL frame on the keel's record (Mroot, no tint, no dissolve); drawn inside the
+    // models' detail distance only (ropeState.near); the mainsheet's tail off the traveller car refilled as the car slides
+    ...(ropes === 'full' || ropes === 'lite' ? [
+      { name: 'ropes', slot: SLOT.keel, mesh: deckRopesMesh({ tier: ropes }), player: true, ropes: true },
+      { name: 'ropes-live', slot: SLOT.keel, mesh: mainTailLive(0, ropes), player: true, ropes: true },
+    ] : []),
   ].map((s) => ({ ...s, pos: upload(`boat-${s.name}-pos`, s.mesh.position, VB), nrm: upload(`boat-${s.name}-nrm`, s.mesh.normal, VB), col: upload(`boat-${s.name}-col`, s.mesh.color, VB), mr: upload(`boat-${s.name}-mr`, s.mesh.mr, VB),
     idx: upload(`boat-${s.name}-idx`, s.mesh.index, IB), fmt: s.mesh.index instanceof Uint32Array ? 'uint32' : 'uint16', count: s.mesh.index.length }));
   // the boom's level of detail: its fine parts and the bag's D-rings only inside the models' detail distance (boatModels.js LOD.detailM,
   // ± LOD.band), and only where src/core/features.js boomDetail allows them; the bag's inner face only while it is open
   const bagSolid = solids.find((s) => s.name === 'bag'), bagState = { open: 1, near: true, refills: 0 };
+  const ropeLive = solids.find((s) => s.name === 'ropes-live'), ropeState = { near: true, refills: 0, carX: 0 };
+  const ropeOff = (s) => s.ropes && !ropeState.near;   // the ropes past the detail distance (sub-pixel there)
   const RUNS = [[0, 0], [0, 0]];   // the index runs of one solid's draw, reused
   const runsOf = (sd, near, open = 1) => {
     const m = sd.mesh; let n = 1;
@@ -1029,7 +1097,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     // the crew's hand on the working jib sheet's tail (render/boat/crew.js C.tail(): { end, side } in the HULL frame, or null): drawn
     // from that side's winch to her hand, its loose end on the sole, in the next frame's line set
     setCrewTail(t) { crewTail = t && t.end ? t : null; },
-    get stats() { const m = gm.stats; return { instruments: inst.stats, lines: lineCount, sailFills, cpuMs: +cpuMs.toFixed(3), waterPatchMs: +patchMs.toFixed(3), buildMs: +buildMs.toFixed(1), hullTriangles: hull.triangles, mastTriangles: parts.mast.triangles, boomTriangles: parts.boom.triangles, bag: { open: bagState.open, near: bagState.near, refills: bagState.refills, mainStowed: !!bagState.mainStowed, triangles: bagSolid.mesh.triangles }, ribbonPoints: R.points,
+    get stats() { const m = gm.stats; return { instruments: inst.stats, lines: lineCount, sailFills, cpuMs: +cpuMs.toFixed(3), waterPatchMs: +patchMs.toFixed(3), buildMs: +buildMs.toFixed(1), hullTriangles: hull.triangles, mastTriangles: parts.mast.triangles, boomTriangles: parts.boom.triangles, bag: { open: bagState.open, near: bagState.near, refills: bagState.refills, mainStowed: !!bagState.mainStowed, triangles: bagSolid.mesh.triangles }, ropes: ropeLive ? { near: ropeState.near, refills: ropeState.refills, carX: +ropeState.carX.toFixed(3), triangles: solids.filter((s) => s.ropes).reduce((a, s) => a + s.mesh.triangles, 0) } : null, ribbonPoints: R.points,
       models: { phase: m.phase, wireBytes: m.wireBytes, files: m.files, bytes: m.bytes, triangles: m.triangles, materials: m.materials, images: m.images, queued: m.queued, uploadFrames: m.uploadFrames, uploadMsMax: +m.uploadMsMax.toFixed(2), buildMs: +(m.buildMs ?? 0).toFixed(1), decodeMs: +(m.decodeMs ?? 0).toFixed(1), error: m.error, lodNear: gm.lod.near, lodDetail: gm.lod.detail }, fade: +fade.toFixed(3), gennaker: gk.shown }; },   // gennaker: its cloth drawn this frame
     // pose: the drawn state (x, heave, z, heading, heel, pitch, boomAngle, the sails' fill…); t the sim time (the flutter);
     // focalPx the projection's focal length in pixels (the ribbons' width); sun the direction toward the sun
@@ -1050,6 +1118,16 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       // on the CPU only when the quantised open amount moves (the first ≈ 1 s of a hoist, the last of a drop); the main inside the shut bag
       if (eye) { const d = Math.hypot(eye[0] - pose.x, eye[1] - (pose.heave ?? 0), eye[2] - pose.z); bagState.near = boomDetail && (bagState.near ? d < MODEL_LOD.detailM + MODEL_LOD.band : d < MODEL_LOD.detailM - MODEL_LOD.band); }
       else bagState.near = boomDetail;
+      if (ropeLive) {
+        if (eye) { const d = Math.hypot(eye[0] - pose.x, eye[1] - (pose.heave ?? 0), eye[2] - pose.z); ropeState.near = ropeState.near ? d < MODEL_LOD.detailM + MODEL_LOD.band : d < MODEL_LOD.detailM - MODEL_LOD.band; }
+        // the mainsheet's tail follows the traveller car (render/boat/deckRopes.js MAIN_TAIL): refilled when the car moves 1 cm
+        const cx = (gm.ready ? gm.set.traveller.x0 : 0) + travellerCarX(pose.boomAngle ?? 0, pose.traveller ?? 0);
+        if (ropeState.near && Math.abs(cx - ropeState.carX) > 0.01 && refillMainTail(ropeLive.mesh, cx)) {
+          ropeState.carX = cx; ropeState.refills++;
+          device.queue.writeBuffer(ropeLive.pos, 0, ropeLive.mesh.position); device.queue.writeBuffer(ropeLive.nrm, 0, ropeLive.mesh.normal);
+          device.queue.writeBuffer(ropeLive.col, 0, ropeLive.mesh.color); device.queue.writeBuffer(ropeLive.mr, 0, ropeLive.mesh.mr);
+        }
+      }
       {
         const op = Math.round(bagOpen(pose.furl ?? 0) * 24) / 24;
         if (op !== bagState.open) {
@@ -1193,7 +1271,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       if (shadowU[19] > 0) {   // the sun up: else the map stays clear (everything lit by the sky alone)
         pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, sky.skyBG);
         pass.setPipeline(reg.get('boat-shadow-solid'));
-        for (const s of solids) { if ((s.slot === SLOT.hull && !drawHull) || s.rival) continue; pass.setBindGroup(2, bgShadow, [s.slot * STRIDE]); pass.setVertexBuffer(0, s.pos); pass.setIndexBuffer(s.idx, s.fmt); drawRuns(pass, s, false, bagState.open, c); }   // the fine parts cast nothing worth the map's texels
+        for (const s of solids) { if ((s.slot === SLOT.hull && !drawHull) || s.rival || ropeOff(s)) continue; pass.setBindGroup(2, bgShadow, [s.slot * STRIDE]); pass.setVertexBuffer(0, s.pos); pass.setIndexBuffer(s.idx, s.fmt); drawRuns(pass, s, false, bagState.open, c); }   // the fine parts cast nothing worth the map's texels
         if (gm.ready) {   // M3b: v1's models cast the boat's shadow too (the LOD's choice, the wheel, the car)
           gm.bindVB(pass, false);
           pass.setBindGroup(2, bgShadow, [SLOT.glb * STRIDE]);
@@ -1221,7 +1299,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       }
       pass.setPipeline(reg.get(underPipe(reg, 'boat-solid')));
       for (const s of solids) {
-        if ((s.slot === SLOT.hull && !drawHull) || s.rival) continue;
+        if ((s.slot === SLOT.hull && !drawHull) || s.rival || ropeOff(s)) continue;
         pass.setBindGroup(2, bg, [s.slot * STRIDE]);
         pass.setVertexBuffer(0, s.pos); pass.setVertexBuffer(1, s.nrm); pass.setVertexBuffer(2, s.col); pass.setVertexBuffer(3, s.mr);
         pass.setIndexBuffer(s.idx, s.fmt); drawnTriangles += drawRuns(pass, s, bagState.near, bagState.open, c);
@@ -1269,7 +1347,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       pass.setPipeline(reg.get('boat-solid-mirror'));
       const MC = { calls: 0, triangles: 0 };
       const solid = (sd, slot, open = 1) => { pass.setBindGroup(2, bg, [slot * STRIDE]); pass.setVertexBuffer(0, sd.pos); pass.setVertexBuffer(1, sd.nrm); pass.setVertexBuffer(2, sd.col); pass.setVertexBuffer(3, sd.mr); pass.setIndexBuffer(sd.idx, sd.fmt); MC.calls = 0; MC.triangles = 0; drawRuns(pass, sd, false, open, MC); calls += MC.calls; tris += MC.triangles; };
-      if (!helm) for (const sd of solids) if (!sd.rival) solid(sd, sd.slot, bagState.open);
+      if (!helm) for (const sd of solids) if (!sd.rival && !sd.ropes) solid(sd, sd.slot, bagState.open);
       const near = [];
       for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; if (!eye || Math.hypot(r.pose.x - eye[0], r.pose.z - eye[2]) < MIRROR_M) near.push(r); }
       for (const r of near) for (const sd of solids) if (!sd.player && !(sd.shut != null && sd.shut !== !!r.pose.bare)) solid(sd, r.base + (sd.slot === SLOT.hull ? RIVAL_SLOT.hull : sd.slot === SLOT.keel ? RIVAL_SLOT.keel : sd.slot === SLOT.rudder ? RIVAL_SLOT.rudder : sd.slot === SLOT.rig ? RIVAL_SLOT.rig : RIVAL_SLOT.boom), sd.shut ? 0 : 1);
