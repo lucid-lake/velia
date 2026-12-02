@@ -33,8 +33,8 @@ export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
 export const WALL = Object.freeze({ blue: 0, timber: 1, cream: 2, grey: 3, green: 4 });
 // the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
 export const TIERS = Object.freeze({
-  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99, shrubs: true },
-  lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8, shrubs: false },
+  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99, shrubs: true, sheetPans: true },
+  lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8, shrubs: false, sheetPans: false },
 });
 export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3 });   // the code byte of a lamp part
 export const HARBOUR = Object.freeze({
@@ -106,6 +106,23 @@ function box(S, x, z, y0, y1, e, hl, hw, parts, { ao = null, code = 0 } = {}) {
   if (parts.bottom != null) S.quad([at(-1, y0, -1), at(-1, y0, 1), at(1, y0, 1), at(1, y0, -1)], [0, -1, 0], parts.bottom, [[-hl, -hw], [-hl, hw], [hl, hw], [hl, -hw]], undefined, code);
   for (const sz of [-1, 1]) if (parts.side != null) S.quad([at(-1, y0, sz), at(1, y0, sz), at(1, y1, sz), at(-1, y1, sz)], [ez[0] * sz, 0, ez[2] * sz], parts.side, [[-hl, y0], [hl, y0], [hl, y1], [-hl, y1]], [aoB, aoB, aoT, aoT], code);
   for (const sx of [-1, 1]) if ((parts.end ?? parts.side) != null) S.quad([at(sx, y0, -1), at(sx, y0, 1), at(sx, y1, 1), at(sx, y1, -1)], [ex[0] * sx, 0, ex[2] * sx], parts.end ?? parts.side, [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]], [aoB, aoB, aoT, aoT], code);
+}
+// a steel sheet-pile face along a → b on the side sz (±1) of a wall of half width hw, from y0 to y1: the piles' pans in geometry
+// (SHEET: a trapezoid every pitch, out at the face, in by depth, each facet its own normal; code 1: the shader adds no bend of its
+// own), the wall's ends flat; uv: along (m), y
+export const SHEET = Object.freeze({ pitch: 0.6, depth: 0.16, prof: [[0, 0], [0.14, 0], [0.3, 1], [0.44, 1], [0.6, 0]], from: -0.9 });
+function sheetFace(S, a, b, y0, y1, hw, sz) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, e = [dx / L, dz / L], ez = [-e[1], e[0]];
+  const n = Math.max(1, Math.round(L / SHEET.pitch)), pitch = L / n;
+  const at = (s, d, y) => { const o = sz * (hw - d * SHEET.depth); return [a[0] + e[0] * s + ez[0] * o, y, a[1] + e[1] * s + ez[1] * o]; };
+  const yB = Math.max(y0, Math.min(SHEET.from, y1));
+  if (yB > y0) S.quad([at(0, 0, y0), at(L, 0, y0), at(L, 0, yB), at(0, 0, yB)], [ez[0] * sz, 0, ez[1] * sz], PART.sheet, [[0, y0], [L, y0], [L, yB], [0, yB]]);   // under the water: flat, silted
+  for (let k = 0; k < n; k++) for (let j = 0; j + 1 < SHEET.prof.length; j++) {
+    const [u0, d0] = SHEET.prof[j], [u1, d1] = SHEET.prof[j + 1], s0 = (k + u0 / SHEET.pitch) * pitch, s1 = (k + u1 / SHEET.pitch) * pitch;
+    const ds = s1 - s0, dd = (d1 - d0) * SHEET.depth;   // the facet's run along and its step inward
+    const nn = norm3([ez[0] * sz * ds + e[0] * dd * sz * sz, 0, ez[1] * sz * ds + e[1] * dd * sz * sz]);
+    S.quad([at(s0, d0, yB), at(s1, d1, yB), at(s1, d1, y1), at(s0, d0, y1)], nn, PART.sheet, [[s0, yB], [s1, yB], [s1, y1], [s0, y1]], undefined, 1);
+  }
 }
 // a box between two world points a, b (along), half width hw
 function boxAB(S, a, b, y0, y1, hw, parts, o) {
@@ -705,8 +722,26 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
       // the crib: sheet-pile walls (their pans are the shader's) and a concrete cap with a coping band
       for (let k = 1; k < bw.path.length; k++) {
         const a = bw.path[k - 1], b = bw.path[k];
-        boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: PART.sheet, end: PART.sheet });
-        boxAB(S, a, b, bw.crestY - 0.35, bw.crestY, bw.crestWidth / 2 + 0.12, { top: PART.concrete, side: PART.concrete, end: PART.concrete });
+        if (T.sheetPans) {
+          for (const sz of [-1, 1]) sheetFace(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, sz);
+          boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: null, end: PART.sheet });
+        } else boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: PART.sheet, end: PART.sheet });
+        // the cap: a cast beam 0.35 m deep, its top edges chamfered 4 cm (they catch the light: a real pour, not a slab)
+        const ch = 0.04, cw = bw.crestWidth / 2 + 0.12;
+        boxAB(S, a, b, bw.crestY - 0.35, bw.crestY - ch, cw, { top: null, side: PART.concrete, end: PART.concrete });
+        boxAB(S, a, b, bw.crestY - ch, bw.crestY, cw - ch, { top: PART.concrete, side: null, end: PART.concrete });
+        { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, ez = [-dz / L, dx / L];
+          for (const sz of [-1, 1]) {
+            const o0 = sz * cw, o1 = sz * (cw - ch), P0 = (p, o, y) => [p[0] + ez[0] * o, y, p[1] + ez[1] * o];
+            S.quad([P0(a, o0, bw.crestY - ch), P0(b, o0, bw.crestY - ch), P0(b, o1, bw.crestY), P0(a, o1, bw.crestY)], norm3([ez[0] * sz, 1, ez[1] * sz]), PART.concrete, [[0, o0], [L, o0], [L, o1], [0, o1]]);
+          }
+          // cast-iron bollards along a walking cap, every 10 m a little in from the basin side
+          if (bw.walk && T.sheetPans) for (let s0 = 4; s0 < L - 2; s0 += 10) {
+            const bx = a[0] + dx / L * s0 - ez[0] * (cw - 0.45), bz = a[1] + dz / L * s0 - ez[1] * (cw - 0.45);
+            cyl(S, bx, bz, [bw.crestY, bw.crestY + 0.42], 0.11, 10, PART.tyre, { rTop: 0.09 });
+            cyl(S, bx, bz, [bw.crestY + 0.42, bw.crestY + 0.5], 0.16, 10, PART.tyre, { capPart: PART.tyre, rTop: 0.14 });
+          }
+        }
       }
     }
     // the head's light (the plan's: red or green; none on an outer arm): a white post on a concrete base, the lantern, a cap

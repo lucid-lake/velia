@@ -791,6 +791,11 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
 - Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
   steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.
+- The walls up close (2026-12-02): on the full tier the piles' pans are geometry (harbourMesh.js SHEET: a trapezoid every 0.6 m,
+  0.16 m deep, from 0.9 m under the water to the cap; flat and silted below, flat on the lite tier); the dark coating worn to rust
+  in narrow runs from the cap, the lake's pale ring 0.2 to 0.45 m over the water, the wet band and an algae film at the line. The
+  cap's top edges chamfered 4 cm; cast concrete poured in 3 m bays each its own grey, speckle, runoff and rust bleed down its faces,
+  chips, lichen; cast-iron bollards every 10 m on the walking cap. Cost: +5.2k triangles on the full tier (55.3k), lite +40.
 - The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
   lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
   with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five

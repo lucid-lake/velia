@@ -81,8 +81,8 @@ test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn 
   assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2); assert.ok(LITE.counts.cars <= 8);
 });
 
-test('budgets: the full tier under 52k triangles (40k before the shore buildings\' gutters, drip beds and foundation shrubs), the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
-  assert.ok(FULL.I.length / 3 < 52000, `full ${FULL.I.length / 3}`);
+test('budgets: the full tier under 58k triangles (40k before the shore buildings\' gutters, drip beds and foundation shrubs and the sheet piles\' pans in geometry), the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
+  assert.ok(FULL.I.length / 3 < 58000, `full ${FULL.I.length / 3}`);
   assert.ok(LITE.I.length / 3 < 15000, `lite ${LITE.I.length / 3}`);
   assert.ok(LITE.V.byteLength < 0.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
   const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp, PART.concrete, PART.metal, PART.timber]);
@@ -178,4 +178,13 @@ test('the shore buildings weather from their own ground and eave: each house\'s 
   assert.ok(count(FULL, PART.shrub) > 500, 'shrubs on the full tier');
   assert.equal(count(LITE, PART.shrub), 0);
   assert.equal(H.shore.buildings.every((b) => Array.isArray(b.ring) && b.ring.every((g) => g > 0.3 && g < b.y)), true);
+});
+
+test('the sheet-pile walls: the full tier draws the pans in geometry (facets turned in and out every 0.6 m over the water), the lite keeps flat faces; the caps\' top edges chamfered; bollards on the walking cap', () => {
+  const facets = (M) => verts(M).filter((v) => v.part === PART.sheet && v.p[1] > 0).length;   // the faces' corners over the water
+  const len = H.breakwaters.reduce((t, b) => t + b.path.slice(1).reduce((u, p, i) => u + Math.hypot(p[0] - b.path[i][0], p[1] - b.path[i][1]), 0), 0);
+  assert.ok(facets(FULL) > 2 * 4 * 2 * (len / 0.6) * 0.9, `full ${facets(FULL)} for ${len.toFixed(0)} m`);   // two faces, four facets a pan, two corners up
+  assert.ok(facets(LITE) < 100, `lite ${facets(LITE)}`);
+  assert.ok(VF.some((v) => v.part === PART.concrete && v.n[1] > 0.6 && v.n[1] < 0.8), 'a chamfer');
+  assert.ok(VF.some((v) => v.part === PART.tyre && v.p[1] > 1.3 && v.p[1] < 1.8), 'a bollard on the walking cap');
 });

@@ -240,14 +240,50 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a = mix(hexLin(0x77716au) * 0.95, mix(stone, hexLin(0x4a4640u), mortar), k);
         m.rough = 0.92; m.spec = 0.5;
         break;
-      } m.a = hexLin(0xa29e95u) * (0.82 + 0.25 * nz(p.xz * 0.6)) * (1.0 - 0.3 * seam(uv.x, 3.0, 0.02)); m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9; }
-    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (their faces turned in the normal), rust streaks, the wet band
+      }
+      // cast concrete (the walls' caps, plinths, the ramp): poured in 3 m bays each its own grey, the joint between them, the
+      // aggregate's speckle, dark runoff and rust bleeding down its faces, its edges chipped, lichen and grime where feet never go
+      let vert = abs((*n).y) < 0.5;
+      let bay = floor(uv.x / 3.0);
+      m.a = hexLin(0x9a968cu) * (0.86 + 0.16 * hh(vec2f(bay, 61.0))) * (0.85 + 0.22 * nz(p.xz * 0.6 + vec2f(p.y))) * (0.92 + 0.12 * nz(uv * 14.0));
+      m.a *= 1.0 - 0.45 * seam(uv.x, 3.0, 0.025);
+      if (vert) {
+        let streak = smoothstep(0.45, 0.85, nz(vec2f(uv.x * 2.6, p.y * 0.5 + hh(vec2f(floor(uv.x * 2.6), 7.0)) * 5.0)));
+        m.a = mix(m.a, m.a * vec3f(0.62, 0.6, 0.57), streak * 0.5);
+        m.a = mix(m.a, hexLin(0x6a4a30u), smoothstep(0.7, 0.95, nz(vec2f(uv.x * 4.0, p.y * 0.7 + 3.0))) * 0.35);   // rust bleed
+      } else {
+        let edge = 1.0 - smoothstep(0.0, 0.35, abs(abs(uv.y) - 1.2));   // a walking cap's edges (1.2 m out)
+        m.a = mix(m.a, m.a * vec3f(0.84, 0.87, 0.78), smoothstep(0.5, 0.9, nz(uv * 0.7)) * 0.3);   // lichen and grime
+        m.a *= 1.0 - 0.15 * edge * nz(uv * 6.0);
+      }
+      m.a *= 1.0 - 0.25 * smoothstep(0.78, 0.95, nz(uv * 22.0 + vec2f(p.y * 9.0)));   // chips and pits
+      m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9;
+    }
+    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (code 1: in the geometry; else turned in the normal), the coating worn
+                          // through to rust in runs down from the cap and along the interlocks, the lake's pale ring above the water,
+                          // the wet band and a thin film of algae at the line, silted under the water
       let u = uv.x / 0.6; let f = fract(u) * 2.0 - 1.0; let fw = fwidth(u);
-      let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
-      *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
-      m.a = hexLin(0x4f5352u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.0, p.y * 0.3)));
-      m.a = mix(m.a, hexLin(0x6a3f26u), smoothstep(0.5, 0.9, nz(vec2f(uv.x * 4.0, p.y * 0.8))) * 0.55);
-      m.a = mix(m.a, m.a * 0.45, wet); m.rough = 0.6; m.metal = 0.4;
+      if (code == 0u) {
+        let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
+        *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
+      }
+      let top = 1.0 - smoothstep(0.0, 1.0, (0.85 - p.y) / 1.0);   // near the cap (the cap's foot at about 0.85 m over the lake)
+      m.a = hexLin(0x2f3334u) * (0.8 + 0.3 * nz(vec2f(uv.x * 1.5, p.y * 0.4)));   // the dark coating, uneven
+      // rust: narrow runs hanging from the cap and the interlocks (the pans' corners), longer in some columns, bleeding orange-brown
+      let col = floor(uv.x * 9.0); let runL = 0.3 + 1.2 * hh(vec2f(col, 2.0));
+      let inter = 1.0 - smoothstep(0.0, 0.25, min(fract(u), 1.0 - fract(u)) * 2.0);   // at the interlocks
+      let run = smoothstep(0.5, 0.85, nz(vec2f(uv.x * 9.0, p.y * 0.35 + hh(vec2f(col, 4.0)) * 9.0))) * (1.0 - smoothstep(0.0, runL, 0.85 - p.y));
+      let rust = clamp(max(run, inter * 0.25 * nz(vec2f(uv.x * 2.0, p.y * 1.3))) + top * 0.35 * nz(vec2f(uv.x * 6.0, p.y * 3.0)), 0.0, 1.0);
+      let rustC = mix(hexLin(0x5a2e17u), hexLin(0x8a4a22u), nz(vec2f(uv.x * 8.0, p.y * 2.0)));
+      m.a = mix(m.a, rustC, rust * 0.85);
+      // the lake's ring: a pale band of dried silt and lime the falling lake leaves, 0.25 to 0.8 m over the water, streaked
+      let ring = smoothstep(0.18, 0.26, p.y) * (1.0 - smoothstep(0.34, 0.46 + 0.1 * nz(vec2f(uv.x * 0.8, 1.0)), p.y));
+      m.a = mix(m.a, hexLin(0x9a9584u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.5, p.y * 6.0))), ring * 0.4 * (0.5 + 0.5 * nz(vec2f(uv.x * 0.6, 3.0))));
+      // the wet band and the algae film at the line
+      let alg = smoothstep(-0.35, -0.05, p.y) * (1.0 - smoothstep(0.05, 0.22, p.y));
+      m.a = mix(m.a, m.a * 0.45, wet);
+      m.a = mix(m.a, hexLin(0x3c4426u) * (0.7 + 0.5 * nz(vec2f(uv.x * 5.0, p.y * 12.0))), alg * 0.7);
+      m.rough = mix(mix(0.72, 0.9, rust), 0.4, wet); m.metal = mix(0.1, 0.0, rust); m.spec = mix(0.45, 0.8, wet);
       // under the water: the pans grown over with the lake's pale silt and algae (bare steel read as a black box through clear water)
       let under = 1.0 - smoothstep(-1.8, -0.3, p.y);   // the same ramp with low < high (a reversed smoothstep is undefined in WGSL)
       m.a = mix(m.a, hexLin(0x8a8466u) * (0.8 + 0.35 * nz(vec2f(uv.x * 0.7, p.y * 0.5))), under * 0.85);
