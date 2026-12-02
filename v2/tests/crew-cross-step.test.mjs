@@ -32,7 +32,7 @@ function cross(dir) {
   }
   const r = { ahead: 0, front: -9, straight: 0, tummy: 0, tilt: 0, n: 0 };
   for (let i = 0; i + 15 < F.length; i++) {
-    const x = F[i], y = F[i + 15]; if (!x.moving || x.hip[1] - HALCYON.sole < 0.8) continue;   // (upright: rising off and sitting back onto a seat the hips pass the feet, as anyone's do)
+    const x = F[i], y = F[i + 15]; if (!x.moving || !(Math.abs(x.hip[0]) < 0.72 || x.hip[1] - HALCYON.sole >= 0.8)) continue;   // (on her feet, upright or crouched to the holds: inboard of the seats' fronts or at standing height; rising off and sitting back onto a seat the hips pass the feet, as anyone's do)
     const d = [y.hip[0] - x.hip[0], 0, y.hip[2] - x.hip[2]], l = len(d); if (l < 0.06) continue;   // (walking: at least 0.24 m/s on her way)
     const u = [d[0] / l, 0, d[2] / l], hp = dot(x.hip, u), fp = x.feet.map((f) => dot(f, u)), pl = fp.filter((_, k) => x.planted[k]);
     r.n++;
