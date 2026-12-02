@@ -15,6 +15,7 @@ export const V2_ROWS = Object.freeze([
   on('gov', 'the dynamic-resolution governor (?gov=0 pins the scale; off anyway under ?headless)'),
   on('pace', 'perf(v2) phone 30 fps: a phone or tablet held at 30 fps by the frame limiter (engine/pacer.js; ?pace=0: every vsync, the A/B; off anyway under ?headless and on a desk)'),
   num('maxpx', 3.4e6, 'the pixel budget of the backing canvas, px (Cold Smoke: 3.4 Mpx)'),
+  str('genn', 'the gennaker\'s look (render/boat.js GK_LOOKS): unset, the tri-radial navy over cream (the default); ?genn=b the horizontal-cut navy-to-cream steps; =old the first look (navy, one brass stripe, a cream head)'),
   num('dpr', 2, 'the device-pixel-ratio cap'),
   num('msaa', 4, 'samples of the HDR scene target: 4 (the default since M1: the horizon and the far waves) or 1'),
   num('scale', 1, 'the starting render scale (0.5–1); the governor moves it from here'),
