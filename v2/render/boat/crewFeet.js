@@ -8,7 +8,9 @@
 //   F.update(t, want, wantYaw, hip?)  want [[x, z], [x, z]] (HULL frame: x starboard, z aft), wantYaw [a, a] (the toes' way, rad:
 //                                     (cos a, sin a) in x-z); t the clock (s); hip [x, z, reach?]: the foot left furthest behind it steps first;
 //                                     reach (m, across the deck): a planted foot further from the hips than the leg reaches steps
-//   F.foot(i) → { x, z, lift (m above the planted height), yaw, planted }      F.reset()
+//   F.foot(i) → { x, z, lift (m above the planted height), yaw, planted, q (the swing's progress 0-1, -1 planted) }      F.reset()
+//   F.next → the foot swinging now, else the one that steps next (out of place, most behind), else -1: the other one is the
+//            stance foot the hips carry the weight over (render/boat/crew.js), before the lift as well as during the swing
 export const FEET = Object.freeze({
   tol: 0.045,       // m: a foot further than this from where it is wanted steps
   yawTol: 0.5,      // rad: a foot turned further than this from its wanted way steps (a pivot step as the body turns round)
@@ -19,6 +21,8 @@ export const FEET = Object.freeze({
   leadMax: 0.12,    // m
   lift: Object.freeze([0.035, 0.11]),   // m: the toe's clearance, a shuffle to a full step
   fix: 0.7,         // the swing's share after which its landing spot is fixed (the foot comes down where it was aimed)
+  farShare: 0.5,    // the share of the double support kept when a foot is out of the leg's reach
+  pickShare: 1,     // the share of the double support kept after the foot to go is picked (the weight moves over the other one first)
   forceM: 0.38,     // m: a foot this far from where it is wanted steps at once, whatever the other is doing (a stumble's catch)
 });
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -29,7 +33,7 @@ export function createFeet(K = FEET) {
   const mk = () => ({ x: 0, z: 0, yaw: 0, q: -1, dur: 0.3, fx: 0, fz: 0, fyaw: 0, tx: 0, tz: 0, tyaw: 0, len: 0, out: { x: 0, z: 0, lift: 0, yaw: 0, planted: true } });
   const F = [mk(), mk()];
   const prevWant = [[0, 0], [0, 0]], vel = [[0, 0], [0, 0]];
-  const st = { t: -1, init: false, down: 0, steps: 0 };
+  const st = { t: -1, init: false, down: 0, steps: 0, next: -1, pick: -1, pickT: 0 };
   function aimOf(f, i, want, wantYaw) {
     const lx = clamp(vel[i][0] * f.dur * K.lead, -K.leadMax, K.leadMax), lz = clamp(vel[i][1] * f.dur * K.lead, -K.leadMax, K.leadMax);
     f.tx = want[i][0] + lx; f.tz = want[i][1] + lz; f.tyaw = wantYaw[i];
@@ -69,27 +73,33 @@ export function createFeet(K = FEET) {
     const err = (i) => { const f = F[i]; return Math.hypot(want[i][0] - f.x, want[i][1] - f.z) + 0.12 * Math.max(0, Math.abs(wrap(wantYaw[i] - f.yaw)) - K.yawTol * 0.5) + (hip ? 0.8 * Math.max(0, Math.hypot(hip[0] - f.x, hip[1] - f.z) - 0.3) : 0); };
     const far = (i) => { if (!hip || !(hip[2] > 0)) return false; const d = Math.hypot(hip[0] - F[i].x, hip[1] - F[i].z); return d > hip[2] && Math.hypot(hip[0] - want[i][0], hip[1] - want[i][1]) < d - 0.03; };   // out of reach, and its wanted place nearer
     const out = (i) => { const f = F[i]; return Math.hypot(want[i][0] - f.x, want[i][1] - f.z) > K.tol || Math.abs(wrap(wantYaw[i] - f.yaw)) > K.yawTol || far(i); };
-    if (swinging < 0 && (st.down >= K.stance || far(0) || far(1))) {
-      const e0 = out(0) ? err(0) : -1, e1 = out(1) ? err(1) : -1;
-      if (e0 > 0 || e1 > 0) { const i = e0 >= e1 ? 0 : 1; start(F[i], i, want, wantYaw); }
+    // (the foot to go is picked as the double support begins and kept through it: the weight goes over the other one first, so
+    // the pick does not change under it; re-picked only if the picked foot is no longer out of place)
+    if (swinging < 0 && (st.pick < 0 || !out(st.pick))) { const e0 = out(0) ? err(0) : -1, e1 = out(1) ? err(1) : -1, p0 = st.pick; st.pick = e0 < 0 && e1 < 0 ? -1 : e0 >= e1 ? 0 : 1; if (st.pick !== p0) st.pickT = 0; }
+    if (st.pick >= 0) st.pickT += dt;
+    if (swinging < 0 && st.pick >= 0 && st.pickT >= K.stance * K.pickShare && (st.down >= K.stance || ((far(0) || far(1)) && st.down >= K.stance * K.farShare))) {   // (out of reach: a shorter double support, never none: the weight goes over first)
+      const i = st.pick; st.pick = -1; start(F[i], i, want, wantYaw);
     } else if (swinging >= 0) {
       const o = 1 - swinging, f = F[o];
       if (Math.hypot(want[o][0] - f.x, want[o][1] - f.z) > K.forceM && F[swinging].q > 0.6) start(f, o, want, wantYaw);
     }
+    // the foot in the air, or the one due to go next (the other bears the weight)
+    st.next = F[0].q >= 0 ? 0 : F[1].q >= 0 ? 1 : st.pick;
   }
   function foot(i) {
     const f = F[i], o = f.out;
-    if (f.q < 0) { o.x = f.x; o.z = f.z; o.lift = 0; o.yaw = f.yaw; o.planted = true; return o; }
+    if (f.q < 0) { o.x = f.x; o.z = f.z; o.lift = 0; o.yaw = f.yaw; o.planted = true; o.q = -1; return o; }
     const e = smooth(0.1, 0.9, f.q), len = Math.hypot(f.tx - f.fx, f.tz - f.fz);
     o.x = f.fx + (f.tx - f.fx) * e; o.z = f.fz + (f.tz - f.fz) * e;
     o.yaw = f.fyaw + wrap(f.tyaw - f.fyaw) * e;
     o.lift = (K.lift[0] + (K.lift[1] - K.lift[0]) * smooth(0.05, 0.4, len)) * Math.sin(Math.PI * f.q) ** 0.7;
-    o.planted = false;
+    o.planted = false; o.q = f.q;
     return o;
   }
   return {
     update, foot,
     get stats() { return { steps: st.steps }; },
-    reset() { st.init = false; st.t = -1; for (const f of F) f.q = -1; },
+    get next() { return st.next; },
+    reset() { st.init = false; st.t = -1; st.pick = -1; st.next = -1; for (const f of F) f.q = -1; },
   };
 }
