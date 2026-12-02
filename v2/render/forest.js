@@ -38,17 +38,19 @@ import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the tree lin
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
 // width R (≥ rho), the kind (0 pine clumps, 1 fir whorls, 2 cedar, 3 snag, 4 shrub dome), tiers, droop, trunk radius;
-// the needle and bark albedos (linear: v1's species colours, src/forest/species.js)
+// the needle and bark albedos (linear: v1's species colours, src/forest/species.js). 2026-12-02 (the owner: the near cards
+// read as game assets, a lime-green fir): every needle darker and greyer (Jeffrey pine a dark grey-green, the firs a dark
+// blue-green, the cedar no longer yellow-green), the pine's bark the Jeffrey's cinnamon plates, the red fir's redder
 // T1: a frame wide enough for the whole crown (R = the mesh's reach + about 0.01: the bake clips no bough;
 // v2/tests/forest-trees.test.mjs), rho the crown's widest radius as built (so a lidar crown maps onto the tree's own
 // width); quieter bark (the pine's and the cedar's toward grey-brown, the red fir's less red) and a quieter snag (0.25,
 // from a bleached 0.50); then the six variants (layers 7–12: forest/trees.js SPECIES), each with its species' colours
 const BASE_SHAPES = [
-  { id: 'pine', cb: 0.40, rho: 0.19, R: 0.22, kind: 0, tiers: 10, droop: 0.12, trunk: 0.018, needle: [0.040, 0.068, 0.050], bark: [0.20, 0.16, 0.12] },
-  { id: 'lodgepole', cb: 0.45, rho: 0.11, R: 0.15, kind: 0, tiers: 12, droop: 0.05, trunk: 0.017, needle: [0.044, 0.074, 0.042], bark: [0.26, 0.22, 0.17] },
-  { id: 'whitefir', cb: 0.05, rho: 0.215, R: 0.268, kind: 1, tiers: 16, droop: 0.22, trunk: 0.020, needle: [0.028, 0.058, 0.052], bark: [0.26, 0.25, 0.22] },
-  { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.022, 0.048, 0.046], bark: [0.22, 0.15, 0.12] },
-  { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.050, 0.080, 0.036], bark: [0.24, 0.17, 0.12] },
+  { id: 'pine', cb: 0.40, rho: 0.19, R: 0.22, kind: 0, tiers: 10, droop: 0.12, trunk: 0.018, needle: [0.030, 0.043, 0.036], bark: [0.20, 0.125, 0.085] },
+  { id: 'lodgepole', cb: 0.45, rho: 0.11, R: 0.15, kind: 0, tiers: 12, droop: 0.05, trunk: 0.017, needle: [0.032, 0.047, 0.034], bark: [0.22, 0.18, 0.14] },
+  { id: 'whitefir', cb: 0.05, rho: 0.215, R: 0.268, kind: 1, tiers: 16, droop: 0.22, trunk: 0.020, needle: [0.022, 0.039, 0.033], bark: [0.24, 0.23, 0.21] },
+  { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.019, 0.034, 0.031], bark: [0.19, 0.12, 0.09] },
+  { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
   { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
   { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.046, 0.064, 0.028], bark: [0.17, 0.12, 0.09] },   // M5d: v1's manzanita (species.js 0.105, 0.138, 0.066) at the level v1's shaded leaf cards read on screen (cam I: v1 46,56,34; v1's full value read 96,113,85 under v2's light)
 ];
@@ -59,7 +61,7 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   variant('whitefir-young', 'whitefir', { cb: 0.03, rho: 0.18, R: 0.222 }),
   variant('whitefir-old', 'whitefir', { cb: 0.08, rho: 0.225, R: 0.28 }),
   variant('redfir-young', 'redfir', { cb: 0.04, rho: 0.165, R: 0.202 }),
-  variant('redfir-old', 'redfir', { cb: 0.10, rho: 0.22, R: 0.275 }),
+  variant('redfir-old', 'redfir', { cb: 0.10, rho: 0.22, R: 0.3 }),
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => d >= N_LAYERS || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
@@ -80,7 +82,8 @@ const v3 = (a) => `vec3f(${a.map(f).join(', ')})`;
 // (render/sky.js skyIrrN) carry the light from under the horizon now, as v1's environment does
 export const CARD_CUT = 0.6;
 // T1: sunSide (the sun on the lit side, × 1.3), tips (the outer sprays' extra sun), skyFloor (the sky the crown's deepest sees)
-export const TREE_LIGHT = Object.freeze({ trans: [1.6, 1.8, 0.55], sunSide: 1.3, tips: 0.35, skyFloor: 0.28 });
+// 2026-12-02: the light through the needles less yellow, the lit side and tips quieter, the crown's inside darker (its own shade)
+export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16 });
 
 const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
@@ -242,7 +245,12 @@ struct FO { @location(0) a: vec4f, @location(1) b: vec4f }
   N = normalize(N + fac * select(select(1.1, 0.8, k > 4.5), 0.3, bark));
   // the needles' tone: a broad patchiness, the bough's own, more open boughs a little fresher; bark its plates
   var tone = saturate(0.55 * vn3(pm * 0.23 + vec3f(3.1, 0.0, 7.7)) + 0.30 * hash11(sd * 1.37 + f32(P.layer)) + 0.20 * v.mat.z);
-  if (bark) { tone = saturate(0.3 + 0.7 * vn3(pm * vec3f(5.0, 0.9, 5.0) + vec3f(f32(P.layer) * 7.0))); }
+  if (bark) {
+    // plated bark: irregular plates a hand to a forearm long, up the stem, split by dark fissures; each plate its own shade
+    let pq = pm * vec3f(3.2, 0.85, 3.2) + vec3f(f32(P.layer) * 7.0);
+    let pl = vn3(pq); let fis = smoothstep(0.08, 0.2, abs(pl - 0.5) * (1.0 + vn3(pq * 2.3)));
+    tone = saturate((0.25 + 0.75 * fis) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
+  }
   var o: FO;
   o.a = vec4f(N * 0.5 + 0.5, 1.0);
   o.b = vec4f(saturate(0.5 + v.ud.y / (2.0 * (P.R + 0.5))), saturate(v.mat.y * (0.3 + 0.7 * v.mat.z)), tone, select(0.0, 1.0, bark));
@@ -560,9 +568,9 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.rot = vec4f(cy, sy, h / sxz, 0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u));
   o.ofs = vec4f(ofs, h);
   o.dW = vec4f(rotY(vec3f(d.x * sxz, d.y * h, d.z * sxz), cy, sy), S.rho * sxz);
-  // T1: a hue per tree, ± 6 % toward yellow-green or blue-green (a red fir leans blue)
-  let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.0, 0.45, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f(vec3f(1.0) + 0.06 * hk * vec3f(0.8, 0.3, -1.0), 0.5 * h * (1.0 - S.cb));
+  // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
+  let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)), 0.5 * h * (1.0 - S.cb));
   return o;
 }
 fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
@@ -615,7 +623,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   let rs = dot(rel.xz, sh2);
   var ownS = smoothstep(mix(-0.45, -0.8, hq * hq), 0.25, rs / (v.dW.w * (1.0 - 0.8 * hq) + 0.3));
   ownS = max(ownS, smoothstep(0.55, 0.95, n.y) * (0.25 + 0.45 * hq) * saturate(s.y * 4.0 + 0.1));
-  ownS *= mix(1.0, smoothstep(0.12, 0.55, B.y), 0.6);
+  ownS *= mix(1.0, smoothstep(0.12, 0.55, B.y), 0.78);   // (2026-12-02: deep in the crown little sun: the clumps shade each other)
   if (layer == 6u) { ownS = mix(1.0, ownS, 0.5); }   // a shrub is a mound, not a crown on a stem: its far side half
   // M5c: the terrain's shadow where the pixel stands (near cards 4 taps, far cards one)
   let distC = distance(v.world, F.cam.xyz);
@@ -624,7 +632,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   // the albedo, chosen here: the species' needles by the tone (a tree its own tint), or its bark
   var alb = NEEDLE[layer] * (0.72 + 0.56 * B.z) * v.rot.w * v.hue.xyz;   // T1: × the tree's hue
   if (layer == 6u) { alb = NEEDLE[layer] * (0.45 + 0.60 * B.z); }   // M5d: v1's manzanita leaf value 0.55–1.3 (lower: the sun now reaches its whole lit side)
-  alb = mix(alb, BARK[layer] * (0.75 + 0.5 * B.z) * select(0.6, 1.0, layer == 5u), B.w);   // (a live stem in its crown's half-light reads darker than its albedo; the snag bleached)
+  alb = mix(alb, BARK[layer] * (0.4 + 0.75 * B.z) * select(0.75, 1.0, layer == 5u), B.w);   // (2026-12-02: the bark's plates and fissures at full contrast, B.z the bake's plates)   // (a live stem in its crown's half-light reads darker than its albedo; the snag bleached)
   let thin = 1.0 - B.w;
   let ndl = dot(n, s);
   let back = saturate(dot(-V, s)); let rim = pow(1.0 - saturate(dot(n, V)), 2.5);
