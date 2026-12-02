@@ -61,7 +61,7 @@ Lake Tahoe has a monster story. In Velia you can play it. Tessie is a creature m
 
 ## Album
 
-Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's two are above.
+Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's first two are above.
 
 <table>
 <tr>
@@ -73,7 +73,8 @@ Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's two
 <td><a href="brand/stills/load-milkyway-1920.webp"><img src="brand/stills/load-milkyway-1280.webp" alt="The Milky Way arching over the dark ridges and the lake" width="100%"></a><br><sub>The Milky Way at anchor.</sub></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><a href="brand/stills/load-rainbow-1920.webp"><img src="brand/stills/load-rainbow-1280.webp" alt="A double rainbow over Lake Tahoe after the storm, a white sailboat below it" width="50%"></a><br><sub>A double rainbow after the storm.</sub></td>
+<td><a href="brand/stills/load-tessie-1920.webp"><img src="brand/stills/load-tessie-1280.webp" alt="Tessie's neck and tail rise from the open lake at last light, a sailboat behind her and pink clouds over the dark ridges" width="100%"></a><br><sub>Tahoe Tessie at last light.</sub></td>
+<td><a href="brand/stills/load-rainbow-1920.webp"><img src="brand/stills/load-rainbow-1280.webp" alt="A double rainbow over Lake Tahoe after the storm, a white sailboat below it" width="100%"></a><br><sub>A double rainbow after the storm.</sub></td>
 </tr>
 </table>
 
