@@ -76,22 +76,22 @@ export const CLOTH_AMB = Object.freeze({ k: 2.3, d: 0.45, back: Object.freeze({ 
 export const GK_CLOTH = Object.freeze({ navy: [0.0194, 0.0395, 0.147], brass: [0.584, 0.371, 0.102] });
 // the gennaker's looks: a is the default (picked 2026-12-01); ?genn=b the other candidate, ?genn=old the first look (GK_CLOTH: navy,
 // one brass stripe, a cream head). a and b are nylon: a little
-// glossier and more translucent than the Dacron (rough, transmit); the seams a double layer that darkens against the sun,
+// more translucent than the Dacron (transmit) with a soft satin sheen (rough 0.88, spec 0.3: no tight sun band); the seams a double layer that darkens against the sun,
 // drawn coverage-true (gkSeam: a sub-pixel seam fades, it never widens), so they hold still from the follow camera
 //   a  tri-radial: radial head panels (lines of constant u meet at the head), a horizontal-cut belly, clew and tack radials;
 //      navy head and belly, one lake-blue belly panel, cream foot corners (the colours change on the seams, as cut cloth does)
 //   b  horizontal cut, a stepped gradient by panel: deep navy at the head down to cream at the foot; a cream ring mark up high
 export const GK_LOOKS = Object.freeze({
-  a: Object.freeze({ navy: '#1F2E57', lake: '#5E86AE', cream: '#EFE6D2', seam: '#55689A', rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6, headW: 0.05, seamLift: 0.7 }),
-  b: Object.freeze({ bands: Object.freeze(['#EFE6D2', '#D7DCD8', '#A9BDCB', '#7593B2', '#4C6A93', '#324C78', '#24375F', '#1C2A4C', '#172241']), rough: 0.5, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
+  a: Object.freeze({ navy: '#1F2E57', lake: '#5E86AE', cream: '#EFE6D2', seam: '#55689A', rough: 0.88, spec: 0.3, transmit: 0.3, seamW: 0.035, seamK: 0.6, headW: 0.05, seamLift: 0.7 }),
+  b: Object.freeze({ bands: Object.freeze(['#EFE6D2', '#D7DCD8', '#A9BDCB', '#7593B2', '#4C6A93', '#324C78', '#24375F', '#1C2A4C', '#172241']), rough: 0.88, spec: 0.3, transmit: 0.3, seamW: 0.035, seamK: 0.6 }),
 });
 const v3 = (hex) => `vec3f(${hexLinear(hex).map((x) => x.toFixed(5)).join(', ')})`;
 const GK_SEAM_FN = 'fn gkSeam(x: f32, period: f32, wm: f32) -> f32 { let fw = max(fwidth(x), 1e-5); let d = abs(fract(x / period + 0.5) - 0.5) * period; let we = max(wm, fw); return (wm / we) * (1.0 - smoothstep(we * 0.5 - fw * 0.5, we * 0.5 + fw * 0.5, d)); }';
 // the look's module-scope WGSL (its colours, gkSeam) and its body in clothCol (sets seam and gkBase); '' for the default
 function gkLookDecl(id) {
   const L = GK_LOOKS[id];
-  if (!L) return 'const GK_LOOK = 0; const GK_ROUGH = ROUGH; const GK_TAU = CTAU;';
-  const nylon = `const GK_LOOK = 1; const GK_ROUGH = ${L.rough}; const GK_TAU = ${L.transmit};\n${GK_SEAM_FN}\n`;
+  if (!L) return 'const GK_LOOK = 0; const GK_ROUGH = ROUGH; const GK_TAU = CTAU; const GK_SPEC = 1.0;';
+  const nylon = `const GK_LOOK = 1; const GK_ROUGH = ${L.rough}; const GK_TAU = ${L.transmit}; const GK_SPEC = ${L.spec};\n${GK_SEAM_FN}\n`;
   if (id === 'a') return `${nylon}const GKA_NAVY = ${v3(L.navy)}; const GKA_LAKE = ${v3(L.lake)}; const GKA_CREAM = ${v3(L.cream)}; const GKA_SEAM = ${v3(L.seam)};`;
   return `${nylon}fn gkBand(i: f32) -> vec3f { ${L.bands.slice(0, -1).map((c, j) => `if (i < ${j}.5) { return ${v3(c)}; }`).join(' ')} return ${v3(L.bands.at(-1))}; }`;
 }
@@ -559,13 +559,15 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let eSky = clothAmb(mix(amb, LIGHT.sky.rgb * (0.5 + 0.5 * n.y) + amb + LIGHT.sky.rgb * 0.25 * (0.5 - 0.5 * n.y), day), mix(1.0, CLOTH_AMB_K * (1.0 - CLOTH_AMB_BW * pow(max(back, 1e-6), CLOTH_AMB_BP) * smoothstep(0.0, CLOTH_AMB_BS, s.y)), day), CLOTH_AMB_D * day);
   // the night light through the cloth from its far side (the moon behind the sail: CTAU per layer, as the sun's below)
   let rgh = select(ROUGH, GK_ROUGH, isGk); let tau = select(CTAU, GK_TAU, isGk);   // the gennaker's nylon (GK_LOOKS; the default: the Dacron's)
+  // coated ripstop nylon has a soft satin sheen, never a tight band: rough, and its specular weighted down (GK_SPEC; 1 for the Dacron)
+  let spk = select(1.0, GK_SPEC, isGk);
   let thru = (1.0 - day) * tau * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam);
   let F0 = vec3f(0.04);
   let fres = F0 + (1.0 - F0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   var col = alb / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // three: Lambert, no (1 − F) on the diffuse
-  col += ggxSpec(n, V, s, rgh, F0) * eSun * sh;
+  col += ggxSpec(n, V, s, rgh, F0) * eSun * sh * spk;
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
-  col += skyMirror(R) * fres * (1.0 - 0.7 * rgh);   // the environment's specular, blurred at 0.72
+  col += skyMirror(R) * fres * (1.0 - 0.7 * rgh) * spk;   // the environment's specular, blurred at 0.72
   // the sun through the cloth (back, above), each layer passing ≈ 0.45; the UV strip blocks it
   col += eSun / PI * tau * pow(0.45, layers) * (1.0 - uvStrip) * back * base;
   col += thru / PI * base;
