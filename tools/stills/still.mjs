@@ -4,6 +4,8 @@
 //         "q": { "mode": "sail", "hour": 23, … }   the page's URL rows (headless and the fixed backing are added)
 //         "cam": { "frame": "boat" | "world", "pos": [x, y, z], "at": [x, y, z] | "boat", "atOff": [x, y, z], "fov": 30 } }
 // frame "boat": pos/at in the boat's frame (x starboard, y up, z ahead) at each warm frame (the camera rides with her);
+// frame "tessie": pos/at in Tessie's frame (origin her spine frame cam.ref, 20 by default, 0 the nose; z along her swim, x her
+// right), or at "boat"; needs a primeCam (her sighting is placed in the URL's view) and a fallback { pos, at } until she exists.
 // "world": world metres (x east, y up, z south). The URL carries ?campos/?camlook for the first frame's priming (the
 // ground's detail is primed about the eye); then the camera is set through window.__velia.camera each frame.
 // Draws at w·ss × h·ss, screenshots it and Lanczos-downsamples to w × h (PNG). PORT env: the stills Vite (5620).
@@ -41,8 +43,19 @@ await p.addStyleTag({ content: 'body *:not(:has(canvas[data-film])):not(canvas[d
 const log = await p.evaluate(async ([cam, warm, step, until, maxWarm, info]) => {
   const V = window.__velia, toWorld = (st, o) => { const s = Math.sin(st.heading), c = Math.cos(st.heading); return [st.x + o[0] * c + o[2] * s, o[1], st.z + o[0] * s - o[2] * c]; };
   const pose = (st) => {
-    const eye = cam.frame === 'boat' ? toWorld(st, cam.pos) : cam.pos;
-    let at = cam.atWorld ? cam.atWorld.slice() : cam.at === 'boat' ? [st.x, 0, st.z] : (cam.frame === 'boat' ? toWorld(st, cam.at) : cam.at.slice());
+    if (cam.frame === 'tessie') {   // her frame: origin her spine at cam.ref (frame index, 0 the nose), z along her swim, x her right
+      const sp = V.tessie?.sim?.state?.spine;
+      if (sp) {
+        const k = cam.ref ?? 20, a = cam.fwdFrom ?? [12, 30], o = k * 8;
+        let fx = sp[a[0] * 8] - sp[a[1] * 8], fz = sp[a[0] * 8 + 2] - sp[a[1] * 8 + 2]; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+        const W = (q) => [sp[o] - fz * q[0] + fx * q[2], q[1], sp[o + 2] + fx * q[0] + fz * q[2]];
+        let at = cam.at === 'boat' ? [st.x, 0, st.z] : W(cam.at);
+        if (cam.atOff) at = [at[0] + cam.atOff[0], at[1] + cam.atOff[1], at[2] + cam.atOff[2]];
+        return { eye: W(cam.pos), at };
+      }
+    }
+    const eye = cam.frame === 'boat' ? toWorld(st, cam.pos) : cam.frame === 'tessie' ? (cam.fallback?.pos ?? [st.x, 2, st.z + 30]) : cam.pos;
+    let at = cam.frame === 'tessie' ? (cam.fallback?.at ?? [st.x, 0, st.z]) : cam.atWorld ? cam.atWorld.slice() : cam.at === 'boat' ? [st.x, 0, st.z] : (cam.frame === 'boat' ? toWorld(st, cam.at) : cam.at.slice());
     if (!cam.atWorld && cam.frame === 'boat' && Array.isArray(cam.at)) at[1] = cam.at[1];
     if (cam.atOff) at = [at[0] + cam.atOff[0], at[1] + cam.atOff[1], at[2] + cam.atOff[2]];
     return { eye, at };
@@ -61,7 +74,8 @@ const log = await p.evaluate(async ([cam, warm, step, until, maxWarm, info]) => 
   let i = 0, hit = !U;
   for (; i < warm || (!hit && i < maxWarm); i++) { r = set(); if (step) await V.renderOnce(); else await V.drawOnce(); if (U && i >= warm - 1 && U(V)) { hit = true; break; } }
   r = set(); await V.drawOnce();
-  return { ...r, frames: i, hit, info: I ? I(V) : null };
+  const sp = V.tessie?.sim?.state?.spine, tz = sp ? { nose: [sp[0], sp[1], sp[2]].map((v) => +v.toFixed(2)), mid: [sp[160], sp[161], sp[162]].map((v) => +v.toFixed(2)), tail: [sp[504], sp[505], sp[506]].map((v) => +v.toFixed(2)), phase: V.tessie.sim.state.phase, t: +(+V.tessie.sim.state.t).toFixed(2) } : null;
+  return { ...r, frames: i, hit, tessie: tz, info: I ? I(V) : null };
 }, [cam, WARM, spec.step !== false, spec.until ?? null, spec.maxWarm ?? 2000, spec.info ?? null]);
 const big = resolve(out, `${spec.name}-big.png`);
 await p.screenshot({ path: big, type: 'png', timeout: 300000 });
