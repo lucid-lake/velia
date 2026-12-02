@@ -49,7 +49,7 @@ test('the gait: the pelvis over the stance foot through a step, moving with each
       t0 ??= x.t; t1 = x.t;
       for (let f = 0; f < 2; f++) if (x.feet[f][1] > sole + 1e-4 && !(p.feet[f][1] > sole + 1e-4)) { from[f] = p.feet[f]; lifts.push(i); }
       const sw = [lifted(x.feet[0]), lifted(x.feet[1])];
-      if (x.hip[1] - HALCYON.sole < 0.78) continue;   // (upright, walking: rising off and sitting onto a seat it bears her)
+      if (!(Math.abs(x.hip[0]) < 0.72 || x.hip[1] - HALCYON.sole >= 0.78)) continue;   // (on her feet, walking (upright, or crouched to the holds under heel): rising off and sitting onto a seat it bears her)
       if (sw[0] === sw[1]) continue;
       const w = sw[0] ? 0 : 1, s = 1 - w, dS = Math.hypot(x.hip[0] - x.feet[s][0], x.hip[2] - x.feet[s][2]), dW = Math.hypot(x.hip[0] - x.feet[w][0], x.hip[2] - x.feet[w][2]);
       const o = dW - dS;   // the pelvis nearer the stance foot than the one in the air: + over the stance foot's side
@@ -58,7 +58,7 @@ test('the gait: the pelvis over the stance foot through a step, moving with each
     const share = over / mid, rate = lifts.length / (t1 - t0);
     let still = 0;
     for (let k = 0; k + 1 < lifts.length; k++) {   // the pelvis's path (not its net move: a side step sways it there and back) from a lift to the next
-      if (F[lifts[k]].hip[1] - HALCYON.sole < 0.75) continue;   // (standing: on the seat it bears her)
+      if (!(Math.abs(F[lifts[k]].hip[0]) < 0.72 || F[lifts[k]].hip[1] - HALCYON.sole >= 0.75)) continue;   // (standing: on the seat it bears her)
       let path = 0; for (let i = lifts[k] + 1; i <= lifts[k + 1]; i++) path += Math.hypot(F[i].hip[0] - F[i - 1].hip[0], F[i].hip[2] - F[i - 1].hip[2]);
       if (path < 0.03) still++;
     }
