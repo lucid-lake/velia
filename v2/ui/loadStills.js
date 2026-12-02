@@ -1,16 +1,17 @@
 // The loading page's stills: real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
-// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat and the fireworks); the other files stay in
+// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat, Emerald Bay, the fireworks); the other files stay in
 // brand/stills but out of the turn and out of the build (v2/vite.config.js copies only LOAD_STILLS). One still per load: the
 // first-paint script in index.html (tools/loading_shell.py V2_STILL_JS) reads the id this module saved on the visit before and
 // preloads only that one; a first visit gets the glass boat. A slow load (still running after
 // ROTATE.afterMs) brings in the others and cross-fades every ROTATE.everyMs; a fast load never fetches them. Save-Data or a
-// slow link keeps the one still. A phone never shows the fireworks (src/core/features.js loadStillFireworks).
+// slow link keeps the one still. A phone shows the glass boat alone (src/core/features.js loadStillFireworks: off on a phone).
 //   stillsFor({ fireworks })             the ids this device shows, in turn
 //   nextAfter(id, list)                  the still for the next visit
 //   rotationFrom(id, list)               the others, in turn after id (what a slow load cross-fades through)
 //   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
 //   installLoadStills({ root, store, fireworks, … })   the page: saves the next visit's still, rotates on a slow load
-export const LOAD_STILLS = Object.freeze(['glassboat', 'fireworks']);   // only the stills at the wallpaper bar (2026-12-02); a phone: the glass boat alone
+export const LOAD_STILLS = Object.freeze(['glassboat', 'emerald', 'fireworks']);   // only the stills at the wallpaper bar (2026-12-02): the glass boat, Emerald Bay from above, the fireworks
+export const PHONE_STILLS = Object.freeze(['glassboat']);   // a phone: the glass boat alone
 export const FIRST_STILL = 'glassboat';
 export const STILLS_KEY = 'velia.stills.v1';   // { next: id }: the still the next visit paints first
 export const ROTATE = Object.freeze({ afterMs: 6000, everyMs: 8000, fadeMs: 1200 });
@@ -18,7 +19,7 @@ export const stillSrc = (id, w = 1920) => `/brand/stills/load-${id}-${w}.webp`;
 export const stillSrcset = (id) => [960, 1280, 1920].map((w) => `${stillSrc(id, w)} ${w}w`).join(', ');
 
 export function stillsFor({ fireworks = true } = {}) {
-  return fireworks ? LOAD_STILLS.slice() : LOAD_STILLS.filter((id) => id !== 'fireworks');
+  return fireworks ? LOAD_STILLS.slice() : LOAD_STILLS.filter((id) => PHONE_STILLS.includes(id));
 }
 
 export function nextAfter(id, list) {
