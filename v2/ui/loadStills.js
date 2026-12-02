@@ -1,6 +1,8 @@
-// The loading page's stills: six real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
-// HUD). One still per load: the first-paint script in index.html (tools/loading_shell.py V2_STILL_JS) reads the id this module
-// saved on the visit before and preloads only that one; a first visit gets the tea house. A slow load (still running after
+// The loading page's stills: real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
+// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat and the fireworks); the other files stay in
+// brand/stills but out of the turn and out of the build (v2/vite.config.js copies only LOAD_STILLS). One still per load: the
+// first-paint script in index.html (tools/loading_shell.py V2_STILL_JS) reads the id this module saved on the visit before and
+// preloads only that one; a first visit gets the glass boat. A slow load (still running after
 // ROTATE.afterMs) brings in the others and cross-fades every ROTATE.everyMs; a fast load never fetches them. Save-Data or a
 // slow link keeps the one still. A phone never shows the fireworks (src/core/features.js loadStillFireworks).
 //   stillsFor({ fireworks })             the ids this device shows, in turn
@@ -8,8 +10,8 @@
 //   rotationFrom(id, list)               the others, in turn after id (what a slow load cross-fades through)
 //   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
 //   installLoadStills({ root, store, fireworks, … })   the page: saves the next visit's still, rotates on a slow load
-export const LOAD_STILLS = Object.freeze(['marina', 'tessie', 'fireworks', 'glassboat', 'kayak', 'teahouse']);   // the tea house last (owner, 2026-12-01)
-export const FIRST_STILL = 'marina';   // the tea house last (owner, 2026-12-01)
+export const LOAD_STILLS = Object.freeze(['glassboat', 'fireworks']);   // only the stills at the wallpaper bar (2026-12-02); a phone: the glass boat alone
+export const FIRST_STILL = 'glassboat';
 export const STILLS_KEY = 'velia.stills.v1';   // { next: id }: the still the next visit paints first
 export const ROTATE = Object.freeze({ afterMs: 6000, everyMs: 8000, fadeMs: 1200 });
 export const stillSrc = (id, w = 1920) => `/brand/stills/load-${id}-${w}.webp`;
@@ -34,7 +36,7 @@ export function rotates({ saveData = false, effectiveType = '', reducedMotion = 
   return !saveData && !/(^|-)2g$|^3g$/.test(effectiveType) && !reducedMotion && !automated;
 }
 
-// the still on screen now: the first-paint script's pick (data-still on <html>), the tea house without it
+// the still on screen now: the first-paint script's pick (data-still on <html>), the glass boat without it
 export function currentStill(doc) {
   const id = doc?.documentElement?.dataset?.still;
   return LOAD_STILLS.includes(id) ? id : FIRST_STILL;
@@ -49,7 +51,7 @@ export function installLoadStills({ root, doc = globalThis.document, store = nul
   // a phone that was handed the fireworks (a save from a forced profile): the next in its own turn
   if (!list.includes(cur)) cur = FIRST_STILL;
   // the next visit's still; an automated browser (the goldens, the page tests) keeps the first, so its frames stay the same
-  if (!automated) { try { store?.setItem(STILLS_KEY, JSON.stringify({ next: nextAfter(cur, list) })); } catch { /* no storage: the tea house next time */ } }
+  if (!automated) { try { store?.setItem(STILLS_KEY, JSON.stringify({ next: nextAfter(cur, list) })); } catch { /* no storage: the glass boat next time */ } }
   const bg = root.querySelector('.lk-bg');
   const first = bg?.querySelector('.lk-still');
   const timers = [];

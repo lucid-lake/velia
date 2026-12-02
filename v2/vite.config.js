@@ -11,6 +11,7 @@ import { packHeights, packCover } from './terrain/pack.js';   // the lake's grid
 import { regionLevels, levelFiles, manifestFile } from './terrain/region.js';   // the regions' own detail levels (terrain/<dir>/), fetched only for a start there
 import { stripHtmlComments, scrubBundle } from '../tools/build/scrub.mjs';   // the same production scrub as v1
 import { packGlb, BOAT_MODELS } from '../tools/build/glb-pack.mjs';
+import { LOAD_STILLS } from './ui/loadStills.js';   // the loading stills in the turn: only these are served and copied
 import { turnKit, earlyTurn } from './ui/landscape.js';   // phones are landscape-only: the first paint's turn, inline   // M3b: v1's boat models, quantized + gzipped
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -143,12 +144,12 @@ function boatModels() {
 // served from the repo in dev and copied into dist-v2/ in a build (≈ 1.3 MB; v1's public/ stays out). Only files, no
 // directory listing; .woff2 and .webp only (the OFL texts and the TTF stay out)
 // The front door (2026-11-13) adds what v1's loading shell and home card fetch: the favicon, the loading stills under the
-// mark, the card's art and the studio mark (brand/stills/load-*: one per load, v2/ui/loadStills.js; brand/card, brand/lucidlake: .webp, ≈ 0.6 MB). No
+// mark, the card's art and the studio mark (brand/stills/load-<id>-*: only the ids in LOAD_STILLS, one per load, v2/ui/loadStills.js; brand/card, brand/lucidlake: .webp, ≈ 0.6 MB). No
 // reel (owner, 2026-11-13: v2 has no attract film; v1's public/reel stays v1's). Each row: the URL folder, the repo folder,
 // the file names allowed.
 const UI_DIRS = [
   ['fonts', 'fonts', /\.(woff2)$/], ['fonts/sub', 'fonts/sub', /\.(woff2)$/], ['brand/dash', 'brand/dash', /\.webp$/], ['brand/dial', 'brand/dial', /\.webp$/],
-  ['brand', 'brand', /^favicon\.svg$/], ['brand/stills', 'brand/stills', /^load-[a-z]+-\d+\.webp$/], ['brand/card', 'brand/card', /\.webp$/],
+  ['brand', 'brand', /^favicon\.svg$/], ['brand/stills', 'brand/stills', new RegExp(`^load-(${LOAD_STILLS.join('|')})-\\d+\\.webp$`)], ['brand/card', 'brand/card', /\.webp$/],
   ['brand/lucidlake', 'brand/lucidlake', /^lucidlake-g1-\d+\.webp$/],
   ['brand/social', 'brand/social', /^velia-share\.jpg$/],   //: the share card (og:image) once v2 is the public page (137 kB)
   ['brand/app', 'brand/app', /^(velia\.webmanifest|velia-icon-(180|192|512|maskable-512)\.png)$/],   //: the Home Screen's manifest and icons (≈ 22 kB)
