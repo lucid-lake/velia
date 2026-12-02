@@ -7,7 +7,7 @@
 // instance through it. A compute pass grounds the kept boxes each frame on the terrain the page draws (the coarse levels, the
 // south level once it is in: the terrain's own height function, render/terrain.js TERRAIN_HEIGHT; v2/towns/buildings.js
 // groundBox is the CPU's twin). Lit as the piers are (render/towns.js SHORE_LIGHT_WGSL: the sun through the transmittance,
-// the terrain's shadow, the sky's diffuse (toward neutral, as the tea house's) and reflection, the aerial perspective, the
+// the terrain's shadow (past its map's box the grounding pass's march to the terrain's horizon, HORIZON), the sky's diffuse (toward neutral, as the tea house's) and reflection, the aerial perspective, the
 // clouds in front); no texture: every surface is procedural in the fragment stage and filters to its mean when small. The
 // houses (HOUSE): overhanging eaves and rakes with fascia and soffit, an L wing, a chimney, lap siding, corner boards, a stone
 // foundation, framed windows and a door, shingle or metal roofs, the eave's shadow, warm lit windows at night. The big blocks:
@@ -18,7 +18,7 @@
 //   const BD = createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow, terrain, hdrTarget, msaa, depthFormat, errors })
 //   BD.load(['lake', 'south']) after the first frame (a capture: await BD.prime(sets)); BD.update(eye, viewProj) in fill();
 //   BD.run(pass, c) in a compute pass (the grounding); BD.draw(pass, c) in the scene, opaque, after the towns
-import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
+import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
@@ -46,7 +46,8 @@ export const HOUSE = Object.freeze({
   lakeM: 150, lakeOhM: 0.95, lakeRakeM: 0.6, lakeMetalShare: 0.65, deckM: 2.4,   // a lakeside house (within lakeM of the water): eaves, rakes, metal roofs, its deck
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
-  wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
+  wall: 0x5f5548, trim: [0x2f2b27, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline; then a step darker: beige casings in a low sun)
+  wallLum: [0.12, 0.035],   // the walls' top linear value: a house, a motel, hotel or condo (Munsell value about 4 and 2.3: dark stained timber)
   stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
@@ -217,17 +218,42 @@ fn isHouse(kind: u32) -> bool { return kind == ${KIND.house}u || kind == ${KIND.
 // the yard's reach past the footprint (m): a house's 2.5–4.5, a big block's lot 5; none for a hull or a part
 fn yardM(rid: u32, kind: u32) -> f32 { return select(select(0.0, ${HOUSE.lotM.toFixed(2)}, kind < ${KIND.hull}u), mix(${HOUSE.yardM[0].toFixed(2)}, ${HOUSE.yardM[1].toFixed(2)}, hr(rid, 15u)), isHouse(kind)); }`;
 
+// the terrain's horizon toward the sun (a building past the shadow map's box read no shadow and stood lit on a slope already in
+// the evening shade): a march from the point toward the sun over the terrain's heights, its steps growing 13 % (12 m to about
+// 15 km), stopped once the ray clears the basin's highest ground; the margin of the highest ground over the sun's ray, as a
+// slope, through a soft edge about the sun's disc wide (the 1.3 km relief 2.5 km out, the map's box edge, needs a sun under 27°).
+// sun: the unit vector to the sun, w 1 when the sun shadow is on
+export const HORIZON = Object.freeze({ firstM: 12, grow: 1.13, steps: 64, clearM: 1600, edge: 0.006, highTan: 0.47 });   // highTan: over about 25° no march
+const SUN_HORIZON_WGSL = `fn sunOverHorizon(x: f32, z: f32, y: f32, sun: vec4f) -> f32 {
+  if (sun.w < 0.5) { return 1.0; }
+  let hl = length(sun.xz); if (hl < 1e-4) { return 1.0; }
+  let dir = sun.xz / hl; let tanE = sun.y / hl;
+  if (tanE > ${HORIZON.highTan.toFixed(2)}) { return 1.0; }   // a sun this high clears the basin's ridges past the map's box (the map holds the near ones)
+  var d = ${HORIZON.firstM.toFixed(1)}; var worst = -1.0;
+  for (var i = 0; i < ${HORIZON.steps}; i++) {
+    let ry = y + d * tanE;
+    if (ry > ${HORIZON.clearM.toFixed(1)}) { break; }
+    let t = terrainHeight(x + dir.x * d, z + dir.y * d);
+    worst = max(worst, (t - ry) / d);
+    if (worst > ${HORIZON.edge.toFixed(4)}) { break; }
+    d = d * ${HORIZON.grow.toFixed(3)};
+  }
+  return 1.0 - smoothstep(-${HORIZON.edge.toFixed(4)}, ${HORIZON.edge.toFixed(4)}, worst);
+}`;
+
 // the grounding: one thread a kept box; → G[k] = (base, top) for the box in slot k (groundBox's twin)
 export const GROUND_WGSL = `${TERRAIN_BIND(0)}
 ${TERRAIN_HEIGHT}
 ${INST_STRUCT}
-struct GP { n: u32, p1: u32, p2: u32, p3: u32 }
+struct GP { n: u32, p1: u32, p2: u32, p3: u32, sun: vec4f }
 @group(1) @binding(0) var<storage, read> INST: array<Inst>;
 @group(1) @binding(1) var<storage, read> IDX: array<u32>;
 @group(1) @binding(2) var<storage, read_write> G: array<vec2f>;
 @group(1) @binding(3) var<uniform> GPU_: GP;
 @group(1) @binding(4) var<storage, read_write> GY: array<vec4f>;
+@group(1) @binding(5) var<storage, read_write> SV: array<vec2f>;
 ${HASH_WGSL}
+${SUN_HORIZON_WGSL}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let k = id.x; if (k >= GPU_.n) { return; }
   let rid = IDX[k]; let q = INST[rid];
@@ -252,7 +278,10 @@ ${HASH_WGSL}
     hs[i] = terrainHeight(q.a.x + u * ca + v * sa, q.a.z - u * sa + v * ca);
   }
   GY[3u * k] = vec4f(hs[0], hs[1], hs[2], hs[3]); GY[3u * k + 1u] = vec4f(hs[4], hs[5], hs[6], hs[7]); GY[3u * k + 2u] = vec4f(hs[8], hs[9], hs[10], hs[11]);
-  G[k] = vec2f(base, ym + q.b.z + min(${GROUND.uphill.toFixed(2)}, max(0.0, y1 - ${GROUND.uphillFree.toFixed(2)} - ym)));
+  let top = ym + q.b.z + min(${GROUND.uphill.toFixed(2)}, max(0.0, y1 - ${GROUND.uphillFree.toFixed(2)} - ym));
+  G[k] = vec2f(base, top);
+  // the sun over the terrain's horizon at the foot and at the eaves (1 lit, 0 behind a ridge)
+  SV[k] = vec2f(sunOverHorizon(q.a.x, q.a.z, base + 1.5, GPU_.sun), sunOverHorizon(q.a.x, q.a.z, top, GPU_.sun));
 }`;
 
 export const BUILDINGS_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
@@ -271,6 +300,7 @@ ${INST_STRUCT}
 @group(3) @binding(1) var<storage, read> IDX: array<u32>;
 @group(3) @binding(2) var<storage, read> G: array<vec2f>;
 @group(3) @binding(3) var<storage, read> GY: array<vec4f>;
+@group(3) @binding(4) var<storage, read> SV: array<vec2f>;
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 fn unpackRGB(w: u32) -> vec3f { return srgbToLin(vec3f(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u)) / 255.0); }
 ${HASH_WGSL}
@@ -282,7 +312,8 @@ struct VI { @location(0) p: vec4f, @location(1) n: vec4f }
 // face (1e9: none; a big block: its facade), the storeys' top over the ground, the eave's overhang; rf: the roof's along-ridge
 // and down-slope metres (the yard: its share of the way out, 0 at the walls, and 0)
 struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) alb: vec3f, @location(3) wl: vec4f,
-  @location(4) @interpolate(flat) info: vec4f, @location(5) @interpolate(flat) ex: vec4f, @location(6) rf: vec2f }
+  @location(4) @interpolate(flat) info: vec4f, @location(5) @interpolate(flat) ex: vec4f, @location(6) rf: vec2f,
+  @location(7) @interpolate(flat) sv: vec4f }   // sv: the sun over the horizon at the foot and the eaves, the base and the eaves' height
 @vertex fn vs(v: VI, @builtin(instance_index) k: u32) -> VO {
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
   let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
@@ -373,7 +404,12 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wallPart = part == ${PART.wall}u || part == ${PART.bow}u;
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
-    let wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
+    var wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));
+    // (2026-12-02: a pale chip still lit as a pale flat box in a low sun, the 3-storey hotel most) the walls' value capped, a big
+    // multi-storey front lower still: a large pale face reads flat where a small one reads as a house
+    let wl0 = dot(wv, vec3f(0.2126, 0.7152, 0.0722));
+    let big = style >= ${STYLE.motel}u;
+    wv *= min(1.0, select(${HOUSE.wallLum[0].toFixed(3)}, ${HOUSE.wallLum[1].toFixed(3)}, big) / max(wl0, 1e-4));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
     let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
@@ -385,9 +421,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
     if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
-    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x4c463e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline)
+    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x37332e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline; a step darker, 2026-12-02: pale in a low sun)
     if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x3e3a34))}; }
-    if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
+    if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x3a3c3c))} * (0.85 + 0.25 * hr(rid, 10u)); }   // (the rooftop plant a weathered dark grey: a pale one read as a white box)
   }
   if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
   if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
@@ -408,6 +444,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
   if (house && roofPart) { door = 0.5 * BW * sqrt(1.0 + pitch * pitch); }   // a roof: its slope's length from the ridge to the walls' line
   o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(0.0, oh, pitched));
+  o.sv = vec4f(SV[k], g.x, g.y);
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
 }
@@ -472,7 +509,7 @@ ${SHORE_LIGHT_WGSL}
     let gf = 1.0 - smoothstep(-fwy, fwy, yg - gH);
     let shop = band(fx, 0.08, 0.92, wx) * band(yg, 0.4, 3.0, fwy * 0.5);
     let canopy = band(yg, 3.2, 3.65, fwy * 0.5);
-    var Gc = ${v3(hexLin(0x4f4a43))} * (0.85 + 0.25 * vnoise(v.wl.xy * 0.7 + id));
+    var Gc = ${v3(hexLin(0x3d3934))} * (0.85 + 0.25 * vnoise(v.wl.xy * 0.7 + id));
     Gc = mix(Gc, ${v3(hexLin(0x1c1a17))}, mix(0.6, shop, sharp));
     Gc = mix(Gc, ${v3(hexLin(0x2a2622))}, band(fract(v.wl.x / 1.5), 0.0, 0.06, fwx / 3.0) * shop * sharp);   // the shopfront's mullions
     Gc = mix(Gc, ${v3(hexLin(0x26282a))}, canopy);
@@ -589,7 +626,7 @@ ${SHORE_LIGHT_WGSL}
     if (hotel && mat == 1u) {
       // the hotel's ground storey in local granite, the timber above it
       let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
-      let st2 = ${v3(hexLin(0x5a5146))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
+      let st2 = ${v3(hexLin(0x4a4239))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
       A = mix(A, st2, gs * (1.0 - g));
     }
     if (night > 0.0) {
@@ -677,12 +714,21 @@ ${SHORE_LIGHT_WGSL}
     emit += vec3f(1.0, 0.62, 0.3) * night * (${LOOK.winRad.toFixed(4)} * 18.0 * (1.0 - smoothstep(0.06, 0.12, r)) + A.g * 0.06 * exp(-r * r / 0.9));
   }
   let nl = max(dot(n, s), 0.0);
-  var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl) * sunVis; }
+  // the terrain's shadow: the map near the eye, the horizon past its box (both near it: the two agree on the same ground)
+  let horizon = mix(v.sv.x, v.sv.y, clamp((p.y - v.sv.z) / max(v.sv.w - v.sv.z, 1.0), 0.0, 1.0));
+  var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl) * sunVis * horizon; }
   let eSky = LIGHT.sky.rgb + nightLand();
   let eSun = sunAt(p.y, s) * nl * shadow;
   var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), select(0.0, ${HOUSE.skyNeutral.toFixed(2)}, mat != 0u));
   let trimN = select(1.0, mix(1.0, ${HOUSE.nightAmb.toFixed(2)}, night), mat != 0u);   // at night the walls and roofs sit dark: only the windows and lamps glow
-  let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * ao * trimN;
+  // the sky's light: the shore's (v1's sky cube, its horizon haze under the eaves) where the ground round the house is in the sun;
+  // the terrain's own (landSky) where that ground lies in the terrain's shadow, so a house on a hillside in the evening shade takes
+  // the slope's light and never sits brighter and warmer than it (the shore's horizon haze lit it as if the sun were on it).
+  // gl: the house's foot in the sun (the map at its foot, the horizon past the map's box)
+  let gl = min(v.sv.x, shadowAt(vec3f(p.x, v.sv.z + 1.0, p.z), 0.7));
+  let skyShore = (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
+  let skyLand = landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) + nightLand() * (0.5 + 0.5 * n.y);
+  let E = eSun + mix(skyLand, skyShore, gl) * ao * trimN;
   let V = normalize(F.cam.xyz - p);
   let col = A * E / PI + shoreSpec(n, V, s, A, rough, metal, eSun) * specK * mix(1.0, ao, 0.7) * trimN + emit;
   var out = aerial(col, v.pos.xy, p);
@@ -700,8 +746,8 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
   { const a = new Uint16Array(Math.ceil(mesh.I.length / 2) * 2); a.set(mesh.I); device.queue.writeBuffer(ibuf, 0, a); }
   const shBGL = device.createBindGroupLayout({ label: 'buildings-shadow', entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 1, visibility: FR, sampler: { type: 'comparison' } }, { binding: 2, visibility: FR, buffer: { type: 'uniform' } }] });
   const shBG = device.createBindGroup({ label: 'buildings-shadow', layout: shBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }] });
-  const dBGL = device.createBindGroupLayout({ label: 'buildings-draw', entries: [0, 1, 2, 3].map((b) => ({ binding: b, visibility: VX, buffer: { type: 'read-only-storage' } })) });
-  const gBGL = device.createBindGroupLayout({ label: 'buildings-ground', entries: [{ binding: 0, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: CP, buffer: { type: 'storage' } }, { binding: 3, visibility: CP, buffer: { type: 'uniform' } }, { binding: 4, visibility: CP, buffer: { type: 'storage' } }] });
+  const dBGL = device.createBindGroupLayout({ label: 'buildings-draw', entries: [0, 1, 2, 3, 4].map((b) => ({ binding: b, visibility: VX, buffer: { type: 'read-only-storage' } })) });
+  const gBGL = device.createBindGroupLayout({ label: 'buildings-ground', entries: [{ binding: 0, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: CP, buffer: { type: 'storage' } }, { binding: 3, visibility: CP, buffer: { type: 'uniform' } }, { binding: 4, visibility: CP, buffer: { type: 'storage' } }, { binding: 5, visibility: CP, buffer: { type: 'storage' } }] });
   const mod = reg.shader('buildings', BUILDINGS_WGSL(frameStruct));
   reg.add('buildings', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, shBGL, dBGL] }),
     vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 32, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }] }] },
@@ -709,12 +755,12 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const gMod = reg.shader('buildings-ground', GROUND_WGSL);
   reg.add('buildings-ground', { layout: device.createPipelineLayout({ bindGroupLayouts: [terrain.hbgl, gBGL] }), compute: { module: gMod, entryPoint: 'main' } });
-  const gpU = device.createBuffer({ label: 'buildings-ground-u', size: 16, usage: BU.UNIFORM | BU.COPY_DST });
-  const gpA = new Uint32Array(4);
+  const gpU = device.createBuffer({ label: 'buildings-ground-u', size: 32, usage: BU.UNIFORM | BU.COPY_DST });
+  const gpA = new Uint32Array(8), gpF = new Float32Array(gpA.buffer);
 
   const stats = { sets: [], records: 0, bytes: 0, drawn: 0, near: 0, chunks: 0, draws: 0, repicks: 0, ready: false, loadMs: null, errors: 0 };
   const loaded = new Map();   // set id → { D, first }
-  let all = [], instBuf = null, idxBuf = null, gBuf = null, yBuf = null, dBG = null, gBG = null, cap = 0, n = 0;
+  let all = [], instBuf = null, idxBuf = null, gBuf = null, yBuf = null, sBuf = null, dBG = null, gBG = null, cap = 0, n = 0;
   const kept = [], picked = [], prevKept = [], planes = new Float64Array(20);
   let nNear = 0, prevNear = -1;
   let idxArr = new Uint32Array(0), dirty = true, on = true;
@@ -733,14 +779,15 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
       first += D.count;
     }
     cap = Math.max(1, total);
-    instBuf?.destroy(); idxBuf?.destroy(); gBuf?.destroy(); yBuf?.destroy();
+    instBuf?.destroy(); idxBuf?.destroy(); gBuf?.destroy(); yBuf?.destroy(); sBuf?.destroy();
     instBuf = device.createBuffer({ label: 'buildings-inst', size: Math.max(64, inst.byteLength), usage: BU.STORAGE | BU.COPY_DST }); device.queue.writeBuffer(instBuf, 0, inst);
     idxBuf = device.createBuffer({ label: 'buildings-idx', size: cap * 4, usage: BU.STORAGE | BU.COPY_DST });
     gBuf = device.createBuffer({ label: 'buildings-ground', size: cap * 8, usage: BU.STORAGE | BU.COPY_SRC });   // COPY_SRC: readGround
     yBuf = device.createBuffer({ label: 'buildings-yard', size: cap * 48, usage: BU.STORAGE });   // the yard's 12 heights a kept box
+    sBuf = device.createBuffer({ label: 'buildings-sun', size: cap * 8, usage: BU.STORAGE });   // the sun over the horizon, foot and eaves
     idxArr = new Uint32Array(cap);
-    dBG = device.createBindGroup({ label: 'buildings-draw', layout: dBGL, entries: [{ binding: 0, resource: { buffer: instBuf } }, { binding: 1, resource: { buffer: idxBuf } }, { binding: 2, resource: { buffer: gBuf } }, { binding: 3, resource: { buffer: yBuf } }] });
-    gBG = device.createBindGroup({ label: 'buildings-ground', layout: gBGL, entries: [{ binding: 0, resource: { buffer: instBuf } }, { binding: 1, resource: { buffer: idxBuf } }, { binding: 2, resource: { buffer: gBuf } }, { binding: 3, resource: { buffer: gpU } }, { binding: 4, resource: { buffer: yBuf } }] });
+    dBG = device.createBindGroup({ label: 'buildings-draw', layout: dBGL, entries: [{ binding: 0, resource: { buffer: instBuf } }, { binding: 1, resource: { buffer: idxBuf } }, { binding: 2, resource: { buffer: gBuf } }, { binding: 3, resource: { buffer: yBuf } }, { binding: 4, resource: { buffer: sBuf } }] });
+    gBG = device.createBindGroup({ label: 'buildings-ground', layout: gBGL, entries: [{ binding: 0, resource: { buffer: instBuf } }, { binding: 1, resource: { buffer: idxBuf } }, { binding: 2, resource: { buffer: gBuf } }, { binding: 3, resource: { buffer: gpU } }, { binding: 4, resource: { buffer: yBuf } }, { binding: 5, resource: { buffer: sBuf } }] });
     stats.records = total; stats.sets = order; stats.ready = true; dirty = true; n = 0; nNear = 0;
     // the yards' trees to the forest, in 1 km cells (its tile picker culls them by cell)
     if (onYard) {
@@ -800,7 +847,10 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
     // the grounding of this frame's kept boxes (a compute pass with the terrain's heights)
     run(pass, c) {
       if (!n || !on || !terrain.heightsBindGroup) return;
-      gpA[0] = n; device.queue.writeBuffer(gpU, 0, gpA);
+      // the sun from the shadow's light (its view's third row is the sun's unit vector); w: the shadow on (it is off under −2°, or by flag)
+      const L = shadow.matrix, sv = L.view;
+      gpA[0] = n; gpF[4] = sv[2]; gpF[5] = sv[6]; gpF[6] = sv[10]; gpF[7] = L.on ? 1 : 0;
+      device.queue.writeBuffer(gpU, 0, gpA);
       pass.setPipeline(reg.get('buildings-ground')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, gBG);
       pass.dispatchWorkgroups(Math.ceil(n / 64)); c.dispatches++;
     },
