@@ -45,7 +45,7 @@ export const HOUSE = Object.freeze({
   yardM: [2.5, 4.5], lotM: 5.0, treeShare: 0.65, lotTreeShare: 0.4, treeM: [12.0, 24.0],   // the yard; its tree (the forest's: yardTrees)
   pitchK: [0.75, 1.35], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
-  wall: 0x5f5548, trim: [0x564e44, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
+  wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
   stone: 0x6f6a62, glass: 0x141a20, door: 0x3a281c,
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)

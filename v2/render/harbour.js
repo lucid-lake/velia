@@ -159,6 +159,11 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a *= mix(1.0, 0.9 + 0.2 * hh(floor(bu) + vec2f(f32(code) * 7.0, 13.0)), 1.0 - smoothstep(0.3, 0.8, fb)); }
       m.a = mix(m.a, m.a * vec3f(0.85, 0.8, 0.72), smoothstep(0.6, 0.9, nz(vec2f(uv.x * 0.5, uv.y * 1.4) + vec2f(5.0))) * 0.5);   // needle drifts across the slope
       let dn = normalize(vec3f((*n).x, 0.0, (*n).z) + vec3f(1e-5));   // down the slope (horizontal)
+      // the deck under the roofing is never flat: each bundle's patch (1.1 × 0.8 m) bent a little, the sheathing sagging between the
+      // rafters (every 0.6 m) — low-frequency relief the light still catches across the water
+      { let bu = vec2f(uv.x / 1.1, uv.y / 0.8); let tr2 = normalize(cross(dn, vec3f(0.0, 1.0, 0.0)));
+        let sag = sin(uv.x / 0.6 * 6.2832) * 0.035;
+        *n = normalize(*n + tr2 * ((hh(floor(bu) + vec2f(3.0, 9.0)) - 0.5) * 0.09 + sag) + dn * (hh(floor(bu) + vec2f(7.0, 1.0)) - 0.5) * 0.07); }
       // the ridge cap: a 0.3 m band of cap shingles (or the flashing) over the ridge line, its own tone and its rounded lip
       { let rc = (1.0 - smoothstep(0.24, 0.3, uv.y)) * step((*n).y, 0.97); let rk = 1.0 - smoothstep(0.1, 0.4, fwidth(uv.y / 0.3));
         m.a = mix(m.a, select(m.a * 0.82, m.a * 1.12, code != 0u), rc * mix(0.6, 1.0, rk));
@@ -182,7 +187,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.trim}u: {   // painted trim: a weathered grey-brown (2026-12-02, the owner: bright white trim read as a cartoon outline), Munsell
                          // value about 4.5, its paint dulled in patches and worn through to the wood
-      m.a = hexLin(0x584f44u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
+      m.a = hexLin(0x4a4239u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
       m.a = mix(m.a, hexLin(0x4a3d30u), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
       m.rough = 0.7;
     }
@@ -196,17 +201,28 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       // the room behind the glass: dark, darker under the head (the casing's shadow), a curtain at the sides of some panes
       let ux = fract(uv.x / bay); let curtain = step(hh(vec2f(pane, floor(p.y * 0.3) + 7.0)), 0.4) * (1.0 - smoothstep(0.16, 0.2, min(ux, 1.0 - ux)));
       let room = mix(hexLin(0x0e1317u) * mix(1.25, 0.55, smoothstep(0.1, 1.3, uv.y)), hexLin(0x6f6252u) * 0.7, curtain);
-      m.a = mix(room, hexLin(0x3b3833u), max(fr, edge));   // dark bronze sashes (no bright white frames) m.rough = mix(0.1, 0.6, max(fr, edge)); m.spec = mix(1.15, 1.0, max(fr, edge));
+      m.a = mix(room, hexLin(0x3b3833u), max(fr, edge));   // dark bronze sashes (no bright white frames)
+      // the glass: each pane its own reflection (old glass ripples, a pane open or dusty), the sky stronger toward the top
+      let pv = hh(vec2f(pane, floor(p.y * 0.3) + 11.0));
+      m.rough = mix(mix(0.05, 0.16, pv), 0.6, max(fr, edge)); m.spec = mix(mix(0.9, 1.35, pv) * mix(0.85, 1.1, smoothstep(0.0, 1.2, uv.y)), 1.0, max(fr, edge));
       let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
       m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
     }
     case ${P.door}u: { m.a = hexLin(0x2c3a3bu) * (1.0 - 0.3 * seam(uv.x, 0.5, 0.03)); m.rough = 0.55; }
-    case ${P.rail}u: { m.a = hexLin(0x584f44u) * (0.88 + 0.14 * nz(p.xz * 4.0)); m.rough = 0.7; }
+    case ${P.rail}u: { m.a = hexLin(0x4a4239u) * (0.88 + 0.14 * nz(p.xz * 4.0)); m.rough = 0.7; }
     case ${P.terrace}u: { m.a = hexLin(0x8a7357u) * (0.85 + 0.2 * hh(vec2f(floor(uv.x / 0.14), 2.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.14, 0.01); m.rough = 0.85; }
-    case ${P.pole}u: { m.a = hexLin(0xa5a49eu) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 3.0)); m.rough = 0.5; m.metal = 0.2; }   // painted steel, chalked (no bright white)
+    case ${P.pole}u: {   // galvanised steel posts gone dull grey, rust at the foot and grime up them (no bright white)
+      m.a = hexLin(0x7c7b76u) * (0.85 + 0.2 * nz(vec2f(p.x + p.z, p.y) * 3.0));
+      m.a = mix(m.a, hexLin(0x5a3a26u), (1.0 - smoothstep(0.45, 1.1, p.y)) * 0.5 * nz(vec2f(p.x + p.z, p.y) * 8.0));
+      m.rough = 0.65; m.metal = 0.25;
+    }
     case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
       m.a = hexLin(0xaeaaa0u) * (0.9 + 0.1 * nz(p.xz * 2.0)); m.rough = 0.6;
-      if (code == 1u && (*n).y < 0.5) { m.a = hexLin(0x1d2b4au); }   // the canopy's fascia
+      if (code == 1u && (*n).y < 0.5) {   // the canopy's fascia: a sun-faded navy panel, chalky, grime runs from its top edge
+        m.a = hexLin(0x323a44u) * (0.85 + 0.2 * nz(vec2f(uv.x * 0.6, p.y * 3.0)));
+        m.a = mix(m.a, m.a * 0.7, smoothstep(0.5, 0.85, nz(vec2f(uv.x * 4.0, p.y * 1.5))) * 0.6);
+        m.rough = 0.75; m.spec = 0.5;
+      }
       if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
       if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
     }
@@ -349,6 +365,10 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
     let rag = 0.3 * nz(vec2f(al * 0.9, 3.7)) + 0.15 * nz(vec2f(al * 4.0, 9.1));
     let sp = 1.0 - smoothstep(0.0, 1.0, (above - 0.35 - rag) / 1.0);
     o.a = mix(o.a, o.a * vec3f(0.62, 0.57, 0.5), sp * 0.6);
+    // the contact with the ground: soil, needles and moss on the lowest 0.1 to 0.4 m over the lawn, in tongues, so the wall never meets the lawn
+    // as a clean line
+    let soil = 1.0 - smoothstep(0.0, 0.12, above - 0.55 - 0.3 * nz(vec2f(al * 1.7, 5.3)));   // (the tag's ground is the walls' foot, 0.6 m under the floor; the lawn meets them about 0.45 m up)
+    o.a = mix(o.a, mix(vec3f(0.055, 0.045, 0.032), vec3f(0.05, 0.06, 0.03), nz(vec2f(al * 3.0, p.y * 4.0))), soil * 0.75);
     // the drip streaks: long and narrow, hanging from the eave (on the long walls) and from the window sills' line, fading down
     let col = floor(al * 2.2); let len = 1.2 + 2.6 * hh(vec2f(col, 5.0));
     let streak = smoothstep(0.45, 0.85, nz(vec2f(al * 2.2, p.y * 0.18 + hh(vec2f(col, 1.0)) * 7.0))) * (1.0 - smoothstep(0.0, len, below));

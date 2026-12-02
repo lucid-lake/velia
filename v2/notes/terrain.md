@@ -797,6 +797,11 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   Assessment for Scenic Review, draft 2023-07-31); trim a weathered grey-brown (sRGB 0x584f44), worn through to the wood in
   patches; window sashes dark bronze; railings, poles, pedestals, pumps, bumpers and the fuel canopy chalked greys, never white;
   corner boards 14 cm (were 20). render/buildings.js the same: trim[0] grey-brown, the walls desaturated a quarter and darker.
+- Houses pass 2 (2026-12-02): the window glass keeps its low roughness again (each pane its own reflection, stronger toward the top);
+  trim 0x4a4239 (casings no longer go beige in full sun); the fuel canopy's fascia a sun-faded navy with grime runs, its posts dull
+  galvanised with rust at the foot; soil, needles and moss in tongues where the walls meet the lawn; the roof deck bent a little per
+  bundle and sagging between the rafters (low-frequency relief that survives the distance). The foundation plantings are mixed:
+  one to three shrub cards of 0.35 to 1.3 m with gaps, now and then a young white fir (1.8 to 3.2 m).
 - The walls up close (2026-12-02): on the full tier the piles' pans are geometry (harbourMesh.js SHEET: a trapezoid every 0.6 m,
   0.16 m deep, from 0.9 m under the water to the cap; flat and silted below, flat on the lite tier); the dark coating worn to rust
   in narrow runs from the cap, the lake's pale ring 0.2 to 0.45 m over the water, the wet band and an algae film at the line. The
