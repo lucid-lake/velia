@@ -674,7 +674,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let southBox = step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)});
     let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox;
     shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
-    // the lawns (2026-12-02, the owner: the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
+    // the lawns (the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
     // grain (the detail layer's streaks and the photo's smear rode in on lum), uneven at 1 to 5 m, dry straw patches at about
     // 10 m, worn ground in spots, needle litter where the trees stand; a little of the photo's own light and dark kept (paths,
     // shade); the sand's soft edge is lowFlat's blend
@@ -718,7 +718,10 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
       A *= mix(1.0, 0.56, wetK);
       A *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.035, abs(h - wetTop - 0.02))) * sandAll * (1.0 - smoothstep(80.0, 200.0, dist));
     }
-    let relief = rockW * (1.0 - smoothstep(150.0, 500.0, dist));
+    // the objects bar: the relief's metre lumps on gentle ground, and on ground the forest covers, read under a low raking sun as a hard
+    // camouflage dapple (Fannette's wooded top, the slopes near the eye); the jointed relief stays on the faces (steep), at an eighth on
+    // gentle bare rock, and fades out under the trees (the floor there is needles over the stone)
+    let relief = rockW * (1.0 - smoothstep(150.0, 500.0, dist)) * mix(0.12, 0.45, smoothstep(0.45, 0.9, steep)) * (1.0 - 0.85 * smoothstep(0.3, 0.7, fshare));   // (0.45 on a face: at the full gain the lumps' terminator read as dapple there too)
     if (relief > 0.02) {
       let q = p * vec3f(0.55, 0.9, 0.55); let e = 0.06; let f0 = reliefF(q);
       let g = vec3f(reliefF(q + vec3f(e, 0.0, 0.0)) - f0, reliefF(q + vec3f(0.0, e, 0.0)) - f0, reliefF(q + vec3f(0.0, 0.0, e)) - f0) / e;
@@ -742,7 +745,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let nl2 = max(dot(n, s), 0.0);
     let shoreSpecK = mix(1.0 - 0.7 * lowFlat, 1.4, wetK);   // dry sand and lawn hold no sheen; the wet band does
     var shadow = 0.0;
-    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(p, nl); } else { shadow = shadowAt1(p); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
+    // the objects bar: the read lifted off the ground along its smooth normal by 1.5 of the map's texels (a normal-offset read): at a
+    // low sun the lidar's metre bumps self-shadowed in the 2.4 m map and the ground near the eye (Fannette, every wooded slope)
+    // showed a hard camouflage dapple of acne; a real ridge or a wall still shadows (its occluder is tens of metres off)
+    let pS = p + normalize(m.n.xyz) * (SH.p.w * 1.5);
+    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(pS, nl); } else { shadow = shadowAt1(pS); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the
     // sky's environment diffuse, render/sky.js skyIrrN), so a face in shadow or turned from the sun keeps the sky
     // fix(v2) mountains: the sky's share by the ground's open sky (v1's skyline visibility, src/horizon-fine.js sky()^3, as

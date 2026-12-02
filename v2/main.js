@@ -1782,6 +1782,7 @@ async function boot() {
     const h = P.headless ? handsNow : readHands(dt);
     arrival.step(P.headless ? n * clock.dt : dt);   // the short arrival's clock
     intro.step(dt);   // the marina overview's clock
+    if (intro.playing && ((h.orbit && (h.orbit[0] || h.orbit[1])) || (h.zoom && h.zoom !== 1))) intro.cancel();   // a drag or a zoom during the overview: the camera is the player's (it eases into the live Boat view); the pilot goes on
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
     if (birthCamUntil != null) {
       const st = cardNow();

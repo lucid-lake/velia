@@ -59,6 +59,7 @@ const LOAD_REF_N = 2000;              // N of sail force that counts as full loa
 export const DIST = { refM: 35, farM: 250, nearHz: 16000, farHz: 2500 };
 
 import { smooth as smoothstep } from './sim/core/math.js';
+import { setFilterHz } from './filterParams.js';
 
 // mulberry32: a seeded 0–1 generator (the creak timing, slot and gain; the noise buffers)
 export function rng(seed = 1) {
@@ -585,18 +586,18 @@ export function createBoatAudio({ audio, ctx: ctx0, destination, base = '/audio/
     opts.adjust?.(mix, state);   // v2's speed feel (v2/audio/speedSound.js): the mix re-weighted in place before the nodes are set
     if (!ctx || !g) return mix;
     const set = (p, v, tau) => p.setTargetAtTime(v, at, tau);
-    set(g.bus.gain, mix.gains.bus * trims.bus, 0.3); set(g.dist.frequency, mix.hz.dist, 0.3);
-    set(g.chuckle.gain, mix.gains.chuckle, 0.3); set(g.rush.gain, mix.gains.rush, 0.3); set(g.rushLp.frequency, mix.hz.hull, 0.3);
+    set(g.bus.gain, mix.gains.bus * trims.bus, 0.3); setFilterHz(g.dist, mix.hz.dist, at, 0.3);
+    set(g.chuckle.gain, mix.gains.chuckle, 0.3); set(g.rush.gain, mix.gains.rush, 0.3); setFilterHz(g.rushLp, mix.hz.hull, at, 0.3);
     set(g.hum.gain, mix.gains.hum, 0.35);
     set(g.flutter.gain, mix.gains.flutter, 0.12); set(g.flog.gain, mix.gains.flog, 0.15);
     set(g.rig.gain, mix.gains.rig, 0.4); set(g.whistle.gain, mix.gains.whistle, 0.6);
-    for (const f of g.whistleBp) set(f.frequency, mix.hz.whistle * (f === g.whistleBp[0] ? 1 : 1.5), 0.8);
+    for (const f of g.whistleBp) setFilterHz(f, mix.hz.whistle * (f === g.whistleBp[0] ? 1 : 1.5), at, 0.8);
     set(g.roar.gain, mix.gains.roar, mix.gains.roar > g.roar.gain.value ? 0.12 : 0.6); set(g.hiss.gain, mix.gains.hiss, 0.25);
     set(g.note.gain, mix.gains.note, 0.8); set(g.noteOsc[0].frequency, mix.hz.note, 1.5); set(g.noteOsc[1].frequency, mix.hz.note * 2, 1.5);
     if (g.hull_rushSrc) set(g.hull_rushSrc.playbackRate, mix.rate.rush, 0.5);
     if (g.sail_flogSrc) set(g.sail_flogSrc.playbackRate, mix.rate.flog, 0.5);
     if (g.sail_flutterSrc) set(g.sail_flutterSrc.playbackRate, mix.rate.flutter ?? 1, 0.3);   // pro: the head's flutter
-    set(g.flutterHp.frequency, mix.hz.flutter ?? 250, 0.3);
+    setFilterHz(g.flutterHp, mix.hz.flutter ?? 250, at, 0.3);
     for (const ev of mix.events) { if (kinds && !kinds.includes(ev.kind)) continue; fire({ t, ...ev }, at + (ev.delay ?? 0)); played.push({ t, ...ev }); }
     if (played.length > 400) played.splice(0, played.length - 400);
     return mix;

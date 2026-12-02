@@ -19,6 +19,8 @@
 // (https://github.com/huiskylabs/cold-smoke, commit eaf635c, src/18_sound.js), MIT, Copyright (c) 2026 Huisky; the full
 // notice is in v2/audio/noise.js.
 import { material } from './noise.js';
+import { setHzParam } from '../../src/filterParams.js';
+const FILTER_HZ = new Set(['wL1', 'wL2', 'dist', 'whBP', 'whBP2']);
 
 export const EFFECTS = 0.6;   // v1's effects bus level (src/audio.js BUS_LEVEL.effects)
 // Each voice's make-up: at gain 1 every continuous voice reads about −26 dBFS RMS, the level v1's loops were cut to
@@ -97,7 +99,7 @@ export function createBeds(ctx, { destination = ctx.destination, materialSeed = 
   };
 
   let sets = 0;
-  const set = (k, v, at, tau) => { const x = h[k]; if (!x.p || !Number.isFinite(v)) return; if (Math.abs(v - x.v) <= DEAD * Math.max(Math.abs(v), Math.abs(x.v), 0.02)) return; x.v = v; x.p.setTargetAtTime(v, at, tau); sets++; };
+  const set = (k, v, at, tau) => { const x = h[k]; if (!x.p || !Number.isFinite(v)) return; if (Math.abs(v - x.v) <= DEAD * Math.max(Math.abs(v), Math.abs(x.v), 0.02)) return; x.v = v; (FILTER_HZ.has(k) ? setHzParam(x.p, v, at, tau, sr) : x.p.setTargetAtTime(v, at, tau)); sets++; };
   // cancelAndHold keeps a value where it is, so a fade never jumps
   const hold = (p, t) => { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else p.cancelScheduledValues(t); };
 

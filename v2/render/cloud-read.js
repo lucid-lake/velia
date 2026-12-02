@@ -21,9 +21,28 @@ export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}
 fn cloudUV(d: vec3f) -> vec2f { let e = asin(clamp(d.y, -1.0, 1.0)); return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, sqrt(max(e, 0.0) / (PI * 0.5))); }
 // the cloud along d from the eye: rgb its light (premultiplied, HDR scale), a its transmittance; the two keys cross-faded
 // (the speed pass: the cross-fade is made once a frame into the key's layer ${KEY_LAYERS}, render/clouds.js BLEND_WGSL)
+// the objects bar: a Catmull-Rom cubic over the key (nine bilinear taps, the standard fast form: M. Pettineo's) in place of one
+// bilinear tap: a near cloud low over the water, its key texels ten screen pixels wide at 4K, read as pixel blocks and diamonds;
+// the cubic is smooth across them and keeps the edges' sharpness (a B-spline blurred the clouds soft)
 fn cloudAt(d: vec3f) -> vec4f {
   if (CL.a.w < 0.5 || d.y <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-  return textureSampleLevel(tKey, sView, cloudUV(d), ${KEY_LAYERS}, 0.0);
+  let sz = vec2f(textureDimensions(tKey));
+  let sp = cloudUV(d) * sz; let tp = floor(sp - 0.5) + 0.5; let f = sp - tp;
+  let w0 = f * (-0.5 + f * (1.0 - 0.5 * f)); let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  let w2 = f * (0.5 + f * (2.0 - 1.5 * f)); let w3 = f * f * (-0.5 + 0.5 * f);
+  let w12 = w1 + w2; let o12 = w2 / w12;
+  let t0 = (tp - 1.0) / sz; let t3 = (tp + 2.0) / sz; let t12 = (tp + o12) / sz;
+  var r = vec4f(0.0);
+  r += textureSampleLevel(tKey, sView, vec2f(t0.x, t0.y), ${KEY_LAYERS}, 0.0) * w0.x * w0.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t12.x, t0.y), ${KEY_LAYERS}, 0.0) * w12.x * w0.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t3.x, t0.y), ${KEY_LAYERS}, 0.0) * w3.x * w0.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t0.x, t12.y), ${KEY_LAYERS}, 0.0) * w0.x * w12.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t12.x, t12.y), ${KEY_LAYERS}, 0.0) * w12.x * w12.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t3.x, t12.y), ${KEY_LAYERS}, 0.0) * w3.x * w12.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t0.x, t3.y), ${KEY_LAYERS}, 0.0) * w0.x * w3.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t12.x, t3.y), ${KEY_LAYERS}, 0.0) * w12.x * w3.y;
+  r += textureSampleLevel(tKey, sView, vec2f(t3.x, t3.y), ${KEY_LAYERS}, 0.0) * w3.x * w3.y;
+  return vec4f(max(r.rgb, vec3f(0.0)), clamp(r.a, 0.0, 1.0));   // the cubic's small overshoot clamped
 }
 // the same, blurred: the blended layer's mip chain at level lod (the storm's soft overcast, render/sky.js STORM_OVERCAST)
 fn cloudAtLod(d: vec3f, lod: f32) -> vec4f {
@@ -45,8 +64,14 @@ fn cloudAtUEGrad(u: f32, e: f32, g: vec2f) -> vec4f {
 // the cloud's mean distance along d, km (1000 where there is none): a surface farther than it stands behind the cloud
 fn cloudDistKm(d: vec3f) -> f32 {
   if (CL.a.w < 0.5 || d.y <= 0.0) { return 1000.0; }
-  let sz = vec2i(textureDimensions(tKeyD)); let uv = cloudUV(d);
-  return textureLoad(tKeyD, clamp(vec2i(uv * vec2f(sz)), vec2i(0), sz - 1), i32(CL.a.x), 0).r;
+  // the objects bar: bilinear over the four nearest texels (one nearest texel stepped the cloud's edge across a far ridge in
+  // key-texel stairs); each tap's distance capped at 60 km so an empty texel (1000) does not drag a near edge out to the horizon
+  let sz = vec2i(textureDimensions(tKeyD)); let t = cloudUV(d) * vec2f(sz) - 0.5; let i = vec2i(floor(t)); let f = t - floor(t);
+  let L = i32(CL.a.x); let mx = sz - 1;
+  let a = min(textureLoad(tKeyD, clamp(i, vec2i(0), mx), L, 0).r, 60.0); let b = min(textureLoad(tKeyD, clamp(i + vec2i(1, 0), vec2i(0), mx), L, 0).r, 60.0);
+  let c = min(textureLoad(tKeyD, clamp(i + vec2i(0, 1), vec2i(0), mx), L, 0).r, 60.0); let e = min(textureLoad(tKeyD, clamp(i + vec2i(1, 1), vec2i(0), mx), L, 0).r, 60.0);
+  let v = mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+  return select(v, 1000.0, v >= 59.9);
 }
 // the sky along d with its clouds over it (the sky draw, the water's mirror)
 fn skyWithClouds(d: vec3f) -> vec3f { let k = cloudAt(d); return skyRadiance(d) * k.a + k.rgb; }`;

@@ -3,6 +3,7 @@
 // (two detuned saws through a low-pass) and the hull's slap and spray (band-passed noise); the jet ski: a higher, buzzier note and a
 // hiss. On v2's page sound (engine/audio.js: made in the first gesture; a capture is silent); nothing plays beyond FAR_M.
 //   const S = createPowerSound({ audio })   S.update(boats, eye) once a frame (boats: v2/living/powerTraffic.js live boats)
+import { setFilterHz } from '../../src/filterParams.js';
 export const POWER_SOUND = Object.freeze({ gain: 0.3, near: 22, farM: 600,
   power: Object.freeze({ idleHz: 48, runHz: 112, lp: [240, 900], hissHz: 900 }), jetski: Object.freeze({ idleHz: 70, runHz: 190, lp: [500, 2200], hissHz: 1800 }) });
 
@@ -43,8 +44,8 @@ export function createPowerSound({ audio } = {}) {
       const P = POWER_SOUND[v.boat.kind] ?? POWER_SOUND.power, k = Math.min(1, v.boat.v / 13);
       const fq = P.idleHz + (P.runHz - P.idleHz) * k;
       o1.frequency.setTargetAtTime(fq, now, 0.4); o2.frequency.setTargetAtTime(fq * 1.012, now, 0.4);
-      lp.frequency.setTargetAtTime(P.lp[0] + (P.lp[1] - P.lp[0]) * k, now, 0.4);
-      hp.frequency.setTargetAtTime(P.hissHz, now, 0.5); hG.gain.setTargetAtTime(0.15 + 0.45 * k, now, 0.4);
+      setFilterHz(lp, P.lp[0] + (P.lp[1] - P.lp[0]) * k, now, 0.4);
+      setFilterHz(hp, P.hissHz, now, 0.5); hG.gain.setTargetAtTime(0.15 + 0.45 * k, now, 0.4);
     },
   };
 }

@@ -438,7 +438,7 @@ ${SHORE_LIGHT_WGSL}
     A = desat(A, 0.15) * min(1.0, 0.11 / max(lum, 1e-3)) * 0.52 * (0.9 + 0.15 * vnoise(v.wl.xy * vec2f(0.15, 0.08) + id));   // (× 0.52: stained wood in the sun, as the houses' walls; the block read cream in a low sun)   // (2026-12-02: darker, the chart's hue kept: a pale block read as stucco)
     let tower = v.ex.y > 1.5 && v.ex.y < 2.5;
     if (!tower) {
-      // the cladding (2026-12-02, the owner: flat stucco): board and batten, a batten every 0.32 m and its shadow line, each
+      // the cladding (flat stucco): board and batten, a batten every 0.32 m and its shadow line, each
       // board its own stain; broad weathering at 3 to 8 m, the wall darker toward the ground and under the coping; their mean
       // when small
       let fu = v.wl.x / 0.32; let fb = fract(fu); let fwb = fwx / 0.32; let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
@@ -493,7 +493,7 @@ ${SHORE_LIGHT_WGSL}
     let fwy = max(fwidth(v.wl.y), 1e-4); let fwx = max(fwidth(v.wl.x), 1e-4);
     let st0 = (u32(v.info.y + 0.5) >> 4u) & 15u;
     if (st0 == ${STYLE.hotel}u || st0 == ${STYLE.condo}u) {
-      // (2026-12-02, the owner: the big blocks read as flat stucco) board and batten: 0.3 m boards, a 7 cm batten over each
+      // (the big blocks read as flat stucco) board and batten: 0.3 m boards, a 7 cm batten over each
       // joint catching the light and its shadow line beside it, each board its own stain; kept at the distance the strip is
       // seen from (the battens a pixel or two at 300 m), their mean below that
       let per = 0.32; let fu = v.wl.x / per; let fb = fract(fu); let fwb = fwx / per;
