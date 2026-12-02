@@ -262,10 +262,10 @@ def v2_navy_tokens(tokens):
 # throw, and the start stopped on the first reader. The head's script, before every module, puts a store held in memory in their
 # place (choices last this page only; v2/tests/blocked-storage.test.mjs)
 V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)"
-# v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the tea
-# house on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
-V2_STILL_JS = """      var S = 'marina';
-      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(teahouse|marina|tessie|fireworks|glassboat|kayak)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the tea house */ }
+# v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the glass
+# boat on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
+V2_STILL_JS = """      var S = 'glassboat';
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|fireworks)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
       H.dataset.still = S;
       try {   // the one preload (a stub document in the tests has none)
         var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
@@ -275,7 +275,7 @@ V2_STILL_JS = """      var S = 'marina';
       } catch (e) { /* no preload: the img below still loads it */ }
 """
 V2_STILL_IMG = ('<img class="lk-still" alt="" width="1920" height="1080" decoding="async" fetchpriority="high" sizes="' + V2_STILL_SIZES + '" onload="this.classList.add(\'on\')" />'
-  '<script>(function () { var i = document.currentScript.previousElementSibling, P = "/brand/stills/load-" + (document.documentElement.dataset.still || "teahouse") + "-"; i.srcset = P + "960.webp 960w, " + P + "1280.webp 1280w, " + P + "1920.webp 1920w"; i.src = P + "1920.webp"; })();</script>')
+  '<script>(function () { var i = document.currentScript.previousElementSibling, P = "/brand/stills/load-" + (document.documentElement.dataset.still || "glassboat") + "-"; i.srcset = P + "960.webp 960w, " + P + "1280.webp 1280w, " + P + "1920.webp 1920w"; i.src = P + "1920.webp"; })();</script>')
 V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
       // later reader would stop the start. A store held in memory stands in, so choices last this page only
       ['localStorage', 'sessionStorage'].forEach(function (k) {

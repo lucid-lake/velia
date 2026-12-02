@@ -2,20 +2,24 @@
 // fireworks on a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOAD_STILLS, STILLS_KEY, ROTATE, stillsFor, nextAfter, rotationFrom, rotates, installLoadStills } from '../ui/loadStills.js';
+import { LOAD_STILLS, FIRST_STILL, STILLS_KEY, ROTATE, stillsFor, nextAfter, rotationFrom, rotates, installLoadStills } from '../ui/loadStills.js';
 
-test('the turn: every still once, from the tea house, and a phone skips the fireworks', () => {
+test('the turn: only the stills at the bar, from the glass boat; a phone shows the glass boat alone', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
+  assert.deepEqual(desk, ['glassboat', 'fireworks']);
   assert.deepEqual(desk, LOAD_STILLS);
-  assert.ok(!phone.includes('fireworks') && phone.length === 5);
-  let id = 'marina'; const seen = [id];
-  for (let i = 0; i < desk.length - 1; i++) { id = nextAfter(id, desk); seen.push(id); }
-  assert.deepEqual(seen, desk, 'six visits show six stills');
-  assert.equal(nextAfter('kayak', desk), 'teahouse', 'the tea house last (owner, 2026-12-01)');
-  assert.equal(nextAfter('teahouse', desk), 'marina', 'then the turn starts again');
-  assert.equal(nextAfter('tessie', phone), 'glassboat', 'a phone steps over the fireworks');
-  assert.equal(nextAfter('fireworks', phone), 'marina', 'an id the device does not show: from the start');
-  assert.deepEqual(rotationFrom('tessie', desk), ['fireworks', 'glassboat', 'kayak', 'teahouse', 'marina']);
+  assert.equal(FIRST_STILL, 'glassboat', 'a first visit gets the glass boat');
+  assert.deepEqual(phone, ['glassboat'], 'a phone: the glass boat only');
+  assert.equal(nextAfter('glassboat', desk), 'fireworks');
+  assert.equal(nextAfter('fireworks', desk), 'glassboat', 'then the turn starts again');
+  assert.equal(nextAfter('glassboat', phone), 'glassboat', 'a phone keeps the glass boat');
+  assert.equal(nextAfter('fireworks', phone), 'glassboat', 'an id the device does not show: from the start');
+  for (const gone of ['marina', 'tessie', 'kayak', 'teahouse']) {
+    assert.ok(!desk.includes(gone), `${gone} is out of the turn`);
+    assert.equal(nextAfter(gone, desk), 'glassboat', `a save from before (${gone}): from the start`);
+  }
+  assert.deepEqual(rotationFrom('glassboat', desk), ['fireworks']);
+  assert.deepEqual(rotationFrom('glassboat', phone), [], 'a phone has nothing to rotate to');
 });
 
 test('a slow load rotates; Save-Data, a slow link, reduced motion and an automated browser keep one still', () => {
@@ -47,41 +51,50 @@ function page(still) {
 }
 
 test('install: saves the next visit\'s still, fetches nothing more on a fast load', () => {
-  const P = page('marina');
+  const P = page('glassboat');
   const S = installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {} });
-  assert.equal(S.current, 'marina');
-  assert.deepEqual(JSON.parse(P.mem.get(STILLS_KEY)), { next: 'tessie' });
+  assert.equal(S.current, 'glassboat');
+  assert.deepEqual(JSON.parse(P.mem.get(STILLS_KEY)), { next: 'fireworks' });
   P.root.dataset.state = 'home';   // ready before 6 s
   P.run(30000);
   assert.equal(P.bg.children.length, 1, 'a fast load never fetches the others');
 });
 
-test('install: a slow load brings the others in after 6 s and cross-fades every 8 s; a phone never gets the fireworks', () => {
-  const P = page('tessie');
-  installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {}, fireworks: false });
-  assert.deepEqual(JSON.parse(P.mem.get(STILLS_KEY)), { next: 'glassboat' });
+test('install: a slow load on a desktop brings the fireworks in after 6 s and cross-fades every 8 s', () => {
+  const P = page('glassboat');
+  installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {} });
   P.run(ROTATE.afterMs - 1);
   assert.equal(P.bg.children.length, 1);
   P.run(1);
   const srcs = P.bg.children.slice(1).map((i) => i.src);
-  assert.equal(srcs.length, 4);
-  assert.ok(srcs.every((s) => /^\/brand\/stills\/load-[a-z]+-1920\.webp$/.test(s)) && !srcs.some((s) => s.includes('fireworks')), srcs.join());
-  assert.equal(srcs[0], '/brand/stills/load-glassboat-1920.webp', 'in turn after the first still');
+  assert.deepEqual(srcs, ['/brand/stills/load-fireworks-1920.webp'], 'the one other still');
   P.run(ROTATE.everyMs - ROTATE.afterMs);
   assert.ok(P.bg.children[1].classList.contains('on'), 'the first cross-fade at 8 s');
   P.run(ROTATE.fadeMs + 100);
   assert.ok(!P.first.classList.contains('on'), 'the one under it goes once the fade is over');
   P.run(ROTATE.everyMs);
-  assert.ok(P.bg.children[2].classList.contains('on'), 'the next one 8 s later');
+  assert.ok(P.first.classList.contains('on'), 'the glass boat comes back 8 s later');
   P.root.dataset.state = 'home';
   P.run(ROTATE.everyMs * 3);
-  assert.ok(!P.bg.children[3].classList.contains('on'), 'the turn stops when the card goes live');
+  assert.ok(P.first.classList.contains('on') && P.bg.children.length === 2, 'the turn stops when the card goes live');
 });
 
-test('install: an automated browser keeps the first still (the marina) and never rotates', () => {
+test('install: a phone shows the glass boat alone, never the fireworks, and never rotates', () => {
+  for (const saved of ['glassboat', 'fireworks', 'marina']) {
+    const P = page(saved);
+    const S = installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {}, fireworks: false });
+    assert.equal(S.current, 'glassboat', `saved ${saved}`);
+    assert.equal(S.rotating, false);
+    assert.deepEqual(JSON.parse(P.mem.get(STILLS_KEY)), { next: 'glassboat' });
+    P.run(60000);
+    assert.equal(P.bg.children.length, 1, 'nothing more fetched');
+  }
+});
+
+test('install: an automated browser keeps the first still (the glass boat) and never rotates', () => {
   const P = page(null);
   const S = installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {}, automated: true });
-  assert.equal(S.current, 'marina');
+  assert.equal(S.current, 'glassboat');
   assert.equal(P.mem.get(STILLS_KEY), undefined);
   P.run(60000);
   assert.equal(P.bg.children.length, 1);
