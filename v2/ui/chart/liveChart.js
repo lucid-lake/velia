@@ -714,7 +714,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (r.kind === 'water' || !sailHereOn() || !(sailFirst || a[0] === 'target')) return null;   // null: the row's own actions
     return [...routeActs(), ...a.filter((x) => x !== 'sailHere' && x !== 'target')];   // Sail: the route's actions replace Set as target
   };
-  function openCard(r0, sailFirst = false) {
+  function openCard(r0, sailFirst = false, via = null) {   // via 'chip': opened by a top chip, a look only (the start screen does not pick it)
     const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
     if (curMode === 'entrance' && r.kind !== 'birthplace') pendingDest = (r.action ?? r.actions?.[0]) === 'startNear' ? destOf(r) : null;
@@ -725,7 +725,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     card.setAttribute('aria-label', r.name); card.hidden = false; dirty = true;
     placeCard();
     if (first) cardGo.focus({ preventScroll: true });
-    emit('select', r);
+    emit('select', via ? { ...r, via } : r);
   }
   // "where to?" (mapUx.js's Places and Anchorages chips): the nth nearest point of these kinds to the boat (the start screen: the current
   // start; else the map's centre) opens its own card with Sail here first; a point out of view is glided to, as chart.focus does. kinds null: close.
@@ -737,7 +737,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!r) { closeCard(); return false; }
     const q = visView().toPx(r.x, r.z, [0, 0]);
     if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(r.x, r.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); }
-    openCard(r, sailFirst);
+    openCard(r, sailFirst, 'chip');
     return true;
   }
   function closeCard() {

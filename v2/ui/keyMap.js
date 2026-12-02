@@ -40,7 +40,7 @@ const KEY_GROUPS = [
 ];
 // the foot of the Keys tab: the menu
 const KEY_FOOT = [
-  { id: 'menu', k: ['Esc'], codes: ['Escape'], v: 'menu', g: 'first it closes the chart, the logbook or the binoculars', modes: ALL },
+  { id: 'menu', k: ['Esc'], codes: ['Escape'], v: 'menu, as you left it; in the menu, back to the lake', g: 'first it closes whatever is open on top', modes: ALL },
 ];
 // Pro (Setup › Sail › Pro, or the PRO button): the trims the crew keeps in basic, and the jib's own sheet (basic: its winch)
 export const KEY_PRO = { id: 'pro', title: 'Pro trim', rows: [

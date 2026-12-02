@@ -22,7 +22,7 @@ export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wake
 // explore and a place to rest. Both draw at every zoom (chartModel KINDS: zoom class A). The other points (places, buoys, barges, Tessie's
 // water...) draw as they did, by the zoom rules, and are in no chip. Your wake has no chip: it is always drawn.
 export const LAYERS = Object.freeze([
-  { id: 'birthplaces', word: 'Birthplaces', kinds: ['birthplace'] },
+  { id: 'birthplaces', word: 'Starts', kinds: ['birthplace'] },   // the words (2026-12-02): Starts · Anchorages; the ids stay
   { id: 'anchorages', word: 'Anchorages', kinds: ['anchorage'] },
 ]);
 // the Races chip (owner 2026-11-19: only in Regatta): each place race's pin; it joins the bar while Regatta is the mode (setRaces(true))

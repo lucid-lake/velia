@@ -19,6 +19,9 @@ export const CLOSE_LABEL_TOUCH = 'Close menu';
 export const HOME_LINE = 'Ready to cast off. Pick a mode.';
 
 const CSS = `#lk-load .lk-links{grid-template-columns:repeat(4,1fr)}
+/* the Help pages' selected item lit amber, as the menu's pick (2026-12-02: one selected colour everywhere): the nav row, the tabs, a choice */
+html #lk-load .hn[aria-current=page],html #lk-load .pg .tab[aria-selected=true],html #lk-load .opt[aria-checked=true],html #lk-load .qc[aria-checked=true]{background:rgb(var(--lk-amber) / .12);border-color:rgb(var(--lk-amber) / .95);color:rgb(var(--lk-amber))}
+html #lk-load .tile[aria-checked=true],html #lk-load .choice[aria-checked=true]{background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 .13em rgb(var(--lk-amber) / .95)}
 #lk-load .lk-links .lk-go{display:none}
 #lk-load .lk-card .lk-links .lk-link.lk-tut{display:none!important}   /* TUTORIAL is the desktop panel's (ui/chart/panelPlan.js); the phone's ⋯ menu and the old card keep their rows */
 #lk-load .lk-link .hk-t{display:none}

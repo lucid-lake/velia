@@ -43,7 +43,7 @@ async function open(q, { init = null, ...opts } = {}) {
 const QUIET = { fn: ([key, kinds]) => { try { localStorage.setItem(key, JSON.stringify(kinds)); } catch {} },
   arg: [LEAN.storeKey, Object.keys(LEAN_CLASS).filter((k) => LEAN_CLASS[k] === TIP && !k.startsWith('tip.tessie'))] };
 const QQ = Q.replace('once=0', 'once=1');
-const BAY = '&birth=fannette';   // her water (Off Fannette): the first visit starts at Lakeside Marina, on South Lake's level
+const BAY = '&birth=fannette';   // her water (Off Fannette), pinned (it is also the first visit's start)
 const OFF = '&tessierpg=0';   // the RPG is on by default; this file checks today's four-slot HUD (the RPG's own: tessieRpg.page.mjs)
 const BE_UP = () => window.__velia.tessiePlay?.pill && /Tessie.s up\./.test(document.querySelector('.lk-hint .row.in')?.textContent ?? '');
 // the line's facts, read in the frame it is found (a loaded machine: a later read can meet the next line)
@@ -58,16 +58,14 @@ try {
     const { ctx, page, errors } = await open(`seed=1&hour=13&tessie=1&cinema=0${BAY}`);
     await page.waitForFunction(() => document.querySelector('#lk-load')?.dataset.state === 'home' && document.querySelector('.lk-ledger [data-lr=vessel]'), null, { timeout: 120000 });
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger > .lr')].filter((r) => !r.hidden).map((r) => ({ id: r.dataset.lr, tag: r.tagName, ch: !!r.querySelector('.ch'), v: r.querySelector('.v')?.textContent })));
-    check(rows.length === 4 && rows[0].id === 'waters' && rows[0].tag === 'DIV' && !rows[0].ch, `panel: the waters row is a plain label, no chevron (${JSON.stringify(rows[0])})`);
-    check(rows[3]?.id === 'cond' && /\d{1,2}:\d\d · \w+/.test(rows[3].v ?? ''), `panel: one conditions row, the clock and the weather (${rows[3]?.v})`);
-    await page.click('.lk-ledger [data-lr=waters]');
-    check(await page.evaluate(() => document.getElementById('lk-cond')?.hidden !== false), 'panel: the waters label opens no plate');
+    check(rows.length === 3 && rows[0].id === 'vessel' && !rows.some((r) => r.id === 'waters'), `panel: no waters row while there is one lake; the activity row first (${JSON.stringify(rows.map((r) => r.id))})`);
+    check(rows[2]?.id === 'cond' && /\d{1,2}:\d\d · \w+/.test(rows[2].v ?? ''), `panel: one conditions row, the clock and the weather (${rows[2]?.v})`);
     await page.click('.lk-ledger [data-lr=cond]');
     const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond .cap')].map((c) => c.textContent));
     check(caps.join('|') === 'Time of day|Weather|Wind', `panel: the conditions row opens the captioned plate (${caps.join(' · ')})`);
     //: the vessel row is two buttons, Halcyon | Tessie (icon + name), the chosen one filled; no plate
     const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), bg: getComputedStyle(b).backgroundColor, tab: b.tabIndex })));
-    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Halcyon:true,tessie:Tessie:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].bg !== vb[1].bg && vb[0].tab === 0 && vb[1].tab === -1, `panel: two buttons, Halcyon | Tessie, icon and name, the chosen one filled, one tab stop (${JSON.stringify(vb)})`);
+    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].bg !== vb[1].bg && vb[0].tab === 0 && vb[1].tab === -1, `panel: two buttons, Sail | Tessie (2026-12-02: two lines each), icon and name, the chosen one filled, one tab stop (${JSON.stringify(vb)})`);
     const pick = async (id) => { await page.click(`.lk-ledger [data-vb=${id}]`); await page.waitForTimeout(300); };
     await pick('tessie');
     check(await page.evaluate(() => document.getElementById('lk-cond')?.hidden !== false && document.querySelector('.lk-ledger [data-vb=tessie]').getAttribute('aria-checked') === 'true'), 'panel: a press on Tessie picks her at once (no plate)');
@@ -80,14 +78,20 @@ try {
     await page.click('.lk-pick[data-mode=cruise]'); await page.waitForTimeout(200);
     await pick('halcyon'); await pick('tessie');
     const p = await page.evaluate(() => ({ row: document.querySelector('.lk-ledger [data-vb][aria-checked=true]')?.textContent.trim(), pill: !!document.querySelector('.lk-sheet .lk-row.plan')?.getClientRects().length,
-      modes: [...document.querySelectorAll('.lk-pick')].filter((b) => b.getClientRects().length).length, go: document.querySelector('.lk-links .lk-go')?.getAttribute('aria-label'),
-      after: getComputedStyle(document.querySelector('.lk-links .lk-go .pq'), '::after').content, hunt: /hunt|swim/i.test(document.querySelector('#lk-load .lk-card')?.innerText ?? '') }));
-    check(p.row === 'Tessie' && !p.pill && p.modes === 0 && !p.hunt, `panel: Tessie picked, no mode pill at all (one way to play) (${JSON.stringify(p)})`);
+      modes: [...document.querySelectorAll('.lk-pick')].filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').length, go: document.querySelector('.lk-links .lk-go')?.getAttribute('aria-label'),
+      after: document.querySelector('.lk-links .lk-go .pq')?.textContent.trim(), cap: [...document.querySelectorAll('.lk-sheet .lk-row.plan .tcap')].filter((e) => e.getClientRects().length).map((e) => e.textContent).join(), hunt: /\bhunt\b|\bswim\b/i.test(document.querySelector('#lk-load .lk-card')?.innerText ?? '') }));
+    check(/^Tessie/.test(p.row ?? '') && p.modes === 0 && !p.hunt, `panel: Tessie picked, no mode pick shown (one way to play; 2026-12-02: her caption holds the pill's row) (${JSON.stringify(p)})`);
     await pick('halcyon');
     const back = await lit();
-    check(back.shown.join() === 'cruise,sail,regatta' && back.lit === 'cruise', `panel: back on the Halcyon, Cruise · Sail · Regatta return with the mode lit before (${JSON.stringify(back)})`);
+    check(back.shown.join() === 'sail,cruise,regatta' && back.lit === 'cruise', `panel: back on Sail, Just sail · Cruise · Regatta return with the mode lit before (${JSON.stringify(back)})`);
     await pick('tessie');
-    check(p.go === 'Dive in' && /Dive in/.test(p.after), `panel: the button reads Dive in (${p.go}, ${p.after})`);
+    check(p.go === 'Dive in' && /^Dive in$/i.test(p.after) && p.cap === 'Swims in water 10 m deep or more.', `panel: the button reads Dive in in its own text; her caption holds the pill's row (${p.go}, ${p.after}, ${p.cap})`);
+    // the links row follows the activity: with Tessie lit, Keys opens on her tab; Esc returns to the card, still Tessie
+    await page.click('#lk-load .lk-links > [data-go=keys]'); await page.waitForTimeout(500);
+    const kt = await page.evaluate(() => document.querySelector('#lk-load .pg[data-page=keys] [role=tab][aria-selected=true]')?.dataset.tab ?? null);
+    check(kt === 'tessie', `links: with Tessie lit, Keys opens on her tab (${kt})`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    check(await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home' && !document.getElementById('lk-load').dataset.pg && document.querySelector('.lk-ledger [data-vb=tessie]').getAttribute('aria-checked') === 'true'), 'links: Esc closes Keys back to the card, Tessie still lit');
     await page.click('.lk-links .lk-go');
     const inT = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 120000 }).then(() => true, () => false);
     const s = await stats(page);

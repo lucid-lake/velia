@@ -23,7 +23,7 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 const DEVICES = [['desk', { viewport: { width: 1280, height: 720 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]];
 
 // the live map's path (Phase 2b): the page with its card, the card's mode, then (Sail) she is put at place; the page starts
-// Off Fannette in Sail (?birth=fannette: these are the bay's water and its bar; the first visit's start is Lakeside Marina's slip;
+// Off Fannette in Sail (?birth=fannette: these are the bay's water and its bar; pinned, though the first visit starts there too;
 // Cruise keeps its own start)
 async function openLive(dev, mode, place = null) {
   const page = await browser.newPage(dev[1]);

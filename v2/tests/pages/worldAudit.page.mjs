@@ -5,7 +5,7 @@
 //     the three flags in (the stone house's two and the camp pier's), each flag flying downwind of the local wind (G1, G2; before: none)
 //   night (21:30 on July 4th, the deck pose): the red bow light's halo at v1's size (A1: ≥ 40 red pixels; before: 5), the
 //     show's props solid (L3; before: no solids), and moored to a ball the pennant drawn (A2; before: none)
-// The page starts at Emerald Bay (?birth=fannette): the first visit's start is Lakeside Marina, away from the bay's birds, kayaks and buoys
+// The page starts at Emerald Bay (?birth=fannette, pinned; the first visit's start too), among the bay's birds, kayaks and buoys
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/worldAudit.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';

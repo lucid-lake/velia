@@ -147,10 +147,10 @@ try {
     await ctx.close();
   }
   {
-    // a person's first visit, as firstSail.page.mjs seeds it: the pilot runs without the flag; its line first, the intro after it
+    // a person's first visit, as firstSail.page.mjs seeds it, with the marina picked (?birth=harbour): the pilot runs without the flag; its line first, the intro after it
     const ctx = await browser.newContext(DESK), page = await ctx.newPage();
     await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } });
-    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&attract=0&arrival=0&tessie=0&speed=4`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&attract=0&arrival=0&tessie=0&speed=4&birth=harbour`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.firstSail && window.__velia.m4.front && window.__velia.sailOut, null, { timeout: 240000, polling: 200 });
     await page.waitForTimeout(1500);
     await pickMode(page, 'sail');

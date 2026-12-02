@@ -1,11 +1,12 @@
 // The panel's float plan (owner, 2026-11-18: "the left side is blank … we need a good, scalable design for the left side card"; the
 // pick of renders/panel-scalable option A). On the desktop and tablet panel (mapScreen.js, data-map-card=panel) the voyage line
 // becomes a short ledger of rows, one thing a player may change per row, each with its own small mark instead of a label:
-//   ⧉ Emerald Bay            the waters: a plain label while there is one lake (owner, 2026-11-20: no chevron, no press, no plate;
-//                            WATERS_OPENS brings the Waters plate back when a second lake exists)
-//   [⛵ Halcyon] [~ Tessie]  the vessel (owner, 2026-11-20): two buttons in the row's slot, each an icon and a name, the
-//                            chosen one lit amber; a press picks at once (no plate). Where feature('playTessie') is off (a phone) Halcyon
-//                            alone, a plain label
+//   (the waters)             no row while there is one lake (2026-12-02: the header names the lake; it was a plain label);
+//                            WATERS_OPENS brings the Waters row and plate back when a second lake exists
+//   [⛵ Sail    ] [~ Tessie          ]   the activity row (2026-12-02; was the vessel row): two 48 px two-line buttons, a mark, the
+//   [a 28 ft sloop] [the lake monster ]   name and its line, the chosen one lit amber; a press picks at once (no plate). Where
+//                            feature('playTessie') is off (a phone) Halcyon alone, a plain label
+//   (Just sail · Cruise · Regatta)   the sub-mode pill (the shared shell's mode picks, moved here and relabelled inside the panel only)
 //   ⌖ Off Fannette ›        the start: the Start plate (a pick selects its pin on the map, like a click on it)
 //   ◷ 4 Jul · 15:00 · Fair · 16 kn S ›   the conditions (owner, 2026-11-20: one row for the clock, the weather and the wind; a narrow
 //                            panel drops the wind's speed, then its word): the conditions plate (Time of day · Weather · Wind)
@@ -19,14 +20,13 @@
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
 // showTessie: () => bool, the Tessie cell on the Boat plate (mapScreen.js passes feature('playTessie').on); onBoat(id): a boat picked.
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
-// Tessie picked (owner, 2026-11-20: one way to play, no Swim · Hunt): the boat row reads Tessie, the mode pill goes, Set
-// sail reads Dive in (Sail is the mode under her); back to the Halcyon the pill returns with the mode lit before; the pick is
+// Tessie picked (one way to play, no Swim · Hunt): her caption holds the pill's row (place, time and the button do not move), the
+// go button reads Dive in (front.js goWord; Sail is the mode under her); back on Sail the pill returns with the mode lit before; the pick is
 // the service 'vesselPick' ({ get(), set(id), mode() }): the play's swap reads it when the card closes and sets it when T swaps.
 // services: 'conditions' (v2/ui/sail.js: { hour(), date(), wind(), level(), setLevel(n), levels, weather: { current(), pick(id), rows },
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
 import { plateHtml, KIND_OF, PLATES_CSS } from './panelPlates.js';
-import { glyphSvg, GLYPH_CSS } from '../../../src/ui/voyageBar.js';   // the Boat buttons' sloop and Tessie: the loading line's glyphs
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -34,13 +34,19 @@ const ART = '/brand/card/card-art-navy-1.webp';
 const ART_MIN_GAP = 64;   // px: under this the lighthouse coast stays away (a short window)
 const TIME_NAMES = { golden: 'Golden' };   // the top bar's segment names (topBar.js SEG_NAMES)
 export const WATERS_OPENS = false;   // the Waters plate: back when a second lake exists (owner, 2026-11-20)
+// each sub-mode's one plain line (the pill cell's title, shown on a long press, and its aria-description; Just sail needs none)
+export const SUB_LINES = Object.freeze({ cruise: 'Autopilot and music. Just watch.', regatta: 'Race other boats.', school: 'Learn to sail, step by step.' });
+export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's words in the panel (the shell keeps Sail)
+export const TESSIE_CAPTION = 'Swims in water 10 m deep or more.';   // her line in the pill's row while she is picked
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const MARKS = {
   waters: ic('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'),
-  vessel: ic('<path d="M12 3v13M12 4l6 11h-6M11 6L6 15h5"/><path d="M3 18h18l-2 3H6z"/>'),
-  tessie: '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M2 15c3-1 4-6 7-6s3 5 6 5 3-6 6-6c2 0 3 2 3 4M24 12c1-4 1-8 4-9 1.5-.5 2.5.6 2 2"/><path d="M1 17.5h30" stroke-width="1" opacity=".55"/></svg>',   // her small engraved mark (living/tessiePlayer.js MARK)
+  // the activity marks at 20 px (2026-12-02: the old ones read as a warning sign and a chart line): a sloop with a curved main and jib apart
+  // from the mast and a rounded hull; Tessie's neck and head over two humps above a wave line
+  vessel: ic('<path d="M11 3v14"/><path d="M12.2 4.2c3 2.6 5.2 6.4 5.9 10.8h-5.9z"/><path d="M9.8 6.8c-1.8 2.3-3.2 5.1-3.8 8.2h3.8z"/><path d="M3.5 17.5h17c-.9 2-2.7 3.2-4.8 3.2H8.3c-2.1 0-3.9-1.2-4.8-3.2z"/>'),
+  tessie: ic('<path d="M14.6 17c-.1-4 .6-7.8 2.7-10 1-1.1 2.6-1.1 3.4-.1.5.6.2 1.4-.5 1.5l-1.5.3"/><path d="M3.6 17c.6-2.7 2-4.2 3.5-4.2s2.9 1.5 3.5 4.2"/><path d="M10.6 17c.5-1.9 1.4-2.9 2.3-2.9"/><path d="M2 20c1.3 0 2-.8 3.3-.8s2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8" stroke-width="1.2" opacity=".6"/>'),
   place: ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   time: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   sky: ic('<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>'),
@@ -67,16 +73,10 @@ ${P} .lk-ledger .lr.vs{cursor:default;grid-template-columns:1fr 1fr;column-gap:8
 ${P} .lk-ledger .lr.vs:hover{background:none}
 ${P} .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 10px;cursor:pointer;border:1px solid rgb(var(--ink3) / .42);border-radius:999px;color:var(--navy);font:400 max(1em,15px)/1 var(--lk-ui);letter-spacing:.02em;white-space:nowrap}
 ${P} .lk-ledger .lr.vs .vb svg{width:20px;height:20px;margin:0;opacity:.9;flex:none}
-${P} .lk-ledger .lr.vs .vb svg.vg-s{width:23px;height:20px;opacity:1}
-${P} .lk-ledger .lr.vs .vb svg.vg-t{width:34px;height:13px;opacity:1}
-${GLYPH_CSS(`${P} .lk-ledger .lr.vs .vb`)}
 ${P} .lk-ledger .lr.vs .vb:hover{background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(var(--lk-amber) / .12);border-color:rgb(var(--lk-amber) / .95);color:rgb(var(--lk-amber));font-weight:500}   /* the chosen one lit amber, as Conditions' lit part (the UI audit's decision D: amber for any on/lit choice) */
 ${P} .lk-ledger .lr.vs .vb:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 html[data-hand=touch] ${P} .lk-ledger .lr.vs .vb{min-height:44px}
-${P}[data-vessel-tessie] .lk-sheet .lk-row.plan{display:none!important}   /* Tessie: one way to play, no mode pill (owner, 2026-11-20) */
-${P}[data-vessel-tessie][data-state=home] .lk-card .lk-links .lk-go .pq{font-size:0!important}
-${P}[data-vessel-tessie][data-state=home] .lk-card .lk-links .lk-go .pq::after{content:'Dive in';font:500 16px/1 var(--lk-ui);letter-spacing:.2em}
 ${P} .lk-ledger .lr:hover,${P} .lk-ledger .lr[aria-expanded=true]{background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .lr:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 ${P} .lk-card::before,${P} .lk-card::after{content:'';display:block;position:absolute;z-index:0;pointer-events:none;border:0;opacity:0;background:url(${ART}) no-repeat 0 0 / 100% auto;aspect-ratio:880 / 1180;transition:opacity .8s var(--lk-ease)}
@@ -146,10 +146,48 @@ ${P} .lk-sheet .lk-row.plan .v.picks{padding:3px;box-sizing:border-box;height:au
 ${P} .lk-card .lk-pick{border-radius:999px!important;box-shadow:none!important;border:0!important}
 ${P} .lk-card .lk-pick[aria-checked=true]{background:rgb(var(--lk-amber) / .12)!important;box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .95)!important;color:rgb(var(--lk-amber))!important;font-weight:500}   /* the mode chosen: lit amber, as Conditions' lit part (decision D) */
 ${P} .lk-card .lk-pick[aria-checked=true]::before{content:none!important}
+/* the activity menu (2026-12-02: the sub-mode row no longer sits right-shifted; room for more activities): one grid, one set of edges.
+   Every row of the card shares the content box's left and right edges: the activity grid, the sub-mode pill, the
+   start and the conditions. The activities are a two-column grid of 48 px two-line buttons (Sail / a 28 ft sloop, Tessie / the lake
+   monster); a third and fourth activity wrap to a second row of the same grid (kayak, glider later), never a narrower button. The
+   sub-mode pill (Just sail · Cruise · Regatta) runs the grid's full width in three equal thirds, 6 px under it. One amber for the
+   selected at every level, a 2 px cream focus ring (never amber). */
+${P} .lk-ledger{display:contents}
+${P} .lk-ledger .lr[data-lr=waters]{order:3;margin-top:18px}
+${P} .lk-ledger .lr.vs:first-child{margin-top:11px}   /* no waters row (one lake): the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
+${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4}
+${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;min-height:36px;width:100%}
+${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
+${P} .lk-ledger .lr[data-lr=place]{order:6}
+${P} .lk-ledger .lr[data-lr=cond]{order:7}
+${P} .lk-ledger .lr.vs{align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:48px;column-gap:6px;row-gap:6px;padding:6px 0}
+${P} .lk-ledger .lr.vs .vb,${P} .lk-ledger .lr.vs .vb[data-vb=tessie]{display:grid;grid-template-columns:20px 1fr;grid-template-rows:auto auto;column-gap:6px;row-gap:2px;align-content:center;justify-content:stretch;height:48px;min-height:48px;padding:0 6px 0 9px;border-radius:12px;text-align:left}
+${P} .lk-ledger .lr.vs .vb svg,${P} .lk-ledger .lr.vs .vb[data-vb=tessie] svg{grid-row:1;grid-column:1;width:20px;height:20px;stroke-width:1.7;opacity:.94;align-self:center}
+${P} .lk-ledger .lr.vs .vb .nm{display:contents}
+${P} .lk-ledger .lr.vs .vb .nm b{grid-row:1;grid-column:2;font:inherit;font-size:15px;line-height:18px;opacity:.94}
+${P} .lk-ledger .lr.vs .vb small{grid-row:2;grid-column:1 / 3;font:400 14px/18px var(--lk-ui);letter-spacing:0;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${P} .lk-ledger .lr.vs .vb[aria-checked=true] .nm b,${P} .lk-ledger .lr.vs .vb[aria-checked=true] small{opacity:1;color:rgb(var(--lk-amber))}
+${P} .lk-ledger .lr.vs .vb:focus-visible,${P} .lk-ledger .lr:focus-visible,${P} .lk-card .lk-pick:focus-visible,${P} .lk-card .lk-go:focus-visible{outline:2px solid rgb(var(--lk-cream))!important;outline-offset:2px!important}
+${P} .lk-sheet .lk-row.plan .v.picks{display:flex!important;align-items:stretch!important;gap:0;box-sizing:border-box;width:100%!important;max-width:100%;height:36px!important;margin:0!important;padding:3px!important}
+${P} .lk-sheet .lk-row.plan .lk-pick{flex:1 1 0;min-width:0;display:flex!important;align-items:center;justify-content:center;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;font-size:14px!important;line-height:1!important;border-left:0!important}
+html[data-hand=touch] ${P} .lk-sheet .lk-row.plan .v.picks{height:44px!important}
+${P} .lk-sheet .lk-row.plan .lk-sep{display:none!important}
+/* Tessie: the pill's row keeps its height and holds her caption, so place, time and the button do not move */
+${P}[data-vessel-tessie] .lk-sheet .lk-row.plan{display:block!important}
+${P}[data-vessel-tessie] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
+${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;font:400 15px/1.2 var(--lk-ui);color:var(--navy);opacity:.84;white-space:nowrap}
+${P}[data-vessel-tessie] .lk-sheet .lk-row.plan > .tcap{display:block}
+/* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
+   tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
+   the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
+${P} .lk-hero{display:block!important;margin:8px 0 0!important}
+${P} .lk-hero .hs1,${P} .lk-hero .hw{display:none!important}
+${P} .lk-hero .hs2{display:block;margin:0;font-size:calc(var(--lk-panel) * .039);letter-spacing:.3em;opacity:.92}
 #lk-load .lk-cond{position:absolute;z-index:5;left:calc(var(--lk-panel-px,330px) + 10px);top:var(--lk-cond-y,200px);width:300px;box-sizing:border-box;padding:12px;display:flex;flex-direction:column;gap:10px;
   background:var(--lk-glass-dense);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 8px 28px rgb(var(--lk-shade) / .45);
   color:var(--lk-ink);pointer-events:auto;font:400 15px/1 var(--lk-ui);animation:lk-condin .24s cubic-bezier(.2,0,0,1) both}
 #lk-load .lk-cond[hidden]{display:none}
+#lk-load[data-pg] .lk-livechart .lkc-layers,#lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Tutorial, About): the map is its backdrop; its chips and fact line sat over the wide pages' edge and the scale (2026-12-02) */
 @keyframes lk-condin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #lk-load .lk-cond .seg{display:flex;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;overflow:hidden}
 #lk-load .lk-cond .seg button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 4px;cursor:pointer;font:400 15px/1 var(--lk-ui);color:var(--lk-ink);white-space:nowrap}
@@ -200,13 +238,31 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const led = doc.createElement('div'); led.className = 'lk-ledger'; led.setAttribute('role', 'group'); led.setAttribute('aria-label', 'Voyage');
   const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"', IDS = WATERS_OPENS ? ['waters', 'place', 'cond'] : ['place', 'cond'];
   const row = (id, label, extra = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${extra}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v"></span><i class="ch" aria-hidden="true">›</i></button>`;
-  const label = (id, lab) => `<div class="lr lbl" data-lr="${id}" role="note" aria-label="${lab}">${MARKS[id]}<span class="v"></span><i aria-hidden="true"></i></div>`;   // a plain label (one lake)
   // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
-  const vb = (id, name) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-checked="false" tabindex="-1">${glyphSvg(id)}<span>${name}</span></button>`;
-  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Boat">${vb('halcyon', 'Halcyon')}${vb('tessie', 'Tessie')}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
-  led.innerHTML = (WATERS_OPENS ? row('waters', 'Waters', POP) : label('waters', 'Waters')) + vessel + row('place', 'Where she starts', POP) + row('cond', 'Conditions', POP);
-  plan.insertBefore(led, plan.querySelector('.lk-row.plan'));
+  const vb = (id, name, sub = '') => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${sub ? `${name}, ${sub}` : name}" aria-checked="false" tabindex="-1">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span class="nm"><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop')}${vb('tessie', 'Tessie', 'the lake monster')}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
+  led.innerHTML = (WATERS_OPENS ? row('waters', 'Waters', POP) : '') + vessel + row('place', 'Where she starts', POP) + row('cond', 'Conditions', POP);
+  const pill = plan.querySelector('.lk-row.plan');
+  plan.insertBefore(led, pill);
   const R = (id) => led.querySelector(`[data-lr=${id}]`);
+  // the DOM in the drawn order (2026-12-02), so Tab and the arrows walk what the eye reads: the activity row, the sub-mode pill (Just sail
+  // first), the start, the conditions; the links row Setup · Keys · Tutorial · Logbook. dispose() puts the shared shell's order back.
+  const order0 = [];
+  const moveTo = (el, parent, before = null) => { if (!el || !parent) return; order0.push([el, el.parentNode, el.nextSibling]); parent.insertBefore(el, before); };
+  if (pill) moveTo(pill, led, R('place'));
+  { const picks = pill?.querySelector('.v.picks'), sail = picks?.querySelector('.lk-pick[data-mode=sail]'); if (sail) moveTo(sail, picks, picks.firstChild); }
+  // the pill's words inside the panel only (the shared shell and v1 keep Cruise · Sail · Regatta): Sail reads Just sail; Cruise and
+  // Regatta carry their plain line as title (a long press shows it) and aria-description; Tessie's caption holds the row while she is picked
+  const words0 = [];
+  for (const b of pill?.querySelectorAll('.lk-pick[data-mode]') ?? []) {
+    words0.push([b, b.textContent, b.getAttribute('title'), b.getAttribute('aria-description')]);
+    const word = PILL_WORDS[b.dataset.mode]; if (word) b.textContent = word;
+    const line = SUB_LINES[b.dataset.mode]; if (line) { b.title = line; b.setAttribute('aria-description', line); }
+  }
+  const tcap = pill ? doc.createElement('p') : null;
+  if (tcap) { tcap.className = 'tcap'; tcap.textContent = TESSIE_CAPTION; pill.appendChild(tcap); }
+  { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
+    for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-tut', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Tutorial, Logbook
 
   // the route list (menu only, while a route exists): route() → { pts, active, leg } | null (sail.js's chart source); the actions are
   // the chart target's (sail.js: removeStop, sailRoute, endRoute)
@@ -327,6 +383,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
       if (s && cur && !deepOk(cur)) { const deep = s.list().find((r) => !r.locked && deepOk(r)); if (deep) pickStart(deep.id); }
     }
     paint();
+    services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in)
   }
   services?.provide?.('vesselPick', { get: () => boat, set: (id, o) => setBoat(id, o) });
   // Dive in at the entrance: Sail is the mode under her (selected first, then the go button's own press starts it)
@@ -358,7 +415,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
   function paint() {
     const set = (id, v) => { const el = R(id); if (!el) return; el.hidden = !v; const s = el.querySelector('.v'); if (s.textContent !== v) s.textContent = v; };
-    set('waters', text('[data-v=waters]'));
+    if (WATERS_OPENS) set('waters', text('[data-v=waters]'));
     // the vessel: the two buttons where Tessie may be played, the chosen one filled; else Halcyon, a plain label
     { const two = !!showTessie?.(), seg = R('vessel'), one = R('vessel1');
       seg.hidden = !two; one.hidden = two; one.querySelector('.v').textContent = text('[data-v=vessel]') || 'Halcyon';
@@ -375,7 +432,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     set('cond', tries[0]);
     for (const t of tries) { if (v.textContent !== t) v.textContent = t; if (!(v.scrollWidth > v.clientWidth + 1)) break; }
     el.setAttribute('aria-label', `Conditions: ${[clock?.label, sky, [kn, dir].filter(Boolean).join(' ')].filter(Boolean).join(', ')}`);
-    if (boat === 'tessie' && root.dataset.state === 'home') goBtn?.setAttribute('aria-label', 'Dive in');
     R('place').setAttribute('aria-label', `Where she starts: ${place}`);
     paintRoute();
     paintPlate();
@@ -420,6 +476,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }

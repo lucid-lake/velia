@@ -12,7 +12,7 @@ test('the chart: the harbour\'s pin carries its own symbol (row.harbour) and onl
     const rows = buildPois({ birthplaces: listBirthplaces(CURRENT_WATERS), current: 'harbour' }, { mode }).filter((r) => r.kind === 'birthplace');
     assert.deepEqual(rows.filter((r) => r.harbour).map((r) => r.ref), ['harbour'], `${mode}: one harbour pin`);
     const h = rows.find((r) => r.ref === 'harbour');
-    assert.equal(h.lit, true); assert.equal(h.action, 'sail', 'a pin like the others: Sail from here');
+    assert.equal(h.lit, true); assert.equal(h.action, 'sail', 'a pin like the others: Start here');
   }
   assert.equal(HARBOUR_GLYPH.stroke, 1.3, 'the anchorage\'s and the birthplace pin\'s stroke');
   assert.ok(harbourRingR(16) >= 8 && harbourRingR(16) <= 11, 'about the birthplace pin\'s reach (8 px), a phone\'s too');

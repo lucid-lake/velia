@@ -57,7 +57,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await ctx.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch {} }, SEEN);
     const page = await ctx.newPage();
-    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&arrival=0&once=0`, { waitUntil: 'load' });   // the default start: the marina's slip
+    await page.goto(`${BASE}/?mode=sail&hour=13&seed=1&noload=1&quality=1&kayaks=0&chatter=0&attract=0&fv=1&hm=0&mute=1&hud=full&arrival=0&once=0&birth=harbour`, { waitUntil: 'load' });   // the marina picked (was the default start): the marina's slip
     await ready(page); await page.waitForTimeout(2500);
     const m = await page.evaluate(() => { const V = window.__velia, st = V.stats(); return { berthed: !!V.sea?.berthed, k: V.boat.sim.marinaK, tr: V.transomLowPx(), cap: V.m4.cockpit.rig.project('capMid').y, cam: V.boat.sim.boatCam, fair: !!V.boat.sim.marinaView?.ok, hid: st.crew?.hidden ?? null }; });
     const me = await eye(page);

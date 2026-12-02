@@ -60,6 +60,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   news = null,   // the app's What's new (src/ui/news.js newsMeta): v2 passes v2/ui/news.js V2_NEWS; none is v1's list
   pickToEnter = false,   // v2 (owner, 2026-11-15: "I need the enter mode gone"): the first card has no ENTER and no lit mode; only a tap (or a tabbed-to mode's own Enter or Space) enters, a loading-time tap still queues and lights its mode; in play the running mode stays lit
   deskEnter = () => false,   // v2 desktop (owner, 2026-11-17: "the Sail button is highlighted, and pressing Enter enters Sail"): with pickToEnter, true on a keyboard hand: the first card lights a mode (Sail first; arrows and Tab move it) and Enter or Space starts it. A phone or tablet (false): no lit mode, no Enter start. Still no ENTER button
+  menuGo = {},   // v2: { logbook() → true }: a link that opens its page over the card itself (the logbook as a page, as Setup is; 2026-12-02); none: the card closes into play first
   escFirst = () => false,   // true: a page over the game takes Esc first (the shell: the logbook, the pinned chart, the raised binoculars)
   voyage = null,   // v2: the card's voyage line as { waters, vessel, place }: "Emerald Bay · Halcyon 28 ft · Off Fannette ›"; none: v1's "Emerald Bay · Lake Tahoe · Halcyon · 28 ft"
   inside = () => false,   // v2: true for a target that belongs to the card though it is not in it (the live map behind the panel): a press there does not close the menu
@@ -68,7 +69,8 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   feedbackFrom = 'contact',   // the page Send feedback sits under (its nav row lit, Esc's way back): v1's Contact; v2 folds Contact into About (v2/ui/aboutPage.js)
   modeSelects = () => false,   // v2's panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): true while the card is the desktop or tablet panel: a mode press selects it (Sail first, else the mode last entered), the card's go button starts it; in play the go button is Resume
   remembered = () => null,   // with modeSelects: the mode the player last entered (settings lastMode), lit first on the entrance unless ?mode= names one
-  goWord = 'ENTER',   // the go button's word on the first card (in play it reads Resume)
+  goWord = 'ENTER',   // the go button's word on the first card (in play it reads Resume). v2: a function ({ mode, menu, changed }) → the word,
+                     // or null for Resume (menu: the card opened in play; changed: the mode picked differs from the one played when it opened)
   handOff = () => false,   // v2: true when entering mode m starts on another page load (a pin on another terrain level: main.js reloads into it); the card's entry stops there
   canEnter = () => true,   // v2 phones (owner, 2026-11-17: "build the shaders, then present"): false while the modes are not ready; a tap on the live card then queues as a loading-time tap does, and released() enters it
   welcome = true,   // false (v2; owner, 2026-11-21: "remove the skill question"): no first-visit welcome and no "show the welcome again"; the profile is set in Setup only
@@ -99,6 +101,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   root.setAttribute('aria-label', 'Velia');
 
   let hl = null;   // the desktop's highlighted mode on the first card (null: the plan's default)
+  let openedWith = null;   // the mode played when the in-play menu opened (the go word shows a changed pick)
   const pickable = (m) => { const b = m && q(`.lk-pick[data-mode="${m}"]`); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'; };
   const selected = () => hl ?? (!urlMode && pickable(remembered?.()) ? remembered() : null) ?? P.plan;   // modeSelects: the mode the go button starts
   // ---- paint: the state shown ----
@@ -146,8 +149,10 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     if (settings) for (const b of qa('.opt[data-r^="tips:"]')) b.setAttribute('aria-checked', String((b.dataset.r.slice(5) === 'on') === settings.get('tips')));
     for (const b of qa('.opt[data-r^="rate:"]')) { const [, k, n] = b.dataset.r.split(':'); b.setAttribute('aria-checked', String(rated[k] === +n)); }
     const qn = q('[data-qnow]'); if (qn) { const a = (quality?.active?.() ?? '').replace(/^auto: /, ''); qn.textContent = a ? `Now: ${a}` : ''; }
-    const go1 = q('.lk-go .pq'); if (go1) go1.textContent = state() === 'menu' ? 'Resume' : goWord;
-    const gb = q('.lk-go'); if (gb) { gb.title = state() === 'menu' ? 'or press Esc' : 'enter the mode picked'; if (modeSelects()) gb.setAttribute('aria-label', state() === 'menu' ? 'Resume (Esc)' : `${goWord}: ${MODE_LABELS[selected()] ?? selected()}`); else gb.removeAttribute('aria-label'); }
+    const inMenu = state() === 'menu', gm = inMenu ? P.plan : selected();
+    const gw = typeof goWord === 'function' ? goWord({ mode: gm, menu: inMenu, changed: inMenu && openedWith != null && P.plan !== openedWith }) : inMenu ? null : goWord;
+    const go1 = q('.lk-go .pq'); if (go1 && go1.textContent !== (gw ?? 'Resume')) go1.textContent = gw ?? 'Resume';
+    const gb = q('.lk-go'); if (gb) { gb.title = gw == null ? 'or press Esc' : 'enter the mode picked'; if (modeSelects()) gb.setAttribute('aria-label', gw == null ? 'Resume (Esc)' : typeof goWord === 'function' ? gw : `${gw}: ${MODE_LABELS[gm] ?? gm}`); else gb.removeAttribute('aria-label'); }
   }
   const state = () => root.dataset.state;
   const live = () => ['home', 'menu', 'attract'].includes(state());
@@ -229,7 +234,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     for (const n of qa('[inert]')) n.removeAttribute('inert');   // a page that never showed the loading card (?noload=1) still has them
     root.removeAttribute('data-off'); root.removeAttribute('data-on'); root.dataset.state = 'menu'; root.style.opacity = '1'; root.style.transition = 'none';
     mark.dataset.hidden = '';
-    P.reset(); show('home', false);
+    P.reset(); openedWith = P.running; show('home', false);
     requestAnimationFrame(() => requestAnimationFrame(() => { root.dataset.on = ''; }));
     onOpen?.();
     setTimeout(() => { if (state() === 'menu') focusFirst(); }, 80);
@@ -360,6 +365,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     const g = t.dataset.go;
     if (g === 'logbook' || g === 'chart') {
       if (t.getAttribute('aria-disabled') === 'true') return;
+      if (menuGo[g]?.()) return;   // v2: over the card; Esc closes it back to the card
       const wasHome = state() === 'home'; enterPlay(); setTimeout(() => go[g]?.(), wasHome ? 700 : 60); return;
     }
     if (g && t.classList.contains('hn')) { show(g, false); t.focus({ preventScroll: true }); return; }   // a nav row: the section beside it, the focus stays in the nav

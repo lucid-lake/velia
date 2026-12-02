@@ -83,7 +83,7 @@ try {
     await ctx.close();
   }
   {
-    const { ctx, page } = await open(`${BASE}/?mode=sail&${Q.replace('&birth=ski-run', '')}&arrival=1`);   // the first visit's start: the marina's slip
+    const { ctx, page } = await open(`${BASE}/?mode=sail&${Q.replace('&birth=ski-run', '&birth=harbour')}&arrival=1`);   // the marina's slip, picked
     await pickMode(page, 'sail');
     await until(page, () => window.__velia.intro?.state.phase === 'move');
     const a = await page.evaluate(() => ({ arrival: window.__velia.arrival.state.phase, intro: window.__velia.intro.state.phase }));

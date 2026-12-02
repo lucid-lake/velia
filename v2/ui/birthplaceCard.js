@@ -4,7 +4,7 @@
 //   the first card (data-state home)   a pin picks (service.pick): she is moved there behind the loading shell (main.js); Sail enters
 //   the Menu card in play (data-state menu)   a pin is service.moveTo, the veil; the card closes so the move is seen. A phone card
 //                                      (feature phoneCard) asks twice: the first tap shows the name and its line and offers
-//                                      "Sail from here", the second tap on the same pin (or that button) moves her
+//                                      "Start here", the second tap on the same pin (or that button) moves her
 //   hover or focus   the name lifts and its one line shows; on a finger the line shows for the pin tapped last
 //   keyboard   each pin is a button (Tab, Enter or Space); the voyage line's place word focuses the lit pin
 // A refusal (a race, knocked down) shows its reason in plain words in the same line. Reduced motion: no bob, no ring.
@@ -161,7 +161,7 @@ export function mountBirthplaceCard(root, { service, home = null, touch = () => 
     if (warn) return { html: esc(warn), warn: true };
     const id = hover ?? selected ?? (touch() ? lit() : null);
     const r = byId(id); if (!r) return { html: '' };
-    const go = inPlay() && touch() && selected === r.id ? `<button class="go" type="button">Sail from here</button>` : '';
+    const go = inPlay() && touch() && selected === r.id ? `<button class="go" type="button">Start here</button>` : '';
     return { html: `<b>${esc(r.name)}</b> ${esc(r.why)}${go}` };
   }
   function paint() {

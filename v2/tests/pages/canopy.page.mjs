@@ -1,7 +1,7 @@
 // T3: the far forest's canopy grid on the GPU (render/canopy.js) against its JS twin (forest/canopy.js) over
 // the lidar's crowns round Fannette Island: the same cover where the trees are, none on the bay's water; two page loads
 // give the same grid word for word (deterministic); the far hillside's frame has fewer cards than T1's 40,903.
-// The page starts at Emerald Bay (?birth=fannette): the first visit's start is Lakeside Marina, where the south level's grids load
+// The page starts at Emerald Bay (?birth=fannette, pinned; the first visit's start too); Lakeside Marina is where the south level's grids load
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/canopy.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';

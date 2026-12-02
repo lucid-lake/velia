@@ -160,11 +160,11 @@ export const CHAPTERS = [
   { id: 'start', title: 'Where to start', lines: [
     'Every sail starts at a named place, a pin on the map: Lakeside Marina, Off Fannette, Vikingsholm, The narrows, Rubicon Point and Off Ski Run.',
     'Your first sail starts at Lakeside Marina, tied up in her slip by Ski Run. The harbour pilot takes her out to open water; steer, or touch the throttle or the sails, and she is yours at once.',
-    { k: 'On the first screen, click a pin, then <b>Sail from here</b>: she starts there.', t: 'On the first screen, tap a pin, then <b>Sail from here</b>: she starts there.' },
-    { k: 'While you sail, open the menu ({key:menu}), click a pin, then Sail from here. A short fade, and she is there.', t: 'While you sail, tap Menu, tap a pin, then Sail from here. A short fade, and she is there.' },
+    { k: 'On the first screen, click a pin, then <b>Start here</b>: she starts there.', t: 'On the first screen, tap a pin, then <b>Start here</b>: she starts there.' },
+    { k: 'While you sail, open the menu ({key:menu}), click a pin, then Start here. A short fade, and she is there.', t: 'While you sail, tap Menu, tap a pin, then Start here. A short fade, and she is there.' },
     'On open water she starts with the wind on her side (a reach), never stuck head to wind. At Lakeside Marina she starts tied up and the pilot takes her out. Velia remembers your pick.',
     'Not during a race, and not while she is knocked down.',
-  ], try: { k: 'Press {key:menu}, click The narrows, then Sail from here.', t: 'Tap Menu, tap The narrows, then Sail from here.' } },
+  ], try: { k: 'Press {key:menu}, click The narrows, then Start here.', t: 'Tap Menu, tap The narrows, then Start here.' } },
 
   { id: 'time', title: 'Time and weather', lines: [
     'The clock on the top bar opens Conditions: the time of day, the weather and the wind.',
@@ -181,7 +181,7 @@ export const CHAPTERS = [
     'Come within about 22 m and she dives. Give her room and she may swim beside you.',
     '<b>Never charge her.</b> Head straight at her, fast, inside 40 m, and she dives… then comes after you. Keep 25 m away for 30 s, or leave her water. If she catches you, she rolls you over: “Tessie said no.”',
     'On a computer or a tablet you can <b>be her</b>: pick Tessie in the Boat row, or answer the skipper’s “Tessie’s up.” when she shows herself. Look where she should go: look down and she dives, look up and she rises, run upward at the surface and she leaps. Her controls show on the screen while you are her. Not on a phone.',
-  ], try: { k: 'Press {key:menu}, click Off Fannette, Sail from here. Sail slowly and watch the water off the bow.', t: 'On a computer: Menu, Off Fannette, Sail from here. Then sail slowly and watch the water off the bow.' } },
+  ], try: { k: 'Press {key:menu}, click Off Fannette, Start here. Sail slowly and watch the water off the bow.', t: 'On a computer: Menu, Off Fannette, Start here. Then sail slowly and watch the water off the bow.' } },
 
   { id: 'race', title: 'Racing', lines: [
     { k: 'Pick <b>Regatta</b> on the menu (on the first screen, then <b>Set sail</b>). Choose a race, or <b>Race now</b>.', t: 'Pick <b>Regatta</b> on the menu (on the first screen, then <b>Set sail</b>). Choose a race, or <b>Race now</b>.', f: 'Tap <b>Regatta</b> on the menu. Choose a race, or <b>Race now</b>.' },

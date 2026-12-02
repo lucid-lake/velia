@@ -1,13 +1,13 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
 //   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's
-//                       Lakeside Marina lit (the float plan's start row names it, she lies in its slip), Tessie's small mark on Off Fannette's pin; then on a bay
+//                       Off Fannette lit (the float plan's start row names it, she is there on open water), Tessie's small mark on Off Fannette's pin; then on a bay
 //                       page (?birth=fannette: a pick on another detail level reloads the page) hover lifts the name; a click picks Off Fannette (the start row
 //                       updates, she is there at once) and opens its card, Sail enters and she starts at that birthplace
-//   in play             Esc: the same screen: the pins, a click opens the small card, "Sail from here" moves her under the veil, the menu
+//   in play             Esc: the same screen: the pins, a click opens the small card, "Start here" moves her under the veil, the menu
 //                       closes, the logbook has "Moved to Vikingsholm"; Esc closes the card first
-//   a race              the menu in a race: Sail from here shows the refusal in plain words and does not move her
+//   a race              the menu in a race: Start here shows the refusal in plain words and does not move her
 //   844 × 390, touch    the phone card (layout A) with the map in its left box: every target and Sail 44 px or more, the ⋯ menu holds the
-//                       links, the first visit is one tap (Sail), a pin then Sail is two; in play a pin shows its card, then "Sail from here"
+//                       links, the first visit is one tap (Sail), a pin then Sail is two; in play a pin shows its card, then "Start here"
 // Run by `npm run test:pages:v2 -- birthplaceUi` (LAKESHORE_BASE set), or node v2/tests/pages/birthplaceUi.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -53,9 +53,9 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // every birthplace in the first view
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
   check(pins.length === 6 && sur === 0, `desk: six pins on the map and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
-  check(await page.evaluate(() => window.__velia.birthplaces.current === 'harbour'), `desk: the first visit's Lakeside Marina is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
-  check(await startRow(page) === 'Lakeside Marina', `desk: the float plan's start row (${await startRow(page)})`);
-  check(near(await boat(page), ROW.harbour, 5), `desk: she lies in the marina's slip (${JSON.stringify(await boat(page))})`);
+  check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
+  check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row (${await startRow(page)})`);
+  check(near(await boat(page), ROW.fannette) && !(await page.evaluate(() => !!window.__velia.sea?.berthed)), `desk: she is Off Fannette on open water, not tied up (${JSON.stringify(await boat(page))})`);
   check(pins.filter((p) => p.mark).map((p) => `${p.id}:${p.mark}`).join() === 'bp-fannette:Tessie', `desk: Tessie's small mark rides on the Off Fannette pin alone (${pins.filter((p) => p.mark).map((p) => p.id + ':' + p.mark)})`);
   check(errors.length === 0, `desk first visit: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
@@ -69,7 +69,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(500);
   const sel = await chartState(page);
-  check(sel.selected === 'bp-fannette' && sel.card?.name === 'Off Fannette' && sel.card?.action === 'Sail from here', `desk: a click picks Off Fannette and opens its card (${JSON.stringify(sel.card)})`);
+  check(sel.selected === 'bp-fannette' && sel.card?.name === 'Off Fannette' && sel.card?.action === 'Start here', `desk: a click picks Off Fannette and opens its card (${JSON.stringify(sel.card)})`);
   check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row follows (${await startRow(page)})`);
   check(await page.evaluate(() => window.__velia.birthplaces.chosen === 'fannette' && window.__velia.birthplaces.current === 'fannette'), 'desk: chosen and current are Off Fannette (picked on the first card: no veil)');
   check(near(await boat(page), ROW.fannette), `desk: she is at Off Fannette before Sail (${JSON.stringify(await boat(page))})`);
@@ -81,7 +81,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const camAim = await page.evaluate(() => { const B = window.__velia.boat.sim, s = B.state; const t = Math.atan2(0 - s.x, -(0 - s.z)) * 180 / Math.PI; return { yaw: B.follow.yaw * 180 / Math.PI, toIsland: (t + 360) % 360 }; });
   check(Math.abs((((camAim.yaw - camAim.toIsland) % 360) + 540) % 360 - 180) < 22, `desk: the opening camera is turned to Fannette Island, easing back to the follow view (${camAim.yaw.toFixed(0)} deg, the island at ${camAim.toIsland.toFixed(0)} deg)`);
 
-  // in play: Esc opens the same screen; the pin; Sail from here
+  // in play: Esc opens the same screen; the pin; Start here
   await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
   check((await chartState(page)).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc opens the map with the panel');
   await showPin(page, 'vikingsholm', 3); await page.waitForTimeout(300);
@@ -90,14 +90,14 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await page.mouse.move(vk.x, vk.y); await page.waitForTimeout(300);
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);
   const card = (await chartState(page)).card;
-  check(card?.name === 'Vikingsholm' && card.action === 'Sail from here', `menu: a click opens the pin's card with one action (${JSON.stringify(card)})`);
+  check(card?.name === 'Vikingsholm' && card.action === 'Start here', `menu: a click opens the pin's card with one action (${JSON.stringify(card)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   check((await chartState(page)).card === null && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc closes the card first, the menu stays');
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(300);
   await page.click('.lk-livechart .lkc-card .go');
   await page.waitForFunction(() => window.__velia.birthplaces.current === 'vikingsholm', null, { timeout: 15000 });
   await page.waitForTimeout(1500);
-  check(near(await boat(page), ROW.vikingsholm, 120), `menu: Sail from here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
+  check(near(await boat(page), ROW.vikingsholm, 120), `menu: Start here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.state === 'gone', null, { timeout: 5000 });
   check(true, 'menu: the menu closes so the move is seen');
   const lines = await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.lines);
@@ -128,7 +128,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await page.click('.lk-livechart .lkc-card .go');
   await page.waitForTimeout(600);
   const say = (await chartState(page)).card?.say ?? '';
-  check(/Not during a race/.test(say), `race: Sail from here shows the reason in plain words (${say})`);
+  check(/Not during a race/.test(say), `race: Start here shows the reason in plain words (${say})`);
   const after = await boat(page);
   check(Math.hypot(after.x - before.x, after.z - before.z) < 80, 'race: she did not move');
   check(errors.length === 0, `race: no page errors (${errors.slice(0, 2).join(' | ')})`);
@@ -162,18 +162,18 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
   await page.waitForTimeout(1200);
   check(Math.hypot((await boat(page)).x - 800, (await boat(page)).z + 910) < 90, `phone: Sail (the second tap) starts at The narrows (${JSON.stringify(await boat(page))})`);
-  // in play: a pin shows its card, then "Sail from here" moves her
+  // in play: a pin shows its card, then "Start here" moves her
   await page.evaluate(() => window.__velia.m4.front.home.open()); await page.waitForTimeout(900);
   await showPin(page, 'fannette', 4);
   await page.waitForTimeout(300);
   const tt = await pinAt(page, 'fannette');
   await page.touchscreen.tap(tt.x, tt.y); await page.waitForTimeout(400);
   const go = await page.evaluate(() => { const b = document.querySelector('.lk-livechart .lkc-card .go'); const r = b?.getBoundingClientRect(); return b && r.width ? { l: r.left, t: r.top, w: r.width, h: r.height } : null; });
-  check(await page.evaluate(() => window.__velia.birthplaces.current === 'narrows') && !!go && go.h >= 44, `phone: in play the first tap shows the place and offers "Sail from here" (44 px: ${go?.h})`);
+  check(await page.evaluate(() => window.__velia.birthplaces.current === 'narrows') && !!go && go.h >= 44, `phone: in play the first tap shows the place and offers "Start here" (44 px: ${go?.h})`);
   await page.touchscreen.tap(go.l + go.w / 2, go.t + go.h / 2);
   await page.waitForFunction(() => window.__velia.birthplaces.current === 'fannette', null, { timeout: 15000 });
   await page.waitForTimeout(1500);
-  check(Math.hypot((await boat(page)).x - 210, (await boat(page)).z - 50) < 120, `phone: "Sail from here" moves her Off Fannette (${JSON.stringify(await boat(page))})`);
+  check(Math.hypot((await boat(page)).x - 210, (await boat(page)).z - 50) < 120, `phone: "Start here" moves her Off Fannette (${JSON.stringify(await boat(page))})`);
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }

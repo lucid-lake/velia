@@ -7,9 +7,9 @@
 // more visible than an earlier one after the tap (a rise over 0.02). Cases: desktop 1280 × 720 and a phone 844 × 390
 // (touch, Safari's UA), Sail and Cruise after the card is live, and a tap while the world still loads (queued, then entered).
 // Regatta goes to its hub (intended); it checks the card stays down there too.
-// The default start is Lakeside Marina (South Lake's level): Cruise and Regatta live on the bay's, so their tap reloads the page once
-// into the mode (v2/main.js levelModes.go, ENTER_KEY). The recorder rides that reload in sessionStorage, so the card is watched across
-// both documents; the new load enters the mode at once and the card must stay down.
+// The default start is Off Fannette (the bay's level, 2026-12-02), where Cruise and Regatta live too, so no tap reloads the page (the
+// marina start's reload into a mode is southStart.page.mjs's). The recorder rides a reload in sessionStorage all the same, so a card
+// watched across two documents would still be caught.
 // A phone that is still building its shaders when the card goes live (src/core/features.js buildAllFirst) holds the card, the tapped
 // mode lit, until the build is done: those frames may rise; after them the card only fades.
 // Run by `npm run test:pages:v2 -- homeEntry` (LAKESHORE_BASE set), or node v2/tests/pages/homeEntry.page.mjs --base http://127.0.0.1:<port>
@@ -80,7 +80,7 @@ async function run(name, ctxOpts, mode, { early = false } = {}) {
   const states = [...new Set(rec.map((f) => f.st))].join('>');
   const first = rec[0]?.v ?? null;
   check(ok, `${name}: ${mode} goes live (${states}, last mode ${rec.at(-1)?.mode}, ${rec.length} frames)`);
-  check(loads === (mode === 'sail' ? 1 : 2) || early, `${name}: ${mode} loads the page ${mode === 'sail' ? 'once (no reload)' : 'twice (one reload onto the bay)'} (${loads})`);
+  check(loads === 1 || early, `${name}: ${mode} loads the page once (the first visit is on the bay's level: no reload) (${loads})`);
   check(rec.length > 10 && rise <= 0.02, `${name}: the card never comes back after the tap (first frame ${first}, worst rise ${rise.toFixed(3)}${at ? ` at ${JSON.stringify(at)}` : ''})`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();

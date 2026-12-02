@@ -153,7 +153,7 @@ test('hit-testing: the nearest shown point within the radius; hidden classes nev
   assert.ok(!walkOrder(rows, 0, 0, 6.4).some((r) => r.id === 'pl-teahouse'), 'the walk skips what is hidden');
 });
 
-test('the actions call the right services: Sail from here (pick at the entrance, moveTo in play), Set as target, Anchor here, Start a race here', async () => {
+test('the actions call the right services: Start here (pick at the entrance, moveTo in play), Set as target, Anchor here, Start a race here', async () => {
   const calls = [];
   const services = { get: (n) => ({
     birthplace: { pick: (id) => { calls.push(['pick', id]); return { id }; }, moveTo: async (id) => { calls.push(['moveTo', id]); return id === 'lake' ? { ok: false, why: 'race' } : { ok: true, id }; } },
@@ -247,13 +247,13 @@ test('the anchorage\'s hit target: about its glyph, the same px at every zoom; a
   assert.equal(hitTest(bp, (x, z, o) => v.toPx(x, z, o), bx + 18, by, 22, 6, 'C', rOf)?.kind, 'birthplace', 'a start\'s pin stays easy (22 px)');
 });
 
-test('Start nearby and sail here: the nearest start, picked as Sail from here', async () => {
+test('Start nearby and sail here: the nearest start, picked as Start here', async () => {
   const list = [{ id: 'lake', x: 2000, z: 900 }, { id: 'vikingsholm', x: -500, z: 150 }, { id: 'narrows', x: 1500, z: -1200 }];
   assert.equal(nearestStart(list, { x: -400, z: 0 }).id, 'vikingsholm'); assert.equal(nearestStart([], { x: 0, z: 0 }), null);
   const calls = [];
   const services = { get: (n) => ({ birthplace: { list: () => list, pick: (id) => { calls.push(['pick', id]); return { id }; } } }[n] ?? null) };
   const A = { ...chartActions(services, () => 'entrance') }, an = buildPois(SRC, { mode: 'entrance' }).find((r) => r.id === 'an--400-0');
   const r = await A.startNear(an, aimOf(an));
-  assert.equal(r.ok, true); assert.equal(r.picked, 'vikingsholm'); assert.deepEqual(calls, [['pick', 'vikingsholm']], 'the existing Sail from here path');
+  assert.equal(r.ok, true); assert.equal(r.picked, 'vikingsholm'); assert.deepEqual(calls, [['pick', 'vikingsholm']], 'the existing Start here path');
   assert.deepEqual(await chartActions({ get: () => null }, () => 'entrance').startNear(an, aimOf(an)), { ok: false, why: 'unknown' });
 });

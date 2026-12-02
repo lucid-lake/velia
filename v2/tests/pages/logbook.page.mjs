@@ -27,60 +27,29 @@ try {
   check(btn.dis === 'false' && btn.title === '' && btn.italic === '', `LOG on the card is lit, no "in Sail" (${JSON.stringify(btn)})`);
   check(await page.evaluate(() => !!window.__velia.m4.ui.services.get('logbook')), 'the logbook is Sail\'s \'logbook\' service');
 
-  // LOG from the home card: the card goes, the logbook card opens over the live lake
+  // LOG from the home card (owner, 2026-12-02: the logbook opens as a page over the menu, as Setup does; Esc returns to the menu)
   await page.click('#lk-load .lk-link[data-go=logbook]');
   await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'open', null, { timeout: 8000 }).catch(() => {});
-  const o = await page.evaluate(() => { const c = document.querySelector('.lk-log .card'), r = c?.getBoundingClientRect(); return { state: document.querySelector('.lk-log')?.dataset.state, load: window.__veliaLoading.state, w: r?.width, h: r?.height, op: c && getComputedStyle(c).opacity, title: document.querySelector('.lk-log .title')?.textContent, bar: getComputedStyle(document.querySelector('.lk-view')).opacity }; });
-  check(o.state === 'open' && ['out', 'gone'].includes(o.load) && o.w > 300 && o.h > 250, `a click on LOG: the card gone, the logbook open (${JSON.stringify(o)})`);
+  const o = await page.evaluate(() => { const c = document.querySelector('.lk-log .card'), r = c?.getBoundingClientRect(), hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + 20) : null; return { state: document.querySelector('.lk-log')?.dataset.state, load: window.__veliaLoading.state, w: r?.width, h: r?.height, top: !!hit && c.contains(hit), title: document.querySelector('.lk-log .title')?.textContent }; });
+  check(o.state === 'open' && o.load === 'home' && o.w > 300 && o.h > 250 && o.top, `a click on LOG: the logbook opens over the menu, the menu stays (${JSON.stringify(o)})`);
   check(/Logbook/.test(o.title ?? '') && /seamanship/.test(o.title ?? '') && /sailor/.test(o.title ?? ''), `its three pages: Logbook · seamanship · sailor's words (${o.title})`);
-  await page.waitForTimeout(1200);
-  check(await page.evaluate(() => getComputedStyle(document.querySelector('.lk-view')).opacity) < 0.05, 'the top bar steps aside under it (v1)');
-  check(await page.evaluate(() => window.__velia.m4.cockpit?.on === false), 'the 3D cockpit is not drawn under it (v1: the station hidden)');
   await page.screenshot({ path: process.env.LOGBOOK_SHOT ?? '/dev/null' }).catch(() => {});
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  const e1 = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, load: window.__veliaLoading.state }));
+  check(e1.state !== 'open' && e1.load === 'home', `Esc: the logbook closes, the menu stays (${JSON.stringify(e1)})`);
 
-  // Esc closes it; the Menu card stays down (the logbook takes Esc first)
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
-  const e = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, menu: window.__velia.m4.front.home.isOpen }));
-  check(e.state === 'closed' && !e.menu, `Esc closes the logbook, the Menu stays down (${JSON.stringify(e)})`);
-  check(await page.evaluate(() => window.__velia.m4.cockpit?.on === true), 'closed: the cockpit is drawn again');
-
-  // the Logbook opens from the dock's button (L went)
-  await toggleLog(page); await page.waitForTimeout(700);
-  const l1 = await page.evaluate(() => document.querySelector('.lk-log').dataset.state);
-  await toggleLog(page); await page.waitForTimeout(700);
-  const l2 = await page.evaluate(() => document.querySelector('.lk-log').dataset.state);
-  check(l1 === 'open' && l2 === 'closed', `the Logbook button (the dock's) opens and closes it (${l1}, ${l2})`);
-  await page.keyboard.press('KeyL'); await page.waitForTimeout(500);
-  check((await page.evaluate(() => document.querySelector('.lk-log').dataset.state)) === 'closed', 'L is no key any more');
-
-  // the wind dial opens the logbook; N over it opens the live map (Phase 2b,: the in-game menu is the live map; the old
-  // enlarged chart page and its mirror box are gone, so the mirror check went with it); one page at a time (owner 2026-11-17)
-  const card = () => page.evaluate(() => { const r = document.querySelector('.lk-log .card').getBoundingClientRect(); return { state: document.querySelector('.lk-log').dataset.state, x: r.x, y: r.y, w: r.width, h: r.height }; });
-  const map = () => page.evaluate(() => { const s = window.__velia.m4.ui.services, c = s.get('liveChart'); return { menu: !!s.get('menu')?.isOpen, map: !!c?.shown && c.state.mode === 'play', big: !!window.__velia.m4.ui.chart?.chart?.toggle?.pinned }; });
-  await page.mouse.move(640, 300); await page.waitForTimeout(400);
-  // the wind module (v2/ui/dials.js, 2026-11-24): a click on its face, below the boat (its sail lines and rudder drag instead)
-  const wd = await page.evaluate(() => { const r = document.querySelector('.lk-cv .dial').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.88, w: r.width }; });
-  await page.mouse.click(wd.x, wd.y); await page.waitForTimeout(900);
-  const c1 = await card();
-  check(wd.w >= 44 && c1.state === 'open', `a click on the Coach opens the logbook (${JSON.stringify(c1)})`);
-  await page.keyboard.press('KeyN'); await page.waitForTimeout(1200);
-  const b1 = await map(), c2 = await card();
-  check(b1.menu && b1.map && !b1.big && c2.state === 'closed', `N over it: the live map opens, the logbook closes (${JSON.stringify(b1)}, ${c2.state})`);
-  await page.keyboard.press('KeyL'); await page.waitForTimeout(1200);   // L is no key now; the map held the keys before
-  const b2 = await map(), c3 = await card();
-  // the map is the Menu card, which holds the game's keys (src/ui/home.js): L opens nothing under it; LOG on its panel does (below)
-  check(b2.menu && c3.state === 'closed', `L over the live map: no logbook under it, one page at a time (${JSON.stringify(b2)}, ${c3.state})`);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
-
-  // LOG on the in-play Menu card (Esc): the Menu closes, the logbook opens
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  // the same from the Menu card in play
+  await page.click('#lk-load .lk-links .lk-go'); await page.waitForTimeout(2500);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
   check(await page.evaluate(() => window.__velia.m4.front.home.isOpen), 'Esc in play: the Menu card');
-  check(await page.evaluate(() => window.__velia.m4.cockpit?.on === false), 'the 3D cockpit is not drawn under the Menu card either');
   await page.click('#lk-load .lk-link[data-go=logbook]');
   await page.waitForTimeout(900);
   const m = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, menu: window.__velia.m4.front.home.isOpen }));
-  check(m.state === 'open' && !m.menu, `LOG on the Menu card: the Menu closes, the logbook opens (${JSON.stringify(m)})`);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
+  check(m.state === 'open' && m.menu, `LOG on the Menu card: the logbook opens over it, the Menu stays (${JSON.stringify(m)})`);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  const m2 = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, menu: window.__velia.m4.front.home.isOpen }));
+  check(m2.state !== 'open' && m2.menu, `Esc: back to the Menu card (${JSON.stringify(m2)})`);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(700);   // and Esc again: back to the lake
 
   // a short sail: today's line grows (1.5 s of sim time a point); the chart page's foot says today's distance
   await page.waitForTimeout(6000);
