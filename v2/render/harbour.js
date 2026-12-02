@@ -118,12 +118,13 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
-    case ${P.wall}u: {   // siding: code 0 the kiosk's blue-grey lap, 1 dark-stained board and batten, 2 cream lap, 3 grey lap, 4 forest-green lap
+    case ${P.wall}u: {   // siding: code 0 the kiosk's olive lap, 1 dark-stained board and batten, 2 cedar lap, 3 brown lap, 4 forest-green lap
       // the basin's palette (2026-12-02, the owner: bright walls read as a toy): dark, muted, desaturated natural stains, Munsell value
       // about 3 to 4.5 (sRGB 0x45 to 0x6c), the TRPA scenic contrast matrix's lowest-contrast band (white and light, value 7+, score
-      // worst): code 0 a weathered blue-grey, 1 dark-stained cedar board and batten, 2 weathered cedar, 3 grey stain, 4 grey-green
-      var wallC = hexLin(0x535b5bu);
-      if (code == 1u) { wallC = hexLin(0x45372bu); } else if (code == 2u) { wallC = hexLin(0x6f5d4au); } else if (code == 3u) { wallC = hexLin(0x5d5e5au); } else if (code == 4u) { wallC = hexLin(0x3f453cu); }
+      // worst): code 0 a weathered olive, 1 dark-stained cedar board and batten, 2 weathered cedar, 3 brown stain, 4 forest green
+      // (2026-12-02: the TRPA chart has no grey: code 0 an olive, 3 a brown stain, 4 a forest green)
+      var wallC = hexLin(0x4f5236u);
+      if (code == 1u) { wallC = hexLin(0x45372bu); } else if (code == 2u) { wallC = hexLin(0x6f5a40u); } else if (code == 3u) { wallC = hexLin(0x5a4836u); } else if (code == 4u) { wallC = hexLin(0x36432fu); }
       m.a = wallC * (0.93 + 0.12 * nz(p.xz * 0.5 + vec2f(p.y * 0.3))) * (0.86 + 0.22 * nz(vec2f(uv.x * 0.8, p.y * 0.15)));   // weathering streaks
       // runs of boards replaced or re-stained at different times (about 1.3 m wide, kept at every distance), and the paint or
       // stain faded in broad clouds: the wall is never one flat colour from across the water

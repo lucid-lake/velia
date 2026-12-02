@@ -373,7 +373,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wallPart = part == ${PART.wall}u || part == ${PART.bow}u;
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
-    let wv = desat(wallC, 0.25) * vec3f(1.04, 1.0, 0.93) * (0.55 + 0.25 * hr(rid, 7u));   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
+    let wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
     let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
@@ -549,7 +549,7 @@ ${SHORE_LIGHT_WGSL}
     if (hotel && mat == 1u) {
       // the hotel's ground storey in local granite, the timber above it
       let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
-      let st2 = ${v3(hexLin(HOUSE.stone))} * (0.7 + 0.45 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id));
+      let st2 = ${v3(hexLin(0x5a5146))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
       A = mix(A, st2, gs * (1.0 - g));
     }
     if (night > 0.0) {

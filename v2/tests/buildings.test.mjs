@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END } from '../towns/buildings.js';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG } from '../towns/buildings.js';
 import { packBuildings, inputs, sameContent, southLights, RULES, lakeward } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
@@ -234,4 +234,13 @@ test('the strip\'s building types: 1960s motel blocks, the three-storey timber h
   for (const r of of(STYLE.motel)) assert.ok(r.h <= 2 * T.motel.storeyM + T.motel.extraM + 0.01 && r.roof / (r.wid / 2) <= T.motel.pitch + 0.03, `motel ${r.h} ${r.roof}`);
   // the high-rises keep their towers' heights: none restyled
   assert.ok(recs.some((r) => r.kind === KIND.high && r.h > 55), 'the casino tower');
+});
+
+test('the walls\' palettes are the TRPA chart\'s earth tones: olives, ochres, browns, rusts, dark greens; no white, cream or grey', () => {
+  for (const hex of [...WALLS, ...BIG]) {
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    assert.ok(Math.max(r, g, b) <= 0x80, `${hex.toString(16)}: too light`);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) >= 0x10, `${hex.toString(16)}: a grey`);
+    assert.ok(b < r || b < g, `${hex.toString(16)}: blue-leaning`);
+  }
 });

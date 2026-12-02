@@ -778,6 +778,11 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   2.4 m deep, its top at the floor, a railing with pickets cut in the fragment stage, 20 triangles; the far mesh keeps the deck),
   tall lake glass on that wall (and a tall window up into the gable on a lake end), eaves of 0.95 m and rakes of 0.6 m (were
   0.55 and 0.35), a standing-seam roof on 65 % with two rows of snow guards over the eave.
+- **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
+  Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
+  towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest
+  green). The houses' shader keeps the chip's hue (desaturated 8 %, was 25 %: a desaturated chip read greige) and darkens it in the
+  sun (× 0.62–0.87). The hotel's ground storey a warm weathered granite in coursed blocks (a pale stone read as a white band).
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's
