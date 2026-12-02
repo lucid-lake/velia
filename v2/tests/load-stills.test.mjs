@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { LOAD_STILLS, FIRST_STILL, STILLS_KEY, ROTATE, stillsFor, nextAfter, rotationFrom, rotates, installLoadStills } from '../ui/loadStills.js';
+import { LOAD_STILLS, FIRST_STILL, STILLS_KEY, ROTATE, stillsFor, nextAfter, rotationFrom, rotates, installLoadStills, placeFor, showPlace } from '../ui/loadStills.js';
 
 test('the turn: only the stills at the bar, from the glass boat; a phone shows the glass boat alone', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
@@ -38,7 +38,7 @@ test('a slow load rotates; Save-Data, a slow link, reduced motion and an automat
 function page(still) {
   const mk = (tag) => {
     const cls = new Set(); const attrs = {};
-    return { tag, style: {}, alt: '', decoding: '', src: '', complete: true, naturalWidth: 1920, children: [],
+    return { tag, style: {}, dataset: {}, alt: '', decoding: '', src: '', complete: true, naturalWidth: 1920, children: [],
       classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) },
       get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); for (const c of v.split(' ')) cls.add(c); },
       setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k] ?? null; },
@@ -47,13 +47,16 @@ function page(still) {
   const first = mk('img'); first.className = 'lk-still on'; first.setAttribute('sizes', '100vw');
   const bg = mk('div'); bg.children.push(first);
   bg.querySelector = (s) => (s === '.lk-still' ? first : null);
-  const root = { dataset: { state: 'company' }, querySelector: (s) => (s === '.lk-bg' ? bg : null) };
+  const label = { dataset: { places: JSON.stringify({ glassboat: ['Emerald Bay \u00b7 Lake Tahoe', '38\u00b057\u2032 N 120\u00b006\u2032 W'], emerald: ['Test Cove \u00b7 Lake Tahoe', '39\u00b000\u2032 N 120\u00b000\u2032 W'] }) } };
+  const b = { textContent: '' }, span = { textContent: '' };
+  label.querySelector = (s) => (s === 'b' ? b : s === 'span' ? span : null);
+  const root = { dataset: { state: 'company' }, querySelector: (s) => (s === '.lk-bg' ? bg : s === '.lk-plabel' ? label : null) };
   const doc = { documentElement: { dataset: still ? { still } : {} }, createElement: mk };
   const q = []; let now = 0;
   const clock = (f, ms) => { q.push({ at: now + ms, f }); return q.length; };
   const run = (ms) => { const end = now + ms; for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > end) break; q.shift(); now = n.at; n.f(); } now = end; };
   const mem = new Map(); const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
-  return { root, doc, bg, first, clock, run, store, mem };
+  return { root, doc, bg, first, clock, run, store, mem, b, span };
 }
 
 test('install: saves the next visit\'s still, fetches nothing more on a fast load', () => {
@@ -121,4 +124,21 @@ test('every still in the turn has its three files, the shell script knows the sa
   const py = readFileSync(resolve(root, 'tools/loading_shell.py'), 'utf8');
   const ids = /STILL_IDS = \(([^)]*)\)/.exec(py)[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
   assert.deepEqual(ids, [...LOAD_STILLS], 'tools/loading_shell.py STILL_IDS matches LOAD_STILLS');
+});
+
+test('place captions: data-driven by still id; the caption follows the picture; an id with no entry changes nothing', () => {
+  const P = page('glassboat');
+  assert.equal(placeFor(P.root, 'emerald').name, 'Test Cove \u00b7 Lake Tahoe');
+  assert.equal(placeFor(P.root, 'fireworks'), null);
+  assert.equal(showPlace(P.root, 'fireworks'), false);
+  assert.equal(P.b.textContent, '');
+  assert.equal(showPlace(P.root, 'emerald'), true);
+  assert.equal(P.b.textContent, 'Test Cove \u00b7 Lake Tahoe');
+  assert.match(P.span.textContent, /39/);
+  // a slow load turns to the next still: its caption comes on with it
+  const S = installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {} });
+  P.run(ROTATE.afterMs + 100 + ROTATE.everyMs);
+  assert.equal(S.shown.dataset.still, 'emerald');
+  assert.equal(P.b.textContent, 'Test Cove \u00b7 Lake Tahoe');
+  assert.equal(placeFor({ querySelector: () => null }, 'glassboat'), null);
 });

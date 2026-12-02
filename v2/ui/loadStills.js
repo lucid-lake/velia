@@ -39,6 +39,23 @@ export function rotates({ saveData = false, effectiveType = '', reducedMotion = 
   return !saveData && !/(^|-)2g$|^3g$/.test(effectiveType) && !reducedMotion && !automated;
 }
 
+// the place caption of a still: the shell's .lk-plabel carries data-places = { id: [name, coords] } (tools/loading_shell.py
+// still_places, from the lake descriptor's stillPlaces); a still with no entry leaves the caption as it is
+export function placeFor(root, id) {
+  try {
+    const m = JSON.parse(root?.querySelector?.('.lk-plabel')?.dataset?.places || '{}')[id];
+    return Array.isArray(m) ? { name: m[0], coords: m[1] } : null;
+  } catch { return null; }
+}
+export function showPlace(root, id) {
+  const label = root?.querySelector?.('.lk-plabel'), p = placeFor(root, id);
+  if (!label || !p) return false;
+  const b = label.querySelector('b'), span = label.querySelector('span');
+  if (b) b.textContent = p.name;
+  if (span) span.textContent = p.coords;
+  return true;
+}
+
 // the still on screen now: the first-paint script's pick (data-still on <html>), the glass boat without it
 export function currentStill(doc) {
   const id = doc?.documentElement?.dataset?.still;
@@ -57,6 +74,7 @@ export function installLoadStills({ root, doc = globalThis.document, store = nul
   if (!automated) { try { store?.setItem(STILLS_KEY, JSON.stringify({ next: nextAfter(cur, list) })); } catch { /* no storage: the glass boat next time */ } }
   const bg = root.querySelector('.lk-bg');
   const first = bg?.querySelector('.lk-still');
+  if (first) first.dataset.still = cur;
   const timers = [];
   let disposed = false, shown = first, z = 1;
   const after = (ms, f) => { const id = clock(f, ms); timers.push(id); return id; };
@@ -72,6 +90,7 @@ export function installLoadStills({ root, doc = globalThis.document, store = nul
     z += 1; img.style.zIndex = String(z);
     img.classList.add('on');
     shown = img;
+    showPlace(root, img.dataset.still);   // the caption follows the picture
     after(ROTATE.fadeMs + 100, () => { if (prev && prev !== shown) prev.classList.remove('on'); });
     after(ROTATE.everyMs, turn);
   };
@@ -83,7 +102,7 @@ export function installLoadStills({ root, doc = globalThis.document, store = nul
         if (id === cur) img = first;
         else {
           img = doc.createElement('img');
-          img.className = 'lk-still'; img.alt = ''; img.decoding = 'async';
+          img.className = 'lk-still'; img.alt = ''; img.dataset.still = id; img.decoding = 'async';
           img.setAttribute('sizes', first.getAttribute('sizes') ?? '100vw');
           img.setAttribute('srcset', stillSrcset(id)); img.src = stillSrc(id);
           bg.appendChild(img);

@@ -663,6 +663,7 @@
     #lk-load[data-state=out] .lk-card{animation:none}   /* a mode tap on the first card: home → out used to swap lk-cardin for the base lk-sheet, which restarted at opacity 0 and rose back to 1 over the lake (the card flashed again; owner 2026-11-16). A card that was away (a tap while loading) stays away */
     #lk-load[data-state=out][data-out-from=card]:not([data-strip=on]) .lk-card{animation:lk-cardout .7s var(--lk-ease) both}   /* the card on screen fades away, from full, never back up (v2/ui/menuCard.js sets data-out-from) */
     @keyframes lk-cardout{from{opacity:var(--lk-out-op,1)}to{opacity:0}}   /* from what the last frame showed (menuCard.js --lk-out-op): a card still sliding in never jumps to full */
+    #lk-load[data-state=company]:not([data-pin]) .lk-plabel{opacity:1!important;transition:opacity .6s ease}   /* v2 has no reel, so no film caption: the loading still names its place here (v2/ui/loadStills.js sets the words with the still); v1's film captions keep the base rule */
     /* the desktop card, top to bottom (owner 2026-11-18) */
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet .lk-sum,:root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet .lk-pick{pointer-events:auto}
@@ -1043,7 +1044,8 @@
       </div>
       </nav>
     </div>
-    <div class="lk-plabel" aria-hidden="true"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
+    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
+    <script>(function () { try { var p = document.currentScript.previousElementSibling, m = JSON.parse(p.dataset.places || '{}')[document.documentElement.dataset.still]; if (m) { p.firstChild.textContent = m[0]; p.lastChild.textContent = m[1]; } } catch (e) { /* the lake's own caption stays */ } })();</script>
     <div class="lk-veil"></div>
     <div class="lk-tab" role="status"><span class="lk-k"><span class="cap">any key</span> for the float plan</span><span class="lk-t">tap for the float plan</span></div>
     <div class="lk-osm">Map data © OpenStreetMap contributors</div>

@@ -8,6 +8,13 @@
   "description": "A Lake Tahoe simulator in your browser: real terrain, wind and water. Sail, or swim as Tahoe Tessie, the lake monster. Free, no sign-up.",
   "place": "Emerald Bay",
   "region": "Lake Tahoe",
+  "stillPlaces": {
+    "glassboat": "Emerald Bay",
+    "emerald": "Emerald Bay",
+    "fireworks": "Emerald Bay",
+    "milkyway": "Off Emerald Bay",
+    "rainbow": "Off Rubicon Point"
+  },
   "stills": {
     "hero": "/brand/stills/reel-golden-1920.webp",
     "hero960": "/brand/stills/reel-golden-960.webp"
