@@ -206,7 +206,8 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '' }) {
     g.shadowBlur = 0;
   }
   for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + q.x, fs * 1.05); }
-  if (mark) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.82));
+  if (mark && halo) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(halo, GROUND_INK.haloA), 3.6);   // its outline, as the letters'
+  if (mark) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.95));
   return { cv, w: w + 4, h };
 }
 
