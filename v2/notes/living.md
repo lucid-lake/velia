@@ -218,8 +218,16 @@ once, nothing after it.
   along the path (a roll-in, `FLY.rollM`), the speed profile accel-limited (±1.2 m/s²) and capped by the bank (≤ 30°), the
   altitude terrain-following (≤ 5 m/s up, ≤ 4 m/s down), the bank coordinated (atan(v²κ/g)), nose down with speed, up in a flare;
   sampled every 0.5 s (`buildTracks`), flown on real seconds (the living clock).
-- **Look.** White, a deep-red belly band and cheat line (B: navy), dark bubble glass, red fins; the rotors are blended discs cut
-  into two blades and their blur by the shader at 408 and 2,550 rpm, widened to a pixel so a far disc does not flicker.
+- **Look.** An R44 Raven II from its type-certificate figures and three-view: the teardrop cabin (a pointed, drooping nose, the
+  windscreen in two halves on a centre post, the chin windows, four doors with framed windows, seams and handles), the mast fairing,
+  the round tapering tail cone with rivet rows, aerofoil fins, the stabiliser and the tail rotor guard, the rotor head (swashplate,
+  pitch links, grips: turned with the blades), skids on arched cross tubes with the step and wear shoes. White under a clear coat
+  with a swept stripe (A deep red over navy; B the reverse), the engine bay's open underside, grime and exhaust soot. The glass a
+  real pane (Fresnel: sky above, lit ground below) over the cabin ray-cast behind it within 260 m (seats, console, a pilot and a
+  passenger, the far windows). Lamps on the model where the glow records sit. LODs: near within 250 m (5,018 triangles), mid to
+  1.6 km (1,000), far to 6 km (107); discs 600 / 140 / 32; vertex data 579 KB, built by code. The rotors are blended discs cut
+  into two black blades with light tip stripes and a short blur at 408 and 2,550 rpm, widened to a pixel so a far disc does not
+  flicker.
 - **Sound.** Synthesised: the 13.6 Hz blade slap, the tail rotor's 85 Hz buzz, the engine; 1/d, air absorption, Doppler.
 - **Flags.** `?heli=0|1|lite|near[,m[,s]]` (near: one flyby past the boat for captures), `?helit=s` (the fleet pre-rolled s
   seconds for a capture of a natural pass). A capture or an automated browser has none unless `?heli=` is given.

@@ -523,11 +523,11 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   // nav lights (position lights: red port, green starboard, white tail; the red beacon on the tailcone; the nose light), her frame:
   // m forward, m up from the skids, m to starboard
   const LENS = Object.freeze([
-    { at: [-0.2, 0.6, -0.7], c: [1.0, 0.22, 0.16], kind: 'red' },
-    { at: [-0.2, 0.6, 0.7], c: [0.2, 1.0, 0.45], kind: 'green' },
-    { at: [-6.4, 1.9, 0], c: [1.0, 0.95, 0.85], kind: 'stern' },
-    { at: [-3.6, 2.05, 0], c: [1.0, 0.12, 0.08], kind: 'beacon' },
-    { at: [2.2, 0.75, 0], c: [1.0, 0.93, 0.8], kind: 'steaming' },
+    { at: [-0.2, 0.62, -0.44], c: [1.0, 0.22, 0.16], kind: 'red' },   // on the model's lenses (render/helicopterMesh.js)
+    { at: [-0.2, 0.62, 0.44], c: [0.2, 1.0, 0.45], kind: 'green' },
+    { at: [-6.17, 1.97, 0], c: [1.0, 0.95, 0.85], kind: 'stern' },
+    { at: [-3.6, 2.04, 0], c: [1.0, 0.12, 0.08], kind: 'beacon' },
+    { at: [2.37, 0.88, 0], c: [1.0, 0.93, 0.8], kind: 'steaming' },
   ]);
   function lights(out, o, { sunElevDeg = 90, eye = [0, 0, 0] } = {}) {
     const level = navLevel(sunElevDeg);

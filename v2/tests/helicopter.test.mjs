@@ -213,8 +213,8 @@ test('the model: an R44\'s size (11.66 m with the rotors, 3.28 m tall, 2.18 m on
   assert.ok(Math.abs(b.hi[1] - R44.height) < 0.05 && b.lo[1] < 0.01, `height ${b.hi[1].toFixed(2)} m`);
   assert.ok(Math.abs(b.hi[0] - b.lo[0] - R44.skidW) < 0.15, `skids ${(b.hi[0] - b.lo[0]).toFixed(2)} m`);
   assert.ok(r.lo[1] >= HUB.y - 0.01 || r.lo[1] > 1.2, 'the disc at the hub');
-  assert.ok(M.triangles.near > 2.5 * M.triangles.mid && M.triangles.mid > 2 * M.triangles.far && M.triangles.near < 4000, JSON.stringify(M.triangles));
-  assert.ok(M.data.byteLength < 400 * 1024, `${M.data.byteLength} B`);
+  assert.ok(M.triangles.near > 2.5 * M.triangles.mid && M.triangles.mid > 2 * M.triangles.far && M.triangles.near < 6000, JSON.stringify(M.triangles));
+  assert.ok(M.data.byteLength < 640 * 1024, `${M.data.byteLength} B`);
   assert.equal(lodFor(200), 'near'); assert.equal(lodFor(200, null, { lite: true }), 'mid'); assert.equal(lodFor(1000), 'mid'); assert.equal(lodFor(3000), 'far');
 });
 
