@@ -444,6 +444,19 @@ card waits for the assets it draws (it fetches no crew code), not for its pipeli
 every pipeline is built (engine/buildGate.js), so Sail still starts on a whole scene. Tests: `tests/first-view.test.mjs`, `tests/pages/noPopIn.page.mjs` (Sail pressed the moment the card is live at
 the marina and Off Fannette on a desktop and the marina on a phone: nothing new drawn for 6 s after the lift).
 
+**The last stretch, measured and counted (2026-12-02).** On a first visit to a new origin (no shader cache; a page served from
+localhost hid it, its compiled shaders cached from earlier runs) the card sat at "8/11" until the 22 s ceiling: the forest had landed,
+and the deferred pipelines, the ground photo and the shore field waited behind one compile, the bed rocks' `bedCount`, which Metal took
+over five minutes to build (every group after `rocks` in the build order waited with it, the night's and the modes' too). Fixes: the bed
+scatter samples the terrain through one call site (`render/rocks.js heights4`) and the shore's blocks run in their own kernels
+(`bedCountE`, `bedWriteE`; the same stones in the same order), about 0.5 s each cold; a desktop compiles four pipelines at once after the
+first frame (`src/core/features.js pipelineLanes`; iOS WebKit one); the forest, the ground photo and the shore field download from the
+first frame instead of after their own pipeline group (the ground's upload waits for its one mip pipeline, second in the build order).
+The caption names each pending check in turn with its own count (`ui/loadLines.js viewItemLine`: "The ground photo · 34/80 tiles ·
+8/11", "The surf · 0.6/1.1 MB · 7/11", "The shaders · 74/118 compiled · 10/11"; `engine/fetchBytes.js` counts the downloads), and the
+bar gives each check its measured share of the wait (`VIEW_WEIGHTS`), a pending one moving by its count. Tests: `tests/first-view.test.mjs`,
+`tests/load-lines.test.mjs`, `tests/pipelines.test.mjs` (lanes).
+
 **The modes:** the mode pill keeps its three equal cells; Sail and Cruise play (Cruise since
 BACKLOG-v2 #11: § Cruise; the card's pick, the welcome's "Just enjoy the view" and a page opened with `?mode=cruise` enter it);
 Regatta stays in its cell, disabled, with v1's own quiet italic "soon" (the shell's `.lk-pick small` style,'s "Regatta

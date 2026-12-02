@@ -17,7 +17,7 @@ import { installHomeScreen } from './install.js';
 import { parseV2Flags, liveChartOn } from '../engine/flags.js';
 import { installLoadReportDoor } from './loadReportDoor.js';
 import { installLoadWords } from './loadWords.js';   // a phone's advice lines in the caption's place, and the hold until the card's layout is there
-import { lineFor, viewLine, createCaption } from './loadLines.js';   // the caption's honest lines (the real stage, live counts) and the bar's measured weights
+import { lineFor, viewLine, createCaption, createViewCycle, viewFraction, viewNext, VIEW_WEIGHTS } from './loadLines.js';   // the caption's honest lines (the real stage, live counts) and the bar's measured weights
 import { lmFacts } from '../engine/loadMarks.js';
 import { feature } from '../../src/core/features.js';
 import { installLoadStills } from './loadStills.js';   // one still per load, a new one each visit; a slow load rotates the rest   // the load report (?loadreport=1, a long press on the bar or the version, Setup › Screen)
@@ -94,13 +94,31 @@ if (root) {
     L.stage = (name, f) => { stage(name, f); bar.mark(name); };
     // main.js's live counts: tell('pipes', { built, n }), tell('terrain', { files, bytes }); the stage's line updates in place
     L.tell = (k, v) => { counts[k] = { ...counts[k], ...v }; if (at) { const t = lineFor(at, facts()); if (t && cap.key === at) cap.show(t, at); } };
-    L.ready = () => { cap.dispose(); clearTimeout(fadeT); fadeT = null; ready(); bar.ready(); };
-    // the first view's wait after the first frame (engine/firstView.js): each loader landed moves the line by its share, the glide
-    // runs toward the next one; the caption names what streams now (info: { landed, total, next })
+    L.ready = () => { clearInterval(cycleT); cycleT = null; cap.dispose(); clearTimeout(fadeT); fadeT = null; ready(); bar.ready(); };
+    // the first view's wait after the first frame (engine/firstView.js): the line sits at the share done (each check its measured
+    // weight, a pending one's own count inside it: loadLines.js viewFraction) and glides toward the next real landing; the
+    // caption takes the pending checks in turn, each with its live count ("The ground photo · 34/80 tiles · 8/11")
+    // info: { landed, total, names, items: [{ name, done, total, unit }] } (main.js viewInfo)
+    const vw = VIEW_WEIGHTS[phone ? 'phone' : 'desk'];
+    const cycle = createViewCycle();
+    let vInfo = null, lastF = -1, lastNext = -1, cycleT = null;
+    const viewCap = () => {
+      if (!vInfo) return;
+      const it = cycle.pick(vInfo.items ?? []);
+      at = 'view'; cap.show(viewLine({ landed: vInfo.landed, total: vInfo.total, item: it }), it ? `view:${it.name}` : 'view');
+    };
     L.view = (f, leftMs, info) => {
+      if (info?.names) {
+        vInfo = info; cycle.setOrder(info.names);
+        const fr = viewFraction(info, vw), nx = viewNext(fr, info, vw);
+        if (Math.abs(fr - lastF) > 1e-3 || Math.abs(nx - lastNext) > 1e-3) { lastF = fr; lastNext = nx; bar.view(fr, leftMs, nx); }
+        viewCap();
+        cycleT ??= setInterval(viewCap, 400);   // the turn moves on even when no count does
+        return;
+      }
       bar.view(f, leftMs, info?.total ? Math.min(1, (info.landed + 1) / info.total) : null);
       if (info) { at = 'view'; cap.show(viewLine(info), 'view'); }
     };
-    L.dispose = () => { cap.dispose(); clearTimeout(fadeT); bar.stop(); L.words?.dispose(); return dispose(); };
+    L.dispose = () => { clearInterval(cycleT); cycleT = null; cap.dispose(); clearTimeout(fadeT); bar.stop(); L.words?.dispose(); return dispose(); };
   }
 }

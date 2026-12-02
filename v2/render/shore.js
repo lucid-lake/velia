@@ -19,6 +19,7 @@ import { inflate } from '../terrain/decode.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { decodeShore, gpuWords, gpuLayout, SHORE, SHORE_BAKE, PARAM_WORDS, TILE_TEXELS, Q6, shoreParams } from '../sim/shoreField.js';
 import { hsLaw, V1_SEA, seaState, SEA_DEFAULT } from '../sim/spectrum.js';
+import { readBytes } from '../engine/fetchBytes.js';   // the download's running count (the loading caption)
 
 export const SHORE_FILE = new URL('../assets/shore/shore.vsf.gz', import.meta.url);
 // the field follows the start's detail level (South Lake's look): a page that starts on a region level (v2/terrain/region.js)
@@ -283,10 +284,11 @@ export function createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sk
     stats.ready = true; stats.words = words.length; stats.tiles = H.nTiles; stats.emitters = H.nEmit;
     stats.loadMs = +(performance.now() - t0).toFixed(1);
   }
+  let fetchedB = null;   // [bytes arrived, the file's bytes or null] (the loading caption's count: progress())
   async function load() {
     return (loadP ??= (async () => {
       const r = await fetch(file.href); if (!r.ok) throw new Error(`shore: ${r.status}`);
-      const b = new Uint8Array(await r.arrayBuffer()); stats.bytes = b.length;
+      const b = await readBytes(r, (got, total) => { fetchedB = [got, total]; }); stats.bytes = b.length;
       land(b[0] === 0x1f && b[1] === 0x8b ? await inflate(b) : b);   // a host may have inflated the .gz already (Content-Encoding)
     })());
   }
@@ -337,6 +339,8 @@ export function createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sk
   }
   return {
     buffer: buf, stats, load, update, land,
+    // the field's download so far, for the loading caption: { done, total } bytes (null before its size is known)
+    progress: () => (fetchedB?.[1] > 0 ? { done: fetchedB[0], total: fetchedB[1], unit: 'bytes' } : null),
     get field() { return S; },
     async prime() { await load(); },
     // the in-page A/B (tools/v2-ab-shore.mjs): off reads as no shore in view (the water's own path, the spray not drawn)
@@ -346,7 +350,7 @@ export function createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sk
     entry: (b) => ({ binding: b, resource: { buffer: buf } }),
     readWGSL: (b, lite) => SHORE_READ_WGSL(b, lite),
     drawSpray(pass, c, terrainBG) {
-      if (phone || !stats.sprayInstances) return;
+      if (phone || !stats.sprayInstances || (reg.has && !reg.has('shore-spray'))) return;   // the field may land before its shader is built
       pass.setPipeline(reg.get('shore-spray'));
       pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bgS); pass.setBindGroup(3, terrainBG);
       pass.draw(6, stats.sprayInstances); c.calls++;

@@ -81,9 +81,10 @@ export function rockSlot(ci, cj, { field, cover, S, y0 }, box = ROCKS.box, inlan
 // the WGSL twin (render/rocks.js prepends the terrain's heights, the cover reader and the noise): rockSlot(ci, cj) → the record
 // the south's inland test as WGSL for the bed's stones too (render/rocks.js): the rise from 12 to 30 m uphill of p is under `inland`
 export const inlandFlatWgsl = (inland) => `fn inlandFlat(p: vec2f) -> bool {
-  let g = vec2f(terrainHeight(p.x + 2.0, p.y) - terrainHeight(p.x - 2.0, p.y), terrainHeight(p.x, p.y + 2.0) - terrainHeight(p.x, p.y - 2.0)) * 0.25;
+  let hg = heights4(p, vec4f(2.0, -2.0, 0.0, 0.0), vec4f(0.0, 0.0, 2.0, -2.0)); let g = vec2f(hg.x - hg.y, hg.z - hg.w) * 0.25;   // heights4: the bed scatter's one-call-site sampler (render/rocks.js)
   let d = g / max(length(g), 1e-6);
-  return (terrainHeight(p.x + 30.0 * d.x, p.y + 30.0 * d.y) - terrainHeight(p.x + 12.0 * d.x, p.y + 12.0 * d.y)) / 18.0 < ${inland.toFixed(3)};
+  let hu = heights4(p, vec4f(30.0 * d.x, 12.0 * d.x, 0.0, 0.0), vec4f(30.0 * d.y, 12.0 * d.y, 0.0, 0.0));   // two of its four used: one copy, not two
+  return (hu.x - hu.y) / 18.0 < ${inland.toFixed(3)};
 }`;
 export const rocksWgsl = (box = ROCKS.box, cols = COLS, slots = SLOT_COUNT, inland = 0) => `
 const RK_X0 = ${box.x0.toFixed(1)}; const RK_Z0 = ${box.z0.toFixed(1)}; const RK_C = ${ROCKS.cell}.0; const RK_COLS = ${cols}u; const RK_N = ${slots}u;

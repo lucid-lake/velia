@@ -389,6 +389,12 @@ export const POLICIES = Object.freeze({
   pipelineDeferral: { fixed: true, axes: '(a live page)', aliases: '?pipes=all (off)',
     why: 'the first frame\'s pipelines first, every plug-in after it, one at a time (every live page; captures and films build all first)',
     tier: (p, c) => (!c.headless && c.flags.filmui !== true && c.flags.pipes !== 'all' ? 'on' : 'off') },
+  // the deferred build's parallel compiles (2026-12-02): a cold first visit compiled the first view's deferred groups one at a time
+  // for 20 s on an M5 desktop; Chrome compiles off the main thread on a pool, so several in flight cost no frame. iOS WebKit compiles
+  // one at a time in its GPU process (a frame could queue behind the batch): it keeps one
+  pipelineLanes: { fixed: true, axes: 'quirks', aliases: '',
+    why: 'after the first frame, four pipelines compile at once (a browser that compiles off the page\'s thread); ios-webkit: one at a time',
+    tier: (p) => (p.quirks.includes('ios-webkit') ? 'one' : 'four') },
   // owner, 2026-11-17: "For phones, the best experience is to build the shaders, then present": a phone builds every pipeline the
   // modes need behind the home card (the lake live beside it), and the modes start only once the build is done; nothing compiles
   // in play. A tablet and a desktop keep the deferral above (the modes start at once; the rest builds in the background)

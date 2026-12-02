@@ -1162,10 +1162,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const queue = [];   // { data: Uint32Array, dst (byte offset), off (bytes done) }
   let worker = null, nextId = 1;
   const pending = new Map();
+  const fetched = new Map();   // id → [bytes arrived, the file's bytes or null] (the loading caption's count: progress())
   const ensureWorker = () => {
     if (worker) return worker;
     worker = new Worker(new URL('../forest/worker.js', import.meta.url), { type: 'module', name: 'velia-forest' });
-    worker.onmessage = (e) => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(e.data); };
+    worker.onmessage = (e) => { if ('got' in e.data) { fetched.set(e.data.id, [e.data.got, e.data.total]); return; } const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(e.data); };
     worker.onerror = (e) => { errors.push(`forest worker: ${e.message}`); };
     return worker;
   };
@@ -1291,6 +1292,13 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(L, true); },
     get queued() { return queue.length; },
     load, pump,
+    // the data's download so far, for the loading caption: { done, total } bytes over the files whose size is known (null before
+    // any is, or when the host re-encodes them)
+    progress() {
+      let done = 0, total = 0;
+      for (const [got, all] of fetched.values()) { if (!(all > 0)) return null; done += got; total += all; }
+      return total > 0 ? { done, total, unit: 'bytes' } : null;
+    },
     // test only (v2/tests/pages/towns.page.mjs): records [first, first + count) of the instance buffer, read back (makes a buffer)
     regionSlots: REGION_SLOTS, region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile],   // the rules' box (the start level's)
     async readInst(first, count) {

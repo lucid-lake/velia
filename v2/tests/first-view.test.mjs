@@ -61,3 +61,26 @@ test('the groups: the first view waits for every group but those that wait for t
   assert.deepEqual(firstViewGroups(order, { modeGroups: ['regatta'], now: { night: true, regatta: true } }), ['boatModels', 'kayaks', 'towns', 'night', 'regatta', 'birds']);
   for (const g of ['night', 'storm', 'fireworks', 'under']) assert.ok(LATER_GROUPS.includes(g));
 });
+
+test('a check\'s own count: items() names the pending checks with theirs, clamped; a landed check drops out; no count reads null', () => {
+  let tiles = 30, ground = false;
+  const fv = createFirstView({ maxMs: 20000 })
+    .need('pipelines', () => true, () => ({ done: 50, total: 118, unit: 'compiled' }))
+    .need('ground', () => ground, () => ({ done: tiles, total: 80, unit: 'tiles' }))
+    .need('shore', () => false, () => ({ done: 9, total: 0 }))   // no size known yet
+    .need('towns', () => false)
+    .start(0);
+  fv.tick(10);
+  assert.deepEqual(fv.names(), ['pipelines', 'ground', 'shore', 'towns']);
+  assert.deepEqual(fv.items(), [
+    { name: 'ground', done: 30, total: 80, unit: 'tiles' },
+    { name: 'shore', done: null, total: null, unit: null },
+    { name: 'towns', done: null, total: null, unit: null },
+  ]);
+  tiles = 95; assert.equal(fv.count('ground').done, 80, 'never past its total');
+  assert.equal(fv.count('pipelines'), null, 'landed: no count');
+  ground = true; fv.tick(20);
+  assert.deepEqual(fv.items().map((x) => x.name), ['shore', 'towns']);
+  const bad = createFirstView().need('x', () => false, () => { throw new Error('gone'); }).start(0);
+  assert.equal(bad.count('x'), null, 'a count that throws reads as none');
+});

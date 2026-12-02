@@ -232,6 +232,48 @@ test('iOS pipelines: the release queue builds groups in order, one at a time; no
   assert.equal(q.has('b'), true); assert.deepEqual(q.pending, []);
 });
 
+test('lanes: after seal() a desktop keeps up to that many compiles in flight, first come first built; every pipeline lands', async () => {
+  const dev = slowDevice();
+  const reg = createPipelineRegistry(dev, { defer: true, lanes: 4 });
+  reg.add('sky', {});
+  const p = reg.group('forest'); for (let i = 0; i < 10; i++) reg.add(`tree-${i}`, {}); reg.group(p);
+  await reg.buildAll(); reg.seal();
+  const r = await reg.release('forest');
+  assert.equal(r.n, 10); assert.equal(reg.ready('forest'), true);
+  assert.equal(dev.most, 4, 'four at once, never more');
+  const one = slowDevice(), reg1 = createPipelineRegistry(one, { defer: true });
+  const q = reg1.group('forest'); for (let i = 0; i < 4; i++) reg1.add(`t-${i}`, {}); reg1.group(q);
+  await reg1.buildAll(); reg1.seal(); await reg1.release('forest');
+  assert.equal(one.most, 1, 'the default: one at a time (a phone, iOS WebKit)');
+});
+
+test('lanes: the release queue releases that many groups at once, in order; now() still jumps the ones not started', async () => {
+  const started = [], finish = new Map();
+  const fake = { ready: () => false, release: (g) => { started.push(g); return new Promise((r) => finish.set(g, r)); } };
+  const q = createReleaseQueue(fake, ['a', 'b', 'c', 'd'], { lanes: 2 });
+  q.start(); q.now('d');
+  await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(started, ['a', 'b'], 'two at once, in order (d asked for after a and b had started)');
+  finish.get('a')(); await q.ready('a'); await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(started, ['a', 'b', 'd'], 'd jumped c');
+  finish.get('b')(); finish.get('d')(); await q.ready('d'); await new Promise((r) => setTimeout(r, 1));
+  finish.get('c')(); await q.ready('c');
+  assert.deepEqual(started, ['a', 'b', 'd', 'c']);
+});
+
+test('lanes: the policy (src/core/features.js pipelineLanes): four where the browser compiles off the page\'s thread, one on iOS WebKit', async () => {
+  const { createFeatures } = await import('../../src/core/features.js');
+  const { profileOf, readFacts, forcedOf } = await import('../../src/core/profile.js');
+  const { DEVICES } = await import('../../tests/helpers/devices.mjs');
+  const tier = (dev) => {
+    const win = { ...DEVICES[dev], location: { search: '' } };
+    const pr = { get: () => profileOf(readFacts(win), forcedOf(''), { gpu: 0 }), on: () => () => {} };
+    return createFeatures({ profile: pr, doc: null }).configure({ headless: false, flags: {} }).feature('pipelineLanes').tier;
+  };
+  assert.equal(tier('desktop'), 'four'); assert.equal(tier('smallDesktop'), 'four'); assert.equal(tier('androidSideways'), 'four');
+  assert.equal(tier('iphoneTurned'), 'one'); assert.equal(tier('ipadTrackpad'), 'one');
+});
+
 test('iOS pipelines: a group released after buildAll() took its list but before seal() is built, not just marked', async () => {
   const reg = createPipelineRegistry(fakeDevice(), { defer: true });
   reg.add('sky', {}); const prev = reg.group('towns'); reg.add('piers', {}); reg.group(prev);
