@@ -421,6 +421,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
   let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(col * Tair + inS, 1.0);
 }
+@fragment fn fsContact(v: V) -> @location(0) vec4f { if (lodCut(v.pos.xy)) { discard; } return vec4f(v.col, 1.0); }   // the ropes' contact shade (multiplied)
 fn solidCol(v: V) -> vec3f {
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n);
@@ -788,6 +789,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // the meshes (CPU, once)
   const t0 = performance.now();
   const hull = buildHull(dims, { foils: false }), parts = carbonSpars(buildRigParts(dims)), foils = buildFoils(dims);   // the race look: carbon mast, boom and spreaders (v1's shapes, recoloured)
+  const ropeMesh = ropes === 'full' || ropes === 'lite' ? deckRopesMesh({ tier: ropes }) : null;
   const solids = [
     { name: 'hull', slot: SLOT.hull, mesh: hull },
     { name: 'keel', slot: SLOT.keel, mesh: foils.keel },
@@ -802,7 +804,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     // Halcyon's loose ropes (boat/deckRopes.js): the HULL frame on the keel's record (Mroot, no tint, no dissolve); drawn inside the
     // models' detail distance only (ropeState.near); the mainsheet's tail off the traveller car refilled as the car slides
     ...(ropes === 'full' || ropes === 'lite' ? [
-      { name: 'ropes', slot: SLOT.keel, mesh: deckRopesMesh({ tier: ropes }), player: true, ropes: true },
+      { name: 'ropes', slot: SLOT.keel, mesh: ropeMesh, player: true, ropes: true },
+      { name: 'rope-contact', slot: SLOT.keel, mesh: ropeMesh.contact, player: true, ropes: true, contact: true },   // drawn multiplied over the deck after v1's models (not with the solids)
       { name: 'ropes-live', slot: SLOT.keel, mesh: mainTailLive(0, ropes), player: true, ropes: true },
     ] : []),
   ].map((s) => ({ ...s, pos: upload(`boat-${s.name}-pos`, s.mesh.position, VB), nrm: upload(`boat-${s.name}-nrm`, s.mesh.normal, VB), col: upload(`boat-${s.name}-col`, s.mesh.color, VB), mr: upload(`boat-${s.name}-mr`, s.mesh.mr, VB),
@@ -811,7 +814,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // ± LOD.band), and only where src/core/features.js boomDetail allows them; the bag's inner face only while it is open
   const bagSolid = solids.find((s) => s.name === 'bag'), bagState = { open: 1, near: true, refills: 0 };
   const ropeLive = solids.find((s) => s.name === 'ropes-live'), ropeState = { near: true, refills: 0, carX: 0 };
-  const ropeOff = (s) => s.ropes && !ropeState.near;   // the ropes past the detail distance (sub-pixel there)
+  const ropeOff = (s) => (s.ropes && !ropeState.near) || s.contact;   // (the contact shade: its own pass, after v1's models)
+  const ropeContact = solids.find((s) => s.contact);   // the ropes past the detail distance (sub-pixel there)
   const RUNS = [[0, 0], [0, 0]];   // the index runs of one solid's draw, reused
   const runsOf = (sd, near, open = 1) => {
     const m = sd.mesh; let n = 1;
@@ -938,6 +942,12 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // line over the lake or the sky (the ropes are mostly over the cloth and the hull, the vane and the leech yarns are not)
   // perf(v2) iOS pipelines: the details and the jib's yarns through the cloth are a group ('boatDetail', after the first
   // frame); the rigging's lines ('boat-ribbon') draw from the first
+  // the ropes' contact shade (boat/deckRopes.js): the solid's vertex stage, the colour multiplied into what is there; no depth written
+  if (ropes === 'full' || ropes === 'lite') {
+    const mul = { color: { srcFactor: 'zero', dstFactor: 'src', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
+    reg.add('boat-rope-contact', { layout, vertex: { module: mSolid, entryPoint: 'vs', buffers: [f3(0), f3(1), f3(2), f2(3)] }, fragment: { module: mSolid, entryPoint: 'fsContact', targets: [{ ...hdrTarget, blend: mul }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
+  }
   const prevDetail = reg.group?.('boatDetail');
   reg.add('boat-detail', { layout, vertex: { module: mRib, entryPoint: 'vs', buffers: [f3(0), f3(1), f1(2), f1(3), f3(4)] }, fragment: { module: mRib, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
@@ -1097,7 +1107,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     // the crew's hand on the working jib sheet's tail (render/boat/crew.js C.tail(): { end, side } in the HULL frame, or null): drawn
     // from that side's winch to her hand, its loose end on the sole, in the next frame's line set
     setCrewTail(t) { crewTail = t && t.end ? t : null; },
-    get stats() { const m = gm.stats; return { instruments: inst.stats, lines: lineCount, sailFills, cpuMs: +cpuMs.toFixed(3), waterPatchMs: +patchMs.toFixed(3), buildMs: +buildMs.toFixed(1), hullTriangles: hull.triangles, mastTriangles: parts.mast.triangles, boomTriangles: parts.boom.triangles, bag: { open: bagState.open, near: bagState.near, refills: bagState.refills, mainStowed: !!bagState.mainStowed, triangles: bagSolid.mesh.triangles }, ropes: ropeLive ? { near: ropeState.near, refills: ropeState.refills, carX: +ropeState.carX.toFixed(3), triangles: solids.filter((s) => s.ropes).reduce((a, s) => a + s.mesh.triangles, 0) } : null, ribbonPoints: R.points,
+    get stats() { const m = gm.stats; return { instruments: inst.stats, lines: lineCount, sailFills, cpuMs: +cpuMs.toFixed(3), waterPatchMs: +patchMs.toFixed(3), buildMs: +buildMs.toFixed(1), hullTriangles: hull.triangles, mastTriangles: parts.mast.triangles, boomTriangles: parts.boom.triangles, bag: { open: bagState.open, near: bagState.near, refills: bagState.refills, mainStowed: !!bagState.mainStowed, triangles: bagSolid.mesh.triangles }, ropes: ropeLive ? { near: ropeState.near, refills: ropeState.refills, carX: +ropeState.carX.toFixed(3), triangles: solids.filter((s) => s.ropes && !s.contact).reduce((a, s) => a + s.mesh.triangles, 0), contactTriangles: ropeContact?.mesh.triangles ?? 0 } : null, ribbonPoints: R.points,
       models: { phase: m.phase, wireBytes: m.wireBytes, files: m.files, bytes: m.bytes, triangles: m.triangles, materials: m.materials, images: m.images, queued: m.queued, uploadFrames: m.uploadFrames, uploadMsMax: +m.uploadMsMax.toFixed(2), buildMs: +(m.buildMs ?? 0).toFixed(1), decodeMs: +(m.decodeMs ?? 0).toFixed(1), error: m.error, lodNear: gm.lod.near, lodDetail: gm.lod.detail }, fade: +fade.toFixed(3), gennaker: gk.shown }; },   // gennaker: its cloth drawn this frame
     // pose: the drawn state (x, heave, z, heading, heel, pitch, boomAngle, the sails' fill…); t the sim time (the flutter);
     // focalPx the projection's focal length in pixels (the ribbons' width); sun the direction toward the sun
@@ -1315,6 +1325,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         // once the swap's dissolve is done
         if (fade >= 1) drawnTriangles += inst.draw(pass, c, { bg, stride: STRIDE, slots: { hull: SLOT.inst, card: SLOT.card, pod: SLOT.pod, vhf: SLOT.vhf } });
       }
+      if (ropeContact && ropeState.near) {   // the ropes' contact shade, multiplied over the deck v1's models just drew (boat/deckRopes.js contactDecalMesh)
+        const sd = ropeContact; pass.setPipeline(reg.get('boat-rope-contact')); pass.setBindGroup(2, bg, [sd.slot * STRIDE]);
+        pass.setVertexBuffer(0, sd.pos); pass.setVertexBuffer(1, sd.nrm); pass.setVertexBuffer(2, sd.col); pass.setVertexBuffer(3, sd.mr);
+        pass.setIndexBuffer(sd.idx, sd.fmt); pass.drawIndexed(sd.count); c.calls++; c.triangles += sd.count / 3; drawnTriangles += sd.count / 3;
+      }
       pass.setPipeline(reg.get('boat-cloth'));
       for (const s of gk.shown ? [...sails, gk] : sails) {
         if (s.name === 'main' && bagState.mainStowed) continue;   // flaked inside the zipped bag
@@ -1347,7 +1362,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       pass.setPipeline(reg.get('boat-solid-mirror'));
       const MC = { calls: 0, triangles: 0 };
       const solid = (sd, slot, open = 1) => { pass.setBindGroup(2, bg, [slot * STRIDE]); pass.setVertexBuffer(0, sd.pos); pass.setVertexBuffer(1, sd.nrm); pass.setVertexBuffer(2, sd.col); pass.setVertexBuffer(3, sd.mr); pass.setIndexBuffer(sd.idx, sd.fmt); MC.calls = 0; MC.triangles = 0; drawRuns(pass, sd, false, open, MC); calls += MC.calls; tris += MC.triangles; };
-      if (!helm) for (const sd of solids) if (!sd.rival && !sd.ropes) solid(sd, sd.slot, bagState.open);
+      if (!helm) for (const sd of solids) if (!sd.rival && !sd.ropes && !sd.contact) solid(sd, sd.slot, bagState.open);
       const near = [];
       for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; if (!eye || Math.hypot(r.pose.x - eye[0], r.pose.z - eye[2]) < MIRROR_M) near.push(r); }
       for (const r of near) for (const sd of solids) if (!sd.player && !(sd.shut != null && sd.shut !== !!r.pose.bare)) solid(sd, r.base + (sd.slot === SLOT.hull ? RIVAL_SLOT.hull : sd.slot === SLOT.keel ? RIVAL_SLOT.keel : sd.slot === SLOT.rudder ? RIVAL_SLOT.rudder : sd.slot === SLOT.rig ? RIVAL_SLOT.rig : RIVAL_SLOT.boom), sd.shut ? 0 : 1);

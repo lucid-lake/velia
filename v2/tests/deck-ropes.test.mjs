@@ -46,13 +46,14 @@ const HF = (() => {
 
 test('the ropes rest on v1\'s cockpit: no point inside a surface, every laid stretch touching the surface or a rope under it', () => {
   const ropes = deckRopes({ tier: 'full' });
-  assert.deepEqual(ropes.map((r) => r.name).sort(), ['clutch-tail-P1', 'clutch-tail-P2', 'clutch-tail-S1', 'clutch-tail-S2', 'furling-line', 'jib-halyard-coil', 'jibsheet-tail-P', 'jibsheet-tail-S', 'main-halyard-coil'].sort());
+  assert.deepEqual(ropes.map((r) => r.name).sort(), ['clutch-tail-P1', 'clutch-tail-P2', 'clutch-tail-S1', 'clutch-tail-S2', 'dockline-coil-P', 'dockline-coil-S', 'furling-line', 'jib-halyard-coil', 'jibsheet-tail-P', 'jibsheet-tail-S', 'main-halyard-coil', 'pushpit-coil'].sort());
   let laid = 0, sunk = 0, floating = 0, worst = 0;
   for (const rp of ropes) {
     const r = rp.d / 2;
     for (const p of rp.pts) {
       // (inside a winch's or the clutch's own radius the line is in the jaws, the stripper or the cam: hardware it runs through)
       if ([1, -1].some((s) => [CK.winch(s), CK.halyardWinch(s), ...CK.clutches(s)].some((W) => Math.hypot(p[0] - W[0], p[2] - W[2]) < 0.115))) continue;
+      if (Math.abs(p[2] - 4.30) < 0.04 && p[1] > 1.45) continue;   // over the pushpit's top rail (the coil hangs on it)
       const h = HF.under(p[0], p[2], p[1]);
       if (h == null) continue;
       const gap = p[1] - r - h;   // the rope's underside over the floor under it
@@ -89,11 +90,12 @@ test('the lines start at real hardware: the sheets on the primaries\' drums, the
   }
   assert.ok(by['furling-line'].pts.some((p) => Math.hypot(p[0] - FURL_CLEAT[0], p[1] - FURL_CLEAT[1] - 0.016, p[2] - FURL_CLEAT[2]) < 0.03), 'the furling line through its cleat');
   assert.ok(by['furling-line'].pts[0][2] < -3.1, 'from the drum at the stem');
-  // the ropes are irregular: no loop is a circle (the turn radius of the heaps varies)
+  // a dropped heap: no bend tighter than about 4 diameters (rope's stiffness), and its bends vary (wide loops and tight ones)
   const h = by['jibsheet-tail-S'].pts.filter((p) => p[1] < 0.6);
   let curv = []; for (let i = 2; i < h.length; i += 2) { const a = h[i - 2], b = h[i - 1], c = h[i]; const ab = Math.hypot(b[0] - a[0], b[2] - a[2]), bc = Math.hypot(c[0] - b[0], c[2] - b[2]), ac = Math.hypot(c[0] - a[0], c[2] - a[2]); const s2 = (ab + bc + ac) / 2, area = Math.sqrt(Math.max(0, s2 * (s2 - ab) * (s2 - bc) * (s2 - ac))); if (area > 1e-7) curv.push(4 * area / (ab * bc * ac)); }
   curv.sort((x, y) => x - y);
-  assert.ok(curv[Math.floor(curv.length * 0.8)] > 2 * curv[Math.floor(curv.length * 0.3)], 'the heap\'s bends vary (loose loops and straighter runs)');
+  assert.ok(curv[Math.floor(curv.length * 0.98)] < 1 / (3.4 * 0.012), `no kink: the tightest bends (98th percentile) over 3.4 diameters (${(1 / curv[Math.floor(curv.length * 0.98)] * 1000).toFixed(0)} mm)`);
+  assert.ok(curv[Math.floor(curv.length * 0.8)] > 1.5 * curv[Math.floor(curv.length * 0.3)], 'the heap\'s bends vary (loose loops and straighter runs)');
 });
 
 test('the mesh: full on a desktop, lite (fewer sides, steps and pieces) on a phone; the vertex records carry the rope flag', () => {
@@ -104,6 +106,23 @@ test('the mesh: full on a desktop, lite (fewer sides, steps and pieces) on a pho
   let ropeVerts = 0; for (let i = 0; i < F.mr.length; i += 2) if (F.mr[i] < -0.5) ropeVerts++;
   assert.ok(ropeVerts > F.vertices * 0.95, 'rope vertices carry mr.x < −0.5 (the shader\'s rope branch); the cleat is a plain solid');
   for (let i = 0; i < F.color.length; i++) assert.ok(F.color[i] >= 0 && F.color[i] <= 1);
+  // the contact shade: a band under every laid stretch, darkest under the rope, nothing at its edge
+  const C = F.contact; let dark = 0, clear = 0;
+  for (let i = 0; i < C.color.length; i += 3) { if (C.color[i] < 0.7) dark++; if (C.color[i] > 0.999) clear++; }
+  assert.ok(C.triangles > 5000 && dark > 500 && clear > 1000, `the contact shade (${C.triangles} triangles, ${dark} dark, ${clear} clear edge vertices)`);
+});
+
+test('every rope triangle faces out (the solid pipeline culls back faces: round 1 drew the tubes inside out and they sank into the teak from above)', () => {
+  const M = deckRopesMesh({ tier: 'full' }), P = M.position, N = M.normal, I = M.index;
+  let out = 0, tris = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
+    const u = [0, 1, 2].map((i) => P[3 * b + i] - P[3 * a + i]), v = [0, 1, 2].map((i) => P[3 * c + i] - P[3 * a + i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+    if (l < 1e-12) continue;
+    tris++; if (n[0] * N[3 * a] + n[1] * N[3 * a + 1] + n[2] * N[3 * a + 2] > 0) out++;
+  }
+  assert.ok(out / tris > 0.995, `${out} of ${tris} counter-clockwise from outside`);
 });
 
 test('the mainsheet\'s tail follows the traveller car: the leg starts at the car, the pile stays, the topology fixed', () => {

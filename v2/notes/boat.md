@@ -160,16 +160,32 @@ are on the player's boat only (`player: true` solids, which the rivals' draws sk
 - **The control lines** (reef 1 and vang starboard, reef 2 and outhaul port) run from the organisers into clutches 2 and 3. Their tails
   lie in small piles between the handrail and the winch.
 - **The mainsheet's tail** runs off the traveller car's cam to a pile on the hatch. Its leg is refilled when the car moves 1 cm.
+- **The docklines** (round 2, so the close chase camera sees rope) are coiled down on both stern corner seats, with a spare coil
+  hung on the port pushpit's top rail.
 - **The furling line** runs from the drum along the port side deck to a small cam cleat at the coaming's forward end. Its tail is
   flaked on the side deck.
 
-The heaps are wobbly loops: no perfect circles, the hand mostly clockwise with a figure-8 now and then. A crossing rests on the rope
-under it (two tubes touching), eased into ramps.
+**The heaps** (round 2, `dropPath`) are a rope dropped in a pile.
+- The path never bends tighter than 4 diameters (48 mm for a sheet).
+- Its curvature wanders over about 4 cm between loops of 6–19 cm, and the hand flips now and then, making figure-8s.
+- It is steered softly back into an ellipse; hard walls made kinks.
+- A loose end runs out of each pile.
+- A crossing rests on the rope under it (two tubes touching), eased into ramps.
+- The docklines are flat over-under coils (`flatCoil2d`) on the stern corner seats.
 
-**Surfaces:** probed from v1's GLBs on a 2 cm grid. The sole is 0.490, the seats 0.983, plus the cabin top's crown, the seat front's slope
-and the cabin's aft face. On the GPU frame a rope laid on the sole at 0.489 sank about 1 cm into the teak. The cause is not found; the sole's
-ropes are laid at 0.497. `tests/deck-ropes.test.mjs` checks every point against the GLBs' up-facing surfaces (none inside, laid points
-within 11.5 mm), the feet's clearance, the hardware each line runs through, the car's leg and the policy.
+**The contact shade:** a soft band 2.6 cm either side of every laid stretch, darkest at the rope (0.62) and fading as a strand lifts
+off. It is drawn multiplied over the deck after v1's models (`boat-rope-contact`: the solid's vertex stage, no depth written).
+Bands overlap, so a dense heap darkens its own floor. The vertex colour adds rope-on-rope occlusion.
+
+**Surfaces:** probed from v1's GLBs on a 2 cm grid.
+- Heights: the sole 0.490, the aft seats 0.983–0.989, the stern corner seats 0.890.
+- Shapes: the cabin top's crown, the seat front's slope, the cabin's aft face.
+- `tests/deck-ropes.test.mjs` checks every point against the GLBs' up-facing surfaces (none inside, laid points within 11.5 mm).
+  It also checks the feet's clearance, the hardware each line runs through, the bend radius, the triangles' winding, the car's
+  leg and the policy.
+- Round 1 saw the sole's ropes "sink" about 1 cm into the teak from above but not from a grazing view. The cause was the winding:
+  the solid pipeline culls back faces, and the tubes were wound clockwise. Only their far, inside half was drawn, and from above
+  that half lies below the teak. The test now checks that every triangle faces out, and the ropes lie at the GLB's true heights.
 
 **The look:** the vertex carries mr = (−(1 + s), kind + 0.9 t); a negative metalness flags the rope branch.
 - The cover is a 16-carrier 2-over-2 twill, 4.2 cm a turn, with one fleck carrier each way in the code's colour.
@@ -178,16 +194,20 @@ within 11.5 mm), the feet's clearance, the hardware each line runs through, the 
 - Roughness 0.82 with next to no sky mirror. A grazing mirror made the thin tubes read as white wire.
 - A fibre-fuzz rim, sun fade and handling dirt in patches along the length, the ends whipped black, and a contact shade in the vertex colour.
 
-**Policy:** `src/core/features.js deckRopes`, flag `?ropes=off|lite|full`.
+**Policy** (round 2 adds one pipeline, `boat-rope-contact`, built at load where the ropes are on): `src/core/features.js deckRopes`, flag `?ropes=off|lite|full`.
 - Full on a desktop or a tablet: 8 sides, 2 cm steps.
-- Lite on a phone: 5 sides, 3.5 cm steps, no organiser runs, no furling line, fewer loops.
+- Lite on a phone: 5 sides, 3.5 cm steps, no organiser runs, no furling line, no docklines, shorter heaps.
 - Drawn only inside the models' detail distance (24 m). The ropes cast into the boat's shadow map and are left out of the mirrors.
 
-**Cost:** Full: 59,100 triangles and 33,300 vertices (1.82 MB of GPU buffers), built once at load in about 100 ms on the CPU. That is drawn
-twice inside 24 m (the scene and the boat's shadow map): +118,000 triangles and 4 draws. Lite: 11,400 triangles (0.37 MB, 15 ms).
-No pipeline, texture or asset bytes; the live leg refills about 3,300 triangles' positions when the car moves. GPU time at 1600 × 900
-under a load average of 8–11, headless captures, off/on: follow 11.34/11.72 ms, helm 11.36/10.87 ms. That is within the run-to-run
-noise, under about 0.5 ms. Past 24 m: nothing.
+**Cost** (round 2):
+- Full: 65,900 triangles and 37,200 vertices for the ropes, plus a 20,400-triangle contact shade. That is 2.69 MB of GPU buffers,
+  built once at load in about 145 ms on the CPU (load average 8–11).
+- Inside 24 m the ropes draw in the scene and the boat's shadow map, and the shade draws in the scene only: +152,000 triangles,
+  5 draws and 1 pipeline.
+- Lite: 11,400 triangles plus a 5,700-triangle shade (0.55 MB, 18 ms).
+- No texture or asset bytes. Past 24 m: nothing.
+- GPU time at 1600 × 900, headless, round 1 off / round 2 on: follow 11.34 / 15.68 ms, helm 11.36 / 10.50 ms. That is within this
+  machine's run-to-run noise under load, so no per-frame cost can be named; an ABBA run on a quiet machine is still owed.
 
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real

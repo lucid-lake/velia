@@ -30,8 +30,8 @@ const CABIN_X = [0, 0.1, 0.2, 0.25, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 
 const CABIN_Y = [1.501, 1.497, 1.483, 1.477, 1.428, 1.411, 1.399, 1.386, 1.364, 1.347, 1.304, 1.228, 1.176, 1.098];
 const lerpTab = (X, Y, x) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x <= X[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (x - X[i - 1]) / (X[i] - X[i - 1]); return Y[Y.length - 1]; };
 export const ROPE_SURF = Object.freeze({
-  // sole: the GLB's teak is at 0.490, but on the GPU frame a rope laid at 0.489 sank about a centimetre into it; 0.497 rests on it
-  sole: 0.497, seat: 0.987, seatX: [1.10, 1.245], seatZ: [1.99, 3.31],
+  // sole: the GLB's teak (0.490); round 1 laid it 7 mm high to hide a 'sink' that was the tubes' winding (the back faces were drawn)
+  sole: 0.4905, seat: 0.9885, stern: 0.8905, seatX: [1.10, 1.245], seatZ: [1.99, 3.31],
   soleX: (z) => (z < 2.0 ? 0.70 : 0.97),
   cabinTop: (ax) => lerpTab(CABIN_X, CABIN_Y, ax) + 0.004,   // (+4 mm: the crown rises a little aft, toward the clutches)
   // the seat's sloped front (aft seats): x at height y, from (0.99, 0.48) to (1.10, 0.98)
@@ -43,6 +43,7 @@ export const ROPE_SURF = Object.freeze({
     if (z >= 1.40 && z <= 3.6 && ax <= this.soleX(z)) return this.sole;
     if (z >= this.seatZ[0] && z <= this.seatZ[1] && ax >= this.seatX[0] && ax <= this.seatX[1]) return this.seat;
     if (z >= -0.8 && z <= 1.22 && ax <= 0.8) return this.cabinTop(ax);
+    if (z >= 3.9 && z <= 4.24 && ax >= 0.66 && ax <= 1.12) return this.stern;   // the stern corner seats (teak, 0.890)
     return null;
   },
 });
@@ -52,9 +53,9 @@ export const ROPE_KIND = Object.freeze({ plain: 0, white: 1, red: 2, blue: 3, gr
 // the colours: the running rigging's codes (render/boat/mesh.js ROPE), a season of sun on them (a little greyed and lighter)
 export const ROPE_COL = Object.freeze({
   jibSheet: srgb(0x34466e), mainHal: srgb(0xa68b55), jibHal: srgb(0x34466e), sheet: srgb(0xe2ddd0),
-  whiteLine: srgb(0xe6e2d8), furl: srgb(0xd8d6d0), whipping: srgb(0x1c1d20),
+  whiteLine: srgb(0xe6e2d8), dock: srgb(0xd9d4c6), furl: srgb(0xd8d6d0), whipping: srgb(0x1c1d20),
 });
-export const ROPE_D = Object.freeze({ sheet: 0.012, halyard: 0.009, control: 0.008, mainsheet: 0.010, furl: 0.008 });
+export const ROPE_D = Object.freeze({ dock: 0.012, sheet: 0.012, halyard: 0.009, control: 0.008, mainsheet: 0.010, furl: 0.008 });
 // the mesh's density by tier: sides round the tube, the step along it (m), the curve's step on tight bends
 export const ROPE_TIER = Object.freeze({ full: Object.freeze({ sides: 8, step: 0.02, bend: 0.009 }), lite: Object.freeze({ sides: 5, step: 0.035, bend: 0.02 }) });
 
@@ -127,6 +128,53 @@ export function heap2d(seed, p0, h0, R, loops, rMin = 0.08, rMax = 0.16) {
   return pts;
 }
 
+// a rope dropped in a pile (round 2: "heaps that look dropped"): a path that never bends tighter than minR (rope has bending
+// stiffness: about 4 diameters), its curvature wandering smoothly between wide and tight loops, the hand flipping now and then (a
+// figure-8), steered softly back into the ellipse C ± R (no hard walls: a clamped path made kinks), then a loose end run out of
+// it toward `trail` (or straight on). ds 1 cm. → [[x, z]...]
+export function dropPath(seed, p0, h0, C, R, L, minR, { trail = null, trailL = 0.25, flip = 0.9, wide = 4 } = {}) {
+  const g = rnd(seed), ds = 0.01, kMax = 1 / minR, pts = [[p0[0], p0[1]]];
+  let x = p0[0], z = p0[1], h = h0, k = 0, hand = g() < 0.5 ? 1 : -1, kt = 0, next = 0;
+  for (let s = 0; s < L; s += ds) {
+    if (s >= next) {   // a new stretch: its loop radius and maybe the other hand (flip a metre: the share of stretches that change hands)
+      if (g() < flip * 0.35) hand = -hand;
+      const rr = minR * (1.3 + (wide - 1.3) * g());
+      kt = hand / rr; next = s + 0.25 + 0.55 * g();
+    }
+    // steer home: past 0.65 of the ellipse, turn toward its middle (the stronger the further out), within the stiffness
+    const ex = (x - C[0]) / R[0], ez = (z - C[1]) / R[1], d = Math.hypot(ex, ez);
+    let want = kt;
+    if (d > 0.5) {
+      const toC = Math.atan2(C[1] - z, C[0] - x); let da = toC - h; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      want = kt + Math.sign(da) * Math.min(1, Math.abs(da)) * (d - 0.5) * 8 * kMax;
+    }
+    want = Math.max(-kMax, Math.min(kMax, want));
+    k += (want - k) * Math.min(1, ds / 0.04);   // the curvature changes over about 4 cm: no kinks
+    h += k * ds; x += Math.cos(h) * ds; z += Math.sin(h) * ds;
+    if (Math.hypot((x - C[0]) / R[0], (z - C[1]) / R[1]) > 1.25) { const f = 1.25 / Math.hypot((x - C[0]) / R[0], (z - C[1]) / R[1]); x = C[0] + (x - C[0]) * f; z = C[1] + (z - C[1]) * f; }   // (a last guard: never off the surface)
+    if (Math.round(s / ds) % 2 === 0) pts.push([x, z]);
+  }
+  // the loose end: out of the pile, turning gently toward the trail point
+  for (let s = 0; s < trailL; s += 0.02) {
+    if (trail) { const toT = Math.atan2(trail[1] - z, trail[0] - x); let da = toT - h; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; h += Math.max(-kMax * 0.02, Math.min(kMax * 0.02, da * 0.3)); }
+    x += Math.cos(h) * 0.02; z += Math.sin(h) * 0.02; pts.push([x, z]);
+  }
+  return pts;
+}
+// a coil laid flat (a dockline coiled down on deck): over-under loops of about the same size stacked a little offset, each a little
+// out of round, the bitter end tucked under, the working end trailing out. → [[x, z]...]
+export function flatCoil2d(seed, c, r0, loops, { trailDir = 0, trailL = 0.3 } = {}) {
+  const g = rnd(seed), pts = [];
+  let a = g() * 6.28;
+  for (let k = 0; k < loops; k++) {
+    const rr = r0 * (0.9 + 0.2 * g()), ox = (g() - 0.5) * 0.03, oz = (g() - 0.5) * 0.03, sq = 0.85 + 0.15 * g(), f1 = g() * 6.28;
+    for (let i = 0; i < 36; i++) { a += 2 * Math.PI / 36; const w = rr * (1 + 0.06 * Math.sin(2 * a + f1)); pts.push([c[0] + ox + Math.cos(a) * w, c[1] + oz + Math.sin(a) * w * sq]); }
+  }
+  const last = pts[pts.length - 1];
+  for (let s = 0.03; s <= trailL; s += 0.03) { const t = s / trailL; pts.push([last[0] + Math.cos(trailDir) * s + Math.sin(t * 3) * 0.02, last[1] + Math.sin(trailDir) * s]); }
+  return pts;
+}
+
 // lays a path on the surfaces: each point's y = the surface + r (flagged lay), lifted over the rope already there (a later
 // crossing rests on the earlier one: two tubes touching), the lifts eased into ramps so the rope drapes over, never steps;
 // `prior` (points of other ropes already laid, [x, y, z, r]) adds the crossings with them. Free points keep their y.
@@ -196,12 +244,12 @@ export function deckRopes({ tier = 'full' } = {}) {
         free(sx * 1.272, 1.205 + r + 0.008, zx - 0.02),                      // over the coaming's inner edge (top 1.20 at x 1.27-1.40)
         free(sx * (1.262 - r), 1.10, zx),                                     // down its inner face
         on(sx * 1.215, zx + 0.01, r), on(sx * 1.15, zx + 0.02, r),           // across the seat
-        free(sx * (S.seatFront(0.95) - r * 1.2), 0.95, zx + 0.025),          // over its front edge and down the sloped front
+        free(sx * (S.seatFront(0.93) - r * 1.4), 0.93, zx + 0.025),          // over its front edge and down the sloped front
         free(sx * (S.seatFront(0.75) - r * 1.2), 0.75, zx + 0.03),
         free(sx * (S.seatFront(0.56) - r * 1.2), 0.56, zx + 0.04),
         on(sx * 0.955, zx + 0.095, r),
       ];
-      const h2 = heap2d(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), { x: sx > 0 ? [0.52, 0.94] : [-0.94, -0.52], z: [2.92, 3.48] }, tier === 'lite' ? 6 : 12, 0.08, 0.17);
+      const h2 = dropPath(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), [sx * 0.735, 3.2], [0.17, 0.25], tier === 'lite' ? 3.4 : 5.6, 4 * ROPE_D.sheet, { trail: [sx * 0.45, 3.5], trailL: 0.3 });
       const heap = h2.slice(1).map(([x, z]) => on(x, z, r));
       add(`jibsheet-tail-${side}`, [...wraps, ...drop, ...heap], ROPE_D.sheet, ROPE_COL.jibSheet, ROPE_KIND.white);
     }
@@ -224,9 +272,21 @@ export function deckRopes({ tier = 'full' } = {}) {
       run.push(free(cl[0], S.cabinTop(Math.abs(cl[0])) + 0.032, cl[2] - 0.04), free(cl[0], S.cabinTop(Math.abs(cl[0])) + 0.030, cl[2] + 0.06));   // through the clutch
       const exit = [free(cl[0] - sx * 0.01, S.cabinTop(Math.abs(cl[0]) - 0.01) + r + 0.01, cl[2] + 0.10)];
       const box = { x: sx > 0 ? [0.345, 0.47] : [-0.47, -0.345], z: [1.03, 1.19] };
-      const h2 = heap2d((sx > 0 ? 31 : 37) + k * 7, [cl[0] - sx * 0.04, cl[2] + 0.14], Math.atan2(1, -sx * 0.4), box, tier === 'lite' ? 2 : 3, 0.04, 0.065);
+      const h2 = dropPath((sx > 0 ? 31 : 37) + k * 7, [cl[0] - sx * 0.04, cl[2] + 0.14], Math.atan2(1, -sx * 0.4), [(box.x[0] + box.x[1]) / 2, (box.z[0] + box.z[1]) / 2], [(box.x[1] - box.x[0]) / 2 * 0.85, (box.z[1] - box.z[0]) / 2 * 0.85], tier === 'lite' ? 0.6 : 0.95, 4 * ROPE_D.control, { wide: 1.8, trailL: 0.04 });
       add(`clutch-tail-${side}${k}`, [...run, ...exit, ...h2.slice(1).map(([x, z]) => on(x, z, r))], ROPE_D.control, ROPE_COL.whiteLine, kind);
     }
+  }
+  // 5. the docklines (round 2: seen from the close chase camera): one coiled down on each stern corner seat, its end trailing
+  //    toward the stern cleat; and a spare line hung in a coil on the port pushpit's top rail (y 1.49 at z 4.30, probed)
+  if (tier !== 'lite') {
+    const r = ROPE_D.dock / 2;
+    for (const sx of [1, -1]) {
+      const c2 = flatCoil2d(sx > 0 ? 81 : 83, [sx * 0.9, 4.06], 0.11, 6, { trailDir: sx > 0 ? -0.4 : Math.PI + 0.4, trailL: 0.14 });
+      add(`dockline-coil-${sx > 0 ? 'S' : 'P'}`, c2.map(([x, z]) => on(x, z, r)), ROPE_D.dock, ROPE_COL.dock, ROPE_KIND.blue, { skip: 12 });
+    }
+    const H = [-0.95, 1.497 + r, 4.285];
+    const hang = hangingCoil(87, H, -1, 5, r, S, () => 4.262, 0.68);   // (shorter: the loops hang clear of the pushpit's mid rail at y 1.20)
+    add('pushpit-coil', [free(H[0] + 0.06, H[1] + 0.004, H[2] - 0.004), ...hang], ROPE_D.dock, ROPE_COL.dock, ROPE_KIND.blue);
   }
   // 4. the furling line (port): from the drum at the stem aft along the side deck, 0.15 m inboard of the toe rail (the stanchions'
   //    fairleads), to a cam cleat at the coaming's forward end; its tail flaked on the side deck forward of the coaming.
@@ -234,7 +294,7 @@ export function deckRopes({ tier = 'full' } = {}) {
   if (tier !== 'lite') {
     const r = ROPE_D.furl / 2;
     const run = FURL_PATH.map(([x, y, z]) => free(x, y + r + 0.007, z));
-    const flake = heap2d(53, [-1.22, 1.30], Math.PI * 1.1, { x: [-1.27, -0.97], z: [0.98, 1.34] }, 4, 0.06, 0.11).slice(1).map(([x, z]) => { const p = free(x, sideDeckY(x, z) + r, z); p.lay = true; return p; });
+    const flake = dropPath(53, [-1.22, 1.30], Math.PI * 1.1, [-1.12, 1.16], [0.12, 0.15], 1.4, 4 * ROPE_D.furl, { wide: 2.6, trailL: 0.06 }).slice(1).map(([x, z]) => { const p = free(x, sideDeckY(x, z) + r, z); p.lay = true; return p; });
     // laid on the side deck: layPath's surface is the point's own y (the side deck is not in ROPE_SURF)
     const lifted = layPath([...run, free(FURL_CLEAT[0], FURL_CLEAT[1] + 0.012, FURL_CLEAT[2] - 0.01), free(FURL_CLEAT[0] + 0.05, FURL_CLEAT[1] + 0.006, FURL_CLEAT[2] - 0.07), ...flake], r, prior);
     const pts = spline(lifted, T.step, T.bend);
@@ -254,19 +314,19 @@ const FURL_PATH = Object.freeze([
 
 // a coil hung from a winch (a halyard's: the over-under loops hanging in a bunch), from the hang point `H`, the loops falling
 // down the cabin's aft face, each a little longer and swung a little differently (a real coil fans), the bunch's back against the face
-function hangingCoil(seed, H, sx, loops, r, S) {
+function hangingCoil(seed, H, sx, loops, r, S, faceAt = (y) => S.aftFace(y), lenK = 1) {
   const g = rnd(seed), pts = [];
   for (let k = 0; k < loops; k++) {
-    const L = 0.30 + 0.05 * g() + 0.012 * k, w = 0.075 + 0.02 * g(), sw = (g() - 0.5) * 0.05, N = 22;
+    const L = (0.30 + 0.05 * g() + 0.012 * k) * lenK, w = 0.075 + 0.02 * g(), sw = (g() - 0.5) * 0.05, N = 22;
     for (let i = 0; i <= N; i++) {
       const a = 2 * Math.PI * i / N, y = H[1] - L * (1 - Math.cos(a)) / 2 * (1 + 0.05 * Math.sin(3 * a + k)), xo = sx * (w * Math.sin(a) * (0.5 + 0.5 * (1 - Math.cos(a)) / 2) + sw * (1 - Math.cos(a)) / 2);
-      const face = S.aftFace(y);
+      const face = faceAt(y);
       const z = Math.max(face + r + 0.004 + 0.011 * (k % 3), H[2] + 0.006 * k) + 0.004 * Math.sin(a * 2 + k);
       pts.push(free(H[0] + xo, y, z));
     }
   }
   // the end: tucked through the coil's top and hanging a little lower than the loops
-  pts.push(free(H[0] + sx * 0.012, H[1] - 0.04, H[2] + 0.05), free(H[0] + sx * 0.02, H[1] - 0.22, S.aftFace(H[1] - 0.22) + r + 0.03));
+  pts.push(free(H[0] + sx * 0.012, H[1] - 0.04, H[2] + 0.05), free(H[0] + sx * 0.02, H[1] - 0.22, faceAt(H[1] - 0.22) + r + 0.03));
   return pts;
 }
 
@@ -305,7 +365,7 @@ function tube(acc, rope, sides, { prior = null } = {}) {
     }
     if (i > 0) {
       const b0 = base + (i - 1) * (sides + 1), b1 = base + i * (sides + 1);
-      for (let k = 0; k < sides; k++) { acc.i.push(b0 + k, b1 + k, b1 + k + 1, b0 + k, b1 + k + 1, b0 + k + 1); }
+      for (let k = 0; k < sides; k++) { acc.i.push(b0 + k, b1 + k + 1, b1 + k, b0 + k, b0 + k + 1, b1 + k + 1); }   // counter-clockwise seen from outside (the solid pipeline culls back faces)
     }
   }
   // the caps: a fan at each end (the heat-sealed cut)
@@ -313,7 +373,7 @@ function tube(acc, rope, sides, { prior = null } = {}) {
     const c0 = acc.p.length / 3, P = pts[i];
     acc.p.push(P[0] + T[i][0] * sg * 0.0008, P[1] + T[i][1] * sg * 0.0008, P[2] + T[i][2] * sg * 0.0008); acc.n.push(T[i][0] * sg, T[i][1] * sg, T[i][2] * sg); acc.c.push(...ROPE_COL.whipping); acc.m.push(-(1 + (i ? s : 0)), 0);
     const ring = base + i * (sides + 1);
-    for (let k = 0; k < sides; k++) { if (sg < 0) acc.i.push(c0, ring + k + 1, ring + k); else acc.i.push(c0, ring + k, ring + k + 1); }
+    for (let k = 0; k < sides; k++) { if (sg < 0) acc.i.push(c0, ring + k, ring + k + 1); else acc.i.push(c0, ring + k + 1, ring + k); }
   }
   return s;
 }
@@ -334,9 +394,9 @@ function contactShade(ropes) {
       const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], dd = Math.hypot(dx, dy, dz);
       if (dd < 1e-5 || dd > r + q[3] * 2.2 || dd < q[3] * 0.6) continue;   // (its own ring: within its own radius of the centre)
       const facing = (dx * nn[0] + dy * nn[1] + dz * nn[2]) / dd;
-      if (facing > 0.2) occ = Math.max(occ, facing * (1 - (dd - q[3]) / (q[3] * 1.6 + r)) * 0.8);
+      if (facing > 0.15) occ = Math.max(occ, facing * (1 - (dd - q[3]) / (q[3] * 2.0 + r)) * 0.95);
     }
-    return 1 - Math.min(0.75, Math.max(0, occ));
+    return 1 - Math.min(0.8, Math.max(0, occ));
   };
 }
 
@@ -363,8 +423,38 @@ export function deckRopesMesh({ tier = 'full' } = {}) {
   const nv = acc.p.length / 3;
   return {
     position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m),
-    index: nv > 65535 ? new Uint32Array(acc.i) : new Uint16Array(acc.i), triangles: acc.i.length / 3, vertices: nv, lengthM, pieces: ropes.map((r) => r.name), ropes, extras,
+    index: nv > 65535 ? new Uint32Array(acc.i) : new Uint16Array(acc.i), triangles: acc.i.length / 3, vertices: nv, lengthM, pieces: ropes.map((r) => r.name), ropes, extras, contact: contactDecalMesh(ropes),
   };
+}
+
+// --- the contact shade on the deck (round 2: "a baked contact shadow under every rope that touches a surface") -------------
+// A soft dark band on the surface under each rope where it lies on it: CONTACT.halfW m either side of the rope's line, darkest
+// under it (k), fading to nothing at the edge and as the rope lifts off (a crossing's upper strand casts less), drawn
+// multiplied over the deck (render/boat.js 'boat-rope-contact'); bands overlap and darken where a heap is dense (its occlusion).
+// The vertex colour carries 1 − darkness. → { position, normal, color, mr, index, triangles }
+export const CONTACT = Object.freeze({ halfW: 0.026, k: 0.62, lift: 0.0012, fadeR: 3 });
+export function contactDecalMesh(ropes, S = ROPE_SURF, C = CONTACT) {
+  const acc = { p: [], n: [], c: [], m: [], i: [] }, AC = [-1, -0.5, -0.28, 0, 0.28, 0.5, 1], AK = [0, 0.3, 0.75, 1, 0.75, 0.3, 0], NC = AC.length;
+  for (const rp of ropes) {
+    const r = rp.d / 2, pts = rp.pts, n = pts.length;
+    const kOf = (p) => { const h = S.deckY(p[0], p[2]); if (h == null) return [0, 0]; const gap = p[1] - r - h; return [gap < -0.02 ? 0 : C.k * Math.max(0, 1 - Math.max(0, gap) / (C.fadeR * r)), h]; };
+    let prev = -1;
+    for (let i = 0; i < n; i++) {
+      const [k, h] = kOf(pts[i]);
+      if (k <= 0) { prev = -1; continue; }
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[2] - a[2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const w = C.halfW + r * 0.5, b0 = acc.p.length / 3;
+      for (let j = 0; j < NC; j++) {
+        acc.p.push(pts[i][0] - tz * w * AC[j], h + C.lift, pts[i][2] + tx * w * AC[j]); acc.n.push(0, 1, 0);
+        const d = 1 - k * AK[j]; acc.c.push(d, d, d); acc.m.push(0, 1);
+      }
+      if (prev >= 0) for (let j = 0; j < NC - 1; j++) acc.i.push(prev + j, b0 + j, prev + j + 1, prev + j + 1, b0 + j, b0 + j + 1);
+      prev = b0;
+    }
+  }
+  const nv = acc.p.length / 3;
+  return { position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m), index: nv > 65535 ? new Uint32Array(acc.i) : new Uint16Array(acc.i), triangles: acc.i.length / 3, vertices: nv };
 }
 
 // --- the mainsheet's tail: the live leg off the traveller car ------------------------------------------------------------
@@ -383,7 +473,7 @@ function mainTailRopes(carX, tier) {
     const yTop = S.cabinTop(Math.abs(x)) + r, yLine = ty + (yTop - ty) * f, sagY = yLine - 0.05 * Math.sin(Math.PI * f) * (1 - f);
     leg.push([x, Math.max(yTop, sagY), z]);
   }
-  const pile = heap2d(71, ps, Math.PI / 2, MAIN_TAIL.box, tier === 'lite' ? 3 : 5, 0.06, 0.1).slice(1).map(([x, z]) => on(x, z, r));
+  const pile = dropPath(71, ps, Math.PI / 2, [(MAIN_TAIL.box.x[0] + MAIN_TAIL.box.x[1]) / 2, (MAIN_TAIL.box.z[0] + MAIN_TAIL.box.z[1]) / 2], [0.16, 0.1], tier === 'lite' ? 1.2 : 1.9, 4 * ROPE_D.mainsheet, { trailL: 0.04 }).slice(1).map(([x, z]) => on(x, z, r));
   return { leg, pile: spline(layPath(pile, r, []), T.step, T.bend) };
 }
 // a fixed-topology mesh: the leg's rings first (legN), then the pile's
