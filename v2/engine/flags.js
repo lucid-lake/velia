@@ -99,6 +99,10 @@ export const V2_ROWS = Object.freeze([
   opt('compileOnly', 'CI\'s shader check (tools/ci/compile-wgsl.mjs): ?compileOnly=1 boots, builds the pipelines and stops '
     + 'before the first frame; __velia.compile holds { ok, failure, late, built, declared, errors }, __velia.wgsl() every '
     + 'module\'s text; with ?headless=1 every group is built at load'),
+  on('lensrain', 'the rain on the camera\'s lens in a storm (src/core/features.js lensRain); ?lensrain=0 a dry lens (stills: a photographer wipes it)'),
+  str('mwmap', 'stills: ?mwmap=8k draws the Milky Way from data/sky/milkyway-8k.png (8192 x 4096, tools/stills/mw8k.mjs from NASA SVS 4851\'s 8K map; not shipped) in place of the 4K'),
+  str('cloudkey', 'stills: the cloud key\'s size, azimuth,elevation texels (render/clouds.js; 2048,512 a desktop\'s by default): ?cloudkey=16384,2048 for a 4K still, where a low cloud\'s texel spans 8 px'),
+  num('cloudsteps', 0, 'stills: the cloud march\'s samples per ray (0: KEY.steps, 64)'),
   num('filmrate', 0,'M5e: a headless film\'s day clock, game seconds per sim second (tools/v2-film.mjs --timerate; 0: frozen, as every capture)'),
 ]);
 

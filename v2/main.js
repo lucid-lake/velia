@@ -394,11 +394,12 @@ async function boot() {
   const deckRow = (k, n) => (flags[k] != null && Number.isFinite(flags[k]) ? { [n]: flags[k] } : {});
   const cloudMode = feature('phoneClouds').tier;   // ?phoneclouds=full | off (a phone: off; src/core/features.js phoneClouds)
   const clouds = createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, seed: P.seed, on: flags.clouds !== false, errors, mode: cloudMode,
+    keySize: /^\d+,\d+$/.test(flags.cloudkey ?? '') ? flags.cloudkey.split(',').map(Number) : null, steps: flags.cloudsteps > 0 ? Math.round(flags.cloudsteps) : undefined,   // stills only: ?cloudkey=W,H and ?cloudsteps=n (the key's texels and the march's samples)
     pixels: cloudPixels(Q.level, P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2)),   // the phone pass: L1 and L2 take the 1024 × 256 key
     deck: { ...deckRow('cloudcov', 'coverage'), ...deckRow('cloudtype', 'type'), ...deckRow('cloudbase', 'base'), ...deckRow('cloudthick', 'thickness') } });
   // M5e: the night (render/night.js): the Milky Way's maps and the night record (the sky draw's group 2, the water's
   // mirror), the stars, the towns' lights and the boat's nav lights; its data streams after the first frame
-  const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn });   //: no Milky Way on a phone
+  const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn, mwMap: flags.mwmap === '8k' ? { url: '/data/sky/milkyway-8k.png', size: [8192, 4096] } : null });   //: no Milky Way on a phone
   let nightOn = true;
   night.moon.setMode(flags.moon === 'full' ? 'full' : 'tonight');   // ?moon=full: the full moon at the same hour (sim/moon.js)
   // the Time of day sheet's Moon pick (v2/ui/topBar.js through the day clock's menu): the real phase, or the full moon's night
@@ -1142,7 +1143,7 @@ async function boot() {
   const weatherWind = createWeatherWind({ field: windField });
   const wlook = createWeatherLook({ force: flags.wlook ?? null });
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 }, sprayRig = feature('lensSpray').on ? createSprayLens() : null;   // sprayRig: the Action camera's spray drops (sim/actionCam.js)
-  const lensPolicy = feature('lensRain').on && stormOn;   //: no storm, no rain on the lens (a phone)
+  const lensPolicy = feature('lensRain').on && stormOn && flags.lensrain;   // ?lensrain=0: a dry lens (stills);   //: no storm, no rain on the lens (a phone)
   const camVel = [0, 0, 0]; let camWas = null, camT = null;   //: the rainbow's amount the composite draws (0 on a phone)
   storm.begin({ natural: flags.storms === 'natural' });
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
