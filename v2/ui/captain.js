@@ -10,9 +10,10 @@
 //                    the squelch; the plan from the sprite's clip lengths; the wordless chatter on 16), src/vhf/forecast.js (the
 //                    forecast from v2's WindField: the bay's sampled wind over the next hour, the trend, the waves, the advisory),
 //                    src/vhf/harbourMaster.js (the harbour master's calls on 16)
-// v1's rules, as captainTools.js has them: B (or the PRO recess's BINOS) latches the glasses up and again lowers them; Escape or a
-// click on the water lowers them; while they are up the mouse aims them with no drag, a drag (or one finger) aims too, and the
-// views underneath get no look. O asks the weather channel now (a second press turns back to 16). The radio is on by default
+// v1's rules, as captainTools.js has them: B (or the PRO recess's BINOS) latches the glasses up and again lowers them; Escape
+// lowers them; while they are up the mouse aims them with no drag, a drag (or one finger) aims too, and the views underneath get no
+// look. v2's own (ui/binoAim.js): the wheel (a pinch) zooms 2× … 12×; a left click (a tap) sails to the point under the reticle, a
+// stop on a route; a right click removes the stop or mark under it; the rangefinder's line and the name of what it rests on. O asks the weather channel now (a second press turns back to 16). The radio is on by default
 // (the settings key 'vhf', saved): the forecast by itself 20 s into a sail, the harbour master and the harbour's chatter, the voices
 // only once the player has used the radio (O, or the VHF turned on;: the sprite loads on first use); the
 // Pro panel's VHF (the recess's dome, or the trim panel's push-button) turns it off and on.
@@ -26,6 +27,7 @@
 import { Binoculars, blendPose as binoBlend } from '../../src/boat/binoculars.js';
 import { createBinocularsView } from '../../src/ui/binocularsView.js';
 import { createBinocularsHud } from '../../src/ui/binocularsHud.js';
+import { ZOOM, fovFor, wheelZoom, pinchZoom, easeZoom, reticleRay, aimAt, fmtRangeLine, pickTarget, dwellStep, binoClick } from './binoAim.js';   // the zoom, the aim, the names, the clicks
 import { createRadio } from '../../src/vhf/radio.js';
 import { forecastJob } from '../../src/vhf/forecast.js';
 import { createHarbourMaster } from '../../src/vhf/harbourMaster.js';
@@ -155,6 +157,16 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   // bino: true, or [bearingDeg, pitchDeg] (?bino=228.4,1: raised from the start and aimed there, the golden's framing)
   let last = { k: 0, aim: null, pose: null }, latched = binoAtStart === true || Array.isArray(binoAtStart), aimX = 0, aimY = 0, edgeY = 0, aimStart = Array.isArray(binoAtStart) ? binoAtStart : null;
   const up = () => latched || last.k > 0;
+  // the zoom (a wheel notch or a pinch, 2× … 12×, eased; back to 7× once lowered), the aim under the reticle, the name it rests on
+  const zoom = { target: ZOOM.start, acc: 0 }; let mag = ZOOM.start, aim = null, aimT = 0, under = null, lastPose = null;
+  const dwell = { id: null, t: 0, named: null };
+  const chartLook = () => services?.get?.('chartLook') ?? null;
+  const targetsNow = () => { const a = chartLook()?.targets?.() ?? [], b = services?.get?.('livingLook')?.() ?? []; return b.length ? a.concat(b) : a; };
+  const aimNow = (pose) => {
+    if (!pose) return null;
+    const e = shim.set(pose).matrixWorld.elements, o = { x: pose.pos[0], y: pose.pos[1], z: pose.pos[2] }, d = reticleRay(e, pose.fov);
+    return { o, d, at: aimAt(o, d, rangeAt) };
+  };
   const setLatch = (on) => { latched = !!on; };
   // the views' look while the glasses are up goes to their aim (v1: viewLook null, the look to tools.camera)
   function takeLook(hands) {
@@ -173,6 +185,9 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     else if (edgeY) aimY += edgeY * AIM.edgeDegS * DEG * 7 * Math.min(dt, 0.1);   // the cursor held at the top or bottom edge (rad of look; the glasses scale it by 1/7)
     const look = aimX || aimY ? [aimX, aimY] : null;
     aimX = 0; aimY = 0;
+    if (!latched && last.k <= 0) { zoom.target = mag = ZOOM.start; zoom.acc = 0; }
+    mag = easeZoom(mag, zoom.target, dt);
+    bino.o.fov = fovFor(mag); bino.o.look = 1 / mag;   // the field and the aim's rate follow the power (7×: the glasses' own 6.5°, 1/7)
     let b = bino.update(dt, B.pose, { held: latched, look: latched ? look : null, from: normal });
     if (aimStart && b.pose) { bino.yaw = aimStart[0] * DEG; bino.pitch = aimStart[1] * DEG; aimStart = null; b = bino.update(0, B.pose, { held: latched }); }   // ?bino=bearing,pitch
     last = b;
@@ -183,6 +198,15 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     if (dial?.el) dial.el.style.visibility = hide ? 'hidden' : '';
     const pose = b.pose ? binoBlend(normal, b.pose, b.k) : normal;
     if (hud) hud.update(b.k, b.k > 0 ? shim.set(pose) : null, sun, dt);
+    lastPose = b.k > 0.6 ? pose : null;
+    if (lastPose && (aimT -= dt) <= 0) {   // the rangefinder and the names, 10 × a second
+      const r = aimNow(lastPose); aimT = 0.1; aim = r?.at ?? null;
+      under = r ? pickTarget(targetsNow(), r.o, r.d, lastPose.fov) : null;
+    }
+    const named = lastPose ? dwellStep(dwell, under, dt) : dwellStep(dwell, null, 0);
+    if (!lastPose) { aim = null; under = null; }
+    if (lastPose) hud?.setExtras?.({ mag, range: aim?.dist ?? null, line: fmtRangeLine(aim?.bearing, aim?.dist), name: named?.name ?? null });
+    else if (hud?.extras) hud.setExtras(null);
     if (dom && doc.documentElement.classList.contains('lk-bino-up') !== up()) doc.documentElement.classList.toggle('lk-bino-up', up());   // v1's deck.setBino: no chart circle over the glasses
     return pose;
   }
@@ -267,26 +291,61 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     const r = h && Number.isFinite(e.clientY) ? e.clientY / h : 0.5;
     edgeY = r < f ? -(f - r) / f : r > 1 - f ? (r - (1 - f)) / f : 0;
   };
-  let down = null;
-  const onDown = (e) => { down = latched ? [e.clientX, e.clientY] : null; };
-  const onUp = (e) => { if (down && latched && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < AIM.clickPx) latched = false; down = null; };   // v1: a click while the glasses are up lowers them, no course
+  // a click while they are up (a tap on a tablet): left sails there (or adds a stop to a route), right removes the stop or mark under
+  // the aim (else the last one); the glasses stay up. A drag aims; a pinch zooms (and no tap ends it)
+  let down = null, pinch = null, busy = false;
+  const fingers = new Map();
+  const flash = (t) => { const h = services?.get?.('hint') ?? hint; if (t) h?.flash?.(t, { secs: 5, kind: 'refuse.mark' }); };
+  async function click(button) {
+    if (busy || !lastPose) return null;
+    const r = aimNow(lastPose), named = dwell.named && under?.id === dwell.named.id ? dwell.named : null, L = chartLook();
+    busy = true;
+    try {
+      const out = await binoClick({ button, aim: r?.at ?? null, target: button === 0 ? named : null, route: L?.route?.() ?? [], mark: L?.mark?.() ?? null, ct: services?.get?.('chartTarget') });
+      if (out && !out.ok) flash(out.text);
+      return out;
+    } finally { busy = false; }
+  }
+  const onDown = (e) => {
+    if (!latched) { down = null; return; }
+    if (e.pointerType === 'touch') { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { const [a, c] = [...fingers.values()]; pinch = { d0: Math.hypot(a[0] - c[0], a[1] - c[1]), m0: zoom.target, used: true }; down = null; return; } }
+    down = pinch ? null : [e.clientX, e.clientY, e.button];
+  };
+  const onPointerMove = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && fingers.size >= 2 && latched) { const [a, c] = [...fingers.values()]; zoom.target = mag = pinchZoom(pinch.m0, pinch.d0, Math.hypot(a[0] - c[0], a[1] - c[1])); }
+  };
+  const onUp = (e) => {
+    fingers.delete(e.pointerId);
+    if (pinch) { if (!fingers.size) pinch = null; down = null; return; }
+    if (down && latched && (e.button === 0 || e.button === 2) && e.button === down[2] && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < AIM.clickPx) click(e.button);
+    down = null;
+  };
+  const onWheel = (e) => { if (!latched) return; e.preventDefault(); wheelZoom(zoom, e.deltaY, e.deltaMode); };
+  const onMenu = (e) => { if (latched || last.k > 0) e.preventDefault(); };   // no browser menu over the glasses (only while they are up)
   if (live && typeof addEventListener === 'function') {
     addEventListener('keydown', onKey); addEventListener('mousemove', onMove);
     canvas?.addEventListener?.('pointerdown', onDown); canvas?.addEventListener?.('pointerup', onUp);
+    canvas?.addEventListener?.('pointermove', onPointerMove); canvas?.addEventListener?.('pointercancel', onUp);
+    canvas?.addEventListener?.('wheel', onWheel, { passive: false }); addEventListener('contextmenu', onMenu);
   }
   ensureRadio();   // on: the radio (its clip table, 3.4 kB) as this chunk comes, after the first frame; the sprite on its first play
   const offSettings = null;   // a stored 'vhf' never acts (the radio is always on)
 
   const api = {
     bino, view, hud, camera, takeLook, update, listen, isOn, setOn, toggle, setLatch,
-    get latched() { return latched; }, get k() { return last.k; }, get binoUp() { return up(); },
+    get latched() { return latched; }, click,
+    // the zoom and the aim (the page tests, the stills): { mag, target, aim: { x, z, dist, bearing, land }, name }; zoomTo(mag) / zoomBy(±1)
+    get zoom() { return { mag: +mag.toFixed(3), target: zoom.target, aim, name: dwell.named?.name ?? null, under: under?.name ?? null }; },
+    zoomTo(m) { zoom.target = Math.min(ZOOM.steps[ZOOM.steps.length - 1], Math.max(ZOOM.steps[0], m)); }, wheel: (dy, mode = 0) => (latched ? wheelZoom(zoom, dy, mode) : zoom.target), get k() { return last.k; }, get binoUp() { return up(); },
     // the glasses' eye and aim while fully raised (discoveries.js S.bino, the logbook's sight finds), else null
     get aim() { return last.k >= 0.999 ? last.aim : null; },
     get on() { return isOn(); }, get used() { return used; }, get radio() { return radio; }, get forecast() { return fc; }, get channel() { return channel; }, get job() { return job; },
     get hmDone() { return hm.done; }, hmAsk: (id) => hm.ask(id), get hmCall() { return hmCall; }, get bus() { return bus.S.node; },
     get lcd() { return lcd.out; },   // #35: the VHF set's LCD ({ view: { big, tag, line }, n }), read by render/boat.js
     row() { return { latched, k: +last.k.toFixed(3), on: isOn(), channel, playing: !!radio?.state.playing, chatter: !!radio?.state.chatter, token: radio?.state.token ?? -1, at: +(radio?.state.at ?? 0).toFixed(2), forecast: fc?.text ?? null, hm: hm.done }; },
-    dispose() { removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove); canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp); offSettings?.(); view?.dispose(); hud?.dispose(); radio?.stop(); },
+    dispose() { removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove); canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp); canvas?.removeEventListener?.('pointermove', onPointerMove); canvas?.removeEventListener?.('pointercancel', onUp); canvas?.removeEventListener?.('wheel', onWheel); removeEventListener?.('contextmenu', onMenu); offSettings?.(); view?.dispose(); hud?.dispose(); radio?.stop(); },
   };
   services?.provide?.('captainTools', api);   // v1's service name: the logbook's sight finds, the panel's lit states
   return api;

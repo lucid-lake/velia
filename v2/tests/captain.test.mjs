@@ -194,7 +194,7 @@ test('sight: v1\'s finds from captain.aim on v2\'s world: the ruin held 1 s of r
   assert.deepEqual(run(true, 0, 0.8), {}, 'under 1 s: not yet');
 });
 
-test('keys: B toggles (no repeats, stand-in keys, modifiers or text fields); Escape lowers; a click lowers; O is no key', () => {
+test('keys: B toggles (no repeats, stand-in keys, modifiers or text fields); Escape lowers; O is no key', () => {
   const D = installDom();
   try {
     const log = [], cap = createCaptain({ B: boat(), windField: wind(), terrain, settings: settingsMem(), live: true, auto: false, dom: false, makeRadio: fakeRadio(log) });

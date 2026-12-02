@@ -46,6 +46,7 @@ const CSS = `
 .lk-bhud .ln{stroke:rgb(239 230 210 / .82);stroke-width:1;fill:none;vector-effect:non-scaling-stroke}
 .lk-bhud .halo{stroke:rgb(12 16 32 / .55);stroke-width:3;fill:none;vector-effect:non-scaling-stroke}
 .lk-bhud text{fill:rgb(239 230 210 / .9);paint-order:stroke;stroke:rgb(12 16 32 / .6);stroke-width:2.5px;letter-spacing:.06em}
+.lk-bhud .nm{fill:rgb(244 236 218 / .94);animation:lk-bhud-nm .35s ease-out}@keyframes lk-bhud-nm{from{opacity:0}to{opacity:1}}
 .lk-bhud .win{fill:rgb(28 35 64 / .78);stroke:rgb(239 230 210 / .55);stroke-width:1;vector-effect:non-scaling-stroke}
 .lk-bhud .tint{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgb(120 170 210 / .07),rgb(160 120 210 / .05) 70%,transparent);mix-blend-mode:screen}
 .lk-bhud .glare{position:absolute;width:46vh;height:46vh;margin:-23vh 0 0 -23vh;border-radius:50%;opacity:0;
@@ -57,10 +58,10 @@ const CSS = `
 export function createBinocularsHud({ terrain = null, root = document.body } = {}) {
   if (!document.getElementById('lk-bhud-css')) { const st = document.createElement('style'); st.id = 'lk-bhud-css'; st.textContent = CSS; document.head.appendChild(st); }
   const el = document.createElement('div'); el.className = 'lk-bhud'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<div class="tint"></div><div class="glare"></div><svg><g class="ret"></g><g class="cmp"></g><g class="rng"></g><g class="mag"></g></svg>';
+  el.innerHTML = '<div class="tint"></div><div class="glare"></div><svg><g class="ret"></g><g class="cmp"></g><g class="rng"></g><g class="mag"></g><g class="x"></g></svg>';
   root.appendChild(el);
-  const svg = el.querySelector('svg'), gRet = el.querySelector('.ret'), gCmp = el.querySelector('.cmp'), gRng = el.querySelector('.rng'), gMag = el.querySelector('.mag'), glare = el.querySelector('.glare');
-  let W = 0, H = 0, geo = null, shown = -1, rangeT = 0, range = null, lastB = null;
+  const svg = el.querySelector('svg'), gRet = el.querySelector('.ret'), gCmp = el.querySelector('.cmp'), gRng = el.querySelector('.rng'), gMag = el.querySelector('.mag'), glare = el.querySelector('.glare'), gX = el.querySelector('.x');
+  let W = 0, H = 0, geo = null, shown = -1, rangeT = 0, range = null, lastB = null, extra = null, extraKey = '';
   const NS = 'http://www.w3.org/2000/svg';
   // the field's geometry in css px, the same numbers as the mask (binocularsView.js)
   const layout = () => {
@@ -73,7 +74,7 @@ export function createBinocularsHud({ terrain = null, root = document.body } = {
     for (let i = -len; i <= len; i += 5) { if (!i) continue; const t = i % 10 === 0 ? 3.2 * mil : 1.8 * mil; d += `M${x + i * mil} ${y - t}V${y + t}`; }
     for (let i = -20; i <= 20; i += 5) { if (!i) continue; const t = i % 10 === 0 ? 3.2 * mil : 1.8 * mil; d += `M${x - t} ${y + i * mil}H${x + t}`; }
     gRet.innerHTML = `<path class="halo" d="${d}"/><path class="ln" d="${d}"/>`;
-    lastB = null;
+    lastB = null; extraKey = ''; if (extra) drawExtra();
   };
   addEventListener('resize', layout); layout();
 
@@ -95,8 +96,25 @@ export function createBinocularsHud({ terrain = null, root = document.body } = {
     gRng.innerHTML = `<rect class="win" x="${x - fs * 4.2}" y="${y - fs * 1.1}" width="${fs * 8.4}" height="${fs * 1.6}" rx="3"/>`
       + `<text x="${x - fs * 3.8}" y="${y + fs * 0.12}" font-size="${fs * 0.7}" opacity=".75">RNG</text><text x="${x + fs * 3.8}" y="${y + fs * 0.15}" text-anchor="end" font-size="${fs}" font-weight="600">${fmtRange(m)}</text>`;
     const mx = geo.cr[0] + geo.r * 0.42, my = H / 2 + geo.r * 0.52;
-    gMag.innerHTML = `<text x="${mx}" y="${my}" text-anchor="middle" font-size="${fs * 0.78}">7×50</text><text x="${mx}" y="${my + fs * 1.05}" text-anchor="middle" font-size="${fs * 0.72}" opacity=".8">FOCUS ${m == null || m > 3000 ? '∞' : `${(m / 1000).toFixed(1)} km`}</text>`;
+    gMag.innerHTML = `<text x="${mx}" y="${my}" text-anchor="middle" font-size="${fs * 0.78}">${extra?.mag ? Math.round(extra.mag) : 7}×50</text><text x="${mx}" y="${my + fs * 1.05}" text-anchor="middle" font-size="${fs * 0.72}" opacity=".8">FOCUS ${m == null || m > 3000 ? '∞' : `${(m / 1000).toFixed(1)} km`}</text>`;
   };
+  // the caller's extras (v2's binoculars: ui/binoAim.js): the power (the 7×50 label reads it), the range along its own ray, and under
+  // the reticle the rangefinder's line ("087°T · 1.4 nm") and the name of what it rests on; v1 never sets them (nothing changes there)
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function drawExtra() {
+    const key = `${extra?.line ?? ''}|${extra?.name ?? ''}|${geo.fs}`;
+    if (key === extraKey) return; extraKey = key;
+    const x = geo.cl[0], fs = geo.fs, y = H / 2 + geo.r * 0.45;
+    gX.innerHTML = (extra?.line ? `<text x="${x}" y="${y}" text-anchor="middle" font-size="${fs * 0.86}" opacity=".9">${esc(extra.line)}</text>` : '')
+      + (extra?.name ? `<text class="nm" x="${x}" y="${y + fs * 1.45}" text-anchor="middle" font-size="${fs * 1.02}" font-weight="600">${esc(extra.name)}</text>` : '');
+  }
+  function setExtras(x) {
+    const magWas = extra?.mag ? Math.round(extra.mag) : 7;
+    extra = x ? { ...x } : null;
+    if (extra && 'range' in extra && extra.range !== range) { range = extra.range; if (geo) drawRange(range); }
+    else if ((extra?.mag ? Math.round(extra.mag) : 7) !== magWas && geo) drawRange(range);
+    if (geo) drawExtra();
+  }
   const v = { x: 0, y: 0, z: 0 };
   function update(k, camera, sunDir = null, dt = 1 / 60) {
     const o = Math.round(k * 100) / 100;
@@ -105,7 +123,7 @@ export function createBinocularsHud({ terrain = null, root = document.body } = {
     const e = camera.matrixWorld.elements; v.x = -e[8]; v.y = -e[9]; v.z = -e[10];   // the view's direction
     const b = bearingOf(v.x, v.z);
     if (lastB == null || Math.abs(b - lastB) > 0.05) { drawCompass(b); lastB = b; }
-    if ((rangeT -= dt) <= 0) {   // the rangefinder pulses 4 × a second, as a laser one does
+    if (!(extra && 'range' in extra) && (rangeT -= dt) <= 0) {   // the rangefinder pulses 4 × a second, as a laser one does
       rangeT = 0.25;
       range = rangeTo({ x: camera.position.x, y: camera.position.y, z: camera.position.z }, v, terrain?.heightAt?.bind(terrain));
       drawRange(range);
@@ -121,5 +139,5 @@ export function createBinocularsHud({ terrain = null, root = document.body } = {
       glare.style.opacity = a.toFixed(3);
     }
   }
-  return { el, update, get range() { return range; }, get bearing() { return lastB; }, dispose() { removeEventListener('resize', layout); el.remove(); } };
+  return { el, update, get range() { return range; }, get bearing() { return lastB; }, setExtras, get extras() { return extra; }, dispose() { removeEventListener('resize', layout); el.remove(); } };
 }
