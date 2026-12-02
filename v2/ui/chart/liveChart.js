@@ -130,6 +130,10 @@ const now = () => performance.now();
 const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
 // the default service calls behind the four actions; mode() reads where the chart is open
+// two track points further apart than she can sail between samples (a point every 1.5 s, thinned to one per 20 m): a jump, not a passage
+export const TRACK_JUMP_M = 250;
+export const trackJump = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > TRACK_JUMP_M;
+
 export function chartActions(services, mode = () => 'play') {
   const get = (n) => services?.get?.(n) ?? null;
   const spot = (row, aim) => (row.kind === 'water' || !aim ? { x: row.x, z: row.z } : { ...aim, name: row.name });   // a place: the water by it (its aim)
@@ -537,7 +541,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         const a0 = n - keep + Math.floor((keep * p) / parts), a1 = n - keep + Math.floor((keep * (p + 1)) / parts);
         if (a1 - a0 < 1) continue;
         g.beginPath(); v.toPx(tr[Math.max(0, a0 - 1)].x, tr[Math.max(0, a0 - 1)].z, P); g.moveTo(P[0], P[1]);
-        for (let i = a0; i < a1; i++) { v.toPx(tr[i].x, tr[i].z, P); g.lineTo(P[0], P[1]); }
+        for (let i = a0; i < a1; i++) {   // a jump (a new start, a move by the storm) breaks the line: no stroke across water she never sailed
+          const q = tr[Math.max(0, i - 1)]; v.toPx(tr[i].x, tr[i].z, P);
+          if (trackJump(q, tr[i])) g.moveTo(P[0], P[1]); else g.lineTo(P[0], P[1]);
+        }
         g.strokeStyle = I(0.18 + 0.5 * ((p + 1) / parts)); g.stroke();
       }
     }
