@@ -170,6 +170,13 @@ fn moonShare() -> f32 { return pow(clamp(F.moon.w, 0.0, 1.0), 1.2) * smoothstep(
 // fix/snowline: v1's starlit lift at the drawn sky's share of the airglow (NIGHT.airSky), as the world's sky light (skyRad): one
 // source, so the land, the trees, the props and the lake's body are never lit by more night sky than the sky shows
 fn nightLand() -> vec3f { return ${v3(NIGHT.landColour)} * (${(NIGHT.landLift * NIGHT.airSky).toFixed(5)} * F.night.x); }
+// fix/night-trees: the far forest's starlit lift (NIGHT.farTree): once the night's share of the airglow (the drawn sky's) put the far
+// crowns at pure black under the darker night, the tree line stopped reading against the water and the sky. A small cool light on the
+// crowns past farTree.near m only (the near trees and the ground keep nightLand), × the night's level squared (dusk unchanged)
+fn farTreeNight(p: vec3f) -> vec3f {
+  let k = clamp(F.night.x, 0.0, 1.0);
+  return ${v3(NIGHT.landColour)} * (${NIGHT.farTree.lift.toFixed(4)} * k * k * smoothstep(${NIGHT.farTree.near[0].toFixed(1)}, ${NIGHT.farTree.near[1].toFixed(1)}, length(p - F.cam.xyz)));
+}
 // airK: the airglow's weight. The light the sky casts (the world's sky light, the clouds, the haze) takes all of it; the sky
 // as drawn, and as the water mirrors it, takes NIGHT.airSky (nightSkyShown: v1's dark zenith, so the stars and the band read)
 fn nightSky(d: vec3f) -> vec3f { return nightSkyK(d, 1.0); }

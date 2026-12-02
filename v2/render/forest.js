@@ -638,7 +638,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   let tip = smoothstep(0.45, 0.85, B.y) * thin * select(1.0, 0.0, layer == 6u);
   let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2))
         + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
-        + nightLand() * (0.37 + 0.18 * n.y);   // M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
+        + (nightLand() + farTreeNight(wt) * (0.25 + 0.75 * thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
   // the light through the needles: seen against the sun, a spray's fringe is a warm green
   let trans = alb * ${v3(TREE_LIGHT.trans)} * SUN * (thin * sh * saturate(-ndl) * (0.35 + 0.65 * back));
   // fix(v2) mountains: v1's trees step back with the ground (src/trees.js depthTint(lit, root, uFar)): richer and darker

@@ -33,6 +33,9 @@ export const NIGHT = Object.freeze({
   treeNight: 0.52,                     // fix/v2-night-treeline (2026-11-20): 0.75 → 0.52 with the darker night sky (render/grade.js TWILIGHT.night)
                                         // feat/v2-night-clouds (0.75): the crowns' light by night (× the night's level; render/forest.js, the far canopy in terrain.js): the tree
                                         // line stays a silhouette against v1's darker night sky (terrainShadow: luma ≤ 0.7 × the sky's; the ground keeps its light)
+  farTree: Object.freeze({ lift: 0.16, near: [150, 450] }),   // fix/night-trees: the far forest's own night light (× the night's level squared, so dusk keeps its
+                                        // balance): a starlit lift on the crowns past near[0]–near[1] m (render/sky.js farTreeNight; the cards and the far canopy), so the
+                                        // far tree line reads a very dark green apart from the black water and the sky, not pure black; the near trees keep theirs
   deckMirror: 4.0,                      // feat/v2-night-clouds: the night deck's light in the water's mirror over its own (render/water.js), as airMirror over airSky for
                                         // the clear sky: the darker deck must not darken the water that mirrors it ("never sailing blind")
   airMirror: 0.3,                       // and in the water's mirror of the sky (the waves' sheen by night)
