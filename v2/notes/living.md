@@ -202,8 +202,10 @@ once, nothing after it.
 - **Reach (cheat on when).** At the start (after the menu card goes) the sim slides one helicopter's timetable so a pass flies into
   the follow camera's frame within 100 s (a berth: 150 s, after the harbour pilot has her out), readable for several seconds, from
   ≥ 1.5 km off at first (`birthShift`, the measured camera in `VIEW`, the sails' side of the frame in `SAIL_DEG`). A clock cut or a
-  move re-places the fleet and shifts again. The over-water legs near the starts fly at 75-90 m (≈ 250-300 ft, bent low from the
-  real 500-1,500 ft) so a pass sits under the frame's top.
+  move re-places the fleet and shifts again. The over-water legs near the starts fly at 50 m (≈ 165 ft, bent low from the real
+  500-1,500 ft) so a pass sits under the frame's top; the frame test leaves out the sails' side (`SAIL_DEG`) and the two dials
+  (`HUD_DEG`). The fleet waits while the menu card is up; a marina start is timed once the harbour pilot has her out on a steady
+  heading (retried every 8 s, never moving a helicopter within 3 km).
 - **Motion (never cheated).** Each route is a polyline with fillets sized for a 24° bank at the corner's speed, the heading eased
   along the path (a roll-in, `FLY.rollM`), the speed profile accel-limited (±1.2 m/s²) and capped by the bank (≤ 30°), the
   altitude terrain-following (≤ 5 m/s up, ≤ 4 m/s down), the bank coordinated (atan(v²κ/g)), nose down with speed, up in a flare;
