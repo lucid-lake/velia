@@ -20,19 +20,18 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
   const opt = parseHeli(flags.heli);
   const R = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
   const G = createHeliGlance({ on: !(flags.heliglance === '0' || flags.heliglance === 0 || flags.heliglance === false || flags.heliglance === 'off') });
-  let S = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
+  let S = null, flybyAt = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
   const self = {
     on: true,   // the harness's A/B (hook.heli.on)
     get sim() { return S; }, get tracks() { return tracks; }, render: R, opt,
     attach({ groundAt = () => 0, hour = 15, seed = 1, birth = null, boat = null, sunsetH = DAY.sunsetH, birthNow = null } = {}) {
       self.birthNow = birthNow;
       const g = (x, z) => { const h = groundAt(x, z); return Number.isFinite(h) ? h : 0; };
+      flybyAt = (b, h) => createHelicopters({ tracks, hour: h, seed, sunsetH, flyby: { track: flybyTrack({ x: b.x, z: b.z, headingDeg: b.headingDeg ?? 0, distM: opt.distM, groundAt: g }), t0: opt.t0 } });
       tracks = buildTracks({ groundAt: g }); self.birth = birth; berthAt = birth?.berth ? { x: birth.x, z: birth.z } : null;
       if (berthAt) birth = null;   // a berth: the pass is timed when she is out (post)
-      if (opt.mode === 'near' && boat) {
-        const track = flybyTrack({ x: boat.x, z: boat.z, headingDeg: boat.headingDeg ?? 0, distM: opt.distM, groundAt: g });
-        S = createHelicopters({ tracks, hour, seed, sunsetH, flyby: { track, t0: opt.t0 } });
-      } else S = createHelicopters({ tracks, hour, seed, sunsetH, birth });
+      if (opt.mode === 'near' && boat) S = flybyAt(boat, hour);
+      else S = createHelicopters({ tracks, hour, seed, sunsetH, birth });
       const pre = Math.max(0, Math.min(7200, parseFloat(flags.helit) || 0));   // ?helit=: a capture's pre-roll of the fleet's clock
       for (let t = 0; t < pre; t += 0.5) S.post(Math.min(0.5, pre - t), { hour });
       return self;
@@ -46,6 +45,8 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       if (!S) return;
       if (held) {
         held = false;
+        // the flyby: re-aimed at where she is when the card goes down (the start picked on the card, not the page's first one)
+        if (opt.mode === 'near' && ctx.player && flybyAt) S = flybyAt({ x: ctx.player.x, z: ctx.player.z, headingDeg: (ctx.player.heading ?? 0) * 180 / Math.PI }, ctx.hour ?? 15);
         if (opt.mode !== 'near') {
           // a berth: placed by the seed only (the pilot's way out decides her heading); the pass is timed at the exit, below
           const b = self.birthNow?.() ?? null; self.birth = b ?? self.birth; berthAt = b?.berth ? { x: b.x, z: b.z } : null;
