@@ -16,6 +16,9 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { CRAFT } from './rentalCraft.js';
+// the rental craft's colours (sRGB): sun-faded yellow, orange, red, teal, olive, an old white, near-black (shafts, handles), tan
+export const CRAFT_HEX = Object.freeze([0xc29b38, 0xb35a2c, 0x8e2f26, 0x2c6669, 0x55623a, 0xc9c5b8, 0x1f2022, 0xa8916c]);
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
@@ -37,6 +40,9 @@ ${SHADOW_STRUCT}
 @group(2) @binding(2) var<uniform> SH: Shadow;
 struct HarbourU { t: vec4f, origin: vec4f }   // the sim's time (s; spare); the plan's origin (x, 0, z)
 @group(2) @binding(3) var<uniform> HU: HarbourU;
+struct ShadeU { n: vec4f, q: array<vec4f, ${2 * CRAFT.shadeMax}> }   // the rental craft's records (render/rentalCraft.js): their count; per craft
+                                                                    // (cx, cz, ex, ez) from the origin and (hl, hw, h0, h1) m
+@group(2) @binding(4) var<uniform> SHU: ShadeU;
 ${WATER_WGSL}
 ${SHADOW_READ('tShadowT', 'sShadowT')}
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
@@ -238,8 +244,13 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a = mix(m.a, m.a * 0.6, smoothstep(0.5, 0.85, nz(fu * vec2f(4.0, 1.5))) * 0.5);
         m.rough = 0.8; m.spec = 0.4;
       }
-      if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
-      if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
+      if (code >= 2u) {   // the patio umbrellas' canvas: sun-faded acrylic, paler on top than under, the weave, grime along the rim
+        var cloth = hexLin(0x2c3a4bu); if (code == 3u) { cloth = hexLin(0xbcb093u); } else if (code == 4u) { cloth = hexLin(0x86402fu); } else if (code == 5u) { cloth = hexLin(0x3c574au); }
+        let topside = smoothstep(-0.2, 0.3, (*n).y);
+        cloth = mix(cloth, desat(cloth, 0.45) * 1.15 + vec3f(0.01), topside * 0.4);
+        m.a = cloth * (0.9 + 0.12 * nz(p.xz * 2.5)) * (1.0 - 0.06 * seam(p.x * 3.0 + p.z * 3.0, 0.05, 0.02));
+        m.rough = 0.92; m.spec = 0.25;
+      }
     }
     case ${P.car}u: {   // a car's paint (code: eight common colours), dark glass over the waist line, a dark sill
       var paint = array<u32, 8>(0xe8e8e4u, 0xa7abaeu, 0x1c1e21u, 0x22314au, 0x8e1f1fu, 0x5d6266u, 0x2e4434u, 0xb8ab90u);
@@ -264,19 +275,64 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.95; m.spec = 0.25;
       } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
     }
-    case ${P.hull}u: {   // the rental craft's plastic hulls (code: yellow, orange, red, blue, green, white)
-      // the rotomoulded plastic: sun-faded a little, scuffed, dirt along the keel line; a kayak (code + 8) its dark cockpit and coaming
-      var hc = array<u32, 6>(0xdcb63au, 0xd2703au, 0xb03a30u, 0x33689fu, 0x447f4cu, 0xe6e4dcu);
-      m.a = hexLin(hc[min(code & 7u, 5u)]) * (0.88 + 0.14 * nz(vec2f(uv.x * 2.0, uv.y * 20.0)));
-      m.a = mix(m.a, desat(m.a, 0.6) * 1.1, smoothstep(0.5, 0.9, nz(uv * vec2f(6.0, 30.0))) * 0.35);   // scuffs
-      m.a = mix(m.a, m.a * 0.7, (1.0 - smoothstep(-0.12, 0.0, uv.y)) * 0.6);   // the dirtier bottom
-      m.rough = 0.5; m.spec = 0.8;
-      if (code >= 8u) {
-        let cpt = length(vec2f(uv.x / 0.42, (uv.y - 0.11) / 0.07));
-        if ((*n).y > 0.3 && cpt < 1.0) { m.a = select(hexLin(0x15171au), hexLin(0x2a2c2eu), cpt > 0.8); m.rough = 0.8; m.spec = 0.4; }
+    case ${P.hull}u: {   // the rental craft's rotomoulded polyethylene (code: bits 0-2 the colour, bit 3 a kayak's deck, bit 4 a pedal boat;
+                         // render/rentalCraft.js): the colour as it is after a few seasons on a rental beach, the surfaces facing the sky
+                         // chalked paler and greyer than the sides, a fine orange-peel mottle, satin rather than gloss, long pale scratches
+                         // low on the hull and the keel worn where it is dragged up the beach, sand dusting the low hull and the wells
+      var hc = array<u32, 8>(${CRAFT_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
+      let ci = code & 7u; let kay = (code & 8u) != 0u; let ped = (code & 16u) != 0u; let craft = kay || ped;
+      var c = hexLin(hc[ci]);
+      let deck = uv.y >= 1.0; let lat = uv.y - 1.0; let hgt = select(uv.y, 0.4, deck);
+      let up = max((*n).y, 0.0); let dark = ci == 6u;
+      c *= 0.93 + 0.1 * nz(vec2f(uv.x * 3.0, uv.y * 7.0 + p.y * 2.0)) - 0.05 * nz(p.xz * 0.9 + vec2f(p.y));
+      c = mix(c, desat(c, 0.55) * 1.06 + vec3f(0.008), (up * select(0.32, 0.12, dark) + 0.05) * f32(craft));   // the sun's chalking
+      c *= mix(0.78, 1.0, smoothstep(-0.6, 0.4, (*n).y)) * select(1.0, 0.92, ci == 5u);   // grime on the lower flanks; an old white is never white
+      let sw = max(fwidth(uv.y * 140.0), 1e-4);
+      let scr = smoothstep(0.72, 0.95, nz(vec2f(uv.x * 1.3, uv.y * 140.0))) * (1.0 - smoothstep(0.08, 0.26, hgt)) * (1.0 - smoothstep(0.3, 0.8, sw));
+      c = mix(c, desat(c, 0.7) * 1.35 + vec3f(0.03), scr * 0.55 * f32(craft));
+      c = mix(c, desat(c, 0.8) * 0.9 + vec3f(0.04), (1.0 - smoothstep(0.0, 0.035, hgt)) * 0.3 * f32(craft));   // the worn keel
+      let sandC = hexLin(0xa49479u) * (0.85 + 0.25 * nz(p.xz * 11.0));
+      let low = (1.0 - smoothstep(0.0, 0.07 + 0.05 * nz(vec2f(uv.x * 4.0, 1.0)), hgt)) * smoothstep(0.35, 0.7, nz(vec2f(uv.x * 5.0, uv.y * 30.0)));
+      c = mix(c, sandC, low * 0.6 * (1.0 - up) * f32(craft));   // (not on a hull turned up to the sky)
+      m.a = c; m.rough = select(0.6, 0.5, dark); m.spec = 0.5;
+      if (kay && deck) {
+        let t = uv.x / ${CRAFT.kayakL.toFixed(2)} + 0.5;
+        let well = smoothstep(0.34, 0.37, t) * (1.0 - smoothstep(0.68, 0.71, t)) * (1.0 - smoothstep(0.18, 0.24, lat));
+        // sand carried in on feet, lying in the well's floor
+        c = mix(c, sandC, well * smoothstep(0.45, 0.8, nz(p.xz * 7.0)) * 0.55);
+        // the scupper holes: dark drains through the hull in the well floor (seat and footwell)
+        var sc = 1e3; for (var i = 0; i < 3; i++) { let ta = (array<f32, 3>(0.4, 0.55, 0.66)[i] - 0.5) * ${CRAFT.kayakL.toFixed(2)}; sc = min(sc, length(vec2f(uv.x - ta, abs(lat) - 0.09))); }
+        let hole = (1.0 - smoothstep(0.016, 0.024, sc)) * well;
+        // the deck bungee across the tank well: black shock cord laced in a zig-zag
+        let tw = smoothstep(0.13, 0.15, t) * (1.0 - smoothstep(0.26, 0.28, t));
+        let zz = abs(fract((uv.x + 1.4) / 0.22) * 2.0 - 1.0) * 0.17;
+        let cord = (1.0 - smoothstep(0.006, 0.013, abs(lat - zz))) * tw * (1.0 - smoothstep(0.4, 1.0, fwidth(uv.x / 0.22) * 8.0));
+        c = mix(c, hexLin(0x141414u), max(cord, hole));
+        m.a = c;
       }
     }
-    case ${P.pump}u: { m.a = mix(hexLin(0xb3b0a8u), hexLin(0x8e2a22u), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
+    case ${P.pump}u: {   // the fuel dispenser (render/harbourMesh.js fuelPump): code 0 its enamelled cabinet, 1 the head's bezel, 2 rubber
+      if (code == 2u) { m.a = hexLin(0x1a1a19u) * (0.85 + 0.2 * nz(p.xz * 20.0 + vec2f(p.y * 9.0))); m.rough = 0.85; m.spec = 0.2; break; }
+      if (code == 1u) { m.a = hexLin(0x35322eu) * (0.85 + 0.2 * nz(p.xz * 6.0 + vec2f(p.y * 4.0))); m.rough = 0.9; m.spec = 0.15; break; }   // matte: a glossy dark head mirrored the sky as navy
+      // chalked off-white enamel, the panels each a little off, a seam between them, a faded maroon band near the top, grime and
+      // rust creeping up from the foot, a few dents and drips
+      let hgt = uv.y;
+      m.a = hexLin(0xa49e91u) * (0.86 + 0.16 * nz(p.xz * 3.0 + vec2f(p.y * 1.5)));
+      m.a *= 0.94 + 0.08 * hh(vec2f(floor(hgt / 0.36), floor((p.x + p.z) * 2.0)));
+      m.a *= 1.0 - 0.55 * max(seam(hgt + 0.02, 0.36, 0.008), seam(uv.x + 0.26, 0.52, 0.01));
+      let band = smoothstep(0.8, 0.81, hgt) * (1.0 - smoothstep(0.93, 0.94, hgt));
+      m.a = mix(m.a, hexLin(0x6e2c25u) * (0.85 + 0.25 * nz(vec2f(uv.x * 4.0, hgt * 9.0))), band * 0.9);
+      let foot = 1.0 - smoothstep(0.02, 0.28 + 0.12 * nz(vec2f(uv.x * 9.0, 2.0)), hgt);
+      m.a = mix(m.a, hexLin(0x5b4433u), foot * 0.55);
+      m.a = mix(m.a, m.a * 0.72, smoothstep(0.55, 0.85, nz(vec2f(uv.x * 14.0, hgt * 1.2))) * (1.0 - smoothstep(0.5, 1.0, hgt)) * 0.5);   // drips
+      m.a = mix(m.a, hexLin(0x6a4a33u), smoothstep(0.6, 0.9, nz(vec2f(uv.x * 22.0, hgt * 2.5))) * (1.0 - smoothstep(0.78, 0.8, hgt)) * smoothstep(0.4, 0.78, hgt) * 0.45);   // rust weeping under the band
+      // the product label and the grade buttons on each face: a dark panel, three pale squares under it
+      let lab = step(abs(uv.x), 0.13) * step(0.5, hgt) * step(hgt, 0.7);
+      let btn = step(abs(fract(uv.x / 0.08 + 0.5) - 0.5), 0.3) * step(abs(uv.x), 0.12) * step(0.42, hgt) * step(hgt, 0.46);
+      m.a = mix(m.a, hexLin(0x2b2d2eu) * (0.85 + 0.2 * nz(p.xz * 30.0)), lab * 0.92);
+      m.a = mix(m.a, hexLin(0x8f8a7eu), btn * 0.8);
+      m.rough = mix(0.66, 0.9, lab); m.spec = mix(0.5, 0.15, lab);
+    }
     case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it
       let s = nz(uv * 2.3) * 0.6 + nz(uv * 9.0) * 0.4;
       m.a = hexLin(0x6f6b65u) * (0.7 + 0.45 * s) * (0.9 + 0.2 * hh(floor(uv * 1.4)));
@@ -358,7 +414,17 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
                           // so it reads in the dock's shade and at dusk (never a light: no bloom)
       m.a = hexLin(0xefe6d2u) * 0.85; m.rough = 0.95; m.spec = 0.15; m.emit = hexLin(0xefe6d2u) * ${LOOK.berthRad.toFixed(3)} * (1.0 - 0.7 * night);
     }
-    case ${P.timber}u: { m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6; }
+    case ${P.timber}u: {
+      if (code == 1u || code == 3u) {   // the beach racks' timber (code 1 the upright 4×4s, 3 the 2×6s across): pressure-treated wood gone
+                                        // silver-grey, the grain along each piece, each piece its own tone, a few dark checks
+        let gu = select(vec2f(uv.x * 2.0, uv.y * 40.0), vec2f(uv.x * 40.0, uv.y * 2.0), code == 1u);
+        let g = nz(gu + vec2f(p.x * 3.0 + p.z * 3.0, 0.0));
+        m.a = hexLin(0x6a5f50u) * (0.72 + 0.38 * g) * (0.9 + 0.15 * hh(floor(vec2f(p.x + p.z, p.y) * 1.3)));
+        m.a *= 1.0 - 0.45 * step(0.9, nz(gu * vec2f(0.4, 2.2) + vec2f(p.x * 5.0, 0.0)));
+        m.rough = 0.92; m.spec = 0.45; break;
+      }
+      m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6;
+    }
     default: {}
   }
   return m;
@@ -440,6 +506,40 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
   let toP = p - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, 1.0);
+}
+// the rental craft's contact shade on the sand: drawn over the ground just after the harbour (multiplied into what is there, no
+// depth written; the craft themselves stand in front of it), each craft's soft occlusion round its footprint where it meets the sand
+// and its sun shadow (its footprint swept away from the sun between its underside's and its top's heights), the terrain's own
+// shadow and the overcast taking the sun's share away (the sun map's 2.4 m texel is far too coarse for a kayak)
+struct SVO { @builtin(position) pos: vec4f, @location(0) world: vec3f }
+@vertex fn vsShade(@location(0) p: vec3f) -> SVO { var o: SVO; o.world = p + HU.origin.xyz; o.pos = F.viewProj * vec4f(o.world, 1.0); return o; }
+@fragment fn fsShade(v: SVO) -> @location(0) vec4f {
+  let s = normalize(F.sun.xyz);
+  let q = v.world.xz - HU.origin.xz;
+  var sunK = smoothstep(0.0, 0.08, s.y) * clamp(F.storm.y, 0.0, 1.0);
+  if (sunK > 0.001) { sunK *= shadowAt(v.world, max(s.y, 0.05)); }
+  let cot = sqrt(max(1.0 - s.y * s.y, 0.0)) / max(s.y, 0.05);
+  let sd = normalize(-s.xz + vec2f(1e-5));
+  var f = 1.0;
+  for (var i = 0u; i < u32(SHU.n.x); i++) {
+    let A = SHU.q[2u * i]; let B = SHU.q[2u * i + 1u];
+    let d = q - A.xy; let e = A.zw; let ez = vec2f(-e.y, e.x);
+    let lp = vec2f(dot(d, e), dot(d, ez)); let hs = max(B.xy, vec2f(0.05));
+    // the occlusion where it meets the sand (only a craft on the ground): darkest under its middle, gone 0.4 m out
+    let ra = length(lp / (hs + vec2f(0.4)));
+    let ao = 1.0 - 0.42 * exp(-B.z * 5.0) * (1.0 - smoothstep(0.5, 1.0, ra));
+    // the sun shadow: the footprint (a rounded box, normalised) swept along the sun's way from its underside's height to its top's
+    let ol = vec2f(dot(sd, e), dot(sd, ez));
+    let a0 = ol * min(B.z * cot, 8.0) / hs; let a1 = ol * min(B.w * cot, 8.0) / hs;
+    let qn = lp / hs; let ab = a1 - a0;
+    let t = clamp(dot(qn - a0, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    let w = abs(qn - a0 - ab * t);
+    let r = pow(pow(w.x, 3.0) + pow(w.y, 3.0), 1.0 / 3.0);
+    let soft = 0.1 + 0.05 * t * min(length(ab * hs), 4.0);
+    let sh = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * sunK;
+    f = min(f, min(ao, 1.0 - 0.58 * sh));
+  }
+  return vec4f(vec3f(f), 1.0);
 }`;
 
 export const HARBOUR_SHADOW_WGSL = (fs) => `${fs}
@@ -462,9 +562,10 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   const stats = { tier, ready: false, near: false, level: null, verts: 0, triangles: 0, farTriangles: 0, shadowTris: 0, buildMs: null, farBuildMs: null, bytes: 0, dynVerts: 0, draws: 0, counts: null };
   let mesh = null, dvbuf = null, dibuf = null, drawBG = null, shBG = null, loadP = null, dynCount = 0, near = false, failed = false;
   const ubuf = device.createBuffer({ label: 'harbour-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U4 = new Float32Array(8);
+  const shadeU = device.createBuffer({ label: 'harbour-shade-u', size: 16 + CRAFT.shadeMax * 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const planes = new Float64Array(20), shPlanes = new Float64Array(20);
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const drawBGL = device.createBindGroupLayout({ label: 'harbour', entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 1, visibility: FR, sampler: { type: 'comparison' } }, { binding: 2, visibility: FR, buffer: { type: 'uniform' } }, { binding: 3, visibility: VX | FR, buffer: { type: 'uniform' } }] });
+  const drawBGL = device.createBindGroupLayout({ label: 'harbour', entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 1, visibility: FR, sampler: { type: 'comparison' } }, { binding: 2, visibility: FR, buffer: { type: 'uniform' } }, { binding: 3, visibility: VX | FR, buffer: { type: 'uniform' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
   const shBGL = device.createBindGroupLayout({ label: 'harbour-shadow', entries: [{ binding: 0, visibility: VX, buffer: { type: 'uniform' } }, { binding: 1, visibility: VX, buffer: { type: 'uniform' } }] });
   const vlayout = [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'snorm8x4' }, { shaderLocation: 2, offset: 16, format: 'unorm8x4' }, { shaderLocation: 3, offset: 20, format: 'float32x2' }] }];
   // the pipelines at load (the registry builds nothing after the first frame); the plan's origin is the uniform's
@@ -472,11 +573,16 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   reg.add('harbour', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, drawBGL] }),
     vertex: { module: mod, entryPoint: 'vs', buffers: vlayout }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  // the rental craft's contact shade: the same bindings, multiplied over what is drawn (dst × src), no depth written
+  reg.add('harbour-shade', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, drawBGL] }),
+    vertex: { module: mod, entryPoint: 'vsShade', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+    fragment: { module: mod, entryPoint: 'fsShade', targets: [{ format: hdrTarget.format, blend: { color: { operation: 'add', srcFactor: 'zero', dstFactor: 'src' }, alpha: { operation: 'add', srcFactor: 'zero', dstFactor: 'one' } } }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const ms = reg.shader('harbour-shadow', HARBOUR_SHADOW_WGSL(frameStruct));
   reg.add('harbour-shadow', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, shBGL] }),
     vertex: { module: ms, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
-  drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }] });
+  drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }, { binding: 4, resource: { buffer: shadeU } }] });
   shBG = device.createBindGroup({ label: 'harbour-shadow', layout: shBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }, { binding: 1, resource: { buffer: ubuf } }] });
   const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };
   // two levels: the tier's own mesh near (RANGE[tier]) and the lite one past it out to the far range (a phone's lite serves both)
@@ -488,6 +594,12 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     L.mesh = buildHarbour(plan, { tier: L.tier, neighbours: L === levels[0] ? neighbours : [] });
     L.ms = +(performance.now() - t0).toFixed(1);
     L.vbuf = mk(L.mesh.V, GPUBufferUsage.VERTEX, `harbour-verts-${L.tier}`); L.ibuf = mk(L.mesh.I, GPUBufferUsage.INDEX, `harbour-index-${L.tier}`);
+    const sh = L === levels[0] ? L.mesh.shade : null;
+    if (sh) {   // the near level's contact shade: its ground grid and its records (the far level draws none)
+      L.svbuf = mk(sh.P, GPUBufferUsage.VERTEX, 'harbour-shade-verts'); L.sibuf = mk(sh.I, GPUBufferUsage.INDEX, 'harbour-shade-index'); L.shadeN = sh.I.length;
+      const u = new Float32Array(4 + CRAFT.shadeMax * 8); u[0] = sh.count; u.set(sh.records, 4); device.queue.writeBuffer(shadeU, 0, u);
+      stats.shadeCraft = sh.count; stats.shadeTris = sh.I.length / 3;
+    }
     if (L === levels[0]) {
       mesh = L.mesh;
       U4[4] = mesh.origin[0]; U4[5] = 0; U4[6] = mesh.origin[1]; U4[7] = 0;
@@ -540,7 +652,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
         const r = dynamicHarbour(d.pose, d.lines, mesh.origin, d.toWorld, DYN_CAP, scratch, d.mark ?? null);
         if (r.count) { device.queue.writeBuffer(dvbuf, 0, r.V, 0, r.verts * STRIDE); device.queue.writeBuffer(dibuf, 0, r.I.buffer, 0, r.count * 4); dynCount = r.count; stats.dynVerts = r.verts; }
       }
-      stats.draws = 1 + (dynCount ? 1 : 0);
+      stats.draws = 1 + (dynCount ? 1 : 0) + (drawn.shadeN && near ? 1 : 0);
     },
     draw(pass, c) {
       if (!drawn) return;
@@ -549,6 +661,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       pass.setPipeline(reg.get('harbour'));
       pass.setVertexBuffer(0, drawn.vbuf); pass.setIndexBuffer(drawn.ibuf, 'uint32'); pass.drawIndexed(M.I.length); c.calls++; c.triangles += M.I.length / 3;
       if (dynCount) { pass.setVertexBuffer(0, dvbuf); pass.setIndexBuffer(dibuf, 'uint32'); pass.drawIndexed(dynCount); c.calls++; c.triangles += dynCount / 3; }
+      if (drawn.shadeN && near) { pass.setPipeline(reg.get('harbour-shade')); pass.setVertexBuffer(0, drawn.svbuf); pass.setIndexBuffer(drawn.sibuf, 'uint32'); pass.drawIndexed(drawn.shadeN); c.calls++; c.triangles += drawn.shadeN / 3; }
     },
     // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices of the drawn level)
     shadowCaster: { draw(pass, c) {

@@ -165,7 +165,24 @@ export function shorePlan(depthAt, S) {
   // the rental craft: kayaks, paddleboards on two racks and a row of pedal boats on the sand, along the line a → b
   const re = unit(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]), rl = Math.hypot(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]);
   const racks = [0.2, 0.55].map((t) => { const x = S.rentals.a[0] + re[0] * rl * t, z = S.rentals.a[1] + re[1] * rl * t; return { x: r2(x), z: r2(z), y: ground(x, z), dir: [r4(re[0]), r4(re[1])] }; });
-  const pedal = []; for (let k = 0; k < 5; k++) { const t = 0.68 + k * 0.065, x = S.rentals.a[0] + re[0] * rl * t - re[1] * 3, z = S.rentals.a[1] + re[1] * rl * t + re[0] * 3; pedal.push([r2(x), r2(z), ground(x, z), k]); }
+  // the beach's own lie (the shore runs along sd, the water down the line's −re): a row of sit-on-top kayaks on the sand beside the
+  // first rack, side by side with their bows to the water, each a little off square (one turned hull up to drain); the pedal boats in a
+  // row of four along the shore past the second rack, bows to the water, a hand's width apart (2.4 m long, 1.65 m wide: Sun Dolphin's
+  // Sun Slider, 96 × 65 in)
+  const sd = [-re[1], re[0]], jit = (k, s) => (hash(k, s) - 0.5);
+  const sand = []; for (let k = 0; k < 5; k++) {
+    const o = -(2.3 + 1.0 * k + 0.12 * jit(k, 21)), along = -0.4 + 0.5 * jit(k, 22), x = racks[0].x + sd[0] * o + re[0] * along, z = racks[0].z + sd[1] * o + re[1] * along;
+    const yaw = 0.09 * jit(k, 23) * 2, c = Math.cos(yaw), s = Math.sin(yaw), d = [-(re[0] * c - re[1] * s), -(re[1] * c + re[0] * s)];
+    sand.push([r2(x), r2(z), ground(x, z), r4(d[0]), r4(d[1]), [0, 3, 1, 4, 2][k], k === 3 ? 1 : 0]);   // x, z, ground, the bow's direction, the colour, hull up
+  }
+  const pedal = []; for (let k = 0; k < 4; k++) { const o = -1.2 - 2.0 * k, along = 3.6 + 0.3 * jit(k, 24), x = racks[1].x + sd[0] * o + re[0] * along, z = racks[1].z + sd[1] * o + re[1] * along; pedal.push([r2(x), r2(z), ground(x, z), k]); }
+  const pedalDir = [r4(-re[0]), r4(-re[1])];
+  // the ground under the rental craft on a 2 m grid (cm), so the craft sit on it and their contact shade lies on it (render/harbour.js)
+  const pts = [...racks.map((r) => [r.x, r.z]), ...sand.map((q) => [q[0], q[1]]), ...pedal.map((q) => [q[0], q[1]])];
+  const GS = 2, gx0 = 2 * Math.floor((Math.min(...pts.map((q) => q[0])) - 8) / 2), gz0 = 2 * Math.floor((Math.min(...pts.map((q) => q[1])) - 8) / 2);
+  const gnx = Math.ceil((Math.max(...pts.map((q) => q[0])) + 8 - gx0) / GS) + 1, gnz = Math.ceil((Math.max(...pts.map((q) => q[1])) + 8 - gz0) / GS) + 1;
+  const gh = []; for (let j = 0; j < gnz; j++) for (let i = 0; i < gnx; i++) gh.push(Math.round(-depthAt(gx0 + i * GS, gz0 + j * GS) * 100));
+  const rentGround = { x0: gx0, z0: gz0, step: GS, nx: gnx, nz: gnz, cm: gh };
   // the gravel lane (a strip, its heights every 4 m) and its angled parking: a car in about two bays of three
   const strip = (a, b, w, step = 4) => { const e = unit(b[0] - a[0], b[1] - a[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), pts = []; for (let s = 0; s <= L + 1e-6; s += Math.min(step, L)) { const x = a[0] + e[0] * s, z = a[1] + e[1] * s; pts.push([r2(x), r2(z), ground(x, z)]); } return { w, pts }; };
   const lane = strip(S.lane.a, S.lane.b, S.lane.width);
@@ -191,7 +208,7 @@ export function shorePlan(depthAt, S) {
     const h = 20 + 15 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
     trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1, ground(x, z)]);   // the last: its ground (the duff under it)
   } });
-  return { buildings, racks, pedal, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
+  return { buildings, racks, sand, pedal, pedalDir, rentGround, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
 }
 
 // South Lake's 4 m level's depths (the ground the page starts the harbour on)

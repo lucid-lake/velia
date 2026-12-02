@@ -906,20 +906,36 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   chips, lichen; cast-iron bollards every 10 m on the walking cap. Cost: +5.2k triangles on the full tier (55.3k), lite +40.
 - Piles as logs (2026-12-02): every timber pile a little out of round, tapered and leaning, each its own (harbourMesh.js logPile);
   checks up the grain, a faint pale ring over the water; the dock piles' caps chalked and grimed. The old pier's pilings weathered
-  silver with ragged broken tops and end grain (the end grain on the full tier only). The kayak racks are timber frames (a
-  galvanised frame read as a white toy rack); the kayaks' plastic sun-faded and scuffed, each with its cockpit.
+  silver with ragged broken tops and end grain (the end grain on the full tier only).
+- The rental craft, real not toy (2026-12-02; render/rentalCraft.js): the sit-on-top kayaks are lofted from real sections, 3.5 by
+  0.79 m (Ocean Kayak's Malibu 11.5, 11 ft 5 in by 31 in: https://www.rei.com/product/233365/old-town-ocean-kayak-malibu-115-sit-on-top-kayak-with-paddle):
+  a flat rockered bottom, a firm chine, the sheer and the well's rim as creases (doubled points), a moulded seat well with its leg
+  channel (darker in its own occlusion, sand in it, three scupper holes), a rear tank well laced with bungee, carry toggles. Ten on
+  two timber racks (4×4 posts on skids, doubled 2×6 arms either side of the posts, carpet pads, cap rails; three tiers of two, some
+  slots out on rental, the upper ones mostly hull up), five lying side by side on the sand bows to the water (one hull up), paddles
+  leaning on a rack, one along a deck, one on the sand. Four pedal boats in a row along the shore, 2.44 by 1.65 m (Sun Dolphin's
+  Sun Slider, 96 by 65 in: https://www.homedepot.com/p/Sun-Dolphin-5-Person-Pedal-Boat-With-Canopy-71551/204684717): twin sponsons
+  under a tunnel, a cockpit tub, two moulded seats, the console, the steering lever, the wheel's housing (they overlapped in a chain
+  before). The plastic: sun-faded real colours, chalked paler on the faces to the sky, grime on the flanks, scratches and a worn keel,
+  sand on the low hull. Each craft sits on the beach's own ground (the plan's rentGround, a 2 m grid in cm), pitched and rolled to it,
+  and casts a contact shade (render/harbour.js fsShade: a soft occlusion where it meets the sand and its sun shadow, the footprint
+  swept away from the sun between its underside and its top; one extra draw over a 2 m grid, multiplied into the ground; the terrain's
+  2.4 m sun map is too coarse for a kayak). The fuel pumps: a plinth, an enamelled cabinet with panel seams, a faded maroon band, a
+  label and grade buttons, rust and grime from the foot, a dark head with its display windows, a holster and a hanging hose. The patio
+  umbrellas: eight ribs with the canvas faceted between them, a valance, the underside, a finial; sun-faded canvas. Racks, the sand
+  row and the paddles are full tier only; the pedal boats are on both (a coarser loft on the lite tier).
 - The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark hip roof (about 26 × 16 m)
   as the beach grill's one-storey pavilion (8/12 hip, eaves 1.0 m, a glass lake end onto a railed patio with tables and umbrellas;
   it was a two-storey lodge with a balcony until 2026-12-02: no source shows one), the brown-roofed marina office (one storey,
   9/12) with its porch, the grey roof at the basin's corner as the restrooms and snack bar (10 × 8 m, 9/12; was a 4 × 3 m pump
   house: NAIP shows a roof of about 10 m there), the Beach Patio and Grill's order window
-  with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
-  pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
+  with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks, five
+  kayaks and four pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
   are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
 - The shore buildings take the houses' craft (render/buildings.js): board-and-batten (the lodge, the grill) or lap siding (the office,
   the pump house) with relief in the normal, fieldstone foundations dark at the ground, corner boards, cased windows with sills and a
   dark room behind the glass, steep shingle or standing-seam roofs with relief, a fieldstone chimney on the lodge, timber railings
-  with balusters, a stoop at each door. Pedal boats: twin floats, a deck, a seat tub with two backs, the wheel's hump, a stick.
+  with balusters, a stoop at each door.
   Duff discs under the shore's pines.
 - Weathered, not model-village (2026-12-02): each house's vertices carry its ground and eave line (harbourMesh.js TAG: two spare
   bytes; an end wall or gable flags its ridge negative), so the shader lays the soil and rain splash up the walls with a ragged top,
