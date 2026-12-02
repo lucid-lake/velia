@@ -9,6 +9,7 @@
 // Inputs: steer −1 (port) … +1 (starboard), as v1's A/D; pull +1 pulls the sheets in, −1 eases (W/S). Let go of the helm
 // and the pilot holds the course (v1: pilotHeading); the sheet stays where it is left (HandSheets), the winch slower
 // under load (feel.js winchRate).
+import { createCrewWeight } from './crewWeight.js';
 import { CONTROLS, Helm, DT, KN, PRO } from '../../src/sim/boat.js';
 import { craftOf } from '../../src/sim/craft/index.js';
 import { createGennaker } from '../../src/sim/sail/gennaker.js';   //: ?gennaker=1 starts it flying
@@ -97,7 +98,7 @@ export function waterFor(heightAt, { velocityAt = null, now = null } = {}) {
 // wind: { sample(x, z, t) → { vx, vz } | { speed, dirDeg } } (src/sim/wind.js WindField, or any)
 // wake, makeSpray: the wake's track and the spray's flight (v2/render/wake.js), stepped by the shared ride as v1's are
 // trim: the held sheet's rates ({ winch, easeRate }: DESK_TRIM on a desk page); null keeps v1's (feel.js WINCH, HAND.easeRate)
-export function createBoatSim({ water, heightAt = null, wind, start = START, vessel = CURRENT_VESSEL, flags = {}, t0 = 0, headless = false, wake = null, makeSpray = null, trim = null, lead = null } = {}) {
+export function createBoatSim({ water, heightAt = null, wind, start = START, vessel = CURRENT_VESSEL, flags = {}, t0 = 0, headless = false, wake = null, makeSpray = null, trim = null, lead = null, crew = true } = {}) {
   const dims = vesselDims(vessel);
   let heading0 = (start.headingDeg ?? 0) * DEG;   // the start heading (Cruise's place() moves it: the settle and the film helm hold it)
   // the physics as the vessel's craft builds it (src/sim/craft/: craftOf(vessel).createPhysics; a sloop's is v1's BoatPhysics)
@@ -132,6 +133,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   let driver = null, driverSea = false;   // driverSea: Sail's AUTO drives, the seamanship still runs (B.drive(fn, { sea: true }))
   // an outside roll moment (B.shove: Tessie's tail sweep under the lee side): from t0 (sim s) K N·m rises over
   // riseS, holds holdS, falls over fallS, added to the roll rate each tick (the physics still decides whether she goes over)
+  // the two people aboard (sim/crewWeight.js): their weight across the deck in the roll, each step (crew false: an empty boat)
+  const crewW = crew && craftOf(vessel).id === 'sloop' && phys.P?.ixx ? createCrewWeight() : null;
   let shoveS = null, waveS = null;   // waveS: Tessie's Tail Surge's wave under her
   // capsized and held (B.capsize: Tessie's strike, owner 2026-11-20: "the end card appears and the boat stays capsized"): after each tick she is
   // eased onto her side (CAPSIZE_HOLD.lieDeg, a slow bob), her way and her swing die, and she drifts slowly with the wind; never righting
@@ -143,7 +146,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const w = windAt(s.x, s.z, simT); s.x += w.vx * H.drift * dt; s.z += w.vz * H.drift * dt; };
   const shoveK = (tt) => { const g = shoveS; if (!g) return 0; const u = tt - g.t0; if (u <= 0) return 0; if (u >= g.riseS + g.holdS + g.fallS) { shoveS = null; return 0; } return g.K * (u < g.riseS ? u / g.riseS : u < g.riseS + g.holdS ? 1 : 1 - (u - g.riseS - g.holdS) / g.fallS); };
   const sim = { get t() { return simT; }, get acc() { return stepper.acc; }, get alpha() { return stepper.alpha; },
-    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
+    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (crewW && !capS) phys.p += crewW.step(DT, phys.state) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
   // the camera: v1's follow camera, its length unit the craft's; ?campitch, ?camdist and ?camyaw as v1's hull frame reads them
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
@@ -368,6 +371,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // an outside roll moment (Tessie's tail sweep): { K (N·m, signed as the heel it adds), riseS = 0.4, holdS = 1.2, fallS = 0.8 } or null
     shove(o) { shoveS = o ? { t0: simT, K: o.K ?? 0, riseS: o.riseS ?? 0.4, holdS: o.holdS ?? 1.2, fallS: o.fallS ?? 0.8 } : null; return shoveS; },
     get shoving() { return !!shoveS; },
+    // the crew's weight in the roll this step ({ side, x: { helm, crew } m, M N·m }), or null
+    get crewWeight() { return crewW?.state ?? null; },
     // play as Tessie's Tail Surge: her ring wave rolls the boat to heel (rad, + starboard down) and lets her go (sim/waveRoll.js); null: none
     wave(o) { waveS = o ? { heel: o.heel ?? 0, t0: simT, h0: null } : null; return waveS; },
     // held capsized (Tessie's strike): capsize(true, side) lays her on that side (+1 starboard) and keeps her there; capsize(false) lets go
@@ -536,7 +541,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       B.sea?.reset();   // #8, #14: the tackle back aboard, the lever and the furl as new (the engine is fresh inside, above)
       if (berth) B.sea?.berth?.(berth);   // the harbour start: tied up in the slip, no way on, until the first throttle touch
       pose = ride.step(null, phys.state, simT, 0);
-      kd.reset(); kdFx.reset(); gustS = null; shoveS = null; waveS = null; capS = null;   // K1, K2: a fresh start is upright and unwatched (a scripted gust ends)
+      kd.reset(); kdFx.reset(); gustS = null; shoveS = null; waveS = null; capS = null; crewW?.reset();   // K1, K2: a fresh start is upright and unwatched (a scripted gust ends)
       B.onPlaced?.();
       return pose;
     },

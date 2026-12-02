@@ -4,6 +4,7 @@
 // points), the rivals' Tea House shortcut (and the shelf's grounding), the camera's look toward Tessie (bounded, smooth, returns, none
 // under Reduce Motion); the new races sailed to the finish on the real BoatPhysics by the scripted sailor.
 import test from 'node:test';
+// (crew: false: the boat sim's crew weight, v2/sim/crewWeight.js, left out: a pinned open-loop race)
 import assert from 'node:assert/strict';
 import { BoatPhysics, CONTROLS, DT, steadyWind } from '../../src/sim/boat.js';
 import { WindField } from '../../src/sim/wind.js';
@@ -52,7 +53,7 @@ function sail(id, { dir, speedMs = 6, tier = 'hard', maxS = 900, each = null, ri
 // ---- the engine in node (regatta-places.test.mjs's engine): the page's hooks called by the race ----
 function engine({ dir = 200, flags = {}, storm = null, glass = null, tessie = null, has = null, reduced = false, store = mem() } = {}) {
   const wind = { pattern: null, base: { dirDeg: dir, speedMs: 6 }, setLevel() { return 1; }, sample(x, z, t) { const v = steadyWind(6, dir)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
+  const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
   let hour = 15; const clock = { t: 0, hourUnwrappedAt: () => hour, setHour: (h) => { hour = h; } };
   const R = createRegatta({ B, windField: wind, clock, terrain: { field: { height: () => -40 } }, flags: { seed: '1', handseed: '7', autoplay: '1', autotier: 'hard', ...flags }, P: { headless: true },
     lines: { stats: {}, setActive() {}, write() {} }, props: { stats: {}, setActive() {}, begin() {}, put() {}, end() {} }, store, persist: true,
