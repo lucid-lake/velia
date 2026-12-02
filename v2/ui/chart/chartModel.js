@@ -4,7 +4,7 @@
 //   chartView({ cx, cz, mpp, w, h })          → { toPx(x, z), toWorld(px, py), … }: world (x east, z south, m) ↔ px, north up
 //   zoomAbout(view, px, py, mpp)               → { cx, cz, mpp }: the world point under (px, py) stays under it
 //   panBy(view, dx, dy)                        → { cx, cz, mpp }: the map moves with a drag of (dx, dy) px
-//   clampView(v, { w, h, size, box, insets })  → v inside the size's zoom range and the paper (ground.js PAPER)
+//   clampView(v, { w, h, size, box, insets })  → v inside the size's zoom range and the extent (ground.js EXTENT.box; the free part past insets)
 //   frameBirthplaces(list, { w, h, insets, size, card })  → { center: { x, z }, mpp }: the entrance's first view, every birthplace (where
 //                                              the chart draws it) inside what the insets leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
@@ -18,7 +18,7 @@
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
 //   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel)
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
-import { GROUND, PAPER } from './ground.js';
+import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
@@ -66,19 +66,19 @@ export function zoomAbout(v, px, py, mpp) {
 export const panBy = (v, dx, dy) => ({ cx: v.cx - dx * v.mpp, cz: v.cz - dy * v.mpp, mpp: v.mpp });
 
 // the widest mpp at which a w × h view still lies inside the box
-const fitAll = (w, h, box = PAPER) => Math.max((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));   // the widest at which the whole box is in view
-const fitMpp = (w, h, box = PAPER) => Math.min((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));
+const fitAll = (w, h, box = EXTENT.box) => Math.max((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));   // the widest at which the whole box is in view
+const fitMpp = (w, h, box = EXTENT.box) => Math.min((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));
 // insets (the menu's panel on the left: insets.left px): the free part of the map, the only part held inside the box (the panel's
 // side may show the navy paper under the panel, never past the extent where the eye is)
 const freeW = (w, insets) => Math.max(1, w - (insets?.left ?? 0) - (insets?.right ?? 0));
-export function zoomRange(w, h, size = 'play', box = PAPER, insets = null) {
+export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) {
   // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part, the paper's navy round it on the longer side;
   // in play (bayWide) the bay's ground fills the view as before
   const S = SIZES[size] ?? SIZES.play, whole = insets ? fitAll(freeW(w, insets), h, box) : fitMpp(w, h, box);
   const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
-export function clampView(v, { w, h, size = 'play', box = PAPER, insets = null } = {}) {
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null } = {}) {
   const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max);
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
   const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
@@ -95,7 +95,7 @@ export function centreFor(x, z, mpp, insets = {}) {
 // the boat as the chart draws her: where she is on the paper; past it (the lake runs some 20 km north of the sheets) at the paper's
 // edge on the line toward her, 400 m in so the glyph shows whole, with far, km and dir for the note beside her and trueX, trueZ.
 // The follow view, the glyph, the press on her and the map's boat layer all read this, so she is never off the canvas
-export function boatMark(b, box = PAPER) {
+export function boatMark(b, box = EXTENT.box) {
   if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return b ?? null;
   const e = edgePoint(b.x, b.z, box, 400);
   return e.far ? { ...b, x: e.x, z: e.z, far: true, km: Math.max(1, e.km), dir: e.dir, trueX: b.x, trueZ: b.z } : { ...b, far: false };
@@ -107,7 +107,7 @@ export function boatMark(b, box = PAPER) {
 //   panel   the desktop's and the tablet's map beside the panel: 95 each side for the names, 75 top and bottom (the layer bar, the fact)
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
 export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = PAPER } = {}) {
+export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box } = {}) {
   const pts = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z)).map((r) => edgePoint(r.x, r.z, box));
   if (!pts.length || !w) return null;
   const m = card ? FRAME.card : FRAME.panel;
@@ -151,7 +151,6 @@ export const NAMES = Object.freeze([
   { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
-  { id: 'n-heavenly', text: 'Heavenly', x: 16800, z: 1900, cls: 'A', kind: 'land' },   // the ski resort above Stateline (Monument Peak), at the extent's east end (ground.js EXTENT)
 ]);
 
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
@@ -187,7 +186,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
   // a birthplace past the chart's paper (a region its sheets do not cover yet; South Lake's is on the paper) stands at the paper's edge
   // toward it, its name with the continuation mark; a tap picks it as any pin (the service moves her to the real place)
-  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, PAPER); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
+  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, EXTENT.box); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
   for (const a of src.anchorages ?? []) add({ id: `an-${Math.round(a.x)}-${Math.round(a.z)}`, kind: 'anchorage', x: a.x, z: a.z, name: a.name,
     line: a.depth != null ? `${Math.round(a.depth)} m of water, good holding.` : 'Good holding.', lit: !!a.lit });   // lit: the boat is inside it (the anchorage cue)
   for (const p of src.places ?? []) add({ id: `pl-${p.id}`, ref: p.id, kind: 'place', x: p.x, z: p.z, name: p.name, line: p.line ?? '', zoomClass: p.zoomClass });

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frameBirthplaces, clampView, chartView, buildPois, sheetWanted, layoutLabels, NAMES, SIZES, FRAME } from '../ui/chart/chartModel.js';
-import { GROUND, SHEETS, PAPER } from '../ui/chart/ground.js';
+import { GROUND, SHEETS, PAPER, EXTENT } from '../ui/chart/ground.js';
 import { GROUND_BAKE } from '../ui/chart/groundData.js';
 import { SHEET_BAKE } from '../ui/chart/sheetData.js';
 import { birthplaceRows, regionsOf } from '../sim/regions.js';
@@ -45,11 +45,12 @@ test('the first view frames every birthplace of the region table, on the paper, 
     const { v, rows } = landed(BIRTHS, s), F = freePart(s);
     for (const r of rows) assert.ok(r.px[0] >= F.l && r.px[0] <= F.r && r.px[1] >= F.t && r.px[1] <= F.b, `${s.name}: ${r.ref} at ${r.px.map((q) => q.toFixed(0))} inside ${JSON.stringify(F)} (${v.mpp.toFixed(1)} m/px)`);
     assert.ok(v.mpp <= SIZES[s.size].maxMpp, `${s.name}: inside the size's zoom range`);
-    // the free part (past the panel) is all paper: the extent holds it at every size
-    const cv = chartView({ ...v, w: s.w, h: s.h }), [lx] = cv.toWorld(s.insets.left ?? 0, 0), [rx] = cv.toWorld(s.w, 0), hh = (s.h / 2) * v.mpp;
-    const inX = lx >= PAPER.x0 - 1e-6 && rx <= PAPER.x1 + 1e-6, inZ = v.cz - hh >= PAPER.z0 - 1e-6 && v.cz + hh <= PAPER.z1 + 1e-6;
-    const fitZ = 2 * hh >= PAPER.z1 - PAPER.z0 && Math.abs(v.cz - (PAPER.z0 + PAPER.z1) / 2) < 1e-6;   // the whole paper's height in view, centred (navy above and below)
-    assert.ok(inX && (inZ || fitZ), `${s.name}: the free view on the paper`);
+    // the free part (past the panel) stays inside the extent (the owner's crop) at every size
+    const E = EXTENT.box, cv = chartView({ ...v, w: s.w, h: s.h }), [lx] = cv.toWorld(s.insets.left ?? 0, 0), [rx] = cv.toWorld(s.w, 0), hh = (s.h / 2) * v.mpp;
+    const inX = lx >= E.x0 - 1e-6 && rx <= E.x1 + 1e-6, inZ = v.cz - hh >= E.z0 - 1e-6 && v.cz + hh <= E.z1 + 1e-6;
+    const fitZ = 2 * hh >= E.z1 - E.z0 && Math.abs(v.cz - (E.z0 + E.z1) / 2) < 1e-6;   // the whole paper's height in view, centred (navy above and below)
+    const fitX = rx - lx >= E.x1 - E.x0 && Math.abs((lx + rx) / 2 - (E.x0 + E.x1) / 2) < 1e-6;   // the whole width in the free part, centred
+    assert.ok((inX || fitX) && (inZ || fitZ), `${s.name}: the free view inside the extent`);
   }
 });
 
@@ -91,7 +92,7 @@ test('the sheets cover Emerald Bay to South Lake: every birthplace, x 14,500 and
   assert.ok(SHEETS.lake.box.x1 >= 14500 && SHEETS.south.box.x1 >= 14500, 'east to x 14,500 at least');
   for (const S of [SHEETS.lake, SHEETS.south]) assert.ok(S.box.x0 <= south.x0 && S.box.x1 >= south.x1 && S.box.z0 <= south.z0 && S.box.z1 >= south.z1, `${S.id} covers the south level's box`);
   const G = GROUND.box;
-  assert.ok(G.x0 <= PAPER.x0 && G.x1 <= PAPER.x1 && G.z0 >= PAPER.z0 && G.z1 <= PAPER.z1, 'the bay\'s ground on the paper, past its west edge (cropped there: the extent)');
+  assert.ok(G.x0 >= PAPER.x0 && G.x1 <= PAPER.x1 && G.z0 >= PAPER.z0 && G.z1 <= PAPER.z1, 'the bay\'s ground lies on the paper');
   // the art's size: the lake's sheet ships with the bay's (small), the south's detail is lazy
   for (const id of ['lake', 'south']) for (const p of ['day', 'night']) {
     const B = SHEET_BAKE[id][p];

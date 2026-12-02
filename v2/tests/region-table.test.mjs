@@ -16,7 +16,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // the rows added since the merge into one table (South Lake, Phase A: its row, its pin, its chart names, its level; the harbour's slip,
 // docking phase 1: birthplace.test.mjs), taken out so the
 // old rows still read digit for digit; the added rows have their own test (region-level.test.mjs)
-const ADDED = { regions: ['south-lake'], birthplaces: ['ski-run', 'harbour'], names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon', 'n-heavenly'] };
+const ADDED = { regions: ['south-lake'], birthplaces: ['ski-run', 'harbour'], names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon'] };
 // the rows moved since (the open lake's start moved to Rubicon Point: its pin, its region's circle and level, one kayak lane, the lake boats near it;
 // v2/tests/rubicon.test.mjs holds the new values; tessie and fannette became one pin: birthplace.test.mjs): compared without the moved parts, the rest digit for digit
 const MOVED = { birthplaces: ['lake', 'tessie', 'fannette'], kayaks: ['kayak-lake-round'], boats: ['lake-north', 'lake-point', 'lake-rubicon'] };

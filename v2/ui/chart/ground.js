@@ -37,13 +37,13 @@ export const GROUND = Object.freeze({
 //   south   South Lake at the bay's own scale (6.25 m a pixel): fetched only when the view comes to it close up or the start is
 //           there (chartModel.js sheetWanted), the region-load rule
 //   rubicon Rubicon Point and the D.L. Bliss shore (terrain/rubicon) at the same scale, by the same rule
-// The chart's extent: one straight rectangle, a printed chart sheet's crop (owner, 2026-12-01: "cut lines straight, crop it"): the
-// south half of the lake with its shore towns, from the bay's west end (Eagle Falls, x −960) to Heavenly's east runs (East Peak about
-// x 18,200; the runs to 19,000) and from the chart's north edge to Heavenly's south runs (z 4,000; the town reaches 3,200). Nothing past
-// it is drawn (the deep water's navy, as the paper), the view is clamped to it. Diamond Peak (the north-east shore) waits for a north sheet.
-export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -1600, z0: -9600, x1: 19200, z1: 4000 }) });
+// The chart's extent: one straight rectangle, the owner's crop of the full chart (2026-12-01, drawn on the stitched sheets): x −2,860 to
+// 14,800, z −9,600 (the sheets' north edge) to 6,280 (world m; Fannette Island's summit 0, 0): the south lake, its shore and towns. The
+// sheets stay whole; the live chart crops every raster to it and clamps the view to it. Heavenly's runs (east of 15 km) and Diamond
+// Peak (the north-east shore) lie outside.
+export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -2860, z0: -9600, x1: 14800, z1: 6280 }) });
 export const SHEETS = Object.freeze({
-  lake: Object.freeze({ id: 'lake', box: EXTENT.box, mpp: 16, lazy: false }),   // the overview: the extent's rectangle, nothing past it
+  lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
   rubicon: Object.freeze({ id: 'rubicon', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
 });

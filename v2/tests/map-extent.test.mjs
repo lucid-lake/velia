@@ -8,16 +8,14 @@ import { EDGE, createKeyPan, keyPanHandlers } from '../ui/chart/edgePan.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
-test('the extent: one straight rectangle (the overview sheet\'s box and the paper) round the south lake, its towns and Heavenly', () => {
+test('the extent: the owner\'s rectangle round the south lake and its towns, inside the whole sheets (kept as they are)', () => {
   const B = EXTENT.box, inBox = (x, z) => x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1;
-  assert.deepEqual(PAPER, B, 'the paper is the extent');
-  assert.equal(SHEETS.lake.box, B);
-  for (const S of Object.values(SHEETS)) if (S.id !== 'lake') assert.ok(S.box.x0 >= B.x0 && S.box.x1 <= B.x1 && S.box.z0 >= B.z0 && S.box.z1 <= B.z1, `${S.id} inside`);
-  const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Tahoe Keys': [8100, 2100],
-    'Ski Run': [12211, 520], 'Stateline': [13300, 600], 'Heavenly, Monument Peak': [16800, 2100], 'Heavenly, East Peak': [18200, 600], 'Heavenly, the south runs': [17000, 3900] };
+  assert.deepEqual({ ...B }, { x0: -2860, z0: -9600, x1: 14800, z1: 6280 });
+  assert.ok(B.x0 >= PAPER.x0 && B.x1 <= PAPER.x1 && B.z0 >= PAPER.z0 && B.z1 <= PAPER.z1, 'inside the paper (the lake sheet, whole)');
+  assert.deepEqual({ ...SHEETS.lake.box }, { x0: -9600, z0: -9600, x1: 16000, z1: 8000 }, 'the overview sheet is not cropped');
+  const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Tahoe Keys': [8100, 2100], 'Ski Run': [12211, 520], 'Stateline': [13300, 600] };
   for (const [n, [x, z]] of Object.entries(inside)) assert.ok(inBox(x, z), `${n} inside`);
-  const outside = { 'the forest west of the bay': [-3000, 0], 'the mountains south of the town': [8000, 5000], 'east past Heavenly': [20500, 2000],
-    'the north shore (Diamond Peak, Incline Village)': [14000, -26000] };
+  const outside = { 'the forest far west of the bay': [-5000, 0], 'Heavenly, Monument Peak': [16800, 2100], 'the mountains far south': [6000, 7000], 'the north shore (Diamond Peak)': [14000, -26000] };
   for (const [n, [x, z]] of Object.entries(outside)) assert.ok(!inBox(x, z), `${n} outside`);
   for (const b of birthplaceRows(CURRENT_WATERS)) assert.ok(inBox(b.x, b.z), `${b.id} inside`);
 });
