@@ -13,7 +13,7 @@
 //   W.state → { side, x: { helm, crew } (m), M (N·m) }      W.reset()
 export const CREW_WEIGHT = Object.freeze({
   g: 9.81,
-  helm: Object.freeze({ kg: 80, lowHipM: 0.07, lowDeg: 15 }),   // a standing adult at the wheel; the low hip at 15° of heel
+  helm: Object.freeze({ kg: 80, lowHipM: 0.07, lowDeg: Object.freeze([0, 15]) }),   // a standing adult at the wheel; his hips onto the low foot as the heel grows to 15°
   crew: Object.freeze({ kg: 60, hipX: 1.02, hikeX: 0.12, lullX: 0.1, hikeDeg: Object.freeze([3, 22]), lullDeg: Object.freeze([1, 5]), crossS: 3.3, hikeTau: 0.55, unhikeTau: 1.1, sideDeg: 4 }),
 });
 const DEG = Math.PI / 180;
@@ -25,6 +25,9 @@ export function crewRestX(s, heel, K = CREW_WEIGHT.crew) {
   const up = -s * heel / DEG;
   return s * (K.hipX + K.hikeX * smooth(K.hikeDeg[0], K.hikeDeg[1], up) - K.lullX * (1 - smooth(K.lullDeg[0], K.lullDeg[1], up)));
 }
+// where the helmsman's hips sit across the deck at heel φ: dropped onto the low (leeward) foot as she heels; the choreography draws
+// him there (render/boat/crew.js helm) and the roll counts him there
+export const helmHipX = (heel, H = CREW_WEIGHT.helm) => Math.sign(heel) * H.lowHipM * smooth(H.lowDeg[0] * DEG, H.lowDeg[1] * DEG, Math.abs(heel));
 // the roll moment of masses at offsets (N·m, + starboard down)
 export const crewMoment = (heel, parts, g = CREW_WEIGHT.g) => parts.reduce((a, [kg, x]) => a + kg * g * x * Math.cos(heel), 0);
 
@@ -45,7 +48,7 @@ export function createCrewWeight(W = CREW_WEIGHT) {
     st.hike += (rest - st.hike) * Math.min(1, dt / (Math.abs(rest) > Math.abs(st.hike) ? K.hikeTau : K.unhikeTau));   // a body moving out or in
     if (st.u < 1) { st.u = Math.min(1, st.u + dt / K.crossS); const e = smooth(0, 1, st.u); st.x.crew = st.from + (st.hike - st.from) * e; }
     else st.x.crew = st.hike;
-    st.x.helm = Math.sign(heel) * W.helm.lowHipM * smooth(0, W.helm.lowDeg * DEG, Math.abs(heel));
+    st.x.helm = helmHipX(heel, W.helm);
     st.M = crewMoment(heel, [[W.helm.kg, st.x.helm], [K.kg, st.x.crew]], W.g);
     return st.M;
   }
