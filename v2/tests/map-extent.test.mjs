@@ -2,22 +2,24 @@
 // that holds the free view inside it, and the keys that move the map (v2/ui/chart/edgePan.js createKeyPan, keyPanHandlers).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXTENT, SHEETS, PAPER, inExtent } from '../ui/chart/ground.js';
+import { EXTENT, SHEETS, PAPER } from '../ui/chart/ground.js';
 import { clampView, zoomRange, chartView, panBy } from '../ui/chart/chartModel.js';
 import { EDGE, createKeyPan, keyPanHandlers } from '../ui/chart/edgePan.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
-test('the extent: the lake, its shore towns and Heavenly inside; the far forest and the north shore outside', () => {
-  assert.deepEqual(PAPER, EXTENT.box, 'the paper is the extent\'s box');
-  assert.equal(SHEETS.lake.box, EXTENT.box);
-  const inside = { 'Fannette Island': [0, 0], 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Tahoe Keys': [8100, 2100],
-    'Ski Run': [12211, 520], 'Stateline': [13300, 600], 'Heavenly, Monument Peak': [16800, 2100], 'Heavenly, East Peak': [18200, 600], 'the open lake': [6000, -6000] };
-  for (const [n, [x, z]] of Object.entries(inside)) assert.ok(inExtent(x, z), `${n} inside`);
-  const outside = { 'the forest west of the bay': [-5000, 0], 'the mountains south of the town': [8000, 6000], 'east past Heavenly': [21000, 2000],
-    'the east shore\'s ridge': [17000, -5000], 'the north shore (Diamond Peak, Incline Village)': [14000, -26000] };
-  for (const [n, [x, z]] of Object.entries(outside)) assert.ok(!inExtent(x, z), `${n} outside`);
-  for (const b of birthplaceRows(CURRENT_WATERS)) assert.ok(inExtent(b.x, b.z), `${b.id} inside`);
+test('the extent: one straight rectangle (the overview sheet\'s box and the paper) round the south lake, its towns and Heavenly', () => {
+  const B = EXTENT.box, inBox = (x, z) => x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1;
+  assert.deepEqual(PAPER, B, 'the paper is the extent');
+  assert.equal(SHEETS.lake.box, B);
+  for (const S of Object.values(SHEETS)) if (S.id !== 'lake') assert.ok(S.box.x0 >= B.x0 && S.box.x1 <= B.x1 && S.box.z0 >= B.z0 && S.box.z1 <= B.z1, `${S.id} inside`);
+  const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Tahoe Keys': [8100, 2100],
+    'Ski Run': [12211, 520], 'Stateline': [13300, 600], 'Heavenly, Monument Peak': [16800, 2100], 'Heavenly, East Peak': [18200, 600], 'Heavenly, the south runs': [17000, 3900] };
+  for (const [n, [x, z]] of Object.entries(inside)) assert.ok(inBox(x, z), `${n} inside`);
+  const outside = { 'the forest west of the bay': [-3000, 0], 'the mountains south of the town': [8000, 5000], 'east past Heavenly': [20500, 2000],
+    'the north shore (Diamond Peak, Incline Village)': [14000, -26000] };
+  for (const [n, [x, z]] of Object.entries(outside)) assert.ok(!inBox(x, z), `${n} outside`);
+  for (const b of birthplaceRows(CURRENT_WATERS)) assert.ok(inBox(b.x, b.z), `${b.id} inside`);
 });
 
 test('the clamp: the free view (past the panel) never leaves the extent\'s box, however far a pan goes; zoomed out it frames it snugly', () => {

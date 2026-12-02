@@ -404,10 +404,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       return true;
     };
-    // past the extent the paper stays plain navy: every raster (the bay's ground, the sheets) is clipped to its polygon
+    // past the extent's rectangle the paper stays plain navy: every raster (the bay's ground, the sheets) is cropped to it
     g.save(); g.beginPath();
-    EXTENT.land.forEach(([x, z], i) => { v.toPx(x, z, P); if (i) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); });
-    g.closePath(); g.clip();
+    { const E = EXTENT.box; v.toPx(E.x0, E.z0, P); const ex = P[0], ez = P[1]; v.toPx(E.x1, E.z1, P); g.rect(ex, ez, P[0] - ex, P[1] - ez); }
+    g.clip();
     for (const [p, a] of [['day', 1], ['night', night]]) {
       if (a <= 0.01) continue;
       // the sheets past the bay first (the lake's overview, then the south's detail), the bay's own ground over them
@@ -599,7 +599,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, ink); return { w: s.w, h: s.h }; };
-    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });
+    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });   // left: past the panel
     // the soundings, the closest zoom only: italic numerals in the ink at half alpha, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, most of all in the night's brighter ink: the panel helper's night menu, 2026-11-18)
     if (classVisible('C', mpp, mc) && !touchNow) {

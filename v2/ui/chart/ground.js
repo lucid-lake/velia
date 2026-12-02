@@ -37,29 +37,13 @@ export const GROUND = Object.freeze({
 //   south   South Lake at the bay's own scale (6.25 m a pixel): fetched only when the view comes to it close up or the start is
 //           there (chartModel.js sheetWanted), the region-load rule
 //   rubicon Rubicon Point and the D.L. Bliss shore (terrain/rubicon) at the same scale, by the same rule
-// The chart's extent: the south half of the lake, its shore and towns in a tight band (about 1 km of land), and a corridor up to
-// Heavenly's runs above Stateline (x 13,500 to 19,400, z −1,200 to 4,600: Monument Peak about 16,800, 2,100). Past it the chart is plain
-// navy paper (the deep water's colour): the overview sheet is baked masked to it, the live chart clips every raster to it, the view
-// is clamped to its box. Diamond Peak (Incline Village, the north-east shore) waits for a north sheet.
-//   EXTENT.land   the polygon (world m, x east, z south), clockwise from the north-west corner
-//   EXTENT.box    its bounds (the overview sheet's box and so the paper)
-//   inExtent(x, z)  inside the polygon (even-odd)
-const LAND = Object.freeze([
-  [-2600, -9600], [14400, -9600], [14400, -6000], [14200, -1500], [15000, -1200], [19400, -1200], [19400, 4600], [15000, 4600],
-  [13500, 2400], [12000, 2600], [10000, 3800], [7000, 3800], [6000, 2800], [3000, 2200], [1000, 1400], [-2000, 800],
-  [-2000, -1600], [-2400, -5600],
-].map((p) => Object.freeze(p)));
-export const EXTENT = Object.freeze({ land: LAND, box: Object.freeze({ x0: -2600, z0: -9600, x1: 19400, z1: 4608 }) });
-export function inExtent(x, z, poly = EXTENT.land) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i], [xj, zj] = poly[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
+// The chart's extent: one straight rectangle, a printed chart sheet's crop (owner, 2026-12-01: "cut lines straight, crop it"): the
+// south half of the lake with its shore towns, from the bay's west end (Eagle Falls, x −960) to Heavenly's east runs (East Peak about
+// x 18,200; the runs to 19,000) and from the chart's north edge to Heavenly's south runs (z 4,000; the town reaches 3,200). Nothing past
+// it is drawn (the deep water's navy, as the paper), the view is clamped to it. Diamond Peak (the north-east shore) waits for a north sheet.
+export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -1600, z0: -9600, x1: 19200, z1: 4000 }) });
 export const SHEETS = Object.freeze({
-  lake: Object.freeze({ id: 'lake', box: EXTENT.box, mpp: 16, lazy: false, masked: true }),   // masked: navy past EXTENT.land
+  lake: Object.freeze({ id: 'lake', box: EXTENT.box, mpp: 16, lazy: false }),   // the overview: the extent's rectangle, nothing past it
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
   rubicon: Object.freeze({ id: 'rubicon', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
 });
@@ -177,17 +161,10 @@ export function* groundSteps({ heightAt, mpp = GROUND.liveMpp, palette = 'day', 
   }
   return h;
 }
-export function bakeGround({ heightAt, mpp = GROUND.liveMpp, palette = 'day', box = GROUND.box, masked = false } = {}) {
+export function bakeGround({ heightAt, mpp = GROUND.liveMpp, palette = 'day', box = GROUND.box } = {}) {
   const { w, h } = groundSize(mpp, box), data = new Uint8ClampedArray(w * h * 4);
   const it = groundSteps({ heightAt, mpp, palette, out: data, box, rowsPerStep: 1e9 });
   while (!it.next().done) { /* run it out */ }
-  if (masked) {   // past the extent: the deep water's navy (the paper), so no land is drawn there
-    const [r, g, b] = GROUND_PALETTES[palette].water.at(-1)[1];
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      if (inExtent(box.x0 + (i + 0.5) * mpp, box.z0 + (j + 0.5) * mpp)) continue;
-      const o = (j * w + i) * 4; data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255;
-    }
-  }
   return { w, h, mpp, data };
 }
 

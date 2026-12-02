@@ -91,7 +91,7 @@ test('the sheets cover Emerald Bay to South Lake: every birthplace, x 14,500 and
   assert.ok(SHEETS.lake.box.x1 >= 14500 && SHEETS.south.box.x1 >= 14500, 'east to x 14,500 at least');
   for (const S of [SHEETS.lake, SHEETS.south]) assert.ok(S.box.x0 <= south.x0 && S.box.x1 >= south.x1 && S.box.z0 <= south.z0 && S.box.z1 >= south.z1, `${S.id} covers the south level's box`);
   const G = GROUND.box;
-  assert.ok(G.x0 >= PAPER.x0 && G.x1 <= PAPER.x1 && G.z0 >= PAPER.z0 && G.z1 <= PAPER.z1, 'the bay\'s ground lies on the paper');
+  assert.ok(G.x0 <= PAPER.x0 && G.x1 <= PAPER.x1 && G.z0 >= PAPER.z0 && G.z1 <= PAPER.z1, 'the bay\'s ground on the paper, past its west edge (cropped there: the extent)');
   // the art's size: the lake's sheet ships with the bay's (small), the south's detail is lazy
   for (const id of ['lake', 'south']) for (const p of ['day', 'night']) {
     const B = SHEET_BAKE[id][p];
