@@ -10,7 +10,8 @@
 //   const U = createRaceUi({ canvas, onHelper, onRestart, onLevel, onHome, onHub, onShowCourse, onLeave, inProgress });   onHub: the results card's New hand (the hub)  U.line(o | null), U.watch(o), U.fleet(rows, clock),
 //   U.tag(id, x | null, y, text, sub, amber), U.edge(o | null), U.helperButton(show), U.level(aids), U.picker(show),
 //   U.results(model | null), U.plate(id, x | null, y, text) (a mark's number plate on the buoy), U.card(svg | null, { open, show }) (the
-//   course card, desktop: open for the pre-start's first seconds, then folded to a tap on the watch's first line), U.dispose()
+//   course card, desktop: open for the pre-start's first seconds, then folded to a tap on the watch's first line), U.preview(on) (the
+//   course preview playing: the tags, the fleet, the picker and the card hidden), U.dispose()
 // Step C (owner 2026-11-17): U.fleet(rows, clock, head) — head: the race chip's own words (a match race "Ahead 12 m" / "Behind 8 m", a
 // time trial's split, a pursuit's "Start in 14 s"); the results card's model may carry title (a match race's "You win the match"),
 // mark (the disc's figure), cup ({ rows, raceN, of, done }: the series' standings, the podium at the end) and the Cup's buttons
@@ -152,6 +153,8 @@ html.v2-regatta .lk-nav{display:none!important}
 #rg .ccard .fly[hidden]{display:none}
 #rg .watch .l1.tap{cursor:pointer}
 #rg.rs .ccard,#rg.rs .plt{display:none!important}
+/* the course preview (flyover.js): the shots kept clean, only the card's line (the caption), the watch and the marks' plates */
+#rg.pv .tag,#rg.pv .edge,#rg.pv .pick,#rg.pv .fleet,#rg.pv .ccard{visibility:hidden}
 /* a phone upright: the clock and the tower under the dials, the tower top 3 and her own row, 3-letter codes; the lower third over
    the controls */
 :where(:root[data-screen~=portrait][data-screen~=slim]) #rg{--rh:22px;--rm:10px;--rf:12px;--rs:11px;--rtop:calc(var(--lk-cap-top,58px) + 118px)}
@@ -428,6 +431,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     get cardOpen() { return cardOn; }, get compactScreen() { return compactNow(); },
     get pickerOpen() { return !pick.hidden; }, get resultsOpen() { return !res.hidden; },
     helperButton(show) { help.hidden = !show; },
+    preview(on) { root.classList.toggle('pv', !!on); },   // the course preview playing: the tags, the fleet and the picker stand aside
     dispose() { ask(false); root.remove(); doc.documentElement.classList.remove('v2-regatta'); },
     ask, get asking() { return !lq.hidden; },   // Leave race? shown (the watch's Leave while the race is in progress)
   };

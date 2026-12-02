@@ -26,7 +26,7 @@ export const V2_ROWS = Object.freeze([
   str('rivals', 'Regatta R4: the fleet\'s computer boats, 0–5 (5 by default; the budget\'s 1, 3 and 6 boats)'),
   str('quick', 'Regatta\'s front door: ?quick=1 deals today\'s hand and goes straight in the box (no hub); a URL with a race flag (rivals, course, autoplay, racet, speed, wind) skips the hub and sails the URL\'s race'),
   str('handseed', 'Regatta\'s front door: pins the hands\' seed (hand n of the day is hash(seed, n)) in place of today\'s date, for the page tests and a shared hand'),
-  str('flyover', 'Regatta\'s fly-over up the course before the start (v2/regatta/flyover.js): ?flyover=1 plays it (an automated browser too), ?flyover=0 never; unset: on the first race of a course a session, off with reduce motion or in an automated browser'),
+  str('flyover', 'Regatta\'s course preview before the start (v2/regatta/flyover.js: an overview, then a still shot per mark, joined by cuts): ?flyover=1 plays it (an automated browser too), ?flyover=0 never; unset: on the first race of a course a session (reduce motion: no drift), off in an automated browser'),
   str('levers', 'perf(v2) phone: the phone path\'s rows over the level\'s (engine/quality.js LEVER_ROWS): none | all | a comma list of grid, aniso, lite, clouds, sim, air (the A/B on a phone or in tools/v2-perf.mjs)'),
   str('layers', 'the scene draws to keep, comma-separated (terrain,forest,water,sky,boat; profiling: ?layers=terrain,sky); all by default'),
   str('windshift', 'Sail\'s wind shifts by experience: ?windshift=new|sail|race pins the profile (0: none, the lake\'s own shifts as before); unset: the player\'s profile (Pro or I race: race; New to it: new; else sail), none in Cruise and Regatta'),   // owner, 2026-11-17 (src/sim/sail-shifts.js)

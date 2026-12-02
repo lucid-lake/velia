@@ -548,7 +548,7 @@ rate tracks what shakes the horizon, not the wind or a wave height the hull does
 over 6 s, so it never pops. The Boat view is untouched. The steady-horizon switch is gone: this is the steady horizon, always on. **Reduce Motion**
 (the OS's `prefers-reduced-motion`, `reducedNow()`, read live) holds the old Calm values in both views: heel and pitch cancel 0.85
 over 0.5 s, 35 % of the heave, no surf breath in the Boat view; it is the one accessibility signal (the speed camera, the trim
-nudge, the menu drift, the fly-over, the cockpit's glide and the short arrival read it). No setting, no stored key (an old
+nudge, the menu drift, the Regatta course preview's drift, the cockpit's glide and the short arrival read it). No setting, no stored key (an old
 `velia.calmcam.v1` is ignored), no flag, no `B.calm`. Tests: `v2/tests/launch-gate.test.mjs`; evidence: `tools/v2-steady-helm.mjs`.
 
 **No classic row on the cards** (owner, 2026-11-15: drop the classic row unless needed; supersedes 2026-11-14's row on the

@@ -162,29 +162,29 @@ test('one voice per fact: the coach\'s card says "Coach" (no step count) and nam
 });
 
 // ---------------- the fly-over ----------------
-test('the fly-over: wanted on a course\'s first race, never twice a session, never with reduce motion, an automated browser only with ?flyover=1', () => {
+test('the course preview: wanted on a course\'s first race, never twice a session, an automated browser only with ?flyover=1', () => {
   const seen = new Set();
   assert.equal(flyoverWanted({ live: true, seen, key: 'island-sprint' }), true);
   seen.add('island-sprint');
   assert.equal(flyoverWanted({ live: true, seen, key: 'island-sprint' }), false, 'once a course a session');
   assert.equal(flyoverWanted({ live: true, seen, key: 'bay-tour' }), true, 'another course: again');
-  assert.equal(flyoverWanted({ live: true, reduced: true, key: 'x' }), false, 'reduce motion: never');
   assert.equal(flyoverWanted({ live: true, webdriver: true, key: 'x' }), false, 'an automated browser: off');
   assert.equal(flyoverWanted({ live: true, webdriver: true, key: 'x', flags: { flyover: '1' } }), true, '?flyover=1 forces it');
   assert.equal(flyoverWanted({ live: true, key: 'x', flags: { flyover: '0' } }), false, '?flyover=0');
   assert.equal(flyoverWanted({ live: false, key: 'x' }), false, 'a capture: off');
 });
 
-test('the fly-over\'s path: about 4 s up the course, each mark lit in turn, eased out of the race camera and back, skippable', () => {
+test('the course preview\'s shots: the overview, then each mark in turn, cut out of the race camera and back, skippable', () => {
   const F = createFlyover({ course: C1 });
   assert.deepEqual(F.stops.map((s) => s.id), ['start', 'W', 'I']);
+  assert.deepEqual(F.shots.map((s) => s.kind), ['overview', 'mark', 'mark']);
   const base = { pos: [L.centre[0], 7, L.centre[1] + 30], target: [L.centre[0], 0, L.centre[1]], fov: 50 };
   const lit = [], cams = [];
   let t = 0;
-  while (!F.done && t < 10) { const c = F.update(1 / 30, base); t += 1 / 30; cams.push(c); if (F.mark != null && lit.at(-1) !== F.mark) lit.push(F.mark); }
-  assert.ok(Math.abs(t - FLY.durS) < 0.1, `${t.toFixed(2)} s`);
+  while (!F.done && t < 20) { const c = F.update(1 / 30, base); t += 1 / 30; cams.push(c); if (F.mark != null && lit.at(-1) !== F.mark) lit.push(F.mark); }
+  assert.ok(Math.abs(t - F.durS) < 0.1 && F.durS <= FLY.capS, `${t.toFixed(2)} s of ${F.durS.toFixed(2)}`);
   assert.deepEqual(lit, [1, 2], 'mark 1, then mark 2');
-  assert.ok(cams.some((c) => c.pos[1] > 40), 'it rises over the course'); assert.ok(Math.abs(cams.at(-1).pos[1] - base.pos[1]) < 1, 'and lands back on the race camera');
+  assert.ok(cams.some((c) => c.pos[1] > 40), 'the overview stands high over the course'); assert.equal(cams.at(-1), base, 'and cuts back to the race camera');
   assert.ok(cams.every((c) => c.pos.every(Number.isFinite) && c.target.every(Number.isFinite)));
   const G = createFlyover({ course: C1 }); G.update(0.5, base); G.skip();
   assert.ok(G.done && G.mark == null && G.update(0.1, base) === base, 'skipped: the race camera at once');
@@ -203,13 +203,13 @@ function raceInNode(flags = {}) {
 }
 const VP = Float32Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-test('the fly-over in a race: the race waits at −0:45 while it plays, the beacon lights each mark then the committee boat, a steer skips it', async () => {
+test('the course preview in a race: the race waits at −0:45 while it plays, the beacon lights each mark in turn, a steer skips it', async () => {
   const { R, B } = raceInNode({ flyover: '1' });
   await R.enter();
   assert.ok(R.fly && !R.fly.done, 'the first race of the course: the fly-over');
   const keys = [];
   const base = { pos: [B.state.x, 7, B.state.z + 20], target: [B.state.x, 0, B.state.z], fov: 50 };
-  for (let i = 0; i < 60; i++) { R.camera(1 / 30, base); R.settle(1 / 30); const tg = targetOf({ race: R.beaconView() }); if (tg && keys.at(-1) !== tg.key) keys.push(tg.key); }
+  for (let i = 0; i < 200; i++) { R.camera(1 / 30, base); R.settle(1 / 30); const tg = targetOf({ race: R.beaconView() }); if (tg && keys.at(-1) !== tg.key) keys.push(tg.key); }
   assert.ok(R.state().clock <= -44.9, `held at ${R.state().clock}`);
   assert.ok(keys.length >= 2 && keys[0].includes('W') && keys.some((k) => k.includes('|I|')), `the pillar from mark to mark (${keys.join(', ')})`);
   R.beforeStep({ steer: 0.5 });   // a steer: skipped
