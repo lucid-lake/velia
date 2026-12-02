@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND } from '../towns/buildings.js';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE } from '../towns/buildings.js';
 import { packBuildings, inputs, sameContent, southLights, RULES } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
@@ -205,4 +205,17 @@ test('the south shore\'s houses: mostly one storey under a steep roof (8/12 to 1
   }
   assert.ok(n > 3000, `${n} houses`);
   assert.ok(two / n < 0.2, `two storeys on ${(100 * two / n).toFixed(1)} %`);
+});
+
+test('the strip\'s building types: 1960s motel blocks, the three-storey timber hotel, 1970s condo groups, by OSM\'s centres', () => {
+  const recs = [SETS.lake.file, SETS.south.file].flatMap((f) => { const D = decodeBuildings(shipped(f)); return Array.from({ length: D.count }, (_, i) => D.rec(i)); });
+  const of = (st) => recs.filter((r) => r.kind === KIND.house && (r.facade & 15) === st);
+  const T = RULES.types;
+  assert.ok(of(STYLE.motel).length >= 30, `${of(STYLE.motel).length} motels`);
+  assert.ok(of(STYLE.hotel).length >= 2, 'the hotel\'s buildings');
+  assert.ok(of(STYLE.condo).length >= 5, `${of(STYLE.condo).length} condo buildings`);
+  for (const r of of(STYLE.hotel)) assert.ok(Math.abs(r.h - (3 * T.hotel.storeyM + T.hotel.extraM)) < 0.02, `hotel walls ${r.h}`);
+  for (const r of of(STYLE.motel)) assert.ok(r.h <= 2 * T.motel.storeyM + T.motel.extraM + 0.01 && r.roof / (r.wid / 2) <= T.motel.pitch + 0.03, `motel ${r.h} ${r.roof}`);
+  // the high-rises keep their towers' heights: none restyled
+  assert.ok(recs.some((r) => r.kind === KIND.high && r.h > 55), 'the casino tower');
 });

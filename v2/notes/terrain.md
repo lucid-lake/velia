@@ -766,6 +766,12 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   sand to its edge (3.5–6 m), never lawn. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
   (needle duff and grit under it), not a lawn: NAIP 2022 shows the lawns behind the marina only as bright, smooth patches
   (render/terrain.js `canopy`; lake-wide). The marina's own pines are 20–35 m too.
+- **The strip's other types (2026-12-02):** `data/geo/lakeside-types.json` (OSM's motels, hotels and apartments near the marina by
+  their centres, ODbL, no names) styles each footprint holding one (`typeAt`, `typeShape`, RULES.types; the facade byte's STYLE):
+  47 + 5 1960s motel blocks (one or two storeys of 2.9 m, a 4/12 roof, no wing or chimney, a door and a slider every 3.6 m bay, an
+  exterior walkway's slab, shadow and railing on the upper floor), the 2013 three-storey timber hotel's two buildings (51 × 23 m,
+  storeys of 3.1 m, a granite ground storey, balconies, a 9/12 roof), 11 1970s condo buildings (two or three storeys, 10/12
+  gables, decks, a fin every two bays). The casinos and the 9-storey resort keep their towers (the towns data, 31–63 m).
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's

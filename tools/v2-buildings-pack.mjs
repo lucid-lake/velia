@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, hash, inBox } from '../v2/towns/buildings.js';
+import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, hash, inBox } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'v2/assets/towns');
@@ -32,6 +32,10 @@ export const RULES = Object.freeze({
   // roofs 8/12 to 12/12, the roof at least 45 % of the height). OSM carries no levels here, so the towns tool's storey roll (55 %
   // two storeys) is redone: two storeys only on a big footprint and wide enough to carry the roof share, a share of those
   house: Object.freeze({ rolled: [3.5, 6.5], oneM: 3.2, lowM: 2.6, twoM: 6.1, twoShare: 0.3, twoMinM2: 150, pitch: [8 / 12, 12 / 12], roofShare: 0.45 }),
+  types: Object.freeze({ maxM: 20, marginM: 4,
+    motel: Object.freeze({ levels: [1, 2], storeyM: 2.9, extraM: 0.5, pitch: 4 / 12, maxRoofM: 3.5 }),
+    hotel: Object.freeze({ levels: [3, 3], storeyM: 3.1, extraM: 0.7, pitch: 9 / 12, maxRoofM: 8 }),
+    condo: Object.freeze({ levels: [2, 3], storeyM: 2.9, extraM: 0.5, pitch: 10 / 12, maxRoofM: 6.5 }) }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
 
@@ -46,7 +50,8 @@ export async function inputs() {
   const data = await loadTownsData(), g = makeGeo(CURRENT_WATERS), S = makeSampler(await loadTerrain('full'));
   const [E0, N0] = data.origin;
   const toW = (e, n) => { const q = fromUTM(e + E0, n + N0); return g.lonLatToWorld(q.lon, q.lat); };
-  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION };
+  const types = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/lakeside-types.json'), 'utf8')).points.map(([lat, lon, type, levels]) => { const [x, z] = g.lonLatToWorld(lon, lat); return { x, z, type, levels }; });
+  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types };
 }
 
 // a south-shore house's walls and ridge (m): OSM's rolled defaults redone (RULES.house); a tagged height is kept. The roof's pitch
@@ -63,8 +68,26 @@ export function houseShape(k, len, wid, wall, roof) {
   return { wall: h, roof: Math.min(half * R.pitch[1], Math.max(half * pitch, need(h))), two };
 }
 
+// the strip's three other building types (data/geo/lakeside-types.json: OSM's motels, hotels and apartments by their centres):
+// a footprint holding a type's centre (within marginM) takes that type's shape and look (render/buildings.js STYLE): the 1960s
+// motel block (one or two storeys, a low 4/12 roof, an exterior walkway), the 2013 three-storey timber hotel (a stone ground
+// storey, a steep roof), the 1970s condo group (two or three storeys, steep gables, decks)
+export function typeAt(types, x, z, len, wid, yaw) {
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), m = RULES.types.marginM;
+  let best = null, bd = Infinity;
+  for (const t of types) {
+    const ux = t.x - x, uz = t.z - z, a = Math.abs(ux * ca - uz * sa), b = Math.abs(ux * sa + uz * ca);
+    if (a < len / 2 + m && b < wid / 2 + m) { const d = Math.hypot(ux, uz); if (d < bd) { bd = d; best = t; } }
+  }
+  return best;
+}
+export function typeShape(t, k, wid) {
+  const T = RULES.types[t.type], lv = t.levels > 0 ? Math.min(T.levels[1], Math.max(T.levels[0], t.levels)) : T.levels[0] + Math.floor(hash(k, 33) * (T.levels[1] - T.levels[0] + 1));
+  return { wall: lv * T.storeyM + T.extraM, roof: Math.min(wid / 2 * T.pitch, T.maxRoofM) };
+}
+
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
-export function buildingRecords({ data, toW, heightAt, waters, shoreRegion }) {
+export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
   const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
@@ -81,9 +104,15 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion }) {
     if (x > SB.x0 && x < SB.x1 && z > SB.z0 && z < SB.z1) { stats.marinaShore = (stats.marinaShore ?? 0) + 1; continue; }   // Lakeside Marina's shore: its own buildings (render/harbour.js)
     if (kind === KIND.house && inBox(SETS.south.box, x, z)) Object.assign(shape, houseShape(k, len, wid, shape.wall, shape.roof));
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
+    let style = 0;
+    if (inBox(SETS.south.box, x, z) && kind !== KIND.high && shape.wall < RULES.types.maxM) {
+      const t = typeAt(types, x, z, len, wid, yaw);
+      if (t) { Object.assign(shape, typeShape(t, k, wid)); style = STYLE[t.type]; stats.typed = (stats.typed ?? 0) + 1; }
+    }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
+    if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
     else if (big || nearRegion(x, z)) out.lake.push(r);
     else stats.dropped++;

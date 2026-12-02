@@ -24,7 +24,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { inflate } from '../terrain/decode.js';
-import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, hash } from '../towns/buildings.js';
+import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, STYLE, hash } from '../towns/buildings.js';
 
 export const BUILDING_FILES = Object.freeze(Object.fromEntries(Object.values(SETS).map((s) => [s.id, new URL(`../assets/towns/${s.file}`, import.meta.url)])));
 // the look: the big blocks' window grid (m), the panes' share of a cell, the glass, the night's radiance of a lit window (HDR,
@@ -273,7 +273,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   @location(4) @interpolate(flat) info: vec4f, @location(5) @interpolate(flat) ex: vec4f, @location(6) rf: vec2f }
 @vertex fn vs(v: VI, @builtin(instance_index) k: u32) -> VO {
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
-  let flags = u32(q.c.y); let kind = flags & 15u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
+  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
   let len = q.b.x; let wid = q.b.y; let base = g.x;
   let isBld = kind < ${KIND.hull}u;
   let house = isHouse(kind);
@@ -286,7 +286,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let fh = select(select(0.0, ${HOUSE.copingM.toFixed(2)}, isBld), ${HOUSE.fasciaM.toFixed(2)}, pitched);
   let pitch = select(0.0, roof / max(wid * 0.5, 0.1), pitched);
   // the massing: an L (a cross-gabled wing inside the footprint) and a chimney, by the building's hash
-  let hasL = house && pitched && len > 7.5 && wid > 6.5 && hr(rid, 1u) < ${HOUSE.wingShare.toFixed(2)};
+  let hasL = house && pitched && len > 7.5 && wid > 6.5 && hr(rid, 1u) < ${HOUSE.wingShare.toFixed(2)} && style != ${STYLE.motel}u;
   let d = select(0.0, mix(0.3, 0.42, hr(rid, 2u)), hasL);
   let mW = (1.0 - d) * wid; let mCz = -0.5 * d * wid;
   let mRoof = select(roof, pitch * mW * 0.5, pitched);
@@ -294,7 +294,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wW = min(mix(0.38, 0.5, hr(rid, 4u)) * len, 0.85 * mW);
   let wL = wid * 0.5 - mCz;
   let wC = vec2f(sgn * (len * 0.5 - wW * 0.5), (mCz + wid * 0.5) * 0.5);
-  let hasC = house && pitched && len > 5.0 && hr(rid, 5u) < ${HOUSE.chimneyShare.toFixed(2)};
+  let hasC = house && pitched && len > 5.0 && hr(rid, 5u) < ${HOUSE.chimneyShare.toFixed(2)} && style != ${STYLE.motel}u && style != ${STYLE.condo}u;
   let plant = isBld && !house && !pitched && len > 12.0 && wid > 10.0;   // a big block's rooftop plant (the chimney block)
   let e = yardM(rid, kind);
   var BL = len; var BW = mW; var BR = mRoof; var en = 1.0;
@@ -370,7 +370,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   o.wl = vec4f(select(along, fx, part == ${PART.apron}u), select(ly - base, fz, part == ${PART.apron}u), halfX, top - ly);
   let ground = top - q.b.z - base;
   let lit = select(q.c.z, mix(${HOUSE.litShare[0].toFixed(2)}, ${HOUSE.litShare[1].toFixed(2)}, hr(rid, 11u)), house);
-  o.info = vec4f(f32(mat), f32(kind), lit, hb);
+  // info.y: the kind, the style (× 16), the main block's front (+z) wall (256) and back (−z) wall (512), a lakeside house (1024)
+  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, blk == 0u && wallPart && v.n.z < -0.5) + select(0u, 1024u, lakeH);
+  o.info = vec4f(f32(mat), f32(kind + 16u * style + faceBits), lit, hb);
   // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
   let doorX = -sgn * len * mix(0.05, 0.25, hr(rid, 12u));
   let frontOrYard = (blk == 0u && wallPart && v.n.z > 0.5) || part == ${PART.apron}u;
@@ -459,24 +461,59 @@ ${SHORE_LIGHT_WGSL}
     let trimC = select(${v3(hexLin(HOUSE.trim[0]))}, ${v3(hexLin(HOUSE.trim[1]))}, hb > 0.6);
     let corner = 1.0 - band(v.wl.x, -v.wl.z + ${HOUSE.cornerM.toFixed(2)}, v.wl.z - ${HOUSE.cornerM.toFixed(2)}, fwx * 0.5);
     A = mix(A, trimC * 0.9, corner * select(1.0, 0.0, mat == 9u));
-    // windows: storeys from the foundation, bays of 3 m from the face's middle
-    let storeys = max(1.0, floor((v.ex.z - ${HOUSE.footM.toFixed(2)} + 0.3) / ${HOUSE.storeyM.toFixed(2)}));
-    let fy = (yg - ${HOUSE.footM.toFixed(2)}) / ${HOUSE.storeyM.toFixed(2)}; let fl = floor(fy); let uy = fract(fy) * ${HOUSE.storeyM.toFixed(2)};
-    let cx = v.wl.x / ${HOUSE.bayM.toFixed(2)} + 0.5; let ci = floor(cx); let ux = (fract(cx) - 0.5) * ${HOUSE.bayM.toFixed(2)};
-    let ww = 0.5 + 0.25 * fract(hb * 7.31);
-    let isDoor = abs(v.wl.x - v.ex.y) < 0.55 && fl == 0.0;
-    let doorBay = abs(floor(v.ex.y / ${HOUSE.bayM.toFixed(2)} + 0.5) - ci) < 0.5 && fl == 0.0;
-    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > 0.15 && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
+    // the style (STYLE: 0 a house, motel, hotel, condo) and which wall this is
+    let kc = u32(v.info.y + 0.5); let style = (kc >> 4u) & 15u; let frontW = (kc & 256u) != 0u; let backW = (kc & 512u) != 0u; let lakeW = (kc & 1024u) != 0u && backW;
+    let motel = style == ${STYLE.motel}u; let hotel = style == ${STYLE.hotel}u; let condo = style == ${STYLE.condo}u;
+    let stM = select(${HOUSE.storeyM.toFixed(2)}, 3.1, hotel); let bay = select(select(${HOUSE.bayM.toFixed(2)}, 3.6, motel), 3.5, condo);
+    // windows: storeys from the foundation, bays from the face's middle
+    let storeys = max(1.0, floor((v.ex.z - ${HOUSE.footM.toFixed(2)} + 0.3) / stM));
+    let fy = (yg - ${HOUSE.footM.toFixed(2)}) / stM; let fl = floor(fy); let uy = fract(fy) * stM;
+    let cx = v.wl.x / bay + 0.5; let ci = floor(cx); let ux = (fract(cx) - 0.5) * bay;
+    let ww = select(select(0.5 + 0.25 * fract(hb * 7.31), 0.7, motel || hotel || condo), 1.15, lakeW);
+    let isDoor = abs(v.wl.x - v.ex.y) < 0.55 && fl == 0.0 && style == 0u;
+    let doorBay = abs(floor(v.ex.y / bay + 0.5) - ci) < 0.5 && fl == 0.0 && style == 0u;
+    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > select(0.15, -1.0, style != 0u) && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
     let sharp = 1.0 - smoothstep(0.3, 0.8, max(fwx, fwy) / 0.35);
-    let win = band(ux, -ww, ww, fwx * 0.5) * band(uy, 0.85, 2.15, fwy * 0.5) * select(0.0, 1.0, has);
-    let glassIn = band(ux, -ww + 0.08, ww - 0.08, fwx * 0.5) * band(uy, 0.93, 2.07, fwy * 0.5) * (1.0 - band(ux, -0.03, 0.03, fwx * 0.5)) * (1.0 - band(uy, 1.5, 1.56, fwy * 0.5)) * win;
-    let mean = 0.85 * (2.0 * ww * 1.3) / (${HOUSE.bayM.toFixed(2)} * ${HOUSE.storeyM.toFixed(2)}) * step(0.0, fy) * step(fy, storeys) * select(0.0, 1.0, mat == 1u && abs(v.wl.x) < v.wl.z - 0.9);
+    // a motel's front: a door and a slider in every bay; the lake wall: tall glass, floor to near the ceiling
+    let wx0 = select(0.0, 0.35, motel && frontW);
+    let wy0 = select(0.85, 0.45, lakeW); let wy1 = select(2.15, 2.5, lakeW || hotel);
+    let win = band(ux - wx0, -ww, ww, fwx * 0.5) * band(uy, wy0, wy1, fwy * 0.5) * select(0.0, 1.0, has || (lakeW && fl < storeys && fl >= 0.0 && abs(v.wl.x) < v.wl.z - 0.6));
+    let glassIn = band(ux - wx0, -ww + 0.08, ww - 0.08, fwx * 0.5) * band(uy, wy0 + 0.08, wy1 - 0.08, fwy * 0.5) * (1.0 - band(ux - wx0, -0.03, 0.03, fwx * 0.5)) * (1.0 - select(band(uy, 1.5, 1.56, fwy * 0.5), 0.0, lakeW)) * win;
+    let mean = 0.85 * (2.0 * ww * (wy1 - wy0)) / (bay * stM) * step(0.0, fy) * step(fy, storeys) * select(0.0, 1.0, mat == 1u && abs(v.wl.x) < v.wl.z - 0.9);
     let g = mix(mean, glassIn, sharp); let fr = mix(mean * 0.35, win - glassIn, sharp);
     A = mix(A, trimC, fr);
     let cur = select(0.0, 1.0, hash2(vec2f(ci * 1.3 + id, fl * 2.7 + 5.0)) < 0.3);
     A = mix(A, mix(${v3(hexLin(HOUSE.glass))}, ${v3(hexLin(0x75695a))}, cur * sharp + 0.12 * (1.0 - sharp)), g);
     rough = mix(rough, 0.12, g);
     if (isDoor) { let dr = band(uy, 0.0, 2.1, fwy * 0.5); A = mix(A, ${v3(hexLin(HOUSE.door))}, dr * band(abs(v.wl.x - v.ex.y), -1.0, 0.47, fwx * 0.5)); }
+    if (motel && frontW && mat == 1u && fl >= 0.0 && fl < storeys) {
+      // the motel's room doors (one a bay, on every storey: the upper ones off the walkway), flat-panel, dark
+      let dd = band(ux, -1.45, -0.6, fwx * 0.5) * band(uy, 0.0, 2.1, fwy * 0.5) * select(0.0, 1.0, abs(v.wl.x) < v.wl.z - 0.9);
+      A = mix(A, ${v3(hexLin(0x2f2a24))} * (0.9 + 0.2 * hash2(vec2f(ci, fl + id))), mix(0.25, dd, sharp));
+    }
+    if ((motel && frontW && storeys > 1.5) || ((hotel || condo) && (frontW || backW) && storeys > 1.5) || (lakeW && storeys > 1.5)) {
+      // the walkway or the balconies along an upper floor: the slab's edge, its shadow on the wall under it, the railing's
+      // top rail and pickets in front (filtered to their mean when small); a condo's decks broken by the units' fins
+      let upF = fl >= 1.0 && fl < storeys;
+      let slab = band(uy, 0.0, 0.22, fwy * 0.5) * select(0.0, 1.0, upF);
+      let shade = band(uy, stM - 0.75, stM, fwy * 0.5) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
+      let rail = band(uy, 0.22, 1.1, fwy * 0.5) * select(0.0, 1.0, upF);
+      let pick = mix(0.35, band(fract(v.wl.x / 0.14), 0.0, 0.3, fwx / 0.28) + band(uy, 1.0, 1.1, fwy * 0.5), sharp);
+      A = mix(A, A * 0.55, shade * 0.8);
+      A = mix(A, ${v3(hexLin(0x3b342c))}, slab);
+      A = mix(A, ${v3(hexLin(0x2c2924))}, rail * min(pick, 1.0) * 0.85);
+    }
+    if (condo && mat == 1u) {
+      // the units' fins: a dark board every two bays, wall to eave
+      let fin = band(fract(v.wl.x / (2.0 * bay) + 0.5), 0.0, 0.05, fwx / (2.0 * bay));
+      A = mix(A, ${v3(hexLin(0x2e2822))}, fin * mix(0.5, 1.0, sharp));
+    }
+    if (hotel && mat == 1u) {
+      // the hotel's ground storey in local granite, the timber above it
+      let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
+      let st2 = ${v3(hexLin(HOUSE.stone))} * (0.7 + 0.45 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id));
+      A = mix(A, st2, gs * (1.0 - g));
+    }
     if (night > 0.0) {
       let lit = mix(v.info.z, step(hash2(vec2f(ci + id, fl + 3.0)), v.info.z), sharp);
       emit = vec3f(1.0, 0.68, 0.38) * (${LOOK.winRad.toFixed(4)} * ${HOUSE.houseGain.toFixed(2)} * night) * lit * g;
