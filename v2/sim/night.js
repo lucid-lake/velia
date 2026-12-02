@@ -38,7 +38,8 @@ export const NIGHT = Object.freeze({
                                         // far tree line reads a very dark green apart from the black water and the sky, not pure black; the near trees keep theirs
   deckMirror: 4.0,                      // feat/v2-night-clouds: the night deck's light in the water's mirror over its own (render/water.js), as airMirror over airSky for
                                         // the clear sky: the darker deck must not darken the water that mirrors it ("never sailing blind")
-  airMirror: 0.3,                       // and in the water's mirror of the sky (the waves' sheen by night)
+  airMirror: 0.07,                      // and in the water's mirror of the sky (the waves' sheen by night; 0.3 before: the lake read an even bright
+                                        // blue under the dark drawn sky at 0.08, about 4 x the sky it mirrors)
   airSky: 0.08,                          // look/v2-night-look: the airglow's share in the sky as drawn (v1's dark zenith: the band and the stars read; owner 2026-11-15); the light it casts stays whole.
                                         // feat/v2-sky-v1-grade: 0.06 → 0.08 with the air's transmittance on it (sky.js skyRadianceShown): the zenith keeps v1's level, the low sky v1's dim green-amber
   domeSky: 0.08,                        // fix/v2-night-town-glow (2026-11-18: the clear night's sky orange-brown over the towns, up to the top of the frame): the
@@ -58,6 +59,9 @@ export const NIGHT = Object.freeze({
   domeColour: [0.9, 0.86, 0.8],         // v1's LP_COLOUR
   moonDisc: 0.4,                        // the full moon's radiance, HDR (≈ 1.6e-6 of the sun's disc, as the real ratio)
   moonHalo: 0.6,                        // the moonlit sky's glow round the disc, × the airglow level × the moon's share
+  // the night disc as the long exposure shows it (render/sky.js MOON_WGSL, × the night's level F.night.x, so the day's pale disc keeps
+  // the real ratio): moonNight × the radiance (a white disc that blooms a soft halo, not a cream dot) at moonScale × its 0.26° radius
+  moonNight: 4.0, moonScale: 1.3,
   // the stars as v1's (feat/v2-sky-v1-grade): pin-points, not 3 px soft dots on a grain. A star's light (10^(−0.4 m) × starScale, HDR × px²) is
   // spread over a small gaussian, sigma starPx px for the faint stars up to starPxMax for the brightest (a photo's bright stars are bigger,
   // never blurred); mag 5.5 reads faintly, as v1's

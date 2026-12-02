@@ -389,6 +389,9 @@ async function boot() {
   // mirror), the stars, the towns' lights and the boat's nav lights; its data streams after the first frame
   const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn });   //: no Milky Way on a phone
   let nightOn = true;
+  night.moon.setMode(flags.moon === 'full' ? 'full' : 'tonight');   // ?moon=full: the full moon at the same hour (sim/moon.js)
+  // the Time of day sheet's Moon pick (v2/ui/topBar.js through the day clock's menu): the real phase, or the full moon's night
+  const moonPick = { rows: [{ id: 'tonight', name: 'Tonight\'s moon' }, { id: 'full', name: 'Full moon' }], current: () => night.moon.mode, pick: (id) => night.moon.setMode(id) };
   let spumeOn = true;   // the spume (render/spume.js); hook.setSpume, the in-page A/B
   const laneD = [0, 0, 0];   // the lanes' drift so far (x, z m) and the clock it was integrated to (render/spume.js laneDrift)
   const mistD = [0, 0, 0];   // the spray mist's drift so far (x, z m) and its clock (sim/mist.js mistDrift)
@@ -1385,7 +1388,7 @@ async function boot() {
     world: { props: () => raceProps, raceKit: () => raceKit(), water, raceOn: () => !!regatta?.on, navTarget: () => navTgNow, modeId: () => modes.current, racePlace: async (id) => { if (!regatta?.on) await modes.go(REGATTA.id, { hub: false, deal: false }); return regatta?.racePlace?.(id) ? true : false; },   // a race pin's Race here: into Regatta with no hub, then that place race
    race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), sailOut: () => sailOut, sailHome: () => sailHome, sailHomeStart: () => sailHomeStart(), kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
     music, quality: { pin: (k) => hook.quality?.pin?.(k), state: () => hook.quality?.state ?? null },   // music: the bar's Music, the skipper's voice; Setup's rows (v2/ui/setup.js)
-    day: { fireworks: plugins.runs('show.t'), show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '' } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)
+    day: { fireworks: plugins.runs('show.t'), show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '', moon: moonPick } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)
   if (birthplaces && !P.headless) m4.uiReady.then((u) => { u?.services?.provide?.('birthplace', bpUi); }).catch(() => {});   // the UI's 'birthplace' service (m4's promises are the live ones here, not the early placeholders)
   if (birthplaces && !P.headless) m4.frontReady.then((f) => f?.mountBirthplaces?.(bpUi)).catch((e) => { errors.push(`birthplace card: ${e?.stack ?? e}`); console.error(e); });   // the card's pins and the voyage line's place (v2/ui/birthplaceCard.js)
   if (pendingEnter && !P.headless) m4.frontReady.then((f) => f?.home?.enter?.(pendingEnter.mode)).catch(() => {});   // the reload's mode: entered once the card is live
@@ -1658,7 +1661,7 @@ async function boot() {
     U.set4('params', expo, clock.hour, scale, SEA.choppiness);
     // the post chain: the bloom's exposure and factor (eased in over 30 frames once its group is built on a live page), the dither
     if (PG.post && postState.ramp < 1) postState.ramp = Math.min(1, postState.ramp + 1 / 30);
-    post.write(device.queue, { exposure: expo, gain: PG.post && postState.bloom ? bloomGain(post.levels, BLOOM.scatter, BLOOM.strength * postState.k) * postState.ramp * plugins.reduce('post.bloom', 1) : 0, dither: postState.dither ? DITHER_LSB : 0, threshold: postState.threshold, knee: postState.knee,
+    post.write(device.queue, { exposure: expo, gain: PG.post && postState.bloom ? bloomGain(post.levels, BLOOM.scatter, BLOOM.strength * postState.k * (1 + BLOOM.night * (nightOn ? lv.k : 0))) * postState.ramp * plugins.reduce('post.bloom', 1) : 0, dither: postState.dither ? DITHER_LSB : 0, threshold: postState.threshold, knee: postState.knee,
       purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale() });   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
     U.set4('wind', windStorm.speedMs, windNow.travelRad, water.gain, ((clock.t % LOOP) + LOOP) % LOOP);   // M5e: the speed under the outflow (the foam, the glint's floor)
     U.set4('water', LENGTHS[0], LENGTHS[1], LENGTHS[2], LENGTHS[3]);

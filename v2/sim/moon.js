@@ -10,6 +10,10 @@
 //   M.moonAt(hour, out) → { x, y, z, altDeg, azDeg, lit, distKm }   x east, y up, z south (v1's world frame); lit 0–1
 //   M.skyMatrix(hour, out9) → the 3 × 3 row-major matrix from J2000 equatorial (x to RA 0, z to the pole) to world
 //   moonLightShare(altDeg, lit)                        the moon's share of its full light (src/core/milkyway-math.js)
+//   M.setMode('full' | 'tonight'); M.mode               the Time of day's Moon pick: 'full' reads the moon at the same clock hour
+//                                                      on the day of the full moon nearest the map's day (M.fullShiftDays, whole
+//                                                      days: the sun and the stars keep the map's day); 'tonight' the real phase
+//   fullMoonShift(place)                               those whole days (−15 … +15)
 import { timeAt } from '../../src/sim/place.js';
 import { makePlace } from './sun.js';
 
@@ -75,18 +79,36 @@ export function litFraction(sun, moon) {
 }
 
 const EARTH_KM = 6371;
-export function createMoon(place = makePlace()) {
+export const MOON_MODES = Object.freeze(['tonight', 'full']);
+// the whole days from the map's day to the night of the nearest full moon: the day whose local midnight has the largest lit
+// fraction (the elongation nearest 180°), searched over ±15 days
+export function fullMoonShift(place = makePlace()) {
+  const { date, utcOffsetH } = place;
+  let best = 0, bestLit = -1;
+  for (let k = -15; k <= 15; k++) {
+    const d = daysJ2000(timeAt(24, { date, utcOffsetH }) + k * 86400000);
+    const se = sunEcliptic(d), me = moonEcliptic(d);
+    const lit = litFraction(eclipticToEquatorial(se.lonDeg, 0, se.obliqDeg), eclipticToEquatorial(me.lonDeg, me.latDeg, se.obliqDeg));
+    if (lit > bestLit + 1e-9) { bestLit = lit; best = k; }
+  }
+  return best;
+}
+export function createMoon(place = makePlace(), { mode = 'tonight' } = {}) {
   const { latDeg, lonDeg, utcOffsetH, date } = place;
   const phi = latDeg * DEG;
   const out = { x: 0, y: -1, z: 0, altDeg: -90, azDeg: 0, lit: 0, distKm: 385000 };   // reused: no allocation per call
   const eqS = { ra: 0, dec: 0 }, eqM = { ra: 0, dec: 0 }, tmp = { x: 0, y: 0, z: 0 };
   const msAt = (hour) => timeAt(hour, { date, utcOffsetH });
-  return {
-    place,
+  const fullShiftDays = fullMoonShift(place);
+  let shiftMs = 0;
+  const M = {
+    place, fullShiftDays,
+    get mode() { return shiftMs ? 'full' : 'tonight'; },
+    setMode(m) { shiftMs = m === 'full' ? fullShiftDays * 86400000 || 1 : 0; return M.mode; },   // || 1: a map day that is the full moon still reads 'full'
     // the moon at the local clock hour: its topocentric direction in the world frame, altitude and azimuth (deg, from
     // north through east), lit fraction and distance
     moonAt(hour, o = out) {
-      const d = daysJ2000(msAt(hour));
+      const d = daysJ2000(msAt(hour) + shiftMs);
       const se = sunEcliptic(d), me = moonEcliptic(d);
       const s = eclipticToEquatorial(se.lonDeg, 0, se.obliqDeg); eqS.ra = s.ra; eqS.dec = s.dec;
       const m = eclipticToEquatorial(me.lonDeg, me.latDeg, se.obliqDeg); eqM.ra = m.ra; eqM.dec = m.dec;
@@ -116,4 +138,6 @@ export function createMoon(place = makePlace()) {
       return o;
     },
   };
+  M.setMode(mode);
+  return M;
 }

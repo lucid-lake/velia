@@ -709,7 +709,7 @@ ${CLOUD_READ(1)}`;
 // geometry: the near side's normal against the sun's direction, an earthshine floor), v1's real ratio to the sun's disc
 // (NIGHT.moonDisc), dimmed by the air's transmittance; soft at the limb. 0 off the disc or under the horizon
 export const MOON_WGSL = `
-const MOON_RAD = ${(0.26 * Math.PI / 180).toFixed(7)}; const MOON_DISC = ${NIGHT.moonDisc};
+const MOON_RAD = ${(0.26 * NIGHT.moonScale * Math.PI / 180).toFixed(7)}; const MOON_DISC = ${NIGHT.moonDisc};
 fn moonDisc(d: vec3f) -> vec3f {
   let m = F.moon.xyz; let c = dot(d, m);
   if (c < cos(MOON_RAD * 1.3) || m.y < -0.03) { return vec3f(0.0); }
@@ -720,7 +720,7 @@ fn moonDisc(d: vec3f) -> vec3f {
   let lit = max(dot(n, normalize(F.sun.xyz)), 0.0) * 0.98 + 0.02;
   let edge = 1.0 - smoothstep(0.985, 1.02, r);
   let rCam = Rg + F.sky.z;
-  return vec3f(MOON_DISC) * lit * edge * transAt(rCam, m.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), m, Rg) * -1.0);
+  return vec3f(MOON_DISC * mix(1.0, ${NIGHT.moonNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0))) * lit * edge * transAt(rCam, m.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), m, Rg) * -1.0);
 }`;
 export const SKY_DRAW_WGSL = (frameStruct, fullscreen) => `diagnostic(off, derivative_uniformity);
 ${frameStruct}

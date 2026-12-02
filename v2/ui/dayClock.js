@@ -20,7 +20,7 @@
 //                      target, no beacon (owner, 2026-11-18: "When I click Fireworks, I always see a huge beacon beam … no
 //                      need to do that"); the player's own target stays as it was
 //   const dc = createDayClock({ clock, fireworks, show, stars, say, veil, reduced });
-//   dc.menu → viewSwitch's clockMenu ({ rows, current, pick })   dc.step(dt) each real frame in every mode (the fade)
+//   dc.menu → viewSwitch's clockMenu ({ rows, current, pick, moon }: moon the page's Moon pick ({ rows, current, pick }) or null)   dc.step(dt) each real frame in every mode (the fade)
 //   dc.update(dt) each real Sail frame (the night-sky line)      dc.switching: a pick's fade is under way
 // Pure apart from what it is handed (no DOM): the tests drive it with a fake clock and a fake veil.
 import { timeMenu } from '../../src/ui/timeMenu.js';
@@ -59,7 +59,7 @@ export function starsCue(o = {}) {
 // night-sky line (not under an explicit ?timerate); say(text) the bar's event line; veil(opacity, secs): the page's dark veil
 // (v2/ui/seamanship.js, the sunrise's), null: a pick cuts at once; reduced(): the OS asks for reduced motion (an instant cut);
 // on(name): the feature registry's row (the Fireworks pick and its ✳ are there only where it is on; a phone has none)
-export function createDayClock({ clock, fireworks = false, show = () => null, stars = () => null, cue = true, say = () => {}, veil = null, reduced = () => false, on = (name) => feature(name).on } = {}) {
+export function createDayClock({ clock, fireworks = false, show = () => null, stars = () => null, cue = true, say = () => {}, veil = null, reduced = () => false, on = (name) => feature(name).on, moon = null } = {}) {
   // the menu on v2's clock: v1's timeMenu reads unwrapped hours (hourJump keeps the day and the wind's history running forward);
   // under a fade the pick's target waits for the dark (held), then one cut
   let held = null;   // { h } while a pick is decided but not yet cut
@@ -90,7 +90,7 @@ export function createDayClock({ clock, fireworks = false, show = () => null, st
       else { fade = { phase: 'out', s: 0, h, lift: false }; veil(1, FADE.outS); }   // a pick in the fade-in: dark again from where it is
     }
     return out;
-  } };
+  }, moon };
   const sky = starsCue();
   const lines = [];
   return {

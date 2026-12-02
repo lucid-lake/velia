@@ -71,7 +71,7 @@ export const WATER_FAR = Object.freeze({ near: 250, far: 2500, k: 0.4, up: 0.05,
 // and the path breaks), k its light at a full moon high (HDR, × moonShare), glitter the far facet cells' weight (the sun's
 // is 0.35; faded in over the sun's 4–30 m, so no cell reads near), cap the roll-off's knee (no facet blows white), colour a
 // cool silver
-export const MOON_GLINT = Object.freeze({ k: 0.02, lobe: 2.5, glitter: 1.0, cap: 0.05, colour: [0.86, 0.92, 1.0] });
+export const MOON_GLINT = Object.freeze({ k: 0.16, lobe: 2.5, glitter: 1.0, cap: 0.35, colour: [0.86, 0.92, 1.0] });
 export const SHORE_SOFT_M = 0.35;   // the soft shore: the surface fades in over this much water
 export const FOAM = Object.freeze({ onset: 0.45, full: 0.1, windLo: 5, windHi: 11, cover: 0.35 });
 

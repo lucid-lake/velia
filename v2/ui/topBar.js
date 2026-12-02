@@ -11,7 +11,8 @@
 // and Photo in Cruise's View menu, VHF in the sheet's Sound row, Logbook on the Menu card).
 // The Conditions pill reads the world now, sky → water → ear ("18:50 ☁ · 16 kn S · ♪": the time, the weather beside it, the wind, the
 // note only while music plays; no caret: the whole pill is the button) and opens one navy sheet in the same order:
-// Time of day (the sun strip with the fireworks' marker at the show's time, one segmented bar Dawn · Midday · Golden · Night), Weather
+// Time of day (the sun strip with the fireworks' marker at the show's time, one segmented bar Dawn · Midday · Golden · Night, under
+// it the Moon: Tonight's moon · Full moon), Weather
 // (Clear · Fair · Storm, one segmented bar), Wind (a compass dial of where it blows from, the four levels as one 2 × 2 group), Sound
 // (play / pause, next, the volume across the rest of the row; Cruise's VHF at its end). Each header shows its value on the right.
 // Every control calls the same api the old buttons called.
@@ -212,11 +213,13 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Conditions');
   const timeRows = clockMenu?.rows ?? [], wxRows = weather?.rows ?? [];
   const hourRows = timeRows.filter((r) => r.id !== 'fireworks'), fw = timeRows.some((r) => r.id === 'fireworks') ? fwMark() : null;
+  const moonRows = clockMenu?.moon?.rows ?? [];   // the Moon pick (the day clock's menu.moon): the real phase or a full moon's night
   const radio_ = (attrs, inner) => `<button type="button" role="radio" aria-checked="false" ${attrs}>${inner}</button>`;
   sheet.innerHTML = `
     <section data-s="time"><h3><span>Time of day</span> <b class="tnow"></b></h3>
       <div class="sky"><svg class="strip" viewBox="0 0 280 44" aria-hidden="true"></svg>${fw ? `<button type="button" class="fw" data-t="fireworks" aria-label="Jump to the fireworks, ${fw.time}" data-tip="Jump to the fireworks">${fw.label}</button>` : ''}</div>
-      <div class="seg" role="radiogroup" aria-label="Time of day">${hourRows.map((r) => radio_(`data-t="${r.id}" aria-label="${r.name}"`, SEG_NAMES[r.id] ?? r.name)).join('')}</div></section>
+      <div class="seg" role="radiogroup" aria-label="Time of day">${hourRows.map((r) => radio_(`data-t="${r.id}" aria-label="${r.name}"`, SEG_NAMES[r.id] ?? r.name)).join('')}</div>
+      ${moonRows.length ? `<div class="seg" role="radiogroup" aria-label="Moon">${moonRows.map((r) => radio_(`data-m="${r.id}"`, r.name)).join('')}</div>` : ''}</section>
     ${wxRows.length ? `<section data-s="weather"><h3><span>Weather</span> <b class="xnow"></b></h3>
       <div class="seg" role="radiogroup" aria-label="Weather">${wxRows.map((r) => radio_(`data-w="${r.id}"`, `${svg(WEATHER_ICONS[r.id] ?? '')}${r.name}`)).join('')}</div></section>` : ''}
     <section data-s="wind"><h3><span>Wind</span> <b class="wnow"></b></h3>
@@ -245,6 +248,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // a jump (the four hours, or the show from the strip's ✳: a short fade to dark, the clock set straight there, the fade back in; the ✳
   // closes the sheet; no beacon; the boat, the helm and the camera stay: v2/ui/dayClock.js)
   for (const b of $$('[data-t]')) b.addEventListener('click', (e) => { e.stopPropagation(); if (b === fwBtn && eaten(b)) return; clockMenu?.pick?.(b.dataset.t); if (b.dataset.t === 'fireworks') close(); else paint(true); });
+  for (const b of $$('[data-m]')) b.addEventListener('click', (e) => { e.stopPropagation(); clockMenu?.moon?.pick?.(b.dataset.m); paint(true); });
   for (const b of $$('[data-l]')) b.addEventListener('click', (e) => { e.stopPropagation(); windPick?.set?.(+b.dataset.l); paint(true); });
   for (const b of $$('[data-w]')) b.addEventListener('click', (e) => { e.stopPropagation(); weather?.pick?.(b.dataset.w); paint(true); });
   $('.pp').addEventListener('click', (e) => { e.stopPropagation(); music()?.toggle?.(); paint(true); });
@@ -301,11 +305,13 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     paintMode();
     if (sheet.hidden) return;
     const lv = windPick?.level?.() ?? null, tnow = clockMenu?.current?.() ?? null;
-    const sk = `${k}|${lv}|${tnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}`;
+    const mnow = clockMenu?.moon?.current?.() ?? null;
+    const sk = `${k}|${lv}|${tnow}|${mnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}`;
     if (sk === sheetKey && !force) return;
     sheetKey = sk;
     $('.tnow').textContent = cw.time;
     for (const b of $$('[data-t]')) { const on = b.dataset.t === tnow; b.classList.toggle('on', on); if (b !== fwBtn) b.setAttribute('aria-checked', String(on)); }
+    for (const b of $$('[data-m]')) { const on = b.dataset.m === mnow; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     if (fwBtn) { const show = tnow === 'fireworks'; skyEl.classList.toggle('show', show); fwBtn.textContent = show ? 'Fireworks now' : fw.label; }
     if (fwBtn && tnow === 'fireworks') nowG.innerHTML = '';   // in the show the lit ✳ is the time now (the moon sat on it)
     else if (Number.isFinite(hr)) {

@@ -12,6 +12,7 @@ export const NEWS_V2 = [
   { date: '2026-12-02', text: 'Loose braided ropes lie on the deck: sheet heaps, hung coils, tails by the winches. A phone gets a lighter set.', see: 'Look down at the deck from the helm.' },
   { date: '2026-12-02', text: 'The crew moves like sailors: a hand on the boat, weight over the new foot first, and their weight trims the boat. On a computer or tablet.', see: 'Tack and watch the crew.' },
   { date: '2026-12-02', text: 'Cruise sails a scenic round from every start, and the Auto camera takes turns between Boat and Cinematic.', see: 'Choose Cruise, then Auto in the camera.' },
+  { date: '2026-12-02', text: 'Moonlit nights: a full moon you can pick, its silver path on the waves, and its light on the wet hull and deck.', see: 'Pick Night and Full moon in Time of day.' },
   { date: '2026-12-02', text: 'Route cards work like a map app: a destination, its stops and legs, and a route list. Legs bend round land.', see: 'Open the chart and pick a place, then add stops.', touchSee: 'Open the chart and tap a place, then add stops.' },
   { date: '2026-12-02', text: 'Binoculars zoom 2 to 12 times: click to sail there or add a stop, right-click to remove one. Not on a phone.', see: 'Raise the binoculars from the cockpit.' },
   { date: '2026-12-02', text: 'Before you start, an anchorage on the chart offers Start nearby and sail here.', see: 'Open the chart on the first card, pick an anchorage.', touchSee: 'Open the chart on the first card, pick an anchorage.' },
