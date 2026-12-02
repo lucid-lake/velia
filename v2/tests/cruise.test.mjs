@@ -6,6 +6,7 @@
 // five views on the boat; the chart objects v2 ships are v1's page's (tools/v2-cruise-bake.mjs); the clock's new schedule.
 // The browser half: v2/tests/pages/cruise.page.mjs.
 import test from 'node:test';
+// (crew: false: the boat sim's crew weight, v2/sim/crewWeight.js, left out: v1 has no crew)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -34,7 +35,7 @@ const W = chillWorld({ seed: 1, hour: parseFloat(CHILL.hour) });
 const sunAt = (t) => Math.asin(analyticSun(((W.clock(t) % 24) + 24) % 24).y) / DEG;
 // v2's boat on a flat sea over v1's terrain and v1's Cruise wind (the same world v1's headless voyage sails), and the voyage
 function cruiseOnV2({ flags = {}, sun = { v: 0 } } = {}) {
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind: W.wind, start: START });
+  const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind: W.wind, start: START });
   const V = createCruiseVoyage({ B, lake: W.terrain, wind: W.wind, seed: 1, flags, chartIn: { shoreline: W.shoreline, harbour: W.harbour }, sun: () => sun.v });
   return { B, V, sun };
 }
@@ -227,7 +228,7 @@ test('chart objects: v2/cruise/chartWorld.json is v1\'s page (the real piers, th
   const rows = chartInputs(JSON.parse(now));
   assert.ok(rows.shoreline.piers.length > 10 && rows.shoreline.piers.every((p) => Number.isFinite(p.x) && Number.isFinite(p.length)));
   assert.deepEqual(rows.harbour.boats, [], 'the slips empty, as v1\'s page');
-  const { V } = (() => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind: W.wind, start: START }); return { V: createCruiseVoyage({ B, lake: W.terrain, wind: W.wind, chartIn: rows }) }; })();
+  const { V } = (() => { const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind: W.wind, start: START }); return { V: createCruiseVoyage({ B, lake: W.terrain, wind: W.wind, chartIn: rows }) }; })();
   assert.ok(V.chart.objects.length > 0);
 });
 

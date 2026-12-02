@@ -1,5 +1,5 @@
 // K1 knockdown (?knockdown=1): the large-angle curve, the heel below 35° unchanged, the watch's events, and
-// a set-up gust (14 kn, then 43 kn on the beam over 3 s for 11 s, reef 0, the sheet held where it is) that easing and reef A
+// a set-up gust (14 kn, then 44 kn on the beam over 3 s for 11 s, reef 0, the sheet held where it is) that easing and reef A
 // survive by at least 5° under 55°; a luff alone does not (on a reach she is already rounding up: the rudder has lost its
 // grip); the new sailor's crew, a little late in storm gusts, can still be knocked down; the flag off changes nothing.
 import { test } from 'node:test';
@@ -42,8 +42,8 @@ test('below 35°: the default wind close-hauled heels exactly as today with the 
   assert.equal(on.B.knockdown.count, 0); assert.equal(on.B.knockdown.warnings, 0);
 });
 
-// the set-up gust: 14 kn, a 43 kn gust from t = 20 s (a 3 s rise, 2 s fall, 14 s in all), TWA 80, reef 0; act(inp, B) after the warning
-function gustRun({ gust = 43, crew = false, reef = 0, act = null, on = true, secs = 45 } = {}) {
+// the set-up gust: 14 kn, a 44 kn gust from t = 20 s (was 43 before the crew's weight entered the roll, v2/sim/crewWeight.js) (a 3 s rise, 2 s fall, 14 s in all), TWA 80, reef 0; act(inp, B) after the warning
+function gustRun({ gust = 44, crew = false, reef = 0, act = null, on = true, secs = 45 } = {}) {
   let t = 0;
   const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + (gust - 14) * k) * KN; };
   const wind = { sample: () => ({ vx: 0, vz: sp() }) };
@@ -83,7 +83,7 @@ test('the new sailor (crew trim, late in storm gusts) can still be knocked down;
   const strong = gustRun({ gust: 28, crew: true });
   assert.equal(strong.K.count, 0, `28 kn: ${strong.mx.toFixed(1)}°`);
   const r = gustRun({ crew: true });
-  assert.ok(r.K.count >= 1, `43 kn: ${r.mx.toFixed(1)}°`);
+  assert.ok(r.K.count >= 1, `44 kn: ${r.mx.toFixed(1)}°`);
 });
 
 test('the flag off: no watch, no events, the same boat as before', () => {
@@ -95,7 +95,7 @@ test('the flag off: no watch, no events, the same boat as before', () => {
 
 test('Cruise never: a boat its autopilot sails is not watched, in the same gust', () => {
   let t = 0;
-  const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + 29 * k) * KN; };
+  const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + 30 * k) * KN; };
   const B = createBoatSim({ water: waterFor(() => 0), wind: { sample: () => ({ vx: 0, vz: sp() }) }, start: { x: START.x, z: START.z, headingDeg: -80, speed: 3 }, flags: { knockdown: true } });
   B.setReef(0, { silent: true });
   const heard = []; B.onKnockdown = (e) => heard.push(e); B.onKnockdownWarn = (e) => heard.push(e);
@@ -108,7 +108,7 @@ test('Cruise never: a boat its autopilot sails is not watched, in the same gust'
 test('the event names the gust and the trim; a fresh start (place) clears the excursion and the look', () => {
   const r = gustRun();
   const kd = r.K.events.find((e) => e.type === 'knockdown');
-  assert.ok(kd.gustKn >= 40 && kd.gustKn <= 43.5, `gust ${kd.gustKn}`);
+  assert.ok(kd.gustKn >= 40 && kd.gustKn <= 44.5, `gust ${kd.gustKn}`);
   assert.ok(Number.isFinite(kd.boomDeg) && kd.reef === 0);
   let placed = 0; r.B.onPlaced = () => placed++;
   for (let i = 0; i < 60; i++) r.B.camera(1 / 60);
@@ -120,7 +120,7 @@ test('the event names the gust and the trim; a fresh start (place) clears the ex
 // again (fix 2026-11-28: place() built the physics without it, so a second gust only heeled her to the small-angle model's limit)
 test('a fresh start (place) keeps the knockdown model: the same gust knocks her down again', () => {
   let t = 0;
-  const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + 29 * k) * KN; };
+  const sp = () => { const k = Math.min(1, Math.max(0, (t - 20) / 3)) * Math.min(1, Math.max(0, (34 - t) / 2)); return (14 + 30 * k) * KN; };
   const B = createBoatSim({ water: waterFor(() => 0), wind: { sample: () => ({ vx: 0, vz: sp() }) }, start: { x: START.x, z: START.z, headingDeg: -80, speed: 3 }, flags: { knockdown: true } });
   B.place({ x: START.x, z: START.z, headingDeg: -80, speed: 3 });
   assert.equal(B.phys.P.knockdown, true);

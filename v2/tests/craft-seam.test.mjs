@@ -7,6 +7,7 @@
 // between platforms (a Mac's arm64 against CI's Linux x64), which moves these states by under 1e-14, while a changed step
 // moves them by far more (a 0.008 % change to the air density: 3e-4 m). A mismatch means a boat steps differently: fix the code, never the pin.
 import test from 'node:test';
+// (crew: false: the boat sim's crew weight, v2/sim/crewWeight.js, left out: v1 has no crew)
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ const st = (p) => { const s = p.state; return [s.x, s.z, s.heading, s.u, s.v, s.
 
 function playerBoat() {
   const wind = { sample: (x, z, t) => { const v = steadyWind(6, 200)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind });
+  const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind });
   const out = [];
   for (let i = 0; i < 600; i++) B.step(1 / 60, { steer: i < 300 ? 0.4 : -0.2, pull: 0 });
   out.push(st(B.phys));

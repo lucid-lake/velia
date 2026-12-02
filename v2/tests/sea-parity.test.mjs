@@ -5,6 +5,7 @@
 // the same heights as v1's; the Sail wind's options (src/sail/options.js); and the sailing trace: v1's hull frame and film
 // contract against v2's boat on the same wind, start and helm.
 import test from 'node:test';
+// (crew: false: the boat sim's crew weight, v2/sim/crewWeight.js, left out: v1 has no crew)
 import assert from 'node:assert/strict';
 import { LENGTHS, N, CPU_CASCADES, hsLaw, seaWeights, seaTables, composeSea, bayShares, fetchAt, significantHeight, jonswapParams, omega, V1_SEA } from '../sim/spectrum.js';
 import { sailWindOptions } from '../sim/wind.js';
@@ -108,7 +109,7 @@ test('the sailing trace: v2\'s boat on v1\'s wind, start and film helm sails v1\
   const helm = new Helm({ rudderMaxDeg: hull.phys.P.rudder.maxDeg }), h0 = START.headingDeg * Math.PI / 180;
   // v2: the boat sim on its own WindField (the same options) and the same water, the film contract
   let tt = 0;
-  const B = createBoatSim({ water: waterFor((x, z) => sea(x, z, tt)), heightAt, wind: wind(), start: START, flags: {} });
+  const B = createBoatSim({ crew: false, water: waterFor((x, z) => sea(x, z, tt)), heightAt, wind: wind(), start: START, flags: {} });
   const rows = [];
   for (let k = 0; k < 40 * 60; k++) {
     const t = k / 60;
