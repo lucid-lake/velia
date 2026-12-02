@@ -628,6 +628,31 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   const FYA = [0, 0]; let hasFya = false;
   const HK = [0, 0, 0], RIDE = [0, 0, 0], TA = [0, 0, 0], TB = [0, 0, 0], WALK = [[0, 0, 0], [0, 0, 0]], WANT = [[0, 0], [0, 0]], WYAW = [0, 0], HIPXZ = [0, 0, 0];
   const WS = { init: false, t: 0, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0 };   // the pelvis's weight shift over the stance foot (GAIT)
+  // the body over its feet (STEP, 2026-12-01): walking, both legs are never straight at once: if both feet are further from
+  // their hip joints (hipX, hipY off the pelvis) than legFrac of the leg (legM: the figure's thigh + shin, all × its scale; legFrac
+  // kept well short of straight, as the rig's pelvis tilts with the lean), the hips sink until the nearer one bends (at most
+  // dropM; down over downS, up over upS): a long step bends the knees under a lower body instead of
+  // the hips running ahead of two straight legs
+  const STEP = Object.freeze({ legM: 0.876, hipX: 0.112, hipY: -0.07, legFrac: 0.85, dropM: 0.16, downS: 0.04, upS: 0.15 });
+  const LD = { t: -1, drop: 0 };
+  function stepHold(T, Q, sc) {
+    const dt = LD.t < 0 ? 0 : Math.min(0.1, Math.max(0, st.t - LD.t)); LD.t = st.t;
+    const moving = !!(st.mv && (st.mv.cross || st.mv.walk));
+    // the knees: never both straight
+    let drop = 0;
+    if (moving) {
+      const r = acrossOf(Q.a), L = STEP.legFrac * STEP.legM * sc, fy = D.sole + 0.085 * sc, hy = T.hip[1] + STEP.hipY * sc; let need = Infinity, both = true;
+      for (let f = 0; f < 2; f++) {
+        const o = FEET.foot(f), k = f === 1 ? 1 : -1, hx = T.hip[0] + r[0] * k * STEP.hipX * sc, hz = T.hip[2] + r[2] * k * STEP.hipX * sc;
+        const hor = Math.hypot(o.x - hx, o.z - hz), v = hy - (fy + o.lift), d = Math.hypot(hor, v);
+        if (d <= L) { both = false; break; }
+        need = Math.min(need, v - Math.sqrt(Math.max(0, L * L - hor * hor)));
+      }
+      if (both && need < Infinity) drop = clamp(need, 0, STEP.dropM);
+    }
+    LD.drop += (drop - LD.drop) * Math.min(1, dt / (drop > LD.drop ? STEP.downS : STEP.upS));   // (down quickly, up eased: no jump)
+    T.hip[1] -= LD.drop;
+  }
   function crew(sc) {
     const T = TC, heel = P.heel ?? 0, hold = st.hold, b = st.body.crew, w = want.crew;
     let Q; hasFya = false;
@@ -780,6 +805,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       Q.wa += G.leanPerM * WS.x; Q.wf -= G.leanPerM * WS.z;   // (wf: + toward the bow, -z)
     }
     T.hip[0] = Q.hip[0] + WS.x; T.hip[1] = Q.hip[1] + b.y + WS.y; T.hip[2] = Q.hip[2] + WS.z;
+    stepHold(T, Q, sc);
     // the gaze (render/boat/crewMind.js) on her seat: the head turns first (a quick, well damped spring), the chest follows a share
     // of it (seated, up to 26°); elsewhere the pose's own head
     let yT = Q.hy, pT = Q.hp, twT = 0;
