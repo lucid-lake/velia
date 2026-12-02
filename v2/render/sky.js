@@ -420,7 +420,7 @@ const APN = ${AP.size}u; const APS = ${AP.slices}u; const APMAX = ${AP.maxKm.toF
   }
   let uv = (vec2f(g.xy) + 0.5) / f32(APN);
   let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-  let a = F.invViewProj * vec4f(ndc, 1.0, 1.0); let b = F.invViewProj * vec4f(ndc, 0.5, 1.0);
+  let a = F.invViewProj * vec4f(ndc, 1.0, 1.0); let b = F.invViewProj * vec4f(ndc, 0.0, 1.0);   // the far plane: f32-safe (render/shaders.js viewDir)
   let d = normalize(b.xyz / b.w - a.xyz / a.w);
   let rCam = Rg + F.sky.z; let o = vec3f(0.0, rCam, 0.0); let s = normalize(F.sun.xyz);
   let c = dot(d, s); let pR = phaseR(c); let pM = phaseM(c);

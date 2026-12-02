@@ -14,7 +14,9 @@ ${wgslStruct()}
 `;
 
 // a fullscreen triangle at the far plane (M2: reversed z, so the far plane is z = 0, and the depth buffer is cleared to
-// 0); the view ray is unprojected through invViewProj from the near plane (z = 1) to a farther point (z = 0.5)
+// 0); the view ray is unprojected through invViewProj from the near plane (z = 1) to the far plane (z = 0). Not z = 0.5:
+// that point sits only 2 near-planes out, and its world xyz in f32 (km from the origin, ulp ~1 mm) left the ray ~1° off
+// at the helm's 0.08 m near plane, a per-pixel error that moved with the camera (the clouds and the sun smeared and shook)
 export const FULLSCREEN = `
 struct VOut { @builtin(position) pos: vec4f, @location(0) ndc: vec2f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
@@ -23,7 +25,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) ndc: vec2f }
 }
 fn viewDir(ndc: vec2f) -> vec3f {
   let a = F.invViewProj * vec4f(ndc, 1.0, 1.0);
-  let b = F.invViewProj * vec4f(ndc, 0.5, 1.0);
+  let b = F.invViewProj * vec4f(ndc, 0.0, 1.0);
   return normalize(b.xyz / b.w - a.xyz / a.w);
 }`;
 
