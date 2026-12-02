@@ -68,3 +68,29 @@ export function createAutoCams({ seed = 1, S = AUTO } = {}) {
     },
   };
 }
+
+// Auto's move between two poses round the boat (c: her centre now): the eye travels round her on an arc (the bearing the short
+// way, the distance on a log scale, the height in a line), and the look keeps each end's own framing of her (its yaw and pitch
+// off the line to her centre, blended), so she stays in frame and the eye never cuts past her hull or sails. e: 0 (a) to 1 (b).
+// a is a pose relative to her centre when the move began ({ pos, target } minus that centre), so its end travels with her.
+const yawPitchOf = (v) => [Math.atan2(v[0], -v[2]), Math.atan2(v[1], Math.hypot(v[0], v[2]))];
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const mix = (x, y, e) => x + (y - x) * e;
+export function relPose(p, c) { return { ...p, pos: [p.pos[0] - c[0], p.pos[1] - c[1], p.pos[2] - c[2]], target: [p.target[0] - c[0], p.target[1] - c[1], p.target[2] - c[2]] }; }
+export function orbitEase(aRel, b, c, e) {
+  if (e >= 1) return b;
+  const bRel = relPose(b, c);
+  const polar = (p) => { const r = Math.max(0.5, Math.hypot(p.pos[0], p.pos[2])); return { r, az: Math.atan2(p.pos[2], p.pos[0]), h: p.pos[1] }; };
+  // each end's framing: the look's yaw and pitch off the line from the eye to her centre
+  const frame = (p) => { const [ly, lp] = yawPitchOf([p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]]), [cy, cp] = yawPitchOf([-p.pos[0], -p.pos[1], -p.pos[2]]); return [wrapA(ly - cy), lp - cp]; };
+  const A = polar(aRel), B = polar(bRel), fa = frame(aRel), fb = frame(bRel);
+  const r = Math.exp(mix(Math.log(A.r), Math.log(B.r), e)), az = A.az + wrapA(B.az - A.az) * e, h = mix(A.h, B.h, e);
+  const pos = [Math.cos(az) * r, h, Math.sin(az) * r];
+  const [cy, cp] = yawPitchOf([-pos[0], -pos[1], -pos[2]]);
+  const ly = cy + mix(fa[0], fa[0] + wrapA(fb[0] - fa[0]), e), lp = Math.max(-1.4, Math.min(1.4, cp + mix(fa[1], fb[1], e)));
+  const d = [Math.sin(ly) * Math.cos(lp), Math.sin(lp), -Math.cos(ly) * Math.cos(lp)];
+  const au = aRel.up ?? [0, 1, 0], bu = b.up ?? [0, 1, 0], up = [mix(au[0], bu[0], e), mix(au[1], bu[1], e), mix(au[2], bu[2], e)], ul = Math.hypot(...up) || 1;
+  const w = [pos[0] + c[0], pos[1] + c[1], pos[2] + c[2]];
+  return { pos: w, target: [w[0] + d[0] * 10, w[1] + d[1] * 10, w[2] + d[2] * 10], up: up.map((x) => x / ul), fov: mix(aRel.fov, b.fov, e),
+    near: Math.exp(mix(Math.log(aRel.near ?? 0.5), Math.log(b.near ?? 0.5), e)) };
+}

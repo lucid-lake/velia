@@ -18,7 +18,7 @@ import { CruisePilot } from '../../src/sim/modes/chill/pilot.js';
 import { CHILL } from '../../src/sim/modes/chill/params.js';
 import { Director, SHOTS } from '../../src/modes/chill/director.js';
 import { createCameraRig } from '../../src/modes/chill/rig.js';
-import { startChoice, createAutoCams, URL_VIEWS } from './cameras.js';
+import { startChoice, createAutoCams, URL_VIEWS, relPose, orbitEase } from './cameras.js';
 import { sightClear } from '../../src/forest/crowns.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
 import { createChannelHelm } from '../sim/channelHelm.js';
@@ -47,7 +47,8 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
   const director = new Director({ heightAt: lake.heightAt, seed, only });
   let choice = startChoice(flags);   // the player's camera: 'auto' (the Boat view and Cinematic in turn), 'above', 'helm', or a link's view
   const auto = createAutoCams({ seed }); if (choice !== 'auto') auto.stop();
-  let autoShot = null;   // the director's shot a move into Cinematic is easing toward (a cut mid-move re-aims the move from the pose on screen)
+  // Auto's move under way: { from (relative to her centre), t, dur, shot (the director's shot it eases toward) }; shown: the pose on screen
+  let amove = null, shown = null;
   const rig = createCameraRig({ terrain: lake, follow: B.follow, view: startCamera(flags), solid, sky: () => null, helm: sloopCameras(B.phys.vessel).helm });
   if (flags.coursecam) rig.above.toggle();
   if (solid) director.solid = solid.at;
@@ -65,21 +66,32 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     else if (was) nav.path = null;   // through: the navigator re-plans from here
   };
 
-  // Auto's turn: the sequencer asks for a switch; it is one eased move from the pose on screen (./cameras.js AUTO), never a cut
+  // Auto's turn: the sequencer asks for a switch; it is one move round her from the pose on screen (./cameras.js orbitEase,
+  // AUTO's 3–6 s by distance, a smoothstep), never a cut. A director's cut during a move into Cinematic re-aims it from the pose on screen
   const far = (a, b) => (a && b ? Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) : 0);
+  const centre = () => { const s = B.state; return [s.x, 1.5, s.z]; };
+  const smooth = (u) => { const t = Math.min(1, Math.max(0, u)); return t * t * (3 - 2 * t); };
   function sequence(dt, fp, dp, look) {
     const sh = director.shot;
     const want = auto.step(dt, { swingIdle: swing.phase === 'wait', drag: !!look, shotAge: sh ? B.t - sh.t0 : 1e9, shotLeft: sh ? sh.t0 + sh.len - B.t : 1e9 });
     if (want && want !== rig.view) {
-      const from = rig.last;
-      rig.set(want);
-      if (from) rig.move.begin(from, auto.moveS(far(from, want === 'cinematic' ? dp : fp)));
-      autoShot = want === 'cinematic' ? sh : null;
-    } else if (autoShot && rig.view === 'cinematic' && rig.move.moving && director.shot !== autoShot) {
-      // the director cut while the move was under way: ease on from the pose on screen to its new shot
-      const left = Math.max(1.5, (1 - rig.move.k) * rig.move.dur);
-      autoShot = director.shot; if (rig.last) rig.move.begin(rig.last, left);
-    } else if (autoShot && !rig.move.moving) autoShot = null;
+      rig.set(want); rig.move.begin(null);   // the rig's own 1 s move off: Auto's move instead
+      if (shown) amove = { from: relPose(shown, centre()), t: 0, dur: auto.moveS(far(shown, want === 'cinematic' ? dp : fp)), shot: want === 'cinematic' ? sh : null };
+    } else if (amove?.shot && rig.view === 'cinematic' && director.shot !== amove.shot && shown) {
+      amove = { from: relPose(shown, centre()), t: 0, dur: Math.max(1.5, amove.dur - amove.t), shot: director.shot };
+    }
+  }
+  function present(pose, dt) {
+    if (amove) {
+      amove.t += dt;
+      if (amove.t >= amove.dur || choice !== 'auto') amove = null;
+      else {
+        pose = orbitEase(amove.from, pose, centre(), smooth(amove.t / amove.dur));
+        const fl = lake.heightAt(pose.pos[0], pose.pos[2]) + 3;   // never under the director's own floor over land
+        if (pose.pos[1] < fl) pose = { ...pose, pos: [pose.pos[0], fl, pose.pos[2]], target: [pose.target[0], pose.target[1] + fl - pose.pos[1], pose.target[2]] };
+      }
+    }
+    shown = pose; return pose;
   }
 
   const V = {
@@ -90,8 +102,10 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     choose(c, { instant = false, restart = false } = {}) {
       if (c === 'auto') {
         if (choice === 'auto' && !restart) return choice;
-        choice = 'auto'; auto.resume(); autoShot = null; rig.set('astern', { instant });
-      } else if (URL_VIEWS.includes(c)) { choice = c; auto.stop(); autoShot = null; rig.set(c, { instant }); }
+        choice = 'auto'; auto.resume(); rig.set('astern', { instant });
+      } else if (URL_VIEWS.includes(c)) { choice = c; auto.stop(); rig.set(c, { instant }); }
+      if (amove && !instant && shown) rig.move.begin(shown, 1);   // picked mid-move: the rig's move starts from the pose on screen
+      amove = null;
       return choice;
     },
     get attached() { return attached; }, get ticks() { return ticks; },
@@ -142,10 +156,10 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
       if (sw.yaw && B.follow?.c) fp = rotatePose(fp, B.follow.c, sw.yaw);
       const dp = director.update(dt, { t: B.t, boat: { x: s.x, z: s.z, heading: s.heading, sog: s.sog }, sun: sunDir ?? { x: 0, y: 1, z: 0 }, look: nav.target.look, follow: fp, windSpeed: s.trueWind.speed, aspect });
       if (choice === 'auto') sequence(dt, fp, dp, look);
-      return rig.pose(dt, { ride: rp, state: s, fp, dp, look, zoom });
+      return present(rig.pose(dt, { ride: rp, state: s, fp, dp, look, zoom }), dt);
     },
     // does the camera on screen see the hull? (v1's chillApi.sight: the probes)
-    sight() { const p = rig.last, s = B.state; return p && V.solid ? sightClear(V.solid.at, p.pos, [s.x, 1.5, s.z]) : null; },
+    sight() { const p = shown ?? rig.last, s = B.state; return p && V.solid ? sightClear(V.solid.at, p.pos, [s.x, 1.5, s.z]) : null; },
     stats: () => ({ view: rig.view, cam: choice, autoLeft: auto.on ? +auto.leftS.toFixed(1) : null, shot: director.shot?.kind ?? null, round: round?.id ?? null, swing: swing.phase, dest: nav.dest?.name ?? null, helm: attached ? 'cruise' : 'player', ticks, ...nav.stats() }),
     // the safety record at this instant (v1's chillApi.safety: tools/probe_chill.mjs)
     safety() {

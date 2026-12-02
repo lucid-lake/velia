@@ -38,7 +38,8 @@ from Cruise's view when play starts.
 The player picks one of three (`v2/cruise/cameras.js`): **Auto** (the default) alternates the Boat view (Sail's close chase with
 its slow look at her bow, `cruise/frontSwing.js`) for 70–90 s and Cinematic (the director's shots: wide, follow, low, pace, orbit,
 drone; sight lines over the terrain and the lidar crowns) for 20–30 s, both unchanged; each switch is one eased move from the
-pose on screen, 3–6 s by distance at 40 m/s, never a cut. It waits for a bow swing to finish, for a drag to rest 4 s, and for the
+pose on screen round her (the eye on an arc, each end's framing kept, so she stays in frame), 3–6 s by distance at
+40 m/s, never a cut. It waits for a bow swing to finish, for a drag to rest 4 s, and for the
 director's next shot when the current one has under 14 s left; the swing keeps clear of the first 15 s and the last 25 s of a
 Boat turn. **Above** (V: north-up / course-up) and **Helm** stop Auto; picking Auto resumes it on the Boat view. Island left the
 list (2026-12-02); the rig keeps it for v1. `?cruisecam=` still opens on astern, cinematic, above, helm or stars (captures; deck

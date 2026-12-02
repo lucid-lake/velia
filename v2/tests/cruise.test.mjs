@@ -216,7 +216,8 @@ test('Auto: the Boat view and Cinematic in turn, each switch one eased move (no 
   V.place(V.startPose(0)); V.attach();
   assert.equal(V.choice, 'auto'); assert.equal(V.rig.view, 'astern');
   const dt = 1 / 30, views = [], cuts = new Set();
-  let last = null, worst = 0, n0 = V.director.cuts.length;
+  let last = null, worst = 0, outside = 0, n0 = V.director.cuts.length;
+  const norm3 = (v) => { const L = Math.hypot(...v) || 1; return v.map((x) => x / L); };
   for (let i = 0; i < 30 * 200; i++) {
     const was = V.rig.view, p = V.frame(dt, dt, { aspect: 16 / 9, sunDir: { x: 0.3, y: 0.5, z: 0.8 } });
     const cut = V.director.cuts.length !== n0; n0 = V.director.cuts.length;
@@ -224,11 +225,17 @@ test('Auto: the Boat view and Cinematic in turn, each switch one eased move (no 
     // a jump counts unless it is the director's own cut while Cinematic is on screen and settled (its shots cut by design)
     if (last && !(cut && V.rig.view === 'cinematic' && !V.rig.move.moving && was === 'cinematic')) worst = Math.max(worst, Math.hypot(p.pos[0] - last.pos[0], p.pos[1] - last.pos[1], p.pos[2] - last.pos[2]));
     if (cut) cuts.add(i);
+    // her centre on screen every frame (normalised device coordinates within ±1)
+    const f = norm3([p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]]), r = norm3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const s = B.state, q = [s.x - p.pos[0], 1.5 - p.pos[1], s.z - p.pos[2]], zc = q[0] * f[0] + q[1] * f[1] + q[2] * f[2], tv = Math.tan(p.fov * DEG / 2);
+    const nx = (q[0] * r[0] + q[1] * r[1] + q[2] * r[2]) / (zc * tv * 16 / 9), ny = (q[0] * u[0] + q[1] * u[1] + q[2] * u[2]) / (zc * tv);
+    outside = Math.max(outside, zc > 0 ? Math.max(Math.abs(nx), Math.abs(ny)) : 9);
     last = p;
   }
   assert.ok(views.length >= 2 && views[0].to === 'cinematic' && views[1].to === 'astern', `Boat → Cinematic → Boat (${JSON.stringify(views)})`);
   assert.ok(views[0].t >= 70 && views[0].t <= 70 + 90, `the first Boat turn ${views[0].t.toFixed(1)} s`);
   assert.ok(views.every((v) => v.to !== 'cinematic' || v.swing === 'wait'), 'never mid-swing');
+  assert.ok(outside < 0.95, `her centre on screen every frame (worst |ndc| ${outside.toFixed(2)})`);
   assert.ok(worst < 4, `no jump: at most ${worst.toFixed(2)} m a frame outside the director's own cuts`);
   assert.equal(V.choose('helm'), 'helm'); assert.equal(V.rig.view, 'helm');
   for (let i = 0; i < 30 * 150; i++) V.frame(dt, dt, { aspect: 16 / 9 });
