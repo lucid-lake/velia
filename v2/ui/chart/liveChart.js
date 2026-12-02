@@ -55,7 +55,7 @@ import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the har
 import { SIZES, BOOKMARKS, INK, NIGHT_INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
-import { createEdgePan, edgeCursor, leaveSide } from './edgePan.js';
+import { createEdgePan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
 const GROUND_URLS = Object.freeze({
@@ -879,9 +879,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     else ptrOut = null;
     ptrAt = null; if (!press) setHover(null);
   });
-  const onBlur = () => { ptrAt = null; ptrOut = null; };   // the window lost focus or was hidden: the edge pan stops
+  // the west band over the panel (owner, 2026-12-01: "move to the left of the menu card should also trigger map move"): the window's own
+  // left edge, EDGE.bandPx wide, counts as the map's west edge; out past it, the map keeps moving west until the mouse comes back
+  const westBand = (e) => { const r = el.getBoundingClientRect?.(); return !!r && e.clientX - r.left <= EDGE.bandPx && e.clientY >= r.top && e.clientY <= r.bottom; };
+  const onWinMove = (e) => { if (e.pointerType === 'touch') return; ptrWest = !press && !pinch && !el.hidden && westBand(e); };
+  const onWinOut = (e) => { if (e.relatedTarget == null && e.pointerType !== 'touch' && !press && !pinch && westBand(e)) ptrWest = true; };
+  globalThis.addEventListener?.('pointermove', onWinMove, true);
+  globalThis.document?.addEventListener?.('pointerout', onWinOut, true);
+  const onBlur = () => { ptrAt = null; ptrOut = null; ptrWest = false; };   // the window lost focus or was hidden: the edge pan stops
   const onBack = () => { ptrOut = null; };   // the pointer came back into the window (anywhere), or pressed
-  const onEsc = (e) => { if (e.key === 'Escape') ptrOut = null; };
+  const onEsc = (e) => { if (e.key === 'Escape') { ptrOut = null; ptrWest = false; } };
   const onVis = () => { if (globalThis.document?.hidden) onBlur(); };
   globalThis.addEventListener?.('blur', onBlur);
   globalThis.addEventListener?.('pointerover', onBack, true);
@@ -903,7 +910,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- the edge pan (edgePan.js): a mouse resting in a band at the free map's edge moves the map, after a short delay ----
   const edge = createEdgePan();
-  let ptrAt = null, ptrOut = null, edgeDir = null;   // ptrAt: the mouse on the map's canvas (px), null off it; ptrOut: { sx, sy } the side it left the window by; edgeDir: the direction the map moves now
+  let ptrAt = null, ptrOut = null, ptrWest = false, edgeDir = null;   // ptrWest: the mouse at the window's left edge over the panel (or gone out past it): the map moves west (owner, 2026-12-01)   // ptrAt: the mouse on the map's canvas (px), null off it; ptrOut: { sx, sy } the side it left the window by; edgeDir: the direction the map moves now
   function setEdge(dir) {
     if (dir === edgeDir) return;
     edgeDir = dir;
@@ -912,7 +919,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   function stepEdge(dt) {
     const on = shown && !destroyed && !!edgePan() && !touch() && W > 0;
-    const v = edge.step(dt, { x: ptrAt?.x ?? null, y: ptrAt?.y ?? null, out: ptrOut, w: W - ins.right, h: H, left: ins.left, held: !!press || !!pinch, on });
+    const v = edge.step(dt, { x: ptrAt?.x ?? null, y: ptrAt?.y ?? null, out: ptrOut ?? (ptrWest && !ptrAt ? { sx: -1, sy: 0 } : null), w: W - ins.right, h: H, left: ins.left, held: !!press || !!pinch, on });
     if (!v.dir) { setEdge(null); return; }
     const before = view;
     anim = null; following = false;
@@ -1052,7 +1059,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     destroy() {
       destroyed = true; show(false);
-      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
+      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
       clearInterval(uxTimer); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };
