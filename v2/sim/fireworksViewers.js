@@ -15,7 +15,7 @@ import DATA from './fireworksViewers.json' with { type: 'json' };
 
 export { DATA as VIEWERS };
 export const VIEWER = Object.freeze({
-  personPx: 1.25, firePx: 3.2, cabinPx: 1.6,   // a point's size on screen (px at 720 lines: render/fireworks.js LAMP_WGSL)
+  personPx: 2.2, firePx: 3.4, cabinPx: 2.2,   // a point's size on screen (px at 720 lines: render/fireworks.js LAMP_WGSL)
   phoneShare: 0.3, cabinShare: 0.35,           // the share of the people holding a phone up, of the boats with a cabin or cockpit lamp
   mastY: 2.9, cabinY: 1.3,                     // m over the water: the anchor light on the boat's light bar, the cabin's lamp
   anchorMax: 40,                               // the most anchor lights on the glow list (the nearest)

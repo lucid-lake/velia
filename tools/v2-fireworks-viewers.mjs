@@ -30,6 +30,8 @@ export const BEACHES = [
 ];
 // the campground fires (campfire rings in the campgrounds behind the beaches, not on the sand): near which beach, how many
 export const CAMPS = [{ beach: 'camp-richardson', n: 8 }, { beach: 'nevada', n: 6 }];
+// the points' height over the ground (m): a phone or lantern held at about head height, a fire's flames
+export const PERSON_Y = 1.5, FIRE_Y = 0.4;
 export const FLEET = Object.freeze({ n: 56, ringM: [330, 1000], depthM: 4, sepM: 38, marinaM: 160, paddleM: 160, shoreM: 60 });
 
 const h01 = (a, b) => { let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x5bd1e995, 0x85ebca6b)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
@@ -88,7 +90,7 @@ export async function bake() {
     for (const { p } of order) {
       if (pick.length >= b.n) break;
       if (taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
-      taken.push(p); pick.push([r1(p[0]), r1(p[2] + 1.1), r1(p[1])]);
+      taken.push(p); pick.push([r1(p[0]), r1(p[2] + PERSON_Y), r1(p[1])]);
     }
     return { id: b.id, name: b.name, people: pick };
   });
@@ -99,7 +101,7 @@ export async function bake() {
     for (const { p } of order) {
       if (mine.length >= c.n) break;
       if (mine.some((q) => Math.hypot(q[0] - p[0], q[2] - p[1]) < 45)) continue;
-      mine.push([r1(p[0]), r1(p[2] + 0.4), r1(p[1])]);
+      mine.push([r1(p[0]), r1(p[2] + FIRE_Y), r1(p[1])]);
     }
     campfires.push(...mine);
   }

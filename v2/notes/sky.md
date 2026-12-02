@@ -452,7 +452,7 @@ Daily Tribune on Incline's 2025 barge, all read 2026-12-02): "Lights on the Lake
 listed for 2026; drones were grounded by wind in 2022), Incline Village (its 2025 barge sank the night before; 2026 unconfirmed). No
 public show at Zephyr Cove, Homewood, Carnelian Bay, Glenbrook, Sand Harbor or Emerald Bay: the mouth's show is the game's own.
 - **South Lake's viewers** (`sim/fireworksViewers.js`, baked by `tools/v2-fireworks-viewers.mjs` into `sim/fireworksViewers.json`
-  from the terrain's own grids: South Lake's 4 m level, then the lake file's basin and lake levels): 420 people on eight beaches
+  from the terrain's own grids: South Lake's 4 m level, then the lake file's basin and lake levels): 420 people on eight beaches (points at head height, 1.5 m, kept over the drawn ground at runtime: `gpu.liftLamps`, when the barges come out and every 15 s)
   (Lakeview Commons and El Dorado Beach, Lakeside, Nevada, Timber Cove, Pope, Camp Richardson, the Tallac site, Baldwin; each on the
   sand 3 to 40 m from the water, at a person's height), 14 campground fires behind Camp Richardson and Nevada beaches (85 m or more
   back), 56 spectators' boats at anchor 330 to 1,000 m round the barges (4 m of water or more, clear of the marina's way out and the

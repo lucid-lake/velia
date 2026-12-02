@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { VIEWERS, viewerLamps, viewerBoats, anchorLights, VIEWER } from '../sim/fireworksViewers.js';
-import { bake, terrainSampler, FLEET } from '../../tools/v2-fireworks-viewers.mjs';
+import { bake, terrainSampler, FLEET, PERSON_Y } from '../../tools/v2-fireworks-viewers.mjs';
 import { southSite, paddleHold, paddleCruiseOn, PADDLE_CRUISE } from '../sim/fireworksSite.js';
 import { createPaddleWheeler, paddleRoute } from '../sim/paddleWheeler.js';
 import { trafficOf } from '../sim/regions.js';
@@ -23,7 +23,7 @@ test('the people stand on the beaches by the water; the fires burn in the campgr
   for (const b of VIEWERS.beaches) for (const [x, y, z] of b.people) {
     const h = -T.depthAt(x, z), s = T.shoreAt(x, z);
     assert.ok(h > 0.2 && s >= 2 && s <= 42, `${b.id}: on the beach (${h.toFixed(1)} m up, ${s.toFixed(0)} m from the water)`);
-    assert.ok(Math.abs(y - h - 1.1) < 0.2, `${b.id}: the point at a person's height`);
+    assert.ok(Math.abs(y - h - PERSON_Y) < 0.2, `${b.id}: the point at a person's height`);
   }
   for (const [x, , z] of VIEWERS.campfires) assert.ok(T.shoreAt(x, z) >= 85, `a fire ${T.shoreAt(x, z).toFixed(0)} m back from the water`);
 });

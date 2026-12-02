@@ -46,7 +46,8 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   const south = sites.find((q) => q.id === 'south') ?? null;
   const viewersOn = !!south && flags.fwviewers !== false;
   const viewers = viewersOn ? { lamps: viewerLamps(undefined, { tier }), boats: viewerBoats(undefined, { tier }) } : null;
-  let eyeNow = [0, 0, 0], hourNow = P.hour, propsNow = false;
+  let eyeNow = [0, 0, 0], hourNow = P.hour, propsNow = false, liftT = 0;
+  const LIFT_S = 15, VIEWER_LIFT = { person: 1.5, fire: 0.4 };   // s between the viewers' lifts; m over the drawn ground
   // which barges are far from the eye (sim/fireworks.js FAR): a capture's prime can run before its camera is placed, so its first
   // frame seeks again when this differs from the seek's (a live page decides per shell as it is written)
   const farKey = (e) => (e ? barges.map((b) => (Math.hypot(b.x - e[0], b.z - e[2]) > FAR.m ? 1 : 0)).join('') : '');
@@ -145,7 +146,11 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
     // rate: game s per sim s now, speed: sim s per real s, cuts: the clock's cuts, gliding: a glide under way (the live show clock's inputs)
     frame({ simT, hour, dt, eye, fwd, h, fovDeg, sunElevDeg, exposure, rate = 0, speed = 1, cuts = 0, gliding = false, loading = false }) {
       state.setEye(eye);   // before any shell is written this frame (the far show's cheap draw)
-      eyeNow = eye; hourNow = hour; propsNow = bargesOut(hour);
+      eyeNow = eye; hourNow = hour;
+      const out = bargesOut(hour);
+      // the viewers kept over the ground as drawn: when the barges come out, then every LIFT_S while they are (the terrain streams in)
+      if (viewers && heightAt && out && (!propsNow || (liftT -= Math.max(0, dt)) <= 0)) { liftT = LIFT_S; gpu.liftLamps(heightAt, gpu.props.lamps.length - viewers.lamps.length, (k) => (k === 6 ? VIEWER_LIFT.fire : k === 5 || k === 7 ? VIEWER_LIFT.person : 0)); }
+      propsNow = out;
       const fk = farKey(eye);
       if (P.headless && primed && fk !== seekKey) primed = false;   // a capture's camera placed after its prime: seek again with it
       if (salT != null) {   // the salute's own clock (real seconds; a capture's frames step it by their dt too)

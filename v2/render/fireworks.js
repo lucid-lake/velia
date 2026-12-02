@@ -640,7 +640,7 @@ ${water ? '  if (wet) { col += fwReflect(P); }' : ''}
 
 // the viewers' points (sim/fireworksViewers.js kinds 5-7): full within nearM of the eye, then falling as 1 / d to farDim; each kind's
 // share of the level (refl.w: render/fireworks.js frame, the plug-in's viewers level)
-export const VIEWER_LAMP = Object.freeze({ nearM: 600, farDim: 0.18, warm: 0.55, fire: 1.4, phone: 0.8 });
+export const VIEWER_LAMP = Object.freeze({ nearM: 600, farDim: 0.18, warm: 1.2, fire: 2.2, phone: 1.6 });
 // their lamps: soft points of a fixed screen size (v1's sprites, sizeAttenuation off), additive
 export const LAMP_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -847,6 +847,18 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
     // the parts drawn (profiling: __velia.fireworks.gpu.parts = new Set(['stars']) toggles them on a live page, for an in-page A/B)
     parts: new Set(['stars', 'reflect', 'reflect-streaks', 'smoke', 'glow', 'lamps', 'post', 'bloom']),
     props,
+    // the viewers' points kept over the ground as drawn (the page's terrain may be coarser than the baked level: a beach the region's
+    // 4 m level puts lower stands higher on the lake's 32 m grid): each from lamp `from` on at least lift(kind) over heightAt
+    liftLamps(heightAt, from, lift) {
+      let moved = 0;
+      for (let i = from; i < props.lamps.length; i++) {
+        const l = props.lamps[i], k = lift(l.kind); if (!(k > 0)) continue;
+        const y = Math.max(l.p[1], heightAt(l.p[0], l.p[2]) + k);
+        if (Math.abs(y - lampData[i * 8 + 1]) > 0.05) { lampData[i * 8 + 1] = y; moved++; }
+      }
+      if (moved) device.queue.writeBuffer(lampBuf, 0, lampData);
+      return moved;
+    },
     // L3: the patrol boats where the show's solids put them (src/fireworks/solids.js bodies: a bump shoves a light body off its
     // station; it swings back in ≈ 12 s): rewrites the moved ones' boxes and lamps in place, one writeBuffer each when any moved
     setPatrols(bodies) {
