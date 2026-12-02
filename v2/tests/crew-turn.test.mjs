@@ -26,7 +26,8 @@ const tack = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.
 const gybe = (dir) => (t) => { const sw = dir * Math.cos(Math.PI * ramp(t, 2, 1.0)); return { heel: 6 * DEG * sw, pitch: 0, boom: 1.2 * sw, rudder: 0, jibSheet: 0.9 }; };
 const coil = (dir) => (t) => ({ heel: 0, pitch: 0, boom: 0.3 * dir, rudder: 0, jibSheet: 0.4, furl: 1, dock: { docked: t <= 3, side: dir, motoring: true } });
 const trim = (dir) => (t) => ({ heel: 0.15 * dir, pitch: 0, boom: 0.4 * dir, rudder: 0, sheet: 0.5 - 0.12 * clamp(t - 2, 0, 5) });
-const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [coil, 10], 'far winch and back': [trim, 16] };
+// (seat to seat ends at 8.4 s: after her coil, under engine she goes on to the centreline seat, a move of its own)
+const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [coil, 8.4], 'far winch and back': [trim, 16] };
 
 // her body's yaw each frame (the facing of the pelvis from the posed thighs: atan2 of the right-hand way), the hips, which move
 function run(f, T) {

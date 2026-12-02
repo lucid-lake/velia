@@ -44,7 +44,7 @@
 //   HALCYON: the deck's numbers the poses are built on (HULL frame, measured from models/boat/*.glb)
 import { createFeet, FEET as FEET_K } from './crewFeet.js';
 import { createCrewMind, MIND as MIND_K } from './crewMind.js';
-import { helmHipX } from '../../sim/crewWeight.js';
+import { helmHipX, CREW_ENGINE_SEAT } from '../../sim/crewWeight.js';
 const DEG = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -257,7 +257,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     if (windward !== st.side) st.prep = 0;
     else if (!st.prep && st.luffT > PR.holdS && st.t >= C.settleS && !st.mv && !st.plan.length && st.at.k === 'rail' && st.hold < 0.1 && !st.task && crewMayCross('prep', SIT)) { st.prep = st.t; st.plan.push({ go: { k: 'winch', s: st.side } }); }
     else if (st.prep && st.t - st.prep > PR.giveUpS && !st.mv && !st.plan.length && st.at.k === 'winch' && st.at.s === st.side) { st.prep = 0; st.plan.push({ go: { k: 'rail', s: st.side, z: st.railZ } }); }
-    if (st.t < C.settleS) { st.side = windward; st.at = { k: 'rail', s: windward, z: st.railZ }; st.mv = null; st.plan.length = 0; }   // the first seconds: settled, no move
+    if (st.t < C.settleS) { st.side = windward; st.at = SIT.furled && !SIT.docked ? { k: 'centre', s: 0, z: CREW_ENGINE_SEAT.z } : { k: 'rail', s: windward, z: st.railZ }; st.mv = null; st.plan.length = 0; }   // the first seconds: settled, no move
     else {
       // a tack or a gybe (the windward side changed): tail the new sheet on the new leeward winch (her side before the tack), then
       // to the new windward seat; at the old leeward winch she lets the old sheet go first (a moment), then crosses to tail the new
@@ -276,6 +276,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       // (not while she is heeled hard or rolling: then she stays up on the rail, holding on; not in her first restS back on the rail:
       // the sheets settling after a tack are the trim's own)
       // a task on the other side (the lines): across to it; the seat's place along the rail changed: slide to it
+      // under engine, the jib furled, under way: to the centreline seat once her lines are done (CREW_ENGINE_SEAT: her weight where
+      // the sim counts it); tied up, back to the lines' side; the sails set, back to the windward rail
+      const idle0 = !st.plan.length && !st.mv && st.hold < 0.1;
+      if (idle0 && SIT.furled && !SIT.docked && !st.task && st.at.k === 'rail' && st.t - st.arrived > 1) st.plan.push({ go: { k: 'centre', s: 0, z: CREW_ENGINE_SEAT.z } });
+      else if (idle0 && st.at.k === 'centre' && SIT.docked && D0.side) { st.side = D0.side; st.plan.push({ go: { k: 'rail', s: D0.side, z: st.railZ } }); }
+      else if (idle0 && st.at.k === 'centre' && !SIT.furled) { st.side = windward || st.side || 1; st.plan.push({ go: { k: 'rail', s: st.side, z: st.railZ } }); }
       const tside = st.task?.side;
       if (!st.plan.length && !st.mv && st.at.k === 'rail' && st.hold < 0.1 && tside && tside !== st.at.s && st.t - st.task.t0 < 1 && crewMayCross('lines', SIT)) st.plan.push({ go: { k: 'rail', s: tside, z: st.railZ } });
       if (!st.plan.length && !st.mv && st.at.k === 'rail' && st.hold < 0.1 && st.t - st.arrived > 2 && Math.abs(st.railZ - (st.at.z ?? C.crew.z)) > C.crew.zStep && Math.abs(heel) < 20 * DEG) st.plan.push({ go: { k: 'rail', s: st.at.s, z: st.railZ } });
@@ -478,6 +484,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   }
   function stationPose(S, sc, P) {
     const K = C.crew, hold = st.hold, b = st.body.crew;
+    if (S.k === 'centre') {
+      // under engine, the jib furled (CREW_ENGINE_SEAT, sim/crewWeight.js: the sim counts her weight here): on the companionway's
+      // sill on the centreline, under the dodger, facing aft toward the helmsman, her feet on the sole ahead of her, hands on her thighs
+      const E = CREW_ENGINE_SEAT, ws = shift(st.t, 6.7, 0.3);
+      P.hip[0] = E.x + 0.02 * ws; P.hip[1] = E.y; P.hip[2] = E.z;
+      P.a = Math.PI / 2; P.fa = P.a;
+      footPair(P.feet, E.x, E.z + E.feetDz, P.fa, sc, 0.14);
+      for (let h = 0; h < 2; h++) { onThigh(P.hands[h], P.hip, P.feet, h); P.rest[h] = 1 - hold; setPole(P, h, 0.55, -0.75, -0.2); setPalm(P, h, 0, -1, 0); }
+      if (hold > 0) for (let h = 0; h < 2; h++) { const g = [h === 1 ? 0.3 : -0.3, E.y + 0.05, E.z - 0.05]; for (let i = 0; i < 3; i++) P.hands[h][i] = lerp(P.hands[h][i], g[i], hold); }   // a roll: a hand each side on the sill
+      P.wa = 0.02 * ws; P.wf = 0.06 + 0.25 * hold; P.hp = 0.05; P.hy = 0;
+      return P;
+    }
     if (S.k === 'rail') {
       // (the hike and the lull ease off as she leaves her seat: the seat she leaves keeps them, so the hips do not jump as a move starts)
       const s = S.s, z = S.z ?? K.z, rest = !st.mv, keep = rest || st.mv.a === S, hk = keep ? st.hike : 0, lull = keep ? st.lull : 0, pull = hold * (0.6 + 0.4 * smooth(0, 25 * DEG, Math.abs(st.rate)));
@@ -685,7 +703,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
         // the hands: the trailing hand on a handhold as she rises (the sprayhood's frame from the seat, the seat's edge from the winch), the lead
         // hand to the new seat's edge across the way, then onto the new side's handhold as she sits
         const ar = acrossOf(a), ready = (side) => { const x = HK[0] + fwd[0] * 0.26 + ar[0] * side * 0.16, z = HK[2] + fwd[2] * 0.26 + ar[2] * side * 0.16; return [x, HK[1] + 0.14, Math.abs(x) < 0.62 ? Math.min(2.2, z) : z]; };   // (forward of the wheel near the centreline; outboard of it, where she walks to the winch, free)   // low by the knees, ahead of her as she turns
-        const holdA = mv.a.k === 'rail' ? [sA * 0.94, D.seat + 0.06, zA - 0.12] : [sA * 1.06, D.seat + 0.06, zA - 0.45], rB = acrossOf(Bp.a), holdB = (side) => (mv.b.k === 'rail' ? [sB * 1.1, D.seat + 0.08, zB + rB[2] * side * 0.3] : [WINCH(sB)[0] - sB * 0.05, WINCH(sB)[1] + 0.08, WINCH(sB)[2] - 0.06]);   // down onto the new seat: a hand on it beside her hip (the sprayhood's frame would be behind her shoulders once she faces inboard); off the winch: a push on the seat
+        const holdA = mv.a.k !== 'winch' ? [sA * 0.94, D.seat + 0.06, zA - 0.12] : [sA * 1.06, D.seat + 0.06, zA - 0.45], rB = acrossOf(Bp.a), holdB = (side) => (mv.b.k !== 'winch' ? [sB * 1.1, D.seat + 0.08, zB + rB[2] * side * 0.3] : [WINCH(sB)[0] - sB * 0.05, WINCH(sB)[1] + 0.08, WINCH(sB)[2] - 0.06]);   // down onto the new seat: a hand on it beside her hip (the sprayhood's frame would be behind her shoulders once she faces inboard); off the winch: a push on the seat
         const toWinch = mv.b.k === 'winch', seatB = (side) => [sB * (toWinch ? 1.0 : 0.9), toWinch ? 1.36 : D.seat + 0.06, lerp(Math.min(zA, 2.3), zB, 0.7) - side * sB * 0.2];   // (from the winch aft of the wheel: she reaches ahead of it)   // the new seat's edge (or, to the winch, over its island)
         for (let h = 0; h < 2; h++) {
           const side = h === 1 ? 1 : -1, isLead = (side > 0) === (sB > 0), r0 = ready(side);

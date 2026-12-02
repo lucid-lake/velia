@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBoatCrew, CREW_RULES, crewMayCross, HALCYON } from '../render/boat/crew.js';
+import { CREW_ENGINE_SEAT } from '../sim/crewWeight.js';
 
 const DEG = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ramp = (t, t0, d) => clamp((t - t0) / d, 0, 1);
 const sole = HALCYON.sole + 0.085, H = 1 / 60;
@@ -77,8 +78,13 @@ test('her weight balances the boat: the more the heel, the further to windward h
   for (let i = 1; i < r.length; i++) assert.ok(r[i].out > r[i - 1].out + 0.005, `more heel, further out (${r[i - 1].out.toFixed(3)} → ${r[i].out.toFixed(3)} m)`);
 });
 
-test('under engine, the jib furled: she sits aft of her sailing seat, inboard', () => {
+test('under engine, the jib furled: she sits on the centreline seat the sim counts her weight on, facing aft; sails set, back to windward', () => {
   const C = createBoatCrew({ idle: false }); for (let t = 0; t < 8; t += H) C.step(H, engine(1)(0));
-  const X = C.targets('crew', 1);
-  assert.ok(X.hip[2] > 2.05, `aft (z ${X.hip[2].toFixed(2)} m; her sailing seat 2.0)`);
+  let X = C.targets('crew', 1);
+  assert.equal(C.state.at.k, 'centre');
+  assert.ok(Math.abs(X.hip[0] - CREW_ENGINE_SEAT.x) < 0.05 && Math.abs(X.hip[2] - CREW_ENGINE_SEAT.z) < 0.05, `on the seat (${X.hip[0].toFixed(2)}, ${X.hip[2].toFixed(2)})`);
+  assert.ok(Math.atan2(-X.across[0], X.across[2]) > 1.2, 'facing aft');
+  // she walked there from a seat (the lines let go) and goes back to the windward rail once the jib is set
+  for (let t = 0; t < 8; t += H) C.step(H, tack(1)(0));
+  assert.equal(C.state.at.k, 'rail'); assert.equal(C.state.at.s, -1, 'the windward (port) rail');
 });

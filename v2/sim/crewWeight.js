@@ -3,14 +3,17 @@
 // m · g · x · cos φ (x: their hips' offset from the centreline, m, + starboard; φ the heel), signed as the heel it adds (+ starboard
 // down), as B.shove's outside moment is. The crew's place follows the choreography's own rules in a sim-side copy (the sim never reads
 // render state; headless and deterministic): she sits on the windward side (the apparent wind's side between 12° and 110°, else away
-// from the boom; with the jib furled, under engine, she changes no side and her weight is counted on the centreline: the boat
-// floats level in the marina), her hips at hipX outboard, out by hikeX more as the windward
+// from the boom; with the jib furled, under engine, she sits on the centreline seat CREW_ENGINE_SEAT, as the choreography draws
+// her), her hips at hipX outboard, out by hikeX more as the windward
 // heel grows (from hikeDeg[0] to [1]) and in by lullX when nearly flat; a change of side moves her across in crossS. The helmsman stands
 // at the wheel on the centreline, his hips dropping lowHipM to leeward as she heels. Only the lateral offset counts: the people's
 // height (their share of the boat's centre of gravity) and their fore-and-aft place are left out (the sim has no pitch-trim term).
 //   const W = createCrewWeight()
 //   W.step(dt, state) → the roll moment (N·m) this step; state: the boat's { heel, boomAngle, apparentWind: { angle }, furl }
 //   W.state → { side, x: { helm, crew } (m), M (N·m) }      W.reset()
+// her seat under engine with the jib furled (HULL frame, m): on the companionway's sill just off the centreline, facing aft; the
+// choreography draws her there (render/boat/crew.js 'centre') and the roll counts her weight there: one place for both
+export const CREW_ENGINE_SEAT = Object.freeze({ x: 0.3, y: 1.15, z: 1.36, feetDz: 0.44 });   // x: 0.3 m to starboard of the centreline, so she shows beside the helmsman from astern
 export const CREW_WEIGHT = Object.freeze({
   g: 9.81,
   helm: Object.freeze({ kg: 80, lowHipM: 0.07, lowDeg: Object.freeze([0, 15]) }),   // a standing adult at the wheel; his hips onto the low foot as the heel grows to 15°
@@ -43,7 +46,7 @@ export function createCrewWeight(W = CREW_WEIGHT) {
     if (!st.side) { st.side = windward(s) || (heel > 0 ? -1 : 1); st.u = 1; }
     const furled = (s.furl ?? 0) >= 0.5, ww = windward(s);
     if (!furled && ww && ww !== st.side && st.u >= 1) { st.from = st.x.crew; st.side = ww; st.u = 0; }
-    const rest = furled ? 0 : crewRestX(st.side, heel, K);   // (under engine, the jib furled: her weight kept on the centreline, the boat level in the marina)
+    const rest = furled ? CREW_ENGINE_SEAT.x : crewRestX(st.side, heel, K);   // (under engine, the jib furled: on her centreline seat, as drawn)
     if (st.hike == null) st.hike = rest;
     st.hike += (rest - st.hike) * Math.min(1, dt / (Math.abs(rest) > Math.abs(st.hike) ? K.hikeTau : K.unhikeTau));   // a body moving out or in
     if (st.u < 1) { st.u = Math.min(1, st.u + dt / K.crossS); const e = smooth(0, 1, st.u); st.x.crew = st.from + (st.hike - st.from) * e; }
