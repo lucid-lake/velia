@@ -10,7 +10,7 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 test('the extent: the whole lake round its shore towns, Heavenly and the airport; the paper holds it and every sheet', () => {
   const B = EXTENT.box, inBox = (x, z) => x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1;
-  assert.deepEqual({ ...B }, { x0: -6800, z0: -34400, x1: 16000, z1: 7100 });
+  assert.deepEqual({ ...B }, { x0: -6800, z0: -35200, x1: 16000, z1: 7100 });
   assert.ok(B.x0 >= PAPER.x0 && B.x1 <= PAPER.x1 && B.z0 >= PAPER.z0 && B.z1 <= PAPER.z1, 'inside the paper');
   for (const S of Object.values(SHEETS)) assert.ok(S.box.x0 >= PAPER.x0 && S.box.x1 <= PAPER.x1 && S.box.z0 >= PAPER.z0 && S.box.z1 <= PAPER.z1, `${S.id} on the paper`);
   const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Ski Run': [12211, 520], 'Stateline': [13300, 600],

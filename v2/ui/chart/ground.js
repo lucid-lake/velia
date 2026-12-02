@@ -39,10 +39,10 @@ export const GROUND = Object.freeze({
 //   rubicon Rubicon Point and the D.L. Bliss shore (terrain/rubicon) at the same scale, by the same rule
 // The chart's extent: one straight rectangle round the whole lake (the full-lake map, 2026-12-02; it was the south half's crop,
 // x -2,860 to 14,800, z -9,600 to 6,280): x -6,800 (the west shore's towns, Homewood and Tahoma) to 16,000 (Heavenly's runs, Sand
-// Harbor and Diamond Peak above Incline Village), z -34,400 (the north shore and Diamond Peak) to 7,100 (Lake Tahoe Airport, 820 m
+// Harbor and Diamond Peak above Incline Village), z -35,200 (the north shore, Diamond Peak and room above them for the names) to 7,100 (Lake Tahoe Airport, 820 m
 // past the old south edge). World m (x east, z south; Fannette Island's summit 0, 0). The sheets stay whole; the live chart crops
 // every raster to it and clamps the view to it.
-export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -6800, z0: -34400, x1: 16000, z1: 7100 }) });
+export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -6800, z0: -35200, x1: 16000, z1: 7100 }) });
 export const SHEETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
