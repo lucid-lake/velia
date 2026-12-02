@@ -265,7 +265,7 @@ struct GV { @builtin(position) pos: vec4f, @location(0) ndc: vec2f }
   var o: GV; o.pos = vec4f(p[i], 0.0, 1.0); o.ndc = p[i]; return o;
 }
 @fragment fn fs(v: GV) -> @location(0) vec4f {
-  let a = F.invViewProj * vec4f(v.ndc, 1.0, 1.0); let b = F.invViewProj * vec4f(v.ndc, 0.5, 1.0);
+  let a = F.invViewProj * vec4f(v.ndc, 1.0, 1.0); let b = F.invViewProj * vec4f(v.ndc, 0.0, 1.0);
   let dir = normalize(b.xyz / b.w - a.xyz / a.w);
   var L = vec3f(0.0);
   for (var k = 0; k < ${GLOW_LOOK.slots}; k++) {
