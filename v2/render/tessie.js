@@ -101,31 +101,66 @@ fn jawK(p: vec3f) -> f32 {
 }
 struct Posed { p: vec3f, n: vec3f }
 // the body's sculpt over the Blender rest pose (wallpaper round 2: the torso's loops broke the water as round domes, glass balls
-// against a low sun, and the neck read as an even tube): a keeled back (a dorsal ridge on the midline, the flanks drawn in a
-// little above the waterline), the scute row raised along the ridge (one every SC_STEP m, as the material's), the girth uneven
-// along her (two octaves of a 1D noise), the neck a touch slimmer toward the head. Only the body (m.b under 0.2: never the fins,
-// eyes or barbels); the normal follows by finite differences. Rest metres: x along the spine from the snout, y up, z left
+// against a low sun, and the neck read as an even tube; objects round 2: the humps still read as loaves from the front): a keeled
+// back (a dorsal ridge on the midline, the flanks drawn in above the waterline, so a hump's cross-section is a pointed arch, not a
+// half circle), the dorsal scutes as plates in the geometry (one every 2 SC_STEP m, each its own height and a little off the
+// midline), a row of lower knobs down each flank between them, the girth uneven along her (two octaves of a 1D noise), the neck a
+// touch slimmer toward the head. Only the body (m.b under 0.2: never the fins, eyes or barbels); the normal follows by finite
+// differences. Rest metres: x along the spine from the snout, y up, z left
 const SC_STEP = 0.75;
 fn scH(x: f32) -> f32 { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
 fn scN(x: f32) -> f32 { let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f); return mix(scH(i), scH(i + 1.0), u); }
+// a scute's lump: 0 off it, 1 on its crest (u: metres along, its centre at u = 0, half length hl; w: metres across from its row's
+// line, half width hw), an oval dome with a keel down its middle (the keel the sharper)
+fn plate(u: f32, w: f32, hl: f32, hw: f32) -> f32 {
+  let r2 = (u / hl) * (u / hl) + (w / hw) * (w / hw);
+  let dome = sqrt(max(1.0 - r2, 0.0));
+  let keel = max(1.0 - abs(w) / (0.35 * hw), 0.0) * max(1.0 - abs(u) / hl, 0.0);
+  return min(0.75 * dome + 0.35 * keel * keel, 1.0);
+}
 fn sculptAt(p: vec3f) -> vec3f {
   let x = p.x;
   let body = smoothstep(0.9, 1.6, x) * (1.0 - smoothstep(17.0, 19.0, x));   // none on the head or the tail's tip
   if (body <= 0.0) { return p; }
   let rad = max(length(p.yz), 0.05);
   let torso = smoothstep(2.6, 4.2, x);   // 0 the neck, 1 the back and tail
+  let tail = 1.0 - smoothstep(12.0, 17.5, x);   // the plates shrink down the tail
   // the girth: uneven along her (±6 %, ±3 %), the neck slimmer toward the head (to −10 % at the throat)
   var g = 1.0 + 0.12 * (scN(x * 0.55 + 3.0) - 0.5) + 0.06 * (scN(x * 1.9 + 11.0) - 0.5);
   g = g * mix(mix(0.90, 1.0, smoothstep(1.0, 3.0, x)), 1.0, torso);
   var q = vec3f(x, p.y * g, p.z * g);
   // the keel: above the waterline line the flanks come in, the midline rises (a ridge, its height uneven along her)
   let up = clamp(p.y / rad, 0.0, 1.0);
-  let mid = exp(-pow(p.z / (0.38 * rad), 2.0));
-  let ridgeH = rad * mix(0.07, 0.20, torso) * (0.65 + 0.7 * scN(x * 0.8 + 5.0));
-  let sc = pow(max(sin(x * 3.14159265 / SC_STEP), 0.0), 3.0) * torso;   // the scute row: a knob every SC_STEP m
-  q.y = q.y + (ridgeH + 0.02 * rad * sc) * mid * up * up;
-  q.z = q.z * (1.0 - 0.10 * up * torso);
+  let mid = exp(-pow(p.z / (0.30 * rad), 2.0));
+  let ridgeH = rad * mix(0.07, 0.14, torso) * (0.6 + 0.8 * scN(x * 0.8 + 5.0));
+  q.y = q.y + ridgeH * mid * up * up;
+  q.z = q.z * (1.0 - 0.10 * up * up * torso);
+  // the dorsal plates: one every 2 SC_STEP m (the material's rows), 0.55–0.75 m long, each its own height, a few cm off the line
+  let k = floor(x / (2.0 * SC_STEP)); let u = x - (k + 0.5) * 2.0 * SC_STEP;
+  let ph = mix(0.6, 1.0, scH(k + 17.0)) * torso * mix(0.45, 1.0, tail);
+  let dz = (scH(k + 29.0) - 0.5) * 0.08 * rad;
+  let dP = plate(u, p.z - dz, mix(0.28, 0.38, scH(k + 3.0)), 0.26 * rad) * up;
+  q.y = q.y + 0.24 * rad * ph * dP;
+  // the flanks' knobs: a row each side at about 50° off the top, half a step from the dorsal plates, lower and rounder
+  let ang = atan2(abs(p.z), max(p.y, 1e-3));
+  let k2 = floor(x / (2.0 * SC_STEP) + 0.5); let u2 = x - k2 * 2.0 * SC_STEP;
+  let side = plate(u2, (ang - 0.9) * rad, 0.26, 0.2 * rad) * smoothstep(0.0, 0.25, p.y / rad);
+  let sh = mix(0.5, 1.0, scH(k2 * 2.0 + select(1.0, 0.0, p.z > 0.0) + 41.0)) * torso * mix(0.4, 1.0, tail);
+  q = q + vec3f(0.0, p.y, p.z) / rad * 0.13 * rad * sh * side;
   return mix(p, q, body);
+}
+// the plates' cover at a rest point (the material's granite sits on them, the skin shows between): the dorsal plates and the
+// flanks' knobs of sculptAt, a little wider than their crests; 1 off the torso (the neck and the tail's tip keep the mask's own)
+fn plateCover(p: vec3f) -> f32 {
+  let x = p.x; let rad = max(length(p.yz), 0.05);
+  let torso = smoothstep(2.6, 4.2, x) * (1.0 - smoothstep(16.0, 18.0, x));
+  let k = floor(x / (2.0 * SC_STEP)); let u = x - (k + 0.5) * 2.0 * SC_STEP; let dz = (scH(k + 29.0) - 0.5) * 0.08 * rad;
+  let d = plate(u, p.z - dz, mix(0.28, 0.38, scH(k + 3.0)) + 0.05, 0.34 * rad);
+  let ang = atan2(abs(p.z), max(p.y, 1e-3));
+  let k2 = floor(x / (2.0 * SC_STEP) + 0.5); let u2 = x - k2 * 2.0 * SC_STEP;
+  let sd = plate(u2, (ang - 0.9) * rad, 0.31, 0.26 * rad);
+  let ragged = 0.12 * (vnoise3(p * 6.0) - 0.5);   // the plates' edges worn, not cut
+  return mix(1.0, smoothstep(0.02, 0.3, max(d, sd) + ragged), torso);
 }
 fn sculpt(p: vec3f, n: vec3f, m: vec4f) -> Posed {
   var o: Posed; o.p = p; o.n = n;
@@ -231,14 +266,14 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   // wallpaper round 2: a sighting wears the played look's wet back too (wet stone hides its feldspar; the speckled granite domes
   // read as bread loaves in a low sun): DAMP of it, the played player all of it
   let damp = max(TU.q.y, 0.75);
-  let scute = clamp(max(m.r, m.g * 0.85), 0.0, 1.0);
+  let scute = clamp(max(m.r, m.g * 0.85), 0.0, 1.0) * plateCover(rp);   // objects round 2: granite on the plates, the skin between them
   let fw = length(fwidth(rp));
   let fineK = (1.0 - smoothstep(0.02, 0.09, fw)) * sharp * sharp;   // the fine detail fades before it shimmers (a pixel over 2–9 cm), and under the water as her image scatters
   let big = fbm3(rp * vec3f(0.32, 0.9, 0.9) + vec3f(${(0).toFixed(1)}, 3.0, 7.0));
   let mid = vnoise3(rp * 2.4 + 7.1);
   let fine = vnoise3(rp * 13.0);
   // skin between the scutes: algae-dark olive-black, mottled (sturgeon), lighter on the flanks
-  var skin = mix(vec3f(0.022, 0.026, 0.016), vec3f(0.048, 0.050, 0.032), big) * (0.82 + 0.36 * mid);
+  var skin = mix(vec3f(0.036, 0.040, 0.027), vec3f(0.070, 0.070, 0.050), big) * (0.82 + 0.36 * mid);   // (objects round 2: lifted a step; with the skin showing between the plates the near-black read as plastic)
   // the scutes: weathered granite, grey with a warm cast, varied scute to scute
   let sid = floor(rp.x / 0.75);
   var gran = mix(vec3f(0.085, 0.080, 0.070), vec3f(0.19, 0.185, 0.17), vnoise3(rp * 2.2) * 0.7 + 0.3 * hash3(vec3f(sid, 1.0, 2.0)));
@@ -285,7 +320,7 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   // tone and the film shines: an animal's wet back, not a dry boulder (the sightings' look unchanged)
   wet = max(wet, 0.9 * damp * smoothstep(-0.2, 0.2, h));   // her back above the water is wet all the while the player swims her
   alb = mix(alb, mix(skin, gran * mix(0.7, 0.42, damp * (1.0 - TU.q.y)), sk), 0.9 * wet * damp);   // wet granite goes dark (a sighting's: the played look keeps its 0.7)
-  o.alb = alb * (1.0 - 0.42 * wet); o.rough = mix(rough, mix(0.22, 0.14, damp), wet); o.n = n; o.f0 = 0.02; o.wet = wet;
+  o.alb = alb * (1.0 - 0.42 * wet); o.rough = mix(rough, mix(0.38 + 0.1 * sk, 0.14, TU.q.y), wet); o.n = n; o.f0 = 0.02; o.wet = wet;   // (objects round 2: a sighting's damp skin a soft sheen, not a gloss: it read as black plastic)
   return o;
 }
 fn shade(world: vec3f, M: Mat) -> vec3f {

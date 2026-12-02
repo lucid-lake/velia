@@ -55,6 +55,8 @@ fn source(p: vec2f, at: vec2f, amp: f32, g4: f32, r02: f32, rc: f32, acc: ptr<fu
     let n1 = mxNoise(p * 1.6 + vec2f(t * 0.25, -t * 0.4)); let n2 = mxNoise(p * 4.7 - vec2f(t * 0.6, t * 0.2));
     let edge = (1.0 - smoothstep(-0.2, 0.6 + 1.1 * n1, dmin)) * smoothstep(-0.55, -0.05, dmin);
     foam = max(foam, edge * smoothstep(0.32, 0.9, 0.55 * n1 + 0.55 * n2) * 0.9);
+    // the wash hard against her skin (objects round 2: without it a hump stood in clear glass): a thin, nearly whole lace of white
+    foam = max(foam, (1.0 - smoothstep(0.0, 0.5 + 0.35 * n2, dmin)) * smoothstep(-0.45, -0.1, dmin) * (0.55 + 0.45 * n1));
     rough = max(rough, 1.0 - smoothstep(0.0, 3.0, dmin));
   }
   // the RPG's skill waves (sim/tessieWaves.js): a source is two vec4, [x, z, age, kind] [p0 … p3]; acc.yz is the slope as the

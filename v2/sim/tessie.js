@@ -192,6 +192,9 @@ export function biteBeats(kind, t, hit = null) {
   if (t >= t4) steer = 1;
   return { phase, wind: wind * B.draw, coil, unfold, reach, gape: Math.max(0, gape), shake, roll, steer, contactAt: t2, dur: t4 };
 }
+// the humps' profile (objects round 2): the crest narrowed and the wave skewed (both 0: an even cosine), each hump's size 1 − vary to 1
+// over span wavelengths
+export const HUMP = Object.freeze({ narrow: 0.2, skew: 0.45, vary: 0.18, span: 2.6 });
 // her swim's gaits: the hump wave (m, λ m), the side sway behind 7 m (m, λ m), the flipper's paddle (°, Hz); blended over
 // 0.6 s by her pace and depth; the waves' phases advance with the distance she swims (never sliding)
 export const GAIT = Object.freeze({
@@ -289,14 +292,18 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
   const local = (name, t) => { const c = clipAt(name); return c ? t - c.at : -1e9; };
   const baseY = (t) => { const k = local('surface', t); return k < -1e8 ? T.base[0] : T.base[0] + (T.base[1] - T.base[0]) * smooth(T.rise[0], T.rise[1], k); };
   const diveY = (tau) => -T.diveM * smooth(S.dive, S.dive + T.diveS, tau);
+  // a hump's profile along her (objects round 2: even cosine arcs read as tube loops): a narrower crest over longer troughs
+  // (HUMP.narrow), skewed (its head side steeper, a longer slope down toward the tail: HUMP.skew), each hump its own size as it
+  // rolls back (HUMP.vary over HUMP.span wavelengths)
+  const humpShape = (th, s, lam) => Math.cos(th + HUMP.narrow * Math.sin(th) + HUMP.skew * Math.cos(th)) * (1 - HUMP.vary + HUMP.vary * Math.cos(2 * Math.PI * s / (HUMP.span * lam) + 0.7));
   const humpEnv = (s) => smooth(T.neckS - 0.2, T.neckS + 1.6, s) * (1 - 0.6 * smooth(L - 4.5, L - 1.0, s));
   function yAt(s, t, tau, dy = 0) {
     const ks = local('surface', t);
     // driven (play as Tessie): the gait's hump, its phase advanced by the distance she swims (S.phH at 0.85 × her pace)
     const G = S.driven ? S.gait : null;
     const amp = (G ? G.hump : T.humpA) * (ks < -1e8 ? 0 : smooth(T.humps[0], T.humps[1], ks)) * (1 - smooth(S.dive, S.dive + 4, tau)) * (1 - breachK(t) * 0.7);
-    const hump = G ? amp * humpEnv(s) * Math.cos(2 * Math.PI * (s - (S.phH - S.phV * (S.t - t))) / G.lam + S.phase)
-      : amp * humpEnv(s) * Math.cos(2 * Math.PI * (s - T.waveK * T.U * t) / T.lambda + S.phase);
+    const th = G ? 2 * Math.PI * (s - (S.phH - S.phV * (S.t - t))) / G.lam + S.phase : 2 * Math.PI * (s - T.waveK * T.U * t) / T.lambda + S.phase;
+    const hump = amp * humpEnv(s) * humpShape(th, s, G ? G.lam : T.lambda);
     const diveTail = G && S.diveK > 0 && s > L - GAIT.diveTailM ? GAIT.diveTail * S.diveK * ((s - (L - GAIT.diveTailM)) / GAIT.diveTailM) ** 2 : 0;
     const kf = local('flick', t), fl = kf < -1e8 ? 0 : Math.sin(Math.PI * clamp01(kf / CLIPS.flick.dur)) ** 2 * (S.dive > clipAt('flick').at + CLIPS.flick.dur ? 1 : 0);
     const tail = s > L - 3.2 ? T.flickM * fl * ((s - (L - 3.2)) / 3.2) ** 2 : 0;
