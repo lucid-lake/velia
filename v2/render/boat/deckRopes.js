@@ -25,7 +25,7 @@
 import { srgb } from '../../../src/boat/spars.js';
 import { COCKPIT as CK, trackY } from '../../../src/boat/cockpitPoints.js';
 
-// --- the surfaces (HULL frame, m; probed from the GLBs, 2 cm grid: renders/deck-ropes) ---------------------------------
+// --- the surfaces (HULL frame, m; probed from the GLBs on a 2 cm grid) -------------------------------------------------
 const CABIN_X = [0, 0.1, 0.2, 0.25, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8];
 const CABIN_Y = [1.501, 1.497, 1.483, 1.477, 1.428, 1.411, 1.399, 1.386, 1.364, 1.347, 1.304, 1.228, 1.176, 1.098];
 const lerpTab = (X, Y, x) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x <= X[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (x - X[i - 1]) / (X[i] - X[i - 1]); return Y[Y.length - 1]; };
