@@ -344,7 +344,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null };   // smoothing: the last ground raster's image filtering
+  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null };   // smoothing: the last ground raster's image filtering
   const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
@@ -362,16 +362,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water', ink, dpr, halo: nightNow > 0.5 ? NIGHT_INK.halo : null }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
-  function drawGround(g, v, night) {
+  function drawGround(g, v, night, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
     const deep = mix3(GROUND_PALETTES.day.water.at(-1)[1], GROUND_PALETTES.night.water.at(-1)[1], night);
-    if (glass < 1) g.clearRect(0, 0, W, H);
-    g.fillStyle = rgba(deep, glass); g.fillRect(0, 0, W, H);
+    if (glass < 1) g.clearRect(0, 0, w, h);
+    g.fillStyle = rgba(deep, glass); g.fillRect(0, 0, w, h);
     let kind = 'none';
     const sheets = [];
     // one raster over its box at mpp m a pixel: the visible part only (a cove's zoom draws a small crop, scaled)
     const raster = (src, B, mpp, a) => {
       const k = mpp / v.mpp;
-      const [wx0, wz0] = v.toWorld(0, 0), [wx1, wz1] = v.toWorld(W, H);
+      const [wx0, wz0] = v.toWorld(0, 0), [wx1, wz1] = v.toWorld(w, h);
       const sx0 = clamp((wx0 - B.x0) / mpp - 1, 0, src.width), sy0 = clamp((wz0 - B.z0) / mpp - 1, 0, src.height);
       const sx1 = clamp((wx1 - B.x0) / mpp + 1, 0, src.width), sy1 = clamp((wz1 - B.z0) / mpp + 1, 0, src.height);
       if (sx1 - sx0 < 1 || sy1 - sy0 < 1) return false;
@@ -398,7 +398,34 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     drawn.sheets = sheets;
     if (kind === 'none' && sheets.length) kind = 'sheet';
     drawn.ground = kind;
-    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(TOKENS.cream, 0.7); g.fillText('charting…', W / 2, H / 2); }
+    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(TOKENS.cream, 0.7); g.fillText('charting…', w / 2, h / 2); }
+  }
+  // the ground layer, kept: the rasters are drawn into a layer GROUND_MARGIN css px wider than the view on every side and
+  // copied 1:1 (at whole device pixels), so a follow or a drag inside the margin moves the copy and draws no raster. They are
+  // drawn again only when the zoom, the size, the glass, the loaded images, the glide's filtering or the night (by more than
+  // 1/512) change, or the view leaves the margin. The 'high' filtered crop of a zoomed-in sheet cost the GPU about 55 ms a
+  // redraw at 3456 x 2000: the menu and the first card, redrawn for her mark, ran at 13-15 fps and clicks waited on it
+  const GROUND_MARGIN = 96;
+  let groundLayer = null, groundView = null, groundKey = '', groundNight = -1;
+  const LT = [0, 0];
+  function paintGround(g, v, night) {
+    const ready = Object.values(SHEETS).map((S) => `${sheetOf(S.id, 'day') ? 1 : 0}${sheetOf(S.id, 'night') ? 1 : 0}`).join('') + (groundOf('day')?.kind ?? '-') + (groundOf('night')?.kind ?? '-');
+    const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
+    const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
+    let ox = 0, oy = 0;
+    if (groundView) { v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr); }
+    const covers = groundView && ox <= 0 && oy <= 0 && ox + lw >= cv.width && oy + lh >= cv.height;
+    if (!groundLayer || !covers || key !== groundKey || Math.abs(night - groundNight) > 1 / 512) {
+      if (!groundLayer) groundLayer = canvas2d(lw, lh);
+      else if (groundLayer.width !== lw || groundLayer.height !== lh) { groundLayer.width = lw; groundLayer.height = lh; }
+      groundView = chartView({ cx: v.cx, cz: v.cz, mpp: v.mpp, w: lw / dpr, h: lh / dpr });
+      const lg = groundLayer.getContext('2d');
+      lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, lw, lh); lg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawGround(lg, groundView, night, lw / dpr, lh / dpr);
+      groundKey = key; groundNight = night; stats.groundDraws++;
+      v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr);
+    }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(groundLayer, ox, oy); g.restore();
   }
   function drawPoi(g, r, x, y, I, A, bg, lifted) {
     g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
@@ -470,7 +497,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const ink = mix3(TOKENS.cream, NIGHT_INK.ink, night), amber = mix3(TOKENS.amber, TOKENS.night.amber, night), bg = mix3(TOKENS.brandNavy, NIGHT_INK.halo, night);
     const I = (a) => rgba(ink, Math.min(1, a * (1 + 0.25 * night))), A = (a) => rgba(amber, a);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawGround(g, v, night);
+    paintGround(g, v, night);
     const mpp = v.mpp, mc = maxClass(touchNow), inView = (x, z, pad = 40) => { v.toPx(x, z, P); return P[0] > -pad && P[0] < W + pad && P[1] > -pad && P[1] < H + pad; };
 
     // your wake (with ux): every water sailed on this device, a faint broad band under today's track
@@ -1003,7 +1030,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-      return { navLine: drawn.navLine, draws: stats.draws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
+      return { navLine: drawn.navLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
         bake: { day: +bakeMs.day.toFixed(1), night: +bakeMs.night.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
