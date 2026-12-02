@@ -47,6 +47,11 @@ export const SHEETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
   south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
   rubicon: Object.freeze({ id: 'rubicon', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  // the whole lake (2026-12-02): the north half at the overview's scale, 64 m over the lake sheet's edge (no seam), fetched when the view reaches it (no soundings: the detail
+  // sheets carry them), and the north shore's two starts at the bay's scale, by the south's rule
+  north: Object.freeze({ id: 'north', box: Object.freeze({ x0: -9600, z0: -35200, x1: 16000, z1: -9536 }), mpp: 16, lazy: true, soundings: false }),
+  tahoecity: Object.freeze({ id: 'tahoecity', box: Object.freeze({ x0: -4600, z0: -25000, x1: -1400, z1: -22400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  incline: Object.freeze({ id: 'incline', box: Object.freeze({ x0: 11000, z0: -33000, x1: 14600, z1: -30400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
 });
 // the paper: the widest box the chart covers, every sheet and the extent (the view's clamp, the zoom-out's limit, where a pin counts as
 // past the chart: edge.js)

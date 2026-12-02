@@ -65,6 +65,9 @@ const SHEET_URLS = Object.freeze({
   lake: new URL('../../assets/chart/lake-sunlit.webp', import.meta.url).href,
   south: new URL('../../assets/chart/south-sunlit.webp', import.meta.url).href,
   rubicon: new URL('../../assets/chart/rubicon-sunlit.webp', import.meta.url).href,
+  north: new URL('../../assets/chart/north-sunlit.webp', import.meta.url).href,
+  tahoecity: new URL('../../assets/chart/tahoecity-sunlit.webp', import.meta.url).href,
+  incline: new URL('../../assets/chart/incline-sunlit.webp', import.meta.url).href,
 });
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light;
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });

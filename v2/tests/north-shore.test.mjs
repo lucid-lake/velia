@@ -62,3 +62,21 @@ test('the north starts\' life: breakers, rocks and a rule forest round each; the
   }
   for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
 });
+
+test('the chart\'s north: the north sheet covers the lake past the overview\'s, fetched only when the view reaches it or a start is there; the two detail sheets', async () => {
+  const { SHEETS } = await import('../ui/chart/ground.js');
+  const { sheetWanted } = await import('../ui/chart/chartModel.js');
+  const { SHEET_BAKE } = await import('../ui/chart/sheetData.js');
+  const N = SHEETS.north, B = EXTENT.box;
+  assert.ok(N.box.x0 <= B.x0 && N.box.x1 >= B.x1 && N.box.z0 <= B.z0 && N.box.z1 >= SHEETS.lake.box.z0, 'the north sheet meets the lake sheet and covers the extent\'s north');
+  assert.equal(SHEET_BAKE.north.soundings.length, 0, 'no soundings on the overview\'s scale');
+  assert.equal(sheetWanted(N, { cx: 5000, cz: -1000, mpp: 17 }, { w: 1280, h: 720, lit: { x: 210, z: 50 } }), false, 'not for the south\'s first view');
+  assert.equal(sheetWanted(N, { cx: 5000, cz: -1000, mpp: 17 }, { w: 1280, h: 720, lit: { x: -2400, z: -23500 } }), true, 'a north start');
+  assert.equal(sheetWanted(N, { cx: 4000, cz: -13650, mpp: 60 }, { w: 1280, h: 720 }), true, 'a zoom out to the whole lake');
+  for (const [id, b] of [['tahoecity', 'tahoe-city'], ['incline', 'incline']]) {
+    const S = SHEETS[id], r = birthplaceRows(W).find((q) => q.id === b);
+    assert.ok(S.lazy && S.mpp === 6.25 && r.x > S.box.x0 && r.x < S.box.x1 && r.z > S.box.z0 && r.z < S.box.z1, `${id}: the start's detail sheet`);
+    assert.ok(SHEET_BAKE[id].soundings.length > 20, `${id}: its soundings`);
+  }
+  for (const id of ['north', 'tahoecity', 'incline']) for (const p of Object.keys(SHEET_BAKE[id]).filter((k) => SHEET_BAKE[id][k]?.bytes)) assert.ok(SHEET_BAKE[id][p].bytes < 120e3, `${id} ${p}: ${SHEET_BAKE[id][p].bytes} B`);
+});
