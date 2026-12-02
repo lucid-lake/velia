@@ -295,7 +295,7 @@ export function createThumb({ active = () => false, hidden = () => false, state 
   function drawerFrame(force = false) {
     const motor = !!eng?.on, m = moor();
     const st = { sails: lit.sails?.() ? 0 : 1, anchor: lit.anchor?.() ? 1 : 0, drive: motor ? 1 : 0, trim: auto ? 0 : 1 };
-    const cells = { radio: !!lit.radio?.(), reef: !!lit.reef?.() };   // no binoculars on a phone (owner 2026-11-15: "binoculars is not needed for phone")
+    const cells = { reef: !!lit.reef?.() };   // no VHF cell (the radio speaks by itself); no binoculars on a phone (owner 2026-11-15: "binoculars is not needed for phone")
     const key = JSON.stringify([st, cells, m, !!cue.anchor?.()]);
     if (!force && key === drawerKey.v) return;
     drawerKey.v = key;
