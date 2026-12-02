@@ -3,8 +3,8 @@
 // select; each action calls its service; the ground bake is fresh (tools/v2-chart-bake.mjs --check's half).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible, fadeTo, buildPois, actionFor, aimOf, hitTest, walkOrder,
-  layoutLabels, ease, NAMES, SIZES, ZOOM_CLASS, FADE_S, HIT_PX } from '../ui/chart/chartModel.js';
+import { chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible, fadeTo, buildPois, actionFor, nearestStart, aimOf, hitTest, walkOrder,
+  layoutLabels, ease, NAMES, SIZES, ZOOM_CLASS, FADE_S, HIT_PX, ACTION_WORDS } from '../ui/chart/chartModel.js';
 import { GROUND, PAPER, groundSize } from '../ui/chart/ground.js';
 import { GROUND_BAKE } from '../ui/chart/groundData.js';
 import { chartActions } from '../ui/chart/liveChart.js';
@@ -123,7 +123,13 @@ test('the points: one action each, by where the chart is open (72 § 4)', () => 
   assert.equal(by('pl-fannette').action, 'target'); assert.equal(by('ar-tessieWaters').action, 'target'); assert.equal(by('ch-mouth').action, 'target');
   assert.equal(by('bu-g1').action, null, 'a buoy: a card only'); assert.equal(by('bu-g1').line, '"1" Fl G 4s');
   assert.equal(by('rm-windward').action, null, 'race marks start a race in the hub only');
-  assert.equal(actionFor('anchorage', 'entrance'), 'target', 'at the entrance an anchorage is a first target');
+  assert.equal(actionFor('anchorage', 'entrance'), 'startNear', 'at the entrance an anchorage starts nearby and sails there');
+  const ent = buildPois(SRC, { mode: 'entrance' });
+  for (const r of ent.filter((x) => ['anchorage', 'place', 'area', 'channel'].includes(x.kind))) {
+    const acts = r.actions ?? [r.action];
+    assert.deepEqual(acts, ['startNear'], `${r.id}: one action at the entrance, never a dead Set as target`);
+  }
+  assert.equal(ACTION_WORDS.startNear, 'Start nearby and sail here');
   assert.equal(actionFor('raceMark', 'hub'), 'race'); assert.equal(actionFor('birthplace', 'hub'), null);
   assert.equal(by('pl-teahouse').zoomClass, 'C');
   // the aims: an area at its edge nearest the boat, the channel at its mouth, else the point
@@ -226,4 +232,28 @@ test('race pins: one pin per available place race, numbered in its cup, a card l
   assert.equal(ACTION_WORDS.raceHere, 'Race here');
   assert.equal(actionFor('racePin', 'entrance'), null);
   assert.equal(actionFor('racePin', 'hub'), 'raceHere');
+});
+
+test('the anchorage\'s hit target: about its glyph, the same px at every zoom; a click near but off it is the water\'s', () => {
+  const rows = buildPois({ ...SRC, places: [], birthplaces: [] }, { mode: 'play' }), an = rows.find((r) => r.id === 'an--400-0');
+  const rOf = (r) => (r.kind === 'anchorage' ? HIT_PX.anchorage.mouse : null);
+  assert.ok(HIT_PX.anchorage.mouse <= 10 && HIT_PX.anchorage.touch < HIT_PX.touch, 'small: about the glyph');
+  for (const mpp of [1.4, 3, 6.5]) {
+    const v = chartView({ cx: -400, cz: 0, mpp, w: 1280, h: 720 }), toPx = (x, z, o) => v.toPx(x, z, o), [px, py] = v.toPx(an.x, an.z);
+    assert.equal(hitTest(rows, toPx, px + HIT_PX.anchorage.mouse - 1, py, 22, mpp, 'C', rOf)?.id, an.id, `on the glyph at ${mpp} m/px`);
+    assert.equal(hitTest(rows, toPx, px + HIT_PX.anchorage.mouse + 3, py, 22, mpp, 'C', rOf), null, `near but off it at ${mpp} m/px: no point (the water's card)`);
+  }
+  const bp = buildPois(SRC, { mode: 'entrance' }), v = chartView({ cx: 0, cz: 0, mpp: 6, w: 1280, h: 720 }), b = bp.find((r) => r.kind === 'birthplace'), [bx, by] = v.toPx(b.x, b.z);
+  assert.equal(hitTest(bp, (x, z, o) => v.toPx(x, z, o), bx + 18, by, 22, 6, 'C', rOf)?.kind, 'birthplace', 'a start\'s pin stays easy (22 px)');
+});
+
+test('Start nearby and sail here: the nearest start, picked as Sail from here', async () => {
+  const list = [{ id: 'lake', x: 2000, z: 900 }, { id: 'vikingsholm', x: -500, z: 150 }, { id: 'narrows', x: 1500, z: -1200 }];
+  assert.equal(nearestStart(list, { x: -400, z: 0 }).id, 'vikingsholm'); assert.equal(nearestStart([], { x: 0, z: 0 }), null);
+  const calls = [];
+  const services = { get: (n) => ({ birthplace: { list: () => list, pick: (id) => { calls.push(['pick', id]); return { id }; } } }[n] ?? null) };
+  const A = { ...chartActions(services, () => 'entrance') }, an = buildPois(SRC, { mode: 'entrance' }).find((r) => r.id === 'an--400-0');
+  const r = await A.startNear(an, aimOf(an));
+  assert.equal(r.ok, true); assert.equal(r.picked, 'vikingsholm'); assert.deepEqual(calls, [['pick', 'vikingsholm']], 'the existing Sail from here path');
+  assert.deepEqual(await chartActions({ get: () => null }, () => 'entrance').startNear(an, aimOf(an)), { ok: false, why: 'unknown' });
 });

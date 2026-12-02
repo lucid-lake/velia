@@ -23,6 +23,7 @@ import { mountPanelPlan } from './panelPlan.js';
 import { mountChartFact } from './chartFact.js';
 
 const PANEL_W = '300px';   // the narrow panel at every window size (was clamp(300px, 26vw, 360px): 300 px was its narrow-window floor)
+const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: the map's pending destination across a start's reload (main.js writes it)
 const ZOOM_IN_S = 0.9;       // the entrance's zoom into the pin
 const ZOOM_IN_MPP = 1.6;     // how close it ends (the pin's cove)
 const ZOOM_IN_SMOOTHING = 'medium';   // the ground's image filtering during that zoom (the shell fades over it); 'high' once it settles
@@ -119,6 +120,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux: ux && box ? { ...ux, compact: true } : ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); a phone's box: one Layers button
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()) } });
   host.hidden = true;
+  // a start on another level reloads the page (main.js reloadForPick): the map's pending destination rides across it (main.js DEST_KEY)
+  try { const ss = win.sessionStorage, v = JSON.parse(ss?.getItem(DEST_KEY) ?? 'null'); ss?.removeItem(DEST_KEY); if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) chart.carryDest?.({ x: v.x, z: v.z, name: String(v.name ?? '') }); } catch { /* blocked */ }
   // the panel's float plan: the ledger rows, the conditions plate, the art (desktop and tablet; the phone card keeps layout A)
   const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, route: () => sources.route?.() ?? null, boatAt: rawBoat });   // showTessie: feature('playTessie').on; deepAt: her deep pins
   chart.on?.('action', () => plan?.paint?.());   // a card's route action shows in the panel's list at once
@@ -165,6 +168,11 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     chart.select(null);
     chart.setView({ center: { x: at.x, z: at.z }, mpp: ZOOM_IN_MPP, animate: true, duration: ZOOM_IN_S, smoothing: ZOOM_IN_SMOOTHING });
   }
+  // the entrance's pending destination (an anchorage's or a place's card, then a start): once she is in play, Sail here to it
+  function sailToPending() {
+    const d = chart.takeDest?.(); if (!d) return;
+    setTimeout(() => { const ct = services?.get?.('chartTarget'); try { ct?.sailHere?.(d); } catch (e) { console.error(e); } }, 0);
+  }
   // a phone: the lake sleeps under the opaque menu (the render loop reads the attribute; main.js)
   function lake(paused) { html.toggleAttribute('data-lake-paused', !!paused); }
 
@@ -186,6 +194,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     else if (s === 'menu' && !off() && (prev !== 'menu' || host.hidden)) toMenu();
     else if (s === 'out' && prev === 'home') zoomIn();
     else if (s === 'gone' || s === 'company' || s === 'attract' || s === 'fail') { if (!host.hidden) { chart.show(false); host.hidden = true; } fact?.show(false); lake(false); }
+    if (s === 'gone' && prev !== 'gone') sailToPending();
     behind(s);
     prev = s;
   }

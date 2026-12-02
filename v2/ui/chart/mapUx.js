@@ -15,6 +15,7 @@
 // Plain JS; the DOM and canvas parts take their host. The model parts (snapTo, readout, readingAt, layerOf, createWakeStore) have no
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';
+import { HIT_PX } from './chartModel.js';
 
 export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
 // the bar's own chips (owner 2026-11-25: "the bar only keeps these two"): Birthplaces and Anchorages, what a sailor always finds: a place to
@@ -45,10 +46,11 @@ export function nearestOf(rows, kinds, ref, n = 0, skip = null) {
   return skip != null && at(n).id === skip ? at(n + 1) : at(n);
 }
 
-// the magnet: the nearest shown point within r px of the pointer, else none (pts: [{ id, px, py }])
+// the magnet: the nearest shown point within r px of the pointer, else none (pts: [{ id, kind, px, py }]); an anchorage only within
+// its own small radius (HIT_PX.anchorage: about its glyph), as a click takes it
 export function snapTo(pts, px, py, r = UX.snapPx) {
   let best = null, bd = r;
-  for (const p of pts) { const d = Math.hypot(p.px - px, p.py - py); if (d <= bd) { bd = d; best = p; } }
+  for (const p of pts) { const d = Math.hypot(p.px - px, p.py - py); if (p.kind === 'anchorage' && d > HIT_PX.anchorage.mouse) continue; if (d <= bd) { bd = d; best = p; } }
   return best;
 }
 const NM = 1852;
