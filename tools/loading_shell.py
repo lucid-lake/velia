@@ -27,8 +27,17 @@ TAGLINE = LAKE["hero"]   # the hero line under the title: edit it in the lake de
 WHAT = LAKE["what"]   # the plain line under the hero line: what Velia is (a draft for the owner)
 TITLE = LAKE["title"]   # <title> and og/twitter title
 DESC = LAKE["description"]   # the page's meta description
-SHARE_TITLE = "Velia"   # og / twitter title (the link preview shows the name)
-SHARE_DESC = TAGLINE + " Free, no sign-up."   # og / twitter description: the hero line
+SIM = LAKE.get("sim", "")   # the sim line under the wordmark (v2: the card and the loading brand block)
+SHARE_TITLE = "Velia: Lake Tahoe Sim" if SIM else "Velia"   # og / twitter title (the link preview shows the name)
+SHARE_DESC = TAGLINE + " " + WHAT   # og / twitter description: the hero line and the plain line
+# the share card (og:image, twitter:image and the alt), 1200 x 630 under brand/social/. To switch the card, change SHARE_IMAGE to another
+# key and run this tool; v2/vite.config.js already copies both files. A new file name skips the edge cache a replaced file keeps
+SHARE_CARDS = {
+    "velia-share.jpg": "Emerald Bay on Lake Tahoe at sunrise, seen from a pine-covered overlook: the sun glitters on blue water, Fannette Island sits in the middle and a few sailboats lie at anchor.",
+    "velia-share-2.jpg": "Velia: Lake Tahoe Sim. Emerald Bay on Lake Tahoe from a pine-covered ridge: Fannette Island in blue water under soft clouds, a sailboat small on the bay, and the words The real Lake Tahoe, in your browser.",
+}
+SHARE_IMAGE = "velia-share.jpg"
+SHARE_URL = "https://velia.lucidlakelabs.com/brand/social/" + SHARE_IMAGE
 BYLINE = "By Lucid Lake Studio."
 COURSE = (tuple(LAKE["chart"]["course"]["from"]), tuple(LAKE["chart"]["course"]["to"]))   # the pencilled course in the map box
 MPU = LAKE["chart"]["metresPerUnit"]
@@ -173,6 +182,11 @@ V2_OUT_CSS = """    #lk-load[data-state=out] .lk-card{animation:none}   /* a mod
 # Every rule is for a card that is not the phone's (:root[data-f-phone-card=on], v2/ui/phoneCard.js: untouched), a card showing its
 # own face (no page open, not the fail state). Radii and hairlines are the round family's; gold only for lit.
 _D = ":root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail])"
+# the loading brand block's sim line (2026-12-02): VELIA, then LAKE TAHOE SIM in the wordmark's face, tracked caps, then the hero; v2's block starts early
+V2_BRAND_CSS = """    .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(13px,2.1vh,26px)/1 var(--lk-font);letter-spacing:.32em;text-transform:uppercase;color:var(--lk-ink);text-shadow:var(--sub);
+      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) .85s both}   /* in the block's stagger: after VELIA, before the hero */
+    @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}
+    .lk-bword{animation-delay:.6s}.lk-bslogan{animation-delay:1.1s}.lk-bby{animation-delay:1.5s}   /* v2: the block starts at 0.6 s (was 2.4 s), so the hero line is read before the menu card arrives (about 2.6 s on a desk); the hero is whole at 2.0 s */"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}
@@ -320,7 +334,11 @@ def render(auto, v2=False):
     if v2:   # v2 only (owner 2026-11-18): no hero line on the card (owner 2026-11-24: no "Free · no sign-up" on it either)
         body = body.replace('        <p class="lk-sub">__TAGLINE__ <span class="lk-free">__WHAT__</span></p>\n', "", 1)
         body = body.replace('<p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', '<p class="lk-hero"><span class="hs1">{_H1}</span><svg class="hw" viewBox="0 0 150 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5 C8 0 16 0 24 4.5 S40 9 48 4.5 S64 0 72 4.5 S88 9 96 4.5 S112 0 120 4.5 S136 8 146 3.5 c3 -1.5 5 0 3 2"/></svg><span class="hs2">{_H2}</span></p>\n        <p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', 1)   # owner 2026-11-19 (header A; owner 2026-11-19: the old slogan, the descriptor's tagline, replaces "Sail a real lake in your browser." on the panel): the panel shows VELIA and the hero line; the studio line stays in the markup (About reads its mark) and is hidden on the panel (v2/ui/chart/panelPlan.js). "Free · no sign-up" left the card (owner, 2026-11-24); the meta description and the share tags keep it
-        _t = TAGLINE.split(". ", 1); body = body.replace("{_H1}", _t[0] + ("." if len(_t) > 1 else "")).replace("{_H2}", _t[1] if len(_t) > 1 else "")   # the slogan's two sentences: a script line and a small-caps line (owner 2026-11-19, pick A)
+        if SIM:   # the card's top is VELIA and the sim line only (owner, 2026-12-02): no script hero and no wave on the card; the loading screen, the share card and the site keep the hero
+            body = re.sub(r'<span class="hs1">\{_H1\}</span><svg class="hw".*?</svg>', "", body, count=1, flags=re.S).replace("{_H2}", SIM)
+        else:   # the slogan's two sentences: a script line and a small-caps line (owner 2026-11-19, pick A)
+            _t = TAGLINE.split(". ", 1); body = body.replace("{_H1}", _t[0] + ("." if len(_t) > 1 else "")).replace("{_H2}", _t[1] if len(_t) > 1 else "")
+        body = body.replace('<div class="lk-bword">Velia</div>', '<div class="lk-bword">Velia</div><p class="lk-bsim">' + SIM + '</p>', 1) if SIM else body   # the loading brand block: VELIA, the sim line, then the hero
         body = re.sub(r'      <div class="lk-lang" inert>\n.*?\n      </div>\n', "", body, count=1, flags=re.S)   # no language chip on v2's card: the source link takes its place in the foot
         body = body.replace('</small></div>\n        <small class="lk-ver">', '</small></div>\n        ' + source_link() + '\n        <small class="lk-ver">', 1)
         body = re.sub(r'<small class="lk-ver">(.*?)</small>', r'<button class="lk-ver" type="button" data-go="news" data-from="home">\1</button>', body, count=1, flags=re.S)   # owner 2026-11-19: the version is a button too (it opens What's new); birthplaceCard.js names it "What's new in v0.7"
@@ -332,7 +350,7 @@ def render(auto, v2=False):
         head = head.replace("      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, 1)
         head = re.sub(r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", head, count=1)
         body = re.sub(r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, body, count=1)
-    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" if v2 else "")
+    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" if v2 else "")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
     for k, v in sub.items():
@@ -347,6 +365,8 @@ def splice(text, head, body):
     text = re.sub(r'(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*(")', lambda m: m.group(1) + SHARE_TITLE + m.group(2), text)
     text = re.sub(r'(<meta name="description" content=")[^"]*(")', lambda m: m.group(1) + desc + m.group(2), text)
     text = re.sub(r'(<meta (?:property="og:description"|name="twitter:description") content=")[^"]*(")', lambda m: m.group(1) + SHARE_DESC + m.group(2), text)
+    text = re.sub(r'(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*(")', lambda m: m.group(1) + SHARE_URL + m.group(2), text)
+    text = re.sub(r'(<meta property="og:image:alt" content=")[^"]*(")', lambda m: m.group(1) + SHARE_CARDS[SHARE_IMAGE] + m.group(2), text)
     return re.sub(r"  <!-- lk-load:body -->.*?<!-- lk-load:body:end -->", lambda m: body, text, count=1, flags=re.S)
 
 

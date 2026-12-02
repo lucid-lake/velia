@@ -349,7 +349,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   // a press anywhere else closes the plate (not the rows that open it)
   const onDown = (e) => { if (pl.hidden) return; if (pl.contains(e.target) || led.contains(e.target)) return; closePlate(); };
   doc.addEventListener('pointerdown', onDown, true);
-  win.document?.fonts?.load?.("34px 'Velia Script'", 'The water is real.')?.catch?.(() => {});
+  win.document?.fonts?.load?.("34px 'Velia Script'", 'The real Lake Tahoe, in your browser.')?.catch?.(() => {});
   // the Set sail ring is for a keyboard player: any key sets the flag, a press clears it (the first focus on load shows no ring)
   const onKey = () => root.setAttribute('data-kbd', ''), onPtr = () => root.removeAttribute('data-kbd');
   doc.addEventListener('keydown', onKey, true); doc.addEventListener('pointerdown', onPtr, true);

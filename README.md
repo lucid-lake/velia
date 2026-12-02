@@ -3,11 +3,15 @@
 <a href="https://velia.lucidlakelabs.com">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="brand/velia-lockup-plush.svg">
-    <img src="brand/velia-lockup-mono.svg" alt="Velia" width="360">
+    <img src="brand/velia-lockup-mono.svg" alt="Velia: Lake Tahoe Sim" width="360">
   </picture>
 </a>
 
-### Sail a real lake in your browser.
+# Velia: Lake Tahoe Sim
+
+### The real Lake Tahoe, in your browser.
+
+Sail it now. Free, no sign-up.
 
 **[▶ Play now at velia.lucidlakelabs.com](https://velia.lucidlakelabs.com)**
 
@@ -16,7 +20,7 @@
 [![WebGPU](https://img.shields.io/badge/WebGPU-raw_WGSL-1C2340.svg)](v2/README.md)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support_Velia-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/lucidlake)
 
-<a href="https://velia.lucidlakelabs.com"><img src="docs/album/00-hero.jpg" alt="Velia: a navy race sloop with silver sails heels in a fresh breeze in Emerald Bay, Lake Tahoe, Fannette Island and the snow-capped ridges behind under white clouds" width="100%"></a>
+<a href="https://velia.lucidlakelabs.com"><img src="docs/album/00-hero.jpg" alt="Velia: Lake Tahoe Sim. A navy race sloop with silver sails heels in a fresh breeze in Emerald Bay, Lake Tahoe, Fannette Island and the snow-capped ridges behind under white clouds" width="100%"></a>
 
 </div>
 
@@ -27,6 +31,8 @@
 **▶ [Week 3 update](https://www.youtube.com/watch?v=hbosudzwbSk)** (2026-11-18). More videos: [July 4th fireworks and kayaks](https://www.youtube.com/watch?v=uqyhSGskhOs) (2026-11-11) · [Week 2 progress](https://www.youtube.com/watch?v=gvN_RuO8S2A) (2026-11-06) · [We built a sailing sim of Lake Tahoe](https://www.youtube.com/watch?v=MDWkyLbLV9g) (2026-11-01).
 
 ## What Velia is
+
+Velia is a Lake Tahoe sim that runs in your browser: the real terrain, lake bed, wind and water. Sailing is the default. You can also swim as Tahoe Tessie, the lake monster.
 
 - **A real place.** You sail Emerald Bay on Lake Tahoe. The terrain, the lake bed, the forest and the light come from real data.
 - **Real wind and water.** Wind is one system, and every effect reads it. The waves are wind-driven. The boat sails by its polars.

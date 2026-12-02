@@ -15,7 +15,7 @@ import { tabList, tabPanel } from '../../src/ui/homePages.js';
 import { SOURCE } from './source.js';
 
 export const ABOUT = Object.freeze({
-  lead: 'A sailing game on a real lake, in your browser. Free, no sign-up.',
+  lead: 'A Lake Tahoe sim in your browser. Sail the real lake. Free, no sign-up.',
   by: 'Made by Zhao Lou at Lucid Lake Studio.',
   site: 'lucidlakelabs.com',
   touch: 'Get in touch',

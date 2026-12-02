@@ -82,9 +82,9 @@ test('the card per browser and where it points: the dialog on Android, the pictu
   assert.equal(shareSpot({ ua: CRIOS, rotated: true }), 'left', 'Chrome upright: its top bar, the turned page\'s left');
 });
 
-test('the app manifest: valid, named Velia, full screen (standalone after), landscape, navy, its icons there at their sizes', () => {
+test('the app manifest: valid, named Velia: Lake Tahoe Sim (short name Velia), full screen (standalone after), landscape, navy, its icons there at their sizes', () => {
   const m = JSON.parse(readFileSync(resolve(ROOT, 'brand/app/velia.webmanifest'), 'utf8'));
-  assert.equal(m.name, 'Velia'); assert.equal(m.short_name, 'Velia');
+  assert.equal(m.name, 'Velia: Lake Tahoe Sim'); assert.equal(m.short_name, 'Velia');
   assert.equal(m.display, 'fullscreen'); assert.deepEqual(m.display_override, ['fullscreen', 'standalone']);
   assert.equal(m.orientation, 'landscape');
   assert.equal(m.background_color.toLowerCase(), '#1c2340'); assert.equal(m.theme_color.toLowerCase(), '#1c2340');

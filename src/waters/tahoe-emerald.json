@@ -1,10 +1,11 @@
 {
   "_": "One lake's profile: the home card's text and chart, then everything the game reads about the place: the terrain files, the origin, the day, the season, the named points, the bay, the start, the regions (one row each: its birthplaces, traffic, kayak lanes, put-ins, cup and chart name; v2/sim/regions.js), the landmarks, the scenic stops and the names said on screen.",
   "id": "tahoe-emerald",
-  "hero": "The water is real. The helm is yours.",
-  "what": "Free, no sign-up.",
-  "title": "Velia \u00b7 Sail Lake Tahoe in your browser",
-  "description": "A sailing game in your browser: real wind, real water on Lake Tahoe's Emerald Bay. Free, no sign-up.",
+  "hero": "The real Lake Tahoe, in your browser.",
+  "sim": "Lake Tahoe Sim",
+  "what": "Sail it now. Free, no sign-up.",
+  "title": "Lake Tahoe Sim \u00b7 Velia \u00b7 Sail the real lake in your browser",
+  "description": "A Lake Tahoe simulator in your browser: real terrain, wind and water. Sail, or swim as Tahoe Tessie, the lake monster. Free, no sign-up.",
   "place": "Emerald Bay",
   "region": "Lake Tahoe",
   "stills": {

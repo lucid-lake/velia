@@ -97,7 +97,7 @@ const TESSIE_FIG = `<figure class="tu-pic tu-tpic"><div class="tu-pw"><img data-
 // ---- the chapters (every key and behaviour checked against the code on main, 2026-11-18) ----
 export const CHAPTERS = [
   { id: 'first', title: 'Your first minute', lines: [
-    'Velia is a real sailboat on a real lake: Emerald Bay, on Lake Tahoe. The wind, the water and the light are live.',
+    'Velia is the real Lake Tahoe in your browser. The land, the wind, the water and the light are live.',
     'Three ways to play. <b>Sail</b>: you steer. <b>Cruise</b>: she sails herself, with music. <b>Regatta</b>: race other boats.',
     { k: 'On the first screen, pick Sail, Cruise or Regatta, then <b>Set sail</b>. In play the same button reads <b>Resume</b>.', t: 'On the first screen, tap Sail, Cruise or Regatta, then <b>Set sail</b>. In play the same button reads <b>Resume</b>.', f: 'On the first screen, tap Sail, Cruise or Regatta to start.' },
     { k: 'Switch between Sail and Cruise any time: click <b>Cruise ⇄</b> on the top bar. In Cruise the button reads Sail and takes the helm back.', t: 'Switch between Sail and Cruise any time: tap <b>Cruise ⇄</b> on the top bar. In Cruise the button reads Sail and gives you the helm back.' },

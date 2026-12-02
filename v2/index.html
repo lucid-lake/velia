@@ -13,23 +13,23 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Velia" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Velia · Sail Lake Tahoe in your browser</title>
+  <title>Lake Tahoe Sim · Velia · Sail the real lake in your browser</title>
   <!-- the share card, as v1's (v2 becomes the public page at velia.lucidlakelabs.com; v1 moves to /classic/). og:image is
        absolute: crawlers do not resolve a relative one. v2's build keeps the robots noindex above; the site build
        (tools/build/site.mjs) drops it for the public root. -->
-  <meta name="description" content="A sailing game in your browser: real wind, real water on Lake Tahoe's Emerald Bay. Free, no sign-up." />
+  <meta name="description" content="A Lake Tahoe simulator in your browser: real terrain, wind and water. Sail, or swim as Tahoe Tessie, the lake monster. Free, no sign-up." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Velia" />
-  <meta property="og:title" content="Velia" />
-  <meta property="og:description" content="The water is real. The helm is yours. Free, no sign-up." />
+  <meta property="og:title" content="Velia: Lake Tahoe Sim" />
+  <meta property="og:description" content="The real Lake Tahoe, in your browser. Sail it now. Free, no sign-up." />
   <meta property="og:url" content="https://velia.lucidlakelabs.com/" />
   <meta property="og:image" content="https://velia.lucidlakelabs.com/brand/social/velia-share.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Emerald Bay at sunrise seen from a pine-covered overlook: the sun glitters on blue water, Fannette Island sits in the middle and a few sailboats lie at anchor." />
+  <meta property="og:image:alt" content="Emerald Bay on Lake Tahoe at sunrise, seen from a pine-covered overlook: the sun glitters on blue water, Fannette Island sits in the middle and a few sailboats lie at anchor." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Velia" />
-  <meta name="twitter:description" content="The water is real. The helm is yours. Free, no sign-up." />
+  <meta name="twitter:title" content="Velia: Lake Tahoe Sim" />
+  <meta name="twitter:description" content="The real Lake Tahoe, in your browser. Sail it now. Free, no sign-up." />
   <meta name="twitter:image" content="https://velia.lucidlakelabs.com/brand/social/velia-share.jpg" />
   <!-- lk-load:head — the loading page, the game's hero (design). The same block sits in demos/loading.html; tests/loading.test.mjs keeps them equal. -->
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
@@ -719,6 +719,10 @@
     #lk-load[data-pg] .lk-gh{display:none}
     @media (pointer:coarse){.lk-gh{min-height:44px}}
     #lk-load .lk-foot .lk-gh{grid-row:3;grid-column:1 / -1;justify-self:start;padding:0 .35em}
+    .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(13px,2.1vh,26px)/1 var(--lk-font);letter-spacing:.32em;text-transform:uppercase;color:var(--lk-ink);text-shadow:var(--sub);
+      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) .85s both}   /* in the block's stagger: after VELIA, before the hero */
+    @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}
+    .lk-bword{animation-delay:.6s}.lk-bslogan{animation-delay:1.1s}.lk-bby{animation-delay:1.5s}   /* v2: the block starts at 0.6 s (was 2.4 s), so the hero line is read before the menu card arrives (about 2.6 s on a desk); the hero is whole at 2.0 s */
     /* demo pins (demos/loading.html?state=…): hold one beat still for a capture */
     #lk-load[data-pin],#lk-load[data-pin] *{animation-play-state:paused}
     #lk-load[data-pin] .lk-sloop .b{animation:none}
@@ -987,7 +991,7 @@
     <div class="lk-wash"></div>
     <div class="lk-film" aria-hidden="true">
       <p class="lk-fcap"><b></b><span></span></p>
-      <div class="lk-brand"><div class="lk-bword">Velia</div><p class="lk-bslogan">The water is real. The helm is yours.</p><p class="lk-bby"><svg class="lk-mk" aria-hidden="true" viewBox="-10 10 160 160"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><rect x="-4" y="100" width="148" height="5" rx="3" fill="currentColor"/><mask id="lk-mp"><rect x="-20" y="110" width="180" height="10" fill="white"/><rect x="-20" y="124" width="180" height="9" fill="white"/><rect x="-20" y="137" width="180" height="7" fill="white"/><rect x="-20" y="148" width="180" height="5" fill="white"/><rect x="-20" y="157" width="180" height="3" fill="white"/></mask><g mask="url(#lk-mp)"><g transform="translate(0 172.0) scale(1 -0.6)"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></g></g></svg><span>by Lucid Lake Studio</span></p></div>
+      <div class="lk-brand"><div class="lk-bword">Velia</div><p class="lk-bsim">Lake Tahoe Sim</p><p class="lk-bslogan">The real Lake Tahoe, in your browser.</p><p class="lk-bby"><svg class="lk-mk" aria-hidden="true" viewBox="-10 10 160 160"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><rect x="-4" y="100" width="148" height="5" rx="3" fill="currentColor"/><mask id="lk-mp"><rect x="-20" y="110" width="180" height="10" fill="white"/><rect x="-20" y="124" width="180" height="9" fill="white"/><rect x="-20" y="137" width="180" height="7" fill="white"/><rect x="-20" y="148" width="180" height="5" fill="white"/><rect x="-20" y="157" width="180" height="3" fill="white"/></mask><g mask="url(#lk-mp)"><g transform="translate(0 172.0) scale(1 -0.6)"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></g></g></svg><span>by Lucid Lake Studio</span></p></div>
     </div>
     <div class="lk-prog" role="progressbar" aria-label="Loading the lake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <div class="lk-line"><i class="lk-sailed"></i><span class="lk-psloop" aria-hidden="true"><svg viewBox="0 0 140 130"><defs><clipPath id="lk-twc"><rect x="-440" y="-80" width="440" height="193"/></clipPath></defs><path class="k" d="M-6 116h-14M-40 119h-22M-90 116h-18M-150 119h-22M-215 116h-18M-285 119h-22M-350 116h-18M-410 119h-14"/><g clip-path="url(#lk-twc)"><g class="lk-tw"><g transform="translate(-26 -55) scale(-12 12)"><path class="tb" style="stroke-width:.5" d="M10.6 14C10.3 10.5 9 7.6 7.2 6C5.8 4.8 3.6 4.7 2.2 5.6C1.2 6.3 1.3 7.4 2.6 7.6C4 7.8 5.3 8.3 5.9 9.6C6.5 11 6.8 12.6 6.9 14ZM12.4 14C13.2 9.8 15 8.4 16.6 8.4C18.4 8.4 20 10 20.8 14ZM23 14C23.6 11.2 24.6 10.2 25.6 10.2C26.8 10.2 27.6 11.4 28 14Z"/><path class="k" style="stroke-width:.22" d="M18 10l1.6 2.6M19 9.6l1.4 3M26.4 11l.9 2"/><circle class="gd" cx="14.6" cy="9.4" r=".75"/><circle class="gd" cx="16.6" cy="8.7" r=".8"/><circle class="gd" cx="18.6" cy="9.4" r=".75"/><circle class="gd" cx="25" cy="10.6" r=".65"/><circle class="gd" cx="26.6" cy="10.9" r=".6"/><circle cx="4.2" cy="6.3" r=".45" fill="rgb(var(--lk-cream))"/></g></g></g><g transform="scale(-1 1) translate(-140 0)"><path class="s" d="M 78 2 L 78 100 L 140 100 Q 124 54 78 2 Z"/><path class="s" d="M 70 22 L 8 100 L 58 100 Q 66 64 70 22 Z"/><path class="k" d="M78 30 L106 30M78 56 L124 56M78 80 L134 80M58 48 L44 52M60 72 L28 78"/><path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/><path class="g" d="M8 114 H134"/></g><g class="lk-kyk" transform="translate(180 113) scale(1.3) translate(-180 -113)"><path class="h" d="M180 108 Q230 102 282 106 Q270 118 236 119 Q198 119 180 108 Z"/><path class="g" d="M192 110 Q232 106 270 108"/><path class="s" d="M224 106 L227 80 Q232 74 238 80 L240 106 Z"/><circle class="s" cx="233" cy="65" r="9"/><g class="lk-kp"><path class="k" style="opacity:1;stroke-width:3.1" d="M196 116 L272 64"/><path class="s" style="stroke-width:3.1" d="M186 124 Q188 110 199 110 Q202 119 193 126 Z"/><path class="s" style="stroke-width:3.1" d="M269 69 Q271 55 283 55 Q282 64 269 69 Z"/><path class="k" style="opacity:1" d="M230 86 L226 95M237 84 L242 85"/></g></g></svg></span></div>
@@ -1015,7 +1019,7 @@
       <i class="lk-light"></i>
       <div class="lk-sheet">
         <h1 class="lk-word" aria-label="Velia">Velia</h1>
-        <p class="lk-hero"><span class="hs1">The water is real.</span><svg class="hw" viewBox="0 0 150 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5 C8 0 16 0 24 4.5 S40 9 48 4.5 S64 0 72 4.5 S88 9 96 4.5 S112 0 120 4.5 S136 8 146 3.5 c3 -1.5 5 0 3 2"/></svg><span class="hs2">The helm is yours.</span></p>
+        <p class="lk-hero"><span class="hs2">Lake Tahoe Sim</span></p>
         <p class="lk-by"><svg class="lk-mk" aria-hidden="true" viewBox="-10 10 160 160"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><rect x="-4" y="100" width="148" height="5" rx="3" fill="currentColor"/><mask id="lk-mp"><rect x="-20" y="110" width="180" height="10" fill="white"/><rect x="-20" y="124" width="180" height="9" fill="white"/><rect x="-20" y="137" width="180" height="7" fill="white"/><rect x="-20" y="148" width="180" height="5" fill="white"/><rect x="-20" y="157" width="180" height="3" fill="white"/></mask><g mask="url(#lk-mp)"><g transform="translate(0 172.0) scale(1 -0.6)"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></g></g></svg><span>by Lucid Lake Studio</span></p>
         <div class="lk-plan" role="group" aria-label="Float plan">
           <button class="lk-row lk-sum" type="button" data-go="waters" inert><span class="k">Lake and boat: </span><span class="v" data-v="waters">Emerald Bay · Lake Tahoe</span><span class="dot" aria-hidden="true"> · </span><span class="v b" data-v="vessel">Halcyon · 28 ft</span><i class="ch" aria-hidden="true">›</i></button>
