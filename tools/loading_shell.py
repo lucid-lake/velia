@@ -182,10 +182,11 @@ V2_OUT_CSS = """    #lk-load[data-state=out] .lk-card{animation:none}   /* a mod
 # Every rule is for a card that is not the phone's (:root[data-f-phone-card=on], v2/ui/phoneCard.js: untouched), a card showing its
 # own face (no page open, not the fail state). Radii and hairlines are the round family's; gold only for lit.
 _D = ":root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail])"
-# the loading brand block's sim line (2026-12-02): VELIA, then LAKE TAHOE SIM in the wordmark's face, tracked caps, then the hero
+# the loading brand block's sim line (2026-12-02): VELIA, then LAKE TAHOE SIM in the wordmark's face, tracked caps, then the hero; v2's block starts early
 V2_BRAND_CSS = """    .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(13px,2.1vh,26px)/1 var(--lk-font);letter-spacing:.32em;text-transform:uppercase;color:var(--lk-ink);text-shadow:var(--sub);
-      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) 2.7s both}   /* in the block's stagger: after VELIA (2.4 s), before the hero (3 s) */
-    @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}"""
+      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) .85s both}   /* in the block's stagger: after VELIA, before the hero */
+    @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}
+    .lk-bword{animation-delay:.6s}.lk-bslogan{animation-delay:1.1s}.lk-bby{animation-delay:1.5s}   /* v2: the block starts at 0.6 s (was 2.4 s), so the hero line is read before the menu card arrives (about 2.6 s on a desk); the hero is whole at 2.0 s */"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}

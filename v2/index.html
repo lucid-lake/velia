@@ -720,8 +720,9 @@
     @media (pointer:coarse){.lk-gh{min-height:44px}}
     #lk-load .lk-foot .lk-gh{grid-row:3;grid-column:1 / -1;justify-self:start;padding:0 .35em}
     .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(13px,2.1vh,26px)/1 var(--lk-font);letter-spacing:.32em;text-transform:uppercase;color:var(--lk-ink);text-shadow:var(--sub);
-      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) 2.7s both}   /* in the block's stagger: after VELIA (2.4 s), before the hero (3 s) */
+      opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) .85s both}   /* in the block's stagger: after VELIA, before the hero */
     @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}
+    .lk-bword{animation-delay:.6s}.lk-bslogan{animation-delay:1.1s}.lk-bby{animation-delay:1.5s}   /* v2: the block starts at 0.6 s (was 2.4 s), so the hero line is read before the menu card arrives (about 2.6 s on a desk); the hero is whole at 2.0 s */
     /* demo pins (demos/loading.html?state=…): hold one beat still for a capture */
     #lk-load[data-pin],#lk-load[data-pin] *{animation-play-state:paused}
     #lk-load[data-pin] .lk-sloop .b{animation:none}
