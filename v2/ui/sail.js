@@ -658,7 +658,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   // the day clock's glue (v2/ui/dayClock.js): the time menu, v1's night-sky line (the show is a time
   // event: nothing here touches the clock, the boat or the camera for it)
-  const dayClock = createDayClock({ clock, fireworks: !!day.fireworks, show: day.show ?? (() => null), stars: day.stars ?? (() => null), cue: day.cue !== false,
+  const dayClock = createDayClock({ clock, fireworks: !!day.fireworks, show: day.show ?? (() => null), stars: day.stars ?? (() => null), cue: day.cue !== false, moon: day.moon ?? null,
     say: (text) => viewSwitch?.say?.(text),   // no target for the show: no chart destination, no beacon on the jump (owner, 2026-11-18)
     veil: sea?.hooks?.veil ? (op, s) => sea.hooks.veil(op, s) : null,   // a pick jumps under a short fade (owner, 2026-11-18): the sunrise's veil (ui/seamanship.js)
     reduced: () => reducedNow() });   // reduced motion: an instant cut
