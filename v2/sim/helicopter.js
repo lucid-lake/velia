@@ -64,6 +64,7 @@ const P = Object.freeze({
   stateOff: [13150, -900],     // off Stateline
   lakeside: [12780, -820],     // off Lakeside Marina (its slip 12,897 E 553 N)
   skiRun: [11700, -1050],      // off Ski Run (the start pin 11,800 E 875 N)
+  offSouth: [11500, -1750],    // out on the lake off Lakeside and Ski Run (a run across the view of a boat leaving the marina)
   skiRunN: [11350, -1330], skiRunS: [11950, -420], skiRunW: [11100, -380],   // the start's open-lake side and its shore side (≈ 400 m off it)
   commons: [10200, 0],         // off Lakeview Commons
   heavenly: [11400, 3600],     // over the town toward Heavenly's foot
@@ -77,19 +78,19 @@ const GAP = Object.freeze({ gap: true });   // the route leaves the map here (hi
 export const ROUTES = Object.freeze({
   // Emerald Bay tour (≈ 12 min): Fallen Leaf, Cascade Lake, a turn round the bay over Fannette, home along the shore past Taylor Creek and Pope Beach
   eb: Object.freeze({ name: 'Emerald Bay tour', pts: [w(A, 110, 300), w(P.leafS, 75, 220), w(P.leafN, 110, 280), w(P.cascade, 75, 200),
-    w(P.headS, 65, 80), w(P.headN, 65, 80), w(P.bayN, 70, 80), w(P.bayNE, 80, 90), w(P.mouth, 90, 120), w(P.baldwin, 80, 110), w(P.pope, 80, 110), w(P.keys, 110, 300), w(A, 0, 0)] }),
+    w(P.headS, 65, 55), w(P.headN, 65, 50), w(P.bayN, 70, 50), w(P.bayNE, 80, 60), w(P.mouth, 90, 120), w(P.baldwin, 80, 110), w(P.pope, 80, 110), w(P.keys, 110, 300), w(A, 0, 0)] }),
   // Zephyr Cove tour: over the Stateline casinos, up the east shore into Nevada, back down it and west along the whole south shore
   zc: Object.freeze({ name: 'Zephyr Cove tour', pts: [w(A, 110, 300), w(P.heavenly, 110, 300), w(P.stateline, 85, 150), w(P.eastS, 110, 130), orbit(P.zephyr, 380, -1, 75, 110),
-    w([12350, -3000], 110, 90), w(P.lakeside, 80, 75), w(P.skiRunN, 80, 75), w(P.commons, 100, 90), w(P.keys, 110, 110), w(P.pope, 80, 110), w(P.baldwin, 80, 120),
+    w([12350, -3000], 110, 70), w(P.lakeside, 80, 50), w(P.offSouth, 75, 50), w(P.skiRunN, 80, 50), w(P.commons, 100, 70), w(P.keys, 110, 110), w(P.pope, 80, 110), w(P.baldwin, 80, 120),
     w(P.taylor, 110, 300), w(A, 0, 0)] }),
   // Circle the Lake (45 min): Pope Beach, round Emerald Bay (in by the mouth, west along the south side, round the head under the falls,
   // out along the north side), up the west shore off the map; back down the east shore past Zephyr Cove, the Stateline casinos,
   // Lakeside and Ski Run
-  cl: Object.freeze({ name: 'Circle the Lake', dur: 2700, pts: [w(A, 110, 300), w(P.keys, 110, 140), w(P.pope, 100, 120), w(P.baldwin, 90, 110), w(P.mouth, 75, 90),
-    w(P.bayS, 65, 80), w(P.baySW, 65, 80), w(P.headS, 60, 80), w(P.headN, 65, 80), w(P.bayN, 70, 80), w(P.bayNE, 80, 90), w(P.mouth, 110, 120),
-    w(P.rubicon, 110, 90), w(P.westN, 110, 150), w(P.northW, 110, 220), w(P.beyondW, 110, 300), GAP,
-    w(P.beyondE, 110, 300), w(P.northE, 110, 200), w(P.eastN, 110, 150), w(P.zephyr, 110, 110), w(P.eastS, 100, 90), w(P.stateOff, 80, 80), w(P.lakeside, 80, 75),
-    w(P.skiRunS, 80, 75), w(P.skiRunW, 100, 90), w(P.inland, 110, 300), w(A, 0, 0)] }),
+  cl: Object.freeze({ name: 'Circle the Lake', dur: 2700, pts: [w(A, 110, 300), w(P.keys, 110, 140), w(P.pope, 100, 120), w(P.baldwin, 90, 110), w(P.mouth, 75, 70),
+    w(P.bayS, 65, 55), w(P.baySW, 65, 50), w(P.headS, 60, 55), w(P.headN, 65, 50), w(P.bayN, 70, 50), w(P.bayNE, 80, 60), w(P.mouth, 110, 120),
+    w(P.rubicon, 110, 70), w(P.westN, 110, 150), w(P.northW, 110, 220), w(P.beyondW, 110, 300), GAP,
+    w(P.beyondE, 110, 300), w(P.northE, 110, 200), w(P.eastN, 110, 150), w(P.zephyr, 110, 110), w(P.eastS, 100, 90), w(P.stateOff, 80, 60), w(P.lakeside, 80, 50),
+    w(P.skiRunS, 80, 50), w(P.skiRunW, 100, 70), w(P.inland, 110, 300), w(A, 0, 0)] }),
 });
 // the sunset flight flies the circle's route (the operator's own sunset route, clockwise), an hour long
 export const SUNSET = Object.freeze({ route: 'ss', leadH: 0.5, durS: 3600 });
@@ -359,14 +360,19 @@ export const VIEW = Object.freeze({
 // sailSide: the sails' side of the frame (+1 right of the mast: the wind over the port side; −1 left; 0 none): the mainsail and
 // the jib fill the frame's middle from the mast toward that side (SAIL_DEG), so a helicopter behind them is not seen
 export const SAIL_DEG = Object.freeze([-3, 19]);
+// Sail's two dials (the compass and the wind dial) sit in the frame's top corners: beyond HUD_DEG from the middle and above the horizon
+export const HUD_DEG = 26;
 export function inFrame(p, eye, headingDeg, V = VIEW.open, marginDeg = 3, sailSide = 0) {
   const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz), dy = p.y - V.eyeY, slant = Math.hypot(d, dy);
   const azS = wrapPi(Math.atan2(dx, -dz) - headingDeg * DEG) / DEG, az = Math.abs(azS), el = Math.atan2(dy, d) / DEG;
   const behindSail = sailSide !== 0 && azS * sailSide >= SAIL_DEG[0] && azS * sailSide <= SAIL_DEG[1] && el > -1;
   const half = Math.atan(Math.tan(V.vfovDeg / 2 * DEG) * V.aspect) / DEG;
-  const px = (V.H / 2) / Math.tan(V.vfovDeg / 2 * DEG) * (R44.length / slant);
-  const on = !behindSail && az <= half - marginDeg && el <= V.pitchDeg + V.vfovDeg / 2 - marginDeg && el >= V.pitchDeg - V.vfovDeg / 2 + marginDeg;
-  return { on, px, az: azS, el, d, slant, behindSail };
+  // its size: the length seen side-on, foreshortened toward the rotor disc's width head-on or tail-on (heading: rad, when given)
+  const side = p.heading == null ? 1 : Math.abs(Math.sin(p.heading - Math.atan2(dx, -dz)));
+  const px = (V.H / 2) / Math.tan(V.vfovDeg / 2 * DEG) * (R44.length / slant) * (0.35 + 0.65 * side);
+  const behindHud = az > HUD_DEG && el > 1.5;
+  const on = !behindSail && !behindHud && az <= half - marginDeg && el <= V.pitchDeg + V.vfovDeg / 2 - marginDeg && el >= V.pitchDeg - V.vfovDeg / 2 + marginDeg;
+  return { on, px, az: azS, el, d, slant, behindSail, behindHud };
 }
 
 // The first pass (cheat on when): a phase of one helicopter's cycle such that, for a player who touches nothing (the boat sailing
@@ -375,7 +381,9 @@ export function inFrame(p, eye, headingDeg, V = VIEW.open, marginDeg = 3, sailSi
 // comes in from the distance, never pops). The seed picks among the best few. Without such a phase: the nearest pass.
 // → { heli (index), phase, t (s to the first readable frame), frameS (s readable in the frame), px (the biggest), d, slant (closest) } | null
 export const BIRTH_PASS = Object.freeze({ minS: 15, maxS: 100, spanS: 150, berthMinS: 55, berthMaxS: 150, farM: 1500, minPx: 16, minFrameS: 4, speeds: Object.freeze([1.4]), stepS: 4, probeS: 1, keep: 0.85, nearM: 450 });
-export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0 }, { tracks, hour = 15, seed = 1, sunsetH = DAY.sunsetH, fleet = FLEET, K = BIRTH_PASS, only = null } = {}) {
+// in play (a retry on a live page): a coarser search, a quarter of the work
+export const PLAY_PASS = Object.freeze({ ...BIRTH_PASS, stepS: 8, probeS: 2 });
+export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, speed = null }, { tracks, hour = 15, seed = 1, sunsetH = DAY.sunsetH, fleet = FLEET, K = BIRTH_PASS, only = null, frameOnly = false } = {}) {
   if (!regularOpen(hour, sunsetH)) return null;
   // a berth: the harbour pilot motors her out of the basin first (≈ 50 s, the camera down at the dock); the pass is timed for the
   // open-water view after it, toward the lake (headingDeg: the open lake's bearing)
@@ -389,7 +397,7 @@ export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0 }
       const p0 = poseAtPhase(heli, tracks, p, q);
       if (!p0 || Math.hypot(p0.x - x, p0.z - z) < K.farM) continue;
       let frameS = Infinity, first = 0, px = Infinity, dmin = 0, slant = 0, ok = true;
-      for (const u of K.speeds) {
+      for (const u of (Number.isFinite(speed) && !berth ? [Math.min(6, speed)] : K.speeds)) {
         let fs = 0, f0 = -1, pk = 0, dm = Infinity, sl = 0;
         for (let t = K.probeS; t <= K.spanS; t += K.probeS) {
           const r = poseAtPhase(heli, tracks, p + t, q);
@@ -404,7 +412,7 @@ export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0 }
       if (ok) cands.push({ heli: hi, phase: p, t: first, frameS, px: Math.round(px), d: Math.round(dmin), slant: Math.round(slant), score: frameS + 0.25 * px - 0.06 * first });
     }
   });
-  if (!cands.length) { if (!near.length) return null; const b = Math.min(...near.map((c) => c.d)); const pool = near.filter((c) => c.d <= b + 100); return pool[Math.floor(h01(seed, 7272) * pool.length)]; }
+  if (!cands.length) { if (frameOnly || !near.length) return null; const b = Math.min(...near.map((c) => c.d)); const pool = near.filter((c) => c.d <= b + 100); return pool[Math.floor(h01(seed, 7272) * pool.length)]; }
   const best = Math.max(...cands.map((c) => c.score)), pool = cands.filter((c) => c.score >= best * K.keep);
   const c = pool[Math.min(pool.length - 1, Math.floor(h01(seed, 7272) * pool.length))];
   delete c.score;
@@ -420,10 +428,11 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   const q = {};
   // place every helicopter for the hour: the seeded phase, the first pass's shift (birth: the player's start), the sunset flight
   // keepM: a helicopter flying within keepM of the player now is left as it is (a re-place in play never moves one in sight)
-  function place(h, at = null, { keepM = 0 } = {}) {
+  function place(h, at = null, { keepM = 0, frameOnly = false } = {}) {
     lastHour = h; if (at) lastPlayer = { x: at.x, z: at.z };
     const kept = keepM > 0 && at ? helis.filter((H) => H.flight && Math.hypot(H.pose.x - at.x, H.pose.z - at.z) < keepM).map((H) => H.i) : [];
-    const pass = at ? birthShift(at, { tracks, hour: h, seed: seed + stats.shifts, sunsetH, fleet, only: fleet.map((_, i) => i).filter((i) => !kept.includes(i)) }) : null;
+    const pass = at ? birthShift(at, { tracks, hour: h, seed: seed + stats.shifts, sunsetH, fleet, frameOnly, K: frameOnly ? PLAY_PASS : BIRTH_PASS, only: fleet.map((_, i) => i).filter((i) => !kept.includes(i)) }) : null;
+    if (frameOnly && !pass) return false;   // nothing to show in the frame from here: the timetable stands
     stats.shift = pass ? { heli: fleet[pass.heli].id, t: pass.t, frameS: pass.frameS, px: pass.px, d: pass.d, slant: pass.slant } : null;
     if (pass) stats.shifts++;
     for (const H of helis) {
@@ -441,6 +450,7 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
       H.k = s.k; H.groundLeft = s.groundLeft;
       if (s.flying) { H.flight = H.def.rotation[s.k]; H.tIn = s.tIn; }
     }
+    return true;
   }
   if (flyby) { helis.length = 1; Object.assign(helis[0], { flight: 'flyby', tIn: flyby.t0 ?? 0 }); }
   else place(hour, birth);

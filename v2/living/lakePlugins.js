@@ -187,7 +187,8 @@ const heliBirth = (c, first, out = false) => {
   const hd = berth ? Math.atan2(lake[0] - x, -(lake[1] - z)) * 180 / Math.PI : sp ? sp.headingDeg ?? 0 : (s.heading ?? 0) * 180 / Math.PI;
   const wd = c.windField?.sample?.(x, z, 0)?.dirDeg;
   const sailSide = !berth && Number.isFinite(wd) ? ((((wd - hd + 540) % 360) - 180) > 0 ? -1 : 1) : 0;
-  return { x, z, headingDeg: hd, berth, sailSide };
+  const speed = berth ? null : Math.max(0, Math.hypot(s.u ?? 0, s.v ?? 0) || (sp?.speed ?? 0));   // m/s along her heading (the eye's drift)
+  return { x, z, headingDeg: hd, berth, sailSide, speed };
 };
 const HELI = {
   id: 'heli', group: 'boatfx', createAt: 'living', statsAt: 'lake',

@@ -11,11 +11,14 @@ import { createHeliRender } from '../render/helicopter.js';
 import { createHeliSound } from './helicopter-sound.js';
 
 const OUT_M = 200;   // m from the slip: out of the marina's basin
+const STEADY = Object.freeze({ s: 6, rad: 1.2 * Math.PI / 180 });   // her heading turning under 1.2°/s for 6 s: steady
+const RETRY_S = 8, RETRY_N = 12;   // s between tries at the marina's exit, tries
+const KEEP_M = 3000;   // m: a helicopter nearer the player than this is never re-timed in play (farther, an R44 is a few pixels)
 
 export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full' }) {
   const opt = parseHeli(flags.heli);
   const R = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
-  let S = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null;
+  let S = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
   const self = {
     on: true,   // the harness's A/B (hook.heli.on)
     get sim() { return S; }, get tracks() { return tracks; }, render: R, opt,
@@ -23,6 +26,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       self.birthNow = birthNow;
       const g = (x, z) => { const h = groundAt(x, z); return Number.isFinite(h) ? h : 0; };
       tracks = buildTracks({ groundAt: g }); self.birth = birth; berthAt = birth?.berth ? { x: birth.x, z: birth.z } : null;
+      if (berthAt) birth = null;   // a berth: the pass is timed when she is out (post)
       if (opt.mode === 'near' && boat) {
         const track = flybyTrack({ x: boat.x, z: boat.z, headingDeg: boat.headingDeg ?? 0, distM: opt.distM, groundAt: g });
         S = createHelicopters({ tracks, hour, seed, sunsetH, flyby: { track, t0: opt.t0 } });
@@ -35,14 +39,30 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
     hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
     post(dt, ctx = {}) {
       if (!S) return;
-      if (held) { held = false; if (opt.mode !== 'near') { const b = self.birthNow?.() ?? null; self.birth = b ?? self.birth; S.place(ctx.hour ?? 15, b); berthAt = b?.berth ? { x: b.x, z: b.z } : null; } }
+      if (held) {
+        held = false;
+        if (opt.mode !== 'near') {
+          // a berth: placed by the seed only (the pilot's way out decides her heading); the pass is timed at the exit, below
+          const b = self.birthNow?.() ?? null; self.birth = b ?? self.birth; berthAt = b?.berth ? { x: b.x, z: b.z } : null;
+          S.place(ctx.hour ?? 15, berthAt ? null : b);
+        }
+      }
       // a berth start: the harbour pilot has her out on open water (OUT_M from the slip): the first pass timed again for the camera's
       // open view on her real heading (no helicopter within sight is moved)
       const pl = ctx.player;
-      if (berthAt && pl && Math.hypot(pl.x - berthAt.x, pl.z - berthAt.z) > OUT_M) {
-        berthAt = null;
-        const b = self.birthNow?.(true) ?? null;
-        if (b) { self.birth = b; S.place(ctx.hour ?? 15, b, { keepM: 5000 }); }
+      if (berthAt && pl) {   // out and on a steady heading (the pilot's turns done): her course is known
+        const dh = steadyH == null ? 0 : Math.abs(Math.atan2(Math.sin(pl.heading - steadyH), Math.cos(pl.heading - steadyH)));
+        steadyT = dh < STEADY.rad * Math.max(dt, 1e-3) ? steadyT + dt : 0; steadyH = pl.heading;
+      }
+      if (berthAt && pl && Math.hypot(pl.x - berthAt.x, pl.z - berthAt.z) > OUT_M && steadyT >= STEADY.s) {
+        // tried every RETRY_S until a pass fits the frame from where she is (up to RETRY_N tries); none: the timetable stands
+        retryT -= dt;
+        if (retryT <= 0) {
+          retryT = RETRY_S; tries++;
+          const b = self.birthNow?.(true) ?? null;
+          if (b && S.place(ctx.hour ?? 15, b, { keepM: KEEP_M, frameOnly: true })) { self.birth = b; berthAt = null; }
+          else if (tries >= RETRY_N) berthAt = null;
+        }
       }
       S.post(dt, ctx);
     },
