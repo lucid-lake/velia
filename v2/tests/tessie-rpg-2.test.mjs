@@ -15,52 +15,47 @@ const seeded = (ranks = { dash: 1 }, xp = 52) => memStore({ [BOUNTY.key]: JSON.s
 const sayer = (ok = () => true) => { const said = []; return { said, say: (text) => { const y = ok(text); if (y) said.push(text); return y; } }; };
 const run = (U, s, { dt = 0.1, still = false, say, lineUp = null } = {}) => { for (let t = 0; t < s - 1e-9; t += dt) U.step(dt, { still, say, lineUp }); };
 
-test('a level reached: the line asks at once, "Level N: pick one skill to grow."; the halo is every skill a point can go to', () => {
+test('a level reached: the line asks at once, "Level N: click the ▲ above a skill to grow it."; the halo is every skill a point can go to', () => {
   const T = createTessieBounty({ storage: seeded() }), U = createLevelUp({ bounty: T }), S = sayer();
   assert.deepEqual(U.halo(), ['dash', 'lure'], 'Dash can grow, Lure can unlock; Sonar waits for Lure');
   U.levelUp(); U.step(0.1, { say: S.say });
-  assert.deepEqual(S.said, ['Level 4: pick one skill to grow: [1] or [2].'], 'the glowing slots\' keys: Dash 1, Lure 2');
+  assert.deepEqual(S.said, ['Level 4: click the ▲ above a skill to grow it.']);
   assert.equal(U.open, true);
-  assert.equal(LEVEL_UP.lineS, 7);
   assert.equal(classOf(LEVEL_UP.kind), TIP, 'a TIP on the lean skipper: the 20 s gap and the busy rule still hold');
   assert.ok(LEAN_REPEAT[LEVEL_UP.kind] && LEAN_REPEAT[LEVEL_UP.kind].max === Infinity, 'it may come back with no cap');
 });
 
-test('the line names the way to pick: the glowing slots\' keys (one, two, three), a tablet\'s tap; none glowing, the bare line', () => {
-  assert.equal(LEVEL_UP.line(2, [2]), 'Level 2: pick one skill to grow: [2].');
-  assert.equal(LEVEL_UP.line(6, [1, 3, 4]), 'Level 6: pick one skill to grow: [1], [3] or [4].');
-  assert.equal(LEVEL_UP.line(3, [1, 2], true), 'Level 3: tap a glowing skill to grow it.');
-  assert.equal(LEVEL_UP.line(5), 'Level 5: pick one skill to grow.');
+test('the line names the way to grow: the ▲ above a slot, click on a desktop, tap on a tablet', () => {
+  assert.equal(LEVEL_UP.line(5), 'Level 5: click the ▲ above a skill to grow it.');
+  assert.equal(LEVEL_UP.line(5, true), 'Level 5: tap the ▲ above a skill to grow it.');
   const T = createTessieBounty({ storage: seeded() }), U = createLevelUp({ bounty: T, touch: () => true }), S = sayer();
   U.levelUp(); U.step(0.1, { say: S.say });
-  assert.deepEqual(S.said, ['Level 4: tap a glowing skill to grow it.']);
+  assert.deepEqual(S.said, ['Level 4: tap the ▲ above a skill to grow it.']);
 });
 
-test('a press on a glowing slot within the line picks; outside the halo, or after the line, it is the skill own press', () => {
+test('spend (the ▲) grows a growable skill at any time, with no window; a skill that cannot grow, or no point, is refused', () => {
   const st = seeded(), T = createTessieBounty({ storage: st }), U = createLevelUp({ bounty: T }), S = sayer();
-  U.levelUp(); U.step(0.1, { say: S.say });
-  assert.deepEqual(U.press('sonar'), { pick: false, why: 'not-pickable' }, 'Sonar does not glow (Lure first)');
-  run(U, 3, { say: S.say });
-  const p = U.press('lure');
-  assert.equal(p.pick, true); assert.equal(p.rank, 1); assert.equal(p.points, 2);
+  assert.equal(typeof U.press, 'undefined', 'no overloaded slot press any more');
+  assert.deepEqual(U.spend('sonar'), { ok: false, why: 'not-growable' }, 'Sonar waits for Lure');
+  const p = U.spend('lure');   // no line was ever shown: still spends
+  assert.deepEqual(p, { ok: true, rank: 1, points: 2 });
   assert.equal(T.state().ranks.lure, 1, 'the point spent: Lure unlocked');
-  assert.equal(U.open, true, 'points left: the line stays open');
-  assert.deepEqual(U.halo(), ['dash', 'lure', 'sonar'], 'Sonar glows now');
-  run(U, 4.5, { say: S.say });   // 7.6 s since the line: closed
-  assert.equal(U.open, false);
-  assert.deepEqual(U.press('dash'), { pick: false, why: 'closed' }, 'after the line: the Dash fires as usual');
-  assert.equal(T.state().ranks.dash, 1);
+  assert.deepEqual(U.halo(), ['dash', 'lure', 'sonar'], 'Sonar can grow now');
+  U.levelUp(); U.step(0.1, { say: S.say }); run(U, 8, { say: S.say });   // the line shown and gone
+  assert.equal(U.spend('dash').ok, true, 'after the line: the ▲ still works');
+  assert.equal(T.state().ranks.dash, 2);
   assert.deepEqual(U.halo(), ['dash', 'lure', 'sonar'], 'the halo stays while a point waits');
 });
 
-test('the last point picked closes the line; the halo goes', () => {
+test('the last point spent closes the line; the halo goes; a ▲ with no point is refused', () => {
   const T = createTessieBounty({ storage: seeded({ dash: 3 }) }), U = createLevelUp({ bounty: T }), S = sayer();
   U.levelUp(); U.step(0.1, { say: S.say });
   assert.equal(T.state().points, 1);
-  assert.equal(U.press('dash').pick, true);
+  assert.equal(U.spend('dash').ok, true);
   assert.equal(T.state().ranks.dash, 4);
   assert.equal(U.open, false); assert.deepEqual(U.halo(), []);
-  assert.deepEqual(U.press('lure'), { pick: false, why: 'closed' });
+  assert.deepEqual(U.spend('lure'), { ok: false, why: 'no-points' });
+  assert.equal(T.state().ranks.lure, 0);
 });
 
 test('the line closes early when the skipper line goes (another line took the row)', () => {
@@ -68,7 +63,6 @@ test('the line closes early when the skipper line goes (another line took the ro
   U.levelUp(); U.step(0.1, { say: S.say });
   U.step(0.1, { say: S.say, lineUp: false });
   assert.equal(U.open, false);
-  assert.equal(U.press('lure').pick, false);
 });
 
 test('a refused line asks again every second until the lean takes it; nothing asks without a point', () => {

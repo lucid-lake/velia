@@ -28,9 +28,9 @@
 //                 surfacing that splashes a kayak pair scores one splash a pair (RPG.splashS apart); her legend's first line shows her
 //                 level and its XP fill; a click or tap on her depth dial or her sonar opens the Logbook on its Tessie page; a South
 //                 Lake runabout knocked down and the jet ski's rider splashed count too. Phase 2: five slots (Digit1 … Digit5, a click
-//                 or tap) with rank pips; a level reached says "Level N: pick one skill to grow: [1] or [2]." on the skipper's line and the slots
-//                 a point can go to glow; a press on a glowing slot while the line is up spends the point (v2/sim/tessieLevelUp.js),
-//                 any other press is the skill's own (phases 3–5); the Dash's
+//                 or tap) with rank pips; a level reached says "Level N: click the ▲ above a skill to grow it." on the skipper's line; the slots
+//                 a point can go to glow and carry a small ▲ chevron above them that spends the point (or Alt/Ctrl + the slot's number) (v2/sim/tessieLevelUp.js); a slot press
+//                 is always the skill's own (phases 3–5); the Dash's
 //                 rank sets its burst, cooldown and bite (v2/sim/tessieSkills.js DASH_RANKS)
 // Phase 3 (the RPG): Lure (slot 2) and Sonar (slot 3) by rank (v2/sim/tessieSkills.js LURE_RANKS, SONAR_RANKS; their rings on
 // the slots, keys 2 and 3, a click or tap). Lure: her tail flicks the surface (creature-map rings, a fish-splash sound, a faint cream ring
@@ -383,7 +383,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     }
     doc.body.appendChild(el);
     //: the sonar, the skills row (a tablet taps DASH to dash), her keys on the right edge
-    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); } });
+    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); } });
     hud?.show(false);
     if (bounty) {
       hud?.level(bounty.legend());
@@ -440,14 +440,20 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
 
   // ---- the keys (capture: before every other listener; the boat's keys stop here while you are her) ----
   const onKey = (e) => {
+    if (bounty && (e.altKey || e.ctrlKey) && !(e.altKey && e.ctrlKey) && !e.metaKey && W.as === 'tessie' && RPG.slotCodes[e.code] && !typing() && !cardUp()) {   // Alt (Option) or Ctrl + a slot's number, as in LoL and Dota: grow that skill (never fires it); a browser may keep Ctrl+digit for its tabs
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) growSkill(RPG.slotCodes[e.code]);
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || typing()) return;
     if (W.as !== 'tessie') {
       if (e.code === 'KeyT' && !e.repeat && W.pill && !cardUp()) { e.preventDefault(); e.stopImmediatePropagation(); self.become('swap'); }
       return;
     }
     if (cardUp()) return;
+    if (e.target?.classList?.contains?.('tp-grow')) return;   // a focused "+": Enter and Space press it, not the game
     if (bounty && !e.repeat && cheatCode.feed(e.code)) setCheat(!cheatOn.v);   // the typed code (its letters are inert below)
-    if (bounty && RPG.slotCodes[e.code]) {   // the RPG: the five slots' number keys (a pick during the level-up line, else the skill)
+    if (bounty && RPG.slotCodes[e.code]) {   // the RPG: the five slots' number keys (always the skill)
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.repeat) return;
       hud?.count(e.code); pressSlot(RPG.slotCodes[e.code]);
@@ -646,7 +652,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const key = SKILL_ORDER.map((id) => `${s.ranks[id]}.${s.trials?.[id] ?? ''}`).join();
     if (key !== rpgRanks) { rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials); }
     const halo = levelUp.halo().join();
-    if (halo !== rpgHalo) { rpgHalo = halo; hud?.halo(levelUp.halo()); }
+    if (halo !== rpgHalo) { rpgHalo = halo; hud?.halo(levelUp.halo()); hud?.grow(levelUp.halo()); }
   }
   // the cheat on or off: no cooldowns, every skill at rank 4 (the bounty's memory copy), said on the skipper's line
   function setCheat(on, say = true) {
@@ -656,15 +662,18 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     log.cheat = [...(log.cheat ?? []), { on: cheatOn.v, at: +clock.toFixed(1) }].slice(-8);
     return cheatOn.v;
   }
-  // a slot pressed (its number key, a click, a tap): a pick while the level-up line is up and the slot glows; else the skill itself
+  // the ▲ above a slot (a click, a tap, Enter, or Alt or Ctrl + its number key): spends a point on that skill; a slot press never does
+  function growSkill(id) {
+    const p = levelUp?.spend(id);
+    if (!p?.ok) return null;
+    log.picks = [...(log.picks ?? []), { id, rank: p.rank, at: +clock.toFixed(1) }].slice(-8);
+    if (!p.points) hintSvc()?.drop?.(LEVEL_UP.kind);   // the last point spent: the line's work is done
+    rpgSync(true);
+    hud?.grew(id);
+    return p;
+  }
+  // a slot pressed (its number key, a click, a tap): always the skill itself
   function pressSlot(id) {
-    const p = levelUp?.press(id);
-    if (p?.pick) {
-      log.picks = [...(log.picks ?? []), { id, rank: p.rank, at: +clock.toFixed(1) }].slice(-8);
-      if (!p.points) hintSvc()?.drop?.(LEVEL_UP.kind);   // the last point spent: the line's work is done
-      rpgSync(true);
-      return 'pick';
-    }
     if (id === 'dash') { dashPulse = true; return 'fire'; }
     // the other skills: their behaviour at the rank (a locked one with free trials left: rank 1); a trial is spent only by a real use
     const u = useSkill({ bounty, id, run: (sid, rank) => SKILL_RUN[sid]?.(rank) ?? false });
@@ -979,6 +988,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     get bounty() { return bounty; },   // the RPG's (null without ?tessierpg=1)
     get levelUp() { return levelUp; },   // the RPG's level-up moment (null without ?tessierpg=1)
     pressSlot: (id) => (bounty ? pressSlot(id) : null),
+    growSkill: (id) => (bounty ? growSkill(id) : null),
     cheat: (on) => (bounty ? setCheat(on == null ? !cheatOn.v : on) : false),   // the cheat mode toggled as the typed code would   // the RPG: a slot pressed as its key or a tap would
     releaseSlot: (id) => (bounty ? releaseSlot(id) : null),   // the RPG: a slot let go (the Breach launches)
     skillRun: SKILL_RUN,   // the RPG: the skills' behaviours by id (phases 3–5; the page test registers a stub)
