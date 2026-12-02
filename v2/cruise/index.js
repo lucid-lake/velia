@@ -14,6 +14,7 @@
 // captain's tools); a capture has none (C.settle(): v1's settleCapture).
 import { feature } from '../../src/core/features.js';   // the binoculars' one rule (owner 2026-11-15: none for a finger-only device)
 import { createCruiseVoyage, NO_TRAFFIC } from './voyage.js';
+import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: no look at her bow
 import { lakeOf, loadTops } from './world.js';
 import { cruiseMusic } from './music.js';
 import { cruiseSchedule, cruiseSpeed } from './plan.js';
@@ -70,7 +71,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     const [L, chart] = await Promise.all([lakeOf({ kayaks, terrain, tBase, manifest }), import('../ui/planChart.js').then((m) => m.loadPlanChart())]);
     lake = L;
     const reef0 = B.reefSel;   // building the voyage puts the crew's A on the boat: a Sail that loaded Cruise early (the bar's Cruise button warms it) keeps her own reef until she switches
-    V = createCruiseVoyage({ B, lake, wind: windField, seed: P.seed, flags, chart, traffic: trafficK, sun: () => sun().elevDeg, birth });
+    V = createCruiseVoyage({ B, lake, wind: windField, seed: P.seed, flags, chart, traffic: trafficK, sun: () => sun().elevDeg, birth, reduced: reducedNow });
     // the forest as a solid for the cameras' sight lines (v1: the lidar crowns, rasterised once, ≈ 1 s): a capture waits for it
     const crowns = loadTops(pickVariant(flags)).then((tops) => { const s = crownSolid(lake, tops); V.setSolid(s); return s; }).catch((e) => { errors.push(`crowns: ${e?.message ?? e}`); return null; });
     if (!on && B.reefSel !== reef0) B.setReef?.(reef0, { silent: true });

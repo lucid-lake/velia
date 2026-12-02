@@ -188,6 +188,27 @@
   },
   "loop": ["island", "bayHead", "falls", "north", "narrows", "east", "tallac"],
   "night": { "centre": [200, 200], "radius": 260 },
+  "rounds": {
+    "emerald": { "name": "Emerald Bay and the Rubicon cliffs", "births": ["fannette", "vikingsholm", "narrows"],
+      "stops": ["island", "bayHead", "falls", "north", "narrows",
+        { "key": "cliffs", "at": [1000, -3600], "look": [530, 40, -4640], "name": "the Rubicon cliffs" },
+        { "key": "mouth", "at": [1900, -1500], "look": [0, 25, 0], "name": "off the bay's mouth" },
+        "east", "tallac"] },
+    "rubicon": { "name": "Rubicon Point and D.L. Bliss", "births": ["lake"],
+      "stops": [
+        { "key": "rubicon", "at": [900, -4700], "look": [530, 40, -4640], "name": "Rubicon Point" },
+        { "key": "bliss", "at": [-300, -6200], "look": [-900, 10, -6300], "name": "off D.L. Bliss" },
+        { "key": "openWest", "at": [2600, -4800], "look": [530, 40, -4640], "name": "the open lake" },
+        { "key": "mouth", "at": [1900, -1700], "look": [0, 25, 0], "name": "off Emerald Bay's mouth" },
+        { "key": "cliffs", "at": [1000, -3200], "look": [600, 40, -3200], "name": "the Rubicon cliffs" }] },
+    "south": { "name": "South Lake, Stateline and toward Zephyr Cove", "births": ["ski-run", "harbour"],
+      "stops": [
+        { "key": "skiRun", "at": [11800, -875], "look": [12211, 10, 520], "name": "off Ski Run" },
+        { "key": "stateline", "at": [12500, -2200], "look": [13600, 30, -1200], "name": "the Stateline shore" },
+        { "key": "zephyr", "at": [12300, -4300], "look": [13300, 30, -5200], "name": "toward Zephyr Cove" },
+        { "key": "openSouth", "at": [10600, -2600], "look": [127, 1063, 5346], "name": "the open lake" },
+        { "key": "alTahoe", "at": [10500, -500], "look": [10200, 10, 600], "name": "off Al Tahoe" }] }
+  },
   "charts": {
     "logbook": { "x0": -1250, "x1": 6000, "z0": -2400, "z1": 2400 },
     "plotter": { "x0": -3400, "x1": 7000, "z0": -4400, "z1": 2800 }
