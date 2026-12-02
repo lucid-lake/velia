@@ -49,6 +49,19 @@ export function streamPlan(full, phone, variant = 'full', region = null) {
   return stages.map((st) => Object.freeze(st));
 }
 
+// The stage list with each grid's packed file (.lsz, v2/terrain/pack.js) as `src` (the fetch's name; `file` stays the grid's
+// name in the manifests and the logs). The build packs every grid of the lake's and the regions' manifests (packedFiles).
+export const packName = (file) => file.replace(/\.lsh$/, '.lsz');
+export const packStages = (stages, on = true) => (on ? stages.map((st) => Object.freeze(st.map((g) => Object.freeze({ ...g, src: packName(g.file) })))) : stages);
+// what the build packs: { file, kind ('h' uint16 | 'c' uint8), w, h } of every grid in these manifests (heights, cover, shore
+// distance), each name under `dir` (a region's folder: terrain/south/…; '' for the lake's own)
+export function packedFiles(manifests, dir = '') {
+  const out = new Map(), at = (f) => (dir ? `${dir}/${f}` : f);
+  const add = (f, kind, w, h) => { if (f && w && h && !out.has(at(f))) out.set(at(f), { file: at(f), kind, w, h }); };
+  for (const m of manifests) for (const L of m.levels) { add(L.height, 'h', L.w, L.h); add(L.cover, 'c', L.cw, L.ch); add(L.distance, 'h', L.dw, L.dh); }
+  return [...out.values()].sort((a, b) => (a.file < b.file ? -1 : 1));
+}
+
 // which set a page streams: v1's rule (src/sim/terrain-data.js terrainVariant): ?terrain=phone|full wins; captures
 // (?headless) take the full land; else the registry's terrainSet (src/core/features.js: a phone or a tablet takes the phone set)
 export function pickVariant(flags) {

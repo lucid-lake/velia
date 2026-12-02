@@ -55,7 +55,7 @@ try {
     const r = await load(DESK, `?${Q}&birth=fannette`);
     check(r.south.length === 0 && r.southBytes === 0, `bay start: 0 bytes of terrain/south/ (${r.south.length} files)`);
     check(JSON.stringify(r.breaks) === '["shore.vsf.gz"]' && r.info.rocks === 'bay' && r.info.forest?.[0] === -4608, `bay start: the bay's shore-break field alone, the bay's rocks box and forest region (${JSON.stringify(r.breaks)}, ${r.info.rocks}, ${JSON.stringify(r.info.forest)})`);
-    check(['terrain/bay-h.lsh', 'terrain/bay-c.lsh', 'terrain/bay-d.lsh'].every((f) => r.files.includes(f)) && r.bay.some((f) => f.startsWith('photo/full/bay/')), `bay start: the bay's level and photo fetched (${(r.bayBytes / 1e6).toFixed(2)} MB)`);
+    check(['terrain/bay-h.lsz', 'terrain/bay-c.lsz', 'terrain/bay-d.lsz'].every((f) => r.files.includes(f)) && r.bay.some((f) => f.startsWith('photo/full/bay/')), `bay start: the bay's level and photo fetched (${(r.bayBytes / 1e6).toFixed(2)} MB)`);
     check(r.info.level?.key === 'bay', `bay start: the page holds the bay's level (${JSON.stringify(r.info.level?.key)})`);
     check(r.piers.length === 0 && r.info.sets?.length === 0, `bay start: the south piers never requested (${r.piers.length} requests, sets ${JSON.stringify(r.info.sets)})`);
     check(r.errors.length === 0, `bay start: no page errors (${r.errors.slice(0, 2).join(' | ')})`);
@@ -70,9 +70,9 @@ try {
   }
   {
     const r = await load(DESK, `?${Q}&birth=ski-run`);
-    const want = ['terrain/south/south.json', 'terrain/south/photo/manifest.json', 'terrain/south/south-h.lsh', 'terrain/south/south-c.lsh', 'terrain/south/south-d.lsh'];
+    const want = ['terrain/south/south.json', 'terrain/south/photo/manifest.json', 'terrain/south/south-h.lsz', 'terrain/south/south-c.lsz', 'terrain/south/south-d.lsz'];
     check(want.every((f) => r.south.includes(f)) && r.south.every((f) => want.includes(f) || f.startsWith('terrain/south/photo/full/south/')), `Ski Run, desktop: only the 4 m set's files (${r.south.length} files)`);
-    check(r.southBytes > 2.2e6 && r.southBytes < 2.32e6, `Ski Run, desktop: ${r.southBytes} B of terrain/south/ (about 2.26 MB)`);
+    check(r.southBytes > 1.62e6 && r.southBytes < 1.74e6, `Ski Run, desktop: ${r.southBytes} B of terrain/south/ (about 1.68 MB: the grids packed, .lsz)`);
     check(r.bay.length === 0, `Ski Run, desktop: none of the bay's detail (${r.bay.slice(0, 3).join(', ')})`);
     check(r.info.level?.key === 'south-lake' && r.info.photo === 'south', `Ski Run: the page holds South Lake's level and photo (${JSON.stringify({ key: r.info.level?.key, photo: r.info.photo })})`);
     check(Math.abs(r.info.depth - 22.85) < 0.1 && r.info.spacing === 4, `Ski Run: the live sampler reads ${r.info.depth.toFixed(2)} m at the pin on the ${r.info.spacing} m level`);
@@ -83,9 +83,9 @@ try {
   }
   {
     const r = await load(PHONE, `?${Q}&birth=ski-run&terrain=phone`);
-    const want = ['terrain/south/south-phone.json', 'terrain/south/photo/manifest.json', 'terrain/south/south-h2.lsh', 'terrain/south/south-c.lsh', 'terrain/south/south-d2.lsh'];
+    const want = ['terrain/south/south-phone.json', 'terrain/south/photo/manifest.json', 'terrain/south/south-h2.lsz', 'terrain/south/south-c.lsz', 'terrain/south/south-d2.lsz'];
     check(want.every((f) => r.south.includes(f)) && r.south.every((f) => want.includes(f) || f.startsWith('terrain/south/photo/phone/south/')), `Ski Run, phone: only the 8 m set's files (${r.south.length} files)`);
-    check(r.southBytes > 0.7e6 && r.southBytes < 0.8e6, `Ski Run, phone: ${r.southBytes} B of terrain/south/ (about 0.75 MB)`);
+    check(r.southBytes > 0.53e6 && r.southBytes < 0.6e6, `Ski Run, phone: ${r.southBytes} B of terrain/south/ (about 0.56 MB: the grids packed, .lsz)`);
     check(r.bay.length === 0 && r.info.spacing === 8, `Ski Run, phone: none of the bay's detail, the 8 m level under her (${r.info.spacing} m)`);
     check(r.piers.length === 1 && JSON.stringify(r.info.sets) === '["south"]', `Ski Run, phone: the south piers fetched once and merged (${r.piers.length} request, sets ${JSON.stringify(r.info.sets)})`);
     check(JSON.stringify(r.breaks) === '["shore-south.vsf.gz"]' && r.info.rocks === 'south-lake' && r.info.forest?.[0] === 6656, `Ski Run, phone: the south shore-break field, rocks box and forest region (${JSON.stringify(r.breaks)}, ${r.info.rocks}, ${JSON.stringify(r.info.forest)})`);

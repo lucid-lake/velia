@@ -4,6 +4,7 @@
 //   post { id, url, buf (optional: the file's bytes, fetched by the page), grid: { kind, w, h, x0, z0, step }, H: { offset, step }, cells: { ox, oz, cell } }
 //   → { id, codes (Uint16Array | Uint8Array), bytes (the file's size on the wire), ms, bounds } or { id, error }
 import { inflate, unpredict, cellBounds } from './decode.js';
+import { isPacked, unpack } from './pack.js';   // .lsz: the same codes, range-coded (the first four bytes tell)
 
 self.onmessage = async (e) => {
   const { id, url, buf, grid, H, cells } = e.data;
@@ -12,14 +13,17 @@ self.onmessage = async (e) => {
     let raw;
     if (buf) raw = new Uint8Array(buf);   // the page fetched it early (v2/render/terrain.js prefetch)
     else { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); raw = new Uint8Array(await r.arrayBuffer()); }
-    const p = await inflate(raw);
+    const packed = isPacked(raw) ? unpack(raw) : null;
+    if (packed && (packed.w !== grid.w || packed.h !== grid.h)) throw new Error(`${url}: ${packed.w}×${packed.h} for ${grid.w}×${grid.h}`);
+    if (packed && grid.kind === 'c') { const codes = packed.codes; self.postMessage({ id, codes, bytes: raw.length, ms: performance.now() - t, bounds: null }, [codes.buffer]); return; }
+    const p = packed ? null : await inflate(raw);
     if (grid.kind === 'c') {
       if (p.length < grid.w * grid.h) throw new Error(`${url}: ${p.length} bytes for ${grid.w}×${grid.h}`);
       const codes = p.length === grid.w * grid.h ? p : p.slice(0, grid.w * grid.h);
       self.postMessage({ id, codes, bytes: raw.length, ms: performance.now() - t, bounds: null }, [codes.buffer]);
       return;
     }
-    const codes = unpredict(p, grid.w, grid.h);
+    const codes = packed ? packed.codes : unpredict(p, grid.w, grid.h);
     const bounds = cellBounds(codes, grid, H, cells);
     self.postMessage({ id, codes, bytes: raw.length, ms: performance.now() - t, bounds }, [codes.buffer, bounds.mm.buffer]);
   } catch (err) {

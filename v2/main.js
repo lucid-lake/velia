@@ -93,7 +93,7 @@ import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-
 import { RETRY_SLOW_MS } from './engine/quality.js';
 import { shotPose } from './sim/shots.js';
 import { WindField } from '../src/sim/wind.js';
-import { streamPlan, pickVariant } from './terrain/levels.js';
+import { streamPlan, pickVariant, packStages } from './terrain/levels.js';
 import { LENGTHS, SEA, fetchAt } from './sim/spectrum.js';
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
 import { pickDay, dayChoice, isHighlightDay } from '../src/sim/day.js';
@@ -398,7 +398,7 @@ async function boot() {
   // worker leave before the world build below holds the main thread (requests made inside it went out only at its end)
   const variant = pickVariant(flags);
   const region = regionP ? await regionP.catch((e) => { errors.push(`region level: ${e?.message ?? e}`); return null; }) : null;   // the region's level (null: the bay's, also when its manifests fail)
-  const stages = streamPlan(fullM, phoneM, variant, region?.composed ?? null);
+  const stages = packStages(streamPlan(fullM, phoneM, variant, region?.composed ?? null), flags.terrainpack);   // the lake's grids as .lsz (v2/terrain/pack.js)
   const shoreM = region ? shoreManifest(fullM, region.composed) : fullM;   // the living lake's shore grids (the region's in the bay's place)
   const levelKey = region ? region.level.id : 'bay';
   hook.terrainLevel = { key: levelKey, variant, files: stages.flat().map((g) => g.file) };

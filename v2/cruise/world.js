@@ -11,13 +11,13 @@
 // v1's crowns (src/forest/crowns.js crownSolid) rasterise them as v1's do; v2's lattice is 0.25 m (v1's file: 0.1 m) and a shrub's
 // radius is the forest's own (v2/forest/format.js), so a sight line can differ from v1's by a fraction of the 2 m cell.
 import { lakeTerrain, shoreSampler, loadShore } from '../sim/lake.js';
-import { inflate, unpredict } from '../terrain/decode.js';
+import { inflate, decodeGrid16 } from '../terrain/decode.js';
 import { decodeForest, unpackBits } from '../forest/format.js';
 import { chartInputs } from './chartRows.js';
 
 export async function lakeOf({ kayaks = null, terrain, tBase, manifest }) {
   if (kayaks?.lakeReady) { try { const L = await kayaks.lakeReady(); if (L) return L; } catch { /* load our own below */ } }
-  const shore = await loadShore({ base: tBase, manifest, decode: (bytes, w, h) => inflate(bytes).then((p) => unpredict(p, w, h)) });
+  const shore = await loadShore({ base: tBase, manifest, decode: decodeGrid16 });
   return lakeTerrain({ height: (x, z) => terrain.field.height(x, z), distance: shoreSampler(shore.levels).distance });
 }
 

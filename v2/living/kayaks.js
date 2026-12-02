@@ -31,7 +31,7 @@ import { lakeTerrain, shoreSampler, loadShore } from '../sim/lake.js';
 import { kayaksOn } from '../../src/sim/kayaks/on.js';
 import { feature } from '../../src/core/features.js';
 import { dayWind } from '../../src/sim/wind.js';
-import { inflate, unpredict } from '../terrain/decode.js';
+import { decodeGrid16 } from '../terrain/decode.js';   // a .lsz or a .lsh
 
 const KAYAK_URL = new URL('../assets/kayak/kayak.kyb.gz', import.meta.url);
 
@@ -50,14 +50,14 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
   // decode: in a worker on a page (the bay's grid is 1.26 M texels), inline in a capture (it waits anyway)
   let worker = null, wid = 0; const waits = new Map();
   function decode(bytes, w, h) {
-    if (P.headless || typeof Worker === 'undefined') return inflate(bytes).then((p) => unpredict(p, w, h));
+    if (P.headless || typeof Worker === 'undefined') return decodeGrid16(bytes, w, h);
     if (!worker) {
       worker = new Worker(new URL('../sim/shore-worker.js', import.meta.url), { type: 'module', name: 'velia-shore' });
       worker.onmessage = (e) => { const r = waits.get(e.data.id); waits.delete(e.data.id); if (!r) return; if (e.data.error) r[1](new Error(e.data.error)); else r[0](e.data.codes); };
     }
     return new Promise((res, rej) => { const id = ++wid; waits.set(id, [res, rej]); worker.postMessage({ id, bytes, w, h }, [bytes.buffer]); });
   }
-  const loadShoreOnce = () => (shoreP ??= loadShore({ base: tBase, manifest, decode }).then((r) => { t.shoreMs = +(performance.now() - t0).toFixed(1); worker?.terminate(); worker = null; return r; }));
+  const loadShoreOnce = () => (shoreP ??= loadShore({ base: tBase, manifest, decode, pack: flags?.terrainpack !== false }).then((r) => { t.shoreMs = +(performance.now() - t0).toFixed(1); worker?.terminate(); worker = null; return r; }));
   // v1's lake terrain on the whole land (call once the heights are whole): the kayaks' and the birds' (their places)
   const lakeOf = (shore) => (lake ??= lakeTerrain({ height: (x, z) => terrain.field.height(x, z), distance: shoreSampler(shore.levels).distance }));
   const loadAsset = () => (assetP ??= R.load(KAYAK_URL.href).then((c) => { t.assetMs = +(performance.now() - t0).toFixed(1); return c; }));

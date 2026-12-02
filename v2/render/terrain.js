@@ -1290,7 +1290,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   }
   // fetch one stage (its files in parallel); each grid queues as it lands
   async function loadStage(stage, base, first = false) {
-    await Promise.all(stage.map(async (g) => land(g, await fetchGrid(g, new URL(g.file, base).href), first)));
+    await Promise.all(stage.map(async (g) => land(g, await fetchGrid(g, new URL(g.src ?? g.file, base).href), first)));
   }
 
   let ready = false;
@@ -1336,7 +1336,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     // leaves the file to the worker (its own fetch, its own error)
     prefetch(stage, base) {
       for (const g of stage) {
-        const url = new URL(g.file, base).href;
+        const url = new URL(g.src ?? g.file, base).href;
         if (!early.has(url)) early.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
       }
       ensureWorker();

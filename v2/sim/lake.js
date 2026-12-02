@@ -11,7 +11,7 @@ import { buildLakeOn } from '../../src/sim/lake.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { pickDay, dayChoice } from '../../src/sim/day.js';
 
-import { SHORE_LEVELS, shoreFiles, shoreLevels } from '../terrain/levels.js';
+import { SHORE_LEVELS, shoreFiles, shoreLevels, packName } from '../terrain/levels.js';
 export { SHORE_LEVELS, shoreFiles };
 const BLEND = 12;   // texels: v1's terrain-data.js level blend
 const DS = 0.5;     // m per code step: v1's manifest distance.step
@@ -97,12 +97,12 @@ export function lakeTerrain({ height, distance, waters = CURRENT_WATERS, day = p
 }
 
 // fetch and decode the SHORE_LEVELS grids (decode: (bytes, w, h) → Uint16Array, the terrain's own inflate +
-// unpredict, in a worker on a page)
-export async function loadShore({ base, manifest, decode }) {
+// unpredict, in a worker on a page; it reads a .lsz too: decode.js decodeGrid16); pack: fetch the packed .lsz (levels.js packName)
+export async function loadShore({ base, manifest, decode, pack = true }) {
   const grids = shoreLevels(manifest).map(shoreGrid);
   let bytes = 0;
   const levels = await Promise.all(grids.map(async (g) => {
-    const r = await fetch(new URL(g.file, base));
+    const r = await fetch(new URL(pack ? packName(g.file) : g.file, base));
     if (!r.ok) throw new Error(`${g.file}: ${r.status}`);
     const raw = new Uint8Array(await r.arrayBuffer());
     bytes += raw.length;
