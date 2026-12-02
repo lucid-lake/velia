@@ -18,7 +18,7 @@ export const NEWS_V2 = [
   { date: '2026-12-02', text: 'Loading shows a picture of a real place and names it, and the first load is faster, with real progress under the bar.', see: 'Open Velia.' },
   { date: '2026-12-02', text: 'The July snowline sits on the high peaks, the land follows the dusk sky, and the far trees glow faintly at night.', see: 'Pick July and a dusk or night hour in Time of day.' },
   { date: '2026-12-02', text: 'Whitecaps are real foam now, and the navy hull has a small sharp sun highlight and water light near the waterline.', see: 'Sail in wind 4 or more and look at the hull.' },
-  { date: '2026-12-02', text: 'The far shoreline holds steady, the storm builds where Tessie is, and the gennaker has a soft satin sheen.', see: 'Look at the far shore, or pick Storm in Weather.' },
+  { date: '2026-12-02', text: 'The far shoreline holds steady, a storm builds where you are, and the gennaker has a soft satin sheen.', see: 'Look at the far shore, or pick Storm in Weather.' },
   { date: '2026-12-02', text: 'Leaving the marina, drag or zoom the view and the camera is yours while the pilot keeps motoring.', see: 'Start at the marina and drag.', touchSee: 'Start at the marina and drag with a finger.' },
   { date: '2026-11-19', text: 'The map is the menu now: a live map of the lake, with a pin for each place to start.', see: 'Open Velia, tap a pin, then Sail from here.' },
   { date: '2026-11-19', text: 'Tap the water on the map to set a target, or add waypoints and sail the route.', see: 'Open the chart while you sail and click the water.', touchText: 'Tap the water on the map to set a target, or add waypoints and sail the route.', touchSee: 'Open the chart while you sail and tap the water.' },
