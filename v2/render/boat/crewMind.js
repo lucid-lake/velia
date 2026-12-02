@@ -5,7 +5,7 @@
 // or a boat once, at the moment it matters, and braces on a wave. Between tasks, small business: the cap, a flick of the tail, a
 // glance back at the wake, a shift on the seat, never the same twice in a row. Pure: no DOM, no GPU, no randomness (a hashed
 // schedule), no allocation per step after creation.
-//   const M = createCrewMind()
+//   const M = createCrewMind(K = MIND, seed = 0)
 //   M.step(dt, cues)   cues: { free (at her seat, settled, nothing else asked), busy (moving, holding on, at a winch), gust: { dir
 //                      (HULL frame unit), ratio (its speed over hers), inS (s until it arrives) } | null, boat: { dir, dist (m), cpa
 //                      (m), tcpa (s) } | null, sheetRate (rad/s, the jib sheet's), jibFill (0–1), waveAcc (m/s², the heave's), awa (rad) }
@@ -27,9 +27,9 @@ const hashU = (i) => { let h = Math.imul(i ^ 0x2c1b3c6d, 0x297a2d39); h ^= h >>>
 // the look round between tasks, weighted: mostly the jib's luff, then forward, the water upwind, the main
 const ROUND = Object.freeze([['jib', 0.42], ['bow', 0.2], ['upwind', 0.22], ['main', 0.16]]);
 
-export function createCrewMind(K = MIND) {
+export function createCrewMind(K = MIND, seed = 0) {   // seed: a second mind's own schedule (the helmsman's: not hers in step)
   const st = {
-    t: 0, n: 0,
+    t: 0, n: seed,
     gaze: { k: 'jib', dir: null, until: 0, why: '' },
     point: { k: 0, dir: [0, 0, -1], until: -1, cool: -99 },
     idle: { act: null, u: 0, t0: 0, dur: 0, next: 8, last: null },

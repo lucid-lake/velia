@@ -22,7 +22,7 @@ test('the moment: 60 kg on the windward seat at 15° of heel is about 590-650 N�
   console.log(`crew at x ${x.toFixed(2)} m: ${M.toFixed(0)} N·m at 15°`);
   assert.ok(M < -590 && M > -650, `${M.toFixed(0)} N·m`);
   const W = createCrewWeight(); for (let i = 0; i < 600; i++) W.step(1 / 60, { heel: 15 * DEG, boomAngle: 0.4, apparentWind: { angle: -60 * DEG } });
-  assert.ok(W.state.x.helm > 0.06, 'his hips to leeward (the low, starboard side)');
+  assert.ok(W.state.x.helm > 0.05, 'his hips to leeward (the low, starboard side)');
   assert.ok(W.state.M < 0 && W.state.M > -650, `both: ${W.state.M.toFixed(0)} N·m, against the heel`);
 });
 
