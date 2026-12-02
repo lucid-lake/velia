@@ -338,3 +338,13 @@ The impostor hull card follows the idea in agargaro/octahedral-impostor (MIT), s
 | What | Source | Licence | Use |
 |---|---|---|---|
 | `v2/terrain/pack.js` the adaptive binary range coder (11-bit probabilities, shift-5 update, the carry and cache byte flush) | LZMA by Igor Pavlov, the range coder in the [LZMA SDK](https://www.7-zip.org/sdk.html) (the method; our own code) | public domain | the terrain's height and cover grids, lossless, about a third fewer bytes than gzip |
+
+## Halcyon's loose ropes (feat/deck-ropes, 2026-12-02: `v2/render/boat/deckRopes.js`, the rope branch of `v2/render/boat.js` SOLID_WGSL)
+
+Everything is made in code: no texture, model or third-party file. The braid's relief uses a published technique, and the layout follows public rigging guides. Both were read, not copied.
+
+| Technique or reference | Source | Author | Licence | Read | Use |
+|---|---|---|---|---|---|
+| The braid's relief without a texture or a tangent frame: the surface gradient from the screen derivatives of a height (the normal tilted by `dhdx · (dpdy × n) + dhdy · (n × dpdx)` over the determinant) | "Bump Mapping Unparametrized Surfaces on the GPU", Journal of Graphics, GPU, and Game Tools 15(1), 2010 | Morten S. Mikkelsen | a published technique (no code taken) | 2026-12-02 | the 16-carrier twill cover's strands on every rope, faded to their mean under a pixel |
+| Where the lines run and how the tails lie (wraps on the winch, the self-tailer, the heaps on the sole, coils hung on the winch, the clutch tails, the furling line's run) and the line sizes (sheets 10–12 mm, halyards 8–10 mm) | Sailing World "How to coil a line"; Cruising World "How to coil a halyard"; Animated Knots; Practical Sailor on line stowage; sailboat-cruising.com running-rigging sizing; the J/27 class running-rigging list | the publications' authors | reference only (read, not copied) | 2026-12-02 | the ropes' layout and diameters |
+| The colour code: a white cover with a coloured fleck, a solid cover with a white fleck | New England Ropes Sta-Set listings (Fisheries Supply, West Marine) | New England Ropes | reference only | 2026-12-02 | the flecks' colours |
