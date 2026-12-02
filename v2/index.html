@@ -50,7 +50,7 @@
       });
       var q = location.search, H = document.documentElement;
       var S = 'glassboat';
-      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|emerald|fireworks)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|emerald|fireworks|milkyway|rainbow)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
       H.dataset.still = S;
       try {   // the one preload (a stub document in the tests has none)
         var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
