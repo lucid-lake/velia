@@ -5,6 +5,8 @@
 //   - the camera never stops before it lands; the pilot waits, then casts off as it comes down; 9 s in all
 //   - a key during it shortens it (the Boat view within about 2.5 s), no jump on the next frame
 //   - the first throttle touch during it casts off and shortens it
+//   - a mouse drag or a wheel during it takes the camera (it ends, easing into the Boat view) and the pilot goes on
+//   - a drag or a wheel after it, still in the basin, keeps the camera with the player (the marina view stays off)
 //   - Reduce Motion skips it; ?arrival=0 never arms it
 // MARINA_INTRO_SHOTS=<dir> also writes a still 1 s in.
 // Run by `npm run test:pages:v2 -- marinaIntro` (LAKESHORE_BASE set), or node v2/tests/pages/marinaIntro.page.mjs --base http://127.0.0.1:<port>
@@ -89,6 +91,26 @@ try {
     check(jump < 8, `no jump: the eye moved ${jump.toFixed(2)} m over the next frames`);
     const t0 = Date.now();
     check(await until(page, () => window.__velia.intro.state.phase === 'done', 6000) && (Date.now() - t0) / 1000 < 3.5, `in the Boat view within about 2.5 s (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(`${BASE}/?${Q}&arrival=1`);
+    await pickMode(page, 'sail');
+    await until(page, () => window.__velia.intro.state.phase === 'move' && window.__velia.intro.state.t > 4.5);
+    await page.mouse.move(640, 360); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(640 + i * 14, 360 + i * 2); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    const b = await page.evaluate(() => window.__velia.intro.state);
+    check(b.phase === 'hand' || (b.phase === 'done' && b.endedBy === 'camera'), `a drag during the overview takes the camera (${b.phase}, ${b.endedBy})`);
+    check(await until(page, () => window.__velia.intro.state.phase === 'done', 3000), 'it eases into the live view');
+    await page.waitForTimeout(4000);
+    const r = await read(page);
+    check(['astern', 'turn', 'out', 'hoist', 'reach', 'done'].includes(r.pilot) && r.pilot !== 'taken', `the pilot goes on motoring her out (${r.pilot})`);
+    check(r.intro.endedBy === 'camera' && r.d < 40, `the camera is the player's (${r.d.toFixed(1)} m off)`);
+    const free = await page.evaluate(() => window.__velia.boat.sim.marinaFree);
+    await page.mouse.wheel(0, 300); await page.waitForTimeout(600);
+    const r2 = await read(page);
+    check(free !== undefined && r2.d > r.d - 1, `a wheel zooms it (${r.d.toFixed(1)} to ${r2.d.toFixed(1)} m)`);
     await ctx.close();
   }
   {
