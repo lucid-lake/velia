@@ -202,7 +202,20 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       // the polyethylene shell (v1's materials.js): the kayak's colour; the non-slip pad's grooves darker; grime in the
       // cavities; a faint sun-faded mottle
       alb = compensate(INS[I + 4u].rgb * (0.94 + 0.08 * vnoise3(v.lp * 7.0)), nF, 1.0) * (1.0 - 0.25 * col.y) * (1.0 - 0.35 * col.z);
-      rough = 0.42 + 0.25 * col.y;
+      // rotomoulded polyethylene as it really is after a few seasons of rental (the objects bar): semi-matte, its colour a
+      // little sun-chalked, fine scuffs and scratches along the sides (paler, duller), a film of lake scum and grime along the
+      // waterline, and the hull wet and darker in the last few centimetres over the water, glossy there, with a dark contact line
+      let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
+      alb = mix(alb, vec3f(lum) * 1.05, 0.18);
+      let scuff = smoothstep(0.62, 0.9, vnoise3(v.lp * vec3f(40.0, 6.0, 3.0))) * (1.0 - smoothstep(0.08, 0.3, v.yl));
+      alb = mix(alb, mix(alb, vec3f(lum * 1.25 + 0.04), 0.5), scuff * 0.5);
+      let wet = 1.0 - smoothstep(0.05, 0.13 + 0.04 * vnoise3(v.lp * 9.0), v.yl);
+      let scum = smoothstep(0.08, 0.11, v.yl) * (1.0 - smoothstep(0.13, 0.18, v.yl));
+      alb = mix(alb, alb * vec3f(0.7, 0.66, 0.5), scum * 0.6);
+      alb = mix(alb, alb * 0.5, wet);
+      alb *= mix(1.0, 0.35, 1.0 - smoothstep(-0.02, 0.01, v.yl));   // the contact line at the water
+      rough = mix(mix(0.58, 0.75, col.y), 0.72, scuff);
+      rough = mix(rough, 0.42, wet);
     }
     case ${CLASSES.kayak_nylon}u, ${CLASSES.kayak_paddle_rings}u: { alb = vec3f(0.032, 0.032, 0.034); rough = 0.6; }
     case ${CLASSES.kayak_cord}u: { alb = vec3f(0.024, 0.024, 0.026); rough = 0.85; }
