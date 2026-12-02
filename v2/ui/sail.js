@@ -336,6 +336,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the map's cursor reading, layers and wake: your wake kept per device, sampled each step below
   let wakeStore = null, wakeRow = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
+    const sailPlan = () => (mode === 'cruise' ? null : getPlan());   // the passage plan (Cruise has none on the map)
     // line: a string, or null for the mark's own (markLine: "Mark set. Click NAV to sail there."), then NAV pulses once if it is off
     const markAt = (p, line, { name = '' } = {}) => {
       const m = world.sailMark?.(); if (!m) return { ok: false, why: 'unknown' };
@@ -454,8 +455,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       ];
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track, night: () => nightOf(sun()), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
-          navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark; return m && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on): the planner's legs round land
-          route: () => { const c = mode === 'cruise' ? null : getPlan()?.course; return c && c.route.length ? { pts: c.route, active: !!c.active, leg: c.leg ?? 0 } : null; },
+          navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
+          // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
+          route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
           anchorages: () => { if (world.raceOn?.()) return []; const L = sea?.anchorages ?? [], c = sea?.cue?.spot; return c ? L.map((a) => (a === c ? { ...a, lit: true } : a)) : L; }, aids: () => world.navAids?.() ?? [], places: () => places,
           beTessie: () => feature('playTessie').on && !world.raceOn?.(),   // Be Tessie on Off Fannette's card (her water's pin): desktop and tablet, never in a race
           channel: () => ({ pts: CHANNEL.pts }), raceMarks: () => (courseTool.laid ? courseTool.marks() : []),
