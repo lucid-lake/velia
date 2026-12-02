@@ -88,7 +88,7 @@ fn lit(p: vec3f, nIn: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   let E = eSun + (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
   var out = aerial(A * E / PI + shoreSpec(n, V, s, A, rough, 0.0, eSun), px, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return out;
 }
 // the tea house's light (its kinds 5, 6): lit()'s, with the sky's share and its reflection turned toward neutral. In shade this
@@ -107,7 +107,7 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   let specN = mix(spec, vec3f(dot(spec, vec3f(0.2126, 0.7152, 0.0722))), TEA_SKY_NEUTRAL);
   var out = aerial(A * (eSun + mix(sky, neutral, TEA_SKY_NEUTRAL)) / PI + specN, px, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
-  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = cloudAt(toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
+  if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return out;
 }
 @fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
