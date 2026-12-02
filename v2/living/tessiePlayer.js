@@ -241,7 +241,7 @@ export const BE_LINE = Object.freeze({ kind: 'tip.tessie.be', keys: "Tessie's up
 export function createBeLine({ hint = () => null, touch = () => false, onTap = null, onShown = null, askS = 1 } = {}) {
   let was = false, want = false, wait = 0, shown = 0;
   const lean = () => hint()?.phoneQuiet ?? null;
-  const retired = () => { const s = lean()?.state?.seen; return Array.isArray(s) && s.includes(BE_LINE.kind); };
+  const retired = () => false;   // every sighting (owner, 2026-12-01): no longer retired by a swap; an old stored retirement is ignored
   const count = () => { const c = lean()?.state?.counts; return c ? c[BE_LINE.kind] ?? 0 : null; };   // null: no lean store to ask
   return {
     step(dt, up) {
@@ -259,6 +259,7 @@ export function createBeLine({ hint = () => null, touch = () => false, onTap = n
       if (c0 == null || c1 > c0) { want = false; shown++; onShown?.(); }   // shown (the lean counted it), or no lean to ask: asked once
     },
     retire() { want = false; lean()?.retire?.(BE_LINE.kind); hint()?.drop?.(BE_LINE.kind); },
+    hide() { want = false; hint()?.drop?.(BE_LINE.kind); },   // she's swapped in: the line goes for this sighting only
     get waiting() { return want; }, get shown() { return shown; },
   };
 }
@@ -999,7 +1000,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const s = B.state, place = entry === 'swap' ? null : at ?? spotBy(s);
       const go = () => {
         W.become(entry);
-        if (entry === 'swap') beLine.retire();   // T or the line's tap, once: the line has done its job (never again, stored)
+        if (entry === 'swap') beLine.hide();   // T or the line's tap: the line goes for this sighting; the next sighting asks again (owner, 2026-12-01)
         if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift); }
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
