@@ -877,8 +877,9 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   map is too coarse for it). Roofs show their age at every distance (broad faded patches, runoff streaks, shingle bundles each a
   little off, needle drifts, dirt toward the eave, a ridge cap); siding in runs of boards each its own stain; trim an aged warm
   white. Geometry: a gutter on each eave with two downspouts and kick-outs; a bark-mulch drip bed round each building on the
-  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); foundation shrubs as the forest's own shrub cards
-  (harbourMesh.js shoreShrubs → render/forest.js setYard, layer 6; 44 of them, desktop only) along the walls but the porch sides. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
+  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); no foundation shrubs (the forest's shrub cards
+  read as soft green mounds against the walls; the first 1.5 m round a building is kept free of plants, as the basin's
+  defensible-space practice). The fuel canopy's fascia and posts are a weathered dark umber; the trim a darker grey-brown. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
   data), lite 14.1k to 14.9k; the plan +540 B; the scene pass +0.05 ms in an ABBA at the slip (noise level, load 8.5).
 
 ## The low shore's ground (render/terrain.js, the whole lake)

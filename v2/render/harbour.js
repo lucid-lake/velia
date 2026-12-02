@@ -15,7 +15,7 @@ import { WATER_WGSL } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { buildHarbour, dynamicHarbour, shoreShrubs, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
@@ -188,9 +188,10 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.trim}u: {   // painted trim: a weathered grey-brown (bright white trim read as a cartoon outline), Munsell
                          // value about 4.5, its paint dulled in patches and worn through to the wood
-      m.a = hexLin(0x4a4239u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
-      m.a = mix(m.a, hexLin(0x4a3d30u), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
-      m.rough = 0.7;
+      // (2026-12-02: a step darker and cooler, the casings read beige in a full low sun)
+      m.a = hexLin(0x2f2b27u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
+      m.a = mix(m.a, hexLin(0x33291fu), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
+      m.rough = 0.78; m.spec = 0.6;
     }
     case ${P.soffit}u: { m.a = hexLin(0x6d665cu) * 0.55; m.rough = 0.92; m.spec = 0.2; }   // the eaves' undersides: in their own shade
     case ${P.glass}u: {   // framed windows: the frame round the edge, the mullions every bay; the glass dark, the sky in it (shoreSpec's
@@ -216,13 +217,26 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = hexLin(0x7c7b76u) * (0.85 + 0.2 * nz(vec2f(p.x + p.z, p.y) * 3.0));
       m.a = mix(m.a, hexLin(0x5a3a26u), (1.0 - smoothstep(0.45, 1.1, p.y)) * 0.5 * nz(vec2f(p.x + p.z, p.y) * 8.0));
       m.rough = 0.65; m.metal = 0.25;
+      if (code == 1u) {   // the fuel canopy's posts: dark brown paint over steel, chalked by the sun, chipped and rusting from the foot and the bolts
+        let sv = vec2f(p.x * 3.0 + p.z * 2.0, p.y);
+        m.a = hexLin(0x2f2a25u) * (0.85 + 0.3 * nz(sv * vec2f(1.0, 2.5)));
+        m.a = mix(m.a, hexLin(0x4a4640u), smoothstep(0.55, 0.9, nz(sv * vec2f(2.0, 0.8))) * 0.35);   // the sun-chalked paint
+        m.a = mix(m.a, hexLin(0x4b2d1cu), max((1.0 - smoothstep(0.45, 1.3, p.y)) * 0.6 * nz(sv * 8.0), step(0.8, nz(sv * vec2f(9.0, 4.0))) * 0.5));   // rust at the foot, chips
+        m.rough = 0.72; m.metal = 0.1; m.spec = 0.55;
+      }
     }
     case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
       m.a = hexLin(0xaeaaa0u) * (0.9 + 0.1 * nz(p.xz * 2.0)); m.rough = 0.6;
       if (code == 1u && (*n).y < 0.5) {   // the canopy's fascia: a sun-faded navy panel, chalky, grime runs from its top edge
-        m.a = hexLin(0x323a44u) * (0.85 + 0.2 * nz(vec2f(uv.x * 0.6, p.y * 3.0)));
-        m.a = mix(m.a, m.a * 0.7, smoothstep(0.5, 0.85, nz(vec2f(uv.x * 4.0, p.y * 1.5))) * 0.6);
-        m.rough = 0.75; m.spec = 0.5;
+        // (2026-12-02: the navy still read blue-grey in the sun) a dark umber band, its paint faded in broad patches, rust weeping
+        // from the screws along its top edge, a grime line at the bottom where the rain drips off
+        let fu = vec2f(uv.x, p.y);
+        m.a = hexLin(0x2b2722u) * (0.85 + 0.25 * nz(fu * vec2f(0.6, 3.0)));
+        m.a = mix(m.a, hexLin(0x47423bu), smoothstep(0.6, 0.9, nz(fu * vec2f(0.35, 1.2))) * 0.4);   // the faded patches
+        let weep = step(0.55, hh(vec2f(floor(uv.x / 0.6), 5.0))) * (1.0 - smoothstep(0.0, 0.06, abs(fract(uv.x / 0.6) - 0.5) * 0.6)) * smoothstep(0.2, 0.9, nz(fu * vec2f(30.0, 2.0)));
+        m.a = mix(m.a, hexLin(0x4a2a18u), weep * 0.55);
+        m.a = mix(m.a, m.a * 0.6, smoothstep(0.5, 0.85, nz(fu * vec2f(4.0, 1.5))) * 0.5);
+        m.rough = 0.8; m.spec = 0.4;
       }
       if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
       if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
@@ -488,9 +502,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
       // the shore's pines are the forest's own trees (render/forest.js setYard, through main.js with the buildings' yards)
       const T = plan.shore?.trees ?? [];
-      // and the foundation shrubs round the shore buildings, the forest's own shrub cards (harbourMesh.js shoreShrubs; desktop's shrubs)
-      const Sh = tier === 'full' ? shoreShrubs(plan.shore) : [];
-      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: [...T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })), ...Sh.map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.h * 1.05, layer: q.layer }))] }); stats.trees = T.length; stats.shrubs = Sh.length; }
+      // (no foundation shrubs: the shrub cards read as soft green mounds against the walls, and the basin's defensible-space
+      // practice keeps the first 1.5 m round a building free of plants; the drip bed and the moss band stand there)
+      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: [...T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer }))] }); stats.trees = T.length; }
       dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     })().catch((e) => { failed = true; errors.push(`harbour: ${e?.message ?? e}`); }));

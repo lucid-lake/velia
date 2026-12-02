@@ -490,41 +490,6 @@ function patioSet(S, x, y, z, e, code) {
   for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * R, rim, z + Math.sin(a) * R], norm3([Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3]), PART.canopy, 1, code, Math.cos(a), Math.sin(a))); }
   for (let i = 0; i < 8; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
 }
-// the foundation shrubs as the forest's own shrub cards (render/forest.js layer 6, through setYard with the shore's pines: real leaf
-// cards, lit and shaded as the island's manzanita; the mesh's own balls read as toy blobs): along each shore building's walls but its
-// porch side (-v) and its door, a shrub every 1.4 to 2.6 m, 0.5 to 1.1 m tall; deterministic
-export const SHRUB = Object.freeze({ layer: 6, fir: 2, h: [0.35, 1.3], step: [1.6, 3.0], off: 0.5 });
-export function shoreShrubs(sh) {
-  const out = [];
-  for (const [bi, b] of (sh?.buildings ?? []).entries()) {
-    const e = b.dir, ez = [-e[1], e[0]], W = (u, v) => [b.x + e[0] * u + ez[0] * v, b.z + e[1] * u + ez[1] * v];
-    const porch = b.kind === 'office' || b.kind === 'grill';
-    const door = b.kind === 'pavilion' ? b.w * 0.22 : b.kind === 'grill' ? 1.6 : b.kind === 'restrooms' ? 0 : null;
-    const sides = [[1, 'long'], [1, 'end'], [-1, 'end']]; if (!porch) sides.push([-1, 'long']);
-    for (const [sv, axis] of sides) {
-      const L = axis === 'long' ? b.w : b.d, half = axis === 'long' ? b.d / 2 : b.w / 2;
-      for (let t = -L / 2 + 0.6, k = 0; t < L / 2 - 0.4; k++) {
-        const hs = hash(bi * 97 + k, sv * 5 + (axis === 'long' ? 1 : 2), 61);
-        if (!(axis === 'long' && sv === 1 && door != null && Math.abs(t - door) < 1.6) && hs > 0.35) {
-          // a planting, not a hedge: one to three shrubs of mixed heights overlapping (their gaps show the bed), now and then a
-          // young fir (the forest's fir card, 1.8 to 3.2 m) instead
-          const n = hash(bi * 13 + k, sv, 73) < 0.18 ? 0 : 1 + Math.floor(hash(bi * 17 + k, sv, 79) * 2.99);
-          if (n === 0) {
-            const [x, z] = axis === 'long' ? W(t, sv * (half + 1.0)) : W(sv * (half + 1.0), t);
-            out.push({ x, z, h: 1.8 + 1.4 * hash(bi, k, 83), layer: SHRUB.fir });
-          }
-          for (let m = 0; m < n; m++) {
-            const dt = (hash(bi * 7 + k, m, 89) - 0.5) * 1.1, dv = SHRUB.off + 0.45 * hash(bi * 11 + k, m, 97);
-            const [x, z] = axis === 'long' ? W(t + dt, sv * (half + dv)) : W(sv * (half + dv), t + dt);
-            out.push({ x, z, h: SHRUB.h[0] + (SHRUB.h[1] - SHRUB.h[0]) * hash(bi, k * 3 + m, sv + 67) ** 1.4, layer: SHRUB.layer });
-          }
-        }
-        t += SHRUB.step[0] + (SHRUB.step[1] - SHRUB.step[0]) * hash(bi * 31 + k, sv, 71);
-      }
-    }
-  }
-  return out;
-}
 // the ground's dressing round a shore building (DRESS): the drip bed on the plan's ring heights
 function dressGround(S, b, T) {
   if (!b.ring) return;
@@ -679,7 +644,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     // the canopy over the pumps: four posts and a flat roof with its fascia band, 4 m along the fuel dock beside the kiosk
     const e = kiosk.dir, ez = [-e[1], e[0]], cx = kiosk.x + e[0] * 5.5, cz = kiosk.z + e[1] * 5.5, yb = kiosk.y;
     const pw = Math.min(1.5, kiosk.d / 2);   // the posts stand on the deck (a narrow dock's: 1 m either side)
-    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * pw, cz + e[1] * su * 2.6 + ez[1] * sv * pw, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole });
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * pw, cz + e[1] * su * 2.6 + ez[1] * sv * pw, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole }, { code: 1 });   // code 1: the canopy's painted posts
     box(S, cx, cz, yb + 3.2, yb + 3.55, e, 3.2, 2.0, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
     for (const sv of [-0.6, 0.6]) {
       const px = cx + ez[0] * sv, pz = cz + ez[1] * sv;

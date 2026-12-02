@@ -46,7 +46,8 @@ export const HOUSE = Object.freeze({
   lakeM: 150, lakeOhM: 0.95, lakeRakeM: 0.6, lakeMetalShare: 0.65, deckM: 2.4,   // a lakeside house (within lakeM of the water): eaves, rakes, metal roofs, its deck
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
-  wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
+  wall: 0x5f5548, trim: [0x2f2b27, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline; then a step darker: beige casings in a low sun)
+  wallLum: [0.12, 0.035],   // the walls' top linear value: a house, a motel, hotel or condo (Munsell value about 4 and 2.3: dark stained timber)
   stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
@@ -403,7 +404,12 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wallPart = part == ${PART.wall}u || part == ${PART.bow}u;
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
-    let wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
+    var wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));
+    // (2026-12-02: a pale chip still lit as a pale flat box in a low sun, the 3-storey hotel most) the walls' value capped, a big
+    // multi-storey front lower still: a large pale face reads flat where a small one reads as a house
+    let wl0 = dot(wv, vec3f(0.2126, 0.7152, 0.0722));
+    let big = style >= ${STYLE.motel}u;
+    wv *= min(1.0, select(${HOUSE.wallLum[0].toFixed(3)}, ${HOUSE.wallLum[1].toFixed(3)}, big) / max(wl0, 1e-4));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
     let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
@@ -415,9 +421,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
     if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
-    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x4c463e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline)
+    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x37332e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline; a step darker, 2026-12-02: pale in a low sun)
     if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x3e3a34))}; }
-    if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
+    if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x3a3c3c))} * (0.85 + 0.25 * hr(rid, 10u)); }   // (the rooftop plant a weathered dark grey: a pale one read as a white box)
   }
   if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
   if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
@@ -503,7 +509,7 @@ ${SHORE_LIGHT_WGSL}
     let gf = 1.0 - smoothstep(-fwy, fwy, yg - gH);
     let shop = band(fx, 0.08, 0.92, wx) * band(yg, 0.4, 3.0, fwy * 0.5);
     let canopy = band(yg, 3.2, 3.65, fwy * 0.5);
-    var Gc = ${v3(hexLin(0x4f4a43))} * (0.85 + 0.25 * vnoise(v.wl.xy * 0.7 + id));
+    var Gc = ${v3(hexLin(0x3d3934))} * (0.85 + 0.25 * vnoise(v.wl.xy * 0.7 + id));
     Gc = mix(Gc, ${v3(hexLin(0x1c1a17))}, mix(0.6, shop, sharp));
     Gc = mix(Gc, ${v3(hexLin(0x2a2622))}, band(fract(v.wl.x / 1.5), 0.0, 0.06, fwx / 3.0) * shop * sharp);   // the shopfront's mullions
     Gc = mix(Gc, ${v3(hexLin(0x26282a))}, canopy);
@@ -620,7 +626,7 @@ ${SHORE_LIGHT_WGSL}
     if (hotel && mat == 1u) {
       // the hotel's ground storey in local granite, the timber above it
       let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
-      let st2 = ${v3(hexLin(0x5a5146))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
+      let st2 = ${v3(hexLin(0x4a4239))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
       A = mix(A, st2, gs * (1.0 - g));
     }
     if (night > 0.0) {
