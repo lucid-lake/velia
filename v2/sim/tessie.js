@@ -61,7 +61,7 @@ export const TESSIE = Object.freeze({
   lead: 4,              // s from the sighting's start (the rise) to the break
   // the timeline (s from the start): the rise, the humps, the neck, the tail flick, the dive
   rise: [0, 4.5], humps: [2.5, 5.5], neckUp: [5.0, 8.5], neckDown: [17.5, 20.5], flick: [13, 18], dive: 20, diveS: 5,
-  base: [-4.5, -0.75], humpA: 0.7, lambda: 5.5, waveK: 1.2, neckS: 4.6, neckRise: 1.5, flickM: 2.2, diveM: 6,
+  base: [-4.5, -0.75], humpA: 0.6, lambda: 6.8, waveK: 1.2, neckS: 4.6, neckRise: 1.5, flickM: 2.2, diveM: 6,
   turnMax: 25,          // °/s, her sharpest turn at speed (an animal's; the chase API steers within it)
   speedMax: 19.5,       // m/s, her top speed (about 38 kn: play as Tessie's 19 m/s dash under the water and a margin)
   bankS: Object.freeze([0.5, 3.0, 14.0]),   // m along her: the bank (play as Tessie) grows in from the snout to s 3 m, full to 14 m, then eases to 40 % at the tail's tip
@@ -193,14 +193,14 @@ export function biteBeats(kind, t, hit = null) {
   return { phase, wind: wind * B.draw, coil, unfold, reach, gape: Math.max(0, gape), shake, roll, steer, contactAt: t2, dur: t4 };
 }
 // a sighting's neck (round 3): the S's bend (rad, back low and forward high), the head's droop at the top (rad), the slow look-about
-// sway (rad at the head, its period s)
-export const NECK = Object.freeze({ s: 0.32, droop: 0.2, sway: 0.16, swayS: 7.5 });
+// sway (rad at the head, its period s), the S across her (rad)
+export const NECK = Object.freeze({ s: 0.32, droop: 0.2, sway: 0.16, swayS: 7.5, side: 0.12 });
 // a moving body's waterline code for the creature map (render/creature-map.js bodyH): its heading a (rad, atan2 of the forward z
 // over x) and its pace q (her speed over her cruise, 0 to 1.9) in one float; 0 (the osprey's foam patch) is no body
 export const bodyCode = (a, q) => Math.round(Math.max(0, Math.min(1.9, q)) * 16) * 8 + (Math.atan2(Math.sin(a), Math.cos(a)) + Math.PI) + 0.5;
 // the humps' profile (objects round 2): the crest narrowed and the wave skewed (both 0: an even cosine), each hump's size 1 − vary to 1
 // over span wavelengths
-export const HUMP = Object.freeze({ narrow: 0.05, skew: 0.45, vary: 0.18, span: 2.6 });
+export const HUMP = Object.freeze({ narrow: 0.05, skew: 0.65, vary: 0.18, span: 2.6 });
 // her swim's gaits: the hump wave (m, λ m), the side sway behind 7 m (m, λ m), the flipper's paddle (°, Hz); blended over
 // 0.6 s by her pace and depth; the waves' phases advance with the distance she swims (never sliding)
 export const GAIT = Object.freeze({
@@ -379,7 +379,7 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
         const eA = rise * Math.sin(Math.PI * Math.pow(u, 0.85)) - 0.15 * u * u + br * 0.35 * (1 - u) + sk * Math.sin(2 * Math.PI * u) - (S.driven ? 0 : NECK.droop * u * u * u);
         const e = eF + (eA - eF) * w;
         let dpsi = psiA - psiF; dpsi = Math.atan2(Math.sin(dpsi), Math.cos(dpsi));
-        const psi = psiF + dpsi * w + (S.driven ? 0 : NECK.sway * hn * (1 - br) * u * Math.sin(2 * Math.PI * t / NECK.swayS + 0.4 * u));
+        const psi = psiF + dpsi * w + (S.driven ? 0 : hn * (1 - br) * (NECK.sway * u * Math.sin(2 * Math.PI * t / NECK.swayS + 0.4 * u) + NECK.side * Math.sin(2 * Math.PI * u)));   // + a slight S across her (head-on the neck is never a straight post)
         x += Math.cos(e) * Math.sin(psi) * d; y += Math.sin(e) * d; z -= Math.cos(e) * Math.cos(psi) * d;
         P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
       }

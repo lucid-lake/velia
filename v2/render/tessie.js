@@ -39,16 +39,16 @@ const TU_FLOATS = SPINE_N * 8 + 12;   // the spine (pos, up) + p (L, N, wetAge, 
 export const POSE = Object.freeze({ fore: Object.freeze([5.0, -0.25, 0.56]), hind: Object.freeze([10.2, -0.28, 0.64]), split: 7.6, sweep: 0.35,   // the flipper roots (rest x, y, |z| m), the pair's split, the stroke's fore-aft share
   hinge: 0.95, mouth: 0.44, corner: 0.20, cheekW: 0.36, jawY: Object.freeze([-0.03, -0.05]), back: 0.15, crease: 0.03, dark: 0.6, gapeMax: 15 });   // the jaw: its hinge (rest x m), the mouth's line under the snout (x 0.44 m, 0.20 m further back at the corners), the cheek's half-width, the jaw's line y = a + b x, the gape's pull back, the crease's width (m) and darkening
 const CU_VEC4 = CREATURE_VEC4;
-// her sculpt (round 3; the back's top stands at most 0.12 m over the model's: sim/tessie.js heightAt): the keel's height over her radius and its cap (m), the snout's width at its tip, the brow's rise (m)
-export const SHAPE = Object.freeze({ keel: 0.10, keelMax: 0.045, taper: 0.72, brow: 0.035 });
+// her sculpt (round 3; the back's top stands at most 0.12 m over the model's: sim/tessie.js heightAt): the keel's height over her radius and its cap (m), the flanks drawn in above the waterline, the flank break's step (over her radius), the neck's girth under the head, the snout's width at its tip, the brow's rise (m)
+export const SHAPE = Object.freeze({ keel: 0.10, keelMax: 0.045, taper: 0.72, brow: 0.035, flankIn: 0.24, flankBreak: 0.045, neckThin: 0.76 });
 // the dorsal crest's teeth (round 3): their spacing and height (m) on the trunk and up the neck
 export const CREST = Object.freeze({ step: 0.34, h: 0.045, neckStep: 0.24, neckH: 0.025 });
 // her skin (round 3, linear albedo): the dorsal tone, the flanks', the throat and belly, the freckles; the scutes' height (m), the wet
 // skin's roughness (sharp, broken by the relief)
 export const SKIN = Object.freeze({ top: Object.freeze([0.056, 0.052, 0.036]), side: Object.freeze([0.095, 0.084, 0.058]), belly: Object.freeze([0.135, 0.118, 0.086]),
   freck: Object.freeze([0.15, 0.135, 0.09]), scute: 0.012, wetRough: 0.28 });
-// the stirred water round her (a): its most cover, the depth it reaches (m), the aerated water's colour over the lake's light
-export const STIR = Object.freeze({ a: 0.85, d: 0.9, col: Object.freeze([0.10, 0.125, 0.115]) });
+// the stirred water round her (a): its most cover, the depth it reaches (m), the bubbles' brightness over the lake's own body
+export const STIR = Object.freeze({ a: 0.85, d: 0.9, bub: 2.2 });
 
 const COMMON = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -118,13 +118,13 @@ struct Posed { p: vec3f, n: vec3f }
 // raised a little at the snout's top; the barbels folded away. The body and the eyes (m.b under 0.8; never the fins); the normal
 // follows by finite differences. Rest metres: x along the spine from the snout, y up, z left
 const CR_STEP = ${CREST.step.toFixed(3)}; const CR_H = ${CREST.h.toFixed(3)}; const CR_NSTEP = ${CREST.neckStep.toFixed(3)}; const CR_NH = ${CREST.neckH.toFixed(3)};
-const KEEL_H = ${SHAPE.keel.toFixed(3)}; const KEEL_MAX = ${SHAPE.keelMax.toFixed(3)}; const HEAD_TAPER = ${SHAPE.taper.toFixed(3)}; const HEAD_BROW = ${SHAPE.brow.toFixed(3)}; const BARBEL_FOLD = vec3f(0.42, -0.12, 0.0);
+const KEEL_H = ${SHAPE.keel.toFixed(3)}; const KEEL_MAX = ${SHAPE.keelMax.toFixed(3)}; const FLANK_IN = ${SHAPE.flankIn.toFixed(3)}; const FLANK_BREAK = ${SHAPE.flankBreak.toFixed(3)}; const NECK_THIN = ${SHAPE.neckThin.toFixed(3)}; const HEAD_TAPER = ${SHAPE.taper.toFixed(3)}; const HEAD_BROW = ${SHAPE.brow.toFixed(3)}; const BARBEL_FOLD = vec3f(0.42, -0.12, 0.0);
 const SCUTE_H = ${SKIN.scute.toFixed(4)}; const WET_ROUGH = ${SKIN.wetRough.toFixed(3)};
 const SKIN_TOP = vec3f(${SKIN.top.map((c) => c.toFixed(4)).join(', ')}); const SKIN_SIDE = vec3f(${SKIN.side.map((c) => c.toFixed(4)).join(', ')});
 const SKIN_BELLY = vec3f(${SKIN.belly.map((c) => c.toFixed(4)).join(', ')}); const SKIN_FRECK = vec3f(${SKIN.freck.map((c) => c.toFixed(4)).join(', ')});
 const EYE_IRIS = vec3f(0.075, 0.050, 0.018);
 const TOUCH_K = 1.0; const MI_SWAY = 0.16; const MI_STRETCH = 0.3; const MI_A = 0.6;
-const STIR_A = ${STIR.a.toFixed(3)}; const STIR_D = ${STIR.d.toFixed(3)}; const STIR_COL = vec3f(${STIR.col.map((c) => c.toFixed(3)).join(', ')});
+const STIR_A = ${STIR.a.toFixed(3)}; const STIR_D = ${STIR.d.toFixed(3)}; const STIR_BUB = ${STIR.bub.toFixed(3)};
 fn scH(x: f32) -> f32 { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
 fn scN(x: f32) -> f32 { let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f); return mix(scH(i), scH(i + 1.0), u); }
 fn headAt(p: vec3f) -> vec3f {
@@ -150,14 +150,19 @@ fn sculptAt(p: vec3f) -> vec3f {
   let torso = smoothstep(2.6, 4.2, x);   // 0 the neck, 1 the back and tail
   // the girth: uneven along her (±6 %, ±3 %), the neck slimmer toward the head (to −12 % at the throat)
   var g = 1.0 + 0.12 * (scN(x * 0.55 + 3.0) - 0.5) + 0.06 * (scN(x * 1.9 + 11.0) - 0.5);
-  g = g * mix(mix(0.84, 1.0, smoothstep(1.2, 3.6, x)), 1.0, torso);
+  g = g * mix(mix(NECK_THIN, 1.0, smoothstep(1.2, 3.8, x)), 1.0, torso);   // the neck tapers toward the head
   var q = vec3f(x, select(p.y, p.y * g, p.y < 0.0), p.z * g);   // (the top line stays: the girth swells her flanks and belly)
   // the keel: above the waterline line the flanks come in, the midline rises (a soft ridge, its height uneven along her)
   let up = clamp(p.y / rad, 0.0, 1.0);
   let mid = exp(-pow(p.z / (0.22 * rad), 2.0));
   let ridgeH = min(rad * mix(0.04, KEEL_H, torso), KEEL_MAX) * (0.7 + 0.6 * scN(x * 0.8 + 5.0));
   q.y = q.y + ridgeH * mid * up * up;
-  q.z = q.z * (1.0 - 0.07 * up * up * torso);
+  // the flanks drawn in above the waterline (head-on a hump is a low peaked back, not a round cap), and a break down each flank: a
+  // soft shoulder where the dorsal armour meets the side (a crocodile's), the hide stepping out and then in below it
+  let ang = atan2(abs(p.z), p.y);   // 0 on the dorsal line, pi/2 at the side
+  q.z = q.z * (1.0 - FLANK_IN * pow(up, 1.4) * torso);
+  let brk = exp(-pow((ang - 1.05) / 0.16, 2.0)) - 0.6 * exp(-pow((ang - 1.32) / 0.14, 2.0));
+  q = q + vec3f(0.0, p.y, p.z) / rad * rad * FLANK_BREAK * brk * torso;
   // the crest: a serrated row of keeled scutes on the dorsal line (a crocodile's tail crest, lower), so her back's outline is
   // toothed against the water and the sky, never a smooth dome; each its own size
   let cs = mix(CR_NSTEP, CR_STEP, torso); let cu = x / cs; let ci = floor(cu); let cf = cu - ci;
@@ -370,7 +375,7 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   if (part > 0.5 && part < 0.8) { wet = 1.0; }
   // the fold where the neck meets the water: soft creases just over the waterline
   let fold = (1.0 - smoothstep(0.0, 0.28, h)) * smoothstep(-0.05, 0.05, h) * (1.0 - smoothstep(3.0, 4.5, rp.x)) * smoothstep(1.4, 2.0, rp.x);
-  n = normalize(n + fr.t * fold * 0.12 * sin(h * 38.0 + 5.0 * vnoise3(rp * 3.0)) * sharp);
+  n = normalize(n + fr.t * fold * 0.28 * sin(h * 34.0 + 5.0 * vnoise3(rp * 3.0)) * (0.6 + 0.4 * vnoise3(rp * 6.0)) * sharp);
   // (far off, the relief the pixel cannot resolve is roughness: the sheen stays broken, never one smooth highlight)
   o.alb = alb * (1.0 - 0.35 * wet); o.rough = mix(rough, WET_ROUGH + 0.08 * sc + 0.22 * (1.0 - fineK), wet); o.n = n; o.f0 = 0.02; o.wet = wet;
   // the water she pushes: on the faces toward her head a ragged band of churned white climbs her skin at the waterline (a bow
@@ -463,10 +468,11 @@ fn underwater(v: BV, M: Mat, d: f32) -> UwC {
   let churn = 0.55 + 0.7 * vnoise3(vec3f(v.world.x * 1.4, v.world.z * 1.4 + F.cam.w * 0.6, F.cam.w * 0.9));
   let aer = clamp(STIR_A * (1.0 - smoothstep(0.0, STIR_D, d)) * churn, 0.0, 0.94);
   let lake = finish(c.column, v.pos.xy, behind);   // the lake's own body where she is hidden
+  let lakeNear = finish(c.column, v.pos.xy, drawn);   // the same at her own distance (the stirred cover: through the far point's air the dusk haze drew a salmon band at her waterline)
   let seen = finish(c.lit, v.pos.xy, drawn) * img + lake * (1.0 - img);
-  let bub = finish(c.column / RINF * STIR_COL, v.pos.xy, drawn);   // a fleck of bubbles
+  let bub = finish(c.column * STIR_BUB, v.pos.xy, drawn);   // a fleck of bubbles: the lake's own light, brighter (the surface's warm dusk light read as a pink band)
   let fleck = smoothstep(0.62, 0.9, vnoise3(vec3f(v.world.x * 3.1, v.world.z * 3.1 - F.cam.w * 0.5, F.cam.w * 1.3))) * (1.0 - smoothstep(0.0, 0.35, d));
-  return vec4f(mix(mix(seen, lake, aer), bub, fleck * 0.6 * aer), 1.0);
+  return vec4f(mix(mix(seen, lakeNear, aer), bub, fleck * 0.6 * aer), 1.0);
 }
 struct MOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
 @fragment fn fsMirror(v: BV, @builtin(front_facing) ff: bool) -> MOut {
@@ -487,7 +493,7 @@ struct MOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
   // (the first few decimetres under her waterline are left to the foam and the bow's churn, which no mirror survives)
   let band = smoothstep(0.4, 0.8, vnoise3(vec3f((v.world.x + v.world.z) * 1.3, v.world.y * 11.0, F.cam.w * 2.1))) * smoothstep(0.3, 0.7, vnoise3(vec3f((v.world.x - v.world.z) * 2.3, v.world.y * 4.0 + 7.0, F.cam.w * 1.3)));
   let calm = 1.0 - smoothstep(1.5, 4.5, F.wind.x);   // a calm lake keeps her reflection whole, a breeze tears it
-  let a = fres * MI_A * exp(-v.oy / mix(2.5, 4.0, calm)) * mix(band, 0.8 + 0.2 * band, calm) * smoothstep(0.1, 0.45, v.oy);
+  let a = fres * MI_A * exp(-v.oy / mix(2.5, 4.0, calm)) * mix(band, 0.8 + 0.2 * band, calm) * smoothstep(0.35, 0.8, v.oy);   // (the froth band and the water sheet on her skin are never mirrored: their reflection drew a pale salmon band at dusk)
   var o: MOut; o.c = vec4f(col * a, a); o.depth = cp.z / cp.w; return o;
 }`;
 
@@ -535,7 +541,7 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
 // before the water) and the mist of the big splashes (soft discs, blended after the water). One storage buffer:
 // FX[0] = (shadow verts, drops, mists, focalPx); then FX_SH shadow verts (x, y, z, alpha); FX_DR drops (x, y, z, radius);
 // FX_MI mists × 2 (x, y, z, radius) (alpha, 0, 0, 0)
-export const FX = Object.freeze({ shadow: 32, drops: 900, mists: 24, minPx: 0.9, streakS: 0.03 });   // streakS: s of flight a drop's streak spans (the eye's own blur)
+export const FX = Object.freeze({ shadow: 32, drops: 900, mists: 24, minPx: 0.9, streakS: 0.012 });   // streakS: s of flight a drop's streak spans (the eye's own blur)
 const FX_SH = 1, FX_DR = FX_SH + FX.shadow * 2, FX_MI = FX_DR + FX.drops * 2, FX_VEC4 = FX_MI + FX.mists * 2;   // drops: (x, y, z, r) (vx, vy, vz, life)
 const FX_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> FXB: array<vec4f>;
@@ -586,15 +592,18 @@ fn disc(c: vec4f, vi: u32, minPx: f32) -> DV {
   ax = normalize(ax);
   let side = normalize(cross(ax, fwd));
   let px = dist / max(FXB[0].w, 1.0);
-  let w = max(c.w * 0.75, ${FX.minPx} * px); let len = max(c.w, ${FX.minPx} * px) + sp * ${FX.streakS};
+  let w = max(c.w * 0.75, ${FX.minPx} * px); let len = max(c.w, ${FX.minPx} * px) + max(sp * ${FX.streakS} - 1.5 * px, 0.0);
   let wp = c.xyz - ax * sp * ${FX.streakS} * 0.5 + (side * uv.x * w + ax * uv.y * len);
-  var o: DV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.uv = uv; o.right = side; o.up = ax; o.a = clamp(vel.w * 2.5, 0.0, 1.0) * clamp(w / (1.6 * px), 0.35, 1.0); return o;
+  // its coverage: a drop smaller than the pixel it is drawn in is that share of it (a 1 cm drop 60 m off is a faint fleck, never a
+  // bright dash), and a drop is mostly clear water
+  let cover = clamp(c.w / (${FX.minPx} * px), 0.0, 1.0);
+  var o: DV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.uv = uv; o.right = side; o.up = ax; o.a = clamp(vel.w * 2.5, 0.0, 1.0) * cover * sqrt(cover) * clamp(c.w / max(len, 1e-4) * 2.0, 0.45, 1.0); return o;
 }
 fn lightAt(world: vec3f, n: vec3f) -> vec3f { let s = normalize(F.sun.xyz); return sunPerp() * max(dot(n, s), 0.0) + ambientAt(n); }
 @fragment fn fsDrop(v: DV) -> @location(0) vec4f {
   // soft across (a rounded cross-section) and tapered at both ends: water in flight, never a hard ball
   let across = 1.0 - v.uv.x * v.uv.x; let along = 1.0 - smoothstep(0.35, 1.0, abs(v.uv.y));
-  let a = v.a * across * along * 0.85;
+  let a = v.a * across * along * 0.6;
   if (a < 0.004) { discard; }
   let toCam = normalize(F.cam.xyz - v.world);
   let n = normalize(v.right * v.uv.x * 0.9 + toCam * sqrt(max(0.0, 1.0 - 0.81 * v.uv.x * v.uv.x)));
@@ -602,7 +611,8 @@ fn lightAt(world: vec3f, n: vec3f) -> vec3f { let s = normalize(F.sun.xyz); retu
   let s = normalize(F.sun.xyz);
   let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, toCam), 0.0), 5.0);
   var R = reflect(-toCam, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
-  let col = vec3f(0.80, 0.85, 0.88) * lightAt(v.world, n) / PI * 1.1 + skyRadiance(R) * fres * 0.6 + sunPerp() * pow(max(dot(R, s), 0.0), 60.0) * 0.4;
+  // (clear water: little body of its own, the sky in it and round its rim, a small glint; no white)
+  let col = vec3f(0.42, 0.50, 0.52) * lightAt(v.world, n) / PI * 0.45 + skyRadiance(R) * (0.25 + 0.75 * fres) * 0.7 + sunPerp() * pow(max(dot(R, s), 0.0), 80.0) * 0.06;
   return vec4f(finish(col, v.pos.xy, v.world) * a, a);
 }
 @vertex fn vsMist(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> DV {

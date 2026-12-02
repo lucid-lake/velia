@@ -62,11 +62,14 @@ fn bodyH(p: vec2f, nc: u32, t: f32) -> vec3f {
     let sn = mxNoise(vec2f(wp.x * 0.55, wp.y * 2.4) + vec2f(0.0, t * 0.05)) * 0.7 + mxNoise(p * 3.1 + vec2f(t * 0.4, 0.0)) * 0.45;
     let fade = 1.0 - smoothstep(0.0, 4.0 + 2.0 * q, max(along, 0.0));
     // (foam values under about 0.8: the water's own foam threshold then tears them into lace and flecks, never a flat white plate)
-    fo = max(fo, wash * smoothstep(0.1, 0.8, sn + 0.35 * fade) * 0.78);
+    // (torn hard: either lace (0.8 and over) or open water; a soft low value read as a smooth tinted band, salmon in the dusk light)
+    fo = max(fo, wash * smoothstep(0.6, 0.85, sn + 0.3 * fade) * 0.82);
     // the collar: ragged white hard against her skin, thickest on the bow, lace farther out
     let cw = 0.4 + 0.4 * front * q + 0.3 * sn;
     let cl = (1.0 - smoothstep(0.0, cw, dm)) * smoothstep(-0.45, -0.1, dm);
-    fo = max(fo, cl * mix(0.55, 0.82, 1.0 - smoothstep(0.0, 0.25, dm)) * (0.8 + 0.2 * sn));
+    // (the map's 0.5 m cells cannot draw a thin collar: a whole one read as a flat band, salmon at dusk; only its torn patches here,
+    // the froth hard against her is drawn on her skin)
+    fo = max(fo, cl * smoothstep(0.55, 0.8, sn + 0.15 * front) * 0.85);
     st = max(st, max(wash, 1.0 - smoothstep(0.2, 1.6, dm)));
   }
   // the boil's foam: a few bubbles welling up where she is shallow
@@ -119,7 +122,7 @@ fn bodyH(p: vec2f, nc: u32, t: f32) -> vec3f {
     // broken, irregular patches that thin out away from her skin (a churned rim, never a solid collar with a hard edge)
     let n1 = mxNoise(p * 1.6 + vec2f(t * 0.25, -t * 0.4)); let n2 = mxNoise(p * 4.7 - vec2f(t * 0.6, t * 0.2));
     let edge = (1.0 - smoothstep(-0.2, 0.6 + 1.1 * n1, dmin)) * smoothstep(-0.55, -0.05, dmin);
-    foam = max(foam, edge * smoothstep(0.32, 0.9, 0.55 * n1 + 0.55 * n2) * select(0.9, 0.6, C.src[NK + NR].w > 0.25));
+    foam = max(foam, edge * smoothstep(0.32, 0.9, 0.55 * n1 + 0.55 * n2) * select(0.9, 0.0, C.src[NK + NR].w > 0.25));
     // the wash hard against her skin (objects round 2: without it a hump stood in clear glass): a thin, nearly whole lace of white
     // (a moving body's own collar replaces it: bodyH)
     if (C.src[NK + NR].w <= 0.25) { foam = max(foam, (1.0 - smoothstep(0.0, 0.5 + 0.35 * n2, dmin)) * smoothstep(-0.45, -0.1, dmin) * (0.55 + 0.45 * n1)); }

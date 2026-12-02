@@ -391,3 +391,10 @@ The humps read as dark keeled rocks standing in clear glass; the neck as a strip
   stays whole on a calm lake; the first decimetres under her waterline are left to the foam.
 - **Perf** (ABBA, 1920 × 1080, load 9–10): the water-sim pass 0.49 / 0.50 → 0.58 / 0.52 ms; the scene pass unchanged (3.45 / 3.28 →
   3.44 / 3.29 ms).
+- **Round 3b.** The bow spray is clear water: a drop smaller than its pixel draws as that share of it (no bright dashes), with little
+  body of its own (the sky in it, a faint glint), short streaks only past a pixel of motion; fewer and smaller at a drift, a faint
+  puff now and then. The collar on the water is only torn patches (the map's 0.5 m cells drew a whole one as a flat band, salmon in
+  the dusk light); the froth against her is drawn on her skin. The froth band is never mirrored. The humps are long and low
+  (`humpA` 0.6, `lambda` 6.8 m, `HUMP.skew` 0.65: a steeper face toward the head, a longer slope back); the flanks are drawn in above
+  the waterline with a soft break down each side (`SHAPE.flankIn`, `flankBreak`); the neck tapers to 76 % under the head, bends in a
+  slight S across her (`NECK.side`) and creases more at the waterline.
