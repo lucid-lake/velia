@@ -934,11 +934,13 @@ ${TERRAIN_HEIGHT}
 ${TRANS_READ}
 ${NIGHT_SKY_WGSL}
 ${STORM_FOG_WGSL}
-// look/v2-night-look: the mirrored land takes the world's night sky light (NIGHT.airLight of the airglow) and fades into
-// the sky as drawn (nightSkyShown): with the whole airglow the far shore mirrored as a pale cyan sheet by night
+${NOISE_WGSL}
+${SNOW_WGSL}
+// the mirrored land takes the world's night sky light, which is the sky as drawn (nightSkyShown, fix/snowline: one source
+// for the sky draw and every ambient), and fades into it
 fn skyRadiance(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airLight.toFixed(3)});
+  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyShown(d);
 }
 fn skyRadianceShown(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
@@ -981,9 +983,7 @@ var<workgroup> first: array<atomic<u32>, ${REFLECT.bins}>;
     let steep = length(n.xz) / max(n.y, 1e-4);
     let elev = h + TU.season2.w;
     let rockW = max(smoothstep(TU.season2.z - 250.0, TU.season2.z, elev), smoothstep(0.85, 1.2, steep));
-    let north = -n.z / max(length(n.xz), 1e-6);
-    let line = TU.season.x - TU.season.z * north * min(1.0, steep * 3.0);
-    let snow = smoothstep(line, line + TU.season.y, elev) * (1.0 - smoothstep(TU.season.w * 0.8, TU.season.w * 1.2, steep));
+    let snow = snowCover(elev, n, 0.0, xz, TU.season.x);   // the summer snow (v2/terrain/snow.js), as the land's
     var A = mix(${v3(ALBEDO.forest)} * 1.3, ${v3(ALBEDO.rock)}, rockW);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
     var col = A * (sunE * max(dot(n, s), 0.0) + eSky * (0.5 + 0.5 * n.y)) / PI;
