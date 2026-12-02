@@ -8,12 +8,13 @@ test('the turn: every still once, from the tea house, and a phone skips the fire
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
   assert.deepEqual(desk, LOAD_STILLS);
   assert.ok(!phone.includes('fireworks') && phone.length === 5);
-  let id = 'teahouse'; const seen = [id];
+  let id = 'marina'; const seen = [id];
   for (let i = 0; i < desk.length - 1; i++) { id = nextAfter(id, desk); seen.push(id); }
   assert.deepEqual(seen, desk, 'six visits show six stills');
-  assert.equal(nextAfter('kayak', desk), 'teahouse', 'then the turn starts again');
+  assert.equal(nextAfter('kayak', desk), 'teahouse', 'the tea house last (owner, 2026-12-01)');
+  assert.equal(nextAfter('teahouse', desk), 'marina', 'then the turn starts again');
   assert.equal(nextAfter('tessie', phone), 'glassboat', 'a phone steps over the fireworks');
-  assert.equal(nextAfter('fireworks', phone), 'teahouse', 'an id the device does not show: from the start');
+  assert.equal(nextAfter('fireworks', phone), 'marina', 'an id the device does not show: from the start');
   assert.deepEqual(rotationFrom('tessie', desk), ['fireworks', 'glassboat', 'kayak', 'teahouse', 'marina']);
 });
 
@@ -77,10 +78,10 @@ test('install: a slow load brings the others in after 6 s and cross-fades every 
   assert.ok(!P.bg.children[3].classList.contains('on'), 'the turn stops when the card goes live');
 });
 
-test('install: an automated browser keeps the tea house and never rotates', () => {
+test('install: an automated browser keeps the first still (the marina) and never rotates', () => {
   const P = page(null);
   const S = installLoadStills({ root: P.root, doc: P.doc, store: P.store, clock: P.clock, conn: {}, automated: true });
-  assert.equal(S.current, 'teahouse');
+  assert.equal(S.current, 'marina');
   assert.equal(P.mem.get(STILLS_KEY), undefined);
   P.run(60000);
   assert.equal(P.bg.children.length, 1);

@@ -49,7 +49,7 @@
         (window.__veliaMemStore = window.__veliaMemStore || {})[k] = true;   // a reload empties it (v2/main.js reloadForPick: the pick rides in the address)
       });
       var q = location.search, H = document.documentElement;
-      var S = 'teahouse';
+      var S = 'marina';
       try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(teahouse|marina|tessie|fireworks|glassboat|kayak)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the tea house */ }
       H.dataset.still = S;
       try {   // the one preload (a stub document in the tests has none)

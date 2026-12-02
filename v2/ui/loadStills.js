@@ -8,8 +8,8 @@
 //   rotationFrom(id, list)               the others, in turn after id (what a slow load cross-fades through)
 //   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
 //   installLoadStills({ root, store, fireworks, … })   the page: saves the next visit's still, rotates on a slow load
-export const LOAD_STILLS = Object.freeze(['teahouse', 'marina', 'tessie', 'fireworks', 'glassboat', 'kayak']);
-export const FIRST_STILL = 'teahouse';
+export const LOAD_STILLS = Object.freeze(['marina', 'tessie', 'fireworks', 'glassboat', 'kayak', 'teahouse']);   // the tea house last (owner, 2026-12-01)
+export const FIRST_STILL = 'marina';   // the tea house last (owner, 2026-12-01)
 export const STILLS_KEY = 'velia.stills.v1';   // { next: id }: the still the next visit paints first
 export const ROTATE = Object.freeze({ afterMs: 6000, everyMs: 8000, fadeMs: 1200 });
 export const stillSrc = (id, w = 1920) => `/brand/stills/load-${id}-${w}.webp`;
