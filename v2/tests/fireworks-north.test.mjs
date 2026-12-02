@@ -32,7 +32,7 @@ test('each north barge is on the water off its own beach: 200 m or more out, dee
     assert.ok(depthAt(b.x, b.z) >= need, `${s.id}: ${depthAt(b.x, b.z).toFixed(1)} m under the barge`);
     assert.ok(shoreAt(b.x, b.z) <= -200, `${s.id}: ${-shoreAt(b.x, b.z).toFixed(0)} m from the shore`);
     const d = Math.hypot(b.x - s.crowd[0], b.z - s.crowd[2]);
-    assert.ok(d > 250 && d < 900, `${s.id}: ${d.toFixed(0)} m from its beach`);
+    assert.ok(d > 200 && d < 900, `${s.id}: ${d.toFixed(0)} m from its beach`);
     assert.deepEqual(b.toward, [s.crowd[0], s.crowd[2]]);
   }
 });

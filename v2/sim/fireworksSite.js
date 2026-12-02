@@ -123,8 +123,8 @@ export const SOUTH_CROWD = Object.freeze([12990, 2, -1350]);   // Lakeside Beach
 // of the region table covers its barges), or with ?fwnorth=1 (forced: the tests and the evidence); ?fwnorth=0 never.
 export const NORTH_SHOWS = Object.freeze([
   Object.freeze({ id: 'tahoe-city', name: 'Tahoe City', lat: 39.1642, lon: -120.1386, crowd: Object.freeze([-3572, 2, -23796]), start: '21:30', status: 'held', offsetS: 5, seedOffset: 60000 }),
-  Object.freeze({ id: 'kings-beach', name: 'Kings Beach', lat: 39.2341, lon: -120.0268, crowd: Object.freeze([6412, 2, -31381]), start: '21:30', status: 'past', offsetS: 25, seedOffset: 70000 }),
-  Object.freeze({ id: 'incline', name: 'Incline Village', lat: 39.2377, lon: -119.9491, crowd: Object.freeze([13438, 2, -32022]), start: '21:30', status: 'unconfirmed', offsetS: 35, seedOffset: 80000 }),
+  Object.freeze({ id: 'kings-beach', name: 'Kings Beach', lat: 39.2341, lon: -120.0268, crowd: Object.freeze([6404, 2, -31337]), start: '21:30', status: 'past', offsetS: 25, seedOffset: 70000 }),
+  Object.freeze({ id: 'incline', name: 'Incline Village', lat: 39.2377, lon: -119.9491, crowd: Object.freeze([13207, 2, -31689]), start: '21:30', status: 'unconfirmed', offsetS: 35, seedOffset: 80000 }),
 ]);
 // one barge, its long axis square to the line from its beach (the crowd), the patrol boats on the beach's side
 export function northSite(row) {
