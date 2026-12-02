@@ -3,7 +3,8 @@
 // m · g · x · cos φ (x: their hips' offset from the centreline, m, + starboard; φ the heel), signed as the heel it adds (+ starboard
 // down), as B.shove's outside moment is. The crew's place follows the choreography's own rules in a sim-side copy (the sim never reads
 // render state; headless and deterministic): she sits on the windward side (the apparent wind's side between 12° and 110°, else away
-// from the boom; with the jib furled, under engine, she stays on her side), her hips at hipX outboard, out by hikeX more as the windward
+// from the boom; with the jib furled, under engine, she changes no side and her weight is counted on the centreline: the boat
+// floats level in the marina), her hips at hipX outboard, out by hikeX more as the windward
 // heel grows (from hikeDeg[0] to [1]) and in by lullX when nearly flat; a change of side moves her across in crossS. The helmsman stands
 // at the wheel on the centreline, his hips dropping lowHipM to leeward as she heels. Only the lateral offset counts: the people's
 // height (their share of the boat's centre of gravity) and their fore-and-aft place are left out (the sim has no pitch-trim term).
@@ -39,7 +40,7 @@ export function createCrewWeight(W = CREW_WEIGHT) {
     if (!st.side) { st.side = windward(s) || (heel > 0 ? -1 : 1); st.u = 1; }
     const furled = (s.furl ?? 0) >= 0.5, ww = windward(s);
     if (!furled && ww && ww !== st.side && st.u >= 1) { st.from = st.x.crew; st.side = ww; st.u = 0; }
-    const rest = crewRestX(st.side, heel, K);
+    const rest = furled ? 0 : crewRestX(st.side, heel, K);   // (under engine, the jib furled: her weight kept on the centreline, the boat level in the marina)
     if (st.hike == null) st.hike = rest;
     st.hike += (rest - st.hike) * Math.min(1, dt / (Math.abs(rest) > Math.abs(st.hike) ? K.hikeTau : K.unhikeTau));   // a body moving out or in
     if (st.u < 1) { st.u = Math.min(1, st.u + dt / K.crossS); const e = smooth(0, 1, st.u); st.x.crew = st.from + (st.hike - st.from) * e; }

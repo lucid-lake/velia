@@ -46,4 +46,5 @@ test('a tack moves her weight across: the moment changes sign within the crossin
   const E = createCrewWeight(); for (let i = 0; i < 300; i++) E.step(1 / 60, { ...st(1, -45), furl: 1 });
   const s0 = E.state.side; for (let i = 0; i < 300; i++) E.step(1 / 60, { ...st(-1, 45), furl: 1 });
   assert.equal(E.state.side, s0, 'under engine she stays on her side');
+  assert.ok(Math.abs(E.state.M) < 5, `under engine, the jib furled: her weight on the centreline (${E.state.M.toFixed(1)} N·m)`);
 });
