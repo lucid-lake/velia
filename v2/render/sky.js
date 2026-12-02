@@ -94,7 +94,6 @@ export const LAND_LOOK = Object.freeze({
   // rock reads as the wallpaper's (L 39, C 27, h 270; ours was a light grey L 48, C 12, h 249) and stands a little further under
   // the horizon sky; full past far[1] m, by day only (the sun over 0–6°: the twilight and the night keep their look)
   farRock: { tint: [0.6, 0.76, 1.0], far: [4000, 16000], dayDeg: [0, 6] },
-  snowLine: 2500, snowNoise: [70, 25], snowSlope: [0.32, 0.5],
   cavitySky: 0.8,      // the sky's share by the bake's cavity (−1 gully … +1 ridge): v1's skyline occlusion on the ground
   rough: 0.9,          // the ground's roughness for its specular (v1's layers 0.8–1, MeshStandardMaterial)
 });

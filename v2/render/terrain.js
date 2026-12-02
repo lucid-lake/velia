@@ -33,6 +33,7 @@ import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY } from '../forest/canopy.js';
+import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
@@ -207,6 +208,7 @@ fn terrainMaterial(x: f32, z: f32, minStep: f32) -> Mat {
 // the bake's ground: v1's coverAt rules (src/sim/terrain.js) at a world point of height h with normal n → linear albedo
 export const GROUND_WGSL = `
 ${NOISE_WGSL}
+${SNOW_WGSL}
 // the finest cover grid's spacing at (x, z) (32 m past every cover grid)
 fn terrainCoverStep(x: f32, z: f32) -> f32 {
   for (var k = 0u; k < ${COVER_SLOTS.length}u; k++) {
@@ -265,10 +267,8 @@ fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
   }
   let cliff = smoothstep(0.85, 1.2, steep);
   forest *= 1.0 - cliff; shrub *= 1.0 - cliff; grass *= 1.0 - cliff; rock = min(1.0, rock + cliff * (1.0 - rock));
-  // the season's snow (v1's snowAt): north faces hold it aspectM lower, none on slopes past maxSlope
-  let north = -n.z / max(length(n.xz), 1e-6);
-  let line = TU.season.x - TU.season.z * north * min(1.0, steep * 3.0);
-  let snow = smoothstep(line, line + TU.season.y, elev) * (1.0 - smoothstep(TU.season.w * 0.8, TU.season.w * 1.2, steep));
+  // the season's snow (v2/terrain/snow.js: the day's line, north faces and gullies lower, patchy, none on cliffs)
+  let snow = snowCover(elev, n, 0.0, p, TU.season.x);
   // beaches: low, gentle ground at the water (v1's rule without the shore-distance grid)
   let beach = (1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h)) * (1.0 - min(urban, 1.0));
   let keep = 1.0 - max(snow, beach);
@@ -528,6 +528,7 @@ ${TOWNS_BIND(2, B.towns)}
 ${TERRAIN_HEIGHT}
 ${MATERIAL_READ}
 ${NOISE_WGSL}
+${SNOW_WGSL}
 ${TOWNS_READ}
 ${TOWNS_PAINT_WGSL}
 ${PHOTO_READ}
@@ -618,14 +619,9 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let ph = photoAt(p.xz, fp);
     let steep = length(n.xz) / max(n.y, 1e-4);
     let elev = h + TU.season2.w;
-    // fix(v2) mountains: v1's ground snow (src/terrain-mesh.js snowW, the far look's spring line LAND_LOOK.snowLine): north
-    // faces hold it aspectM lower, patchy by a 500 m and a 30 m noise, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay
-    // granite); the day's own line (TU.season.x) still rules the trees and the towns
-    let slope1 = 1.0 - n.y;
-    let northness = -n.z * smoothstep(0.02, 0.3, slope1);
-    let nBig = vnoise(p.xz * 0.0021) * 2.0 - 1.0; let nSmall = vnoise(p.xz * 0.031) * 2.0 - 1.0; let nFine = vnoise(p.xz * 0.23) * 2.0 - 1.0;
-    let line = ${LAND_LOOK.snowLine.toFixed(1)} - northness * TU.season.z + nBig * ${LAND_LOOK.snowNoise[0].toFixed(1)} + nSmall * ${LAND_LOOK.snowNoise[1].toFixed(1)};
-    let snow = smoothstep(line, line + TU.season.y, elev) * (1.0 - smoothstep(${LAND_LOOK.snowSlope[0].toFixed(2)}, ${LAND_LOOK.snowSlope[1].toFixed(2)}, slope1 + nFine * 0.05));
+    // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
+    // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
+    let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
     var fshare = mix(m.a.a, ph.forest, top) * (1.0 - snow);
