@@ -250,6 +250,7 @@ struct FO { @location(0) a: vec4f, @location(1) b: vec4f }
     let pq = pm * vec3f(3.2, 0.85, 3.2) + vec3f(f32(P.layer) * 7.0);
     let pl = vn3(pq); let fis = smoothstep(0.08, 0.2, abs(pl - 0.5) * (1.0 + vn3(pq * 2.3)));
     tone = saturate((0.25 + 0.75 * fis) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
+    if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }   // a dead bough: weathered dark wood, no live bark's colour
   }
   var o: FO;
   o.a = vec4f(N * 0.5 + 0.5, 1.0);

@@ -73,10 +73,10 @@ export const SPECIES = Object.freeze([
 // (Jeffrey pine: clumps of needles high up with sky between); and every tree but the snag and the shrub a few dead lower
 // boughs, bare grey wood (deadU: under this share of the crown, deadP of them)
 for (const S of SPECIES) {
-  if (S.foliage === 'fir') Object.assign(S, { K: Math.round(S.K * 1.5), jit: Math.max(S.jit, 0.5), bare: S.bare + 0.1, d0: S.d0 * 1.5, d1: S.d1 * 1.5, cur: S.cur * 1.7, W: S.W * 0.85, Lk: [0.35, 1.2], deadU: 0.32, deadP: 0.35 });
-  else if (S.foliage === 'cedar') Object.assign(S, { jit: 0.42, bare: 0.14, d0: 0.3, Lk: [0.45, 1.15], deadU: 0.3, deadP: 0.35 });
-  else if (S.foliage === 'pine') Object.assign(S, { bare: S.bare + 0.08, jit: Math.max(S.jit, 0.5), deadU: 0.3, deadP: 0.45 });
-  else if (S.foliage === 'brush') Object.assign(S, { jit: 0.35, bare: 0.2, deadU: 0.3, deadP: 0.4 });
+  if (S.foliage === 'fir') Object.assign(S, { K: Math.round(S.K * 1.5), jit: Math.max(S.jit, 0.5), bare: S.bare + 0.1, d0: S.d0 * 1.5, d1: S.d1 * 1.5, cur: S.cur * 1.7, W: S.W * 0.85, Lk: [0.35, 1.2], deadU: 0.3, deadP: 0.2 });
+  else if (S.foliage === 'cedar') Object.assign(S, { K: Math.round(S.K * 1.6), jit: 0.5, bare: 0.18, d0: 0.42, W: 0.28, cur: 0.95, Lk: [0.4, 1.05], deadU: 0.3, deadP: 0.2 });   // (incense cedar: a ragged column of sprays, never stacked bowls)
+  else if (S.foliage === 'pine') Object.assign(S, { bare: S.bare + 0.08, jit: Math.max(S.jit, 0.5), deadU: 0.28, deadP: 0.25 });
+  else if (S.foliage === 'brush') Object.assign(S, { jit: 0.35, bare: 0.2, deadU: 0.28, deadP: 0.2 });
 }
 // the species' data layer of every tree (v2/forest/format.js LAYERS: 0–6; a variant its species')
 export const SPECIES_LAYER = Object.freeze(SPECIES.map((s, l) => (s.of ? SPECIES.findIndex((x) => x.id === s.of) : l)));
