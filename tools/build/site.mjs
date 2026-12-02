@@ -16,6 +16,7 @@ import { cpSync, existsSync, rmSync, readFileSync, writeFileSync, readdirSync, s
 import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLASSIC_DIRS } from './base-path.mjs';
+import { siteFails } from './site-checks.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
@@ -39,7 +40,10 @@ rmSync(OUT, { recursive: true, force: true });
 cpSync(V2, OUT, { recursive: true });
 cpSync(CL, join(OUT, 'classic'), { recursive: true });
 rmSync(join(OUT, 'classic', '_headers'), { force: true });   // read only at the root; folded into the root's below
-cpSync(resolve(ROOT, 'public/_headers'), join(OUT, '_headers'));   // the one headers file: /assets/* and /classic/assets/* immutable; HTML keeps the Pages default (revalidated)
+cpSync(resolve(ROOT, 'public/_headers'), join(OUT, '_headers'));
+// a top-level 404.html makes Pages answer a missing path with 404; without it Pages serves index.html with 200 (its SPA fallback),
+// and a chunk missing during a deploy switchover would be cached as HTML under the immutable /assets/* rule
+cpSync(resolve(ROOT, 'public/404.html'), join(OUT, '404.html'));   // the one headers file: /assets/* and /classic/assets/* immutable; HTML keeps the Pages default (revalidated)
 
 // the root page is the public Velia: no noindex (unless asked for a private preview)
 const idx = join(OUT, 'index.html');
@@ -102,6 +106,7 @@ if (TARGET === 'public') {
   if (ld.length !== 1) fails.push(`the root page needs one JSON-LD block, has ${ld.length}`);
   else { try { const j = JSON.parse(ld[0][1]); for (const k of ['name', 'description', 'url', 'image', 'offers', 'author']) if (!j[k]) fails.push(`JSON-LD has no ${k}`); } catch (e) { fails.push(`JSON-LD does not parse: ${e.message}`); } }
 }
+fails.push(...siteFails(OUT));
 if (!existsSync(resolve(ROOT, 'functions/api/e.js'))) fails.push('functions/api/e.js is missing: deploy from the repo root so /api/e goes with the site');
 // words a public build must never carry: password words, plus private host names from the untracked deny file
 // (`internal: /<word>/<flags> ... host` lines, the scrub's format; absent on a contributor's machine)

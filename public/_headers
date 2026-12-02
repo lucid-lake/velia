@@ -6,3 +6,6 @@
   Cache-Control: public, max-age=31536000, immutable
 /classic/assets/*
   Cache-Control: public, max-age=31536000, immutable
+# The 404 page is a miss, not a build file: never stored by a cache (a miss cached during a deploy would outlive it).
+/404.html
+  Cache-Control: no-store
