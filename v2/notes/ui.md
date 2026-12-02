@@ -477,7 +477,7 @@ without their chunks; `registry.js` builds each row as rows.js's row plus its `l
 `featureSettings` from it); `src/ui/loading.js` `installLoading({ prefetch })` (default true, v1 unchanged; v2 passes false: its
 boat models are its own packed files). `v2/tests/front-door.test.mjs` checks each seam against the old objects.
 
-**Assets:** the vite config serves and copies `brand/favicon.svg`, `brand/stills/reel-golden-*.webp` (the one still),
+**Assets:** the vite config serves and copies `brand/favicon.svg`, `brand/stills/load-*.webp` (six stills, one per load: `v2/ui/loadStills.js`),
 `brand/card/*.webp` and `brand/lucidlake/lucidlake-g1-*.webp`; no mp4. `dist-v2/` is 24 MB.
 
 **Budgets (2026-11-13, M5 Pro, the same build before and after):** first-load JS (the entry chunk) 181.5 → 191.4 kB gzip

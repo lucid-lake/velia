@@ -35,7 +35,6 @@
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920.webp" imagesrcset="/brand/stills/reel-golden-960.webp 960w, /brand/stills/reel-golden-1280.webp 1280w, /brand/stills/reel-golden-1920.webp 1920w" imagesizes="(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)" fetchpriority="high" />
   <script>
     (function () {
       // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
@@ -50,6 +49,15 @@
         (window.__veliaMemStore = window.__veliaMemStore || {})[k] = true;   // a reload empties it (v2/main.js reloadForPick: the pick rides in the address)
       });
       var q = location.search, H = document.documentElement;
+      var S = 'teahouse';
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(teahouse|marina|tessie|fireworks|glassboat|kayak)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the tea house */ }
+      H.dataset.still = S;
+      try {   // the one preload (a stub document in the tests has none)
+        var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
+        K.rel = 'preload'; K.as = 'image'; K.href = P + '1920.webp'; K.setAttribute('fetchpriority', 'high');
+        K.setAttribute('imagesrcset', P + '960.webp 960w, ' + P + '1280.webp 1280w, ' + P + '1920.webp 1920w'); K.setAttribute('imagesizes', '(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)');
+        document.head.appendChild(K);
+      } catch (e) { /* no preload: the img below still loads it */ }
       if (/[?&]card=parchment\b/.test(q)) H.dataset.card = 'parchment';   // navy is the default (owner 2026-10-30); ?card=parchment is the fallback
       if (/[?&](headless|noload)=1/.test(q)) H.classList.add('lk-nol');   // captures and goldens: no card at all
       H.classList.add(/[?&]mode=(cruise|chill)\b/i.test(q) ? 'lk-m-cruise' : 'lk-m-sail');   // the mode the card speaks for
@@ -901,8 +909,8 @@
        screen; the front door's look (the golden still under a navy veil, the navy card's double rule, Jost and Atkinson, cream
        ink) and a link to the classic Velia (v1, three.js, WebGL2), chosen by the visitor, never an automatic redirect */
     #nogpu { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-      color: #f1e6c9; background: linear-gradient(180deg, rgb(20 35 63 / .62), rgb(20 35 63 / .84)), #14233f url(/brand/stills/reel-golden-1920.webp) center / cover no-repeat; font: 400 16px/1.45 var(--lk-ui, system-ui, sans-serif); }
-    @media (max-width: 640px) { #nogpu { background-image: linear-gradient(180deg, rgb(20 35 63 / .62), rgb(20 35 63 / .84)), url(/brand/stills/reel-golden-960.webp); } }
+      color: #f1e6c9; background: linear-gradient(180deg, rgb(20 35 63 / .62), rgb(20 35 63 / .84)), #14233f url(/brand/stills/load-teahouse-1920.webp) center / cover no-repeat; font: 400 16px/1.45 var(--lk-ui, system-ui, sans-serif); }
+    @media (max-width: 640px) { #nogpu { background-image: linear-gradient(180deg, rgb(20 35 63 / .62), rgb(20 35 63 / .84)), url(/brand/stills/load-teahouse-960.webp); } }
     #nogpu[hidden] { display: none; }
     #nogpu .gate { box-sizing: border-box; width: min(440px, 100%); padding: 30px 30px 24px; background: rgb(20 35 63 / .94); border-radius: 4px; text-align: left;
       box-shadow: inset 0 0 0 1px rgb(241 230 201 / .6), inset 0 0 0 6px rgb(20 35 63), inset 0 0 0 7px rgb(241 230 201 / .32), 0 18px 60px rgb(5 8 12 / .45); }
@@ -970,7 +978,7 @@
   </div>
   <!-- lk-load:body -->
   <div id="lk-load" data-state="company">
-    <div class="lk-bg"><img class="lk-still" alt="" width="1920" height="1080" decoding="async" fetchpriority="high" sizes="(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)" srcset="/brand/stills/reel-golden-960.webp 960w, /brand/stills/reel-golden-1280.webp 1280w, /brand/stills/reel-golden-1920.webp 1920w" src="/brand/stills/reel-golden-1920.webp" onload="this.classList.add('on')" /></div>
+    <div class="lk-bg"><img class="lk-still" alt="" width="1920" height="1080" decoding="async" fetchpriority="high" sizes="(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)" onload="this.classList.add('on')" /><script>(function () { var i = document.currentScript.previousElementSibling, P = "/brand/stills/load-" + (document.documentElement.dataset.still || "teahouse") + "-"; i.srcset = P + "960.webp 960w, " + P + "1280.webp 1280w, " + P + "1920.webp 1920w"; i.src = P + "1920.webp"; })();</script></div>
     <div class="lk-wash"></div>
     <div class="lk-film" aria-hidden="true">
       <p class="lk-fcap"><b></b><span></span></p>

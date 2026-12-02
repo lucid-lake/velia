@@ -124,13 +124,13 @@ function boatModels() {
 // M4: what v1's DOM UI fetches by absolute path (src/ui/tokens.js and the panels' CSS): the fonts and the dash and dial art,
 // served from the repo in dev and copied into dist-v2/ in a build (≈ 1.3 MB; v1's public/ stays out). Only files, no
 // directory listing; .woff2 and .webp only (the OFL texts and the TTF stay out)
-// The front door (2026-11-13) adds what v1's loading shell and home card fetch: the favicon, the one golden still under the
-// mark, the card's art and the studio mark (brand/stills/reel-golden-*, brand/card, brand/lucidlake: .webp, ≈ 0.6 MB). No
+// The front door (2026-11-13) adds what v1's loading shell and home card fetch: the favicon, the loading stills under the
+// mark, the card's art and the studio mark (brand/stills/load-*: one per load, v2/ui/loadStills.js; brand/card, brand/lucidlake: .webp, ≈ 0.6 MB). No
 // reel (owner, 2026-11-13: v2 has no attract film; v1's public/reel stays v1's). Each row: the URL folder, the repo folder,
 // the file names allowed.
 const UI_DIRS = [
   ['fonts', 'fonts', /\.(woff2)$/], ['fonts/sub', 'fonts/sub', /\.(woff2)$/], ['brand/dash', 'brand/dash', /\.webp$/], ['brand/dial', 'brand/dial', /\.webp$/],
-  ['brand', 'brand', /^favicon\.svg$/], ['brand/stills', 'brand/stills', /^reel-golden-\d+\.webp$/], ['brand/card', 'brand/card', /\.webp$/],
+  ['brand', 'brand', /^favicon\.svg$/], ['brand/stills', 'brand/stills', /^load-[a-z]+-\d+\.webp$/], ['brand/card', 'brand/card', /\.webp$/],
   ['brand/lucidlake', 'brand/lucidlake', /^lucidlake-g1-\d+\.webp$/],
   ['brand/social', 'brand/social', /^velia-share\.jpg$/],   //: the share card (og:image) once v2 is the public page (137 kB)
   ['brand/app', 'brand/app', /^(velia\.webmanifest|velia-icon-(180|192|512|maskable-512)\.png)$/],   //: the Home Screen's manifest and icons (≈ 22 kB)

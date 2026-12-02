@@ -261,6 +261,21 @@ def v2_navy_tokens(tokens):
 # v2 only: site data blocked (a browser set to block cookies and site data) makes every read of localStorage and sessionStorage
 # throw, and the start stopped on the first reader. The head's script, before every module, puts a store held in memory in their
 # place (choices last this page only; v2/tests/blocked-storage.test.mjs)
+V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)"
+# v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the tea
+# house on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
+V2_STILL_JS = """      var S = 'teahouse';
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(teahouse|marina|tessie|fireworks|glassboat|kayak)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the tea house */ }
+      H.dataset.still = S;
+      try {   // the one preload (a stub document in the tests has none)
+        var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
+        K.rel = 'preload'; K.as = 'image'; K.href = P + '1920.webp'; K.setAttribute('fetchpriority', 'high');
+        K.setAttribute('imagesrcset', P + '960.webp 960w, ' + P + '1280.webp 1280w, ' + P + '1920.webp 1920w'); K.setAttribute('imagesizes', '""" + V2_STILL_SIZES + """');
+        document.head.appendChild(K);
+      } catch (e) { /* no preload: the img below still loads it */ }
+"""
+V2_STILL_IMG = ('<img class="lk-still" alt="" width="1920" height="1080" decoding="async" fetchpriority="high" sizes="' + V2_STILL_SIZES + '" onload="this.classList.add(\'on\')" />'
+  '<script>(function () { var i = document.currentScript.previousElementSibling, P = "/brand/stills/load-" + (document.documentElement.dataset.still || "teahouse") + "-"; i.srcset = P + "960.webp 960w, " + P + "1280.webp 1280w, " + P + "1920.webp 1920w"; i.src = P + "1920.webp"; })();</script>')
 V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
       // later reader would stop the start. A store held in memory stands in, so choices last this page only
       ['localStorage', 'sessionStorage'].forEach(function (k) {
@@ -310,6 +325,10 @@ def render(auto, v2=False):
         sub["__TOKENS__"] = v2_navy_tokens(sub["__TOKENS__"])
         head = re.sub(r"    /\* night \(src/ui/theme\.js\): the lit parchment[^\n]*\n    :root\[data-lk-theme=night\] #lk-load\[data-state=menu\]:not\(\[data-pg\]\) \.lk-card\{filter:[^\n]*\n", "", head, count=1)   # the card's night sepia
     if v2: head = head.replace("      var q = location.search, H = document.documentElement;\n", V2_STORAGE_JS + "      var q = location.search, H = document.documentElement;\n", 1)
+    if v2:   # the still: picked per visit (V2_STILL_JS), so the static golden preload and img source go
+        head = head.replace("      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, 1)
+        head = re.sub(r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", head, count=1)
+        body = re.sub(r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, body, count=1)
     head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" if v2 else "")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line

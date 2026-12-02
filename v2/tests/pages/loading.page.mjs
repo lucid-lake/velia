@@ -48,7 +48,7 @@ try {
     check(ready >= 0 && r.ff != null && frameAt != null && ready >= frameAt, `ready after the first frame, once the first view is drawn (frame ${frameAt} ms, ready ${ready} ms after the first paint, first frame ${r.ff} ms from navigation)`);
     check(r.bar.some((b) => b[2] === true) && r.bar.findIndex((b) => b[2] === true) <= homeAt, 'the mark thinned before the card (onto the still)');
     check(r.video === 0 && !r.chips && r.reel === 'none' && r.reelApi === 'none', `no reel: no video, no Skip, no sound chip, no caption (${JSON.stringify({ video: r.video, chips: r.chips, reel: r.reel })})`);
-    check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/reel-golden-\d+\.webp$/.test(u)), `only the golden still is fetched, no film (${JSON.stringify(reqs)})`);
+    check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/load-teahouse-\d+\.webp$/.test(u)), `only the first still (the tea house: an automated browser never rotates) is fetched, no film (${JSON.stringify(reqs)})`);
     check(r.end === 'live' && r.strip !== 'on' && r.card > 300, `the card stands over the live lake, no strip (${JSON.stringify({ end: r.end, strip: r.strip, card: r.card, still: r.still })})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();

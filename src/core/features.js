@@ -80,6 +80,9 @@ export const POLICIES = Object.freeze({
     why: 'the phone\'s thumb-first home card (chart and pins left, modes right, one ⋯ menu); a tablet and a desktop keep the desktop card',
     tier: (p) => (p.form === 'phone' ? 'on' : 'off') },
   // owner, 2026-11-21: the loading page tells a phone to add Velia to the Home Screen or use a computer (v2/ui/loadWords.js)
+  loadStillFireworks: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
+    why: 'the loading page\'s fireworks still (v2/ui/loadStills.js) on a desktop or a tablet; a phone skips it in its turn',
+    tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   loadPhoneAdvice: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'the loading page\'s advice on a phone: Add to Home Screen, or a computer for the best performance and every feature',
     tier: (p) => (p.form === 'phone' ? 'on' : 'off') },
