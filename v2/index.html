@@ -59,6 +59,7 @@
         document.head.appendChild(K);
       } catch (e) { /* no preload: the img below still loads it */ }
       if (/[?&]card=parchment\b/.test(q)) H.dataset.card = 'parchment';   // navy is the default (owner 2026-10-30); ?card=parchment is the fallback
+      var PN = /[?&]menulook=(sand|deep)\b/.exec(q); if (PN) H.dataset.panel = PN[1];   // the panel's two sunlit looks, a shoot flag (v2/engine/flags.js)
       if (/[?&](headless|noload)=1/.test(q)) H.classList.add('lk-nol');   // captures and goldens: no card at all
       H.classList.add(/[?&]mode=(cruise|chill)\b/i.test(q) ? 'lk-m-cruise' : 'lk-m-sail');   // the mode the card speaks for
       var L = window.__veliaLoading = { t0: performance.now(), q: [] };   // a stub until src/ui/loading.js takes over
@@ -474,6 +475,30 @@
     html:not([data-card=parchment]) .lk-card > .lk-art-n.on{opacity:1}
     html:not([data-card=parchment]) .lk-card{--navy:#f1e6c9;--navy2:#fff6dc;--paper:#14233f;--ink3:241 230 201;--pan:20 35 63;--tint:70 98 156;--onink:#101e38;--sail:#16264a;--brass:#c9a45a;
       background:#14233f url("data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACwAgCdASoQABUAPxFysFAsJqSisAgBgCIJZQAAeyAA/u0hUnRlpDBvzCsXTT/+BXOKMZ6No4AAAA==") 0 0/cover}
+    /* the panel in the sunlit chart's colours, two looks to choose from (?menulook=sand|deep, a shoot flag; unset: today's navy). The card's
+       own inks are variables, so each look resets them on the card: the text, its lines, the panel, the ink on a filled button; the
+       brand cream and amber are reset inside the card too (the panel's own rules draw in them). The in-game bar and its menus keep theirs
+         sand  the chart's warm neutral as paper (#E4DAC6), navy ink (#1C2340), a chosen part lit amber (an amber fill, navy ink), a navy
+               hairline where the paper meets the map; the art inked navy, faint
+         deep  the chart's deep-water blue (#214888) as the panel, cream ink, a chosen part lit amber the same way; a cream hairline at
+               the map's edge */
+    html[data-panel=sand] #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
+      --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
+      --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
+    html[data-panel=deep] #lk-load .lk-card{--paper:#214888;--pan:33 72 136;--tint:70 110 176;--onink:#214888;--sail:#2a5596;
+      --lk-glass:rgb(33 72 136 / .9);--lk-glass-dense:rgb(33 72 136 / .96);background:#214888}
+    html[data-panel=sand][data-map-card=panel] #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
+    html[data-panel=deep][data-map-card=panel] #lk-load:not([data-pg]) .lk-card{background:#214888;border-right:1px solid rgb(239 230 210 / .42);box-shadow:4px 0 22px rgb(10 16 34 / .45)}
+    html[data-panel=sand][data-map-card=panel] #lk-load:not([data-pg]) .lk-card::before,html[data-panel=sand][data-map-card=panel] #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
+    html[data-panel=deep][data-map-card=panel] #lk-load:not([data-pg]) .lk-card::before,html[data-panel=deep][data-map-card=panel] #lk-load:not([data-pg]) .lk-card::after{mix-blend-mode:lighten}   /* the art's lines on the blue, its navy paper gone */
+    html[data-panel][data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
+    html[data-panel][data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part, both looks: lit amber, navy ink (amber ink on the blue gave 4.4:1) */
+    html[data-panel][data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
+    html[data-panel=sand][data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
+    html[data-panel=deep][data-f-phone-card=on] #lk-load .lk-card{background:#214888}
+    html[data-panel=sand] #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
+    html[data-panel=sand][data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
+    html[data-panel=sand][data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}
     html:not([data-card=parchment]) .lk-light{background:radial-gradient(90% 80% at 82% 16%,rgb(255 226 168/.07),transparent 62%),radial-gradient(135% 118% at 62% 40%,transparent 54%,rgb(4 8 20/.35) 100%)}
     .lk-card::before,.lk-card::after{content:'';position:absolute;pointer-events:none;border:1px solid var(--navy)}
     .lk-card::before,.lk-card::after{z-index:1}
