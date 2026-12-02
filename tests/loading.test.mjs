@@ -62,6 +62,9 @@ test('the shell: paints before any script, hides in headless captures, the hero 
   assert.match(body, /<div class="lk-brand"><div class="lk-bword">Velia<\/div><p class="lk-bslogan">The real Lake Tahoe, in your browser\.<\/p>/);
   // the copy: the place, the boat (a name, never a maker or a model), the invitation; no key table, no mode row
   for (const line of ['by Lucid Lake Studio', 'Emerald Bay · Lake Tahoe', 'Halcyon · 28 ft', 'The real Lake Tahoe, in your browser.', 'Checking the wind…', 'English', '中文 (soon)', 'ENTER', '38°57′ N 120°06′ W']) assert.ok(body.includes(line), line);
+  // each loading still names its place (data-places, from the descriptor's stillPlaces); v2's company state shows the caption
+  const places = JSON.parse(body.match(/<div class="lk-plabel"[^>]*data-places="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  for (const id of ['glassboat', 'emerald', 'fireworks']) assert.match(places[id]?.[0] ?? '', /· Lake Tahoe$/, `the ${id} still has a place caption`);
   // the card's order (V2, owner 2026-11-06): title, the hero paragraph, byline, the choices, the (screen-reader) status line
   const order = ['lk-word', 'lk-sub', 'lk-by', 'lk-plan', 'lk-status', 'lk-fail'].map((c) => body.indexOf(`class="${c}"`));
   assert.ok(order.every((i, k) => i > (order[k - 1] ?? -1)), `card order ${order}`);

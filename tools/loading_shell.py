@@ -14,6 +14,7 @@ __V2_OUT_CSS__ (v2/index.html only: the card's way out on a mode tap, V2_OUT_CSS
 """
 import re
 import sys
+from html import escape as html_escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,17 @@ def boat_line(v):
     return f'{v["name"]} \u00b7 {m.group(1)} ft' if m else v["name"]
 
 
+def still_places(L):
+    """One caption per loading still, as JSON for data-places: { id: [name, coords] }. An entry is a name (the lake's coordinates) or
+    { name, lat, lon }. A new still needs only its entry here (v2/ui/loadStills.js reads it when the still comes on)."""
+    out = {}
+    for sid, e in L.get("stillPlaces", {}).items():
+        e = {"name": e} if isinstance(e, str) else e
+        lat, lon = e.get("lat", L["lat"]), e.get("lon", L["lon"])
+        out[sid] = [f'{e["name"]} \u00b7 {L["region"]}', f'{dm(lat, "N", "S")} {dm(lon, "E", "W")}']
+    return html_escape(json.dumps(out, ensure_ascii=True, separators=(",", ":")), quote=True)
+
+
 def lake_subs():
     L, c = LAKE, LAKE["chart"]
     return {
@@ -76,6 +88,7 @@ def lake_subs():
         "__VESSEL_V__": boat_line(VESSEL),
         "__WHAT__": WHAT,
         "__PLABEL_NAME__": f'{L["place"]} \u00b7 {L["region"]}',
+        "__PLABEL_PLACES__": still_places(L),
         "__PLABEL_COORDS__": f'{dm(L["lat"], "N", "S")} {dm(L["lon"], "E", "W")}',
         "__BOX_W__": str(c["box"][0]), "__BOX_H__": str(c["box"][1]), "__ASPECT__": f'{c["box"][1] / c["box"][0]:.3f}',
         "__DEST_NAME__": c["destination"]["name"],
@@ -171,6 +184,7 @@ def mode_subs():
 # v2 only (owner 2026-11-16: "the menu card flashes again, then it enters"): home -> out swapped lk-cardin for the base lk-sheet,
 # which restarted at opacity 0 and rose back over the lake. A card on screen fades from full; a card that was away stays hidden
 # (v2/ui/menuCard.js sets data-out-from=card); v2/tests/pages/homeEntry.page.mjs records it frame by frame.
+V2_STILL_CAP_CSS = """    #lk-load[data-state=company]:not([data-pin]) .lk-plabel{opacity:1!important;transition:opacity .6s ease}   /* v2 has no reel, so no film caption: the loading still names its place here (v2/ui/loadStills.js sets the words with the still); v1's film captions keep the base rule */"""
 V2_OUT_CSS = """    #lk-load[data-state=out] .lk-card{animation:none}   /* a mode tap on the first card: home → out used to swap lk-cardin for the base lk-sheet, which restarted at opacity 0 and rose back to 1 over the lake (the card flashed again; owner 2026-11-16). A card that was away (a tap while loading) stays away */
     #lk-load[data-state=out][data-out-from=card]:not([data-strip=on]) .lk-card{animation:lk-cardout .7s var(--lk-ease) both}   /* the card on screen fades away, from full, never back up (v2/ui/menuCard.js sets data-out-from) */
     @keyframes lk-cardout{from{opacity:var(--lk-out-op,1)}to{opacity:0}}   /* from what the last frame showed (menuCard.js --lk-out-op): a card still sliding in never jumps to full */"""
@@ -351,7 +365,7 @@ def render(auto, v2=False):
         head = head.replace("      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, 1)
         head = re.sub(r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", head, count=1)
         body = re.sub(r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, body, count=1)
-    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" if v2 else "")
+    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" if v2 else "")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
     for k, v in sub.items():

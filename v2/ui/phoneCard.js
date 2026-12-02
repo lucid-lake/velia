@@ -17,7 +17,7 @@ ${P}[data-state=home] .lk-card{animation:lk-pcin .4s cubic-bezier(.2,0,0,1) both
 @keyframes lk-pcin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 ${P} .lk-card .lk-map{height:100%}
 ${P} .lk-sheet,${P} .lk-plan{display:contents}
-${P} .lk-plabel{display:none}
+${P}[data-state=home] .lk-plabel{display:none}   /* the loading still's place name stays on a phone (the wait is where it is read) */
 ${P} .lk-card .lk-sub,${P} .lk-card .lk-hero,${P} .lk-card .lk-by,${P} .lk-card .lk-what,${P} .lk-card .lk-rose,${P} .lk-card .lk-voyage .lk-stage{display:none}
 ${P} .lk-card .lk-word{position:absolute;left:20px;top:12px;margin:0;font-size:26px;letter-spacing:.3em}
 ${P} .lk-card .lk-row.lk-sum{position:absolute;left:16px;top:50px;width:auto;max-width:calc(100% - var(--lk-rc) - 40px);flex-wrap:wrap;font-size:16px;min-height:44px;align-items:center}

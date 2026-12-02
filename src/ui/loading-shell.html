@@ -608,7 +608,8 @@ __V2_OUT_CSS__
       </div>
       </nav>
     </div>
-    <div class="lk-plabel" aria-hidden="true"><b>__PLABEL_NAME__</b><span>__PLABEL_COORDS__</span></div>
+    <div class="lk-plabel" aria-hidden="true" data-places="__PLABEL_PLACES__"><b>__PLABEL_NAME__</b><span>__PLABEL_COORDS__</span></div>
+    <script>(function () { try { var p = document.currentScript.previousElementSibling, m = JSON.parse(p.dataset.places || '{}')[document.documentElement.dataset.still]; if (m) { p.firstChild.textContent = m[0]; p.lastChild.textContent = m[1]; } } catch (e) { /* the lake's own caption stays */ } })();</script>
     <div class="lk-veil"></div>
     <div class="lk-tab" role="status"><span class="lk-k"><span class="cap">any key</span> for the float plan</span><span class="lk-t">tap for the float plan</span></div>
     <div class="lk-osm">Map data © OpenStreetMap contributors</div>
