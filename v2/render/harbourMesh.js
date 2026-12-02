@@ -12,7 +12,8 @@
 //     with its concrete cap; a light on each entrance head (the plan's colour: red right returning).
 //   The fuel kiosk with its canopy and two pumps; the launch ramp's slab. The shore (the plan's `shore`): the beach grill's pavilion with its
 //     lake patio, the marina office with its porch, the restrooms and snack bar, the beach grill's order window and patio; the gravel lane and
-//     its angled parking with low-poly cars, the paths, the rental kayaks on racks and the pedal boats on the sand (the pines are the forest's).
+//     its angled parking with low-poly cars, the paths, the rental craft (render/rentalCraft.js: kayaks on timber racks and the sand,
+//     paddles, the pedal boats, and the records of their contact shade on the sand; the pines are the forest's).
 //   The neighbours' lines (their boats are the fleet's, v2/sim/anchoredBoats.js slip rows).
 //   buildHarbour(H, { tier, neighbours }) → { origin: [x, z], V: ArrayBuffer (STRIDE bytes a vertex), I: Uint32Array, shadowCount
 //     (the first indices: the buildings and the canopy, the shadow caster's), box: [x0, y0, z0, x1, y1, z1] world, counts }
@@ -20,6 +21,7 @@
 //     outline on the water (a few hundred vertices, rebuilt a frame while she is tied up or the outline shows)
 
 import { slipPose } from '../sim/berthMark.js';
+import { rentalCraft, obox, CRAFT } from './rentalCraft.js';
 
 export const STRIDE = 28;   // f32 × 3 position (from the origin), snorm8 × 4 normal, unorm8 × 4 (part, occlusion, code, 0), f32 × 2 uv (m)
 export const PART = Object.freeze({
@@ -452,43 +454,54 @@ function car(S, x, y, z, yaw, code) {
   }
   for (const u of [-1.35, 1.35]) for (const sd of [-1, 1]) { const c = W(u, 0, sd * (hw - 0.05)); box(S, c[0], c[2], y, y + 0.64, f, 0.32, 0.12, { top: PART.tyre, side: PART.tyre }); }
 }
-// a small craft's hull on the sand or a rack: a pointed pod (a kayak, a pedal boat's float), its colour code; e: its axis
-function pod(S, cx, cy, cz, e, L, B, H, code, flat = false) {
-  const n8 = 8, rows = [], ez = [-e[1], e[0]];
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8, u = (t - 0.5) * L, k = Math.pow(Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))), 0.6);
-    const ring = [];
-    for (let j = 0; j <= n8; j++) {
-      const a = (j / n8) * Math.PI * 2, sy = Math.sin(a), sx = Math.cos(a);
-      const hy = (sy > 0 ? H * 0.35 : H * 0.65) * sy * (flat ? 0.4 : 1), hx = sx * B / 2 * k;
-      const p = [cx + e[0] * u + ez[0] * hx, cy + hy * k, cz + e[1] * u + ez[1] * hx];
-      ring.push(S.vert(p, norm3([ez[0] * sx, sy, ez[1] * sx]), PART.hull, 1, code, u, hy));
-    }
-    rows.push(ring);
-  }
-  for (let i = 0; i < 8; i++) for (let j = 0; j < n8; j++) { const a = rows[i][j], b = rows[i + 1][j], c = rows[i + 1][j + 1], d = rows[i][j + 1]; S.tri(a, b, c, null); S.tri(a, c, d, null); }
-}
-// a kayak rack: two timber frames, two arms, kayaks in two tiers of three (colour codes from the plan's order)
-function kayakRack(S, rk, k0) {
-  const e = rk.dir, ez = [-e[1], e[0]], y = rk.y;
-  for (const s of [-1.6, 1.6]) {
-    const px = rk.x + e[0] * s, pz = rk.z + e[1] * s;
-    // timber frames (4×4 posts, 2×6 arms), weathered like the patio's furniture: a galvanised frame read as a white toy rack
-    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y - 0.15, y + 1.6, e, 0.045, 0.045, { top: PART.timber, side: PART.timber });
-    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.07, e, 0.025, 0.8, { top: PART.timber, side: PART.timber });
-  }
-  // the kayaks lie along the rack, across its bars, three abreast on each tier
-  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, ((k0 + tier * 3 + i) % 6) | 8); }   // | 8: a kayak (its cockpit)
-}
 // an umbrella and a picnic table under it on the patio
 function patioSet(S, x, y, z, e, code) {
   box(S, x, z, y + 0.7, y + 0.76, e, 0.9, 0.4, { top: PART.timber, side: PART.timber });
   for (const s of [-1, 1]) box(S, x - e[1] * 0.65 * s, z + e[0] * 0.65 * s, y + 0.42, y + 0.46, e, 0.9, 0.14, { top: PART.timber, side: PART.timber });
   for (const s of [-0.7, 0.7]) box(S, x + e[0] * s, z + e[1] * s, y, y + 0.7, e, 0.05, 0.3, { top: null, side: PART.timber });
-  cyl(S, x, z, [y, y + 2.35], 0.025, 6, PART.metal);
-  const R = 1.25, top = y + 2.55, rim = y + 2.2, c0 = S.vert([x, top, z], [0, 1, 0], PART.canopy, 1, code, 0, 0), ring = [];
-  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * R, rim, z + Math.sin(a) * R], norm3([Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3]), PART.canopy, 1, code, Math.cos(a), Math.sin(a))); }
-  for (let i = 0; i < 8; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
+  cyl(S, x, z, [y, y + 2.4], 0.02, 6, PART.trim);   // the pole (a dark finish)
+  // a market umbrella: eight ribs, the canvas taut between them (each panel its own facet, the rib a ridge), a scalloped valance
+  // round the rim, the underside seen from below (its own faces), a finial; the cloth: sun-faded canvas (code: its colour)
+  const R = 1.25, top = y + 2.55, rim = y + 2.2, n8 = 8;
+  const rib = [], mid = [];
+  for (let i = 0; i <= n8; i++) { const a = (i / n8) * Math.PI * 2; rib.push([x + Math.cos(a) * R, rim, z + Math.sin(a) * R]); const b = a + Math.PI / n8; mid.push([x + Math.cos(b) * R * 0.94, rim + 0.04, z + Math.sin(b) * R * 0.94]); }
+  for (let i = 0; i < n8; i++) {
+    const A = rib[i], B = mid[i], C = rib[i + 1];
+    for (const [p, q] of [[A, B], [B, C]]) {
+      const nn = norm3(cross(sub(q, [x, top, z]), sub(p, [x, top, z]))), up = nn[1] < 0 ? nn.map((v) => -v) : nn;
+      const k = [S.vert([x, top, z], up, PART.canopy, 1, code, 0, 0), S.vert(p, up, PART.canopy, 1, code, p[0] - x, p[2] - z), S.vert(q, up, PART.canopy, 1, code, q[0] - x, q[2] - z)];
+      S.tri(k[0], k[1], k[2], up);
+      const dn = up.map((v) => -v), kd = [S.vert([x, top - 0.02, z], dn, PART.canopy, 0.55, code, 0, 0), S.vert([p[0], p[1] - 0.01, p[2]], dn, PART.canopy, 0.7, code, 0, 0), S.vert([q[0], q[1] - 0.01, q[2]], dn, PART.canopy, 0.7, code, 0, 0)];
+      S.tri(kd[0], kd[1], kd[2], dn);
+      // the valance: a 13 cm flap hanging from the rim, both faces
+      const out = norm3([(p[0] + q[0]) / 2 - x, 0, (p[2] + q[2]) / 2 - z]);
+      S.quad([[p[0], p[1] - 0.13, p[2]], [q[0], q[1] - 0.13, q[2]], q, p], out, PART.canopy, [[0, 0], [1, 0], [1, 1], [0, 1]], [0.8, 0.8, 1, 1], code);
+      S.quad([p, q, [q[0], q[1] - 0.13, q[2]], [p[0], p[1] - 0.13, p[2]]], out.map((v) => -v), PART.canopy, [[0, 1], [1, 1], [1, 0], [0, 0]], [0.6, 0.6, 0.6, 0.6], code);
+    }
+  }
+  box(S, x, z, top - 0.02, top + 0.1, [1, 0], 0.03, 0.03, { top: PART.trim, side: PART.trim });   // the finial
+}
+// a marine fuel dispenser on the dock: a cast plinth, the enamelled cabinet (code 0: chalked off-white, its panel seams, a faded
+// maroon band, grime and rust at the foot), the head over it (code 1: a dark bezel) with a display window either side (the lamp
+// part: dark glass by day, softly lit after dusk), the nozzle's holster on one end and its black hose hanging in a loop (code 2)
+function fuelPump(S, x, y, z, e, hoseRight, full) {
+  const F = { o: [x, y, z], f: [e[0], 0, e[1]], u: [0, 1, 0], r: [-e[1], 0, e[0]] };
+  obox(S, F, [0, 0, 0.05], 0.31, 0.21, 0.05, { top: PART.concrete, side: PART.concrete });
+  obox(S, F, [0, 0, 0.1 + 0.53], 0.26, 0.17, 0.53, { top: PART.pump, side: PART.pump }, 0);
+  obox(S, F, [0, 0, 1.16 + 0.18], 0.28, 0.19, 0.18, { top: PART.pump, side: PART.pump, bottom: PART.pump }, 1);
+  for (const sr of [-1, 1]) obox(S, F, [0, sr * 0.192, 1.37], 0.17, 0.006, 0.08, { top: null, side: PART.lamp, end: PART.lamp }, LAMP.white);
+  if (!full) return;
+  const sa = hoseRight ? 1 : -1;
+  obox(S, F, [sa * 0.285, 0, 0.98], 0.025, 0.06, 0.1, { top: PART.pump, side: PART.pump }, 2);   // the holster with the nozzle in it
+  const pts = [[0.3, 0.06, 1.28], [0.36, 0.08, 1.05], [0.4, 0.09, 0.7], [0.42, 0.08, 0.42], [0.38, 0.05, 0.3], [0.33, 0.02, 0.5], [0.3, 0.0, 0.85]];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const d = [sa * (b[0] - a[0]), b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
+    const f = [(F.f[0] * d[0] + F.r[0] * d[1]) / L, d[2] / L, (F.f[2] * d[0] + F.r[2] * d[1]) / L], u = norm3(cross(cross(f, [0, 1, 0]), f));
+    const G = { o: [x + F.f[0] * sa * mid[0] + F.r[0] * mid[1], y + mid[2], z + F.f[2] * sa * mid[0] + F.r[2] * mid[1]], f, u: Math.abs(f[1]) > 0.98 ? [F.f[0], 0, F.f[2]] : u, r: null };
+    G.r = cross(G.f, G.u);
+    obox(S, G, [0, 0, 0], L / 2 + 0.012, 0.014, 0.014, { top: PART.pump, bottom: PART.pump, side: PART.pump }, 2);
+  }
 }
 // the ground's dressing round a shore building (DRESS): the drip bed on the plan's ring heights
 function dressGround(S, b, T) {
@@ -575,13 +588,14 @@ function shoreBuildings(S, sh, T, counts, later = []) {
 }
 // the ground's objects (they cast no shadow: flat on the ground or small): the lane, the lots, the paths, the cars, the racks, the pedal boats
 function shoreGround(S, sh, T, counts) {
-  if (!sh) return;
+  if (!sh) return null;
   strip(S, sh.lane, PART.gravel, 0.05);
   for (const l of sh.lots) strip(S, l, PART.gravel, 0.05);
   for (const p of sh.paths) strip(S, p, PART.path, 0.08);
   for (const [x, z, y, yaw, code] of sh.cars.slice(0, T.cars ?? sh.cars.length)) { car(S, x, y + 0.05, z, yaw, code); counts.cars = (counts.cars ?? 0) + 1; }
-  if (T.cleatsPerFinger >= 4) sh.racks.forEach((rk, i) => kayakRack(S, rk, i * 3));
-  for (const [x, z, y, k] of sh.pedal) pedalBoat(S, x, y, z, sh.racks[0]?.dir ?? [1, 0], (k + 1) % 6, T.cleatsPerFinger >= 4);
+  // the rental craft: kayaks on the racks and the sand, paddles, the pedal boats (render/rentalCraft.js); their contact shade's records
+  const rc = rentalCraft(S, sh, PART, { full: T.cleatsPerFinger >= 4 });
+  Object.assign(counts, rc.counts);
   // the pine duff under each tree: a ragged disc of needles and dirt, a little over the ground (PART.path code 1: the shader's duff)
   for (const t of sh.trees) {
     const [x, z, hT, , g] = t; if (g == null) continue;
@@ -589,24 +603,8 @@ function shoreGround(S, sh, T, counts) {
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, r = R * (0.75 + 0.4 * hash(Math.round(x * 10) + i % n, 7)); ring.push(S.vert([x + Math.cos(a) * r, g + 0.02, z + Math.sin(a) * r], [0, 1, 0], PART.path, 1, 1, Math.cos(a), Math.sin(a))); }
     for (let i = 0; i < n; i++) S.tri(c0, ring[i + 1], ring[i], [0, 1, 0]);
   }
+  return rc;
 }
-// a pedal boat (a two-seat hire boat): twin moulded floats joined by a deck, a moulded seat tub with two backs, the paddle wheel's
-// hump at the stern, a small steering stick; lying on the sand. e: its fore-aft axis
-function pedalBoat(S, x, y, z, e, code, full) {
-  const ez = [-e[1], e[0]], L = 2.6;
-  for (const s of [-0.62, 0.62]) pod(S, x + ez[0] * s, y + 0.22, z + ez[1] * s, e, L, 0.5, 0.5, code);
-  // the deck between and over the floats, its bow a little raised
-  box(S, x + e[0] * 0.1, z + e[1] * 0.1, y + 0.36, y + 0.46, e, 1.15, 0.85, { top: PART.hull, side: PART.hull, bottom: PART.hull }, { code });
-  box(S, x + e[0] * 1.05, z + e[1] * 1.05, y + 0.42, y + 0.52, e, 0.25, 0.7, { top: PART.hull, side: PART.hull }, { code });
-  // the seat tub: a bench and two backs (white), the footwell in front of it
-  box(S, x - e[0] * 0.2, z - e[1] * 0.2, y + 0.46, y + 0.72, e, 0.32, 0.7, { top: PART.hull, side: PART.hull }, { code: 5 });
-  for (const s of [-0.34, 0.34]) { const c = [x - e[0] * 0.55 + ez[0] * s, z - e[1] * 0.55 + ez[1] * s]; box(S, c[0], c[1], y + 0.6, y + 1.18, e, 0.06, 0.3, { top: PART.hull, side: PART.hull }, { code: 5 }); }
-  // the paddle wheel's hump between the floats at the stern
-  if (full) { const c = [x - e[0] * 0.95, z - e[1] * 0.95]; pod(S, c[0], y + 0.5, c[1], [ez[0], ez[1]], 0.9, 0.55, 0.5, code); }
-  // the steering stick
-  const st = [x + e[0] * 0.2, z + e[1] * 0.2]; box(S, st[0], st[1], y + 0.46, y + 0.95, e, 0.02, 0.02, { top: PART.tyre, side: PART.tyre });
-}
-
 // the slip pose of a boat in a slip of the plan: v2/sim/berthMark.js (the berth seen reads it too)
 export { slipPose };
 
@@ -646,17 +644,13 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     const pw = Math.min(1.5, kiosk.d / 2);   // the posts stand on the deck (a narrow dock's: 1 m either side)
     for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + e[0] * su * 2.6 + ez[0] * sv * pw, cz + e[1] * su * 2.6 + ez[1] * sv * pw, yb, yb + 3.2, e, 0.07, 0.07, { top: null, side: PART.pole }, { code: 1 });   // code 1: the canopy's painted posts
     box(S, cx, cz, yb + 3.2, yb + 3.55, e, 3.2, 2.0, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
-    for (const sv of [-0.6, 0.6]) {
-      const px = cx + ez[0] * sv, pz = cz + ez[1] * sv;
-      box(S, px, pz, yb, yb + 1.25, e, 0.28, 0.18, { top: PART.trim, side: PART.pump });
-      box(S, px, pz, yb + 1.25, yb + 1.45, e, 0.24, 0.15, { top: PART.trim, side: PART.lamp }, { code: LAMP.white });
-    }
+    for (const sv of [-0.6, 0.6]) fuelPump(S, cx + ez[0] * sv, yb, cz + ez[1] * sv, e, sv > 0, T.cleatsPerFinger >= 4);
   }
   const dressing = [];
   shoreBuildings(S, H.shore, T, counts, dressing);   // the marina's shore buildings cast too
   const shadowCount = S.I.length;
   for (const f of dressing) f();   // their drip beds (no shadow)
-  shoreGround(S, H.shore, T, counts);
+  const craft = shoreGround(S, H.shore, T, counts);
 
   // ---- the floating docks, the fuel dock, the float; the main docks' gangways from the bank ----
   for (const d of H.docks) {
@@ -809,7 +803,16 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
     for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
   }
-  return { origin: [ox, oz], V: buf, I: new Uint32Array(S.I), verts: nv, shadowCount, box: [...lo, ...hi], counts, parts: S.A.filter((_, i) => i % 3 === 0) };
+  // the rental craft's contact shade (render/harbour.js): the ground grid under them (from the origin) and one record per craft
+  let shade = null;
+  if (craft?.grid && craft.shade.length) {
+    const P = new Float32Array(craft.grid.P.length);
+    for (let k = 0; k < P.length; k += 3) { P[k] = craft.grid.P[k] - ox; P[k + 1] = craft.grid.P[k + 1]; P[k + 2] = craft.grid.P[k + 2] - oz; }
+    const R = new Float32Array(CRAFT.shadeMax * 8);
+    craft.shade.forEach((q, i) => { R.set([q[0] - ox, q[1] - oz, q[2], q[3], q[4], q[5], q[6], q[7]], i * 8); });
+    shade = { P, I: new Uint32Array(craft.grid.I), records: R, count: craft.shade.length };
+  }
+  return { origin: [ox, oz], V: buf, I: new Uint32Array(S.I), verts: nv, shadowCount, box: [...lo, ...hi], counts, parts: S.A.filter((_, i) => i % 3 === 0), shade };
 }
 // the ramp's slab as a sloped quad (part concrete; uv in metres)
 function gangwaySlab(S, r) {

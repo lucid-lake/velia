@@ -13,6 +13,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHarbour, dynamicHarbour, slipPose, STRIDE, PART, TIERS, HARBOUR, TAG } from '../render/harbourMesh.js';
 import { nearHarbour, RANGE } from '../render/harbour.js';
+import { CRAFT, groundAt } from '../render/rentalCraft.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { listBirthplaces } from '../sim/birthplace.js';
 import { piersOf, hullToWorld } from '../sim/seamanship.js';
@@ -39,7 +40,7 @@ const VF = verts(FULL);
 
 test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame: the basin, its walls, the freestanding sheet-pile wall, the north dock and the central main dock, 30 slips and 2 alongside berths, the old pier\'s pilings; inside the OSM outline, South Lake\'s 4 m level and its traffic circle', async () => {
   execFileSync(process.execPath, [resolve(ROOT, 'tools/v2-harbour-bake.mjs'), '--check'], { stdio: 'pipe' });
-  assert.ok(readFileSync(resolve(ROOT, 'v2/assets/towns/harbour.json')).length < 18000);   // about 15 kB with the shore
+  assert.ok(readFileSync(resolve(ROOT, 'v2/assets/towns/harbour.json')).length < 18000);   // about 17 kB with the shore and the rental craft's ground
   assert.equal(H.site.name, 'Lakeside Marina'); assert.match(H.site.image, /NAIP/);
   const kinds = (k) => H.docks.filter((d) => d.kind === k).length;
   assert.deepEqual([kinds('main'), kinds('finger'), H.slips.length, H.alongside.length, H.breakwaters.length], [2, 34, 30, 2, 3]);
@@ -185,4 +186,19 @@ test('the sheet-pile walls: the full tier draws the pans in geometry (facets tur
   assert.ok(facets(LITE) < 100, `lite ${facets(LITE)}`);
   assert.ok(VF.some((v) => v.part === PART.concrete && v.n[1] > 0.6 && v.n[1] < 0.8), 'a chamfer');
   assert.ok(VF.some((v) => v.part === PART.tyre && v.p[1] > 1.3 && v.p[1] < 1.8), 'a bollard on the walking cap');
+});
+
+test('the rental craft: real sizes, apart from each other, on the beach\'s ground, each with its contact shade (full: the racks, the sand row and the paddles; lite: the pedal boats alone)', () => {
+  const sh = H.shore;
+  assert.ok(Math.abs(CRAFT.kayakL - 3.5) < 0.05 && Math.abs(CRAFT.kayakB - 0.79) < 0.02 && Math.abs(CRAFT.pedalB - 1.65) < 0.05, 'Malibu 11.5 and Sun Slider sizes');
+  // the pedal boats side by side, never overlapping (they lay in a chain, each through the next, until 2026-12-02)
+  const d = sh.pedal.slice(1).map((p, i) => Math.hypot(p[0] - sh.pedal[i][0], p[1] - sh.pedal[i][1]));
+  assert.ok(Math.min(...d) > CRAFT.pedalB + 0.1, `pedal boats ${d.map((v) => v.toFixed(2))} m apart`);
+  const ds = sh.sand.slice(1).map((p, i) => Math.hypot(p[0] - sh.sand[i][0], p[1] - sh.sand[i][1]));
+  assert.ok(Math.min(...ds) > CRAFT.kayakB + 0.1, `sand kayaks ${ds.map((v) => v.toFixed(2))} m apart`);
+  for (const [x, z, y] of [...sh.sand, ...sh.pedal]) assert.ok(Math.abs(groundAt(sh.rentGround, x, z) - y) < 0.15, `the grid's ground at ${x}, ${z}`);
+  assert.equal(FULL.counts.kayaks, 15); assert.equal(FULL.counts.pedalBoats, 4); assert.ok(FULL.counts.paddles >= 6);
+  assert.equal(LITE.counts.kayaks, 0); assert.equal(LITE.counts.pedalBoats, 4);
+  assert.equal(FULL.shade.count, 2 * 2 + 10 + 5 + 4, 'a record per rack frame and per craft'); assert.equal(LITE.shade.count, 4);
+  assert.ok(FULL.shade.I.length / 3 < 2000 && FULL.shade.count <= CRAFT.shadeMax);
 });
