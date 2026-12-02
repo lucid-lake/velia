@@ -215,3 +215,17 @@ Every delta within its own range of noise (the main pages' own spread: 7.7–13.
 stay 0 on the branch (`stats().race`). **Load:** 78 → 80 pipelines; their build 73.7 → 75.4 ms (median of 8 loads; ranges
 70.7–92.6 and 72.7–81.0); the first frame 1,441 → 1,450 ms (noise); 94 kB of buffers made at load (the lines' 48 kB, the props'
 mesh 44 kB and instances 1.5 kB).
+
+**The course preview (2026-12-02, `regatta/flyover.js`; was a fly-over).** The old fly-over dollied the whole course in 4 s: on
+the shipped courses at race scale its eye reached 250–9500 m/s and turned up to about 2200°/s at the corners, and players got
+dizzy. Now it is still shots joined by cuts: one high overview of the course looking up it (52° down, every leg of a lap dashed
+cream on the water, the first amber), then one shot per mark (the eye 50 m behind the mark against the leg out, 30 m up, 26° down:
+the mark below the middle, the leg on running up the frame, the horizon in the top strip), each turned off the land when
+`depthAt` says the eye or its sight line would stand in it. Each shot holds about 2.6 s with a drift that only translates (the
+overview dollies in at 2 m/s, a mark's shot slides along its leg at 1.2 m/s; no turn, the world up); reduce motion holds every
+shot still. Each cut sits at the bottom of a 0.4 s dip (the canvas's brightness to 10 %, no element over it). The card's one
+line carries the caption ("The course · 4 marks" / "Any key or tap skips", then "Mark 1 · round to port" / "then mark 2"); the
+tags, the fleet, the picker and the course card stand aside while it plays (`U.preview`). The whole is capped at 12 s (2 marks:
+8.2 s; Bay Tour's 4: 12 s); the race waits at its first clock as before and any input skips to the start. Tests:
+`v2/tests/regatta-preview.test.mjs` (speed ≤ 2 m/s, turn ≤ 3°/s, level, cuts under the dip, the cap, land, reduce motion, the
+lines), `v2/tests/regatta-guidance.test.mjs`.

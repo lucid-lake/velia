@@ -21,7 +21,8 @@
 //          lit: Set of the coach's cues ('line', 'ghost', 'laylines' (the target one), 'layline:port' | 'layline:stbd', 'zone', 'nextLeg', 'gate', 'finish'):
 //          their segments carry the pulse flag (render/raceLines.js: the glow breathes, the core brightens),
 //          trail: [[x, z]…] | null (a time trial: the best run's path, faint amber dashes), trailBoat: { x, z, heading } | null (the
-//          best run's ghost at this race clock: the gold hull outline) }
+//          best run's ghost at this race clock: the gold hull outline), preview: { legs: [{ from, to }…], lit } | null (the course
+//          preview before the gun: every leg of a lap dashed cream, leg `lit` amber; regatta/flyover.js) }
 import { MAX_SEGMENTS, SEG_FLOATS } from '../render/raceLines.js';
 import { ring, ZONE_M } from './geometry.js';
 import { gateArc, GATE } from './marks.js';
@@ -44,7 +45,7 @@ export const WIDTH = Object.freeze({ line: 3, lineGlow: 9, post: 3, guide: 1.6, 
 export const LAY = Object.freeze({ nearM: 40, showM: 2.5 * ZONE_M });
 // the current leg's dashes march toward the mark at marchMs (m/s); the "then" leg lights amber for thenLitS on the coach's cue; on a
 // rounding the new leg lights amber for litS, its dashes marching (owner 2026-11-17: "leg 2 didn't light up")
-export const LEG = Object.freeze({ dashM: 5, marchMs: 1, thenLitS: 3, litS: 2.5 });
+export const LEG = Object.freeze({ dashM: 5, marchMs: 1, thenLitS: 3, litS: 2.5, previewDashM: 10 });
 
 const pack = (c) => ((Math.round(c[0] * 255) & 255) | ((Math.round(c[1] * 255) & 255) << 8) | ((Math.round(c[2] * 255) & 255) << 16) | ((Math.round(c[3] * 255) & 255) << 24)) >>> 0;
 const PACKED = new Map();
@@ -169,8 +170,9 @@ export function buildRaceLines(W, pic) {
       if (pic.path && aids.ghostPath) W.flat(pic.path, pic.ghost, WIDTH.guide, 0, INK.amberFaint, 2.5);
       W.lit(false);
     }
-    // leg 1 only, dashed faint (where the race goes after the gun)
-    if (legs[0]) W.flat(legs[0].from, legs[0].to, WIDTH.course, 0, INK.creamFaint, LEG.dashM, 0);
+    // leg 1 only, dashed faint (where the race goes after the gun); the course preview: every leg of a lap, the shot's own amber
+    if (pic.preview?.legs?.length) pic.preview.legs.forEach((g, i) => W.flat(g.from, g.to, i === pic.preview.lit ? WIDTH.legLit : WIDTH.course, i === pic.preview.lit ? 5 : 0, i === pic.preview.lit ? INK.amber : INK.cream, LEG.previewDashM, 0));
+    else if (legs[0]) W.flat(legs[0].from, legs[0].to, WIDTH.course, 0, INK.creamFaint, LEG.dashM, 0);
   } else if (legs[leg]) {
     // the current leg: from the boat to its mark (the last leg: to the line's middle), dashed cream, marching
     const g = legs[leg];
