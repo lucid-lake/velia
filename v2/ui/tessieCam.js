@@ -61,7 +61,9 @@ export const TCAM = Object.freeze({
   under: Object.freeze({ k0: 0.9, k1: 3.0, kS: 0.35, slowM: 1.0, slowV: 0.9, vMax: 5.0, flagM: 0.25, keepUnder: 0.9, bandM: 1.5, back: 7, aboveBack: 1.4, bedClear: 1.0, lookUp: 40, strikeUpK: 2.5, hullY: -0.6, strikeBack: 12 }),   // 2c: the eye through the surface 2.5 × as fast out of a strike from below; the hull's underbody (m) the rise looks up at; m short of the hull the rise's eye glides in to (a goal of the one spring)
   assist: Object.freeze({ waitS: 1.0, levelS: 1.0, restS: 3.0, restRate: 15, pitchRate: 30, smooth: 30 }),   // s, s, s, °/s, °/s, 1/s (the drag's one-stage smoothing)
 });
-export const GLIDE = Object.freeze({ s: 1.6, rise: 25, maxM: 120 });
+// owner, 2026-12-01 ("move too quick make ppl dizzy"): the glide's length grows with the distance and the turn (sMin..sMax), a lower arc,
+// and the aim turns at most turnDegS on average, so the view never whips round
+export const GLIDE = Object.freeze({ s: 1.6, sMin: 2.2, sMax: 3.6, perM: 0.012, turnDegS: 45, rise: 10, maxM: 120 });
 const DEG = Math.PI / 180;
 import { clampT as clamp } from '../../src/sim/core/math.js';
 import { wrap } from '../../src/sim/core/math.js';
@@ -291,15 +293,20 @@ export const needsVeil = (from, to, { reduced = false, K = GLIDE } = {}) => redu
 
 // the glide: from a frozen pose into the live one over K.s, an eased arc rising toward K.rise m between them
 export function createGlide({ K = GLIDE } = {}) {
-  let from = null, t = 0;
+  let from = null, t = 0, dur = K.s;
+  const look = (p) => { const dx = p.target[0] - p.pos[0], dz = p.target[2] - p.pos[2]; return Math.atan2(dx, dz); };
   return {
-    get active() { return !!from; },
+    get active() { return !!from; }, get seconds() { return dur; },
     start(pose) { from = { pos: [...pose.pos], target: [...pose.target], fov: pose.fov ?? 55 }; t = 0; },
     stop() { from = null; },
     apply(dt, live) {
       if (!from) return live;
+      if (t === 0) {   // the length from the distance and the turn the aim must make (owner, 2026-12-01)
+        let turn = Math.abs(look(live) - look(from)) * 180 / Math.PI; if (turn > 180) turn = 360 - turn;
+        dur = K.sMin != null ? clamp(Math.max(K.sMin + camGap(from, live) * (K.perM ?? 0), turn / (K.turnDegS ?? 45)), K.sMin, K.sMax ?? K.sMin) : K.s;
+      }
       t += Math.max(0, dt);
-      const u = clamp(t / K.s, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10);   // smootherstep
+      const u = clamp(t / dur, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10);   // smootherstep
       const lift = Math.sin(Math.PI * u) * Math.max(0, Math.min(K.rise, camGap(from, live) * 0.35));
       const L = (a, b) => a + (b - a) * e;
       const out = { ...live, pos: [L(from.pos[0], live.pos[0]), L(from.pos[1], live.pos[1]) + lift, L(from.pos[2], live.pos[2])],

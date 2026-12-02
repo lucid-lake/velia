@@ -66,13 +66,15 @@ test('reduced motion: third person (the far camera is gone), the yaw at most 20Â
   assert.ok(r.pos[1] > TCAM.up - 0.8 && r.pos[1] < TCAM.up + 1.5, `third person: ${r.pos[1].toFixed(1)} m up`);
 });
 
-test('the glide: 1.6 s from one pose into the other, rising between; the veil past 120 m or under reduced motion', () => {
+test('the glide: from one pose into the other over 2.2â€“3.6 s (longer for a longer move or a wider turn), a low arc; the veil past 120 m or under reduced motion', () => {
   const G = createGlide(), a = { pos: [0, 3, 0], target: [0, 2, -10], fov: 50 }, b = { pos: [60, 4.6, 0], target: [60, 0.5, -20], fov: 55 };
   G.start(a);
   let top = 0, n = 0, prev = a.pos;
   while (G.active && n < 200) { const p = G.apply(1 / 60, b); top = Math.max(top, p.pos[1]); assert.ok(Math.hypot(p.pos[0] - prev[0], p.pos[2] - prev[2]) < 2, 'no jump'); prev = p.pos; n++; }
-  assert.ok(Math.abs(n / 60 - GLIDE.s) < 0.05, `${(n / 60).toFixed(2)} s`);
-  assert.ok(top > 10 && top <= 4.6 + GLIDE.rise, `the arc rises to ${top.toFixed(1)} m`);
+  assert.ok(n / 60 >= GLIDE.sMin - 0.05 && n / 60 <= GLIDE.sMax + 0.05, `${(n / 60).toFixed(2)} s`);
+  assert.ok(top > 6 && top <= 4.6 + GLIDE.rise, `the arc rises to ${top.toFixed(1)} m`);
+  const H = createGlide(); H.start(a); let m = 0; while (H.active && m < 400) { H.apply(1 / 60, { ...b, target: [60, 0.5, 30] }); m++; }   // a half turn
+  assert.ok(m / 60 > n / 60, `a wider turn glides longer (${(m / 60).toFixed(2)} s vs ${(n / 60).toFixed(2)} s)`);
   assert.equal(needsVeil(a, b), false); assert.equal(needsVeil(a, { ...b, pos: [200, 4, 0] }), true); assert.equal(needsVeil(a, b, { reduced: true }), true);
 });
 
