@@ -11,6 +11,7 @@
 //   F.foot(i) → { x, z, lift (m above the planted height), yaw, planted, q (the swing's progress 0-1, -1 planted) }      F.reset()
 //   F.next → the foot swinging now, else the one that steps next (out of place, most behind), else -1: the other one is the
 //            stance foot the hips carry the weight over (render/boat/crew.js), before the lift as well as during the swing
+//   F.ready → the feet have been set down (false before the first update: foot() has no place yet)
 export const FEET = Object.freeze({
   tol: 0.045,       // m: a foot further than this from where it is wanted steps
   yawTol: 0.5,      // rad: a foot turned further than this from its wanted way steps (a pivot step as the body turns round)
@@ -100,6 +101,7 @@ export function createFeet(K = FEET) {
     update, foot,
     get stats() { return { steps: st.steps }; },
     get next() { return st.next; },
+    get ready() { return st.init; },   // false until the first update has set the feet down
     reset() { st.init = false; st.t = -1; st.pick = -1; st.next = -1; for (const f of F) f.q = -1; },
   };
 }

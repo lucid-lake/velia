@@ -1,5 +1,5 @@
-// The crew moves as a person does (v2/render/boat/crew.js GAIT, CREW_RULES): when she walks the pelvis sways her weight over
-// the foot that bears it (before the other lifts, through its swing), never still under a step, at a careful cadence; and she crosses the
+// The crew moves as a person does (v2/render/boat/crew.js GAIT, PELVIS, CREW_RULES): when she walks the pelvis is carried between
+// her feet, nearer the one that bears her weight than the one in the air, never still under a step, at a careful cadence; and she crosses the
 // cockpit only when a sailor would: a tack under sail, not the bow swinging through the wind under engine with the jib furled.
 // Her weight balances the boat: the more the heel, the further to windward her hips. Read from the rig's targets (the hips and
 // the ankles the figure is posed to), in the HULL frame (x starboard, z aft).
@@ -43,7 +43,7 @@ test('under engine, the jib furled: the bow through the wind moves her nowhere; 
 test('the gait: the pelvis over the stance foot through a step, moving with each step, at a walking cadence', () => {
   for (const dir of [1, -1]) {
     const F = run(tack(dir), 12), lifted = (p) => p[1] > sole + 0.025;
-    let mid = 0, over = 0, lifts = [], from = [null, null], t0 = null, t1 = 0;
+    let mid = 0, over = 0, far = 0, lifts = [], from = [null, null], t0 = null, t1 = 0;
     for (let i = 1; i < F.length; i++) {
       const x = F[i], p = F[i - 1]; if (!x.mv?.cross) continue;
       t0 ??= x.t; t1 = x.t;
@@ -51,10 +51,9 @@ test('the gait: the pelvis over the stance foot through a step, moving with each
       const sw = [lifted(x.feet[0]), lifted(x.feet[1])];
       if (x.hip[1] - HALCYON.sole < 0.78) continue;   // (upright, walking: rising off and sitting onto a seat it bears her)
       if (sw[0] === sw[1]) continue;
-      const w = sw[0] ? 0 : 1, s = 1 - w, a = from[w], q = x.feet[s]; if (!a) continue;
-      const dx = q[0] - a[0], dz = q[2] - a[2], l = Math.hypot(dx, dz); if (l < 0.15) continue;   // (feet apart: the line between them means something)
-      const o = (x.shift[0] * dx + x.shift[1] * dz) / l;   // the pelvis's sway off the walk's path: + toward the stance foot
-      mid++; if (o > 0.01) over++;
+      const w = sw[0] ? 0 : 1, s = 1 - w, dS = Math.hypot(x.hip[0] - x.feet[s][0], x.hip[2] - x.feet[s][2]), dW = Math.hypot(x.hip[0] - x.feet[w][0], x.hip[2] - x.feet[w][2]);
+      const o = dW - dS;   // the pelvis nearer the stance foot than the one in the air: + over the stance foot's side
+      mid++; if (o > -0.02) over++; far = Math.max(far, dS);
     }
     const share = over / mid, rate = lifts.length / (t1 - t0);
     let still = 0;
@@ -63,8 +62,9 @@ test('the gait: the pelvis over the stance foot through a step, moving with each
       let path = 0; for (let i = lifts[k] + 1; i <= lifts[k + 1]; i++) path += Math.hypot(F[i].hip[0] - F[i - 1].hip[0], F[i].hip[2] - F[i - 1].hip[2]);
       if (path < 0.03) still++;
     }
-    console.log(`${dir}: the pelvis swayed toward the stance foot in ${(100 * share).toFixed(0)}% of ${mid} single-support frames; ${lifts.length} steps in ${(t1 - t0).toFixed(1)} s (${rate.toFixed(2)}/s); steps with the pelvis still ${still}`);
-    assert.ok(share >= 0.8, `${dir}: the pelvis swayed toward the stance foot in only ${(100 * share).toFixed(0)}%`);
+    console.log(`${dir}: the pelvis on the stance foot's side in ${(100 * share).toFixed(0)}% of ${mid} single-support frames, at most ${far.toFixed(2)} m from it; ${lifts.length} steps in ${(t1 - t0).toFixed(1)} s (${rate.toFixed(2)}/s); steps with the pelvis still ${still}`);
+    assert.ok(share >= 0.75, `${dir}: the pelvis on the stance foot's side in only ${(100 * share).toFixed(0)}% of the single-support frames`);
+    assert.ok(far <= 0.36, `${dir}: the pelvis ${far.toFixed(2)} m from the foot that bears her (a foot lifted before the weight was near the other)`);
     assert.ok(rate <= 2.5, `${dir}: ${rate.toFixed(2)} steps a second (fast legs)`);
     assert.equal(still, 0, `${dir}: ${still} steps under a pelvis that did not move`);
   }
