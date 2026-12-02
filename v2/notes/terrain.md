@@ -765,7 +765,7 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   footprint; about 26,000 on the south shore (the forest's yard slots raised 16,384 → 32,768). The yard ring is needles and
   sand to its edge (3.5–6 m), never lawn. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
   (needle duff and grit under it), not a lawn: NAIP 2022 shows the lawns behind the marina only as bright, smooth patches
-  (render/terrain.js `canopy`; lake-wide). The marina's own pines are 20–35 m too.
+  (render/terrain.js `canopy`; inside the buildings' south box only, so the bay keeps its approved shore). The marina's own pines are 20–35 m too.
 - **The strip's other types (2026-12-02):** `data/geo/lakeside-types.json` (OSM's motels, hotels and apartments near the marina by
   their centres, ODbL, no names) styles each footprint holding one (`typeAt`, `typeShape`, RULES.types; the facade byte's STYLE):
   47 + 5 1960s motel blocks (one or two storeys of 2.9 m, a 4/12 roof, no wing or chimney, a door and a slider every 3.6 m bay, an
