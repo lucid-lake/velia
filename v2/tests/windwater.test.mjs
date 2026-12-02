@@ -4,7 +4,7 @@
 // cadence in a capture (deterministic) and the lanes' gate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gustWeight, capGate, GUST_FX, BITS, WIND_WATER_WGSL } from '../render/windWater.js';
+import { gustWeight, ragShare, capGate, GUST_FX, BITS, WIND_WATER_WGSL } from '../render/windWater.js';
 import { createWindTex, windTexLive, EVERY_STEPS, WIND_TEX } from '../sim/windTex.js';
 import { gustVisual } from '../../src/sim/water-spectrum.js';
 import { WindField } from '../../src/sim/wind.js';
@@ -23,6 +23,22 @@ test('W1: the gust weight is v1\'s: none under 3 % over the mean, v1\'s gustVisu
   assert.ok(gustWeight(6 * 1.06, 6, 5.4) > gustWeight(6 * 1.06, 6, 6 * 1.06) + 0.25);
   // calm air: the weight fades with v1's onset (0.6–1.4 m/s)
   assert.equal(gustWeight(0.5, 0.3, 0.5), 0);
+});
+
+test('W1: the gust weight filtered by the pixel: the point\'s near the eye; across a far row the crisp contour is as soft as the row', () => {
+  // aa = 0 (a near pixel): the weight is the point's, exactly
+  for (const r of [1.04, 1.06, 1.08]) assert.equal(gustWeight(6 * r, 6, 6 * r, 0.005, 0), gustWeight(6 * r, 6, 6 * r, 0.005));
+  // the rag noise kept under a 2.25 m footprint, gone past its 9 m
+  assert.equal(ragShare(1), 1); assert.equal(ragShare(GUST_FX.ragM), 0); assert.ok(ragShare(5) > 0 && ragShare(5) < 1);
+  // a far row whose ratio changes 0.05 across it (a few hundred metres at grazing): its weight, sampled at points 0.005 apart
+  // across the contour (a heave moving the row's centre), steps at most 40 % of the unfiltered steps
+  let raw = 0, filt = 0;
+  for (let r = 1.03; r < 1.1; r += 0.005) {
+    raw = Math.max(raw, Math.abs(gustWeight(6 * (r + 0.005), 6, 6 * (r + 0.005)) - gustWeight(6 * r, 6, 6 * r)));
+    filt = Math.max(filt, Math.abs(gustWeight(6 * (r + 0.005), 6, 6 * (r + 0.005), 0, 0.05) - gustWeight(6 * r, 6, 6 * r, 0, 0.05)));
+  }
+  assert.ok(raw > 0.15, `the unfiltered contour steps ${raw.toFixed(3)}`);
+  assert.ok(filt < 0.4 * raw, `filtered ${filt.toFixed(3)} vs ${raw.toFixed(3)}`);
 });
 
 test('W2: the whitecaps gate on the local wind (#56 M1\'s onset, 4–8 m/s): a gust\'s 9 m/s caps, a lee\'s 3.5 m/s does not', () => {

@@ -22,6 +22,9 @@ export const WIND_BINDING = 14;   // after the shore's mirror (12) and #56 M1's 
 // v1's gust look on the water (src/gustFx-water.js GUST_FX), the numbers the port reads
 export const GUST_FX = Object.freeze({ gain: 1.45, crisp: [1.05, 1.075], crispW: 0.9, rag: 0.012, ragM: 9, edgeM: 28, edge: 0.5, edgeRatio: [0.03, 0.12],
   slope: 1.1, glint: 0.8, lumDown: 0.1, lumUp: 0.09, skyUp: 0.6, dark: 0.6, fres: 0.3 });
+// the footprint (m) over which the water's gust weight goes from the point's to the mean over the pixel (render/windWater.js gustBox):
+// a gust is ~180 m, a far row samples it under its Nyquist past ~90 m
+export const GUST_BOX = Object.freeze([30, 60]);
 export const LANE = Object.freeze({ dark: 0.12, rip: 0.55, slope2: 0.006, meanPos: 0.205 });   // src/wind-cues.js STREAK_DARK, STREAK_RIP, STREAK_SLOPE2
 export const WIND_RESP = Object.freeze([0, gustResponse(5), gustResponse(0.9), gustResponse(0.2)]);   // each cascade's answer to the local wind (as render/wake.js WAKE_RESP)
 // the wind lanes (W3) and the aged foam's streaks: OFF (owner, 2026-11-26: "seems detached from the water waves below, more like
@@ -31,12 +34,18 @@ export const BITS = Object.freeze({ tex: 1, gust: 2, lanes: 4, caps: 8, streaks:
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // v1's gustVisual × GUST_FX's soft part, the crisp contour and the front (rag: the 9 m noise's value × 0.012 at the point;
 // downU: the wind 28 m downwind) → the gust look's weight 0..1
-export function gustWeight(localU, aroundU, downU, rag = 0) {
-  const r = localU / Math.max(aroundU, 0.3);
-  const soft = (0.7 * sm(GUST_EDGE[0], GUST_EDGE[1], r) + 0.3 * Math.min(1, Math.max(0, (r - GUST_EDGE[1]) / (GUST_FULL - GUST_EDGE[1])))) * sm(GUST_ONSET[0], GUST_ONSET[1], localU);
+// Filtered by the pixel (the far water's shimmer fix): aa is the ratio's change across the pixel (the WGSL's fwidth), and each of
+// the thresholds on it widens by half of it on either side (a box over the pixel, roughly), so a contour stays as soft as the pixel
+// it falls in; the rag noise is faded out where the footprint outgrows its 9 m (ragShare). A far row spans hundreds of metres at
+// grazing: unfiltered, the 0.025-wide crisp contour and the 9 m rag flipped whole rows in and out of the patch as a camera heaved
+// a few cm. Near the eye (aa ≈ 0, a footprint under 2.25 m) the weight is the point's, as before
+export const ragShare = (fpM) => 1 - sm(0.25 * GUST_FX.ragM, GUST_FX.ragM, fpM);
+export function gustWeight(localU, aroundU, downU, rag = 0, aa = 0) {
+  const r = localU / Math.max(aroundU, 0.3), h = 0.5 * aa;
+  const soft = (0.7 * sm(GUST_EDGE[0] - h, GUST_EDGE[1] + h, r) + 0.3 * Math.min(1, Math.max(0, (r - GUST_EDGE[1]) / (GUST_FULL - GUST_EDGE[1])))) * sm(GUST_ONSET[0], GUST_ONSET[1], localU);
   const onset = sm(1, 2, localU), fresh = r - downU / Math.max(aroundU, 0.3);
-  const front = sm(GUST_FX.edgeRatio[0], GUST_FX.edgeRatio[1], fresh) * sm(1.03, 1.08, r) * onset;
-  const crisp = sm(GUST_FX.crisp[0], GUST_FX.crisp[1], r + rag) * onset;
+  const front = sm(GUST_FX.edgeRatio[0] - h, GUST_FX.edgeRatio[1] + h, fresh) * sm(1.03 - h, 1.08 + h, r) * onset;
+  const crisp = sm(GUST_FX.crisp[0] - h, GUST_FX.crisp[1] + h, r + rag) * onset;
   return Math.min(1, Math.max(0, Math.max(soft * GUST_FX.gain, crisp * GUST_FX.crispW) + front * GUST_FX.edge));
 }
 // the whitecaps' onset on the local wind (#56 M1's foamWind, v1's 4–8 m/s, read at the point's own wind: audit W2)
@@ -80,21 +89,36 @@ fn ripRel(localU: f32) -> f32 {
   return smoothstep(${f(RIPPLE_ONSET[0])}, ${f(RIPPLE_ONSET[1])}, localU) / m * pow(localU / max(F.wind.x, 0.1), 1.5);
 }
 // W1: v1's gust weight at the displaced point xz (world), from the local wind wv (m/s), its speed and the mean round it
-fn gustWeight(xz: vec2f, wv: vec2f, localU: f32, aroundU: f32) -> f32 {
-  let r = localU / aroundU;
-  if (r <= ${GUST_EDGE[0]}) { return 0.0; }   // every term needs the local wind 3 % over the mean (rag: ± 1.2 %)
-  let soft = (smoothstep(${GUST_EDGE[0]}, ${GUST_EDGE[1]}, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3) * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
+// fp: the pixel's footprint (m), aa: the ratio's change across the pixel (fwidth; the JS twin's filtering)
+fn gustWeight(xz: vec2f, wv: vec2f, localU: f32, aroundU: f32, fp: f32, aa: f32) -> f32 {
+  let r = localU / aroundU; let h = 0.5 * aa;
+  if (r <= ${GUST_EDGE[0]} - h) { return 0.0; }   // every term needs the local wind 3 % over the mean (rag: ± 1.2 %)
+  let soft = (smoothstep(${GUST_EDGE[0]} - h, ${GUST_EDGE[1]} + h, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3) * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
   let wd = wv / max(localU, 0.1);
   let downU = length(windLocal(xz + wd * ${f(GUST_FX.edgeM)}).xy);   // the wind just downwind: still the old air at a front
   let fresh = r - downU / aroundU;
   let onset = smoothstep(1.0, 2.0, localU);
-  let front = smoothstep(${GUST_FX.edgeRatio[0]}, ${GUST_FX.edgeRatio[1]}, fresh) * smoothstep(1.03, 1.08, r) * onset;
-  let rag = spNoise(xz / ${f(GUST_FX.ragM)}) * ${GUST_FX.rag};
-  let crisp = smoothstep(${GUST_FX.crisp[0]}, ${GUST_FX.crisp[1]}, r + rag) * onset;
+  let front = smoothstep(${GUST_FX.edgeRatio[0]} - h, ${GUST_FX.edgeRatio[1]} + h, fresh) * smoothstep(1.03 - h, 1.08 + h, r) * onset;
+  let rag = spNoise(xz / ${f(GUST_FX.ragM)}) * ${GUST_FX.rag} * (1.0 - smoothstep(${f(0.25 * GUST_FX.ragM)}, ${f(GUST_FX.ragM)}, fp));
+  let crisp = smoothstep(${GUST_FX.crisp[0]} - h, ${GUST_FX.crisp[1]} + h, r + rag) * onset;
   return clamp(max(soft * ${GUST_FX.gain}, crisp * ${GUST_FX.crispW}) + front * ${GUST_FX.edge}, 0.0, 1.0);
 }
+// the gust weight averaged over a far pixel's footprint (the far water's shimmer fix): ax the footprint's major axis on the water
+// (world m, the screen derivative of the point along the longer of the pixel's two sides), four taps over it (a box). A far row
+// spans hundreds of metres at grazing, several gusts (~180 m): one sample at its centre flipped between a patch and the clear
+// water as a camera heaved a few cm; the mean over the row is steady
+fn gustBox(xz: vec2f, ax: vec2f, fp: f32, aa: f32) -> f32 {
+  var g = 0.0;
+  for (var k = 0; k < 4; k++) {
+    let p = xz + ax * (f32(k) * 0.25 - 0.375);
+    let wl = windLocal(p);
+    g += 0.25 * gustWeight(p, wl.xy, length(wl.xy), wl.z, fp, aa);
+  }
+  return g;
+}
 // W1: the patch's fine ripples' slope gain (the gust's own 7 m and 23 m noise, no tiling)
-fn gustFine(rest: vec2f) -> f32 { return max((spNoise(rest / 7.0) * 0.55 + spNoise(rest / 23.0 + 4.1) * 0.35 + 1.0) * ${GUST_FX.slope}, 0.2); }
+// each noise faded to its mean (0) where the footprint fp (m) outgrows its scale (a far row read one point of it: a flicker)
+fn gustFine(rest: vec2f, fp: f32) -> f32 { return max((spNoise(rest / 7.0) * 0.55 * (1.0 - smoothstep(1.75, 7.0, fp)) + spNoise(rest / 23.0 + 4.1) * 0.35 * (1.0 - smoothstep(5.75, 23.0, fp)) + 1.0) * ${GUST_FX.slope}, 0.2); }
 // W1: the sky a patch mirrors: its luminance toward the open sky above, capped, the hue kept (Tahoe stays navy)
 fn gustSky(sky: vec3f, w: f32, open: vec3f) -> vec3f {
   let L = vec3f(0.2126, 0.7152, 0.0722); let Ls = max(dot(sky, L), 1e-5);
