@@ -5,6 +5,21 @@
 import { NEWS as NEWS_V1, newsMeta } from '../../src/ui/news.js';
 
 export const NEWS_V2 = [
+  { date: '2026-12-02', text: 'A new name: Velia, Lake Tahoe Sim, now on the menu card, the share picture and every page.', see: 'Open the menu and read the top of the card.' },
+  { date: '2026-12-02', text: 'Tour helicopters fly the real Emerald Bay and Zephyr Cove tours, and your sailor looks up as one passes. Phones get a simpler one.', see: 'Sail near Emerald Bay or the south shore and listen.' },
+  { date: '2026-12-02', text: 'The south shore looks like the real one: low cabins under tall pines, the real marina buildings, the motels and the hotel.', see: 'Start at Ski Run or the marina and look at the shore.' },
+  { date: '2026-12-02', text: 'Tahoe\'s own conifers grow on the hills, and close up they are real 3D trees. Close-up 3D trees: a computer or strong tablet.', see: 'Sail close to a wooded shore.' },
+  { date: '2026-12-02', text: 'Loose braided ropes lie on the deck: sheet heaps, hung coils, tails by the winches. A phone gets a lighter set.', see: 'Look down at the deck from the helm.' },
+  { date: '2026-12-02', text: 'The crew moves like sailors: a hand on the boat, weight over the new foot first, and their weight trims the boat. On a computer or tablet.', see: 'Tack and watch the crew.' },
+  { date: '2026-12-02', text: 'Cruise sails a scenic round from every start, and the Auto camera takes turns between Boat and Cinematic.', see: 'Choose Cruise, then Auto in the camera.' },
+  { date: '2026-12-02', text: 'Route cards work like a map app: a destination, its stops and legs, and a route list. Legs bend round land.', see: 'Open the chart and pick a place, then add stops.', touchSee: 'Open the chart and tap a place, then add stops.' },
+  { date: '2026-12-02', text: 'Binoculars zoom 2 to 12 times: click to sail there or add a stop, right-click to remove one. Not on a phone.', see: 'Raise the binoculars from the cockpit.' },
+  { date: '2026-12-02', text: 'Before you start, an anchorage on the chart offers Start nearby and sail here.', see: 'Open the chart on the first card, pick an anchorage.', touchSee: 'Open the chart on the first card, pick an anchorage.' },
+  { date: '2026-12-02', text: 'Loading shows a picture of a real place and names it, and the first load is faster, with real progress under the bar.', see: 'Open Velia.' },
+  { date: '2026-12-02', text: 'The July snowline sits on the high peaks, the land follows the dusk sky, and the far trees glow faintly at night.', see: 'Pick July and a dusk or night hour in Time of day.' },
+  { date: '2026-12-02', text: 'Whitecaps are real foam now, and the navy hull has a small sharp sun highlight and water light near the waterline.', see: 'Sail in wind 4 or more and look at the hull.' },
+  { date: '2026-12-02', text: 'The far shoreline holds steady, the storm builds where Tessie is, and the gennaker has a soft satin sheen.', see: 'Look at the far shore, or pick Storm in Weather.' },
+  { date: '2026-12-02', text: 'Leaving the marina, drag or zoom the view and the camera is yours while the pilot keeps motoring.', see: 'Start at the marina and drag.', touchSee: 'Start at the marina and drag with a finger.' },
   { date: '2026-11-19', text: 'The map is the menu now: a live map of the lake, with a pin for each place to start.', see: 'Open Velia, tap a pin, then Sail from here.' },
   { date: '2026-11-19', text: 'Tap the water on the map to set a target, or add waypoints and sail the route.', see: 'Open the chart while you sail and click the water.', touchText: 'Tap the water on the map to set a target, or add waypoints and sail the route.', touchSee: 'Open the chart while you sail and tap the water.' },
   { date: '2026-11-19', text: 'The map has layers and shows your wake, every water you have sailed. A crosshair follows the mouse and reads bearing and distance.', see: 'Open the chart and look along its top edge.', touchText: 'The map has layers and shows your wake, every water you have sailed.', touchSee: 'Open the chart and tap Layers.' },
