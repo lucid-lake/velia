@@ -268,7 +268,7 @@ V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177
 # v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the glass
 # boat on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
 V2_STILL_JS = """      var S = 'glassboat';
-      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|fireworks)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
+      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(glassboat|emerald|fireworks)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
       H.dataset.still = S;
       try {   // the one preload (a stub document in the tests has none)
         var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
