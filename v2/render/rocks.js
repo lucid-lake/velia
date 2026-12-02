@@ -131,6 +131,87 @@ const v3b = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // the bed's 3D stones (feat/v2-boulders-3d): one candidate in each of the painted big layers' cells, kept exactly where the
 // paint keeps one (the same hash, centre, radius and density at the cell's centre), cut to the clearance rule (v2/sim/
 // bedBoulders.js topMax: no keel or hull ever meets one), none in the clear zones (moorings, boats at anchor, the starts)
+// a slot's stones, in two functions: emerge (the last layer: the shore's blocks at the waterline, a search that walks each
+// stone onto it) or the rest (the bed's painted layers); each kernel holds one of them. In one kernel the two made Metal's
+// compiler run for minutes on a cold cache (95 s for bedCount, over 2 min for bedWrite); apart, about 0.6 s each
+const bedSlotWgsl = (name, emerge, inland) => `fn ${name}(k: u32, put: bool, base: u32) -> u32 {
+  var o = 0u;
+  if (k >= blEnd(${BL_N - 1}u)) { return o; }
+  var li = 0u; for (var q = 0u; q < ${BL_N - 1}u; q++) { if (k >= blEnd(q)) { li = q + 1u; } }
+  var j = k; if (li > 0u) { j = k - blEnd(li - 1u); }
+  let cols = max(u32(BWIN[li].z), 1u);
+  let id = vec2f(BWIN[li].x + f32(j % cols), BWIN[li].y + f32(j / cols));
+  if (!inRegion((id + 0.5) * BL_CELL[li])) { return o; }   // outside the player's regions
+  let bc = bedCellAt(id, BL_CELL[li], BL_R0[li], BL_R1[li], BL_SALT[li]);
+  let x = bc.c.x; let z = bc.c.y;
+  let h = terrainHeight(x, z);
+  let steep = slopeAt(x, z);
+  let tone = hash2(id + BL_SALT[li] + 5.7).x;
+  if (li == ${BL_N - 1}u) {${emerge ? `
+    // round 3 (irregular clusters of 2-3 with real gaps, no even row): each cell is only a chance of a cluster seed,
+    // anywhere in the cell (no rhythm); the seed lives where the shore is steep, on a point (the land higher than its
+    // surroundings 25 m round) and outside the empty stretches (a 90 m noise); a seed is a lone big block (EM_LONE of them) or
+    // 2-3 stones of mixed size round it (1 m cobbles to 7 m blocks, some tilted flat slabs), each moved onto the waterline
+    let s0 = hash2(id + 71.3); let s1 = hash2(id + 13.9);
+    let seed = (id + s0) * BL_CELL[li];
+    let hs = terrainHeight(seed.x, seed.y);
+    if (hs < -6.0 || hs > 6.0) { return o; }   // nowhere near the waterline${inland > 0 ? `
+    if (inlandFlat(seed)) { return o; }   // the south level (terrain/rocks-rules.js SHORE_INLAND): the land behind must climb too, else the 1:6 shelf under a sand beach would line every beach with blocks` : ''}
+    let ha = heights4(seed, vec4f(25.0, -25.0, 0.0, 0.0), vec4f(0.0, 0.0, 25.0, -25.0)); let avg = 0.25 * (ha.x + ha.y + ha.z + ha.w);
+    let point = smoothstep(0.3, 3.0, hs - avg);
+    let isle = select(1.0, EM_ISLE.w, distance(seed, EM_ISLE.xy) < EM_ISLE.z);
+    let gaps = smoothstep(0.3, 0.5, vnoiseH(seed / EM_CL));
+    let dk = max(smoothstep(EM_S0, EM_S1, slopeAt(seed.x, seed.y)), bedMoraine(seed) * EM_MOR) * gaps * (0.5 + 1.2 * point) * isle;   // the moraine's gentle shores too
+    if (s1.x >= BL_DENS[li] * dk) { return o; }
+    let lone = s1.y < EM_LONE;
+    let n = select(2u + u32(hash2(id + 3.3).x * 1.999), 1u, lone);
+    for (var m = 0u; m < n; m++) {
+      let hm = hash2(id + f32(m) * 7.77 + 2.2); let hn = hash2(id + f32(m) * 5.31 + 9.4);
+      var q = seed + vec2f(cos(hm.x * 6.2831853), sin(hm.x * 6.2831853)) * select(1.5 + hm.y * 3.5, 0.0, lone);
+      var hq = terrainHeight(q.x, q.y);
+      for (var it = 0u; it < bedN4(); it++) {   // 4 steps, never unrolled (heights4)
+        let gh = heights4(q, vec4f(1.0, -1.0, 0.0, 0.0), vec4f(0.0, 0.0, 1.0, -1.0)); let g = vec2f(gh.x - gh.y, gh.z - gh.w) * 0.5;
+        let g2 = max(dot(g, g), 1e-4);
+        q = q - g * clamp((hq - mix(EM_TARGET, 0.1, hn.y)) / g2, -6.0, 6.0);   // some at the wash, some just up the shore
+        hq = terrainHeight(q.x, q.y);
+      }
+      if (hq < EM_H0 || hq > EM_H1 || distance(q, seed) > 9.0 || inZone(q.x, q.y)) { continue; }
+      // the size: a lone block 5.2-7 m; in a cluster mostly small (1-3 m) with now and then a big one (a skewed draw)
+      let r = select(mix(EM_R0, EM_R1, pow(hn.x, 1.8)), mix(EM_R1 * 0.75, EM_R1, hn.x), lone);
+      let slab = hm.y > 1.0 - EM_SLAB;   // a tilted, flattened slab
+      let aF = select(1.0, 0.42, slab);
+      let tilt = select(0u, 1u + u32(hn.y * 2.999), slab);
+      let st = mix(0.78, 1.22, hash2(id + f32(m) * 3.7).x);
+      bedPut(put, base, &o, vec4f(q.x, hq - r * EM_SINK * select(1.0, 0.4, slab), q.y, packBedT(r, aF, st, hash2(id + f32(m) * 1.9).y, true, tilt)));
+    }
+    return o;
+  }` : ' return o; }'}
+${emerge ? '  return o;\n}' : `  let dep = -h;
+  if (dep <= 0.0 || dep > BB_D1) { return o; }${inland > 0 ? `
+  if (dep < 2.5 && inlandFlat(vec2f(x, z))) { return o; }   // the south level (SHORE_INLAND): no 3D stone in the wash of a sand beach (the 1:6 shelf is the build's, not a rocky shore)` : ''}
+  let rocky = max(mix(BB_FLATS, 1.0, smoothstep(BB_R0, BB_R1, steep)), bedMoraine(bc.c) * BB_MOR);   // the mouth's moraine (the paint's rule)
+  let dk = rocky * (bedPatchy(bc.c) * BB_PATCHY + 1.0 - BB_PATCHY) * bigDepthK(dep);
+  if (bc.hx >= BL_DENS[li] * dk || inZone(x, z)) { return o; }
+  let sink = bc.r * BB_SINKS * min(steep, 1.0) + 0.05;
+  var cy = h - sink;
+  var a = min(bc.r * BB_FLAT, topMax(dep) - cy);
+  // stacked: a smaller stone on a big one's dome sits on it (BB_STACK of them), its top still kept to the rule
+  if (li > 0u && hash2(id + BL_SALT[li] + 9.1).x < BB_STACK) {
+    let g = big0At(bc.c);
+    if (g.on) {
+      let q = bc.c - g.c; let rho2 = (q.x * g.st) * (q.x * g.st) / (g.r * g.r) + (q.y / g.st) * (q.y / g.st) / (g.r * g.r);
+      if (rho2 < 0.7) {
+        let cyS = g.cy + g.a * sqrt(1.0 - rho2) - 0.3 * bc.r * BB_FLAT;
+        let aS = min(bc.r * BB_FLAT, topMax(dep) - cyS);
+        if (aS >= BB_MINA && cyS > cy) { cy = cyS; a = aS; }
+      }
+    }
+  }
+  if (a < BB_MINA) { return o; }
+  bedPut(put, base, &o, vec4f(x, cy, z, packBed(bc.r, a / (bc.r * BB_FLAT), bc.st, tone, false)));
+  return o;
+}`}
+`;
 const bedScatterWgsl = (W = BED_W, inland = 0) => `
 ${inland > 0 ? inlandFlatWgsl(inland) : ''}
 @group(2) @binding(2) var<storage, read_write> binst: array<vec4f>;
@@ -170,7 +251,17 @@ fn topMax(dep: f32) -> f32 {
   return -BB_KEEL;
 }
 fn bigDepthK(dep: f32) -> f32 { return mix(1.0, BB_DS, smoothstep(BB_DP, BB_D0, dep)) * (1.0 - smoothstep(BB_D0, BB_D1, dep)); }
-fn slopeAt(x: f32, z: f32) -> f32 { return length(vec2f(terrainHeight(x + 2.0, z) - terrainHeight(x - 2.0, z), terrainHeight(x, z + 2.0) - terrainHeight(x, z - 2.0))) / 4.0; }
+// four heights round p (p + (dx[k], dz[k])) from one call site: Metal's compiler inlines every terrainHeight call (each one a
+// chain over the levels), and the bed's search called it about 50 times, which kept a cold compile of bedCount going for minutes
+// (the shaders after it in the build queue waited too); a loop whose trip count it cannot fold keeps one copy. The same samples
+// and the same arithmetic as the four calls written out
+fn bedN4() -> u32 { return select(4u, 3u, BWIN[0].w < -1.0); }   // 4 (the windows' slot ends are never negative)
+fn heights4(p: vec2f, dx: vec4f, dz: vec4f) -> vec4f {
+  var r = vec4f(0.0);
+  for (var k = 0u; k < bedN4(); k++) { r[k] = terrainHeight(p.x + dx[k], p.y + dz[k]); }
+  return r;
+}
+fn slopeAt(x: f32, z: f32) -> f32 { let h = heights4(vec2f(x, z), vec4f(2.0, -2.0, 0.0, 0.0), vec4f(0.0, 0.0, 2.0, -2.0)); return length(vec2f(h.x - h.y, h.z - h.w)) / 4.0; }
 fn inZone(x: f32, z: f32) -> bool {
   for (var q = 0; q < 64; q++) { let zq = ZN[q]; if (zq.z > 0.0 && dot(vec2f(x, z) - zq.xy, vec2f(x, z) - zq.xy) < zq.z * zq.z) { return true; } }
   return false;
@@ -200,86 +291,11 @@ fn vnoiseH(p: vec2f) -> f32 {
 // the placed list in slot order, never the GPU's, so it and the cull's lists after it are the same on every load)
 fn bedPut(put: bool, base: u32, n: ptr<function, u32>, rec: vec4f) {
   if (put && base + *n < arrayLength(&binst)) { binst[base + *n] = rec; }
-  atomicAdd(&wgSum, 1u);   // bedCount's sum; in bedWrite it only keeps Metal's compiler from unrolling the slot's loops (without an atomic here the pipeline took over a minute to build)
+  atomicAdd(&wgSum, 1u);   // bedCount's sum; in bedWrite it only keeps Metal's compiler from unrolling the slot's loops (without an atomic here the pipeline took over a minute to build; see also heights4, bedSlotWgsl)
   *n += 1u;
 }
-fn bedSlot(k: u32, put: bool, base: u32) -> u32 {
-  var o = 0u;
-  if (k >= blEnd(${BL_N - 1}u)) { return o; }
-  var li = 0u; for (var q = 0u; q < ${BL_N - 1}u; q++) { if (k >= blEnd(q)) { li = q + 1u; } }
-  var j = k; if (li > 0u) { j = k - blEnd(li - 1u); }
-  let cols = max(u32(BWIN[li].z), 1u);
-  let id = vec2f(BWIN[li].x + f32(j % cols), BWIN[li].y + f32(j / cols));
-  if (!inRegion((id + 0.5) * BL_CELL[li])) { return o; }   // outside the player's regions
-  let bc = bedCellAt(id, BL_CELL[li], BL_R0[li], BL_R1[li], BL_SALT[li]);
-  let x = bc.c.x; let z = bc.c.y;
-  let h = terrainHeight(x, z);
-  let steep = slopeAt(x, z);
-  let tone = hash2(id + BL_SALT[li] + 5.7).x;
-  if (li == ${BL_N - 1}u) {
-    // round 3 (irregular clusters of 2-3 with real gaps, no even row): each cell is only a chance of a cluster seed,
-    // anywhere in the cell (no rhythm); the seed lives where the shore is steep, on a point (the land higher than its
-    // surroundings 25 m round) and outside the empty stretches (a 90 m noise); a seed is a lone big block (EM_LONE of them) or
-    // 2-3 stones of mixed size round it (1 m cobbles to 7 m blocks, some tilted flat slabs), each moved onto the waterline
-    let s0 = hash2(id + 71.3); let s1 = hash2(id + 13.9);
-    let seed = (id + s0) * BL_CELL[li];
-    let hs = terrainHeight(seed.x, seed.y);
-    if (hs < -6.0 || hs > 6.0) { return o; }   // nowhere near the waterline${inland > 0 ? `
-    if (inlandFlat(seed)) { return o; }   // the south level (terrain/rocks-rules.js SHORE_INLAND): the land behind must climb too, else the 1:6 shelf under a sand beach would line every beach with blocks` : ''}
-    let avg = 0.25 * (terrainHeight(seed.x + 25.0, seed.y) + terrainHeight(seed.x - 25.0, seed.y) + terrainHeight(seed.x, seed.y + 25.0) + terrainHeight(seed.x, seed.y - 25.0));
-    let point = smoothstep(0.3, 3.0, hs - avg);
-    let isle = select(1.0, EM_ISLE.w, distance(seed, EM_ISLE.xy) < EM_ISLE.z);
-    let gaps = smoothstep(0.3, 0.5, vnoiseH(seed / EM_CL));
-    let dk = max(smoothstep(EM_S0, EM_S1, slopeAt(seed.x, seed.y)), bedMoraine(seed) * EM_MOR) * gaps * (0.5 + 1.2 * point) * isle;   // the moraine's gentle shores too
-    if (s1.x >= BL_DENS[li] * dk) { return o; }
-    let lone = s1.y < EM_LONE;
-    let n = select(2u + u32(hash2(id + 3.3).x * 1.999), 1u, lone);
-    for (var m = 0u; m < n; m++) {
-      let hm = hash2(id + f32(m) * 7.77 + 2.2); let hn = hash2(id + f32(m) * 5.31 + 9.4);
-      var q = seed + vec2f(cos(hm.x * 6.2831853), sin(hm.x * 6.2831853)) * select(1.5 + hm.y * 3.5, 0.0, lone);
-      var hq = terrainHeight(q.x, q.y);
-      for (var it = 0; it < 4; it++) {
-        let g = vec2f(terrainHeight(q.x + 1.0, q.y) - terrainHeight(q.x - 1.0, q.y), terrainHeight(q.x, q.y + 1.0) - terrainHeight(q.x, q.y - 1.0)) * 0.5;
-        let g2 = max(dot(g, g), 1e-4);
-        q = q - g * clamp((hq - mix(EM_TARGET, 0.1, hn.y)) / g2, -6.0, 6.0);   // some at the wash, some just up the shore
-        hq = terrainHeight(q.x, q.y);
-      }
-      if (hq < EM_H0 || hq > EM_H1 || distance(q, seed) > 9.0 || inZone(q.x, q.y)) { continue; }
-      // the size: a lone block 5.2-7 m; in a cluster mostly small (1-3 m) with now and then a big one (a skewed draw)
-      let r = select(mix(EM_R0, EM_R1, pow(hn.x, 1.8)), mix(EM_R1 * 0.75, EM_R1, hn.x), lone);
-      let slab = hm.y > 1.0 - EM_SLAB;   // a tilted, flattened slab
-      let aF = select(1.0, 0.42, slab);
-      let tilt = select(0u, 1u + u32(hn.y * 2.999), slab);
-      let st = mix(0.78, 1.22, hash2(id + f32(m) * 3.7).x);
-      bedPut(put, base, &o, vec4f(q.x, hq - r * EM_SINK * select(1.0, 0.4, slab), q.y, packBedT(r, aF, st, hash2(id + f32(m) * 1.9).y, true, tilt)));
-    }
-    return o;
-  }
-  let dep = -h;
-  if (dep <= 0.0 || dep > BB_D1) { return o; }${inland > 0 ? `
-  if (dep < 2.5 && inlandFlat(vec2f(x, z))) { return o; }   // the south level (SHORE_INLAND): no 3D stone in the wash of a sand beach (the 1:6 shelf is the build's, not a rocky shore)` : ''}
-  let rocky = max(mix(BB_FLATS, 1.0, smoothstep(BB_R0, BB_R1, steep)), bedMoraine(bc.c) * BB_MOR);   // the mouth's moraine (the paint's rule)
-  let dk = rocky * (bedPatchy(bc.c) * BB_PATCHY + 1.0 - BB_PATCHY) * bigDepthK(dep);
-  if (bc.hx >= BL_DENS[li] * dk || inZone(x, z)) { return o; }
-  let sink = bc.r * BB_SINKS * min(steep, 1.0) + 0.05;
-  var cy = h - sink;
-  var a = min(bc.r * BB_FLAT, topMax(dep) - cy);
-  // stacked: a smaller stone on a big one's dome sits on it (BB_STACK of them), its top still kept to the rule
-  if (li > 0u && hash2(id + BL_SALT[li] + 9.1).x < BB_STACK) {
-    let g = big0At(bc.c);
-    if (g.on) {
-      let q = bc.c - g.c; let rho2 = (q.x * g.st) * (q.x * g.st) / (g.r * g.r) + (q.y / g.st) * (q.y / g.st) / (g.r * g.r);
-      if (rho2 < 0.7) {
-        let cyS = g.cy + g.a * sqrt(1.0 - rho2) - 0.3 * bc.r * BB_FLAT;
-        let aS = min(bc.r * BB_FLAT, topMax(dep) - cyS);
-        if (aS >= BB_MINA && cyS > cy) { cy = cyS; a = aS; }
-      }
-    }
-  }
-  if (a < BB_MINA) { return o; }
-  bedPut(put, base, &o, vec4f(x, cy, z, packBed(bc.r, a / (bc.r * BB_FLAT), bc.st, tone, false)));
-  return o;
-}
+${bedSlotWgsl('bedSlotE', true, inland)}
+${bedSlotWgsl('bedSlot', false, inland)}
 fn bedDone() { let n = min(atomicLoad(&bcnt[0]), arrayLength(&binst)); atomicStore(&bcnt[0], n); atomicStore(&bcnt[1], (n + 63u) / 64u); atomicStore(&bcnt[2], 1u); atomicStore(&bcnt[3], 1u); }
 // the placed list in slot order (fix/v2-boulders-determinism): an atomic append put the stones in the GPU's order, which
 // changed with every load, and the far stones' draw order then moved pixels at the waterline. Three passes, once per
@@ -298,6 +314,16 @@ var<workgroup> wgScan: array<u32, 256>;
   if (l == 0u) { bwg[w] = atomicLoad(&wgSum); }
   if (l < 4u) { bwg[BW_BITS + w * 4u + l] = atomicLoad(&wgBits[l]); }
 }
+// the shore's blocks (bedSlotE), after bedCount in the same pass: their slots are bedCount's empty ones, so they add to its sum and
+// its bits
+@compute @workgroup_size(64) fn bedCountE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l: u32) {
+  let w = wid.x + wid.y * 65535u; if (w >= bedWg()) { return; }
+  let c = bedSlotE(w * 64u + l, false, 0u);
+  atomicOr(&wgBits[l / 16u], c << ((l % 16u) * 2u));
+  workgroupBarrier();
+  if (l == 0u) { bwg[w] += atomicLoad(&wgSum); }
+  if (l < 4u) { bwg[BW_BITS + w * 4u + l] |= atomicLoad(&wgBits[l]); }
+}
 @compute @workgroup_size(64) fn bedWrite(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l: u32) {
   let w = wid.x + wid.y * 65535u; if (w >= bedWg()) { return; }
   if (l == 0u) { wgN = bwg[w]; }
@@ -306,6 +332,16 @@ var<workgroup> wgScan: array<u32, 256>;
   wgScan[l] = n; workgroupBarrier();
   for (var s = 1u; s < 64u; s = s << 1u) { var t = 0u; if (l >= s) { t = wgScan[l - s]; } workgroupBarrier(); wgScan[l] += t; workgroupBarrier(); }
   if (n > 0u) { bedSlot(w * 64u + l, true, bwg[BED_W + w] + wgScan[l] - n); }
+}
+// the shore's blocks (bedSlotE) from the same counts and scan: each kernel writes only its own slots (the other's return at once)
+@compute @workgroup_size(64) fn bedWriteE(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) l: u32) {
+  let w = wid.x + wid.y * 65535u; if (w >= bedWg()) { return; }
+  if (l == 0u) { wgN = bwg[w]; }
+  if (workgroupUniformLoad(&wgN) == 0u) { return; }
+  let n = (bwg[BW_BITS + w * 4u + l / 16u] >> ((l % 16u) * 2u)) & 3u;
+  wgScan[l] = n; workgroupBarrier();
+  for (var s = 1u; s < 64u; s = s << 1u) { var t = 0u; if (l >= s) { t = wgScan[l - s]; } workgroupBarrier(); wgScan[l] += t; workgroupBarrier(); }
+  if (n > 0u) { bedSlotE(w * 64u + l, true, bwg[BED_W + w] + wgScan[l] - n); }
 }
 @compute @workgroup_size(256) fn bedScan(@builtin(local_invocation_index) l: u32) {
   var run = 0u;
@@ -711,7 +747,7 @@ export function createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sk
   const mS = reg.shader('rocks-scatter', scatterWgsl({ bed: !!B3, rules, bedW: BG.W }));
   reg.add('rocks-scatter', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mS, entryPoint: 'scatterMain' } });
   reg.add('rocks-scatter-done', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mS, entryPoint: 'scatterDone' } });
-  if (B3) for (const e of ['bedCount', 'bedScan', 'bedWrite']) reg.add(`rocks-${e}`, { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mS, entryPoint: e } });   // the bed's stones in slot order
+  if (B3) for (const e of ['bedCount', 'bedCountE', 'bedScan', 'bedWrite', 'bedWriteE']) reg.add(`rocks-${e}`, { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mS, entryPoint: e } });   // the bed's stones in slot order
   const mC = reg.shader('rocks-cull', cullWgsl({ bed: !!B3 }));
   reg.add('rocks-reset', { layout: pl(cullBGL), compute: { module: mC, entryPoint: 'reset' } });
   reg.add('rocks-cull', { layout: pl(cullBGL), compute: { module: mC, entryPoint: 'cull' } });
@@ -771,8 +807,10 @@ export function createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sk
     if (B3) {   // the bed's stones in slot order: count, sum, write (over 65,535 groups: rows of 65,535, the shader's wid.y), over the window
       const xy = [Math.min(bedWin.W, 65535), Math.ceil(bedWin.W / 65535)];
       pass.setPipeline(reg.get('rocks-bedCount')); pass.dispatchWorkgroups(...xy);
+      pass.setPipeline(reg.get('rocks-bedCountE')); pass.dispatchWorkgroups(...xy);   // the shore's blocks: their own kernel (bedSlotWgsl)
       pass.setPipeline(reg.get('rocks-bedScan')); pass.dispatchWorkgroups(1);
       pass.setPipeline(reg.get('rocks-bedWrite')); pass.dispatchWorkgroups(...xy);
+      pass.setPipeline(reg.get('rocks-bedWriteE')); pass.dispatchWorkgroups(...xy);
     }
   }
   const self = {
