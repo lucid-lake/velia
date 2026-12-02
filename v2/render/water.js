@@ -37,7 +37,7 @@ import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, C
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
-import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX } from './windWater.js';
+import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX, GUST_BOX } from './windWater.js';
 import { WIND_TEX } from '../sim/windTex.js';   // audit W1–W3: the gusts, v1's whitecaps, the lanes
 import { GUST_LOOK } from '../../src/sim/water-spectrum.js';
 import { STREAK_ONSET } from '../../src/sim/windCues.js';   // v1's spume: the whitecaps' foam blown along the wind lanes past 12 m/s
@@ -303,10 +303,43 @@ export const STORM_WATER = Object.freeze({ bodyV1: 15, foam: 0.6, capLit: 0.75,
 //      mean is 1 (the lake's average roughness, its colour and its mirror unchanged); W2.amp per cascade (600 / 85 / 12 / 2.1 m)
 //   2. the 2.1 m layer (slopes only, never read by the CPU) sampled in a frame turned W2.turn degrees, its slopes turned back:
 //      its lattice no longer lines up with the 12 m tile's (12 / 2.1 = 5.7 within 0.3 of a whole number every 6 copies)
-export const W2 = Object.freeze({ amp: [0.15, 1.0, 1.0, 0.6], scale: [290, 123], mix: [0.65, 0.35], clamp: [0.35, 1.8], turn: 27 });
+//   The gain is filtered by the pixel's footprint (W2.far, m: the footprint's major axis): where a pixel spans a good part of the
+//   noise's 123 m, the gain goes to its own mean over the lake (W2_MEAN: E[g] for the slopes, E[g²] for the moments), the
+//   value a box over many of its cells holds. Unfiltered, a far row (400–1800 m of water a pixel at grazing) read the noise at one
+//   point: its roughness jumped × 0.1–3 between rows, and the mirror and the Fresnel with it, so a camera's heave of a few cm re-rolled
+//   pale and dark arcs along the far waterline. Under W2.far[0] (within about 200 m of a 3 m eye) the gain is the point's, as before
+export const W2 = Object.freeze({ amp: [0.15, 1.0, 1.0, 0.6], scale: [290, 123], mix: [0.65, 0.35], clamp: [0.35, 1.8], turn: 27, far: [20, 80] });
 const W2_C = Math.cos(W2.turn * Math.PI / 180), W2_S = Math.sin(W2.turn * Math.PI / 180);
 const W2_F = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
+// the JS twin of WATER2_WGSL's w2Gain (the tests and W2_MEAN)
+function w2Hash(x, y) {
+  let h = (Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0; h = (h ^ (h >>> 15)) >>> 0;
+  return (h >>> 8) / 8388607.5 - 1;
+}
+function w2Noise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const q = (f) => f * f * f * (f * (f * 6 - 15) + 10), ux = q(fx), uy = q(fy);
+  const a = w2Hash(ix, iy) + (w2Hash(ix + 1, iy) - w2Hash(ix, iy)) * ux, b = w2Hash(ix, iy + 1) + (w2Hash(ix + 1, iy + 1) - w2Hash(ix, iy + 1)) * ux;
+  return a + (b - a) * uy;
+}
+export function w2Gain(x, z) {
+  const a = w2Noise(x / W2.scale[0] + 17.3, z / W2.scale[0] + 5.1);
+  const b = w2Noise((0.8 * x - 0.6 * z) / W2.scale[1] + 3.7, (0.6 * x + 0.8 * z) / W2.scale[1] + 11.9);   // WGSL mat2x2f(0.8, 0.6, -0.6, 0.8) × xz (columns)
+  const c = w2Noise((0.28 * x + 0.96 * z) / 181 + 9.2, (-0.96 * x + 0.28 * z) / 181 + 2.4);
+  const [m0, m1] = W2.mix, n = [m0 * a + m1 * b, m0 * b + m1 * c, m0 * c + m1 * a, m0 * a - m1 * c];
+  return n.map((v, i) => Math.min(Math.max(1 + W2.amp[i] * v * 2, W2.clamp[0]), W2.clamp[1]));
+}
+// the gain's mean and mean square per cascade over 20 km of lake (a 74 m lattice, off the noises' grids): what a footprint of many cells holds
+export const W2_MEAN = (() => {
+  const m1 = [0, 0, 0, 0], m2 = [0, 0, 0, 0]; let n = 0;
+  for (let i = 0; i < 270; i++) for (let j = 0; j < 270; j++) { const g = w2Gain(i * 74.1 - 10000, j * 74.3 - 10000); for (let k = 0; k < 4; k++) { m1[k] += g[k]; m2[k] += g[k] * g[k]; } n++; }
+  return Object.freeze({ g: Object.freeze(m1.map((v) => +(v / n).toFixed(4))), g2: Object.freeze(m2.map((v) => +(v / n).toFixed(4))) });
+})();
+// the share of the lake's mean in the gain at a footprint of fpM metres (0: the point's gain; 1: the mean)
+export const w2FarShare = (fpM) => { const t = Math.min(Math.max((fpM - W2.far[0]) / (W2.far[1] - W2.far[0]), 0), 1); return t * t * (3 - 2 * t); };
 export const WATER2_WGSL = `
+const W2_G = vec4f(${W2_MEAN.g.map(W2_F).join(', ')}); const W2_G2 = vec4f(${W2_MEAN.g2.map(W2_F).join(', ')});   // the gain's mean and mean square (W2_MEAN)
 const W2_ROT = mat2x2f(${W2_F(+W2_C.toFixed(6))}, ${W2_F(+W2_S.toFixed(6))}, ${W2_F(+(-W2_S).toFixed(6))}, ${W2_F(+W2_C.toFixed(6))});
 fn w2Hash(p: vec2i) -> f32 {
   var h = (bitcast<u32>(p.x) * 0x8da6b343u) ^ (bitcast<u32>(p.y) * 0xd8163841u);
@@ -592,7 +625,13 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   }
   var gustW = 0.0;   // W1: the gust look's weight
-  if (wfxOn(${BITS.gust}u)) { gustW = gustWeight(v.world.xz, wv, localU, aroundU); }
+  // filtered by the pixel (render/windWater.js): the contour as soft as the pixel; past GUST_BOX m of footprint, the mean over it
+  let gAa = fwidth(localU / aroundU); let gdx = dpdx(v.world.xz); let gdy = dpdy(v.world.xz);
+  if (wfxOn(${BITS.gust}u)) {
+    gustW = gustWeight(v.world.xz, wv, localU, aroundU, fp, gAa);
+    let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
+    if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
+  }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
   let laneRip = 1.0 + lane * ${LANE.rip};
   let rr = select(1.0, ripRel(localU), wfxOn(${BITS.gust}u));   // the short cascades follow the local wind
@@ -614,7 +653,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let mtf = select(1.0, mtfMod(eta, hsLoc), suOn(${SURF_BITS.mtf}u));   // #56 M1 (v1's MTF): the short waves pile on the long waves' crests
   // #56 M1: v1's slope gain on the 85 and 12 m tiles where the pixel resolves their waves (SURF.boostReach)
   let bst = vec2f(mix(1.0, v.boost.x, 1.0 - smoothstep(0.5 * SU.reach.x, SU.reach.x, fp)), mix(1.0, v.boost.y, 1.0 - smoothstep(0.5 * SU.reach.y, SU.reach.y, fp)));
-  ${detail && !lite ? 'let vg = v.vg;   // waterDetail (features.js waterDetail): each cascade\'s slope gain from an aperiodic noise' : ''}
+  // waterDetail (features.js waterDetail): each cascade's slope gain from an aperiodic noise, filtered by the footprint (W2.far: the
+  // lake's mean where a pixel spans its cells); vg on the slopes, vg2 on the second moments
+  ${detail && !lite ? `let vgK = smoothstep(${W2_F(W2.far[0])}, ${W2_F(W2.far[1])}, fp); let vg = mix(v.vg, W2_G, vgK); let vg2 = mix(v.vg * v.vg, W2_G2, vgK);` : ''}
   for (var c = 0u; c < C; c++) {
     let L = F.water[c];
     var xz = v.uv0; if (c > 0u) { xz += w; }
@@ -622,7 +663,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     var s4 = textureSample(tSlope, sRep, xz / L, i32(c));
     var m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));
     if (c == 3u) { s4 = w2Back(s4); m4 = w2Back(m4); }
-    s4 = vec4f(s4.xy * vg[c], s4.zw * vg[c] * vg[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg[c] * vg[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
+    s4 = vec4f(s4.xy * vg[c], s4.zw * vg2[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg2[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
     let m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));    // the moments over the footprint`}
     // wake: 1 outside the slick; #21, #25: the cascade's gain here; #56 M1: v1's slope gain on the 85 and 12 m tiles, its MTF on the 12 and 2.1 m
     let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]);   // W1, W3: the local wind and the lanes
@@ -644,7 +685,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // two cosines; on v2's smoother short cascades they drew a regular glinting lattice over the near water (v1's own note:
   // "the two fixed cosines made the regular stipple"), so they stay unresolved here (steady, never a flicker)
   var lostG = 0.0;
-  if (gustW > 0.0) { let gs = sqrt(gustW * ${GUST_LOOK.slope2} * gustFine(v.uv0)) * calm * laneRip; lostG = gs * gs; }
+  if (gustW > 0.0) { let gs = sqrt(gustW * ${GUST_LOOK.slope2} * gustFine(v.uv0, fp)) * calm * laneRip; lostG = gs * gs; }
   let n = normalize(vec3f(-sl.x, 1.0, -sl.y));
   // the unresolved slope variance: the footprint's (the mips) + the screen-space spread + a floor under the finest ripple
   // W3: the lanes roughen
