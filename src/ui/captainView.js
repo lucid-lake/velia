@@ -203,12 +203,33 @@ export function ensureCaptainCss() {
   if (!document.getElementById('lk-cv-css')) { const st = document.createElement('style'); st.id = 'lk-cv-css'; st.textContent = CSS; document.head.appendChild(st); }
 }
 
+// The no-go wedge (the sailing fact: a boat cannot sail closer than about 40-45 degrees to the true wind): a fixed half-angle
+// CAPTAIN.wedgeDeg about the true wind. The wind's direction on the water (heading + TWA) is smoothed with a time constant of TAU s,
+// so gusts and shifts swing the wedge gently, while the boat's own turn moves it at once. The apparent wind is not used: at low speed,
+// in irons or going astern it swings wildly, and the old leeway term (atan2(v, u)) reached 90-180 degrees there.
+//   const n = createNogoWedge(); n.step(state, tSeconds) -> { mid, half } (radians, mid off the bow, + to starboard)
+export const NOGO = { tau: 2.5 };
+export function createNogoWedge({ tau = NOGO.tau } = {}) {
+  const wrapA = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+  let dir = null, lastT = null;
+  return {
+    step(s, t = 0) {
+      const hd = s?.heading ?? 0, raw = hd + (s?.trueWind?.angle ?? 0);
+      const dt = lastT == null ? 0 : t - lastT; lastT = t;
+      // a still frame (same t), a first frame or a jump in time takes the wind as it is; a running clock eases toward it
+      if (dir == null || !(dt > 0) || dt > 5) dir = raw;
+      else dir = wrapA(dir + wrapA(raw - dir) * (1 - Math.exp(-dt / tau)));
+      return { mid: wrapA(dir - hd), half: CAPTAIN.wedgeDeg * DEG };
+    },
+  };
+}
+
 // The Coach's boat (2026-11-25): the one drawing shared by the cockpit's dial and Plan's map. coachBoat appends to an <svg viewBox="0 0
 // 100 100"> the no-go wedge and its edges, the plan (hull, port and starboard edges, sheets, boom, sails, mast, rudder), the apparent
 // wind's arrow, the trend chevron and, with coach, the words; draw(s) moves them all. scale() → { k, at, fs }: the plan's size (of 100),
 // its centre's height and the words' size, all in the viewBox's units. rows: the readings' three elements (coach) to fill, or null.
-//   const b = coachBoat({ svg, scale, coach, wedge, luffDeg, rows })   b.layout(), b.draw(s, { t, trend, nogo, cue }), b.posId, b.planG
-export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coach = null, wedge: wedgeMode = 'true', luffDeg = () => CAPTAIN.wedgeDeg, rows = null, bezel = null }) {
+//   const b = coachBoat({ svg, scale, coach, rows })   b.layout(), b.draw(s, { t, trend, nogo, cue }), b.posId, b.planG
+export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coach = null, rows = null, bezel = null }) {
   let K = 0.62, AT = 44, FS = 7;
   svg.insertAdjacentHTML('beforeend', `<path class="wedge" d=""/>
     <path class="nedge p" d=""/>
@@ -242,6 +263,7 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
   const rdSpeed = coach ? createReadout(READOUT.speed) : null, rdWind = coach ? createReadout(READOUT.wind) : null;
   const rdVmg = coach ? createReadout(READOUT.speed) : null, rdTgt = coach ? createReadout(READOUT.speed) : null;   // PRO's subdials, as steady
   let lastT = null;
+  const nogo = createNogoWedge();
   const C = coach ? { ww: q('.cg .ww'), lw: q('.cg .lw'), aw: q('.cg .aw'), r1: rows?.[0] ?? null, r2: rows?.[1] ?? null, r3: rows?.[2] ?? null } : null;
   const setT = (n, text, x, y, anchor) => { if (n.textContent !== text) n.textContent = text; if (!text) return; n.setAttribute('x', f1(x)); n.setAttribute('y', f1(y)); n.setAttribute('font-size', f1(FS)); if (anchor) n.setAttribute('text-anchor', anchor); };
   const setH = (n, html) => { if (!n) return; if (n._h !== html) { n._h = html; n.innerHTML = html; } };
@@ -288,8 +310,9 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
       trendEl.style.opacity = (0.5 + 0.45 * (trend.level ?? 0)).toFixed(2);
     } else trendEl.style.opacity = 0;
     // the no-go zone: a shaded wedge about the true wind, always there (it is the lesson), brighter as the bow comes inside it; its edges
-    // are the port (red) and starboard (green) close-hauled lines
-    const apparent = wedgeMode === 'apparent', mid = apparent ? awa : twa, at = Math.abs(mid), w = (apparent ? luffDeg(s) : CAPTAIN.wedgeDeg) * DEG;
+    // are the port (red) and starboard (green) close-hauled lines. A fixed half-angle (CAPTAIN.wedgeDeg) about the true wind, its
+    // direction smoothed over seconds (createNogoWedge); the same under engine or with the sails down: it is a fact of the wind
+    const nw = nogo.step(s, t), mid = nw.mid, at = Math.abs(mid), w = nw.half;
     const c0 = mid - w, c1 = mid + w, hot = at < w || nogoAsk || cue === 'wedge';
     const wp = (c) => leave(Math.sin(c), -Math.cos(c)).map(f1).join(' ');
     wedge.setAttribute('d', `M${f1(bx)} ${f1(by)} L${wp(c0)} A48 48 0 0 1 ${wp(c1)} Z`);
@@ -349,11 +372,10 @@ export function coachBoat({ svg, scale = () => ({ k: 0.62, at: 44, fs: 7 }), coa
 }
 
 // always: the wind circle is always visible, like the chart (owner, 2026-10-30): pinned from the start, V never hides it
-// wedge: 'true' (v1: the no-go wedge about the true wind, CAPTAIN.wedgeDeg) | 'apparent' (centred on the apparent wind arrow, its
-// half-angle luffDeg(state): the closest apparent wind the sails draw at); pos: the point of sail's word under the readings (from
+// pos: the point of sail's word under the readings (from
 // the true wind, pointOfSail.js); sectors(): the faint ring of the points of sail round the dial (a New player's)
 export function createCaptainView({ root = document.body, state = () => null, once = true, storage = globalThis.localStorage, always = false,
-  wedge: wedgeMode = 'true', luffDeg = () => CAPTAIN.wedgeDeg, pos: posOn = false, sectors = () => false, coach = null } = {}) {
+  pos: posOn = false, sectors = () => false, coach = null } = {}) {
   ensureCaptainCss();
   const el = document.createElement('div'); el.className = `lk-cv lk-rd${posOn && !coach ? ' pos' : ''}${coach ? ' coach' : ''}`;
   const pt = (deg, R) => `${f1(50 + Math.sin(deg * DEG) * R)} ${f1(50 - Math.cos(deg * DEG) * R)}`;
@@ -368,7 +390,7 @@ export function createCaptainView({ root = document.body, state = () => null, on
   let PLAN_K = 0.62, PLAN_AT = 44, FS = 7;
   const svg = el.querySelector('svg');
   const bezel = coach ? createProBezel({ host: el, kind: 'wind' }) : null;   // PRO's watch bezel round the face (proBezel.js)
-  const boat = coachBoat({ svg, scale: () => ({ k: PLAN_K, at: PLAN_AT, fs: FS }), coach, wedge: wedgeMode, luffDeg, rows: coach ? [el.querySelector('.rw.c1'), el.querySelector('.rw.c2'), el.querySelector('.rw.c3')] : null,
+  const boat = coachBoat({ svg, scale: () => ({ k: PLAN_K, at: PLAN_AT, fs: FS }), coach, rows: coach ? [el.querySelector('.rw.c1'), el.querySelector('.rw.c2'), el.querySelector('.rw.c3')] : null,
     bezel: bezel && { set(o) { bezel.set(o); if (el.classList.contains('pro') !== !!o.on) el.classList.toggle('pro', !!o.on); } } });
   svg.insertAdjacentHTML('beforeend', `<g class="plan">
     <path class="ln target" d=""/>

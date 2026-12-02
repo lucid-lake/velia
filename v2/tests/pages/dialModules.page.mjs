@@ -6,7 +6,7 @@
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the
 //     performance panel, the throttle, the fold tabs; no left-edge column
-//   the Coach: the no-go wedge centred on the apparent wind, its half-angle luffAwaDeg; the point of sail (no tack chip); SPEED and
+//   the Coach: the no-go wedge about the true wind (smoothed), its half-angle CAPTAIN.wedgeDeg; the point of sail (no tack chip); SPEED and
 //     WIND; no sector ring; no action word and no "feels N" ever (an eased jib: amber on the jib, nothing written, and the skipper's
 //     trim tip is not held); PRO's layer (2026-11-28) adds TWA by the point of sail and a watch bezel round each dial (the Coach's TWA
 //     pointer, target chevrons, VMG and TGT; the Chart's COG and mark chevrons and DPT), keeps SPEED where it is; windward, leeward and
@@ -22,7 +22,7 @@
 //     a real tap enlarges it with the words and the point of sail, and steps "⋯" out; a second tap brings it back
 // Run by `npm run test:pages:v2 -- dialModules`, or node v2/tests/pages/dialModules.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
-import { luffAwaDeg, BOAT } from '../../../src/sim/boat.js';
+import { CAPTAIN } from '../../../src/ui/captainView.js';
 import { nearestPoi } from '../../ui/dialsV2.js';
 
 const argv = process.argv.slice(2);
@@ -171,19 +171,19 @@ try {
     const t2 = await txt();
     check(!t2.aw && !t2.tw && !/VMG/.test(t2.c3) && !t2.bz?.on && !t2.cbz?.on && t2.ww === 'windward' && !t2.cog, `${w}×${h} PRO off again: the layer gone (${JSON.stringify(t2)})`);
     if (w === 1280) {
-      // the wind dial: the wedge about the apparent wind, its half-angle the luff angle
+      // the wind dial: the wedge about the true wind (eased over seconds), its half-angle CAPTAIN.wedgeDeg
       const wd = await page.evaluate(() => {
         const s = window.__velia.m4.ui.services.get('player').phys.state, d = document.querySelector('.lk-cv .wedge').getAttribute('d');
         const n = d.match(/-?\d+(\.\d+)?/g).map(Number);   // M bx by L x0 y0 A r r 0 0 1 x1 y1 Z
-        return { awa: s.apparentWind.angle, leeway: s.leeway ?? 0, n, pos: document.querySelector('.lk-cv .rw.c1 b')?.textContent, chip: document.querySelectorAll('.lk-cv .rw.c1 em').length,
+        return { twa: s.trueWind.angle, n, pos: document.querySelector('.lk-cv .rw.c1 b')?.textContent, chip: document.querySelectorAll('.lk-cv .rw.c1 em').length,
           c2: document.querySelector('.lk-cv .rw.c2')?.textContent, c3: document.querySelector('.lk-cv .rw.c3')?.textContent, fw: document.querySelectorAll('.lk-cv .cg .fw').length, arcs: document.querySelectorAll('.lk-cv .sect path').length,
           ww: document.querySelector('.lk-cv .cg .ww')?.textContent, lw: document.querySelector('.lk-cv .cg .lw')?.textContent };
       });
       const [bx, by, x0, y0] = wd.n, [x1, y1] = wd.n.slice(-2);
       const ang = (x, y) => Math.atan2(x - bx, -(y - by)) * 180 / Math.PI;
       const a0 = ang(x0, y0), a1 = ang(x1, y1), half = ((a1 - a0 + 540) % 360 - 180) / 2, mid = a0 + half;
-      const want = Math.round(luffAwaDeg(BOAT, wd.leeway)), awa = wd.awa * 180 / Math.PI;
-      check(Math.abs(((mid - awa + 540) % 360) - 180) < 1.5 && Math.abs(half - want) < 1.2, `the wedge centred on the apparent wind (mid ${mid.toFixed(1)}° vs AWA ${awa.toFixed(1)}°), half-angle ${half.toFixed(1)}° = luffAwaDeg ${want}°`);
+      const want = CAPTAIN.wedgeDeg, twa = wd.twa * 180 / Math.PI;
+      check(Math.abs(((mid - twa + 540) % 360) - 180) < 10 && Math.abs(half - want) < 1.2, `the wedge about the true wind (mid ${mid.toFixed(1)}° vs TWA ${twa.toFixed(1)}°), half-angle ${half.toFixed(1)}° = ${want}°`);
       check(['In irons', 'Close-hauled', 'Close reach', 'Beam reach', 'Broad reach', 'Running'].includes(wd.pos) && wd.chip === 0 && !/tack/i.test(wd.pos), `the point of sail, no tack chip ("${wd.pos}")`);
       check(/^SPEED\d+\.\dkn$/.test(wd.c2) && /^WIND\d+kn$/.test(wd.c3) && wd.fw === 0 && wd.ww === 'windward' && wd.lw === 'leeward', `SPEED, WIND, no "feels N", windward and leeward (${wd.c2} | ${wd.c3})`);
       check(wd.arcs === 0, `no sector ring for anyone (${wd.arcs})`);
