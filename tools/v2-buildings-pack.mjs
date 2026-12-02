@@ -33,7 +33,7 @@ export const RULES = Object.freeze({
   // two storeys) is redone: two storeys only on a big footprint and wide enough to carry the roof share, a share of those
   house: Object.freeze({ rolled: [3.5, 6.5], oneM: 3.2, lowM: 2.6, twoM: 6.1, twoShare: 0.3, twoMinM2: 150, pitch: [8 / 12, 12 / 12], roofShare: 0.45 }),
   lakeside: Object.freeze({ m: 150, stepM: 10, bearings: 24, waterM: -0.3 }),   // a house this near the lake faces it (render/buildings.js HOUSE.lakeM)
-  types: Object.freeze({ maxM: 20, marginM: 4,
+  types: Object.freeze({ maxM: 20, marginM: 4, maxLenM: 90, maxWidM: 30, tints: [0, 2, 4, 5, 7, 8],
     motel: Object.freeze({ levels: [1, 2], storeyM: 2.9, extraM: 0.5, pitch: 4 / 12, maxRoofM: 3.5 }),
     hotel: Object.freeze({ levels: [3, 3], storeyM: 3.1, extraM: 0.7, pitch: 9 / 12, maxRoofM: 8 }),
     condo: Object.freeze({ levels: [2, 3], storeyM: 2.9, extraM: 0.5, pitch: 10 / 12, maxRoofM: 6.5 }) }),
@@ -118,13 +118,13 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
     let style = 0;
     if (inBox(SETS.south.box, x, z) && kind !== KIND.high && shape.wall < RULES.types.maxM) {
-      const t = typeAt(types, x, z, len, wid, yaw);
+      const t = len <= RULES.types.maxLenM && wid <= RULES.types.maxWidM ? typeAt(types, x, z, len, wid, yaw) : null;   // (a shopping block holding a motel's point stays a block)
       if (t) { Object.assign(shape, typeShape(t, k, wid)); style = STYLE[t.type]; stats.typed = (stats.typed ?? 0) + 1; }
     }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
-    if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; }
+    if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
     // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
     if (r.kind === KIND.house && !style && inBox(SETS.south.box, x, z)) {
       const lk = lakeward(heightAt, x, z);

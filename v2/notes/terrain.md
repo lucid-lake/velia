@@ -798,6 +798,13 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
 
+- **Big blocks, round 2 (2026-12-02):** the typed blocks clad (hotel and condo board and batten, a batten every 0.32 m and its
+  shadow line; the motels' panel siding, grooves every 0.2 m and a joint every 1.22 m), floor trim lines with their shadow,
+  deeper balcony shadows, rain stains under the sills, broad weathering darker at the ground and under the eave; the other big
+  blocks the same board and batten and weathering, × 0.52 in value (a block read cream in a low sun), the coping and soffit dark;
+  the rusts and the ochre a step darker and browner (salmon in a low sun); a typed block's walls from the chart's darker chips;
+  a footprint over 90 × 30 m keeps its block (a shopping block held a motel's point); the foundations' stone and the blinds darker.
+
 ## The harbour in detail (docking phase 1: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
 
 The game's harbour is **Lakeside Marina**, 4041 Lakeshore Blvd, South Lake Tahoe (from 2026-11-27; v1's invented basin by

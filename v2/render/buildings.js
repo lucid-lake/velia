@@ -47,7 +47,7 @@ export const HOUSE = Object.freeze({
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
   wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
-  stone: 0x6f6a62, glass: 0x141a20, door: 0x3a281c,
+  stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
 // and how the vertex stage moves it (out along x by the rake, out along z by the eave, down by the eave's drop at the roof's
@@ -385,8 +385,8 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
     if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
-    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x6e6a62))}; }
-    if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x5e5b55))}; }
+    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x4c463e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline)
+    if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x3e3a34))}; }
     if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
   }
   if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
@@ -435,8 +435,16 @@ ${SHORE_LIGHT_WGSL}
     let yg = v.wl.y - v.ex.x;
     let fwx = max(fwidth(v.wl.x), 1e-4); let fwy = max(fwidth(v.wl.y), 1e-4);
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
-    A = desat(A, 0.3) * vec3f(1.06, 1.0, 0.9) * min(1.0, 0.2 / max(lum, 1e-3)) * (0.9 + 0.15 * vnoise(v.wl.xy * vec2f(0.15, 0.08) + id));
+    A = desat(A, 0.15) * min(1.0, 0.11 / max(lum, 1e-3)) * 0.52 * (0.9 + 0.15 * vnoise(v.wl.xy * vec2f(0.15, 0.08) + id));   // (× 0.52: stained wood in the sun, as the houses' walls; the block read cream in a low sun)   // (2026-12-02: darker, the chart's hue kept: a pale block read as stucco)
     let tower = v.ex.y > 1.5 && v.ex.y < 2.5;
+    if (!tower) {
+      // the cladding (2026-12-02, the owner: flat stucco): board and batten, a batten every 0.32 m and its shadow line, each
+      // board its own stain; broad weathering at 3 to 8 m, the wall darker toward the ground and under the coping; their mean
+      // when small
+      let fu = v.wl.x / 0.32; let fb = fract(fu); let fwb = fwx / 0.32; let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      A *= mix(1.0, (1.0 + 0.15 * band(fb, 0.0, 0.22, fwb * 0.5) - 0.3 * band(fb, 0.22, 0.34, fwb * 0.5)) * (0.93 + 0.14 * hash2(vec2f(floor(fu), id))), kB);
+      A *= (0.84 + 0.28 * vnoise(v.wl.xy * vec2f(0.14, 0.22) + id * 1.7)) * mix(0.82, 1.0, smoothstep(0.0, 2.5, yg)) * mix(0.78, 1.0, smoothstep(0.0, 1.4, v.wl.w));
+    }
     let gH = 4.0;
     let cx = v.wl.x / ${LOOK.colM.toFixed(2)}; let fx = fract(cx); let cxi = floor(cx);
     let fy = (yg - gH) / ${LOOK.floorM.toFixed(2)}; let fyy = fract(fy); let fl = floor(fy);
@@ -454,11 +462,11 @@ ${SHORE_LIGHT_WGSL}
     let gWin = mix(wA * 0.85, win - frameW, sharp) * upper;
     var B = A;
     B = mix(B, B * 0.78, mix((p1 - p0) * 0.8, recess, sharp));
-    B = mix(B, min(A * 1.35, vec3f(0.36)), mix(0.09, slab, sharp));
+    B = mix(B, min(A * 1.12, vec3f(0.2)), mix(0.09, slab, sharp));   // (the slab's band a little lighter than the wall, never a pale stripe)
     B = mix(B, B * 0.62, mix(0.14, slabShade, sharp) * (1.0 - slab));
     B = mix(B, ${v3(hexLin(0x2a2c2e))}, mix(0.15, rails, sharp) * select(0.0, 1.0, hb > 0.5 && !tower) * 0.7);
     let curtain = select(0.0, 1.0, hash2(vec2f(cxi * 1.7 + id, fl * 3.1)) < 0.3);   // drawn blinds and curtains in some windows
-    B = mix(B, mix(${v3(hexLin(0x101418))}, ${v3(hexLin(0x6d6253))}, curtain * sharp + 0.3 * 0.4 * (1.0 - sharp)), gWin);
+    B = mix(B, mix(${v3(hexLin(0x101418))}, ${v3(hexLin(0x4c4338))}, curtain * sharp + 0.3 * 0.4 * (1.0 - sharp)), gWin);
     A = mix(A, B, upper);
     // the ground floor
     let gf = 1.0 - smoothstep(-fwy, fwy, yg - gH);
@@ -483,10 +491,30 @@ ${SHORE_LIGHT_WGSL}
     // a house's walls: lap siding, corner boards, a stone foundation, framed windows on a bay, a door; weathered
     let yg = v.wl.y - v.ex.x;   // over the mean ground
     let fwy = max(fwidth(v.wl.y), 1e-4); let fwx = max(fwidth(v.wl.x), 1e-4);
-    let bu = v.wl.y / ${HOUSE.boardM.toFixed(3)}; let bf = fract(bu); let bsh = 1.0 - smoothstep(0.25, 0.7, fwy / ${HOUSE.boardM.toFixed(3)});
-    let lip = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.22, bf));
-    A *= mix(1.0 - 0.22 * 0.12, lip * (0.95 + 0.1 * hash2(vec2f(floor(bu), id))), bsh);
+    let st0 = (u32(v.info.y + 0.5) >> 4u) & 15u;
+    if (st0 == ${STYLE.hotel}u || st0 == ${STYLE.condo}u) {
+      // (2026-12-02, the owner: the big blocks read as flat stucco) board and batten: 0.3 m boards, a 7 cm batten over each
+      // joint catching the light and its shadow line beside it, each board its own stain; kept at the distance the strip is
+      // seen from (the battens a pixel or two at 300 m), their mean below that
+      let per = 0.32; let fu = v.wl.x / per; let fb = fract(fu); let fwb = fwx / per;
+      let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      let bat = band(fb, 0.0, 0.22, fwb * 0.5); let sl = band(fb, 0.22, 0.34, fwb * 0.5);
+      A *= mix(1.0, (1.0 + 0.16 * bat - 0.3 * sl) * (0.93 + 0.14 * hash2(vec2f(floor(fu), id + 3.0))), kB);
+    } else if (st0 == ${STYLE.motel}u) {
+      // a motel's panel siding: grooves every 0.2 m, a panel joint every 1.22 m, the panels' paint faded unevenly
+      let fu = v.wl.x / 0.2; let fwb = fwx / 0.2; let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      let gr = band(fract(fu), 0.0, 0.12, fwb * 0.5); let pj = band(fract(v.wl.x / 1.22), 0.0, 0.03, fwx / 2.44);
+      A *= mix(0.97, (1.0 - 0.25 * gr) * (1.0 - 0.3 * pj) * (0.92 + 0.16 * hash2(vec2f(floor(v.wl.x / 1.22), id + 9.0))), kB);
+    } else {
+      let bu = v.wl.y / ${HOUSE.boardM.toFixed(3)}; let bf = fract(bu); let bsh = 1.0 - smoothstep(0.25, 0.7, fwy / ${HOUSE.boardM.toFixed(3)});
+      let lip = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.22, bf));
+      A *= mix(1.0 - 0.22 * 0.12, lip * (0.95 + 0.1 * hash2(vec2f(floor(bu), id))), bsh);
+    }
     A *= 0.86 + 0.22 * vnoise(vec2f(v.wl.x * 0.6, v.wl.y * 0.12) + id);   // weathering streaks
+    if (st0 != 0u) {
+      // a big block's weathering: broad faded and stained patches at 3 to 8 m, darker toward the ground and under the eave
+      A *= (0.84 + 0.28 * vnoise(v.wl.xy * vec2f(0.14, 0.22) + id * 1.7)) * mix(0.86, 1.0, smoothstep(0.0, 2.5, v.wl.y - v.ex.x)) * mix(0.8, 1.0, smoothstep(0.0, 1.6, v.wl.w));
+    }
     A *= mix(0.82, 1.0, smoothstep(0.0, 1.2, yg - ${HOUSE.footM.toFixed(2)}));   // the splash line
     let trimC = select(${v3(hexLin(HOUSE.trim[0]))}, ${v3(hexLin(HOUSE.trim[1]))}, hb > 0.6);
     let corner = 1.0 - band(v.wl.x, -v.wl.z + ${HOUSE.cornerM.toFixed(2)}, v.wl.z - ${HOUSE.cornerM.toFixed(2)}, fwx * 0.5);
@@ -513,7 +541,7 @@ ${SHORE_LIGHT_WGSL}
     let g = mix(mean, glassIn, sharp); let fr = mix(mean * 0.35, win - glassIn, sharp);
     A = mix(A, trimC, fr);
     let cur = select(0.0, 1.0, hash2(vec2f(ci * 1.3 + id, fl * 2.7 + 5.0)) < 0.3);
-    A = mix(A, mix(${v3(hexLin(HOUSE.glass))}, ${v3(hexLin(0x75695a))}, cur * sharp + 0.12 * (1.0 - sharp)), g);
+    A = mix(A, mix(${v3(hexLin(HOUSE.glass))}, ${v3(hexLin(0x4c4338))}, cur * sharp + 0.12 * (1.0 - sharp)), g);   // (the blinds a muted dark linen: a pale one read as a white pane)
     rough = mix(rough, 0.12, g);
     if (isDoor) { let dr = band(uy, 0.0, 2.1, fwy * 0.5); A = mix(A, ${v3(hexLin(HOUSE.door))}, dr * band(abs(v.wl.x - v.ex.y), -1.0, 0.47, fwx * 0.5)); }
     if (motel && frontW && mat == 1u && fl >= 0.0 && fl < storeys) {
@@ -526,12 +554,24 @@ ${SHORE_LIGHT_WGSL}
       // top rail and pickets in front (filtered to their mean when small); a condo's decks broken by the units' fins
       let upF = fl >= 1.0 && fl < storeys;
       let slab = band(uy, 0.0, 0.22, fwy * 0.5) * select(0.0, 1.0, upF);
-      let shade = band(uy, stM - 0.75, stM, fwy * 0.5) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
+      let shade = band(uy, stM - 1.1, stM, fwy * 0.5) * smoothstep(stM - 1.1, stM, uy) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
       let rail = band(uy, 0.22, 1.1, fwy * 0.5) * select(0.0, 1.0, upF);
       let pick = mix(0.35, band(fract(v.wl.x / 0.14), 0.0, 0.3, fwx / 0.28) + band(uy, 1.0, 1.1, fwy * 0.5), sharp);
       A = mix(A, A * 0.55, shade * 0.8);
       A = mix(A, ${v3(hexLin(0x3b342c))}, slab);
       A = mix(A, ${v3(hexLin(0x2c2924))}, rail * min(pick, 1.0) * 0.85);
+    }
+    if (style != 0u && mat == 1u && storeys > 1.5) {
+      // the floor lines: a trim board (a darker band with its shadow under it) at every floor
+      let fb2 = band(uy, stM - 0.18, stM, fwy * 0.5) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
+      let fs2 = band(uy, 0.0, 0.12, fwy * 0.5) * select(0.0, 1.0, fl >= 1.0 && fl < storeys);
+      A = mix(A, trimC * 0.8, fb2 * 0.85); A *= 1.0 - 0.3 * fs2;
+    }
+    if (style != 0u && mat == 1u) {
+      // the stains under each window's sill, run down by the rain (each its own length)
+      let dl = 0.6 + 1.0 * hash2(vec2f(ci, fl + id * 0.3));
+      let drip = band(ux - wx0, -ww * 0.85, ww * 0.85, fwx * 0.5) * band(uy, wy0 - dl, wy0, fwy * 0.5) * smoothstep(wy0 - dl, wy0, uy) * select(0.0, 1.0, has);
+      A *= 1.0 - 0.18 * drip * (0.5 + vnoise(vec2f(v.wl.x * 3.0, v.wl.y * 0.6) + id));
     }
     if (condo && mat == 1u) {
       // the units' fins: a dark board every two bays, wall to eave

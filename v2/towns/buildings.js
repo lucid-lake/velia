@@ -55,9 +55,9 @@ export function setsFor(x, z) {
 // olive, ochre, brown, rust or dark green; no white, cream or grey on the chart), the roofs dark and matte, the
 // high-rises' four facades, and the parts' colours (steel, a white hull, the cable, the cabins, the boats' topsides, a deck)
 // walls: olive, dark ochre, brown, rust, umber, dark olive, ochre, forest green, rust brown
-export const WALLS = Object.freeze([0x5a5236, 0x6b5434, 0x4c3a28, 0x6e4630, 0x5a4330, 0x4a4c30, 0x7a6038, 0x34432f, 0x64432e]);
+export const WALLS = Object.freeze([0x5a5236, 0x6b5434, 0x4c3a28, 0x5c3e2c, 0x5a4330, 0x4a4c30, 0x6e5836, 0x34432f, 0x553b2b]);   // (the rusts and the ochre a step darker and browner: in a low sun they read salmon, 2026-12-02)
 export const ROOFS = Object.freeze([0x2e2a27, 0x3a2f27, 0x2f3a2f, 0x403f3d, 0x4a3426, 0x262b2c, 0x37403a]);
-export const BIG = Object.freeze([0x7a6648, 0x6b5640, 0x5f5a40, 0x735440, 0x5a4c38]);   // the big blocks: the same chart, a step lighter
+export const BIG = Object.freeze([0x6e5c42, 0x63503c, 0x5a563e, 0x5f4634, 0x544836]);   // the big blocks: the same chart, a step lighter
 export const BIG_ROOF = 0x45433f;
 export const FACADE = Object.freeze([0, 0x46524f, 0x3b3a35, 0x7a604a, 0xb3a994]);
 export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4]);
