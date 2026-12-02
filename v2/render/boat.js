@@ -1077,6 +1077,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       if (glb) {
         if (shadow) gm.bindVB(pass, false); else { pass.setBindGroup(3, gm.bg); gm.bindVB(pass); pass.setPipeline(reg.get(underPipe(reg, 'boat-glb'))); }
         pass.setBindGroup(2, g2, [(r.base + RIVAL_SLOT.glb) * STRIDE]);
+        if (!shadow) {   // the companionway's opening, as the player's boat shows it at every distance (the cabin, then the portal's depth)
+          pass.setPipeline(reg.get('boat-glb-cabin')); { const g = gm.range('cabin'); if (g.count) { pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; drawnTriangles += g.count / 3; } }
+          pass.setPipeline(reg.get('boat-glb-portal')); { const g = gm.range('portal'); if (g.count) { pass.drawIndexed(g.count, 1, g.first); c.calls++; } }
+          pass.setPipeline(reg.get(underPipe(reg, 'boat-glb')));
+        }
         for (const name of RIVAL_RANGES) { const g = gm.range(name); if (!g.count) continue; pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; if (!shadow) drawnTriangles += g.count / 3; }
       }
       if (r.pose.bare) continue;   // at anchor: bare poles, no cloth drawn
@@ -1318,8 +1323,10 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       pass.setBindGroup(1, sky.skyBG);
       const glb = gm.ready;
       const glbDraw = (name, slot) => { const g = gm.range(name); if (!g.count) return; pass.setBindGroup(2, bg, [slot * STRIDE]); pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; drawnTriangles += g.count / 3; };
-      if (glb && gm.lod.near) {
-        // M3b: the cabin first, then the portal's depth (cockpitLook.js: where the opening is seen, the hull's face behind it fails)
+      if (glb) {
+        // M3b: the cabin first, then the portal's depth (cockpitLook.js: where the opening is seen, the hull's face behind it fails).
+        // At every distance: the companionway is an open doorway under the dodger, so the far and the near boat show the same dark
+        // opening (the far set once left the hull's white face there, which turned black when the eye came inside 15 m)
         pass.setBindGroup(3, gm.bg); gm.bindVB(pass);
         pass.setPipeline(reg.get('boat-glb-cabin')); glbDraw('cabin', SLOT.glb);
         pass.setPipeline(reg.get('boat-glb-portal')); glbDraw('portal', SLOT.glb);
