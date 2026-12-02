@@ -44,6 +44,8 @@ export const V2_ROWS = Object.freeze([
   str('sup', 'the stand-up paddleboarders off South Lake\'s beach (v2/living/sup.js; src/core/features.js paddleboards): ?sup=0 off, =1 full (a phone too), =lite two boards'),
   str('glassboat', 'the glass boat, "Velia Travel", and her clear kayaks (src/core/features.js glassBoat): ?glassboat=0 off, =1 full (a phone too), =lite the weak GPU\'s'),
   str('paddle', 'the paddle-wheeler (src/core/features.js paddleWheeler; on her route in play): ?paddle=0 off; ?paddle=x,z,heading[,kn] places her straight for review (world m, m, degrees true, knots: 8 by default; 0 lies stopped)'),
+  str('heli', 'the sightseeing helicopters (v2/sim/helicopter.js; src/core/features.js helicopters): ?heli=0 off, =1 on (any device, a capture too), =lite the mid and far LODs, =near[,m[,s]] one flyby past the boat (closest m abeam at 60 s; s pre-rolls it) for captures'),
+  num('helit', 0, 'the sightseeing helicopters\' clock run on by this many seconds after the start\'s placement (captures of a natural pass; v2/living/helicopters.js)'),
   str('power', 'South Lake\'s runabouts and jet ski (v2/living/powerTraffic.js; src/core/features.js powerBoats; a South Lake start only): ?power=0 off, =full|lite|phone that tier (=1: full)'),
   str('tourt', 'the glass boat\'s timetable pinned: s into her loop (0: arriving at the head of the bay\'s stop; v2/sim/tourBoat.js tourPhase) in place of the clock\'s natural schedule (the evidence\'s stills)'),
   str('bag', 'the stowed main\'s lazy bag colour (render/boat/boomBag.js): ?bag=canvas the boat\'s canvas (the dodger\'s), =navy navy'),

@@ -17,6 +17,8 @@ import { createKayaksPlugin } from './kayaks.js';
 import { createTourBoatPlugin } from './tourBoat.js';
 import { createPaddlePlugin } from './paddleWheeler.js';
 import { createPowerPlugin } from './powerBoats.js';
+import { createHeliPlugin } from './helicopters.js';
+import { createSun } from '../sim/sun.js';
 import { trafficOf } from '../sim/regions.js';
 import { pageSettings } from '../ui/settingsStore.js';   // Tessie's row: her sound's switches, her key hints
 import { reducedNow } from '../sim/steadyCamera.js';
@@ -167,6 +169,48 @@ const PADDLE = {
   },
   stats: (p) => ({ paddle: p?.stats() ?? null }),
   hook: (p) => ({ paddle: p }),
+};
+
+// the sightseeing helicopters (living/helicopters.js): two R44s on the real tours' routes, the first pass shifted to the player's
+// start; opaque bodies with the birds (scene.solid2), the rotors' blended discs after the sky (scene.clear), their nav lights, their
+// sound on the page's; on the living clock (real seconds); none in a race. A capture or an automated browser: only with ?heli=
+// sunset on the map's day (the sun's centre 0.83° under the horizon), searched once: the sunset flight's take-off is 30 min before it
+let heliSunsetH = null;
+const heliSunset = () => { if (heliSunsetH == null) { const sun = createSun(); let lo = 17, hi = 23; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (sun.sunAt(m).elevDeg > -0.83) lo = m; else hi = m; } heliSunsetH = (lo + hi) / 2; } return heliSunsetH; };
+const heliCardUp = () => { const r = globalThis.document?.getElementById?.('lk-load'); return !!r && r.dataset.state !== 'gone'; };
+// the player's start for the first pass: where the boat is and the way the camera will look (a berth: toward the open lake, where the
+// harbour pilot takes her), the sails' side of the frame (the wind over the starboard side: the sails to port, the frame's left)
+const heliBirth = (c, first, out = false) => {
+  const s = c.B?.state; if (!s) return null;
+  const sp = first && c.sailBirth ? c.startPose : null, x = sp ? sp.x : s.x, z = sp ? sp.z : s.z;
+  const berth = !out && !!(c.B?.sea?.berthed ?? sp?.berth), lake = CURRENT_WATERS.terrain?.lakeCentre ?? [x, z - 1000];
+  const hd = berth ? Math.atan2(lake[0] - x, -(lake[1] - z)) * 180 / Math.PI : sp ? sp.headingDeg ?? 0 : (s.heading ?? 0) * 180 / Math.PI;
+  const wd = c.windField?.sample?.(x, z, 0)?.dirDeg;
+  const sailSide = !berth && Number.isFinite(wd) ? ((((wd - hd + 540) % 360) - 180) > 0 ? -1 : 1) : 0;
+  return { x, z, headingDeg: hd, berth, sailSide };
+};
+const HELI = {
+  id: 'heli', group: 'boatfx', createAt: 'living', statsAt: 'lake',
+  on: (c) => c.boatOn && c.feature('helicopters').tier !== 'off' && (c.flags.heli != null || !globalThis.navigator?.webdriver),
+  create: (c) => createHeliPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, flags: c.flags, tier: c.feature('helicopters').tier }),
+  at: {
+    boat: (h, c) => {
+      const { B } = c;
+      if (!B) return;
+      const s = B.state, boat = { x: s.x, z: s.z, headingDeg: (s.heading ?? 0) * 180 / Math.PI };
+      h.attach({ groundAt: (x, z) => c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: heliBirth(c, true), boat, sunsetH: heliSunset(), birthNow: (out = false) => heliBirth(c, false, out) });
+    },
+    'audio.late': (h, c, audio) => h.setAudio(audio),
+    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race }),
+    'night.lights': (h, c, n, out, o) => (o.on && !c.regatta?.on ? n + h.lights(out, n * 8, { sunElevDeg: o.sunElevDeg }) : n),
+    'scene.solid2': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.draw(pass, cc); },
+    'scene.clear': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.drawRotors(pass, cc); },
+    // held while the menu card is up (the scene is behind the chart: the first pass counts from the player's first look), then
+    // placed again for where and when the player sets out
+    'sim.living': (h, c, dt) => { if (!c.P.headless && heliCardUp()) { h.hold(); return; } const s = c.B?.state; h.post(dt, { hour: c.clock.hour, rate: (c.clock.rate ?? 0) * (c.P.speed ?? 1), player: s ? { x: s.x, z: s.z, heading: s.heading ?? 0 } : null }); },
+  },
+  stats: (h) => ({ heli: h?.stats() ?? null }),
+  hook: (h) => ({ heli: h }),
 };
 
 // South Lake's power traffic (phase C; living/powerBoats.js, living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski
@@ -557,15 +601,15 @@ export const FIREWORKS = {
   hook: (fw) => ({ fireworks: fw }),   // the show (stats, the state, the GPU side)
 };
 
-export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE];
+export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE];
 
 export const ORDER = {
-  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'crew'],
+  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
   'create.fireworks': ['fireworks'],
   'create.anchorage': ['anchored', 'busy'],
-  boat: ['anchored', 'tour', 'busy', 'paddle', 'power'],
+  boat: ['anchored', 'tour', 'busy', 'paddle', 'power', 'heli'],
   'boot.night': ['fireworks'],
   'boot.pipes': ['fireworks'],
   'graph.post': ['fireworks'],
@@ -574,22 +618,22 @@ export const ORDER = {
   'start.pose': ['fireworks'],
   attach: ['fireworks', 'kayaks', 'tessie'],
   audio: ['kayaks', 'tessie'],
-  'audio.late': ['tour', 'power'],
+  'audio.late': ['tour', 'power', 'heli'],
   'audio.prepare': ['birds'],
   music: ['birds'],
   'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds'],
-  'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power'],
+  'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
   'fill.living': ['kayaks', 'crew', 'tessie'],
   'fill.birds': ['birds'],
-  'night.lights': ['anchored', 'tour', 'paddle'],
+  'night.lights': ['anchored', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
-  'scene.solid2': ['birds', 'fireworks'],
+  'scene.solid2': ['birds', 'fireworks', 'heli'],
   'scene.solid3': ['tour', 'paddle', 'power'],
   'scene.water': ['birds', 'tour'],
   'scene.mirror': ['kayaks', 'tessie'],
   'scene.light': ['fireworks'],
-  'scene.clear': ['tour'],
-  'sim.living': ['kayaks', 'crew'],
+  'scene.clear': ['tour', 'heli'],
+  'sim.living': ['kayaks', 'crew', 'heli'],
   'sim.tessie': ['tessie'],
   'camera.cruise': ['fireworks'],
   'camera.race': ['fireworks'],
@@ -605,5 +649,5 @@ export const ORDER = {
   'stats.tessie': ['tessie'],
   'stats.birds': ['birds'],
   'stats.show': ['fireworks'],
-  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power'],
+  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
 };

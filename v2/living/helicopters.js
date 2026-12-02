@@ -1,0 +1,66 @@
+// The sightseeing helicopters' plug-in for v2/main.js (src/core/features.js helicopters): the sim (v2/sim/helicopter.js), their
+// drawing (v2/render/helicopter.js: two pipelines, a body and a rotor draw a helicopter), their sound (living/helicopter-sound.js) and
+// their nav lights in the night's glow records. The tracks are built once the boat exists (the terrain under the routes is in by
+// then), the fleet placed for the start's hour with the first pass shifted to the player's start (cheat on when: within two
+// minutes); from there they fly on the living clock (real seconds). ?heli=near[,m[,s]] flies one helicopter past the boat instead.
+//   const HP = createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier })
+//   HP.attach({ groundAt, hour, seed, birth, boat, sunsetH })   once the boat exists;   HP.post(dt, { hour, player })   the living clock
+//   HP.fill(eye, sunElevDeg, { race })   once a frame;   HP.draw(pass, c)   HP.drawRotors(pass, c)   HP.lights(out, o, opts)   HP.stats()
+import { buildTracks, createHelicopters, flybyTrack, parseHeli, DAY } from '../sim/helicopter.js';
+import { createHeliRender } from '../render/helicopter.js';
+import { createHeliSound } from './helicopter-sound.js';
+
+const OUT_M = 200;   // m from the slip: out of the marina's basin
+
+export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full' }) {
+  const opt = parseHeli(flags.heli);
+  const R = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
+  let S = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null;
+  const self = {
+    on: true,   // the harness's A/B (hook.heli.on)
+    get sim() { return S; }, get tracks() { return tracks; }, render: R, opt,
+    attach({ groundAt = () => 0, hour = 15, seed = 1, birth = null, boat = null, sunsetH = DAY.sunsetH, birthNow = null } = {}) {
+      self.birthNow = birthNow;
+      const g = (x, z) => { const h = groundAt(x, z); return Number.isFinite(h) ? h : 0; };
+      tracks = buildTracks({ groundAt: g }); self.birth = birth; berthAt = birth?.berth ? { x: birth.x, z: birth.z } : null;
+      if (opt.mode === 'near' && boat) {
+        const track = flybyTrack({ x: boat.x, z: boat.z, headingDeg: boat.headingDeg ?? 0, distM: opt.distM, groundAt: g });
+        S = createHelicopters({ tracks, hour, seed, sunsetH, flyby: { track, t0: opt.t0 } });
+      } else S = createHelicopters({ tracks, hour, seed, sunsetH, birth });
+      const pre = Math.max(0, Math.min(7200, parseFloat(flags.helit) || 0));   // ?helit=: a capture's pre-roll of the fleet's clock
+      for (let t = 0; t < pre; t += 0.5) S.post(Math.min(0.5, pre - t), { hour });
+      return self;
+    },
+    setAudio(audio) { if (!sound && audio && tier === 'full') sound = createHeliSound({ audio }); },
+    hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
+    post(dt, ctx = {}) {
+      if (!S) return;
+      if (held) { held = false; if (opt.mode !== 'near') { const b = self.birthNow?.() ?? null; self.birth = b ?? self.birth; S.place(ctx.hour ?? 15, b); berthAt = b?.berth ? { x: b.x, z: b.z } : null; } }
+      // a berth start: the harbour pilot has her out on open water (OUT_M from the slip): the first pass timed again for the camera's
+      // open view on her real heading (no helicopter within sight is moved)
+      const pl = ctx.player;
+      if (berthAt && pl && Math.hypot(pl.x - berthAt.x, pl.z - berthAt.z) > OUT_M) {
+        berthAt = null;
+        const b = self.birthNow?.(true) ?? null;
+        if (b) { self.birth = b; S.place(ctx.hour ?? 15, b, { keepM: 5000 }); }
+      }
+      S.post(dt, ctx);
+    },
+    fill(eye, sunElevDeg, { race = false } = {}) {
+      lastEye = eye; active = !race && self.on;
+      if (!S || !active) { R.update(null); sound?.update(null, eye); return; }
+      R.update(S.helis, { eye, sunElevDeg });
+      sound?.update(S.helis, eye);
+    },
+    draw(pass, c) { if (S && active) R.draw(pass, c); },
+    drawRotors(pass, c) { if (S && active) R.drawRotors(pass, c); },
+    lights(out, o, opts) { return S && active ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },
+    stats() {
+      if (!S) return null;
+      return { tier, mode: opt.mode, birth: self.birth ? { x: Math.round(self.birth.x), z: Math.round(self.birth.z), headingDeg: Math.round(self.birth.headingDeg), sailSide: self.birth.sailSide ?? 0, berth: !!self.birth.berth } : null, shift: S.stats.shift, departures: S.stats.departures, sunset: S.stats.sunset, cuts: S.stats.cuts,
+        helis: S.helis.map((H) => ({ id: H.id, flight: H.flight, tIn: +H.tIn.toFixed(1), on: H.pose.on, x: Math.round(H.pose.x), y: Math.round(H.pose.y), z: Math.round(H.pose.z), kn: +(H.pose.v / 0.514444).toFixed(0), bankDeg: +(H.pose.bank * 180 / Math.PI).toFixed(1), pitchDeg: +(H.pose.pitch * 180 / Math.PI).toFixed(1), headingDeg: +(H.pose.heading * 180 / Math.PI).toFixed(1) })),
+        render: { ...R.stats }, sound: sound ? { ...sound.stats } : null };
+    },
+  };
+  return self;
+}
