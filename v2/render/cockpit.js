@@ -254,7 +254,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   const peekView = peekTex.createView();
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, mbgl, cbgl] });
   const peekMod = device.createShaderModule({ label: 'ck-peek', code: PEEK_WGSL });
-  const peekPipe = device.createRenderPipeline({ label: 'ck-peek', layout: 'auto', vertex: { module: peekMod, entryPoint: 'vs' }, fragment: { module: peekMod, entryPoint: 'fs', targets: [{ format: hdrTarget.format }] }, primitive: { topology: 'triangle-list' } });
+  reg.add('ck-peek', { layout: 'auto', vertex: { module: peekMod, entryPoint: 'vs' }, fragment: { module: peekMod, entryPoint: 'fs', targets: [{ format: hdrTarget.format }] }, primitive: { topology: 'triangle-list' } });   // async with the cockpit's others (engine/pipelines.js): no blocking compile at load
   const peekSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   const peekU = device.createBuffer({ label: 'ck-peek-rect', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   let peekSrc = null, peekBG = null;
@@ -390,6 +390,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       },
       encode(enc, ts) {
         if (!json?.lens || !shown || !ck.on || !peekSrc) return false;
+        const peekPipe = reg.get('ck-peek');
         peekBG ??= device.createBindGroup({ layout: peekPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: peekSrc }, { binding: 1, resource: peekSamp }, { binding: 2, resource: { buffer: peekU } }] });
         const p = enc.beginRenderPass({ label: 'ck-peek', colorAttachments: [{ view: peekView, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }], ...(ts ? { timestampWrites: ts } : {}) });
         p.setPipeline(peekPipe); p.setBindGroup(0, peekBG); p.draw(3); p.end();

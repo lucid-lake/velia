@@ -274,3 +274,53 @@ test('perf(v2) phone build: delayMs (?pipedelay=) waits before each build, one a
   const t1 = performance.now(); await fast.buildAll();
   budget(performance.now() - t1, 40, 'no delay by default');
 });
+
+// item 5 of the WebGPU scan (async pipelines, warm-up in loading): the load issues every build at once, the caption's count
+// follows the completions as they land (not the issue order), a failed build still reaches n/N and rejects (the card shows
+// the error, never hangs), and no v2 source calls the blocking createRenderPipeline / createComputePipeline
+const gated = () => {
+  const open = new Map(), calls = { issued: [] };
+  const later = (d) => new Promise((ok, no) => { calls.issued.push(d.label); open.set(d.label, { ok: () => ok({ label: d.label }), no: () => no(new Error(`compile failed: ${d.label}`)) }); });
+  return { calls, open, createShaderModule: ({ label }) => ({ label, getCompilationInfo: async () => ({ messages: [] }) }),
+    createRenderPipelineAsync: later, createComputePipelineAsync: later, pushErrorScope() {}, popErrorScope: async () => null };
+};
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('item 5: buildAll issues every pipeline before any resolves; the live count follows the completions', async () => {
+  const dev = gated(), reg = createPipelineRegistry(dev, {});
+  for (const n of ['a', 'b', 'c']) reg.add(n, {});
+  reg.add('k', { compute: {} });
+  const seen = [];
+  const p = reg.buildAll({ onBuilt: (k, n) => seen.push(`${k}/${n}`) });
+  await tick();
+  assert.deepEqual(dev.calls.issued, ['a', 'b', 'c', 'k'], 'all four in flight at once, in declaration order');
+  assert.deepEqual(seen, ['0/4'], 'nothing counted before a build lands');
+  dev.open.get('c').ok(); await tick(); await tick();
+  assert.deepEqual(seen, ['0/4', '1/4'], 'the first completion counts, whichever it is');
+  for (const n of ['k', 'a', 'b']) dev.open.get(n).ok();
+  assert.equal(await p, 4);
+  assert.deepEqual(seen, ['0/4', '1/4', '2/4', '3/4', '4/4']);
+});
+
+test('item 5: a failed build reaches n/N and rejects within the budget (the card shows it, never waits forever)', async () => {
+  const dev = gated(), errors = [], reg = createPipelineRegistry(dev, { errors });
+  reg.add('a', {}); reg.add('bad', {});
+  const seen = [];
+  const p = reg.buildAll({ onBuilt: (k, n) => seen.push(`${k}/${n}`) });
+  await tick();
+  dev.open.get('bad').no(); dev.open.get('a').ok();
+  const t = Date.now();
+  await assert.rejects(p, /pipeline "bad" failed: compile failed: bad/);
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(seen.at(-1), '2/2'); assert.equal(errors.length, 1); assert.equal(reg.failure.name, 'bad');
+});
+
+test('item 5: no v2 source builds a pipeline with the blocking call', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..'), hits = [];
+  const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (f === 'tests' || f === 'node_modules') continue; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.js') && /\.create(Render|Compute)Pipeline\(/.test(readFileSync(p, 'utf8'))) hits.push(p.slice(root.length + 1)); } };
+  walk(root);
+  assert.deepEqual(hits, []);
+});
