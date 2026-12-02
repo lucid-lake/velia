@@ -127,7 +127,7 @@ function table(tab, d, L) {
   return vs[n - 1];
 }
 export const radiusAt = (d, L) => table(PROFILE, d, L);
-export const heightAt = (d, L) => table(PROFILE, d, L) * table(HF, d, L) + (d > 2.3 && d < L - 1.4 ? 0.15 : 0);   // the scutes on the back
+export const heightAt = (d, L) => table(PROFILE, d, L) * table(HF, d, L) + (d > 2.3 && d < L - 1.4 ? 0.27 : 0);   // the scutes on the back (the model's 0.15) and the drawn keel and crest over them (render/tessie.js SHAPE, CREST: up to 0.12)
 
 // ---- M2: the rig (a spine chain of N frames) and its clips ----
 // A clip is a layer of channels over the sighting's clock, blended by its weight: the body's depth, the humps, the neck's
@@ -192,9 +192,15 @@ export function biteBeats(kind, t, hit = null) {
   if (t >= t4) steer = 1;
   return { phase, wind: wind * B.draw, coil, unfold, reach, gape: Math.max(0, gape), shake, roll, steer, contactAt: t2, dur: t4 };
 }
+// a sighting's neck (round 3): the S's bend (rad, back low and forward high), the head's droop at the top (rad), the slow look-about
+// sway (rad at the head, its period s)
+export const NECK = Object.freeze({ s: 0.32, droop: 0.2, sway: 0.16, swayS: 7.5 });
+// a moving body's waterline code for the creature map (render/creature-map.js bodyH): its heading a (rad, atan2 of the forward z
+// over x) and its pace q (her speed over her cruise, 0 to 1.9) in one float; 0 (the osprey's foam patch) is no body
+export const bodyCode = (a, q) => Math.round(Math.max(0, Math.min(1.9, q)) * 16) * 8 + (Math.atan2(Math.sin(a), Math.cos(a)) + Math.PI) + 0.5;
 // the humps' profile (objects round 2): the crest narrowed and the wave skewed (both 0: an even cosine), each hump's size 1 − vary to 1
 // over span wavelengths
-export const HUMP = Object.freeze({ narrow: 0.2, skew: 0.45, vary: 0.18, span: 2.6 });
+export const HUMP = Object.freeze({ narrow: 0.05, skew: 0.45, vary: 0.18, span: 2.6 });
 // her swim's gaits: the hump wave (m, λ m), the side sway behind 7 m (m, λ m), the flipper's paddle (°, Hz); blended over
 // 0.6 s by her pace and depth; the waves' phases advance with the distance she swims (never sliding)
 export const GAIT = Object.freeze({
@@ -209,7 +215,7 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
   const N = T.N, ds = () => L / (N - 1);
   const spine = new Float32Array(N * 8);
   const broke = new Uint8Array(N), above = new Uint8Array(N), lastRing = new Float32Array(N).fill(-1e9), prevY = new Float32Array(N);
-  const st = { phase: 'idle', visible: false, t: 0, spine, wetAge: 0, centre: [0, 0], radius: L, water: { kelvin: [], rings: [], contacts: [], skill: [], reach: 0 }, events: [], rising: [], clips: [], clear: Infinity, held: 0 };
+  const st = { phase: 'idle', visible: false, t: 0, spine, wetAge: 0, centre: [0, 0], radius: L, water: { kelvin: [], rings: [], contacts: [], boils: [], skill: [], reach: 0 }, events: [], rising: [], clips: [], clear: Infinity, held: 0 };
   // M3: the boat's solid shape (posed each step from the boat's drawn pose) and the least gap seen per sighting
   const clear = createBoatClear();
   let boatPosed = false;
@@ -368,10 +374,12 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
         const fx = F3[i * 3] - F3[(i + 1) * 3], fy = F3[i * 3 + 1] - F3[(i + 1) * 3 + 1], fz = F3[i * 3 + 2] - F3[(i + 1) * 3 + 2];
         const psiF = Math.atan2(fx, -fz), eF = Math.atan2(fy, Math.hypot(fx, fz));
         const u = (ib - i - 0.5) / ib;
-        const eA = rise * Math.sin(Math.PI * Math.pow(u, 0.85)) - 0.15 * u * u + br * 0.35 * (1 - u);
+        // a sighting's neck is an S (it bows back low, leans forward high, the head tipped down) and sways slowly as she looks about
+        const sk = S.driven ? 0 : NECK.s * (1 - br);
+        const eA = rise * Math.sin(Math.PI * Math.pow(u, 0.85)) - 0.15 * u * u + br * 0.35 * (1 - u) + sk * Math.sin(2 * Math.PI * u) - (S.driven ? 0 : NECK.droop * u * u * u);
         const e = eF + (eA - eF) * w;
         let dpsi = psiA - psiF; dpsi = Math.atan2(Math.sin(dpsi), Math.cos(dpsi));
-        const psi = psiF + dpsi * w;
+        const psi = psiF + dpsi * w + (S.driven ? 0 : NECK.sway * hn * (1 - br) * u * Math.sin(2 * Math.PI * t / NECK.swayS + 0.4 * u));
         x += Math.cos(e) * Math.sin(psi) * d; y += Math.sin(e) * d; z -= Math.cos(e) * Math.cos(psi) * d;
         P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
       }
@@ -450,7 +458,9 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
       let tx = P[b0 * 3] - P[a0 * 3], ty = P[b0 * 3 + 1] - P[a0 * 3 + 1], tz = P[b0 * 3 + 2] - P[a0 * 3 + 2];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
       const qx = -tz, qz = tx, ql = Math.hypot(qx, qz);
-      if (ql > 0.05) { lx = qx / ql; lz = qz / ql; }
+      // (kept continuous: where her neck leans back past the vertical the tangent's level part turns round, and a left vector read
+      // from it alone would flip the frame and break the skin there)
+      if (ql > 0.05) { let nx = qx / ql, nz = qz / ql; if (i > 0 && nx * lx + nz * lz < 0) { nx = -nx; nz = -nz; } lx = nx; lz = nz; }
       let ux = -lz * ty, uy = lz * tx - lx * tz, uz = lx * ty;
       const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
       // play as Tessie, the bank: roll up about the tangent (t points to the tail, so t × up is her left; + rolls her
@@ -472,7 +482,7 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
   const post = (type, x, y, z, s = 1, extra = null) => { const e = extra ? { type, x, y, z, s, ...extra } : { type, x, y, z, s }; (consumedNow ? queued : st.events).push(e); };
   function water(t, dt) {
     const d = ds(), W = st.water;
-    W.kelvin.length = 0; W.contacts.length = 0; st.rising.length = 0;
+    W.kelvin.length = 0; W.contacts.length = 0; W.boils.length = 0; st.rising.length = 0;
     for (let i = 0; i < N; i++) {
       const s = i * d, o = i * 8, y = spine[o + 1], top = y + heightAt(s, L), bot = y - radiusAt(s, L), r = radiusAt(s, L);
       const vy = dt > 0 ? (y - prevY[i]) / dt : 0; prevY[i] = y;
@@ -492,10 +502,12 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
       if (up && i % 2 === 0 && r > 0.15) st.rising.push([spine[o], top, spine[o + 2], vy, r, Math.max(0, Math.min(top, top - Math.max(bot, 0)))]);
       if (i % 2 === 0 && W.contacts.length < 24) {
         const rr = r * 1.05;
+        // her heading here (toward the snout) and pace ride in w: the bow wave, the wash and the boil (render/creature-map.js)
+        const j0 = Math.max(0, i - 1), j1 = j0 + 1, code = bodyCode(Math.atan2(spine[j0 * 8 + 2] - spine[j1 * 8 + 2], spine[j0 * 8] - spine[j1 * 8]), (S?.nose?.speed ?? 0) / T.U);
         if (top > -0.05 && bot < 0.05 && rr > 0.1) {
           const w = Math.sqrt(Math.max(0, rr * rr - Math.min(rr, Math.abs(y)) ** 2)) + 0.15;
-          W.contacts.push([spine[o], spine[o + 2], w, 0.95]);
-        }
+          W.contacts.push([spine[o], spine[o + 2], w, code]);
+        } else if (i % 4 === 0 && top <= -0.05 && top > -0.8 && r > 0.2) W.boils.push([spine[o], spine[o + 2], top, code]);   // her back just under: −depth
       }
     }
     while (rings.length && (playT - rings[0].t0 > 9 || rings.length > 16)) rings.shift();

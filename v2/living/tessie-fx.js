@@ -28,6 +28,7 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
   const drops = [], mists = [];
   const shadow = new Float32Array(32 * 8);
   let nShadow = 0, dripAcc = 0, sheetAcc = 0;
+  const sprayAcc = [];
   const stats = { spawned: 0, events: {}, skills: {} };
   function drop(x, y, z, vx, vy, vz, rad, life = 3) { if (drops.length >= TFX.maxDrops) drops.shift(); drops.push({ x, y, z, vx, vy, vz, r: rad, life }); stats.spawned++; }
   function mist(x, y, z, rad, a = 0.35, life = 1.6, vy = 0.6, vx = 0, vz = 0) { if (mists.length >= TFX.maxMists) mists.shift(); mists.push({ x, y, z, r: rad * 0.6, r1: rad, a0: a, a, life, age: 0, vy, vx, vz }); }
@@ -123,6 +124,23 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
             sheetAcc -= 1;
             const side = r() < 0.5 ? -1 : 1, h = Math.max(0.05, top - rad * (0.3 + 0.5 * r()));
             drop(x + f.lx * side * rad * 0.95, h, z + f.lz * side * rad * 0.95, f.lx * side * (0.3 + 0.5 * r()), vy * 0.6 - 0.2 * r(), f.lz * side * (0.3 + 0.5 * r()), 0.012 + 0.02 * r(), 2);
+          }
+        }
+        // the bow spray: where each crossing of her body meets the water head-on (the foremost source of a run along her heading), a
+        // low spray thrown forward and out to both sides, by her pace and girth (the water code: sim/tessie.js bodyCode)
+        const C = st.water?.contacts ?? [];
+        for (let k = 0; k < C.length; k++) {
+          const c = C[k]; if (!(c[3] > 0.25)) continue;
+          const qi = Math.floor(c[3] / 8), a = c[3] - qi * 8 - Math.PI - 0.5, q = qi / 16, fx = Math.cos(a), fz = Math.sin(a);
+          let lead = true;
+          for (let j = 0; j < C.length; j++) { if (j === k) continue; const dx = C[j][0] - c[0], dz = C[j][1] - c[1], al = dx * fx + dz * fz; if (al > 0.05 && al < 1.0 && Math.abs(dx * fz - dz * fx) < c[2]) { lead = false; break; } }
+          if (!lead || q < 0.2) continue;
+          sprayAcc[k] = (sprayAcc[k] ?? 0) + dt * 70 * q * Math.min(1.2, c[2]);
+          while (sprayAcc[k] >= 1) {
+            sprayAcc[k] -= 1;
+            const side = r() < 0.5 ? -1 : 1, ang = (0.2 + 1.1 * r()) * side, ox = fx * Math.cos(ang) - fz * Math.sin(ang), oz = fz * Math.cos(ang) + fx * Math.sin(ang), u = r();
+            const v = 3.0 * q * (0.3 + 0.5 * r());
+            drop(c[0] + ox * c[2], 0.04 + 0.08 * r(), c[1] + oz * c[2], ox * v, 0.7 + 1.5 * r() * q, oz * v, 0.008 + 0.022 * u * u, 0.8);
           }
         }
         // the drips off every part above the water, fewer as she dries (12 s), at least a few while she is up

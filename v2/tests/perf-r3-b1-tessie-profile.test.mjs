@@ -19,7 +19,8 @@ function oldTable(tab, d, L) {
   return rows[rows.length - 1][1];
 }
 const oldRadius = (d, L) => oldTable(PROFILE, d, L);
-const oldHeight = (d, L) => oldTable(PROFILE, d, L) * oldTable(HF, d, L) + (d > 2.3 && d < L - 1.4 ? 0.15 : 0);
+// the back's allowance: the model's scutes (0.15) and the drawn keel and crest over them (0.12; render/tessie.js SHAPE, CREST)
+const oldHeight = (d, L) => oldTable(PROFILE, d, L) * oldTable(HF, d, L) + (d > 2.3 && d < L - 1.4 ? 0.27 : 0);
 
 test('B1: radiusAt and heightAt equal the old lookup bit for bit', () => {
   const Ls = [16, 14.5, 18, 12, 16, 20.25, 9.7, 16, 13, 15, 17, 19, 11, 16.000001];

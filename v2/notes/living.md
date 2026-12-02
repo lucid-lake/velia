@@ -361,3 +361,33 @@ the spray and the sound (they were lost before).
   dragged that same frame), any key pressed after the hit (keys held through it keep her swimming her way while the eye holds the wreck),
   the stick, a tap or click. Idle at a drift she never ducks under a hull (the hold still keeps her outside). The bounty and score stay on
   their existing surfaces; no new UI. Tests: `v2/tests/tessie-wreck-look.test.mjs`, `v2/tests/tessie-m3.test.mjs` (the strike in sight).
+
+## Tessie's look, round 3: one animal swimming (render/tessie.js, render/creature-map.js, living/tessie-fx.js, sim/tessie.js)
+
+The humps read as dark keeled rocks standing in clear glass; the neck as a striped tube. Now:
+
+- **Skin** (`SKIN`): one hide, dark olive-grey-brown, blotched (domain-warped noise, round, never banded) with sparse pale freckles,
+  paler down the flanks, a pale warm throat and belly with a mottled edge (a crocodile's countershading). Rows of small keeled scutes
+  down the back (seven on the trunk, three up the neck, the dorsal row the largest) and loose folds and a fine grain between them, all
+  as a bump, so the wet sheen is sharp but broken by the relief (far off the unresolved relief becomes roughness). References: the
+  Nile crocodile's dorsal osteoderm rows (Grigg and Kirshner, *Biology and Evolution of Crocodylians*, CSIRO Publishing, 2015); the
+  mottled wet skin of the European eel and of sea snakes (*Hydrophis*); a swimming sea lion's wet sheen and the bow wave on its chest.
+- **Sculpt** (`SHAPE`, `CREST`): the granite plates and flank knobs left the geometry; a soft keel (capped at 4.5 cm) and a serrated
+  dorsal crest (4.5 cm teeth every 0.34 m, 2.5 cm up the neck) break the back's outline; the girth noise swells only the flanks and
+  belly. The back's top stands at most 0.12 m over the model's: `sim/tessie.js heightAt` adds it (0.15 → 0.27). The head: the snout
+  narrowed to 72 % at its tip, a brow over each eye, raised nostrils, a dark lip line along the jaw, a bronze iris round a slit pupil;
+  the sturgeon barbels fold away.
+- **Neck** (`sim/tessie.js NECK`): a sighting's neck is an S (bows back low, leans forward high, the head tipped down) and sways slowly
+  (0.16 rad at the head, a 7.5 s period); played Tessie's neck is unchanged. The spine's frames keep their left vector continuous, so a
+  neck leaning back past the vertical no longer flips the skin.
+- **Water** (the creature map, `bodyH`): Tessie's waterline sources carry her heading and pace (`sim/tessie.js bodyCode`), and her back
+  just under the surface (to 0.8 m) adds boil sources. Per texel, the nearest crossing gives a bow wave on its front face (15 cm at her
+  cruise), the water wrapping round its flanks, the lee's hole behind it, a turbulent wash trailing back with streaks fixed in the
+  water, a ragged collar (foam values under about 0.85, so the water's own threshold tears them into lace); over her shallow back a low
+  boil and a few bubbles. The slick (the calm) no longer hugs her: it waits behind the wash. On her skin, the faces that push the
+  water carry a band of froth and a sheet of water above it; `tessie-fx.js` throws a low bow spray from each crossing's lead.
+- **Under the surface**: within 0.9 m of the surface her image clouds into the lake's own body (`STIR`), with bubble flecks, so the
+  submerged body never stands in clear glass. Her mirror image wobbles, stretches and tears into the ripples' bands in a breeze and
+  stays whole on a calm lake; the first decimetres under her waterline are left to the foam.
+- **Perf** (ABBA, 1920 × 1080, load 9–10): the water-sim pass 0.49 / 0.50 → 0.58 / 0.52 ms; the scene pass unchanged (3.45 / 3.28 →
+  3.44 / 3.29 ms).

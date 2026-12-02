@@ -4,7 +4,8 @@
 // form) write it with this one compute; one writer at a time (wake.creature.writer). Pure strings: no GPU here.
 //   sources (CrU.src): the V's impulses [x, z, tau, amp] (maxK), the rings [x, z, age, amp] (maxR), the waterline's
 //   cross-sections [x, z, radius, 0] (maxC), the skill waves [x, z, age, kind] [p0, p1, p2, p3] (maxS = 2 × SKILL_WAVE_MAX vec4;
-//   their count in box.w: sim/tessieWaves.js)
+//   their count in box.w: sim/tessieWaves.js). A moving body's cross-section (Tessie's) carries its heading and pace in w
+//   (sim/tessie.js bodyCode: w > 0.25), and a negative radius there is her back just under the surface (−depth): the water's bulge over it
 import { MX_NOISE_WGSL } from './wake.js';
 import { SKILL_WAVE_MAX } from '../sim/tessieWaves.js';   // the RPG's skill waves (the swell, the inward ripples, the churn)
 
@@ -25,6 +26,52 @@ fn source(p: vec2f, at: vec2f, amp: f32, g4: f32, r02: f32, rc: f32, acc: ptr<fu
   let env = amp / r2 * exp(-k * rc);
   let ds = env * sin(ph) * k / r;
   *acc += vec3f(env * cos(ph), ds * rv.x, ds * rv.y);
+}
+fn cell0() -> f32 { return C.box.z / f32(S); }
+fn bodyDec(w: f32) -> vec3f { let qi = floor(w / 8.0); let a = w - qi * 8.0 - 3.14159265 - 0.5; return vec3f(cos(a), sin(a), qi / 16.0); }
+// the water a moving body shoves aside at p: (height m, foam, stir 0–1)
+fn bodyH(p: vec2f, nc: u32, t: f32) -> vec3f {
+  var dm = 1e9; var bi = 0u; var bb = 0.0;
+  for (var i = 0u; i < nc; i++) {
+    let e = C.src[NK + NR + i];
+    if (e.w <= 0.25) { continue; }
+    if (e.z < 0.0) {
+      // her back just under the surface: the water rises over it in a low, broad boil
+      let dd = -e.z; let r2 = dot(p - e.xy, p - e.xy);
+      bb = max(bb, exp(-r2 / 1.1) * (1.0 - smoothstep(0.05, 0.75, dd)) * bodyDec(e.w).z);
+      continue;
+    }
+    let d = length(p - e.xy) - e.z;
+    if (d < dm) { dm = d; bi = i; }
+  }
+  var h = 0.06 * bb; var fo = 0.0; var st = 0.7 * bb;
+  if (dm < 1e8) {
+    let e = C.src[NK + NR + bi]; let fq = bodyDec(e.w); let f = fq.xy; let q = min(fq.z, 1.4);
+    let rv = p - e.xy; let a = dot(rv, f); let c = dot(rv, vec2f(-f.y, f.x)); let r = max(e.z, 0.2);
+    let front = smoothstep(-0.35, 0.85, a / r);
+    // the bow: piled against her front face, round her flanks lower; the lee: the hole behind her, closing
+    let bw = 0.3 + 0.3 * q;
+    let bow = exp(-(dm / bw) * (dm / bw)) * (0.3 + 0.7 * front) * smoothstep(-0.25, 0.0, dm);
+    let lee = exp(-pow((a + r + 0.5) / 0.8, 2.0)) * exp(-pow(c / max(0.9 * r, 0.35), 2.0));
+    h += q * (0.15 * bow - 0.08 * lee);
+    // the wash: a strip trailing back from her flanks, widening, broken into streaks fixed in the water
+    let along = -a;
+    let wide = r + 0.3 + 0.2 * max(along, 0.0);
+    let wash = smoothstep(-0.9 * r, 0.0, along) * (1.0 - smoothstep(1.5, 4.0 + 2.0 * q, along)) * (1.0 - smoothstep(0.5, 1.0, abs(c) / wide)) * clamp(q * 1.4, 0.0, 1.0);
+    let wp = vec2f(dot(p, f), dot(p, vec2f(-f.y, f.x)));
+    let sn = mxNoise(vec2f(wp.x * 0.55, wp.y * 2.4) + vec2f(0.0, t * 0.05)) * 0.7 + mxNoise(p * 3.1 + vec2f(t * 0.4, 0.0)) * 0.45;
+    let fade = 1.0 - smoothstep(0.0, 4.0 + 2.0 * q, max(along, 0.0));
+    // (foam values under about 0.8: the water's own foam threshold then tears them into lace and flecks, never a flat white plate)
+    fo = max(fo, wash * smoothstep(0.1, 0.8, sn + 0.35 * fade) * 0.78);
+    // the collar: ragged white hard against her skin, thickest on the bow, lace farther out
+    let cw = 0.4 + 0.4 * front * q + 0.3 * sn;
+    let cl = (1.0 - smoothstep(0.0, cw, dm)) * smoothstep(-0.45, -0.1, dm);
+    fo = max(fo, cl * mix(0.55, 0.82, 1.0 - smoothstep(0.0, 0.25, dm)) * (0.8 + 0.2 * sn));
+    st = max(st, max(wash, 1.0 - smoothstep(0.2, 1.6, dm)));
+  }
+  // the boil's foam: a few bubbles welling up where she is shallow
+  fo = max(fo, bb * smoothstep(0.55, 0.9, mxNoise(p * 2.3 + vec2f(-t * 0.3, t * 0.2))) * 0.8);
+  return vec3f(h, fo, clamp(st, 0.0, 1.0));
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= S || g.y >= S) { return; }
@@ -49,16 +96,37 @@ fn source(p: vec2f, at: vec2f, amp: f32, g4: f32, r02: f32, rc: f32, acc: ptr<fu
   }
   // her waterline: foam where the water meets her (the union of her cross-sections at the surface), broken by the noise
   var dmin = 1e9;
-  for (var i = 0u; i < nc; i++) { let e = C.src[NK + NR + i]; dmin = min(dmin, length(p - e.xy) - e.z); }
+  for (var i = 0u; i < nc; i++) { let e = C.src[NK + NR + i]; if (e.w > 0.25 && e.z < 0.0) { continue; } dmin = min(dmin, length(p - e.xy) - e.z); }
+  // a moving body (Tessie's sources carry her heading and pace): the water she shoves aside. Each texel takes the nearest
+  // crossing: a bow wave piled on its front face, the water wrapping round its flanks, the lee's hole behind it, a turbulent wash
+  // trailing back (broken white streaks fixed in the water, so she swims out of them), and over her back just under the surface a
+  // low boil; all of it roughens the water (no glassy calm hard against her: the slick only forms well behind)
+  var stir = 0.0;
+  if (nc > 0u && C.src[NK + NR].w > 0.25) {
+    let e = 0.25 * cell0();
+    let h0 = bodyH(p, nc, t); let hx = bodyH(p + vec2f(e, 0.0), nc, t); let hz = bodyH(p + vec2f(0.0, e), nc, t);
+    acc += vec3f(h0.x, -(hx.x - h0.x) / e, -(hz.x - h0.x) / e);
+    foam = max(foam, h0.y);
+    stir = h0.z;
+    // the stirred water's own chop: two octaves of the noise's gradient, riding a slow boil
+    let pp = p * 0.85 + vec2f(t * 0.35, -t * 0.27); let n0 = mxNoise(pp);
+    let gx = mxNoise(pp + vec2f(0.3, 0.0)) - n0; let gz = mxNoise(pp + vec2f(0.0, 0.3)) - n0;
+    let pq = p * 1.7 - vec2f(t * 0.5, t * 0.42); let m0 = mxNoise(pq);
+    let qx = mxNoise(pq + vec2f(0.2, 0.0)) - m0; let qz = mxNoise(pq + vec2f(0.0, 0.2)) - m0;
+    acc += vec3f(0.0, (gx * 0.9 + qx * 0.8) * stir, (gz * 0.9 + qz * 0.8) * stir);
+  }
   if (nc > 0u) {
     // broken, irregular patches that thin out away from her skin (a churned rim, never a solid collar with a hard edge)
     let n1 = mxNoise(p * 1.6 + vec2f(t * 0.25, -t * 0.4)); let n2 = mxNoise(p * 4.7 - vec2f(t * 0.6, t * 0.2));
     let edge = (1.0 - smoothstep(-0.2, 0.6 + 1.1 * n1, dmin)) * smoothstep(-0.55, -0.05, dmin);
-    foam = max(foam, edge * smoothstep(0.32, 0.9, 0.55 * n1 + 0.55 * n2) * 0.9);
+    foam = max(foam, edge * smoothstep(0.32, 0.9, 0.55 * n1 + 0.55 * n2) * select(0.9, 0.6, C.src[NK + NR].w > 0.25));
     // the wash hard against her skin (objects round 2: without it a hump stood in clear glass): a thin, nearly whole lace of white
-    foam = max(foam, (1.0 - smoothstep(0.0, 0.5 + 0.35 * n2, dmin)) * smoothstep(-0.45, -0.1, dmin) * (0.55 + 0.45 * n1));
-    rough = max(rough, 1.0 - smoothstep(0.0, 3.0, dmin));
+    // (a moving body's own collar replaces it: bodyH)
+    if (C.src[NK + NR].w <= 0.25) { foam = max(foam, (1.0 - smoothstep(0.0, 0.5 + 0.35 * n2, dmin)) * smoothstep(-0.45, -0.1, dmin) * (0.55 + 0.45 * n1)); }
+    rough = max(rough, (1.0 - smoothstep(0.0, 3.0, dmin)) * select(1.0, 0.0, stir > 0.0 || C.src[NK + NR].w > 0.25));
   }
+  // a moving body: no calm where she churns it (the slick waits behind the wash)
+  if (nc > 0u && C.src[NK + NR].w > 0.25) { rough = rough * (1.0 - smoothstep(0.05, 0.4, stir)) * smoothstep(0.5, 2.5, dmin); }
   // the RPG's skill waves (sim/tessieWaves.js): a source is two vec4, [x, z, age, kind] [p0 … p3]; acc.yz is the slope as the
   // impulses write it (minus the height's gradient)
   let ns = u32(C.box.w); let cell = C.box.z / f32(S);
