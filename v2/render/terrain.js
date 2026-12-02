@@ -665,6 +665,30 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
     A = mix(A, shoreA * shoreCap, lowFlat * top * (1.0 - snow));
     A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow));   // the sand at the water's edge: the photo's palest band, warmed and darkened
+    // the beach up close (within 250 m): wind ripples in the sand (a warped field, filtered to nothing as they shrink), trampled and
+    // damp patches, pebbles; at every distance the band the lake's lap keeps wet (to about 0.3 m over the water, its top ragged)
+    // darker and glossy (to about 0.4 to 0.6 m: the swash), a thin line of drift along its top
+    let sandAll = max(beach, bank) * (1.0 - snow) * top;
+    var wetK = 0.0;
+    if (sandAll > 0.01) {
+      let sandW = sandAll * (1.0 - smoothstep(150.0, 250.0, dist));
+      if (sandW > 0.01) {
+        let wq = p.xz + vec2f(vnoise(p.xz * 0.15), vnoise(p.xz * 0.15 + vec2f(7.0, 3.0))) * 9.0 + vec2f(vnoise(p.xz * 0.9), vnoise(p.xz * 0.9 + vec2f(2.0, 9.0))) * 0.8;
+        let rd = vec2f(0.8, 0.6);
+        let ph2 = dot(wq, rd) / 0.32 + vnoise(p.xz * 0.7) * 2.0;
+        let rk = 1.0 - smoothstep(0.3, 0.8, fwidth(ph2));
+        let amp = rk * sandW * smoothstep(0.35, 0.75, vnoise(p.xz * 0.12 + vec2f(11.0, 5.0)));   // in patches, the trampled ground between them smooth
+        n = normalize(n + vec3f(rd.x, 0.0, rd.y) * cos(ph2 * 6.2832) * 0.08 * amp);
+        A *= 1.0 + 0.06 * sin(ph2 * 6.2832) * amp;
+        let patchy = vnoise(p.xz * 0.35) * 0.6 + vnoise(p.xz * 1.7) * 0.4;
+        A *= mix(1.0, 0.8 + 0.32 * patchy, sandW);
+        A *= 1.0 - 0.25 * smoothstep(0.82, 0.92, vnoise(p.xz * 9.0)) * sandW * (1.0 - smoothstep(25.0, 60.0, dist));   // pebbles and cones, near only (they alias to speckle further)
+      }
+      let wetTop = 0.4 + 0.2 * vnoise(p.xz * 0.45);
+      wetK = (1.0 - smoothstep(wetTop - 0.1, wetTop, h)) * sandAll;
+      A *= mix(1.0, 0.56, wetK);
+      A *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.035, abs(h - wetTop - 0.02))) * sandAll * (1.0 - smoothstep(80.0, 200.0, dist));
+    }
     let relief = rockW * (1.0 - smoothstep(150.0, 500.0, dist));
     if (relief > 0.02) {
       let q = p * vec3f(0.55, 0.9, 0.55); let e = 0.06; let f0 = reliefF(q);
@@ -687,7 +711,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     A = depthTint(A, p, ${v3(LAND_LOOK.slate)});
     farRock = smoothstep(${LAND_LOOK.farRock.far[0].toFixed(1)}, ${LAND_LOOK.farRock.far[1].toFixed(1)}, dist) * (1.0 - snow);   // the far crest's rock (its filter after the air)
     let nl2 = max(dot(n, s), 0.0);
-    let shoreSpecK = 1.0 - 0.7 * lowFlat;   // dry sand and lawn hold no sheen
+    let shoreSpecK = mix(1.0 - 0.7 * lowFlat, 1.4, wetK);   // dry sand and lawn hold no sheen; the wet band does
     var shadow = 0.0;
     if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(p, nl); } else { shadow = shadowAt1(p); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the

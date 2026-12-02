@@ -81,14 +81,35 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.rub}u: { m.a = hexLin(0x2a2b2bu) * (0.9 + 0.2 * nz(p.xz * 3.0)); m.rough = 0.75; }
     case ${P.float}u: { m.a = hexLin(0x1d2022u); m.rough = 0.8; m.spec = 0.4; }
-    case ${P.pile}u: {   // a timber pile: its grain, darker and greener toward the water, a green-brown growth band at it
-      m.a = hexLin(0x5f5246u) * (0.82 + 0.25 * nz(vec2f(uv.x * 9.0, p.y * 0.6))) * (0.9 + 0.12 * nz(vec2f(uv.x * 40.0, p.y * 8.0)));
+    case ${P.pile}u: {   // a timber pile (code 0: a dock's, treated dark brown; 1: the old pier's, weathered silver; 2: end grain): the
+                         // grain up the log, checks (the long drying cracks) here and there, darker and greener toward the water, the
+                         // growth band at it, a pale ring of dried silt over it
+      let silver = code == 1u;
+      var base = select(hexLin(0x4f4237u), hexLin(0x6b645au), silver);
+      if (code == 2u) {   // the broken top's end grain: rings round the heart, split, grey
+        let r = length(uv) * 40.0;
+        m.a = hexLin(0x76695au) * (0.8 + 0.2 * sin(r * 6.28 + nz(uv * 30.0) * 3.0)) * (0.85 + 0.2 * nz(uv * 9.0));
+        m.rough = 0.95; m.spec = 0.3;
+        break;
+      }
+      m.a = base * (0.8 + 0.28 * nz(vec2f(uv.x * 9.0, p.y * 0.6))) * (0.9 + 0.14 * nz(vec2f(uv.x * 40.0, p.y * 8.0)));
+      if (silver) { m.a = mix(m.a, m.a * vec3f(0.78, 0.74, 0.68), smoothstep(0.4, 0.8, nz(vec2f(uv.x * 3.0, p.y * 0.3)))); }   // the grey uneven: brown where it was sheltered
+      // checks: a few long dark cracks up the log, each in its own place, not always the full height
+      let ck = fract(uv.x * 1.6 + hh(vec2f(floor(uv.x * 1.6), 9.0)) * 0.6);
+      let crack = (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5))) * step(0.45, hh(vec2f(floor(uv.x * 1.6), floor(p.y * 0.7)))) * (1.0 - smoothstep(0.15, 0.6, fwidth(uv.x * 1.6)));
+      m.a *= 1.0 - 0.6 * crack;
       m.a = mix(m.a, m.a * 0.5, wet);
+      let ringB = smoothstep(0.2, 0.3, p.y) * (1.0 - smoothstep(0.42, 0.6, p.y));
+      m.a = mix(m.a, hexLin(0x8e8979u) * (0.8 + 0.3 * nz(vec2f(uv.x * 4.0, p.y * 9.0))), ringB * 0.18 * smoothstep(0.3, 0.8, nz(vec2f(uv.x * 2.0, p.y * 3.0))));
       let g = smoothstep(-0.55, -0.15, p.y) * (1.0 - smoothstep(0.05, 0.22, p.y));
       m.a = mix(m.a, hexLin(0x3b4a2au) * (0.7 + 0.5 * nz(vec2f(uv.x * 14.0, p.y * 20.0))), g * 0.85);
       m.rough = mix(0.9, 0.45, wet); m.spec = 0.6;
     }
-    case ${P.cap}u: { m.a = hexLin(0xd6d4cbu); m.rough = 0.5; }
+    case ${P.cap}u: {   // a pile's white plastic cap, chalked by the sun, grimed and spotted by the gulls
+      m.a = hexLin(0xc9c6bbu) * (0.85 + 0.15 * nz(p.xz * 30.0 + vec2f(p.y * 20.0)));
+      m.a = mix(m.a, hexLin(0x6e6a60u), smoothstep(0.65, 0.9, nz(p.xz * 18.0)) * 0.4);
+      m.rough = 0.7; m.spec = 0.7;
+    }
     case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
     case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
     case ${P.bumper}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }   // the docks' corner bumpers: white vinyl
@@ -208,8 +229,16 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
     }
     case ${P.hull}u: {   // the rental craft's plastic hulls (code: yellow, orange, red, blue, green, white)
-      var hc = array<u32, 6>(0xe8c22au, 0xe2702au, 0xc0362cu, 0x2f6fb5u, 0x3f8f4au, 0xeeeee8u);
-      m.a = hexLin(hc[min(code, 5u)]); m.rough = 0.35; m.spec = 1.1;
+      // the rotomoulded plastic: sun-faded a little, scuffed, dirt along the keel line; a kayak (code + 8) its dark cockpit and coaming
+      var hc = array<u32, 6>(0xdcb63au, 0xd2703au, 0xb03a30u, 0x33689fu, 0x447f4cu, 0xe6e4dcu);
+      m.a = hexLin(hc[min(code & 7u, 5u)]) * (0.88 + 0.14 * nz(vec2f(uv.x * 2.0, uv.y * 20.0)));
+      m.a = mix(m.a, desat(m.a, 0.6) * 1.1, smoothstep(0.5, 0.9, nz(uv * vec2f(6.0, 30.0))) * 0.35);   // scuffs
+      m.a = mix(m.a, m.a * 0.7, (1.0 - smoothstep(-0.12, 0.0, uv.y)) * 0.6);   // the dirtier bottom
+      m.rough = 0.5; m.spec = 0.8;
+      if (code >= 8u) {
+        let cpt = length(vec2f(uv.x / 0.42, (uv.y - 0.11) / 0.07));
+        if ((*n).y > 0.3 && cpt < 1.0) { m.a = select(hexLin(0x15171au), hexLin(0x2a2c2eu), cpt > 0.8); m.rough = 0.8; m.spec = 0.4; }
+      }
     }
     case ${P.pump}u: { m.a = mix(hexLin(0xe6e4dcu), hexLin(0xa3241eu), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
     case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it

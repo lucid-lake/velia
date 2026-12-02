@@ -796,6 +796,10 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   in narrow runs from the cap, the lake's pale ring 0.2 to 0.45 m over the water, the wet band and an algae film at the line. The
   cap's top edges chamfered 4 cm; cast concrete poured in 3 m bays each its own grey, speckle, runoff and rust bleed down its faces,
   chips, lichen; cast-iron bollards every 10 m on the walking cap. Cost: +5.2k triangles on the full tier (55.3k), lite +40.
+- Piles as logs (2026-12-02): every timber pile a little out of round, tapered and leaning, each its own (harbourMesh.js logPile);
+  checks up the grain, a faint pale ring over the water; the dock piles' caps chalked and grimed. The old pier's pilings weathered
+  silver with ragged broken tops and end grain (the end grain on the full tier only). The kayak racks are timber frames (a
+  galvanised frame read as a white toy rack); the kayaks' plastic sun-faded and scuffed, each with its cockpit.
 - The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
   lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
   with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
@@ -825,3 +829,6 @@ from its brightness, lawns to a summer green, the blown-out edge capped, the she
 178, 167, 141). Every shore of the lake changes a little: the goldens' shore bands.
 - Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
 - Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.
+- The beach up close (2026-12-02): within 250 m wind ripples in patches (a warped field, filtered away as they shrink), trampled
+  and damp patches, pebbles within 60 m; at every distance the swash band (to 0.4 to 0.6 m over the lake, its top ragged) darker
+  and glossy with a thin drift line along its top. Every beach of the lake changes (goldens: v2-shallow 0.17 %).

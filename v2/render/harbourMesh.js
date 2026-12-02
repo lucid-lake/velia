@@ -148,6 +148,26 @@ function cyl(S, x, z, ys, r, sides, part, { aos = null, capPart = null, code = 0
     for (let i = 0; i < sides; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
   }
 }
+// a timber pile as a real log: its section a little out of round, a slight taper and lean, every pile its own (seed); a ragged,
+// sloped broken top with its end grain (part pile code 2) when ragged; code: 0 a dock pile (dark, treated), 1 an old piling
+// (weathered silver)
+function logPile(S, x, z, ys, r, sides, seed, { aos = null, lean = 0.02, taper = 0.9, ragged = 0, code = 0, endGrain = true } = {}) {
+  const la = hash(seed, 31) * Math.PI * 2, lx = Math.cos(la) * lean, lz = Math.sin(la) * lean, y0 = ys[0];
+  const rad = (i) => r * (0.94 + 0.12 * hash(seed, i % sides, 33));
+  const top = ys[ys.length - 1], H = Math.max(top - y0, 0.1);
+  const cut = (i) => (ragged ? (hash(seed, i % sides, 35) - 0.5) * ragged + Math.cos((i / sides) * Math.PI * 2 - hash(seed, 37) * 6.28) * ragged * 0.8 : 0);
+  const P = (i, y, k) => { const a = (i / sides) * Math.PI * 2, t = (y - y0) / H, rr = rad(i) * (1 - (1 - taper) * t); return [x + Math.cos(a) * rr + lx * (y - y0), y, z + Math.sin(a) * rr + lz * (y - y0)]; };
+  const rings = ys.map((y, k) => { const out = []; for (let i = 0; i <= sides; i++) { const yy = k === ys.length - 1 ? y + cut(i) : y; const a = (i / sides) * Math.PI * 2; out.push(S.vert(P(i, yy, k), [Math.cos(a), 0, Math.sin(a)], PART.pile, aos ? aos[k] : 1, code, (i / sides) * Math.PI * 2 * r, yy)); } return out; });
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) {
+    const am = (i + 0.5) / sides * Math.PI * 2, n = [Math.cos(am), 0, Math.sin(am)];
+    S.tri(rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], n); S.tri(rings[k][i], rings[k + 1][i + 1], rings[k + 1][i], n);
+  }
+  if (ragged && endGrain) {   // the broken top: its end grain, following the ragged rim (full tier)
+    const cx = x + lx * H, cz = z + lz * H, c0 = S.vert([cx, top + ragged * 0.2, cz], [0, 1, 0], PART.pile, 0.9, 2, 0, 0);
+    const rim = []; for (let i = 0; i <= sides; i++) { const q = P(i, top + cut(i), ys.length - 1); rim.push(S.vert(q, [0, 1, 0], PART.pile, 0.8, 2, q[0] - cx, q[2] - cz)); }
+    for (let i = 0; i < sides; i++) S.tri(c0, rim[i], rim[i + 1], [0, 1, 0]);
+  }
+}
 // a tube along points (a rope): sides round it, radius r
 function tube(S, pts, r, sides, part, code = 0) {
   let prev = null, along = 0;
@@ -420,16 +440,17 @@ function pod(S, cx, cy, cz, e, L, B, H, code, flat = false) {
   }
   for (let i = 0; i < 8; i++) for (let j = 0; j < n8; j++) { const a = rows[i][j], b = rows[i + 1][j], c = rows[i + 1][j + 1], d = rows[i][j + 1]; S.tri(a, b, c, null); S.tri(a, c, d, null); }
 }
-// a kayak rack: two galvanised A-frames, two bars, kayaks in two tiers of three (colour codes from the plan's order)
+// a kayak rack: two timber frames, two arms, kayaks in two tiers of three (colour codes from the plan's order)
 function kayakRack(S, rk, k0) {
   const e = rk.dir, ez = [-e[1], e[0]], y = rk.y;
   for (const s of [-1.6, 1.6]) {
     const px = rk.x + e[0] * s, pz = rk.z + e[1] * s;
-    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y, y + 1.6, e, 0.03, 0.03, { top: PART.metal, side: PART.metal });
-    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.05, e, 0.03, 0.75, { top: PART.metal, side: PART.metal });
+    // timber frames (4×4 posts, 2×6 arms), weathered like the patio's furniture: a galvanised frame read as a white toy rack
+    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y - 0.15, y + 1.6, e, 0.045, 0.045, { top: PART.timber, side: PART.timber });
+    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.07, e, 0.025, 0.8, { top: PART.timber, side: PART.timber });
   }
   // the kayaks lie along the rack, across its bars, three abreast on each tier
-  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, (k0 + tier * 3 + i) % 6); }
+  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, ((k0 + tier * 3 + i) % 6) | 8); }   // | 8: a kayak (its cockpit)
 }
 // an umbrella and a picnic table under it on the patio
 function patioSet(S, x, y, z, e, code) {
@@ -682,13 +703,17 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     const t = top + (hash(i, 11) - 0.5) * 2 * HB.pileJit, y0 = Math.max(bed ?? -4, -6) - 0.3;
     const ys = top > 1.45 ? [y0, -0.5, 0.25, HB.freeboard - 0.32, HB.freeboard + 0.05, HB.freeboard + 0.35, t] : [y0, -0.5, 0.25, t];
     const aos = top > 1.45 ? [1, 1, 1, 0.75, 0.6, 0.85, 1] : [1, 1, 1, 1];
-    cyl(S, x, z, ys, HB.pileR, T.pileSides, PART.pile, { aos });
-    cyl(S, x, z, [t, t + 0.05, t + 0.1], HB.capR, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 });
+    logPile(S, x, z, ys, HB.pileR, T.pileSides, i * 7 + 3, { aos, lean: 0.012, taper: 0.93 });
+    { const la = hash(i * 7 + 3, 31) * Math.PI * 2, H = t - ys[0], cx = x + Math.cos(la) * 0.012 * H, cz = z + Math.sin(la) * 0.012 * H;   // the cap sits on the leaning top
+      cyl(S, cx, cz, [t, t + 0.05, t + 0.1], HB.capR * 0.95, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 }); }
     counts.piles++;
   });
 
   // ---- the old pier's pilings (Lakeside Pier's, outside the wall): bare weathered timber, uneven, no caps, from the bed ----
-  for (const [x, z, top, bed] of H.oldPiles ?? []) { cyl(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17, Math.max(5, T.pileSides - 2), PART.pile); counts.oldPiles = (counts.oldPiles ?? 0) + 1; }
+  (H.oldPiles ?? []).forEach(([x, z, top, bed], i) => {
+    logPile(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17 + 0.03 * hash(i, 41), Math.max(5, T.pileSides - 2), 500 + i, { lean: 0.02 + 0.05 * hash(i, 43), taper: 0.8, ragged: 0.14, code: 1, endGrain: T.sheetPans });
+    counts.oldPiles = (counts.oldPiles ?? 0) + 1;
+  });
 
   // ---- the breakwaters ----
   const shapes = rockShapes(T.rockDetail);
