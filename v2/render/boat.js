@@ -794,7 +794,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full' }) {   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full', tellFloor = true }) {   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -1264,7 +1264,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       // #20: the telltales, the vane and the flag, from the physics' trim and winds (the drawn sails' grids for the yarns' roots)
       if (detailsShown) {
         const dist = eye ? Math.hypot(eye[0] - pose.x, eye[1] - (pose.heave ?? 0) - 5, eye[2] - pose.z) : 0;   // to the rig's middle
-        const dl = details.update(pose, t, DSAILS, { instant, ppm: dist > 0.5 ? focalPx / dist / Math.max(pxScale, 1e-3) : 0, viewH });
+        const dl = details.update(pose, t, DSAILS, { instant, ppm: tellFloor && dist > 0.5 ? focalPx / dist / Math.max(pxScale, 1e-3) : 0, viewH });
         fillRibbons(RD, dl);
         jibIdx = details.jibLines * TELL_SEGS * 6;
         const nd = RD.points * 2;
