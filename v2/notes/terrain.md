@@ -247,6 +247,56 @@ desktop, 22 MB phone); the bake's transient ≈ 28 MB + 2.2 MB of mesh buffers, 
 frame. JS: `index-*.js` 794.1 → 812.0 kB (300.4 → 307.2 kB gzip, +6.9 kB: the tree builder and the WGSL). The bake on
 a live page: 3 render passes + 4 small dispatches a frame for 7 frames.
 
+### The near trees (LOD0: forest/near.js, render/forest.js NEAR_*, forest/trees.js lod0; 2026-12-02)
+
+Within about 30–60 m the cards read as game assets: a 20 m fir 40 m off stands about 600 px tall on a 1600 px screen, so its
+128 × 256 frame is magnified 2–5 ×, the boughs read as stacked flat plates and the pine's limbs as crosses (the view sits
+between two photographs). Three ways were weighed: a sharper atlas (4 × the texels: about 1.4 GB, and still frozen between
+photographs), impostors with depth (parallax, but the same frozen view and a heavier bake), and **the real meshes** (picked:
+the bake already builds every tree's mesh at load; kept and drawn, a near tree stands in true 3D, sky between its boughs, its
+needles cut at the screen's own resolution, the boughs moving in the wind).
+
+- **The switch is by size on the screen**, not distance: a tree whose height covers more than 580 px is its mesh, under 480 px
+  its card, between them both, dithered per pixel (each pixel shows one of the two: no pop, no double tree; the band is short
+  so the dither is brief). A telephoto camera gets meshes 200 m off, a wide view only its nearest trees; the governor's render
+  scale shrinks every tree's pixels too. Per level (`nearAt`): L0 the band, L1 × 1.35, none from L2.
+- **The meshes (lod0, `buildTree(layer, shape, true)`):** the card's own boughs (the same draws of the tree's RNG, so one
+  outline), built finer: a fir's or a cedar's bough a thin limb with branchlet sprays along both sides, alternating, out and
+  forward, drooping, a lower, shorter set under them (layered sprays with sky between; the cedar's on edge); a pine's bough
+  side twigs ending in their own tufts. 0.7–27.0 k triangles a tree (a fir 18.8–27.0 k, a Jeffrey pine 6.4–8.9 k), 13 trees 11.3 MB
+  of vertex and index buffers plus 2.1 MB of masks, built once at load (about 70 ms on the CPU).
+- **The pipeline:** the cull's write pass appends every kept tree over the band's foot to a near list (its key: the layer, its
+  distance, the card's slot) and clears bit 23 of the card's record (the card fades as the mesh comes in, and is not drawn once
+  wholly the mesh); one workgroup sorts the keys (bitonic, 2,048) and writes a `drawIndexedIndirect` a layer (the vertex index
+  names the layer: firstInstance stays 0). The needles' masks for the tufts and the branchlets are baked once into two small
+  textures (`TUFT_TEX` 512², `BRANCHLET_TEX` 256 × 512, four variants in the channels, each mip cut at its own pixel width by
+  the same rules as the bake). A **depth pass** cuts them (alpha to coverage, sharpened to the pixel), a **shading pass** lights
+  what it kept (depth equal: each pixel once). The light is the cards' (`treeColor`, one function), with the crown's own light
+  toward the sun marched through the species' envelope per vertex (Beer–Lambert, a pine's open crown lets more through) in
+  place of the card's worked-out shade, the bough's ao, the needles' facets per vertex, the stem's plates in relief with dark
+  fissures, the boughs a greyer wood than the stem, dead boughs grey; the terrain's shadow one tap.
+- **Wind:** the card's trunk bend (forest/sway.js, so mesh and card lean as one), then each bough's own bob out along it (its
+  seed's phase) and the tufts' shiver, from the one wind at the root.
+- **Policy** (`src/core/features.js nearTrees`, fixed): meshes on a desktop or a tablet at L0–L1 and in captures; the cards
+  alone on a phone and at L2–L3 (nothing built: no meshes, no textures, no pipelines). `?neartrees=0|1`;
+  `__velia.setNearTrees(on)` turns them off and on in place (the A/B); `stats().forest.near` = { trees, wanted, tris }.
+- **Budgets** (M5 Pro Mac, headless Chrome, 2560 × 1600 unless named, in-page A/B: the meshes off and on in place, 6–8 rounds ×
+  30–40 frames, the median of the rounds' differences; the GPU shared with other helpers, load average 8–11, so ± 1–2 ms):
+  | View | near trees | their triangles | GPU frame, off → on | change |
+  |---|---|---|---|---|
+  | marina start (the default start, 17:30) | 21 | 197 k | 21.9 → 23.1 ms | **+1.3 ms** (spread 0.8–2.1) |
+  | Emerald Bay start (13:00, from the boat) | 0 | 0 | 30.1 → 30.4 | +0.2 (noise; nothing meshed) |
+  | the same marina start at 1280 × 720 | 0 | 0 | 8.8 → 8.8 | +0.1 |
+  | among the island's trees (35, 8, 75; 22° lens) | 50 | 400 k | 16.4 → 20.5 | **+4.2** |
+  | telephoto at the shore pines (16° lens, the worst) | 56 | 449 k | 12.0 → 24.1 | **+12.1** |
+
+  The forest pass (the cull, the near list, the sort) +0.04 ms. The cost is the foliage's fill, not its vertices: opaque meshes
+  cost nothing measurable, the alpha-cut sheets most (the depth pass cuts every sheet behind the first; the shading pass lights
+  each pixel once). The phone and L2–L3 pay nothing (nothing built). Before the depth pass, the tuft and branchlet masks and
+  the size band the island view cost +11 ms and the telephoto +31 ms.
+- Not done: the near trees cast no shadow of their own on the ground (the terrain's map is 2.4 m a texel); the shrub keeps its
+  card until it is very close; the near trees' colour is the cards' (the owner's round-2 palette).
+
 ## The clear shallows and the island ground (M5c: render/bed.js, ground.js, shadow.js, rocks.js; terrain/photo.js, rocks-rules.js)
 
 The owner on the island comparison (v1's cam I at 13:00, 2026-11-13): "the clear water transition part, the clear water

@@ -37,6 +37,11 @@ export const POLICIES = Object.freeze({
   birdsTier: { fixed: true, axes: 'form, gpu', aliases: '?terrain=phone',
     why: 'v1\'s low bird tier on a phone or at L2-L3 (a tablet by its level); never in a capture',
     tier: (p, c) => (c.flags.terrain === 'phone' || (!c.headless && lite(p)) ? 'low' : 'high') },
+  // --- the near trees (v2/forest/near.js): a tree big on the screen drawn as its real mesh, not its card ---
+  nearTrees: { fixed: true, axes: 'form, gpu', aliases: '?neartrees=0 (cards), =1 (meshes)',
+    why: 'the near trees as their real meshes (boughs, sprays and tufts in 3D, the needles cut at the screen\'s resolution, about 0.3-1.5 M triangles near a forest) on a desktop or a tablet at L0-L1; the baked cards alone on a phone and at L2-L3',
+    tier: (p, c) => { const f = c.flags.neartrees == null ? '' : String(c.flags.neartrees);
+      return f === '0' || f === 'false' ? 'cards' : f === '1' || f === 'true' ? 'mesh' : lite(p) ? 'cards' : 'mesh'; } },
   // --- the osprey's dive (owner, 2026-11-17: desktop only; 2026-11-18: a tablet is a desktop; BACKLOG #24) ---
   ospreyDive: { fixed: true, axes: 'form, gpu', aliases: '?birddive=0 (off)',
     why: 'the osprey\'s staged dive, its splash and rings on a desktop or a tablet at L0-L2; a phone never dives (no director, no splash, no rings map: 0 cost), the other birds fly as before',
