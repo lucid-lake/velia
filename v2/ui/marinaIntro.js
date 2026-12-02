@@ -18,6 +18,7 @@
 //   m.arm()            the start is the slip: the camera on the opening pose (behind the cards)    m.disarm()   another start or mode
 //   m.start()          the home card's entry into Sail → true if it plays (Reduce Motion: false)
 //   m.step(dt)         each frame (wall seconds)          m.skip()   an input (its own listeners call it)
+//   m.cancel()         a drag or a zoom (a hand on the camera): the overview ends, its last pose easing into the live view over handS; the pilot is released
 //   m.camera(c)        the view's pose → the intro's      m.active (armed or playing), m.holding (the pilot waits), m.state
 const DEG = Math.PI / 180;
 
@@ -30,6 +31,7 @@ export const MARINA_INTRO = Object.freeze({
   pilotAtS: 3.0,   // the pilot may cast off from here (she backs out as the camera comes down)
   skipS: 2.0,      // an input: the rest of the path in about this long
   rampS: 0.5,      // the clock's speed-up after an input, eased (no velocity step)
+  handS: 0.8,      // a drag or a zoom takes the camera: the overview's last pose eases into the live Boat view over this
   rampK: 0.35,     // the descent's share spent speeding up (and slowing down) on its sin² ramp
   // the opening (world m: x east, z south; Lakeside Marina, v2/assets/towns/harbour.json): the eye south-south-east of the aim (bearing
   // 150°), looking up the route out (330°), 48° down, 130 m from the aim: the eye 97 m up, 137 m from her (inside the crew's 160 m
@@ -87,7 +89,7 @@ export function introPose(c, o, s, prevTurn = null, spin = 0, spinTot = 0) {
 }
 
 export function createMarinaIntro({ enabled = false, reduced = () => false, win = globalThis, I = MARINA_INTRO } = {}) {
-  let phase = enabled ? 'idle' : 'off', t = 0, tau = 0, rate = 1, r0 = 1, r1 = 1, rampT = 0, turn = null, endedBy = null, skipped = false, off = null;
+  let handT = 0, last = null, phase = enabled ? 'idle' : 'off', t = 0, tau = 0, rate = 1, r0 = 1, r1 = 1, rampT = 0, turn = null, endedBy = null, skipped = false, off = null;
   const o = overviewPose(I), spinTot = I.spinDegS * DEG * spinS(I.totalS, I);
   const finish = (why) => { phase = 'done'; endedBy = why; off?.(); off = null; };
   const skip = () => {
@@ -102,9 +104,10 @@ export function createMarinaIntro({ enabled = false, reduced = () => false, win 
     off = () => ac.abort();
   };
   const at = () => (phase === 'move' ? tau : phase === 'armed' ? 0 : I.totalS);
+  const smooth = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
   return {
     get enabled() { return phase !== 'off'; },
-    get active() { return phase === 'armed' || phase === 'move'; },
+    get active() { return phase === 'armed' || phase === 'move' || phase === 'hand'; },
     get playing() { return phase === 'move'; },
     get holding() { return phase === 'armed' || (phase === 'move' && !skipped && tau < I.pilotAtS); },
     get progress() { return descentAt(at(), I); },
@@ -119,6 +122,7 @@ export function createMarinaIntro({ enabled = false, reduced = () => false, win 
       return true;
     },
     step(dt) {
+      if (phase === 'hand') { handT += Math.min(Math.max(dt, 0), 0.1); if (handT >= I.handS) finish('camera'); return; }
       if (phase !== 'move') return;
       const d = Math.min(Math.max(dt, 0), 0.1);
       t += d;
@@ -127,9 +131,18 @@ export function createMarinaIntro({ enabled = false, reduced = () => false, win 
       if (tau >= I.totalS) finish(skipped ? 'input' : 'time');
     },
     skip,
+    cancel() {
+      if (phase !== 'move') return false;
+      phase = 'hand'; handT = 0; off?.(); off = null;
+      return true;
+    },
     camera(c) {
+      if (c && phase === 'hand' && last) {
+        const w = 1 - smooth(handT / I.handS), mix = (a, b) => [0, 1, 2].map((i) => b[i] + (a[i] - b[i]) * w);
+        return { ...c, pos: mix(last.pos, c.pos), target: mix(last.target, c.target), fov: c.fov + ((last.fov ?? c.fov) - c.fov) * w };
+      }
       if (!c || !(phase === 'armed' || phase === 'move')) return c;
-      const x = at(), r = introPose(c, o, descentAt(x, I), turn, I.spinDegS * DEG * spinS(x, I), spinTot); turn = r.turn;
+      const x = at(), r = introPose(c, o, descentAt(x, I), turn, I.spinDegS * DEG * spinS(x, I), spinTot); turn = r.turn; last = r.pose;
       return r.pose;
     },
     dispose() { off?.(); off = null; },
