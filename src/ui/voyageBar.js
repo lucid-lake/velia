@@ -9,7 +9,7 @@
 // screen of index.html, demos/loading.html and v2/index.html carry it; another screen (a card's loading line) builds the same
 // markup with voyageBarHtml() and moves it with setVoyage().
 //   VOYAGE_CSS                    the rules (.lk-line, .lk-sailed, .lk-psloop, .lk-tw; --p is the progress 0…1)
-//   VOYAGE_SVG                    the sloop and Tessie (in .lk-psloop)
+//   VOYAGE_SVG                    Tessie, the sloop and the clear kayak ahead of her (in .lk-psloop)
 //   voyageBarHtml()               '<div class="lk-line">…</div>' (the line, the sailed part, the boat and Tessie)
 //   setVoyage(el, p)              sets --p on el (the bar or any ancestor) and aria-valuenow on the nearest [role=progressbar]
 export const VOYAGE_CSS = `.lk-line{position:relative;height:2px;margin:0;background:rgb(var(--lk-cream) / .3);border-radius:1px;box-shadow:0 4px 0 -1.5px rgb(var(--lk-cream) / .14)}
@@ -22,9 +22,14 @@ export const VOYAGE_CSS = `.lk-line{position:relative;height:2px;margin:0;backgr
     .lk-psloop .g{fill:none;stroke:#c9a45a;stroke-width:4;stroke-linecap:round}
     .lk-psloop .gd{fill:#c9a45a}
     .lk-tw{animation:lk-tsurf 7.2s ease-in-out infinite}
+    .lk-kyk .h,.lk-kyk .s{stroke-width:4.6}
+    .lk-kyk .k{stroke-width:2.3}
+    .lk-kyk .g{stroke-width:3.1}
+    .lk-kp{transform-origin:234px 90px;animation:lk-kpad 2.4s ease-in-out infinite}
+    @keyframes lk-kpad{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
     @keyframes lk-pbob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-1px) rotate(-1.4deg)}}
     @keyframes lk-tsurf{0%,100%{transform:translateY(0)}45%,55%{transform:translateY(46px)}}
-    @media (prefers-reduced-motion:reduce){.lk-tw,#lk-load .lk-psloop svg{animation:none}}`;
+    @media (prefers-reduced-motion:reduce){.lk-tw,.lk-kp,#lk-load .lk-psloop svg{animation:none}}`;
 // the sloop (viewBox 140 × 130, facing the way she sails), her wake, and Tessie behind her (x < 0: outside the box, the svg's
 // overflow shows her), surfacing through the waterline (y 113) under a clip. Owner, 2026-11-17: Tessie as tall as the sloop: her
 // head at its highest 111 units over the waterline, the masthead's height (the silhouette's 9.3 units × 12)
@@ -37,7 +42,13 @@ export const VOYAGE_SVG = `<svg viewBox="0 0 140 130"><defs><clipPath id="lk-twc
   + `<circle cx="4.2" cy="6.3" r=".45" fill="rgb(var(--lk-cream))"/></g></g></g>`
   + `<g transform="scale(-1 1) translate(-140 0)"><path class="s" d="M 78 2 L 78 100 L 140 100 Q 124 54 78 2 Z"/><path class="s" d="M 70 22 L 8 100 L 58 100 Q 66 64 70 22 Z"/>`
   + `<path class="k" d="M78 30 L106 30M78 56 L124 56M78 80 L134 80M58 48 L44 52M60 72 L28 78"/>`
-  + `<path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/><path class="g" d="M8 114 H134"/></g></svg>`;
+  + `<path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/><path class="g" d="M8 114 H134"/></g>`
+  // the clear kayak leading (owner, 2026-12-01: Tessie, the sloop, then a kayak, left to right): x 180-313 (drawn at 1.3, strokes kept to the others' weight), the same 40-unit gap
+  // ahead of the bow as Tessie keeps behind the stern; a paddler mid-stroke, the paddle rocking slowly (still under reduced motion)
+  + `<g class="lk-kyk" transform="translate(180 113) scale(1.3) translate(-180 -113)"><path class="h" d="M180 108 Q230 102 282 106 Q270 118 236 119 Q198 119 180 108 Z"/><path class="g" d="M192 110 Q232 106 270 108"/>`
+  + `<path class="s" d="M224 106 L227 80 Q232 74 238 80 L240 106 Z"/><circle class="s" cx="233" cy="65" r="9"/>`
+  + `<g class="lk-kp"><path class="k" style="opacity:1;stroke-width:3.1" d="M196 116 L272 64"/><path class="s" style="stroke-width:3.1" d="M186 124 Q188 110 199 110 Q202 119 193 126 Z"/>`
+  + `<path class="s" style="stroke-width:3.1" d="M269 69 Q271 55 283 55 Q282 64 269 69 Z"/><path class="k" style="opacity:1" d="M230 86 L226 95M237 84 L242 85"/></g></g></svg>`;
 
 export const voyageBarHtml = () => `<div class="lk-line"><i class="lk-sailed"></i><span class="lk-psloop" aria-hidden="true">${VOYAGE_SVG}</span></div>`;
 
