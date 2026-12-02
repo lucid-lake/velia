@@ -27,7 +27,7 @@
 // across the sheet in two axes, 0..1 out to the rim; bark: metres round, metres up) | the sheet's pattern scale.
 
 export const FL = 14;
-export const KIND = Object.freeze({ spray: 1, curtain: 2, bark: 3, tuft: 4, leaf: 5 });
+export const KIND = Object.freeze({ spray: 1, curtain: 2, bark: 3, tuft: 4, leaf: 5, branchlet: 6 });   // branchlet: the near trees' own (lod0), never baked
 const PI = Math.PI, TAU = 2 * Math.PI;
 import { clampT as clamp } from '../../src/sim/core/math.js';
 const sat = (x) => clamp(x, 0, 1);
@@ -105,7 +105,12 @@ export function pickVariant(layer, q, u) {
 
 // --- one tree: the boughs, then the mesh -------------------------------------------------------------------------
 // shape: render/forest.js SHAPES' row for this layer (its frame half-width R, the trunk radius, the crown base cb)
-export function buildTree(layer, shape) {
+// lod0 (forest/near.js, the near trees' meshes, never baked): the same boughs (the same draws of the tree's RNG, so the
+// near mesh and its card share their outline), each bough built finer: a fir's or a cedar's bough a thin limb with
+// branchlet sprays along it on both sides (each its own small sheet, turned out and forward, drooping: layered sprays with
+// sky between, not one plate), a pine's bough side twigs with their own tufts and fuller tufts (seven sheets, a little
+// larger); every extra from the bough's own RNG
+export function buildTree(layer, shape, lod0 = false) {
   const S = SPECIES[layer];
   if (S.foliage === 'shrub') return buildShrub(S, shape);
   const H = S.H, rnd = RNG(S.seed), out = new Mesh();
@@ -213,7 +218,7 @@ export function buildTree(layer, shape) {
     const tuft = (p0, rt, seed) => {
       const p = [p0[0], Math.min(p0[1], top - rt * 1.1), p0[2]];   // (inside the frame's top)
       const tr = RNG(seed), q = inCrown(Math.hypot(p[0] - axis(p[1])[0], p[2] - axis(p[1])[1]), p[1]);
-      const NSH = 5, roll = tr() * TAU;
+      const NSH = lod0 ? 6 : 5, roll = tr() * TAU;
       for (let s = 0; s < NSH; s++) {
         const zz = 1 - (2 * s + 1) / NSH, rr = Math.sqrt(1 - zz * zz), ph = s * 2.39996 + roll;
         const nrm = norm([rr * Math.cos(ph), zz * 0.8 + 0.2 * (tr() - 0.5), rr * Math.sin(ph)]);
@@ -228,8 +233,49 @@ export function buildTree(layer, shape) {
         out.tri(v0, v0 + 1, v0 + 2); out.tri(v0 + 1, v0 + 3, v0 + 2);
       }
     };
-    if (fol === 'fir') { spray(0.02, 1.09, 1.22); curtain(0.1, S.cur); }
-    else if (fol === 'cedar') { spray(0.04, 1.06, 0.95, 0.85, txs); spray(0.04, 1.06, 0.95, -0.85, txs); curtain(0.2, S.cur); }
+    // lod0: a branchlet spray, a small sheet from the bough's point at t, out to one side (side ±1) and forward, len m long,
+    // wid m wide, drooping by dr (m at its tip), rolled about its own axis by roll (a cedar's fan stands on edge)
+    const branchlet = (t, side, len, wid, dr, ang, roll, sc, bid) => {
+      const r0 = t * b.L, y0 = spineY(b, t) - 0.02, ax0 = axis(b.y0);
+      const p0 = [ax0[0] + r0 * b.ca, y0, ax0[1] + r0 * b.sa];
+      // the branchlet's own frame: along (forward and out to the side), across (level, square to it), up
+      const ca = Math.cos(ang), sa = Math.sin(ang) * side;
+      const al = [b.ca * ca - b.sa * sa, 0, b.sa * ca + b.ca * sa];
+      const ac = [-al[2], 0, al[0]];
+      const cr = Math.cos(roll), sr = Math.sin(roll), n = 2, s0 = out.nv, sagK = 0.3 / Math.max(wid, 0.05);
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, ra = u * len, w = wid * env(Math.min(0.15 + 0.85 * u, 1)) + 0.03, dy = -dr * u * u + 0.04 * len * u;
+        for (let e = -1; e <= 1; e++) {
+          const zz = e * w, sag = sagK * zz * zz;
+          const zr = zz * cr + sag * sr, yr = zz * sr - sag * cr;
+          const p = [p0[0] + al[0] * ra + ac[0] * zr, p0[1] + dy + yr, p0[2] + al[2] * ra + ac[2] * zr];
+          const q = inCrown(Math.hypot(p[0] - axis(p[1])[0], p[2] - axis(p[1])[1]), p[1]);
+          put(p, [-ac[0] * sr, cr, -ac[2] * sr], KIND.branchlet, lerp(0.35, 0.8, q), lerp(0.15, 0.9, q) * openAt(p[1]), bid, u, e, Math.abs(e), len);   // (tx: along 0..1, across −1..1: render/forest.js BRANCHLET_TEX)
+        }
+      }
+      for (let i = 0; i < n; i++) for (let e = 0; e < 2; e++) { const a = s0 + i * 3 + e, c = a + 3; out.tri(a, a + 1, c); out.tri(a + 1, c + 1, c); }
+    };
+    // lod0: a fir's or a cedar's bough as a limb and its branchlets, both sides, alternating, two layers (a lower, shorter,
+    // droopier set under the first: the bough's depth)
+    const sprays = (rollK, sc) => {
+      const br = RNG(b.id * 7349 + S.seed * 31 + 17);
+      limb(0.9, Math.min(0.005 * H, 0.025 + 0.015 * b.L) * (b.cls === 2 ? 0.5 : 0.8));
+      const step = 0.17 + 0.06 * br();
+      let k = 0;
+      for (let r = 0.25 + 0.2 * br(); r < b.L * 1.04; r += step * (0.8 + 0.4 * br()), k++) {
+        const t = r / b.L, out_ = 1 - t;
+        const len = Math.min(0.85, 0.22 + 0.55 * Math.sqrt(Math.max(0, out_)) * Math.min(1, b.L / 1.6)) * (0.75 + 0.5 * br());
+        const wid = len * (0.32 + 0.12 * br());
+        const side = k % 2 ? 1 : -1, ang = 0.75 + 0.45 * br();
+        if (br() < 0.08) continue;   // (a gap)
+        branchlet(t, side, len, wid, len * (0.1 + 0.55 * br()), ang, rollK * side + (br() - 0.5) * 0.9, sc, b.id);
+        if (br() < 0.6) branchlet(t, -side, len * 0.7, wid * 0.8, len * (0.55 + 0.4 * br()), ang + 0.3, rollK * -side + (br() - 0.5) * 0.7 - 0.25, sc, b.id);
+      }
+      // the bough's own tip: a spray straight on
+      branchlet(1.0, 1, 0.35 + 0.2 * br(), 0.14, 0.05, 0.0, rollK, sc, b.id);
+    };
+    if (fol === 'fir') { if (lod0) { sprays(0, txs); curtain(0.2, S.cur * 0.7); } else { spray(0.02, 1.09, 1.22); curtain(0.1, S.cur); } }
+    else if (fol === 'cedar') { if (lod0) { sprays(0.85, txs); curtain(0.3, S.cur * 0.6); } else { spray(0.04, 1.06, 0.95, 0.85, txs); spray(0.04, 1.06, 0.95, -0.85, txs); curtain(0.2, S.cur); } }
     else if (fol === 'brush') { limb(0.45, 0.012 * H * 0.35); spray(0.40, 1.06, 1.0, 0, txs); const nt = Math.round(lerp(S.tuft[2], S.tuft[3], b.r)); for (let k = 0; k < nt; k++) { const t = 1.0 - 0.18 * k, r = t * b.L; tuft(at(b, r, spineY(b, t) + 0.02, 0), lerp(S.tuft[0], S.tuft[1], RNG(b.id * 31 + k)()), b.id * 13 + k); } }
     else if (fol === 'pine') {
       limb(0.92, Math.min(0.006 * H, 0.035 + 0.025 * b.L) * (b.cls === 2 ? 0.6 : 1));
@@ -240,6 +286,26 @@ export function buildTree(layer, shape) {
         const t = k === 0 ? 1.0 : lerp(0.40, 0.95, tr()), side = k === 0 ? 0 : (tr() - 0.5) * 0.7 * b.L * (1 - t + 0.3), r = t * b.L;
         const rt = lerp(S.tuft[0], S.tuft[1], tr()) * (b.cls === 2 ? 0.75 : 1) * (k === 0 ? 1.15 : 1);
         tuft(at(b, r, spineY(b, t) + rt * 0.25 + (tr() - 0.3) * 0.15, side), rt, b.id * 17 + k);
+      }
+      // lod0: side twigs off the outer bough, each a thin limb ending in its own tufts (the Jeffrey's clumps of needles)
+      if (lod0 && b.cls < 2) {
+        const tw = RNG(b.id * 4241 + S.seed * 7 + 3), nTw = 2 + Math.floor(tw() * 3);
+        for (let k = 0; k < nTw; k++) {
+          const t0 = lerp(0.4, 0.85, tw()), r0 = t0 * b.L, y0 = spineY(b, t0), ax0 = axis(b.y0);
+          const side = tw() < 0.5 ? -1 : 1, ang = side * lerp(0.5, 1.0, tw()), len = b.L * lerp(0.22, 0.42, tw()), up = lerp(0.05, 0.45, tw());
+          const dx = b.ca * Math.cos(ang) - b.sa * Math.sin(ang), dz = b.sa * Math.cos(ang) + b.ca * Math.sin(ang);
+          const p0 = [ax0[0] + r0 * b.ca, y0, ax0[1] + r0 * b.sa];
+          const pt = (u) => [p0[0] + dx * len * u, p0[1] + up * len * u - 0.1 * len * u * u, p0[2] + dz * len * u];
+          // the twig: a 3-sided tube
+          const n = 2, sides = 3, l0 = out.nv, rad0 = Math.min(0.004 * H, 0.02 + 0.01 * b.L);
+          for (let i = 0; i <= n; i++) {
+            const u = i / n, c = pt(u), rad = rad0 * (1 - 0.7 * u);
+            for (let q = 0; q <= sides; q++) { const an = q * TAU / sides, cn = Math.cos(an), sn = Math.sin(an); put([c[0] - sn * rad * dz, c[1] + cn * rad, c[2] + sn * rad * dx], [-sn * dz, cn, sn * dx], KIND.bark, 0.55, 0.45 * openAt(c[1]), b.id, an * rad, u * len, 0, 1); }
+          }
+          for (let i = 0; i < n; i++) for (let q = 0; q < sides; q++) { const a = l0 + i * (sides + 1) + q, c = a + sides + 1; out.tri(a, c, a + 1); out.tri(a + 1, c, c + 1); }
+          const nt2 = 1 + Math.floor(tw() * 3);
+          for (let j = 0; j < nt2; j++) { const u = j === 0 ? 1.0 : lerp(0.45, 0.9, tw()), c = pt(u), rt = lerp(S.tuft[0], S.tuft[1], tw()) * (j === 0 ? 1.05 : 0.85); tuft([c[0], c[1] + rt * 0.2, c[2]], rt, b.id * 29 + k * 5 + j + 1000); }
+        }
       }
     } else if (fol === 'snag') limb(1.0, 0.03 + 0.05 * b.L);
   }
@@ -308,7 +374,7 @@ class Mesh {
   finish(meta) {
     const V = Float32Array.from(this.v), I = Uint32Array.from(this.i);
     // the sheets' normals from their own triangles (area-weighted, on the side the builder gave): true by construction
-    const acc = new Float64Array(this.nv * 3), sheet = (k) => k === KIND.spray || k === KIND.curtain;
+    const acc = new Float64Array(this.nv * 3), sheet = (k) => k === KIND.spray || k === KIND.curtain || k === KIND.branchlet;
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * FL, b = I[t + 1] * FL, c = I[t + 2] * FL;
       if (!sheet(V[a + 6])) continue;
@@ -328,4 +394,4 @@ class Mesh {
 }
 
 // every tree, a layer each (render/forest.js calls it once at load; the node tests read the same meshes)
-export function buildAll(shapes) { return shapes.map((sh, l) => buildTree(l, sh)); }
+export function buildAll(shapes, lod0 = false) { return shapes.map((sh, l) => buildTree(l, sh, lod0)); }

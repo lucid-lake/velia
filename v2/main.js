@@ -13,7 +13,8 @@ import { createSailClock } from './ui/engagement.js';   // v1's play counts (sta
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
-import { FOREST, forestRegion } from './forest/lod.js';   // forestRegion: the rules' trees' box follows the start's level (South Lake)
+import { FOREST, forestRegion } from './forest/lod.js';
+import { NEAR } from './forest/near.js';   // the near trees' band and cap   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
 import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
@@ -473,6 +474,7 @@ async function boot() {
   hook.caustics = caustics;
   hook.setCaustics = (on) => { caustics?.setLook({ on: !!on }); terrain.setLook({ caustics: on ? 1 : 0 }); };   // the in-page A/B (tools/v2-caustics.mjs ab): the splat and the bed's tap off and on
   const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
+    near: feature('nearTrees').tier === 'mesh' && pickVariant(flags) !== 'phone' ? NEAR.desktop : null,   // the near trees (LOD0): real meshes for the trees big on the screen (src/core/features.js nearTrees)
     region: forestRegion(levelKey, pickVariant(flags)),   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
     reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
@@ -1953,6 +1955,7 @@ async function boot() {
   hook.water = water;       // water.heightAt(x, z) for the harness and M3
   hook.terrain = terrain;   // terrain.field.height(x, z): the CPU twin of the drawn ground (v1's heightAt once the full grids are in)
   hook.forest = forest;     // M5b: the forest's stats and tile picker
+  hook.setNearTrees = (on) => forest?.setNear?.(on);   // the near trees' in-page A/B (meshes off: every tree a card)
   hook.setForestDraw = (on) => { L.forest = !!on && !!forest && layer('forest'); };   // T5: the in-page A/B (the cards' draw off and on, the same frame)
   hook.ground = ground; hook.rocks = rocks; hook.tshadow = tshadow;   // M5c: the photo stream, the boulders, the shadow (the harness and the A/B)
   Object.assign(hook, plugins.hooks());   // the plug-ins' handles (living/lakePlugins.js): kayaks, Tessie (and her player, tessiePose), the fireworks

@@ -218,7 +218,7 @@ test('rockDetail: the close rock on a desktop or a tablet at L0-L1, none on a ph
 });
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */, `${n}: add it to a six-device table`);
+    assert.ok(NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'nearTrees' /* its own six-device table below */, `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });
@@ -280,4 +280,15 @@ test('arrival: on every live page, a phone too (a camera ease only); off in a ca
   assert.equal(make('desktop', 0, { headless: true }).f.feature('arrival').on, false, 'a capture: off');
   assert.equal(make('desktop', 0, { headless: true, flags: { arrival: '1' } }).f.feature('arrival').on, true, '?arrival=1 in a capture');
   assert.equal(make('desktop', 0, { flags: { arrival: '0' } }).f.feature('arrival').on, false, '?arrival=0');
+});
+
+// the near trees (v2/forest/near.js): the real meshes for the trees big on the screen on a desktop or a tablet at L0-L1; a
+// phone and L2-L3 keep the cards; a capture takes the meshes; ?neartrees= pins it either way
+const WANT_N = { ipadTrackpad: 'mesh', touchLaptop: 'mesh', smallDesktop: 'mesh', iphoneTurned: 'cards', androidSideways: 'cards', desktop: 'mesh' };
+test('the six devices: the near trees (meshes on a desktop or a tablet at L0-L1, cards on a phone and at L2-L3)', () => {
+  for (const [dev, want] of Object.entries(WANT_N)) assert.equal(make(dev, LEVEL[dev]).f.feature('nearTrees').tier, want, `${dev} nearTrees`);
+  for (const lvl of [2, 3]) assert.equal(make('desktop', lvl).f.feature('nearTrees').tier, 'cards', `desktop L${lvl}`);
+  assert.equal(make('desktop', 0, { headless: true }).f.feature('nearTrees').tier, 'mesh', 'a capture');
+  assert.equal(make('desktop', 0, { flags: { neartrees: '0' } }).f.feature('nearTrees').tier, 'cards', '?neartrees=0');
+  assert.equal(make('iphoneTurned', 0, { flags: { neartrees: '1' } }).f.feature('nearTrees').tier, 'mesh', '?neartrees=1');
 });
