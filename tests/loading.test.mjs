@@ -55,7 +55,7 @@ test('the shell: paints before any script, hides in headless captures, the hero 
   for (const [f, max] of [['stills/reel-golden-960.webp', 80_000], ['stills/reel-golden-1280.webp', 120_000], ['stills/reel-golden-1920.webp', 260_000], ['stills/reel-fireworks-1920.webp', 260_000], ['stills/reel-clear-1920.webp', 260_000]]) assert.ok(statSync(resolve(ROOT, 'brand', f)).size < max, `${f} under ${max} B`);
   assert.match(body, /<div class="lk-prog" role="progressbar"[^>]*aria-valuenow="0">[\s\S]*class="lk-sailed"[\s\S]*class="lk-psloop"[\s\S]*<p class="lk-psay"/, 'the loading line: a boat on a line across the screen, the status under it');
   assert.match(head, /\.lk-sailed\{[^}]*transform:scaleX\(var\(--p\)\)/);
-  assert.match(head, /\.lk-psloop\{[^}]*left:calc\(var\(--p\) \* 100%\)/);
+  assert.match(head, /\.lk-psloop\{[^}]*left:calc\(var\(--gw\) \* 3\.6 \+ var\(--p\) \* \(100% - var\(--gw\) \* 5\.4\)\)/);
   assert.match(head, /#lk-load\[data-state=company\] \.lk-card\{opacity:0!important/, 'the card waits for ready');
   assert.match(body, /<button class="lk-skip"[^>]*aria-label="Skip the film">/);
   assert.match(body, /<button class="lk-sound"[^>]*aria-pressed="false"/);

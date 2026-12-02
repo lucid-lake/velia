@@ -1,0 +1,98 @@
+// The loading page's stills: six real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
+// HUD). One still per load: the first-paint script in index.html (tools/loading_shell.py V2_STILL_JS) reads the id this module
+// saved on the visit before and preloads only that one; a first visit gets the tea house. A slow load (still running after
+// ROTATE.afterMs) brings in the others and cross-fades every ROTATE.everyMs; a fast load never fetches them. Save-Data or a
+// slow link keeps the one still. A phone never shows the fireworks (src/core/features.js loadStillFireworks).
+//   stillsFor({ fireworks })             the ids this device shows, in turn
+//   nextAfter(id, list)                  the still for the next visit
+//   rotationFrom(id, list)               the others, in turn after id (what a slow load cross-fades through)
+//   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
+//   installLoadStills({ root, store, fireworks, … })   the page: saves the next visit's still, rotates on a slow load
+export const LOAD_STILLS = Object.freeze(['marina', 'tessie', 'fireworks', 'glassboat', 'kayak', 'teahouse']);   // the tea house last (owner, 2026-12-01)
+export const FIRST_STILL = 'marina';   // the tea house last (owner, 2026-12-01)
+export const STILLS_KEY = 'velia.stills.v1';   // { next: id }: the still the next visit paints first
+export const ROTATE = Object.freeze({ afterMs: 6000, everyMs: 8000, fadeMs: 1200 });
+export const stillSrc = (id, w = 1920) => `/brand/stills/load-${id}-${w}.webp`;
+export const stillSrcset = (id) => [960, 1280, 1920].map((w) => `${stillSrc(id, w)} ${w}w`).join(', ');
+
+export function stillsFor({ fireworks = true } = {}) {
+  return fireworks ? LOAD_STILLS.slice() : LOAD_STILLS.filter((id) => id !== 'fireworks');
+}
+
+export function nextAfter(id, list) {
+  const i = list.indexOf(id);
+  return list[(i + 1) % list.length] ?? FIRST_STILL;   // an id this device does not show (a phone after a desktop's save): from the start
+}
+
+export function rotationFrom(id, list) {
+  const i = list.indexOf(id);
+  if (i < 0) return list.slice();
+  return [...list.slice(i + 1), ...list.slice(0, i)];
+}
+
+export function rotates({ saveData = false, effectiveType = '', reducedMotion = false, automated = false } = {}) {
+  return !saveData && !/(^|-)2g$|^3g$/.test(effectiveType) && !reducedMotion && !automated;
+}
+
+// the still on screen now: the first-paint script's pick (data-still on <html>), the tea house without it
+export function currentStill(doc) {
+  const id = doc?.documentElement?.dataset?.still;
+  return LOAD_STILLS.includes(id) ? id : FIRST_STILL;
+}
+
+export function installLoadStills({ root, doc = globalThis.document, store = null, fireworks = true, automated = false,
+  conn = globalThis.navigator?.connection, reducedMotion = false, clock = (f, ms) => setTimeout(f, ms), unclock = (id) => clearTimeout(id),
+  loading = () => !['home', 'out', 'gone', 'fail'].includes(root?.dataset?.state) && root?.dataset?.reelEnd !== 'live' } = {}) {
+  if (!root || !doc) return null;
+  const list = stillsFor({ fireworks });
+  let cur = currentStill(doc);
+  // a phone that was handed the fireworks (a save from a forced profile): the next in its own turn
+  if (!list.includes(cur)) cur = FIRST_STILL;
+  // the next visit's still; an automated browser (the goldens, the page tests) keeps the first, so its frames stay the same
+  if (!automated) { try { store?.setItem(STILLS_KEY, JSON.stringify({ next: nextAfter(cur, list) })); } catch { /* no storage: the tea house next time */ } }
+  const bg = root.querySelector('.lk-bg');
+  const first = bg?.querySelector('.lk-still');
+  const timers = [];
+  let disposed = false, shown = first, z = 1;
+  const after = (ms, f) => { const id = clock(f, ms); timers.push(id); return id; };
+  const ok = rotates({ saveData: !!conn?.saveData, effectiveType: conn?.effectiveType ?? '', reducedMotion, automated });
+  const rest = ok && bg && first ? rotationFrom(cur, list) : [];
+  const imgs = [];
+  let k = 0;
+  const turn = () => {
+    if (disposed || !loading()) return;
+    const img = imgs[k % imgs.length]; k += 1;
+    if (img.complete === false || !img.naturalWidth) { after(ROTATE.everyMs, turn); return; }   // not here yet: try again next turn
+    const prev = shown;
+    z += 1; img.style.zIndex = String(z);
+    img.classList.add('on');
+    shown = img;
+    after(ROTATE.fadeMs + 100, () => { if (prev && prev !== shown) prev.classList.remove('on'); });
+    after(ROTATE.everyMs, turn);
+  };
+  if (rest.length) {
+    after(ROTATE.afterMs, () => {
+      if (disposed || !loading()) return;
+      for (const id of [...rest, cur]) {   // the first still comes back at the end of the turn
+        let img;
+        if (id === cur) img = first;
+        else {
+          img = doc.createElement('img');
+          img.className = 'lk-still'; img.alt = ''; img.decoding = 'async';
+          img.setAttribute('sizes', first.getAttribute('sizes') ?? '100vw');
+          img.setAttribute('srcset', stillSrcset(id)); img.src = stillSrc(id);
+          bg.appendChild(img);
+        }
+        img.style.transition = `opacity ${ROTATE.fadeMs / 1000}s ease`;
+        imgs.push(img);
+      }
+      first.style.zIndex = '1';
+      after(ROTATE.everyMs - ROTATE.afterMs > 0 ? ROTATE.everyMs - ROTATE.afterMs : 0, turn);
+    });
+  }
+  return {
+    list, current: cur, rotating: rest.length > 0,
+    get shown() { return shown; },
+    gone() { disposed = true; for (const id of timers) unclock(id); },
+  };
+}

@@ -5,26 +5,33 @@
 // chart mark's style: cream ink, gold scutes). Calm, never a cartoon: one slow bob, one slow surfacing; under reduced motion
 // nothing moves but the position. Inline SVG and CSS only: no request, it paints with the shell before any script.
 // The line spans the whole width of its box (owner, 2026-11-25: the bar starts at the far left and ends at the far right): no side margin.
+// The glyph group (Tessie's wake 3.53 glyph widths behind the sloop's middle, the kayak's paddle 1.74 ahead) travels inside the
+// line at every --p: from 3.6 widths in at 0 to 1.8 widths short of the end at 1, so no part of it leaves the screen.
 // Single source: tools/loading_shell.py inlines VOYAGE_CSS and VOYAGE_SVG (between their backticks) into the shell, so the boot
 // screen of index.html, demos/loading.html and v2/index.html carry it; another screen (a card's loading line) builds the same
 // markup with voyageBarHtml() and moves it with setVoyage().
 //   VOYAGE_CSS                    the rules (.lk-line, .lk-sailed, .lk-psloop, .lk-tw; --p is the progress 0…1)
-//   VOYAGE_SVG                    the sloop and Tessie (in .lk-psloop)
+//   VOYAGE_SVG                    Tessie, the sloop and the clear kayak ahead of her (in .lk-psloop)
 //   voyageBarHtml()               '<div class="lk-line">…</div>' (the line, the sailed part, the boat and Tessie)
 //   setVoyage(el, p)              sets --p on el (the bar or any ancestor) and aria-valuenow on the nearest [role=progressbar]
 export const VOYAGE_CSS = `.lk-line{position:relative;height:2px;margin:0;background:rgb(var(--lk-cream) / .3);border-radius:1px;box-shadow:0 4px 0 -1.5px rgb(var(--lk-cream) / .14)}
     .lk-line::before{content:'';position:absolute;left:0;right:0;top:-3px;height:8px;background:repeating-linear-gradient(90deg,rgb(var(--lk-cream) / .28) 0 1px,transparent 1px 10%);pointer-events:none}
     .lk-sailed{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgb(var(--lk-cream) / .92);transform-origin:0 50%;transform:scaleX(var(--p));border-radius:1px}
-    .lk-psloop{position:absolute;left:calc(var(--p) * 100%);top:50%;width:clamp(28px,3.2vh,40px);height:auto;transform:translate(-50%,-78%);color:var(--lk-ink);filter:drop-shadow(0 1px 4px rgb(var(--lk-brand-navy) / .6))}
+    .lk-psloop{--gw:clamp(28px,3.2vh,40px);position:absolute;left:calc(var(--gw) * 3.6 + var(--p) * (100% - var(--gw) * 5.4));top:50%;width:var(--gw);height:auto;transform:translate(-50%,-78%);color:var(--lk-ink);filter:drop-shadow(0 1px 4px rgb(var(--lk-brand-navy) / .6))}
     #lk-load .lk-psloop svg{display:block;width:100%;height:auto;overflow:visible;animation:lk-pbob 3.6s ease-in-out infinite}
     .lk-psloop .s,.lk-psloop .h,.lk-psloop .tb{fill:rgb(var(--lk-brand-navy));stroke:rgb(var(--lk-cream));stroke-width:6;stroke-linejoin:round}
     .lk-psloop .k{fill:none;stroke:rgb(var(--lk-cream));stroke-width:3;stroke-linecap:round;opacity:.75}
     .lk-psloop .g{fill:none;stroke:#c9a45a;stroke-width:4;stroke-linecap:round}
     .lk-psloop .gd{fill:#c9a45a}
     .lk-tw{animation:lk-tsurf 7.2s ease-in-out infinite}
+    .lk-kyk .h,.lk-kyk .s{stroke-width:4.6}
+    .lk-kyk .k{stroke-width:2.3}
+    .lk-kyk .g{stroke-width:3.1}
+    .lk-kp{transform-origin:234px 90px;animation:lk-kpad 2.4s ease-in-out infinite}
+    @keyframes lk-kpad{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
     @keyframes lk-pbob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-1px) rotate(-1.4deg)}}
     @keyframes lk-tsurf{0%,100%{transform:translateY(0)}45%,55%{transform:translateY(46px)}}
-    @media (prefers-reduced-motion:reduce){.lk-tw,#lk-load .lk-psloop svg{animation:none}}`;
+    @media (prefers-reduced-motion:reduce){.lk-tw,.lk-kp,#lk-load .lk-psloop svg{animation:none}}`;
 // the sloop (viewBox 140 × 130, facing the way she sails), her wake, and Tessie behind her (x < 0: outside the box, the svg's
 // overflow shows her), surfacing through the waterline (y 113) under a clip. Owner, 2026-11-17: Tessie as tall as the sloop: her
 // head at its highest 111 units over the waterline, the masthead's height (the silhouette's 9.3 units × 12)
@@ -37,7 +44,13 @@ export const VOYAGE_SVG = `<svg viewBox="0 0 140 130"><defs><clipPath id="lk-twc
   + `<circle cx="4.2" cy="6.3" r=".45" fill="rgb(var(--lk-cream))"/></g></g></g>`
   + `<g transform="scale(-1 1) translate(-140 0)"><path class="s" d="M 78 2 L 78 100 L 140 100 Q 124 54 78 2 Z"/><path class="s" d="M 70 22 L 8 100 L 58 100 Q 66 64 70 22 Z"/>`
   + `<path class="k" d="M78 30 L106 30M78 56 L124 56M78 80 L134 80M58 48 L44 52M60 72 L28 78"/>`
-  + `<path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/><path class="g" d="M8 114 H134"/></g></svg>`;
+  + `<path class="h" d="M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z"/><path class="g" d="M8 114 H134"/></g>`
+  // the clear kayak leading (owner, 2026-12-01: Tessie, the sloop, then a kayak, left to right): x 180-313 (drawn at 1.3, strokes kept to the others' weight), the same 40-unit gap
+  // ahead of the bow as Tessie keeps behind the stern; a paddler mid-stroke, the paddle rocking slowly (still under reduced motion)
+  + `<g class="lk-kyk" transform="translate(180 113) scale(1.3) translate(-180 -113)"><path class="h" d="M180 108 Q230 102 282 106 Q270 118 236 119 Q198 119 180 108 Z"/><path class="g" d="M192 110 Q232 106 270 108"/>`
+  + `<path class="s" d="M224 106 L227 80 Q232 74 238 80 L240 106 Z"/><circle class="s" cx="233" cy="65" r="9"/>`
+  + `<g class="lk-kp"><path class="k" style="opacity:1;stroke-width:3.1" d="M196 116 L272 64"/><path class="s" style="stroke-width:3.1" d="M186 124 Q188 110 199 110 Q202 119 193 126 Z"/>`
+  + `<path class="s" style="stroke-width:3.1" d="M269 69 Q271 55 283 55 Q282 64 269 69 Z"/><path class="k" style="opacity:1" d="M230 86 L226 95M237 84 L242 85"/></g></g></svg>`;
 
 export const voyageBarHtml = () => `<div class="lk-line"><i class="lk-sailed"></i><span class="lk-psloop" aria-hidden="true">${VOYAGE_SVG}</span></div>`;
 
