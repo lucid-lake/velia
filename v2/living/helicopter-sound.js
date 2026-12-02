@@ -1,0 +1,83 @@
+// The sightseeing helicopters heard (synthesised, no file; the runabouts' way: living/powerBoats-sound.js): one voice that follows
+// the nearest helicopter within HELI_SOUND.farM. Three parts, each a real source of an R44's sound:
+//   the main rotor's blade slap   2 blades × 408 rpm = 13.6 Hz: low-passed noise gated by a pulse at that rate (the "thwop")
+//   the tail rotor's buzz         2 blades × 2,550 rpm = 85 Hz and its harmonics (a saw through a band-pass)
+//   the engine                    a six-cylinder piston engine at 2,718 rpm: 136 Hz firing (two detuned saws, low-passed)
+// Distance: 1/d from the reference distance, air absorption (each voice's low-pass falls with distance), silent past farM.
+// Doppler on every voice: f' = f · c / (c − v_r) (v_r: the speed toward the listener). On v2's page sound (engine/audio.js: made in
+// the first gesture; a capture is silent).
+//   const S = createHeliSound({ audio })   S.update(helis, eye, dt) once a frame
+export const HELI_SOUND = Object.freeze({ gain: 0.55, refM: 60, farM: 3500, c: 343,
+  slapHz: 2 * 408 / 60, tailHz: 2 * 2550 / 60, engineHz: 2718 / 60 * 3 });
+
+// the level by distance (m): 1 within refM, 1/d beyond, faded to 0 at farM
+export const heliGain = (d, S = HELI_SOUND) => (d >= S.farM ? 0 : Math.min(1, S.refM / Math.max(1, d)) * (1 - (d / S.farM) ** 2));
+// the air's absorption as a low-pass cutoff (Hz) for a distance: bright close, dull far
+export const airCutoff = (d) => 350 + 7000 * Math.exp(-d / 450);
+// the Doppler factor for a source at p moving with velocity (vx, vy, vz), heard at eye
+export function doppler(p, vel, eye, c = HELI_SOUND.c) {
+  const dx = eye[0] - p.x, dy = eye[1] - p.y, dz = eye[2] - p.z, d = Math.hypot(dx, dy, dz) || 1;
+  const vr = (vel[0] * dx + vel[1] * dy + vel[2] * dz) / d;   // + toward the listener
+  return c / (c - Math.max(-0.9 * c, Math.min(0.9 * c, vr)));
+}
+// the voice's target (pure: the tests): the nearest flying helicopter, its distance, level, Doppler and cutoff
+export function heliVoice(helis, eye, S = HELI_SOUND) {
+  let best = null, bd = Infinity;
+  for (const H of helis ?? []) { const p = H.pose; if (!p?.on) continue; const d = Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]); if (d < bd) { bd = d; best = H; } }
+  if (!best || bd >= S.farM) return null;
+  const p = best.pose, vel = [Math.sin(p.heading) * p.v, 0, -Math.cos(p.heading) * p.v];
+  return { heli: best, d: bd, gain: heliGain(bd, S), doppler: doppler(p, vel, eye, S.c), cutoff: airCutoff(bd) };
+}
+
+export function createHeliSound({ audio } = {}) {
+  let ctx = null, out = null, started = false, N = null;
+  audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: 0 }); out.connect(master); });
+  function start() {
+    started = true;
+    const n = ctx.sampleRate * 2, buf = new AudioBuffer({ length: n, sampleRate: ctx.sampleRate }), d = buf.getChannelData(0);
+    let s = 13579; for (let i = 0; i < n; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s / 0x3fffffff - 1; }
+    const noise = new AudioBufferSourceNode(ctx, { buffer: buf, loop: true });
+    // the blade slap: noise through a low-pass, its level gated by a sharp pulse at the blade rate
+    const slapLp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420, Q: 0.9 });
+    const slapG = new GainNode(ctx, { gain: 0 });
+    const pulse = new OscillatorNode(ctx, { frequency: HELI_SOUND.slapHz });
+    const re = new Float32Array(24), im = new Float32Array(24); for (let k = 1; k < 24; k++) re[k] = Math.exp(-k / 9);   // a narrow pulse (a sum of cosines)
+    pulse.setPeriodicWave(ctx.createPeriodicWave(re, im));
+    const shaper = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 256 }, (_, i) => { const x = i / 127.5 - 1; return Math.max(0, x) ** 1.5; }) });
+    const pulseK = new GainNode(ctx, { gain: 1.4 });
+    pulse.connect(pulseK).connect(shaper).connect(slapG.gain);
+    noise.connect(slapLp).connect(slapG);
+    // the tail rotor's buzz
+    const tail = new OscillatorNode(ctx, { type: 'sawtooth', frequency: HELI_SOUND.tailHz });
+    const tailBp = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: HELI_SOUND.tailHz * 3, Q: 1.2 });
+    const tailG = new GainNode(ctx, { gain: 0.16 });
+    tail.connect(tailBp).connect(tailG);
+    // the engine
+    const e1 = new OscillatorNode(ctx, { type: 'sawtooth', frequency: HELI_SOUND.engineHz }), e2 = new OscillatorNode(ctx, { type: 'sawtooth', frequency: HELI_SOUND.engineHz * 1.008 });
+    const eLp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 500, Q: 0.7 }), eG = new GainNode(ctx, { gain: 0.12 });
+    e1.connect(eLp); e2.connect(eLp); eLp.connect(eG);
+    // the air: one low-pass over the mix, falling with distance
+    const air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4000, Q: 0.5 });
+    slapG.connect(air); tailG.connect(air); eG.connect(air); air.connect(out);
+    noise.start(); pulse.start(); tail.start(); e1.start(); e2.start();
+    N = { pulse, tail, e1, e2, air, tailBp, slapLp };
+  }
+  const stats = { d: null, gain: 0, doppler: 1 };
+  return {
+    stats,
+    update(helis, eye) {
+      if (!ctx || !out || ctx.state === 'closed') return;
+      const v = heliVoice(helis, eye), g = v?.gain ?? 0;
+      stats.d = v ? Math.round(v.d) : null; stats.gain = +g.toFixed(3); stats.doppler = v ? +v.doppler.toFixed(3) : 1;
+      if (!started) { if (g <= 0) return; start(); }
+      const now = ctx.currentTime;
+      out.gain.setTargetAtTime(g * HELI_SOUND.gain, now, 0.2);
+      if (!v) return;
+      const k = v.doppler;
+      N.pulse.frequency.setTargetAtTime(HELI_SOUND.slapHz * k, now, 0.1);
+      N.tail.frequency.setTargetAtTime(HELI_SOUND.tailHz * k, now, 0.1); N.tailBp.frequency.setTargetAtTime(HELI_SOUND.tailHz * 3 * k, now, 0.1);
+      N.e1.frequency.setTargetAtTime(HELI_SOUND.engineHz * k, now, 0.1); N.e2.frequency.setTargetAtTime(HELI_SOUND.engineHz * 1.008 * k, now, 0.1);
+      N.air.frequency.setTargetAtTime(v.cutoff, now, 0.2);
+    },
+  };
+}

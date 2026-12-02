@@ -189,6 +189,49 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   rider ducks, she slows; nobody goes in the water). With `?tessierpg=1` each counts in her bounty (`sim/tessieBounty.js`): a runabout
   knocked down 3 XP (type `runabout`), the jet ski's rider splashed 2 XP (type `jetski`), both in the South Lake set.
 
+## The sightseeing helicopters (living/helicopters.js, living/helicopter-sound.js, sim/helicopter.js, render/helicopter.js, render/helicopterMesh.js)
+
+Two generic Robinson R44 Raven II tour helicopters out of Lake Tahoe Airport (just past the chart's south edge), on the real
+operators' tours: the Emerald Bay tour (Fallen Leaf, Cascade Lake, round the bay under the falls, home past Baldwin and Pope
+beaches), the Zephyr Cove tour (over the Stateline casinos, up the east shore, back west along the whole south shore), Circle the
+Lake (45 min; it leaves the mapped south half up the west shore and comes back down the east shore) and the sunset flight (the
+circle's route, an hour, taking off 30 min before sunset). A flies Emerald Bay tours back to back; B Zephyr Cove, Zephyr Cove,
+Circle the Lake. Departures from 09:00; a regular tour leaves only if it lands by civil dusk on the day clock; the sunset flight
+once, nothing after it.
+
+- **Reach (cheat on when).** At the start (after the menu card goes) the sim slides one helicopter's timetable so a pass flies into
+  the follow camera's frame within 100 s (a berth: 150 s, after the harbour pilot has her out), readable for several seconds, from
+  ≥ 1.5 km off at first (`birthShift`, the measured camera in `VIEW`, the sails' side of the frame in `SAIL_DEG`). A clock cut or a
+  move re-places the fleet and shifts again. The over-water legs near the starts fly at 50 m (≈ 165 ft, bent low from the real
+  500-1,500 ft) so a pass sits under the frame's top; the frame test leaves out the sails' side (`SAIL_DEG`) and the two dials
+  (`HUD_DEG`). The fleet waits while the menu card is up; a marina start is timed once the harbour pilot has her out on a steady
+  heading (retried every 8 s, never moving a helicopter within 3 km).
+- **The look up (sim/heliGlance.js, the 'camera.sail' anchor).** A person in the cockpit hears the rotors and raises their head:
+  when a pass is audible (≤ 600 m) and about 5 s from its closest point (or has just gone over within 320 m) and within the head's
+  reach (±75° of the view), the follow camera's aim turns toward it (the eye stays: a head, not a crane) on a critically damped
+  spring behind an eased aim (≈ 1.1 s, trailing it), follows the crossing (≥ 3.6 s, on while it still draws nearer, ≤ 7.5 s),
+  then drifts back (≈ 1.5 s). Capped at 75° each way and 36° up. Never while the player steers hard, pulls a sheet or holds a
+  trim key, turns the camera, sits at the helm, races, plays Tessie, under the menu card or the marina's intro, the boat turning
+  fast (a tack, a gybe), or within 3 min of the last look; a camera input hands the camera back in ≈ 0.25 s. `?heliglance=0` and
+  the reduced-motion preference turn it off.
+- **Motion (never cheated).** Each route is a polyline with fillets sized for a 24° bank at the corner's speed, the heading eased
+  along the path (a roll-in, `FLY.rollM`), the speed profile accel-limited (±1.2 m/s²) and capped by the bank (≤ 30°), the
+  altitude terrain-following (≤ 5 m/s up, ≤ 4 m/s down), the bank coordinated (atan(v²κ/g)), nose down with speed, up in a flare;
+  sampled every 0.5 s (`buildTracks`), flown on real seconds (the living clock).
+- **Look.** An R44 Raven II from its type-certificate figures and three-view: the teardrop cabin (a pointed, drooping nose, the
+  windscreen in two halves on a centre post, the chin windows, four doors with framed windows, seams and handles), the mast fairing,
+  the round tapering tail cone with rivet rows, aerofoil fins, the stabiliser and the tail rotor guard, the rotor head (swashplate,
+  pitch links, grips: turned with the blades), skids on arched cross tubes with the step and wear shoes. White under a clear coat
+  with a swept stripe (A deep red over navy; B the reverse), the engine bay's open underside, grime and exhaust soot. The glass a
+  real pane (Fresnel: sky above, lit ground below) over the cabin ray-cast behind it within 260 m (seats, console, a pilot and a
+  passenger, the far windows). Lamps on the model where the glow records sit. LODs: near within 250 m (5,018 triangles), mid to
+  1.6 km (1,000), far to 6 km (107); discs 600 / 140 / 32; vertex data 579 KB, built by code. The rotors are blended discs cut
+  into two black blades with light tip stripes and a short blur at 408 and 2,550 rpm, widened to a pixel so a far disc does not
+  flicker.
+- **Sound.** Synthesised: the 13.6 Hz blade slap, the tail rotor's 85 Hz buzz, the engine; 1/d, air absorption, Doppler.
+- **Flags.** `?heli=0|1|lite|near[,m[,s]]` (near: one flyby past the boat for captures), `?helit=s` (the fleet pre-rolled s
+  seconds for a capture of a natural pass). A capture or an automated browser has none unless `?heli=` is given.
+
 ## South Lake's paddlers (the region rows' `kayaks` and `sups`; living/sup.js, sim/sup.js, sim/supPose.js, render/sup.js, render/supMesh.js)
 
 - **The region rule.** A region row with a `level` of its own (South Lake) owns its kayakers, put-ins and paddleboards only on a page started

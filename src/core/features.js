@@ -264,6 +264,17 @@ export const POLICIES = Object.freeze({
       if (f === '0' || f === 'false' || f === 'off') return 'off';
       const live = !c.headless || !!p.forced;   // a capture: full (the same frame on every machine)
       return live && lite(p) ? 'lite' : 'full'; } },
+  // --- the sightseeing helicopters (v2/sim/helicopter.js): two R44 tour helicopters out of the airport on the real tours' routes; a
+  // body and a rotor-disc draw each (two pipelines, code-built meshes, no fetch). full: every LOD and their sound (a desktop or a tablet
+  // at L0-L1); lite: the mid and far LODs (L2-L3 and a phone). A capture leaves them out unless ?heli= is given (the birds' rule) ---
+  helicopters: { fixed: true, axes: 'form, gpu', aliases: '?heli=0 (off), ?heli=1 (on, a capture too), ?heli=lite, ?heli=near[,m[,s]] (a flyby for captures), ?profile=form:phone',
+    why: 'the sightseeing helicopters (2 pipelines, up to 4 draws): full with sound at L0-L1 on a desktop or a tablet, lite (mid and far LODs) at L2-L3 and on a phone',
+    tier: (p, c) => { const f = c.flags.heli == null ? '' : String(c.flags.heli);
+      if (f === '0' || f === 'false' || f === 'off') return 'off';
+      if (f === 'lite') return 'lite';
+      if (f !== '') return 'full';
+      if (c.headless) return 'off';
+      return lite(p) ? 'lite' : 'full'; } },
   // --- South Lake's power traffic (phase C, v2/living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski, made only
   // for a start in South Lake. full: all three and their wakes (a desktop or a tablet at L0-L1); lite: two (the jet ski and the
   // runabout that passes Ski Run; L2-L3); phone: one (the jet ski), no wake map; ?power= overrides ---
