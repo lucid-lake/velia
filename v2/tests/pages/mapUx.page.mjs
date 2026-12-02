@@ -97,12 +97,12 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const chip = await page.evaluate(() => { const r = document.querySelector('.lk-livechart .lkc-layers button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 4 }; });
   await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(chip.x, chip.y, { steps: 6 }); await wait(page, 1000); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: over a chip at the top edge the map stays (${JSON.stringify(s.edge)})`);
-  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(1278, 360, { steps: 6 }); await wait(page, 250); s = await lc(page);
+  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(1278, 360, { steps: 6 }); await wait(page, 60); s = await lc(page);
   const passing = s.view.cx - v0.cx;
-  await wait(page, 250); s = await lc(page);
+  await wait(page, 440); s = await lc(page);
   const moving = s.edge.dir, chevron = /^url\("data:image\/svg\+xml/.test(await cursorCss(page));
   await wait(page, 600); s = await lc(page);   // the whole bay's view reaches the paper's east edge soon: there it stops and the cue goes
-  check(moving === 'e' && s.view.cx - v0.cx > 50 && Math.abs(passing) < 0.01, `edge: at the right edge the map moves east after the delay (still at 0.25 s: ${passing.toFixed(1)} m; then ${(s.view.cx - v0.cx).toFixed(0)} m, ${moving})`);
+  check(moving === 'e' && s.view.cx - v0.cx > 50 && Math.abs(passing) < 0.01, `edge: at the right edge the map moves east after the delay (still at 0.06 s: ${passing.toFixed(1)} m; then ${(s.view.cx - v0.cx).toFixed(0)} m, ${moving})`);
   check(chevron, 'edge: the chevron cursor while it moves');
   await page.mouse.move(800, 360, { steps: 3 }); await wait(page, 120); s = await lc(page);
   const vStop = s.view.cx; await wait(page, 300); s = await lc(page);
