@@ -10,7 +10,8 @@
 //   A.engage({ x, z, name }) → { ok, say }   the target checked as Cruise checks a mark (checkDestination); ok: B drives to it
 //   A.release()                               B's hands again, the skipper's trim kept (handoverTrim), the helm on her heading
 //   A.on, A.dest ({ at, name }), A.distance() m, A.arrived (once, then null), A.tacks, A.gybes, A.motoring
-//   A.turning ('tack' | 'gybe' | null: a manoeuvre under way, the key's amber), A.beating (close-hauled toward the mark), A.replans
+//   A.turning ('tack' | 'gybe' | null: a manoeuvre under way, the key's amber), A.beating (close-hauled toward the mark), A.replans,
+//   A.stucks (no progress to the mark over a window: the other board and a fresh plan, sim/beat.js)
 // The skipper is v1's at skill 1 with Sail's rhythm (sim/beat.js BeatSkipper, owner 2026-11-17: "I didn't see AUTO zigzag"): a board
 // of 60 to 110 s inside the cone, a tack at the layline, broad reaches and gybes for a mark deep downwind, a re-plan on a big shift.
 // Under engine (owner, 2026-11-16: "AUTO steers to the target too"): no beat and no tacks: the helm steers along the navigator's own
@@ -28,14 +29,18 @@ import { createChannelHelm } from './channelHelm.js';
 export class SailPilot {
   constructor({ nav, skill = 1, seed = 1, windAt, vessel }) {
     this.nav = nav; this.cache = new Map(); this.t = 0;
-    const clear = (h, _s, st) => {
-      const key = Math.round(h * 28.65), hit = this.cache.get(key);   // 2° bins, 0.5 s
+    // a heading clear for the navigator's look-ahead, or for `secs` when longer (a board's worth of room before a tack by choice)
+    const clear = (h, secs, st) => {
+      const nv = this.nav, look = Math.max(nv.lookS ?? 0, secs ?? 0);
+      const key = `${Math.round(h * 28.65)}:${Math.round(look)}`, hit = this.cache.get(key);   // 2° bins, 0.5 s
       if (hit && this.t - hit.t < 0.5) return hit.ok;
-      const ok = this.nav.clearHeading(st, h);
+      const ok = look <= (nv.lookS ?? 0) || nv.fut === undefined || !nv.plan ? nv.clearHeading(st, h)
+        : nv.track(st, h, nv.windFromNow, nv.twsNow, look, nv.fut).tViol >= look;
       this.cache.set(key, { ok, t: this.t });
       return ok;
     };
     this.skipper = new BeatSkipper({ skill, seed, windAt, clear, ...(vessel ? { vessel } : {}) });
+    this.stucks = 0;
   }
   update(dt, state, ctl, ctx) {
     this.t = ctx.t;
@@ -44,6 +49,8 @@ export class SailPilot {
       : c ? { heading: c.heading, side: c.side, closeHauled: !!c.closeHauled, chDeg: c.chDeg, mode: c.mode, evade: !!c.evade, round: !!c.round } : null;
     const rep = this.skipper.update(dt, state, ctl, { t: ctx.t, waypoint: nav.subgoal ?? nav.target.at, legKey: nav.target.key, advice });
     this.out = { ...out, ...rep, mode: out.mode };
+    // no progress to the mark (the skipper's stuck detector, sim/beat.js): the navigator plans its path again from here
+    if (this.skipper.stucks !== this.stucks) { this.stucks = this.skipper.stucks; nav.path = null; nav.nextDecide = -Infinity; }
     return this.out;
   }
 }
@@ -87,7 +94,7 @@ export function createAutoNav({ B, lake = null, chart: chartOpt = null, chartIn 
   };
   const A = {
     chart,
-    get on() { return on; }, get inChannel() { return lane.active; }, get motoring() { return on && motoring; }, get dest() { return dest; }, get tacks() { return pilot?.skipper.tacks ?? 0; }, get gybes() { return pilot?.skipper.gybes ?? 0; }, get replans() { return pilot?.skipper.replans ?? 0; },
+    get on() { return on; }, get inChannel() { return lane.active; }, get motoring() { return on && motoring; }, get dest() { return dest; }, get tacks() { return pilot?.skipper.tacks ?? 0; }, get gybes() { return pilot?.skipper.gybes ?? 0; }, get replans() { return pilot?.skipper.replans ?? 0; }, get stucks() { return pilot?.skipper.stucks ?? 0; },
     // the routed line from her to the mark for the chart: the planner's own path round land and shoal (the navigator's, else the motor's, else
     // one planned here every 2 s), from her place on through its bends to the mark; null when off or when there is no way round
     get line() {
