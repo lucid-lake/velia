@@ -338,7 +338,7 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
   if (kdK > 0.0) { fres = mix(fres, f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0), kdK); }   // a rough face's Fresnel (Fdez-Agüera 2019)
   if (lk > 0.0) { envL = mix(envL, lakeR, below); }
   let env = envL * fres * (1.0 - 0.7 * rough);
-  let spec = ggxA2(nW, V, sd, hullA2(rough, nW), f0) * eSun;
+  let spec = ggxA2(nW, V, sd, hullA2(rough, nW), f0) * eSun + moonSpecAt(nW, V, rough, f0);   // the moon's sheen on the gloss
   var col = diff + env + spec;
   if (s.coat > 0.0 && kdK <= 0.0) {   // the gelcoat near the water: the lake's light in moving bands (upright; a knockdown keeps its look)
     let h = world.y - select(M.q.y, waterAt(world.xz), wpOn());
@@ -349,7 +349,7 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
     var Rc = reflect(-V, cW); Rc = normalize(vec3f(Rc.x, max(Rc.y, 0.02), Rc.z));
     var skyC = skyMirror(Rc);
     if (lk > 0.0) { skyC = mix(skyC, lakeC, lk); }
-    let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxA2(cW, V, sd, hullA2(coatRough, cW), vec3f(0.04)) * eSun;
+    let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxA2(cW, V, sd, hullA2(coatRough, cW), vec3f(0.04)) * eSun + moonSpecAt(cW, V, coatRough, vec3f(0.04));
     col = col * (1.0 - coat * fc) + coatL * coat;
   }
   col = underwater(col, s.alb, nW, world, air, yl);
@@ -384,7 +384,7 @@ ${SHADE_FN}
   var R = reflect(-V, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let nl = abs(dot(nW, sd));
   let lit = s.alb / PI * (sunPerp() * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
-  let refl = skyMirror(R) * fres * (1.0 - 0.7 * s.rough) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp();
+  let refl = skyMirror(R) * fres * (1.0 - 0.7 * s.rough) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() + moonSpecAt(nW, V, s.rough, vec3f(0.04));
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   let alpha = clamp(a + fres * (1.0 - a), 0.0, 1.0);
   return vec4f((lit + refl) * Tair + inS * alpha, alpha);`

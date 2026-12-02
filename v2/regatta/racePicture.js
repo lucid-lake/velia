@@ -77,7 +77,8 @@ export function installPicture(R) {
     props.end();
     // the lines
     const next = v.target, beat = next && R.course.legs[v.leg]?.toId === R.course.markIds[0] && v.status !== 'finished' && !(R.course.place && sit.legKind !== 'beat');   // a place race: laylines only on a real beat
-    const key = `${r.clock < 0 ? 'pre' : r.clock < pic.gunLitS ? 'gun' : 'race'}|${v.ocs}|${v.status}|${v.leg}|${zone.inside}|${R.S.helper}|${sit.cue}|${R.realT < R.legLitUntil}|${R.trial ? Math.floor(r.clock * 2) : ''}`;   // a time trial: its ghost moves
+    const pv = R.fly && !R.fly.done ? R.fly.shot : -1;   // the course preview: every leg of the lap, the shot's own leg lit (the overview: leg 1)
+    const key = `${pv}|${r.clock < 0 ? 'pre' : r.clock < pic.gunLitS ? 'gun' : 'race'}|${v.ocs}|${v.status}|${v.leg}|${zone.inside}|${R.S.helper}|${sit.cue}|${R.realT < R.legLitUntil}|${R.trial ? Math.floor(r.clock * 2) : ''}`;   // a time trial: its ghost moves
     R.linesT += dt;
     if (key !== R.lastKey || R.linesT >= 1 / LINES_HZ) {
       R.linesT = 0; R.lastKey = key;
@@ -90,6 +91,7 @@ export function installPicture(R) {
         if (g) { R.S.ghost[0] += (g.x - R.S.ghost[0]) * 0.25; R.S.ghost[1] += (g.z - R.S.ghost[1]) * 0.25; pic.ghostHeading = g.heading; }
       }
       pic.finish = v.status === 'racing' && v.leg >= R.course.legs.length - 1;
+      pic.preview = pv >= 0 ? { legs: R.fly.legs, lit: pv } : null;
       pic.trail = R.trial?.draw?.length > 1 ? R.trial.draw : null; pic.trailBoat = R.trial?.pts?.length ? ghostAt(R.trial.pts, r.clock) : null;   // a time trial: the best run and its ghost
       const nearMark = next?.at && Math.hypot(s.x - next.at.x, s.z - next.at.z) < ZONE_M * 1.6;   // in the zone the turn takes the picture
       if (beat && !nearMark && (v.status === 'racing' || r.clock >= 0)) { const m = next.at ? [next.at.x, next.at.z] : R.course.byId[R.course.markIds[0]].at, al = tackAngle(s.trueWind?.speed ?? 5, B.phys.vessel?.polar); pic.laylines = laylines(m, windFromAt(m[0], m[1]), al, layLen(m, al)); }
@@ -160,7 +162,10 @@ export function installPicture(R) {
     const tws = s.trueWind?.speed ?? 5, tg = polarTargets(tws, B.phys.vessel?.polar), vUp = polarKn(tws, tg.up.twa, B.phys.vessel?.polar) * KN * Math.cos(tg.up.twa * DEG);
     const slotMe = R.S.slots?.me ?? 0, rd = lineReadout(L, s, r.clock - slotMe, vUp);   // a pursuit: her own start is her gun
     lean()?.hold('rounding', !!sit.inZone);   // a mark rounding: only a MUST line takes the card (the lean skipper, owner 2026-11-17)
-    R.ui.line(leanLine(raceLine(R.coach.line)));
+    // the course preview's caption on the card's one line ("Mark 1 · round to port"), the coach's own line after it
+    const cap = R.fly && !R.fly.done ? R.fly.caption : null;
+    R.ui.preview?.(!!(R.fly && !R.fly.done));
+    R.ui.line(cap ? { kind: 'coach', id: 'preview', text: cap.text, sub: cap.sub } : leanLine(raceLine(R.coach.line)));
     if (R.ui.pickerOpen && r.clock >= 0) R.ui.picker(false);   // the first race's picker goes at the gun
     // the watch: line 1 the leg (marks.js legLine); line 2's tack cue only while its line is on the water (lines.js laylinesShown)
     if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: rd, slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
@@ -205,7 +210,8 @@ export function installPicture(R) {
       if (m.kind === 'gate' && d < CARD.plateMaxM && !lastLeg && v.status !== 'finished') {   // a gate: its number between the buoys
         proj(vp, m.at[0], 3.2, m.at[1], cw, ch, P0); R.ui.plate(m.id, P0.vis ? P0.px : null, P0.py, String(legMark(R.course, R.course.legs.findIndex((g) => g.toId === m.id)).num)); continue;
       }
-      if (lastLeg || v.status === 'finished' || d > CARD.plateMaxM) { R.ui.plate(m.id, null); continue; }
+      const shown = R.fly && !R.fly.done && R.fly.mark != null && R.fly.stops[R.fly.mark]?.id === m.id;   // the preview's mark on screen: its plate at any range
+      if (lastLeg || v.status === 'finished' || (d > CARD.plateMaxM && !shown)) { R.ui.plate(m.id, null); continue; }
       proj(vp, m.at[0], m.kind === 'cylinder' ? 2.8 : 2.4, m.at[1], cw, ch, P0);
       R.ui.plate(m.id, P0.vis ? P0.px : null, P0.py, String(legMark(R.course, R.course.legs.findIndex((g) => g.toId === m.id)).num));
     }

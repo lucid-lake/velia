@@ -30,7 +30,8 @@ const CSS = `#lk-load .lkc-fact{all:unset;box-sizing:border-box;position:absolut
 #lk-load .lkc-fact:hover{opacity:1}
 #lk-load .lkc-fact:focus-visible{opacity:1;outline:2px solid rgb(var(--lk-cream) / .7);outline-offset:3px;border-radius:4px}
 #lk-load .lkc-fact::after{content:'';position:absolute;inset:-10px -6px}
-#lk-load .lk-livechart .lkc-fact{left:calc(var(--lk-panel-in,0px) + 18px);bottom:14px;max-width:min(440px,calc(100% - var(--lk-panel-in,0px) - 120px))}
+#lk-load .lk-livechart .lkc-fact{left:calc(var(--lk-panel-in,0px) + 18px);bottom:14px;max-width:min(440px,calc(100% - var(--lk-panel-in,0px) - 120px));
+  color:rgb(28 35 64);opacity:1;text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8)}   /* over the sunlit chart: navy ink on a cream outline */
 #lk-load .lk-card > .lkc-fact{left:16px;bottom:10px;width:calc(100% - var(--lk-rc,34%) - 48px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lk-load .lk-card > .lkc-fact::after{inset:-10px 0}`;
 

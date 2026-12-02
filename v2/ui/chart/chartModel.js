@@ -41,11 +41,10 @@ export const SIZES = Object.freeze({
 });
 // the bookmarks (keys 1 · 2 · 3): the whole bay, mid, a cove
 export const BOOKMARKS = Object.freeze([6.5, 3, 1.4]);
-// the names' ink: cream at 55 % on the water, 68 % on the land, 94 % when lifted (hover or focus)
-export const INK = Object.freeze({ water: 0.55, land: 0.68, lifted: 0.94, sounding: 0.5 });
-// the night's names (owner, 2026-11-18: the night chart readable at arm's length, names at 4.5:1 or better): a cool moonlight cream at
-// higher alphas over a soft dark halo (the halo's colour and strength under the glyphs); v2/tests/live-chart.test.mjs checks the contrast
-export const NIGHT_INK = Object.freeze({ ink: Object.freeze([214, 222, 236]), water: 0.86, land: 0.9, sounding: 0.7, halo: Object.freeze([12, 18, 30]), haloA: 0.7 });
+// the names' alphas over their outline (ground.js GROUND_INK: navy on cream or cream on navy, picked by the ground under the name): 92 %
+// on the water and the land, 100 % when lifted (hover or focus) or lit; the soundings at 82 % on a 60 % outline (quieter than the names);
+// v2/tests/live-chart.test.mjs checks every one at 4.5:1 or better against its outline
+export const INK = Object.freeze({ water: 0.92, land: 0.92, lifted: 1, sounding: 0.82, soundingHalo: 0.6 });
 export const HIT_PX = Object.freeze({ mouse: 16, touch: 24, anchorage: Object.freeze({ mouse: 9, touch: 16 }) });   // anchorage: about its glyph, fixed on screen (a click near but off it is the water's)
 export const ACTION_WORDS = Object.freeze({ sail: 'Start here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here' });   // beTessie: her water's card in play
 

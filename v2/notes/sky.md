@@ -662,6 +662,31 @@ moon's share); and AgX's tone curve lifts the shadows where ACES keeps them dark
   ripple clock, which from 1–2 km read as a band of white speckles hugging the shore);
 - the exposure's night gain: × 24 (look/v2-night-look; × 12 before).
 
+### The moonlit night (feat/night-light, 2026-12-02: sim/moon.js, render/water.js, boat.js, sky.js, bloom.js, night.js)
+A round toward a calm, photoreal moonlit night: a moon that counts, a broken silver path, wet highlights on the boat, a soft glow
+round bright lights; the moonless night stays as dark as before.
+- **The Moon pick** (the Conditions sheet's Time of day, a second row: Tonight's moon · Full moon; `?moon=full`): `M.setMode('full')`
+  reads the ephemeris at the same clock hour on the night of the full moon nearest the map's day (`fullMoonShift`: whole days, so
+  the sun, the stars and the band keep the map's day). On 2026-07-04 that is 5 days back (lit 0.998): at 22:00 the moon stands 9°
+  up in the south-east (az 137°), 21° at midnight, 23° at 01:00 (a July full moon never rides high at 39° N). Tonight's real moon
+  (lit 0.76, waning) rises about 23:25. The pick lives on the page (the day clock's `menu.moon`), not saved.
+- **The water's mirror of the night sky** at `NIGHT.airMirror` 0.07 (was 0.3): the lake mirrored about 4 × the sky as drawn
+  (0.08), so it read an even bright blue under a dark sky; now a dark navy that the glitter, the streaks and the boat stand out on.
+- **The moon's glitter path** (`MOON_GLINT`): k 0.02 → 0.16, cap 0.05 → 0.35 (the roll-off held every facet under 0.1 HDR,
+  about 1 / 255 over the water under the night's exposure: a faint grey patch); now the near faces flash white and bloom, the far
+  path a bright band broken by the swells.
+- **The moon on the boat** (`BOAT_LIGHT.moon.spec`, `moonSpecAt` in BOAT_LIGHT_WGSL): a GGX highlight off the moon's direction
+  on every glossy face with the sun's (the hull's gelcoat and its clear coat, the deck, the coamings, the cloth's sheen, the
+  cockpit, the glass), irradiance 0.22 HDR × the moon's share × the air's transmittance, its lobe never tighter than roughness
+  0.18 (a wet sheen, not a pin), 0 by day. The diffuse moonlight was there (nightLightAt).
+- **The disc**: × `NIGHT.moonNight` 4 by night (a white disc whose bloom makes the halo; the day's pale disc keeps the real
+  ratio) at `NIGHT.moonScale` 1.3 × the true 0.26° radius (the long lens' moon).
+- **The glow**: the bloom's strength × (1 + `BLOOM.night` 0.8 × the night's level): the lamps, the moon and the path's flashes
+  keep a soft halo in the dark; still off on a phone (features.js `bloom`). The nav lights' coloured ring now ends inside its
+  quad (it showed a faint square round the stern light on the dark).
+- The lights' streaks in the water (below, 2026-11-25) are unchanged: the towns, the boat's own lights, the race marks and the
+  glass boat's and the anchored boats' lamps already lay them, long with the wind's slopes.
+
 **What v1 does in the storm:** the same post grade (steel, vignette, flash, gold) over a sky whose deck keeps lit
 undersides (its `skyFloor` 0.3 × cover, `sunFloor`), a uniform steel-grey fog (its density × (1 + 22 × haze), colour 0.62
 of the sunlit level: the slopes go into mist), and rain streaks as bright as a sunlit white. **Ported:** the key's

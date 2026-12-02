@@ -1,19 +1,19 @@
-// The live chart's ground (Phase 2a): Emerald Bay drawn in the engraved N3 manner from the game's own
-// terrain heights (the lidar land and the multibeam bed, the carved entrance channel in it). Plain JS: no DOM, no GPU, no Math.random,
-// no wall clock; the bake tool (tools/v2-chart-bake.mjs), the node tests and the chart component (v2/ui/chart/liveChart.js) run it.
-//   relief    a hillshade lit from the north-west, 45° up (the slopes exaggerated 1.6×), softer above the tree line
-//   granite   warm grey where the slope is steep (over about 30°) or above the tree line (the island, the north wall, the points)
-//   forest    deep green-grey with an engraver's stipple elsewhere on the land
+// The live chart's ground (Phase 2a): Emerald Bay drawn as a sunlit chart from the game's own terrain heights (the lidar land and the
+// multibeam bed, the carved entrance channel in it). Plain JS: no DOM, no GPU, no Math.random, no wall clock; the bake tool
+// (tools/v2-chart-bake.mjs), the node tests and the chart component (v2/ui/chart/liveChart.js) run it.
+//   relief    a soft hillshade lit from the north-west, 45° up (the slope over ±3 pixels, exaggerated 1.6×)
+//   granite   warm granite where the slope is steep (over about 30°) or above the tree line (the island, the north wall, the points)
+//   forest    a muted sage elsewhere on the land (no dot pattern)
 //   sand      pale sand on the low, flat land at the water's edge (the bay's head beach, the coves)
-//   water     depth as soft tone from the pale shoal to the navy of the deep; thin cream contours at 3, 10 and 30 m; the carved
-//             entrance channel one tone lighter than its banks; the shore a cream hairline; faint land contours every 100 m
-// The ground is baked once per palette into an RGBA raster over GROUND.box at a fixed metres-per-pixel: the phones ship it as a WebP
-// (GROUND.shipW wide, about 90 kB a palette; tools/v2-chart-bake.mjs); a desktop bakes it live at GROUND.liveMpp in ≤ 4 ms slices.
+//   water     depth as soft tone from pale aqua over the sand through cobalt to a deep blue; faint pale contours at 3, 10 and 30 m;
+//             the carved entrance channel a little lighter than its banks; the coast a navy line; faint land contours every 100 m
+// The ground is baked into an RGBA raster over GROUND.box at a fixed metres-per-pixel: the phones ship it as a WebP (GROUND.shipW
+// wide; tools/v2-chart-bake.mjs); a desktop bakes it live at GROUND.liveMpp in ≤ 4 ms slices.
 //   groundSize(mpp)                                 → { w, h, mpp } over GROUND.box
 //   groundSteps({ heightAt, mpp, palette, out })    a generator: paints out (RGBA, w·h·4) a few rows a step (the live bake's slices)
 //   bakeGround({ heightAt, mpp, palette })          → { w, h, mpp, data }: the same, at once (the tool, the tests)
 //   soundings(heightAt)                             → [[x, z, depth m], …]: the chart's depth numerals (the closest zoom only)
-//   GROUND_PALETTES.day | .night
+//   GROUND_PALETTES.sunlit, GROUND_INK, groundTone(h), groundLum(h), inkFor(L): the palette and the names' inks over it
 import { channelAt, CHANNEL } from '../../terrain/channel.js';
 
 export const GROUND = Object.freeze({
@@ -22,15 +22,15 @@ export const GROUND = Object.freeze({
   box: Object.freeze({ x0: -2400, z0: -3000, x1: 4000, z1: 1400 }),
   shipW: 1024,          // px: the phones' WebP (1024 × 704, 6.25 m a pixel)
   liveMpp: 3.2,         // m a pixel: a desktop's live bake (2000 × 1375)
-  contours: Object.freeze([3, 10, 30]),   // m of depth: the thin cream contours
+  contours: Object.freeze([3, 10, 30]),   // m of depth: the faint contours
   landContourM: 100,    // m: the faint land contours
   treelineM: 1000,      // m over the lake (the waters file's treeline 2,900 m less the 1,898 m surface)
   relief: 1.6,          // the hillshade's slope exaggeration
   sounding: Object.freeze({ step: 200, minDepth: 4 }),
 });
 
-// The sheets past the bay (the chart from Emerald Bay to South Lake): the same engraving over the lake-wide grids and South Lake's own
-// detail level (terrain/south), baked by tools/v2-chart-bake.mjs into WebPs (v2/assets/chart/<id>-<palette>.webp; sheetData.js). The
+// The sheets past the bay (the chart from Emerald Bay to South Lake): the same painting over the lake-wide grids and South Lake's own
+// detail level (terrain/south), baked by tools/v2-chart-bake.mjs into WebPs (v2/assets/chart/<id>-sunlit.webp; sheetData.js). The
 // chart draws them under the bay's ground, which stays as it is where it was:
 //   lake    the overview: the bay to South Lake and the mountains round them, so the entrance's view of every birthplace (the bay's
 //           five and Off Ski Run, chartModel.js frameBirthplaces) lies on paper at every landscape size; shipped with the bay's
@@ -56,38 +56,45 @@ import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-// The two palettes. Day: the navy paper's water and's land colours; night: the same chart dim and warm, its ink the
-// instruments' night red (TOKENS.night.cream), as the plotter's night palette
+// The palette (sunlit; the menu's three-colour rule: the brand navy's blue family, one warm neutral, the binnacle amber as the accent
+// only): the water in the lake's own depth tones, pale aqua over the sand to cobalt to a deep blue (#214888) that stays lighter than
+// the panel's navy; the land a soft hillshade (a stencil of R pixels each side, no stipple) in warm granite (#CCC2B0) with the forest a
+// muted sage (#B2B39C) and pale sand at the water's edge; the coast a navy line. One palette for the day and the night (the chart is
+// paper: it keeps its colours under a night sky)
 export const GROUND_PALETTES = Object.freeze({
-  day: Object.freeze({
-    // depth stops (m, colour): the shoal pale, the deep the brand's navy
-    water: [[0, [96, 124, 146]], [3, [72, 100, 128]], [8, [54, 80, 110]], [16, [40, 60, 90]], [40, [31, 47, 76]], [90, [26, 37, 64]]],
-    channelLift: 16,
-    granite: [112, 106, 96], forest: [58, 70, 56], sand: [150, 134, 104], alpine: [124, 119, 110],
-    stipple: 0.74, relief: 0.62, reliefAdd: 22,
-    ink: [239, 230, 210], shore: 0.86, contour: 0.22, landContour: 0.085,
-  }),
-  // night (owner, 2026-11-18: readable on a phone at arm's length): a moonlit chart, cooler and darker than the day, the relief, the
-  // shore and the depth bands still clear; its ink a cool moonlight cream
-  night: Object.freeze({
-    water: [[0, [74, 92, 114]], [3, [58, 75, 98]], [8, [46, 61, 84]], [16, [36, 49, 71]], [40, [28, 39, 59]], [90, [22, 31, 50]]],
-    channelLift: 12,
-    granite: [84, 86, 92], forest: [46, 55, 56], sand: [106, 103, 96], alpine: [94, 96, 102],
-    stipple: 0.78, relief: 0.6, reliefAdd: 16,
-    ink: [214, 222, 236], shore: 0.82, contour: 0.24, landContour: 0.08,
+  sunlit: Object.freeze({
+    soft: 3, lightDir: Object.freeze([-0.5, 0.70710678, -0.5]),
+    water: [[0, [198, 230, 234]], [1.5, [164, 214, 228]], [5, [104, 174, 212]], [14, [46, 108, 178]], [40, [38, 90, 160]], [120, [34, 78, 144]], [300, [33, 72, 136]]],
+    granite: [204, 194, 176], forest: [178, 179, 156], sand: [228, 218, 198], alpine: [214, 207, 194],
+    relief: 0.75, reliefAdd: 24, shore: [28, 35, 64], shoreA: 0.55, contour: [236, 244, 246], contourA: 0.28, landContour: [120, 112, 98], landContourA: 0.1,
+    channelLift: 10,
   }),
 });
+export const PALETTE = 'sunlit';
+
+// The names' two inks over this ground (liveChart.js): navy with a cream outline on light ground, cream with a navy outline on deep
+// water. Picked ahead of the draw from the ground's tone where the name sits (groundLum: the palette's own colour at a height, the
+// hillshade left out), never read back from the canvas. split: the relative luminance where the two inks give the same contrast
+// (sqrt((Lc + 0.05)(Ln + 0.05)) − 0.05); haloA: the outline's alpha
+export const GROUND_INK = Object.freeze({ dark: Object.freeze([28, 35, 64]), light: Object.freeze([239, 230, 210]), split: 0.19, haloA: 0.9 });
+const lin = (u) => { u /= 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; };
+export const relLum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+// the palette's colour at a height h (m over the lake; the bed negative): the water's depth tone, or the land's forest (low, flat)
+// to granite (high); the sand at the edge
+export function groundTone(h, pal = GROUND_PALETTES[PALETTE]) {
+  if (!Number.isFinite(h)) return pal.water.at(-1)[1];
+  if (h < 0) return waterTone(pal.water, -h);
+  const t = smooth(0, 1, h / GROUND.treelineM), c = mix(pal.forest, pal.granite, t * 0.5);
+  return mix(c, pal.sand, 1 - smooth(1.5, 4.5, h));
+}
+export const groundLum = (h, pal) => relLum(groundTone(h, pal));
+// the ink pair for a ground of luminance L: { ink, halo }
+export const inkFor = (L) => (L > GROUND_INK.split ? { ink: GROUND_INK.dark, halo: GROUND_INK.light } : { ink: GROUND_INK.light, halo: GROUND_INK.dark });
 
 export function groundSize(mpp, box = GROUND.box) {
   return { w: Math.round((box.x1 - box.x0) / mpp), h: Math.round((box.z1 - box.z0) / mpp), mpp };
 }
 
-// a stable hash of a pixel in [0, 1): the stipple (no Math.random)
-function hash01(i, j) {
-  let h = (Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul((j | 0) + 0x165667b1, 0x9e3779b1)) >>> 0;
-  h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 function waterTone(stops, d) {
   if (d <= stops[0][0]) return stops[0][1];
   for (let k = 1; k < stops.length; k++) {
@@ -104,42 +111,41 @@ const CH = (() => {
 // an ink line's coverage at a pixel: the field's distance to the level in pixels from its value f (m) and its gradient g (m per m)
 const lineA = (f, g, mpp, halfW) => (g > 1e-5 ? clamp(1 - Math.abs(f) / (g * mpp) / halfW, 0, 1) : 0);
 
-// paint rows [y0, y1) of the w × h raster `out` (RGBA). H0, H1, H2: the heights of rows y − 1, y and y + 1, each w + 2 long (a
-// pixel's neighbours at either end)
-function paintRow(out, w, y, H0, H1, H2, mpp, pal, box, G) {
-  const z = box.z0 + (y + 0.5) * mpp, ink = pal.ink, inv2 = 1 / (2 * mpp);
-  const L = [-0.5, 0.70710678, -0.5];   // toward the light: north-west, 45° up
+// one row y of the w × h raster out (RGBA). rows[k] holds the heights of row y − R + k, each w + 2R wide (pixel x at index x + R)
+function paintRow(out, w, y, rows, R, mpp, pal, box, G) {
+  const z = box.z0 + (y + 0.5) * mpp, inv2 = 1 / (2 * mpp), invR = 1 / (2 * R * mpp), L = pal.lightDir;
+  const H0 = rows[R - 1], H1 = rows[R], H2 = rows[R + 1], Hn = rows[0], Hs = rows[2 * R];
   for (let x = 0; x < w; x++) {
-    const h = H1[x + 1], hx = (H1[x + 2] - H1[x]) * inv2, hz = (H2[x + 1] - H0[x + 1]) * inv2, g = Math.hypot(hx, hz);
+    const i = x + R, h = H1[i], hx = (H1[i + 1] - H1[i - 1]) * inv2, hz = (H2[i] - H0[i]) * inv2, g = Math.hypot(hx, hz);
     const wx = box.x0 + (x + 0.5) * mpp;
     let c;
     if (h < 0) {
       const d = -h;
       c = waterTone(pal.water, d);
-      if (wx > CH.x0 && wx < CH.x1 && z > CH.z0 && z < CH.z1) {
+      if (wx > CH.x0 && wx < CH.x1 && z > CH.z0 && z < CH.z1) {   // the carved entrance channel a little lighter than its banks
         const cd = channelAt(wx, z).d, k = 1 - smooth(CHANNEL.coreHalfM, CH.r, cd);
-        if (k > 0) c = [c[0] + pal.channelLift * k, c[1] + pal.channelLift * k, c[2] + pal.channelLift * k * 1.1];
+        if (k > 0) c = [c[0] + pal.channelLift * k, c[1] + pal.channelLift * k, c[2] + pal.channelLift * k * 0.6];
       }
       let a = 0;
-      for (const cd of G.contours) a = Math.max(a, lineA(d - cd, g, mpp, 0.6) * pal.contour);
-      if (a > 0) c = mix(c, ink, a);
+      for (const cd of G.contours) a = Math.max(a, lineA(d - cd, g, mpp, 0.6) * pal.contourA);
+      if (a > 0) c = mix(c, pal.contour, a);
     } else {
-      const ex = hx * G.relief, ez = hz * G.relief, n = 1 / Math.hypot(ex, 1, ez);
+      // the soft relief: the slope over ±R pixels (the lidar's fine roughness smoothed away)
+      const sx = (H1[i + R] - H1[i - R]) * invR, sz = (Hs[i] - Hn[i]) * invR;
+      const ex = sx * G.relief, ez = sz * G.relief, n = 1 / Math.hypot(ex, 1, ez);
       const lit = (-ex * L[0] + L[1] - ez * L[2]) * n - L[1];   // − the flat ground's own
-      const gr = Math.max(smooth(0.5, 0.9, g), smooth(G.treelineM - 80, G.treelineM + 80, h));
-      const sand = (1 - smooth(1.5, 4.5, h)) * (1 - smooth(0.1, 0.28, g));
-      c = mix(pal.forest, h > G.treelineM ? pal.alpine : pal.granite, gr);
-      const fw = (1 - gr) * (1 - sand);
-      if (fw > 0.2 && hash01(x, y) < 0.2) { const s = 1 - (1 - pal.stipple) * fw; c = [c[0] * s, c[1] * s, c[2] * s]; }
-      c = mix(c, pal.sand, sand);
-      const rk = pal.relief * (h > G.treelineM ? 0.7 : 1) * (lit < 0 ? 0.72 : 1);   // the shadowed side kept readable
+      const gs = Math.hypot(sx, sz);
+      const gr = Math.max(smooth(0.5, 0.9, gs), smooth(G.treelineM - 80, G.treelineM + 80, h));
+      const sand = (1 - smooth(1.5, 4.5, h)) * (1 - smooth(0.1, 0.28, gs));
+      c = mix(mix(pal.forest, h > G.treelineM ? pal.alpine : pal.granite, gr), pal.sand, sand);
+      const rk = pal.relief * (lit < 0 ? 0.8 : 1);
       c = [c[0] * (1 + lit * rk) + lit * pal.reliefAdd, c[1] * (1 + lit * rk) + lit * pal.reliefAdd, c[2] * (1 + lit * rk) + lit * pal.reliefAdd * 0.9];
       const m = ((h % G.landContourM) + G.landContourM) % G.landContourM, f = Math.min(m, G.landContourM - m);
-      const a = lineA(f, g, mpp, 0.55) * pal.landContour;
-      if (a > 0) c = mix(c, ink, a);
+      const a = lineA(f, g, mpp, 0.55) * pal.landContourA;
+      if (a > 0) c = mix(c, pal.landContour, a);
     }
-    const sa = lineA(h, Math.max(g, 0.05), mpp, 0.9) * pal.shore;   // the shore's hairline over both sides
-    if (sa > 0) c = mix(c, ink, sa);
+    const sa = lineA(h, Math.max(g, 0.05), mpp, 0.8) * pal.shoreA;   // the coast's navy line over both sides
+    if (sa > 0) c = mix(c, pal.shore, sa);
     const o = (y * w + x) * 4;
     out[o] = clamp(Math.round(c[0]), 0, 255); out[o + 1] = clamp(Math.round(c[1]), 0, 255); out[o + 2] = clamp(Math.round(c[2]), 0, 255); out[o + 3] = 255;
   }
@@ -147,23 +153,26 @@ function paintRow(out, w, y, H0, H1, H2, mpp, pal, box, G) {
 
 // The bake in steps (the live bake's slices): rowsPerStep rows a step; heightAt(x, z) is the terrain's height (m over the lake, the bed
 // negative). out: a Uint8ClampedArray (or Uint8Array) of w·h·4
-export function* groundSteps({ heightAt, mpp = GROUND.liveMpp, palette = 'day', out, box = GROUND.box, rowsPerStep = 6, G = GROUND } = {}) {
+export function* groundSteps({ heightAt, mpp = GROUND.liveMpp, palette = PALETTE, out, box = GROUND.box, rowsPerStep = 6, G = GROUND } = {}) {
   const { w, h } = groundSize(mpp, box), pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette;
+  if (!pal) throw new Error(`ground: no palette ${palette}`);
   if (!out || out.length < w * h * 4) throw new Error(`ground: an out of ${w * h * 4} bytes is needed`);
-  const row = (y) => {   // the heights of row y (clamped to the raster's own rows at the edges), w + 2 wide
-    const r = new Float32Array(w + 2), z = box.z0 + (clamp(y, -1, h) + 0.5) * mpp;
-    for (let i = 0; i < w + 2; i++) r[i] = heightAt(box.x0 + (i - 0.5) * mpp, z);
+  const R = Math.max(1, pal.soft ?? 1);
+  const row = (y) => {   // the heights of row y (clamped R rows past the raster's own at the edges), w + 2R wide
+    const r = new Float32Array(w + 2 * R), z = box.z0 + (clamp(y, -R, h - 1 + R) + 0.5) * mpp;
+    for (let i = 0; i < w + 2 * R; i++) r[i] = heightAt(box.x0 + (i - R + 0.5) * mpp, z);
     return r;
   };
-  let H0 = row(-1), H1 = row(0), H2 = row(1);
+  const rows = [];
+  for (let k = -R; k <= R; k++) rows.push(row(k));
   for (let y = 0; y < h; y++) {
-    paintRow(out, w, y, H0, H1, H2, mpp, pal, box, G);
-    H0 = H1; H1 = H2; H2 = y + 2 <= h ? row(y + 2) : H2;
+    paintRow(out, w, y, rows, R, mpp, pal, box, G);
+    rows.shift(); rows.push(row(y + R + 1));
     if ((y + 1) % rowsPerStep === 0) yield y + 1;
   }
   return h;
 }
-export function bakeGround({ heightAt, mpp = GROUND.liveMpp, palette = 'day', box = GROUND.box } = {}) {
+export function bakeGround({ heightAt, mpp = GROUND.liveMpp, palette = PALETTE, box = GROUND.box } = {}) {
   const { w, h } = groundSize(mpp, box), data = new Uint8ClampedArray(w * h * 4);
   const it = groundSteps({ heightAt, mpp, palette, out: data, box, rowsPerStep: 1e9 });
   while (!it.next().done) { /* run it out */ }

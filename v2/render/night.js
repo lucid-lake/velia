@@ -385,7 +385,7 @@ struct GV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
   // or green light must read red or green from the Boat view), scaled with the light (its sector's fade, the dusk)
   if (GU.mode > 0.5) {
     let m = max(v.col.r, max(v.col.g, v.col.b)); let h = v.col / max(m, 1e-6);
-    return vec4f(v.col * (exp(-r2 * ${NAV_HALO.core.toFixed(1)}) + 0.01 * ${NAV_HALO.bloom.toFixed(3)} * exp(-r2 * 12.0)) + h * h * m * ${(NAV_HALO.ring / NAV_GLOW.radiance).toExponential(4)} * exp(-r2 * ${NAV_HALO.ringK.toFixed(2)}), 1.0);
+    return vec4f(v.col * (exp(-r2 * ${NAV_HALO.core.toFixed(1)}) + 0.01 * ${NAV_HALO.bloom.toFixed(3)} * exp(-r2 * 12.0)) + h * h * m * ${(NAV_HALO.ring / NAV_GLOW.radiance).toExponential(4)} * exp(-r2 * ${NAV_HALO.ringK.toFixed(2)}) * (1.0 - smoothstep(0.45, 1.0, r2)), 1.0);   // the ring gone by the quad's inscribed circle: no square edge on the dark
   }
   return vec4f(v.col * exp(-r2 * 4.0) * step(r2, 1.0), 1.0);
 }`;

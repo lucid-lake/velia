@@ -35,7 +35,9 @@
 
 // threshold and knee in exposed HDR (1.0 ≈ the tone curve's white); clamp: a tap's ceiling before the Karis weight;
 // strength: the glow's share added at the composite (the calm default; ?bloomk= scales it)
-export const BLOOM = Object.freeze({ levels: 6, minPx: 8, threshold: 1.2, knee: 0.6, clamp: 64, scatter: 0.55, strength: 0.45 });
+// night: the strength's lift at full night (× 1 + night × the night's level, v2/sim/night.js nightK): the lamps, the moon and its glitter
+// keep a soft halo in the night air (the dark frame has no bright sky for the glow to wash over); 0 by day
+export const BLOOM = Object.freeze({ levels: 6, minPx: 8, threshold: 1.2, knee: 0.6, clamp: 64, scatter: 0.55, strength: 0.45, night: 0.8 });
 export const DITHER_LSB = 1;   // the dither's amplitude in 8-bit steps (triangular: −1 … +1)
 
 // the mip sizes for a w × h frame: the first at half size (rounded up), each next halved, while the smaller side stays ≥ minPx

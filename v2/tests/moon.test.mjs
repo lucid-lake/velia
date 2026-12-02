@@ -69,3 +69,21 @@ test('the lunar distance stays within the real range and the series is continuou
   let prev = M.moonAt(0).altDeg;
   for (let h = 0.01; h <= 24; h += 0.01) { const a = M.moonAt(h).altDeg; assert.ok(Math.abs(a - prev) < 0.3, `jump at ${h}`); prev = a; }
 });
+
+test('the Moon pick: "full" reads the full moon nearest the map day at the same clock hour; "tonight" the real phase', async () => {
+  const { fullMoonShift } = await import('../sim/moon.js');
+  const k = fullMoonShift(place);
+  assert.ok(Math.abs(k) <= 15, `shift ${k} d`);
+  const M = createMoon(place);
+  assert.equal(M.mode, 'tonight');
+  const tonight = { ...M.moonAt(22) };
+  assert.equal(M.setMode('full'), 'full');
+  const full = { ...M.moonAt(22) };
+  assert.ok(full.lit > 0.97, `full lit ${full.lit}`);
+  // the same as the real moon k days on, at 22:00 local
+  const r = ref(timeAt(22, place.date, place.utcOffsetH) + k * 86400000);
+  assert.ok(Math.abs(full.altDeg - r.altDeg) < 1 && dAz(full.azDeg, r.azDeg) < 1, `alt ${full.altDeg} vs ${r.altDeg}, az ${full.azDeg} vs ${r.azDeg}`);
+  M.setMode('tonight');
+  assert.deepEqual({ ...M.moonAt(22) }, tonight);
+  assert.equal(createMoon(place, { mode: 'full' }).mode, 'full');
+});

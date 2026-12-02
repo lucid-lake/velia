@@ -21,18 +21,19 @@ test('the bake is fresh: the committed pixels, WebPs and soundings match a bake 
   assert.deepEqual(await staleParts(await raw()), [], 'run node tools/v2-chart-bake.mjs');
   const { w, h } = groundSize(SHIP_MPP);
   assert.equal(w, GROUND.shipW); assert.equal(GROUND_BAKE.w, w); assert.equal(GROUND_BAKE.h, h);
-  for (const p of ['day', 'night']) assert.ok(GROUND_BAKE[p].bytes < 110 * 1024, `${p} WebP ${GROUND_BAKE[p].bytes} B (about 90 kB a palette at most)`);
+  assert.deepEqual(Object.keys(GROUND_BAKE).filter((k) => GROUND_BAKE[k]?.sha), ['sunlit'], 'one palette ships');
+  assert.ok(GROUND_BAKE.sunlit.bytes < 48 * 1024, `the bay's WebP ${GROUND_BAKE.sunlit.bytes} B`);
 });
 
 test('the bake is deterministic: twice the same pixels', async () => {
   const { heightAt } = await import('./helpers/ground.mjs');
   const { bakeGround } = await import('../ui/chart/ground.js');
-  const a = bakeGround({ heightAt, mpp: 40, palette: 'day' }), b = bakeGround({ heightAt, mpp: 40, palette: 'day' });
+  const a = bakeGround({ heightAt, mpp: 40 }), b = bakeGround({ heightAt, mpp: 40 });
   assert.deepEqual(a.data, b.data);
 });
 
 test('the projection: Fannette Island and every pin sit at their world places on the baked ground; the pins on water, the island on land', async () => {
-  const R = await raw(), g = R.day, B = GROUND.box;
+  const R = await raw(), g = R.sunlit, B = GROUND.box;
   const px = (x, z) => { const i = Math.floor((x - B.x0) / g.mpp), j = Math.floor((z - B.z0) / g.mpp), o = (j * g.w + i) * 4; return [g.data[o], g.data[o + 1], g.data[o + 2]]; };
   const isWater = ([r, , b]) => b > r + 18;   // the water's navy tones are blue over red by 20+; the land's greys, greens and sand are not
   assert.ok(!isWater(px(0, 0)), `Fannette's summit is land on the ground (${px(0, 0)})`);
@@ -201,22 +202,43 @@ test('one name a place: a place that is also a birthplace keeps the pin\'s label
   assert.ok(namesFor([]).some((n) => n.id === 'n-vikingsholm'), 'with no pins (a hub) the place keeps its name');
 });
 
-test('the night chart reads: every name at 4.5:1 or better on its darkest and brightest ground (WCAG contrast, with its halo)', async () => {
-  const { NIGHT_INK } = await import('../ui/chart/chartModel.js');
-  const { GROUND_PALETTES } = await import('../ui/chart/ground.js');
-  const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+test('the sunlit chart reads: every name and sounding at 4.5:1 or better against its outline on every ground (WCAG contrast), its ink picked from the ground ahead of the draw', async () => {
+  const { INK } = await import('../ui/chart/chartModel.js');
+  const { GROUND_PALETTES, GROUND_INK, relLum, groundTone, groundLum, inkFor } = await import('../ui/chart/ground.js');
   const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
-  const ratio = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const N = GROUND_PALETTES.night, lit = (c) => c.map((x) => Math.min(255, x * 1.3 + 16));   // the brightest relief: a lit slope
-  const grounds = { water: N.water.map((s) => s[1]), land: [N.granite, N.forest, N.sand, N.alpine].flatMap((c) => [c, lit(c)]) };
-  for (const kind of ['water', 'land']) {
-    for (const g of grounds[kind]) {
-      const under = mix(g, NIGHT_INK.halo, NIGHT_INK.haloA), text = mix(under, NIGHT_INK.ink, NIGHT_INK[kind]);
-      assert.ok(ratio(text, under) >= 4.5, `${kind} name on ${g.map(Math.round)}: ${ratio(text, under).toFixed(2)}:1`);
+  const ratio = (a, b) => { const x = relLum(a), y = relLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const P = GROUND_PALETTES.sunlit;
+  const shade = (c, lit) => { const rk = P.relief * (lit < 0 ? 0.8 : 1); return c.map((u, i) => Math.min(255, u * (1 + lit * rk) + lit * P.reliefAdd * (i === 2 ? 0.9 : 1))); };
+  const grounds = [];
+  for (let d = 0; d <= 300; d += 0.5) grounds.push(groundTone(-d));
+  for (const n of ['granite', 'forest', 'sand', 'alpine']) for (const lit of [-0.35, -0.2, 0, 0.15]) grounds.push(shade(P[n], lit));   // the relief's shaded and lit slopes
+  let min = Infinity;
+  for (const g of grounds) {
+    // the ink the ground picks, and the other ink too (a name that straddles the coast may take either): the glyph at its alpha against its outline
+    for (const k of [inkFor(relLum(g)), inkFor(relLum(g) > GROUND_INK.split ? 0 : 1)]) {
+      for (const a of [INK.water, INK.land]) {   // the sprite drawn at the name's alpha: its glyph and its outline both
+        const r = ratio(mix(g, k.ink, a), mix(g, k.halo, GROUND_INK.haloA * a));
+        min = Math.min(min, r);
+        assert.ok(r >= 4.5, `name ink ${k.ink} on ${g.map(Math.round)}: ${r.toFixed(2)}:1`);
+      }
     }
   }
-  assert.ok(L(N.water[0][1]) > 0.08 && L(N.sand) > 0.12, 'the moonlit ground is readable, not near black');
+  // a sounding: its ink from its own depth (always water, 4 m or deeper), the numeral over its quieter outline
+  for (let d = 4; d <= 300; d++) {
+    const g = groundTone(-d), k = inkFor(groundLum(-d)), r = ratio(mix(g, k.ink, INK.sounding), mix(g, k.halo, INK.soundingHalo));
+    min = Math.min(min, r);
+    assert.ok(r >= 4.5, `sounding ${d} m: ${r.toFixed(2)}:1`);
+  }
+  assert.ok(min >= 4.5, `min ${min.toFixed(2)}`);
+  // the picked ink alone (no outline) still clears 3:1 on every ground: the outline only adds
+  for (const g of grounds) { const k = inkFor(relLum(g)); assert.ok(ratio(mix(g, k.ink, INK.water), g) >= 3, `${g.map(Math.round)} without its outline`); }
+  // the picks: navy on the land, the sand and the pale shoal; cream on the deep water
+  assert.deepEqual(inkFor(groundLum(20)).ink, GROUND_INK.dark); assert.deepEqual(inkFor(groundLum(1)).ink, GROUND_INK.dark); assert.deepEqual(inkFor(groundLum(-2)).ink, GROUND_INK.dark);
+  assert.deepEqual(inkFor(groundLum(-60)).ink, GROUND_INK.light); assert.deepEqual(inkFor(groundLum(-300)).ink, GROUND_INK.light);
+  // three hue families: the water blue (b over r), the land a warm neutral (r ≥ b), nothing green or red past them
+  for (const [, c] of P.water) assert.ok(c[2] > c[0], `water ${c} is blue`);
+  for (const c of [P.granite, P.forest, P.sand, P.alpine]) assert.ok(c[0] >= c[2] && Math.max(...c) - Math.min(...c) < 40, `land ${c} is a muted warm neutral`);
+  assert.ok(relLum(P.water.at(-1)[1]) > relLum(GROUND_INK.dark) * 2, 'the deepest water stays lighter than the panel\'s navy');
 });
 
 test('race pins: one pin per available place race, numbered in its cup, a card line with length, minutes and best; Race here in play, none at the entrance', async () => {

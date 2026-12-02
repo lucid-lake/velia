@@ -1,5 +1,5 @@
 // The loading page's stills: real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
-// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat, Emerald Bay, the fireworks, the Milky Way, the double rainbow); the other files stay in
+// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat, Emerald Bay, the fireworks, Tessie at last light, the Milky Way, the double rainbow); the other files stay in
 // brand/stills but out of the turn and out of the build (v2/vite.config.js copies only LOAD_STILLS). One still per load: the
 // first-paint script in index.html (tools/loading_shell.py V2_STILL_JS) reads the id this module saved on the visit before and
 // preloads only that one; a first visit gets the glass boat. A slow load (still running after
@@ -10,9 +10,9 @@
 //   rotationFrom(id, list)               the others, in turn after id (what a slow load cross-fades through)
 //   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
 //   installLoadStills({ root, store, fireworks, … })   the page: saves the next visit's still, rotates on a slow load
-// only the stills at the wallpaper bar (2026-12-02), in turn: the glass boat, Emerald Bay from above, the fireworks, the Milky Way, the double rainbow.
+// only the stills at the wallpaper bar (2026-12-02), in turn: the glass boat, Emerald Bay from above, the fireworks, Tessie at last light, the Milky Way, the double rainbow.
 // Adding a still: its three webp files in brand/stills, then one id here and in tools/loading_shell.py (STILL_IDS).
-export const LOAD_STILLS = Object.freeze(['glassboat', 'emerald', 'fireworks', 'milkyway', 'rainbow']);
+export const LOAD_STILLS = Object.freeze(['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow']);
 export const PHONE_STILLS = Object.freeze(['glassboat']);   // a phone: the glass boat alone
 export const FIRST_STILL = 'glassboat';
 export const STILLS_KEY = 'velia.stills.v1';   // { next: id }: the still the next visit paints first

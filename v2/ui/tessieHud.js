@@ -18,7 +18,7 @@
 //          next level (hud.level({ level, k }))
 //   THE RPG, phase 2 (rpg): five slots (Dash, Lure, Sonar, Tail Surge, Breach: v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
 //          rank pips at its foot (filled cream 90 % to its rank, empty outlined 28 %) in place of the "Lv 1" tag; a locked skill keeps the
-//          empty slot's look (its glyph at 25 %, no pips, its number key); the slots a point can go to carry a soft steady amber halo
+//          empty slot's look (its glyph at 25 %, no pips, its number key); the slots a point can go to carry a soft steady amber halo and a small amber up-chevron button above it (hud.grow(ids), onGrow(id))
 //          (hud.halo(ids)); her legend gains a line per unlocked skill (hud.ranks(ranks, trials)). The free trials: a locked skill
 //          with uses left shows its glyph at 60 % and the uses left in the pips' place (its legend line shows too); at 0 the locked look
 //   THE RPG, phase 3 (rpg): a Sonar ping marks the boats within its range: while the marks last, a short cream tick on the SONAR
@@ -240,6 +240,16 @@ const HUD_CSS = `#lk-tplay .tp-sonar{position:absolute;right:22px;bottom:22px;wi
 #lk-tplay .tp-slot.locked .kn{background:none;border-color:transparent;opacity:.4}
 #lk-tplay .tp-slot[data-halo]{box-shadow:0 0 0 2px rgb(var(--lk-brand-navy) / .55),0 0 0 4px rgb(var(--lk-amber,240 172 64) / .55),0 0 14px 5px rgb(var(--lk-amber,240 172 64) / .28)}   /* a navy hairline keeps the amber apart from the cream ring */
 #lk-tplay .tp-slot{transition:box-shadow .4s ease}
+#lk-tplay .tp-grow{all:unset;box-sizing:border-box;position:absolute;width:28px;height:22px;border-radius:8px;background:rgb(var(--lk-amber,240 172 64));color:rgb(var(--lk-brand-navy));border:2px solid rgb(var(--lk-brand-navy));display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;touch-action:none;z-index:2;box-shadow:0 1px 4px rgb(0 0 0 / .45)}
+#lk-tplay .tp-grow svg{width:16px;height:16px}
+#lk-tplay .tp-grow[hidden]{display:none}
+#lk-tplay .tp-grow::after{content:"";position:absolute;inset:-11px -8px}
+#lk-tplay .tp-grow:hover{background:rgb(var(--lk-cream))}
+#lk-tplay .tp-grow:focus-visible{outline:2px solid rgb(var(--lk-cream));outline-offset:2px}
+#lk-tplay .tp-skills[data-tablet] ~ .tp-grow{width:32px;height:26px}
+#lk-tplay .tp-skills[data-tablet] ~ .tp-grow::after{inset:-9px -6px}
+#lk-tplay .tp-slot[data-grew]{animation:tp-grew .7s ease-out}
+@keyframes tp-grew{0%{box-shadow:0 0 0 3px rgb(var(--lk-amber,240 172 64)),0 0 22px 9px rgb(var(--lk-amber,240 172 64) / .7)}100%{box-shadow:0 0 0 0 rgb(var(--lk-amber,240 172 64) / 0)}}
 #lk-tplay .tp-sonar .pr,#lk-tplay .tp-sonar .hm,#lk-tplay .tp-sonar[data-ping] .r0,#lk-tplay .tp-sonar[data-ping] .cone,#lk-tplay .tp-sonar[data-ping] .me{display:none}
 #lk-tplay .tp-sonar[data-ping] .hm{display:inline}
 #lk-tplay .tp-sonar .hm circle{fill:rgb(var(--lk-brand-navy) / .85);stroke:rgb(var(--lk-cream) / .6);stroke-width:1}
@@ -254,7 +264,7 @@ const HUD_CSS = `#lk-tplay .tp-sonar{position:absolute;right:22px;bottom:22px;wi
 #lk-tplay .tp-sonar .pw{fill:rgb(var(--lk-cream) / .05);stroke:rgb(var(--lk-cream) / .9);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping .9s cubic-bezier(.25,.6,.35,1) forwards}
 #lk-tplay .tp-sonar .pw.e{stroke-width:1;animation-delay:.22s}
 @keyframes tp-ping{0%{transform:scale(.04);opacity:1}80%{opacity:.75}100%{transform:scale(1);opacity:0}}
-@media (prefers-reduced-motion:reduce){#lk-tplay .tp-slot .rg{transition:none}#lk-tplay .tp-sonar .pw{display:none}}`;
+@media (prefers-reduced-motion:reduce){#lk-tplay .tp-slot[data-grew]{animation:none}#lk-tplay .tp-slot .rg{transition:none}#lk-tplay .tp-sonar .pw{display:none}}`;
 
 // the five icons (the RTS pass: one bold silhouette each, a distinct shape language, cream on the lit navy tile, a navy outline):
 // .f a filled figure, .d a navy detail, .so/.s a thick line's navy outline and its cream body. 64 px grid; the figure keeps clear of
@@ -295,7 +305,7 @@ const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle cx="66" cy="66" 
 <g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="66" y="96"></text><text class="l2" x="66" y="123.5"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b>`;
 
 // the DOM: the sonar, the skills row, the legend, made in the play's layer; returns { paint(frame), place(layout), count(code), el }
-export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, keyHints = () => true, rpg = false, reduced = () => false } = {}) {
+export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false } = {}) {
   if (!root || !doc) return null;
   if (!doc.getElementById('lk-thud-css')) { const st = doc.createElement('style'); st.id = 'lk-thud-css'; st.textContent = HUD_CSS; doc.head.appendChild(st); }
   const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
@@ -317,6 +327,17 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   const cap = (k) => { const f = capFace(k); return `<span class="cap${f.length > 2 ? ' wide' : ''}">${f}</span>`; };
   legend.innerHTML = (rpg ? '<div class="kl tp-lv" data-id="level"><span class="w">Tessie · Lv 1</span><i class="xp"><b></b></i></div>' : '') + lines.map((l) => `<div class="kl${l.skill ? ' off' : ''}" data-id="${l.id}"><span class="caps">${l.caps.map(cap).join(l.sep ? `<span class="sep">${l.sep}</span>` : '')}</span><span class="w">${l.word}</span></div>`).join('');
   root.append(sonar, row, legend);
+  // the RPG's grow chevron: one small button per skill, a sibling of its slot (a button may not hold a button), shown while a point can go there
+  const growBtns = {};
+  if (rpg) {
+    [{ ...dashRow, short: 'DASH' }, ...RPG_SKILLS].forEach((sk) => {
+      const g = doc.createElement('button'); g.type = 'button'; g.className = 'tp-grow tp-hud'; g.hidden = true; g.dataset.grow = sk.id;
+      g.setAttribute('aria-label', `Grow ${sk.name}`); g.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13l6-7 6 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      g.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      g.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); onGrow?.(sk.id); });
+      growBtns[sk.id] = g; root.appendChild(g);
+    });
+  }
   for (const b of row.querySelectorAll('.tp-slot.sk')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture?.(e.pointerId); } catch { /* a synthetic or gone pointer: the press still counts */ } onSlot?.(b.dataset.skill); });
     // the press lifted (onSlotUp: the RPG's Breach is held on its slot and launches on the release)
@@ -337,6 +358,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       put(sonar, L.sonar);
       row.style.left = px(L.skills.left); row.style.bottom = px(L.skills.bottom); row.style.gap = px(L.skills.gap);
       row.toggleAttribute('data-tablet', !!L.tablet);
+      Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28; g.style.left = `${Math.round(L.skills.left + i * (L.skills.slot + L.skills.gap) + (L.skills.slot - w) / 2)}px`; g.style.bottom = `${Math.round(L.skills.bottom + L.skills.slot + 6)}px`; });
       for (const s of row.querySelectorAll('.tp-slot')) { s.style.width = px(L.skills.slot); s.style.height = px(L.skills.slot); }
       if (L.legend.show) legend.style.bottom = `max(var(--lk-edge-foot), ${px(L.legend.minBottom)})`;
       api.legendOn();
@@ -433,6 +455,19 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     halo(ids = []) {
       if (!rpg) return false;
       for (const s of row.querySelectorAll('.tp-slot.sk')) s.toggleAttribute('data-halo', ids.includes(s.dataset.skill));
+      return true;
+    },
+    // the chevrons: shown on the slots a point can go to, hidden once the points are spent
+    grow(ids = []) {
+      if (!rpg) return false;
+      for (const [id, g] of Object.entries(growBtns)) g.hidden = !ids.includes(id);
+      return true;
+    },
+    // a point just spent on a slot: its glow flashes once (no bar, no pop-up)
+    grew(id) {
+      const s = row.querySelector(`.tp-slot[data-skill="${id}"]`); if (!s) return false;
+      s.removeAttribute('data-grew'); void s.offsetWidth; s.setAttribute('data-grew', '');
+      setTimeout(() => s.removeAttribute('data-grew'), 800);
       return true;
     },
   };

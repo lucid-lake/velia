@@ -201,10 +201,10 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
   let f0 = mix(vec3f(0.04), s.alb, metal);
   var R = reflect(-Vw, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(nW, Vw), 0.0), 5.0);
-  var col = s.alb * (1.0 - metal) / PI * (eSun * ndl + eSky) + skyMirror(R) * fres * (1.0 - 0.7 * rough) * mix(1.0, s.ao, 0.5) + ggxSpec(nW, Vw, sd, rough, f0) * eSun;
+  var col = s.alb * (1.0 - metal) / PI * (eSun * ndl + eSky) + skyMirror(R) * fres * (1.0 - 0.7 * rough) * mix(1.0, s.ao, 0.5) + ggxSpec(nW, Vw, sd, rough, f0) * eSun + moonSpecAt(nW, Vw, rough, f0);
   if (s.coat > 0.0) {
     let fc = 0.04 + 0.96 * pow(1.0 - max(dot(nW, Vw), 0.0), 5.0);
-    let coatL = skyMirror(R) * fc * (1.0 - 0.7 * s.coatRough) * s.ao + ggxSpec(nW, Vw, sd, max(s.coatRough, 0.04), vec3f(0.04)) * eSun;
+    let coatL = skyMirror(R) * fc * (1.0 - 0.7 * s.coatRough) * s.ao + ggxSpec(nW, Vw, sd, max(s.coatRough, 0.04), vec3f(0.04)) * eSun + moonSpecAt(nW, Vw, s.coatRough, vec3f(0.04));
     col = col * (1.0 - s.coat * fc) + coatL * s.coat;
   }
   col += s.emit * ex;   // a backlight or the lit amber: screen terms (÷ the exposure)

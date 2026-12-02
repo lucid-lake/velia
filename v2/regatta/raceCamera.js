@@ -1,8 +1,9 @@
 // Regatta's race camera and fly-ins (refactor round 3 C4: cut out of index.js createRegatta; one shared state R).
 // camera(dt, base): the pre-start's square view behind the boat (racePose), the beat's lift and turn toward the mark (beatPose),
-// Tessie's look during a strike near the player, the fly-over up the course (startFly, endFly, flyover, holdFly: the race held at
+// Tessie's look during a strike near the player, the course preview (startFly, endFly, flyover, holdFly: the race held at
 // its first clock while it plays) and the beacon's race target (beaconView). The hub's own frame is hubGlue.js hubBlend.
 import { createFlyover, flyoverWanted } from './flyover.js';
+const VEIL_DIM = 0.9;   // the dip's darkest: the scene at a tenth of its light (the cut lands there)
 import { reducedNow } from '../sim/steadyCamera.js';
 import { easeK } from '../sim/ease.js';
 import { CAM_RATES, DEG, RACE_CAM, raceCamEase, smoothstep } from './tuning.js';
@@ -11,30 +12,30 @@ import { CAM_RATES, DEG, RACE_CAM, raceCamEase, smoothstep } from './tuning.js';
 export function installCamera(R) {
   const { B, canvas, clock, flags, live, look, pic, reduced, stats, tessie } = R;
   const flown = new Set();
-  // the fly-over: on the first race of a course this session (flyover.js flyoverWanted: never with reduce motion, an automated browser
-  // only with ?flyover=1); the race held at −0:45 while it plays (the boat kept in her box, no tick), any input skips it
+  // the course preview: on the first race of a course this session (flyover.js flyoverWanted: an automated browser only with
+  // ?flyover=1; reduce motion plays its cuts without drift); the race held at its first clock while it plays, any input skips it
   const flyKey = () => R.course?.id ?? '';
   function maybeFly() {
     if (!R.on || R.hubOpen || !R.S || R.S.race.clock >= 0 || R.S.race.clock > R.raceStart + 1) return;
-    if (flyoverWanted({ flags, live, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), seen: flown, key: flyKey() })) startFly();
+    if (flyoverWanted({ flags, live, webdriver: !!globalThis.navigator?.webdriver, seen: flown, key: flyKey() })) startFly();
   }
   const skipKeys = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
   const onSkip = () => R.fly?.skip();
   function startFly() {
     if (!R.S || !R.course) return R.api;
-    R.fly = createFlyover({ course: R.course }); flown.add(flyKey());
+    R.fly = createFlyover({ course: R.course, reduced: !!reducedNow() || !!reduced?.(), depthAt: R.depthAt }); flown.add(flyKey());
     R.flyHold = R.S.race.clock <= R.raceStart + 1;   // at the race's start the race waits for it; later (Show course) it runs on
     if (R.flyHold && B.driven) B.drive(null);
     { const q = B.phys.state; R.flyPose = { x: q.x, z: q.z, headingDeg: q.heading / DEG, speed: Math.hypot(q.u ?? 0, q.v ?? 0) || (R.S.me0?.speed ?? 0) }; }   // held where she is, at her speed (a flying start sails on after it)
     R.ui?.card(undefined, { open: false });
     if (live) setTimeout(() => { if (R.fly) for (const k of skipKeys) globalThis.addEventListener?.(k, onSkip, { capture: true, passive: true }); }, 0);   // the click that asked for it is not a skip
-    stats.fly = { on: true, stops: R.fly.stops.map((x) => x.id), held: R.flyHold, n: (stats.fly?.n ?? 0) + 1 };
+    stats.fly = { on: true, stops: R.fly.stops.map((x) => x.id), shots: R.fly.shots.length, durS: +R.fly.durS.toFixed(2), held: R.flyHold, n: (stats.fly?.n ?? 0) + 1 };
     return R.api;
   }
   function endFly(redrive = true) {
     if (!R.fly) return;
     for (const k of skipKeys) globalThis.removeEventListener?.(k, onSkip, { capture: true });
-    const held = R.flyHold; R.fly = null; R.flyHold = false; if (stats.fly) stats.fly.on = false;
+    const held = R.flyHold; R.fly = null; R.flyHold = false; if (stats.fly) stats.fly.on = false; R.veil?.(0);
     if (held && redrive && R.S) { B.drive(!R.hubOpen && (R.aids.helper || R.auto) ? R.driveHelper : null); R.armPattern(B.t - R.S.race.clock); }
   }
   // Show course (the course card): the fly-over again, at any time before the gun
@@ -66,8 +67,18 @@ export function installCamera(R) {
       c = look.step(dt, c, { active: !!at, boat: [q.x, q.z], target: at, reduced: !!reduced() });
       stats.look = { yawDeg: +look.yawDeg.toFixed(2), w: +look.w.toFixed(3) };
     }
-    return R.fly && R.on && !R.hubOpen ? R.fly.update(dt, c) : c;   // the fly-over eases out of the race camera and back into it
+    if (!(R.fly && R.on && !R.hubOpen)) return c;
+    c = R.fly.update(dt, c);   // the preview's shots, cut in and out of the race camera
+    R.veil(R.fly?.veil ?? 0);
+    return c;
   }
+  // the preview's dip at each cut: the scene dimmed on the canvas itself (no element over it; the race's plates stay lit)
+  let veilCss = '';
+  R.veil = (k) => {
+    if (!canvas?.style) return;
+    const v = k > 0.004 ? `brightness(${(1 - VEIL_DIM * Math.min(1, k)).toFixed(3)})` : '';
+    if (v !== veilCss) { veilCss = v; canvas.style.filter = v; }
+  };
   // the race camera's anchor (owner, 2026-11-20, Pass the Channel: "on the very first launch the whole world is shaking"): the boat's
   // physics steps in whole 1/60 s ticks and the drawn pose is the last tick (no interpolation). At 60 fps a 2 × race runs 2 ticks a
   // frame, but the uneven frames of a cold start (pipelines compiling, tiles streaming) run 1, 3 or 5, and an eye locked to the pose

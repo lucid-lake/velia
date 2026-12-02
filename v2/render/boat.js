@@ -183,7 +183,11 @@ const MODEL_ART = MODEL;   // design/v2-sail-graphics: the cloth's shader reads 
 // share of that light (its lift, NIGHT.moonSky × its share) comes from the moon's direction: soft (moon.wrap of it reaches
 // every face), cool (NIGHT_LAND's colour), the moonlit side brighter. The reflections mirror the sky as the water does
 // (skyRadianceMirror: identical by day; by night the airglow at NIGHT.airMirror, not the whole glow the world is lit by).
-export const BOAT_LIGHT = Object.freeze({ nightDeg: LAND_SKY.nightDeg, night: 0.5, moon: Object.freeze({ wrap: 0.35, dir: 1.3 }),
+export const BOAT_LIGHT = Object.freeze({ nightDeg: LAND_SKY.nightDeg, night: 0.5, moon: Object.freeze({ wrap: 0.35, dir: 1.3,
+  // the moon's highlight on a glossy face (moonSpecAt): a GGX lobe off the moon's direction, spec its irradiance at a full moon high
+  // (HDR, × the moon's share and the air's transmittance), its lobe never tighter than minRough (a wet hull, a deck, a coaming catch
+  // a soft sheen, not a pin), colour the moon's silver; 0 by day (the land's fade)
+  spec: 0.22, minRough: 0.18, colour: Object.freeze([0.86, 0.92, 1.0]) }),
   // the boat's own night light (owner, 2026-12-01: a small lift on the boat only): her deck and running lights and the cabin's
   // glow catching the sails, the deck and the crew. Warm, soft (up and side faces), HDR irradiance at full; in from the sunset
   // (0 at the sun's 0°) to astronomical twilight (full at −18°). The land, the water and the sky never take it
@@ -220,6 +224,18 @@ fn ambientAt(n: vec3f) -> vec3f {
 }
 // the sky a glossy face mirrors: the water's (render/sky.js skyRadianceMirror)
 fn skyMirror(d: vec3f) -> vec3f { return skyRadianceMirror(d); }
+// the moon's highlight on a glossy face of normal n seen along v (BOAT_LIGHT.moon.spec): GGX, Schlick, a Kelemen visibility; 0 by
+// day, with the moon down, under the deck and in a storm (the sun's own seals)
+fn moonSpecAt(n: vec3f, v: vec3f, rough: f32, f0: vec3f) -> vec3f {
+  let l = normalize(F.moon.xyz); let nl = dot(n, l);
+  if (F.moon.y <= 0.0 || nl <= 0.0) { return vec3f(0.0); }
+  let h = normalize(v + l); let nh = max(dot(n, h), 0.0); let vh = max(dot(v, h), 0.05);
+  let r = max(rough, ${BOAT_LIGHT.moon.minRough.toFixed(3)}); let a2 = r * r * r * r;
+  let dd = nh * nh * (a2 - 1.0) + 1.0; let D = a2 / (PI * dd * dd);
+  let Fr = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+  let e = ${BOAT_LIGHT.moon.spec.toFixed(4)} * moonShare() * transAt(Rg + F.sky.z, l.y) * F.storm.y * (1.0 - boatDay());
+  return vec3f(${BOAT_LIGHT.moon.colour.map((c) => c.toFixed(3)).join(', ')}) * (D * Fr * (0.25 / (vh * vh)) * nl * e);
+}
 // the boat's own deck light (BOAT_LIGHT.own): the boat's shaders only; others (the kayaks, the race props) take none
 fn ownNightLight(n: vec3f) -> vec3f {
   ${own ? OWN_LIGHT_BODY : 'return vec3f(0.0);'}
@@ -442,7 +458,7 @@ fn solidCol(v: V) -> vec3f {
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   let env = skyMirror(R) * fres * (1.0 - 0.7 * rough);   // the sky's mirror, dull on a rough surface
-  let spec = ggxSpec(n, V, s, rough, f0) * eSun;
+  let spec = ggxSpec(n, V, s, rough, f0) * eSun + moonSpecAt(n, V, rough, f0);   // the moon's sheen with the sun's
   var col = diff + env * envK * (1.0 - 0.88 * cloth) + spec * specK * (1.0 - 0.6 * cloth);   // (envK: a rope's grazing Fresnel off loose fibres is no mirror: it outlined each tube in sky blue in the shaded well)
   // the rope's fibre fuzz: loose filaments at the silhouette catch the light (a soft rim, the cover's own colour, a little lighter)
   let rim = pow(1.0 - abs(dot(n, V)), 3.0);
@@ -639,7 +655,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let F0 = vec3f(0.04);
   let fres = F0 + (1.0 - F0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   var col = alb / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // three: Lambert, no (1 − F) on the diffuse
-  col += ggxSpec(n, V, s, rgh, F0) * eSun * sh * spk;
+  col += (ggxSpec(n, V, s, rgh, F0) * eSun * sh + moonSpecAt(n, V, rgh, F0)) * spk;
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   col += skyMirror(R) * fres * (1.0 - 0.7 * rgh) * spk;   // the environment's specular, blurred at 0.72
   // the sun through the cloth (back, above), each layer passing ≈ 0.45; the UV strip blocks it
@@ -687,7 +703,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
     a2 = mix(a2, inkA * CALB * across, iN.x);
     let fl = mix(vec3f(1.0), inkA * 0.25, iN.x) * mix(vec3f(1.0), inkA * 0.25, iF.x) * mix(vec3f(1.0), inkB * 0.3, iN.y) * mix(vec3f(1.0), inkB * 0.3, iF.y);
     col = a2 / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // fix(v2) boat night light: her own lights on the print too
-    col += ggxSpec(n, V, s, cr, F0) * eSun * sh;
+    col += ggxSpec(n, V, s, cr, F0) * eSun * sh + moonSpecAt(n, V, cr, F0);
     col += skyMirror(R) * fres * (1.0 - 0.7 * cr);
     col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * cc * fl;
     col += (1.0 - day) * ct * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam) / PI * cc * fl;   // the night light through the printed cloth (thru's, by its cloth)
@@ -1061,6 +1077,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       if (glb) {
         if (shadow) gm.bindVB(pass, false); else { pass.setBindGroup(3, gm.bg); gm.bindVB(pass); pass.setPipeline(reg.get(underPipe(reg, 'boat-glb'))); }
         pass.setBindGroup(2, g2, [(r.base + RIVAL_SLOT.glb) * STRIDE]);
+        if (!shadow) {   // the companionway's opening, as the player's boat shows it at every distance (the cabin, then the portal's depth)
+          pass.setPipeline(reg.get('boat-glb-cabin')); { const g = gm.range('cabin'); if (g.count) { pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; drawnTriangles += g.count / 3; } }
+          pass.setPipeline(reg.get('boat-glb-portal')); { const g = gm.range('portal'); if (g.count) { pass.drawIndexed(g.count, 1, g.first); c.calls++; } }
+          pass.setPipeline(reg.get(underPipe(reg, 'boat-glb')));
+        }
         for (const name of RIVAL_RANGES) { const g = gm.range(name); if (!g.count) continue; pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; if (!shadow) drawnTriangles += g.count / 3; }
       }
       if (r.pose.bare) continue;   // at anchor: bare poles, no cloth drawn
@@ -1302,8 +1323,10 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       pass.setBindGroup(1, sky.skyBG);
       const glb = gm.ready;
       const glbDraw = (name, slot) => { const g = gm.range(name); if (!g.count) return; pass.setBindGroup(2, bg, [slot * STRIDE]); pass.drawIndexed(g.count, 1, g.first); c.calls++; c.triangles += g.count / 3; drawnTriangles += g.count / 3; };
-      if (glb && gm.lod.near) {
-        // M3b: the cabin first, then the portal's depth (cockpitLook.js: where the opening is seen, the hull's face behind it fails)
+      if (glb) {
+        // M3b: the cabin first, then the portal's depth (cockpitLook.js: where the opening is seen, the hull's face behind it fails).
+        // At every distance: the companionway is an open doorway under the dodger, so the far and the near boat show the same dark
+        // opening (the far set once left the hull's white face there, which turned black when the eye came inside 15 m)
         pass.setBindGroup(3, gm.bg); gm.bindVB(pass);
         pass.setPipeline(reg.get('boat-glb-cabin')); glbDraw('cabin', SLOT.glb);
         pass.setPipeline(reg.get('boat-glb-portal')); glbDraw('portal', SLOT.glb);
