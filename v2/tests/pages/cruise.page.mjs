@@ -59,25 +59,24 @@ try {
       && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the mode button) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
     check(!a.station, 'no cockpit station in Cruise (v1: Sail\'s station comes with the hand-over)');
     check(a.music?.mode === 'cruise' && a.music.playlist && a.music.player, `music: Cruise's playlist from the start, the bar's Music drives it (${JSON.stringify(a.music)})`);
-    // Cruise opens in the Boat view, the bar's view button says so (owner, 2026-11-15: Cinematic last)
+    // Cruise opens on Auto (the Boat view first, Cinematic in turn), the bar's view button says so
     const vw = await page.evaluate(() => document.querySelector('.lk-view.cruisecam [data-x=views]')?.textContent.trim() ?? '');
-    check(a.c.view === 'astern' && /^Boat/.test(vw), `Cruise opens in the Boat view, the bar reads "${vw}" (view ${a.c.view})`);
-    // C steps the cameras
+    check(a.c.cam === 'auto' && a.c.view === 'astern' && /^Auto/.test(vw), `Cruise opens on Auto in the Boat view, the bar reads "${vw}" (cam ${a.c.cam}, view ${a.c.view})`);
+    // C steps the three: Auto → Above → Helm → Auto
     await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
-    const c1 = (await S(page)).c.view; await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
-    const c2 = (await S(page)).c.view;
-    check(c1 === 'above' && c2 === 'helm', `C steps the cameras (astern → ${c1} → ${c2})`);
+    const c1 = (await S(page)).c; await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
+    const c2 = (await S(page)).c;
+    check(c1.cam === 'above' && c1.view === 'above' && c2.cam === 'helm' && c2.view === 'helm', `C steps the cameras (auto → ${c1.cam} → ${c2.cam})`);
     check((await S(page)).mode === 'cruise', 'C is the passenger\'s: she still sails herself');
-    await page.keyboard.press('Shift+KeyC'); await page.keyboard.press('Shift+KeyC'); await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(1300);
-    check((await S(page)).c.view === 'cinematic', 'Shift+C steps back (helm → above → astern → cinematic, the end of the list)');
-    await page.keyboard.press('KeyC'); await page.waitForTimeout(1300);
-    check((await S(page)).c.view === 'astern', 'C from Cinematic: round to Boat');
+    await page.keyboard.press('Shift+KeyC'); await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(1300);
+    const c3 = (await S(page)).c;
+    check(c3.cam === 'auto' && c3.view === 'astern', `Shift+C steps back (helm → above → auto, the Boat view; ${c3.cam}/${c3.view})`);
     // the old Locker's rows: Glasses and Photo in the View menu, VHF in the Conditions sheet (Chart is on the bar, Logbook on the Menu card)
     await wake(page);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(250);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((b) => b.textContent.trim())));
     check(rows.includes('Glasses') && rows.includes('Photo'), `the View menu holds Glasses and Photo: ${JSON.stringify(rows)}`);
-    check(JSON.stringify(rows.slice(0, 5)) === JSON.stringify(['Boat', 'Above', 'Helm', 'Island', 'Cinematic']), `the View menu: Boat first, Cinematic last of the cameras (${JSON.stringify(rows.slice(0, 5))})`);
+    check(JSON.stringify(rows.slice(0, 3)) === JSON.stringify(['Auto', 'Above', 'Helm']) && !rows.includes('Island') && !rows.includes('Cinematic'), `the View menu: Auto, Above, Helm; no Island (${JSON.stringify(rows)})`);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(200);
     await page.click('.lk-view.cruisecam [data-x=cond]'); await page.waitForTimeout(250);
     check(await page.evaluate(() => !!document.querySelector('.lk-cond:not([hidden]) .vhf')), 'the Conditions sheet holds the VHF');

@@ -98,3 +98,30 @@ test('no swing in a tack, under Reduce Motion; a tack mid-swing eases back; a dr
   const az = Math.atan2(q.pos[0], -q.pos[2]);   // the eye 40° off her bow (her bow toward −z here)
   assert.ok(Math.abs(Math.abs(az) - 40 * DEG) < 1e-9);
 });
+
+test('Auto: the Boat view 70–90 s, then Cinematic 20–30 s, in turn; never mid-swing, in a drag or with the director about to cut; stop and resume', async () => {
+  const { createAutoCams, AUTO } = await import('../cruise/cameras.js');
+  const a = createAutoCams({ seed: 3 }), dt = 1 / 30, idle = { swingIdle: true, shotAge: 5, shotLeft: 30 };
+  const turns = []; let t = 0, since = 0;
+  for (let i = 0; i < 30 * 600; i++) { t += dt; since += dt; const w = a.step(dt, idle); if (w) { turns.push({ to: w, after: since }); since = 0; } }
+  assert.ok(turns.length >= 8, `${turns.length} switches in 600 s`);
+  turns.forEach((s, i) => {
+    assert.equal(s.to, i % 2 ? 'astern' : 'cinematic', 'in turn');
+    const [lo, hi] = s.to === 'cinematic' ? AUTO.boatS : AUTO.cineS;
+    assert.ok(s.after >= lo - dt && s.after <= hi + dt, `turn ${i}: ${s.after.toFixed(1)} s in [${lo}, ${hi}]`);
+  });
+  // never mid-swing; a drag holds it until quietS after; the director's last seconds wait for its next shot
+  const b = createAutoCams({ seed: 3 });
+  for (let i = 0; i < 30 * 120; i++) assert.equal(b.step(dt, { ...idle, swingIdle: false }), null);
+  for (let i = 0; i < 30 * 2; i++) assert.equal(b.step(dt, { ...idle, drag: true }), null);
+  for (let i = 0; i < 30 * (AUTO.quietS - 0.2); i++) assert.equal(b.step(dt, idle), null, 'quiet after a drag');
+  for (let i = 0; i < 30; i++) assert.equal(b.step(dt, { ...idle, shotAge: 20, shotLeft: 5 }), null, 'the director cuts soon');
+  assert.equal(b.step(dt, { ...idle, shotAge: 0.1, shotLeft: 25 }), 'cinematic', 'on its next shot');
+  // the swing keeps clear of a turn's ends
+  const c = createAutoCams({ seed: 3 });
+  assert.equal(c.swingWaits(), true, 'just on the Boat view'); for (let i = 0; i < 30 * 20; i++) c.step(dt, idle);
+  assert.equal(c.swingWaits(), false, 'mid-turn: the swing may come');
+  c.stop(); for (let i = 0; i < 30 * 200; i++) assert.equal(c.step(dt, idle), null, 'stopped: a manual view holds');
+  assert.equal(c.swingWaits(), false); c.resume(); assert.equal(c.shown, 'astern'); assert.equal(c.on, true);
+  assert.equal(c.moveS(10), AUTO.moveS[0]); assert.equal(c.moveS(1e4), AUTO.moveS[1]); assert.equal(c.moveS(200), 5);
+});

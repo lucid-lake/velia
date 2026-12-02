@@ -22,8 +22,8 @@ import { parseV2Flags } from '../engine/flags.js';
 import { chillWorld } from '../../src/modes/chill/sim.js';
 import { CHILL, chillClock } from '../../src/sim/modes/chill/params.js';
 import { chooseStart } from '../../src/sim/modes/chill/navigator.js';
-import { CAMERAS, NIGHT_CAMERAS, nextCamera } from '../cruise/cameras.js';
-import { CAMERAS as V1_CAMERAS, nextCamera as v1Next } from '../../src/modes/chill/cameras.js';
+import { CAMERAS, NIGHT_CAMERAS, nextCamera, startChoice } from '../cruise/cameras.js';
+import { nextCamera as v1Next } from '../../src/modes/chill/cameras.js';
 import { runCruise } from '../../tests/helpers/sim-cruise.mjs';
 import { recorder, frameDt } from '../../tests/helpers/sim-record.mjs';
 import { analyticSun, dayClockSchedule, DEFAULT_TIMERATE, RateTable } from '../../src/sim/timeOfDay.js';
@@ -54,22 +54,22 @@ test('the page facts are v1\'s: ?mode=cruise and ?mode=chill open Cruise, at 17:
     for (let h = 0; h < 24; h += 0.25) assert.equal(a.rateAt(h), b.rateAt(h), `v1's Cruise clock at ${h} h (${JSON.stringify(f)})`);
   }
   assert.equal(cruiseSpeed({}), CHILL.simSpeed); assert.equal(cruiseSpeed({ speed: '3' }), 3);
-  assert.equal(startCamera({}), 'astern', 'Cruise opens in the Boat view (owner, 2026-11-15)'); assert.equal(startCamera({ cruisecam: 'deck' }), 'above'); assert.equal(startCamera({ cruisecam: 'island' }), 'island'); assert.equal(startCamera({ cruisecam: 'nope' }), 'astern');
-  assert.equal(startCamera({ cruisecam: 'cinematic' }), 'cinematic', '?cruisecam=cinematic still opens on it (captures)');
+  assert.equal(startChoice({}), 'auto', 'Cruise opens on Auto'); assert.equal(startCamera({}), 'astern', 'Auto opens on the Boat view');
+  assert.equal(startCamera({ cruisecam: 'deck' }), 'above'); assert.equal(startChoice({ cruisecam: 'island' }), 'auto', 'the old Island links land on Auto'); assert.equal(startCamera({ cruisecam: 'nope' }), 'astern');
+  assert.equal(startCamera({ cruisecam: 'cinematic' }), 'cinematic', '?cruisecam=cinematic still opens on it (captures)'); assert.equal(startChoice({ cruisecam: 'astern' }), 'astern', 'a Boat link holds the Boat view (goldens)');
 });
 
-test('v2\'s camera order (owner, 2026-11-15): Boat first, Cinematic last; the stars camera after Island at night; v1\'s order untouched', () => {
-  assert.deepEqual([...CAMERAS], ['astern', 'above', 'helm', 'island', 'cinematic']);
-  assert.equal(new Set(CAMERAS).size, V1_CAMERAS.length); assert.ok(V1_CAMERAS.every((c) => CAMERAS.includes(c)), 'the same five views as v1');
-  let v = 'astern'; const seen = [];
-  for (let i = 0; i < 5; i++) { v = nextCamera(v); seen.push(v); }
-  assert.deepEqual(seen, ['above', 'helm', 'island', 'cinematic', 'astern'], 'C: round the five, Cinematic last');
-  assert.equal(nextCamera('astern', -1), 'cinematic', 'Shift+C from Boat: Cinematic (the end of the list)');
-  assert.equal(nextCamera('nonsense'), 'astern');
-  assert.deepEqual([...NIGHT_CAMERAS], ['astern', 'above', 'helm', 'island', 'stars', 'cinematic']);
-  assert.equal(nextCamera('island', 1, { night: true }), 'stars'); assert.equal(nextCamera('stars', 1, { night: true }), 'cinematic');
-  assert.equal(nextCamera('cinematic', 1, { night: true }), 'astern');
-  assert.equal(nextCamera('stars', 1), 'cinematic', 'the night ended on the stars camera: on to its neighbour'); assert.equal(nextCamera('stars', -1), 'island');
+test('v2\'s camera list: Auto, Above, Helm (Island gone); the stars camera after Helm only at night; v1\'s order untouched', () => {
+  assert.deepEqual([...CAMERAS], ['auto', 'above', 'helm']);
+  let v = 'auto'; const seen = [];
+  for (let i = 0; i < 3; i++) { v = nextCamera(v); seen.push(v); }
+  assert.deepEqual(seen, ['above', 'helm', 'auto'], 'C: round the three');
+  assert.equal(nextCamera('auto', -1), 'helm', 'Shift+C from Auto: Helm');
+  assert.equal(nextCamera('astern'), 'above', 'a link\'s Boat view steps as Auto'); assert.equal(nextCamera('cinematic', -1), 'helm');
+  assert.equal(nextCamera('island'), 'auto'); assert.equal(nextCamera('nonsense'), 'auto');
+  assert.deepEqual([...NIGHT_CAMERAS], ['auto', 'above', 'helm', 'stars']);
+  assert.equal(nextCamera('helm', 1, { night: true }), 'stars'); assert.equal(nextCamera('stars', 1, { night: true }), 'auto');
+  assert.equal(nextCamera('stars', 1), 'auto', 'the night ended on the stars camera: on to its neighbour'); assert.equal(nextCamera('stars', -1), 'helm');
   assert.equal(v1Next('island', 1), 'cinematic', 'v1 keeps its own order (Cinematic first)');
 });
 
@@ -198,7 +198,7 @@ test('place() keeps the engine the seamanship and the dock hold: after Cruise\'s
 test('the cameras: the director and v1\'s five views frame the boat (a pose each, the boat in front of the lens)', () => {
   const { B, V } = cruiseOnV2();
   V.place(V.startPose(0)); V.attach();
-  for (const view of CAMERAS) {
+  for (const view of ['astern', 'above', 'helm', 'cinematic']) {
     V.rig.set(view, { instant: true });
     let p = null;
     for (let i = 0; i < 90; i++) p = V.frame(1 / 30, 1 / 30, { aspect: 16 / 9, sunDir: { x: 0.3, y: 0.5, z: 0.8 } });
@@ -209,6 +209,32 @@ test('the cameras: the director and v1\'s five views frame the boat (a pose each
     assert.equal(V.rig.view, view);
   }
   assert.ok(['wide', 'follow', 'low', 'pace', 'orbit', 'drone'].includes(V.director.shot?.kind), 'the director has a shot');
+});
+
+test('Auto: the Boat view and Cinematic in turn, each switch one eased move (no jump); Helm stops it, Auto resumes from the Boat view', () => {
+  const { B, V } = cruiseOnV2();
+  V.place(V.startPose(0)); V.attach();
+  assert.equal(V.choice, 'auto'); assert.equal(V.rig.view, 'astern');
+  const dt = 1 / 30, views = [], cuts = new Set();
+  let last = null, worst = 0, n0 = V.director.cuts.length;
+  for (let i = 0; i < 30 * 200; i++) {
+    const was = V.rig.view, p = V.frame(dt, dt, { aspect: 16 / 9, sunDir: { x: 0.3, y: 0.5, z: 0.8 } });
+    const cut = V.director.cuts.length !== n0; n0 = V.director.cuts.length;
+    if (V.rig.view !== was) views.push({ t: B.t, to: V.rig.view, swing: V.swing.phase });
+    // a jump counts unless it is the director's own cut while Cinematic is on screen and settled (its shots cut by design)
+    if (last && !(cut && V.rig.view === 'cinematic' && !V.rig.move.moving && was === 'cinematic')) worst = Math.max(worst, Math.hypot(p.pos[0] - last.pos[0], p.pos[1] - last.pos[1], p.pos[2] - last.pos[2]));
+    if (cut) cuts.add(i);
+    last = p;
+  }
+  assert.ok(views.length >= 2 && views[0].to === 'cinematic' && views[1].to === 'astern', `Boat → Cinematic → Boat (${JSON.stringify(views)})`);
+  assert.ok(views[0].t >= 70 && views[0].t <= 70 + 90, `the first Boat turn ${views[0].t.toFixed(1)} s`);
+  assert.ok(views.every((v) => v.to !== 'cinematic' || v.swing === 'wait'), 'never mid-swing');
+  assert.ok(worst < 4, `no jump: at most ${worst.toFixed(2)} m a frame outside the director's own cuts`);
+  assert.equal(V.choose('helm'), 'helm'); assert.equal(V.rig.view, 'helm');
+  for (let i = 0; i < 30 * 150; i++) V.frame(dt, dt, { aspect: 16 / 9 });
+  assert.equal(V.rig.view, 'helm', 'Helm holds: Auto stopped');
+  assert.equal(V.choose('auto'), 'auto'); assert.equal(V.rig.view, 'astern', 'Auto resumes on the Boat view');
+  assert.equal(V.choose('island'), 'auto', 'Island is no choice');
 });
 
 test('your mark: the chart\'s checks (dry land, too shallow refused), the navigator makes for a good mark', () => {

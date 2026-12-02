@@ -1,8 +1,8 @@
 // Cruise's voyage on v2 (BACKLOG-v2 #11): v1's src/modes/chill/voyage.js on v2's shared sim, with v1's own three-free parts as
 // they are: the chart (src/sim/modes/chill/navigator.js buildChart, on v1's lake terrain over v2's heights: v2/sim/lake.js), the
 // start (chooseStart), the navigator and the scenic round (Navigator, scenicRoute), the AI skipper at skill 1 (CruisePilot), the
-// director's shots (src/modes/chill/director.js) and the five cameras (src/modes/chill/rig.js: astern, above, helm, island,
-// cinematic; v2's order and start: ./cameras.js, the Boat view first, owner 2026-11-15). The navigator and the skipper sail v2's boat (v2/sim/boat.js) through its autopilot hook: B.drive(fn) runs fn
+// director's shots (src/modes/chill/director.js) and the cameras (src/modes/chill/rig.js; v2's list: ./cameras.js,
+// Auto first: the Boat view and Cinematic in turn, then Above and Helm). The navigator and the skipper sail v2's boat (v2/sim/boat.js) through its autopilot hook: B.drive(fn) runs fn
 // before every 1/60 s physics tick, as v1's helm.js before-hook runs on the same 'start' clock, so the same inputs give v1's
 // controls tick for tick. Pure (no DOM, no GPU): node drives it (v2/tests/cruise.test.mjs) on v1's own terrain too.
 //   const V = createCruiseVoyage({ B, lake, wind, seed, flags, chartIn, traffic, sun, t0 })
@@ -18,7 +18,7 @@ import { CruisePilot } from '../../src/sim/modes/chill/pilot.js';
 import { CHILL } from '../../src/sim/modes/chill/params.js';
 import { Director, SHOTS } from '../../src/modes/chill/director.js';
 import { createCameraRig } from '../../src/modes/chill/rig.js';
-import { NIGHT_CAMERAS, START_CAMERA } from './cameras.js';
+import { startChoice, createAutoCams, URL_VIEWS } from './cameras.js';
 import { sightClear } from '../../src/forest/crowns.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
 import { createChannelHelm } from '../sim/channelHelm.js';
@@ -30,9 +30,8 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 const DEG = Math.PI / 180;
 export const NO_TRAFFIC = Object.freeze({ agents: () => [] });   // v1's createTraffic(): none, as the game's (src/traffic.js)
 
-// v1's start camera row (?cruisecam=, the old Deck camera's links land on Above); no row or an unknown one: the Boat view
-// (owner, 2026-11-15: Cinematic last; ?cruisecam=cinematic still opens on it for captures)
-export const startCamera = (flags = {}) => { const c = flags.cruisecam === 'deck' ? 'above' : flags.cruisecam; return NIGHT_CAMERAS.includes(c) ? c : START_CAMERA; };
+// the rig's view Cruise opens on: Auto opens on the Boat view; a ?cruisecam= link on its own view (./cameras.js startChoice)
+export const startCamera = (flags = {}) => { const c = startChoice(flags); return c === 'auto' ? 'astern' : c; };
 
 // lake: v1's terrain object (heightAt, shoreDistance, islandR, lake …); wind: the WindField the boat feels (B's); chartIn: the
 // shoreline and harbour buildChart reads ({ shoreline, harbour }: v2/cruise/chartWorld.json on a page, a node world's in tests);
@@ -46,6 +45,9 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
   const pilot = new CruisePilot({ nav, skill: 1, seed, windAt: (x, z, t) => B.env(t).windAt(x, z, t), vessel: B.phys.vessel });
   const only = flags.shot && SHOTS[flags.shot] ? flags.shot : null;   // ?shot=wide|follow|low|orbit|drone (v2's close-shot names are not the director's)
   const director = new Director({ heightAt: lake.heightAt, seed, only });
+  let choice = startChoice(flags);   // the player's camera: 'auto' (the Boat view and Cinematic in turn), 'above', 'helm', or a link's view
+  const auto = createAutoCams({ seed }); if (choice !== 'auto') auto.stop();
+  let autoShot = null;   // the director's shot a move into Cinematic is easing toward (a cut mid-move re-aims the move from the pose on screen)
   const rig = createCameraRig({ terrain: lake, follow: B.follow, view: startCamera(flags), solid, sky: () => null, helm: sloopCameras(B.phys.vessel).helm });
   if (flags.coursecam) rig.above.toggle();
   if (solid) director.solid = solid.at;
@@ -63,8 +65,35 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     else if (was) nav.path = null;   // through: the navigator re-plans from here
   };
 
+  // Auto's turn: the sequencer asks for a switch; it is one eased move from the pose on screen (./cameras.js AUTO), never a cut
+  const far = (a, b) => (a && b ? Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) : 0);
+  function sequence(dt, fp, dp, look) {
+    const sh = director.shot;
+    const want = auto.step(dt, { swingIdle: swing.phase === 'wait', drag: !!look, shotAge: sh ? B.t - sh.t0 : 1e9, shotLeft: sh ? sh.t0 + sh.len - B.t : 1e9 });
+    if (want && want !== rig.view) {
+      const from = rig.last;
+      rig.set(want);
+      if (from) rig.move.begin(from, auto.moveS(far(from, want === 'cinematic' ? dp : fp)));
+      autoShot = want === 'cinematic' ? sh : null;
+    } else if (autoShot && rig.view === 'cinematic' && rig.move.moving && director.shot !== autoShot) {
+      // the director cut while the move was under way: ease on from the pose on screen to its new shot
+      const left = Math.max(1.5, (1 - rig.move.k) * rig.move.dur);
+      autoShot = director.shot; if (rig.last) rig.move.begin(rig.last, left);
+    } else if (autoShot && !rig.move.moving) autoShot = null;
+  }
+
   const V = {
-    chart, nav, pilot, director, rig, traffic,
+    chart, nav, pilot, director, rig, traffic, auto,
+    // the player's camera (the view menu, C, the gamepad): 'auto' resumes the alternation from the Boat view (restart: even when
+    // Auto is already on, as the hand-back does); another view stops it. Returns the choice now
+    get choice() { return choice; },
+    choose(c, { instant = false, restart = false } = {}) {
+      if (c === 'auto') {
+        if (choice === 'auto' && !restart) return choice;
+        choice = 'auto'; auto.resume(); autoShot = null; rig.set('astern', { instant });
+      } else if (URL_VIEWS.includes(c)) { choice = c; auto.stop(); autoShot = null; rig.set(c, { instant }); }
+      return choice;
+    },
     get attached() { return attached; }, get ticks() { return ticks; },
     // the forest arrives later on a page (v2/cruise/index.js crownsFrom): the director's and the shore cameras' sight lines
     setSolid(s) { if (!s) return; rig.setSolid(s); director.solid = s.at; V.solid = s; },
@@ -107,16 +136,17 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     camera(dt, { look = null, zoom = 1, aspect = 16 / 9, sunDir = null } = {}) {
       const s = B.state, rp = B.pose;
       let fp = rig.followStep(dt, s, { look, zoom });
-      const busy = B.t - nav.lastTackT < BUSY_S || !!nav.recover || rig.view !== 'astern';
+      const busy = B.t - nav.lastTackT < BUSY_S || !!nav.recover || rig.view !== 'astern' || auto.swingWaits();
       const sw = swing.step(dt, { busy, drag: !!look, reduced: !!reduced(), side: Math.sign(s.trueWind?.angle ?? 1) || 1 });
       if (sw.fold && B.follow) B.follow.yaw += sw.fold;
       if (sw.yaw && B.follow?.c) fp = rotatePose(fp, B.follow.c, sw.yaw);
       const dp = director.update(dt, { t: B.t, boat: { x: s.x, z: s.z, heading: s.heading, sog: s.sog }, sun: sunDir ?? { x: 0, y: 1, z: 0 }, look: nav.target.look, follow: fp, windSpeed: s.trueWind.speed, aspect });
+      if (choice === 'auto') sequence(dt, fp, dp, look);
       return rig.pose(dt, { ride: rp, state: s, fp, dp, look, zoom });
     },
     // does the camera on screen see the hull? (v1's chillApi.sight: the probes)
     sight() { const p = rig.last, s = B.state; return p && V.solid ? sightClear(V.solid.at, p.pos, [s.x, 1.5, s.z]) : null; },
-    stats: () => ({ view: rig.view, shot: director.shot?.kind ?? null, round: round?.id ?? null, swing: swing.phase, dest: nav.dest?.name ?? null, helm: attached ? 'cruise' : 'player', ticks, ...nav.stats() }),
+    stats: () => ({ view: rig.view, cam: choice, autoLeft: auto.on ? +auto.leftS.toFixed(1) : null, shot: director.shot?.kind ?? null, round: round?.id ?? null, swing: swing.phase, dest: nav.dest?.name ?? null, helm: attached ? 'cruise' : 'player', ticks, ...nav.stats() }),
     // the safety record at this instant (v1's chillApi.safety: tools/probe_chill.mjs)
     safety() {
       const s = B.state, out = { depth: Infinity, shore: Infinity };

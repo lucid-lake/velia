@@ -34,11 +34,16 @@ settles 20 s on her heading (v1's), then sails and directs `?chillsettle` s at 3
 (Sail: 2 ×), the day clock at Cruise's base 20 (its 4 × night kept), v1's night-sky line "The stars come out…" once a night in the quiet line (no "The night passes…" since 2026-11-15). The kayaks lay their first pair
 from Cruise's view when play starts.
 
-**The cameras:** v1's rig through v2's chain (main.js `placeCamera`: the rig's pose, then the binoculars, `m4.overlay`):
-Boat (v1's astern: Sail's follow camera; Cruise opens in it), Above (V: north-up / course-up), Helm, Island, Cinematic (the
-director's shots: wide, follow, low, pace, orbit, drone; sight lines over the terrain and the lidar crowns; last since the owner's
-2026-11-15 ruling, v2's own order in `v2/cruise/cameras.js`, v1 keeps Cinematic first; `?cruisecam=cinematic` opens on it);
-C and Shift+C, the bar's menu, the pad's Y and d-pad; each switch v1's 1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).
+**The cameras:** v1's rig through v2's chain (main.js `placeCamera`: the rig's pose, then the binoculars, `m4.overlay`).
+The player picks one of three (`v2/cruise/cameras.js`): **Auto** (the default) alternates the Boat view (Sail's close chase with
+its slow look at her bow, `cruise/frontSwing.js`) for 70–90 s and Cinematic (the director's shots: wide, follow, low, pace, orbit,
+drone; sight lines over the terrain and the lidar crowns) for 20–30 s, both unchanged; each switch is one eased move from the
+pose on screen, 3–6 s by distance at 40 m/s, never a cut. It waits for a bow swing to finish, for a drag to rest 4 s, and for the
+director's next shot when the current one has under 14 s left; the swing keeps clear of the first 15 s and the last 25 s of a
+Boat turn. **Above** (V: north-up / course-up) and **Helm** stop Auto; picking Auto resumes it on the Boat view. Island left the
+list (2026-12-02); the rig keeps it for v1. `?cruisecam=` still opens on astern, cinematic, above, helm or stars (captures; deck
+→ above), island or none → Auto. C and Shift+C, the bar's menu, the pad's Y and d-pad step the three; a manual switch is v1's
+1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).
 
 **The UI:** one bar, v1's `viewSwitch` with Cruise's slots: Menu | Boat ▾ (the camera on screen) · Take the helm | Locker ▾ (Chart ·
 Glasses · VHF · Logbook │ Photo, lit rows) | Music Full Setup | Wind Weather | clock (the same Wind, Weather and clock menus as
