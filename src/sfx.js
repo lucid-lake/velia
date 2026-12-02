@@ -24,6 +24,7 @@ import { clamp01 } from './sim/core/math.js';
 
 const DEG = Math.PI / 180;
 import { smooth as smoothstep } from './sim/core/math.js';
+import { setFilterHz, setFilterQ } from './filterParams.js';
 
 export const CLICK_DEG = 1.5;                  // sheet travel per pawl click: 12°/s → 8 clicks/s
 const SFX_FILES = ['winch_click', 'sheet_run', 'wheel_creak', 'page_turn'];
@@ -243,7 +244,7 @@ export function createSfx({ audio, ctx: ctx0, destination, base = '/audio/sfx/',
       scr = { s: s2, bp, lp, g };
     }
     const C = GROUND_SFX.scrape[mat === 'rock' ? 'rock' : 'sand'], at = ctx.currentTime;
-    scr.bp.frequency.setTargetAtTime(C.hz * (0.85 + 0.3 * level), at, 0.1); scr.bp.Q.setTargetAtTime(C.q, at, 0.1); scr.lp.frequency.setTargetAtTime(C.lp, at, 0.1);
+    setFilterHz(scr.bp, C.hz * (0.85 + 0.3 * level), at, 0.1); setFilterQ(scr.bp, C.q, at, 0.1); setFilterHz(scr.lp, C.lp, at, 0.1);
     scr.g.gain.setTargetAtTime(level * GROUND_SFX.scrape.gain * 0.5, at, level > 0.01 ? 0.05 : 0.15);
   }
   // the wind changing: the wind loop through a band sweeping up (rising) or down (falling) over durS, a swell that

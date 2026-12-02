@@ -46,7 +46,7 @@ export function chatterEnvelope(seed, durS, rate = 100, R = RADIO.chatter) {
     const syl = 1 / (R.syllableHz[0] + (R.syllableHz[1] - R.syllableHz[0]) * r());
     const a = 0.45 + 0.55 * r();
     for (let i = Math.floor(t * rate); i < Math.min(n, Math.floor((t + syl) * rate)); i++) {
-      const u = (i / rate - t) / syl; env[i] = Math.max(env[i], a * Math.sin(Math.PI * u) ** 1.5);
+      const u = (i / rate - t) / syl; env[i] = Math.max(env[i], a * Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 1.5);   // u clamped: the syllable's first sample sits a hair before t (u < 0), and a negative sine to the 1.5 is NaN, which poisoned the buffer and every filter after it
     }
     t += syl; k++;
     if (k % (5 + Math.floor(r() * 5)) === 0) t += 0.18 + 0.3 * r();   // a breath between phrases
@@ -146,7 +146,8 @@ export function createRadio({ audio = null, base = '/audio/vhf/', fetchFn = glob
       const t = i / sr, e = env[Math.min(env.length - 1, Math.floor(t * 100))];
       ph += (f0 * (1 + 0.08 * Math.sin(2 * Math.PI * 0.7 * t))) / sr; ph -= Math.floor(ph);
       const pulse = Math.exp(-ph * 9);
-      d[i] = e * (0.65 * pulse + 0.35 * (rr() * 2 - 1)) * 0.5;
+      const v = e * (0.65 * pulse + 0.35 * (rr() * 2 - 1)) * 0.5;
+      d[i] = Number.isFinite(v) ? v : 0;   // never a NaN into the filters
     }
     const s = new AudioBufferSourceNode(ctx, { buffer: nb });
     const f1 = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 700 + 300 * r(), Q: 1.2 });

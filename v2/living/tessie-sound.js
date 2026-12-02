@@ -8,6 +8,7 @@
 //   voice(ctx, out, e, when, { gain, pan, seed })   one event's voice on any BaseAudioContext
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { TMIX, rushMix, worldLowpassHz, underK, ambienceMix, boatHums, nearestHull, surgeLevel, hullOf, createCueTracker } from '../audio/tessieMix.js';
+import { setFilterHz } from '../../src/filterParams.js';
 
 const TSOUND = Object.freeze({ gain: 0.9, near: 40, minGap: { break: 0.45, under: 0.6 } });
 // the level by distance (m): full near, half at about 40 m, faint at 300 m
@@ -275,17 +276,17 @@ export function createTessieSound({ audio, seed = 1, settings = null } = {}) {
       const R = rushMix(k, { dash: !!f.dash, under: uk > 0.5, speed: f.speed ?? 0, nose: f.nose ?? 0 });
       const A = ambienceMix(depth);
       if (L) {
-        L.rush.g.gain.setTargetAtTime(on ? R.gain : 0, now, 0.3); L.rush.bp.frequency.setTargetAtTime(R.hz, now, 0.3);
+        L.rush.g.gain.setTargetAtTime(on ? R.gain : 0, now, 0.3); setFilterHz(L.rush.bp, R.hz, now, 0.3);
         L.pulse.frequency.setTargetAtTime(R.strokeHz, now, 0.3); L.pulseG.gain.setTargetAtTime(on ? R.gain * R.pulse : 0, now, 0.3);   // the stroke's swell: her gait's rate
-        L.rumble.gain.setTargetAtTime(A.rumble, now, 0.3); L.wash.gain.setTargetAtTime(A.wash, now, 0.3); L.washBp.frequency.setTargetAtTime(A.washHz, now, 0.3);
+        L.rumble.gain.setTargetAtTime(A.rumble, now, 0.3); L.wash.gain.setTargetAtTime(A.wash, now, 0.3); setFilterHz(L.washBp, A.washHz, now, 0.3);
         L.send.gain.setTargetAtTime(A.reverb / Math.max(0.01, TMIX.ambience.reverb) * 0.5, now, 0.3);
         const sg = on ? surgeLevel(f.lunge) : 0;
-        L.surge.g.gain.setTargetAtTime(TMIX.surge.gain * sg * sg, now, 0.25); L.surge.lp.frequency.setTargetAtTime(120 + 260 * sg, now, 0.25);
+        L.surge.g.gain.setTargetAtTime(TMIX.surge.gain * sg * sg, now, 0.25); setFilterHz(L.surge.lp, 120 + 260 * sg, now, 0.25);
         stats.surge = +sg.toFixed(2);
       }
       // the world's low-pass: the eye's depth (800 Hz just under, 350 Hz at 20 m), eased
       const hz = !on ? 20000 : worldLowpassHz(depth);
-      if (under) under.lp.frequency.setTargetAtTime(hz, now, 0.8 / 3);
+      if (under) setFilterHz(under.lp, hz, now, 0.8 / 3);
       stats.under = Math.round(hz); stats.rush = +k.toFixed(2); stats.rushGain = +R.gain.toFixed(3); stats.depth = +depth.toFixed(2);
       if (on && L) {
         // bubbles, at a rate that follows how deep she is; a pooled one-shot each (a short tone), no node held
