@@ -30,17 +30,24 @@ When the mouse rests at the map's boundary, the map moves that way, as a strateg
 the keys and the chips are unchanged. A desktop with a mouse or trackpad only (`chartEdgePan`: input not touch, form desktop; a finger
 has no hover, a tablet's map takes a finger's targets). No URL flag.
 
-- **The band:** 36 px inside each edge of the free map. Deeper is faster: the depth squared, up to 900 px/s at the very edge; the
-  corners combine.
-- **The delay:** 0.3 s in a band before it moves, then a 0.45 s ramp to full speed, so a pointer passing through a band on its way to
+- **The band:** 32 px inside each edge of the free map. Deeper is faster: linear from 30 % of full speed at the band's inner line to
+  900 px/s at the very edge; the corners combine.
+- **The delay:** 0.15 s in a band before it moves, then a 0.25 s ramp to full speed, so a pointer passing through a band on its way to
   a control or the panel moves nothing.
-- **Armed from the middle:** only after the pointer has been on the map's middle since it came onto the map or last pressed. A menu
-  opened with the pointer at an edge, a pointer coming off a chip, the zoom pair, a card or the panel into a band, or a click on a pin
-  near the edge (its card opens there), does not scroll.
-- **Stops at once** when the pointer leaves the map's canvas (a control, a card, the panel, the plate, the lake fact, the window), a
-  button is held (a drag, a pinch), the window loses focus, or the map reaches the paper's edge.
-- **The west edge** is the always-open panel's right edge (the chart's left inset, 300 px): its band runs 36 px into the map from there,
-  with the same delay and arming, so a hand crossing it on its way to the panel moves nothing. All four edges behave the same.
+- **Armed by a move:** after the pointer has moved 6 px on the map (or crossed its middle) since it came onto the map or last pressed.
+  A menu opened with the pointer resting at an edge, or a click on a pin near the edge (its card opens there), does not scroll until
+  the hand moves again. (The first version armed only from the middle: a hand coming in from outside the window never armed.)
+- **Resting:** the frame loop steps the pan every frame, so a pointer that stops in a band keeps the map moving.
+- **Outside the window:** a pointer that leaves the window past an edge of the map (the band it left through, else the nearest edge
+  within 120 px for a fast flick) keeps the map moving that way at full speed, as a strategy game's map does, until the pointer comes
+  back into the window anywhere. (The first version stopped on leaving the canvas, and a hand thrown at the edge usually overshoots
+  out of a window that is not fullscreen.)
+- **Stops at once** when the pointer is on a control, a card, the panel, the plate or the lake fact, comes back into the window, a
+  button is held or pressed (a drag, a pinch, a click), Esc is pressed, the window loses focus or is hidden, or the map reaches the
+  paper's edge.
+- **The west edge** is the always-open panel's right edge (the chart's left inset, 300 px): its band runs 32 px into the map from there,
+  with the same delay and arming, so a hand crossing it on its way to the panel moves nothing. The window's left edge is the panel's,
+  so leaving the window there pans nothing.
 - **The cue:** while the map moves, a small cream chevron with a navy outline is the cursor, pointing to the edge; the cursor's reading
   hides. No new element.
 - **The crosshair's lines are gone:** the full-width hairlines, their edge ticks, the ring and the eased lag (they sat in the bands
