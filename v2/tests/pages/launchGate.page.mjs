@@ -66,7 +66,7 @@ try {
       const page = await ctx.newPage();
       const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
       await page.addInitScript(PERSON); await page.addInitScript(RETURNING);
-      await page.route(/\/terrain\/.*\.lsh/, async (r) => { await new Promise((ok) => setTimeout(ok, 5000)); await r.continue(); });
+      await page.route(/\/terrain\/.*\.ls[hz]/, async (r) => { await new Promise((ok) => setTimeout(ok, 5000)); await r.continue(); });
       await page.goto(`${BASE}/?hour=15&seed=1&attract=0`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(2500);
       const w = await page.evaluate(() => {

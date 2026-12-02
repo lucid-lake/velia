@@ -5,6 +5,16 @@
 // (v2/tests/terrain-data.test.mjs) decodes the same files both ways and demands identical arrays.
 // Plain JS, no DOM: the terrain worker (v2/terrain/worker.js) and node tests use it.
 
+import { isPacked, unpack } from './pack.js';   // .lsz: the same codes range-coded (v2/terrain/pack.js); the first four bytes tell
+
+// a uint16 grid (heights or shore distance) from either file: a .lsz's codes, or a .lsh inflated and unpredicted
+export async function decodeGrid16(bytes, w, h) {
+  if (!isPacked(bytes)) return unpredict(await inflate(bytes), w, h);
+  const u = unpack(bytes);
+  if (u.w !== w || u.h !== h || !(u.codes instanceof Uint16Array)) throw new Error(`terrain: a ${u.w}×${u.h} .lsz for ${w}×${h}`);
+  return u.codes;
+}
+
 // DecompressionStream: every WebGPU browser and node ≥ 18 have it (no node:zlib fallback: v2 has no bare imports)
 export async function inflate(bytes) {
   const ds = new DecompressionStream('gzip');

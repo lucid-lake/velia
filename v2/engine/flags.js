@@ -12,6 +12,7 @@ const opt = (name, doc) => ({ name, type: 'bool', default: false, doc, parse: (v
 const str = (name, doc) => ({ name, type: 'string', default: null, doc, parse: (v) => v });
 
 export const V2_ROWS = Object.freeze([
+  on('terrainpack', 'the terrain\'s height and cover grids as .lsz (v2/terrain/pack.js: the same codes, lossless, about a third fewer bytes than the .lsh); ?terrainpack=0 fetches the gzip .lsh files: the A/B'),
   on('gov', 'the dynamic-resolution governor (?gov=0 pins the scale; off anyway under ?headless)'),
   on('pace', 'perf(v2) phone 30 fps: a phone or tablet held at 30 fps by the frame limiter (engine/pacer.js; ?pace=0: every vsync, the A/B; off anyway under ?headless and on a desk)'),
   num('maxpx', 3.4e6, 'the pixel budget of the backing canvas, px (Cold Smoke: 3.4 Mpx)'),

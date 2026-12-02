@@ -4,6 +4,8 @@ Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map 
 
 ## The terrain (render/terrain.js, terrain/*)
 
+**On the wire (2026-12-01):** v2 fetches each grid (heights, cover, shore distance; the lake's and the regions') as `.lsz` (`terrain/pack.js`): the `.lsh`'s codes, lossless, range-coded with neighbour contexts, about a third fewer bytes. The build packs them from the `.lsh` (`v2/vite.config.js`; the dev server on request); the worker and the shore decoders read either by the first four bytes (`decode.js` `decodeGrid16`); `?terrainpack=0` fetches the `.lsh`.
+
 **Data:** v1's grids unchanged (`terrain/tahoe.json`, `tahoe-phone.json`, the `.lsh` files): the same world frame (x east,
 y up, z south, metres, Fannette Island's summit at the origin, y = 0 the lake surface at 1,897.89 m NAVD88) and the same
 codes, so the boat, the marks and the cameras line up with v1. Five nested, world-anchored grids round Emerald Bay, each a

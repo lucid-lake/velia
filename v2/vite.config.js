@@ -4,8 +4,11 @@
 // walks the import graph, and the build check below greps the bundle for three's signatures.
 import { resolve, basename } from 'node:path';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync, existsSync, statSync } from 'node:fs';
-import { shippedFiles, shoreFiles } from './terrain/levels.js';
-import { regionLevels, levelFiles } from './terrain/region.js';   // the regions' own detail levels (terrain/<dir>/), fetched only for a start there
+import { shippedFiles, shoreFiles, packedFiles, packName } from './terrain/levels.js';
+import { gunzipSync } from 'node:zlib';
+import { unpredict } from './terrain/decode.js';
+import { packHeights, packCover } from './terrain/pack.js';   // the lake's grids as .lsz: the dev server packs each on its first request, a build writes them
+import { regionLevels, levelFiles, manifestFile } from './terrain/region.js';   // the regions' own detail levels (terrain/<dir>/), fetched only for a start there
 import { stripHtmlComments, scrubBundle } from '../tools/build/scrub.mjs';   // the same production scrub as v1
 import { packGlb, BOAT_MODELS } from '../tools/build/glb-pack.mjs';
 import { turnKit, earlyTurn } from './ui/landscape.js';   // phones are landscape-only: the first paint's turn, inline   // M3b: v1's boat models, quantized + gzipped
@@ -51,6 +54,18 @@ const terrainFiles = () => ['tahoe.json', 'tahoe-phone.json', ...shippedFiles(..
 const watersFiles = () => readdirSync(resolve(ROOT, 'src/waters')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(resolve(ROOT, 'src/waters', f), 'utf8')));
 const regionFiles = () => [...new Set(watersFiles().flatMap((w) => regionLevels(w).flatMap((l) => levelFiles(l, (p) => JSON.parse(readFileSync(resolve(TERRAIN, p), 'utf8'))))))].sort();
 const GROUND_FILES = ['albedo.webp', 'pack.webp', 'rock-albedo.webp', 'rock-pack.webp'];   // M5c: v1's detail set (src/ground-layout.js GROUND_TEXTURES); the close rock's two layers (render/ground.js ROCK_FILES, CC0)
+// a lake grid's .lsz from its .lsh (v2/terrain/pack.js; lossless): { name.lsz: bytes }, packed once per process
+const packCache = new Map();
+const lszOf = (P) => {
+  if (!packCache.has(P.file)) {
+    const p = gunzipSync(readFileSync(resolve(TERRAIN, P.file)));
+    packCache.set(P.file, Buffer.from(P.kind === 'h' ? packHeights(unpredict(p, P.w, P.h), P.w, P.h) : packCover(p.subarray(0, P.w * P.h), P.w, P.h)));
+  }
+  return packCache.get(P.file);
+};
+// every grid of the lake's two manifests and of each region's (its folder: terrain/south/…), by its .lsz path under terrain/
+const regionPacked = () => watersFiles().flatMap((w) => regionLevels(w).flatMap((l) => packedFiles(['full', 'phone'].map((v) => JSON.parse(readFileSync(resolve(TERRAIN, manifestFile(l, v)), 'utf8'))), l.dir)));
+const lszFiles = () => { const shipped = new Set([...terrainFiles(), ...regionFiles()]); return new Map([...packedFiles(manifests()), ...regionPacked()].filter((P) => shipped.has(P.file)).map((P) => [packName(P.file), P])); };
 function terrainGrids() {
   let build = false;
   return {
@@ -69,6 +84,8 @@ function terrainGrids() {
           return res.end(readFileSync(file));
         }
         // M5c: v1's two detail strips (terrain/ground/albedo.webp, pack.webp) ride along; nothing else from terrain/ground
+        const lsz = rel.endsWith('.lsz') ? lszFiles().get(rel) : null;
+        if (lsz) { const body = lszOf(lsz); res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Length', body.length); return res.end(body); }
         const ground = url.startsWith('/ground/') && GROUND_FILES.includes(name);
         if (!ground && !allowed.has(name)) return next();
         const file = ground ? resolve(TERRAIN, 'ground', name) : resolve(TERRAIN, name);
@@ -83,6 +100,7 @@ function terrainGrids() {
       if (!existsSync(out)) return;
       mkdirSync(resolve(out, 'terrain'), { recursive: true });
       for (const f of terrainFiles()) copyFileSync(resolve(TERRAIN, f), resolve(out, 'terrain', f));
+      for (const [name, P] of lszFiles()) { mkdirSync(resolve(out, 'terrain', name, '..'), { recursive: true }); writeFileSync(resolve(out, 'terrain', name), lszOf(P)); }
       for (const f of regionFiles()) { mkdirSync(resolve(out, 'terrain', f, '..'), { recursive: true }); copyFileSync(resolve(TERRAIN, f), resolve(out, 'terrain', f)); }
       // M5c: the detail strips and the photo tiles (v2/photo: cut by tools/v2-photo-tiles.mjs; served from v2's root in dev)
       mkdirSync(resolve(out, 'terrain/ground'), { recursive: true });

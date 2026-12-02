@@ -331,3 +331,9 @@ The impostor hull card follows the idea in agargaro/octahedral-impostor (MIT), s
 | `v2/render/weatherLook.js` rain on the lens (the lattice of drops, one per cell; Marshall-Palmer sizes; Furmidge's run-off radius; the stick-slip travel; the trails; the cap's normal and the refraction through it; the clumping and downhill bias; the glint) and `v2/sim/weatherLook.js` its wet/dry and gravity eases | web-ocean-3d, https://github.com/2600th/web-ocean-3d, `src/post/LensRain.ts`; TSL ported to WGSL | MIT (`v2/render/LICENSE-web-ocean-3d.txt`, copyright (c) 2026 Pranshul Chandhok and the Web Ocean 3D contributors; the notice in the files' headers) | the drops on the follow and chase cameras in the storm's rain; two lattices, no glass blur, our own hash and clumping field, the amount by the lens's facing into the air |
 | `v2/render/storm.js` the rain's streak along the drop's motion past the camera | web-ocean-3d, `src/sky/Weather.ts` (the idea: world-anchored drops, the streak laid along the relative motion) | MIT (as above) | the storm's rain streaks |
 | `v2/sim/weatherLook.js` the grade's form (the ASC CDL slope, offset and power on linear light, a saturation about Rec. 709 luma, a cos^4 vignette) | web-ocean-3d, `src/post/ColorGrade.ts` (the form; our own numbers per weather) | MIT (as above) | the look per weather |
+
+## Terrain packing (v2: `v2/terrain/pack.js`, the `.lsz` grids)
+
+| What | Source | Licence | Use |
+|---|---|---|---|
+| `v2/terrain/pack.js` the adaptive binary range coder (11-bit probabilities, shift-5 update, the carry and cache byte flush) | LZMA by Igor Pavlov, the range coder in the [LZMA SDK](https://www.7-zip.org/sdk.html) (the method; our own code) | public domain | the terrain's height and cover grids, lossless, about a third fewer bytes than gzip |
