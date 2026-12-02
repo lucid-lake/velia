@@ -1,22 +1,96 @@
-// Cruise's camera order on v2 (owner, 2026-11-15: "that Cinematic looks very bad, lower its priority to the end"). v1's
-// cameras (src/modes/chill/cameras.js) stay as they are (v1 is frozen: Cinematic first and its default); v2 keeps its own
-// order: Cruise opens in the Boat view (astern, the follow camera, as Sail's Boat view) and Cinematic comes last, in C's
-// cycle, the gamepad's, the top bar's view menu and ?cruisecam='s fallback. The night's stars camera keeps its place after
-// Island (on C's cycle only on a dark night); Cinematic follows it. ?cruisecam=cinematic still opens on it (captures).
-//   CAMERAS            the five, in the order a player sees and steps them
-//   NIGHT_CAMERAS      the five plus 'stars' (after Island, before Cinematic)
-//   START_CAMERA       the view Cruise opens in
-//   nextCamera(cur, dir, { night })   C (dir 1) and Shift+C (dir −1), v1's rules on v2's order
-export const CAMERAS = Object.freeze(['astern', 'above', 'helm', 'island', 'cinematic']);
-export const NIGHT_CAMERAS = Object.freeze(['astern', 'above', 'helm', 'island', 'stars', 'cinematic']);
-export const START_CAMERA = 'astern';
+// Cruise's cameras on v2. v1's cameras (src/modes/chill/cameras.js) stay as they are (v1 is frozen); v2 keeps its own list.
+// The player picks one of three: Auto (the default: the Boat view and Cinematic in turn, on their own), Above and Helm. Island
+// is gone from the list. Auto alternates the Boat view (Sail's close chase with its slow look at her bow, ./frontSwing.js) and
+// main's Cinematic director (src/modes/chill/director.js), both unchanged; it only sequences them. Picking Above or Helm stops
+// it; picking Auto again resumes it from the Boat view.
+//   CAMERAS            the player's three, in the order the menu, C, Shift+C and the gamepad step them
+//   NIGHT_CAMERAS      the three plus 'stars' (a night-only manual view, after Helm; C steps to it only with { night: true })
+//   START_CAMERA       the choice Cruise opens with ('auto')
+//   URL_VIEWS          the rig's views a ?cruisecam= link may still open on, manually (captures): astern, cinematic, above, helm, stars
+//   startChoice(flags) ?cruisecam= → 'auto' or one of URL_VIEWS (deck → above; island, auto, none or unknown → auto)
+//   nextCamera(cur, dir, { night })   C (dir 1) and Shift+C (dir −1); a manual astern or cinematic (a link) steps as Auto
+//   AUTO               the sequencing's numbers (seconds, metres per second)
+//   createAutoCams({ seed }) → the pure sequencer (no DOM, no wall clock, no Math.random): v2/tests/cruise-route.test.mjs drives it
+//     a.step(dt, { swingIdle, drag, shotAge, shotLeft }) → null, or the rig view to switch to now ('astern' | 'cinematic')
+//     a.moveS(metres) the eased move's length for a switch over that distance; a.stop(), a.resume(), a.on, a.shown, a.sinceS, a.leftS
+import { hash01 } from '../../src/sim/modes/chill/navigator.js';
+
+export const CAMERAS = Object.freeze(['auto', 'above', 'helm']);
+export const NIGHT_CAMERAS = Object.freeze(['auto', 'above', 'helm', 'stars']);
+export const START_CAMERA = 'auto';
+export const URL_VIEWS = Object.freeze(['astern', 'cinematic', 'above', 'helm', 'stars']);
+
+export function startChoice(flags = {}) {
+  const c = flags.cruisecam === 'deck' ? 'above' : flags.cruisecam;
+  return URL_VIEWS.includes(c) ? c : START_CAMERA;
+}
 
 export function nextCamera(cur, dir = 1, { night = false } = {}) {
   const back = dir < 0;
-  if (!night && cur === 'stars') {   // the night ended on the stars camera: step to its neighbour among the five
-    const i = NIGHT_CAMERAS.indexOf('stars');
-    return NIGHT_CAMERAS[back ? i - 1 : i + 1];
-  }
-  const L = night ? NIGHT_CAMERAS : CAMERAS, i = L.indexOf(cur), n = L.length;
+  const c = cur === 'astern' || cur === 'cinematic' ? 'auto' : cur;
+  if (!night && c === 'stars') return back ? 'helm' : 'auto';   // the night ended on the stars camera: on to its neighbour
+  const L = night ? NIGHT_CAMERAS : CAMERAS, i = L.indexOf(c), n = L.length;
   return i < 0 ? L[0] : L[(i + (back ? -1 : 1) + n) % n];
+}
+
+// boatS, cineS: each turn's dwell (seeded within the range). moveS, mps: a switch is one eased move over the distance between
+// the two poses at mps, within moveS (never a cut). freshS: a move into Cinematic lands with at least this much of the director's
+// shot left (else it waits for the director's next cut, at most freshS + moveS[1]); settleS: never out of Cinematic in the first
+// s of a director's shot (no cut then a move at once). quietS: no switch until the player's drag has rested this long.
+// afterBackS, beforeS: the Boat view's look at her bow waits this long after Cinematic hands back, and keeps clear of the
+// last beforeS of a Boat turn, so the move to Cinematic never waits on a swing
+export const AUTO = Object.freeze({ boatS: [70, 90], cineS: [20, 30], moveS: [3, 6], mps: 40, freshS: 8, settleS: 3, quietS: 4, afterBackS: 15, beforeS: 25 });
+const lerp = (r, u) => r[0] + (r[1] - r[0]) * u;
+
+export function createAutoCams({ seed = 1, S = AUTO } = {}) {
+  let on = true, shown = 'astern', t = 0, n = 0, quiet = 1e9;
+  let dwell = lerp(S.boatS, hash01(seed, 1200));
+  const go = (v) => { shown = v; t = 0; n++; dwell = lerp(v === 'astern' ? S.boatS : S.cineS, hash01(seed, 1200 + n)); return v; };
+  return {
+    get on() { return on; }, get shown() { return shown; }, get count() { return n; },
+    get sinceS() { return t; }, get leftS() { return Math.max(0, dwell - t); },
+    stop() { on = false; },
+    resume() { on = true; shown = 'astern'; t = 0; quiet = 1e9; n++; dwell = lerp(S.boatS, hash01(seed, 1200 + n)); },
+    moveS(m) { return Math.min(S.moveS[1], Math.max(S.moveS[0], (Number.isFinite(m) ? m : 0) / S.mps)); },
+    // the Boat view's swing must wait: just back from Cinematic, or the move to Cinematic is near
+    swingWaits() { return on && shown === 'astern' && (t < S.afterBackS || dwell - t < S.beforeS); },
+    step(dt, { swingIdle = true, drag = false, shotAge = 1e9, shotLeft = 1e9 } = {}) {
+      if (!on) return null;
+      t += dt; quiet = drag ? 0 : quiet + dt;
+      if (t < dwell || quiet < S.quietS) return null;
+      if (shown === 'astern') {
+        if (!swingIdle) return null;   // never mid-swing: the swing finishes first
+        if (shotLeft < S.freshS + S.moveS[1] && shotAge > 1) return null;   // the director cuts soon: go on its next shot
+        return go('cinematic');
+      }
+      if (shotAge < S.settleS) return null;
+      return go('astern');
+    },
+  };
+}
+
+// Auto's move between two poses round the boat (c: her centre now): the eye travels round her on an arc (the bearing the short
+// way, the distance on a log scale, the height in a line), and the look keeps each end's own framing of her (its yaw and pitch
+// off the line to her centre, blended), so she stays in frame and the eye never cuts past her hull or sails. e: 0 (a) to 1 (b).
+// a is a pose relative to her centre when the move began ({ pos, target } minus that centre), so its end travels with her.
+const yawPitchOf = (v) => [Math.atan2(v[0], -v[2]), Math.atan2(v[1], Math.hypot(v[0], v[2]))];
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const mix = (x, y, e) => x + (y - x) * e;
+export function relPose(p, c) { return { ...p, pos: [p.pos[0] - c[0], p.pos[1] - c[1], p.pos[2] - c[2]], target: [p.target[0] - c[0], p.target[1] - c[1], p.target[2] - c[2]] }; }
+export function orbitEase(aRel, b, c, e) {
+  if (e >= 1) return b;
+  const bRel = relPose(b, c);
+  const polar = (p) => { const r = Math.max(0.5, Math.hypot(p.pos[0], p.pos[2])); return { r, az: Math.atan2(p.pos[2], p.pos[0]), h: p.pos[1] }; };
+  // each end's framing: the look's yaw and pitch off the line from the eye to her centre
+  const frame = (p) => { const [ly, lp] = yawPitchOf([p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]]), [cy, cp] = yawPitchOf([-p.pos[0], -p.pos[1], -p.pos[2]]); return [wrapA(ly - cy), lp - cp]; };
+  const A = polar(aRel), B = polar(bRel), fa = frame(aRel), fb = frame(bRel);
+  const r = Math.exp(mix(Math.log(A.r), Math.log(B.r), e)), az = A.az + wrapA(B.az - A.az) * e, h = mix(A.h, B.h, e);
+  const pos = [Math.cos(az) * r, h, Math.sin(az) * r];
+  const [cy, cp] = yawPitchOf([-pos[0], -pos[1], -pos[2]]);
+  const ly = cy + mix(fa[0], fa[0] + wrapA(fb[0] - fa[0]), e), lp = Math.max(-1.4, Math.min(1.4, cp + mix(fa[1], fb[1], e)));
+  const d = [Math.sin(ly) * Math.cos(lp), Math.sin(lp), -Math.cos(ly) * Math.cos(lp)];
+  const au = aRel.up ?? [0, 1, 0], bu = b.up ?? [0, 1, 0], up = [mix(au[0], bu[0], e), mix(au[1], bu[1], e), mix(au[2], bu[2], e)], ul = Math.hypot(...up) || 1;
+  const w = [pos[0] + c[0], pos[1] + c[1], pos[2] + c[2]];
+  return { pos: w, target: [w[0] + d[0] * 10, w[1] + d[1] * 10, w[2] + d[2] * 10], up: up.map((x) => x / ul), fov: mix(aRel.fov, b.fov, e),
+    near: Math.exp(mix(Math.log(aRel.near ?? 0.5), Math.log(b.near ?? 0.5), e)) };
 }
