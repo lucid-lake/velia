@@ -32,7 +32,7 @@ const BOX = [[611, 228], [451, 213]].map(([w, h]) => ({ name: `box ${w}x${h}`, w
 function landed(list, s) {
   const f = frameBirthplaces(list, s);
   assert.ok(f, `${s.name}: a frame`);
-  const v = clampView({ cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: s.w, h: s.h, size: s.size });
+  const v = clampView({ cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: s.w, h: s.h, size: s.size, insets: s.insets });
   const cv = chartView({ ...v, w: s.w, h: s.h });
   return { v, rows: buildPois({ birthplaces: list }, { mode: 'entrance' }).map((r) => ({ ...r, px: cv.toPx(r.x, r.z) })) };
 }
@@ -45,9 +45,11 @@ test('the first view frames every birthplace of the region table, on the paper, 
     const { v, rows } = landed(BIRTHS, s), F = freePart(s);
     for (const r of rows) assert.ok(r.px[0] >= F.l && r.px[0] <= F.r && r.px[1] >= F.t && r.px[1] <= F.b, `${s.name}: ${r.ref} at ${r.px.map((q) => q.toFixed(0))} inside ${JSON.stringify(F)} (${v.mpp.toFixed(1)} m/px)`);
     assert.ok(v.mpp <= SIZES[s.size].maxMpp, `${s.name}: inside the size's zoom range`);
-    // the view is all paper: the clamp did not have to move it (the sheets reach past it at every size)
-    const hw = (s.w / 2) * v.mpp, hh = (s.h / 2) * v.mpp;
-    assert.ok(v.cx - hw >= PAPER.x0 - 1e-6 && v.cx + hw <= PAPER.x1 + 1e-6 && v.cz - hh >= PAPER.z0 - 1e-6 && v.cz + hh <= PAPER.z1 + 1e-6, `${s.name}: the view on the paper`);
+    // the free part (past the panel) is all paper: the extent holds it at every size
+    const cv = chartView({ ...v, w: s.w, h: s.h }), [lx] = cv.toWorld(s.insets.left ?? 0, 0), [rx] = cv.toWorld(s.w, 0), hh = (s.h / 2) * v.mpp;
+    const inX = lx >= PAPER.x0 - 1e-6 && rx <= PAPER.x1 + 1e-6, inZ = v.cz - hh >= PAPER.z0 - 1e-6 && v.cz + hh <= PAPER.z1 + 1e-6;
+    const fitZ = 2 * hh >= PAPER.z1 - PAPER.z0 && Math.abs(v.cz - (PAPER.z0 + PAPER.z1) / 2) < 1e-6;   // the whole paper's height in view, centred (navy above and below)
+    assert.ok(inX && (inZ || fitZ), `${s.name}: the free view on the paper`);
   }
 });
 

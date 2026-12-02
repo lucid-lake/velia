@@ -238,7 +238,7 @@ test('the anchorage\'s hit target: about its glyph, the same px at every zoom; a
   const rows = buildPois({ ...SRC, places: [], birthplaces: [] }, { mode: 'play' }), an = rows.find((r) => r.id === 'an--400-0');
   const rOf = (r) => (r.kind === 'anchorage' ? HIT_PX.anchorage.mouse : null);
   assert.ok(HIT_PX.anchorage.mouse <= 10 && HIT_PX.anchorage.touch < HIT_PX.touch, 'small: about the glyph');
-  for (const mpp of [1.4, 3, 6.5]) {
+  for (const mpp of [1.4, 3, 6]) {
     const v = chartView({ cx: -400, cz: 0, mpp, w: 1280, h: 720 }), toPx = (x, z, o) => v.toPx(x, z, o), [px, py] = v.toPx(an.x, an.z);
     assert.equal(hitTest(rows, toPx, px + HIT_PX.anchorage.mouse - 1, py, 22, mpp, 'C', rOf)?.id, an.id, `on the glyph at ${mpp} m/px`);
     assert.equal(hitTest(rows, toPx, px + HIT_PX.anchorage.mouse + 3, py, 22, mpp, 'C', rOf), null, `near but off it at ${mpp} m/px: no point (the water's card)`);

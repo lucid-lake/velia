@@ -35,7 +35,7 @@ const KEY_GROUPS = [
     { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
   ] },
   { id: 'tools', title: 'Tools', rows: [
-    { id: 'chart', k: ['N'], codes: ['KeyN'], v: 'chart', g: 'tap opens the whole bay, tap again closes; or hold', a: 'tap Menu on the top bar', modes: ALL },
+    { id: 'chart', k: ['N'], codes: ['KeyN'], v: 'chart', g: 'tap opens the whole bay, tap again closes; or hold. On the map: W A S D / arrows move the map', a: 'tap Menu on the top bar', modes: ALL },
   ] },
 ];
 // the foot of the Keys tab: the menu

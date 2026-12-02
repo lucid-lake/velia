@@ -54,7 +54,7 @@ export async function bakeSheetsRaw() {
   const heightAt = await sheetHeightAt(), out = {};
   for (const S of Object.values(SHEETS)) {
     out[S.id] = { soundings: S.lazy ? soundings(heightAt, { box: S.box }) : [] };
-    for (const p of ['day', 'night']) { const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box }); out[S.id][p] = { ...g, sha: sha(g.data) }; }
+    for (const p of ['day', 'night']) { const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box, masked: !!S.masked }); out[S.id][p] = { ...g, sha: sha(g.data) }; }
   }
   return out;
 }

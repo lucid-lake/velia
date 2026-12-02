@@ -46,13 +46,20 @@ test('only birthplaces, anchorages and the race pins are in a chip; every other 
   assert.ok(!poiShown(pl, 25, 'C') && poiShown(pl, 3, 'C'), 'a place still appears only as you zoom in');
 });
 
-test('birthplaces and anchorages show at every zoom, and a tap at the overview takes them', () => {
-  const src = { birthplaces: [{ id: 'a', name: 'A', x: 0, z: 0 }], anchorages: [{ x: 500, z: 100, name: 'Shallows by Fannette', depth: 8 }] };
+test('the zoom classes: birthplaces at every zoom; anchorages from the middle zoom (mpp 6) up; the Anchorages chip shows them all', () => {
+  const src = { birthplaces: [{ id: 'a', name: 'A', x: 0, z: 0 }], anchorages: [{ x: 500, z: 100, name: 'Shallows by Fannette', depth: 8 }], aids: [{ id: 1, x: 0, z: 50, number: '1' }], places: [{ id: 'p', name: 'P', x: 9, z: 9 }] };
   for (const mode of ['play', 'entrance']) {
-    const rows = buildPois(src, { mode });
-    for (const r of rows) for (const mpp of [3, 6, 12, 25]) for (const mc of ['B', 'C']) assert.ok(poiShown(r, mpp, mc), `${r.kind} at ${mpp} m/px (max ${mc})`);
+    const rows = buildPois(src, { mode }), of = (k) => rows.find((r) => r.kind === k);
+    for (const mpp of [3, 6, 12, 25]) for (const mc of ['B', 'C']) assert.ok(poiShown(of('birthplace'), mpp, mc), `birthplace at ${mpp} m/px (max ${mc})`);
+    for (const mpp of [1.4, 3, 6]) assert.ok(poiShown(of('anchorage'), mpp, 'C'), `anchorage at ${mpp} m/px`);
+    for (const mpp of [6.5, 12, 25]) assert.ok(!poiShown(of('anchorage'), mpp, 'C'), `no anchorage at the wide ${mpp} m/px`);
+    assert.ok(poiShown(of('place'), 6, 'C') && !poiShown(of('place'), 12, 'C'), 'a small place from the middle zoom');
+    assert.ok(poiShown(of('buoy'), 2.5, 'C') && !poiShown(of('buoy'), 6, 'C'), 'a buoy at the closest zoom only');
+    // the chip on (row.picked): every one of its kind at any zoom; a lit one (she is in it) too
+    for (const mpp of [12, 25]) assert.ok(poiShown({ ...of('anchorage'), picked: true }, mpp, 'B') && poiShown({ ...of('anchorage'), lit: true }, mpp, 'B'));
     const toPx = (x, z, o) => { o[0] = x / 25; o[1] = z / 25; };
-    assert.equal(hitTest(rows, toPx, 20, 4, 16, 25, 'B')?.kind, 'anchorage', 'a tap at the overview takes the anchorage');
+    assert.equal(hitTest(rows, toPx, 20, 4, 16, 25, 'B'), null, 'the overview: no anchorage to tap');
+    assert.equal(hitTest(rows.map((r) => (r.kind === 'anchorage' ? { ...r, picked: true } : r)), toPx, 20, 4, 16, 25, 'B')?.kind, 'anchorage', 'with its chip on it is taken');
     assert.equal(hitTest(rows, toPx, 0, 0, 16, 25, 'B')?.kind, 'birthplace');
   }
 });

@@ -9,6 +9,7 @@
 //                                              the chart draws it) inside what the insets leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
+//   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
 //   buildPois(src, { mode })                   → [{ id, kind, x, z, name, line, zoomClass, action }]
 //   actionFor(kind, mode)                      → 'sail' | 'target' | 'startNear' | 'anchor' | 'race' | null
@@ -65,17 +66,25 @@ export function zoomAbout(v, px, py, mpp) {
 export const panBy = (v, dx, dy) => ({ cx: v.cx - dx * v.mpp, cz: v.cz - dy * v.mpp, mpp: v.mpp });
 
 // the widest mpp at which a w × h view still lies inside the box
+const fitAll = (w, h, box = PAPER) => Math.max((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));   // the widest at which the whole box is in view
 const fitMpp = (w, h, box = PAPER) => Math.min((box.x1 - box.x0) / Math.max(1, w), (box.z1 - box.z0) / Math.max(1, h));
-export function zoomRange(w, h, size = 'play', box = PAPER) {
-  const S = SIZES[size] ?? SIZES.play, hi = Math.min(S.maxMpp, fitMpp(w, h, box), S.bayWide ? fitMpp(w, h, GROUND.box) : Infinity);
+// insets (the menu's panel on the left: insets.left px): the free part of the map, the only part held inside the box (the panel's
+// side may show the navy paper under the panel, never past the extent where the eye is)
+const freeW = (w, insets) => Math.max(1, w - (insets?.left ?? 0) - (insets?.right ?? 0));
+export function zoomRange(w, h, size = 'play', box = PAPER, insets = null) {
+  // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part, the paper's navy round it on the longer side;
+  // in play (bayWide) the bay's ground fills the view as before
+  const S = SIZES[size] ?? SIZES.play, whole = insets ? fitAll(freeW(w, insets), h, box) : fitMpp(w, h, box);
+  const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
-export function clampView(v, { w, h, size = 'play', box = PAPER } = {}) {
-  const r = zoomRange(w, h, size, box), mpp = clamp(v.mpp, r.min, r.max);
-  const hw = (w / 2) * mpp, hh = (h / 2) * mpp;
-  const cx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx, box.x0 + hw, box.x1 - hw);
+export function clampView(v, { w, h, size = 'play', box = PAPER, insets = null } = {}) {
+  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max);
+  const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
+  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
+  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, box.x0 + hw, box.x1 - hw);
   const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, box.z0 + hh, box.z1 - hh);
-  return { cx, cz, mpp };
+  return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)
 export function centreFor(x, z, mpp, insets = {}) {
@@ -106,7 +115,7 @@ export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card 
   const freeW = Math.max(120, w - ins.left - ins.right), freeH = Math.max(120, h - ins.top - ins.bottom);
   const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  const { min, max } = zoomRange(w, h, size, box);
+  const { min, max } = zoomRange(w, h, size, box, insets);
   const mpp = clamp(Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k, min, max);
   const c = centreFor((x0 + x1) / 2, (z0 + z1) / 2, mpp, ins);
   return { center: { x: c.cx, z: c.cz }, mpp };
@@ -142,6 +151,7 @@ export const NAMES = Object.freeze([
   { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
+  { id: 'n-heavenly', text: 'Heavenly', x: 16800, z: 1900, cls: 'A', kind: 'land' },   // the ski resort above Stateline (Monument Peak), the extent's east corridor (ground.js EXTENT)
 ]);
 
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
@@ -150,7 +160,7 @@ export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.m
 // ---- the points of interest: one list from what the page has ----
 // kind → its zoom class and its line when the source gives none
 const KINDS = Object.freeze({
-  birthplace: { cls: 'A' }, anchorage: { cls: 'A' },   // anchorage: its glyph shows at every zoom (owner 2026-11-25); its name stays class B (drops when the view is wide)
+  birthplace: { cls: 'A' }, anchorage: { cls: 'B' },   // anchorage: from the middle zoom up, fading in (owner 2026-12-01, replacing every zoom: the wide view keeps only the big things); the Anchorages chip shows them all at any zoom
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
 });
@@ -211,7 +221,7 @@ export function aimOf(row, boat = null) {
   }
   return row.at ? { x: row.at.x, z: row.at.z } : { x: row.x, z: row.z };
 }
-export const poiShown = (row, mpp, maxClass = 'C') => row.lit || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
+export const poiShown = (row, mpp, maxClass = 'C') => row.lit || row.picked || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
 
 // rOf(row): a row's own radius in px (null: r), e.g. the anchorage's small one
 export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null) {

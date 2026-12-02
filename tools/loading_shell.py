@@ -45,7 +45,10 @@ def voyage_subs():
     """The voyage bar (src/ui/voyageBar.js, the one source): its CSS and its SVG, read from the module's two template strings."""
     js = (ROOT / "src/ui/voyageBar.js").read_text()
     css = re.search(r"export const VOYAGE_CSS = `(.*?)`;", js, re.S).group(1)
-    svg = "".join(re.findall(r"`([^`]*)`", re.search(r"export const VOYAGE_SVG = (.*?);\n", js, re.S).group(1)))
+    expr = re.search(r"export const VOYAGE_SVG = (.*?);\n", js, re.S).group(1)
+    expr = re.sub(r"^\s*//.*$", "", expr, flags=re.M)   # the comments between the parts
+    const = lambda name: re.search(r"export const " + name + r" = `([^`]*)`;", js).group(1)   # a shared glyph (SLOOP_INK, TESSIE_INK)
+    svg = "".join(t if t or not n else const(n) for t, n in re.findall(r"`([^`]*)`|\b([A-Z][A-Z_]+)\b", expr))
     return {"__VOYAGE_CSS__": css, "__VOYAGE_SVG__": svg}
 
 

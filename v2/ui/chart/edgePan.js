@@ -93,3 +93,44 @@ export function edgeCursor(dir) {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g transform='rotate(${deg} 12 12)' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M6 14l6-6 6 6' stroke='rgb(28,35,64)' stroke-width='5'/><path d='M6 14l6-6 6 6' stroke='rgb(239,230,210)' stroke-width='2.2'/></g></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, ${dir}-resize`;
 }
+
+// The keys move the map as the edge does (owner, 2026-12-01): W A S D or the arrows, held, while the map screen is open (the menu's chart,
+// the entrance's). The edge's feel: a start at its floor (30 % of full), a 0.25 s ramp to full (900 px/s), no delay (a key is meant);
+// two keys a diagonal at the same speed; it stops on the key's release, Esc, the window's blur or the map closing (clear()).
+// Pure, no DOM: createKeyPan().down(code) / up(code) / clear(), step(dt, { on }) → { vx, vy, dir } in px/s (the content moves the other way).
+export const KEY_PAN = Object.freeze({ KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] });
+export function createKeyPan({ rampS = EDGE.rampS, maxPxS = EDGE.maxPxS, minFrac = EDGE.minFrac } = {}) {
+  const held = new Set();
+  let t = 0;
+  const rest = { vx: 0, vy: 0, dir: null };
+  return {
+    get held() { return [...held]; },
+    down(code) { if (!KEY_PAN[code]) return false; held.add(code); return true; },
+    up(code) { held.delete(code); if (!held.size) t = 0; },
+    clear() { held.clear(); t = 0; },
+    step(dt, { on = true } = {}) {
+      if (!on || !held.size) { t = 0; return rest; }
+      let dx = 0, dy = 0;
+      for (const c of held) { dx += KEY_PAN[c][0]; dy += KEY_PAN[c][1]; }
+      dx = Math.sign(dx); dy = Math.sign(dy);
+      if (!dx && !dy) return rest;   // opposite keys cancel
+      t += Math.max(0, dt);
+      const k = (minFrac + (1 - minFrac) * (rampS > 0 ? Math.min(1, t / rampS) : 1)) * maxPxS / Math.hypot(dx, dy);
+      return { vx: dx * k, vy: dy * k, dir: DIRS[`${dx},${dy}`] };
+    },
+  };
+}
+// the window's capture-phase handlers for a key pan (one key map a screen): while on(), a pan key goes to the map alone (its default and
+// every later listener stopped: the boat's helm and sheets, Tessie's swim); a key typed into a field, a chord (Ctrl, Cmd, Alt) and every
+// other key pass; a release always passes (a key held before the map opened lets go honestly); Esc stops the pan
+export function keyPanHandlers(pan, on, { moved = null } = {}) {
+  const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') || !!e.target?.isContentEditable;
+  return {
+    down(e) {
+      if (e.code === 'Escape') { pan.clear(); return; }
+      if (!on() || e.ctrlKey || e.metaKey || e.altKey || typing(e) || !pan.down(e.code)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); moved?.();
+    },
+    up(e) { pan.up(e.code); },
+  };
+}
