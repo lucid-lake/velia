@@ -89,9 +89,9 @@
       "id": "emerald-bay", "name": "Emerald Bay", "centre": [300, -400], "radiusM": 1500, "area": null, "neighbours": ["tahoe-west"], "keepOut": [[-12, 25, 120]],
       "label": { "id": "n-bay", "text": "Emerald Bay", "x": 560, "z": -360, "cls": "A", "kind": "water", "angle": -33.5, "alt": [[740, -560], [380, -170]] },
       "birthplaces": [
-        { "id": "fannette", "name": "Off Fannette", "x": 210, "z": 50, "look": [2, 0], "mark": "Tessie", "camOffDeg": 10, "why": "The tea house 200 m off the bow, over 60 m of Tessie's deep water. Vikingsholm and the falls beyond." },
-        { "id": "vikingsholm", "name": "Vikingsholm", "x": -220, "z": 220, "look": [-549, 217], "why": "Off the charted anchorage. The castle, the beach and the falls ahead." },
-        { "id": "narrows", "name": "The narrows", "x": 800, "z": -910, "look": [1495, -1281], "why": "The inner end of the narrows. The channel buoys and the mouth ahead." }
+        { "id": "fannette", "name": "Off Fannette", "x": 210, "z": 50, "look": [2, 0], "mark": "Tessie", "camOffDeg": 10, "why": "The tea house on Fannette Island, 200 m ahead, over 60 m of Tessie's deep water. Vikingsholm and the falls beyond." },
+        { "id": "vikingsholm", "name": "Vikingsholm", "x": -220, "z": 220, "look": [-549, 217], "why": "Near a quiet spot to anchor. The castle, the beach and the falls ahead." },
+        { "id": "narrows", "name": "The narrows", "x": 800, "z": -910, "look": [1495, -1281], "why": "Where Emerald Bay narrows. The channel buoys and the open lake ahead." }
       ],
       "kayaks": [
         { "id": "kayak-tessie-round", "lane": [[300, 60], [560, 100], [640, -60], [560, -170], [380, -150]], "colour": "yellow", "pfd": "red", "mate": { "colour": "red", "pfd": "blue" }},
@@ -123,7 +123,7 @@
       ],
       "level": { "dir": "rubicon", "full": "rubicon.json", "phone": "rubicon-phone.json", "photo": "photo/manifest.json", "life": "always" },
       "birthplaces": [
-        { "id": "lake", "name": "Rubicon Point", "x": 680, "z": -4900, "look": [530, -4640], "why": "The lake's clearest drop-off: granite cliffs, the old lighthouse, 200 m under the keel." }
+        { "id": "lake", "name": "Rubicon Point", "x": 680, "z": -4900, "look": [530, -4640], "why": "The lake's clearest drop-off: granite cliffs, the old lighthouse, 200 m of water below you." }
       ],
       "kayaks": [
         { "id": "kayak-point", "lane": [[2010, -1150], [2080, -1000], [2130, -1010], [2060, -1170]], "colour": "yellow", "pfd": "orange" },
@@ -174,7 +174,7 @@
       ],
       "birthplaces": [
         { "id": "ski-run", "name": "Off Ski Run", "x": 11800, "z": -875, "look": [13600, 2400], "why": "Deep water, 23 m, off the town's marina. Heavenly's runs above, Stateline to the east." },
-        { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up alongside the north dock inside Lakeside Marina's sheet-pile wall, by Ski Run. The pilot takes her out to open water; take the helm any time.",
+        { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up at the north dock of Lakeside Marina, by Ski Run. A pilot takes her out to open water; take the helm any time.",
           "berth": { "x": 12897.15, "z": -552.81, "headingDeg": 118.22, "basin": [[12871.4, -542.4], [12884.1, -575.8], [12889.3, -560.4], [12928.8, -539.2], [12924.3, -525.7], [12902.4, -479.9], [12862.2, -496.7]] } }
       ]
     }

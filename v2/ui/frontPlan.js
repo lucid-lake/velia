@@ -8,6 +8,7 @@
 //   BOOT_STAGES                                      v2's boot steps → v1's loading stages (the bar's marks, the captions)
 //   pickStates(picks, have)                          the home card's mode picks: the ones v2 plays, and the rest marked soon
 //   SOON                                             the word a mode v2 does not play yet carries ('s own "soon")
+//   GO_WORDS                                         the go button's word per pick
 //   seedProfile(settings)                            a player never asked gets DEFAULT_PROFILE once (its bundle, welcomed set)
 import { toFlags } from '../../src/sim/core/flags.js';
 import { applyProfile } from '../../src/ui/profile.js';
@@ -19,6 +20,8 @@ export const V2_MODES = playedIds();   // the mode table's rows (engine/modes.js
 // "soon" (the lake and boat pages' "Soon" tiles, the language row's "中文 (soon)",'s "Regatta soon"): so a mode v2
 // does not play stays in its cell, disabled, with a quiet "soon" under its name. School has no pick in v1 either: hidden.
 export const SOON = 'soon';
+// the go button names the choice (Tessie picked: Dive in); in play it reads Resume, or the word of a changed pick
+export const GO_WORDS = Object.freeze({ sail: 'Set sail', cruise: 'Start cruise', regatta: 'Start race', tessie: 'Dive in' });
 export const pickStates = (picks, have = playedIds()) => picks.map(({ id, label }) => ({ id, label, ready: have.includes(id) }));
 
 // v1's auto-install gate (src/ui/loading.js, its last block): the card waits for ENTER unless ?gate=0, an automated browser

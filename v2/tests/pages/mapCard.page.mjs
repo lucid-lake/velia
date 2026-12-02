@@ -5,11 +5,11 @@
 //                       tapped is the pick (the voyage line follows) and Sail then starts there; the zoom-in runs (about 0.9 s) and the page
 //                       ends in play; reduced motion is a cut
 //   in play             Esc opens the same screen centred on the boat, the panel never covers her, the ground is glass over the live lake;
-//                       a pin's one action, Sail from here, moves her and closes the menu; Esc closes the map's card first
+//                       a pin's one action, Start here, moves her and closes the menu; Esc closes the map's card first
 //   keyboard            the map is a tab stop: Tab walks the pins, Enter opens one's card
 //   ?livechart=0        today's card with its mini chart (one release)
 //   844 × 390, 667 × 375, touch   the phone card (layout A) keeps its thumb column; the chart sits in the left box; the first visit is one
-//                       tap; in play the map is opaque with the lake paused; a pin then Sail from here moves her
+//                       tap; in play the map is opaque with the lake paused; a pin then Start here moves her
 // Run by `npm run test:pages:v2 -- mapCard` (LAKESHORE_BASE set), or node v2/tests/pages/mapCard.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -67,7 +67,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(s.insets.left === Math.round(panel.w) || Math.abs(s.insets.left - panel.w) < 2, `desk: the chart keeps the panel's width clear (inset ${s.insets.left})`);
   const parts = await page.evaluate(() => {
     const vis = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-    return { word: vis('#lk-load .lk-word'), hero: vis('#lk-load .lk-hero'), free: !!document.querySelector('#lk-load .lk-free'), sum: vis('#lk-load .lk-ledger'), picks: vis('#lk-load .lk-picks') || vis('#lk-load .lk-row.plan'),
+    return { word: vis('#lk-load .lk-word'), hero: vis('#lk-load .lk-hero'), free: !!document.querySelector('#lk-load .lk-free'), sum: vis('#lk-load .lk-ledger [data-lr=place]'), picks: vis('#lk-load .lk-picks') || vis('#lk-load .lk-row.plan'),
       links: [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length).map((b) => [b.getBoundingClientRect(), b.innerText.trim()]).sort((p, q) => p[0].top - q[0].top || p[0].left - q[0].left).map((p) => p[1]),
       oneRow: (() => { const r = [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect()); return r.length > 0 && r.every((x) => Math.abs(x.top - r[0].top) < 2 && x.height <= 44); })(), go: document.querySelector('#lk-load .lk-go')?.getClientRects().length ? document.querySelector('#lk-load .lk-go').innerText.trim() : null, sup: vis('#lk-load .lk-sup'), gh: vis('#lk-load .lk-foot .lk-gh'), about: vis('#lk-load .lk-news'),
       ver: document.querySelector('#lk-load .lk-ver')?.dataset.short ?? null, mini: vis('#lk-load .lk-bp') };
@@ -78,9 +78,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   const foot = await page.evaluate(() => { const f = document.querySelector('#lk-load .lk-foot'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(); return [...f.children].filter((e) => e.getClientRects().length).every((e) => e.getBoundingClientRect().right <= c.right + 1); });
   check(foot, 'desk: the foot is one row inside the panel');
   const lg = await ledger(page);
-  check(lg.length === 4 && lg[0] === 'Emerald Bay' && lg[1] === 'Halcyon' && lg[2] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[3]), `desk: the float plan's rows (owner, 2026-11-20): waters (a label), boat, start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
-  const wl = await page.evaluate(() => { const r = document.querySelector('#lk-load .lk-ledger [data-lr=waters]'); return { tag: r?.tagName, ch: !!r?.querySelector('.ch'), popup: r?.getAttribute('aria-haspopup') }; });
-  check(wl.tag === 'DIV' && !wl.ch && !wl.popup, `desk: the waters row is a plain label while there is one lake: no chevron, no press (${JSON.stringify(wl)})`);
+  check(lg.length === 3 && /^Sail/.test(lg[0]) && lg[1] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[2]), `desk: the float plan's rows (owner, 2026-11-20): activity (2026-12-02: no waters row while there is one lake), start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
+  const wl = await page.evaluate(() => !!document.querySelector('#lk-load .lk-ledger [data-lr=waters]'));
+  check(!wl, 'desk: no waters row while there is one lake (2026-12-02: the header names the lake)');
   const pins = s.pois.filter((p) => p.kind === 'birthplace');   // every birthplace of the region table: the bay's three, Open lake and Off Ski Run, on the paper
   check(pins.length === 6 && pins.every((p) => p.px >= panel.w && p.px <= 1280 && p.py >= 0 && p.py <= 720), `desk: all six pins (the bay's three, Rubicon Point, Off Ski Run and Lakeside Marina) are on the map in what the panel leaves (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
   check(s.sheets.includes('lake') && s.labels.some((l) => l.id === 'n-bp-ski-run' && l.shown), `desk: the first view is on the drawn paper (the lake's sheet under the bay's), Off Ski Run named on it (${s.sheets.join(', ')})`);
@@ -125,9 +125,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.mouse.move(at.x, at.y); await page.waitForTimeout(350);
   await page.mouse.click(at.x, at.y); await page.waitForTimeout(500);
   const sel = await chartState(page);
-  check(sel.selected === 'bp-fannette' && sel.card?.action === 'Sail from here', `desk: a pin opens its card with one action (${sel.selected}, ${sel.card?.action})`);
+  check(sel.selected === 'bp-fannette' && sel.card?.action === 'Start here', `desk: a pin opens its card with one action (${sel.selected}, ${sel.card?.action})`);
   check(await page.evaluate(() => window.__velia.birthplaces.chosen === 'fannette' && window.__velia.birthplaces.current === 'fannette'), 'desk: tapping the pin is the pick');
-  check((await ledger(page))[2] === 'Off Fannette', `desk: the float plan's start row follows (${(await ledger(page))[2]})`);
+  check((await ledger(page))[1] === 'Off Fannette', `desk: the float plan's start row follows (${(await ledger(page))[1]})`);
   check(near(await boat(page), PLACE.fannette), `desk: she is at Off Fannette before Sail (${JSON.stringify(await boat(page))})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   check((await chartState(page)).card === null && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home'), 'desk: Esc closes the pin card first; the card stays');
@@ -164,17 +164,17 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   const f1 = await page.evaluate(() => window.__velia.frames); await page.waitForTimeout(800);
   check(await page.evaluate((f) => window.__velia.frames > f + 5, f1), 'menu: the lake keeps rendering under the glass on a desktop');
 
-  // a pin in play: Sail from here
+  // a pin in play: Start here
   const vk = await pinAt(page, 'vikingsholm');
   await page.mouse.move(vk.x, vk.y); await page.waitForTimeout(300); await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);
-  check(await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu') && (await chartState(page)).card?.action === 'Sail from here', 'menu: a click on a pin opens its card, Sail from here; the menu stays open');
+  check(await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu') && (await chartState(page)).card?.action === 'Start here', 'menu: a click on a pin opens its card, Start here; the menu stays open');
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   check((await chartState(page)).card === null && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc closes the map\'s card first, the menu stays');
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);
   await page.click('.lk-livechart .lkc-card .go');
   await page.waitForFunction(() => window.__velia.birthplaces.current === 'vikingsholm', null, { timeout: 15000 });
   await page.waitForTimeout(1800);
-  check(near(await boat(page), PLACE.vikingsholm, 140), `menu: Sail from here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
+  check(near(await boat(page), PLACE.vikingsholm, 140), `menu: Start here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
   check(await page.evaluate(() => ['gone'].includes(document.getElementById('lk-load').dataset.state) || document.getElementById('lk-load').hasAttribute('data-off')), 'menu: the menu closes so the move is seen');
   check(errors.length === 0, `desk: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
@@ -184,7 +184,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 {
   const { ctx, page, errors } = await open(DESK);
   const lg0 = await ledger(page), pinOn = await page.evaluate(() => window.__velia.birthplaces.current);
-  check(pinOn === 'harbour' && lg0[2] === 'Lakeside Marina' && lg0[0] === 'South Lake Tahoe', `first visit: the lit pin and the float plan's start row are Lakeside Marina, the waters row its region (${pinOn}, ${lg0[0]}, ${lg0[2]})`);
+  check(pinOn === 'harbour' && lg0[1] === 'Lakeside Marina', `first visit: the lit pin and the float plan's start row are Lakeside Marina (${pinOn}, ${lg0[1]})`);
   await page.evaluate(() => {
     window.__zoom = [];
     const root = document.getElementById('lk-load'), c = window.__velia.m4.ui.services.get('liveChart');
@@ -218,7 +218,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-cond [data-pc="time:night"]'); await page.waitForTimeout(1500);
   const h1 = await page.evaluate(() => window.__velia.m4.ui.services.get('conditions').hour());
   check(((h1 % 24) + 24) % 24 > 22 && ((h1 % 24) + 24) % 24 < 23, `plate: Night sets the clock before she sails (${h0.toFixed(2)} → ${h1.toFixed(2)})`);
-  check(/22:3\d( ·|$)/.test((await ledger(page))[3]), `plate: the conditions row reads the new time (${(await ledger(page))[3]})`);
+  check(/22:3\d( ·|$)/.test((await ledger(page))[2]), `plate: the conditions row reads the new time (${(await ledger(page))[2]})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   check(await page.evaluate(() => document.querySelector('#lk-load .lk-cond').hidden && document.getElementById('lk-load').dataset.state === 'home'), 'plate: Esc closes the plate first; the panel stays');
   // phase 0: every row opens the same side plate; one at a time; captions on the groups
@@ -228,12 +228,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   const pc = await plate();
   check(pc.kind === 'cond' && pc.caps.join() === 'Time of day,Weather,Wind', `plates: the conditions plate wears its captions (${pc.caps.join()})`);
-  await page.click('#lk-load .lk-ledger [data-lr=waters]'); await page.waitForTimeout(300);
-  const pw = await plate();
-  check(pw.kind === 'cond' && pw.open.join() === 'cond', `plates: the waters label opens no plate (owner, 2026-11-20: one lake) (${JSON.stringify(pw)})`);
   await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);   //: the vessel row is two buttons (no plate)
   const vb = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=vessel] [data-vb]')].map((b) => `${b.textContent.trim()}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
-  check(!(await plate()).shown && vb.join() === 'Halcyon*,Tessie', `the vessel row: Halcyon | Tessie, Halcyon chosen; a press closes the open plate and opens none (${vb.join('|')})`);
+  check(!(await plate()).shown && vb.join() === 'Saila 28 ft sloop*,Tessiethe lake monster', `the vessel row: Sail | Tessie, Sail chosen; a press closes the open plate and opens none (${vb.join('|')})`);
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   await page.mouse.click(900, 400); await page.waitForTimeout(250);
   check(!(await plate()).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home'), 'plates: a click outside closes the plate');
@@ -266,7 +263,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await ctx.close();
 }
 
-// ---------------- Sail from here enters (owner, 2026-11-19): a click selects, the card's button, Enter and a double click start ----------------
+// ---------------- Start here enters (owner, 2026-11-19): a click selects, the card's button, Enter and a double click start ----------------
 for (const how of ['button', 'dblclick', 'keyboard']) {
   const { ctx, page, errors } = await open(DESK, BAY);
   const state = () => page.evaluate(() => ({ st: document.getElementById('lk-load').dataset.state, mode: window.__velia?.mode?.now?.() ?? null }));
@@ -277,8 +274,8 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
   else {
     await page.mouse.move(at.x, at.y); await page.waitForTimeout(300); await page.mouse.click(at.x, at.y); await page.waitForTimeout(500);
     const one = await state();
-    check(one.st === 'home' && (await chartState(page)).card?.action === 'Sail from here' && await page.evaluate(() => window.__velia.birthplaces.chosen === 'fannette'), `enter/${how}: a single click selects the pin and opens its card, nothing starts (${JSON.stringify(one)})`);
-    check((await ledger(page))[2] === 'Off Fannette', `enter/${how}: the start row follows (${(await ledger(page))[2]})`);
+    check(one.st === 'home' && (await chartState(page)).card?.action === 'Start here' && await page.evaluate(() => window.__velia.birthplaces.chosen === 'fannette'), `enter/${how}: a single click selects the pin and opens its card, nothing starts (${JSON.stringify(one)})`);
+    check((await ledger(page))[1] === 'Off Fannette', `enter/${how}: the start row follows (${(await ledger(page))[1]})`);
     if (how === 'button') await page.click('.lk-livechart .lkc-card .go');
     else { await page.waitForFunction(() => document.activeElement?.classList.contains('go') && !!document.activeElement.closest('.lkc-card'), null, { timeout: 4000 }); await page.keyboard.press('Enter'); }
   }
@@ -289,7 +286,7 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
   check(errors.length === 0, `enter/${how}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
-// in play: a double click on a pin is Sail from here (the move, the menu closes); a bay page, so Vikingsholm's pin is in the menu's view
+// in play: a double click on a pin is Start here (the move, the menu closes); a bay page, so Vikingsholm's pin is in the menu's view
 {
   const { ctx, page, errors } = await open(DESK, BAY);
   await sailClick(page);
@@ -362,7 +359,7 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
 const stack = (page) => page.evaluate(() => {
   const r = (q) => { const e = document.querySelector(q); const b = e?.getBoundingClientRect(); return b && b.width ? { t: b.top, b: b.bottom } : null; };
   const links = [...document.querySelectorAll('#lk-load .lk-links > .lk-link')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect());
-  return { by: r('#lk-load .lk-hero'), sum: r('#lk-load .lk-ledger'), plan: r('#lk-load .lk-row.plan'), linkT: Math.min(...links.map((l) => l.top)), linkB: Math.max(...links.map((l) => l.bottom)), foot: r('#lk-load .lk-foot'), h: innerHeight };
+  return { by: r('#lk-load .lk-hero'), sum: r('#lk-load .lk-ledger [data-lr=vessel]'), plan: r('#lk-load .lk-ledger [data-lr=cond]'), linkT: Math.min(...links.map((l) => l.top)), linkB: Math.max(...links.map((l) => l.bottom)), foot: r('#lk-load .lk-foot'), h: innerHeight };
 });
 const grouped = (g) => g.by.b <= g.sum.t && g.sum.b <= g.plan.t && g.plan.b <= g.linkT && g.linkB <= g.foot.t && g.foot.b <= g.h && g.foot.b > g.h - 70 && g.sum.t - g.by.b < 70 && g.linkT - g.plan.b < 60;
 for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
@@ -430,7 +427,7 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   check(near(await boat(page), [800, -910], 120), `${w}×${h}: Sail (the second tap) starts at The narrows (${JSON.stringify(await boat(page))})`);
-  // in play: the menu map is opaque, the lake sleeps; a pin, then Sail from here
+  // in play: the menu map is opaque, the lake sleeps; a pin, then Start here
   await page.evaluate(() => window.__velia.m4.front.home.open()); await page.waitForTimeout(1200);
   const m = await chartState(page);
   check(m.shown && m.mode === 'play' && await page.evaluate(() => !document.querySelector('.lk-livechart').hasAttribute('data-glass') && document.documentElement.hasAttribute('data-lake-paused')), `${w}×${h}: in play the menu map is opaque and the lake is paused`);
@@ -441,11 +438,11 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   const tp = await pinAt(page, 'vikingsholm');
   await page.touchscreen.tap(tp.x, tp.y); await page.waitForTimeout(500);
   const card = await rect(page, '.lk-livechart .lkc-card .go');
-  check(!!card && card.h >= 44 && (await chartState(page)).card?.action === 'Sail from here', `${w}×${h}: a tap on a pin shows its card; Sail from here is 44 px or more (${card?.h | 0})`);
+  check(!!card && card.h >= 44 && (await chartState(page)).card?.action === 'Start here', `${w}×${h}: a tap on a pin shows its card; Start here is 44 px or more (${card?.h | 0})`);
   await page.touchscreen.tap(card.l + card.w / 2, card.t + card.h / 2);
   await page.waitForFunction(() => window.__velia.birthplaces.current === 'vikingsholm', null, { timeout: 15000 });
   await page.waitForTimeout(2000);
-  check(near(await boat(page), PLACE.vikingsholm, 140), `${w}×${h}: Sail from here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
+  check(near(await boat(page), PLACE.vikingsholm, 140), `${w}×${h}: Start here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
   check(await page.evaluate(() => !document.documentElement.hasAttribute('data-lake-paused')), `${w}×${h}: the lake wakes when the menu closes`);
   check(errors.length === 0, `${w}×${h}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();

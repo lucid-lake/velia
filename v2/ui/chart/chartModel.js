@@ -46,7 +46,7 @@ export const INK = Object.freeze({ water: 0.55, land: 0.68, lifted: 0.94, soundi
 // higher alphas over a soft dark halo (the halo's colour and strength under the glyphs); v2/tests/live-chart.test.mjs checks the contrast
 export const NIGHT_INK = Object.freeze({ ink: Object.freeze([214, 222, 236]), water: 0.86, land: 0.9, sounding: 0.7, halo: Object.freeze([12, 18, 30]), haloA: 0.7 });
 export const HIT_PX = Object.freeze({ mouse: 16, touch: 24, anchorage: Object.freeze({ mouse: 9, touch: 16 }) });   // anchorage: about its glyph, fixed on screen (a click near but off it is the water's)
-export const ACTION_WORDS = Object.freeze({ sail: 'Sail from here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here' });   // beTessie: her water's card in play
+export const ACTION_WORDS = Object.freeze({ sail: 'Start here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here' });   // beTessie: her water's card in play
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 
@@ -188,7 +188,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   // toward it, its name with the continuation mark; a tap picks it as any pin (the service moves her to the real place)
   for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, EXTENT.box); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
   for (const a of src.anchorages ?? []) add({ id: `an-${Math.round(a.x)}-${Math.round(a.z)}`, kind: 'anchorage', x: a.x, z: a.z, name: a.name,
-    line: a.depth != null ? `${Math.round(a.depth)} m of water, good holding.` : 'Good holding.', lit: !!a.lit });   // lit: the boat is inside it (the anchorage cue)
+    line: a.depth != null ? `${Math.round(a.depth)} m deep. A good spot to anchor.` : 'A good spot to anchor.', lit: !!a.lit });   // lit: the boat is inside it (the anchorage cue)
   for (const p of src.places ?? []) add({ id: `pl-${p.id}`, ref: p.id, kind: 'place', x: p.x, z: p.z, name: p.name, line: p.line ?? '', zoomClass: p.zoomClass });
   for (const a of src.areas ?? []) add({ id: `ar-${a.id}`, ref: a.id, kind: 'area', x: a.x, z: a.z, r: a.r ?? 0, name: a.name, line: a.line ?? '', ...(a.actions && mode === 'play' ? { actions: [actionFor('area', mode), ...a.actions] } : {}) });   // actions: more on its card (Be Tessie, in play)
   for (const m of src.aids ?? []) add({ id: `bu-${m.id}`, ref: m.id, kind: 'buoy', x: m.x, z: m.z, colour: m.colour ?? null, name: m.number ? `Buoy "${m.number}"` : 'Buoy',

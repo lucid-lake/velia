@@ -104,7 +104,12 @@ ${P} .lk-card .lk-gh .lk-ghm{width:14px;height:14px}
 ${P} .lk-card .lk-hero .hs1{display:block;font:400 23px/1 'Velia Script','Snell Roundhand',Georgia,serif;font-style:italic;font-synthesis:none;white-space:nowrap}
 ${P} .lk-card .lk-hero .hs2{display:block;font:var(--lk-brand) 11px/1 var(--lk-font);letter-spacing:.28em;text-transform:uppercase;white-space:nowrap;opacity:.92}   /* Jost, the wordmark's face: three faces on the card, as on the panel (2026-11-24) */
 ${P} .lk-card .lk-hero .hw{display:block;width:96px;height:7px;margin:3px 0 4px 2px;fill:none;stroke:var(--brass);stroke-width:1;stroke-linecap:round;opacity:.9;overflow:visible}
-@media (min-width:760px){${P} .lk-card .lk-hero{display:block!important;position:absolute;left:150px;top:9px;margin:0;z-index:1;pointer-events:none;color:var(--navy)}}
+/* the header (2026-12-02, as the desktop panel): VELIA, then LAKE TAHOE SIM on the wordmark's line; the script hero and its wave stay off the
+   card (they sat over the voyage line at 844 px). The voyage line drops the lake's name with the desktop's waters row: the header names it */
+${P} .lk-card .lk-hero{display:block!important;position:absolute;left:148px;top:10px;height:44px;margin:0;z-index:1;pointer-events:none;color:var(--navy)}
+${P} .lk-card .lk-hero .hs1,${P} .lk-card .lk-hero .hw{display:none!important}
+${P} .lk-card .lk-hero .hs2{display:flex;align-items:center;height:44px;font-size:12px;letter-spacing:.3em}
+${P} .lk-card .lk-sum [data-v=waters],${P} .lk-card .lk-sum [data-v=waters] + .dot{display:none}
 @media (prefers-reduced-motion:reduce){${P}[data-state=home] .lk-card{animation:none}}`;
 
 export function mountPhoneCard(root, { doc = globalThis.document, liveChart = false } = {}) {

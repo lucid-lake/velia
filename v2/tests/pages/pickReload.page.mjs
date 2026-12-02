@@ -1,13 +1,13 @@
 // A first card's pin on another detail level (v2/main.js: the pick handler, levelModes.handOff, PICK_KEY): a single click only
-// selects it (no reload, she stays where she is); the start (Sail from here, a double click) reloads the page once, and the new load
+// selects it (no reload, she stays where she is); the start (Start here, a double click) reloads the page once, and the new load
 // enters Sail at that pin at once, with no card and no second press:
 //   saved Off Fannette (the bay), one click on Lakeside Marina   no reload (the same page); the pin selected, its card open with Sail
-//                                                                 from here; then Sail from here: one reload onto South Lake's level,
+//                                                                 from here; then Start here: one reload onto South Lake's level,
 //                                                                 sailing at once, tied up in the slip, no card; the card's hour
 //                                                                 (Midday), weather (Clear) and wind (level 2) kept
-//   saved Lakeside Marina, one click on Vikingsholm, Sail from here   one reload onto the bay's level, under way off Vikingsholm
+//   saved Lakeside Marina, one click on Vikingsholm, Start here   one reload onto the bay's level, under way off Vikingsholm
 //   saved Lakeside Marina, a double click on Vikingsholm          the same: one reload, under way off Vikingsholm with no further press
-//   site data blocked (a real profile), a first visit's click on Vikingsholm, Sail from here   one reload, its address ?birth=vikingsholm,
+//   site data blocked (a real profile), a first visit's click on Vikingsholm, Start here   one reload, its address ?birth=vikingsholm,
 //                                                                 opening at Vikingsholm on the bay's level; the new load drops ?birth=
 // Run by `npm run test:pages:v2 -- pickReload` (LAKESHORE_BASE set), or node v2/tests/pages/pickReload.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -63,7 +63,7 @@ async function selectAcross(page, id, name, b0, what) {
   check(same && a.key === b0.key, `${what}: one click, no reload (the same page; ${a.key})`);
   check(a.selected === `bp-${id}` && a.card === name && a.chosen === id && a.shell === 'home', `${what}: the pin selected, its card open (${JSON.stringify({ selected: a.selected, card: a.card, chosen: a.chosen })})`);
   const go = await page.evaluate(() => document.querySelector('.lk-livechart .lkc-card .go')?.textContent ?? '');
-  check(/sail from here/i.test(go), `${what}: the card offers Sail from here (${go})`);
+  check(/start here/i.test(go), `${what}: the card offers Start here (${go})`);
   const moved = Math.hypot(a.x - b0.x, a.z - b0.z);   // behind the card she drifts a little on open water; a move to the pick is kilometres
   check(a.current === b0.current && moved < 60 && !near(a, ROW[id], 500), `${what}: she stays where she was (${a.current}, ${moved.toFixed(1)} m)`);
   const voyage = await page.evaluate(() => document.querySelector('#lk-load .lk-row.lk-sum')?.textContent ?? '');
@@ -72,7 +72,7 @@ async function selectAcross(page, id, name, b0, what) {
 
 try {
   {
-    // saved Off Fannette; the card's Midday, Clear and wind level 2; one click on Lakeside Marina, then Sail from here
+    // saved Off Fannette; the card's Midday, Clear and wind level 2; one click on Lakeside Marina, then Start here
     const { ctx, page, errors, loads } = await open('fannette');
     await page.evaluate(() => { const k = window.__velia.m4.ui.services.get('conditions'); k.time.pick('midday'); k.weather.pick('clear'); k.setLevel(2); });
     await page.waitForFunction(() => window.__velia.clock.hour > 12.5 && window.__velia.clock.hour < 14, null, { timeout: 20000, polling: 100 });
@@ -81,7 +81,7 @@ try {
     await selectAcross(page, 'harbour', 'Lakeside Marina', b0, 'fannette → marina');
     const t0 = await origin(page);
     await page.click('.lk-livechart .lkc-card .go');
-    check(await reloaded(page, t0), 'fannette → marina: Sail from here reloads');
+    check(await reloaded(page, t0), 'fannette → marina: Start here reloads');
     await sailing(page);
     const s = await state(page);
     check(loads.length === 2 && s.key === 'south-lake', `fannette → marina: one reload onto South Lake's level (${loads.length} loads, ${s.key})`);
@@ -94,14 +94,14 @@ try {
     await ctx.close();
   }
   {
-    // saved Lakeside Marina; one click on Vikingsholm, then Sail from here
+    // saved Lakeside Marina; one click on Vikingsholm, then Start here
     const { ctx, page, errors, loads } = await open('harbour');
     const b0 = await state(page);
     check(b0.key === 'south-lake' && b0.current === 'harbour', `marina: the page opens on South Lake's level in the slip (${b0.key}, ${b0.current})`);
     await selectAcross(page, 'vikingsholm', 'Vikingsholm', b0, 'marina → Vikingsholm');
     const t0 = await origin(page);
     await page.click('.lk-livechart .lkc-card .go');
-    check(await reloaded(page, t0), 'marina → Vikingsholm: Sail from here reloads');
+    check(await reloaded(page, t0), 'marina → Vikingsholm: Start here reloads');
     await sailing(page);
     const s = await state(page);
     check(loads.length === 2 && s.key === 'bay' && s.current === 'vikingsholm', `marina → Vikingsholm: one reload onto the bay's level (${loads.length} loads, ${s.key}, ${s.current})`);
@@ -112,7 +112,7 @@ try {
     await ctx.close();
   }
   {
-    // saved Lakeside Marina; a double click on Vikingsholm (its Sail from here)
+    // saved Lakeside Marina; a double click on Vikingsholm (its Start here)
     const { ctx, page, errors, loads } = await open('harbour');
     const t0 = await origin(page), at = await pinAt(page, 'vikingsholm');
     await page.mouse.click(at.x, at.y); await page.waitForTimeout(120); await page.mouse.click(at.x, at.y);
@@ -150,7 +150,7 @@ try {
       await page.waitForTimeout(1500);
       check((await origin(page)) === t0 && (await state(page)).selected === 'bp-vikingsholm', 'blocked: one click selects Vikingsholm, no reload');
       await page.click('.lk-livechart .lkc-card .go');
-      check(await reloaded(page, t0), 'blocked: Sail from here reloads');
+      check(await reloaded(page, t0), 'blocked: Start here reloads');
       check(new URL(loads[1] ?? 'http://x/').searchParams.get('birth') === 'vikingsholm', `blocked: the reload's address carries the pick (${loads[1]})`);
       await home(page).catch(() => sailing(page));
       const s = await state(page);

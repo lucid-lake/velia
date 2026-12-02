@@ -56,6 +56,25 @@ try {
     } else {
       const lit = async () => (await look()).lit;
       check(await page.evaluate(() => document.activeElement?.classList.contains('lk-go')), `${vn}: the keyboard starts on Set sail`);
+      // the menu (2026-12-02): the activity row, then Just sail · Cruise · Regatta in drawn order, each sub-mode's plain line, one Tab
+      // order down the panel; the go button names the pick in its own text (no CSS word)
+      const menu = () => page.evaluate(() => {
+        const R = document.getElementById('lk-load'), picks = [...R.querySelectorAll('.lk-ledger .lk-row.plan .lk-pick')];
+        const tabs = [...R.querySelectorAll('.lk-ledger [data-vb][tabindex="0"], .lk-ledger .lk-pick, .lk-ledger [data-lr=place], .lk-ledger [data-lr=cond]')].map((e) => e.dataset.vb ?? e.dataset.mode ?? e.dataset.lr);
+        return { picks: picks.map((b) => `${b.dataset.mode}:${b.textContent.trim()}`), titles: picks.map((b) => b.title || ''), desc: picks.map((b) => b.getAttribute('aria-description') || ''), order: tabs,
+          go: R.querySelector('.lk-go .pq')?.textContent.trim(), goLabel: R.querySelector('.lk-go')?.getAttribute('aria-label'), after: getComputedStyle(R.querySelector('.lk-go .pq'), '::after').content,
+          act: [...R.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => b.getAttribute('aria-label')).join('|'), group: R.querySelector('.lk-ledger [data-lr=vessel]')?.getAttribute('aria-label') };
+      });
+      const m0 = await menu();
+      check(m0.picks.join() === 'sail:Just sail,cruise:Cruise,regatta:Regatta' && m0.order.join() === 'halcyon,sail,cruise,regatta,place,cond', `${vn}: the pill reads Just sail · Cruise · Regatta, after the activity row and before the start (${m0.picks.join()} / ${m0.order.join()})`);
+      check(m0.titles.join('|') === '|Autopilot and music. Just watch.|Race other boats.' && m0.desc.join('|') === m0.titles.join('|'), `${vn}: Cruise and Regatta carry their plain line (${m0.titles.join(' | ')})`);
+      check(m0.group === 'Activity' && m0.act === 'Sail, a 28 ft sloop|Tessie, the lake monster', `${vn}: the activity row: Sail, a 28 ft sloop · Tessie, the lake monster (${m0.group}: ${m0.act})`);
+      check(/^set sail$/i.test(m0.go) && m0.goLabel === 'Set sail' && (m0.after === 'none' || m0.after === 'normal'), `${vn}: the go button reads Set sail in its own text (${m0.go}, ${m0.goLabel}, ::after ${m0.after})`);
+      for (const [md, w] of [['cruise', 'Start cruise'], ['regatta', 'Start race'], ['sail', 'Set sail']]) {
+        await press(`#lk-load .lk-pick[data-mode=${md}]`); await page.waitForTimeout(150);
+        const g = await menu();
+        check(g.go?.toLowerCase() === w.toLowerCase() && g.goLabel === w, `${vn}: ${md} picked, the go button reads ${w} (${g.go}, ${g.goLabel})`);
+      }
       await press('#lk-load .lk-pick[data-mode=regatta]');
       check(await lit() === 'regatta' && (await look()).state === 'home', `${vn}: a press on Regatta selects it, still on the card (${await lit()})`);
       await page.focus('#lk-load .lk-pick[data-mode=cruise]'); await page.keyboard.press('Space'); await page.waitForTimeout(100);
@@ -68,6 +87,7 @@ try {
     await openMenu();
     const m = await look();
     check(m.state === 'menu' && m.open && m.classic === 0 && m.go === !touch && m.x && m.xCorner, `${vn}: the Menu card: no classic row, ${touch ? 'no Resume' : 'Resume'}, a × at its top-right (${JSON.stringify(m)})`);
+    if (!touch) check(/^resume$/i.test(await page.evaluate(() => document.querySelector('#lk-load .lk-go .pq')?.textContent.trim())), `${vn}: in play the go button reads Resume`);
     if (!touch) { await press('#lk-load .lk-go'); check(await closed() && (await look()).mode === 'sail', `${vn}: Resume closes the card, still Sail`); await openMenu(); }
 
     // the current mode closes it, mode unchanged

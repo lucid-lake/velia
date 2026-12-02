@@ -85,14 +85,14 @@ try {
   const a0 = await c.page.evaluate(() => window.__velia.m4.ui.chart.chart.state.areas);
   check(a0.small.length === 0 && a0.big.length === 0, `chart: the small chart (the dial's map) draws no Tessie mark or ring (${JSON.stringify(a0)})`);
   // the live map (Phase 2b: the menu's screen, opened by Menu, Esc or N): her water is no longer a point of its own (owner, 2026-11-25:
-  // Off Fannette carries her tiny logo); the pin's card is hers too: Sail from here, and Be Tessie where she can be played
+  // Off Fannette carries her tiny logo); the pin's card is hers too: Start here, and Be Tessie where she can be played
   await openMap(c.page);
   const pt = await c.page.evaluate(() => (window.__velia.m4.ui.services.get('liveChart').state.pois ?? []).filter((p) => p.kind === 'area' || p.id === 'bp-fannette').map((p) => `${p.id}:${p.mark ?? ''}`));
   check(pt.join() === 'bp-fannette:Tessie', `live map: no area point for her water; Off Fannette carries her flag (${pt.join()})`);
   await c.page.evaluate(() => { window.__velia.m4.ui.services.get('liveChart').focus('bp-fannette'); });
   await c.page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').state.card?.name === 'Off Fannette', null, { timeout: 8000 }).catch(() => {});
   const card = await c.page.evaluate(() => ({ st: window.__velia.m4.ui.services.get('liveChart').state.card, more: [...document.querySelectorAll('.lk-livechart .lkc-card [data-act]')].map((b) => b.dataset.act) }));
-  check(card.st?.name === 'Off Fannette' && card.st.action === 'Sail from here' && card.more.includes('beTessie'), `live map: the pin's card offers Sail from here and Be Tessie (${JSON.stringify(card)})`);
+  check(card.st?.name === 'Off Fannette' && card.st.action === 'Start here' && card.more.includes('beTessie'), `live map: the pin's card offers Start here and Be Tessie (${JSON.stringify(card)})`);
   await closeMap(c.page);
   check(c.errors.length === 0, `chart: no page errors (${c.errors.slice(0, 2).join(' | ')})`);
   await c.ctx.close();

@@ -204,7 +204,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   ro?.observe(root); { const c = card(); if (c && !box) ro?.observe(c); }
 
   // events: a pin tapped at the entrance is the pick; a move in the menu closes it so the veil is seen; the card's Esc goes to the chart's card first
-  const offSel = chart.on('select', (row) => { if (entrance && st() === 'home' && row?.kind === 'birthplace') bp()?.pick?.(row.ref); });
+  const offSel = chart.on('select', (row) => { if (entrance && st() === 'home' && row?.kind === 'birthplace' && row.via !== 'chip') bp()?.pick?.(row.ref); });   // a pin tapped is the pick; a chip only shows the card (its Sail from here picks)
   const offAct = chart.on('action', (e) => { if (!entrance && e.action === 'sail' && e.result?.ok) home()?.close?.(); });
   // a press on the boat on the map resumes sailing from where she is: the same close as Esc or Resume (NAV is kept as it is)
   const offBoat = chart.on('boat', () => { if (!entrance && st() === 'menu') home()?.close?.(); });

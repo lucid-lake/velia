@@ -95,7 +95,7 @@ test('the fireworks evening faces the show; a show within 50° of the wind turns
 
 test('Off Fannette carries Tessie\'s small mark and the tea house line; the old \'tessie\' id reads as it (stored, ?birth=) without an error, though the first row is the marina', () => {
   const f = ROWS.find((r) => r.id === 'fannette');
-  assert.equal(f.mark, 'Tessie'); assert.match(f.why, /tea house 200 m/); assert.equal(ROWS.filter((r) => r.mark).length, 1, 'one mark, on one pin');
+  assert.equal(f.mark, 'Tessie'); assert.match(f.why, /tea house on Fannette Island, 200 m/); assert.equal(ROWS.filter((r) => r.mark).length, 1, 'one mark, on one pin');
   assert.equal(BIRTH.first, 'harbour', 'the first visit: Lakeside Marina');
   assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'tessie' }) }).id, 'fannette', 'a stored tessie: Off Fannette');
   assert.equal(resolveStart({ waters: W, settings: store(), flags: parseV2Flags('?birth=tessie') }).id, 'fannette', '?birth=tessie: Off Fannette');

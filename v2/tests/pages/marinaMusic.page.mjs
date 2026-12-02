@@ -1,5 +1,5 @@
 // The music from the marina (fix/marina-music; v2/engine/audioDoor.js, v2/engine/audio.js tryStart, src/audioFormat.js sourceFor):
-//   saved Off Fannette, Lakeside Marina's pin, Sail from here   the page reloads onto South Lake's level and enters Sail in the slip
+//   saved Off Fannette, Lakeside Marina's pin, Start here   the page reloads onto South Lake's level and enters Sail in the slip
 //                                                                by itself; with no key, click or tap on the new page the music starts
 //                                                                (Chrome carries the activation across the page's own reload: the new
 //                                                                document reads hasBeenActive before anything else runs), and it keeps
@@ -58,7 +58,7 @@ async function judge(page, what) {
 
 try {
   {
-    // the reload: the card's pin on another detail level and Sail from here (a real click on the first page), then nothing more
+    // the reload: the card's pin on another detail level and Start here (a real click on the first page), then nothing more
     const ctx = await browser.newContext(DESK), page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(PERSON); await page.addInitScript(SAVED, 'fannette'); await page.addInitScript(EAR);
@@ -70,7 +70,7 @@ try {
     await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(1500);
     await page.click('.lk-livechart .lkc-card .go');
-    check(await until(page, (t0) => performance.timeOrigin !== t0, t0, 60000), 'reload: Sail from here reloads onto the marina');
+    check(await until(page, (t0) => performance.timeOrigin !== t0, t0, 60000), 'reload: Start here reloads onto the marina');
     await page.waitForFunction(() => window.__veliaLoading?.state === 'gone' && window.__velia?.ready && window.__velia.sailOut, null, { timeout: 240000, polling: 250 });
     const s = await page.evaluate(() => { const v = window.__velia, b = v.boat.state; return { key: v.terrainLevel.key, x: b.x, z: b.z, berthed: !!v.sea?.berthed, active0: window.__mm.active0 }; });
     check(s.key === 'south-lake' && near(s, ...HARBOUR, 40), `reload: sailing from the slip, no press on the new page (${s.key}, berthed ${s.berthed})`);

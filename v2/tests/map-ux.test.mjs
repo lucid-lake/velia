@@ -28,8 +28,8 @@ test('the reading: bearing true and distance from the boat; the position without
 });
 
 test('the bar by mode: exactly Birthplaces · Anchorages in Sail and Cruise; Regatta adds Races; no All, no Marks (owner 2026-11-25)', () => {
-  assert.deepEqual(barLayers(false).map((l) => l.word), ['Birthplaces', 'Anchorages']);
-  assert.deepEqual(barLayers(true).map((l) => l.word), ['Birthplaces', 'Anchorages', 'Races']);
+  assert.deepEqual(barLayers(false).map((l) => l.word), ['Starts', 'Anchorages']);
+  assert.deepEqual(barLayers(true).map((l) => l.word), ['Starts', 'Anchorages', 'Races']);
   assert.deepEqual(LAYERS.map((l) => l.id), ['birthplaces', 'anchorages']);
   for (const w of [...barLayers(true)].map((l) => l.word.toLowerCase())) assert.ok(!/^(all|marks|places|wildlife|your wake)$/.test(w), w);
 });

@@ -24,7 +24,7 @@ import { browserName } from '../../src/ui/feedback.js';
 import { setTipsOn } from '../../src/ui/tips.js';
 import { attractSettings } from '../../src/ui/attract.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
-import { SOON, pickStates, seedProfile } from './frontPlan.js';
+import { SOON, pickStates, seedProfile, GO_WORDS } from './frontPlan.js';
 import { isPlayed } from '../engine/modes.js';   // the picks v2 plays: the mode table's rows
 import { mountBirthplaceCard } from './birthplaceCard.js';
 import { regionsOf } from '../sim/regions.js';   // the voyage line's waters word: the start's region's name
@@ -104,6 +104,19 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   const plainWords = createWords();
   const urlPro = FLAGS.pro != null;
   seedProfile(settings);   // no skill question: a new player starts as New (Setup › Aids › your sailing changes it)
+  // the logbook over the menu (2026-12-02: it opens as a page, like Setup): html[data-log-over] lifts it over the card while it is open;
+  // Esc closes it back to the menu (its own Esc may close it first in the same key press: the flag, cleared a beat after it closes, still
+  // takes that Esc, so the menu never closes under it)
+  const asTessie = () => { const S = ui?.services, vp = S?.get('vesselPick')?.get?.(); return vp != null ? vp === 'tessie' : S?.get('played')?.as === 'tessie'; };   // the current activity is Tessie (the card's pick; else the one played)
+  const logOver = (() => {
+    const H = document.documentElement, book = () => ui?.services.get('logbook')?.logbook ?? null;
+    let watch = 0;
+    const clear = () => { clearInterval(watch); watch = 0; delete H.dataset.logOver; };
+    return {
+      open() { const l = book(); if (!l) return false; if (!document.getElementById('lk-logover-css')) { const st = document.createElement('style'); st.id = 'lk-logover-css'; st.textContent = 'html[data-log-over] .lk-log{z-index:calc(var(--lk-z-card) + 1)}'; document.head.appendChild(st); } H.dataset.logOver = ''; if (asTessie() && l.show) l.show('tessie'); else l.open(); clearInterval(watch); watch = setInterval(() => { if (!book()?.isOpen) setTimeout(clear, 0); }, 250); return true; },
+      esc() { if (!H.hasAttribute('data-log-over')) return false; const l = book(); if (l?.isOpen) l.close(); clear(); return true; },
+    };
+  })();
   const home = createHome({
     current: modes?.current ?? 'sail',
     voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
@@ -111,13 +124,18 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
     mapKeys: (e) => { const ms = ui?.services.get('mapScreen'); return !!ms?.insideHost(e.target) && !ms.plan?.contains(e.target); },   // the map's own keys (Tab, Enter, arrows, + −) reach it; the panel's conditions plate keeps the card's
-    menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
+    menuGo: { logbook: logOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu
+    menuEsc: () => logOver.esc() || !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
     handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)
     canEnter: () => buildGate.ready,   // a phone: Sail, Cruise and Regatta start once every pipeline is built (a tap before is remembered); a tablet or a desktop: at once
     modeSelects: () => document.documentElement.dataset.mapCard === 'panel',   // the desktop and tablet panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): a mode press selects, Set sail starts it, Resume in play; the phone card keeps a tap entering
     remembered: () => settings.get('lastMode'),   // the mode last entered is lit first on the panel (?mode= wins)
-    goWord: 'Set sail',
+    goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in; in play Resume, or the word of a changed pick
+      const S = ui?.services, tessie = S?.get('vesselPick')?.get?.() === 'tessie', word = tessie ? GO_WORDS.tessie : GO_WORDS[mode] ?? GO_WORDS.sail;
+      if (!menu) return word;
+      return changed || tessie !== (S?.get('played')?.as === 'tessie') ? word : null;
+    },
     welcome: false,   // no "How do you sail?" and no "show the welcome again" (owner, 2026-11-21): the profile lives in Setup
     pickToEnter: true,   // no ENTER button on the first card (menuCard.js removes it); a desk lights Sail and Enter starts it (deskEnter below, owner 2026-11-17), touch has no lit mode
     settings,
@@ -155,6 +173,15 @@ export function installFront({ settings, B, windField = null, clock, views = nul
 
   // the settings v2 can apply now
   const tutorials = mountTutorials(root);   // v1 keeps its Tutorials list; v2's page is the chaptered sheet
+  // the links row follows the current activity (the one lit on the card; in play, the one played): as Tessie, Keys opens her tab and
+  // Tutorial her chapter (the Logbook her page: logOver.open). Sail: as before
+  root.addEventListener('click', (e) => {
+    const t = e.target?.closest?.('.lk-links > [data-go=keys], .lk-links > [data-go=tutorials]'); if (!t || !asTessie()) return;
+    setTimeout(() => {
+      if (t.dataset.go === 'keys') root.querySelector('.pg[data-page=keys] [role=tab][data-tab=tessie]')?.click();
+      else { const c = root.querySelector('.tu-c[aria-labelledby=tu-h-tessie]'); if (c) tutorials.show(+c.dataset.ch); }
+    }, 0);
+  });
   mountAbout(root, { versionLine: V2_NEWS.versionLine });
   // owner 2026-11-19: About has no classic link and no loading report link (the no-WebGPU page, v2/start.js, still links /classic/; ?loadreport=1 and the long press still open the report)
   const menuCard = mountMenuCard(root, home, { race: modes?.race ? { now: () => modes.race(), leave: () => modes.leaveRace() } : null });   // Leave race (owner 2026-11-20): the row in play during a race
