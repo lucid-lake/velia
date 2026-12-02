@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildHarbour, dynamicHarbour, slipPose, STRIDE, PART, TIERS, HARBOUR } from '../render/harbourMesh.js';
+import { buildHarbour, dynamicHarbour, slipPose, STRIDE, PART, TIERS, HARBOUR, TAG } from '../render/harbourMesh.js';
 import { nearHarbour, RANGE } from '../render/harbour.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { listBirthplaces } from '../sim/birthplace.js';
@@ -33,7 +33,7 @@ const DEG = Math.PI / 180;
 // the vertices of a built mesh: position (world), normal, part
 function verts(M) {
   const f = new Float32Array(M.V), i8 = new Int8Array(M.V), u8 = new Uint8Array(M.V), n = M.verts;
-  return Array.from({ length: n }, (_, k) => { const o = k * STRIDE; return { p: [f[o / 4] + M.origin[0], f[o / 4 + 1], f[o / 4 + 2] + M.origin[1]], n: [i8[o + 12] / 127, i8[o + 13] / 127, i8[o + 14] / 127], part: u8[o + 16] }; });
+  return Array.from({ length: n }, (_, k) => { const o = k * STRIDE; return { p: [f[o / 4] + M.origin[0], f[o / 4 + 1], f[o / 4 + 2] + M.origin[1]], n: [i8[o + 12] / 127, i8[o + 13] / 127, i8[o + 14] / 127], part: u8[o + 16], ground: u8[o + 19] / TAG.groundK, eave: i8[o + 15] / TAG.eaveK }; });
 }
 const VF = verts(FULL);
 
@@ -81,8 +81,8 @@ test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn 
   assert.equal(LITE.counts.piles, H.piles.length); assert.equal(LITE.counts.buildings, 4); assert.equal(LITE.counts.lights, 2); assert.ok(LITE.counts.cars <= 8);
 });
 
-test('budgets: the full tier under 40k triangles, the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
-  assert.ok(FULL.I.length / 3 < 40000, `full ${FULL.I.length / 3}`);
+test('budgets: the full tier under 52k triangles (40k before the shore buildings\' gutters, drip beds and foundation shrubs), the lite (a phone, and every device\'s far level) under 15k: one draw, no new download but the 15 kB plan; the shadow caster draws only the buildings (their plinths and railings too) and the canopy', () => {
+  assert.ok(FULL.I.length / 3 < 52000, `full ${FULL.I.length / 3}`);
   assert.ok(LITE.I.length / 3 < 15000, `lite ${LITE.I.length / 3}`);
   assert.ok(LITE.V.byteLength < 0.6e6, `lite vertex bytes ${LITE.V.byteLength}`);
   const casters = new Set([PART.wall, PART.roof, PART.trim, PART.soffit, PART.glass, PART.door, PART.terrace, PART.rail, PART.canopy, PART.pump, PART.pole, PART.lamp, PART.concrete, PART.metal, PART.timber]);
@@ -164,4 +164,18 @@ test('device policy: the full harbour on a desktop and a tablet, the lite one on
   assert.equal(tier('desktop'), 'full');
   assert.equal(tier('iphoneTurned'), 'lite');
   assert.equal(tier('iphoneTurned', true), 'full');
+});
+
+test('the shore buildings weather from their own ground and eave: each house\'s walls carry its ground and eave line (the end walls the ridge, flagged negative), nothing else does; gutters, drip beds and foundation shrubs on the full tier, beds without shrubs on the lite', () => {
+  const lodge = H.shore.buildings.find((b) => b.kind === 'lodge');
+  const e = lodge.dir, near = VF.filter((v) => { if (v.part !== PART.wall) return false; const dx = v.p[0] - lodge.x, dz = v.p[2] - lodge.z; return Math.abs(dx * e[0] + dz * e[1]) < lodge.w / 2 + 0.2 && Math.abs(-dx * e[1] + dz * e[0]) < lodge.d / 2 + 0.2; });
+  const long = near.filter((v) => Math.abs(v.n[0] * e[0] + v.n[2] * e[1]) < 0.1), ends = near.filter((v) => Math.abs(v.n[0] * e[0] + v.n[2] * e[1]) > 0.9);
+  assert.ok(long.length > 0 && ends.length > 0);
+  for (const v of long) { assert.ok(Math.abs(v.ground - (lodge.y - 0.6)) < 0.07, `ground ${v.ground}`); assert.ok(Math.abs(v.eave - (lodge.y + lodge.h)) < 0.07, `eave ${v.eave}`); }
+  for (const v of ends) assert.ok(v.eave < -(lodge.y + lodge.h), `end wall ${v.eave}`);
+  for (const v of VF.filter((q) => q.part === PART.deck || q.part === PART.pile)) assert.equal(v.eave, 0);
+  const count = (M, part, code) => verts(M).filter((v) => v.part === part).length;
+  assert.ok(count(FULL, PART.shrub) > 500, 'shrubs on the full tier');
+  assert.equal(count(LITE, PART.shrub), 0);
+  assert.equal(H.shore.buildings.every((b) => Array.isArray(b.ring) && b.ring.every((g) => g > 0.3 && g < b.y)), true);
 });

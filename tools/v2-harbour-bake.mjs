@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { houseRing } from '../v2/render/harbourMesh.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const HARBOUR_FILE = resolve(ROOT, 'v2/assets/towns/harbour.json');
@@ -153,7 +154,10 @@ export function shorePlan(depthAt, S) {
     // the floor: the footprint's highest corner (a plinth takes the fall), its lowest for the base
     let lo = Infinity, hi = -Infinity;
     for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) { const x = b.at[0] + ax[0] * u * b.w - ax[1] * v * b.d, z = b.at[1] + ax[1] * u * b.w + ax[0] * v * b.d, g = ground(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    return { kind: b.kind, x: b.at[0], z: b.at[1], y: r2(hi + 0.15), base: r2(lo - 0.3), dir: [r4(ax[0]), r4(ax[1])], w: b.w, d: b.d, h: b.h, storeys: b.storeys, roof: b.roof, wall: b.wall };
+    const rec = { kind: b.kind, x: b.at[0], z: b.at[1], y: r2(hi + 0.15), base: r2(lo - 0.3), dir: [r4(ax[0]), r4(ax[1])], w: b.w, d: b.d, h: b.h, storeys: b.storeys, roof: b.roof, wall: b.wall };
+    // the ground round it (the drip bed's and the shrubs' heights: render/harbourMesh.js houseRing)
+    rec.ring = houseRing(rec).world.map(([x, z]) => ground(x, z));
+    return rec;
   });
   // the rental craft: kayaks, paddleboards on two racks and a row of pedal boats on the sand, along the line a → b
   const re = unit(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]), rl = Math.hypot(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]);

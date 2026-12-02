@@ -801,6 +801,15 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   dark room behind the glass, steep shingle or standing-seam roofs with relief, a fieldstone chimney on the lodge, timber railings
   with balusters, a stoop at each door. Pedal boats: twin floats, a deck, a seat tub with two backs, the wheel's hump, a stick.
   Duff discs under the shore's pines.
+- Weathered, not model-village (2026-12-02): each house's vertices carry its ground and eave line (harbourMesh.js TAG: two spare
+  bytes; an end wall or gable flags its ridge negative), so the shader lays the soil and rain splash up the walls with a ragged top,
+  drip streaks from the eave, the eave's occlusion and its cast shadow on the long walls (0.8 m over the sun's tangent: the shadow
+  map is too coarse for it). Roofs show their age at every distance (broad faded patches, runoff streaks, shingle bundles each a
+  little off, needle drifts, dirt toward the eave, a ridge cap); siding in runs of boards each its own stain; trim an aged warm
+  white. Geometry: a gutter on each eave with two downspouts and kick-outs; a bark-mulch drip bed round each building on the
+  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); foundation shrubs (clusters of 3 to 5 balls, three
+  plants' greens) along the walls but the porch sides, full tier only. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
+  data), lite 14.1k to 14.9k; the plan +540 B; the scene pass +0.05 ms in an ABBA at the slip (noise level, load 8.5).
 
 ## The low shore's ground (render/terrain.js, the whole lake)
 
