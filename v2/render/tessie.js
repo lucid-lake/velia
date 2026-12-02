@@ -100,7 +100,49 @@ fn jawK(p: vec3f) -> f32 {
   return behind * below * (1.0 - smoothstep(JAW_HINGE - 0.15, JAW_HINGE, p.x));
 }
 struct Posed { p: vec3f, n: vec3f }
-fn pose(p: vec3f, n: vec3f, m: vec4f) -> Posed {
+// the body's sculpt over the Blender rest pose (wallpaper round 2: the torso's loops broke the water as round domes, glass balls
+// against a low sun, and the neck read as an even tube): a keeled back (a dorsal ridge on the midline, the flanks drawn in a
+// little above the waterline), the scute row raised along the ridge (one every SC_STEP m, as the material's), the girth uneven
+// along her (two octaves of a 1D noise), the neck a touch slimmer toward the head. Only the body (m.b under 0.2: never the fins,
+// eyes or barbels); the normal follows by finite differences. Rest metres: x along the spine from the snout, y up, z left
+const SC_STEP = 0.75;
+fn scH(x: f32) -> f32 { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
+fn scN(x: f32) -> f32 { let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f); return mix(scH(i), scH(i + 1.0), u); }
+fn sculptAt(p: vec3f) -> vec3f {
+  let x = p.x;
+  let body = smoothstep(0.9, 1.6, x) * (1.0 - smoothstep(17.0, 19.0, x));   // none on the head or the tail's tip
+  if (body <= 0.0) { return p; }
+  let rad = max(length(p.yz), 0.05);
+  let torso = smoothstep(2.6, 4.2, x);   // 0 the neck, 1 the back and tail
+  // the girth: uneven along her (±6 %, ±3 %), the neck slimmer toward the head (to −10 % at the throat)
+  var g = 1.0 + 0.12 * (scN(x * 0.55 + 3.0) - 0.5) + 0.06 * (scN(x * 1.9 + 11.0) - 0.5);
+  g = g * mix(mix(0.90, 1.0, smoothstep(1.0, 3.0, x)), 1.0, torso);
+  var q = vec3f(x, p.y * g, p.z * g);
+  // the keel: above the waterline line the flanks come in, the midline rises (a ridge, its height uneven along her)
+  let up = clamp(p.y / rad, 0.0, 1.0);
+  let mid = exp(-pow(p.z / (0.38 * rad), 2.0));
+  let ridgeH = rad * mix(0.07, 0.20, torso) * (0.65 + 0.7 * scN(x * 0.8 + 5.0));
+  let sc = pow(max(sin(x * 3.14159265 / SC_STEP), 0.0), 3.0) * torso;   // the scute row: a knob every SC_STEP m
+  q.y = q.y + (ridgeH + 0.02 * rad * sc) * mid * up * up;
+  q.z = q.z * (1.0 - 0.10 * up * torso);
+  return mix(p, q, body);
+}
+fn sculpt(p: vec3f, n: vec3f, m: vec4f) -> Posed {
+  var o: Posed; o.p = p; o.n = n;
+  if (m.b >= 0.2) { return o; }
+  let e = 0.03;
+  let c = sculptAt(p);
+  // the normal: the displacement's gradient along the surface (two tangents off the normal), by finite differences
+  let t1 = normalize(cross(n, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.x) > 0.9)));
+  let t2 = cross(n, t1);
+  let a = sculptAt(p + t1 * e) - c; let b = sculptAt(p + t2 * e) - c;
+  var nn = normalize(cross(a, b));
+  if (dot(nn, n) < 0.0) { nn = -nn; }
+  o.p = c; o.n = nn;
+  return o;
+}
+fn pose(p0: vec3f, n0: vec3f, m: vec4f) -> Posed {
+  let sp = sculpt(p0, n0, m); let p = sp.p; let n = sp.n;
   var o: Posed; o.p = p; o.n = n;
   let amp = TU.q.w; let gape = TU.r.x;
   if (amp > 0.0 && m.b > 0.2 && m.b <= 0.5) {
@@ -186,6 +228,9 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   var o: Mat;
   let rp = v.rest; let nr = normalize(v.nr); let m = v.m;
   let part = m.b;
+  // wallpaper round 2: a sighting wears the played look's wet back too (wet stone hides its feldspar; the speckled granite domes
+  // read as bread loaves in a low sun): DAMP of it, the played player all of it
+  let damp = max(TU.q.y, 0.75);
   let scute = clamp(max(m.r, m.g * 0.85), 0.0, 1.0);
   let fw = length(fwidth(rp));
   let fineK = (1.0 - smoothstep(0.02, 0.09, fw)) * sharp * sharp;   // the fine detail fades before it shimmers (a pixel over 2–9 cm), and under the water as her image scatters
@@ -199,13 +244,13 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   var gran = mix(vec3f(0.085, 0.080, 0.070), vec3f(0.19, 0.185, 0.17), vnoise3(rp * 2.2) * 0.7 + 0.3 * hash3(vec3f(sid, 1.0, 2.0)));
   // salt-and-pepper: pale feldspar and dark specks (2–3 cm cells)
   let sp = hash3(floor(rp * 55.0));
-  gran = mix(gran, vec3f(0.42, 0.41, 0.38), step(0.86, sp) * fineK * 0.85 * (1.0 - 0.85 * TU.q.y));   // played: her wet back hides the pale specks
-  gran = mix(gran, vec3f(0.025, 0.024, 0.022), step(sp, 0.12) * fineK * 0.8);
+  gran = mix(gran, vec3f(0.42, 0.41, 0.38), step(0.86, sp) * fineK * 0.85 * (1.0 - 0.85 * damp));   // played: her wet back hides the pale specks
+  gran = mix(gran, vec3f(0.025, 0.024, 0.022), step(sp, 0.12) * fineK * 0.8 * (1.0 - 0.6 * damp));
   let sk = smoothstep(0.05, 0.6, scute);
   var alb = mix(skin, gran, sk);
   // the pale mineral crust in the scutes' rims and cavities
   let rim = smoothstep(0.03, 0.10, scute) * (1.0 - smoothstep(0.16, 0.34, scute));
-  alb = mix(alb, vec3f(0.40, 0.38, 0.34) * (0.8 + 0.3 * fine), rim * (0.45 + 0.4 * vnoise3(rp * 5.0)) * (1.0 - 0.7 * TU.q.y));
+  alb = mix(alb, vec3f(0.40, 0.38, 0.34) * (0.8 + 0.3 * fine), rim * (0.45 + 0.4 * vnoise3(rp * 5.0)) * (1.0 - 0.7 * damp));
   // crustose lichen on the sun-facing scutes: pale grey-green patches, now and then ochre
   let lich = smoothstep(0.56, 0.70, fbm3(rp * 1.8 + 3.0)) * smoothstep(0.1, 0.7, nr.y) * sk;
   let ochre = step(0.78, vnoise3(rp * 0.7 + 11.0));
@@ -221,7 +266,7 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   // the leathery wrinkles round her body (between the scutes) and the scutes' pitted grain: a small normal tilt
   let fr = frameAt(rp.x);
   let wr = sin(rp.x * 38.0 + 6.0 * vnoise3(rp * 3.0)) * (1.0 - sk) * fineK;
-  n = normalize(n + fr.t * wr * 0.22 + (fr.up * (fine - 0.5) + fr.left * (vnoise3(rp * 13.0 + 5.0) - 0.5)) * 0.35 * fineK);
+  n = normalize(n + fr.t * wr * 0.10 * (0.3 + 0.7 * vnoise3(rp * 1.3 + 2.0)) + (fr.up * (fine - 0.5) + fr.left * (vnoise3(rp * 13.0 + 5.0) - 0.5)) * 0.35 * fineK);
   alb = mix(mix(skin, gran, sk) * 0.9 + vec3f(0.004), alb, sharp);   // under the water the speckle, lichen and scars blur into her mean tone
   // the parts: small dark eyes (a wet highlight), fins in the skin's colour, darker
   alb = alb * (1.0 - creaseDark(rp));   // the mouth's crease darkens as the jaw opens
@@ -232,14 +277,15 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   let h = v.oy;
   let wl = 1.0 - smoothstep(0.0, 0.45, h);
   let drip = smoothstep(0.60, 0.78, vnoise3(vec3f(rp.x * 7.0, rp.y * 0.7 - TU.p.w * 0.25, rp.z * 7.0))) * smoothstep(0.0, 0.5, h);
-  let fresh = exp(-TU.p.z / 9.0);
+  let fresh = exp(-TU.p.z / 24.0);   // wallpaper round 2: dries over half a minute, not nine seconds (she read as dry stone)
   var wet = clamp(max(wl, max(fresh * 0.75, drip * mix(0.35, 0.9, fresh))), 0.0, 1.0);
+  wet = max(wet, 0.32 * smoothstep(-0.2, 0.2, h));   // a lake animal's skin stays damp: a soft sheen on her above the water, never matte stone
   if (part > 0.5 && part < 0.8) { wet = 1.0; }
   // played (TU.q.y: the player swims her, close behind her back): wet stone hides its feldspar, so the speckle and the crust calm into her
   // tone and the film shines: an animal's wet back, not a dry boulder (the sightings' look unchanged)
-  wet = max(wet, 0.9 * TU.q.y * smoothstep(-0.2, 0.2, h));   // her back above the water is wet all the while the player swims her
-  alb = mix(alb, mix(skin, gran * 0.7, sk), 0.85 * wet * TU.q.y);
-  o.alb = alb * (1.0 - 0.42 * wet); o.rough = mix(rough, mix(0.22, 0.14, TU.q.y), wet); o.n = n; o.f0 = 0.02; o.wet = wet;
+  wet = max(wet, 0.9 * damp * smoothstep(-0.2, 0.2, h));   // her back above the water is wet all the while the player swims her
+  alb = mix(alb, mix(skin, gran * mix(0.7, 0.42, damp * (1.0 - TU.q.y)), sk), 0.9 * wet * damp);   // wet granite goes dark (a sighting's: the played look keeps its 0.7)
+  o.alb = alb * (1.0 - 0.42 * wet); o.rough = mix(rough, mix(0.22, 0.14, damp), wet); o.n = n; o.f0 = 0.02; o.wet = wet;
   return o;
 }
 fn shade(world: vec3f, M: Mat) -> vec3f {
