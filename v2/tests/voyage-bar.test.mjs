@@ -21,7 +21,7 @@ test('the shell: the boat and Tessie inline in the loading line, before any scri
 
 test('reduced motion: no bob, no surfacing, only the position', () => {
   assert.match(VOYAGE_CSS, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.lk-tw[^}]*animation:none/);
-  assert.match(VOYAGE_CSS, /\.lk-psloop\{[^}]*left:calc\(var\(--p\) \* 100%\)/);
+  assert.match(VOYAGE_CSS, /\.lk-psloop\{[^}]*left:calc\(var\(--gw\) \* 3\.6 \+ var\(--p\) \* \(100% - var\(--gw\) \* 5\.4\)\)/);
 });
 
 test('the helper: the markup for another screen, --p and aria-valuenow', () => {

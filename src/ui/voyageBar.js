@@ -5,6 +5,8 @@
 // chart mark's style: cream ink, gold scutes). Calm, never a cartoon: one slow bob, one slow surfacing; under reduced motion
 // nothing moves but the position. Inline SVG and CSS only: no request, it paints with the shell before any script.
 // The line spans the whole width of its box (owner, 2026-11-25: the bar starts at the far left and ends at the far right): no side margin.
+// The glyph group (Tessie's wake 3.53 glyph widths behind the sloop's middle, the kayak's paddle 1.74 ahead) travels inside the
+// line at every --p: from 3.6 widths in at 0 to 1.8 widths short of the end at 1, so no part of it leaves the screen.
 // Single source: tools/loading_shell.py inlines VOYAGE_CSS and VOYAGE_SVG (between their backticks) into the shell, so the boot
 // screen of index.html, demos/loading.html and v2/index.html carry it; another screen (a card's loading line) builds the same
 // markup with voyageBarHtml() and moves it with setVoyage().
@@ -15,7 +17,7 @@
 export const VOYAGE_CSS = `.lk-line{position:relative;height:2px;margin:0;background:rgb(var(--lk-cream) / .3);border-radius:1px;box-shadow:0 4px 0 -1.5px rgb(var(--lk-cream) / .14)}
     .lk-line::before{content:'';position:absolute;left:0;right:0;top:-3px;height:8px;background:repeating-linear-gradient(90deg,rgb(var(--lk-cream) / .28) 0 1px,transparent 1px 10%);pointer-events:none}
     .lk-sailed{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgb(var(--lk-cream) / .92);transform-origin:0 50%;transform:scaleX(var(--p));border-radius:1px}
-    .lk-psloop{position:absolute;left:calc(var(--p) * 100%);top:50%;width:clamp(28px,3.2vh,40px);height:auto;transform:translate(-50%,-78%);color:var(--lk-ink);filter:drop-shadow(0 1px 4px rgb(var(--lk-brand-navy) / .6))}
+    .lk-psloop{--gw:clamp(28px,3.2vh,40px);position:absolute;left:calc(var(--gw) * 3.6 + var(--p) * (100% - var(--gw) * 5.4));top:50%;width:var(--gw);height:auto;transform:translate(-50%,-78%);color:var(--lk-ink);filter:drop-shadow(0 1px 4px rgb(var(--lk-brand-navy) / .6))}
     #lk-load .lk-psloop svg{display:block;width:100%;height:auto;overflow:visible;animation:lk-pbob 3.6s ease-in-out infinite}
     .lk-psloop .s,.lk-psloop .h,.lk-psloop .tb{fill:rgb(var(--lk-brand-navy));stroke:rgb(var(--lk-cream));stroke-width:6;stroke-linejoin:round}
     .lk-psloop .k{fill:none;stroke:rgb(var(--lk-cream));stroke-width:3;stroke-linecap:round;opacity:.75}
