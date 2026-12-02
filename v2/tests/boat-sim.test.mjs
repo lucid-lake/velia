@@ -17,7 +17,7 @@ const flat = waterFor(() => 0);
 const deep = () => -40;
 
 test('starts at a birthplace on the reach rule (Off Fannette) and sails: under way, heeled, the sails drawing, the pilot holding the reach', () => {
-  // a reach birthplace (v2/sim/birthplace.js; the first visit's is the marina's slip, tied up): Off Fannette, 105° off the live wind, the island on the bow
+  // a reach birthplace (v2/sim/birthplace.js; the first visit's): Off Fannette, 105° off the live wind, the island on the bow
   // side; the wind from 200° (the afternoon's). The waters file's `start` (1200, −1050, 251°) stays the URL pin and v1's
   const row = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'fannette');
   const pose = birthPose(row, { windDeg: 200 });

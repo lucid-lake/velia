@@ -21,7 +21,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, profile: 'sail' })); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const Q = 'mode=sail&hour=17.5&seed=1&attract=0&chatter=0&windspeed=5&winddir=225';
+const Q = 'mode=sail&hour=17.5&seed=1&attract=0&chatter=0&windspeed=5&winddir=225&birth=harbour';   // the marina picked (the first visit starts on open water Off Fannette)
 const BERTH = [12897.15, 1.5, -552.81], GAP = [12886.7, 1, -568.1], HEAD = [12887.4, 1.4, -579.6];   // src/waters/tahoe-emerald.json, v2/assets/towns/harbour.json
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 const open = async (url, { reduced = false } = {}) => {

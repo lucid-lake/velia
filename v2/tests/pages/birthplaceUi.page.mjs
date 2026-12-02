@@ -1,6 +1,6 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
 //   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's
-//                       Lakeside Marina lit (the float plan's start row names it, she lies in its slip), Tessie's small mark on Off Fannette's pin; then on a bay
+//                       Off Fannette lit (the float plan's start row names it, she is there on open water), Tessie's small mark on Off Fannette's pin; then on a bay
 //                       page (?birth=fannette: a pick on another detail level reloads the page) hover lifts the name; a click picks Off Fannette (the start row
 //                       updates, she is there at once) and opens its card, Sail enters and she starts at that birthplace
 //   in play             Esc: the same screen: the pins, a click opens the small card, "Start here" moves her under the veil, the menu
@@ -53,9 +53,9 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // every birthplace in the first view
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
   check(pins.length === 6 && sur === 0, `desk: six pins on the map and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
-  check(await page.evaluate(() => window.__velia.birthplaces.current === 'harbour'), `desk: the first visit's Lakeside Marina is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
-  check(await startRow(page) === 'Lakeside Marina', `desk: the float plan's start row (${await startRow(page)})`);
-  check(near(await boat(page), ROW.harbour, 5), `desk: she lies in the marina's slip (${JSON.stringify(await boat(page))})`);
+  check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
+  check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row (${await startRow(page)})`);
+  check(near(await boat(page), ROW.fannette) && !(await page.evaluate(() => !!window.__velia.sea?.berthed)), `desk: she is Off Fannette on open water, not tied up (${JSON.stringify(await boat(page))})`);
   check(pins.filter((p) => p.mark).map((p) => `${p.id}:${p.mark}`).join() === 'bp-fannette:Tessie', `desk: Tessie's small mark rides on the Off Fannette pin alone (${pins.filter((p) => p.mark).map((p) => p.id + ':' + p.mark)})`);
   check(errors.length === 0, `desk first visit: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();

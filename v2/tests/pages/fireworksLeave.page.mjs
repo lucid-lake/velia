@@ -59,7 +59,7 @@ async function open() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-  await page.goto(`${BASE}/?mode=sail&hour=19.25&fireworks=1&seed=1&attract=0&music=0&once=0&kayaks=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=sail&hour=19.25&fireworks=1&seed=1&attract=0&music=0&once=0&kayaks=0&birth=harbour`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.ready === true && window.__velia.m4?.ui?.dayClock && window.__velia.fireworks && window.__velia.boat?.sim?.t > 1, null, { timeout: 240000, polling: 200 });
   await page.keyboard.press('Shift');   // a gesture: the show's audio context may start
   return { page, errors };

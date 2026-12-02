@@ -1,6 +1,6 @@
 // The menu and the start screen stay responsive on a birthplace change (1728 x 1000 at 2x, a laptop's Retina window, mouse, the real v2 page):
 //   start screen   after the first load, the first 12 s untouched, then a pick of two other pins on the start's level (UIHANG_LEVEL:
-//                  south, the first visit's Lakeside Marina, by default; bay, Off Fannette's): she moves behind the card
+//                  south, Lakeside Marina (?birth=harbour), by default; bay, Off Fannette's): she moves behind the card
 //   in play        Sail, Esc to the menu, a pin, "Start here"; then Esc again, the menu idle and the mouse over the map
 // Each step records the long animation frames (PerformanceObserver 'long-animation-frame', with their scripts under --verbose)
 // and every frame interval; a step fails on a frame over LIMIT ms or a median interval over MEDIAN ms (the zoomed-in map's
@@ -29,7 +29,7 @@ const WATCH = () => {
 };
 const LEVELS = {   // a start on each detail level: [query, the two start-screen picks, the in-play pick]
   bay: ['&birth=fannette', ['vikingsholm', 'fannette'], 'vikingsholm'],
-  south: ['', ['ski-run', 'harbour'], 'ski-run'],
+  south: ['&birth=harbour', ['ski-run', 'harbour'], 'ski-run'],
 };
 const LEVEL = process.env.UIHANG_LEVEL ?? 'south';
 const [EXTRA, PICKS, PLAYPICK] = LEVELS[LEVEL];

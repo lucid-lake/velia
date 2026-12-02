@@ -7,7 +7,7 @@
 //                                                                 (Midday), weather (Clear) and wind (level 2) kept
 //   saved Lakeside Marina, one click on Vikingsholm, Start here   one reload onto the bay's level, under way off Vikingsholm
 //   saved Lakeside Marina, a double click on Vikingsholm          the same: one reload, under way off Vikingsholm with no further press
-//   site data blocked (a real profile), a first visit's click on Vikingsholm, Start here   one reload, its address ?birth=vikingsholm,
+//   site data blocked (a real profile), a first visit's click on Lakeside Marina, Start here   one reload, its address ?birth=harbour,
 //                                                                 opening at Vikingsholm on the bay's level; the new load drops ?birth=
 // Run by `npm run test:pages:v2 -- pickReload` (LAKESHORE_BASE set), or node v2/tests/pages/pickReload.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -144,17 +144,17 @@ try {
       check(blocked, 'blocked: the profile blocks site data (the head\'s store in memory stands in)');
       await home(page);
       const b0 = await state(page);
-      check(b0.key === 'south-lake' && b0.current === 'harbour', `blocked: a first visit opens at Lakeside Marina (${b0.key}, ${b0.current})`);
-      const t0 = await origin(page), at = await pinAt(page, 'vikingsholm');
+      check(b0.key === 'bay' && b0.current === 'fannette', `blocked: a first visit opens Off Fannette, in the bay (${b0.key}, ${b0.current})`);
+      const t0 = await origin(page), at = await pinAt(page, 'harbour');
       await page.mouse.click(at.x, at.y);
       await page.waitForTimeout(1500);
-      check((await origin(page)) === t0 && (await state(page)).selected === 'bp-vikingsholm', 'blocked: one click selects Vikingsholm, no reload');
+      check((await origin(page)) === t0 && (await state(page)).selected === 'bp-harbour', 'blocked: one click selects Lakeside Marina, no reload');
       await page.click('.lk-livechart .lkc-card .go');
       check(await reloaded(page, t0), 'blocked: Start here reloads');
-      check(new URL(loads[1] ?? 'http://x/').searchParams.get('birth') === 'vikingsholm', `blocked: the reload's address carries the pick (${loads[1]})`);
+      check(new URL(loads[1] ?? 'http://x/').searchParams.get('birth') === 'harbour', `blocked: the reload's address carries the pick (${loads[1]})`);
       await home(page).catch(() => sailing(page));
       const s = await state(page);
-      check(loads.length === 2 && s.key === 'bay' && s.current === 'vikingsholm' && near(s, ROW.vikingsholm, 120), `blocked: one reload onto the bay's level at Vikingsholm (${loads.length} loads, ${s.key}, ${s.current}, ${Math.round(s.x)}, ${Math.round(s.z)})`);
+      check(loads.length === 2 && s.key === 'south-lake' && s.current === 'harbour' && near(s, ROW.harbour, 120), `blocked: one reload onto South Lake's level at Lakeside Marina (${loads.length} loads, ${s.key}, ${s.current}, ${Math.round(s.x)}, ${Math.round(s.z)})`);
       const href = await page.evaluate(() => location.href);
       check(!new URL(href).searchParams.has('birth') && new URL(href).searchParams.get('seed') === '1', `blocked: the new load drops ?birth= from the address, keeps the rest (${href})`);
       await page.waitForTimeout(2000);

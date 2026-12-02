@@ -76,15 +76,15 @@ try {
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
     await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&kayaks=0&birth=harbour`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
     await page.waitForTimeout(500);
-    // a first visit holds South Lake's level (Lakeside Marina's slip): the pick reloads the page onto the bay's level, into Regatta
+    // a marina start (?birth=harbour) holds South Lake's level (Lakeside Marina's slip): the pick reloads the page onto the bay's level, into Regatta
     const lvl0 = await page.evaluate(() => window.__velia.terrainLevel?.key);
     await Promise.all([page.waitForEvent('load', { timeout: 60000 }), pickMode(page, 'regatta')]);
     await page.waitForFunction(() => window.__velia?.regatta?.r?.on, null, { timeout: 240000, polling: 200 }).catch(() => {});
     const lvl1 = await page.evaluate(() => window.__velia.terrainLevel?.key);
-    check(lvl0 === 'south-lake' && lvl1 === 'bay', `the card's Regatta pick on a first visit: reloaded onto the bay's level (${lvl0} → ${lvl1})`);
+    check(lvl0 === 'south-lake' && lvl1 === 'bay', `the card's Regatta pick on a marina start: reloaded onto the bay's level (${lvl0} → ${lvl1})`);
     const hub = await page.evaluate(() => ({ open: window.__velia.regatta.r.hubOpen, shown: !!document.querySelector('#rgh:not([hidden])') }));
     check(hub.open && hub.shown, `the card's Regatta pick: the hub first (owner 2026-11-16) (${JSON.stringify(hub)})`);
     await page.click('#rgh .go'); await page.waitForTimeout(1200);

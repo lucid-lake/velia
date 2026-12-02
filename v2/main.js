@@ -841,7 +841,7 @@ async function boot() {
   // boat facing the barges (from the start: about 60°, the mouth dead ahead) unless the URL gives a heading; every other start as before.
   // The show beside the mast (fix/v2-fireworks-view-clouds): 18° off the show, the side clear of the wind (sim/fireworksSite.js SHOW_VIEW)
   // Round 2: the show's own start in deep water (sim/fireworksSite.js SHOW_START; the shoal assist bore her off the shelf). A page opened
-  // in the show with no chosen place (a first visit: the marina's slip otherwise) takes the show's start; a saved pick, ?birth= or ?start=
+  // in the show with no chosen place (a first visit: Off Fannette otherwise) takes the show's start; a saved pick, ?birth= or ?start=
   // win over it (the player's or the URL's choice)
   const showStart = !cruiseBoot && !raceBoot && flags.birth == null && (!birthAt || birthAt.source === 'first') ? plugins.first('start.pose', P.hour) : null;   // the list's show start (living/lakePlugins.js FIREWORKS start.pose)
   if (showStart) {

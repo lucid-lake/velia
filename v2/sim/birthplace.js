@@ -31,7 +31,7 @@ export const BIRTH = Object.freeze({
   camHoldS: 3,        // s of sim the camera holds on the hero before its chase brings it back behind her (followCamera.js FOLLOW.chaseRate)
   showIronsDeg: 50,   // the fireworks evening's heading never closer to the wind than this
   speed: 2.75,        // m/s: she has way on (today's start)
-  first: 'harbour',   // the first visit's row (owner: the game starts from the marina, like a real sailing game: Lakeside Marina, tied up in its slip)
+  first: 'fannette',  // the first visit's row (2026-12-02): open water Off Fannette, under way, the island and the tea house in view; Lakeside Marina stays a start to pick
   quietS: 15,         // the stage's quiet after a move (v2/stage/director.js quiet)
   // the move's veil: the time pick's (v2/ui/dayClock.js FADE; v2/tests/birthplace.test.mjs holds them equal), real s
   veil: Object.freeze({ outS: 0.35, holdS: 0.05, inS: 0.45 }),
@@ -56,7 +56,7 @@ const berthOf = (b) => ({ x: b.x, z: b.z, headingDeg: b.headingDeg, basin: Array
 export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) && Number.isFinite(pose.berth.z);
 
 // other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour; an old saved or flagged
-// 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was now that the first row is the marina)
+// 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was)
 export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette' });
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)

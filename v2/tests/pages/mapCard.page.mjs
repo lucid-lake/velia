@@ -1,7 +1,7 @@
 // The card on the live map (Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js), on the real v2 page:
 //   1280 × 720, mouse   the entrance: the live chart fills the window behind the slim left panel (VELIA, the voyage line, the mode pill,
-//                       CHART LOG KEYS SETUP, one foot row); the first visit is one tap (Sail): the map zooms into the Lakeside Marina pin and she
-//                       starts in its slip; on a bay page (BAY: ?birth=fannette, as a pick on another detail level reloads the page) a pin
+//                       CHART LOG KEYS SETUP, one foot row); the first visit is one tap (Sail): the map zooms into the Off Fannette pin and she
+//                       starts there on open water, under way; on a bay page (BAY: ?birth=fannette, as a pick on another detail level reloads the page) a pin
 //                       tapped is the pick (the voyage line follows) and Sail then starts there; the zoom-in runs (about 0.9 s) and the page
 //                       ends in play; reduced motion is a cut
 //   in play             Esc opens the same screen centred on the boat, the panel never covers her, the ground is glass over the live lake;
@@ -48,7 +48,7 @@ const pinAt = (page, id) => page.evaluate((id) => { const r = window.__velia.m4.
 const rect = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, sel);
 const near = (b, [x, z], m = 90) => Math.hypot(b.x - x, b.z - z) < m;
 const PLACE = { fannette: [210, 50], vikingsholm: [-220, 220], harbour: [12897.15, -552.81] };
-// a page that starts in the bay (the first visit starts at Lakeside Marina on South Lake's level; a pin picked on the entrance in another
+// a page that starts in the bay (the first visit starts Off Fannette in the bay too; a pin picked on the entrance in another
 // level reloads the page, and WELCOMED would wipe that pick): the tests of the bay's pins start here
 const BAY = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette';
 // the panel (desktop, tablet): a mode press selects it and Set sail starts it (owner, 2026-11-18: "bring back the ENTER / RESUME button");
@@ -184,7 +184,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
 {
   const { ctx, page, errors } = await open(DESK);
   const lg0 = await ledger(page), pinOn = await page.evaluate(() => window.__velia.birthplaces.current);
-  check(pinOn === 'harbour' && lg0[1] === 'Lakeside Marina', `first visit: the lit pin and the float plan's start row are Lakeside Marina (${pinOn}, ${lg0[1]})`);
+  check(pinOn === 'fannette' && lg0[1] === 'Off Fannette', `first visit: the lit pin and the float plan's start row are Off Fannette (${pinOn}, ${lg0[1]})`);
   await page.evaluate(() => {
     window.__zoom = [];
     const root = document.getElementById('lk-load'), c = window.__velia.m4.ui.services.get('liveChart');
@@ -195,8 +195,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   const zo = (await page.evaluate(() => window.__zoom)).filter((r) => r[0] === 'out').at(-1);
-  check(!!zo && Math.hypot(zo[1] - PLACE.harbour[0], zo[2] - PLACE.harbour[1]) < 20 && zo[3] <= 1.7, `first visit: the map zooms into the Lakeside Marina pin (${JSON.stringify(zo)})`);
-  check(near(await boat(page), PLACE.harbour, 5), `first visit: one tap (Sail) and she lies in the Lakeside Marina slip (${JSON.stringify(await boat(page))})`);
+  check(!!zo && Math.hypot(zo[1] - PLACE.fannette[0], zo[2] - PLACE.fannette[1]) < 20 && zo[3] <= 1.7, `first visit: the map zooms into the Off Fannette pin (${JSON.stringify(zo)})`);
+  const way = await page.evaluate(() => ({ berthed: !!window.__velia.sea?.berthed, sog: window.__velia.boat.state.sog ?? 0 }));
+  check(near(await boat(page), PLACE.fannette) && !way.berthed && way.sog > 1, `first visit: one tap (Sail) and she sails Off Fannette on open water, way on (${JSON.stringify(await boat(page))}, ${JSON.stringify(way)})`);
   check(errors.length === 0, `first visit: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }

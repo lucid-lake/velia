@@ -43,7 +43,7 @@ async function open(q, { init = null, ...opts } = {}) {
 const QUIET = { fn: ([key, kinds]) => { try { localStorage.setItem(key, JSON.stringify(kinds)); } catch {} },
   arg: [LEAN.storeKey, Object.keys(LEAN_CLASS).filter((k) => LEAN_CLASS[k] === TIP && !k.startsWith('tip.tessie'))] };
 const QQ = Q.replace('once=0', 'once=1');
-const BAY = '&birth=fannette';   // her water (Off Fannette): the first visit starts at Lakeside Marina, on South Lake's level
+const BAY = '&birth=fannette';   // her water (Off Fannette), pinned (it is also the first visit's start)
 const OFF = '&tessierpg=0';   // the RPG is on by default; this file checks today's four-slot HUD (the RPG's own: tessieRpg.page.mjs)
 const BE_UP = () => window.__velia.tessiePlay?.pill && /Tessie.s up\./.test(document.querySelector('.lk-hint .row.in')?.textContent ?? '');
 // the line's facts, read in the frame it is found (a loaded machine: a later read can meet the next line)
