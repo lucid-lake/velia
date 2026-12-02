@@ -28,7 +28,7 @@ const WATCH = () => {
   requestAnimationFrame(tick);
 };
 const LEVELS = {   // a start on each detail level: [query, the two start-screen picks, the in-play pick]
-  bay: ['&birth=fannette', ['vikingsholm', 'fannette'], 'vikingsholm'],
+  bay: ['&birth=fannette', ['narrows', 'fannette'], 'narrows'],
   south: ['&birth=harbour', ['ski-run', 'harbour'], 'ski-run'],
 };
 const LEVEL = process.env.UIHANG_LEVEL ?? 'south';

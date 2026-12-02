@@ -5,10 +5,10 @@
 //                                                                 from here; then Start here: one reload onto South Lake's level,
 //                                                                 sailing at once, tied up in the slip, no card; the card's hour
 //                                                                 (Midday), weather (Clear) and wind (level 2) kept
-//   saved Lakeside Marina, one click on Vikingsholm, Start here   one reload onto the bay's level, under way off Vikingsholm
-//   saved Lakeside Marina, a double click on Vikingsholm          the same: one reload, under way off Vikingsholm with no further press
+//   saved Lakeside Marina, one click on The narrows, Start here   one reload onto the bay's level, under way off The narrows
+//   saved Lakeside Marina, a double click on The narrows          the same: one reload, under way off The narrows with no further press
 //   site data blocked (a real profile), a first visit's click on Lakeside Marina, Start here   one reload, its address ?birth=harbour,
-//                                                                 opening at Vikingsholm on the bay's level; the new load drops ?birth=
+//                                                                 opening at The narrows on the bay's level; the new load drops ?birth=
 // Run by `npm run test:pages:v2 -- pickReload` (LAKESHORE_BASE set), or node v2/tests/pages/pickReload.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -28,7 +28,7 @@ const DESK = { viewport: { width: 1280, height: 720 } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 // a returning player whose last pick was `birth` (set once: the reload keeps what the page saved)
 const SAVED = (birth) => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, birthplace: birth })); } catch {} };
-const ROW = { vikingsholm: [-220, 220], harbour: [12897.15, -552.81] };
+const ROW = { narrows: [800, -910], harbour: [12897.15, -552.81] };
 const near = (b, [x, z], m = 90) => Math.hypot(b.x - x, b.z - z) < m;
 
 async function open(birth) {
@@ -94,36 +94,36 @@ try {
     await ctx.close();
   }
   {
-    // saved Lakeside Marina; one click on Vikingsholm, then Start here
+    // saved Lakeside Marina; one click on The narrows, then Start here
     const { ctx, page, errors, loads } = await open('harbour');
     const b0 = await state(page);
     check(b0.key === 'south-lake' && b0.current === 'harbour', `marina: the page opens on South Lake's level in the slip (${b0.key}, ${b0.current})`);
-    await selectAcross(page, 'vikingsholm', 'Vikingsholm', b0, 'marina → Vikingsholm');
+    await selectAcross(page, 'narrows', 'The narrows', b0, 'marina → The narrows');
     const t0 = await origin(page);
     await page.click('.lk-livechart .lkc-card .go');
-    check(await reloaded(page, t0), 'marina → Vikingsholm: Start here reloads');
+    check(await reloaded(page, t0), 'marina → The narrows: Start here reloads');
     await sailing(page);
     const s = await state(page);
-    check(loads.length === 2 && s.key === 'bay' && s.current === 'vikingsholm', `marina → Vikingsholm: one reload onto the bay's level (${loads.length} loads, ${s.key}, ${s.current})`);
-    check(s.shell === 'gone' && s.mode === 'sail' && s.card == null && near(s, ROW.vikingsholm, 120) && !s.berthed && s.sog > 0.3, `marina → Vikingsholm: under way off Vikingsholm at once, no card (${Math.round(s.x)}, ${Math.round(s.z)}, sog ${s.sog?.toFixed(2)})`);
+    check(loads.length === 2 && s.key === 'bay' && s.current === 'narrows', `marina → The narrows: one reload onto the bay's level (${loads.length} loads, ${s.key}, ${s.current})`);
+    check(s.shell === 'gone' && s.mode === 'sail' && s.card == null && near(s, ROW.narrows, 120) && !s.berthed && s.sog > 0.3, `marina → The narrows: under way off The narrows at once, no card (${Math.round(s.x)}, ${Math.round(s.z)}, sog ${s.sog?.toFixed(2)})`);
     await page.waitForTimeout(2000);
-    check(loads.length === 2, `marina → Vikingsholm: no further reload (${loads.length} loads)`);
-    check(errors.length === 0, `marina → Vikingsholm: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    check(loads.length === 2, `marina → The narrows: no further reload (${loads.length} loads)`);
+    check(errors.length === 0, `marina → The narrows: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
   {
-    // saved Lakeside Marina; a double click on Vikingsholm (its Start here)
+    // saved Lakeside Marina; a double click on The narrows (its Start here)
     const { ctx, page, errors, loads } = await open('harbour');
-    const t0 = await origin(page), at = await pinAt(page, 'vikingsholm');
+    const t0 = await origin(page), at = await pinAt(page, 'narrows');
     await page.mouse.click(at.x, at.y); await page.waitForTimeout(120); await page.mouse.click(at.x, at.y);
-    check(await reloaded(page, t0), 'marina → Vikingsholm, double click: reloads');
+    check(await reloaded(page, t0), 'marina → The narrows, double click: reloads');
     await sailing(page);
     const s = await state(page);
-    check(loads.length === 2 && s.key === 'bay' && s.current === 'vikingsholm' && s.shell === 'gone' && s.mode === 'sail' && s.card == null && near(s, ROW.vikingsholm, 120) && !s.berthed,
-      `marina → Vikingsholm, double click: one reload, under way off Vikingsholm with no further press (${loads.length} loads, ${s.key}, ${Math.round(s.x)}, ${Math.round(s.z)})`);
+    check(loads.length === 2 && s.key === 'bay' && s.current === 'narrows' && s.shell === 'gone' && s.mode === 'sail' && s.card == null && near(s, ROW.narrows, 120) && !s.berthed,
+      `marina → The narrows, double click: one reload, under way off The narrows with no further press (${loads.length} loads, ${s.key}, ${Math.round(s.x)}, ${Math.round(s.z)})`);
     await page.waitForTimeout(2000);
-    check(loads.length === 2, `marina → Vikingsholm, double click: no further reload (${loads.length} loads)`);
-    check(errors.length === 0, `marina → Vikingsholm, double click: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    check(loads.length === 2, `marina → The narrows, double click: no further reload (${loads.length} loads)`);
+    check(errors.length === 0, `marina → The narrows, double click: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
   {

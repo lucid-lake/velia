@@ -5,7 +5,7 @@
 //   pan       a drag pans and un-follows the boat; the ⌖ chip shows; a click on it follows again
 //   hover     the pointer over a pin rings it and lifts its name
 //   select    a click opens the small card with one action, "Start here"; Esc closes the card first, the chart stays
-//   sail      "Start here" moves her to Vikingsholm under the veil and the chart closes
+//   sail      "Start here" moves her to The narrows under the veil and the chart closes
 //   cost      the dynamic layer's p95 under 1.5 ms a frame; one touch read a draw (a work count)
 // Run by `npm run test:pages:v2 -- liveChart` (LAKESHORE_BASE set), or node v2/tests/pages/liveChart.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -78,27 +78,27 @@ await page.click('.lk-livechart .lkc-rc'); await page.waitForTimeout(600);
 s = await st();
 check(s.following && await lc(() => document.querySelector('.lk-livechart .lkc-rc').hidden), 'pan: the chip follows the boat again and goes');
 
-// hover and select a pin: Vikingsholm
-await lc(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: -200, z: 120 }, mpp: 3, animate: false }));
+// hover and select a pin: The narrows
+await lc(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 800, z: -880 }, mpp: 3, animate: false }));
 await page.waitForTimeout(300);
-const at = await lc(() => window.__velia.m4.ui.services.get('liveChart').toClient(-220, 220));
+const at = await lc(() => window.__velia.m4.ui.services.get('liveChart').toClient(800, -910));
 await page.mouse.move(at.x + 3, at.y - 2); await page.waitForTimeout(450);
 s = await st();
-const name = s.labels.find((l) => l.id === 'n-bp-vikingsholm');
-check(s.hover === 'bp-vikingsholm' && name?.alpha > 0.9, `hover: the pin rings and its name is up (${s.hover}, name ${name?.alpha})`);
+const name = s.labels.find((l) => l.id === 'n-bp-narrows');
+check(s.hover === 'bp-narrows' && name?.alpha > 0.9, `hover: the pin rings and its name is up (${s.hover}, name ${name?.alpha})`);
 await page.mouse.click(at.x + 3, at.y - 2); await page.waitForTimeout(350);
 s = await st();
-check(s.card?.name === 'Vikingsholm' && s.card.action === 'Start here', `select: the small card with one action (${JSON.stringify(s.card)})`);
+check(s.card?.name === 'The narrows' && s.card.action === 'Start here', `select: the small card with one action (${JSON.stringify(s.card)})`);
 await page.keyboard.press('Escape'); await page.waitForTimeout(250);
 s = await st();
 check(!s.card && await lc(() => window.__velia.m4.ui.services.get('liveChart').shown), 'select: Esc closes the card first; the chart stays');
 await page.mouse.click(at.x + 3, at.y - 2); await page.waitForTimeout(300);
 const stats = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());
 await page.click('.lk-livechart .lkc-card .go');
-await page.waitForFunction(() => window.__velia.birthplaces.current === 'vikingsholm', null, { timeout: 15000 });
+await page.waitForFunction(() => window.__velia.birthplaces.current === 'narrows', null, { timeout: 15000 });
 await page.waitForTimeout(1500);
 const b1 = await lc(() => { const b = window.__velia.boat.state; return { x: b.x, z: b.z }; });
-check(Math.hypot(b1.x + 220, b1.z - 220) < 120, `sail: Start here moves her to Vikingsholm (${b1.x.toFixed(0)}, ${b1.z.toFixed(0)})`);
+check(Math.hypot(b1.x - 800, b1.z + 910) < 120, `sail: Start here moves her to The narrows (${b1.x.toFixed(0)}, ${b1.z.toFixed(0)})`);
 check(await lc(() => !window.__velia.m4.ui.services.get('liveChart').shown && !window.__velia.m4.ui.services.get('chart').chart.toggle.pinned), 'sail: the chart closes so the move is seen');
 check(stats.touchReadsMax <= 1 && stats.touchReads < stats.draws, `cost: one touch read a draw at most, fewer reads than draws (${stats.touchReads} reads in ${stats.draws} draws; most ${stats.touchReadsMax})`);   // a work count: gated always
 check(stats.draws > 10 && stats.drawMsP95 < 1.5, `cost: ${stats.draws} draws, p95 ${stats.drawMsP95} ms, max ${stats.drawMsMax} ms (budget 1.5 ms)`);

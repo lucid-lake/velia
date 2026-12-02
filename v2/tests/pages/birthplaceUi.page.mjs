@@ -1,10 +1,10 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
-//   1280 × 720, mouse   the live map behind the panel: six pins (the bay's three, Open lake, South Lake's Off Ski Run and Lakeside Marina, all on the paper) and no Surprise me, the first visit's
+//   1280 × 720, mouse   the live map behind the panel: seven pins (the bay's two, Rubicon Point, South Lake's Off Ski Run and Lakeside Marina, the north shore's two) and no Surprise me, the first visit's
 //                       Off Fannette lit (the float plan's start row names it, she is there on open water), Tessie's small mark on Off Fannette's pin; then on a bay
 //                       page (?birth=fannette: a pick on another detail level reloads the page) hover lifts the name; a click picks Off Fannette (the start row
 //                       updates, she is there at once) and opens its card, Sail enters and she starts at that birthplace
 //   in play             Esc: the same screen: the pins, a click opens the small card, "Start here" moves her under the veil, the menu
-//                       closes, the logbook has "Moved to Vikingsholm"; Esc closes the card first
+//                       closes, the logbook has "Moved to The narrows"; Esc closes the card first
 //   a race              the menu in a race: Start here shows the refusal in plain words and does not move her
 //   844 × 390, touch    the phone card (layout A) with the map in its left box: every target and Sail 44 px or more, the ⋯ menu holds the
 //                       links, the first visit is one tap (Sail), a pin then Sail is two; in play a pin shows its card, then "Start here"
@@ -40,7 +40,7 @@ const boat = (page) => page.evaluate(() => { const s = window.__velia.boat.state
 const enter = (page, mode) => pickMode(page, mode);
 const startRow = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-ledger [data-lr=place] .v')?.textContent.trim() ?? null);
 const voyage = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-sum').innerText.replace(/\s+/g, ' ').replace(/^Lake and boat: /, '').trim());
-const ROW = { fannette: [210, 50], vikingsholm: [-220, 220], harbour: [12897.15, -552.81] };
+const ROW = { fannette: [210, 50], narrows: [800, -910], harbour: [12897.15, -552.81] };
 const near = (b, [x, z], m = 60) => Math.hypot(b.x - x, b.z - z) < m;
 const chartState = (page) => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return { ...c.state, shown: c.shown }; });
 const pinAt = (page, id) => page.evaluate((id) => { const r = window.__velia.m4.ui.services.get('birthplace').list().find((q) => q.id === id); return window.__velia.m4.ui.services.get('liveChart').toClient(r.x, r.z); }, id);
@@ -52,7 +52,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const s0 = await chartState(page);
   const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // every birthplace in the first view
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
-  check(pins.length === 6 && sur === 0, `desk: six pins on the map and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
+  check(pins.length === 5 && sur === 0, `desk: the five starts near Off Fannette on the map (the north shore's two past the first view) and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
   check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
   check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row (${await startRow(page)})`);
   check(near(await boat(page), ROW.fannette) && !(await page.evaluate(() => !!window.__velia.sea?.berthed)), `desk: she is Off Fannette on open water, not tied up (${JSON.stringify(await boat(page))})`);
@@ -84,28 +84,28 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   // in play: Esc opens the same screen; the pin; Start here
   await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
   check((await chartState(page)).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc opens the map with the panel');
-  await showPin(page, 'vikingsholm', 3); await page.waitForTimeout(300);
-  const vk = await pinAt(page, 'vikingsholm');
-  check(!!vk && vk.x > 340 && vk.x < 1280, `menu: the pins are on the map (Vikingsholm at ${vk?.x | 0}, ${vk?.y | 0})`);
+  await showPin(page, 'narrows', 3); await page.waitForTimeout(300);
+  const vk = await pinAt(page, 'narrows');
+  check(!!vk && vk.x > 340 && vk.x < 1280, `menu: the pins are on the map (The narrows at ${vk?.x | 0}, ${vk?.y | 0})`);
   await page.mouse.move(vk.x, vk.y); await page.waitForTimeout(300);
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);
   const card = (await chartState(page)).card;
-  check(card?.name === 'Vikingsholm' && card.action === 'Start here', `menu: a click opens the pin's card with one action (${JSON.stringify(card)})`);
+  check(card?.name === 'The narrows' && card.action === 'Start here', `menu: a click opens the pin's card with one action (${JSON.stringify(card)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   check((await chartState(page)).card === null && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc closes the card first, the menu stays');
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(300);
   await page.click('.lk-livechart .lkc-card .go');
-  await page.waitForFunction(() => window.__velia.birthplaces.current === 'vikingsholm', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__velia.birthplaces.current === 'narrows', null, { timeout: 15000 });
   await page.waitForTimeout(1500);
-  check(near(await boat(page), ROW.vikingsholm, 120), `menu: Start here moves her to Vikingsholm (${JSON.stringify(await boat(page))})`);
+  check(near(await boat(page), ROW.narrows, 120), `menu: Start here moves her to The narrows (${JSON.stringify(await boat(page))})`);
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.state === 'gone', null, { timeout: 5000 });
   check(true, 'menu: the menu closes so the move is seen');
   const lines = await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.lines);
-  check(lines.includes('Moved to Vikingsholm'), `logbook: the line "Moved to Vikingsholm" (${JSON.stringify(lines)})`);
+  check(lines.includes('Moved to The narrows'), `logbook: the line "Moved to The narrows" (${JSON.stringify(lines)})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('logbook')); await page.waitForTimeout(700);   // the Logbook button (the key L went)
   await page.evaluate(() => { window.__velia.m4.ui.services.get('logbook').logbook.page = 'log'; });
   const shown = await page.evaluate(() => { const n = document.querySelector('.lk-log .legend .note'); return n && !n.hidden ? n.textContent : null; });
-  check(/Moved to Vikingsholm/.test(shown ?? ''), `logbook: the chart page's key shows it (${shown})`);
+  check(/Moved to The narrows/.test(shown ?? ''), `logbook: the chart page's key shows it (${shown})`);
   check(errors.length === 0, `desk: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
@@ -144,7 +144,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   });
   const s0 = await chartState(page);
   check(m.phone === 'on', 'phone: the phone card is on (feature phoneCard)');
-  check(s0.pois.filter((p) => p.kind === 'birthplace').length === 6 && m.sur === 0, `phone: six pins on the map and no Surprise me (${m.sur})`);
+  check(s0.pois.filter((p) => p.kind === 'birthplace').length === 5 && m.sur === 0, `phone: the five near pins on the map and no Surprise me (${m.sur})`);
   check(m.modes.every(([, w, h, ins]) => w >= 44 && h >= 44 && ins) && m.modes.find((r) => r[0] === 'sail')[2] >= 44 && m.modes.every(([, , h]) => h <= 56), `phone: the modes are compact pills (44 to 56 px; owner 2026-11-19: too big), Sail the tallest (${JSON.stringify(m.modes)})`);
   const links = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .lk-links')).display);
   check(links === 'none', 'phone: Chart, Log, Controls, Setup, About and Support are folded away');
