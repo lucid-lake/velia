@@ -403,10 +403,10 @@ export function patrolInto(boxData, lampData, patrol, x, z, yaw, waterY = 0) {
 }
 
 // the lights' levels (screen levels, before 1 / exposure; v1's barges.update): the work lights dim 70 % once the show
-// runs, the navigation lights steady, the patrol's blue bar blinking at 1.25 Hz; all after dusk only (night 0..1)
+// runs, the navigation lights steady, the patrol's blue bar blinking at 1.25 Hz, the viewers' points up once it runs; all after dusk only (night 0..1)
 export function lampLevels(showT, night) {
   const showOn = showT != null && showT > -60 ? 1 : 0;
-  return { work: 2.4 * night * (1 - 0.7 * showOn), nav: 1.6 * night, blue: 3.0 * night * (showT == null ? 0.5 : 1) };
+  return { work: 2.4 * night * (1 - 0.7 * showOn), nav: 1.6 * night, blue: 3.0 * night * (showT == null ? 0.5 : 1), viewers: 1.6 * night * (showOn ? 1 : 0.6) };   // viewers: the shore's people and fires (sim/fireworksViewers.js), more once the show runs
 }
 // the far land's dark; 0 by day … 1 after dusk (v1's world.js lightAll: the sun 2° to 8° under the horizon)
 export const nightOf = (sunElevDeg) => Math.min(1, Math.max(0, (-sunElevDeg - 2) / 6));

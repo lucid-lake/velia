@@ -163,7 +163,9 @@ const PADDLE = {
       B.sea?.addPost?.((st, dt) => p.post(dt, st));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)
-    'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),
+    // her fireworks cruise (sim/fireworksSite.js PADDLE_CRUISE): on the show's evening she holds off South Lake's barges; a cut of the
+    // clock (the Fireworks pick, a time pick) puts her there at once (cheat on where), a live clock steers her there and back
+    'fill.boats': (p, c, f) => { p.hold(c.plugins.get('fireworks')?.paddleHold?.(c.clock.hour) ?? null, c.clock.cuts); p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }); },
     'night.lights': (p, c, n, out, o) => (o.on && !c.regatta?.on ? n + p.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // her nav lights (0 by day)
     'scene.solid3': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx) p.draw(pass, cc); },   // her hull, decks and wheel (opaque, one draw)
   },
@@ -592,6 +594,7 @@ export const FIREWORKS = {
     'camera.cruise': (fw, c, pose, dt, o) => fw.cruiseCamera(dt, pose, o()),   // Cruise in the show: the rig's shot turned toward the bursts
     'camera.race': (fw, c, pose, dt, o) => (fw.saluting ? fw.saluteCamera(dt, pose, o) : pose),   // Pass the Channel's salute in the frame
     'race.salute': (fw) => !!fw.salute?.(),   // a place race's finish: the barges' salute
+    'night.lights': (fw, c, n, out, o) => (o.on && !c.regatta?.on ? n + fw.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // the spectators' boats' anchor lights (0 by day, out with the barges)
     'show.t': (fw) => fw.showT,   // the show's clock (null outside it): the day clock, the night's cover
     // before the graph, every frame: the show's clock, the GPU's step, the look, the sound; a race cuts it (its stars, smoke, post and
     // sound cleared once) but its salute and a show race
@@ -627,7 +630,7 @@ export const ORDER = {
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
   'fill.living': ['kayaks', 'crew', 'tessie'],
   'fill.birds': ['birds'],
-  'night.lights': ['anchored', 'tour', 'paddle', 'heli'],
+  'night.lights': ['anchored', 'tour', 'paddle', 'heli', 'fireworks'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
   'scene.solid2': ['birds', 'fireworks', 'heli'],
   'scene.solid3': ['tour', 'paddle', 'power'],
