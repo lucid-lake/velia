@@ -321,3 +321,135 @@ fn billow(uv: vec2f) -> f32 {
   let gr = vec2f(billow(uv + vec2f(e, 0.0)) - billow(uv - vec2f(e, 0.0)), billow(uv + vec2f(0.0, e)) - billow(uv - vec2f(0.0, e))) / (2.0 * e);
   textureStore(dst, vec2i(g.xy), ${layer}, vec4f(clamp(v * 0.85, 0.0, 1.0), billow(uv), clamp(0.5 + gr / 64.0, vec2f(0.0), vec2f(1.0))));
 }`;
+
+// 5b (2026-12-01): the whitecaps' pattern drawn in the shader, not read from the bake: a sheet with ragged holes and round
+// bubbles in world space (metres), after web-ocean-3d's foamPattern (https://github.com/2600th/web-ocean-3d @ 9a165f2,
+// src/ocean/FoamPattern.ts lines 126-235 and 553-597, copyright (c) 2026 Pranshul Chandhok and the Web Ocean 3D contributors,
+// MIT License, LICENSES/web-ocean-3d-MIT.txt; itself after Noniv/web-ocean's FOAM_TEX, MIT): domain-warped gradient fBm
+// through a narrow smoothstep (0.4 m sheets, broken again at 15 cm), discs on a jittered grid (15, 5 and 2 cm bubbles), a
+// 1 m density under all of it. Ours: an integer hash (no sin; exact far from the origin), each scale faded to its own mean
+// by the pixel's footprint fp (m), not the view distance, so a far whitecap is the pattern's average and never aliases;
+// the result remapped (FOAM_PROC.lo, span) onto the baked lace's histogram, so v1's coverage (Monahan's share) and the
+// erosion thresholds mean the same area of white. The JS twin is what the tests call.
+export const FOAM_PROC = Object.freeze({
+  sheet: Object.freeze([0.06, 0.18]), mid: Object.freeze([0.025, 0.07]), fine: Object.freeze([0.008, 0.022]),   // fp (m) over which each scale fades
+  mean: Object.freeze({ m1: 0.62, m2: 0.67, b3: 0.75, fine: 0.84, fineD: 0.5 }),   // each scale's mean (measured, v2/tests/foam-proc.test.mjs)
+  hole: Object.freeze([0.45, 0.1, 0.38, 0.88]),   // the foam's opacity in a hole (0.45) rising to 1 over pat 0.1–0.38, its mean over the pattern 0.88
+  lo: 0.085, span: 1.3,                                                                // raw → the baked lace's coverage curve (affine, fitted)
+});
+const imul = Math.imul;
+function pHash(cx, cy, s) {
+  let h = (imul(cx | 0, 0x8da6b343) ^ imul(cy | 0, 0xd8163841) ^ imul(s | 0, 0xcb1ab31f)) >>> 0;
+  h = imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; h = imul(h ^ (h >>> 15), 0x846ca68b) >>> 0; h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+function gNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const q = (t) => t * t * t * (t * (t * 6 - 15) + 10), ux = q(fx), uy = q(fy);
+  const g = (i, j) => { const a = pHash(ix + i, iy + j, 7) * 2 * Math.PI; return Math.cos(a) * (fx - i) + Math.sin(a) * (fy - j); };
+  const a = g(0, 0) + (g(1, 0) - g(0, 0)) * ux, b = g(0, 1) + (g(1, 1) - g(0, 1)) * ux;
+  return a + (b - a) * uy;
+}
+function gFbm(x, y, oct) { let s = 0, a = 0.5; for (let o = 0; o < oct; o++) { s += gNoise(x, y) * a; x *= 2; y *= 2; a *= 0.5; } return s; }
+function bubbles(x, y, salt, rMin, rMax) {
+  const qx = x + 0.9 * gNoise(x * 0.5 + salt, y * 0.5), qy = y + 0.9 * gNoise(x * 0.5 + 17 + salt, y * 0.5 + 17);
+  const cx = Math.floor(qx), cy = Math.floor(qy), lx = qx - cx, ly = qy - cy;
+  let v = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const hx = cx + i + salt, hy = cy + j;
+    const r = rMin + (rMax - rMin) * pHash(hx, hy, 3);
+    const dx = i + pHash(hx, hy, 1) * 0.9 + 0.05 - lx, dy = j + pHash(hx, hy, 2) * 0.9 + 0.05 - ly;
+    v = Math.min(v, Math.hypot(dx, dy) / r);
+  }
+  return smooth(0.8, 1.25, v);
+}
+const fadeOut = (a, b, fp) => 1 - smooth(a, b, fp);
+// the raw pattern at world (x, z) m for a footprint fp (m a pixel); [0, 1], high where thin foam survives longest
+export function foamProcRaw(x, z, fp = 0) {
+  const P = FOAM_PROC, M = P.mean, ux = x * 0.23, uz = z * 0.23;
+  const dens = gFbm(ux * 4, uz * 4, 3) * 0.5 + 0.5;
+  let m1 = M.m1, m2 = M.m2, b3 = M.b3, fine = M.fine, fineD = M.fineD;
+  const kS = fadeOut(P.sheet[0], P.sheet[1], fp), kM = fadeOut(P.mid[0], P.mid[1], fp), kF = fadeOut(P.fine[0], P.fine[1], fp);
+  if (kS > 0.001) {
+    const wx = gFbm(ux * 5, uz * 5, 2), wz = gFbm(ux * 5 + 3.7, uz * 5 + 9.1, 2);
+    m1 += (smooth(-0.14, 0.06, gFbm(ux * 10 + wx * 1.4, uz * 10 + wz * 1.4, 3)) - M.m1) * kS;
+  }
+  if (kM > 0.001) {
+    const wx = gNoise(ux * 12 + 1.3, uz * 12 + 1.3), wz = gNoise(ux * 12 + 7.9, uz * 12 + 7.9);
+    m2 += (smooth(-0.16, 0.04, gFbm(ux * 27 + wx * 0.45, uz * 27 + wz * 0.45, 3)) - M.m2) * kM;
+    b3 += (bubbles(ux * 29, uz * 29, 0, 0.06, 0.45) - M.b3) * kM;
+  }
+  if (kF > 0.001) {
+    const vx = x * 0.71, vz = z * 0.71;
+    const g3 = bubbles(vx * 29 + 5.3, vz * 29 + 1.7, 0, 0.06, 0.45), g4 = bubbles(vx * 61, vz * 61, 31, 0.05, 0.42);
+    fine += (g3 * (g4 * 0.3 + 0.7) * 0.55 + 0.45 - M.fine) * kF;
+    fineD += (gFbm(vx * 16, vz * 16, 2) * 0.5 + 0.5 - M.fineD) * kF;
+  }
+  const big = m1 * (m2 * 0.45 + 0.55) * (b3 * 0.25 + 0.75);
+  return sat(big * 0.6 + dens * 0.4) * 0.78 + sat(fine * 0.8 + fineD * 0.2) * 0.22;
+}
+// the holes through dense foam: the cover × the hole's opacity over its mean (so the cover's mean holds), faded to 1 with the sheets
+export function foamHoles(cover, pat, fp) {
+  const [h0, a, b, m] = FOAM_PROC.hole, kS = fadeOut(FOAM_PROC.sheet[0], FOAM_PROC.sheet[1], fp);
+  return Math.min(cover * (m + (h0 + (1 - h0) * smooth(a, b, pat) - m) * kS) / m, 1);
+}
+export const foamProc = (x, z, fp = 0) => sat((foamProcRaw(x, z, fp) - FOAM_PROC.lo) / FOAM_PROC.span);
+// the WGSL twin of foamProc (render/water.js: the whitecaps' pattern); needs smoothstep only
+export const FOAM_PROC_WGSL = `
+fn fpHash(c: vec2f, s: u32) -> f32 {
+  var h = (bitcast<u32>(i32(c.x)) * 0x8da6b343u) ^ (bitcast<u32>(i32(c.y)) * 0xd8163841u) ^ (s * 0xcb1ab31fu);
+  h = (h ^ (h >> 16u)) * 0x7feb352du; h = (h ^ (h >> 15u)) * 0x846ca68bu; h = h ^ (h >> 16u);
+  return f32(h) * 2.3283064e-10;
+}
+fn fpNoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let a0 = fpHash(i, 7u) * 6.2831853; let a1 = fpHash(i + vec2f(1.0, 0.0), 7u) * 6.2831853;
+  let a2 = fpHash(i + vec2f(0.0, 1.0), 7u) * 6.2831853; let a3 = fpHash(i + vec2f(1.0, 1.0), 7u) * 6.2831853;
+  let g0 = dot(vec2f(cos(a0), sin(a0)), f); let g1 = dot(vec2f(cos(a1), sin(a1)), f - vec2f(1.0, 0.0));
+  let g2 = dot(vec2f(cos(a2), sin(a2)), f - vec2f(0.0, 1.0)); let g3 = dot(vec2f(cos(a3), sin(a3)), f - vec2f(1.0, 1.0));
+  return mix(mix(g0, g1, u.x), mix(g2, g3, u.x), u.y);
+}
+fn fpFbm(p0: vec2f, oct: i32) -> f32 { var s = 0.0; var a = 0.5; var p = p0; for (var o = 0; o < oct; o++) { s += fpNoise(p) * a; p *= 2.0; a *= 0.5; } return s; }
+fn fpBubbles(p: vec2f, salt: f32, rMin: f32, rMax: f32) -> f32 {
+  let q = p + 0.9 * vec2f(fpNoise(p * 0.5 + vec2f(salt, 0.0)), fpNoise(p * 0.5 + vec2f(17.0 + salt, 17.0)));
+  let c = floor(q); let l = q - c; var v = 9.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let o = vec2f(f32(i), f32(j)); let h = c + o + vec2f(salt, 0.0);
+    let r = mix(rMin, rMax, fpHash(h, 3u));
+    v = min(v, length(o + vec2f(fpHash(h, 1u), fpHash(h, 2u)) * 0.9 + 0.05 - l) / r);
+  } }
+  return smoothstep(0.8, 1.25, v);
+}
+// the whitecaps' pattern at world xz (m) for a footprint fp (m a pixel), on the baked lace's scale
+fn foamProc(p: vec2f, fp: f32) -> f32 {
+  let u = p * 0.23;
+  let dens = fpFbm(u * 4.0, 3) * 0.5 + 0.5;
+  var m1 = ${FOAM_PROC.mean.m1.toFixed(3)}; var m2 = ${FOAM_PROC.mean.m2.toFixed(3)}; var b3 = ${FOAM_PROC.mean.b3.toFixed(3)};
+  var fine = ${FOAM_PROC.mean.fine.toFixed(3)}; var fineD = ${FOAM_PROC.mean.fineD.toFixed(3)};
+  let kS = 1.0 - smoothstep(${FOAM_PROC.sheet[0].toFixed(3)}, ${FOAM_PROC.sheet[1].toFixed(3)}, fp);
+  let kM = 1.0 - smoothstep(${FOAM_PROC.mid[0].toFixed(3)}, ${FOAM_PROC.mid[1].toFixed(3)}, fp);
+  let kF = 1.0 - smoothstep(${FOAM_PROC.fine[0].toFixed(3)}, ${FOAM_PROC.fine[1].toFixed(3)}, fp);
+  if (kS > 0.001) {
+    let w = vec2f(fpFbm(u * 5.0, 2), fpFbm(u * 5.0 + vec2f(3.7, 9.1), 2));
+    m1 += (smoothstep(-0.14, 0.06, fpFbm(u * 10.0 + w * 1.4, 3)) - m1) * kS;
+  }
+  if (kM > 0.001) {
+    let w = vec2f(fpNoise(u * 12.0 + 1.3), fpNoise(u * 12.0 + 7.9));
+    m2 += (smoothstep(-0.16, 0.04, fpFbm(u * 27.0 + w * 0.45, 3)) - m2) * kM;
+    b3 += (fpBubbles(u * 29.0, 0.0, 0.06, 0.45) - b3) * kM;
+  }
+  if (kF > 0.001) {
+    let v = p * 0.71;
+    let g3 = fpBubbles(v * 29.0 + vec2f(5.3, 1.7), 0.0, 0.06, 0.45); let g4 = fpBubbles(v * 61.0, 31.0, 0.05, 0.42);
+    fine += (g3 * (g4 * 0.3 + 0.7) * 0.55 + 0.45 - fine) * kF;
+    fineD += (fpFbm(v * 16.0, 2) * 0.5 + 0.5 - fineD) * kF;
+  }
+  let big = m1 * (m2 * 0.45 + 0.55) * (b3 * 0.25 + 0.75);
+  let raw = clamp(big * 0.6 + dens * 0.4, 0.0, 1.0) * 0.78 + clamp(fine * 0.8 + fineD * 0.2, 0.0, 1.0) * 0.22;
+  return clamp((raw - ${FOAM_PROC.lo.toFixed(3)}) / ${FOAM_PROC.span.toFixed(3)}, 0.0, 1.0);
+}
+fn foamHoles(cover: f32, pat: f32, fp: f32) -> f32 {
+  let kS = 1.0 - smoothstep(${FOAM_PROC.sheet[0].toFixed(3)}, ${FOAM_PROC.sheet[1].toFixed(3)}, fp);
+  let h = ${FOAM_PROC.hole[0].toFixed(3)} + ${(1 - FOAM_PROC.hole[0]).toFixed(3)} * smoothstep(${FOAM_PROC.hole[1].toFixed(3)}, ${FOAM_PROC.hole[2].toFixed(3)}, pat);
+  return min(cover * mix(${FOAM_PROC.hole[3].toFixed(3)}, h, kS) / ${FOAM_PROC.hole[3].toFixed(3)}, 1.0);
+}`;
