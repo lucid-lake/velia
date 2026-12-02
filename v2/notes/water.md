@@ -261,6 +261,12 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    is at WebGPU's 16 sampled textures; a 17th texture failed the pipeline), Ultra's erosion (cover = smoothstep(1.05 − d,
    1.3 − d, pattern) √d: young foam solid, ageing foam thinning to lace), the billows' bump and crease shade, thin foam tinted
    by the water under it, the sun through thin foam, the bubble sheen. The whitecaps keep their own light (under the frame
+   **Since 2026-12-01 the whitecaps' pattern is drawn, not read** (`FOAM_PROC_WGSL`, after web-ocean-3d's `FoamPattern.ts`,
+   MIT): a domain-warped sheet with ragged holes (0.4 m, broken again at 15 cm) and bubble discs at 15, 5 and 2 cm over a 1 m
+   density, in world metres on an integer hash; each scale fades to its mean by the pixel's footprint (sheets 0.06–0.18 m,
+   15 cm 0.025–0.07 m, 5/2 cm 0.008–0.022 m), so far caps are the pattern's average; remapped (0.085, 1.3) onto the bake's
+   coverage curve (`v2/tests/foam-proc.test.mjs`). Relief = the pattern (holes shaded), slope from screen derivatives, capped.
+   The bake stays: the aged foam's streaks, the storm's warp, the shore's foam and the spray mist still read it.
    look's water keep the old flat foam read tan). **Coverage is v1's rule:** v2's fixed onset (J < 0.45) was never reached on
    the lake (the 12 m tile's turbulence stays over 0.6 at wind 4: no whitecaps at any wind). M1 takes v1's: the fold threshold
    J0 is the turbulence's quantile at 0.4 × Monahan & O'Muircheartaigh's W = 3.84e-6 U^3.41 (the CPU's readback of the 12 m

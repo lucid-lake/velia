@@ -32,7 +32,7 @@ import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the night de
 import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mirror (the piers, the boathouses, the harbour)
 import { TREE } from '../terrain/quadtree.js';
 import { N, LENGTHS, CPU_CASCADES, SEA, SEA_DEFAULT, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
-import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
+import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, FOAM_PROC_WGSL, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
@@ -352,7 +352,7 @@ ${MIRROR_READ_WGSL(2, SHORE_MIRROR_BINDING)}
 ${AA_WGSL}
 ${WAKE_WGSL(wake)}
 ${SEA_FIELD_WGSL(SEA_BINDING, seaSt)}
-${SURF_WGSL}${SURF_FNS_WGSL}
+${SURF_WGSL}${SURF_FNS_WGSL}${FOAM_PROC_WGSL}
 @group(2) @binding(${SURF_BINDING}) var<uniform> SU: Surf;
 const FOAM_LAYER = ${FOAM_LAYER};
 ${SPUME_WGSL}
@@ -797,9 +797,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       }
     }
     if (dens > 0.0 && windF > 0.0) {
-      let t0 = textureSampleGrad(tSlope, sRep, v.uv0 * SU_FS0, FOAM_LAYER, fgx * SU_FS0, fgy * SU_FS0);
-      ${lite ? 'let pat = t0.r;   // the lite water: the pattern\'s fine tap only' : 'let pat = t0.r * SU_FM0 + textureSampleGrad(tSlope, sRep, v.uv0 * SU_FS1 + SU_FOFF, FOAM_LAYER, fgx * SU_FS1, fgy * SU_FS1).r * SU_FM1;'}
-      let fh = t0.g; let fg = (t0.ba - 0.5) * 64.0 * SU_FS0;
+      // 2026-12-01: the pattern drawn here (render/water-surface.js FOAM_PROC_WGSL: a sheet with holes and 15, 5 and 2 cm
+      // bubbles, after web-ocean-3d, MIT), not read from the bake; its relief the pattern itself (the sheet high, the holes low and
+      // shaded), its slope from the pixel's derivatives through the surface's (fgx, fgy), damped and capped: no glitter at the edges
+      let pat = foamProc(v.uv0, ${lite ? 'max(fp, 0.07)   /* the lite water: the sheets and the density only */' : 'fp'});
+      let fh = pat;
+      let fdx = dpdx(pat); let fdy = dpdy(pat); let fdet = fgx.x * fgy.y - fgx.y * fgy.x;
+      var fg = vec2f(fgy.y * fdx - fgx.y * fdy, fgx.x * fdy - fgy.x * fdx) / select(1e9, fdet, abs(fdet) > 1e-12) * 0.04;
+      fg = fg * min(1.0, 1.5 / max(length(fg), 1e-6));
       let fN = normalize(n - vec3f(fg.x, 0.0, fg.y) * (0.03 + 0.12 * dens));
       let ao = mix(0.45, 1.0, smoothstep(0.15, 0.75, fh));
       let solid = smoothstep(0.2, 0.9, dens * (0.55 + 0.7 * fh));
@@ -809,6 +814,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       // storm round 4: the caps white as the overcast (STORM_WATER.capLit), never a glow (the bloom's knee stays above it)
       capCol = mix(capCol, stormMurkColour() * ${STORM_WATER.capLit.toFixed(2)} * mix(0.7, 1.0, solid), F.storm.x * F.storm.z);
       capF = foamCover(dens, pat) * mix(0.8, 1.0, solid) * windF * mix(1.0, SU_FFARK, smoothstep(SU_FFAR0, SU_FFAR1, fp));   // the far specks at half
+      capF = foamHoles(capF, pat, fp);   // the holes and bubbles show through even dense foam (their mean kept: no change of brightness with distance)
       // v1's spume (render/spume.js): past 12 m/s of local wind the folds' foam streaks along the lanes, added to the caps
       // (v1's clamp(cap + spume, 0, 1)), the fold's depth as v1's breaking measure
       if (wfxOn(${BITS.caps}u)) { capF = min(capF + spumeOf(foamU, dens, lanePos), 1.0); }
