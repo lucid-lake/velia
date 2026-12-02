@@ -28,7 +28,10 @@
 // that compiles one at a time that is its own compile), summed by family (the name before its first '-').
 // delayMs (?pipedelay=, perf(v2) phone build): a wait before each build, the builds then one at a time (an emulated slow compiler:
 // iPhone WebKit's one-at-a-time compile on this Mac's parallel one; the phone page tests and tools/v2-phone-load.mjs --slow).
-export function createPipelineRegistry(device, { errors = [], msaa = null, counts = null, defer = false, delayMs = 0 } = {}) {
+// lanes (a desktop's parallel compiler): after the first frame, up to that many pipelines compile at once instead of one at a
+// time (Chrome compiles off the main thread on a pool, so a frame never waits on them; a cold first visit's deferred set took
+// 20 s one by one on an M5 desktop). 1 (the default): one at a time, a macrotask between two, as on a phone.
+export function createPipelineRegistry(device, { errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1 } = {}) {
   const descs = new Map(), built = new Map(), modules = [];
   const groupOf = new Map(), released = new Set(['core']), groupMs = new Map();   // name → group; the groups built or building; group → its build ms
   let tag = 'core', queue = Promise.resolve(), times = [], loadBuilt = false;   // loadBuilt: buildAll() has taken its list
@@ -53,7 +56,11 @@ export function createPipelineRegistry(device, { errors = [], msaa = null, count
     return [n, p, err ?? scope, t, done];
   }
   // one pipeline at a time after the first frame, a macrotask between two (the frame's rAF gets its turn)
-  const paced = (n, d) => { const r = queue.then(() => create(n, d)); queue = r.then(() => new Promise((ok) => setTimeout(ok, 0)), () => null); return r; };
+  const paced1 = (n, d) => { const r = queue.then(() => create(n, d)); queue = r.then(() => new Promise((ok) => setTimeout(ok, 0)), () => null); return r; };
+  // lanes > 1: a first-come queue with that many compiles in flight (create never rejects: its error rides the result)
+  const jobs = []; let busy = 0;
+  const nextJob = () => { while (busy < lanes && jobs.length) { const j = jobs.shift(); busy++; j().finally(() => { busy--; setTimeout(nextJob, 0); }); } };
+  const paced = (n, d) => (lanes > 1 ? new Promise((res) => { jobs.push(() => create(n, d).then(res)); nextJob(); }) : paced1(n, d));
   const countsWanted = () => [...new Set([active, msaa, ...bg.keys()])].filter((c) => COUNTS.includes(c));   // the load's count, the active one, any built or building
   const groupNames = (g) => [...descs.keys(), ...perCount.keys()].filter((n) => (groupOf.get(n) ?? 'core') === g);
   const builtNow = (n) => (perCount.has(n) ? builtAt.get(n).has(active) : built.has(n));
@@ -234,19 +241,21 @@ async function compileInfo(modules) {
 // now(g) moves a group to the front (its first use: a race entered, the storm come in); ready(g) resolves once it is built
 // (and never starts it). A group already built (or released with the load) resolves at once.
 //   const q = createReleaseQueue(reg, ['boatModels', 'forest', …]);   q.start();   await q.ready('forest');   q.now('regatta')
-export function createReleaseQueue(reg, order = []) {
+// lanes: that many groups released at once (a desktop: the registry's own lanes then keep several compiles in flight); 1: one
+// group at a time
+export function createReleaseQueue(reg, order = [], { lanes = 1 } = {}) {
   const todo = [...order], waits = new Map(), done = new Set();
-  let running = false, started = false;
+  let running = 0, started = false;
   const settle = (g, ok) => { done.add(g); const w = waits.get(g); if (w) { waits.delete(g); w.res(ok); } };
-  async function pump() {
-    if (running || !started) return;
-    running = true;
-    while (todo.length) {
+  function pump() {
+    if (!started) return;
+    while (running < lanes && todo.length) {
       const g = todo.shift();
       if (reg.ready(g)) { settle(g, true); continue; }
-      try { await reg.release(g); settle(g, true); } catch { settle(g, false); }   // the registry has the error (loud)
+      running++;
+      Promise.resolve().then(() => reg.release(g)).then(() => settle(g, true), () => settle(g, false))   // the registry has the error (loud)
+        .finally(() => { running--; pump(); });
     }
-    running = false;
   }
   return {
     start() { if (!started) { started = true; pump(); } },

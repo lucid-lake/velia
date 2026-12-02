@@ -174,13 +174,14 @@ const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:
 // the hero; then what the opening view shows; then what waits for a time, a weather or a mode); PIPE_SLOW_MS, the first
 // frame's set slower than this marks a slow compiler (engine/pipelines.js); PIPE_STORE, the last load's build time
-const PIPE_ORDER = ['boatModels', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'rocks', 'water-alt', 'ground', 'tessie', 'shore', 'probes', 'birds', 'under', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js). The crew's figures (kayaks: their skin) right after her models, then the towns (the marina's docks and buildings) and the craft (boatfx): the people and the marina early in the load, not last
+const PIPE_ORDER = ['boatModels', 'ground', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'shore', 'rocks', 'water-alt', 'tessie', 'probes', 'birds', 'under', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js). The crew's figures (kayaks: their skin) right after her models, then the towns (the marina's docks and buildings) and the craft (boatfx): the people and the marina early in the load, not last; the ground's one small mip pipeline second (the photo tiles, fetched from the first frame, upload once it is built) and the shore's spray before the rocks
 const CRUISE = modeRow('cruise'), REGATTA = modeRow('regatta');   // the two chunk modes this page loads (cruiseLoad, regattaLoad)
 const RACE_PIPE = REGATTA.pipes[0];   // the race's pipeline group (the props, lines and fleet: built behind the card)
 const PIPE_SLOW_MS = 1500;
 const PIPE_STORE = 'velia.v2.pipes';
 const PIPE_WAIT_MS = 6000;   // a slow compiler's groups start at the card's hand-over, or this long after the first frame
 const CK_FIRST_MS = 3000;   // perf/v2-phone-load: the longest the after-first-frame streams wait for the cockpit's asset (from its fetch)
+const VIEW_TELL_MS = 250;   // the loading card hears the first view's live counts at most this often (its caption and bar)
 // the phone pass: every uncaught error and rejection goes to the errors list (the diag panel, the crash log)
 addEventListener('error', (e) => { errors.push(`page error: ${e.message ?? e.error ?? e}${e.filename ? ` (${String(e.filename).split('/').pop()}:${e.lineno})` : ''}`); });
 addEventListener('unhandledrejection', (e) => { errors.push(`unhandled: ${e.reason?.message ?? e.reason}`); });
@@ -357,7 +358,8 @@ async function boot() {
   // too (the build-first rule: no pipeline in play, so they are built behind the card, in group 'regatta', before the modes light)
   const raceKitBoot = (raceBoot || !pipesDefer || buildFirst) && flags.boat !== false;
   const raceKitModP = raceKitBoot ? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')]) : null;
-  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0 });   // ?pipedelay=: an emulated slow compiler   // #31: the scene's pipelines per sample count
+  const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;   // src/core/features.js pipelineLanes: the deferred groups' compiles four at a time (?pipedelay=: one, its emulated slow compiler)
+  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });   // ?pipedelay=: an emulated slow compiler   // #31: the scene's pipelines per sample count
   const inGroup = (g, make) => { const prev = reg.group(g); try { return make(); } finally { reg.group(prev); } };
   // --- the post chain (owner, 2026-11-18; render/bloom.js): the bloom where src/core/features.js 'bloom' is on (3 pipelines, group
   // 'post'; none on a phone), the dither everywhere (?dither=0 off). ?bloom=0|1 and ?bloomk= (its strength, 1 the default) ---
@@ -750,7 +752,7 @@ async function boot() {
   if (flags.weather === 'storm' && stormOn) reg.release('storm');
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
-  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPE_ORDER);
+  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPE_ORDER, { lanes: pipeLanes });   // four groups released at once where four compile at once
   try { await reg.buildAll({ onBuilt: (built, n) => window.__veliaLoading?.tell?.('pipes', { built, n }) }); } catch (e) {   // the phone pass: never a black screen: the card, and the failing pipeline's name and message in the diag panel
     console.error(e); const f = reg.failure;
     diag.setInfo(() => ({ why: f ? `pipeline "${f.name}" failed` : 'the pipelines failed', pipeline: f, mem: memNow(), crash: crash?.line(), ua: navigator.userAgent, adapter: gpu.info, dpr: devicePixelRatio, level: Q.level, levelName: LEVELS[Q.level].name }));
@@ -1729,23 +1731,26 @@ async function boot() {
   function landed(name, p) { Promise.resolve(p).catch(() => {}).finally(() => landedSet.add(name)); return p; }
   const firstView = createFirstView({ maxMs: P.headless ? 0 : undefined });
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
-  const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, next: firstView.pending()[0] ?? null });   // the caption's first-view line
+  const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, names: firstView.names(), items: firstView.items() });   // the caption's first-view line and the bar's share (ui/loading.js L.view)
+  // the shaders the first view draws with, built now of all (the pipelines check's own count)
+  const viewPipes = () => { const gs = new Set(['core', ...viewGroups()]); let done = 0, total = 0; for (const n of reg.names()) if (gs.has(reg.groupOf(n))) { total++; if (reg.has(n)) done++; } return { done, total, unit: 'compiled' }; };
   function firstViewOpen() { viewOpened = true; const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
   firstView
     // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the
     // towns are in (engine/buildGate.js, the build card says so), and the kayak fleet is made with its group: its card waits only for the rest
-    .need('pipelines', () => !pipesDefer || buildFirst || viewGroups().every((g) => pipeQ.has(g)))
+    .need('pipelines', () => !pipesDefer || buildFirst || viewGroups().every((g) => pipeQ.has(g)), viewPipes)
     .need('terrain+boat', () => buildFirst || stream.doneMs != null)   // the whole grids uploaded, her models in (the stream's end waits for both)
-    .need('forest', () => !forest || (forestDone && !forest.queued))
-    .need('ground', () => landedSet.has('ground') && !ground.queued)
+    .need('forest', () => !forest || (forestDone && !forest.queued), () => forest?.progress?.())
+    .need('ground', () => landedSet.has('ground') && !ground.queued, () => ({ done: ground.stats.tiles, total: ground.stats.tilesTotal, unit: 'tiles' }))
     .need('towns', () => townsDone)
     .need('landmarks', () => landedSet.has('landmarks'))
     .need('buildings', () => landedSet.has('buildings') && (!buildings || buildings.stats.ready !== false))
-    .need('shore', () => !shore || landedSet.has('shore'))
+    .need('shore', () => !shore || landedSet.has('shore'), () => shore?.progress?.())
     .need('harbour', () => harbourR.settled(eye))
     .need('crew', () => { const w = plug('crew'); if (!w) return true; const h = w.stats().hidden; return h !== 'asset' && h !== 'no boat'; })
     .need('kayaks', () => { const k = plug('kayaks'); return buildFirst || !k || !!k.fleet || !!regatta?.on; });   // a race cuts the kayaks (their fleet is never made in one)
+  let viewToldAt = -Infinity;   // the last time the loading card heard the first view's counts
   let firstFrameMs = null, firstFrameFromNavMs = null, lateBuilds = 0, probeResult = null;   // from main.js's start; from the navigation start
   let simMs = 0, simMsMax = 0, filmOn = false;   // the boat's CPU: the physics ticks, the float, the hands (per frame); filmOn: v1's film contract (the harness)
   // the sim's part of a frame: `n` fixed clock steps → the boat steps that much sim time with this frame's hands, then the camera
@@ -1813,7 +1818,7 @@ async function boot() {
     if (terrain.queued) { const tu = performance.now(); terrain.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!terrain.queued) water.seaField.invalidate(); }   // #25: the full grids are in: the sea field's land mask again
     else if (boatR?.models.queued) { const tu = performance.now(); boatR.models.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!boatR.models.queued) stream.modelsMs = performance.now() - t0; }   // M3b: a slice of the boat's models (after the terrain's, never in the same frame)
     else if (forest?.queued) { const tu = performance.now(); forest.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5b: after the terrain's slices
-    else if (ground.queued) { const tu = performance.now(); ground.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5c: the photo tiles and the detail set, after the forest's
+    else if (ground.queued && reg.ready('ground')) { const tu = performance.now(); ground.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5c: the photo tiles and the detail set, after the forest's
     fill();
     graph.render({ clock });
     m4.afterFrame(canvas);   // the logbook: a find's picture, grabbed in the render's own task (ui/logbook.js)
@@ -1824,15 +1829,15 @@ async function boot() {
     if (stream.active && hook.frames > 2) { stream.worstCpuMs = Math.max(stream.worstCpuMs, cpu); }   // the first frame (the wave table's 25 ms build) is the first frame's number
     if (firstFrameMs == null && !P.headless) prepareAudio();   // refactor round 3 B6a
     if (firstFrameMs == null) { lmPoint('frame1'); lmEnd('boat'); if (B && !P.headless) { lmStart('card'); lmStart('handover'); } if (buildFirst && !P.headless) lmStart('modes'); firstFrameMs = performance.now() - t0; firstFrameFromNavMs = performance.now(); reg.seal(); hook.ready = true; if (!P.headless) track('session_start', sessionProps({ mode: metricMode, signals, level: Q.level, firstVisit: !pageSettings().get('welcomed'), lang: pageSettings().get('lang'), display: displayOf() })); document.getElementById('veil')?.remove(); window.__veliaLoading?.stage?.('frame'); firstView.start(performance.now()); if (firstView.open) firstViewOpen(); else window.__veliaLoading?.view?.(0, firstView.left(performance.now()), viewInfo()); }   // front door: the first live frame; the loading card's ready waits for the first view (below)
-    if (!firstView.open && firstView.started) { const n = firstView.landed; if (firstView.tick(performance.now())) firstViewOpen(); else if (firstView.landed > n) window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(performance.now()), viewInfo()); }   // the bar: each loader landed pushes it
+    if (!firstView.open && firstView.started) { const n = firstView.landed, tv = performance.now(); if (firstView.tick(tv)) firstViewOpen(); else if (firstView.landed > n || tv - viewToldAt >= VIEW_TELL_MS) { viewToldAt = tv; window.__veliaLoading?.view?.(firstView.landed / firstView.total, firstView.left(tv), viewInfo()); } }   // the bar and the caption: each loader landed at once, the checks' own counts (bytes, tiles, shaders) a few times a second
     if (intro.active && !intro.playing && (filmUi || (firstView.open && cardNow() == null))) intro.start();   // no loading card: the marina overview plays once the first view is whole (a film: streamed in before its first frame)
     if (pipesDefer && hook.frames > 0) pipesTick();   // perf(v2) iOS pipelines: the deferred groups (start, first use)
     if (!buildGate.ready) gateTick();   // the phone's build gate: its numbers, once a frame until it opens
-    if (forest && !forestLoad && !P.headless && cockpitIn && pipeQ.has('forest')) forestLoad = forest.load().catch((e) => errors.push(`forest: ${e?.message ?? e}`)).finally(() => { forestDone = true; });   // M5b: after the first frame
-    if (!groundLoad && !P.headless && cockpitIn && pipeQ.has('ground')) landed('ground', groundLoad = ground.load(eye).catch((e) => errors.push(`ground: ${e?.message ?? e}`)));   // M5c: the tiles nearest the eye first, after the first frame
+    if (forest && !forestLoad && !P.headless && cockpitIn) forestLoad = forest.load().catch((e) => errors.push(`forest: ${e?.message ?? e}`)).finally(() => { forestDone = true; });   // M5b: after the first frame; the download never waits for the forest's shaders (its upload needs none; its draw waits for them)
+    if (!groundLoad && !P.headless && cockpitIn) landed('ground', groundLoad = ground.load(eye).catch((e) => errors.push(`ground: ${e?.message ?? e}`)));   // M5c: the tiles nearest the eye first, after the first frame; fetched and decoded while the shaders build (their upload waits for the ground's mip pipeline: the pump above)
     if (!nightLoad && !P.headless && cockpitIn && nightLoadDue(sunNow.elevDeg)) nightLoad = night.load();   // M5e: the night's data once the sun is low (never in the first frame's way);: only then (a day page fetched it after the terrain's stream)
     if (!townsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { townsLoad = towns.load(); Promise.resolve(townsLoad).catch(() => {}).finally(() => { townsDone = true; }); }   // 10a: after the first frame
-    if (shore && !shoreLoad && !P.headless && cockpitIn && pipeQ.has('shore')) landed('shore', shoreLoad = shore.load().catch((e) => errors.push(`shore: ${e?.message ?? e}`)));   // #56 M3: the baked field after the first frame
+    if (shore && !shoreLoad && !P.headless && cockpitIn) landed('shore', shoreLoad = shore.load().catch((e) => errors.push(`shore: ${e?.message ?? e}`)));   // #56 M3: the baked field after the first frame, not behind the shore's shader (the field is data; only the spray draws with it)
     if (!landmarksLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { landmarksLoad = landmarks.load(); landed('landmarks', landmarksLoad.then(teaHouseLoad)); }
     if (!buildingsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) landed('buildings', buildingsLoad = loadBuildings(startPose.x, startPose.z));   // after the first frame: the sets of the start   // G1, G2: after the first frame; the tea house after them (a desktop)
     lateBuilds = reg.late;

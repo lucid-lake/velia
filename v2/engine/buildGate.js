@@ -12,7 +12,7 @@ import { modePipes } from './modes.js';   // each mode's own pipeline groups (th
 
 // the groups in the order a phone builds them after the first frame: the lake's other water first, then the shore's forest and
 // towns, the boat, then what waits for an evening, a storm or a race (main.js PIPE_ORDER is a tablet's and a desktop's)
-export const PHONE_ORDER = Object.freeze(['water-alt', 'forest', 'rocks', 'ground', 'towns', 'shore', 'boatModels', 'boatDetail', 'boatfx', 'post', 'kayaks', 'birds', 'probes', 'night', 'storm', ...modePipes(), 'sweep', 'tessie', 'under', 'fireworks']);   // tessieUnder: play as Tessie's under-water twins (never declared on a phone: an empty group)
+export const PHONE_ORDER = Object.freeze(['water-alt', 'ground', 'forest', 'rocks', 'towns', 'shore', 'boatModels', 'boatDetail', 'boatfx', 'post', 'kayaks', 'birds', 'probes', 'night', 'storm', ...modePipes(), 'sweep', 'tessie', 'under', 'fireworks']);   // tessieUnder: play as Tessie's under-water twins (never declared on a phone: an empty group)
 // the stage a group's build belongs to (the card's stage line says what the phone is doing now)
 const STAGE_OF = { core: 'lake', 'water-alt': 'lake', forest: 'forest', rocks: 'forest', ground: 'forest', towns: 'forest', shore: 'forest', boatModels: 'boat', boatDetail: 'boat', boatfx: 'boat' };
 export const stageOfGroup = (g) => (g == null ? 'lake' : STAGE_OF[g] ?? 'sails');
