@@ -133,7 +133,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
     idle() { showT = null; if (salT != null) return; if (up || state.active) self.leave('race'); },
     // before the graph, every frame: the show clock, the GPU's step, the look's numbers, the sound
     // rate: game s per sim s now, speed: sim s per real s, cuts: the clock's cuts, gliding: a glide under way (the live show clock's inputs)
-    frame({ simT, hour, dt, eye, fwd, h, fovDeg, sunElevDeg, exposure, rate = 0, speed = 1, cuts = 0, gliding = false }) {
+    frame({ simT, hour, dt, eye, fwd, h, fovDeg, sunElevDeg, exposure, rate = 0, speed = 1, cuts = 0, gliding = false, loading = false }) {
       state.setEye(eye);   // before any shell is written this frame (the far show's cheap draw)
       const fk = farKey(eye);
       if (P.headless && primed && fk !== seekKey) primed = false;   // a capture's camera placed after its prime: seek again with it
@@ -148,7 +148,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
       const w = windAt(simT);
       let step = 0, fixed = 0;
       const need = showNeed({ t, hour });
-      if (need === 'now') lazy.get(); else if (need === 'soon') lazy.soon();
+      if (need === 'now') lazy.get(); else if (need === 'soon' && !loading) lazy.soon();   // loading: the first view not open yet (the card waits): no idle build on the boot path
       if (t != null && !gpu.ready()) { state.setTime(t); primed = false; }   // the group not built yet (a pick in the first seconds): seek once it is
       else if (t != null) {
         if (!primed) { if (t > -30) gpu.seek(t, w); else gpu.clear(t); primed = true; seekKey = fk; }
