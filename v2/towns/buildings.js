@@ -11,7 +11,8 @@
 //   per record   20 bytes: u16 dx, u16 dz (1/64 m from the cell's corner), u16 len, u16 wid, u16 h (cm), u16 y (dm, + 100 m:
 //                an absolute height for the modes that read it), i16 shear (5 cm: the far end's rise over the near end's, a
 //                cable span), u8 yaw (2π / 256, about +y from +x toward −z), u8 roof (dm: a gable's height), u8 kind | mode << 4,
-//                u8 tint (low nibble the walls' palette index, high the roof's), u8 facade, u8 lit (the share of windows lit at
+//                u8 tint (low nibble the walls' palette index, high the roof's), u8 facade (a high-rise's 1–4; a house's STYLE and
+//                LAKE_FACING bits), u8 lit (the share of windows lit at
 //                night, × 255)
 //   Records run chunk by chunk (the far class first); the loader culls by chunk and draws the kept ones in one instanced draw.
 // Heights: a building's eaves stand `h` over its mean ground and its walls go down below its lowest corner (MODE.ground: the
@@ -25,6 +26,11 @@ export const HEADER = 16, CHUNK_BYTES = 16, RECORD = 20, CELL = 1000;
 // boathouse), then a boat's hull (its bow pinched to a point) and a plain part (a pylon, a cable, a cabin, a mast)
 export const KIND = Object.freeze({ house: 0, low: 1, high: 2, lodge: 3, mid: 4, boathouse: 5, hull: 6, part: 7 });
 export const MODE = Object.freeze({ ground: 0, abs: 1, foot: 2 });
+// a house's look beyond the plain house, in its facade byte (the high-rises' facades are 1–4): the low nibble a building type of
+// the south shore's strip (render/buildings.js draws each), bit 4 a lakeside house (its −z wall faces the lake), bit 5 its −x end does instead
+export const STYLE = Object.freeze({ motel: 8, hotel: 9, condo: 10 });
+export const LAKE_FACING = 16, LAKE_END = 32;
+export const isTowerFacade = (f) => (f & 15) >= 1 && (f & 15) <= 4;
 // how far a chunk draws (m, from the eye to its box): the buildings within 4 km; the landmarks (the high-rises, the gondola)
 // to the far range, so a 60 m tower never pops in at 4 km
 export const CLASS = Object.freeze({ far: 0, near: 1 });
@@ -45,11 +51,13 @@ export function setsFor(x, z) {
   return Object.values(SETS).filter((s) => s.always || (s.box && Number.isFinite(x) && Number.isFinite(z) && inBox(s.box, x, z))).map((s) => s.id);
 }
 
-// the palettes (sRGB): v1's earth tones (classic towns: the basin's design standards, dark, matte walls and roofs), the
+// the palettes (sRGB): the walls in the TRPA's approved colours only (Colors of the Lake Tahoe Landscape, 2013: every chip an
+// olive, ochre, brown, rust or dark green; no white, cream or grey on the chart), the roofs dark and matte, the
 // high-rises' four facades, and the parts' colours (steel, a white hull, the cable, the cabins, the boats' topsides, a deck)
-export const WALLS = Object.freeze([0x5b4634, 0x6e5a44, 0x4a3b2e, 0x7d6e5a, 0x6b6760, 0x55594d, 0x8a7e6a, 0x3f4538, 0x7a6450]);
+// walls: olive, dark ochre, brown, rust, umber, dark olive, ochre, forest green, rust brown
+export const WALLS = Object.freeze([0x5a5236, 0x6b5434, 0x4c3a28, 0x5c3e2c, 0x5a4330, 0x4a4c30, 0x6e5836, 0x34432f, 0x553b2b]);   // (the rusts and the ochre a step darker and browner: in a low sun they read salmon, 2026-12-02)
 export const ROOFS = Object.freeze([0x2e2a27, 0x3a2f27, 0x2f3a2f, 0x403f3d, 0x4a3426, 0x262b2c, 0x37403a]);
-export const BIG = Object.freeze([0x8b8478, 0x7a776f, 0x9a9182, 0x6d6a62, 0x857a68]);
+export const BIG = Object.freeze([0x6e5c42, 0x63503c, 0x5a563e, 0x5f4634, 0x544836]);   // the big blocks: the same chart, a step lighter
 export const BIG_ROOF = 0x45433f;
 export const FACADE = Object.freeze([0, 0x46524f, 0x3b3a35, 0x7a604a, 0xb3a994]);
 export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4]);
@@ -68,7 +76,7 @@ export function coloursOf(r, i) {
   const pick = (hex, j) => { const k = 0.85 + 0.3 * hash(i, j); return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => Math.min(255, Math.round(v * k))); };
   const wi = r.tint & 15, ri = r.tint >> 4;
   if (r.kind === KIND.hull || r.kind === KIND.part) return { wall: pick(PART[wi % PART.length], 5), roof: pick(PART[ri % PART.length], 6) };
-  const wall = r.facade ? FACADE[r.facade] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
+  const wall = isTowerFacade(r.facade) ? FACADE[r.facade & 15] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
   return { wall: pick(wall, 5), roof: pick(isBig(r.kind) ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
 }
 

@@ -10,8 +10,8 @@
 //     docks (a lamp under the cap), white bumpers on the fingers' outer corners.
 //   The rock walls as riprap (deformed icosahedra, 0.7–1.6 m, larger toward the toe, over a rubble core) and the sheet-pile crib
 //     with its concrete cap; a light on each entrance head (the plan's colour: red right returning).
-//   The fuel kiosk with its canopy and two pumps; the launch ramp's slab. The shore (the plan's `shore`): the two-storey lodge with its
-//     balcony, the marina office and store with its porch, the pump house, the beach grill's order window and patio; the gravel lane and
+//   The fuel kiosk with its canopy and two pumps; the launch ramp's slab. The shore (the plan's `shore`): the beach grill's pavilion with its
+//     lake patio, the marina office with its porch, the restrooms and snack bar, the beach grill's order window and patio; the gravel lane and
 //     its angled parking with low-poly cars, the paths, the rental kayaks on racks and the pedal boats on the sand (the pines are the forest's).
 //   The neighbours' lines (their boats are the fleet's, v2/sim/anchoredBoats.js slip rows).
 //   buildHarbour(H, { tier, neighbours }) → { origin: [x, z], V: ArrayBuffer (STRIDE bytes a vertex), I: Uint32Array, shadowCount
@@ -33,8 +33,8 @@ export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
 export const WALL = Object.freeze({ blue: 0, timber: 1, cream: 2, grey: 3, green: 4 });
 // the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
 export const TIERS = Object.freeze({
-  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99 },
-  lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8 },
+  full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99, sheetPans: true },
+  lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8, sheetPans: false },
 });
 export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3 });   // the code byte of a lamp part
 export const HARBOUR = Object.freeze({
@@ -56,8 +56,11 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 // the mesh being built: positions relative to the origin, parts, occlusion, codes, uvs; triangles wound counter-clockwise seen
 // from the side the normal points to (tri() checks and flips, so the back faces cull)
 function makeSink(ox, oz) {
-  const P = [], N = [], A = [], U = [], I = [];
-  const vert = (p, n, part, ao = 1, code = 0, u = 0, v = 0) => { P.push(p[0] - ox, p[1], p[2] - oz); N.push(n[0], n[1], n[2]); A.push(part, ao, code); U.push(u, v); return P.length / 3 - 1; };
+  const P = [], N = [], A = [], U = [], I = [], G = [];
+  // G: a house's ground and eave heights (world m; the eave negative on an end wall: TAG) on each of its vertices (0, 0 elsewhere): the shader's splash line, the eave's
+  // occlusion and shadow, the drip streaks (S.tag = [ground, eave] while a house is built)
+  const sink = { P, N, A, U, I, G, tag: null };
+  const vert = (p, n, part, ao = 1, code = 0, u = 0, v = 0) => { P.push(p[0] - ox, p[1], p[2] - oz); N.push(n[0], n[1], n[2]); A.push(part, ao, code); U.push(u, v); G.push(sink.tag?.[0] ?? 0, sink.tag?.[1] ?? 0); return P.length / 3 - 1; };
   const tri = (a, b, c, nHint) => {
     const pa = [P[3 * a], P[3 * a + 1], P[3 * a + 2]], pb = [P[3 * b], P[3 * b + 1], P[3 * b + 2]], pc = [P[3 * c], P[3 * c + 1], P[3 * c + 2]];
     const g = cross(sub(pb, pa), sub(pc, pa)), n = nHint ?? [N[3 * a], N[3 * a + 1], N[3 * a + 2]];
@@ -68,7 +71,29 @@ function makeSink(ox, oz) {
     const k = q.map((p, i) => vert(p, n, part, ao[i], code, uv[i][0], uv[i][1]));
     tri(k[0], k[1], k[2], n); tri(k[0], k[2], k[3], n);
   };
-  return { P, N, A, U, I, vert, tri, quad };
+  return Object.assign(sink, { vert, tri, quad });
+}
+// the tag bytes: the ground at 1/16 m (0 to 15.9 m), the eave at 1/8 m (0 to 15.9 m; negative: an end wall or a gable, whose
+// value is the ridge: no eave over it); 0 eave: no house
+export const TAG = Object.freeze({ groundK: 16, eaveK: 8 });
+
+// a shore building's dressing at the ground: a drip bed of bark mulch round its foundation (from bedIn to ringOff out from the
+// walls) on the ground's heights sampled round it (the plan's ring: one every ringStep m at ringOff, tools/v2-harbour-bake.mjs),
+// The ring's points: counter-clockwise from the (−u, −v) corner, nW along each
+// long side and nD along each end
+export const DRESS = Object.freeze({ ringOff: 0.9, ringStep: 2.0, bedIn: 0.1, bedLift: 0.06 });
+function ringUV(w, d, off, nW, nD) {
+  const hw = w / 2 + off, hd = d / 2 + off, pts = [];
+  for (let i = 0; i < nW; i++) pts.push([-hw + (2 * hw * i) / nW, -hd]);
+  for (let i = 0; i < nD; i++) pts.push([hw, -hd + (2 * hd * i) / nD]);
+  for (let i = 0; i < nW; i++) pts.push([hw - (2 * hw * i) / nW, hd]);
+  for (let i = 0; i < nD; i++) pts.push([-hw, hd - (2 * hd * i) / nD]);
+  return pts;
+}
+export function houseRing(b, off = DRESS.ringOff) {
+  const nW = Math.max(1, Math.ceil((b.w + 2 * DRESS.ringOff) / DRESS.ringStep)), nD = Math.max(1, Math.ceil((b.d + 2 * DRESS.ringOff) / DRESS.ringStep));
+  const e = b.dir, ez = [-e[1], e[0]], uv = ringUV(b.w, b.d, off, nW, nD);
+  return { nW, nD, uv, world: uv.map(([u, v]) => [b.x + e[0] * u + ez[0] * v, b.z + e[1] * u + ez[1] * v]) };
 }
 
 // an oriented box: centre (x, z), floor y0 to top y1, the long axis e (unit [x, z]) with half length hl, half width hw. parts: { top,
@@ -81,6 +106,23 @@ function box(S, x, z, y0, y1, e, hl, hw, parts, { ao = null, code = 0 } = {}) {
   if (parts.bottom != null) S.quad([at(-1, y0, -1), at(-1, y0, 1), at(1, y0, 1), at(1, y0, -1)], [0, -1, 0], parts.bottom, [[-hl, -hw], [-hl, hw], [hl, hw], [hl, -hw]], undefined, code);
   for (const sz of [-1, 1]) if (parts.side != null) S.quad([at(-1, y0, sz), at(1, y0, sz), at(1, y1, sz), at(-1, y1, sz)], [ez[0] * sz, 0, ez[2] * sz], parts.side, [[-hl, y0], [hl, y0], [hl, y1], [-hl, y1]], [aoB, aoB, aoT, aoT], code);
   for (const sx of [-1, 1]) if ((parts.end ?? parts.side) != null) S.quad([at(sx, y0, -1), at(sx, y0, 1), at(sx, y1, 1), at(sx, y1, -1)], [ex[0] * sx, 0, ex[2] * sx], parts.end ?? parts.side, [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]], [aoB, aoB, aoT, aoT], code);
+}
+// a steel sheet-pile face along a → b on the side sz (±1) of a wall of half width hw, from y0 to y1: the piles' pans in geometry
+// (SHEET: a trapezoid every pitch, out at the face, in by depth, each facet its own normal; code 1: the shader adds no bend of its
+// own), the wall's ends flat; uv: along (m), y
+export const SHEET = Object.freeze({ pitch: 0.6, depth: 0.16, prof: [[0, 0], [0.14, 0], [0.3, 1], [0.44, 1], [0.6, 0]], from: -0.9 });
+function sheetFace(S, a, b, y0, y1, hw, sz) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, e = [dx / L, dz / L], ez = [-e[1], e[0]];
+  const n = Math.max(1, Math.round(L / SHEET.pitch)), pitch = L / n;
+  const at = (s, d, y) => { const o = sz * (hw - d * SHEET.depth); return [a[0] + e[0] * s + ez[0] * o, y, a[1] + e[1] * s + ez[1] * o]; };
+  const yB = Math.max(y0, Math.min(SHEET.from, y1));
+  if (yB > y0) S.quad([at(0, 0, y0), at(L, 0, y0), at(L, 0, yB), at(0, 0, yB)], [ez[0] * sz, 0, ez[1] * sz], PART.sheet, [[0, y0], [L, y0], [L, yB], [0, yB]]);   // under the water: flat, silted
+  for (let k = 0; k < n; k++) for (let j = 0; j + 1 < SHEET.prof.length; j++) {
+    const [u0, d0] = SHEET.prof[j], [u1, d1] = SHEET.prof[j + 1], s0 = (k + u0 / SHEET.pitch) * pitch, s1 = (k + u1 / SHEET.pitch) * pitch;
+    const ds = s1 - s0, dd = (d1 - d0) * SHEET.depth;   // the facet's run along and its step inward
+    const nn = norm3([ez[0] * sz * ds + e[0] * dd * sz * sz, 0, ez[1] * sz * ds + e[1] * dd * sz * sz]);
+    S.quad([at(s0, d0, yB), at(s1, d1, yB), at(s1, d1, y1), at(s0, d0, y1)], nn, PART.sheet, [[s0, yB], [s1, yB], [s1, y1], [s0, y1]], undefined, 1);
+  }
 }
 // a box between two world points a, b (along), half width hw
 function boxAB(S, a, b, y0, y1, hw, parts, o) {
@@ -104,6 +146,26 @@ function cyl(S, x, z, ys, r, sides, part, { aos = null, capPart = null, code = 0
     const y = ys[ys.length - 1], rr = rTop ?? r, c0 = S.vert([x, y, z], [0, 1, 0], capPart, 1, code, 0, 0);
     const ring = []; for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * rr, y, z + Math.sin(a) * rr], [0, 1, 0], capPart, 1, code, Math.cos(a) * rr, Math.sin(a) * rr)); }
     for (let i = 0; i < sides; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
+  }
+}
+// a timber pile as a real log: its section a little out of round, a slight taper and lean, every pile its own (seed); a ragged,
+// sloped broken top with its end grain (part pile code 2) when ragged; code: 0 a dock pile (dark, treated), 1 an old piling
+// (weathered silver)
+function logPile(S, x, z, ys, r, sides, seed, { aos = null, lean = 0.02, taper = 0.9, ragged = 0, code = 0, endGrain = true } = {}) {
+  const la = hash(seed, 31) * Math.PI * 2, lx = Math.cos(la) * lean, lz = Math.sin(la) * lean, y0 = ys[0];
+  const rad = (i) => r * (0.94 + 0.12 * hash(seed, i % sides, 33));
+  const top = ys[ys.length - 1], H = Math.max(top - y0, 0.1);
+  const cut = (i) => (ragged ? (hash(seed, i % sides, 35) - 0.5) * ragged + Math.cos((i / sides) * Math.PI * 2 - hash(seed, 37) * 6.28) * ragged * 0.8 : 0);
+  const P = (i, y, k) => { const a = (i / sides) * Math.PI * 2, t = (y - y0) / H, rr = rad(i) * (1 - (1 - taper) * t); return [x + Math.cos(a) * rr + lx * (y - y0), y, z + Math.sin(a) * rr + lz * (y - y0)]; };
+  const rings = ys.map((y, k) => { const out = []; for (let i = 0; i <= sides; i++) { const yy = k === ys.length - 1 ? y + cut(i) : y; const a = (i / sides) * Math.PI * 2; out.push(S.vert(P(i, yy, k), [Math.cos(a), 0, Math.sin(a)], PART.pile, aos ? aos[k] : 1, code, (i / sides) * Math.PI * 2 * r, yy)); } return out; });
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) {
+    const am = (i + 0.5) / sides * Math.PI * 2, n = [Math.cos(am), 0, Math.sin(am)];
+    S.tri(rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], n); S.tri(rings[k][i], rings[k + 1][i + 1], rings[k + 1][i], n);
+  }
+  if (ragged && endGrain) {   // the broken top: its end grain, following the ragged rim (full tier)
+    const cx = x + lx * H, cz = z + lz * H, c0 = S.vert([cx, top + ragged * 0.2, cz], [0, 1, 0], PART.pile, 0.9, 2, 0, 0);
+    const rim = []; for (let i = 0; i <= sides; i++) { const q = P(i, top + cut(i), ys.length - 1); rim.push(S.vert(q, [0, 1, 0], PART.pile, 0.8, 2, q[0] - cx, q[2] - cz)); }
+    for (let i = 0; i < sides; i++) S.tri(c0, rim[i], rim[i + 1], [0, 1, 0]);
   }
 }
 // a tube along points (a rope): sides round it, radius r
@@ -216,23 +278,58 @@ function pedestal(S, x, y, z, e) {
 }
 // a house: footprint centre (x, z), floor y, the long axis e (w along it, d across), walls to h, a gable roof (ridge along e) with
 // eaves (ohE) and rakes (ohR), pitch (rise / run), fascia; windows: { front: band | spaced, back, ends }; front is +ez
-function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true } = {}) {
+function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true, hip = false, bigEnd = null } = {}) {
   const ex = [e[0], 0, e[1]], ez = [-e[1], 0, e[0]], hw = w / 2, hd = d / 2;
   const P = (u, yy, v) => [x + ex[0] * u + ez[0] * v, yy, z + ex[2] * u + ez[2] * v];
+  // the tag: the ground (the walls' foot) and the eave line (the walls' top) on every vertex of the house; the end walls and the
+  // gables carry the ridge as their eave (no eave over them: the rakes are up at the ridge line), so only the long walls get
+  // the eave's shade and shadow
+  const prevTag = S.tag, ridgeTop = flat ? y + h : y + h + hd * pitch;
+  S.tag = [y - 0.6, y + h];
+  const v0 = S.P.length / 3;
   // the walls (down to the ground's lowest corner: a plinth on a slope), a stone base band under the floor
   box(S, x, z, y - 0.6, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
   if (detail) {
     // a fieldstone foundation (concrete code 1: the shader's stones), 8 cm proud, from the ground's lowest corner to 0.35 m over the
     // floor, dark where it meets the ground; corner boards (trim) up every corner
     box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
-    for (const su of [-1, 1]) for (const sv of [-1, 1]) { const c = P(su * (hw - 0.04), 0, sv * (hd - 0.04)); box(S, c[0], c[2], y + 0.35, y + h, e, 0.1, 0.1, { top: null, side: PART.trim, end: PART.trim }); }
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) { const c = P(su * (hw - 0.04), 0, sv * (hd - 0.04)); box(S, c[0], c[2], y + 0.35, y + h, e, 0.07, 0.07, { top: null, side: PART.trim, end: PART.trim }); }   // corner boards (thin: a wide pale board read as an outline)
   } else if (base != null && base < y - 0.6) box(S, x, z, base, y - 0.55, e, hw + 0.04, hd + 0.04, { top: null, side: PART.concrete, end: PART.concrete });
   const top = y + h;
   if (flat) {
     box(S, x, z, top, top + 0.25, e, hw + ohE, hd + ohE, { top: roofPart, side: PART.trim, bottom: PART.soffit }, { code: roofCode });
+  } else if (hip) {
+    // a hip roof: four slopes at one pitch, the ridge along e short of the ends by the half depth, the same eave all round (every
+    // wall keeps its eave line); soffits under, fascia on all four eaves, a gutter with downspouts on the long ones
+    const oh = ohE, eaveY = top - oh * pitch, ridgeY = top + hd * pitch, ru = Math.max(0, hw - hd);
+    for (const sv of [-1, 1]) {
+      const q = [P(-hw - oh, eaveY, sv * (hd + oh)), P(hw + oh, eaveY, sv * (hd + oh)), P(ru, ridgeY, 0), P(-ru, ridgeY, 0)];
+      const n = norm3([ez[0] * sv * pitch, 1, ez[2] * sv * pitch]);
+      S.quad(q, n, roofPart, [[-hw - oh, hd + oh], [hw + oh, hd + oh], [ru, 0], [-ru, 0]], undefined, roofCode);
+      S.quad(q.map((p) => [p[0], p[1] - 0.12, p[2]]), n.map((c) => -c), PART.soffit);
+      S.quad([P(-hw - oh, eaveY - 0.24, sv * (hd + oh)), P(hw + oh, eaveY - 0.24, sv * (hd + oh)), P(hw + oh, eaveY, sv * (hd + oh)), P(-hw - oh, eaveY, sv * (hd + oh))], [ez[0] * sv, 0, ez[2] * sv], PART.trim);
+      // the hip's end slope (a triangle) and its fascia
+      const su = sv, ne = norm3([ex[0] * su * pitch, 1, ex[2] * su * pitch]);
+      const t = [P(su * (hw + oh), eaveY, -(hd + oh)), P(su * (hw + oh), eaveY, hd + oh), P(su * ru, ridgeY, 0)];
+      const k = t.map((p, i) => S.vert(p, ne, roofPart, 1, roofCode, [-(hd + oh), hd + oh, 0][i], [hd + oh, hd + oh, 0][i] * 1));
+      S.tri(k[0], k[1], k[2], ne);
+      const ks = t.map((p, i) => S.vert([p[0], p[1] - 0.12, p[2]], ne.map((c) => -c), PART.soffit, 1, 0, 0, 0)); S.tri(ks[0], ks[2], ks[1], ne.map((c) => -c));
+      S.quad([P(su * (hw + oh), eaveY - 0.24, -(hd + oh)), P(su * (hw + oh), eaveY - 0.24, hd + oh), P(su * (hw + oh), eaveY, hd + oh), P(su * (hw + oh), eaveY, -(hd + oh))], [ex[0] * su, 0, ex[2] * su], PART.trim);
+      if (detail) {
+        const gv = sv * (hd + oh + 0.07), gy = eaveY - 0.27, c = P(0, 0, gv);
+        box(S, c[0], c[2], gy, gy + 0.14, e, hw + oh, 0.065, { top: PART.soffit, side: PART.trim, end: PART.trim, bottom: PART.trim });
+        for (const sx of [-1, 1]) {
+          const u = sx * (hw - 0.3), wv = sv * (hd + 0.09), a = P(u, 0, gv), w0 = P(u, 0, wv);
+          boxAB(S, [a[0], a[2]], [w0[0], w0[2]], gy - 0.12, gy - 0.02, 0.045, { top: PART.trim, side: PART.trim, end: PART.trim, bottom: PART.trim });
+          box(S, w0[0], w0[2], y - 0.32, gy - 0.02, e, 0.045, 0.045, { top: null, side: PART.trim, end: PART.trim });
+        }
+      }
+    }
   } else {
     // the gables (wall part, over the end walls)
+    S.tag = [y - 0.6, -ridgeTop];
     for (const su of [-1, 1]) { const n = [ex[0] * su, 0, ex[2] * su]; const k = [P(su * hw, top, -hd), P(su * hw, top, hd), P(su * hw, top + hd * pitch, 0)].map((p, i) => S.vert(p, n, PART.wall, 0.85, wallCode, [-hd, hd, 0][i], p[1])); S.tri(k[0], k[1], k[2], n); }
+    S.tag = [y - 0.6, y + h];
     // the two slopes over the eaves and rakes, their undersides (the soffit), the fascia boards along the eaves and up the rakes
     for (const sv of [-1, 1]) {
       const eaveY = top - ohE * pitch, ridgeY = top + hd * pitch;
@@ -242,6 +339,20 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
       S.quad(q.map((p) => [p[0], p[1] - 0.12, p[2]]), n.map((c) => -c), PART.soffit);
       S.quad([P(-hw - ohR, eaveY - 0.24, sv * (hd + ohE)), P(hw + ohR, eaveY - 0.24, sv * (hd + ohE)), P(hw + ohR, eaveY, sv * (hd + ohE)), P(-hw - ohR, eaveY, sv * (hd + ohE))], [ez[0] * sv, 0, ez[2] * sv], PART.trim);
       for (const su of [-1, 1]) S.quad([P(su * (hw + ohR), eaveY - 0.24, sv * (hd + ohE)), P(su * (hw + ohR), ridgeY - 0.24, 0), P(su * (hw + ohR), ridgeY, 0), P(su * (hw + ohR), eaveY, sv * (hd + ohE))], [ex[0] * su, 0, ex[2] * su], PART.trim);
+      if (detail) {
+        // the gutter along the eave (a 13 cm painted box hung off the fascia, its open top dark) and a downspout near each end: an
+        // elbow back under the soffit to the wall, down the wall to the ground, a kick-out at its foot
+        const gv = sv * (hd + ohE + 0.07), gy = eaveY - 0.27, c = P(0, 0, gv);
+        box(S, c[0], c[2], gy, gy + 0.14, e, hw + ohR, 0.065, { top: PART.soffit, side: PART.trim, end: PART.trim, bottom: PART.trim });
+        for (const su of [-1, 1]) {
+          const u = su * (hw - 0.3), wv = sv * (hd + 0.09);
+          const a = P(u, 0, gv), w0 = P(u, 0, wv);
+          boxAB(S, [a[0], a[2]], [w0[0], w0[2]], gy - 0.12, gy - 0.02, 0.045, { top: PART.trim, side: PART.trim, end: PART.trim, bottom: PART.trim });
+          box(S, w0[0], w0[2], y - 0.32, gy - 0.02, e, 0.045, 0.045, { top: null, side: PART.trim, end: PART.trim });
+          const k1 = P(u, 0, sv * (hd + 0.55));
+          boxAB(S, [w0[0], w0[2]], [k1[0], k1[2]], y - 0.42, y - 0.32, 0.05, { top: PART.trim, side: PART.trim, end: PART.trim });
+        }
+      }
     }
   }
   // the windows: glass quads 3 cm proud of the wall; uv in the window's own metres (the shader draws the frame and the mullions)
@@ -266,6 +377,7 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
       S.quad([P(u, y0, u0), P(u, y0, u1), P(u, y1, u1), P(u, y1, u0)], n, PART.glass, [[0, 0], [u1 - u0, 0], [u1 - u0, y1 - y0], [0, y1 - y0]], undefined, Math.round(bay * 10));
     }
   };
+  if (bigEnd) for (let a = -hd + 0.9; a < hd - 0.9 - 1e-6; a += (2 * hd - 1.8) / bigEnd.n) pane(a + 0.08, a + (2 * hd - 1.8) / bigEnd.n - 0.08, y + 0.45, y + h - 0.35, bigEnd.side, 'end', 1.0);
   if (win.band) pane(-hw * win.band, hw * win.band, y + h * 0.22, y + h * 0.82, 0, 'front', 1.6);
   const st = h / storeys;
   for (let k = 0; k < storeys; k++) {
@@ -289,6 +401,9 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
     box(S, c[0], c[2], ridgeY + 1.1, ridgeY + 1.25, e, 0.55, cw + 0.1, { top: PART.concrete, side: PART.concrete, bottom: PART.soffit });
     cyl(S, c[0], c[2], [ridgeY + 1.25, ridgeY + 1.6], 0.12, 8, PART.metal);
   }
+  // the end walls' vertices (normal along the ridge) take the ridge as their eave
+  if (!hip) for (let k = v0; k < S.P.length / 3; k++) if (Math.abs(S.N[3 * k] * ex[0] + S.N[3 * k + 2] * ex[2]) > 0.9 && S.G[2 * k + 1] !== 0) S.G[2 * k + 1] = -ridgeTop;
+  S.tag = prevTag;
   return { P, ex, ez };
 }
 // a timber railing along a → b at deck height y: 9 cm posts every 1.8 m, a 14 cm cap rail and a bottom rail, square balusters at
@@ -353,16 +468,17 @@ function pod(S, cx, cy, cz, e, L, B, H, code, flat = false) {
   }
   for (let i = 0; i < 8; i++) for (let j = 0; j < n8; j++) { const a = rows[i][j], b = rows[i + 1][j], c = rows[i + 1][j + 1], d = rows[i][j + 1]; S.tri(a, b, c, null); S.tri(a, c, d, null); }
 }
-// a kayak rack: two galvanised A-frames, two bars, kayaks in two tiers of three (colour codes from the plan's order)
+// a kayak rack: two timber frames, two arms, kayaks in two tiers of three (colour codes from the plan's order)
 function kayakRack(S, rk, k0) {
   const e = rk.dir, ez = [-e[1], e[0]], y = rk.y;
   for (const s of [-1.6, 1.6]) {
     const px = rk.x + e[0] * s, pz = rk.z + e[1] * s;
-    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y, y + 1.6, e, 0.03, 0.03, { top: PART.metal, side: PART.metal });
-    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.05, e, 0.03, 0.75, { top: PART.metal, side: PART.metal });
+    // timber frames (4×4 posts, 2×6 arms), weathered like the patio's furniture: a galvanised frame read as a white toy rack
+    for (const v of [-0.7, 0.7]) box(S, px + ez[0] * v, pz + ez[1] * v, y - 0.15, y + 1.6, e, 0.045, 0.045, { top: PART.timber, side: PART.timber });
+    for (const h of [0.55, 1.25]) box(S, px, pz, y + h, y + h + 0.07, e, 0.025, 0.8, { top: PART.timber, side: PART.timber });
   }
   // the kayaks lie along the rack, across its bars, three abreast on each tier
-  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, (k0 + tier * 3 + i) % 6); }
+  for (const [tier, h] of [[0, 0.62], [1, 1.32]]) for (let i = 0; i < 3; i++) { const v = (i - 1) * 0.5; pod(S, rk.x + ez[0] * v, y + h + 0.12, rk.z + ez[1] * v, e, 4.2, 0.6, 0.32, ((k0 + tier * 3 + i) % 6) | 8); }   // | 8: a kayak (its cockpit)
 }
 // an umbrella and a picnic table under it on the patio
 function patioSet(S, x, y, z, e, code) {
@@ -374,26 +490,91 @@ function patioSet(S, x, y, z, e, code) {
   for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push(S.vert([x + Math.cos(a) * R, rim, z + Math.sin(a) * R], norm3([Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3]), PART.canopy, 1, code, Math.cos(a), Math.sin(a))); }
   for (let i = 0; i < 8; i++) S.tri(c0, ring[i], ring[i + 1], [0, 1, 0]);
 }
-function shoreBuildings(S, sh, T, counts) {
+// the foundation shrubs as the forest's own shrub cards (render/forest.js layer 6, through setYard with the shore's pines: real leaf
+// cards, lit and shaded as the island's manzanita; the mesh's own balls read as toy blobs): along each shore building's walls but its
+// porch side (-v) and its door, a shrub every 1.4 to 2.6 m, 0.5 to 1.1 m tall; deterministic
+export const SHRUB = Object.freeze({ layer: 6, fir: 2, h: [0.35, 1.3], step: [1.6, 3.0], off: 0.5 });
+export function shoreShrubs(sh) {
+  const out = [];
+  for (const [bi, b] of (sh?.buildings ?? []).entries()) {
+    const e = b.dir, ez = [-e[1], e[0]], W = (u, v) => [b.x + e[0] * u + ez[0] * v, b.z + e[1] * u + ez[1] * v];
+    const porch = b.kind === 'office' || b.kind === 'grill';
+    const door = b.kind === 'pavilion' ? b.w * 0.22 : b.kind === 'grill' ? 1.6 : b.kind === 'restrooms' ? 0 : null;
+    const sides = [[1, 'long'], [1, 'end'], [-1, 'end']]; if (!porch) sides.push([-1, 'long']);
+    for (const [sv, axis] of sides) {
+      const L = axis === 'long' ? b.w : b.d, half = axis === 'long' ? b.d / 2 : b.w / 2;
+      for (let t = -L / 2 + 0.6, k = 0; t < L / 2 - 0.4; k++) {
+        const hs = hash(bi * 97 + k, sv * 5 + (axis === 'long' ? 1 : 2), 61);
+        if (!(axis === 'long' && sv === 1 && door != null && Math.abs(t - door) < 1.6) && hs > 0.35) {
+          // a planting, not a hedge: one to three shrubs of mixed heights overlapping (their gaps show the bed), now and then a
+          // young fir (the forest's fir card, 1.8 to 3.2 m) instead
+          const n = hash(bi * 13 + k, sv, 73) < 0.18 ? 0 : 1 + Math.floor(hash(bi * 17 + k, sv, 79) * 2.99);
+          if (n === 0) {
+            const [x, z] = axis === 'long' ? W(t, sv * (half + 1.0)) : W(sv * (half + 1.0), t);
+            out.push({ x, z, h: 1.8 + 1.4 * hash(bi, k, 83), layer: SHRUB.fir });
+          }
+          for (let m = 0; m < n; m++) {
+            const dt = (hash(bi * 7 + k, m, 89) - 0.5) * 1.1, dv = SHRUB.off + 0.45 * hash(bi * 11 + k, m, 97);
+            const [x, z] = axis === 'long' ? W(t + dt, sv * (half + dv)) : W(sv * (half + dv), t + dt);
+            out.push({ x, z, h: SHRUB.h[0] + (SHRUB.h[1] - SHRUB.h[0]) * hash(bi, k * 3 + m, sv + 67) ** 1.4, layer: SHRUB.layer });
+          }
+        }
+        t += SHRUB.step[0] + (SHRUB.step[1] - SHRUB.step[0]) * hash(bi * 31 + k, sv, 71);
+      }
+    }
+  }
+  return out;
+}
+// the ground's dressing round a shore building (DRESS): the drip bed on the plan's ring heights
+function dressGround(S, b, T) {
+  if (!b.ring) return;
+  const R = houseRing(b), inner = ringUV(b.w, b.d, DRESS.bedIn, R.nW, R.nD), e = b.dir, ez = [-e[1], e[0]], n = R.uv.length;
+  const W = (u, v) => [b.x + e[0] * u + ez[0] * v, b.z + e[1] * u + ez[1] * v];
+  const g = (i) => b.ring[((i % n) + n) % n] + DRESS.bedLift;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, a0 = W(...inner[i]), a1 = W(...inner[j]), b0 = R.world[i], b1 = R.world[j];
+    S.quad([[a0[0], g(i), a0[1]], [a1[0], g(j), a1[1]], [b1[0], g(j), b1[1]], [b0[0], g(i), b0[1]]], [0, 1, 0], PART.path, [[0, 0], [1, 0], [1, 1], [0, 1]], [0.5, 0.5, 1, 1], 2);
+  }
+  // (the foundation shrubs are gone: smooth balls read as toy blobs, 2026-12-02)
+}
+function shoreBuildings(S, sh, T, counts, later = []) {
   if (!sh) return;
+  const dress = (S, b, T) => later.push(() => dressGround(S, b, T));   // after the shadow casters: the ground's dressing casts none
   const wc = (w) => WALL[w] ?? 0, rc = (r) => ROOF[r] ?? 0;
   for (const b of sh.buildings) {
     const e = b.dir, ez = [-e[1], e[0]], o = { roofCode: rc(b.roof), wallCode: wc(b.wall), storeys: b.storeys, base: b.base };
-    if (b.kind === 'lodge') {
-      // the lodge: two storeys of timber siding over a stone base, the dark roof with deep eaves; its long lake-side balcony on posts
-      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.72, ohE: 0.9, ohR: 0.7, chimney: { side: 1, v: 1.5 }, win: { front: 3.2, back: 2.8, ends: true }, door: { u: -b.w * 0.25, w: 1.6, h: 2.3, side: 1 } });
-      const dep = 2.4, yB = b.y + b.h / 2, hw = b.w * 0.42, hd = b.d / 2;
-      const c = H.P(0, 0, -(hd + dep / 2));
-      box(S, c[0], c[2], yB - 0.2, yB, e, hw, dep / 2, { top: PART.terrace, side: PART.trim, bottom: PART.soffit });
-      for (let u = -hw + 0.2; u <= hw; u += (2 * hw - 0.4) / 5) { const p = H.P(u, 0, -(hd + dep - 0.2)); box(S, p[0], p[2], b.y - 0.4, yB - 0.2, e, 0.1, 0.1, { top: null, side: PART.timber }); box(S, p[0], p[2], b.y - 0.75, b.y - 0.35, e, 0.2, 0.2, { top: PART.concrete, side: PART.concrete }, { code: 1 }); }
-      const r0 = H.P(-hw, 0, -(hd + dep - 0.06)), r1 = H.P(hw, 0, -(hd + dep - 0.06));
-      railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], yB, T.cleatsPerFinger >= 4);
-      for (const su of [-1, 1]) { const q0 = H.P(su * (hw - 0.06), 0, -hd), q1 = H.P(su * (hw - 0.06), 0, -(hd + dep - 0.06)); railingTimber(S, [q0[0], q0[2]], [q1[0], q1[2]], yB, T.cleatsPerFinger >= 4); }
-      box(S, c[0], c[2], b.y - 0.2, b.y, e, hw, dep / 2, { top: PART.terrace, side: PART.trim });   // the porch under it
+    if (b.kind === 'pavilion') {
+      // the beach grill's pavilion (NAIP's dark hip roof): one storey of board-and-batten on a stone base under a steep hip roof
+      // (8/12, eaves 1.0 m all round), a stone chimney at the land end; its lake end (−e, toward the basin) a wall of glass doors
+      // opening onto a timber patio with tables and umbrellas, railed on its three open sides
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, hip: true, pitch: 8 / 12, ohE: 1.0, chimney: { side: 1, v: -2.5 }, win: { front: 3.4, back: 3.0 }, bigEnd: { side: -1, n: 5 }, door: { u: b.w * 0.22, w: 1.8, h: 2.3, side: 1 } });
+      const dep = 6.5, hw = b.w / 2, hd = b.d / 2 - 0.5, yP = b.y - 0.05;
+      const c = H.P(-hw - dep / 2, 0, 0);
+      box(S, c[0], c[2], Math.min(b.base, b.y - 0.6), yP, e, dep / 2, hd, { top: PART.terrace, side: PART.timber });
+      const r0 = H.P(-hw - 0.1, 0, -hd + 0.06), r1 = H.P(-hw - dep + 0.06, 0, -hd + 0.06), r2 = H.P(-hw - dep + 0.06, 0, hd - 0.06), r3 = H.P(-hw - 0.1, 0, hd - 0.06);
+      const full = T.cleatsPerFinger >= 4;
+      railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], yP, full);
+      railingTimber(S, [r1[0], r1[2]], [r2[0], r2[2]], yP, full);
+      railingTimber(S, [r2[0], r2[2]], [r3[0], r3[2]], yP, full);
+      if (full) for (const [du, dv, code] of [[-2.0, -3.6, 2], [-2.2, 0.2, 3], [-2.0, 4.0, 4], [-4.9, -1.8, 5], [-4.9, 2.2, 2]]) { const p = H.P(-hw + du, 0, dv); patioSet(S, p[0], yP, p[2], e, code); }
+      dress(S, b, T);
+      counts.buildings++;
+    } else if (b.kind === 'restrooms') {
+      // the restrooms and snack bar (NAIP's grey roof at the basin's corner): one storey, a steep gable (9/12) with deep eaves, two
+      // doors on the walk side, the snack bar's window with its awning on the basin end, small high windows
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.75, ohE: 0.9, ohR: 0.6, win: { back: 3.0 }, door: { u: -1.6, w: 1.0, h: 2.1, side: 1 } });
+      { const sg = 1, d2 = H.P(2.2, 0, sg * (b.d / 2 + 0.012)); box(S, d2[0], d2[2], b.y, b.y + 2.1, e, 0.5, 0.012, { top: null, side: PART.door }); }
+      { // the snack bar's window on the −e end: a counter under it, an awning over it
+        const c = H.P(-b.w / 2 - 0.2, 0, 0), a = H.P(-b.w / 2 - 0.55, 0, 0), ee = [H.ez[0], H.ez[2]];
+        box(S, c[0], c[2], b.y + 0.95, b.y + 1.02, ee, 1.3, 0.25, { top: PART.timber, side: PART.timber, bottom: PART.soffit });
+        box(S, a[0], a[2], b.y + 2.25, b.y + 2.33, ee, 1.5, 0.6, { top: PART.roof, side: PART.trim, bottom: PART.soffit }, { code: rc(b.roof) });
+      }
+      dress(S, b, T);
       counts.buildings++;
     } else if (b.kind === 'office') {
-      // the marina office and store: one storey, cream siding, a low brown roof; a covered porch on the basin side with a bench
-      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.58, ohE: 0.75, ohR: 0.5, win: { front: 2.6, back: 2.2, ends: true }, door: { u: b.w * 0.2, w: 1.8, h: 2.3, side: -1 } });
+      // the marina office and rentals: one storey, stained siding, a steep brown roof (9/12) with deep eaves; a covered porch on the
+      // lake side with a bench
+      const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.75, ohE: 0.95, ohR: 0.6, win: { front: 2.6, back: 2.2, ends: true }, door: { u: b.w * 0.2, w: 1.8, h: 2.3, side: -1 } });
       const dep = 2.6, hd = b.d / 2, hw = b.w * 0.45, c = H.P(0, 0, -(hd + dep / 2));
       box(S, c[0], c[2], b.y - 0.6, b.y, e, hw, dep / 2, { top: PART.terrace, side: PART.timber });
       for (const u of [-hw + 0.2, -hw / 3, hw / 3, hw - 0.2]) { const p = H.P(u, 0, -(hd + dep - 0.2)); box(S, p[0], p[2], b.y, b.y + 2.6, e, 0.1, 0.1, { top: null, side: PART.timber }); }
@@ -405,6 +586,7 @@ function shoreBuildings(S, sh, T, counts) {
       boxAB(S, [s3[0], s3[2]], [s2[0], s2[2]], yL - 0.26, yL, 0.03, { top: PART.trim, side: PART.trim });
       const r0 = H.P(-hw + 0.1, 0, -(hd + dep - 0.15)), r1 = H.P(-0.9, 0, -(hd + dep - 0.15));
       railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], b.y, T.cleatsPerFinger >= 4);
+      dress(S, b, T);
       counts.buildings++;
     } else if (b.kind === 'grill') {
       // the Beach Patio and Grill: an order window in a small timber hut, its patio deck on the sand with tables and umbrellas
@@ -421,8 +603,9 @@ function shoreBuildings(S, sh, T, counts) {
       box(S, c[0], c[2], b.base - 0.2, yP, e, 6, 3.8, { top: PART.terrace, side: PART.timber });
       { const st = H.P(0, 0, -(b.d / 2 + 4.5 + 3.8 + 0.25)); box(S, st[0], st[2], b.base - 0.2, yP - 0.2, e, 2.0, 0.3, { top: PART.terrace, side: PART.timber }); }
       if (T.cleatsPerFinger >= 4) for (const [du, dv, code] of [[-3.8, -1.6, 2], [0, -1.6, 3], [3.8, -1.6, 4], [-1.9, 1.5, 5], [1.9, 1.5, 2]]) { const p = H.P(du, 0, -(b.d / 2 + 4.5) + dv); patioSet(S, p[0], yP, p[2], e, code); }
+      dress(S, b, T);
       counts.buildings++;
-    } else house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 0, pitch: 0.6, ohE: 0.35, ohR: 0.25, door: { u: 0, w: 1.0, h: 2.0, side: 1 } });
+    } else { house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 0, pitch: 0.6, ohE: 0.35, ohR: 0.25, door: { u: 0, w: 1.0, h: 2.0, side: 1 } }); dress(S, b, T); }
   }
 }
 // the ground's objects (they cast no shadow: flat on the ground or small): the lane, the lots, the paths, the cars, the racks, the pedal boats
@@ -504,8 +687,10 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
       box(S, px, pz, yb + 1.25, yb + 1.45, e, 0.24, 0.15, { top: PART.trim, side: PART.lamp }, { code: LAMP.white });
     }
   }
-  shoreBuildings(S, H.shore, T, counts);   // the marina's shore buildings cast too
+  const dressing = [];
+  shoreBuildings(S, H.shore, T, counts, dressing);   // the marina's shore buildings cast too
   const shadowCount = S.I.length;
+  for (const f of dressing) f();   // their drip beds (no shadow)
   shoreGround(S, H.shore, T, counts);
 
   // ---- the floating docks, the fuel dock, the float; the main docks' gangways from the bank ----
@@ -551,13 +736,17 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     const t = top + (hash(i, 11) - 0.5) * 2 * HB.pileJit, y0 = Math.max(bed ?? -4, -6) - 0.3;
     const ys = top > 1.45 ? [y0, -0.5, 0.25, HB.freeboard - 0.32, HB.freeboard + 0.05, HB.freeboard + 0.35, t] : [y0, -0.5, 0.25, t];
     const aos = top > 1.45 ? [1, 1, 1, 0.75, 0.6, 0.85, 1] : [1, 1, 1, 1];
-    cyl(S, x, z, ys, HB.pileR, T.pileSides, PART.pile, { aos });
-    cyl(S, x, z, [t, t + 0.05, t + 0.1], HB.capR, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 });
+    logPile(S, x, z, ys, HB.pileR, T.pileSides, i * 7 + 3, { aos, lean: 0.012, taper: 0.93 });
+    { const la = hash(i * 7 + 3, 31) * Math.PI * 2, H = t - ys[0], cx = x + Math.cos(la) * 0.012 * H, cz = z + Math.sin(la) * 0.012 * H;   // the cap sits on the leaning top
+      cyl(S, cx, cz, [t, t + 0.05, t + 0.1], HB.capR * 0.95, T.pileSides, PART.cap, { capPart: PART.cap, rTop: 0.08 }); }
     counts.piles++;
   });
 
   // ---- the old pier's pilings (Lakeside Pier's, outside the wall): bare weathered timber, uneven, no caps, from the bed ----
-  for (const [x, z, top, bed] of H.oldPiles ?? []) { cyl(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17, Math.max(5, T.pileSides - 2), PART.pile); counts.oldPiles = (counts.oldPiles ?? 0) + 1; }
+  (H.oldPiles ?? []).forEach(([x, z, top, bed], i) => {
+    logPile(S, x, z, [Math.max(bed ?? -4, -6) - 0.3, -0.5, 0.25, top], 0.17 + 0.03 * hash(i, 41), Math.max(5, T.pileSides - 2), 500 + i, { lean: 0.02 + 0.05 * hash(i, 43), taper: 0.8, ragged: 0.14, code: 1, endGrain: T.sheetPans });
+    counts.oldPiles = (counts.oldPiles ?? 0) + 1;
+  });
 
   // ---- the breakwaters ----
   const shapes = rockShapes(T.rockDetail);
@@ -591,8 +780,26 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
       // the crib: sheet-pile walls (their pans are the shader's) and a concrete cap with a coping band
       for (let k = 1; k < bw.path.length; k++) {
         const a = bw.path[k - 1], b = bw.path[k];
-        boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: PART.sheet, end: PART.sheet });
-        boxAB(S, a, b, bw.crestY - 0.35, bw.crestY, bw.crestWidth / 2 + 0.12, { top: PART.concrete, side: PART.concrete, end: PART.concrete });
+        if (T.sheetPans) {
+          for (const sz of [-1, 1]) sheetFace(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, sz);
+          boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: null, end: PART.sheet });
+        } else boxAB(S, a, b, bw.baseY, bw.crestY - 0.35, bw.crestWidth / 2, { top: null, side: PART.sheet, end: PART.sheet });
+        // the cap: a cast beam 0.35 m deep, its top edges chamfered 4 cm (they catch the light: a real pour, not a slab)
+        const ch = 0.04, cw = bw.crestWidth / 2 + 0.12;
+        boxAB(S, a, b, bw.crestY - 0.35, bw.crestY - ch, cw, { top: null, side: PART.concrete, end: PART.concrete });
+        boxAB(S, a, b, bw.crestY - ch, bw.crestY, cw - ch, { top: PART.concrete, side: null, end: PART.concrete });
+        { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, ez = [-dz / L, dx / L];
+          for (const sz of [-1, 1]) {
+            const o0 = sz * cw, o1 = sz * (cw - ch), P0 = (p, o, y) => [p[0] + ez[0] * o, y, p[1] + ez[1] * o];
+            S.quad([P0(a, o0, bw.crestY - ch), P0(b, o0, bw.crestY - ch), P0(b, o1, bw.crestY), P0(a, o1, bw.crestY)], norm3([ez[0] * sz, 1, ez[1] * sz]), PART.concrete, [[0, o0], [L, o0], [L, o1], [0, o1]]);
+          }
+          // cast-iron bollards along a walking cap, every 10 m a little in from the basin side
+          if (bw.walk && T.sheetPans) for (let s0 = 4; s0 < L - 2; s0 += 10) {
+            const bx = a[0] + dx / L * s0 - ez[0] * (cw - 0.45), bz = a[1] + dz / L * s0 - ez[1] * (cw - 0.45);
+            cyl(S, bx, bz, [bw.crestY, bw.crestY + 0.42], 0.11, 10, PART.tyre, { rTop: 0.09 });
+            cyl(S, bx, bz, [bw.crestY + 0.42, bw.crestY + 0.5], 0.16, 10, PART.tyre, { capPart: PART.tyre, rTop: 0.14 });
+          }
+        }
       }
     }
     // the head's light (the plan's: red or green; none on an outer arm): a white post on a concrete base, the lantern, a cap
@@ -632,8 +839,8 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
     const o = k * STRIDE;
     f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
     const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
-    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = 0;
-    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = 0;
+    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = Math.max(-127, Math.min(127, Math.round(S.G[2 * k + 1] * TAG.eaveK)));
+    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = Math.max(0, Math.min(255, Math.round(S.G[2 * k] * TAG.groundK)));
     f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
     for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
   }

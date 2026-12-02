@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { houseRing } from '../v2/render/harbourMesh.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const HARBOUR_FILE = resolve(ROOT, 'v2/assets/towns/harbour.json');
@@ -37,10 +38,13 @@ export const LAKESIDE = Object.freeze({
   shore: Object.freeze({
     axis: [0.922, 0.385],   // the basin's south wall's direction: the buildings stand square to it
     buildings: Object.freeze([
-      { kind: 'lodge', at: [12938, -485.3], w: 26, d: 16, h: 6.2, storeys: 2, roof: 'charcoal', wall: 'timber' },   // the dark hip roof
-      { kind: 'office', at: [12938.7, -506.7], w: 14, d: 11, h: 3.4, storeys: 1, roof: 'brown', wall: 'green' },    // the light brown roof by the lawn
-      { kind: 'pump', at: [12909.5, -481.8], w: 4, d: 3, h: 2.6, storeys: 1, roof: 'grey', wall: 'green' },          // the pump station (the lease)
-      { kind: 'grill', at: [12971, -573], w: 6, d: 4, h: 3.0, storeys: 1, roof: 'brown', wall: 'timber' },           // the Beach Patio and Grill's order window
+      // NAIP 2022 shows three roofs by the basin (checked 2026-12-02): a dark hip roof of about 26 x 16 m with a lighter wing, a
+      // grey-brown L of about 20 m, a grey roof of about 10 m at the basin's south-east corner. No source gives their storeys or
+      // uses; the beach's grill and patio are listed, the marina's snack bar and restrooms too. So: one storey each, steep roofs
+      { kind: 'pavilion', at: [12938, -485.3], w: 26, d: 16, h: 3.4, storeys: 1, roof: 'charcoal', wall: 'timber' },   // the dark hip roof: the beach grill's pavilion, its lake patio
+      { kind: 'office', at: [12938.7, -506.7], w: 14, d: 11, h: 3.2, storeys: 1, roof: 'brown', wall: 'green' },    // the light brown roof by the lawn: the marina office and rentals
+      { kind: 'restrooms', at: [12910.2, -481.2], w: 10, d: 8, h: 3.0, storeys: 1, roof: 'grey', wall: 'green' },   // the grey roof at the basin's corner: restrooms and the snack bar
+      { kind: 'grill', at: [12971, -573], w: 6, d: 4, h: 3.0, storeys: 1, roof: 'brown', wall: 'timber' },           // the beach's order window and patio
     ]),
     rentals: Object.freeze({ a: [12930, -565], b: [12946, -546] }),   // the craft on the sand by the north dock's root
     lane: Object.freeze({ a: [13010, -598.6], b: [12980.3, -475.7], width: 7 }),
@@ -49,7 +53,7 @@ export const LAKESIDE = Object.freeze({
       [[12978, -515], [12952, -511], [12946, -508]],   // the lane to the office
       [[12933, -512], [12931, -527], [12930, -537]],   // the office along the basin's east edge to the north dock's root
       [[12980, -540], [12960, -548], [12950, -552]],   // the lane to the beach and the rentals
-      [[12938, -477], [12922, -482], [12912, -486]],   // the lodge to the pump station and the south wall's walk
+      [[12938, -477], [12926, -481], [12917, -487]],   // the pavilion's patio to the restrooms and the south wall's walk
     ]),
     trees: Object.freeze([
       [12951, -563, 6], [12962, -556, 4], [12912, -475, 2], [12930, -468, 4], [12960, -470, 4], [12996, -528, 3], [12992, -610, 4], [12975, -604, 3],
@@ -153,7 +157,10 @@ export function shorePlan(depthAt, S) {
     // the floor: the footprint's highest corner (a plinth takes the fall), its lowest for the base
     let lo = Infinity, hi = -Infinity;
     for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) { const x = b.at[0] + ax[0] * u * b.w - ax[1] * v * b.d, z = b.at[1] + ax[1] * u * b.w + ax[0] * v * b.d, g = ground(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    return { kind: b.kind, x: b.at[0], z: b.at[1], y: r2(hi + 0.15), base: r2(lo - 0.3), dir: [r4(ax[0]), r4(ax[1])], w: b.w, d: b.d, h: b.h, storeys: b.storeys, roof: b.roof, wall: b.wall };
+    const rec = { kind: b.kind, x: b.at[0], z: b.at[1], y: r2(hi + 0.15), base: r2(lo - 0.3), dir: [r4(ax[0]), r4(ax[1])], w: b.w, d: b.d, h: b.h, storeys: b.storeys, roof: b.roof, wall: b.wall };
+    // the ground round it (the drip bed's and the shrubs' heights: render/harbourMesh.js houseRing)
+    rec.ring = houseRing(rec).world.map(([x, z]) => ground(x, z));
+    return rec;
   });
   // the rental craft: kayaks, paddleboards on two racks and a row of pedal boats on the sand, along the line a → b
   const re = unit(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]), rl = Math.hypot(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]);
@@ -174,13 +181,14 @@ export function shorePlan(depthAt, S) {
     }
   });
   const paths = S.paths.map((pts) => { const out = []; for (let i = 1; i < pts.length; i++) { const sg = strip(pts[i - 1], pts[i], 2.0, 3); out.push(...(i > 1 ? sg.pts.slice(1) : sg.pts)); } return { w: 2.0, pts: out }; });
-  // the pines: clusters round each centre (the forest's own trees: render/forest.js setYard), clear of the buildings and the water
+  // the pines: clusters round each centre (the forest's own trees: render/forest.js setYard), clear of the buildings and the water;
+  // 20–35 m (Jeffrey pines reach 24–43 m: they stand over every roof here)
   const trees = [];
   S.trees.forEach(([cx, cz, n], ci) => { for (let k = 0; k < n; k++) {
     const a = hash(ci * 31 + k, 1) * Math.PI * 2, r = (n > 2 ? 3 + 6 * hash(ci * 31 + k, 2) : 2.5 * k), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (depthAt(x, z) > -0.3) continue;
     if (buildings.some((b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 2)) continue;
-    const h = 16 + 12 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
+    const h = 20 + 15 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
     trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1, ground(x, z)]);   // the last: its ground (the duff under it)
   } });
   return { buildings, racks, pedal, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };

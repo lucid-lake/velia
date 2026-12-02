@@ -587,7 +587,10 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
 
 // v1's boulder mesh (landmarks.js): an icosahedron subdivided once (42 vertices, 80 faces), each vertex pushed by a lump
 // term, squashed in the instance (SQ); per-vertex normals from the lumped faces. Pure.
-export function boulderMesh({ subdiv = 1, lump = 1 } = {}) {
+// cuts (the objects bar: a granite boulder from above read as a smooth blob or a faceted slab): that many planes slice the stone
+// at 0.78 to 0.93 of its radius (fixed directions, golden-angle spread, mostly round the sides and the top), so its outline has
+// broken flats and edges as a weathered, split boulder does, and a second, finer lump octave roughens its skin
+export function boulderMesh({ subdiv = 1, lump = 1, cuts = 0, rough = 0 } = {}) {
   const t = (1 + Math.sqrt(5)) / 2;
   const base = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => { const l = Math.hypot(...v); return v.map((x) => x / l); });
   let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
@@ -595,7 +598,13 @@ export function boulderMesh({ subdiv = 1, lump = 1 } = {}) {
   const midpoint = (a, b) => { const k = a < b ? `${a}-${b}` : `${b}-${a}`; if (mid.has(k)) return mid.get(k); const v = [0, 1, 2].map((i) => (verts[a][i] + verts[b][i]) / 2), l = Math.hypot(...v); verts.push(v.map((x) => x / l)); mid.set(k, verts.length - 1); return verts.length - 1; };
   for (let k = 0; k < subdiv; k++) faces = faces.flatMap(([a, b, c]) => { const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
   const pos = new Float32Array(verts.length * 3), nrm = new Float32Array(verts.length * 3);
-  verts.forEach((v, i) => { const [x, y, z] = v, n = 1 + lump * (0.18 * Math.sin(x * 3.1 + z * 2.3) + 0.1 * Math.cos(y * 4.7)); pos[3 * i] = x * n; pos[3 * i + 1] = y * n; pos[3 * i + 2] = z * n; });
+    const planes = Array.from({ length: cuts }, (_, k) => { const ga = k * 2.39996, y = 0.75 - 1.1 * (k + 0.5) / cuts, r = Math.sqrt(Math.max(0, 1 - y * y)); return [Math.cos(ga) * r, y, Math.sin(ga) * r, 0.88 + 0.09 * ((k * 0.618) % 1)]; });
+  verts.forEach((v, i) => {
+    const [x, y, z] = v;
+    let n = 1 + lump * (0.18 * Math.sin(x * 3.1 + z * 2.3) + 0.1 * Math.cos(y * 4.7)) + rough * (0.05 * Math.sin(x * 9.3 - y * 7.1 + 1.3) + 0.04 * Math.sin(z * 11.7 + x * 5.3) + 0.03 * Math.cos(y * 13.1 + z * 6.1));
+    for (const [px, py, pz, d] of planes) { const c = x * px + y * py + z * pz; if (c > 0.05 && n * c > d) n = d / c; }   // the cut: the point pulled onto the plane
+    pos[3 * i] = x * n; pos[3 * i + 1] = y * n; pos[3 * i + 2] = z * n;
+  });
   const idx = new Uint16Array(faces.length * 3);
   faces.forEach((f, i) => { idx[3 * i] = f[0]; idx[3 * i + 1] = f[1]; idx[3 * i + 2] = f[2]; });
   for (const [a, b, c] of faces) {
@@ -670,7 +679,7 @@ export function createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sk
     const win = device.createBuffer({ label: 'rocks-bed-window', size: BWIN_N * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   //
     const bu = device.createBuffer({ label: 'rocks-bed-look', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(bu, 0, new Float32Array([1, 0, 0, 1]));
-    const mesh = boulderMesh({ subdiv: 2, lump: 0.35 });
+    const mesh = boulderMesh({ subdiv: 3, lump: 0.35, cuts: 5, rough: 1.3 });   // the objects bar: split flats and a rough skin (1,280 triangles; was subdiv 2, 320)
     const vbb = (a, label) => { const b = device.createBuffer({ label, size: a.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, a); return b; };
     const ib = device.createBuffer({ label: 'rocks-bed-idx', size: Math.ceil(mesh.idx.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(ib, 0, mesh.idx);
@@ -679,7 +688,7 @@ export function createRocks({ device, reg, frameBGL, frameBG, U, frameStruct, sk
     device.queue.writeTexture({ texture: none }, new Uint8Array(8).fill(255), { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1, 2]);
     const sSlope = device.createSampler({ label: 'rocks-bed-slope', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     // the far list (the LOD past BED3D.lod): the 80-triangle mesh
-    const meshF = boulderMesh({ subdiv: 1, lump: 0.35 });
+    const meshF = boulderMesh({ subdiv: 2, lump: 0.35, cuts: 5, rough: 1.3 });   // the far mesh keeps the near one's outline (320 triangles; was 80)
     const ibF = device.createBuffer({ label: 'rocks-bed-idx-far', size: Math.ceil(meshF.idx.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(ibF, 0, meshF.idx);
     device.queue.writeBuffer(bargs, 0, new Uint32Array([mesh.idx.length, 0, 0, 0, 0, 0, 0, 0, meshF.idx.length, 0, 0, 0, 0, 0, 0, 0]));

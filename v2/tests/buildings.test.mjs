@@ -8,11 +8,12 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND } from '../towns/buildings.js';
-import { packBuildings, inputs, sameContent, southLights, RULES } from '../../tools/v2-buildings-pack.mjs';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG } from '../towns/buildings.js';
+import { packBuildings, inputs, sameContent, southLights, RULES, lakeward } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
 import { unitMesh, yardTrees, HOUSE } from '../render/buildings.js';
+import { CAP as FOREST_CAP } from '../render/forest.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
@@ -118,10 +119,11 @@ test('the grounding: every sampled box stands on the terrain (its foot under its
   // the unit mesh, no floor: the main block (4 walls in 6 quads, the top in 2, two slopes, two gables), the wing (4 walls, two
   // slopes, two gables), each block's soffits (the slopes' undersides) and fascia (2 eaves, 4 rakes), the chimney (4 sides, a cap);
   // the far mesh is the walls, slopes, gables and the yard, a subset of the full one's faces
-  // the yard (12 triangles from the footprint to its ring); its trees are the forest's (yardTrees, below)
-  const M = unitMesh(), main = 2 * 6 + 2 * 2 + 2 * 2 + 2, wing = 2 * 4 + 2 * 2 + 2, trim = 2 * 2 + 6 * 2, chimney = 5 * 2, yard = 12;
-  assert.equal(M.near / 3, main + wing + 2 * trim + chimney + yard);
-  assert.equal(M.farCount / 3, main + wing + yard);
+  // the yard (12 triangles from the footprint to its ring); its trees are the forest's (yardTrees, below); a lakeside house's deck
+  // (its top, front and two sides; the far mesh keeps them) and its railing (three edges, both faces: the full mesh only)
+  const M = unitMesh(), main = 2 * 6 + 2 * 2 + 2 * 2 + 2, wing = 2 * 4 + 2 * 2 + 2, trim = 2 * 2 + 6 * 2, chimney = 5 * 2, yard = 12, deck = 4 * 2, rail = 6 * 2;
+  assert.equal(M.near / 3, main + wing + 2 * trim + chimney + deck + rail + yard);
+  assert.equal(M.farCount / 3, main + wing + deck + yard);
   const tri = (a) => Array.from({ length: a.length / 3 }, (_, i) => [a[3 * i], a[3 * i + 1], a[3 * i + 2]].join());
   const full = new Set(tri(M.I.subarray(0, M.near)));
   for (const t of tri(M.I.subarray(M.farFirst, M.farFirst + M.farCount))) assert.ok(full.has(t), 'a far face is a full-mesh face');
@@ -171,11 +173,11 @@ test('no brand text: what ships (the sets, the south\'s lights, the pack\'s stat
   for (const v of Object.values(D.rec(0))) assert.equal(typeof v, 'number');
 });
 
-test('the yards\' trees: the forest\'s own species, 12–24 m, beside a building (never on a hull or a part), the same every load', () => {
+test('the yards\' trees: the forest\'s own species, 20–35 m, three to six round a house, none inside a footprint, beside a building (never on a hull or a part), the same every load', () => {
   const lake = decodeBuildings(shipped(SETS.lake.file));
   const a = yardTrees(lake, 0), b = yardTrees(lake, 0);
   assert.deepEqual(a, b, 'deterministic');
-  assert.ok(a.length > 500 && a.length < lake.count, `${a.length} trees for ${lake.count} records`);
+  assert.ok(a.length > 500 && a.length < 6 * lake.count, `${a.length} trees for ${lake.count} records`);
   for (const t of a) {
     assert.ok([0, 1, 2].includes(t.layer), `layer ${t.layer}`);
     assert.ok(t.h >= HOUSE.treeM[0] && t.h <= HOUSE.treeM[1], `h ${t.h}`);
@@ -183,5 +185,62 @@ test('the yards\' trees: the forest\'s own species, 12–24 m, beside a building
   }
   // each stands within its building's yard: no farther from some record than its half-diagonal plus the yard
   const recs = Array.from({ length: lake.count }, (_, i) => lake.rec(i)).filter((r) => r.kind < KIND.hull);
-  for (const t of a.slice(0, 200)) assert.ok(recs.some((r) => Math.hypot(t.x - r.x, t.z - r.z) <= Math.hypot(r.len, r.wid) / 2 + HOUSE.lotM + 1), 'beside a building');
+  for (const t of a.slice(0, 200)) assert.ok(recs.some((r) => Math.hypot(t.x - r.x, t.z - r.z) <= Math.hypot(r.len, r.wid) / 2 + HOUSE.treeOffM[1] + 1), 'beside a building');
+  for (const t of a.slice(0, 400)) assert.ok(!recs.some((r) => { const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), ux = t.x - r.x, uz = t.z - r.z; return Math.abs(ux * ca - uz * sa) < r.len / 2 && Math.abs(ux * sa + uz * ca) < r.wid / 2; }), 'never inside a footprint');
+  const south = decodeBuildings(shipped(SETS.south.file)), ts = yardTrees(south, lake.count);
+  let houses = 0; for (let i = 0; i < south.count; i++) if (south.rec(i).kind === KIND.house) houses++;
+  assert.ok(ts.length > 3 * houses && ts.length < 6 * houses + 1000, `${ts.length} trees round ${houses} houses`);
+  assert.ok(a.length + ts.length < FOREST_CAP.yard, 'within the forest\'s yard slots');
+});
+
+test('the south shore\'s houses: mostly one storey under a steep roof (8/12 to 12/12, the roof at least 45 % of the height)', () => {
+  const D = decodeBuildings(shipped(SETS.south.file)), H = RULES.house;
+  let n = 0, two = 0;
+  for (let i = 0; i < D.count; i++) {
+    const r = D.rec(i);
+    if (r.kind !== KIND.house || ((r.h < H.lowM - 0.01 || r.h > H.oneM + 0.01) && Math.abs(r.h - H.twoM) > 0.01)) continue;
+    n++; if (r.h > H.oneM + 0.5) { two++; assert.ok(r.len * r.wid > H.twoMinM2, `a small two-storey house ${i}`); }
+    if (r.wid >= 2 * H.lowM * H.roofShare / (1 - H.roofShare) / H.pitch[1]) assert.ok(r.roof / (r.h + r.roof) >= H.roofShare - 0.01, `house ${i}: roof ${r.roof} over walls ${r.h}`);
+    const pitch = r.roof / (r.wid / 2);
+    assert.ok(pitch >= H.pitch[0] - 0.03 && pitch <= H.pitch[1] + 0.03, `house ${i}: pitch ${pitch.toFixed(2)}`);
+  }
+  assert.ok(n > 3000, `${n} houses`);
+  assert.ok(two / n < 0.2, `two storeys on ${(100 * two / n).toFixed(1)} %`);
+});
+
+test('the lakeside houses: within 150 m of the water each faces it (its −z wall or its −x end, the deck\'s and the lake glass\'s, turned to the lake)', async () => {
+  const D = decodeBuildings(shipped(SETS.south.file));
+  let n = 0;
+  for (let i = 0; i < D.count; i++) {
+    const r = D.rec(i);
+    if (r.kind !== KIND.house || !(r.facade & LAKE_FACING)) continue;
+    n++;
+    const lk = lakeward(I.heightAt, r.x, r.z);
+    assert.ok(lk, `house ${i} has the lake within 150 m`);
+    const toLake = r.facade & LAKE_END ? lk[0] * -Math.cos(r.yaw) + lk[1] * Math.sin(r.yaw) : lk[0] * -Math.sin(r.yaw) + lk[1] * -Math.cos(r.yaw);
+    assert.ok(toLake >= -0.05, `house ${i} turned away from the lake`);
+  }
+  assert.ok(n > 300, `${n} lakeside houses`);
+});
+
+test('the strip\'s building types: 1960s motel blocks, the three-storey timber hotel, 1970s condo groups, by OSM\'s centres', () => {
+  const recs = [SETS.lake.file, SETS.south.file].flatMap((f) => { const D = decodeBuildings(shipped(f)); return Array.from({ length: D.count }, (_, i) => D.rec(i)); });
+  const of = (st) => recs.filter((r) => r.kind === KIND.house && (r.facade & 15) === st);
+  const T = RULES.types;
+  assert.ok(of(STYLE.motel).length >= 30, `${of(STYLE.motel).length} motels`);
+  assert.ok(of(STYLE.hotel).length >= 2, 'the hotel\'s buildings');
+  assert.ok(of(STYLE.condo).length >= 5, `${of(STYLE.condo).length} condo buildings`);
+  for (const r of of(STYLE.hotel)) assert.ok(Math.abs(r.h - (3 * T.hotel.storeyM + T.hotel.extraM)) < 0.02, `hotel walls ${r.h}`);
+  for (const r of of(STYLE.motel)) assert.ok(r.h <= 2 * T.motel.storeyM + T.motel.extraM + 0.01 && r.roof / (r.wid / 2) <= T.motel.pitch + 0.03, `motel ${r.h} ${r.roof}`);
+  // the high-rises keep their towers' heights: none restyled
+  assert.ok(recs.some((r) => r.kind === KIND.high && r.h > 55), 'the casino tower');
+});
+
+test('the walls\' palettes are the TRPA chart\'s earth tones: olives, ochres, browns, rusts, dark greens; no white, cream or grey', () => {
+  for (const hex of [...WALLS, ...BIG]) {
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    assert.ok(Math.max(r, g, b) <= 0x80, `${hex.toString(16)}: too light`);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) >= 0x10, `${hex.toString(16)}: a grey`);
+    assert.ok(b < r || b < g, `${hex.toString(16)}: blue-leaning`);
+  }
 });

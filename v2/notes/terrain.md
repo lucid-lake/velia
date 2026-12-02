@@ -754,6 +754,35 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   6 m apart (one sheared box a span), a cabin every 110 m under each, a terminal at each end. The marina's boats lie bow-on in
   the slips along OSM's docks inside the marina's ring, where the water is 1.2 m deep and no other dock or boat is in the way
   (39 boats: hull, cabin, a mast on 40 %).
+- **The south shore's houses (2026-12-02):** mostly one storey under a dominant steep roof, as the real Lakeside Park block is and
+  as the Tourist Core plan asks (roofs 5:12 to 12:12, the sloped roof at least 40 % of a one- to three-storey building's height).
+  OSM has no levels here, so the pack (`tools/v2-buildings-pack.mjs` `houseShape`, RULES.house) redoes the towns tool's storey
+  roll for the south box: walls 3.2 m, two storeys (6.1 m) only on a footprint over 150 m² wide enough to carry the roof, a
+  share of 0.3 of those (11 % of the houses); the pitch 8/12 to 12/12, raised until the roof is 45 % of the height; a narrow
+  cabin's walls come down to 2.6 m instead of a roof over 12/12. The draw's pitch spread is ±5 % (was −25 to +35 %).
+- **Under the pines (2026-12-02):** three to six trees round every house (`yardTrees`, HOUSE.treeN), one or two at a big lot's
+  edge, 20–35 m (Jeffrey pine 24–43 m), 1.5–6 m out from the walls so the crowns reach over the eaves, none inside another
+  footprint; about 26,000 on the south shore (the forest's yard slots raised 16,384 → 32,768). The yard ring is needles and
+  sand to its edge (3.5–6 m), never lawn. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
+  (needle duff and grit under it), not a lawn: NAIP 2022 shows the lawns behind the marina only as bright, smooth patches
+  (render/terrain.js `canopy`; inside the buildings' south box only, so the bay keeps its approved shore). The marina's own pines are 20–35 m too.
+- **The strip's other types (2026-12-02):** `data/geo/lakeside-types.json` (OSM's motels, hotels and apartments near the marina by
+  their centres, ODbL, no names) styles each footprint holding one (`typeAt`, `typeShape`, RULES.types; the facade byte's STYLE):
+  47 + 5 1960s motel blocks (one or two storeys of 2.9 m, a 4/12 roof, no wing or chimney, a door and a slider every 3.6 m bay, an
+  exterior walkway's slab, shadow and railing on the upper floor), the 2013 three-storey timber hotel's two buildings (51 × 23 m,
+  storeys of 3.1 m, a granite ground storey, balconies, a 9/12 roof), 11 1970s condo buildings (two or three storeys, 10/12
+  gables, decks, a fin every two bays). The casinos and the 9-storey resort keep their towers (the towns data, 31–63 m).
+- **Lakeside houses (2026-12-02):** a south-shore house with the lake within 150 m (1,044 of them; `lakeward`, RULES.lakeside: the
+  nearest water over 24 bearings) is turned to face it: its −z wall, or its −x end where the lake lies off the end (the facade
+  byte's LAKE_FACING and LAKE_END; the yaw flipped by half a turn, the footprint unchanged). It gets a deck on that side (block 4:
+  2.4 m deep, its top at the floor, a railing with pickets cut in the fragment stage, 20 triangles; the far mesh keeps the deck),
+  tall lake glass on that wall (and a tall window up into the gable on a lake end), eaves of 0.95 m and rakes of 0.6 m (were
+  0.55 and 0.35), a standing-seam roof on 65 % with two rows of snow guards over the eave.
+- **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
+  Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
+  towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest
+  green). The houses' shader keeps the chip's hue (desaturated 8 %, was 25 %: a desaturated chip read greige) and darkens it in the
+  sun (× 0.62–0.87). The hotel's ground storey a warm weathered granite in coursed blocks (a pale stone read as a white band).
 - **Load: two sets, per region.** `lake` (25.7 kB gzip, 2,036 records: Emerald Bay's own buildings within 4 km of its
   regions, every big building round the lake, footprint ≥ 600 m² or a mid- or high-rise, and the gondola) loads after the
   first frame on every desktop start; `south` (61.9 kB gzip, 5,852 records: the south shore's other buildings and the marina's
@@ -768,6 +797,24 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   (7–132 boxes kept by the goldens' cameras). With the buildings off and on in the same capture, the pixels they change sit
   only in the far-shore bands where a building stands: cam A 123 px, cam B 244, dusk 202, cam B at dusk 237, Sail 13:00 33,
   the rainbow 490, the binoculars 3,049 (magnified), the night 52, the birds 576; the other frames none.
+
+- **The conifers, round 2 (2026-12-02, the whole lake; render/forest.js SHAPES, TREE_LIGHT; forest/trees.js):** needles darker and
+  greyer (Jeffrey pine a dark grey-green, the firs a dark blue-green, the cedar no longer yellow-green), the per-tree hue never toward
+  yellow and its value ± 12 %, the light through the needles less yellow, the lit side and tips quieter, the crown's inside darker;
+  plated bark in the bake (plates split by dark fissures; the pine's cinnamon, the red fir's redder); the firs half again as many
+  boughs, narrower sprays, tier jitter near half a tier, more missing boughs, half again the droop, longer curtains; the incense cedar
+  a ragged column; the pines more open; a few dead lower boughs in weathered dark wood on every live tree. The bake's meshes grow
+  (a fir about 4.7k triangles); the frame pass is unchanged within noise.
+- **Lawns (2026-12-02, the whole lake; render/terrain.js):** a lawn on the low shore takes a mown green of its own (uneven at 1–5 m,
+  dry straw patches at about 10 m, worn spots, needle litter under the trees, 30 % of the photo's own light), not the photo's grain;
+  no sand ripples or swash on it; the photo's boats and concrete smeared on the bank east of Lakeside Marina's basin are lawn
+  (NAIP). Under the town's pines the forest floor's own detail (duff, needles), not a flat brown.
+- **Big blocks, round 2 (2026-12-02):** the typed blocks clad (hotel and condo board and batten, a batten every 0.32 m and its
+  shadow line; the motels' panel siding, grooves every 0.2 m and a joint every 1.22 m), floor trim lines with their shadow,
+  deeper balcony shadows, rain stains under the sills, broad weathering darker at the ground and under the eave; the other big
+  blocks the same board and batten and weathering, × 0.52 in value (a block read cream in a low sun), the coping and soffit dark;
+  the rusts and the ochre a step darker and browner (salmon in a low sun); a typed block's walls from the chart's darker chips;
+  a footprint over 90 × 30 m keeps its block (a shopping block held a motel's point); the foundations' stone and the blinds darker.
 
 ## The harbour in detail (docking phase 1: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json)
 
@@ -791,8 +838,31 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   stay empty, the sloop overhangs their fingers and two rows of her would close the 9 m fairway).
 - Sheet-pile walls with a walking cap; a light on each entrance head (red on the freestanding wall, green on the north wall). The
   steel is drawn 3 m down, silted under the water: drawn to the 9 m bed it read as a dark box through the clear water.
-- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark-roofed two-storey lodge with a
-  lake-side balcony, the brown-roofed marina office and store with its porch, the pump house, the Beach Patio and Grill's order window
+- No bright walls or white trim (2026-12-02, the owner: bright white trim and bright walls read as a game and a toy): every
+  building's walls in dark, muted natural stains at about Munsell value 3 to 4.5 (the TRPA scenic review's colour matrix scores
+  white and light, value 7+, as the highest contrast and dark browns, greens and greys as the lowest: TRPA Appendix H, Visual
+  Assessment for Scenic Review, draft 2023-07-31); trim a weathered grey-brown (sRGB 0x584f44), worn through to the wood in
+  patches; window sashes dark bronze; railings, poles, pedestals, pumps, bumpers and the fuel canopy chalked greys, never white;
+  corner boards 14 cm (were 20). render/buildings.js the same: trim[0] grey-brown, the walls desaturated a quarter and darker.
+- Houses pass 2 (2026-12-02): the window glass keeps its low roughness again (each pane its own reflection, stronger toward the top);
+  trim 0x4a4239 (casings no longer go beige in full sun); the fuel canopy's fascia a sun-faded navy with grime runs, its posts dull
+  galvanised with rust at the foot; soil, needles and moss in tongues where the walls meet the lawn; the roof deck bent a little per
+  bundle and sagging between the rafters (low-frequency relief that survives the distance). The foundation plantings are mixed:
+  one to three shrub cards of 0.35 to 1.3 m with gaps, now and then a young white fir (1.8 to 3.2 m).
+- The walls up close (2026-12-02): on the full tier the piles' pans are geometry (harbourMesh.js SHEET: a trapezoid every 0.6 m,
+  0.16 m deep, from 0.9 m under the water to the cap; flat and silted below, flat on the lite tier); the dark coating worn to rust
+  in narrow runs from the cap, the lake's pale ring 0.2 to 0.45 m over the water, the wet band and an algae film at the line. The
+  cap's top edges chamfered 4 cm; cast concrete poured in 3 m bays each its own grey, speckle, runoff and rust bleed down its faces,
+  chips, lichen; cast-iron bollards every 10 m on the walking cap. Cost: +5.2k triangles on the full tier (55.3k), lite +40.
+- Piles as logs (2026-12-02): every timber pile a little out of round, tapered and leaning, each its own (harbourMesh.js logPile);
+  checks up the grain, a faint pale ring over the water; the dock piles' caps chalked and grimed. The old pier's pilings weathered
+  silver with ragged broken tops and end grain (the end grain on the full tier only). The kayak racks are timber frames (a
+  galvanised frame read as a white toy rack); the kayaks' plastic sun-faded and scuffed, each with its cockpit.
+- The shore, from the same image (footprints and roof colours; walls, storeys and trim are ours): the dark hip roof (about 26 × 16 m)
+  as the beach grill's one-storey pavilion (8/12 hip, eaves 1.0 m, a glass lake end onto a railed patio with tables and umbrellas;
+  it was a two-storey lodge with a balcony until 2026-12-02: no source shows one), the brown-roofed marina office (one storey,
+  9/12) with its porch, the grey roof at the basin's corner as the restrooms and snack bar (10 × 8 m, 9/12; was a 4 × 3 m pump
+  house: NAIP shows a roof of about 10 m there), the Beach Patio and Grill's order window
   with tables and umbrellas on a deck, the gravel lane with angled parking (15 cars, a phone 8), four paths, two kayak racks and five
   pedal boats on the sand, 29 pines (the forest's own, through setYard with the buildings' yards). OSM's footprints in the shore box
   are left out of the buildings pack; v1's pier-head lights in the marina box out of the lights pack. No club building: it is a marina.
@@ -801,6 +871,15 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   dark room behind the glass, steep shingle or standing-seam roofs with relief, a fieldstone chimney on the lodge, timber railings
   with balusters, a stoop at each door. Pedal boats: twin floats, a deck, a seat tub with two backs, the wheel's hump, a stick.
   Duff discs under the shore's pines.
+- Weathered, not model-village (2026-12-02): each house's vertices carry its ground and eave line (harbourMesh.js TAG: two spare
+  bytes; an end wall or gable flags its ridge negative), so the shader lays the soil and rain splash up the walls with a ragged top,
+  drip streaks from the eave, the eave's occlusion and its cast shadow on the long walls (0.8 m over the sun's tangent: the shadow
+  map is too coarse for it). Roofs show their age at every distance (broad faded patches, runoff streaks, shingle bundles each a
+  little off, needle drifts, dirt toward the eave, a ridge cap); siding in runs of boards each its own stain; trim an aged warm
+  white. Geometry: a gutter on each eave with two downspouts and kick-outs; a bark-mulch drip bed round each building on the
+  plan's ring of ground heights (`ring`, one every 2 m at 0.9 m out); foundation shrubs as the forest's own shrub cards
+  (harbourMesh.js shoreShrubs → render/forest.js setYard, layer 6; 44 of them, desktop only) along the walls but the porch sides. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
+  data), lite 14.1k to 14.9k; the plan +540 B; the scene pass +0.05 ms in an ABBA at the slip (noise level, load 8.5).
 
 ## The low shore's ground (render/terrain.js, the whole lake)
 
@@ -811,3 +890,6 @@ from its brightness, lawns to a summer green, the blown-out edge capped, the she
 178, 167, 141). Every shore of the lake changes a little: the goldens' shore bands.
 - Lit as the shore, with the houses' rules (the sky toward neutral; the night's ambient trimmed to 0.25, the windows and lamps lit).
 - Full tier about 25k triangles, lite about 10k, one draw; the plan 11 kB.
+- The beach up close (2026-12-02): within 250 m wind ripples in patches (a warped field, filtered away as they shrink), trampled
+  and damp patches, pebbles within 60 m; at every distance the swash band (to 0.4 to 0.6 m over the lake, its top ragged) darker
+  and glossy with a thin drift line along its top. Every beach of the lake changes (goldens: v2-shallow 0.17 %).

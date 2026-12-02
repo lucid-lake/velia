@@ -67,6 +67,17 @@ export const SPECIES = Object.freeze([
   { id: 'redfir-young', of: 'redfir', H: 15, K: 18, y0: 0.04, y1: 0.97, R0: 0.15, pw: 1.35, m0: 5.0, m1: 3.0, d0: 0.40, d1: 0.10, up: 0.10, bare: 0.03, jit: 0.18, Lk: [0.5, 1.15], W: 0.30, foliage: 'fir', cur: 0.8, rise: [0.10, 0.24], seed: 409 },
   { id: 'redfir-old', of: 'redfir', H: 38, K: 22, y0: 0.10, y1: 0.95, R0: 0.225, pw: 1.12, m0: 6.0, m1: 3.5, d0: 0.60, d1: 0.18, up: 0.06, bare: 0.10, jit: 0.30, Lk: [0.40, 1.2], W: 0.28, foliage: 'fir', cur: 1.1, rise: [0.08, 0.20], seed: 433 },
 ]);
+// 2026-12-02 (the owner: the near cards read as game assets, a fir in stacked flat tiers): no clean tiers. The firs get
+// half again as many boughs, narrower sprays, tier spacing jittered by nearly half a tier, more missing boughs, half again the droop and longer curtains
+// (Tahoe's white and red firs: dense, narrow spires with drooping branches); the pines' crowns more open and irregular
+// (Jeffrey pine: clumps of needles high up with sky between); and every tree but the snag and the shrub a few dead lower
+// boughs, bare grey wood (deadU: under this share of the crown, deadP of them)
+for (const S of SPECIES) {
+  if (S.foliage === 'fir') Object.assign(S, { K: Math.round(S.K * 1.5), jit: Math.max(S.jit, 0.5), bare: S.bare + 0.1, d0: S.d0 * 1.5, d1: S.d1 * 1.5, cur: S.cur * 1.7, W: S.W * 0.85, Lk: [0.35, 1.2], deadU: 0.3, deadP: 0.2 });
+  else if (S.foliage === 'cedar') Object.assign(S, { K: Math.round(S.K * 1.6), jit: 0.5, bare: 0.18, d0: 0.42, W: 0.28, cur: 0.95, Lk: [0.4, 1.05], deadU: 0.3, deadP: 0.2 });   // (incense cedar: a ragged column of sprays, never stacked bowls)
+  else if (S.foliage === 'pine') Object.assign(S, { bare: S.bare + 0.08, jit: Math.max(S.jit, 0.5), deadU: 0.28, deadP: 0.25 });
+  else if (S.foliage === 'brush') Object.assign(S, { jit: 0.35, bare: 0.2, deadU: 0.28, deadP: 0.2 });
+}
 // the species' data layer of every tree (v2/forest/format.js LAYERS: 0–6; a variant its species')
 export const SPECIES_LAYER = Object.freeze(SPECIES.map((s, l) => (s.of ? SPECIES.findIndex((x) => x.id === s.of) : l)));
 // T1: the per-tree pick among a species' trees (render/forest.js CARD_DRAW_WGSL mirrors pickVariant): the lidar's crown
@@ -148,6 +159,15 @@ export function buildTree(layer, shape) {
 
   for (const b of B) {
     const fol = S.foliage;
+    // a dead lower bough: bare wood out most of its length, no needles
+    if (S.deadU && b.u < S.deadU && b.cls < 2 && RNG(b.id * 7919 + S.seed)() < S.deadP) {
+      const rb = Math.min(0.006 * H, 0.03 + 0.02 * b.L) * 0.8, ax0 = b;
+      { const n = 3, sides = 4, l0 = out.nv, t1 = 0.55 + 0.35 * b.r;
+        for (let i = 0; i <= n; i++) { const t = t1 * i / n, r = t * ax0.L, ys = ax0.y0 + ax0.rise * r * 0.6 - 0.25 * ax0.k2 * r * r, rad = rb * (1 - 0.75 * i / n);
+          for (let k = 0; k <= sides; k++) { const an = k * TAU / sides, c = Math.cos(an), sn = Math.sin(an), axp = axis(ax0.y0); put([axp[0] + r * ax0.ca - sn * rad * ax0.sa, ys + c * rad, axp[1] + r * ax0.sa + sn * rad * ax0.ca], rot(ax0, [0, c, sn]), KIND.bark, 0.5, 0.4 * openAt(ys), -2, an * rad, r, 0, 1); } }
+        for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) { const a = l0 + i * (sides + 1) + k, c = a + sides + 1; out.tri(a, c, a + 1); out.tri(a + 1, c, c + 1); } }
+      continue;
+    }
     // a spray of twigs along the bough (t0..t1 of its length), rolled about the bough's axis by `roll` (a cedar's fans)
     const spray = (t0, t1, Wk, roll = 0, sc = txs) => {
       const n = [7, 5, 3][b.cls], Ws = Wk * b.W, s0 = out.nv, sagK = 0.38 / b.W, cr = Math.cos(roll), sr = Math.sin(roll);

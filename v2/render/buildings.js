@@ -24,7 +24,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { inflate } from '../terrain/decode.js';
-import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS } from '../towns/buildings.js';
+import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, STYLE, hash } from '../towns/buildings.js';
 
 export const BUILDING_FILES = Object.freeze(Object.fromEntries(Object.values(SETS).map((s) => [s.id, new URL(`../assets/towns/${s.file}`, import.meta.url)])));
 // the look: the big blocks' window grid (m), the panes' share of a cell, the glass, the night's radiance of a lit window (HDR,
@@ -42,19 +42,21 @@ export const HOUSE = Object.freeze({
   boardM: 0.21, bayM: 3.0, storeyM: 2.9, footM: 0.55, cornerM: 0.14,          // siding, window bays, storeys, foundation, corner boards (m)
   litShare: [0.3, 0.65], houseGain: 4.0,                                      // a lit window's share at night, its radiance × LOOK.winRad
   skyNeutral: 0.6,                                                           // the sky's light toward neutral (the tea house's rule: no blue cast)
-  yardM: [2.5, 4.5], lotM: 5.0, treeShare: 0.65, lotTreeShare: 0.4, treeM: [12.0, 24.0],   // the yard; its tree (the forest's: yardTrees)
-  pitchK: [0.75, 1.35], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
+  yardM: [3.5, 6.0], lotM: 5.0, treeN: [3, 6], lotTreeShare: 0.5, treeM: [20.0, 35.0], treeOffM: [1.5, 6.0],   // the yard; its trees (the forest's: yardTrees)
+  lakeM: 150, lakeOhM: 0.95, lakeRakeM: 0.6, lakeMetalShare: 0.65, deckM: 2.4,   // a lakeside house (within lakeM of the water): eaves, rakes, metal roofs, its deck
+  pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
-  wall: 0x5f5548, trim: [0xb9b1a1, 0x3a2c22, 0x34402f], stone: 0x6f6a62, glass: 0x141a20, door: 0x3a281c,
+  wall: 0x5f5548, trim: [0x4a4239, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline)
+  stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
 // and how the vertex stage moves it (out along x by the rake, out along z by the eave, down by the eave's drop at the roof's
 // pitch, on the roof's height scale, down by the fascia's depth)
-export const PART = Object.freeze({ wall: 0, slope: 1, top: 2, bow: 3, gable: 4, fascia: 5, soffit: 6, chimney: 7, apron: 8 });
+export const PART = Object.freeze({ wall: 0, slope: 1, top: 2, bow: 3, gable: 4, fascia: 5, soffit: 6, chimney: 7, apron: 8, deck: 9, rail: 10 });
 export const CODE = Object.freeze({ pushX: 8, pushZ: 16, drop: 32, roofY: 64, fdown: 128 });
 // the blocks: the main body, the wing, the chimney (a big block's rooftop plant), the yard (a ring draped on the terrain round
 // the footprint). The yard's trees are the forest's own (yardTrees below, render/forest.js setYard)
-export const BLOCK = Object.freeze({ main: 0, wing: 1, chimney: 2, apron: 3 });
+export const BLOCK = Object.freeze({ main: 0, wing: 1, chimney: 2, apron: 3, deck: 4 });
 
 // the unit mesh, in blocks: each block x, z ∈ [−0.5, 0.5], y ∈ [0, 1] (walls: base to eaves; with CODE.roofY: eaves to ridge).
 // The main block: the walls (their bow third, x > 0.15: part bow, which a hull pinches to a point), the flat top, two slopes
@@ -123,6 +125,17 @@ export function unitMesh() {
     face([[s * 0.5, 0, -0.5], [s * 0.5, 0, 0.5], [s * 0.5, 1, 0.5], [s * 0.5, 1, -0.5]], [s, 0, 0], PART.chimney, [ch, ch, ch, ch], false);
   }
   face([[-0.5, 1, -0.5], [0.5, 1, -0.5], [0.5, 1, 0.5], [-0.5, 1, 0.5]], [0, 1, 0], PART.chimney, [ch, ch, ch, ch], false);
+  // a lakeside house's deck (block 4) off the main block's −z wall: x ∈ [−0.5, 0.5], z ∈ [−1, 0] (0 at the wall), y 0 (the ground)
+  // to 1 (the deck), its railing y 1 to 2 on the three open edges, both faces (the shader cuts the pickets); the far mesh keeps
+  // the deck and its skirt
+  const dk = BLOCK.deck, d4 = [dk, dk, dk, dk];
+  face([[-0.5, 1, -1], [0.5, 1, -1], [0.5, 1, 0], [-0.5, 1, 0]], [0, 1, 0], PART.deck, d4, true);
+  face([[-0.5, 0, -1], [0.5, 0, -1], [0.5, 1, -1], [-0.5, 1, -1]], [0, 0, -1], PART.deck, d4, true);
+  for (const sx of [-1, 1]) face([[sx * 0.5, 0, -1], [sx * 0.5, 0, 0], [sx * 0.5, 1, 0], [sx * 0.5, 1, -1]], [sx, 0, 0], PART.deck, d4, true);
+  for (const sg of [-1, 1]) {
+    face([[-0.5, 1, -1], [0.5, 1, -1], [0.5, 2, -1], [-0.5, 2, -1]], [0, 0, -sg], PART.rail, d4, false);
+    for (const sx of [-1, 1]) face([[sx * 0.5, 1, -1], [sx * 0.5, 1, 0], [sx * 0.5, 2, 0], [sx * 0.5, 2, -1]], [sx * sg, 0, 0], PART.rail, d4, false);
+  }
   // free vertices with their own (smooth) normals; a triangle wound counter-clockwise seen along `out` (its outside)
   const vtx = (p, part, n, code) => { V.push(p[0], p[1], p[2], part, n[0], n[1], n[2], code); return V.length / 8 - 1; };
   const tri3 = (a, b, c, out, isFar, P) => {
@@ -156,22 +169,44 @@ export const pcgJS = (v) => { const st = (Math.imul(v >>> 0, 747796405) + 289133
 export const hrJS = (i, k) => (pcgJS((Math.imul(i, 16) + k) >>> 0) >>> 8) / 16777216;
 const isHouseKind = (k) => k === KIND.house || k === KIND.lodge || k === KIND.boathouse;
 export const yardMJS = (rid, kind) => (isHouseKind(kind) ? HOUSE.yardM[0] + (HOUSE.yardM[1] - HOUSE.yardM[0]) * hrJS(rid, 15) : kind < KIND.hull ? HOUSE.lotM : 0);
-// the yard's tree: about two houses in three and two big lots in five get one at a corner of the yard (0.7 of the way out), a
-// Jeffrey pine, a white fir or a lodgepole of 12–24 m (the forest's own cards, lod and tier: render/forest.js setYard).
-// D: a decoded set; first: its records' global index (the draw's hash runs on it) → [{ x, z, h, r, layer }]
+// the yard's trees: the south shore's houses stand under tall pines (Lakeside Park: cabins tucked under Jeffrey pines that tower
+// over the roofs and hide them from above; Jeffrey pine 24–43 m): three to six trees round every house (HOUSE.treeN), one or two
+// at a big lot's edge, 20–35 m, 1.5 to 6 m out from the walls so their crowns reach over the eaves; Jeffrey pines mostly, white
+// firs and lodgepoles among them (the forest's own cards, lod and tier: render/forest.js setYard). None inside another record's
+// footprint (a 1 m margin), none in the lake (the place pass drops those). D: a decoded set; first: its records' global index
+// (the draw's hash runs on it) → [{ x, z, h, r, layer }]
 export function yardTrees(D, first = 0) {
-  const out = [];
+  const out = [], recs = [], grid = new Map(), G = 40;
   for (let i = 0; i < D.count; i++) {
-    const r = D.rec(i), rid = first + i;
+    const r = D.rec(i); recs.push(r);
+    if (r.kind >= KIND.hull || r.mode !== MODE.ground) continue;
+    const k = `${Math.floor(r.x / G)},${Math.floor(r.z / G)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+  }
+  const inside = (x, z) => {
+    const gx = Math.floor(x / G), gz = Math.floor(z / G);
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const j of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+      const q = recs[j], ca = Math.cos(q.yaw), sa = Math.sin(q.yaw), ux = x - q.x, uz = z - q.z;
+      if (Math.abs(ux * ca - uz * sa) < q.len / 2 + 1 && Math.abs(ux * sa + uz * ca) < q.wid / 2 + 1) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < D.count; i++) {
+    const r = recs[i], rid = first + i;
     if (r.kind >= KIND.hull || r.mode !== MODE.ground) continue;
     const house = isHouseKind(r.kind);
-    if (hrJS(rid, 25) >= (house ? HOUSE.treeShare : HOUSE.lotTreeShare)) continue;
-    const e = yardMJS(rid, r.kind), c = Math.floor(hrJS(rid, 20) * 4) % 4;
-    const sx = c === 1 || c === 2 ? 1 : -1, sz = c >= 2 ? 1 : -1;
-    const lx = sx * (r.len / 2 + 0.7 * e), lz = sz * (r.wid / 2 + 0.7 * e), ca = Math.cos(r.yaw), sa = Math.sin(r.yaw);
-    const h = HOUSE.treeM[0] + (HOUSE.treeM[1] - HOUSE.treeM[0]) * hrJS(rid, 24);
-    const u = hrJS(rid, 28), layer = u < 0.6 ? 0 : u < 0.85 ? 2 : 1;
-    out.push({ x: r.x + lx * ca + lz * sa, z: r.z - lx * sa + lz * ca, h, r: (0.9 + 0.09 * h) * (0.8 + 0.4 * hrJS(rid, 29)) * 1.2, layer });
+    const n = house ? HOUSE.treeN[0] + Math.floor(hash(rid, 101) * (HOUSE.treeN[1] - HOUSE.treeN[0] + 1)) : hash(rid, 101) < HOUSE.lotTreeShare ? 1 + Math.floor(hash(rid, 102) * 2) : 0;
+    const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), c0 = Math.floor(hash(rid, 103) * 4);
+    for (let j = 0; j < n; j++) {
+      // round the lot: each tree on its own side (then round again), along it anywhere, out from the wall by 1.5 to 6 m
+      const side = (c0 + j) % 4, t = hash(rid, 110 + j) * 2 - 1, off = HOUSE.treeOffM[0] + (HOUSE.treeOffM[1] - HOUSE.treeOffM[0]) * hash(rid, 120 + j);
+      const lx = side < 2 ? t * (r.len / 2 + off * 0.6) : (side === 2 ? 1 : -1) * (r.len / 2 + off);
+      const lz = side < 2 ? (side === 0 ? 1 : -1) * (r.wid / 2 + off) : t * (r.wid / 2 + off * 0.6);
+      const x = r.x + lx * ca + lz * sa, z = r.z - lx * sa + lz * ca;
+      if (inside(x, z)) continue;
+      const h = HOUSE.treeM[0] + (HOUSE.treeM[1] - HOUSE.treeM[0]) * hash(rid, 130 + j);
+      const u = hash(rid, 140 + j), layer = u < 0.7 ? 0 : u < 0.88 ? 2 : 1;
+      out.push({ x, z, h, r: (0.9 + 0.09 * h) * (0.8 + 0.4 * hash(rid, 150 + j)) * 1.1, layer });
+    }
   }
   return out;
 }
@@ -250,7 +285,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   @location(4) @interpolate(flat) info: vec4f, @location(5) @interpolate(flat) ex: vec4f, @location(6) rf: vec2f }
 @vertex fn vs(v: VI, @builtin(instance_index) k: u32) -> VO {
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
-  let flags = u32(q.c.y); let kind = flags & 15u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
+  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
   let len = q.b.x; let wid = q.b.y; let base = g.x;
   let isBld = kind < ${KIND.hull}u;
   let house = isHouse(kind);
@@ -258,12 +293,13 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // the spread: a house's roof pitch and its eaves' height vary by its hash, so a row never repeats
   let roof = select(q.b.w, q.b.w * mix(${HOUSE.pitchK[0].toFixed(2)}, ${HOUSE.pitchK[1].toFixed(2)}, hr(rid, 13u)), house && pitched);
   let top = g.y + select(0.0, (hr(rid, 14u) - 0.5) * 0.9, house);
-  let oh = select(select(0.0, ${HOUSE.copingOhM.toFixed(2)}, isBld), ${HOUSE.ohM.toFixed(2)}, pitched);
-  let ohx = select(oh, ${HOUSE.rakeM.toFixed(2)}, pitched);
+  // the eaves: a lakeside house's deeper (snow country: the eave shades the lake glass and drops the snow clear of the deck)
+  let oh = select(select(0.0, ${HOUSE.copingOhM.toFixed(2)}, isBld), select(${HOUSE.ohM.toFixed(2)}, ${HOUSE.lakeOhM.toFixed(2)}, lakeH), pitched);
+  let ohx = select(oh, select(${HOUSE.rakeM.toFixed(2)}, ${HOUSE.lakeRakeM.toFixed(2)}, lakeH), pitched);
   let fh = select(select(0.0, ${HOUSE.copingM.toFixed(2)}, isBld), ${HOUSE.fasciaM.toFixed(2)}, pitched);
   let pitch = select(0.0, roof / max(wid * 0.5, 0.1), pitched);
   // the massing: an L (a cross-gabled wing inside the footprint) and a chimney, by the building's hash
-  let hasL = house && pitched && len > 7.5 && wid > 6.5 && hr(rid, 1u) < ${HOUSE.wingShare.toFixed(2)};
+  let hasL = house && pitched && len > 7.5 && wid > 6.5 && hr(rid, 1u) < ${HOUSE.wingShare.toFixed(2)} && style != ${STYLE.motel}u;
   let d = select(0.0, mix(0.3, 0.42, hr(rid, 2u)), hasL);
   let mW = (1.0 - d) * wid; let mCz = -0.5 * d * wid;
   let mRoof = select(roof, pitch * mW * 0.5, pitched);
@@ -271,7 +307,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wW = min(mix(0.38, 0.5, hr(rid, 4u)) * len, 0.85 * mW);
   let wL = wid * 0.5 - mCz;
   let wC = vec2f(sgn * (len * 0.5 - wW * 0.5), (mCz + wid * 0.5) * 0.5);
-  let hasC = house && pitched && len > 5.0 && hr(rid, 5u) < ${HOUSE.chimneyShare.toFixed(2)};
+  let hasC = house && pitched && len > 5.0 && hr(rid, 5u) < ${HOUSE.chimneyShare.toFixed(2)} && style != ${STYLE.motel}u && style != ${STYLE.condo}u;
   let plant = isBld && !house && !pitched && len > 12.0 && wid > 10.0;   // a big block's rooftop plant (the chimney block)
   let e = yardM(rid, kind);
   var BL = len; var BW = mW; var BR = mRoof; var en = 1.0;
@@ -307,6 +343,17 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     fx = select(-sgn * (len * 0.5 - 1.1), (hr(rid, 18u) - 0.5) * (len - BL) * 0.8, plant) + mx;
     fz = select(mCz + 0.15 * mW, (hr(rid, 19u) - 0.5) * (wid - BW) * 0.8, plant) + mz;
   }
+  var deckY = 0.0;
+  if (blk == ${BLOCK.deck}u) {
+    // the deck: along the main block's −z wall (the lake's side), its top at the floor, its railing a metre over it
+    // (on a lake end: along the −x end wall instead, the mesh turned a quarter about y)
+    let dl = select(min(len * 0.75, len - 1.0), min(wid * 0.8, wid - 0.6), lakeEnd) * select(0.0, 1.0, lakeH && pitched && style == 0u); let dd = ${HOUSE.deckM.toFixed(2)};
+    deckY = top - q.b.z + ${HOUSE.footM.toFixed(2)} + 0.1;
+    let on = select(0.0, 1.0, dl > 0.0);
+    fx = v.p.x * dl; fz = -wid * 0.5 + v.p.z * dd * on; nf = v.n.xyz;
+    if (lakeEnd) { fx = -len * 0.5 + v.p.z * dd * on; fz = -v.p.x * dl; nf = vec3f(v.n.z, v.n.y, -v.n.x); }
+    ly = select(deckY + (v.p.y - 1.0) * 1.0, mix(base, deckY, v.p.y), v.p.y <= 1.001);
+  }
   if (blk == ${BLOCK.apron}u) {
     let i = u32(v.p.y + 0.5); let out = select(e, 0.0, i >= 8u);
     fx = v.p.x * (len * 0.5 + out); fz = v.p.z * (wid * 0.5 + out); ly = yardH(k, i) + 0.07;
@@ -326,8 +373,8 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wallPart = part == ${PART.wall}u || part == ${PART.bow}u;
   var mat = 0u; var alb = select(wallC, roofC, roofPart);
   if (house) {
-    let wv = desat(wallC, 0.05) * vec3f(1.05, 1.0, 0.92) * (0.72 + 0.3 * hr(rid, 7u));   // stained wood and paint, warmer and a touch darker than the palette
-    let metal = hr(rid, 8u) < select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u);
+    let wv = desat(wallC, 0.08) * (0.62 + 0.25 * hr(rid, 7u));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
+    let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
     let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
     if (wallPart) { mat = 1u; alb = wv; }
     if (part == ${PART.gable}u) { mat = 9u; alb = wv; }
@@ -338,20 +385,28 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
     if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
-    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x8a867d))}; }
-    if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x5e5b55))}; }
+    if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x4c463e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline)
+    if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x3e3a34))}; }
     if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x6a6c6c))} * (0.85 + 0.25 * hr(rid, 10u)); }
   }
+  if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
+  if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
   if (part == ${PART.apron}u) { mat = 10u; alb = select(${v3(hexLin(0x3a3b3b))}, ${v3(hexLin(0x3a3529))}, house) * (0.8 + 0.25 * hr(rid, 27u)); }
   o.alb = alb;
   o.wl = vec4f(select(along, fx, part == ${PART.apron}u), select(ly - base, fz, part == ${PART.apron}u), halfX, top - ly);
+  if (blk == ${BLOCK.deck}u) { o.wl = vec4f(select(fz, fx, abs(nf.x) < 0.5), ly - deckY, select(fz, fx, lakeEnd), 0.0); }
   let ground = top - q.b.z - base;
   let lit = select(q.c.z, mix(${HOUSE.litShare[0].toFixed(2)}, ${HOUSE.litShare[1].toFixed(2)}, hr(rid, 11u)), house);
-  o.info = vec4f(f32(mat), f32(kind), lit, hb);
+  // info.y: the kind, the style (× 16), the main block's front (+z) wall (256) and back (−z) wall (512), a lakeside house (1024)
+  // (512 is the lake's wall: the −z wall, or on a lake end the −x end wall and its gable)
+  let lakeWall = select(blk == 0u && wallPart && v.n.z < -0.5, blk == 0u && (wallPart || part == ${PART.gable}u) && v.n.x < -0.5, lakeEnd);
+  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH);
+  o.info = vec4f(f32(mat), f32(kind + 16u * style + faceBits), lit, hb);
   // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
   let doorX = -sgn * len * mix(0.05, 0.25, hr(rid, 12u));
   let frontOrYard = (blk == 0u && wallPart && v.n.z > 0.5) || part == ${PART.apron}u;
-  let door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
+  var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
+  if (house && roofPart) { door = 0.5 * BW * sqrt(1.0 + pitch * pitch); }   // a roof: its slope's length from the ridge to the walls' line
   o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(0.0, oh, pitched));
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
@@ -380,8 +435,16 @@ ${SHORE_LIGHT_WGSL}
     let yg = v.wl.y - v.ex.x;
     let fwx = max(fwidth(v.wl.x), 1e-4); let fwy = max(fwidth(v.wl.y), 1e-4);
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
-    A = desat(A, 0.3) * vec3f(1.06, 1.0, 0.9) * min(1.0, 0.2 / max(lum, 1e-3)) * (0.9 + 0.15 * vnoise(v.wl.xy * vec2f(0.15, 0.08) + id));
+    A = desat(A, 0.15) * min(1.0, 0.11 / max(lum, 1e-3)) * 0.52 * (0.9 + 0.15 * vnoise(v.wl.xy * vec2f(0.15, 0.08) + id));   // (× 0.52: stained wood in the sun, as the houses' walls; the block read cream in a low sun)   // (2026-12-02: darker, the chart's hue kept: a pale block read as stucco)
     let tower = v.ex.y > 1.5 && v.ex.y < 2.5;
+    if (!tower) {
+      // the cladding (2026-12-02, the owner: flat stucco): board and batten, a batten every 0.32 m and its shadow line, each
+      // board its own stain; broad weathering at 3 to 8 m, the wall darker toward the ground and under the coping; their mean
+      // when small
+      let fu = v.wl.x / 0.32; let fb = fract(fu); let fwb = fwx / 0.32; let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      A *= mix(1.0, (1.0 + 0.15 * band(fb, 0.0, 0.22, fwb * 0.5) - 0.3 * band(fb, 0.22, 0.34, fwb * 0.5)) * (0.93 + 0.14 * hash2(vec2f(floor(fu), id))), kB);
+      A *= (0.84 + 0.28 * vnoise(v.wl.xy * vec2f(0.14, 0.22) + id * 1.7)) * mix(0.82, 1.0, smoothstep(0.0, 2.5, yg)) * mix(0.78, 1.0, smoothstep(0.0, 1.4, v.wl.w));
+    }
     let gH = 4.0;
     let cx = v.wl.x / ${LOOK.colM.toFixed(2)}; let fx = fract(cx); let cxi = floor(cx);
     let fy = (yg - gH) / ${LOOK.floorM.toFixed(2)}; let fyy = fract(fy); let fl = floor(fy);
@@ -399,11 +462,11 @@ ${SHORE_LIGHT_WGSL}
     let gWin = mix(wA * 0.85, win - frameW, sharp) * upper;
     var B = A;
     B = mix(B, B * 0.78, mix((p1 - p0) * 0.8, recess, sharp));
-    B = mix(B, min(A * 1.35, vec3f(0.36)), mix(0.09, slab, sharp));
+    B = mix(B, min(A * 1.12, vec3f(0.2)), mix(0.09, slab, sharp));   // (the slab's band a little lighter than the wall, never a pale stripe)
     B = mix(B, B * 0.62, mix(0.14, slabShade, sharp) * (1.0 - slab));
     B = mix(B, ${v3(hexLin(0x2a2c2e))}, mix(0.15, rails, sharp) * select(0.0, 1.0, hb > 0.5 && !tower) * 0.7);
     let curtain = select(0.0, 1.0, hash2(vec2f(cxi * 1.7 + id, fl * 3.1)) < 0.3);   // drawn blinds and curtains in some windows
-    B = mix(B, mix(${v3(hexLin(0x101418))}, ${v3(hexLin(0x6d6253))}, curtain * sharp + 0.3 * 0.4 * (1.0 - sharp)), gWin);
+    B = mix(B, mix(${v3(hexLin(0x101418))}, ${v3(hexLin(0x4c4338))}, curtain * sharp + 0.3 * 0.4 * (1.0 - sharp)), gWin);
     A = mix(A, B, upper);
     // the ground floor
     let gf = 1.0 - smoothstep(-fwy, fwy, yg - gH);
@@ -428,32 +491,107 @@ ${SHORE_LIGHT_WGSL}
     // a house's walls: lap siding, corner boards, a stone foundation, framed windows on a bay, a door; weathered
     let yg = v.wl.y - v.ex.x;   // over the mean ground
     let fwy = max(fwidth(v.wl.y), 1e-4); let fwx = max(fwidth(v.wl.x), 1e-4);
-    let bu = v.wl.y / ${HOUSE.boardM.toFixed(3)}; let bf = fract(bu); let bsh = 1.0 - smoothstep(0.25, 0.7, fwy / ${HOUSE.boardM.toFixed(3)});
-    let lip = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.22, bf));
-    A *= mix(1.0 - 0.22 * 0.12, lip * (0.95 + 0.1 * hash2(vec2f(floor(bu), id))), bsh);
+    let st0 = (u32(v.info.y + 0.5) >> 4u) & 15u;
+    if (st0 == ${STYLE.hotel}u || st0 == ${STYLE.condo}u) {
+      // (2026-12-02, the owner: the big blocks read as flat stucco) board and batten: 0.3 m boards, a 7 cm batten over each
+      // joint catching the light and its shadow line beside it, each board its own stain; kept at the distance the strip is
+      // seen from (the battens a pixel or two at 300 m), their mean below that
+      let per = 0.32; let fu = v.wl.x / per; let fb = fract(fu); let fwb = fwx / per;
+      let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      let bat = band(fb, 0.0, 0.22, fwb * 0.5); let sl = band(fb, 0.22, 0.34, fwb * 0.5);
+      A *= mix(1.0, (1.0 + 0.16 * bat - 0.3 * sl) * (0.93 + 0.14 * hash2(vec2f(floor(fu), id + 3.0))), kB);
+    } else if (st0 == ${STYLE.motel}u) {
+      // a motel's panel siding: grooves every 0.2 m, a panel joint every 1.22 m, the panels' paint faded unevenly
+      let fu = v.wl.x / 0.2; let fwb = fwx / 0.2; let kB = 1.0 - smoothstep(0.35, 1.1, fwb);
+      let gr = band(fract(fu), 0.0, 0.12, fwb * 0.5); let pj = band(fract(v.wl.x / 1.22), 0.0, 0.03, fwx / 2.44);
+      A *= mix(0.97, (1.0 - 0.25 * gr) * (1.0 - 0.3 * pj) * (0.92 + 0.16 * hash2(vec2f(floor(v.wl.x / 1.22), id + 9.0))), kB);
+    } else {
+      let bu = v.wl.y / ${HOUSE.boardM.toFixed(3)}; let bf = fract(bu); let bsh = 1.0 - smoothstep(0.25, 0.7, fwy / ${HOUSE.boardM.toFixed(3)});
+      let lip = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.22, bf));
+      A *= mix(1.0 - 0.22 * 0.12, lip * (0.95 + 0.1 * hash2(vec2f(floor(bu), id))), bsh);
+    }
     A *= 0.86 + 0.22 * vnoise(vec2f(v.wl.x * 0.6, v.wl.y * 0.12) + id);   // weathering streaks
+    if (st0 != 0u) {
+      // a big block's weathering: broad faded and stained patches at 3 to 8 m, darker toward the ground and under the eave
+      A *= (0.84 + 0.28 * vnoise(v.wl.xy * vec2f(0.14, 0.22) + id * 1.7)) * mix(0.86, 1.0, smoothstep(0.0, 2.5, v.wl.y - v.ex.x)) * mix(0.8, 1.0, smoothstep(0.0, 1.6, v.wl.w));
+    }
     A *= mix(0.82, 1.0, smoothstep(0.0, 1.2, yg - ${HOUSE.footM.toFixed(2)}));   // the splash line
     let trimC = select(${v3(hexLin(HOUSE.trim[0]))}, ${v3(hexLin(HOUSE.trim[1]))}, hb > 0.6);
     let corner = 1.0 - band(v.wl.x, -v.wl.z + ${HOUSE.cornerM.toFixed(2)}, v.wl.z - ${HOUSE.cornerM.toFixed(2)}, fwx * 0.5);
     A = mix(A, trimC * 0.9, corner * select(1.0, 0.0, mat == 9u));
-    // windows: storeys from the foundation, bays of 3 m from the face's middle
-    let storeys = max(1.0, floor((v.ex.z - ${HOUSE.footM.toFixed(2)} + 0.3) / ${HOUSE.storeyM.toFixed(2)}));
-    let fy = (yg - ${HOUSE.footM.toFixed(2)}) / ${HOUSE.storeyM.toFixed(2)}; let fl = floor(fy); let uy = fract(fy) * ${HOUSE.storeyM.toFixed(2)};
-    let cx = v.wl.x / ${HOUSE.bayM.toFixed(2)} + 0.5; let ci = floor(cx); let ux = (fract(cx) - 0.5) * ${HOUSE.bayM.toFixed(2)};
-    let ww = 0.5 + 0.25 * fract(hb * 7.31);
-    let isDoor = abs(v.wl.x - v.ex.y) < 0.55 && fl == 0.0;
-    let doorBay = abs(floor(v.ex.y / ${HOUSE.bayM.toFixed(2)} + 0.5) - ci) < 0.5 && fl == 0.0;
-    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > 0.15 && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
+    // the style (STYLE: 0 a house, motel, hotel, condo) and which wall this is
+    let kc = u32(v.info.y + 0.5); let style = (kc >> 4u) & 15u; let frontW = (kc & 256u) != 0u; let backW = (kc & 512u) != 0u; let lakeW = (kc & 1024u) != 0u && backW;
+    let motel = style == ${STYLE.motel}u; let hotel = style == ${STYLE.hotel}u; let condo = style == ${STYLE.condo}u;
+    let stM = select(${HOUSE.storeyM.toFixed(2)}, 3.1, hotel); let bay = select(select(${HOUSE.bayM.toFixed(2)}, 3.6, motel), 3.5, condo);
+    // windows: storeys from the foundation, bays from the face's middle
+    let storeys = max(1.0, floor((v.ex.z - ${HOUSE.footM.toFixed(2)} + 0.3) / stM));
+    let fy = (yg - ${HOUSE.footM.toFixed(2)}) / stM; let fl = floor(fy); let uy = fract(fy) * stM;
+    let cx = v.wl.x / bay + 0.5; let ci = floor(cx); let ux = (fract(cx) - 0.5) * bay;
+    let ww = select(select(0.5 + 0.25 * fract(hb * 7.31), 0.7, motel || hotel || condo), 1.15, lakeW);
+    let isDoor = abs(v.wl.x - v.ex.y) < 0.55 && fl == 0.0 && style == 0u;
+    let doorBay = abs(floor(v.ex.y / bay + 0.5) - ci) < 0.5 && fl == 0.0 && style == 0u;
+    let has = hash2(vec2f(ci + id * 3.1, fl + 17.0)) > select(0.15, -1.0, style != 0u || lakeW) && abs(v.wl.x) < v.wl.z - 0.9 && fl >= 0.0 && fl < storeys && mat == 1u && !doorBay;
     let sharp = 1.0 - smoothstep(0.3, 0.8, max(fwx, fwy) / 0.35);
-    let win = band(ux, -ww, ww, fwx * 0.5) * band(uy, 0.85, 2.15, fwy * 0.5) * select(0.0, 1.0, has);
-    let glassIn = band(ux, -ww + 0.08, ww - 0.08, fwx * 0.5) * band(uy, 0.93, 2.07, fwy * 0.5) * (1.0 - band(ux, -0.03, 0.03, fwx * 0.5)) * (1.0 - band(uy, 1.5, 1.56, fwy * 0.5)) * win;
-    let mean = 0.85 * (2.0 * ww * 1.3) / (${HOUSE.bayM.toFixed(2)} * ${HOUSE.storeyM.toFixed(2)}) * step(0.0, fy) * step(fy, storeys) * select(0.0, 1.0, mat == 1u && abs(v.wl.x) < v.wl.z - 0.9);
+    // a motel's front: a door and a slider in every bay; the lake wall: tall glass, floor to near the ceiling
+    let wx0 = select(0.0, 0.35, motel && frontW);
+    let wy0 = select(0.85, 0.45, lakeW); let wy1 = select(2.15, 2.5, lakeW || hotel);
+    let win = band(ux - wx0, -ww, ww, fwx * 0.5) * band(uy, wy0, wy1, fwy * 0.5) * select(0.0, 1.0, has || (lakeW && fl < storeys && fl >= 0.0 && abs(v.wl.x) < v.wl.z - 0.6));
+    let glassIn = band(ux - wx0, -ww + 0.08, ww - 0.08, fwx * 0.5) * band(uy, wy0 + 0.08, wy1 - 0.08, fwy * 0.5) * (1.0 - band(ux - wx0, -0.03, 0.03, fwx * 0.5)) * (1.0 - select(band(uy, 1.5, 1.56, fwy * 0.5), 0.0, lakeW)) * win;
+    let mean = 0.85 * (2.0 * ww * (wy1 - wy0)) / (bay * stM) * step(0.0, fy) * step(fy, storeys) * select(0.0, 1.0, mat == 1u && abs(v.wl.x) < v.wl.z - 0.9);
     let g = mix(mean, glassIn, sharp); let fr = mix(mean * 0.35, win - glassIn, sharp);
     A = mix(A, trimC, fr);
     let cur = select(0.0, 1.0, hash2(vec2f(ci * 1.3 + id, fl * 2.7 + 5.0)) < 0.3);
-    A = mix(A, mix(${v3(hexLin(HOUSE.glass))}, ${v3(hexLin(0x75695a))}, cur * sharp + 0.12 * (1.0 - sharp)), g);
+    A = mix(A, mix(${v3(hexLin(HOUSE.glass))}, ${v3(hexLin(0x4c4338))}, cur * sharp + 0.12 * (1.0 - sharp)), g);   // (the blinds a muted dark linen: a pale one read as a white pane)
     rough = mix(rough, 0.12, g);
     if (isDoor) { let dr = band(uy, 0.0, 2.1, fwy * 0.5); A = mix(A, ${v3(hexLin(HOUSE.door))}, dr * band(abs(v.wl.x - v.ex.y), -1.0, 0.47, fwx * 0.5)); }
+    if (motel && frontW && mat == 1u && fl >= 0.0 && fl < storeys) {
+      // the motel's room doors (one a bay, on every storey: the upper ones off the walkway), flat-panel, dark
+      let dd = band(ux, -1.45, -0.6, fwx * 0.5) * band(uy, 0.0, 2.1, fwy * 0.5) * select(0.0, 1.0, abs(v.wl.x) < v.wl.z - 0.9);
+      A = mix(A, ${v3(hexLin(0x2f2a24))} * (0.9 + 0.2 * hash2(vec2f(ci, fl + id))), mix(0.25, dd, sharp));
+    }
+    if ((motel && frontW && storeys > 1.5) || ((hotel || condo) && (frontW || backW) && storeys > 1.5) || (lakeW && storeys > 1.5)) {
+      // the walkway or the balconies along an upper floor: the slab's edge, its shadow on the wall under it, the railing's
+      // top rail and pickets in front (filtered to their mean when small); a condo's decks broken by the units' fins
+      let upF = fl >= 1.0 && fl < storeys;
+      let slab = band(uy, 0.0, 0.22, fwy * 0.5) * select(0.0, 1.0, upF);
+      let shade = band(uy, stM - 1.1, stM, fwy * 0.5) * smoothstep(stM - 1.1, stM, uy) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
+      let rail = band(uy, 0.22, 1.1, fwy * 0.5) * select(0.0, 1.0, upF);
+      let pick = mix(0.35, band(fract(v.wl.x / 0.14), 0.0, 0.3, fwx / 0.28) + band(uy, 1.0, 1.1, fwy * 0.5), sharp);
+      A = mix(A, A * 0.55, shade * 0.8);
+      A = mix(A, ${v3(hexLin(0x3b342c))}, slab);
+      A = mix(A, ${v3(hexLin(0x2c2924))}, rail * min(pick, 1.0) * 0.85);
+    }
+    if (style != 0u && mat == 1u && storeys > 1.5) {
+      // the floor lines: a trim board (a darker band with its shadow under it) at every floor
+      let fb2 = band(uy, stM - 0.18, stM, fwy * 0.5) * select(0.0, 1.0, fl >= 0.0 && fl < storeys - 1.0);
+      let fs2 = band(uy, 0.0, 0.12, fwy * 0.5) * select(0.0, 1.0, fl >= 1.0 && fl < storeys);
+      A = mix(A, trimC * 0.8, fb2 * 0.85); A *= 1.0 - 0.3 * fs2;
+    }
+    if (style != 0u && mat == 1u) {
+      // the stains under each window's sill, run down by the rain (each its own length)
+      let dl = 0.6 + 1.0 * hash2(vec2f(ci, fl + id * 0.3));
+      let drip = band(ux - wx0, -ww * 0.85, ww * 0.85, fwx * 0.5) * band(uy, wy0 - dl, wy0, fwy * 0.5) * smoothstep(wy0 - dl, wy0, uy) * select(0.0, 1.0, has);
+      A *= 1.0 - 0.18 * drip * (0.5 + vnoise(vec2f(v.wl.x * 3.0, v.wl.y * 0.6) + id));
+    }
+    if (condo && mat == 1u) {
+      // the units' fins: a dark board every two bays, wall to eave
+      let fin = band(fract(v.wl.x / (2.0 * bay) + 0.5), 0.0, 0.05, fwx / (2.0 * bay));
+      A = mix(A, ${v3(hexLin(0x2e2822))}, fin * mix(0.5, 1.0, sharp));
+    }
+    if (lakeW && mat == 9u) {
+      // a lake end's gable: a tall window up into it over the lake glass, framed
+      let up = -v.wl.w;
+      let gw = band(v.wl.x, -0.95, 0.95, fwx * 0.5) * band(up, 0.25, 2.1, fwy * 0.5);
+      let gi = band(v.wl.x, -0.87, 0.87, fwx * 0.5) * band(up, 0.33, 2.02, fwy * 0.5) * (1.0 - band(v.wl.x, -0.03, 0.03, fwx * 0.5));
+      A = mix(A, trimC, mix(0.1, gw - gi, sharp));
+      A = mix(A, ${v3(hexLin(HOUSE.glass))}, mix(0.25 * gw, gi, sharp)); rough = mix(rough, 0.12, gi);
+    }
+    if (hotel && mat == 1u) {
+      // the hotel's ground storey in local granite, the timber above it
+      let gs = 1.0 - smoothstep(-fwy, fwy, yg - ${HOUSE.footM.toFixed(2)} - stM);
+      let st2 = ${v3(hexLin(0x5a5146))} * (0.6 + 0.4 * vnoise(vec2f(v.wl.x * 1.6, v.wl.y * 2.4) + id)) * (0.85 + 0.3 * hash2(floor(vec2f(v.wl.x / 0.55, v.wl.y / 0.32)) + id));   // a warm, weathered granite in coursed blocks (a pale stone base read as a white band)
+      A = mix(A, st2, gs * (1.0 - g));
+    }
     if (night > 0.0) {
       let lit = mix(v.info.z, step(hash2(vec2f(ci + id, fl + 3.0)), v.info.z), sharp);
       emit = vec3f(1.0, 0.68, 0.38) * (${LOOK.winRad.toFixed(4)} * ${HOUSE.houseGain.toFixed(2)} * night) * lit * g;
@@ -481,11 +619,33 @@ ${SHORE_LIGHT_WGSL}
     A = mix(A, A * vec3f(0.9, 1.02, 0.85), smoothstep(0.55, 0.85, vnoise(v.rf * 0.35 + id)));
     rough = 0.93; specK = 0.6;
   }
+  if (mat == 11u) {
+    // the deck: boards along it on the top (a gap every 14 cm), the skirt dark with its posts every 1.8 m
+    let fw = max(fwidth(v.wl.x), 1e-4);
+    if (n.y > 0.5) { A *= mix(0.92, 1.0 - 0.45 * band(fract(v.world.x * 0.0 + v.wl.z / 0.14), 0.0, 0.12, max(fwidth(v.wl.z) / 0.14, 1e-4)), 1.0 - smoothstep(0.3, 0.8, fwidth(v.wl.z) / 0.14)); rough = 0.8; }
+    else { A *= 0.45 + 0.4 * band(fract(v.wl.x / 1.8), 0.0, 0.08, fw / 1.8); ao *= 0.7; }
+  }
+  if (mat == 12u) {
+    // the railing: a cap rail, a bottom rail and pickets every 13 cm; between them open (cut), their mean coverage when small
+    let fw = max(fwidth(v.wl.x), 1e-4); let fy = max(fwidth(v.wl.y), 1e-4);
+    let solid = max(band(v.wl.y, 0.92, 1.02, fy * 0.5), band(v.wl.y, 0.06, 0.14, fy * 0.5));
+    let pk = band(fract(v.wl.x / 0.13), 0.0, 0.3, fw / 0.26);
+    let sharpR = 1.0 - smoothstep(0.3, 0.9, fw / 0.13);
+    let cov = mix(0.42, max(solid, pk), sharpR);
+    if (cov < hash2(floor(v.pos.xy)) * 0.98 + 0.01) { discard; }
+    rough = 0.8;
+  }
   if (mat == 4u) {
     // standing-seam metal: a seam every 0.45 m along the ridge catches the light; aged paint, not shiny
     let u = v.rf.x / 0.45; let fw = max(fwidth(u), 1e-4); let sh = 1.0 - smoothstep(0.2, 0.6, fw);
     let seam = band(fract(u), 0.0, 0.07, fw * 0.5);
     A *= mix(1.0, 1.0 + 0.35 * seam, sh) * (0.93 + 0.1 * vnoise(v.rf * vec2f(0.2, 0.6) + id));
+    // a lakeside house's snow guards: two rows of bars above the eave, so the snow drops in small slides, not over the deck
+    if ((u32(v.info.y + 0.5) & 1024u) != 0u) {
+      let te = v.ex.y - v.rf.y; let fy = max(fwidth(te), 1e-4); let shG = 1.0 - smoothstep(0.2, 0.6, fy / 0.08);
+      let rowG = max(band(te, 0.5, 0.58, fy * 0.5), band(te, 1.3, 1.38, fy * 0.5));
+      A = mix(A, A * 0.5, rowG * mix(0.5, 1.0, shG));
+    }
     rough = 0.5;
   }
   if (mat == 5u) { A *= 0.85 + 0.25 * vnoise(v.rf * 0.3 + id); rough = 0.95; specK = 0.5; }
@@ -503,7 +663,7 @@ ${SHORE_LIGHT_WGSL}
     let nz = vnoise(p.xz * 0.45 + id) * 0.5 + vnoise(p.xz * 1.9) * 0.3 + vnoise(p.xz * 6.0) * 0.2;
     if (t > 0.25 + 0.7 * nz) { discard; }
     A *= 0.75 + 0.4 * vnoise(p.xz * 2.3 + id) * (0.6 + 0.4 * vnoise(p.xz * 9.0));
-    A = mix(A, A * vec3f(0.8, 0.95, 0.7), smoothstep(0.3, 0.9, t));   // greener toward the edge, into the ground
+    A = mix(A, A * vec3f(1.05, 0.95, 0.85), smoothstep(0.3, 0.9, t));   // needles and sand toward the edge, never lawn (the lots stand under pines)
     let drive = band(v.wl.x - v.ex.y, -1.4, 1.4, max(fwidth(v.wl.x), 1e-3)) * step(v.ex.x * 0.6, v.wl.y) * select(0.0, 1.0, v.ex.y < 1e8);
     A = mix(A, ${v3(hexLin(0x6a655c))} * (0.85 + 0.3 * vnoise(p.xz * 3.0)), drive);
     rough = 0.97; specK = 0.3; ao *= mix(0.7, 1.0, t);

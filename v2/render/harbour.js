@@ -15,7 +15,7 @@ import { WATER_WGSL } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP } from './harbourMesh.js';
+import { buildHarbour, dynamicHarbour, shoreShrubs, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
@@ -42,11 +42,13 @@ ${SHADOW_READ('tShadowT', 'sShadowT')}
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 fn hexLin(h: u32) -> vec3f { return srgbToLin(vec3f(f32((h >> 16u) & 255u), f32((h >> 8u) & 255u), f32(h & 255u)) / 255.0); }
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) uv: vec2f }
-struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) ao: f32, @location(4) @interpolate(flat) part: u32, @location(5) @interpolate(flat) code: u32 }
+struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) ao: f32, @location(4) @interpolate(flat) part: u32, @location(5) @interpolate(flat) code: u32,
+  @location(6) @interpolate(flat) tg: vec2f }
 @vertex fn vs(v: VI) -> VO {
   var w = v.p + HU.origin.xyz; var n = v.n.xyz;
   let part = u32(round(v.a.x * 255.0)); let code = u32(round(v.a.z * 255.0));
   var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w; o.n = n; o.uv = v.uv; o.ao = v.a.y; o.part = part; o.code = code;
+  o.tg = vec2f(round(v.a.w * 255.0) / ${TAG.groundK.toFixed(1)}, round(v.n.w * 127.0) / ${TAG.eaveK.toFixed(1)});   // a house's ground and eave (world m; eave 0: none)
   return o;
 }
 fn sunAt(h: f32, s: vec3f) -> vec3f {
@@ -54,6 +56,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
 }
 ${SHORE_LIGHT_WGSL}
+fn desat(c: vec3f, k: f32) -> vec3f { return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), k); }
 fn hh(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn nz(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
@@ -78,26 +81,57 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.rub}u: { m.a = hexLin(0x2a2b2bu) * (0.9 + 0.2 * nz(p.xz * 3.0)); m.rough = 0.75; }
     case ${P.float}u: { m.a = hexLin(0x1d2022u); m.rough = 0.8; m.spec = 0.4; }
-    case ${P.pile}u: {   // a timber pile: its grain, darker and greener toward the water, a green-brown growth band at it
-      m.a = hexLin(0x5f5246u) * (0.82 + 0.25 * nz(vec2f(uv.x * 9.0, p.y * 0.6))) * (0.9 + 0.12 * nz(vec2f(uv.x * 40.0, p.y * 8.0)));
+    case ${P.pile}u: {   // a timber pile (code 0: a dock's, treated dark brown; 1: the old pier's, weathered silver; 2: end grain): the
+                         // grain up the log, checks (the long drying cracks) here and there, darker and greener toward the water, the
+                         // growth band at it, a pale ring of dried silt over it
+      let silver = code == 1u;
+      var base = select(hexLin(0x4f4237u), hexLin(0x6b645au), silver);
+      if (code == 2u) {   // the broken top's end grain: rings round the heart, split, grey
+        let r = length(uv) * 40.0;
+        m.a = hexLin(0x76695au) * (0.8 + 0.2 * sin(r * 6.28 + nz(uv * 30.0) * 3.0)) * (0.85 + 0.2 * nz(uv * 9.0));
+        m.rough = 0.95; m.spec = 0.3;
+        break;
+      }
+      m.a = base * (0.8 + 0.28 * nz(vec2f(uv.x * 9.0, p.y * 0.6))) * (0.9 + 0.14 * nz(vec2f(uv.x * 40.0, p.y * 8.0)));
+      if (silver) { m.a = mix(m.a, m.a * vec3f(0.78, 0.74, 0.68), smoothstep(0.4, 0.8, nz(vec2f(uv.x * 3.0, p.y * 0.3)))); }   // the grey uneven: brown where it was sheltered
+      // checks: a few long dark cracks up the log, each in its own place, not always the full height
+      let ck = fract(uv.x * 1.6 + hh(vec2f(floor(uv.x * 1.6), 9.0)) * 0.6);
+      let crack = (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5))) * step(0.45, hh(vec2f(floor(uv.x * 1.6), floor(p.y * 0.7)))) * (1.0 - smoothstep(0.15, 0.6, fwidth(uv.x * 1.6)));
+      m.a *= 1.0 - 0.6 * crack;
       m.a = mix(m.a, m.a * 0.5, wet);
+      let ringB = smoothstep(0.2, 0.3, p.y) * (1.0 - smoothstep(0.42, 0.6, p.y));
+      m.a = mix(m.a, hexLin(0x8e8979u) * (0.8 + 0.3 * nz(vec2f(uv.x * 4.0, p.y * 9.0))), ringB * 0.18 * smoothstep(0.3, 0.8, nz(vec2f(uv.x * 2.0, p.y * 3.0))));
       let g = smoothstep(-0.55, -0.15, p.y) * (1.0 - smoothstep(0.05, 0.22, p.y));
       m.a = mix(m.a, hexLin(0x3b4a2au) * (0.7 + 0.5 * nz(vec2f(uv.x * 14.0, p.y * 20.0))), g * 0.85);
       m.rough = mix(0.9, 0.45, wet); m.spec = 0.6;
     }
-    case ${P.cap}u: { m.a = hexLin(0xd6d4cbu); m.rough = 0.5; }
+    case ${P.cap}u: {   // a pile's white plastic cap, chalked by the sun, grimed and spotted by the gulls
+      m.a = hexLin(0xc9c6bbu) * (0.85 + 0.15 * nz(p.xz * 30.0 + vec2f(p.y * 20.0)));
+      m.a = mix(m.a, hexLin(0x6e6a60u), smoothstep(0.65, 0.9, nz(p.xz * 18.0)) * 0.4);
+      m.rough = 0.7; m.spec = 0.7;
+    }
     case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
-    case ${P.pedestal}u: { m.a = hexLin(0xe3e1d8u); m.rough = 0.45; }
-    case ${P.bumper}u: { m.a = hexLin(0xefeee8u); m.rough = 0.32; }   // the docks' corner bumpers: white vinyl
+    case ${P.pedestal}u: { m.a = hexLin(0xa8a49au) * (0.88 + 0.14 * nz(p.xz * 9.0 + vec2f(p.y * 5.0))); m.rough = 0.6; }   // grey composite, sun-chalked
+    case ${P.bumper}u: { m.a = hexLin(0xbdbab1u) * (0.85 + 0.15 * nz(p.xz * 12.0 + vec2f(p.y * 8.0))); m.rough = 0.5; }   // the docks' corner bumpers: vinyl gone grey with grime
     case ${P.line}u: {   // a white double-braid dock line with a navy tracer: the braid's herringbone along it (filtered when small), a satin sheen
       let br = seam(uv.y * 1.0 + uv.x * 0.045, 0.045, 0.014) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.y / 0.045)));
       let tracer = step(0.82, fract(uv.x + uv.y * 0.9)) * step(fract(uv.x + uv.y * 0.9), 0.95);
       m.a = mix(hexLin(0xf1ede2u), hexLin(0x23335au), tracer) * (1.0 - 0.3 * br); m.rough = 0.5; m.spec = 1.1;
     }
-    case ${P.wall}u: {   // siding: code 0 the kiosk's blue-grey lap, 1 dark-stained board and batten, 2 cream lap, 3 grey lap, 4 forest-green lap
-      var wallC = hexLin(0x6b777cu);
-      if (code == 1u) { wallC = hexLin(0x4b3727u); } else if (code == 2u) { wallC = hexLin(0xcfc6adu); } else if (code == 3u) { wallC = hexLin(0x8a8d8cu); } else if (code == 4u) { wallC = hexLin(0x34483bu); }
-      m.a = wallC * (0.93 + 0.12 * nz(p.xz * 0.5 + vec2f(p.y * 0.3))) * (0.9 + 0.14 * nz(vec2f(uv.x * 0.8, p.y * 0.15)));   // weathering streaks
+    case ${P.wall}u: {   // siding: code 0 the kiosk's olive lap, 1 dark-stained board and batten, 2 cedar lap, 3 brown lap, 4 forest-green lap
+      // the basin's palette (2026-12-02, the owner: bright walls read as a toy): dark, muted, desaturated natural stains, Munsell value
+      // about 3 to 4.5 (sRGB 0x45 to 0x6c), the TRPA scenic contrast matrix's lowest-contrast band (white and light, value 7+, score
+      // worst): code 0 a weathered olive, 1 dark-stained cedar board and batten, 2 weathered cedar, 3 brown stain, 4 forest green
+      // (2026-12-02: the TRPA chart has no grey: code 0 an olive, 3 a brown stain, 4 a forest green)
+      var wallC = hexLin(0x4f5236u);
+      if (code == 1u) { wallC = hexLin(0x45372bu); } else if (code == 2u) { wallC = hexLin(0x6f5a40u); } else if (code == 3u) { wallC = hexLin(0x5a4836u); } else if (code == 4u) { wallC = hexLin(0x36432fu); }
+      m.a = wallC * (0.93 + 0.12 * nz(p.xz * 0.5 + vec2f(p.y * 0.3))) * (0.86 + 0.22 * nz(vec2f(uv.x * 0.8, p.y * 0.15)));   // weathering streaks
+      // runs of boards replaced or re-stained at different times (about 1.3 m wide, kept at every distance), and the paint or
+      // stain faded in broad clouds: the wall is never one flat colour from across the water
+      { var grp = vec2f(floor(uv.x / 1.3), 0.0);   // board and batten: runs of boards side by side; lap siding: runs of courses, staggered
+        if (code != 1u) { let row = floor((p.y + 0.06) / 0.8); grp = vec2f(floor(uv.x / 2.9 + 0.5 * fract(row * 0.37)), row); }
+        m.a *= 0.92 + 0.12 * hh(grp + vec2f(f32(code) * 3.0, 31.0)); }
+      m.a = mix(m.a, desat(m.a, 0.5) * 1.12, smoothstep(0.55, 0.85, nz(vec2f(uv.x * 0.25, p.y * 0.35) + vec2f(17.0))) * 0.45);
       let up = vec3f(0.0, 1.0, 0.0); let t = normalize(cross(up, *n) + vec3f(1e-5));
       if (code == 1u) {
         // board and batten: 30 cm boards, a 7 cm batten over each joint standing proud (its two edges bend the normal, a shadow
@@ -118,8 +152,23 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     }
     case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
       var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); }
-      m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3));
+      // the age a roof shows from across the water (kept at every distance, under the courses' detail): broad sun-faded and
+      // stained patches, runoff streaks down the slope, bundles of shingle or panels each a little off, needle litter
+      m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3)) * (0.84 + 0.3 * nz(p.xz * 0.13 + vec2f(11.0, 3.0)));
+      m.a *= 0.9 + 0.2 * nz(vec2f(uv.x * 1.6, uv.y * 0.22));
+      { let bu = vec2f(uv.x / 1.1, uv.y / 0.8); let fb = max(max(fwidth(bu.x), fwidth(bu.y)), 1e-4);
+        m.a *= mix(1.0, 0.9 + 0.2 * hh(floor(bu) + vec2f(f32(code) * 7.0, 13.0)), 1.0 - smoothstep(0.3, 0.8, fb)); }
+      m.a = mix(m.a, m.a * vec3f(0.85, 0.8, 0.72), smoothstep(0.6, 0.9, nz(vec2f(uv.x * 0.5, uv.y * 1.4) + vec2f(5.0))) * 0.5);   // needle drifts across the slope
       let dn = normalize(vec3f((*n).x, 0.0, (*n).z) + vec3f(1e-5));   // down the slope (horizontal)
+      // the deck under the roofing is never flat: each bundle's patch (1.1 × 0.8 m) bent a little, the sheathing sagging between the
+      // rafters (every 0.6 m) — low-frequency relief the light still catches across the water
+      { let bu = vec2f(uv.x / 1.1, uv.y / 0.8); let tr2 = normalize(cross(dn, vec3f(0.0, 1.0, 0.0)));
+        let sag = sin(uv.x / 0.6 * 6.2832) * 0.035;
+        *n = normalize(*n + tr2 * ((hh(floor(bu) + vec2f(3.0, 9.0)) - 0.5) * 0.09 + sag) + dn * (hh(floor(bu) + vec2f(7.0, 1.0)) - 0.5) * 0.07); }
+      // the ridge cap: a 0.3 m band of cap shingles (or the flashing) over the ridge line, its own tone and its rounded lip
+      { let rc = (1.0 - smoothstep(0.24, 0.3, uv.y)) * step((*n).y, 0.97); let rk = 1.0 - smoothstep(0.1, 0.4, fwidth(uv.y / 0.3));
+        m.a = mix(m.a, select(m.a * 0.82, m.a * 1.12, code != 0u), rc * mix(0.6, 1.0, rk));
+        *n = normalize(*n + dn * (0.6 * rk * exp(-pow((uv.y - 0.28) / 0.03, 2.0)))); }
       if (code == 0u) {
         // shingle: 20 cm courses, staggered 33 cm tabs each its own shade, the butt of each course a step (the normal and a shadow)
         let cu = uv.y / 0.2; let fw = max(fwidth(cu), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fw); let f = fract(cu);
@@ -137,7 +186,12 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.5; m.metal = 0.2; m.spec = 0.8;
       }
     }
-    case ${P.trim}u: { m.a = hexLin(0xdcd5c4u) * (0.94 + 0.08 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))); m.rough = 0.62; }
+    case ${P.trim}u: {   // painted trim: a weathered grey-brown (2026-12-02, the owner: bright white trim read as a cartoon outline), Munsell
+                         // value about 4.5, its paint dulled in patches and worn through to the wood
+      m.a = hexLin(0x4a4239u) * (0.9 + 0.1 * nz(p.xz * 3.0 + vec2f(p.y * 2.0))) * (0.88 + 0.14 * nz(vec2f(p.x + p.z, p.y) * 0.9));
+      m.a = mix(m.a, hexLin(0x4a3d30u), smoothstep(0.62, 0.86, nz(vec2f(p.x + p.z, p.y) * 7.0)) * 0.45);   // the paint worn through to the wood
+      m.rough = 0.7;
+    }
     case ${P.soffit}u: { m.a = hexLin(0x6d665cu) * 0.55; m.rough = 0.92; m.spec = 0.2; }   // the eaves' undersides: in their own shade
     case ${P.glass}u: {   // framed windows: the frame round the edge, the mullions every bay; the glass dark, the sky in it (shoreSpec's
                           // lobe at a low roughness); after dusk most panes glow warm
@@ -148,17 +202,28 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       // the room behind the glass: dark, darker under the head (the casing's shadow), a curtain at the sides of some panes
       let ux = fract(uv.x / bay); let curtain = step(hh(vec2f(pane, floor(p.y * 0.3) + 7.0)), 0.4) * (1.0 - smoothstep(0.16, 0.2, min(ux, 1.0 - ux)));
       let room = mix(hexLin(0x0e1317u) * mix(1.25, 0.55, smoothstep(0.1, 1.3, uv.y)), hexLin(0x6f6252u) * 0.7, curtain);
-      m.a = mix(room, hexLin(0xe9e6dcu), max(fr, edge)); m.rough = mix(0.1, 0.6, max(fr, edge)); m.spec = mix(1.15, 1.0, max(fr, edge));
+      m.a = mix(room, hexLin(0x3b3833u), max(fr, edge));   // dark bronze sashes (no bright white frames)
+      // the glass: each pane its own reflection (old glass ripples, a pane open or dusty), the sky stronger toward the top
+      let pv = hh(vec2f(pane, floor(p.y * 0.3) + 11.0));
+      m.rough = mix(mix(0.05, 0.16, pv), 0.6, max(fr, edge)); m.spec = mix(mix(0.9, 1.35, pv) * mix(0.85, 1.1, smoothstep(0.0, 1.2, uv.y)), 1.0, max(fr, edge));
       let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
       m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
     }
     case ${P.door}u: { m.a = hexLin(0x2c3a3bu) * (1.0 - 0.3 * seam(uv.x, 0.5, 0.03)); m.rough = 0.55; }
-    case ${P.rail}u: { m.a = hexLin(0xe8e6dfu); m.rough = 0.55; }
+    case ${P.rail}u: { m.a = hexLin(0x4a4239u) * (0.88 + 0.14 * nz(p.xz * 4.0)); m.rough = 0.7; }
     case ${P.terrace}u: { m.a = hexLin(0x8a7357u) * (0.85 + 0.2 * hh(vec2f(floor(uv.x / 0.14), 2.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.14, 0.01); m.rough = 0.85; }
-    case ${P.pole}u: { m.a = hexLin(0xe6e6e1u); m.rough = 0.35; m.metal = 0.2; }
+    case ${P.pole}u: {   // galvanised steel posts gone dull grey, rust at the foot and grime up them (no bright white)
+      m.a = hexLin(0x7c7b76u) * (0.85 + 0.2 * nz(vec2f(p.x + p.z, p.y) * 3.0));
+      m.a = mix(m.a, hexLin(0x5a3a26u), (1.0 - smoothstep(0.45, 1.1, p.y)) * 0.5 * nz(vec2f(p.x + p.z, p.y) * 8.0));
+      m.rough = 0.65; m.metal = 0.25;
+    }
     case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
-      m.a = hexLin(0xecebe5u); m.rough = 0.5;
-      if (code == 1u && (*n).y < 0.5) { m.a = hexLin(0x1d2b4au); }   // the canopy's fascia
+      m.a = hexLin(0xaeaaa0u) * (0.9 + 0.1 * nz(p.xz * 2.0)); m.rough = 0.6;
+      if (code == 1u && (*n).y < 0.5) {   // the canopy's fascia: a sun-faded navy panel, chalky, grime runs from its top edge
+        m.a = hexLin(0x323a44u) * (0.85 + 0.2 * nz(vec2f(uv.x * 0.6, p.y * 3.0)));
+        m.a = mix(m.a, m.a * 0.7, smoothstep(0.5, 0.85, nz(vec2f(uv.x * 4.0, p.y * 1.5))) * 0.6);
+        m.rough = 0.75; m.spec = 0.5;
+      }
       if (code == 2u) { m.a = hexLin(0x1f3a5fu); } else if (code == 3u) { m.a = hexLin(0xd9c9a3u); } else if (code == 4u) { m.a = hexLin(0x9c2f2au); } else if (code == 5u) { m.a = hexLin(0x2f5d50u); }
       if (code >= 2u) { m.rough = 0.9; m.spec = 0.3; }
     }
@@ -179,13 +244,25 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         let r = length(uv);
         m.a = mix(hexLin(0x3b2e22u), hexLin(0x6a5640u), smoothstep(0.1, 1.0, r)) * (0.75 + 0.4 * nz(p.xz * 3.0)) * (0.85 + 0.3 * hh(floor(p.xz * 12.0)));
         m.rough = 0.95; m.spec = 0.3;
+      } else if (code == 2u) {   // a building's drip bed: dark bark mulch and needles, chunky, a few pale granite stones, damp at the wall
+        m.a = hexLin(0x3a2c20u) * (0.7 + 0.45 * nz(p.xz * 4.0)) * (0.8 + 0.35 * hh(floor(p.xz * 14.0)));
+        m.a = mix(m.a, hexLin(0x8a8378u) * (0.8 + 0.3 * hh(floor(p.xz * 5.0))), step(0.93, hh(floor(p.xz * 5.0) + vec2f(3.0))) * 0.8);
+        m.rough = 0.95; m.spec = 0.25;
       } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
     }
     case ${P.hull}u: {   // the rental craft's plastic hulls (code: yellow, orange, red, blue, green, white)
-      var hc = array<u32, 6>(0xe8c22au, 0xe2702au, 0xc0362cu, 0x2f6fb5u, 0x3f8f4au, 0xeeeee8u);
-      m.a = hexLin(hc[min(code, 5u)]); m.rough = 0.35; m.spec = 1.1;
+      // the rotomoulded plastic: sun-faded a little, scuffed, dirt along the keel line; a kayak (code + 8) its dark cockpit and coaming
+      var hc = array<u32, 6>(0xdcb63au, 0xd2703au, 0xb03a30u, 0x33689fu, 0x447f4cu, 0xe6e4dcu);
+      m.a = hexLin(hc[min(code & 7u, 5u)]) * (0.88 + 0.14 * nz(vec2f(uv.x * 2.0, uv.y * 20.0)));
+      m.a = mix(m.a, desat(m.a, 0.6) * 1.1, smoothstep(0.5, 0.9, nz(uv * vec2f(6.0, 30.0))) * 0.35);   // scuffs
+      m.a = mix(m.a, m.a * 0.7, (1.0 - smoothstep(-0.12, 0.0, uv.y)) * 0.6);   // the dirtier bottom
+      m.rough = 0.5; m.spec = 0.8;
+      if (code >= 8u) {
+        let cpt = length(vec2f(uv.x / 0.42, (uv.y - 0.11) / 0.07));
+        if ((*n).y > 0.3 && cpt < 1.0) { m.a = select(hexLin(0x15171au), hexLin(0x2a2c2eu), cpt > 0.8); m.rough = 0.8; m.spec = 0.4; }
+      }
     }
-    case ${P.pump}u: { m.a = mix(hexLin(0xe6e4dcu), hexLin(0xa3241eu), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
+    case ${P.pump}u: { m.a = mix(hexLin(0xb3b0a8u), hexLin(0x8e2a22u), step(1.02, p.y) * step(p.y, 1.24)); m.rough = 0.4; }
     case ${P.rock}u: {   // granite riprap: speckled, lichen on the tops, the wet line, the weed under it
       let s = nz(uv * 2.3) * 0.6 + nz(uv * 9.0) * 0.4;
       m.a = hexLin(0x6f6b65u) * (0.7 + 0.45 * s) * (0.9 + 0.2 * hh(floor(uv * 1.4)));
@@ -210,18 +287,54 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         let mortar = 1.0 - smoothstep(0.03, 0.09, min(min(fx, 1.0 - fx) * 0.36, min(fy, 1.0 - fy) * 0.22) / 0.22 * 2.2);
         let fwS = max(fwidth(yy / 0.22), 1e-4); let k = 1.0 - smoothstep(0.2, 0.6, fwS);
         let h0 = hh(vec2f(cell, row));
-        let stone = mix(hexLin(0x6a645bu), hexLin(0x8c8476u), h0) * (0.85 + 0.25 * nz(vec2f(along, yy) * 6.0));
+        let stone = mix(hexLin(0x5c574fu), hexLin(0x7a7367u), h0) * (0.85 + 0.25 * nz(vec2f(along, yy) * 6.0));
         m.a = mix(hexLin(0x77716au) * 0.95, mix(stone, hexLin(0x4a4640u), mortar), k);
         m.rough = 0.92; m.spec = 0.5;
         break;
-      } m.a = hexLin(0xa29e95u) * (0.82 + 0.25 * nz(p.xz * 0.6)) * (1.0 - 0.3 * seam(uv.x, 3.0, 0.02)); m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9; }
-    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (their faces turned in the normal), rust streaks, the wet band
+      }
+      // cast concrete (the walls' caps, plinths, the ramp): poured in 3 m bays each its own grey, the joint between them, the
+      // aggregate's speckle, dark runoff and rust bleeding down its faces, its edges chipped, lichen and grime where feet never go
+      let vert = abs((*n).y) < 0.5;
+      let bay = floor(uv.x / 3.0);
+      m.a = hexLin(0x9a968cu) * (0.86 + 0.16 * hh(vec2f(bay, 61.0))) * (0.85 + 0.22 * nz(p.xz * 0.6 + vec2f(p.y))) * (0.92 + 0.12 * nz(uv * 14.0));
+      m.a *= 1.0 - 0.45 * seam(uv.x, 3.0, 0.025);
+      if (vert) {
+        let streak = smoothstep(0.45, 0.85, nz(vec2f(uv.x * 2.6, p.y * 0.5 + hh(vec2f(floor(uv.x * 2.6), 7.0)) * 5.0)));
+        m.a = mix(m.a, m.a * vec3f(0.62, 0.6, 0.57), streak * 0.5);
+        m.a = mix(m.a, hexLin(0x6a4a30u), smoothstep(0.7, 0.95, nz(vec2f(uv.x * 4.0, p.y * 0.7 + 3.0))) * 0.35);   // rust bleed
+      } else {
+        let edge = 1.0 - smoothstep(0.0, 0.35, abs(abs(uv.y) - 1.2));   // a walking cap's edges (1.2 m out)
+        m.a = mix(m.a, m.a * vec3f(0.84, 0.87, 0.78), smoothstep(0.5, 0.9, nz(uv * 0.7)) * 0.3);   // lichen and grime
+        m.a *= 1.0 - 0.15 * edge * nz(uv * 6.0);
+      }
+      m.a *= 1.0 - 0.25 * smoothstep(0.78, 0.95, nz(uv * 22.0 + vec2f(p.y * 9.0)));   // chips and pits
+      m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9;
+    }
+    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (code 1: in the geometry; else turned in the normal), the coating worn
+                          // through to rust in runs down from the cap and along the interlocks, the lake's pale ring above the water,
+                          // the wet band and a thin film of algae at the line, silted under the water
       let u = uv.x / 0.6; let f = fract(u) * 2.0 - 1.0; let fw = fwidth(u);
-      let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
-      *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
-      m.a = hexLin(0x4f5352u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.0, p.y * 0.3)));
-      m.a = mix(m.a, hexLin(0x6a3f26u), smoothstep(0.5, 0.9, nz(vec2f(uv.x * 4.0, p.y * 0.8))) * 0.55);
-      m.a = mix(m.a, m.a * 0.45, wet); m.rough = 0.6; m.metal = 0.4;
+      if (code == 0u) {
+        let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
+        *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
+      }
+      let top = 1.0 - smoothstep(0.0, 1.0, (0.85 - p.y) / 1.0);   // near the cap (the cap's foot at about 0.85 m over the lake)
+      m.a = hexLin(0x2f3334u) * (0.8 + 0.3 * nz(vec2f(uv.x * 1.5, p.y * 0.4)));   // the dark coating, uneven
+      // rust: narrow runs hanging from the cap and the interlocks (the pans' corners), longer in some columns, bleeding orange-brown
+      let col = floor(uv.x * 9.0); let runL = 0.3 + 1.2 * hh(vec2f(col, 2.0));
+      let inter = 1.0 - smoothstep(0.0, 0.25, min(fract(u), 1.0 - fract(u)) * 2.0);   // at the interlocks
+      let run = smoothstep(0.5, 0.85, nz(vec2f(uv.x * 9.0, p.y * 0.35 + hh(vec2f(col, 4.0)) * 9.0))) * (1.0 - smoothstep(0.0, runL, 0.85 - p.y));
+      let rust = clamp(max(run, inter * 0.25 * nz(vec2f(uv.x * 2.0, p.y * 1.3))) + top * 0.35 * nz(vec2f(uv.x * 6.0, p.y * 3.0)), 0.0, 1.0);
+      let rustC = mix(hexLin(0x5a2e17u), hexLin(0x8a4a22u), nz(vec2f(uv.x * 8.0, p.y * 2.0)));
+      m.a = mix(m.a, rustC, rust * 0.85);
+      // the lake's ring: a pale band of dried silt and lime the falling lake leaves, 0.25 to 0.8 m over the water, streaked
+      let ring = smoothstep(0.18, 0.26, p.y) * (1.0 - smoothstep(0.34, 0.46 + 0.1 * nz(vec2f(uv.x * 0.8, 1.0)), p.y));
+      m.a = mix(m.a, hexLin(0x9a9584u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.5, p.y * 6.0))), ring * 0.4 * (0.5 + 0.5 * nz(vec2f(uv.x * 0.6, 3.0))));
+      // the wet band and the algae film at the line
+      let alg = smoothstep(-0.35, -0.05, p.y) * (1.0 - smoothstep(0.05, 0.22, p.y));
+      m.a = mix(m.a, m.a * 0.45, wet);
+      m.a = mix(m.a, hexLin(0x3c4426u) * (0.7 + 0.5 * nz(vec2f(uv.x * 5.0, p.y * 12.0))), alg * 0.7);
+      m.rough = mix(mix(0.72, 0.9, rust), 0.4, wet); m.metal = mix(0.1, 0.0, rust); m.spec = mix(0.45, 0.8, wet);
       // under the water: the pans grown over with the lake's pale silt and algae (bare steel read as a black box through clear water)
       let under = 1.0 - smoothstep(-1.8, -0.3, p.y);   // the same ramp with low < high (a reversed smoothstep is undefined in WGSL)
       m.a = mix(m.a, hexLin(0x8a8466u) * (0.8 + 0.35 * nz(vec2f(uv.x * 0.7, p.y * 0.5))), under * 0.85);
@@ -236,14 +349,60 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
   }
   return m;
 }
+// a house's weather (the tag: its ground and eave, world m; the eave negative on an end wall or a gable, holding the ridge): on its
+// facade parts the soil and rain splash up from the ground with a ragged top, the drip streaks hanging from the eave, the eave's
+// occlusion and its cast shadow (the eave's overhang seen at the sun's elevation across the wall: the shadow map is too coarse for
+// it); on its roof the dirt and needles gathered toward the eave. Low frequencies only past the boards' scale, so the weathering
+// survives the distance at which the boards' detail is filtered away
+struct Wx { a: vec3f, ao: f32, sun: f32 }
+fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32) -> Wx {
+  var o = Wx(a, ao, 1.0);
+  let endWall = tg.y < 0.0; let eave = abs(tg.y);
+  let above = p.y - tg.x; let below = eave - p.y;
+  let facade = abs(n.y) < 0.35 && (part == ${P.wall}u || part == ${P.trim}u || part == ${P.glass}u || part == ${P.door}u || part == ${P.concrete}u || part == ${P.timber}u);
+  let al = dot(p.xz, normalize(vec2f(-n.z, n.x) + vec2f(1e-5)));   // along the wall (m)
+  if (facade) {
+    // the splash: soil and rain-splash up to about 1.2 m, darker and browner at the foot, its top edge ragged
+    let rag = 0.3 * nz(vec2f(al * 0.9, 3.7)) + 0.15 * nz(vec2f(al * 4.0, 9.1));
+    let sp = 1.0 - smoothstep(0.0, 1.0, (above - 0.35 - rag) / 1.0);
+    o.a = mix(o.a, o.a * vec3f(0.62, 0.57, 0.5), sp * 0.6);
+    // the contact with the ground: soil, needles and moss on the lowest 0.1 to 0.4 m over the lawn, in tongues, so the wall never meets the lawn
+    // as a clean line
+    let soil = 1.0 - smoothstep(0.0, 0.12, above - 0.55 - 0.3 * nz(vec2f(al * 1.7, 5.3)));   // (the tag's ground is the walls' foot, 0.6 m under the floor; the lawn meets them about 0.45 m up)
+    o.a = mix(o.a, mix(vec3f(0.055, 0.045, 0.032), vec3f(0.05, 0.06, 0.03), nz(vec2f(al * 3.0, p.y * 4.0))), soil * 0.75);
+    // the drip streaks: long and narrow, hanging from the eave (on the long walls) and from the window sills' line, fading down
+    let col = floor(al * 2.2); let len = 1.2 + 2.6 * hh(vec2f(col, 5.0));
+    let streak = smoothstep(0.45, 0.85, nz(vec2f(al * 2.2, p.y * 0.18 + hh(vec2f(col, 1.0)) * 7.0))) * (1.0 - smoothstep(0.0, len, below));
+    let st = select(streak, streak * 0.4, endWall) * select(1.0, 0.4, part == ${P.glass}u);
+    o.a = mix(o.a, o.a * vec3f(0.78, 0.78, 0.76), st * 0.55);
+    // the eave's occlusion: the sky hidden under the overhang (on an end wall: under the rakes, toward the ridge)
+    o.ao = ao * mix(0.62, 1.0, smoothstep(0.0, select(1.1, 1.6, endWall), below));
+    // the eave's cast shadow on a long wall: the overhang (0.8 m) over the sun's tangent across the wall
+    if (!endWall) {
+      let nxz = normalize(vec2f(n.x, n.z) + vec2f(1e-5));
+      let tanE = s.y / max(dot(vec2f(s.x, s.z), nxz), 1e-3);
+      o.sun = smoothstep(-0.04, 0.04, below - 0.8 * max(tanE, 0.0));
+    }
+  }
+  if (part == ${P.roof}u && !endWall) {
+    // the roof's foot: needles, dirt and lichen gathered along the eave, in tongues up the slope
+    let up = p.y - eave;
+    let tongue = 0.6 * nz(vec2f(al * 0.7, 2.0)) + 0.4 * nz(vec2f(p.x * 1.9, p.z * 1.9));
+    let foot = 1.0 - smoothstep(-0.6, 0.6 + 1.6 * tongue, up);
+    o.a = mix(o.a, o.a * vec3f(0.72, 0.74, 0.6), foot * 0.6);
+  }
+  return o;
+}
 @fragment fn fs(v: VO) -> @location(0) vec4f {
   let p = v.world; var n = normalize(v.n); let s = normalize(F.sun.xyz);
   let night = 1.0 - smoothstep(${LOOK.nightSin[1].toFixed(3)}, ${LOOK.nightSin[0].toFixed(3)}, s.y);
   let V = normalize(F.cam.xyz - p);
-  let m = material(v.part, v.code, p, v.uv, &n, night);
-  let A = m.a * v.ao;
+  var m = material(v.part, v.code, p, v.uv, &n, night);
+  var aoV = v.ao; var sunVis = 1.0;
+  if (abs(v.tg.y) > 0.5) { let w = weather(v.part, p, n, v.tg, s, m.a, v.ao); m.a = w.a; aoV = w.ao; sunVis = w.sun; }
+  let A = m.a * aoV;
   let nl = max(dot(n, s), 0.0);
-  var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
+  var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl) * sunVis; }
   let eSky = LIGHT.sky.rgb + nightLand();
   var col: vec3f;
   if (p.y < 0.0 && v.part != ${P.berth}u) {   // the berth's mark rides the water: lit as above it even in a trough
@@ -260,8 +419,8 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     let eSun = sunAt(p.y, s) * nl * shadow;
     var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), ${LOOK.skyNeutral.toFixed(2)});
     let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
-    let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, v.ao, 0.6) * trimN;
-    col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * v.ao * trimN + m.emit;
+    let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
+    col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
   }
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
@@ -329,7 +488,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
       // the shore's pines are the forest's own trees (render/forest.js setYard, through main.js with the buildings' yards)
       const T = plan.shore?.trees ?? [];
-      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })) }); stats.trees = T.length; }
+      // and the foundation shrubs round the shore buildings, the forest's own shrub cards (harbourMesh.js shoreShrubs; desktop's shrubs)
+      const Sh = tier === 'full' ? shoreShrubs(plan.shore) : [];
+      if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: [...T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer })), ...Sh.map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.h * 1.05, layer: q.layer }))] }); stats.trees = T.length; stats.shrubs = Sh.length; }
       dvbuf = device.createBuffer({ label: 'harbour-dyn-verts', size: DYN_CAP.verts * STRIDE, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       dibuf = device.createBuffer({ label: 'harbour-dyn-index', size: DYN_CAP.idx * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     })().catch((e) => { failed = true; errors.push(`harbour: ${e?.message ?? e}`); }));

@@ -27,6 +27,8 @@ import { WATER_K, WATER_B } from '../../src/sim/water-spectrum.js';
 import { bedWgsl } from './bed.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: the bed from under the water
 import { underPipe } from './underState.js';
+import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
+const SOUTH_BOX = SETS.south.box;
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { MIRROR_HAZE_M } from './water-aa.js';   // M5d: v1's mirror haze on the reflected land
 import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
@@ -648,7 +650,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let brush = max(1.0 - fshare - bare, 0.0);
     let openFlat = (1.0 - smoothstep(0.05, 0.16, steep));
     let cliffS = cliff * (1.0 - lowFlat);
-    var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05, fshare * (1.0 - cliff), max(beach, bank), brush * openFlat * 0.8, snow * 2.0);
+    // the town's ground under the pines (render/buildings.js yards, the canopy rule below): the forest floor's own detail, needles and
+    // cones and grit, not a flat brown (the photo's dark green on the south shore's low ground)
+    let ph0 = ph.rgb; let phGr = smoothstep(1.1, 1.18, ph0.g / max(0.5 * (ph0.r + ph0.b), 1e-4)); let phG = phGr * (1.0 - smoothstep(0.06, 0.12, phL));
+    let canopy0 = phG * lowFlat * step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}) * top;
+    var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
     A *= pow(det.grain, vec3f(det.w));
     n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
@@ -661,10 +667,57 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
     let green = smoothstep(1.1, 1.18, A.g / max(0.5 * (A.r + A.b), 1e-4));
     // sand: the photo's hue dropped (it carries the shade's green-grey) for a decomposed-granite tan; lawn: its own green, richer
-    let shoreA = mix(vec3f(lum) * vec3f(1.12, 1.0, 0.8) * 0.82, mix(vec3f(lum) * vec3f(0.62, 0.92, 0.45), A, 0.35), green);   // lawn: a summer green from the photo's brightness, a little of its own hue
+    var shoreA = mix(vec3f(lum) * vec3f(1.12, 1.0, 0.8) * 0.82, mix(vec3f(lum) * vec3f(0.62, 0.92, 0.45), A, 0.35), green);   // lawn: a summer green from the photo's brightness, a little of its own hue
+    // a dark green in the photo on the low shore is the pines' canopy seen from above (Lakeside Park's cabins stand under Jeffrey
+    // pines: NAIP 2022 shows lawns only as bright, smooth patches), not a lawn: the ground under it is needle duff, sand and grit
+    // (the south shore's built ground only, the buildings' south box: elsewhere the low shore keeps its approved look)
+    let southBox = step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)});
+    let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox;
+    shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
+    // the lawns (2026-12-02, the owner: the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
+    // grain (the detail layer's streaks and the photo's smear rode in on lum), uneven at 1 to 5 m, dry straw patches at about
+    // 10 m, worn ground in spots, needle litter where the trees stand; a little of the photo's own light and dark kept (paths,
+    // shade); the sand's soft edge is lowFlat's blend
+    // the lawn east of Lakeside Marina's basin (its plan's east wall to the office: tools/v2-harbour-bake.mjs LAKESIDE): the photo
+    // there carries the real basin's white boats and its concrete, smeared up the game's bank; it is the lawn NAIP shows
+    let marinaLawn = step(12893.0, p.x) * step(p.x, 12937.0) * step(-541.0, p.z) * step(p.z, -478.0) * (1.0 - smoothstep(3.5, 5.0, h));
+    let lawnW = max(green * (1.0 - canopy) * (1.0 - beach), marinaLawn);   // (the lawn's bank at the basin's wall is lawn too, not the beach's bank)
+    if (lawnW > 0.01) {
+      let m1 = vnoise(p.xz / 4.5); let m2 = vnoise(p.xz / 1.6 + vec2f(13.0, 7.0)); let m3 = vnoise(p.xz / 11.0 + vec2f(3.0, 21.0));
+      var lc = vec3f(0.084, 0.122, 0.048) * (0.8 + 0.25 * m1 + 0.12 * m2);   // (a late-summer mown green, never a lime)
+      lc = mix(lc, vec3f(0.165, 0.145, 0.078), smoothstep(0.6, 0.85, m3) * 0.7);
+      lc = mix(lc, vec3f(0.145, 0.125, 0.095), smoothstep(0.72, 0.92, vnoise(p.xz / 3.0 + vec2f(41.0, 2.0))) * 0.5);
+      lc = mix(lc, vec3f(0.105, 0.082, 0.058), saturate(fshare * 1.2) * 0.85);
+      lc *= mix(1.0, clamp(phL / 0.16, 0.75, 1.25), 0.3);
+      shoreA = mix(shoreA, lc, lawnW);
+    }
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
-    A = mix(A, shoreA * shoreCap, lowFlat * top * (1.0 - snow));
-    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow));   // the sand at the water's edge: the photo's palest band, warmed and darkened
+    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow));
+    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW));   // the sand at the water's edge: the photo's palest band, warmed and darkened
+    // the beach up close (within 250 m): wind ripples in the sand (a warped field, filtered to nothing as they shrink), trampled and
+    // damp patches, pebbles; at every distance the band the lake's lap keeps wet (to about 0.3 m over the water, its top ragged)
+    // darker and glossy (to about 0.4 to 0.6 m: the swash), a thin line of drift along its top
+    let sandAll = max(beach, bank) * (1.0 - snow) * top * (1.0 - lawnW);   // (no ripples or swash on a lawn: they read as streaks)
+    var wetK = 0.0;
+    if (sandAll > 0.01) {
+      let sandW = sandAll * (1.0 - smoothstep(150.0, 250.0, dist));
+      if (sandW > 0.01) {
+        let wq = p.xz + vec2f(vnoise(p.xz * 0.15), vnoise(p.xz * 0.15 + vec2f(7.0, 3.0))) * 9.0 + vec2f(vnoise(p.xz * 0.9), vnoise(p.xz * 0.9 + vec2f(2.0, 9.0))) * 0.8;
+        let rd = vec2f(0.8, 0.6);
+        let ph2 = dot(wq, rd) / 0.32 + vnoise(p.xz * 0.7) * 2.0;
+        let rk = 1.0 - smoothstep(0.3, 0.8, fwidth(ph2));
+        let amp = rk * sandW * smoothstep(0.35, 0.75, vnoise(p.xz * 0.12 + vec2f(11.0, 5.0)));   // in patches, the trampled ground between them smooth
+        n = normalize(n + vec3f(rd.x, 0.0, rd.y) * cos(ph2 * 6.2832) * 0.08 * amp);
+        A *= 1.0 + 0.06 * sin(ph2 * 6.2832) * amp;
+        let patchy = vnoise(p.xz * 0.35) * 0.6 + vnoise(p.xz * 1.7) * 0.4;
+        A *= mix(1.0, 0.8 + 0.32 * patchy, sandW);
+        A *= 1.0 - 0.25 * smoothstep(0.82, 0.92, vnoise(p.xz * 9.0)) * sandW * (1.0 - smoothstep(25.0, 60.0, dist));   // pebbles and cones, near only (they alias to speckle further)
+      }
+      let wetTop = 0.4 + 0.2 * vnoise(p.xz * 0.45);
+      wetK = (1.0 - smoothstep(wetTop - 0.1, wetTop, h)) * sandAll;
+      A *= mix(1.0, 0.56, wetK);
+      A *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.035, abs(h - wetTop - 0.02))) * sandAll * (1.0 - smoothstep(80.0, 200.0, dist));
+    }
     let relief = rockW * (1.0 - smoothstep(150.0, 500.0, dist));
     if (relief > 0.02) {
       let q = p * vec3f(0.55, 0.9, 0.55); let e = 0.06; let f0 = reliefF(q);
@@ -687,7 +740,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     A = depthTint(A, p, ${v3(LAND_LOOK.slate)});
     farRock = smoothstep(${LAND_LOOK.farRock.far[0].toFixed(1)}, ${LAND_LOOK.farRock.far[1].toFixed(1)}, dist) * (1.0 - snow);   // the far crest's rock (its filter after the air)
     let nl2 = max(dot(n, s), 0.0);
-    let shoreSpecK = 1.0 - 0.7 * lowFlat;   // dry sand and lawn hold no sheen
+    let shoreSpecK = mix(1.0 - 0.7 * lowFlat, 1.4, wetK);   // dry sand and lawn hold no sheen; the wet band does
     var shadow = 0.0;
     if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(p, nl); } else { shadow = shadowAt1(p); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the

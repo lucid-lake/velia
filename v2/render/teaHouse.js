@@ -28,9 +28,9 @@ function shade(hex, k, w = 0) {
 // the landmarks shader's kinds for the tea house (render/landmarks.js: kind 1's stone and kind 0's plain colour, trimmed by night)
 export const TEA_KIND = Object.freeze({ stone: 5, plain: 6 });
 const TEA_PALETTE = Object.freeze({
-  stone: 0xb8b6b0, grain: 0x8d8c87, tan: 0xc2ab8c, pale: 0xc8c7c2,   // round 3: the long-lens photo's neutral pale grey (b/r ≈ 0.96 lit), a few tan stones
-  joint: 0x7a776f, jointGrain: 0x5e5c57,   // the wall's core between the stones: the mortar and the joints' shade
-  foot: 0x96908a, footGrain: 0x6e6a64,
+  stone: 0x8f8c85, grain: 0x6c6a65, tan: 0x9a876d, pale: 0x9d9b95,   // round 4: a quarter darker, weathered granite (sunlit it blew out to white at 2x)   // round 3: the long-lens photo's neutral pale grey (b/r ≈ 0.96 lit), a few tan stones
+  joint: 0x67645d, jointGrain: 0x4f4d49,   // the wall's core between the stones: the mortar and the joints' shade
+  foot: 0x7e7972, footGrain: 0x5d5a55,
   timber: 0x4a3b2d, brick: 0x6e3f2f, soot: 0x1d1915,
   shale: 0x7a7872, shaleGrain: 0x5a5853,
 });
@@ -188,14 +188,19 @@ export function teaHouseParts({ T = TEA_HOUSE, seed = 1 } = {}) {
     wallPiece(F, u, F.a1, 0, top);
     // the crown (the long-lens photo): big rounded stones standing on the broken top, leaning, some fallen (gaps), the corners
     // taller; each a ragged rounded stone (2 × 2 facets a side)
-    const run = F.a1 - F.a0, n = Math.round(run / 0.5);
+    // round 4 (the objects bar): fewer stones, irregular spacing, tumbled gaps of one to three stones, most lying low and only
+    // a few standing (a regular row of uprights read as a toy castle's battlements)
+    const run = F.a1 - F.a0, n = Math.round(run / 0.62);
+    let gap = 0;
     for (let i = 0; i <= n; i++) {
       const id = (name.charCodeAt(0) << 8) + i, corner = (i === 0 || i === n) && F.along[0];
-      if (!corner && rnd(id, salt + 11) < 0.14) continue;
-      const w = lerp(0.36, 0.6, rnd(id, salt + 12)), uC = F.a0 + Math.min(run - w / 2, Math.max(w / 2, (i / n) * run + lerp(-0.07, 0.07, rnd(id, salt + 13))));
-      const hgt = corner ? lerp(0.9, T.crenelM[1] + 0.05, rnd(id, salt + 14)) : lerp(T.crenelM[0], T.crenelM[1], rnd(id, salt + 14) ** 0.9);
+      if (gap > 0) { gap--; continue; }
+      if (!corner && rnd(id, salt + 11) < 0.3) { gap = Math.floor(rnd(id, salt + 19) * 2.2); continue; }
+      const w = lerp(0.4, 0.75, rnd(id, salt + 12)), uC = F.a0 + Math.min(run - w / 2, Math.max(w / 2, (i / n) * run + lerp(-0.16, 0.16, rnd(id, salt + 13))));
+      const stand = corner || rnd(id, salt + 20) < 0.28;
+      const hgt = stand ? lerp(T.crenelM[0], T.crenelM[1], rnd(id, salt + 14) ** 0.9) * (corner ? 1.05 : 0.9) : lerp(0.2, 0.36, rnd(id, salt + 14));
       const d = t * lerp(0.75, 1.02, rnd(id, salt + 15)), [x, z] = at(F, F.a0 + (uC - F.a0), lerp(-0.05, 0.05, rnd(id, salt + 16)));
-      box(x, top + hgt / 2 - 0.08, z, w, hgt, d, { yaw: yaw + lerp(-0.2, 0.2, rnd(id, salt + 17)), tilt: lerp(-0.14, 0.14, rnd(id, salt + 18)), ...stoneOf(id), round: 0.55, div: 2, jit: 0.12, id });
+      box(x, top + hgt / 2 - 0.08, z, w, hgt, d, { yaw: yaw + lerp(-0.35, 0.35, rnd(id, salt + 17)), tilt: lerp(-0.25, 0.25, rnd(id, salt + 18)), ...stoneOf(id), round: 0.6, div: 2, jit: 0.16, id });
     }
     // the rubble's faces (the long-lens photo): rounded pale stones in rough courses over the whole outer face, the mortar's joints
     // between them; clear of the openings and their lintels; the inner face too, smaller (the openings and the crown show it)
@@ -213,8 +218,11 @@ export function teaHouseParts({ T = TEA_HOUSE, seed = 1 } = {}) {
           if (side < 0 && rnd(id, salt + 27) < 0.35) continue;
           if (side > 0) faceStones[name] = (faceStones[name] ?? 0) + 1;
           const proud = side > 0 ? lerp(0.03, 0.08, rnd(id, salt + 25)) : 0.03, [x, z] = at(F, cu, side * (t / 2 + proud - 0.1));
+          // the tone by course (round 4): the lower courses darker and browner (the splash, the soil, the moss), each course its own
+          // cast of grey, so the face reads as laid rubble, not one noise
+          const so = stoneOf(id), ck = lerp(-0.35, 0.05, Math.min(1, cyy / top)) + lerp(-0.12, 0.12, rnd(row * 31 + (side > 0 ? 0 : 7), salt + 38));
           box(x, cyy, z, w * 1.32, hh * 1.34, 0.26, {   // the rounding pulls a stone's outline in by about a fifth: sized up so they close-pack
-            yaw: yaw + lerp(-0.05, 0.05, rnd(id, salt + 28)), tilt: lerp(-0.06, 0.06, rnd(id, salt + 29)), ...stoneOf(id), round: 0.62, div: 2, jit: 0.12, id });
+            yaw: yaw + lerp(-0.05, 0.05, rnd(id, salt + 28)), tilt: lerp(-0.06, 0.06, rnd(id, salt + 29)), a: shade(so.a, ck, -0.3 * (1 - Math.min(1, cyy / top))), b: so.b, round: 0.62, div: 2, jit: 0.12, id });
         }
         yy += hh + lerp(0.008, 0.025, rnd(row, salt + 30));
         if (side > 0) faceCourses[name] = row + 1;
@@ -257,7 +265,7 @@ export function teaHouseParts({ T = TEA_HOUSE, seed = 1 } = {}) {
   const door = T.openings.find((o) => o.face === 'S' && o.sill === 0);
   if (door) for (const [k, z0, z1, y] of [[0, h - 0.05, h + 0.55, -0.16], [1, h + 0.45, h + 1.05, -0.36], [2, h + 0.95, h + 1.6, -0.6]]) {
     const yb = below - 0.2;
-    box(door.at + lerp(-0.08, 0.08, rnd(8000 + k, salt)), (y + yb) / 2, (z0 + z1) / 2, door.w + 0.35 - k * 0.08, y - yb, z1 - z0, { yaw: lerp(-0.06, 0.06, rnd(8100 + k, salt)), a: shade(P.foot, 0.25 - 0.1 * k), b: P.footGrain });
+    box(door.at + lerp(-0.08, 0.08, rnd(8000 + k, salt)), (y + yb) / 2, (z0 + z1) / 2, door.w + 0.35 - k * 0.08, y - yb, z1 - z0, { yaw: lerp(-0.1, 0.1, rnd(8100 + k, salt)), a: shade(P.foot, 0.05 - 0.12 * k), b: P.footGrain, round: 0.3, div: 2, jit: 0.08, id: 8200 + k });   // round 4: rough rock, not sawn blocks
   }
   let verts = 0, tris = 0; for (const p of parts) { verts += p.pos.length / 3; tris += p.idx.length / 3; }
   return { parts, stats: { boxes, verts, triangles: tris, faceStones, faceCourses } };
