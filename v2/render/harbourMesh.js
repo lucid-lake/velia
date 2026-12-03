@@ -29,9 +29,10 @@ export const PART = Object.freeze({
   rail: 13, terrace: 14, pole: 15, canopy: 17, pump: 18, rock: 19, lamp: 20, gangway: 21, concrete: 22, sheet: 23,
   timber: 24, door: 25, soffit: 26, core: 27,
   car: 28, tyre: 29, gravel: 30, path: 31, hull: 32, berth: 33,
+  cloth: 34, tube: 35, sign: 36,   // the other places' beach gear (render/placeMesh.js): a canopy's or a towel's fabric, a pole's or a frame's tube, a painted sign board
 });
 // the codes the shore's parts carry (their colours: render/harbour.js): a roof's and a wall's finish, a car's paint, a craft's hull
-export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
+export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2, green: 3 });
 export const WALL = Object.freeze({ blue: 0, timber: 1, cream: 2, grey: 3, green: 4 });
 // the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
 export const TIERS = Object.freeze({
@@ -280,7 +281,7 @@ function pedestal(S, x, y, z, e) {
 }
 // a house: footprint centre (x, z), floor y, the long axis e (w along it, d across), walls to h, a gable roof (ridge along e) with
 // eaves (ohE) and rakes (ohR), pitch (rise / run), fascia; windows: { front: band | spaced, back, ends }; front is +ez
-function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true, hip = false, bigEnd = null } = {}) {
+function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true, hip = false, bigEnd = null, stone = true } = {}) {   // stone: false: a detailed house on a deck (no foundation under it)
   const ex = [e[0], 0, e[1]], ez = [-e[1], 0, e[0]], hw = w / 2, hd = d / 2;
   const P = (u, yy, v) => [x + ex[0] * u + ez[0] * v, yy, z + ex[2] * u + ez[2] * v];
   // the tag: the ground (the walls' foot) and the eave line (the walls' top) on every vertex of the house; the end walls and the
@@ -290,11 +291,11 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
   S.tag = [y - 0.6, y + h];
   const v0 = S.P.length / 3;
   // the walls (down to the ground's lowest corner: a plinth on a slope), a stone base band under the floor
-  box(S, x, z, y - 0.6, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
+  box(S, x, z, stone ? y - 0.6 : y - 0.05, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
   if (detail) {
     // a fieldstone foundation (concrete code 1: the shader's stones), 8 cm proud, from the ground's lowest corner to 0.35 m over the
     // floor, dark where it meets the ground; corner boards (trim) up every corner
-    box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
+    if (stone) box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
     for (const su of [-1, 1]) for (const sv of [-1, 1]) { const c = P(su * (hw - 0.04), 0, sv * (hd - 0.04)); box(S, c[0], c[2], y + 0.35, y + h, e, 0.07, 0.07, { top: null, side: PART.trim, end: PART.trim }); }   // corner boards (thin: a wide pale board read as an outline)
   } else if (base != null && base < y - 0.6) box(S, x, z, base, y - 0.55, e, hw + 0.04, hd + 0.04, { top: null, side: PART.concrete, end: PART.concrete });
   const top = y + h;
@@ -392,7 +393,7 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
     S.quad([P(door.u - door.w / 2, y, v), P(door.u + door.w / 2, y, v), P(door.u + door.w / 2, y + door.h, v), P(door.u - door.w / 2, y + door.h, v)], n, PART.door, [[0, 0], [door.w, 0], [door.w, door.h], [0, door.h]]);
     if (detail) {
       const ft = frameT; frameT = 0; casing(door.u - door.w / 2, door.u + door.w / 2, y + 0.08, y + door.h, (a, o) => P(a, 0, sg * (hd + o)), e, sg); frameT = ft;
-      const c = P(door.u, 0, sg * (hd + 0.7)); box(S, c[0], c[2], y - 0.6, y + 0.05, e, door.w / 2 + 0.5, 0.7, { top: PART.concrete, side: PART.concrete }, { code: 1 });   // the stoop
+      if (stone) { const c = P(door.u, 0, sg * (hd + 0.7)); box(S, c[0], c[2], y - 0.6, y + 0.05, e, door.w / 2 + 0.5, 0.7, { top: PART.concrete, side: PART.concrete }, { code: 1 }); }   // the stoop
     }
   }
   if (chimney) {
@@ -792,17 +793,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   }
 
   // ---- pack ----
-  const nv = S.P.length / 3, buf = new ArrayBuffer(nv * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let k = 0; k < nv; k++) {
-    const o = k * STRIDE;
-    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
-    const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
-    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = Math.max(-127, Math.min(127, Math.round(S.G[2 * k + 1] * TAG.eaveK)));
-    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = Math.max(0, Math.min(255, Math.round(S.G[2 * k] * TAG.groundK)));
-    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
-    for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
-  }
+  const { V: buf, verts: nv, box: bx } = packSink(S, ox, oz), lo = bx.slice(0, 3), hi = bx.slice(3);
   // the rental craft's contact shade (render/harbour.js): the ground grid under them (from the origin) and one record per craft
   let shade = null;
   if (craft?.grid && craft.shade.length) {
@@ -814,6 +805,23 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   }
   return { origin: [ox, oz], V: buf, I: new Uint32Array(S.I), verts: nv, shadowCount, box: [...lo, ...hi], counts, parts: S.A.filter((_, i) => i % 3 === 0), shade };
 }
+// a sink's vertices packed for the GPU (STRIDE bytes each) and their world box: { V, verts, box: [x0, y0, z0, x1, y1, z1] }
+export function packSink(S, ox, oz) {
+  const nv = S.P.length / 3, buf = new ArrayBuffer(nv * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < nv; k++) {
+    const o = k * STRIDE;
+    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
+    const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
+    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = Math.max(-127, Math.min(127, Math.round(S.G[2 * k + 1] * TAG.eaveK)));
+    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = Math.max(0, Math.min(255, Math.round(S.G[2 * k] * TAG.groundK)));
+    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
+    for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
+  }
+  return { V: buf, verts: nv, box: [...lo, ...hi] };
+}
+// the builders the other places' meshes share (render/placeMesh.js: Zephyr Cove's beach and pier, Tahoe City's marina)
+export const KIT = Object.freeze({ makeSink, box, boxAB, cyl, logPile, tube, sagLine, floatingDock, gangway, cleat, pedestal, house, railingTimber, railing, strip, car, patioSet, fuelPump, dressGround, hash, norm3, cross, sub });
 // the ramp's slab as a sloped quad (part concrete; uv in metres)
 function gangwaySlab(S, r) {
   const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], hw = r.width / 2;

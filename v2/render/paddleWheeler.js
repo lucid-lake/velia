@@ -17,6 +17,7 @@ const REC = 4;   // vec4 per instance record: three rows of her pose, (night, wh
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]) });   // the lit panes at full night
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), BOOT = lin(0x7a1712), WHEEL = lin(0x9a1d16);
+export const ZEPHYR_PIER = Object.freeze([13080, -5900]);   // Zephyr Cove's pier (world x, z): her home water
 const v3 = (a, k = 1) => `vec3f(${a.map((x) => (x * k).toFixed(4)).join(', ')})`;
 const f = (x) => x.toFixed(3);
 
@@ -140,6 +141,10 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.wheelDark}u: { alb = vec3f(0.05, 0.05, 0.055); rough = 0.3; metal = 0.6; }
     default: {}
   }
+  // seen from Zephyr Cove's own water (within about 2 km of her pier) her whites are a working boat's: a sun-chalked, dusty white
+  // beside the beach's sand, not a showroom's (her paint as it is from every other water)
+  let home = 1.0 - smoothstep(1800.0, 2600.0, distance(F.cam.xz, vec2f(${ZEPHYR_PIER[0].toFixed(1)}, ${ZEPHYR_PIER[1].toFixed(1)})));
+  alb = mix(alb, alb * vec3f(0.86, 0.855, 0.84), home * smoothstep(0.45, 0.7, dot(alb, vec3f(0.2126, 0.7152, 0.0722))));
   return shadeP(v.world, n, alb, rough, metal, spK) * ao + emit;
 }
 @fragment fn fs(v: PV) -> @location(0) vec4f { return finish(lit(v), v.pos.xy, v.world); }`;

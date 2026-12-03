@@ -70,6 +70,8 @@ export const SPECIES = Object.freeze([
   // black cottonwood drawn as the same tree): a white stem, a narrow oval crown of round leaf clusters high on it. Its own data
   // layer (forest/variety.js ASPEN_DATA), never one of v1's species: a region opts in (REGIONS[key].variety.aspen)
   { id: 'aspen', data: 7, H: 16, R0: 0.12, pw: 0.5, y0: 0.36, cy: 0.64, rx: 0.115, ry: 0.31, foliage: 'aspen', seed: 811 },
+  // the same tree inside the two places' boxes (PLACE_ASPEN_BOXES): loose lobes of grey-green leaves; the draw's treeOf swaps it in for the aspen there
+  { id: 'aspen-place', data: 8, H: 16, R0: 0.12, pw: 0.5, y0: 0.36, cy: 0.64, rx: 0.115, ry: 0.31, foliage: 'aspen', lobed: true, seed: 811 },
 ]);
 // 2026-12-02 (the owner: the near cards read as game assets, a fir in stacked flat tiers): no clean tiers. The firs get
 // half again as many boughs, narrower sprays, tier spacing jittered by nearly half a tier, more missing boughs, half again the droop and longer curtains
@@ -82,6 +84,8 @@ for (const S of SPECIES) {
   else if (S.foliage === 'pine') Object.assign(S, { bare: S.bare + 0.08, jit: Math.max(S.jit, 0.5), deadU: 0.28, deadP: 0.25 });
   else if (S.foliage === 'brush') Object.assign(S, { jit: 0.35, bare: 0.2, deadU: 0.28, deadP: 0.2 });
 }
+// the two places' boxes (world x0, z0, x1, z1: Tahoe City's and Zephyr Cove's, 120 m wider each side): an aspen drawn inside one has the lobed crown
+export const PLACE_ASPEN_BOXES = Object.freeze([Object.freeze([-3780, -24440, -2900, -23580]), Object.freeze([12840, -6520, 13360, -5440])]);
 // the species' data layer of every tree (v2/forest/format.js LAYERS: 0–6; a variant its species')
 export const SPECIES_LAYER = Object.freeze(SPECIES.map((s, l) => (s.of ? SPECIES.findIndex((x) => x.id === s.of) : s.data ?? l)));
 // a tree with its own data layer past v1's seven (the aspen): its data layer → its atlas layer (the draw's treeOf, pickVariant)
@@ -102,7 +106,9 @@ const hashU = (x) => { let h = x >>> 0; h ^= h >>> 16; h = Math.imul(h, 0x7feb35
 const roundEven = (v) => { const fl = Math.floor(v), d = v - fl; return d > 0.5 ? fl + 1 : d < 0.5 ? fl : (fl % 2 === 0 ? fl : fl + 1); };
 export const treeSeed = (x, z) => hashU((Math.imul(roundEven(Math.fround(x) * 4) | 0, 73856093) ^ Math.imul(roundEven(Math.fround(z) * 4) | 0, 19349663)) >>> 0);
 export const hash01 = (s) => (hashU(s) >>> 8) / 16777216;
-export function pickVariant(layer, q, u) {
+const inBoxes = (x, z) => PLACE_ASPEN_BOXES.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
+export function pickVariant(layer, q, u, x = NaN, z = NaN) {
+  if (layer === 7 && inBoxes(x, z)) return DATA_EXTRA.find((e) => e.data === 8).layer;   // (the aspen's data layer: forest/variety.js ASPEN_DATA)
   const v = VARIANTS.find((x) => x.layer === layer);
   if (!v) return DATA_EXTRA.find((x) => x.data === layer)?.layer ?? layer;
   const w = sat((q - v.q0) / (v.q1 - v.q0)), s = w + (u - 0.5) * VARIANT_SPREAD;
@@ -409,16 +415,28 @@ function buildAspen(layer, S, shape) {
     tube(pts, rads, b);
     for (let k = 0; k < 4; k++) { const t = 0.45 + 0.55 * rnd(); clusters.push([pts[0][0] + (pts[3][0] - pts[0][0]) * t, pts[0][1] + (pts[3][1] - pts[0][1]) * t, pts[0][2] + (pts[3][2] - pts[0][2]) * t]); }
   }
-  // the leaf sheets: on and in the oval crown (most near its surface), pointed out from the crown's centre, round clusters
-  const NL = 150;
+  // the leaf sheets. The plain aspen: on and in the oval crown (most near its surface), pointed out from the crown's centre, round
+  // clusters. The lobed aspen (S.lobed: the aspens at the two places): no ball on a stick, five to seven loose masses of leaves up the
+  // stem, each on its own side of it and its own size, the lowest ragged and thin, the stem and the sky showing between them, the top
+  // a narrow spire; a few sheets ride the limbs' ends
+  const lobed = !!S.lobed, lobes = [], NLB = lobed ? 6 : 0;
+  for (let l = 0; l < NLB; l++) {
+    const t = (l + 0.15 + 0.7 * rnd()) / NLB, y = S.y0 - 0.05 + (0.93 - S.y0 + 0.05) * t, a = l * 2.39996 + rnd() * 1.2;
+    const wide = Math.sin(Math.PI * Math.min(1, 0.18 + 0.82 * t) ** 0.8) ** 0.7, off = S.rx * (0.3 + 0.5 * rnd()) * wide, ax = axis(y);
+    lobes.push({ c: [ax[0] + Math.cos(a) * off, y, ax[1] + Math.sin(a) * off], rx: S.rx * (0.42 + 0.3 * rnd()) * (0.45 + 0.75 * wide), ry: S.ry * (0.2 + 0.14 * rnd()), thin: l === 0 ? 0.55 : 0 });
+  }
+  const NL = lobed ? 170 : 150;
   for (let i = 0; i < NL; i++) {
-    const a = i * 2.39996 + rnd() * 0.5, ph = Math.acos(1 - 2 * (i + 0.5) / NL), deep = 0.5 + 0.62 * Math.sqrt(rnd()) * (0.8 + 0.4 * rnd());   // (a ragged outline: some clusters stand out)
+    const Lb = lobed ? lobes[i % NLB] : null;
+    if (lobed && rnd() < Lb.thin) { rnd(); rnd(); rnd(); rnd(); continue; }
+    const a = i * 2.39996 + rnd() * 0.5, ph = Math.acos(1 - 2 * (lobed ? (i * 7) % NL + 0.5 : i + 0.5) / NL), deep = (lobed ? 0.45 : 0.5) + (lobed ? 0.6 : 0.62) * Math.sqrt(rnd()) * (0.8 + 0.4 * rnd());   // (a ragged outline: some clusters stand out)
     const dir = [Math.cos(a) * Math.sin(ph), Math.cos(ph), Math.sin(a) * Math.sin(ph)];
     const ax = axis(S.cy);
-    let c = [ax[0] + dir[0] * S.rx * deep, S.cy + dir[1] * S.ry * deep, ax[1] + dir[2] * S.rx * deep];
-    if (i % 2 === 0 && clusters.length) { const q = clusters[(i * 7) % clusters.length]; c = [0.3 * c[0] + 0.7 * q[0], 0.3 * c[1] + 0.7 * q[1], 0.3 * c[2] + 0.7 * q[2]]; }   // half on the limbs' ends: lumpy clusters, never a ball
+    let c = lobed ? [Lb.c[0] + dir[0] * Lb.rx * deep, Lb.c[1] + dir[1] * Lb.ry * deep, Lb.c[2] + dir[2] * Lb.rx * deep] : [ax[0] + dir[0] * S.rx * deep, S.cy + dir[1] * S.ry * deep, ax[1] + dir[2] * S.rx * deep];
+    if (i % (lobed ? 5 : 2) === 0 && clusters.length) { const q = clusters[(i * 7) % clusters.length]; c = [0.3 * c[0] + 0.7 * q[0], 0.3 * c[1] + 0.7 * q[1], 0.3 * c[2] + 0.7 * q[2]]; }   // (the plain aspen: half on the limbs' ends)
+    if (lobed) { const rr = Math.hypot(c[0], c[2]), lim = shape.R - 0.05; if (rr > lim) { c[0] *= lim / rr; c[2] *= lim / rr; } }   // (inside the card's frame)
     const size = 0.034 + 0.018 * rnd();
-    c[1] = Math.min(c[1], 0.975 - 1.3 * size);   // (inside the frame's top)
+    c[1] = lobed ? Math.max(0.33 + 1.3 * size, Math.min(c[1], 0.975 - 1.3 * size)) : Math.min(c[1], 0.975 - 1.3 * size);   // (inside the frame's top; the lobed: a clear stem under the crown)
     const n = norm([dir[0] / S.rx, dir[1] / S.ry * 0.6 + 0.3, dir[2] / S.rx]);
     let u = norm([n[2], 0, -n[0]]); if (Math.hypot(n[0], n[2]) < 1e-3) u = [1, 0, 0];
     const w = norm([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);

@@ -1,6 +1,6 @@
 // Zephyr Cove (the east shore's start, in place of Off Incline Village): its row, region and 4 m level; the paddle-wheeler's home run
-// from the cove's pier; the buoy field (TRPA's buoys in the moored fleet); the cove's pier on pilings and its beach (umbrellas, canopies, towels,
-// the rental kayaks) in its own shore file; the south buildings (the resort's) and the power traffic loaded for the start only.
+// from the cove's pier; the buoy field (TRPA's buoys in the moored fleet); the cove's other piers in its own shore file (its own pier, beach and
+// resort buildings are the place plan's: places.test.mjs); the south buildings (the resort's) and the power traffic loaded for the start only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
@@ -90,15 +90,20 @@ test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boa
   }
 });
 
-test('the cove\'s shore file: the pier on pilings with the landing\'s head, the beach\'s umbrellas, canopies, towels and kayaks on the sand', () => {
+test('the cove\'s shore file holds its other piers; the paddle-wheeler\'s pier, the beach and the resort\'s two buildings are the place plan\'s', () => {
   const S = decodeShore(gunzipSync(readFileSync(new URL(`../assets/towns/${SHORE_SETS.zephyr.file}`, import.meta.url))));
-  assert.equal(S.meshes.length, 3, 'box, pile, roof');
+  assert.equal(S.meshes.length, 2, 'box, pile: no roof prisms on sticks');
   const at = (k) => { const m = S.meshes[k], out = []; for (let i = m.first; i < m.first + m.count; i++) out.push({ x: S.mats[i * 12 + 9], y: S.mats[i * 12 + 10], z: S.mats[i * 12 + 11] }); return out; };
-  const piles = at(MESH.pile), boxes = at(MESH.box), roofs = at(MESH.roof);
-  for (const p of [...piles, ...boxes, ...roofs]) assert.ok(inArea(SHORE_SETS.zephyr.area, p.x, p.z), 'inside the area');
-  assert.ok(piles.filter((p) => segD([p.x, p.z], ...PIER) < 6).length > 40, 'the pier\'s pilings');
-  assert.ok(roofs.length > 500 && roofs.length < 900, `${roofs.length} umbrellas and canopies`);
-  assert.ok(boxes.filter((b) => b.y < 3).length > 300, 'towels and kayaks on the sand');
+  const piles = at(MESH.pile), boxes = at(MESH.box);
+  for (const p of [...piles, ...boxes]) assert.ok(inArea(SHORE_SETS.zephyr.area, p.x, p.z), 'inside the area');
+  assert.equal([...piles, ...boxes].filter((p) => segD([p.x, p.z], ...PIER) < 6).length, 0, 'none of the paddle-wheeler\'s pier here');
+  assert.ok(piles.length > 300 && boxes.length > 30, `${piles.length} pilings, ${boxes.length} decks and breakwaters on the cove's other piers`);
+  const P = JSON.parse(readFileSync(new URL('../assets/towns/place-zephyr.json', import.meta.url), 'utf8'));
+  assert.ok(Math.hypot(P.pier.a[0] - PIER[0][0], P.pier.a[1] - PIER[0][1]) < 0.1 && Math.abs(P.pier.len - Math.hypot(PIER[1][0] - PIER[0][0], PIER[1][1] - PIER[0][1])) < 0.1, 'OSM\'s pier way');
+  assert.ok(P.pier.bents.length >= 18 && P.pier.bents.length <= 30 && P.pier.head.across === 24 && P.pier.deckY === 2, 'its bents and its head');
+  assert.deepEqual(P.shore.buildings.map((b) => b.kind), ['store', 'shack']);
+  assert.ok(P.groups.length >= 40 && P.groups.length <= 170, `${P.groups.length} groups on the beach (a few real ones, not a carpet)`);
+  for (const g of P.groups) { assert.ok(g[2] > 0.4 && g[2] < 3.3, 'on the sand'); assert.ok(segD([g[0], g[1]], ...PIER) >= 9, 'clear of the pier'); }
 });
 
 test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts off within her 5 minute stop and runs her route', () => {

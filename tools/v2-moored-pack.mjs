@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planFleet, packRow, MOORED_KINDS } from '../v2/sim/mooredFleet.js';
+import { fitSlips } from '../v2/sim/slipFit.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const MOORED_FILE = resolve(ROOT, 'v2/assets/towns/moored.json');
@@ -40,7 +41,10 @@ export async function mooredInputs() {
 
 export async function packMoored(I = null) {
   I ??= await mooredInputs();
-  const boats = planFleet(I);
+  // Tahoe City's slip boats are then settled against the marina's decks (the place plan, v2/assets/towns/place-tahoecity.json: it does not
+  // read the fleet): none across a dock or a walkway, none floating off the dock she lies by, none in another's water (v2/sim/slipFit.js)
+  const TC = [-3660, -24320, -3020, -23700], plan = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/place-tahoecity.json'), 'utf8'));
+  const boats = fitSlips(planFleet(I), plan, { inBox: (r) => r.x > TC[0] && r.x < TC[2] && r.z > TC[1] && r.z < TC[3], heightAt: I.heightAt });
   const json = { v: 1, note: 'the moored fleet: Lakeside Marina\'s wall rows, Ski Run Marina\'s piers, Tahoe City Marina\'s slips, the buoy fields (TRPA 2016 survey); tools/v2-moored-pack.mjs', kinds: MOORED_KINDS, boats: boats.map(packRow) };
   return { json, text: JSON.stringify(json).replace(/\],\[/g, '],\n['), boats };
 }

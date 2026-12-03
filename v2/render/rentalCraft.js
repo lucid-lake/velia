@@ -9,9 +9,10 @@
 // Pure: no DOM, no GPU.
 //   rentalCraft(S, shore, PART, { full }) → { counts, shade: [[cx, cz, ex, ez, hl, hw, h0, h1], …], grid: { P, I } | null }
 
-// the hull material's code byte: bits 0–2 the colour (render/harbour.js CRAFT_HEX), bit 3 a sit-on-top kayak's deck, bit 4 a pedal boat
+// the hull material's code byte: bits 0–2 the colour (render/harbour.js CRAFT_HEX), bit 3 a sit-on-top kayak's deck, bit 4 a pedal boat,
+// bit 5 a hard-used rental fleet's (duller, greyer: seasons on an open beach)
 export const CRAFT = Object.freeze({ kayakL: 3.5, kayakB: 0.79, pedalL: 2.44, pedalB: 1.65, kayak: 8, pedal: 16,
-  black: 6, white: 5, tan: 7, shadeMax: 40, shadeLift: 0.07 });
+  black: 6, white: 5, tan: 7, worn: 32, shadeMax: 40, shadeLift: 0.07 });
 
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -112,7 +113,7 @@ export function kayakHalf(t, B = CRAFT.kayakB) {
 const KAYAK_ST = [0, 0.03, 0.08, 0.13, 0.18, 0.24, 0.3, 0.34, 0.38, 0.46, 0.56, 0.64, 0.68, 0.72, 0.8, 0.89, 0.96, 1];
 // a sit-on-top kayak in frame F (its keel at the middle on F's origin; hull up: F upside down, the rails on the origin's plane)
 function kayak(S, F, colour, PART) {
-  let n = loft(S, F, CRAFT.kayakL, KAYAK_ST, (t) => kayakHalf(t), PART.hull, (colour & 7) | CRAFT.kayak);
+  let n = loft(S, F, CRAFT.kayakL, KAYAK_ST, (t) => kayakHalf(t), PART.hull, (colour & 39) | CRAFT.kayak);
   // the carry handles: a black toggle on a short cord at each end
   for (const t of [0.015, 0.985]) { const hp = kayakHalf(t); obox(S, F, [(t - 0.5) * CRAFT.kayakL + (t < 0.5 ? -0.05 : 0.05), 0, hp[10][1] - 0.02], 0.025, 0.06, 0.012, { top: PART.hull, bottom: PART.hull, side: PART.hull }, CRAFT.black); n += 12; }
   return n;
@@ -128,7 +129,7 @@ export function pedalHalf(t, B = CRAFT.pedalB) {
 }
 const PEDAL_ST = { full: [0, 0.03, 0.08, 0.15, 0.21, 0.27, 0.4, 0.55, 0.7, 0.76, 0.82, 0.9, 0.96, 1], lite: [0, 0.08, 0.2, 0.3, 0.5, 0.72, 0.82, 0.92, 1] };
 function pedalBoat(S, F, colour, PART, full) {
-  const code = (colour & 7) | CRAFT.pedal, L = CRAFT.pedalL, hf = 0.17, all = { top: PART.hull, bottom: null, side: PART.hull };
+  const code = (colour & 39) | CRAFT.pedal, L = CRAFT.pedalL, hf = 0.17, all = { top: PART.hull, bottom: null, side: PART.hull };
   let n = loft(S, F, L, full ? PEDAL_ST.full : PEDAL_ST.lite, (t) => pedalHalf(t), PART.hull, code);
   for (const sv of [-0.37, 0.37]) {   // the two moulded seats facing forward, their backs raked aft
     obox(S, F, [-0.18, sv, hf + 0.16], 0.24, 0.21, 0.08, all, code);
@@ -196,10 +197,10 @@ function rack(S, G, rk, idx, PART, shade) {
   let k = 0;
   RACK.tiers.forEach((h, ti) => [-1, 1].forEach((sd, si) => {
     if (!occ[ti][si]) return;
-    const da = 0.18 * (hash(idx * 7 + k, 31) - 0.5), yaw = 0.035 * (hash(idx * 7 + k, 32) - 0.5), colour = [0, 1, 3, 2, 4, 3, 0, 2, 1, 4, 2, 0][(idx * 6 + k) % 12];
+    const da = 0.18 * (hash(idx * 7 + k, 31) - 0.5), yaw = 0.035 * (hash(idx * 7 + k, 32) - 0.5), colour = rk.colours ? rk.colours[k % rk.colours.length] : [0, 1, 3, 2, 4, 3, 0, 2, 1, 4, 2, 0][(idx * 6 + k) % 12];
     const f = [e[0] * Math.cos(yaw) - e[1] * Math.sin(yaw), 0, e[1] * Math.cos(yaw) + e[0] * Math.sin(yaw)];
     const KF = frame(at(F, da, sd * RACK.slot, h + 0.018), f, [0, 1, 0]);
-    n += kayak(S, up[ti][si] ? flipped(KF, 0.297) : KF, colour, PART);
+    n += kayak(S, up[ti][si] ? flipped(KF, 0.297) : KF, colour | (rk.colours ? CRAFT.worn : 0), PART);
     shade.push([...xz(KF.o), f[0], f[2], CRAFT.kayakL / 2 - 0.15, CRAFT.kayakB / 2, h + 0.02, h + 0.33]);
     k++;
   }));
@@ -216,11 +217,11 @@ const xz = (p) => [p[0], p[2]];
 export function rentalCraft(S, sh, PART, { full = true } = {}) {
   const counts = { kayaks: 0, pedalBoats: 0, paddles: 0, craftTris: 0 }, shade = [];
   if (!sh) return { counts, shade, grid: null };
-  const G = sh.rentGround ?? null;
+  const G = sh.rentGround ?? null, worn = sh.worn ? CRAFT.worn : 0;
   if (full) sh.racks.forEach((rk, i) => { counts.craftTris += rack(S, G, rk, i, PART, shade); counts.kayaks += i === 0 ? 5 : 5; counts.paddles += 3; });
   if (full) for (const [x, z, y, dx, dz, colour, hullUp] of sh.sand ?? []) {
     const F = onGround(G, x, z, y, [dx, dz], CRAFT.kayakL, CRAFT.kayakB, 0.015);
-    counts.craftTris += kayak(S, hullUp ? flipped(F, 0.297 + 0.015) : F, colour, PART); counts.kayaks++;
+    counts.craftTris += kayak(S, hullUp ? flipped(F, 0.297 + 0.015) : F, colour | worn, PART); counts.kayaks++;
     shade.push([x, z, dx, dz, CRAFT.kayakL / 2 - 0.12, CRAFT.kayakB / 2, 0, 0.33]);
   }
   if (full && sh.sand?.length >= 5) {   // a paddle across the second kayak's deck, one on the sand by the last
@@ -232,11 +233,11 @@ export function rentalCraft(S, sh, PART, { full = true } = {}) {
     counts.craftTris += paddle(S, p0, norm([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]), [-(p1[2] - p0[2]), 0, p1[0] - p0[0]], 4, PART); counts.paddles++;
   }
   const pd = sh.pedalDir ?? sh.racks?.[0]?.dir.map((v) => -v) ?? [1, 0];
-  const pedalColours = [CRAFT.tan, CRAFT.white, 3, CRAFT.tan, CRAFT.white];
-  for (const [x, z, y, k] of sh.pedal ?? []) {
-    const yaw = 0.07 * (hash(k, 41) - 0.5), d = [pd[0] * Math.cos(yaw) - pd[1] * Math.sin(yaw), pd[1] * Math.cos(yaw) + pd[0] * Math.sin(yaw)];
+  const pedalColours = sh.pedalColours ?? [CRAFT.tan, CRAFT.white, 3, CRAFT.tan, CRAFT.white];
+  for (const [x, z, y, k, turn = 0] of sh.pedal ?? []) {   // turn: the boat's own yaw off the row's (rad: a looser beach)
+    const yaw = 0.07 * (hash(k, 41) - 0.5) + turn, d = [pd[0] * Math.cos(yaw) - pd[1] * Math.sin(yaw), pd[1] * Math.cos(yaw) + pd[0] * Math.sin(yaw)];
     const F = onGround(G, x, z, y, d, CRAFT.pedalL, CRAFT.pedalB, 0.02);
-    counts.craftTris += pedalBoat(S, F, pedalColours[k % pedalColours.length], PART, full); counts.pedalBoats++;
+    counts.craftTris += pedalBoat(S, F, pedalColours[k % pedalColours.length] | worn, PART, full); counts.pedalBoats++;
     shade.push([x, z, d[0], d[1], CRAFT.pedalL / 2 - 0.08, CRAFT.pedalB / 2 - 0.05, 0, full ? 0.95 : 0.9]);
   }
   // the contact shade's ground: the plan's grid, lifted a little over the sand (only the cells on land)
