@@ -1,9 +1,8 @@
-// The UI consistency audit (owner, 2026-11-21; decisions A–E agreed): Tessie's top-bar switch reads Halcyon | Tessie with the one you
-// are lit; her lines go through Sail's skipper line (a tip kind, inline key caps, the lean skipper's once-ever / gap / busy rules and
+// The UI consistency audit (decisions A–E): the top bar's one activity button (it replaced Tessie's Halcyon | Tessie switch); her lines go through Sail's skipper line (a tip kind, inline key caps, the lean skipper's once-ever / gap / busy rules and
 // the phone's quiet rule); the Keys page has a Tessie tab only where she is playable, T included; the phone's load advice is short.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topSwitchHtml, SWITCH_ORDER, createTipQueue, TESSIE_KEYS } from '../living/tessiePlayer.js';
+import { createTipQueue, TESSIE_KEYS } from '../living/tessiePlayer.js';
 import { LINES } from '../sim/tessiePlay.js';
 import { createLeanSkipper, classOf, LEAN, TIP } from '../ui/leanSkipper.js';
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';
@@ -11,13 +10,15 @@ import { keyTable, KEY_TABLE, KEY_TESSIE } from '../ui/keyMap.js';
 import { keysPageHtml } from '../../src/ui/keysContent.js';
 import { ADVICE } from '../ui/loadWords.js';
 
-test('decision A + D: the top bar\'s switch reads Halcyon | Tessie, the one you are lit (.on, aria-pressed)', () => {
-  assert.deepEqual([...SWITCH_ORDER], ['halcyon', 'tessie']);
-  const html = topSwitchHtml('tessie');
-  const segs = [...html.matchAll(/<button[^>]*class="seg( on)?"[^>]*data-tw="(\w+)"[^>]*aria-pressed="(\w+)"/g)].map(([, on, id, p]) => `${id}:${!!on}:${p}`);
-  assert.deepEqual(segs, ['halcyon:false:false', 'tessie:true:true']);
-  assert.ok(html.indexOf('>Halcyon<') < html.indexOf('>Tessie<'), 'the words in that order');
-  assert.deepEqual([...topSwitchHtml('halcyon').matchAll(/class="seg on"[^>]*data-tw="(\w+)"/g)].map((m) => m[1]), ['halcyon']);
+test('the top bar\'s activity button: the current activity\'s mark and name with the wheel glyph (it replaced Halcyon | Tessie)', async () => {
+  const { activityButtonHtml, MARKS } = await import('../ui/activityWheel.js');
+  const { activityRow } = await import('../engine/activities.js');
+  for (const id of ['sail', 'tessie']) {
+    const r = activityRow(id), html = activityButtonHtml(r);
+    assert.ok(html.includes(MARKS[r.glyph]), `${id}: its mark`);
+    assert.match(html, new RegExp(`<span class="w">${r.label}</span>`), `${id}: its name`);
+    assert.match(html, /class="awg"/, 'the wheel glyph');
+  }
 });
 
 // a hint line as controlsHint.note behaves on v2: the lean skipper (its phoneQuiet) decides; a line it allows shows
@@ -79,7 +80,9 @@ test('the Keys page: a Tessie tab only where she is playable; every key she acts
   const listed = new Set(KEY_TESSIE.rows.flatMap((r) => r.codes));
   assert.deepEqual([...TESSIE_KEYS].filter((c) => !listed.has(c)).sort(), [], 'every key of hers listed');
   assert.deepEqual([...listed].filter((c) => !TESSIE_KEYS.has(c)).sort(), [], 'every listed key acts');
-  assert.ok(KEY_TESSIE.rows.find((r) => r.codes.includes('KeyT')), 'T: the swap');
+  assert.ok(!KEY_TESSIE.rows.some((r) => r.codes.includes('KeyT')), 'T is not hers: the activity switch\'s');
+  assert.match(html, /data-row="switch"/, 'T, the activity switch, on the Sail tab where she is playable');
+  assert.doesNotMatch(keysPageHtml({ table: keyTable({ tessie: false }) }), /data-row="switch"/, 'one activity: no T');
 });
 
 test('the phone\'s load advice is two short sentences', () => {

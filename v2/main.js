@@ -107,6 +107,9 @@ import { createLineKeeper } from './ui/seamanship.js';   // a pilot's one line k
 import { createM4 } from './ui/m4.js';   // M4: the views, Sail's UI and the cockpit (v2/ui/m4.js)
 import { createCockpit } from './render/cockpit.js';
 import { createPluginList, fetchChunks } from './engine/plugins.js';
+import { createActivitySwitch } from './engine/activitySwitch.js';
+import { homeActivity, activityRow } from './engine/activities.js';
+import { createActivityWheel, mountActivityButton } from './ui/activityWheel.js';   // held T's activity wheel   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
 import { createPlayer } from './engine/player.js';   // refactor round 3 C3: the played seam (the boat, or a played thing: Tessie)   // refactor round 3 C2: the plug-in list (one contract, one runner)
 import { LAKE_PLUGINS, ORDER as PLUGIN_ORDER } from './living/lakePlugins.js';   // the living lake's plug-ins and their order per anchor
 // Tessie (M1): v2/living/tessie.js is a dynamic import, only where feature('tessie').on (desktop; src/core/features.js)
@@ -555,6 +558,17 @@ async function boot() {
   // ctx is the bag they share (getters: what boot makes later). plugins.run(anchor) stands where a feature was called by hand ---
   // the played seam (engine/player.js): the boat, or a played thing added by its row (Tessie: living/lakePlugins.js TESSIE attach)
   const player = createPlayer({ boat: () => B?.state ?? null });
+  // the activity switch (engine/activitySwitch.js, engine/activities.js): T; Tessie's player chunk is fetched on her first pick. The
+  // menu card up (#lk-load's states, as the played things read it), a race, typing: T does nothing
+  const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
+  let actButton = null;   // the top bar's activity button (made with the hooks below)
+  const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
+  const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
+    race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
+    card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
+    pick: () => { const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail)
+    used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
+    wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
   const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx,
@@ -563,7 +577,7 @@ async function boot() {
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },
     get fovDeg() { return fovDeg; }, set fovDeg(v) { fovDeg = v; }, get livingNow() { return livingNow; }, get stage() { return stage; }, get birdBeat() { return birdBeat; },
-    get ballBodies() { return ballBodies; }, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
+    get ballBodies() { return ballBodies; }, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, activities, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
   const plugins = createPluginList(LAKE_PLUGINS, PLUGIN_ORDER, plugCtx), plug = plugins.get;
   // --- kayaks: living/lakePlugins.js KAYAKS (two pipelines declared now; the shore grids and the asset stream after the first
   // frame, a capture: before it) ---
@@ -1827,6 +1841,7 @@ async function boot() {
     const kdt = P.headless ? n * clock.dt : dt; if (kdt > 0) plugins.run('sim.living', kdt);   // kayaks: v1 paddles on the wall clock (not Sail's 2 ×), after the camera
     if (kdt > 0) stage?.step(kdt, { playing: P.headless || birdBeat.playing });   // the stage: the director cues the next act (one at a time)
     if (kdt > 0) plugins.run('sim.tessie', kdt);   // Tessie: the living clock too (her director holds her during a race)
+    activities.step(); actButton?.update();   // the menu card's activity pick; the held T's wheel; the bar's activity button
     if (kdt > 0) player.step(kdt);   // the played seam: the played thing's hands, the hits, the swap's pill, its HUD
     if (kdt > 0 && bubbles) bubbleStep(kdt);   // phase 2b: her bubbles and the propellers', on the sim's clock
     simMs = performance.now() - t; simMsMax = Math.max(simMsMax, simMs);
@@ -1984,6 +1999,15 @@ async function boot() {
   hook.setForestDraw = (on) => { L.forest = !!on && !!forest && layer('forest'); };   // T5: the in-page A/B (the cards' draw off and on, the same frame)
   hook.ground = ground; hook.rocks = rocks; hook.tshadow = tshadow;   // M5c: the photo stream, the boulders, the shadow (the harness and the A/B)
   Object.assign(hook, plugins.hooks());   // the plug-ins' handles (living/lakePlugins.js): kayaks, Tessie (and her player, tessiePose), the fireworks
+  // her player once made: read live (it is made on her first pick); reading it starts the fetch, so a page test's wait loads her
+  Object.defineProperty(hook, 'tessiePlay', { configurable: true, enumerable: true, get: () => { const t = activities.loaded('tessie'); if (!t && plug('tessie')) activities.load('tessie'); return t?.raw ?? null; } });
+  hook.activities = activities;
+  // the top bar's one activity button (every activity's bar): the wheel in click mode; hidden where one activity is listed (a phone)
+  actButton = P.headless ? null : mountActivityButton({ current: () => activityRow(activities.current), listed: () => activities.list(), onOpen: () => activities.openWheel() });
+  hook.actButton = actButton;
+  m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});   // the card's Esc waits while T is held (ui/front.js escFirst)
+  // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over
+  m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, active: false, back: () => false, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
   // what the binoculars can name on the water (ui/captain.js): the busy lake's sailboats, the kayakers, Tessie while she is up
   m4.uiReady.then((u) => u?.services?.provide?.('livingLook', () => {
     const out = [], L = plug('busy'), F = plug('kayaks')?.fleet, n = plug('tessie')?.sim?.state?.nose;
