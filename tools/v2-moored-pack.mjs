@@ -1,0 +1,43 @@
+// The south shore's moored fleet baked for v2 (v2/sim/mooredFleet.js planFleet: the rules; render/mooredCraft.js draws it).
+//   node tools/v2-moored-pack.mjs [--check]
+// Inputs: Lakeside Marina's plan (v2/assets/towns/harbour.json: its wall rows' slips), the piers (v2/assets/towns/piers.json: Ski Run
+// Marina's), the buoys (data/geo/south-moorings.json: the 2016 survey of every buoy on the lake, TRPA's Tahoe Open Data) projected
+// into the world frame as the towns are, and the lake bed (the terrain's full sampler) for the depths.
+// Output: v2/assets/towns/moored.json { v, note, boats: [[x, z, heading | -1, kind, scale, hull, stripe, cover, phase]] }.
+// --check (and v2/tests/moored.test.mjs) compares a fresh plan with the shipped file.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { planFleet, packRow, MOORED_KINDS } from '../v2/sim/mooredFleet.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const MOORED_FILE = resolve(ROOT, 'v2/assets/towns/moored.json');
+
+export async function mooredInputs() {
+  const { makeGeo } = await import('../src/sim/geo.js');
+  const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
+  const { loadTerrain, makeSampler } = await import('../src/sim/terrain-data.js');
+  const g = makeGeo(CURRENT_WATERS), S = makeSampler(await loadTerrain('full'));
+  const read = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf8'));
+  const moorings = read('data/geo/south-moorings.json').points.map(([lat, lon, type]) => [...g.lonLatToWorld(lon, lat), type]);
+  return { harbour: read('v2/assets/towns/harbour.json'), piers: read('v2/assets/towns/piers.json'), moorings, heightAt: S.height };
+}
+
+export async function packMoored(I = null) {
+  I ??= await mooredInputs();
+  const boats = planFleet(I);
+  const json = { v: 1, note: 'the south shore\'s moored fleet: Lakeside Marina\'s wall rows, Ski Run Marina\'s piers, the buoy fields (TRPA 2016 survey); tools/v2-moored-pack.mjs', kinds: MOORED_KINDS, boats: boats.map(packRow) };
+  return { json, text: JSON.stringify(json).replace(/\],\[/g, '],\n['), boats };
+}
+
+async function main() {
+  const { json, text, boats } = await packMoored();
+  const tally = {}; for (const b of boats) tally[`${b.src}:${b.kind}`] = (tally[`${b.src}:${b.kind}`] ?? 0) + 1;
+  if (process.argv.includes('--check')) {
+    const old = JSON.parse(readFileSync(MOORED_FILE, 'utf8'));
+    const same = JSON.stringify(old.boats) === JSON.stringify(json.boats);
+    console.log(`moored.json: ${same ? 'matches' : 'DIFFERS'}`); if (!same) process.exit(1);
+  } else { writeFileSync(MOORED_FILE, text + '\n'); console.log(`moored.json: ${boats.length} rows`); }
+  console.log(JSON.stringify(tally));
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
