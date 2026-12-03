@@ -22,6 +22,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { encodeMask, encodeShore, decodeShore, filterShore, filterMask, RASTER, MESH, CHUNK, matByte, SHORE_SETS, inArea } from '../v2/towns/format.js';
 import { inflate, unpredict, metres } from '../v2/terrain/decode.js';
 import { GRANITE } from '../v2/terrain/rocks-rules.js';
+import { TC_MARINA_BOX as TC_MARINA } from '../v2/towns/buildings.js';
 import { nearDiff } from './near.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -168,13 +169,16 @@ export async function packTowns() {
   // (v1's floats 0.9 m over the water; seen through Tahoe's clear water from the boat it read as a hovering slab)
   const SR = SHORE_REGION, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const D = L.piers.data;
-  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, zephyrSkipped = 0;
+  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, tcSkipped = 0, zephyrSkipped = 0;
   const SOUTH = SHORE_SETS.south, ZEPHYR = SHORE_SETS.zephyr;
   for (let k = 0; k < L.piers.count; k++) {
     const o = k * 7, x = D[o], y = D[o + 1], z = D[o + 2], len = D[o + 3], wid = D[o + 4], yaw = D[o + 5], kind = D[o + 6];
     if (!kind && inShore(x, z)) continue;
     if (inArea(SOUTH.area, x, z)) { southSkipped++; continue; }   // the south pack holds it (below)
     if (inArea(ZEPHYR.area, x, z)) { zephyrSkipped++; continue; }   // Zephyr Cove's pack holds it (below)
+    // Tahoe City Marina: its floating docks, fingers and breakwater are the tahoecity buildings set's (tools/v2-buildings-pack.mjs
+    // tahoeCityRecords: thin decks from OSM's lines, the boats in their slips); v1's wide decks there covered the slips
+    { const TB = TC_MARINA; if (x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3]) { tcSkipped++; continue; } }
     // a segment wholly over ground more than 8 m above the lake is an inland boardwalk OSM tags as a pier (v1 floats a deck
     // 1.2 m over the hillside there): left out
     { const ca = Math.cos(yaw), sa = Math.sin(yaw); let low = Infinity;

@@ -40,7 +40,17 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   'tahoe-west': Object.freeze({ ...REGION, variety: Object.freeze({ hStand: 0, lean: 0.02 }) }),
   'south-lake': Object.freeze({ x0: 6656, z0: -6144, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28 }),
   // the north shore's two starts (the whole lake): the same tile count round each, the bay's 20 cells a tile
-  'tahoe-city': Object.freeze({ x0: -8192, z0: -29696, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),        // x -8,192 to 2,304, z -29,696 to -17,664
+  // Tahoe City: the south's finer cells and a town under tall pines (Jeffrey and sugar pines 25-40 m over the roofs and the
+  // lawns: from the water the shore reads as one dark canopy with the houses under it, not as cones on a green lawn)
+  'tahoe-city': Object.freeze({ x0: -8192, z0: -29696, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28,        // x -8,192 to 2,304, z -29,696 to -17,664
+    rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]),
+      // the town's open ground along N Lake Blvd (the 2022 aerial: shops, lots and parking with a few pines between, from the
+      // dam to the Boatworks building and on past the marina): a band each side of the highway's line keeps a quarter of the stand
+      // above 6 m over the lake (the bank and the strand below keep their shore pines and aspens, as the aerial's tree line does)
+      open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25, 6]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25, 6]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35, 6])]) }),
+    // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
+    // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
+    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Zephyr Cove on the east shore: the same tile count, Stateline to past Cave Rock; the south's finer cells (28 a tile): the pine
   // wall behind the cove's beach is the start's hero view at 0.6-1 km, where the bay's 12.8 m cells read as a thin stand. h: its

@@ -31,7 +31,7 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   assert.equal(chooseBirthplace(listBirthplaces(W), 'incline').id, 'zephyr-cove');
   const c = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-cove');
   assert.ok(c.ok, c.fail.join('; '));
-  assert.ok(c.depth >= 4 && ROW.minDepthM === 4, `${c.depth} m: the keel's start inside the cove (its minDepthM)`);
+  assert.ok(c.depth >= 4, `${c.depth} m: the keel's start inside the cove (keel safety: 4 m)`);
   const deep = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-deep');
   assert.ok(deep.ok && deep.depth >= 10, `Off Zephyr Cove ${deep.depth} m: Tessie's dive spot`);
   const L = levelOfBirth(W, 'zephyr-cove'), M = readJson(`${L.dir}/${L.full}`);

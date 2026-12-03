@@ -16,6 +16,22 @@ export const RULES = Object.freeze({
   h: [3.5, 34, 1.8],  // height = a + b · u^c (m): the lidar's own spread (median ≈ 13 m, few past 40 m)
 });
 
+// a region's own stand (lod.js REGIONS[key].rules): keep, h, stand and dev (the urban and open-developed cover's forest weights,
+// for a town under tall pines) over RULES; a region without rules is the bay's to the character (its WGSL unchanged)
+// a region's open ground (rules.open: [[ax, az, bx, bz, halfW, keep]]: a band along a line, where the stand keeps only `keep`): a town's
+// lots and parking among its pines (Tahoe City's strip along N Lake Blvd); 1 elsewhere. A band's seventh number (lowM) leaves the
+// ground under that height over the lake its whole stand: the bank and the strand under the town keep their shore pines
+export function openAt(R, x, z, y = Infinity) {
+  let k = 1;
+  for (const [ax, az, bx, bz, hw, keep, lowM = -Infinity] of R?.rules?.open ?? []) {
+    if (y < lowM) continue;
+    const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
+    if (Math.hypot(x - ax - vx * t, z - az - vz * t) < hw) k *= keep;
+  }
+  return k;
+}
+export const rulesOf = (R) => (R?.rules ? { ...RULES, ...R.rules } : RULES);
+
 // --- the hash (u32, exact in JS and WGSL) and a lattice value noise ---
 export function hashU(x) {
   let h = x >>> 0;
@@ -39,7 +55,7 @@ export function layerWeights(e) {
 //   field: { height(x, z) } (v2/terrain/sample.js), cover(x, z) → 11 class weights (v1's sampler cover()), S: the season
 //   ({ snowLine, fullM, aspectM, maxSlope }), treeline (m ASL), y0 (the lake surface, m ASL)
 export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGION) {
-  const C = R.cell;
+  const C = R.cell, RR = rulesOf(R), dev = R.rules?.dev;
   const x = R.x0 + (ci + 0.15 + 0.7 * cellHash(ci, cj, 1)) * C, z = R.z0 + (cj + 0.15 + 0.7 * cellHash(ci, cj, 2)) * C;
   const no = (why) => ({ valid: false, x, z, why });
   if (inBox(x, z)) return no('box');
@@ -49,7 +65,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   const steep = Math.hypot(gx, gz), nl = Math.hypot(gx, 1, gz), nz = -gz / nl, nh = Math.hypot(gx, gz) / nl;
   const c = cover(x, z);
   let known = 0; for (let i = 0; i < 11; i++) known += c[i];
-  let forest = c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3], shrub = c[6] + 0.5 * c[8];
+  let forest = dev ? c[5] + dev[0] * c[2] + dev[1] * c[3] : c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3], shrub = c[6] + 0.5 * c[8];
   const elev = y + y0;
   if (known < 0.5) { const t = smoothstep(treeline - 250, treeline, elev); forest = 0.7 * (1 - t); shrub = 0.3 * (1 - t); }
   const cliff = smoothstep(RULES.cliff[0], RULES.cliff[1], steep);
@@ -61,12 +77,12 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   if (elev > tl) return no('treeline');
   const thin = Math.min(1, Math.max(0, (tl - elev) / RULES.thinM));
   const grove = 0.55 * vnoise(x / 420, z / 420, 11) + 0.30 * vnoise(x / 60, z / 60, 12) + 0.15 * vnoise(x / 18, z / 18, 14);
-  const p = (forest * (RULES.keep[0] + RULES.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RULES.shrubKeep) * Math.min(1, thin * thin + 0.04);
+  const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z, y);
   if (cellHash(ci, cj, 3) >= p) return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
-  const H = R.h ?? RULES.h;   // a region's own height spread (lod.js REGIONS: Zephyr Cove's tall Jeffrey pines), else the lidar's
+  const H = R.h ?? RR.h;   // a region's own height spread (lod.js REGIONS: Zephyr Cove's tall Jeffrey pines), else its rules' (the lidar's)
   let h = (H[0] + H[1] * cellHash(ci, cj, 5) ** H[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
-  const r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * RULES.stand;
+  const r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * RR.stand;
   const w = layerWeights(y); let tot = 0; for (const v of w) tot += v;
   let layer = 0;
   if (tot > 0) { let pick = cellHash(ci, cj, 4) * tot; for (let k = 0; k < w.length; k++) { pick -= w[k]; if (pick <= 0) { layer = k; break; } layer = k; } }
@@ -79,7 +95,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
 
 // the WGSL (render/forest.js prepends the terrain's heights, cover reader and noise): scatter(ci, cj) → the GPU record;
 // R: the rules' region (lod.js REGION, or the start level's: forestRegion)
-export const scatterWgsl = (R = REGION) => `
+export const scatterWgsl = (R = REGION, RR = rulesOf(R), dev = R.rules?.dev) => `
 const RX0 = ${R.x0.toFixed(1)}; const RZ0 = ${R.z0.toFixed(1)}; const RC = ${R.cell};
 fn hashU(x: u32) -> u32 { var h = x; h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u; return h; }
 fn cellHash(i: i32, j: i32, k: i32) -> f32 { return f32(hashU((bitcast<u32>(i) * 73856093u) ^ (bitcast<u32>(j) * 19349663u) ^ (bitcast<u32>(k) * 83492791u)) >> 8u) / 16777216.0; }
@@ -102,7 +118,7 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let steep = length(vec2f(gx, gz)); let nl = length(vec3f(gx, 1.0, gz)); let nz = -gz / nl; let nh = steep / nl;
   let c = coverAt(x, z);
   var known = 0.0; for (var i = 0u; i < 11u; i++) { known += c[i]; }
-  var forest = c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]; var shrub = c[6] + 0.5 * c[8];
+  var forest = ${dev ? `c[5] + ${dev[0].toFixed(3)} * c[2] + ${dev[1].toFixed(3)} * c[3]` : 'c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]'}; var shrub = c[6] + 0.5 * c[8];
   let elev = y + TU.season2.w; let treeline = TU.season2.z;
   if (known < 0.5) { let t = smoothstep(treeline - 250.0, treeline, elev); forest = 0.7 * (1.0 - t); shrub = 0.3 * (1.0 - t); }
   let cliff = smoothstep(${RULES.cliff[0]}, ${RULES.cliff[1]}, steep);
@@ -114,11 +130,12 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   if (elev > tl) { return none; }
   let thin = clamp((tl - elev) / ${RULES.thinM.toFixed(1)}, 0.0, 1.0);
   let grove = 0.55 * lnoise(x / 420.0, z / 420.0, 11) + 0.30 * lnoise(x / 60.0, z / 60.0, 12) + 0.15 * lnoise(x / 18.0, z / 18.0, 14);
-  let p = (forest * (${RULES.keep[0]} + ${RULES.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RULES.shrubKeep}) * min(1.0, thin * thin + 0.04);
+  ${R.rules?.open?.length ? 'var' : 'let'} p = (forest * (${RR.keep[0]} + ${RR.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RR.shrubKeep}) * min(1.0, thin * thin + 0.04);
+${(R.rules?.open ?? []).map(([ax, az, bx, bz, hw, keep, lowM]) => `  { let va = vec2f(${(bx - ax).toFixed(1)}, ${(bz - az).toFixed(1)}); let pa = vec2f(x - (${ax.toFixed(1)}), z - (${az.toFixed(1)})); let tt = clamp(dot(pa, va) / dot(va, va), 0.0, 1.0); if (length(pa - va * tt) < ${hw.toFixed(1)}${lowM == null ? '' : ` && y >= ${lowM.toFixed(1)}`}) { p = p * ${keep.toFixed(3)}; } }`).join('\n')}
   if (cellHash(ci, cj, 3) >= p) { return none; }
-  var h = (${(R.h ?? RULES.h)[0]} + ${(R.h ?? RULES.h)[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${(R.h ?? RULES.h)[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
+  var h = (${(R.h ?? RR.h)[0]} + ${(R.h ?? RR.h)[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${(R.h ?? RR.h)[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);
-  let r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * ${RULES.stand};
+  let r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * ${RR.stand};
   let w = array<f32, 5>(1.0 * bandW(y, 0.0, 450.0) + 0.35 * bandW(y, 0.0, 420.0), 0.5 * bandW(y, 0.0, 900.0), 0.9 * bandW(y, 0.0, 500.0), 0.9 * bandW(y, 380.0, 1100.0) + 0.6 * bandW(y, 700.0, 1300.0), 0.45 * bandW(y, 0.0, 400.0));
   var tot = 0.0; for (var k = 0u; k < 5u; k++) { tot += w[k]; }
   var layer = 0u;
