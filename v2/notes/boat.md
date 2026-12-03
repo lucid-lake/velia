@@ -358,10 +358,28 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   free hands rest on the thighs (along the thigh, 18 cm from the hip), the scramble turns to where it goes first (its facing over u
   0.05–0.6) and lands with a hand on the seat beside the hip. Checked by `tests/crew-arms.test.mjs` through every behaviour: the
   angles read from the posed bones; the test fails on the rig before (9 of 11).
-- **The kit** (round 3: to be found at the Boat view's 36 m): a foul-weather top in a muted signal colour (him orange-red #B8492C, her
-  mustard #C99A2C; the buoyancy aid and the shirt a shade apart), dark shorts and dark navy caps for value contrast on the white
-  deck. No pure red or green (port and starboard). The figure's arms and legs are bare in its mesh: a long-sleeved jacket and
-  trousers need new geometry.
+- **The kit** (2026-12-02, fix/crew-cloth; was a coated shell over graphite salopettes, which read as rubber leggings with sun hot
+  spots): what a crew wears on a 28 ft sloop on the lake in July at 15-17 kn. **Him:** a long-sleeved UPF sun tee in a muted
+  orange-red (#A3412A, sleeves pushed to mid-forearm) worn untucked, stone quick-dry deck shorts (#A8987A) with the hem 7 cm above the
+  knee and a slight flare, brown leather deck shoes, a faded navy cotton cap. **Her:** the same tee in mustard (#B38A2A, to the
+  wrist) tucked into loose high-waisted navy sailing trousers (#2E3A55) cut just over the ankle, pale canvas deck shoes, a sand cap
+  (no dark helmet pair). Both keep the buoyancy aid in the signal colour (#B8492C, #C99A2C). No pure red or green (port and
+  starboard). References (read, not copied): Helly Hansen HP Racing Deck Shorts
+  (https://hellyhansen.com.au/products/hp-racing-deck-shorts), Gill Women's UV Tec Long Sleeve Tee
+  (https://www.gillmarine.com/products/womens-uv-tec-long-sleeve-tee-navy), Musto Women's Evolution Performance Trousers 2.0
+  (https://www.force4.co.uk/item/Musto/Womens-Evolution-Performance-Trousers/29U).
+  - **Cut** (`render/kayaks.js` kitMask/kitPuff, `CREW_LOOKS.cut`): each garment's edge is a plane in the figure's T-pose bind frame
+    (the shirt's hem, the cuff's |x|, the leg's hem, the knee, the elbow; `INS[5..9].w`). The vertex shader pushes the skin out
+    along its normal where cloth hangs (`KIT_PUFF`: sleeves 6-14 mm, the shirt 20 mm over the waistband and gone under the vest's
+    hem, shorts 12 → 30 mm toward the hem, trousers 11 → 26 mm below the knee) and bridges the seat's cleft and the crotch
+    (`KIT_BRIDGE`, its normals turned flat), so the cloth reads as one surface. Rig, IK, poses and motion unchanged.
+  - **Materials** (all figures on the skin pipeline, kayakers too: `shadeM(…, fabric, skin)`): cloth rough 0.9, its sun highlight
+    × 0.15 and sky mirror × 0.08, a soft pale sheen at the grazing edge, dark cloth lifted to albedo ≥ 0.045, a fine weave mottle
+    faded under a pixel; the kit adds folds by the surface-gradient bump (drape down the leg, creases at the knee and elbow, a
+    gather at the shirt's hem; a few mm, faded with the pixel footprint), paler worn edges at the hems and cuffs and the hem's
+    shadow on the skin. Skin rough 0.55 with wrap light (0.45) and a warm terminator, its highlight × 0.6 and f0 × 0.7. The
+    buoyancy aid's nylon rough 0.72-0.82, fabric 0.6 (a little more sheen than the cotton). Caps cotton twill (rough 0.9).
+  - Checked at 13:00 from behind, a noon 3/4, 19:36 and 21:36 (no glow, no black at night).
 - **Hold on:** past 30° of heel, or a roll faster than 30°/s past 12° (a strike), both grip with effort: the crew's hands on the
   coaming top drawn in, elbows bent and out, her hips pulled toward it and the chest hunched to the grip, harder as she rolls; both
   take less of the heel out (they ride the boat's frame), then let go over 1.4 s once she is up.
@@ -390,9 +408,7 @@ they were (the sail cloth, the stainless rails, the wake's meeting with the hull
    arms and legs looked like toys. `KIT.sailing` (`render/kayaks.js`; an instance asks for it in the hull colour's spare alpha,
    `INS[4].w`, so kayakers draw bit for bit as before) paints a long-sleeved shell over the arm bones and salopettes over the leg
    bones by the vertex's slot weights (`KIT_SLOTS`: the clavicles, upper and lower arms; the thighs and calves; the hands, face and
-   neck stay skin), the shell a coated nylon (rougher 0.46, a stronger grazing sheen) and the trousers a matte cloth, both creased
-   by two octaves of folds drawn in the bind frame (`v.bp`: a fold rides its limb through the pose). The salopettes are graphite
-   (`CREW_LOOKS.kit.shorts` #2E333C), not the shorts' black, so their folds read against the teak. No rig, IK or animation file changed.
+   neck stay skin). No rig, IK or animation file changed. (Replaced on 2026-12-02 by summer clothes: § The crew, The kit.)
 2. **The transom's name vanished in her own shadow.** Pure-metal gold (metal 0.9) mirrored the horizon sky and read as a dull olive on
    the navy; its navy drop shadow did nothing on a navy hull. `NAME_LOOK` (`boat/models.js`): a warm gold leaf at half metal (the
    diffuse term carries the colour in shade, rough 0.28) over a cream drop shadow, the sign painter's transom lettering.

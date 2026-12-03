@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { v1Material, KIND, NAME_LOOK } from '../render/boat/models.js';
 import { STAIN_FADE_M } from '../render/boatModels.js';
-import { KIT, KIT_SLOTS, kitWeights } from '../render/kayaks.js';
+import { KIT, KIT_SLOTS, kitWeights, kitGarments, kitPuffM, KIT_PUFF, kitBridgeM } from '../render/kayaks.js';
 import { CREW_LOOKS } from '../render/boatCrew.js';
 
 test('the transom name: gold leaf that keeps its colour in shade over a cream drop shadow', () => {
@@ -32,12 +32,41 @@ test('the sailing kit: sleeves over the arm bones, trousers over the leg bones, 
   assert.deepEqual(kitWeights([60, 61, 0, 0], [0.5, 0.5, 0, 0]), [0, 1]);         // a knee: trousers
   assert.deepEqual(kitWeights([6, 5, 0, 0], [0.8, 0.2, 0, 0]), [0, 0]);           // the head: skin
   assert.deepEqual(kitWeights([2, 3, 4, 0], [0.5, 0.3, 0.2, 0]), [0, 0]);         // the chest: the top's own weights paint it, not the kit
-  // the crew's kit: a signal-colour shell, graphite salopettes (not black), the same two people every sail
-  for (const who of ['helm', 'crew']) {
-    const k = CREW_LOOKS[who].kit, g = parseInt(k.shorts.slice(1), 16), r = g >> 16, gg = (g >> 8) & 255, b = g & 255;
-    assert.ok(r > 0x20 && gg > 0x20 && b > r, `${who}: graphite salopettes (${k.shorts})`);
-    assert.ok(/^#[0-9A-F]{6}$/i.test(k.top));
-  }
+  for (const who of ['helm', 'crew']) assert.ok(/^#[0-9A-F]{6}$/i.test(CREW_LOOKS[who].kit.top));
+});
+
+test('the sailing kit is real summer clothing: his shorts end above the knee, her trousers near the ankle, both loose; no leggings', () => {
+  const { helm, crew } = CREW_LOOKS;
+  const cutOf = (c) => [c.shirtHem, c.cuff, c.hem, c.knee];
+  // the hems: his a hand (5-10 cm) above the knee, hers near the ankle (the figure's knee 0.52-0.55 m, its shoe top about 0.1 m)
+  assert.ok(helm.cut.hem - helm.cut.knee > 0.04 && helm.cut.hem - helm.cut.knee < 0.11, `shorts hem over the knee (${helm.cut.hem})`);
+  assert.ok(crew.cut.hem > 0.1 && crew.cut.hem < 0.18, `trousers to the ankle (${crew.cut.hem})`);
+  // painted where they belong: a mid-thigh vertex is cloth on both, a mid-shin one skin on his and cloth on hers
+  const thigh = [0.1, 0.75, 0], shin = [0.1, 0.35, 0], legBones = [0, 1];
+  assert.equal(kitGarments(thigh, 0, legBones, cutOf(helm.cut)).leg, 1);
+  assert.equal(kitGarments(shin, 0, legBones, cutOf(helm.cut)).leg, 0);
+  assert.equal(kitGarments(shin, 0, legBones, cutOf(crew.cut)).leg, 1);
+  assert.equal(kitGarments([0.1, 0.05, 0], 1, legBones, cutOf(crew.cut)).leg, 0, 'the shoe stays a shoe');
+  // loose, not skin-tight: every garment stands 6 mm or more off the skin, the shorts flare toward the hem, the trousers fall
+  // looser below the knee, the shirt blouses over the waistband (and is gone again under the buoyancy aid's hem)
+  const at = (bp, g, c) => kitPuffM(bp, 0, g, cutOf(c));
+  assert.ok(at(thigh, legBones, helm.cut) >= 0.012);
+  assert.ok(at([0.1, helm.cut.hem + 0.01, 0], legBones, helm.cut) > at([0.1, 0.9, 0], legBones, helm.cut), 'the shorts flare');
+  assert.ok(at(shin, legBones, crew.cut) > at(thigh, legBones, crew.cut), 'the trousers fall loose below the knee');
+  assert.ok(at([0.1, 0.35, 0], legBones, helm.cut) === 0, 'his bare shin stays on the skin');
+  assert.ok(at([0.05, helm.cut.shirtHem + 0.03, 0.1], [0, 0], helm.cut) >= KIT_PUFF.blouse * 0.9, 'the shirt hangs over the waist');
+  assert.ok(at([0.05, 1.14, 0.1], [0, 0], helm.cut) < 0.002, 'clear of the vest (its hem at 1.15 m, 10-15 mm off the body)');
+  assert.ok(at([0.4, 1.45, 0], [1, 0], helm.cut) >= 0.006, 'a loose sleeve');
+  assert.equal(at([0.66, 1.45, 0], [1, 0], helm.cut), 0, 'his forearm bare past the pushed-up cuff');
+  // one surface over the hips: the seat's cleft filled (pushed back), the side of the hip left where it is
+  assert.ok(kitBridgeM([0, 0.95, -0.12]) < -0.025, 'the cleft bridged');
+  assert.equal(kitBridgeM([0.12, 0.95, -0.12]), 0, 'the hip untouched');
+  assert.equal(kitBridgeM([0, 1.3, -0.12]), 0, 'the back untouched');
+  // no dark leggings: his shorts a light stone, her trousers a navy lifted off black
+  const lum = (h) => { const g = parseInt(h.slice(1), 16); return (0.2126 * (g >> 16) + 0.7152 * ((g >> 8) & 255) + 0.0722 * (g & 255)) / 255; };
+  assert.ok(lum(helm.kit.shorts) > 0.45, `stone shorts (${helm.kit.shorts})`);
+  assert.ok(lum(crew.kit.shorts) > 0.15 && lum(crew.kit.shorts) < 0.35, `navy trousers (${crew.kit.shorts})`);
+  assert.ok(lum(crew.o.hatColour) > 0.6, 'a light cap on her: no dark helmet pair');
 });
 
 test('the stainless tea stain fades to its mean once a pixel spans a spot: the pushpit rail from the chase camera, not the helm view', () => {
