@@ -47,7 +47,8 @@ test('keys: modifiers alone, browser chords and unbound keys do nothing', () => 
   assert.equal(keyClass(ev('KeyA', { metaKey: true })), 'none', 'Cmd+A');
   assert.equal(keyClass(ev('KeyD', { ctrlKey: true })), 'none');
   assert.equal(keyClass(ev('KeyW', { altKey: true })), 'none');
-  for (const code of ['Space', 'Digit1', 'Digit3', 'KeyH', 'KeyP', 'KeyX0', 'F5']) assert.equal(keyClass(ev(code)), 'none', `${code} is not the helm`);
+  for (const code of ['Space', 'Digit1', 'Digit3', 'KeyH', 'KeyX0', 'F5']) assert.equal(keyClass(ev(code)), 'none', `${code} is not the helm`);
+  assert.equal(keyClass(ev('KeyP')), 'passenger', 'P is Photo: a passenger key');
 });
 
 test('gamepad: sticks, triggers, bumpers and the d-pad up / down are intent; resting, Y, the d-pad left / right, R3 and the right stick are not', () => {

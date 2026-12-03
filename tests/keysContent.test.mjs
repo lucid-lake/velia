@@ -64,20 +64,20 @@ function sailGame() {
 }
 test.after(() => game?.s.dispose());
 
-test('removed keys: no P, T, Shift+K or Shift+J in either key table, the Keys page or the H list', () => {
+test('removed keys: no T, Shift+K or Shift+J in either key table, the Keys page or the H list', () => {
   for (const t of [KEYMAP, CRUISE_KEYMAP]) {
-    assert.ok(!t.some((k) => k.code === 'KeyP' || k.code === 'KeyT'), 'no P / T');
+    assert.ok(!t.some((k) => k.code === 'KeyT'), 'no T');
     assert.ok(!t.some((k) => (k.code === 'KeyK' || k.code === 'KeyJ') && k.shift === true), 'no Shift+K / Shift+J');
   }
   const caps = [...GROUPS.flatMap((g) => g.rows), ...PRO.rows, ...ESSENTIALS].flatMap((r) => r.k);
-  for (const c of ['P', 'T', '⇧K', '⇧J']) assert.ok(!caps.includes(c), `no ${c} cap`);
+  for (const c of ['T', '⇧K', '⇧J']) assert.ok(!caps.includes(c), `no ${c} cap`);
   const page = strip(keysPageHtml({ pro: true })) + strip(LIST_ROWS.join(' ') + PRO_ROWS.join(' '));
   assert.doesNotMatch(page, /pro on, off|auto-reef|the crew trims|wait for/);
-  // Sail's controls (controls.js, seamanship.js, the shell): P and T do nothing
+  // Sail's controls (controls.js, seamanship.js, the shell): T does nothing (P is Photo)
   const { s, c } = sailGame();
   const snap = () => ({ pro: c.pro, crewTrim: c.crewTrim, autoReef: c.autoReef, pilot: c.pilot, view: c.view, furl: c.sea.furlWant, lever: s.phys.engine.lever, menu: window.__lakeshore.menu?.isOpen });
   const before = snap();
-  for (const k of ['KeyP', 'KeyT']) { s.tap(k); s.step(3); s.tap(k, { shiftKey: true }); s.step(3); }
+  for (const k of ['KeyT']) { s.tap(k); s.step(3); s.tap(k, { shiftKey: true }); s.step(3); }
   assert.deepEqual(snap(), before, 'P and T change nothing');
 });
 

@@ -117,10 +117,11 @@ try {
   await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; }, null, { timeout: 30000 });
   await page.focus('.lk-livechart'); await page.waitForTimeout(400);
   const c0 = await page.evaluate(() => { const B = window.__velia.boat.sim, e = B.sea.engine; return { rudder: B.ctl.rudder, sheet: B.hand.sheet, lever: e.lever, on: e.on, view: window.__velia.m4.ui.services.get('liveChart').state.view }; });
+  // the heading hold moves the rudder on its own by up to ~0.06 over these 2 s; a steering key would take it past 0.5
   for (const code of ['ArrowLeft', 'ArrowUp', 'Equal', 'Minus']) { await page.keyboard.down(code); await page.waitForTimeout(500); await page.keyboard.up(code); }
   await page.keyboard.press('Digit2'); await page.waitForTimeout(500);
   const c1 = await page.evaluate(() => { const B = window.__velia.boat.sim, e = B.sea.engine; return { rudder: B.ctl.rudder, sheet: B.hand.sheet, lever: e.lever, on: e.on, view: window.__velia.m4.ui.services.get('liveChart').state.view }; });
-  check(Math.abs(c1.rudder - c0.rudder) < 0.05 && Math.abs(c1.sheet - c0.sheet) < 0.01 && c1.lever === c0.lever && c1.on === c0.on, `chart focused: arrows, + and − trim and steer nothing (${JSON.stringify({ c0: { r: c0.rudder, s: c0.sheet, l: c0.lever }, c1: { r: c1.rudder, s: c1.sheet, l: c1.lever } })})`);
+  check(Math.abs(c1.rudder - c0.rudder) < 0.2 && Math.abs(c1.sheet - c0.sheet) < 0.01 && c1.lever === c0.lever && c1.on === c0.on, `chart focused: arrows, + and − trim and steer nothing (${JSON.stringify({ c0: { r: c0.rudder, s: c0.sheet, l: c0.lever }, c1: { r: c1.rudder, s: c1.sheet, l: c1.lever } })})`);
   check(Math.abs(c1.view.cx - c0.view.cx) + Math.abs(c1.view.cz - c0.view.cz) > 1 || c1.view.mpp !== c0.view.mpp, 'chart focused: the keys panned and zoomed the chart');
   check(errors.length === 0, `no page errors at the end (${errors.slice(0, 2).join(' | ')})`);
 } finally { await browser.close(); }
