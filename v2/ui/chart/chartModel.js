@@ -207,8 +207,8 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   for (const m of src.racePins ?? []) add({ id: `rp-${m.id}`, ref: m.id, kind: 'racePin', x: m.x, z: m.z, name: m.name, no: m.no ?? null, line: m.line ?? '' });
   for (const m of src.raceMarks ?? []) add({ id: `rm-${m.id}`, ref: m.id, kind: 'raceMark', x: m.x, z: m.z, name: m.name ?? 'Mark', line: m.line ?? '' });
   for (const c of src.corners ?? []) add({ id: `cn-${c.id}`, ref: c.id, kind: 'corner', x: c.x, z: c.z, name: c.name, line: c.line ?? '', found: !!c.found, hunt: c.hunt ?? null });
-  // seen: Tessie's sightings ({ x, z, r, name, line, form: 'pin' | 'area' }), drawn only in her lens (liveChart.js passes them there)
-  for (const [i, t] of (src.seen ?? []).entries()) add({ id: `sn-${i}`, kind: 'seen', x: t.x, z: t.z, r: t.r ?? 0, name: t.name ?? 'Tessie seen here', line: t.line ?? '', form: t.form === 'area' ? 'area' : 'pin' });
+  // seen: Tessie's sightings ({ x, z, name, line }: a pin), drawn only in her lens (liveChart.js passes them there)
+  for (const [i, t] of (src.seen ?? []).entries()) add({ id: `sn-${i}`, kind: 'seen', x: t.x, z: t.z, name: t.name ?? 'Tessie seen here', line: t.line ?? '' });
   return rows;
 }
 // the place races' pins from places.js listCups(): one per available race, at its start line's middle, numbered in its cup; the card's

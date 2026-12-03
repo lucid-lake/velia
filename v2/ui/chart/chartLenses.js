@@ -99,14 +99,13 @@ export function hubRows(lenses, { births = [], current = null, nearM = 18000, co
 // the legend's rows: what the chart draws now (the kinds of its shown points, the player's mark, the boat), in a fixed order
 export const LEGEND = Object.freeze([
   ['you-sloop', 'You'], ['you-tessie', 'You, as Tessie'], ['second', 'The boat'], ['hub', 'An activity'],
-  ['birthplace', 'A start'], ['dive', 'A dive spot, 10 m or deeper'], ['seen', 'Tessie seen here'], ['seenArea', 'Where Tessie is seen'],
+  ['birthplace', 'A start'], ['dive', 'A dive spot, 10 m or deeper'], ['seen', 'Tessie seen here'],
   ['anchorage', 'An anchorage'], ['racePin', 'A race'], ['place', 'A place'], ['buoy', 'A buoy'], ['corner', 'A hunt\'s corner'],
 ]);
-export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false, seenForm = 'pin' } = {}) {
+export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false } = {}) {
   const have = new Set();
   for (const k of kinds) {
     if (k === 'birthplace') have.add(lens.id === 'tessie' ? 'dive' : 'birthplace');
-    else if (k === 'seen') have.add(seenForm === 'area' ? 'seenArea' : 'seen');
     else if (k === 'area' || k === 'channel' || k === 'barge' || k === 'raceMark') continue;
     else have.add(k);
   }

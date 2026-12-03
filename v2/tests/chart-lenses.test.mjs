@@ -55,11 +55,10 @@ test('the boat as her quiet second mark: "Back to the boat" in play, a card only
   assert.equal(ACTION_WORDS.backToBoat, 'Back to the boat');
 });
 
-test('Sightings: a seen row in either form, a card with no Sail verb', () => {
-  for (const form of ['pin', 'area']) {
-    const rows = lensRows(buildPois({ seen: [{ x: 300, z: -130, r: 200, form, name: 'Seen here' }] }), LENSES.tessie, env());
-    assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'seen'); assert.equal(rows[0].form, form); assert.equal(rows[0].action, null);
-  }
+test('Sightings: a seen pin, a card with no Sail verb', () => {
+  const rows = lensRows(buildPois({ seen: [{ x: 300, z: -130, name: 'Seen here' }] }), LENSES.tessie, env());
+  assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'seen'); assert.equal(rows[0].action, null);
+  assert.ok(!('form' in rows[0]) && !('r' in rows[0]), 'one form: a pin, no area');
 });
 
 test('frameBox: Emerald Bay fills what the panel leaves, about 3 m a pixel at 1280 x 720', () => {
@@ -82,7 +81,7 @@ test('the overview: one disc per listed activity, each choosing its activity', (
 test('the legend lists only what is drawn, in the lens\'s words', () => {
   assert.deepEqual(legendRows({ kinds: ['birthplace', 'anchorage'], lens: LENSES.sail }).map((r) => r.id), ['birthplace', 'anchorage']);
   assert.deepEqual(legendRows({ kinds: ['birthplace', 'seen', 'second'], lens: LENSES.tessie, player: true, second: true }).map((r) => r.id), ['you-tessie', 'second', 'dive', 'seen']);
-  assert.deepEqual(legendRows({ kinds: ['seen'], lens: LENSES.tessie, seenForm: 'area' }).map((r) => r.id), ['seenArea']);
+  assert.deepEqual(legendRows({ kinds: ['seen'], lens: LENSES.tessie }).map((r) => r.id), ['seen']);
   assert.deepEqual(legendRows({ kinds: [], lens: LENSES.sail }), []);
 });
 

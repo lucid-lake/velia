@@ -451,20 +451,19 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         { id: 'falls', name: 'Eagle Falls', x: -896, z: 173, line: 'The creek from Eagle Lake falls into the head of the bay.' },
         ...(feature('teaHouse').on ? [{ id: 'teahouse', name: 'Tea house', x: TEA_HOUSE.x, z: TEA_HOUSE.z, zoomClass: 'C', line: 'A 16 ft square stone ruin from 1929.' }] : []),
       ];
-      const sightForm = parseV2Flags(location.search).sightings === 'area' ? 'area' : 'pin', herWater = areaOf('tessieWaters');
+      const herWater = areaOf('tessieWaters');
       const seenRows = () => {
         if (!feature('playTessie').on) return [];
         const t = services.get('played')?.get?.('tessie'), s = t?.seen?.(), w = t?.water?.() ?? herWater;
-        if (s) { const m = Math.max(1, Math.round(s.ageS / 60)); return [{ x: s.x, z: s.z, r: 220, form: sightForm, name: 'Tessie seen here', line: `${m} min ago.` }]; }
-        return w ? [{ x: w.x, z: w.z, r: w.r, form: sightForm, name: 'Seen here', line: 'She is seen here most. Deep water, 40 m and more.' }] : [];
+        if (s) { const m = Math.max(1, Math.round(s.ageS / 60)); return [{ x: s.x, z: s.z, name: 'Tessie seen here', line: `${m} min ago.` }]; }
+        return w ? [{ x: w.x, z: w.z, name: 'Seen here', line: 'She is seen here most. Deep water, 40 m and more.' }] : [];
       };
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track,
           // the played thing while it is not the boat (Tessie: { x, z, heading, depth }): her lens draws her mark, the boat a quiet second one
           player: () => { const pl = services.get('played'); return pl?.played && pl.as === 'tessie' ? pl.pose?.() ?? null : null; },
           // Tessie's Sightings (her lens's second pill): the last time the sailor saw her, else her water (stage/areas.js); the form is
-          // ?sightings= (pin or area: two forms of one look, still to be picked)
-          seen: () => seenRows(), seenForm: () => sightForm, mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
+          seen: () => seenRows(), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
           route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },

@@ -463,7 +463,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'hub') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -3, kind: 'land', dx: 21, dy: 0, align: 'left', poi: r.id, altPx: [[0, 27, 'center'], [0, -27, 'center'], [-21, 0, 'right']] });
-      else if (r.kind === 'seen') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -1, kind: 'water', dx: r.form === 'area' ? 0 : 14, dy: 0, align: r.form === 'area' ? 'center' : 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
+      else if (r.kind === 'seen') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -1, kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
     }
     return out;
   }
@@ -607,14 +607,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         g.fillStyle = r.found ? rgba(br, 0.95) : rgba(bg, 0.6); g.fill(); g.strokeStyle = rgba(br, r.found ? 1 : 0.9); g.lineWidth = 1.2; g.stroke();
         break;
       }
-      case 'seen': {   // Tessie seen here: the pin (her logo in a quiet ring) or the area (a soft wash with a dashed rim): one form, ?sightings=
-        if (r.form === 'area') {
-          const R = Math.max(14, (r.r || 200) / visView().mpp);
-          const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, rgba(TOKENS.amber, lifted ? 0.42 : 0.34)); gr.addColorStop(1, rgba(TOKENS.amber, lifted ? 0.16 : 0.1));
-          g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
-          g.setLineDash([4, 5]); cased(lifted ? 0.85 : 0.6, 1.1); g.setLineDash([]);
-          return;
-        }
+      case 'seen': {   // Tessie seen here: her logo in a quiet ring
         g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.lineWidth = 1; g.strokeStyle = I(0.32); g.stroke();
         g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.5); g.fill(); g.lineWidth = 1.1; g.strokeStyle = I(0.7); g.stroke();
         drawTessieGlyph(g, x - tessieGlyphWidth(7.5) / 2, y + 3.9, 7.5, I(0.85), 1.1);
@@ -735,7 +728,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
-      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : r.kind === 'seen' && r.form === 'area' ? 0 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5, hub: 14, seen: 10, second: 8 }[r.kind];   // a point's own mark, kept clear of names
+      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5, hub: 14, seen: 10, second: 8 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
@@ -1195,7 +1188,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
       // the legend: the kinds the chart draws now (its shown points), the player's mark and the quiet boat; each row's mark drawn as the chart draws it
-      legend: () => legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', seenForm: src('seenForm', 'pin') }),
+      legend: () => legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play' }),
       legendMark }, ux);
     uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
@@ -1210,10 +1203,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (id === 'you-sloop') { g.translate(x, y); sloopPath(g, 1.15); g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 3.4; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.5; g.stroke(); }
     else if (id === 'you-tessie') { g.translate(x, y); drawTessieTop(g, 1.15, NAVY, (a) => rgba(TOKENS.amber, a)); }
     else {
-      const kind = { dive: 'birthplace', seenArea: 'seen' }[id] ?? id, was = lens;
+      const kind = id === 'dive' ? 'birthplace' : id, was = lens;
       if (id === 'dive') lens = LENSES.tessie; else if (id === 'birthplace') lens = LENSES.sail;
-      if (id !== 'seenArea') drawPoi(g, { ...row, kind, form: 'pin', r: 0, ref: 'boat', heading: 0, colour: 'green', no: 1 }, x, y, I, A, bg, false);
-      else { g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fillStyle = rgba(TOKENS.amber, 0.18); g.fill(); g.setLineDash([3, 3]); g.strokeStyle = rgba(bg, 0.8); g.lineWidth = 1.2; g.stroke(); g.setLineDash([]); }
+      drawPoi(g, { ...row, kind, r: 0, ref: 'boat', heading: 0, colour: 'green', no: 1 }, x, y, I, A, bg, false);
       lens = was;
     }
     g.restore();
@@ -1283,7 +1275,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', seenForm: src('seenForm', 'pin') }).map((r) => r.word) : null, pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+      return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play' }).map((r) => r.word) : null, pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
         ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
