@@ -459,7 +459,7 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   await page.waitForTimeout(3500);
   const menu = () => page.evaluate(() => window.__velia.m4.ui.services.get('menu').open());
   const pinsNow = () => page.evaluate(() => ({ pins: window.__velia.m4.ui.services.get('liveChart').state.pois.filter((p) => p.kind === 'racePin').map((p) => p.id).sort(),
-    bar: [...document.querySelectorAll('.lkc-layers button')].map((b) => b.dataset.layer).join() }));
+    bar: [...document.querySelectorAll('.lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join() }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
   let s = await pinsNow();
   check(s.pins.length === 0 && s.bar === 'birthplaces,anchorages', `pins: in Sail there are no race pins and no Races layer (${s.pins.length} pins; bar ${s.bar})`);

@@ -468,6 +468,7 @@ const TESSIE_SIDE = new WeakMap();   // the plug-in → { mod: her chunk, play: 
 //: her run, a sharp turn, a fast dive, the breach and its fall) as the seam's bubble sources
 function playedTessie(P, t) {
   const was = { psi: null, phase: null, fell: false };
+  let seen = null, clock = 0;   // the last sighting the sailor saw (session only, never stored)
   return {
     get active() { return P.active; },
     raw: P,   // her player itself (the page hooks: tessiePlay)
@@ -475,10 +476,15 @@ function playedTessie(P, t) {
     swap: (entry, at) => P.become(entry, at),
     back: (o) => P.back(o),
     camera: (dt, c, orbit) => P.camera(dt, c, orbit),
-    step: (dt) => P.step(dt),
+    step: (dt) => { P.step(dt); clock += dt; const st = t.sim?.state; if (!P.active && st?.visible && st.spine) seen = { x: st.spine[0], z: st.spine[2], t: clock }; },
     threat: () => P.threat(),
     view: () => ({ view: P.view, cam: P.cam }),
-    pose() { const sp = t.sim?.state?.spine; return sp ? { x: sp[0], z: sp[2] } : null; },   // her head (the kayaks' launch: "no kayaker near the player")
+    // her head (the kayaks' launch: "no kayaker near the player"), her heading (rad, clockwise from north: her nose's) and her depth
+    // (m under the surface) for the chart's mark
+    pose() { const s = t.sim?.state, sp = s?.spine; if (!sp) return null; const psi = s.nose?.psi; return { x: sp[0], z: sp[2], heading: Number.isFinite(psi) ? psi : 0, depth: Math.max(0, -sp[1]) }; },
+    // the chart's "Tessie seen here": the last time the sailor saw her (her head where she showed, its age in s on the lake's clock); null before
+    seen() { return seen ? { x: seen.x, z: seen.z, ageS: clock - seen.t } : null; },
+    water: () => t.sim?.area ?? null,   // her water ({ x, z, r }): where she is seen
     bubbles(dt) {
       const s = t.sim?.state;
       if (!(P.active && !!s?.visible && !!s.nose && !!s.spine)) { was.psi = null; was.phase = null; was.fell = false; return null; }
