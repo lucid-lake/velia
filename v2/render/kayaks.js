@@ -59,7 +59,11 @@ fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
 }
 ${BOAT_LIGHT_WGSL}
 const KAYAK_SKY_DESAT = ${LAND_SKY.desat.toFixed(2)};
-fn shade(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f32) -> vec3f {
+fn shade(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f32) -> vec3f { return shadeM(world, nIn, alb, rough, metal, sheen, 0.0, 0.0); }
+// fabric (0-1): cloth is matte: its sun highlight and sky mirror mostly go, a soft desaturated sheen at the grazing edge carries
+// it (cotton and polyester knits, the buoyancy aid's nylon a little less). skin (0-1): soft wrap light past the terminator with a
+// warm tint there (light scattered under the skin; a cheap stand-in for subsurface scattering), a weaker, broader highlight
+fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f32, fabric: f32, skin: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world);
   var n = normalize(nIn);
   let s = normalize(F.sun.xyz);
@@ -72,15 +76,28 @@ fn shade(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f3
   // blue side light (v1's shade-side white balance did the same job by cutting the colour's green and blue: it is gone)
   let eSky0 = ambientAt(n);
   let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
-  let f0 = mix(vec3f(0.04), alb, metal);
-  let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky);
+  let f0 = mix(vec3f(0.04), alb, metal) * (1.0 - 0.3 * skin);
+  let wr = 0.45 * skin;
+  let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
+  let sunD = nl + max(nlW - nl, 0.0) * vec3f(1.0, 0.52, 0.38);   // the wrap's extra light, warm (the terminator's red)
+  let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky);
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough);
-  let spec = ggxSpec(n, V, s, rough, f0) * eSun;
-  // fabric's soft sheen at grazing view (v1's sheen on the knits and the PFD), lit by the sun and the sky
-  let sh = sheen * pow(1.0 - max(dot(n, V), 0.0), 4.0) * alb * (eSun * nl + eSky) / PI * 0.6;
+  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);
+  let spec = ggxSpec(n, V, s, rough, f0) * eSun * (1.0 - 0.85 * fabric) * (1.0 - 0.4 * skin);
+  // fabric's soft sheen at grazing view (v1's sheen on the knits and the PFD), lit by the sun and the sky; on cloth its colour
+  // drawn toward a pale grey (the fibres' own scatter, not the dye's)
+  let sc = mix(alb, vec3f(dot(alb, vec3f(0.2126, 0.7152, 0.0722)) * 1.3 + 0.025), 0.5 * fabric);
+  let sh = sheen * pow(1.0 - max(dot(n, V), 0.0), mix(4.0, 3.0, fabric)) * sc * (eSun * nlW + eSky) / PI * 0.6;
   return diff + env + spec + sh;
+}
+// the cloth's bump (m): a height field h over the surface turned into a shading normal by its screen derivatives (the surface
+// gradient method, Mikkelsen 2010, "Bump Mapping Unparametrized Surfaces on the GPU"): no tangents needed
+fn bumpN(n: vec3f, pos: vec3f, h: f32) -> vec3f {
+  let dpx = dpdx(pos); let dpy = dpdy(pos); let dhx = dpdx(h); let dhy = dpdy(h);
+  let r1 = cross(dpy, n); let r2 = cross(n, dpx); let det = dot(dpx, r1);
+  let grad = sign(det) * (dhx * r1 + dhy * r2);
+  return normalize(abs(det) * n - grad);
 }
 // the mirrors in the water (2026-11-19; render/boat.js's helpers, the same terms)
 fn uwWindK() -> f32 { return smoothstep(${SEEN.wind[0].toFixed(3)}, ${SEEN.wind[1].toFixed(3)}, F.wind.x); }
@@ -124,7 +141,74 @@ export function kitWeights(j, w) {
   for (let k = 0; k < 4; k++) { if (KIT_SLOTS.sleeve.includes(j[k])) s += w[k]; else if (KIT_SLOTS.trouser.includes(j[k])) t += w[k]; }
   return [Math.min(1, s), Math.min(1, t)];
 }
+// the kit's cut (2026-12-02, real summer sailing clothes in place of the leggings look): each crew instance carries its garments'
+// edges in the bind frame (m; the figure stands in a T pose, y up, the arms along x): x the shirt's hem (worn untucked, over
+// the waistband), y the sleeve's cuff (|x|), z the leg's hem (above the knee: shorts; near the ankle: trousers), w the knee
+// (INS[5..8].w; render/boatCrew.js CREW_LOOKS.cut). KIT_PUFF: how far each garment stands off the skin (m)
+export const KIT_PUFF = Object.freeze({ sleeve: Object.freeze([0.006, 0.014]), blouse: 0.02, shorts: Object.freeze([0.012, 0.03]), trousers: Object.freeze([0.011, 0.026]) });
+// one vertex's garments and its push off the skin (the WGSL's kitMask and kitPuff, mirrored for the tests): bp the bind point,
+// shoe the shoe weight (col.z), g the kit's bone weights [sleeve, leg], cut [shirtHem, cuff, hem, knee]
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// (cut[4], optional: the hem of a base layer worn under shorts, near the ankle; tights: that layer below the shorts' hem)
+export function kitGarments(bp, shoe, g, cut) {
+  const [shirtHem, cuff, hem, , under = 0] = cut, y = bp[1], ax = Math.abs(bp[0]);
+  const sleeve = g[0] * (1 - sstep(cuff - 0.003, cuff + 0.003, ax));
+  const shirt = (y >= shirtHem ? 1 : 0) * (1 - sstep(1.2, 1.25, y));
+  const leg = (y < shirtHem ? 1 : 0) * sstep(hem - 0.003, hem + 0.003, y) * (1 - shoe);
+  const tights = under > 0.01 && under < hem - 0.1 ? (y < hem ? 1 : 0) * sstep(under - 0.003, under + 0.003, y) * (1 - shoe) : 0;
+  return { sleeve, shirt, leg, tights };
+}
+export function kitPuffM(bp, shoe, g, cut) {
+  const [shirtHem, cuff, hem, knee] = cut, y = bp[1], ax = Math.abs(bp[0]), P = KIT_PUFF;
+  const m = kitGarments(bp, shoe, g, [shirtHem, cuff, hem]);
+  let off = m.sleeve * (P.sleeve[0] + (P.sleeve[1] - P.sleeve[0]) * sstep(cuff - 0.25, cuff, ax));
+  off = Math.max(off, (y >= shirtHem ? 1 : 0) * (1 - sstep(shirtHem + 0.04, shirtHem + 0.09, y)) * P.blouse * sstep(shirtHem - 0.004, shirtHem + 0.01, y) * (Math.abs(bp[0]) < 0.3 ? 1 : 0));
+  const long = hem < knee - 0.1;
+  const legOff = long ? P.trousers[0] + (P.trousers[1] - P.trousers[0]) * sstep(knee + 0.15, knee - 0.1, y)
+    : P.shorts[0] + (P.shorts[1] - P.shorts[0]) * sstep(hem + 0.25, hem, y);
+  return Math.max(off, m.leg * legOff);
+}
+// cloth bridges the body's hollows: the seat's cleft and the crotch's front are filled (pushed straight back or forward, m),
+// so a garment over the hips reads as one surface, not as the body under paint
+export const KIT_BRIDGE = Object.freeze({ seat: 0.032, spine: 0.012, front: 0.014 });
+const bridgeParts = (x, y, z) => {
+  const mid = 1 - sstep(0, 0.07, Math.abs(x)), backZ = sstep(-0.03, -0.08, z);
+  const seat = mid * backZ * sstep(0.82, 0.86, y) * (1 - sstep(0.98, 1.02, y));
+  const spine = mid * backZ * sstep(0.98, 1.02, y) * (1 - sstep(1.09, 1.12, y));
+  const front = mid * sstep(0.84, 0.88, y) * (1 - sstep(0.96, 1.0, y)) * sstep(0.02, 0.06, z);
+  return { seat, spine, front };
+};
+export function kitBridgeM(bp) {
+  const b = bridgeParts(bp[0], bp[1], bp[2]), K = KIT_BRIDGE;
+  return K.front * b.front - K.seat * b.seat - K.spine * b.spine;
+}
 const KIT_FN = `
+const KIT_SLEEVE = vec2f(${KIT_PUFF.sleeve.join(', ')}); const KIT_BLOUSE = ${KIT_PUFF.blouse};
+const KIT_SHORTS = vec2f(${KIT_PUFF.shorts.join(', ')}); const KIT_TROUSERS = vec2f(${KIT_PUFF.trousers.join(', ')});
+fn kitCut(ii: u32) -> vec4f { let o = ii * ${IREC}u; return vec4f(INS[o + 5u].w, INS[o + 6u].w, INS[o + 7u].w, INS[o + 8u].w); }
+// x the sleeve, y the shirt's body below the vest, z the leg (shorts or trousers), each 0-1
+fn kitMask(bp: vec3f, shoe: f32, g: vec2f, cut: vec4f) -> vec3f {
+  let y = bp.y; let ax = abs(bp.x);
+  let sleeve = g.x * (1.0 - smoothstep(cut.y - 0.003, cut.y + 0.003, ax));
+  let shirt = step(cut.x, y) * (1.0 - smoothstep(1.2, 1.25, y));
+  let leg = (1.0 - step(cut.x, y)) * smoothstep(cut.z - 0.003, cut.z + 0.003, y) * (1.0 - shoe);
+  return vec3f(sleeve, shirt, leg);
+}
+fn kitPuff(bp: vec3f, shoe: f32, g: vec2f, cut: vec4f) -> f32 {
+  let m = kitMask(bp, shoe, g, cut); let y = bp.y; let ax = abs(bp.x);
+  var off = m.x * mix(KIT_SLEEVE.x, KIT_SLEEVE.y, smoothstep(cut.y - 0.25, cut.y, ax));
+  off = max(off, step(cut.x, y) * (1.0 - smoothstep(cut.x + 0.04, cut.x + 0.09, y)) * KIT_BLOUSE * smoothstep(cut.x - 0.004, cut.x + 0.01, y) * step(ax, 0.3));
+  let legOff = select(mix(KIT_SHORTS.x, KIT_SHORTS.y, smoothstep(cut.z + 0.25, cut.z, y)), mix(KIT_TROUSERS.x, KIT_TROUSERS.y, smoothstep(cut.w + 0.15, cut.w - 0.1, y)), cut.z < cut.w - 0.1);
+  return max(off, m.z * legOff);
+}
+// x: the push along z (m), y: how far the normal turns to face straight back (-) or forward (+), so the filled hollow shades flat
+fn kitBridge(bp: vec3f) -> vec2f {
+  let mid = 1.0 - smoothstep(0.0, 0.07, abs(bp.x)); let y = bp.y; let backZ = smoothstep(-0.03, -0.08, bp.z);
+  let seat = mid * backZ * smoothstep(0.82, 0.86, y) * (1.0 - smoothstep(0.98, 1.02, y));
+  let spine = mid * backZ * smoothstep(0.98, 1.02, y) * (1.0 - smoothstep(1.09, 1.12, y));
+  let front = mid * smoothstep(0.84, 0.88, y) * (1.0 - smoothstep(0.96, 1.0, y)) * smoothstep(0.02, 0.06, bp.z);
+  return vec2f(${KIT_BRIDGE.front} * front - ${KIT_BRIDGE.seat} * seat - ${KIT_BRIDGE.spine} * spine, front - max(seat, spine));
+}
 fn kitOf(j: vec4u, w: vec4f) -> vec2f {
   var g = vec2f(0.0);
   for (var k = 0u; k < 4u; k++) {
@@ -144,7 +228,14 @@ ${KIT_FN}
 @vertex fn vsMirror(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, true); }
 fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool) -> KV {
   let base = bitcast<u32>(INS[ii * ${IREC}u + 3u].x);
-  let p0 = vec4f(p.xyz * ${(2.5).toFixed(1)}, 1.0); let n0 = vec4f(n.xyz, 0.0);
+  let b0 = p.xyz * ${(2.5).toFixed(1)};
+  // the sailing kit's loose cut: the body's skin pushed out along its normal where a garment hangs off it (the bind frame,
+  // so the volume rides the limb through the pose); nothing else moves
+  let kitOn = INS[ii * ${IREC}u + 4u].w > 1.5;
+  var gk = vec2f(0.0); var puff = 0.0; var bridge = vec2f(0.0);
+  if (kitOn && c.x == ${CLASSES.paddler_body}u) { gk = kitOf(j, w); puff = kitPuff(b0, f32(c.w) / 255.0, gk, kitCut(ii)); bridge = kitBridge(b0); }
+  let p0 = vec4f(b0 + normalize(n.xyz + vec3f(1e-6)) * puff + vec3f(0.0, 0.0, bridge.x), 1.0);
+  let n0 = vec4f(normalize(n.xyz + vec3f(0.0, 0.0, 2.0 * bridge.y) + vec3f(1e-6)), 0.0);
   var kp = vec3f(0.0); var kn = vec3f(0.0);
   for (var k = 0u; k < 4u; k++) {
     if (w[k] > 0.0) { let o = (base + j[k]) * 3u; let a = PAL[o]; let b = PAL[o + 1u]; let cc = PAL[o + 2u]; kp += w[k] * vec3f(dot(a, p0), dot(b, p0), dot(cc, p0)); kn += w[k] * vec3f(dot(a.xyz, n0.xyz), dot(b.xyz, n0.xyz), dot(cc.xyz, n0.xyz)); }
@@ -159,7 +250,7 @@ fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool)
   let i3 = INS[ii * ${IREC}u + 3u];
   o.cls = c.x; o.c = vec3f(c.yzw) / 255.0; o.yl = select(kp.y - i3.y, wp.y - i3.w, i3.z > 0.5); o.inst = ii; o.lp = kp;
   // the sailing kit's garment weights and the bind-frame point (the folds are drawn there, so they ride the limb, not the pose)
-  o.g = select(vec2f(0.0), kitOf(j, w), INS[ii * ${IREC}u + 4u].w > 1.5); o.bp = p0.xyz; return o;
+  o.g = select(vec2f(0.0), kitOf(j, w), kitOn); o.bp = b0; return o;
 }
 fn hash3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn vnoise3(p: vec3f) -> f32 {
@@ -196,7 +287,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
   var nS = nF;   // the shading normal (the sailing kit creases it)
-  var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0;
+  var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {
     case ${CLASSES.hull}u: {
       // the polyethylene shell (v1's materials.js): the kayak's colour; the non-slip pad's grooves darker; grime in the
@@ -226,23 +317,57 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     case ${CLASSES.kayak_paddle_blades}u: { alb = INS[I + 12u].rgb; rough = 0.5; }
     case ${CLASSES.paddler_body}u: {
       // v1's body: the skin tone (× 0.82, its diffuse under the swatch), the top, the shorts and the shoes painted by the
-      // garment weights; the knits a little rougher and sheened
+      // garment weights. Cloth is matte (rough 0.9, fabric 1: no sun highlight, a soft pale sheen at the grazing edge), the
+      // dark cloths lifted off black (albedo ≥ 0.045, as real dyed cotton); the skin soft (wrap light, a broad weak highlight)
       var b = INS[I + 9u].rgb * 0.82;
-      let kit = INS[I + 4u].w > 1.5;   // the sailing kit (KIT.sailing): the shell's sleeves and the trousers over the limbs
-      let gx = select(col.x, max(col.x, v.g.x), kit);
-      let gy = select(col.y, max(col.y, v.g.y) * (1.0 - gx), kit);   // the shell's hem over the trousers
-      if (kit) { b = mix(b, INS[I + 7u].rgb, gy); b = mix(b, INS[I + 6u].rgb, gx); }
-      else { b = mix(b, INS[I + 6u].rgb, gx); b = mix(b, INS[I + 7u].rgb, gy); }
-      b = mix(b, INS[I + 8u].rgb, col.z);
-      alb = b; rough = mix(0.58, 0.88, max(gx, max(gy, col.z))); sheen = 0.3;
+      let kit = INS[I + 4u].w > 1.5;   // the sailing kit (KIT.sailing): a sun shirt, shorts or loose trousers, cut at the kit's edges
+      var gx = col.x; var gy = col.y;
+      var cutLine = 1.0;   // 0 at a garment's edge (the hem, the cuff), for the worn edge and the hem's shadow on the skin
+      var bareLip = 0.0;   // the skin just under a hem or a cuff: the garment's lip shades it
+      var tights = 0.0;
       if (kit) {
-        // the shell a coated nylon (smoother, a stronger sheen at the grazing edge), the trousers a matte cloth; both creased in
-        // soft folds drawn in the bind frame (v.bp), so a fold rides its limb: a 4 cm wrinkle over an 11 cm crease
-        let cloth = max(gx, gy);
-        let fold = vec3f(vnoise3(v.bp * 26.0 + 1.7), vnoise3(v.bp * 26.0 + 9.2), vnoise3(v.bp * 26.0 + 4.4)) - 0.5;
-        let crease = vec3f(vnoise3(v.bp * 9.0 + 3.3), vnoise3(v.bp * 9.0 + 6.1), vnoise3(v.bp * 9.0 + 0.8)) - 0.5;
-        nS = normalize(nF + (fold * 0.35 + crease * 0.5) * cloth * mix(0.6, 1.0, gx));
-        rough = mix(rough, mix(0.72, 0.46, gx), cloth); sheen = mix(sheen, mix(0.35, 0.7, gx), cloth);
+        let cut = vec4f(INS[I + 5u].w, INS[I + 6u].w, INS[I + 7u].w, INS[I + 8u].w);
+        let m = kitMask(v.bp, col.z, v.g, cut);
+        gx = max(col.x * step(cut.x, v.bp.y), max(m.x, m.y)); gy = m.z * (1.0 - gx);   // the waistband where the cut puts it, over the tee's own
+        let dHem = select(1.0, abs(v.bp.y - cut.z), v.g.y > 0.5);
+        let dCuff = select(1.0, abs(abs(v.bp.x) - cut.y), v.g.x > 0.5);
+        let dShirt = abs(v.bp.y - cut.x);
+        cutLine = smoothstep(0.0, 0.014, min(min(dHem, dCuff), dShirt));
+        bareLip = (1.0 - max(gx, gy)) * (1.0 - smoothstep(0.0, 0.018, min(dHem, dCuff))) * (1.0 - col.z);
+        // a base layer under the shorts (INS[10].w its hem near the ankle, INS[12] its colour; 1 or 0: none): a matte knit to the ankle
+        let under = INS[I + 10u].w;
+        tights = select(0.0, (1.0 - step(cut.z, v.bp.y)) * smoothstep(under - 0.003, under + 0.003, v.bp.y) * (1.0 - col.z) * (1.0 - gx), under > 0.01 && under < cut.z - 0.1);
+        b = mix(b, INS[I + 12u].rgb, tights);
+        b = mix(b, INS[I + 7u].rgb, gy); b = mix(b, INS[I + 6u].rgb, gx);
+      } else { b = mix(b, INS[I + 6u].rgb, gx); b = mix(b, INS[I + 7u].rgb, gy); }
+      b = mix(b, INS[I + 8u].rgb, col.z);
+      let cloth = max(max(gx, gy), tights);
+      let clothK = max(cloth, col.z * 0.6);
+      // the weave: a fine mottle in the bind frame, gone once a pixel spans it
+      let fp = length(fwidth(v.bp));
+      let weave = (vnoise3(v.bp * 190.0) - 0.5) * (1.0 - smoothstep(0.0015, 0.005, fp));
+      b = mix(b, max(b, vec3f(0.045)) * (1.0 + 0.09 * weave), cloth);
+      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
+      if (kit) {
+        // the folds (m): a loose garment's long drape down the leg and the body, soft creases across the knee and the elbow,
+        // a gather at the shirt's hem; a wrinkle of a few millimetres, gone at a distance (the derivatives alias past it)
+        let cut = vec4f(INS[I + 5u].w, INS[I + 6u].w, INS[I + 7u].w, INS[I + 8u].w);
+        let elbow = INS[I + 9u].w;
+        let y = v.bp.y; let ax = abs(v.bp.x);
+        let drape = vnoise3(v.bp * vec3f(34.0, 3.2, 34.0)) - 0.5;
+        let wob = vnoise3(v.bp * 11.0 + 2.3);
+        let knee = exp(-pow((y - cut.w) / 0.07, 2.0)) * gy;
+        let elb = exp(-pow((ax - elbow) / 0.06, 2.0)) * v.g.x;
+        let gather = exp(-pow((y - cut.x - 0.04) / 0.05, 2.0)) * gx * step(ax, 0.3);
+        let crease = sin(y * 150.0 + wob * 7.0) * knee + sin(ax * 165.0 + wob * 7.0) * elb;
+        let gath = sin(atan2(v.bp.z, v.bp.x) * 22.0 + wob * 5.0) * gather;
+        let near = 1.0 - smoothstep(0.004, 0.012, fp);
+        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;
+        nS = bumpN(nF, v.world, h);
+        // the folds' valleys a shade darker, the ridges and the worn edges (a hem, a cuff) a little paler
+        let ridge = clamp(h / 0.004, -1.0, 1.0);
+        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));
+        alb *= 1.0 - 0.35 * bareLip;
       }
     }
     case ${CLASSES.paddler_pfd}u: {
@@ -254,19 +379,19 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       var pc = compensate(INS[I + 5u].rgb * (1.0 - channels * 0.22), nF, 1.0);
       pc = mix(pc, vec3f(0.03, 0.03, 0.035), max(zip, hem * 0.9));
       pc = mix(pc, vec3f(0.025, 0.025, 0.03), smoothstep(0.75, 0.8, col.z));
-      alb = pc; rough = 0.6 + channels * 0.15; sheen = 0.5;
+      alb = max(pc, vec3f(0.03)); rough = 0.72 + channels * 0.1; sheen = 0.5; fabric = 0.6;   // a nylon shell: a touch more sheen than cotton, no hot spot
     }
-    case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.7; }
+    case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3; }
     case ${CLASSES.paddler_brows}u: { alb = INS[I + 10u].rgb * 0.75; rough = 0.8; }
     case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; }
-    case ${CLASSES.paddler_hat}u: { alb = compensate(INS[I + 11u].rgb, nF, 0.7); rough = 0.85; sheen = 0.3; }
-    case ${CLASSES.paddler_shoe_l}u: { alb = mix(INS[I + 8u].rgb * 0.6, vec3f(0.22, 0.22, 0.21), col.x); rough = 0.8; }
+    case ${CLASSES.paddler_hat}u: { alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0; }   // a cotton twill cap
+    case ${CLASSES.paddler_shoe_l}u: { alb = mix(INS[I + 8u].rgb * 0.6, vec3f(0.22, 0.22, 0.21), col.x); rough = 0.8; fabric = 0.5; }
     case ${CLASSES.mid_torso}u: { alb = compensate(INS[I + 5u].rgb, nF, 1.0); rough = 0.8; }
     case ${CLASSES.mid_head}u: { alb = vec3f(0.0232, 0.0194, 0.0159); rough = 0.85; }
     case ${CLASSES.mid_paddle}u: { alb = vec3f(0.0168, 0.0319, 0.0685); rough = 0.5; }
     default: {}
   }
-  var lit = shade(v.world, nS, alb, rough, metal, sheen);
+  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
   // the last 2 cm under the waterline: into the water column's own colour (render/boat.js underwater)
   let d = max(-v.yl, 0.0); let T = exp(-WK * 2.4 * d) * 0.25;
   let column = WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * (alb * T + RINF * (1.0 - T));
