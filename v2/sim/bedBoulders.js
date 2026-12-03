@@ -52,7 +52,7 @@ export const BED3D = Object.freeze({
   // round 2 ("in the Tahoe photos I can even see some stones out of the water"): big stones at the waterline of the steep
   // shores, in clusters (a 60 m noise) and more round Fannette Island; each cell's candidate moved down the slope onto the waterline (-0.3 m), its centre in -1.0..+0.4 m (the shore line, where she
   // is aground long before), never sunk with distance (seen to `range` from the boat: a hero detail), the far mesh past `lod`
-  emerge: Object.freeze({ cell: 7, rMin: 0.5, rMax: 3.5, salt: 61.7, target: -0.3, h: [-1.0, 0.6], steep: [0.12, 0.35], density: 0.9, cluster: 90, isle: [0, 0, 170, 1.8], sink: 0.12, range: 1500, lone: 0.25, slab: 0.2,
+  emerge: Object.freeze({ cell: 7, rMin: 0.5, rMax: 3.5, salt: 61.7, target: -0.3, h: [-1.0, 0.6], steep: [0.12, 0.35], density: 0.9, cluster: 90, isle: [0, 0, 170, 4.0], isleFloor: 0.5, isleH: [-0.85, 0.5], sink: 0.12, range: 1500, lone: 0.25, slab: 0.2,
     moraine: 0.8 }),   //: inside the mouth's moraine (render/bed.js BIG.moraine) a gentle shore seeds clusters as a steep one × this
   lod: 70,                     // m: past this the stones draw the 80-triangle mesh (320 nearer)
 });

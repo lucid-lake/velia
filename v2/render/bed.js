@@ -18,6 +18,7 @@
 import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits } from '../../src/waters/clarity-optics.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { BIG } from '../sim/bedBoulders.js';
+import { SHELF, SHELF_ZONE_WGSL, SHELF_KEEP_WGSL, BLOCK_WGSL, SHELF_PAINT_WGSL } from './shelfBlocks.js';
 
 export { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits };
 export const WOBBLE = 0.06;        // how much of the surface's slope the bed's detail is read through (v1)
@@ -123,13 +124,21 @@ fn warpOf(x: f32, z: f32) -> vec2f {
 export const BED_HASH_WGSL = `fn hash2(p: vec2f) -> vec2f { return fract(sin(vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)))) * 43758.5453); }`;
 // the painted big layer's stone in a cell (bedLayer's first lines and the BIG branch's density, the same expressions): its
 // centre, radius, the presence hash and the stretch; the 3D scatter (render/rocks.js) calls it at the cell's centre
-export const BED_CELL_WGSL = `
-struct BedCell { c: vec2f, r: f32, hx: f32, st: f32 }
+// zone 1: a stone of Fannette's shelf (render/shelfBlocks.js: a granite block, shrunk by its own share, kept by the clusters'
+// share `keep`, with room for its corners inside the cell); elsewhere keep is 1 and the stone is the dome it was
+export const BED_CELL_WGSL = `${SHELF_ZONE_WGSL}${SHELF_KEEP_WGSL}
+struct BedCell { c: vec2f, r: f32, hx: f32, st: f32, keep: f32, zone: f32 }
 fn bedCellAt(id: vec2f, cell: f32, rMin: f32, rMax: f32, salt: f32) -> BedCell {
   let h1 = hash2(id + salt); let h2 = hash2(id + salt + 17.31);
-  let r = mix(rMin, rMax, h1.y);
-  let room = max(cell * 0.5 - r, 0.0);
-  var o: BedCell; o.c = (id + 0.5) * cell + (h2 - 0.5) * 2.0 * room; o.r = r; o.hx = h1.x; o.st = mix(0.78, 1.22, h2.y);
+  var r = mix(rMin, rMax, h1.y);
+  var room = max(cell * 0.5 - r, 0.0);
+  var o: BedCell; o.keep = 1.0; o.zone = shelfZone((id + 0.5) * cell);
+  if (o.zone > 0.5) {
+    o.keep = shelfKeep((id + 0.5) * cell, r);
+    r *= mix(${SHELF.shrink[0].toFixed(2)}, ${SHELF.shrink[1].toFixed(2)}, pow(hash2(id + salt + 31.7).y, 1.5));
+    room = max(cell * 0.5 - r * ${SHELF.fit.toFixed(2)}, 0.0);
+  }
+  o.c = (id + 0.5) * cell + (h2 - 0.5) * 2.0 * room; o.r = r; o.hx = h1.x; o.st = mix(0.78, 1.22, h2.y);
   return o;
 }
 fn bedPatchy(pd: vec2f) -> f32 { return smoothstep(0.25, 0.75, (sin(pd.x * 0.021 + 1.3) * sin(pd.y * 0.017 - 0.4) + sin((pd.x + pd.y) * 0.013 + 2.1)) * 0.25 + 0.5); }`;
@@ -166,8 +175,16 @@ ${WARP_WGSL}
 ${CAUSTIC_WGSL}
 ${BED_HASH_WGSL}
 ${BED_MORAINE_WGSL}
+${BED_CELL_WGSL}
+${BLOCK_WGSL}
+${SHELF_PAINT_WGSL}
+// a big layer's stone: a granite block inside the shelf's zone (render/shelfBlocks.js), the rounded boulder elsewhere
+fn bigLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, salt: f32, density: f32, sunU: vec3f, soft: f32, dep: f32) -> BL {
+  if (shelfZone((floor(p / cell) + 0.5) * cell) > 0.5) { return shelfBlock(p, cell, rMin, rMax, flat, salt, density, sunU, soft, dep); }
+  return bedLayer(p, cell, rMin, rMax, flat, true, salt, density, sunU, soft, BG_LUMP);
+}
 // one rounded-boulder layer at bed point p: inside (soft), height, normal, tone, shadeC + contact shade (v1's layer())
-struct BL { m: f32, h: f32, n: vec3f, tone: f32, shadeC: f32, contact: f32 }
+struct BL { m: f32, h: f32, n: vec3f, tone: f32, shadeC: f32, contact: f32, k: f32 }   // k: the stone's own albedo share at the point (a shelf block's joints; 1 elsewhere)
 fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, salt: f32, density: f32, sunU: vec3f, soft: f32, lump: f32) -> BL {
   let id = floor(p / cell);
   let h1 = hash2(id + salt); let h2 = hash2(id + salt + 17.31);
@@ -181,7 +198,7 @@ fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, sa
   // cost: nothing to draw in an empty cell, or past the contact ring (rho2 2.4) and the shadow's disk: the
   // stretch keeps at least 0.78 of a distance, the lumps move the rim at most 0.23 r × lump
   let reach = max((1.55 + 0.23 * lump) * r, (1.0 + 0.23 * lump) * r + length(off)) / 0.78;
-  if (pres == 0.0 || dot(q0, q0) > reach * reach) { return BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), h2.x, 0.0, 0.0); }
+  if (pres == 0.0 || dot(q0, q0) > reach * reach) { return BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), h2.x, 0.0, 0.0, 1.0); }
   // not a disc: stretched one way, lumpy round its rim
   let st = mix(0.78, 1.22, h2.y);
   let q1 = vec2f(q0.x * st, q0.y / st);
@@ -203,11 +220,12 @@ fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, sa
   let shadeC = (1.0 - smoothstep(0.75, 1.0, rs * rs / (r * r))) * pres * (1.0 - m);
   // a tight dark line where sand meets rock (a wide soft ring drew a round halo round every stone, a dark disc through the water)
   let contact = (1.0 - smoothstep(1.0, BG_CONTACT, rho2)) * pres * (1.0 - m);
-  return BL(m, a * sq * pres, n, h2.x, shadeC, contact);
+  return BL(m, a * sq * pres, n, h2.x, shadeC, contact, 1.0);
 }
 // rock (the Emerald Bay photos): granite under a mossy periphyton film, dark green-teal, each stone its own
 // shade, about one in six a paler, cleaner grey granite; a speckle and a weathered blotch; the film thins on the steep flanks
 fn rockAlbedo(p: vec2f, L: BL, blur: f32, dep: f32) -> vec3f {
+  if (L.tone >= 2.0) { return shelfPaintAlbedo(p, L.tone - 2.0, L.n, blur, dep) * L.k; }   // a block of the shelf
   let speck = sin(p.x * 7.3 + L.tone * 20.0) * sin(p.y * 6.1 - L.tone * 13.0) * (0.12 * (1.0 - smoothstep(0.03, 0.1, blur))) + 1.0;
   let blotch = (sin(p.x * 1.7 + L.tone * 31.0) * sin(p.y * 1.3 - L.tone * 17.0) + sin((p.x + p.y) * 3.3 + L.tone * 9.0) * 0.5) * 0.12 * (1.0 - smoothstep(0.3, 1.0, blur)) + 1.0;
   let film = mix(0.5, 0.5 + 0.5 * sin(p.x * 0.9 + L.tone * 21.0) * sin(p.y * 1.1 - L.tone * 13.0), 1.0 - smoothstep(0.4, 1.2, blur));
@@ -321,15 +339,15 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     if (BED_BIG && M.bed.x > 0.5) {
       // four packed layers (BIG), the highest dome wins where they meet; patchy thins them only a little (the photos' fields are dense)
       let dk = rocky * (patchy * BG_PATCHY + 1.0 - BG_PATCHY) * bigDepthK(dep);
-      let b1 = bedLayer(pd, BG_CELL1, BG_R01, BG_R11, BG_FLAT1, true, BG_SALT1, BG_DENS1 * dk, sunU, blur, BG_LUMP);
-      var b2 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
-      if (blur < BG_BLUR2) { b2 = bedLayer(pd, BG_CELL2, BG_R02, BG_R12, BG_FLAT2, true, BG_SALT2, BG_DENS2 * dk * (1.0 - smoothstep(BG_BLUR2 * 0.6, BG_BLUR2, blur)), sunU, blur, BG_LUMP); }
-      var b3 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
-      var b4 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
+      let b1 = bigLayer(pd, BG_CELL1, BG_R01, BG_R11, BG_FLAT1, BG_SALT1, BG_DENS1 * dk, sunU, blur, dep);
+      var b2 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
+      if (blur < BG_BLUR2) { b2 = bigLayer(pd, BG_CELL2, BG_R02, BG_R12, BG_FLAT2, BG_SALT2, BG_DENS2 * dk * (1.0 - smoothstep(BG_BLUR2 * 0.6, BG_BLUR2, blur)), sunU, blur, dep); }
+      var b3 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
+      var b4 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
       if (blur < BG_BLUR3) {
         let f3 = BG_DENS3 * dk * (1.0 - smoothstep(BG_BLUR3 * 0.6, BG_BLUR3, blur));
-        b3 = bedLayer(pd, BG_CELL3, BG_R03, BG_R13, BG_FLAT3, true, BG_SALT3, f3, sunU, blur, BG_LUMP);
-        b4 = bedLayer(pd, BG_CELL4, BG_R04, BG_R14, BG_FLAT4, true, BG_SALT4, f3 * BG_DENS4, sunU, blur, BG_LUMP);
+        b3 = bigLayer(pd, BG_CELL3, BG_R03, BG_R13, BG_FLAT3, BG_SALT3, f3, sunU, blur, dep);
+        b4 = bigLayer(pd, BG_CELL4, BG_R04, BG_R14, BG_FLAT4, BG_SALT4, f3 * BG_DENS4, sunU, blur, dep);
         let m3 = max(b3.m, b4.m); let s3 = max(b3.shadeC * (1.0 - b4.m), b4.shadeC * (1.0 - b3.m)); let c3 = max(b3.contact * (1.0 - b4.m), b4.contact * (1.0 - b3.m));
         if (b4.h > b3.h) { b3 = b4; }
         b3.m = m3; b3.shadeC = s3; b3.contact = c3;   // the third and fourth sets as one (the higher dome's shape)
@@ -346,7 +364,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
       bo = bedLayer(pd, BO_CELL, BO_R0, BO_R1, BO_FLAT, true, 3.7, dB, sunU, 0.0, 1.0);
     }
     var sandA = BSAND; var nSand = vec3f(0.0, 1.0, 0.0);
-    var co = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
+    var co = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
     if (wNear > 0.0) {
       let dC = 0.5 * (patchy * 0.6 + 0.4) * (1.0 - smoothstep(CO_D0, CO_D1, dep)) * (1.0 - bo.m) * (1.0 - smoothstep(0.04, 0.12, blur));
       if (blur < 0.12 && M.bed2.x > 0.5) { co = bedLayer(pd, CO_CELL, CO_R0, CO_R1, CO_FLAT, false, 11.9, dC, sunU, 0.0, 1.0); }   // the cobbles only where the pixel can show them (dC is 0 past this blur anyway)
@@ -381,7 +399,8 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     }
     rockM = rm;
     // the baked bed's own tone (sand to silt with depth, its noise) carries the sand's colour: the bed's mean x the bake's shade
-    albedo = mix(aMean * shade, a * shade, mix(fade, fadeBig, rm));
+    // a shelf block keeps its own tone through the scatter (washed to the bed's mean, only its shadow line was left: an outline)
+    albedo = mix(aMean * shade, a * shade, mix(fade, max(fadeBig, select(0.0, 0.8, bo.tone >= 2.0)), rm));
     let nn = normalize(nB); let lambert = max(dot(nn, sunU), 0.0) / sunDownY;
     dirF = mix(1.0, lambert * (1.0 - shadeC * 0.85), fadeBig);
     amb = mix(1.0, (1.0 - contact * 0.45) * mix(1.0, nn.y * 0.65 + 0.35, rm), fadeBig);
