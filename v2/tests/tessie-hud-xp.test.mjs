@@ -44,7 +44,7 @@ test('the badge and the bar sit over the skills row at every layout: the bar the
     const mid = X.bar.bottom + X.bar.h / 2, bmid = X.badge.bottom + X.badge.size / 2;
     assert.ok(Math.abs(mid - bmid) <= 1, `${tag}: the bar runs through the badge's middle`);
     assert.ok(X.growBottom >= X.bar.bottom + X.bar.h + 4, `${tag}: the chevrons above the bar`);
-    if (!tablet) assert.ok(X.badge.left > L.depth.left + L.depth.size, `${tag}: the badge clear of the depth dial`);
+    if (!tablet) assert.ok(X.badge.left > L.sonar.left + L.sonar.size, `${tag}: the badge clear of the left dial (the sonar)`);
   }
   assert.deepEqual(xpLayout({ left: 456, bottom: 22, slot: 64, width: 368 }), { badge: { left: 410, bottom: 80, size: 36 }, bar: { left: 442, bottom: 95, width: 382, h: 6 }, growBottom: 106 });
   assert.equal(HUD.xp.badge, 36);

@@ -1,6 +1,6 @@
 // Every activity's two dials stand in the same two spots (the activities' pattern): under the top bar, the left dial in the top-left
-// corner (where am I: Sail's Chart, Tessie's depth and heading) and the right dial in the top-right corner (what is round me: Sail's
-// Coach, Tessie's sonar), each 0.8 x --lk-d (176 px at 1280 x 720, 264 at 1920 x 1080), 16 px from the edges and the safe areas. A
+// corner (Sail's Chart; Tessie's sonar over the same chart ground) and the right dial in the top-right corner (Sail's Coach; Tessie's
+// depth and heading), each 0.8 x --lk-d (176 px at 1280 x 720, 264 at 1920 x 1080), 16 px from the edges and the safe areas. A
 // tablet stacks the right dial under the left one (its skipper's line is wider), leaving room for both PRO bezels. One module, read by
 // ui/dialsSky.js (Sail's Chart and Coach) and ui/tessieHud.js (her dials); a new activity places its pair with dialSpotCss.
 import { BEZEL } from '../../src/ui/proBezel.js';

@@ -1,7 +1,8 @@
 // Play as Tessie on the page (owner, 2026-11-20, every default approved). Her chunk only
-// (living/tessie.js re-exports it), made by main.js where feature('playTessie') is on: a phone never loads a line of it.
-//   the swap      one state (as 'boat' | 'tessie', entered from the menu's Boat plate, T (or a tap on the skipper's line
-//                 "Tessie's up." on a tablet) while she shows herself, or "Be Tessie" on her chart mark); the skipper sails the Halcyon away from her while you are her (sim/tessieFlee.js); T swaps back
+// (living/tessiePlay.js, her activity row's chunk: engine/activities.js), made by the activity switch on her first pick where
+// feature('playTessie') is on: a phone never loads a line of it.
+//   the swap      one state (as 'boat' | 'tessie', entered from the menu's activity pick, T (the activity switch: any time in play; the
+//                 glide down to her where she shows herself, else she is placed off the boat), or "Be Tessie" on her chart mark); the skipper sails the Halcyon away from her
 //   her hands     W S A D / arrows, Space or a left click on the water (the bite), T (back), C (first ↔ third person); the boat's keys do nothing
 //                 while you are her (one key map per vessel). The owner's final scheme (2026-11-20): drag to look (the camera's pitch steers
 //                 her depth), W A S D swim about the camera, Shift dashes (a press, 1.8 s, then a 4.5 s cooldown), Space (or a
@@ -101,7 +102,7 @@ export const SKILL_FX = Object.freeze({
   leap: Object.freeze({ swellS: 3.4, swell: Object.freeze({ speed: 9, maxR: 24, amp: 0.8, width: 2.0 }), churnS: 3.6, churn: Object.freeze({ r: 4, amp: 1, grow: 1.5 }) }),
 });
 const LURE_LINES = 0;   // skills v2: no lines from the lured boats (the world tells it)
-export const TESSIE_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyT', 'KeyC', 'KeyE', 'KeyQ', 'Digit1']);   // phase 2a: E rises, Q sinks
+export const TESSIE_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'KeyE', 'KeyQ', 'Digit1']);   // phase 2a: E rises, Q sinks; no T: the activity switch's (engine/activitySwitch.js)
 // the boat's keys: nothing while you are her (F: the bite's old second key, owner 2026-11-24: Space and the click are enough; R, Q, E, Z, X, Y, K, G, I, J, U, + and −; B, ` and 0 too)
 const INERT = new Set(['KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyY', 'KeyK', 'KeyG', 'KeyI', 'KeyJ', 'KeyU', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyB', 'Backquote', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);   // Digit2 … 5: the skills row's slots (flag off: reserved, they do nothing)
 const COUNT_KEY = 'lakeshore.tessie.knocks.v1';   // her lines' once-ever marks are the lean skipper's store now (v2/ui/leanSkipper.js 'tip.tessie.*')
@@ -141,14 +142,12 @@ export const MARKED_LINE = Object.freeze({ kind: 'tip.tessie.marked', text: 'Son
 const HALCYON = { L: 8.5, B: 3.0 }, BUSY_HULL = { L: 8.5, B: 3.0 }, GLASS = { L: 12.2, B: 3.8 };
 export const PLAYER = Object.freeze({ offM: 150, veilOut: 0.22, veilIn: 0.4, reachDelayS: 2, reachM: [100, 90, 115, 80, 125], reachConeDeg: 20, nextDelayS: 6, nextNearM: 220, nextM: Object.freeze([170, 150, 190, 130, 210]), holdNearM: 30, dialM: 20, arrowV: 0.2, lookUpM: 6, fastS: 3, chevV: Object.freeze([1.5, 6.5, 15]), dashLineS: 2 });   // nextDelayS, nextNearM, nextM: the RPG's next boat after a wreck (6 s on, none upright and fresh within 220 m: one laid 130–210 m ahead)   // dashLineS: a boat in her corners out of reach this long, once ever: the dash's line   //: the fast line after 3 s swimming at the surface; the speed chevrons lit past 1.5, 6.5 and 15 m/s   // phase 2a: the dial's 0–20 m, its ▲/▼ past 0.2 m/s, the first dive's line, the first time past 6 m
 
-const MARK = '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M2 15c3-1 4-6 7-6s3 5 6 5 3-6 6-6c2 0 3 2 3 4M24 12c1-4 1-8 4-9 1.5-.5 2.5.6 2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 17.5h30" stroke="currentColor" stroke-width="1" opacity=".55"/></svg>';
-const BOAT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M12 4l6 11h-6M11 6L6 15h5"/><path d="M3 18h18l-2 3H6z"/></svg>';
 // the boat's own HUD, gone while you are her and back when you give her back (owner, 2026-11-21: the instrument plate's COG, TWS, TWA,
 // VMG, HEEL, RUD showed while playing as Tessie): the nav column's instruments, the cockpit's DOM (its 3D station folds by sail.js
 // dashHidden), the chart, the trim readouts and the Pro recess, the throttle's word, the dock, the first sail's coaching chips, the
 // Calm HUD's "show the helm" mark and fold tab, the hands, Sail's key legend, the bar's mode pills
 const BOAT_HUD = Object.freeze(['#hands', '.lk-nav', '.lk-chart', '.lk-cv', '.lk-puck', '.lk-tackb', '.lk-cp', '.lk-cpx', '.lk-thr', '.lk-dock', '.lk-tp',
-  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill:not(.lk-tsw)', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
+  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
 const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:none;font:400 15px/1.2 var(--lk-ui,system-ui);color:var(--lk-ink,#f3ecdc)}
 #lk-tplay [hidden]{display:none!important}
 #lk-tplay .tp-aim{position:absolute;left:0;top:0;width:0;height:0}
@@ -213,18 +212,9 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 html[data-tessie-play].lk-calm-bar .lk-view{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off{opacity:1!important;transform:none!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off .isl,html[data-tessie-play] .lk-view.off .isl *{pointer-events:auto!important}   /* the bar stays while you are her (her keys never wake the Calm HUD) */
-${BOAT_HUD.map((q) => `html[data-tessie-play] ${q}`).join(',')}{display:none!important}
-.lk-view .pill.lk-tsw{display:none}
-html[data-tessie-play] .lk-view .pill.lk-tsw{display:flex}
-.lk-view .pill.lk-tsw .seg svg{fill:none;stroke:currentColor;stroke-width:1.7}
-.lk-view .pill.lk-tsw .seg.on,.lk-view .pill.lk-tsw .seg.on:hover{background:var(--lk-lit-fill);color:var(--lk-lit-ink);box-shadow:inset 0 0 0 var(--lk-line) var(--lk-lit);opacity:1}   /* who you are is a choice: lit amber (the Boat | Helm view keeps cream) */`;
+${BOAT_HUD.map((q) => `html[data-tessie-play] ${q}`).join(',')}{display:none!important}`;
 
-// the top bar's who-you-are switch (decision A: Halcyon | Tessie, the panel's order; decision D: the one you are lit, .on, amber)
-export const SWITCH_ORDER = Object.freeze(['halcyon', 'tessie']);
-export function topSwitchHtml(as = 'tessie') {
-  const icon = { halcyon: BOAT_ICON, tessie: MARK.replace('viewBox="0 0 32 20"', 'viewBox="0 0 32 20" style="width:26px"') }, name = { halcyon: 'Halcyon', tessie: 'Tessie' };
-  return SWITCH_ORDER.map((id) => `<button type="button" class="seg${id === as ? ' on' : ''}" data-tw="${id}" aria-pressed="${id === as}" aria-label="${name[id]} (T)">${icon[id]}<span class="w">${name[id]}</span></button>`).join('');
-}
+// the top bar's who-you-are switch went: one activity button on the bar opens the activity wheel (v2/ui/activityWheel.js)
 
 // Her lines on Sail's skipper line (the UI audit, owner 2026-11-21: "we used the skipper lines format for hint always"): each goes
 // through hint.note with its 'tip.tessie.*' kind, so the lean skipper decides (v2/ui/leanSkipper.js: once ever, the 20 s gap, nothing
@@ -250,41 +240,6 @@ export function createTipQueue({ hint = () => null, active = () => true, onShown
       }
     },
     get waiting() { return [...want.keys()]; },
-  };
-}
-
-// "Tessie's up." (owner, 2026-11-24: one skipper line in place of the Be Tessie pill): when she shows herself near the boat (the swap's
-// window, W.pill), the skipper's line says so with the way in: "[T] to be her", or on a tablet "Tap here to be her." with the line itself
-// as the tap target. The lean skipper decides when (v2/ui/leanSkipper.js 'tip.tessie.be', LEAN_REPEAT): the first sighting of a session,
-// then later sightings at most every 4 min, at most 3 a session; it jumps the 20 s gap (the only door in: a sighting lasts seconds) and
-// waits out a busy moment at most 3 s (leanSkipper.js LEAN_JUMP). The first swap by T or the tap
-// retires it for good (the lean store). Asked once per sighting: a sighting that ends before a quiet moment drops it.
-// onShown: the line is up (the player keeps the swap's window open while it can be read: W.hold).
-//   const L = createBeLine({ hint: () => controlsHint, touch: () => tablet, onTap, onShown });  L.step(dt, up); L.retire()
-export const BE_LINE = Object.freeze({ kind: 'tip.tessie.be', keys: "Tessie's up. [T] to be her.", touch: "Tessie's up. Tap here to be her." });
-export function createBeLine({ hint = () => null, touch = () => false, onTap = null, onShown = null, askS = 1 } = {}) {
-  let was = false, want = false, wait = 0, shown = 0;
-  const lean = () => hint()?.phoneQuiet ?? null;
-  const retired = () => false;   // every sighting (owner, 2026-12-01): no longer retired by a swap; an old stored retirement is ignored
-  const count = () => { const c = lean()?.state?.counts; return c ? c[BE_LINE.kind] ?? 0 : null; };   // null: no lean store to ask
-  return {
-    step(dt, up) {
-      up = !!up;
-      if (up && !was) { want = !retired(); wait = 0; }   // a new sighting
-      if (!up && was) { want = false; hint()?.drop?.(BE_LINE.kind); }   // she is gone: so is the line
-      was = up; wait -= dt;
-      if (!want || !up || wait > 0) return;
-      wait = askS;
-      const h = hint(); if (!h?.note) return;
-      if (retired()) { want = false; return; }
-      const tablet = !!touch(), c0 = count();
-      h.note(capLine(tablet ? BE_LINE.touch : BE_LINE.keys), '', null, { kind: BE_LINE.kind, ...(tablet && onTap ? { onTap } : {}) });
-      const c1 = count();
-      if (c0 == null || c1 > c0) { want = false; shown++; onShown?.(); }   // shown (the lean counted it), or no lean to ask: asked once
-    },
-    retire() { want = false; lean()?.retire?.(BE_LINE.kind); hint()?.drop?.(BE_LINE.kind); },
-    hide() { want = false; hint()?.drop?.(BE_LINE.kind); },   // she's swapped in: the line goes for this sighting only
-    get waiting() { return want; }, get shown() { return shown; },
   };
 }
 
@@ -386,7 +341,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const svc = () => services?.() ?? null;
 
   // ---- the DOM (made on the first frame that needs it) ----
-  let el = null, sw = null;
+  let el = null;
   const q = (s) => el?.querySelector(s);
   function dom() {
     if (el || !doc?.body) return el;
@@ -410,7 +365,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     }
     doc.body.appendChild(el);
     //: the sonar, the skills row (a tablet taps DASH to dash), her keys on the right edge
-    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); } });
+    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); },
+      map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? false });   // the sonar's ground: Sail's chart (src/ui/chartplotter.js drawMap)
     hud?.show(false);
     if (bounty) {
       hud?.level(bounty.legend());
@@ -439,23 +395,11 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     for (const t of ['pointerup', 'pointercancel']) look.addEventListener(t, (e) => { if (lk && e.pointerId === lk.id) lk = null; });
     return el;
   }
-  // the top bar's Halcyon | Tessie (decision A: the panel's order), in the Boat | Helm pill's place while you are her; Tessie lit (.on, amber)
-  function topSwitch() {
-    if (sw || !doc) return sw;
-    const pill = doc.querySelector('.lk-view .pill'); if (!pill) return null;
-    sw = doc.createElement('div'); sw.className = 'pill lk-tsw'; sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Who you are');
-    sw.innerHTML = topSwitchHtml('tessie');
-    pill.parentNode.insertBefore(sw, pill);
-    sw.addEventListener('click', (e) => { const b = e.target.closest?.('[data-tw]'); e.stopPropagation(); if (b?.dataset.tw === 'halcyon') self.back(); });
-    return sw;
-  }
   // her lines are the skipper's line (createTipQueue below; the UI audit, owner 2026-11-21)
   const hintSvc = () => svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint ?? null;
   const tips = createTipQueue({ hint: hintSvc, active: () => W.as === 'tessie', onShown: (kind) => { log.tips.push(kind); if (kind === MOVED_LINE.kind) bounty?.clearMoved?.(); } });
   const tip = (kind, text) => tips.want(kind, text), stepTips = (dt) => tips.step(dt);
   const tipSeen = (kind) => tips.waiting.includes(kind) || !!hintSvc()?.phoneQuiet?.state?.seen?.includes?.(kind);   // phase 6: asked already, or shown (the lean store)
-  // she shows herself: the skipper's line says so, with the way in (a tablet: the line is the tap target)
-  const beLine = createBeLine({ hint: hintSvc, touch, onTap: () => self.become('swap'), onShown: () => W.hold() });   // the line may come late in a sighting: T read off it still swaps
 
   // ---- the keys (capture: before every other listener; the boat's keys stop here while you are her) ----
   const onKey = (e) => {
@@ -465,10 +409,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey || typing()) return;
-    if (W.as !== 'tessie') {
-      if (e.code === 'KeyT' && !e.repeat && W.pill && !cardUp()) { e.preventDefault(); e.stopImmediatePropagation(); self.become('swap'); }
-      return;
-    }
+    if (W.as !== 'tessie') return;   // T is the activity switch's (engine/activitySwitch.js), in Sail and as her
     if (cardUp()) return;
     if (e.target?.classList?.contains?.('tp-grow') && (e.code === 'Enter' || e.code === 'Space')) return;   // a focused ▲ keeps Enter and Space for itself; every other key still plays   // a focused "+": Enter and Space press it, not the game
     if (bounty && !e.repeat && cheatCode.feed(e.code)) setCheat(!cheatOn.v);   // the typed code (its letters are inert below)
@@ -484,8 +425,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       held.add(e.code); hud?.count(e.code);   // the legend learns
       if (e.code === 'Space') pulse = true;   // the bite: a tap shorter than a frame still bites
       if (skillOfCode(e.code) === 'dash') dashPulse = true;   // the dash: Shift or the slot's 1 (owner, 2026-11-21: the skills row is an RPG bar)   // the dash: a press, even one shorter than a frame
-      if (e.code === 'KeyT') self.back();
-      else if (e.code === 'KeyC') view = view === 'first' ? 'third' : 'first';   //: C toggles her eyes and the view behind her; kept for the visit
+      if (e.code === 'KeyC') view = view === 'first' ? 'third' : 'first';   //: C toggles her eyes and the view behind her; kept for the visit
     } else if (INERT.has(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
   const onKeyUp = (e) => { held.delete(e.code); };
@@ -1113,14 +1053,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (world) world.el.toggleAttribute('hidden', !on);   // (an svg element has no hidden property: the attribute)
       if (!on) q('.tp-ghost').toggleAttribute('hidden', true);
     }
-    if (on) topSwitch();
     (svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint)?.hush?.(on);   // the skipper's sail lines say nothing while you are her (notes pass: her own lines, tip())
     svc()?.get?.('vesselPick')?.set?.(on ? 'tessie' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');   // given back: the boat's HUD returns awake (BOAT_HUD), not faded by the Calm HUD's idle clock
   }
   function veilSwap(fn) { if (veil) { veil(1, PLAYER.veilOut); veilT = { t: PLAYER.veilOut + 0.05, fn }; } else fn(); }
   const self = {
-    get active() { return W.as === 'tessie'; }, get as() { return W.as; }, get pill() { return W.pill; }, beLine, ctl: C, hits: H, swap: W, cam,
+    get active() { return W.as === 'tessie'; }, get as() { return W.as; }, get pill() { return W.pill; }, ctl: C, hits: H, swap: W, cam,
     get knocks() { return knockTotal; },
     get bounty() { return bounty; },   // the RPG's (null without ?tessierpg=1)
     get hud() { return hud; },   // her HUD (v2/ui/tessieHud.js mountHud), for the page tests and stills
@@ -1143,12 +1082,14 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     ctx() { return { on: true, mode: mode(), race: !!race(), knocked: !!knocked(), card: cardUp(), revenge: !!plugin.revenge?.active }; },
     become(entry = 'swap', at = null) {
       if (W.as === 'tessie') return { ok: false, why: 'already' };
+      // T (the activity switch) works any time in play: the glide down to her where she shows herself near the boat (the swap's window,
+      // read now: a player just made has not stepped yet), else she is placed off the boat as the menu's Dive in places her
+      if (entry === 'swap' && !W.pill) { const sg = sighting(); W.step(0, { ...self.ctx(), shown: sg.shown, distM: sg.distM }); if (!W.pill) entry = 'menu'; }
       const why = W.can(entry, self.ctx()); if (why) return { ok: false, why };
       if (!plugin.render?.ready) { if (entry !== 'swap') pendingEntry = entry; return { ok: false, why: 'loading' }; }   // the menu's or the chart's entry waits for her model
       const s = B.state, place = entry === 'swap' ? null : at ?? spotBy(s);
       const go = () => {
         W.become(entry);
-        if (entry === 'swap') beLine.hide();   // T or the line's tap: the line goes for this sighting; the next sighting asks again (owner, 2026-12-01)
         if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift); }
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
@@ -1204,21 +1145,14 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       clock += dt;
       if (!provided) { const S = svc(); if (S?.provide) { S.provide('tessiePlay', self); provided = true; } }
       if (veilT) { veilT.t -= dt; if (veilT.t <= 0) { const f = veilT.fn; veilT = null; f?.(); veil?.(0, PLAYER.veilIn); } }
-      // the menu's Boat plate: closing the card applies the pick (Dive in, Resume)
+      // the chart's Be Tessie: closing the card enters her there (the menu's own pick is the activity switch's: engine/activitySwitch.js)
       const card = cardUp();
-      if (prevCard && !card) {
-        const pick = svc()?.get?.('vesselPick');
-        const want = pick?.get?.();
-        if (pendingChart) { pendingChart = false; self.become('chart'); }
-        else if (want === 'tessie' && W.as === 'boat') self.become('menu');
-        else if (want === 'halcyon' && W.as === 'tessie') self.back({ cut: true });
-      }
+      if (prevCard && !card && pendingChart) { pendingChart = false; self.become('chart'); }
       prevCard = card;
       if (W.as === 'tessie' && (race() || isRace(mode()))) self.back({ cut: true });
       if (pendingEntry && W.as === 'boat' && !card && plugin.render?.ready) { const e = pendingEntry; pendingEntry = null; self.become(e); }
       const sg = sighting();
       W.step(dt, { ...self.ctx(), shown: sg.shown, distM: sg.distM });
-      beLine.step(dt, W.pill && W.as === 'boat');   // "Tessie's up. [T] to be her." on the skipper's line (createBeLine)
       if (holdTip > 0) { holdTip -= dt; if (holdTip <= 0) tip('tip.tessie.swim', touch() ? PLAY_LINES.tipTouch : PLAY_LINES.tip); }
       stepTips(dt);
       // phase 2a's two lines, each once: the first dive's (at the surface in water deep enough, after the tip), the first time past 6 m
@@ -1323,7 +1257,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     },
     stats() {
       return { as: W.as, entry: W.entry, pill: W.pill, view, viewK: cam.state.viewK, fleeOn, knocks: knockTotal, under: lastUnder ? { ...lastUnder } : null, look: +cam.look.toFixed(4), eye: lastPose?.pos ? lastPose.pos.map((v) => +v.toFixed(2)) : null, ctl: { ...C.state, lunge: C.state.lunge ? { phase: C.state.lunge.phase, kind: C.state.lunge.kind, t: +C.state.lunge.t.toFixed(2), target: C.state.lunge.target?.id ?? null } : null, bite: C.state.bite ? { kind: C.state.bite.kind, t: +C.state.bite.t.toFixed(2), target: C.state.bite.target?.id ?? null, locked: C.state.bite.locked, hit: C.state.bite.hit } : null, strike: C.state.strike }, lock: lastLock ? { ...lastLock, k: +lastLock.k.toFixed(2) } : null, bite: sim.biteState ? { kind: sim.biteState.kind, phase: sim.biteState.phase, t: +sim.biteState.t.toFixed(2), gape: +(sim.state.gape ?? 0).toFixed(3) } : null,
-        focus: focus.stats(), log: { ...log, knocks: log.knocks.slice(-8), swaps: log.swaps.slice(-8) }, tipsWant: tips.waiting, beLine: { waiting: beLine.waiting, shown: beLine.shown }, glide: glide.active, aim: lastAim,
+        focus: focus.stats(), log: { ...log, knocks: log.knocks.slice(-8), swaps: log.swaps.slice(-8) }, tipsWant: tips.waiting, glide: glide.active, aim: lastAim,
         rpg: levelUp ? { ...levelUp.state, halo: levelUp.halo(), level: rpgLevel, cheat: cheatOn.v, wary: { ...wary() }, waiting: tips.waiting, dash: C.skills.state('dash'), sonar: R.state('sonar'), lure: R.state('lure'), pounce: R.state('pounce'), slowK,
           leapFx: breachFx ? { rank: breachFx.rank, phase: C.state.lunge?.kind === 'skill' ? C.state.lunge.phase : 'done', t: +(clock - breachFx.t0).toFixed(2), target: breachFx.targetId, launch: breachFx.launch, windowM: breachFx.row.windowM } : null,
           slapFx: surgeFx ? { phase: surgeFx.slapAt == null ? 'lift' : 'wave', t: +(clock - surgeFx.t0).toFixed(2), ringM: surgeFx.row.ringM, due: surgeFx.due.length, target: surgeFx.target } : null,

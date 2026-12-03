@@ -8,6 +8,7 @@ developer's machine; the game only reads their output. Every input is public dom
 | `tools/terrain/fetch_tahoe.sh` | USGS 3DEP elevation, USGS DDS-55 bathymetry, NLCD 2021, the 3DEP lidar points over Fannette Island | `.cache/terrain/raw/` |
 | `tools/terrain/build_tahoe.py` | `.cache/terrain/raw/` | `terrain/tahoe.json` and `terrain/<level>-{h,d,c}.lsh` |
 | `tools/terrain/carve_channel.mjs` | `terrain/bay-h.lsh`, `basin-h.lsh` | the same files, Emerald Bay's entrance channel carved in (run after `build_tahoe.py`) |
+| `tools/terrain/build_far.py` | USGS 3DEP elevation at 50 m and NLCD 2021 over 160 x 44 km round the lake (fetched into `.cache/terrain/raw/far/`) | `.cache/terrain/far/`: the chart's far ground's true heights and cover, which `tools/v2-chart-bake.mjs` paints into `v2/assets/chart/far-*.webp` |
 | `tools/terrain/phone_terrain.mjs` | `terrain/tahoe.json` | `terrain/tahoe-phone.json`, the phone height grids |
 | `tools/ground/fetch_naip.py` | the NAIP Plus image service | `.cache/naip/raw/` |
 | `tools/ground/build_naip.py` | `.cache/naip/raw/`, `terrain/*.lsh` (the de-lighting DEM) | `terrain/naip/albedo-*.webp`, `naip.json` |

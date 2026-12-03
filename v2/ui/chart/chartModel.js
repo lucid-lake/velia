@@ -9,6 +9,8 @@
 //                                              (where the chart draws it) within FRAME.nearM of near (the start's) inside what the insets
 //                                              leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
+//   pastExtent(v, w, h, ins)                   the view's free part shows ground past the extent (the far ground's fetch)
+//   FAR_NAMES, STATE_LINE, FAR_NAME_MPP        the far ground's names and the state line, at the whole-lake zooms
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
@@ -79,12 +81,14 @@ export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) 
   const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
-export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null } = {}) {
-  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max);
+// pan: a wider box the view may pan over at closer zooms (the resorts past the extent on a device with the far ground: liveChart.js);
+// the zoom range and the whole-extent centring stay the extent's
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null } = {}) {
+  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max), P = pan ?? box;
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
   const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
-  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, box.x0 + hw, box.x1 - hw);
-  const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, box.z0 + hh, box.z1 - hh);
+  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, Math.min(box.x0, P.x0) + hw, Math.max(box.x1, P.x1) - hw);
+  const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, Math.min(box.z0, P.z0) + hh, Math.max(box.z1, P.z1) - hh);
   return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)
@@ -137,6 +141,15 @@ export function sheetWanted(sheet, v, { w = 0, h = 0, lit = null } = {}) {
   return v.cx + hw > B.x0 && v.cx - hw < B.x1 && v.cz + hh > B.z0 && v.cz - hh < B.z1;
 }
 
+// the far ground (ground.js WIDE) is fetched when the view's free part (w × h px less the insets: the panel) shows ground past the
+// extent's rectangle on any side (the ground under the panel does not count: the first view reaches past the extent there)
+export function pastExtent(v, w, h, ins = null, E = EXTENT.box) {
+  if (!v || !(w > 0) || !(h > 0)) return false;
+  const l = ins?.left ?? 0, r = ins?.right ?? 0, t = ins?.top ?? 0, b = ins?.bottom ?? 0, m = v.mpp;
+  const x0 = v.cx + (l - w / 2) * m, x1 = v.cx + (w / 2 - r) * m, z0 = v.cz + (t - h / 2) * m, z1 = v.cz + (h / 2 - b) * m;
+  return x0 < E.x0 - m || x1 > E.x1 + m || z0 < E.z0 - m || z1 > E.z1 + m;
+}
+
 export const classVisible = (cls, mpp, maxClass = 'C') => RANK[cls] <= RANK[maxClass] && mpp <= ZOOM_CLASS[cls];
 export function fadeTo(a, target, dt, T = FADE_S) {
   const s = dt / T;
@@ -157,6 +170,32 @@ export const NAMES = Object.freeze([
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
 ]);
+
+// The far ground's names and the state line (the wide map, phase 3): set into the country past the lake's sheet, quieter than the
+// lake's own names, only at the whole-lake zooms (mpp ≥ FAR_NAME_MPP) and only where the far ground is drawn (a desktop's or a
+// tablet's; ground.js FAR). Towns at their places (Wikipedia's coordinates, read 2026-12-02, in the world frame); the areas (Carson
+// Valley, the Sierra Nevada, the two states, Desolation's west half) set by hand on their ground. Last in the layout (pri 3): the lake's
+// names and the pins win a clash. Truckee and Donner Lake lie north of the far ground's 44 km strip and are not named.
+export const FAR_NAME_MPP = 14;
+export const FAR_NAMES = Object.freeze([
+  { id: 'f-carson-city', text: 'Carson City', x: 28825, z: -23398 },
+  { id: 'f-minden', text: 'Minden', x: 28717, z: -269 },
+  { id: 'f-genoa', text: 'Genoa', x: 21936, z: -5613 },
+  { id: 'f-dayton', text: 'Dayton', x: 46484, z: -33167 },
+  { id: 'f-foresthill', text: 'Foresthill', x: -63313, z: -5929 },
+  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water' },
+  { id: 'f-granite-chief', text: 'Granite Chief', x: -16888, z: -21698 },
+  { id: 'f-pine-nut', text: 'Pine Nut Mountains', x: 47667, z: -12141 },
+  { id: 'f-desolation', text: 'Desolation Wilderness', x: -12500, z: 3000 },
+  { id: 'f-carson-valley', text: 'Carson Valley', x: 33500, z: -9500 },
+  { id: 'f-sierra', text: 'Sierra Nevada', x: -42000, z: -19000 },
+  { id: 'f-california', text: 'California', x: -32000, z: 4500 },
+  { id: 'f-nevada', text: 'Nevada', x: 58000, z: -22000 },
+].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true })));
+// the California-Nevada line in the world frame: the 120th meridian north of 39° N, then the oblique line toward the Colorado River at
+// 35° N, 114° 38' W (a geodesic, sampled every 5 km), both past the far ground's edges
+export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, -27297], [8691, -16195], [8703, -5094], [12465, -1801], [16228, 1492],
+  [19990, 4785], [23753, 8078], [27515, 11372]].map((p) => Object.freeze(p)));
 
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };

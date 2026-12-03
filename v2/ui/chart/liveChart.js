@@ -49,16 +49,18 @@
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
-import { SHEET_BAKE } from './sheetData.js';
+import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
+import { PISTE_BAKE } from './pistesData.js';
+import { PISTE, pistesWanted, decodePistes, drawPistes, resortNames } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
-import { LENSES, lensRows, hubRows, legendRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
+import { LENSES, lensRows, hubRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -71,6 +73,31 @@ const SHEET_URLS = Object.freeze({
   tahoecity: new URL('../../assets/chart/tahoecity-sunlit.webp', import.meta.url).href,
   incline: new URL('../../assets/chart/incline-sunlit.webp', import.meta.url).href,
 });
+// the far ground past the extent (src/core/features.js chartFarGround): a desktop the 160 km far ground at 48 m (ground.js FAR), a
+// tablet the same at 96 m, a phone the lake grid's 128 m copy (ground.js WIDE)
+const WIDE_URLS = Object.freeze({
+  full: new URL('../../assets/chart/far-sunlit.webp', import.meta.url).href,
+  mid: new URL('../../assets/chart/far-tablet-sunlit.webp', import.meta.url).href,
+  lite: new URL('../../assets/chart/wide-phone-sunlit.webp', import.meta.url).href,
+});
+const PISTES_URL = new URL('../../assets/chart/pistes.json', import.meta.url).href;
+// the seam bands (ground.js SEAM: the far ground fading over the sheets at the extent's west and east edges), fetched with the far ground
+const SEAM_URLS = Object.freeze({
+  e: new URL('../../assets/chart/far-seam-e-sunlit.webp', import.meta.url).href,
+  w: new URL('../../assets/chart/far-seam-w-sunlit.webp', import.meta.url).href,
+});
+// each resort's sharp ground (12 m: ground.js finishPatch), fetched once the view rests near that resort at the runs' zoom
+const PATCH_URLS = Object.freeze({
+  heavenly: new URL('../../assets/chart/patch-heavenly-sunlit.webp', import.meta.url).href,
+  homewood: new URL('../../assets/chart/patch-homewood-sunlit.webp', import.meta.url).href,
+  'diamond-peak': new URL('../../assets/chart/patch-diamond-peak-sunlit.webp', import.meta.url).href,
+  palisades: new URL('../../assets/chart/patch-palisades-sunlit.webp', import.meta.url).href,
+  alpine: new URL('../../assets/chart/patch-alpine-sunlit.webp', import.meta.url).href,
+  northstar: new URL('../../assets/chart/patch-northstar-sunlit.webp', import.meta.url).href,
+});
+const PATCH_MPP = 24;   // the patches drawn at this zoom or closer (twice their 12 m)   // the runs and lifts (pistes.js), fetched near a resort
+const FAR_INK = 0.72;   // the far ground's names: quieter than the lake's own
+const WIDE_REST_MS = 600;   // the far ground's fetch waits for the view to rest past the extent this long
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const NOTE_INK = 0.8;   // a sighting's note: quieter than a name (0.92), a pencilled line on the chart
@@ -129,6 +156,16 @@ const CSS = `
 .lkc .lkc-rc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
 .lkc .lkc-rc:hover,.lkc .lkc-rc:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-rc{width:44px;height:44px}
+/* the controls (the layers switch, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water,
+   the chart's sand and navy over the land and the paper past the chart's edge (tintCtl: a depth read under each, a few a second) */
+.lkc .lkc-ctl>[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
+.lkc .lkc-ctl>button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
+.lkc .lkc-ctl>[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
+.lkc .lkc-ctl>button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
+.lkc .lkc-ctl>*{transition:color .25s,background-color .25s,border-color .25s}
+/* the lit choice: the thumb takes the ink (cream on navy, navy on sand), its icon the ground's colour */
+.lkc .lkc-ctl>.lkc-lsw[data-under=water] button[aria-checked=true]{color:#1c2340}
+.lkc .lkc-ctl>.lkc-lsw[data-under=land] button[aria-checked=true]{color:rgb(239 230 210)}
 `;
 const RC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
 
@@ -293,19 +330,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const w = el.clientWidth || 1, h = el.clientHeight || 1, d = Math.min(2, globalThis.devicePixelRatio || 1);
     if (w === W && h === H && d === dpr) return false;
     W = w; H = h; dpr = d; touchAt = -Infinity; cv.width = Math.round(w * d); cv.height = Math.round(h * d); sprites.clear(); dirty = true;
-    view = clampView(view, { w: W, h: H, size, insets: freeIns() });
+    view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     return true;
   }
   const sprites = new Map();
   let glass = 1;   // glass: the ground's opacity (1 opaque; 0.9 over the live lake,: the host blurs what is behind)
   function setViewNow(v, { user = false } = {}) {
-    view = clampView(v, { w: W, h: H, size, insets: freeIns() }); dirty = true;
+    view = clampView(v, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true;
     if (user && following) following = false;
     emit('view', { ...view, following });
   }
   // glide to v over s seconds (reduced motion: at once)
   function glide(v, s = CHART_TIMING.zoomS, smoothing = null) {
-    const to = clampView(v, { w: W, h: H, size, insets: freeIns() });
+    const to = clampView(v, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     if (reduced() || s <= 0 || !W) { setViewNow(to); anim = null; return; }
     anim = { from: { ...view }, to, t0: now(), dur: s * 1000, smoothing };
     dirty = true;
@@ -315,7 +352,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const k = ease(clamp((now() - anim.t0) / anim.dur, 0, 1)), f = anim.from, t = anim.to;
     // zoom in log space, the centre so the zoom's own fixed point stays (a plain lerp of both reads well at these spans)
     const mpp = Math.exp(Math.log(f.mpp) + (Math.log(t.mpp) - Math.log(f.mpp)) * k);
-    view = clampView({ cx: f.cx + (t.cx - f.cx) * k, cz: f.cz + (t.cz - f.cz) * k, mpp }, { w: W, h: H, size, insets: freeIns() });
+    view = clampView({ cx: f.cx + (t.cx - f.cx) * k, cz: f.cz + (t.cz - f.cz) * k, mpp }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     if (k >= 1) { anim = null; emit('view', { ...view, following }); }
     dirty = true;
     return true;
@@ -360,8 +397,53 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the whole lake (src/core/features.js lakeHalf): a phone frees a detail sheet the view has left (its image dropped; the browser's
   // cache keeps the file for a later return); a tablet or a desktop keeps every sheet it fetched
   const oneHalf = feature('lakeHalf').tier === 'one';
+  // the far ground: fetched once, when the view has rested past the extent for WIDE_REST_MS (no glide): the mount's view and the
+  // entrance's zoom-in start at the whole extent, and must not fetch it in the first paint
+  let wideImg = null, wideSince = -1, wideAt = null;
+  const wideTier = ['lite', 'mid'].includes(feature('chartFarGround').tier) ? feature('chartFarGround').tier : 'full';
+  const wideBake = wideTier === 'lite' ? WIDE_BAKE?.phone : FAR_BAKE?.[wideTier];
+  const wideOf = () => (wideImg?.complete && wideImg.naturalWidth ? wideImg : null);
+  // the resorts' runs and lifts: fetched once the view has rested near a resort at PISTE.loadMpp (WIDE_REST_MS, as the far ground);
+  // never on a phone (about 13 kB compressed: the resorts' names alone there)
+  let pistes = null, pistesAsked = false, pistesSince = -1, pistesDrawn = 0;
+  const imgOf = (im) => (im?.complete && im.naturalWidth ? im : null);
+  const newImg = (url) => { const im = new Image(); im.decoding = 'async'; im.src = url; im.onload = () => { dirty = true; }; return im; };
+  const seamImgs = {}, patchImgs = {};
+  const pistesOn = wideTier !== 'lite', pisteBoxes = Object.fromEntries((PISTE_BAKE?.resorts ?? []).map((r) => [r.id, r.box]));
+  // the pan's box: on a device with the far ground the view may pan over every resort's runs (Heavenly's and Diamond Peak's Nevada
+  // sides, Palisades and Alpine Meadows west of the extent) at the zooms that show them; the zoom range stays the extent's; a phone
+  // keeps the extent
+  // (east and west only: north and south the far ground ends with the extent's strip, so the pan keeps the extent's)
+  const PAN = pistesOn ? Object.values(pisteBoxes).reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - 600), x1: Math.max(b.x1, B.x1 + 600) }), { ...EXTENT.box }) : null;
+  const farNamesOn = () => wideTier !== 'lite' && !!wideOf() && view.mpp >= FAR_NAME_MPP;
   function wantSheets() {
     const v = { ...view }, lit = litAt();
+    if (!wideImg && wideBake && typeof Image !== 'undefined') {
+      if (anim || !pastExtent(v, W, H, freeIns())) wideSince = -1;
+      else if (wideSince < 0) wideSince = now();
+    }
+    if (pistesOn && !pistesAsked && typeof fetch === 'function') {
+      if (anim || !pistesWanted(v, W, H, PISTE_BAKE)) pistesSince = -1;
+      else if (pistesSince < 0) pistesSince = now();
+      else if (now() - pistesSince >= WIDE_REST_MS) {
+        pistesAsked = true;
+        fetch(PISTES_URL).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) { pistes = decodePistes(j); dirty = true; } }).catch(() => {});
+      }
+    }
+    // a resort's patch: once its runs are asked for and the view rests over it at their zoom
+    if (pistesAsked && !anim && v.mpp <= PISTE.loadMpp && PATCH_BAKE) {
+      const hw = (W / 2) * v.mpp, hh = (H / 2) * v.mpp;
+      for (const [id, P2] of Object.entries(PATCH_BAKE)) {
+        if (patchImgs[id] || !PATCH_URLS[id]) continue;
+        const B = P2.box;
+        if (B.x1 > v.cx - hw && B.x0 < v.cx + hw && B.z1 > v.cz - hh && B.z0 < v.cz + hh) patchImgs[id] = newImg(PATCH_URLS[id]);
+      }
+    }
+    if (!wideImg && wideSince >= 0 && now() - wideSince >= WIDE_REST_MS) {
+      wideAt = { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H, t: Math.round(now()) };
+      wideImg = new Image(); wideImg.decoding = 'async'; wideImg.src = WIDE_URLS[wideTier]; wideImg.onload = () => { dirty = true; };
+      if (wideTier !== 'lite' && SEAM_BAKE) for (const s of ['e', 'w']) seamImgs[s] = newImg(SEAM_URLS[s]);
+    }
     for (const S of Object.values(SHEETS)) {
       if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
       else if (oneHalf && S.lazy && sheetImgs[S.id]) { sheetImgs[S.id] = null; dirty = true; }
@@ -471,6 +553,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'hub') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -3, kind: 'land', dx: 21, dy: 0, align: 'left', poi: r.id, altPx: [[0, 27, 'center'], [0, -27, 'center'], [-21, 0, 'right']] });
     }
+    // the far ground's names (a desktop's or a tablet's far ground, drawn; the whole-lake zooms only)
+    if (farNamesOn()) for (const n of FAR_NAMES) out.push({ ...n });
+    // the resorts' names, the overview and closer; one name a place (the chart's own "Diamond Peak" stands where it shows)
+    { const have = new Set(out.filter((n) => classVisible(n.cls, view.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of resortNames(PISTE_BAKE, view.mpp)) if (!have.has(n.text.toLowerCase())) out.push(n); }
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
     for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
     return out;
@@ -483,7 +569,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
-  const drawn = { notes: [], pois: [], labels: [], ground: 'none', sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
+  const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
   // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
@@ -523,7 +609,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       return true;
     };
-    // past the extent's rectangle the paper stays plain navy: every raster (the bay's ground, the sheets) is cropped to it
+    // past the extent: the far ground, muted and faded into the paper (baked so), under everything and outside the extent's clip
+    const wi = wideOf();
+    drawn.wide = !!(wi && raster(wi, wideBake.box, wideBake.mpp));
+    const farLine = drawn.wide && wideTier !== 'lite' && v.mpp >= FAR_NAME_MPP;
+    // every other raster (the bay's ground, the sheets) is cropped to the extent's rectangle
     g.save(); g.beginPath();
     { const E = EXTENT.box; v.toPx(E.x0, E.z0, P); const ex = P[0], ez = P[1]; v.toPx(E.x1, E.z1, P); g.rect(ex, ez, P[0] - ex, P[1] - ez); }
     g.clip();
@@ -531,8 +621,25 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     for (const S of Object.values(SHEETS)) { const im = sheetOf(S.id); if (im && raster(im, S.box, S.mpp)) sheets.push(S.id); }
     const gd = groundOf();
     if (gd) { kind = gd.kind; raster(gd.src, GROUND.box, gd.mpp); }
+    // the seam: the far ground fading in over the sheets' last SEAM.m at the extent's west and east edges (no step at any zoom)
+    let seams = 0;
+    if (drawn.wide) for (const s of ['e', 'w']) { const im = imgOf(seamImgs[s]), b = SEAM_BAKE?.[s]; if (im && b && raster(im, b.box, b.mpp)) seams++; }
     g.restore();
+    drawn.seams = seams;
+    // the resorts' sharp ground over everything below (its edges and Tahoe's water clear), close enough to show it
+    let patches = 0;
+    if (v.mpp <= PATCH_MPP) for (const [id, b] of Object.entries(PATCH_BAKE ?? {})) { const im = imgOf(patchImgs[id]); if (im && raster(im, b.box, b.mpp)) patches++; }
+    drawn.patches = patches;
     drawn.sheets = sheets;
+    // the resorts' runs and lifts (close enough to read), under the state line, the names and the pins
+    pistesDrawn = pistes && v.mpp <= PISTE.runMpp ? drawPistes(g, v, pistes, { w, h, glass, boxes: pisteBoxes }) : 0;
+    // the California-Nevada line over the whole overview: a fine dashed navy line, quiet (under the names and the pins)
+    if (farLine) {
+      g.save(); g.beginPath();
+      STATE_LINE.forEach(([x, z], i) => { v.toPx(x, z, P); if (i) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); });
+      g.setLineDash([5, 4]); g.lineWidth = 1; g.strokeStyle = rgba(NAVY, 0.42 * glass); g.stroke(); g.restore();
+    }
+    drawn.stateLine = farLine;
     if (kind === 'none' && sheets.length) kind = 'sheet';
     drawn.ground = kind;
     if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(NAVY, 0.8); g.fillText('charting…', w / 2, h / 2); }
@@ -546,7 +653,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let groundLayer = null, groundView = null, groundKey = '';
   const LT = [0, 0];
   function paintGround(g, v) {
-    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (groundOf()?.kind ?? '-');
+    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (wideOf() ? 'w' : '') + (pistes ? 'p' : '') + Object.values(seamImgs).filter(imgOf).length + Object.keys(patchImgs).filter((k) => imgOf(patchImgs[k])).join('') + (groundOf()?.kind ?? '-');
     const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
     const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
     let ox = 0, oy = 0;
@@ -783,7 +890,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = lit ? { ink: amber, halo: NAVY } : inkForBox(L, n, v), s = spriteOf(n, k.ink, k.halo), base = n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water'];
+      const k = lit ? { ink: amber, halo: NAVY } : inkForBox(L, n, v), s = spriteOf(n, k.ink, k.halo), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
@@ -1153,12 +1260,48 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const animating = stepAnim();
     stepEdge(dt);
     stepKeys(dt);
-    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns() }); dirty = true; } }
+    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; } }
     const rcWant = !following && !!who();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
-    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); if (uxApi?.legendOpen) uxApi.paintLegend(); }   // the frame's whole cost (the points, the draw) in stats()
+    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
+    if (t - tintAt >= CTL_TINT_MS) tintCtl(t);
     raf = requestAnimationFrame(frame);
   }
+  // ---- the controls' tint: land or water under each round button (the chart's depth source, a few reads), at most every
+  // CTL_TINT_MS and only when the view or the column moved; never inside the draw ----
+  const CTL_TINT_MS = 200;
+  let tintAt = -Infinity, tintKey = '';
+  const pastPaper = (x, z) => { const E = EXTENT.box; return x < E.x0 || x > E.x1 || z < E.z0 || z > E.z1; };
+  function underAt(x, z) {
+    if (pastPaper(x, z)) return 'land';   // past the extent: the far ground and the paper's sand (the whole lake lies inside it)
+    let d = null; try { d = sources.depth?.(x, z); } catch { d = null; }
+    return Number.isFinite(d) && d <= 0 ? 'land' : 'water';
+  }
+  // each round button's centre in the chart's px: read from the layout only when the size or the column's buttons change (no layout
+  // read on the other ticks)
+  let ctlPts = [], ctlPosKey = '';
+  function ctlCentres() {
+    const bs = [...ctl.children].filter((b) => b.tagName === 'BUTTON' || b.classList.contains('lkc-lsw'));
+    const key = `${W}|${H}|${bs.map((b) => (b.hidden ? 0 : 1)).join('')}`;
+    if (key !== ctlPosKey) {
+      ctlPosKey = key;
+      ctlPts = bs.filter((b) => !b.hidden).map((b) => ({ b, x: ctl.offsetLeft + b.offsetLeft + b.offsetWidth / 2, y: ctl.offsetTop + b.offsetTop + b.offsetHeight / 2 }));
+    }
+    return ctlPts;
+  }
+  function tintCtl(t = now(), force = false) {
+    tintAt = t;
+    const pts = ctlCentres();
+    const key = `${view.cx.toFixed(1)}|${view.cz.toFixed(1)}|${view.mpp.toFixed(3)}|${ctlPosKey}`;
+    if (!force && key === tintKey) return;
+    tintKey = key;
+    const v = visView(), P = [0, 0];
+    for (const p of pts) {
+      const u = underAt(...v.toWorld(p.x, p.y, P));
+      if (p.b.dataset.under !== u) p.b.dataset.under = u;
+    }
+  }
+
   let fadingNow = false;
   function show(on) {
     on = !!on;
@@ -1167,8 +1310,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     uxApi?.show(on);
     if (on) {
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
-      if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns() }); }
-      dirty = true; raf = requestAnimationFrame(frame); showHint();
+      if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); }
+      dirty = true; tintAt = -Infinity; tintKey = ''; ctlPosKey = ''; raf = requestAnimationFrame(frame); showHint();
     } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
 
@@ -1193,21 +1336,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   layout();
   {
     const b = boat(), r = zoomRange(W, H, size, undefined, freeIns());
-    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns() });
-    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns() });
-    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns() });
+    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls
   let uxApi = null, uxTimer = 0;
   if (ux) {
-    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
+    uxApi = mountMapUx({ el, ctl, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
-      // the legend: the kinds the chart draws now (its shown points), the player's mark and the quiet boat; each row's mark drawn as the chart draws it
-      legend: () => legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', notes: drawn.notes.some((t) => t.shown) }),
-      legendMark }, ux);
+      closeCard: () => closeCard(), legendMark }, ux);   // legendMark: the layers switch's icons: each kind's mark as the chart draws it
     uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
@@ -1247,6 +1388,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       openCard(r);
       return true;
     },
+    layersEsc: () => !!uxApi?.escape?.(),   // the layers switch takes Esc first when it has focus and a layer lit (mapScreen.js escTaken)
     select(id) { if (id == null) { closeCard(); return true; } refreshRows(); const r = rowById(id); if (!r) return false; openCard(r); return true; },
     setView({ center = null, mpp = null, animate = true, duration = null, smoothing = null } = {}) {   // duration: seconds of the glide (default 0.25; the entrance's zoom-in is 0.9); smoothing: the ground's filtering while it glides
       following = false;
@@ -1270,7 +1412,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
     peekDest() { return pendingDest ? { x: pendingDest.x, z: pendingDest.z, name: pendingDest.name } : null; },
     takeDest() { const d = pendingDest; pendingDest = null; return d ? { x: d.x, z: d.z, name: d.name } : null; },   // the entrance's pending destination, once: the map screen's Sail here when she is in play
-    setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns() }); dirty = true; },
+    setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; },
     setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },
     get ux() { return uxApi; },
     resize() { layout(); placeCard(); dirty = true; },
@@ -1298,8 +1440,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', notes: drawn.notes.some((t) => t.shown) }).map((r) => r.word) : null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+      return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: !!wideImg, at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
