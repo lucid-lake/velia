@@ -60,16 +60,6 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-viking-2', anchorage: 'Anchorage off Vikingsholm', at: Object.freeze([-452, 122]), tint: '#e9e4d8', phase: 0.61 }),
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
-  // Zephyr Cove's buoy field (v2/sim/moorings.json 'zephyr-cove'): boats on a share of the balls, both sides of the pier, as on a
-  // July afternoon (the field's balls are design placements; these take 36 of the ones 150-340 m off the beach (the aerial shows about 70 boats, mostly power: the fleet's sloop is the one
-  // boat model drawn on a ball today, so half the balls carry one and the rest float free))
-  ...[[1, '#e9e4d8', 0.0], [3, '#f1efe8', 0.37], [4, '#1d3557', 0.74], [6, '#e4e1d6', 0.11], [9, '#efece4', 0.48], [10, '#2f5d50', 0.85],
-    [13, '#ebe8df', 0.22], [16, '#7a1f1f', 0.59], [17, '#f3f1ea', 0.96], [19, '#e9e4d8', 0.33], [20, '#f2f0ea', 0.7], [23, '#22303f', 0.07],
-    [25, '#e9e4d8', 0.44], [26, '#f1efe8', 0.81], [29, '#1d3557', 0.18], [30, '#e4e1d6', 0.55], [32, '#efece4', 0.92], [36, '#2f5d50', 0.29],
-    [38, '#ebe8df', 0.66], [41, '#7a1f1f', 0.03], [42, '#f3f1ea', 0.4], [44, '#e9e4d8', 0.77], [45, '#f2f0ea', 0.14], [47, '#22303f', 0.51],
-    [49, '#e9e4d8', 0.88], [50, '#f1efe8', 0.25], [53, '#1d3557', 0.62], [54, '#e4e1d6', 0.99], [56, '#efece4', 0.36], [57, '#2f5d50', 0.73],
-    [59, '#ebe8df', 0.1], [64, '#7a1f1f', 0.47], [65, '#f3f1ea', 0.84], [66, '#e9e4d8', 0.21], [69, '#f2f0ea', 0.58], [70, '#22303f', 0.95]]
-    .map(([n, tint, phase]) => Object.freeze({ id: `anc-zephyr-${n}`, anchorage: 'Zephyr Cove moorings', ball: `zephyr-cove-${n}`, tint, phase })),
   // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
   // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
   // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of

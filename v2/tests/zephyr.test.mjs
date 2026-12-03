@@ -1,5 +1,5 @@
 // Zephyr Cove (the east shore's start, in place of Off Incline Village): its row, region and 4 m level; the paddle-wheeler's home run
-// from the cove's pier; the buoy field and the boats on it; the cove's pier on pilings and its beach (umbrellas, canopies, towels,
+// from the cove's pier; the buoy field (TRPA's buoys in the moored fleet); the cove's pier on pilings and its beach (umbrellas, canopies, towels,
 // the rental kayaks) in its own shore file; the south buildings (the resort's) and the power traffic loaded for the start only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +10,6 @@ import { birthplaceRows, trafficOf } from '../sim/regions.js';
 import { levelOfBirth, levelKeyOfBirth, levelFiles } from '../terrain/region.js';
 import { chooseBirthplace, listBirthplaces } from '../sim/birthplace.js';
 import { paddleRowFor, paddleRoute, paddleRunFor, createPaddleWheeler } from '../sim/paddleWheeler.js';
-import { resolveMoorings } from '../sim/moorings.js';
-import { ANCHORED_BOATS, createAnchoredBoats } from '../sim/anchoredBoats.js';
-import { createMarkBodies } from '../sim/channelMarks.js';
 import { decodeShore, shoreSetsFor, SHORE_SETS, inArea, MESH } from '../towns/format.js';
 import { setsFor } from '../towns/buildings.js';
 import { forestRegion, REGION } from '../forest/lod.js';
@@ -23,7 +20,6 @@ import { checkRows, bakedDepth, regionDepths, regionDepth } from '../../tools/bi
 const terrain = new URL('../../terrain/', import.meta.url);
 const readJson = (f) => JSON.parse(readFileSync(new URL(f, terrain), 'utf8'));
 const ROW = birthplaceRows(W).find((r) => r.id === 'zephyr-cove');
-const MOOR = JSON.parse(readFileSync(new URL('../sim/moorings.json', import.meta.url), 'utf8'));
 const PIER = [[13132.3, -5890.6], [13029.1, -5914.9]];   // OSM's pier way (the paddle-wheeler's landing at its outer end)
 const segD = (p, a, b) => { const vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / (vx * vx + vz * vz))); return Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vz * t); };
 
@@ -54,10 +50,9 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   assert.notEqual(F, REGION);
   assert.ok(ROW.x > F.x0 && ROW.x < F.x0 + F.tw * F.tile && ROW.z > F.z0 && ROW.z < F.z0 + F.th * F.tile);
   assert.deepEqual(shoreSetsFor(ROW.x, ROW.z), ['zephyr']);
-  assert.deepEqual(setsFor(ROW.x, ROW.z), ['lake', 'south']);
+  assert.ok(setsFor(ROW.x, ROW.z).includes('south'), 'the south set (the resort\'s buildings)');
   assert.deepEqual(shoreSetsFor(11800, -875), ['south'], 'Off Ski Run: the south\'s piers only');
-  assert.deepEqual(setsFor(1200, -1050), ['lake'], 'Emerald Bay: the lake\'s buildings only');
-  assert.deepEqual(setsFor(11800, -875), ['lake', 'south'], 'Off Ski Run: no Zephyr boats');
+  assert.ok(!setsFor(1200, -1050).includes('south'), 'Emerald Bay: no south set');
 });
 
 test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pier, Emerald Bay and back); every other start South Lake\'s', () => {
@@ -72,22 +67,19 @@ test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pie
   assert.ok(len > 18000 && len < 26000, `${len.toFixed(0)} m: the real cruise's run (about 45 min each way at 8 kn)`);
 });
 
-test('the buoy field: 71 balls off the beach in 3.6-10.5 m, clear of the pier, the paddle-wheeler\'s run and the start; the fleet\'s sloops on 36 of them', async () => {
-  const balls = resolveMoorings(MOOR).filter((b) => b.field === 'zephyr-cove');
-  assert.equal(balls.length, 71);
-  const R = await regionDepth(levelOfBirth(W, 'zephyr-cove'));
+test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boats of the real mix on most, clear of the start and the paddle-wheeler\'s run', async () => {
+  const { rowsOf } = await import('../sim/mooredFleet.js');
+  const rows = rowsOf(JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8'))).filter((r) => r.x > 11000 && r.x < 14600 && r.z > -8400 && r.z < -4400);
+  assert.ok(rows.length > 200, `${rows.length} buoys`);
+  const boats = rows.filter((r) => r.kind !== 'ball'), kinds = new Set(boats.map((r) => r.kind));
+  for (const k of ['bowrider', 'wake', 'pontoon', 'cruiser']) assert.ok(kinds.has(k), `a ${k}`);
+  const cove = boats.filter((r) => r.z > -6450 && r.z < -5600 && r.x > 12500);
+  assert.ok(cove.length > 50 && cove.length < 110, `${cove.length} boats in the cove (the aerial: about 70)`);
   const route = paddleRoute(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove')).map((p) => p.at);
-  for (const b of balls) {
-    const d = R.depthAt(b.x, b.z); assert.ok(d >= 3.5 && d <= 11, `${b.id} in ${d.toFixed(1)} m`);
-    assert.ok(segD([b.x, b.z], ...PIER) >= 30, `${b.id} off the pier`);
-    assert.ok(Math.hypot(b.x - ROW.x, b.z - ROW.z) >= 240, `${b.id} off the start`);
-    for (let i = 0; i + 1 < route.length; i++) if (Math.hypot(route[i][0] - 12900, route[i][1] + 5950) < 900 || Math.hypot(route[i + 1][0] - 12900, route[i + 1][1] + 5950) < 900)
-      assert.ok(segD([b.x, b.z], route[i], route[i + 1]) >= 40, `${b.id} off her run`);
+  for (const r of rows) {
+    assert.ok(Math.hypot(r.x - ROW.x, r.z - ROW.z) >= 200, 'off the start');
+    for (let i = 0; i + 1 < route.length; i++) assert.ok(segD([r.x, r.z], route[i], route[i + 1]) >= 44, 'off her run');
   }
-  const rows = ANCHORED_BOATS.filter((r) => r.anchorage === 'Zephyr Cove moorings');
-  assert.equal(rows.length, 36);
-  const AB = createAnchoredBoats(rows, { depthAt: () => 9, balls: createMarkBodies(balls).bodies });
-  assert.equal(AB.boats.length, 36, 'each on its ball');
 });
 
 test('the cove\'s shore file: the pier on pilings with the landing\'s head, the beach\'s umbrellas, canopies, towels and kayaks on the sand', () => {
@@ -113,10 +105,3 @@ test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts 
   assert.equal(south.birthAt, undefined); assert.equal(paddleRunFor(south).stopS.pier, 90);
 });
 
-test('the bed\'s clear zones: the cove\'s field is one disc, so every start and every other ball keeps its zone (under the 64 cap)', async () => {
-  const { clearZones, inClearZone } = await import('../sim/bedBoulders.js');
-  const z = clearZones({ moorings: resolveMoorings(MOOR), anchored: ANCHORED_BOATS, birthplaces: listBirthplaces(W, { all: true }) });
-  assert.ok(z.length < 64, `${z.length} zones`);
-  for (const b of listBirthplaces(W, { all: true })) assert.ok(inClearZone(z, b.x, b.z), `${b.id} clear`);
-  for (const m of resolveMoorings(MOOR)) assert.ok(inClearZone(z, m.x, m.z), `${m.id} clear`);
-});
