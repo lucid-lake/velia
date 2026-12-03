@@ -45,7 +45,7 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.minDepthM != null ? { minDepthM: r.minDepthM } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
 

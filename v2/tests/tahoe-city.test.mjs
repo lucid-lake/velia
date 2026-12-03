@@ -55,3 +55,14 @@ test('Tahoe City\'s life on the water: kayakers and a paddleboarder off the town
   // a kayak pair within the start's first look (650 m)
   assert.ok(TC.kayaks.some((k) => k.lane.every(([x, z]) => Math.hypot(x - START.x, z - START.z) <= 650)), "a pair near the start");
 });
+
+test('the rules that kept Tahoe City from looking real are gone: the start check asks keel safety only, the row holds its opening glance, the stand draws to the tier\'s reach', async () => {
+  const { checkRows, bakedDepth, regionDepths } = await import('../../tools/birthplace-check.mjs');
+  const { listBirthplaces } = await import('../sim/birthplace.js');
+  const rows = checkRows(W, bakedDepth(), await regionDepths());
+  const tc = rows.find((r) => r.id === 'tahoe-city');
+  assert.ok(tc.ok && tc.depth >= 4 && tc.depth < 8, `the shelf start passes on keel safety (${tc.depth} m)`);
+  const row = listBirthplaces(W).find((r) => r.id === 'tahoe-city');
+  assert.ok(row.camHoldS >= 20, 'its opening glance holds');
+  assert.equal(forestRegion('tahoe-city').thinM, undefined, 'no nearer thin for its stand');
+});

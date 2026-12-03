@@ -214,7 +214,7 @@
         { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2150, -24100], [-1800, -24200], [-1650, -23850], [-2000, -23800]] }
       ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2650, "z": -24075, "look": [-3300, -24050], "minDepthM": 4, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2650, "z": -24075, "look": [-3300, -24050], "camHoldS": 30, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
       ]
     },
     {

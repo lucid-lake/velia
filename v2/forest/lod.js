@@ -47,9 +47,6 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
       // the town's open ground along N Lake Blvd (the 2022 aerial: shops, lots and parking with a few pines between, from the
       // dam to the Boatworks building and on past the marina): a band each side of the highway's line keeps a quarter of the stand
       open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35])]) }),
-    // the full stand only near the eye: past thinM the cards thin by (thinM / d)² (the canopy layer takes the share they leave), so the
-    // denser town costs about the bay's trees in view (a desktop's thin is 2,000 m; a phone keeps its own, nearer one)
-    thinM: 1150,
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
     variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),
@@ -60,8 +57,6 @@ export const forestRegion = (levelKey, variant = 'full') => {
   const R = REGIONS[levelKey] ?? REGION;
   return variant === 'phone' && R.n !== PHONE_N ? Object.freeze({ ...R, n: PHONE_N, cell: R.tile / PHONE_N }) : R;
 };
-// the cards' reach for a region (FOREST's tier reach, from engine/quality.js forestAt): a region's own thinM brings the thin nearer
-export const regionReach = (reach, R) => (R?.thinM && reach.thin > R.thinM ? { ...reach, thin: R.thinM, fade: Math.max(reach.fade, R.thinM) } : reach);
 export const regionSlots = (R = REGION) => R.tw * R.th * R.n * R.n;
 export const TREE_TOP = 60;    // m: the tallest crown a tile's box allows above its ground (lidar max 59 m)
 

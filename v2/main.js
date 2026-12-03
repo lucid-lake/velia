@@ -13,7 +13,7 @@ import { createSailClock } from './ui/engagement.js';   // v1's play counts (sta
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
-import { FOREST, forestRegion, regionReach } from './forest/lod.js';
+import { FOREST, forestRegion } from './forest/lod.js';
 import { withVarietyFlag } from './forest/variety.js';
 import { NEAR, nearAt } from './forest/near.js';   // the near trees' band and cap, per quality level   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
@@ -489,7 +489,7 @@ async function boot() {
   const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
     near: feature('nearTrees').tier === 'mesh' && pickVariant(flags) !== 'phone' ? NEAR.desktop : null,   // the near trees (LOD0): real meshes for the trees big on the screen (src/core/features.js nearTrees)
     region: withVarietyFlag(forestRegion(levelKey, pickVariant(flags)), flags.treevariety == null ? null : String(flags.treevariety)),   // ?treevariety= (forest/variety.js): the A/B   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
-    reach: regionReach(forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level), forestRegion(levelKey, pickVariant(flags))) }));   // the phone pass: the level's reach (a region's own thin: Tahoe City)
+    reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
@@ -900,7 +900,7 @@ async function boot() {
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
   // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake (Off Fannette, 2026-11-25)
   let birthCamUntil = null, birthCamArm = false;
-  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamUntil = B.t + BIRTH.camHoldS; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
+  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamUntil = B.t + (birthRow?.camHoldS ?? BIRTH.camHoldS); birthCamArm = !P.headless; };   // a capture counts from the pose, as before
   birthCam(birthPose0);
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
@@ -1839,7 +1839,7 @@ async function boot() {
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
     if (birthCamUntil != null) {
       const st = cardNow();
-      if (birthCamArm) { if (st == null || st === 'gone') { birthCamArm = false; birthCamUntil = B.t + BIRTH.camHoldS; } }
+      if (birthCamArm) { if (st == null || st === 'gone') { birthCamArm = false; birthCamUntil = B.t + (birthRow?.camHoldS ?? BIRTH.camHoldS); } }
       else if (B.t >= birthCamUntil) { birthCamUntil = null; B.follow.chase = true; }   // the hero shown: the camera's chase on again
     }
     birthplaces?.step(P.headless ? n * clock.dt : dt);   // a birthplace move's veil and its place, before the boat's step
