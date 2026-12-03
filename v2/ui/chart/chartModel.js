@@ -340,7 +340,7 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // over the ground under that spot: a name with other spots takes the first free one at evenMin or more, else the free one that reads
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
-  const boxes = keep.map((b) => [...b]), owner = boxes.map(() => -1), out = [], q = [0, 0];   // owner: the out index of the name a box is, -1 a kept box
+  const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
   const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
@@ -374,7 +374,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       }) : [b];
       const by = new Set();
       let blocked = false;
-      for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = owner[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
+      for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = boxOf[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
       if (blocked) continue;
       const c = judge ? even(l, b, pad) : Infinity;
       const s = { c, parts, at: [q[0], q[1], align], by };
@@ -387,14 +387,14 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   }
   const dropped = [], byId = new Map(cand.map((l) => [l.id, l]));
   function drop(o) {
-    for (let i = boxes.length - 1; i >= 0; i--) if (owner[i] === o) { boxes.splice(i, 1); owner.splice(i, 1); }
+    for (let i = boxes.length - 1; i >= 0; i--) if (boxOf[i] === o) { boxes.splice(i, 1); boxOf.splice(i, 1); }
     Object.assign(out[o], { shown: false, x: NaN, y: NaN });
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
     delete out[idx].text;
     Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(text !== l.text ? { text } : {}) });
-    for (const p of r.parts) { boxes.push(p); owner.push(idx); }
+    for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
   // start's name to another of its spots (swap: only when that name still shows in the words it had; else all is put back); short:
@@ -405,12 +405,12 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     // shorter ones, the last try, so that both still show); else all is put back
     function swapAt(t, m, soft) {
       for (const s of place(l, m, 2).list.slice(0, 8)) {
-        const snap = { boxes: boxes.slice(), owner: owner.slice(), out: out.map((o) => ({ ...o })), dl: dropped.length };
+        const snap = { boxes: boxes.slice(), boxOf: boxOf.slice(), out: out.map((o) => ({ ...o })), dl: dropped.length };
         const moved = [...s.by].filter((o) => out[o].must).map((o) => [o, out[o].text ?? byId.get(out[o].id).text]);
         for (const o of s.by) drop(o);
         put(idx, l, t, m, s);
         if (moved.every(([o, was]) => settle(byId.get(out[o].id), o, false, soft ? null : was))) return true;
-        boxes.length = 0; boxes.push(...snap.boxes); owner.length = 0; owner.push(...snap.owner);
+        boxes.length = 0; boxes.push(...snap.boxes); boxOf.length = 0; boxOf.push(...snap.boxOf);
         snap.out.forEach((o, i) => { out[i] = o; }); dropped.length = snap.dl;
       }
       return false;
