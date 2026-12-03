@@ -325,11 +325,13 @@ export const POLICIES = Object.freeze({
   lakeHalf: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'the lake\'s detail a page holds: a phone one half at a time (the far half\'s chart sheets freed, nothing streamed in mid-sail); a tablet or a desktop both halves (the half ahead\'s buildings and piers stream in as she sails into them)',
     tier: (p, c) => (phoneOnly(p, c) ? 'one' : 'both') },
-  // --- the chart's far ground past the lake's portrait extent (the wide map, 2026-12-02; v2/ui/chart/ground.js WIDE): fetched only when
-  // the view shows ground past the extent. A phone takes the 128 m raster (about 10 kB), a tablet or a desktop the 32 m one (about 70 kB) ---
-  chartFarGround: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the chart\'s far ground past the lake\'s extent, fetched on the first view that shows it: a phone the 128 m raster (about 10 kB), a tablet or a desktop the 32 m one (about 70 kB)',
-    tier: (p, c) => (phoneOnly(p, c) ? 'lite' : 'full') },
+  // --- the chart's far ground past the lake's portrait extent (the wide map, 2026-12-02; v2/ui/chart/ground.js WIDE, FAR): fetched only
+  // when the view shows ground past the extent. A phone takes the lake grid's 128 m copy (about 10 kB); a tablet the 160 km far ground at
+  // 96 m (about 42 kB, 3 MB decoded); a desktop at 48 m (about 127 kB, 12 MB decoded). A MEMORY row, as terrainSet: the tablet keeps
+  // the lighter tier whatever its GPU ---
+  chartFarGround: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
+    why: 'the chart\'s far ground past the lake\'s extent, fetched on the first view that shows it: a phone the lake grid\'s 128 m copy (about 10 kB); a tablet the 160 km far ground at 96 m (about 42 kB); a desktop at 48 m (about 127 kB). A MEMORY row: a tablet keeps the 96 m one',
+    tier: (p, c) => (phoneOnly(p, c) ? 'lite' : p.form === 'tablet' && (!c.headless || !!p.forced) ? 'mid' : 'full') },
   buildingsTier: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'the buildings\' far mesh everywhere (walls, slopes, gables and the wing; no fascia, soffit or chimney) on a phone forced on or at L2-L3 (a tablet by its level); the full mesh within 800 m on a desktop or a strong tablet; never lite in a capture',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },

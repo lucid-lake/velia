@@ -9,7 +9,8 @@
 //                                              (where the chart draws it) within FRAME.nearM of near (the start's) inside what the insets
 //                                              leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
-//   pastExtent(v, w, h)                        the view shows ground past the extent (the far ground's fetch)
+//   pastExtent(v, w, h, ins)                   the view's free part shows ground past the extent (the far ground's fetch)
+//   FAR_NAMES, STATE_LINE, FAR_NAME_MPP        the far ground's names and the state line, at the whole-lake zooms
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
@@ -167,6 +168,32 @@ export const NAMES = Object.freeze([
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
 ]);
+
+// The far ground's names and the state line (the wide map, phase 3): set into the country past the lake's sheet, quieter than the
+// lake's own names, only at the whole-lake zooms (mpp ≥ FAR_NAME_MPP) and only where the far ground is drawn (a desktop's or a
+// tablet's; ground.js FAR). Towns at their places (Wikipedia's coordinates, read 2026-12-02, in the world frame); the areas (Carson
+// Valley, the Sierra Nevada, the two states, Desolation's west half) set by hand on their ground. Last in the layout (pri 3): the lake's
+// names and the pins win a clash. Truckee and Donner Lake lie north of the far ground's 44 km strip and are not named.
+export const FAR_NAME_MPP = 14;
+export const FAR_NAMES = Object.freeze([
+  { id: 'f-carson-city', text: 'Carson City', x: 28825, z: -23398 },
+  { id: 'f-minden', text: 'Minden', x: 28717, z: -269 },
+  { id: 'f-genoa', text: 'Genoa', x: 21936, z: -5613 },
+  { id: 'f-dayton', text: 'Dayton', x: 46484, z: -33167 },
+  { id: 'f-foresthill', text: 'Foresthill', x: -63313, z: -5929 },
+  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water' },
+  { id: 'f-granite-chief', text: 'Granite Chief', x: -16888, z: -21698 },
+  { id: 'f-pine-nut', text: 'Pine Nut Mountains', x: 47667, z: -12141 },
+  { id: 'f-desolation', text: 'Desolation Wilderness', x: -12500, z: 3000 },
+  { id: 'f-carson-valley', text: 'Carson Valley', x: 33500, z: -9500 },
+  { id: 'f-sierra', text: 'Sierra Nevada', x: -42000, z: -19000 },
+  { id: 'f-california', text: 'California', x: -32000, z: 4500 },
+  { id: 'f-nevada', text: 'Nevada', x: 58000, z: -22000 },
+].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true })));
+// the California-Nevada line in the world frame: the 120th meridian north of 39° N, then the oblique line toward the Colorado River at
+// 35° N, 114° 38' W (a geodesic, sampled every 5 km), both past the far ground's edges
+export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, -27297], [8691, -16195], [8703, -5094], [12465, -1801], [16228, 1492],
+  [19990, 4785], [23753, 8078], [27515, 11372]].map((p) => Object.freeze(p)));
 
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
