@@ -17,8 +17,8 @@ const SR = ['sail'], ALL = ['sail', 'cruise'];
 const KEY_GROUPS = [
   { id: 'helm', title: 'Helm', rows: [
     { id: 'steer', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], alt: ['←', '→'], v: 'steer', g: `a hand on the helm lets ${PILOT_LABEL} go`, a: 'drag or scroll the wheel', modes: SR },
-    { id: 'tack', k: ['Space'], codes: ['Space'], v: 'the assist', g: 'the round key\'s word now, the whole manoeuvre for you: Tack, Gybe, Free (out of irons), Refloat (kedges her off); again cancels', a: 'the round key on the wheel\'s hub', modes: SR },
-    { id: 'gybe', k: ['G'], codes: ['KeyG'], v: 'gybe', g: 'downwind only; Space is the assist: the tack upwind, the gybe downwind', modes: SR },
+    { id: 'tack', k: ['Space'], codes: ['Space'], v: 'tack or gybe', g: 'the round key: the whole manoeuvre for you by her point of sail, Tack upwind, Gybe downwind (nothing on a beam reach); Free out of irons, Refloat aground; again cancels', a: 'the round key on the wheel\'s hub', modes: SR },
+    { id: 'gybe', k: ['G'], codes: ['KeyG'], v: 'gybe', g: 'downwind only (never a tack)', modes: SR },
     { id: 'points', k: ['1–5'], codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], v: 'point of sail', g: '1 close-hauled, 2 beam reach, 3 broad reach, 4 heave to, 5 hold this wind angle; on the tack she is on, following the shifts; a hand on the helm takes over', modes: SR, act: 'sail' },
     { id: 'auto', k: ['click'], codes: [], v: PILOT_LABEL, g: 'the crescent beside the round key holds her course, or sails to a mark set; no key', a: `the ${PILOT_LABEL} crescent`, modes: SR },
   ] },

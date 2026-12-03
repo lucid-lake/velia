@@ -10,12 +10,13 @@
 //   S.maker(id, (mod) => thing)   how a row's played thing is made from its chunk (its plug-in registers it once it can)
 //   await S.load(id) → the thing (fetched and made once; null where it cannot be)
 //   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.current   S.loaded(id)   S.stats()
+//   used(code)     after T (or T and a number) did its switch: the legends count the press (the line fades once learned)
 //   S.step()       each frame: the menu card's activity pick applied once the card is down (pick(): the picked id)
 import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITCH_KEY } from './activities.js';
 
 export const SWITCH = Object.freeze({ holdS: 0.3 });
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, say = () => {}, pick = () => null,
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, say = () => {}, pick = () => null, used = () => {},
   win = globalThis.window ?? null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
   let last = null, held = null, applied = null;   // last: the other activity last played (tap T's way back to it); held: T's press
@@ -91,7 +92,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       if (e.repeat) return;
       const r = list()[NUMBER_KEYS.indexOf(e.code)];
       held.picked = true;
-      if (r) self.enter(r.id, { entry: 'swap' });
+      if (r) self.enter(r.id, { entry: 'swap' }).then(() => used(SWITCH_KEY), () => {});
       if (held.open) say(null);
       held.open = false;
     }
@@ -101,7 +102,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     quiet(e);
     const h = held; held = null;
     if (h.open) say(null);
-    else if (!h.picked && !blocked(e)) self.quick();
+    else if (!h.picked && !blocked(e)) self.quick().then(() => used(SWITCH_KEY), () => {});
   }
   function onBlur() { if (held?.open) say(null); held = null; }
   win?.addEventListener?.('keydown', onKey, true); win?.addEventListener?.('keyup', onUp, true); win?.addEventListener?.('blur', onBlur);

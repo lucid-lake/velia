@@ -75,12 +75,13 @@ function rig({ feature = desk, race = false, card = false } = {}) {
   let t = 0, loads = 0, lines = [];
   const player = createPlayer({ boat: () => ({ x: 0, z: 0 }) });
   const her = { active: false, swap(entry) { her.active = true; her.entry = entry; return { ok: true, entry }; }, back() { her.active = false; return true; } };
-  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, say: (x) => lines.push(x), now: () => t });
+  const usedKeys = [];
+  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, say: (x) => lines.push(x), used: (c) => usedKeys.push(c), now: () => t });
   S.maker('tessie', (mod) => { assert.equal(mod.chunk, 'tessie'); return her; });
   const real = activityRow('tessie').chunk;
   activityRow('tessie').chunk = async () => { loads++; return { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's)
   const restore = () => { activityRow('tessie').chunk = real; };
-  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, lines, restore };
+  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, lines, usedKeys, restore };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -97,6 +98,7 @@ test('the switch: her chunk fetched once on the first pick, the thing added to t
     const d = R.fire('keydown', 'KeyT'); R.step(0.1); R.fire('keyup', 'KeyT'); await tick(); await tick();
     assert.equal(d.stopped, true, 'T stops at the switch');
     assert.equal(R.S.current, 'tessie'); assert.equal(R.loads, 1, 'fetched once');
+    assert.deepEqual(R.usedKeys, ['KeyT', 'KeyT'], 'each switch by T counted (her legend\'s T line learns)');
   } finally { R.restore(); }
   const Q = rig({ race: true });
   try {

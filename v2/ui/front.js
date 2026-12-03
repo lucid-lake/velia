@@ -89,6 +89,11 @@ const SOON_CSS = `
 #lk-load[data-help] .keys .kr2,#lk-load[data-help] .keys .hr{min-height:1.3em;padding:0;line-height:1.12}
 #lk-load[data-help] .keys .kh{margin:0 0 .05em;padding-bottom:.05em}
 #lk-load[data-help] .keys .kfoot{margin:.25em 0 0;padding-top:.22em}
+/* the first five's filled caps on the sunlit card's paper: a navy fill with the card's ink-on-fill (--onink) letters (the shared rule's
+   brand navy is navy here too, so they read as blank boxes) */
+/* Tessie's tab: a wider caps column, so her bite's Space and click stand side by side (they sat on top of each other in 4.1em) */
+#lk-load .keys #tp-keys-tessie .kr2{grid-template-columns:6.8em 1fr}
+html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--navy);border-color:var(--navy);color:var(--onink,#efe6d2)}
 #lk-load .set .k small.lk-soon-w{font-family:var(--lk-font);font-style:italic;text-transform:none;letter-spacing:.04em;font-size:max(.9em,12.5px);margin-left:.5em}
 #lk-load .set .opt.lk-soon{cursor:not-allowed}
 `;

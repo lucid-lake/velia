@@ -564,6 +564,7 @@ async function boot() {
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused) card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail)
+    used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
     say: (text) => { const h = m4?.ui?.services?.get?.('hint') ?? m4?.ui?.hint; if (!h) return; if (text) h.note?.(capsOf(text), '', null, { kind: 'act.pick' }); else h.drop?.('act.pick'); } });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
