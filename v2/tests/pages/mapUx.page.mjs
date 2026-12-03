@@ -387,6 +387,28 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(errors.length === 0, `wake voyages: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
+// ---------------- the keys pan the map on the menu's chart, from sailing (Esc), whatever has the focus ----------------
+{
+  const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
+  const snap = () => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'), B = window.__velia.boat.sim; return { ...c.state.view, rudder: B.ctl.rudder, sheet: B.hand.sheet, size: c.state.size, mode: c.state.mode, focus: document.activeElement?.className || document.activeElement?.tagName }; });
+  // at the entrance first: the focus is on the card, not the map
+  let a = await snap(); await page.keyboard.down('KeyD'); await wait(page, 500); await page.keyboard.up('KeyD'); let b = await snap();
+  check(b.cx - a.cx > 30, `keys: at the entrance, holding D for 0.5 s moves the map east (${(b.cx - a.cx).toFixed(1)} m)`);
+  await pickMode(page, 'sail');
+  await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 20000 });
+  await wait(page, 2000);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__veliaLoading.state === 'menu', null, { timeout: 15000 });
+  await wait(page, 1200);
+  for (const [code, axis, sign] of [['KeyD', 'cx', 1], ['KeyA', 'cx', -1], ['KeyW', 'cz', -1], ['KeyS', 'cz', 1], ['ArrowRight', 'cx', 1], ['ArrowUp', 'cz', -1]]) {
+    await page.evaluate(() => { window.__heard = 0; if (!window.__hl) { window.__hl = (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code)) window.__heard++; }; addEventListener('keydown', window.__hl); } });   // the helm's own phase (bubble, after the chart's capture handler)
+    a = await snap(); await page.keyboard.down(code); await wait(page, 500); await page.keyboard.up(code); b = await snap(); const heard = await page.evaluate(() => window.__heard);
+    check((b[axis] - a[axis]) * sign > 30 && Math.abs(b.rudder - a.rudder) < 0.2 && heard === 0, `keys: Esc from sailing, hold ${code} 0.5 s: the map moves ${sign > 0 ? (axis === 'cx' ? 'east' : 'south') : (axis === 'cx' ? 'west' : 'north')} (${(b[axis] - a[axis]).toFixed(1)} m), the helm hears no key (heard ${heard}) and the rudder stays (rudder ${a.rudder.toFixed(3)} to ${b.rudder.toFixed(3)};  focus ${a.focus})`);
+  }
+  check((await snap()).size === 'menu', 'keys: the menu chart is the menu size (the pan is on there only)');
+  check(errors.length === 0, `keys: no page errors (${errors.slice(0, 3).join(' | ')})`);
+  await ctx.close();
+}
 // ---------------- a phone: the box's layers switch ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
