@@ -459,7 +459,7 @@ bar gives each check its measured share of the wait (`VIEW_WEIGHTS`), a pending 
 
 **The modes:** the mode pill keeps its three equal cells; Sail and Cruise play (Cruise since
 BACKLOG-v2 #11: § Cruise; the card's pick, the welcome's "Just enjoy the view" and a page opened with `?mode=cruise` enter it);
-Regatta stays in its cell, disabled, with v1's own quiet italic "soon" (the shell's `.lk-pick small` style,'s "Regatta
+Regatta stays in its cell, disabled, with v1's own quiet italic "soon" (the shell's `.lk-pick small` style, v1's "Regatta
 soon", like the lake and boat pages' "Soon" tiles and the language row's "(soon)"); with no film there is never a strip, the card
 itself stands over the lake. School has no pick in v1: hidden. The idle attract is v1's (45 s untouched on the card: the card
 slides aside and Cruise plays; a touch brings the card and the plan back; off in automated browsers and under `?attract=0`).

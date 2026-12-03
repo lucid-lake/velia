@@ -13,7 +13,7 @@ Read first: `README.md` (run, test, folder map), `v2/README.md` (the engine's ma
 
 ## Gates
 
-- Fast: `npm run test:v2` (about 20 s) and `npm test` (about 25 s). Both run in CI with the two builds. Wall-clock budgets in them gate only with `LAKESHORE_STRICT=1` (a quiet machine; use `budget()` from `tests/helpers/budget.mjs`, enforced by `tests/budget-lint.test.mjs`); otherwise they log the time, and work counts (box tests) are asserted always.
+- Fast: `npm run test:v2` (about 36 s) and `npm test` (about 25 s). Both run in CI with the two builds. Wall-clock budgets in them gate only with `LAKESHORE_STRICT=1` (a quiet machine; use `budget()` from `tests/helpers/budget.mjs`, enforced by `tests/budget-lint.test.mjs`); otherwise they log the time, and work counts (box tests) are asserted always.
 - Slow lanes before a change to physics, wind, Cruise, the bottom or the Regatta: `npm run test:v2:slow`, `npm run test:slow`.
 - With a GPU: `npm run test:pages:v2` (page tests on a private Vite) and `npm run goldens:v2` (golden frames; `-- --bless <name>` only for a look that was reviewed by eye). `bash tools/gate.sh` runs the local set and prints one line.
 - Tests check behaviour (call the module, read its output, DOM or state), never the source text.
@@ -26,6 +26,7 @@ Read first: `README.md` (run, test, folder map), `v2/README.md` (the engine's ma
 - Wind is one module; every effect reads it. Water is wind-driven.
 - Device-dependent behaviour is a policy in `src/core/features.js` read from `src/core/profile.js`; no user-agent sniffing, no device-width queries in new code.
 - A new third-party asset needs a licence that allows redistribution here and a row in `ATTRIBUTION.md`.
+- Comments say what the code does now and why. Dates, rulings, backlog ids and the story of how the code got here go in the commit message, not in a comment. Fix an old changelog comment when you touch its line; do not sweep whole files.
 
 ## Commits
 
