@@ -70,6 +70,7 @@ import { routeLine } from '../routeLine.js';   // the route's line: each leg alo
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
 import { CSS } from './chartCss.js';
+import { titleBlock, drawTitleBlock } from './titleBlock.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
 // the sheets past the bay (ground.js SHEETS), drawn under the bay's ground: the lake's at once, the south's when sheetWanted says
@@ -644,9 +645,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : lens.id === 'tessie' ? 13 : 11.5) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
   }
   // the scale bar's length in nautical miles (the nearest of ¼, ½, 1 … to 110 px) and its place, with north beside it, bottom-right
+  const showTitle = () => size !== 'card' && curMode !== 'entrance';   // the entrance's caption and credit are the page's own (the lake fact, the OpenStreetMap line)
   function scaleGeo(mpp) {
     const nmM = 1852, opts = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20], target = 110 * mpp, nm = opts.reduce((a, o) => (Math.abs(o * nmM - target) < Math.abs(a * nmM - target) ? o : a), opts[0]);   // a bar of 80 to 160 px at the whole lake too
-    const bar = (nm * nmM) / mpp, x1 = W - ins.right - 18, x0 = x1 - bar, y = H - ins.bottom - 24;
+    const bar = (nm * nmM) / mpp, x1 = W - ins.right - 18, x0 = x1 - bar, y = H - ins.bottom - (size === 'card' ? 24 : 32);
     return { nm, x0, x1, y, nx: x0 - 22 };
   }
   // the soundings to set: the bay's, then each loaded detail sheet's (the numerals as strings), rebuilt only when a sheet comes in
@@ -752,6 +754,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 34, sc.x1 + 14, sc.y + 20]);
+    if (showTitle()) keep.push(...titleBlock(ins, W, H).boxes);   // the datum line and the credit: no name over them
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
@@ -835,6 +838,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.beginPath(); g.moveTo(...tip); g.lineTo(...bl); g.lineTo(...nt); g.closePath(); g.fillStyle = rgba(k.ink, 0.92); g.fill();
       text('N', nx, ny - 17);
     }
+    if (showTitle()) drawTitleBlock(g, titleBlock(ins, W, H), inkOver, v, rgba);   // the chart's own title block: depth unit and datum, the data's credit
     const ms = now() - t0;
     stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
     stats.draws++; stats.ms.push(ms); if (stats.ms.length > 300) stats.ms.shift(); stats.max = Math.max(stats.max, ms);
