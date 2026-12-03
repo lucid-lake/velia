@@ -6,7 +6,10 @@
 //            navigator and skipper through B.drive); at the mark she holds the heading she has; a target off the navigator's chart
 //            (Cruise's, the bay) or with no safe way: hold, and its line on the hint row, once. A target set after AUTO, or while the
 //            navigator still loads ("Plotting a course to the mark."), is taken up when it can be; a new target re-targets live. A hand on the helm (the wheel, the steering
-//            keys) gives the helm back; AUTO again lets go. Its inner ring lit amber while it is on
+//            keys, the phone's steer ring) gives the helm back and the ring goes dark; trim never does (the pilot steers, the crew
+//            trims); AUTO again lets go. Its inner ring lit amber while it is on. A point added in Sail (the double-tap mark, a chart
+//            target, a plan route point) turns it on by itself (navForPoint): not in a race, Cruise (its own autopilot) or as Tessie.
+//            Each new point she starts to beat up to gets one line on the skipper's row ("Tacking up to point 1."; beatLine)
 //   the key  the assist (ui/assist.js): TACK, GYBE, FREE or REFLOAT by the boat's state, dim where a press does nothing; its inner ring
 //            amber only while the manoeuvre runs; with AUTO holding, the pilot holds the new heading after it; with AUTO to a target,
 //            the key hands the course back to HOLD first (the navigator tacks on its own). Space presses it too (sail.js)
@@ -23,11 +26,25 @@ export const deg3 = (rad) => `${String(norm360(rad * DEG)).padStart(3, '0')}°`;
 // the rules. B: the boat (holdCourse, setPilot, holdHeading, handInput, phys); target(): the beacon's target ({ x, z, key, name }) or
 // null; nav(): sim/autoNav.js's (or a promise of it; null until loaded); tack: the assist (ui/assist.js createAssist: { press, active, offer, kind })
 export const PILOT_SAY = { plotting: 'Plotting a course to the mark.', beat: 'Beating up — tacking at the layline' };
+// the line as she starts to beat toward a new point (what: label(target): "point 2", a place's name, "the mark")
+export const beatLine = (what) => `Tacking up to ${what || 'the mark'}.`;
+// a point added (the double-tap mark, a chart target, a plan route point): NAV turns itself on so she heads there at once. Sail only:
+// a race is the player's to sail, Cruise has its own autopilot, Tessie has no boat. NAV already on takes the new point up by itself
+// (update); while the marina's pilot motors her out, NAV takes the point up once she is clear (pilot.later). → NAV on now
+export function navForPoint({ pilot = null, sailing = true, race = false, played = false } = {}) {   // sailing: Sail has the page (not Cruise)
+  if (!pilot || !sailing || race || played) return false;
+  if (pilot.mode === 'off') pilot.auto();
+  else pilot.point?.();
+  return !!pilot.engaged;
+}
+// the mark's line when NAV will take the point up only once the marina's pilot lets her go (ui/sailMark.js markLine)
+export const LATER_LINE = 'NAV takes her there once she is clear of the marina.';
 // tip(id, text): a once-only tip (sail.js keeps it once per device): 'beat' at AUTO's first tack toward an upwind mark
+// note(text): the skipper's line for beatLine, once per point each time NAV takes her toward it; label(target): the point's words
 // harbour(): the harbour pilot (v2/sim/sailOut.js) or null: while it motors her out of the marina AUTO is lit ('harbour'); AUTO then
 // lets go (she is the player's); after a take-over on the way out, AUTO hands her back to it
-export function createPilot({ B, target = () => null, nav = () => null, tack = null, say = () => {}, tip = () => {}, harbour = () => null } = {}) {
-  let tipped = false;
+export function createPilot({ B, target = () => null, nav = () => null, tack = null, say = () => {}, tip = () => {}, note = () => {}, label = (tg) => tg?.name ?? null, harbour = () => null } = {}) {
+  let tipped = false, beatKey = null, pending = false;   // pending: a point added while the marina's pilot has her, taken up when it lets go
   let mode = 'off', held = null, assistWas = null, navNow = null, navAsk = null, toKey = null, tacking = false, refused = null, tried = null;
   const said = new Set();   // the lines said once per target (a refusal, the plotting line)
   const sayOnce = (k, text) => { if (!text || said.has(`${k}|${text}`)) return; said.add(`${k}|${text}`); say(text); };
@@ -41,7 +58,7 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
   function off() {
     if (mode === 'to') navNow?.release();
     if (mode !== 'off' && assistWas != null) { const h = B.holdHeading; B.setPilot(assistWas); if (assistWas && h != null) B.holdCourse(h); }
-    mode = 'off'; held = null; assistWas = null; toKey = null; tried = null;
+    mode = 'off'; held = null; assistWas = null; toKey = null; tried = null; beatKey = null; pending = false;
   }
   function goTo(tg) {
     const n = navReady(); if (!n) return false;
@@ -68,14 +85,22 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
     get handSteer() { return hands(); },
     // AUTO's own tack or gybe under way toward a mark ('tack' | 'gybe' | null): the assist key shows it lit (ui/assist.js pilotTurn)
     get turning() { return mode === 'to' ? navNow?.turning ?? null : null; },
-    get state() { return { mode, target: target(), navLoaded: !!navNow, navAsked: !!navAsk, toKey, refused, tried, said: [...said] }; },   // for the page tests and tools
+    get state() { return { mode, target: target(), navLoaded: !!navNow, navAsked: !!navAsk, toKey, refused, tried, pending, said: [...said] }; },
+    get later() { return pending; },   // a point waits for the marina's pilot to let her go
+    // a point added with NAV on: the marina's pilot has her → take it up when it lets go; holding → try the targets again (a point
+    // declined after the assist key, or a new route point behind the same next point)
+    point() {
+      if (mode === 'harbour') pending = true;
+      else if (mode === 'hold') tried = null;
+      return mode;
+    },   // for the page tests and tools
     get nav() { return navNow; },
     load() { navReady(true); return navAsk ?? Promise.resolve(navNow); },   // the navigator now, target or not
     // AUTO: engage (to the target when one is set and reachable, else hold, and take the target up as soon as it can) or let go
     auto() {
       if (!B) return mode;
       const hp = harbour?.();
-      if (hp?.running) { hp.stop('auto'); mode = 'off'; return mode; }   // the harbour pilot motoring her out: AUTO lets it go
+      if (hp?.running) { hp.stop('auto'); mode = 'off'; pending = false; return mode; }   // the harbour pilot motoring her out: AUTO lets it go
       if (mode === 'off' && hp?.canResume && hp.resume()) { mode = 'harbour'; return mode; }   // taken over on the way out: back to the pilot
       if (mode !== 'off') { off(); return mode; }
       tried = null;
@@ -95,8 +120,12 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
     update() {
       if (!B) return mode;
       const hp = harbour?.();
-      if (hp?.running) { mode = 'harbour'; return mode; }   // AUTO lit while the harbour pilot has her
-      if (mode === 'harbour') { mode = 'off'; held = null; return mode; }   // the pilot done (the player's on the reach) or let go
+      if (hp?.running) { mode = 'harbour'; if (hands()) pending = false; return mode; }   // AUTO lit while the harbour pilot has her; a hand on the helm drops a waiting point
+      if (mode === 'harbour') {   // the pilot done (the player's on the reach) or let go
+        mode = 'off'; held = null;
+        if (pending && !hands() && target()) { pending = false; tried = null; if (!seek()) hold(); return mode; }   // a point added on the way out: NAV takes her there now
+        pending = false; return mode;
+      }
       if (mode === 'hold') {
         if (tacking || tack?.active) { tacking = !!tack?.active; if (!tacking) held = B.holdCourse(); return mode; }   // the turn ran: hold her new heading
         if (hands()) { if (assistWas === false) B.assists.pilot = false; mode = 'off'; held = null; assistWas = null; tried = null; return mode; }   // a hand on the helm: AUTO lets go; Setup's pilot assist as it was
@@ -110,6 +139,7 @@ export function createPilot({ B, target = () => null, nav = () => null, tack = n
         if (!tg) { navNow.release(); hold(); return mode; }   // the target cleared: hold
         const k = keyOf(tg);
         if (k !== toKey) { navNow.release(); tried = null; hold(); seek(); return mode; }   // a new target: sail there instead (or hold, and say why)
+        if (navNow.beating && beatKey !== k) { beatKey = k; note(beatLine(label(tg))); }   // she starts to beat up to this point: say so, once a point
         if (!tipped && navNow.turning === 'tack' && navNow.beating !== false) { tipped = true; tip('beat', PILOT_SAY.beat); }   // the first tack of a beat: one line, once
       }
       return mode;

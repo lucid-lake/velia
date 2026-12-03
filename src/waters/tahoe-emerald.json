@@ -230,7 +230,7 @@
     },
     {
       "id": "incline-village", "name": "Incline Village", "centre": [12800, -31600], "radiusM": 2200, "neighbours": [],
-      "label": { "id": "n-incline", "text": "Incline Village", "x": 13420, "z": -32855, "cls": "A", "kind": "land" },
+      "label": { "id": "n-incline", "text": "Incline Village", "x": 13420, "z": -32855, "cls": "A", "kind": "land", "alt": [[11700, -34000]] },
       "names": [
         { "id": "n-kings-beach", "text": "Kings Beach", "x": 6343, "z": -31514, "cls": "A", "kind": "land" },
         { "id": "n-crystal-bay", "text": "Crystal Bay", "x": 8416, "z": -30184, "cls": "B", "kind": "land" },
