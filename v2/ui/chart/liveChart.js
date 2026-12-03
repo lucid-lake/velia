@@ -535,19 +535,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the names' sizes, sprite keys, classes and the boat use that one answer
   let touchNow = false, touchAt = -Infinity;
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
-  function fontSize(n) {
-    const t = touchNow;
+  function fontSize(n, t = touchNow) {
     if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
-    if (n.id === 'n-bay') return t ? 13 : 12;
-    if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's
-    if (n.resort) return t ? 12 : 11;     // a ski resort: the smallest
-    return n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts: a hierarchy, the map still the picture
+    if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
+    return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
-  const isStart = (n) => typeof n.id === 'string' && n.id.startsWith('n-place-');
+  const isStart = (n) => typeof n.id === 'string' && n.id.startsWith('n-place-'), weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: isStart(n) ? 500 : n.cls === 'A' && !n.far && !n.resort ? 500 : 0 }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
