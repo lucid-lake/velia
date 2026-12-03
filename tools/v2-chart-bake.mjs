@@ -7,9 +7,12 @@
 //   v2/assets/chart/<sheet>-sunlit.webp                             the sheets past the bay (ground.js SHEETS: lake, south), over the
 //                                                                   lake-wide grids with South Lake's own level (terrain/south) in them
 //   v2/ui/chart/sheetData.js                                        SHEET_BAKE: each sheet's box, size, shas and bytes (the south's soundings)
-//   v2/assets/chart/wide-sunlit.webp, wide-phone-sunlit.webp        the far ground past the extent (ground.js WIDE): muted and faded into
-//                                                                   the paper; the phone's the same box-filtered to WIDE.phoneMpp
-//                                                                   (WIDE_BAKE in sheetData.js)
+//   v2/assets/chart/wide-phone-sunlit.webp                          the phones' far ground past the extent (ground.js WIDE): the lake grid
+//                                                                   muted, faded into the paper, box-filtered to WIDE.phoneMpp (WIDE_BAKE)
+//   v2/assets/chart/far-sunlit.webp, far-tablet-sunlit.webp         the far ground to a 32:9 window's edge (ground.js FAR) from the grids
+//                                                                   tools/terrain/build_far.py writes into .cache/terrain/far/ (git-ignored;
+//                                                                   FAR_BAKE). Without them the bake keeps the files and --check checks
+//                                                                   the files against FAR_BAKE only
 // The bay's ground is baked from the game's terrain as before (its pixels and WebPs unchanged); the sheets from a sampler with the
 // south level added (it lies east of the bay's box, so the bay's heights are the same either way).
 // Deterministic: the same terrain and code give the same pixels (the raw sha); the WebP is cwebp's encoding of them.
@@ -20,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GROUND, SHEETS, WIDE, EXTENT, PALETTE, bakeGround, groundSize, soundings, muteFar, shrink } from '../v2/ui/chart/ground.js';
+import { GROUND, SHEETS, WIDE, FAR, EXTENT, PALETTE, bakeGround, bakeFar, groundSize, soundings, muteFar, shrink } from '../v2/ui/chart/ground.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = resolve(ROOT, 'v2/ui/chart/groundData.js');
@@ -28,6 +31,8 @@ export const WEBP = (p, sheet = 'emerald-bay') => resolve(ROOT, `v2/assets/chart
 export const SHEET_DATA = resolve(ROOT, 'v2/ui/chart/sheetData.js');
 export const SHIP_MPP = (GROUND.box.x1 - GROUND.box.x0) / GROUND.shipW;
 const QUALITY = 72;   // cwebp -q
+const FAR_QUALITY = 56;   // the far ground's: seen, never visited (smooths the cover's speckle; 130 kB at 48 m)
+export const FAR_DIR = resolve(ROOT, '.cache/terrain/far');
 const PALETTES = [PALETTE];
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -61,10 +66,25 @@ export async function bakeSheetsRaw() {
     for (const p of PALETTES) { const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box }); out[S.id][p] = { ...g, sha: sha(g.data) }; }
   }
   out.wide = wideRaw(heightAt);
+  out.far = farRaw();
   return out;
 }
+// the far ground from build_far.py's grids: the desktop's 48 m raster and the tablet's 96 m (the same, box-filtered); null without them
+const FAR_IDS = Object.freeze({ full: 'far', mid: 'far-tablet' });
+export function farRaw(dir = FAR_DIR) {
+  if (!existsSync(resolve(dir, 'far.json'))) return null;
+  const J = JSON.parse(readFileSync(resolve(dir, 'far.json'), 'utf8'));
+  if (J.mpp !== FAR.mpp || JSON.stringify(J.box) !== JSON.stringify(FAR.box)) throw new Error(`far grids: box or mpp differ from ground.js FAR (rebuild: tools/terrain/build_far.py)`);
+  const hb = readFileSync(resolve(dir, 'far-h.f32')), hgt = new Float32Array(hb.buffer.slice(hb.byteOffset, hb.byteOffset + J.w * J.h * 4));
+  const cls = new Uint8Array(readFileSync(resolve(dir, 'far-c.u8')));
+  const data = bakeFar({ hgt, cls, w: J.w, h: J.h });
+  muteFar(data, J.w, J.h, { box: FAR.box, mpp: FAR.mpp, fadeM: FAR.fadeM });
+  const n = Math.round(FAR.tabletMpp / FAR.mpp), s = shrink(data, J.w, J.h, n);
+  const mbox = { x0: FAR.box.x0, z0: FAR.box.z0, x1: FAR.box.x0 + s.w * FAR.tabletMpp, z1: FAR.box.z0 + s.h * FAR.tabletMpp };
+  return { full: { w: J.w, h: J.h, data, mpp: FAR.mpp, box: FAR.box, sha: sha(data) }, mid: { ...s, mpp: FAR.tabletMpp, box: mbox, sha: sha(s.data) } };
+}
 // the far ground: the desktop's raster (muted, faded) and the phone's (the same, box-filtered)
-const WIDE_IDS = Object.freeze({ desk: 'wide', phone: 'wide-phone' });
+const WIDE_IDS = Object.freeze({ phone: 'wide-phone' });
 // Lake Tahoe lies inside the extent; past it a height at or under the lake's surface is low land the grid clamped to 0.05 m (Carson
 // Valley, Truckee), not water: it is printed as flat land 3 m up (a buff between the palette's sand and sage, no coast line round it; no water mask in phase 1)
 export function wideRaw(heightAt0) {
@@ -85,11 +105,15 @@ export function sheetText(raw, webps) {
 // level). Do not edit by hand. Per sheet: box (world m), w × h px at mpp m a pixel, each palette's raw-pixel sha-256, its WebP's sha-256
 // and bytes (v2/assets/chart/<sheet>-<palette>.webp); soundings: [x, z, depth m] for the closest zoom (a lazy sheet's, drawn once it is in).
 export const SHEET_BAKE = ${JSON.stringify(B)};
-// The far ground past the extent (ground.js WIDE): desk and phone, each its box, size, raw-pixel sha-256, WebP sha-256 and bytes
-// (v2/assets/chart/wide-sunlit.webp, wide-phone-sunlit.webp).
+// The phones' far ground past the extent (ground.js WIDE): its box, size, raw-pixel sha-256, WebP sha-256 and bytes
+// (v2/assets/chart/wide-phone-sunlit.webp).
 export const WIDE_BAKE = ${JSON.stringify(wideText(raw.wide, webps.wide))};
+// The far ground to a 32:9 window's edge (ground.js FAR, from tools/terrain/build_far.py's grids): full (a desktop, 48 m) and mid
+// (a tablet, 96 m), the same fields (v2/assets/chart/far-sunlit.webp, far-tablet-sunlit.webp).
+export const FAR_BAKE = ${JSON.stringify(webps.farBake)};
 `;
 }
+const farText = (r, wp) => Object.fromEntries(Object.keys(FAR_IDS).map((k) => [k, { box: r[k].box, w: r[k].w, h: r[k].h, mpp: r[k].mpp, sha: r[k].sha, webp: wp[k].sha, bytes: wp[k].bytes }]));
 const wideText = (r, wp) => Object.fromEntries(Object.keys(WIDE_IDS).map((k) => [k, { box: r[k].box, w: r[k].w, h: r[k].h, mpp: r[k].mpp, sha: r[k].sha, webp: wp[k].sha, bytes: wp[k].bytes }]));
 export async function staleSheets(raw = null) {
   const r = raw ?? await bakeSheetsRaw();
@@ -117,6 +141,17 @@ export async function staleSheets(raw = null) {
     if (!existsSync(f) || sha(readFileSync(f)) !== b.webp) bad.push(`${id} webp`);
     if (b.w !== q.w || b.h !== q.h || b.mpp !== q.mpp || JSON.stringify(b.box) !== JSON.stringify(q.box)) bad.push(`${id} size`);
   }
+  // the far ground: its files against FAR_BAKE always; its pixels too when build_far.py's grids are here
+  const { FAR_BAKE: Fb } = await import(`${SHEET_DATA}?t=${Date.now()}`);
+  for (const [k, id] of Object.entries(FAR_IDS)) {
+    const b = Fb?.[k];
+    if (!b) { bad.push(`${id} sheet`); continue; }
+    const f = WEBP(PALETTE, id);
+    if (!existsSync(f) || sha(readFileSync(f)) !== b.webp) bad.push(`${id} webp`);
+    if (b.mpp !== (k === 'full' ? FAR.mpp : FAR.tabletMpp) || b.box.x0 !== FAR.box.x0 || b.box.z0 !== FAR.box.z0) bad.push(`${id} size`);
+    if (r.far && b.sha !== r.far[k].sha) bad.push(`${id} pixels`);
+  }
+  if (!r.far) console.log('far ground: no grids in .cache/terrain/far (tools/terrain/build_far.py): checked its files only');
   return bad;
 }
 
@@ -201,6 +236,24 @@ async function main() {
     const b = readFileSync(WEBP(PALETTE, id));
     swebps.wide[k] = { sha: sha(b), bytes: b.length };
     console.log(`${id}: ${g.w} × ${g.h}, ${(b.length / 1024).toFixed(1)} kB`);
+  }
+  // the far ground (only with build_far.py's grids; else its files and FAR_BAKE stay as they are)
+  if (sraw.far) {
+    const fw = {};
+    for (const [k, id] of Object.entries(FAR_IDS)) {
+      const g = sraw.far[k], png = new PNG({ width: g.w, height: g.h });
+      png.data = Buffer.from(g.data.buffer, g.data.byteOffset, g.data.byteLength);
+      const src = resolve(tmp, `${id}.png`);
+      writeFileSync(src, PNG.sync.write(png));
+      execFileSync('cwebp', ['-quiet', '-q', String(FAR_QUALITY), '-m', '6', '-metadata', 'none', src, '-o', WEBP(PALETTE, id)]);
+      const b = readFileSync(WEBP(PALETTE, id));
+      fw[k] = { sha: sha(b), bytes: b.length };
+      console.log(`${id}: ${g.w} × ${g.h}, ${(b.length / 1024).toFixed(1)} kB`);
+    }
+    swebps.farBake = farText(sraw.far, fw);
+  } else {
+    swebps.farBake = (await import(`${SHEET_DATA}?t=${Date.now()}`)).FAR_BAKE ?? null;
+    console.log('far ground: no grids in .cache/terrain/far: its files and FAR_BAKE kept');
   }
   if (process.argv.includes('--keep-png')) console.log(`PNGs kept in ${tmp}`); else rmSync(tmp, { recursive: true, force: true });
   writeFileSync(SHEET_DATA, sheetText(sraw, swebps));

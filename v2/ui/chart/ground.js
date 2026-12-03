@@ -97,6 +97,61 @@ export function shrink(data, w, h, n) {
   return { w: W, h: H, data: out };
 }
 
+// The far ground (the wide map, phase 2, 2026-12-02): the country round the lake to a 32:9 window's edge, 160 km wide, from its own
+// public-domain fetch (tools/terrain/build_far.py: USGS 3DEP at 50 m, NLCD 2021 cover) with true heights (Carson Valley and Truckee
+// keep theirs, far under the lake's surface) and NLCD's water as the water mask (a height under 0 is not water here). Painted by
+// bakeFar in the chart's palette and light; near the extent by the chart's own rule (forest to granite by height), from 1 to 6 km out
+// by the cover (forest sage, the Nevada valleys' shrub and grass a dry buff, towns a warm grey); still water one pale blue with the
+// navy coast line. Then muted and faded as WIDE (muteFar), over fadeM at its west and east ends. It replaces WIDE's 32 m sheet on a
+// desktop (mpp) and a tablet (tabletMpp, the same box-filtered: src/core/features.js chartFarGround); a phone keeps WIDE's small copy.
+export const FAR = Object.freeze({
+  id: 'far', box: Object.freeze({ x0: -80000, z0: -36000, x1: 79984, z1: 8016 }), mpp: 48, tabletMpp: 96, fadeM: 9000,
+  coverM: Object.freeze([1000, 6000]),   // m past the extent: the chart's own rule to the cover's tones
+  buff: Object.freeze([218, 207, 182]), urban: Object.freeze([208, 200, 188]), still: Object.freeze([164, 214, 228]),
+});
+// one far raster: heights hgt (m over the lake, true), cover cls (build_tahoe.py's classes: 1 water, 2 urban, 3 open, 4 rock,
+// 5 forest, 6 shrub, 7 grass, 8 wet, 9 snow), w × h over box at mpp → RGBA (opaque), not yet muted
+export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette = PALETTE, G = GROUND, extent = EXTENT.box, F = FAR }) {
+  const pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette, R = Math.max(1, pal.soft ?? 1), L = pal.lightDir;
+  const out = new Uint8ClampedArray(w * h * 4), invR = 1 / (2 * R * mpp), inv2 = 1 / (2 * mpp);
+  const H = (x, y) => hgt[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+  const W = (x, y) => cls[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)] === 1;
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0);
+      const hv = H(x, y), k = cls[y * w + x];
+      let c;
+      if (k === 1) {
+        c = [...F.still];
+        if (!W(x - 1, y) || !W(x + 1, y) || !W(x, y - 1) || !W(x, y + 1)) c = mix(c, pal.shore, pal.shoreA);   // the coast: the water's edge texel
+      } else {
+        const sx = (H(x + R, y) - H(x - R, y)) * invR, sz = (H(x, y + R) - H(x, y - R)) * invR;
+        const ex = sx * G.relief, ez = sz * G.relief, n = 1 / Math.hypot(ex, 1, ez);
+        const lit = (-ex * L[0] + L[1] - ez * L[2]) * n - L[1], gs = Math.hypot(sx, sz);
+        const rock = hv > G.treelineM ? pal.alpine : pal.granite;
+        const gr = Math.max(smooth(0.5, 0.9, gs), smooth(G.treelineM - 80, G.treelineM + 80, hv));
+        // the chart's own rule (the sheets' look at the extent's edge): forest to granite, pale sand on low flat land by the lake only
+        const sand = (1 - smooth(1.5, 4.5, hv)) * smooth(-1, 0, hv) * (1 - smooth(0.1, 0.28, gs));
+        const own = mix(mix(pal.forest, rock, gr), pal.sand, sand);
+        // the cover's tones
+        const base = k === 5 || k === 8 ? pal.forest : k === 2 || k === 3 ? F.urban : k === 9 ? pal.alpine : F.buff;
+        const cov = mix(base, rock, gr * (k === 5 || k === 8 ? 1 : 0.6));
+        c = mix(own, cov, smooth(F.coverM[0], F.coverM[1], Math.hypot(dx, dz)));
+        const rk = pal.relief * (lit < 0 ? 0.8 : 1);
+        c = [c[0] * (1 + lit * rk) + lit * pal.reliefAdd, c[1] * (1 + lit * rk) + lit * pal.reliefAdd, c[2] * (1 + lit * rk) + lit * pal.reliefAdd * 0.9];
+        const hx = (H(x + 1, y) - H(x - 1, y)) * inv2, hz = (H(x, y + 1) - H(x, y - 1)) * inv2, g = Math.hypot(hx, hz);
+        const m = ((hv % G.landContourM) + G.landContourM) % G.landContourM, f = Math.min(m, G.landContourM - m);
+        const a = lineA(f, g, mpp, 0.55) * pal.landContourA;
+        if (a > 0) c = mix(c, pal.landContour, a);
+      }
+      const o = (y * w + x) * 4;
+      out[o] = clamp(Math.round(c[0]), 0, 255); out[o + 1] = clamp(Math.round(c[1]), 0, 255); out[o + 2] = clamp(Math.round(c[2]), 0, 255); out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

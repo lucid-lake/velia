@@ -1,11 +1,11 @@
-// The chart's far ground past the lake's portrait extent (the wide map, phase 1; v2/ui/chart/ground.js WIDE, muteFar, shrink;
-// chartModel.js pastExtent; tools/v2-chart-bake.mjs; sheetData.js WIDE_BAKE).
+// The chart's far ground past the lake's portrait extent (the wide map, phases 1-2; v2/ui/chart/ground.js WIDE, FAR, bakeFar, muteFar, shrink;
+// chartModel.js pastExtent; tools/v2-chart-bake.mjs; sheetData.js WIDE_BAKE, FAR_BAKE).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
-import { WIDE, EXTENT, GROUND_PALETTES, PALETTE, wideMute, muteFar, shrink } from '../ui/chart/ground.js';
+import { WIDE, FAR, EXTENT, GROUND_PALETTES, PALETTE, wideMute, muteFar, shrink, bakeFar } from '../ui/chart/ground.js';
 import { pastExtent } from '../ui/chart/chartModel.js';
-import { WIDE_BAKE } from '../ui/chart/sheetData.js';
+import { WIDE_BAKE, FAR_BAKE } from '../ui/chart/sheetData.js';
 
 const E = EXTENT.box, SAND = GROUND_PALETTES[PALETTE].sand;
 
@@ -56,13 +56,41 @@ test('pastExtent: the first view inside the extent does not fetch; a zoom-out pa
   assert.equal(pastExtent(v, 1280, 720, { left: 300, right: 0, top: 0, bottom: 0 }), false, 'its free part does not');
 });
 
-test('the bake: the desk raster about 70 kB at 32 m, the phone\'s a few kB at 128 m, both files on disk', () => {
-  const { desk, phone } = WIDE_BAKE;
-  assert.equal(desk.mpp, 32); assert.equal(phone.mpp, 128);
-  assert.ok(desk.bytes < 90000, `desk ${desk.bytes} B`);
+test('the bake: the far ground at 48 m (a desktop) and 96 m (a tablet), about 130 and 42 kB; the phone\'s lake-grid copy a few kB; files on disk', () => {
+  const { full, mid } = FAR_BAKE, { phone } = WIDE_BAKE;
+  assert.equal(full.mpp, 48); assert.equal(mid.mpp, 96); assert.equal(phone.mpp, 128);
+  assert.ok(full.box.x0 <= -75000 && full.box.x1 >= 75000, 'wide enough for a 32:9 window (150 km at the widest zoom)');
+  assert.ok(full.bytes < 150000, `far ${full.bytes} B`);
+  assert.ok(mid.bytes < 60000, `far tablet ${mid.bytes} B`);
   assert.ok(phone.bytes < 16000, `phone ${phone.bytes} B`);
-  for (const [k, f] of [['desk', 'wide-sunlit.webp'], ['phone', 'wide-phone-sunlit.webp']]) {
+  for (const [B, f] of [[full, 'far-sunlit.webp'], [mid, 'far-tablet-sunlit.webp'], [phone, 'wide-phone-sunlit.webp']]) {
     const p = new URL(`../assets/chart/${f}`, import.meta.url);
-    assert.ok(existsSync(p) && statSync(p).size === WIDE_BAKE[k].bytes, `${f} matches its bake`);
+    assert.ok(existsSync(p) && statSync(p).size === B.bytes, `${f} matches its bake`);
   }
+});
+
+// the far painter: NLCD's water is water whatever its height; land under the lake's surface stays land (Carson Valley)
+test('bakeFar: the water mask, not the height, decides water; land far under the lake is land', () => {
+  const w = 40, h = 10, hgt = new Float32Array(w * h).fill(-450), cls = new Uint8Array(w * h).fill(6);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 8; x++) cls[y * w + x] = 1;
+  const box = { x0: 30000, z0: -10000, x1: 30000 + w * 48, z1: -10000 + h * 48 };
+  const out = bakeFar({ hgt, cls, w, h, mpp: 48, box });
+  const px = (x, y) => [...out.slice((y * w + x) * 4, (y * w + x) * 4 + 3)];
+  assert.deepEqual(px(3, 5), [...FAR.still], 'the masked water: one pale blue');
+  const land = px(30, 5);
+  assert.ok(land[2] < land[0] - 20, `the shrub valley 450 m under the lake is a dry buff, not water (${land})`);
+});
+
+// phase 3: the far ground's names lie on it, outside the lake's sheet, inside the whole-lake view's height; the state line crosses it
+test('the far names: on the far ground past the extent, within the overview\'s height; quiet and last in the layout', async () => {
+  const { FAR_NAMES, STATE_LINE, FAR_NAME_MPP } = await import('../ui/chart/chartModel.js');
+  assert.ok(FAR_NAMES.length >= 10 && FAR_NAMES.length <= 14, `${FAR_NAMES.length} names`);
+  for (const n of FAR_NAMES) {
+    assert.ok(n.x >= FAR.box.x0 + FAR.fadeM && n.x <= FAR.box.x1 - FAR.fadeM, `${n.text} on the far ground, clear of its fade`);
+    assert.ok(n.z >= E.z0 && n.z <= E.z1, `${n.text} inside the whole-lake view's height`);
+    assert.ok(n.x < E.x0 || n.x > E.x1, `${n.text} past the lake's sheet`);
+    assert.equal(n.cls, 'A'); assert.ok(n.pri > 0 && n.far);
+  }
+  assert.ok(FAR_NAME_MPP > 7.3, 'only at the whole-lake zooms');
+  assert.ok(STATE_LINE[0][1] < FAR.box.z0 && STATE_LINE.at(-1)[1] > FAR.box.z1, 'the line runs past both edges');
 });

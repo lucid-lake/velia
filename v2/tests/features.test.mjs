@@ -61,7 +61,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
 const LAYOUT_ROWS = new Set(['chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'perfHud', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature   // perfHud: the top-right panel beside the desktop's top bar and cockpit (v2/tests/perf-hud.test.mjs)
-const MEMORY_ROWS = new Set(['terrainSet']);
+const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
     const t = make(tab, lvl).f, d = make('desktop', lvl).f;
@@ -223,10 +223,12 @@ test('lakeHalf: a phone holds one half of the lake, a tablet or a desktop both',
   assert.equal(make('desktop', 0, { headless: true }, '?profile=form:phone').f.feature('lakeHalf').tier, 'one', '?profile=form:phone');
 });
 // the wide map (2026-12-02): the chart's far ground, a phone's raster a quarter the scale
-const WANT_FG = { ipadTrackpad: 'full', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'lite', androidSideways: 'lite', desktop: 'full' };
-test('chartFarGround: a phone takes the small far-ground raster, a tablet or a desktop the full one', () => {
+const WANT_FG = { ipadTrackpad: 'mid', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'lite', androidSideways: 'lite', desktop: 'full' };
+test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96 m far ground, a desktop the 48 m one', () => {
   for (const [dev, want] of Object.entries(WANT_FG)) assert.equal(make(dev, LEVEL[dev]).f.feature('chartFarGround').tier, want, `${dev} chartFarGround`);
   assert.equal(make('desktop', 0, { headless: true }, '?profile=form:phone').f.feature('chartFarGround').tier, 'lite', '?profile=form:phone');
+  assert.equal(make('desktop', 0, { headless: true }, '?profile=form:tablet').f.feature('chartFarGround').tier, 'mid', '?profile=form:tablet');
+  assert.equal(make('ipadTrackpad', 1, { headless: true }).f.feature('chartFarGround').tier, 'full', 'a capture: the full far ground');
 });
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
