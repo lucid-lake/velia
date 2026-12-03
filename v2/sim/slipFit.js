@@ -62,10 +62,22 @@ export function fitSlips(rows, plan, { inBox, heightAt = null } = {}) {
       pos = [r.x, r.z];
       const g = gapOf(r, r.x, r.z);
       if (g > S.floatM && g < S.pullMaxM) {   // floating off the dock she lies by: in to a fender's width, if the water is clear
-        for (let a = 0; a <= S.pullMaxM; a += S.step) { let best = null; for (const sg of [1, -1]) { const q = at(sg * a, 0), gq = gapOf(r, q[0], q[1]); if (clear(r, q[0], q[1], S.marginM) && gq >= S.fenderM - 0.05 && gq < g - 0.3 && (!best || gq < best.g)) best = { q, g: gq }; } if (best && best.g <= S.fenderM + 0.15) { pos = best.q; stats.pulled++; break; } }
+        for (let a = 0; a <= S.pullMaxM; a += S.step) {
+          let best = null;
+          for (const sg of [1, -1]) {
+            const q = at(sg * a, 0), gq = gapOf(r, q[0], q[1]);
+            if (clear(r, q[0], q[1], S.marginM) && gq >= S.fenderM - 0.05 && gq < g - 0.3 && (!best || gq < best.g)) best = { q, g: gq };
+          }
+          if (best && best.g <= S.fenderM + 0.15) { pos = best.q; stats.pulled++; break; }
+        }
       }
     } else {   // across a dock: the nearest clear water sideways, then with a little along her length
-      outer: for (let l = 0; l <= S.alongMaxM; l += 0.2) for (let a = 0; a <= S.sideMaxM; a += S.step) for (const lg of l ? [1, -1] : [1]) for (const sg of a ? [1, -1] : [1]) { const q = at(sg * a, lg * l); if (clear(r, q[0], q[1], S.marginM)) { pos = q; break outer; } }
+      outer: for (let l = 0; l <= S.alongMaxM; l += 0.2) for (let a = 0; a <= S.sideMaxM; a += S.step) {
+        for (const lg of l ? [1, -1] : [1]) for (const sg of a ? [1, -1] : [1]) {
+          const q = at(sg * a, lg * l);
+          if (clear(r, q[0], q[1], S.marginM)) { pos = q; break outer; }
+        }
+      }
       if (pos) stats.moved++; else stats.dropped++;
     }
     if (pos && gapOf(r, pos[0], pos[1]) > S.floatMaxM) { stats.dropped++; pos = null; }   // none in open water, off every dock
