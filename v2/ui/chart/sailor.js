@@ -29,12 +29,12 @@ export const SAILOR = Object.freeze({
   }),
   lines: Object.freeze({ shore: 9000, lakes: 9001, fields: 9002, danger: 9003 }),   // the file's other lines (tools/v2-chart-sailor-bake.mjs LINE_KEYS)
   starts: Object.freeze([[210, 50], [800, -910], [11800, -875], [12897, -553], [12860, -6000], [-2650, -24075], [14300, -27175]]),
-  tintM: 6000, ringM: 2000, tintMpp: 12, tintAlpha: 0.5, tintDepth: Object.freeze({ 2: 3.2, 5: 7, 10: 18, 30: 55 }),   // the stepped tint: within tintM of a start, each band at the tone of its depth, over the raster at half strength
+  tintM: 6000, ringM: 2000, tintMpp: 6, tintAlpha: 0.5, tintDepth: Object.freeze({ 2: 3.2, 5: 7, 10: 18, 30: 55 }),   // the stepped tint: within tintM of a start, each band at the tone of its depth, over the raster at half strength
   fields: Object.freeze({ w: 1, a: 0.45, dash: [1, 3] }), danger: Object.freeze({ w: 1, a: 0.8, dash: [1, 2] }), shore: Object.freeze({ w: 1, a: 0.6 }),
   label: Object.freeze({ fs: 10, gapKm: 1.5, perLevel: 2, inset: 36 }),
   mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600, mpp: 12, inset: 8, markGap: 16, gap: 3 }),
   bay: Object.freeze({ x: -250, z: 250 }),   // a point on Emerald Bay's water, where the bay's own "5 mph" stands (the whole bay is inside the limit)
-  lakeMpp: 80, dialRockM: 240, cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
+  lakeMpp: 80, shoreMpp: 4, dialRockM: 240, cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
 });
 export const DEFAULT_LAYERS = Object.freeze({ depth: true, marks: true });
 
@@ -46,7 +46,7 @@ export function sailorWanted(mpp, layers = DEFAULT_LAYERS, touch = false) {
     mph: marks && mpp <= SAILOR.mph.mpp, words: marks && c && !touch, bay: marks && b && !touch,
     laterals: marks && b, warning: marks && c, hazards: marks && b,
     moorings: marks && c ? 'buoy' : 'none',   // single buoys at C; from B to C each field is a dotted outline (fields)
-    fields: marks && b && !c, danger: marks && b, shore: b && (depth || marks), lakes: mpp <= SAILOR.lakeMpp,
+    fields: marks && b && !c, danger: marks && b, shore: mpp <= SAILOR.shoreMpp && (depth || marks), lakes: mpp <= SAILOR.lakeMpp,
     tint: depth && mpp <= SAILOR.tintMpp, labels: depth && c && !touch,
   };
 }
@@ -214,7 +214,7 @@ function contourLabels(S, want, v, w, h, px, pz) {
     const cand = [];
     for (const ln of S.contours.get(L) ?? []) {
       const p = ln.pts, n = p.length / 2;
-      for (let i = 1; i < n - 1; i++) {
+      for (let i = 1; i < n - 1; i += 3) {   // every third point: a label stands on a stretch, not a vertex
         const x = px(p[2 * i]), y = pz(p[2 * i + 1]);
         if (x < Lb.inset || y < Lb.inset || x > w - Lb.inset || y > h - Lb.inset || !near(p[2 * i], p[2 * i + 1])) continue;
         // the line 18 px each way: its turn there
