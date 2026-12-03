@@ -3,10 +3,8 @@
 // counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
 // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake.
 // The glance is the player's to end: any input (a drag, a zoom, a hand on the helm, a sheet or a winch, another view) yields it
-// at once (yieldTo: the chase on and the drag applied this frame; a framed shot hands over to the follow view in yieldS), and an
-// approach start's bear-away ends it too (done: the shot eased out over easeS while she turns).
+// at once (yieldTo: the chase on and the drag applied this frame; a framed shot hands over to the follow view in yieldS).
 import { blendShot } from '../../src/sim/boat/followCamera.js';
-export { createOpening, shoreMarks, approachVet, assistOn } from './birthApproach.js';   // the opening as main.js runs it: this camera, the approach and the input over both
 
 const DEG = Math.PI / 180;
 export const BIRTH_CAM = Object.freeze({ easeS: 3, yieldS: 0.35 });
@@ -36,14 +34,6 @@ export function createBirthCam({ B, holdS, off = () => false, headless = false, 
       const left = Math.min(until - B.t, K.yieldS); until = B.t + Math.max(0, left); ease = K.yieldS;
       return true;
     },
-    // the opening's end (an approach start borne away): the chase on, a framed shot eased out over easeS
-    done() {
-      if (until == null || arm) return false;
-      B.follow.chase = true;
-      if (!shot) { until = null; return true; }
-      until = Math.min(until, B.t + K.easeS); ease = K.easeS;
-      return true;
-    },
     // the arrival is the start's camera move: the hold gives way to it, the view behind her
     cancel() { until = null; arm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; },
     // the row's own opening shot over the follow pose c: the hero framed with her to one side, the camera behind her and to the
@@ -55,5 +45,29 @@ export function createBirthCam({ B, holdS, off = () => false, headless = false, 
       const w = Math.max(0, Math.min(1, (until - B.t) / ease));
       return { ...c, ...blendShot(c, { pos, target: [P[0], P[1], P[2]], fov: shot.fov, w }, [s.x, 0, s.z]) };
     },
+  };
+}
+
+// The opening as main.js runs it: the start's camera above and the player's input over it. Any input (a drag, a zoom, another view, a
+// hand on her: the helm, a sheet, a winch, a driver such as NAV or the pilots) yields the camera at once; a hand ends the opening. The
+// shore starts (rule 'along' or 'away') sail themselves along the shore from birth; the sim runs under the home card, where she goes on
+// sailing before anyone saw her: until a hand is on her, the page's entry puts her back on the start, silently (main.js 'lakeshore:entered').
+//   const O = createOpening({ B, cam, viewK })   O.set(pose)   O.step(hands) → null | 'hand'   O.active (no hand yet on a shore start)   O.stale() → bool
+export function createOpening({ B, cam, viewK = () => 0 } = {}) {
+  let on = false, seen = B?.handCount ?? 0;
+  return {
+    get active() { return on; },
+    set(pose) { on = !!B && (pose?.rule === 'along' || pose?.rule === 'away'); seen = B?.handCount ?? 0; },
+    step(h = {}) {
+      if (!B) return null;
+      const n = B.handCount, moved = n !== seen; seen = n;
+      if (!cam.active && !on) return null;
+      const hand = moved || !!B.driven || !!h.steer || !!h.pull || !!(h.trim && Object.values(h.trim).some(Boolean));
+      const look = !!(h.orbit && (h.orbit[0] || h.orbit[1])) || (!!h.zoom && h.zoom !== 1) || viewK() > 0;
+      if (hand || look) cam.yieldTo();   // the camera is the player's now
+      if (hand && on) { on = false; return 'hand'; }
+      return null;
+    },
+    stale: () => on,
   };
 }

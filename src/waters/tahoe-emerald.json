@@ -193,7 +193,7 @@
         { "id": "jetski-zephyr", "kind": "jetski", "prio": 0, "hull": "#e8e6e0", "stripe": "#1f6f8b", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[12000, -6500], [11500, -7000], [11000, -6400], [11500, -5800]] }
       ],
       "birthplaces": [
-        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12860, "z": -6000, "look": [13100, -6025], "camOffDeg": 15, "approach": true, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." }
+        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12735, "z": -6125, "look": [13100, -6025], "camOffDeg": 15, "camHoldS": 30, "along": { "shoreDeg": 8, "standoffM": 250 }, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." }
       ]
     },
     {
@@ -225,7 +225,7 @@
         { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2150, -24100], [-1800, -24200], [-1650, -23850], [-2000, -23800]] }
       ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2650, "z": -24075, "look": [-3300, -24050], "camHoldS": 30, "approach": true, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2525, "z": -24000, "look": [-3300, -24050], "camHoldS": 30, "along": { "shoreDeg": 175, "standoffM": 390 }, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
       ]
     },
     {
@@ -246,7 +246,7 @@
       "label": { "id": "n-sand-harbor-park", "text": "Lake Tahoe Nevada State Park", "x": 15050, "z": -26700, "cls": "B", "kind": "land" },
       "level": { "dir": "sandharbor", "full": "sandharbor.json", "phone": "sandharbor-phone.json", "photo": "photo/manifest.json" },
       "birthplaces": [
-        { "id": "sand-harbor", "name": "Sand Harbor", "x": 14300, "z": -27175, "look": [14370, -27080], "camHoldS": 40, "approach": true, "minDepthM": 4, "minClearM": 50, "camShot": { "at": [14366, 4, -27072], "back": 38, "side": 13, "up": 4.5, "fov": 27 }, "why": "Off Sand Harbor on the east shore: clear turquoise water over the sand flats, Sand Point's round granite boulders and Jeffrey pines, the main beach ahead. The lake's favourite place to paddle." }
+        { "id": "sand-harbor", "name": "Sand Harbor", "x": 14223, "z": -27196, "look": [14370, -27080], "camHoldS": 40, "along": { "shoreDeg": 15, "standoffM": 140 }, "minDepthM": 4, "minClearM": 50, "camShot": { "at": [14366, 4, -27072], "back": 38, "side": 13, "up": 4.5, "fov": 27 }, "why": "Off Sand Harbor on the east shore: clear turquoise water over the sand flats, Sand Point's round granite boulders and Jeffrey pines, the main beach ahead. The lake's favourite place to paddle." }
       ],
       "kayaks": [
         { "id": "kayak-sand-point", "lane": [[14405, -27225], [14388, -27196], [14375, -27170], [14365, -27152], [14356, -27141], [14349, -27130], [14341, -27118], [14336, -27095], [14316, -27030], [14312, -26960], [14330, -26900], [14420, -26830], [14460, -26840], [14360, -26885], [14320, -26960], [14324, -27030], [14333, -27095], [14339, -27118], [14348, -27131], [14355, -27142], [14364, -27154], [14373, -27171], [14384, -27196], [14415, -27207]], "colour": "red", "pfd": "orange", "mate": { "colour": "yellow", "pfd": "blue" }},
