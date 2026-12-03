@@ -559,8 +559,10 @@ try {
   // ---- no flag: the RPG is on by default where she is playable ----
   {
     const { ctx, page, errors } = await open(Q, SAVE);
-    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log .title [data-tab]')].map((t) => t.dataset.tab));
-    check(tabs.includes('tessie'), `no flag: the Logbook's Tessie tab (${tabs.join()})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.show('tessie')); await page.waitForTimeout(500);
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
+    check(tabs.includes('bounty'), `no flag: her book in the Logbook (${tabs.join()})`);
+    await closeLog(page);
     await page.evaluate(() => window.__velia.tessiePlay.become('menu'));
     await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(600);
