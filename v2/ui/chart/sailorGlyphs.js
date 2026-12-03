@@ -53,3 +53,16 @@ export function drawMooring(g, x, y, k, close) {
   g.beginPath(); g.arc(x, y, close ? 2.4 : 0.8, 0, Math.PI * 2);
   if (close) { g.strokeStyle = rgba(k.ink, 0.55); g.lineWidth = 1; g.stroke(); } else { g.fillStyle = rgba(k.ink, 0.45); g.fill(); }
 }
+
+// the layer switch's two icons (liveChart.js legendMark): Depth, a contour's bends with the keel line dotted over a solid one; Marks, the
+// lateral buoy's leaning body on its ring
+export function drawSailorIcon(g, id, x, y, ink) {
+  g.lineCap = 'round'; g.strokeStyle = rgba(ink, 0.92); g.fillStyle = rgba(ink, 0.95);
+  if (id === 'depth') {
+    g.lineWidth = 1.3; g.beginPath(); g.moveTo(x - 9, y + 5); g.bezierCurveTo(x - 5, y - 1, x + 1, y + 7, x + 9, y + 1); g.stroke();
+    g.setLineDash([0.1, 3]); g.lineWidth = 1.8; g.beginPath(); g.moveTo(x - 9, y - 2); g.bezierCurveTo(x - 5, y - 8, x + 1, y, x + 9, y - 6); g.stroke(); g.setLineDash([]);
+  } else {
+    g.beginPath(); g.moveTo(x - 2, y + 7); g.lineTo(x + 3, y - 8); g.lineTo(x + 6.5, y - 6.6); g.lineTo(x + 1.6, y + 7.4); g.closePath(); g.fill();
+    g.lineWidth = 1.4; g.beginPath(); g.arc(x - 3, y + 7.5, 2.6, 0, Math.PI * 2); g.stroke();
+  }
+}
