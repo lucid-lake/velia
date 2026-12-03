@@ -1195,7 +1195,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest)
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0;
-  const { down: onPanDown, up: onPanUp } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
+  const { down: onPanDown, up: onPanUp, wants: wantsPanKey } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
   globalThis.addEventListener?.('keydown', onPanDown, true);
   globalThis.addEventListener?.('keyup', onPanUp, true);
   function stepKeys(dt) {
@@ -1362,6 +1362,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
     recentre,
+    wantsPanKey,   // the menu's key stop asks (ui/front.js mapKeys): is this key the map's pan
     show,
     setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
