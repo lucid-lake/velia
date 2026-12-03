@@ -54,6 +54,9 @@ export function attachLogbook(core, { phys, sfx }, controls, { track: track0 = n
     busy: () => manoeuvring || (hint ? !hint.free : !!cruiseLine()?.text),
     key: lKey ? undefined : () => '',
   });
+  // the page's open and close: a find's line clears, the hints step aside (v2's book view calls them for its own card)
+  function opened() { findLine.clear(); if (hint) hint.el.style.opacity = '0'; sfx?.cue('page'); }   // one soft page turn
+  function closed() { if (hint) hint.el.style.opacity = ''; }
   const logbook = createLogbook({
     seamanship: { skills: SKILLS.map((k) => ({ ...k, note: MARGIN[k.id] })), challenges: CHALLENGES, state: seaState },
     key: lKey,
@@ -64,8 +67,8 @@ export function attachLogbook(core, { phys, sfx }, controls, { track: track0 = n
     position: () => ({ x: phys.state.x, z: phys.state.z, heading: phys.state.heading }),
     onPlay: (id) => core.audio?.postcard?.(id),   // the sounds come later (§ 8)
     onFind: (f) => findLine.push({ ...f }),
-    onOpen: () => { findLine.clear(); if (hint) hint.el.style.opacity = '0'; sfx?.cue('page'); },   // one soft page turn
-    onClose: () => { if (hint) hint.el.style.opacity = ''; },
+    onOpen: () => opened(),
+    onClose: () => closed(),
   });
   if (hint) hint.el.style.transition = 'opacity .5s cubic-bezier(.4,0,.6,1)';
   const places = placesFrom({ terrain, shoreline: shoreline.layout, harbour: harbour.layout });
@@ -186,7 +189,7 @@ export function attachLogbook(core, { phys, sfx }, controls, { track: track0 = n
     findLine.tick();
   }
 
-  const api = { logbook, discoveries: disc, timings, challenges, results, get track() { return track; } };
+  const api = { logbook, discoveries: disc, timings, challenges, results, chart, opened, closed, get track() { return track; } };
   services.provide('logbook', api);
   return {
     update, get track() { return track; },   // the chartplotter draws the same line
