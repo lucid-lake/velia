@@ -215,7 +215,7 @@ export const PALETTE = 'sunlit';
 // water. Picked ahead of the draw from the ground's tone where the name sits (groundLum: the palette's own colour at a height, the
 // hillshade left out), never read back from the canvas. split: the relative luminance where the two inks give the same contrast
 // (sqrt((Lc + 0.05)(Ln + 0.05)) − 0.05); haloA: the outline's alpha
-export const GROUND_INK = Object.freeze({ dark: Object.freeze([28, 35, 64]), light: Object.freeze([239, 230, 210]), split: 0.19, haloA: 0.9 });
+export const GROUND_INK = Object.freeze({ dark: Object.freeze([14, 26, 66]), light: Object.freeze([239, 230, 210]), split: 0.19, haloA: 0.9 });
 const lin = (u) => { u /= 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; };
 export const relLum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 // the palette's colour at a height h (m over the lake; the bed negative): the water's depth tone, or the land's forest (low, flat)

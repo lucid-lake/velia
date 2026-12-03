@@ -2,7 +2,12 @@
 // whether one ink reads on all of it, and the room the map's control column takes.
 import { GROUND_INK, nameInk } from './ground.js';
 
-const INK_DARK = Object.freeze({ ink: GROUND_INK.dark, halo: GROUND_INK.light }), INK_LIGHT = Object.freeze({ ink: GROUND_INK.light, halo: GROUND_INK.dark });
+// the paper-coloured glow behind a land name scales with the relief's spread under it (luminance range): none on flat ground, full on busy
+const GLOW_FLAT = 0.03, GLOW_BUSY = 0.12, GLOW_MIN = 0.35;
+const glowOf = (ls) => { if (!ls.length) return 0; const d = Math.max(...ls) - Math.min(...ls); return d <= GLOW_FLAT ? 0 : GLOW_MIN + (1 - GLOW_MIN) * Math.min(1, (d - GLOW_FLAT) / (GLOW_BUSY - GLOW_FLAT)); };
+const SAND_PAPER = Object.freeze([228, 218, 198]);
+const INK_LIGHT = Object.freeze({ ink: GROUND_INK.light, halo: null, glow: 0 });
+const inkDark = (glow) => ({ ink: GROUND_INK.dark, halo: SAND_PAPER, glow: Math.round(glow * 4) / 4 });
 
 // lumAt(x, z) → the ground's luminance at a world spot, or null (no height field: every name navy on cream, which reads anywhere);
 // stats.inkSamples counts the reads. Each answer is kept per name, zoom and offset from its point (a pan moves a name with its point:
@@ -25,7 +30,7 @@ export function createNameGround(lumAt, stats) {
     const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
     const ls = lumsOver(pts, v);
-    return keep(boxInk, key, !ls.length || nameInk(ls).ink === GROUND_INK.dark ? INK_DARK : INK_LIGHT);
+    return keep(boxInk, key, !ls.length ? inkDark(0) : nameInk(ls).ink === GROUND_INK.dark ? inkDark(glowOf(ls)) : INK_LIGHT);
   }
   // the worst contrast a name's ink has over a spot's ground (chartModel.js layoutLabels' even): 5 × 3 points over its box (b: padded
   // by pad)

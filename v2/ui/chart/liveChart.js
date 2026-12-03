@@ -539,12 +539,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const t = touchNow;
     if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
     if (n.id === 'n-bay') return t ? 13 : 12;
-    return n.cls === 'A' ? (t ? 13 : 12) : n.cls === 'B' ? (t ? 12 : 11) : (t ? 12 : 10.5);   // a real chart's land names: small, the map is the picture
+    if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's
+    if (n.resort) return t ? 12 : 11;     // a ski resort: the smallest
+    return n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts: a hierarchy, the map still the picture
   }
-  function spriteOf(n, ink, halo = CREAM, strong = false) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
+  const isStart = (n) => typeof n.id === 'string' && n.id.startsWith('n-place-');
+  function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: isStart(n) ? 500 : n.cls === 'A' && !n.far && !n.resort ? 500 : 0 }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -846,12 +849,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
-      const al = L.align ?? n.align; g.drawImage(s.cv, al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2, -s.h / 2, s.w, s.h);
+      const al = L.align ?? n.align; g.drawImage(s.cv, (al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2) - s.pad, -s.h / 2 - s.pad, s.dw, s.dh);
       g.restore();
     }
     // a lifted point with no name of its own on the chart (a buoy, the channel, a race mark): its name beside it at 94 % while lifted
@@ -859,8 +862,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
       const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
-      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo);
-      g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12, py - s.h / 2, s.w, s.h); g.globalAlpha = 1;
+      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo, false, k.glow ?? 0);
+      g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12 - s.pad, py - s.h / 2 - s.pad, s.dw, s.dh); g.globalAlpha = 1;
       out.push({ id: n.id, shown: true, alpha: 1 });
     }
     drawn.labels = out; drawn.lay = lay; drawn.nById = nById;
