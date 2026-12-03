@@ -16,3 +16,10 @@ test('the lake, a start and a note keep their own sizes', () => {
   assert.equal(nameRank({ id: 'n-bp-x', must: true, kind: 'water' }), null);
   assert.equal(nameRank({ id: 'n-sighting', note: true }), null);
 });
+
+import { DEEPEST } from '../ui/chart/chartModel.js';
+import { heightAt } from './helpers/ground.mjs';
+test('the deepest-point note stands on the lake bed\'s deepest water (over 490 m on the shipped grid), a water name', () => {
+  assert.ok(-heightAt(DEEPEST.x, DEEPEST.z) > 490, `${-heightAt(DEEPEST.x, DEEPEST.z)} m`);
+  assert.equal(DEEPEST.kind, 'water'); assert.match(DEEPEST.text, /^501 m/);
+});

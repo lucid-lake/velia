@@ -62,7 +62,7 @@ import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -453,6 +453,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (farNamesOn()) for (const n of namesNear(FAR_NAMES, vv, W, H)) out.push({ ...n });
     const rn = namesNear(resortLabels(PISTE_BAKE, vv.mpp, { box: wideOf() && wideBake?.box ? fullGround(wideBake.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM) : EXTENT.box, fs: fontSize({ cls: 'A' }) }), vv, W, H);   // a tick on each spot
     if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
+    { const sw = sailor.want(vv.mpp); if (sw?.levels.length && vv.mpp <= DEEPEST.mpp) out.push({ ...DEEPEST }); }   // the lake's deepest point, with the Depth layer on
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
     for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
     return out;
@@ -491,7 +492,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.scale ?? 1}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), italic: !!(n.note || n.plain), ink, dpr, halo, glow, plain: !!(n.note || n.plain), peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)

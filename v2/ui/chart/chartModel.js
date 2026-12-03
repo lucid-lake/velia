@@ -246,6 +246,9 @@ export function nameRank(n) {
   if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
   return null;
 }
+// The lake's deepest point (the bed's deepest sounding, sailor.bin: 497 m on the game's grid; the lake's published maximum is 501 m, USGS
+// 1,645 ft, the number the lake fact gives): one quiet water note with the Depth layer on, from the Wide zoom in (24 m/px)
+export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24 });
 // a hunt's corners show while that hunt is on: the Regatta hub (the cups' page), or a hunt under way (one corner found, not all); else none
 export function activeCorners(cs, mode) {
   const f = new Map();
