@@ -639,7 +639,10 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
     let cliff = smoothstep(0.2, 0.36, steep);
-    let beach = (1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h));
+    // Commons Beach, Tahoe City (OSM's beach polygon's box, the sand up to about 3 m over the lake: 20-35 m of it in the 2022 aerial;
+    // the lidar's gentle rise there would leave only the 1.8 m band)
+    let commons = step(-3590.0, p.x) * step(p.x, -3385.0) * step(-24100.0, p.z) * step(p.z, -23860.0) * (1.0 - smoothstep(2.6, 3.6, h)) * (1.0 - smoothstep(0.10, 0.2, steep));
+    let beach = max((1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h)), commons);
     let bare = mix(1.0 - fshare, ph.bare, top);
     // the low flat shore (a beach, a lawn, a lot within ~12 m of the lake and under ~7°): the photo's "bare" there is decomposed-
     // granite sand, dirt or gravel, not rock: no granite slabs, relief or the rock's pale lichen lift (it read as frost on the shore)

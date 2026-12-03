@@ -197,10 +197,12 @@
       "level": { "dir": "tahoecity", "full": "tahoecity.json", "phone": "tahoecity-phone.json", "photo": "photo/manifest.json" },
       "kayaks": [
         { "id": "kayak-tc-town", "lane": [[-2950, -23900], [-2880, -23930], [-2830, -23870], [-2900, -23830]], "colour": "red", "pfd": "yellow", "mate": { "colour": "yellow", "pfd": "red" } },
+        { "id": "kayak-tc-marina", "lane": [[-2860, -24010], [-2820, -24050], [-2780, -24000], [-2820, -23960]], "colour": "yellow", "pfd": "red", "mate": { "colour": "red", "pfd": "blue" } },
         { "id": "kayak-tc-shelf", "lane": [[-2640, -23450], [-2560, -23400], [-2500, -23460], [-2580, -23500]], "colour": "orange", "pfd": "blue", "mate": { "colour": "green", "pfd": "orange" } }
       ],
       "sups": [
-        { "id": "sup-commons-beach", "lane": [[-3480, -23900], [-3500, -23840], [-3470, -23810], [-3450, -23870]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" } }
+        { "id": "sup-commons-beach", "lane": [[-3480, -23900], [-3500, -23840], [-3470, -23810], [-3450, -23870]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" } },
+        { "id": "sup-tc-waterfront", "lane": [[-3380, -24020], [-3340, -24050], [-3300, -24025], [-3340, -23990]], "board": "red", "pfd": "yellow", "cap": "white", "mate": { "board": "white", "pfd": "red", "cap": "navy" } }
       ],
       "traffic": [
         { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
