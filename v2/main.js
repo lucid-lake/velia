@@ -52,7 +52,7 @@ import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain'
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
 import { rocksFor } from './terrain/rocks-rules.js';   // the rocks' and the bed's stones' box follows the start's level (South Lake)            // M5c: the shore and island boulders;: the bed's stones by region
-import { createNight } from './render/night.js';            // M5e: the stars, the Milky Way, the town and nav lights
+import { createNight, CAPS as NIGHT_CAPS } from './render/night.js';            // M5e: the stars, the Milky Way, the town and nav lights
 import { nightLevels, NIGHT, nightLoadDue, nightCover, purkinjeAmount, purkinjeScale } from './sim/night.js';
 // M5e: v1's thunderstorm on v2's frame (sim/storm.js), its rain and bolts (render/storm.js) and v1's thunder (src/weather/stormAudio.js):
 // one chunk, fetched only where the registry's storm row is on (owner 2026-11-18: none on a phone; sim/stormOff.js stands in there)
@@ -1225,7 +1225,7 @@ async function boot() {
   // --- Regatta (BACKLOG-v2 #12: v2/regatta, its own chunk, loaded only when a race is asked for): the session, the helper, the
   // race camera and the plates take the frame while a race is on (simFrame, placeCamera, fill); off, nothing of it runs ---
   // (regatta, regattaP: declared at the top, after raceBoot: the passes, the stage and Tessie read regatta)
-  const raceLit = new Float32Array(24 * 8);   // step D: the lit marks' glow records (render/night.js CAPS.race × GLOW_FLOATS: a race's 12, then the channel's lamps)
+  const raceLit = new Float32Array(NIGHT_CAPS.race * 8);   // step D: the lit marks' glow records (render/night.js CAPS.race × GLOW_FLOATS: a race's 12, then the channel's lamps, the lake's boats, the show's spectators)
   let raceLitOn = true;   // hook.raceLit(false): the lit marks off in place (tools' A/B of their cost)
   const regattaLoad = () => (regattaP ??= (pipeQ.now(RACE_PIPE), Promise.all([REGATTA.chunk(), raceKit()])).then(([{ createRegatta }]) => {   //: the props and lines with it   // perf(v2) iOS pipelines: the race's group first
     regatta = createRegatta({ B, windField, clock, terrain, water, flags, P, canvas, lines: raceLines, props: raceProps, audio, boat: boatR, gpuLite: () => feature('fleetDetail').tier === 'lite' || !!raceQ?.fleetLite, sailHud: { enter: () => m4.ui?.services?.get('chart')?.setMode?.('cruise'), leave: () => m4.ui?.services?.get('chart')?.setMode?.('sail') },   // R4: Sail's passage plan steps aside in a race   // R4: the near rivals on the boat's slots; the phone's LOD bands at L2 and L3

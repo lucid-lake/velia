@@ -25,7 +25,9 @@ export const PADDLE = {
       B.sea?.addPost?.((st, dt) => p.post(dt, st));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)
-    'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),
+    // her fireworks cruise (sim/fireworksSite.js PADDLE_CRUISE): on the show's evening she holds off South Lake's barges; a cut of the
+    // clock puts her there at once (cheat on where), a live clock steers her there and back
+    'fill.boats': (p, c, f) => { p.hold(c.plugins.get('fireworks')?.paddleHold?.(c.clock.hour) ?? null, c.clock.cuts); p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }); },
     'night.lights': (p, c, n, out, o) => (o.on && !c.regatta?.on ? n + p.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // her nav lights (0 by day)
     'scene.solid3': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx) p.draw(pass, cc); },   // her hull, decks and wheel (opaque, one draw)
   },

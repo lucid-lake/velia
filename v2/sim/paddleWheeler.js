@@ -12,6 +12,7 @@
 // Pure: no GPU (the tests drive it).
 //   const S = createPaddleWheeler({ x, z, headingDeg, kn, depthAt })                       review: straight along a heading
 //   const S = createPaddleWheeler({ route, hour, seed, tauS, birth, depthAt, piers, onBump })   routed (route: paddleRoute(row))
+//   S.setHold(h | null, { snap })    the fireworks cruise: h { x, z, headingDeg } her hold (snap: placed there at once, a cut); null: back on her route
 //   S.post(dt, player)               the boat's tick: routed, her run or stop, the yield to the player (his physics state), the bump
 //   S.boat                           { x, z, heading (rad, 0 north, + clockwise), v (m/s), wheel (rad), wheelRate (rad/s), stopped,
 //                                      mode ('run' | 'stop' | 'straight'), yielding, splashT, heel (rad, + starboard down), heelV,
@@ -146,7 +147,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
   const boat = { x, z, heading: headingDeg * DEG, v: settled ? target : 0, wheel: 0, wheelRate: 0, stopped: false, target, mode: 'straight', yielding: false, splashT: -1e9, heel: 0, heelV: 0, react: null, hornT: -1e9, turned: 0 };
   const trail = [];
   let trailT = 0, t = 0;
-  const stats = { shoal: false, steps: 0, yields: 0, stops: 0, splashes: 0, tau: null };
+  const stats = { shoal: false, steps: 0, yields: 0, stops: 0, splashes: 0, tau: null, holds: 0 };
   // routed: her loop, her timetable's place at this hour for this seed (or the first birth's shifted second)
   const loop = route?.length > 1 ? routeLoop(route) : null;
   let bodies = null, circles = null, holdLeft = 0;
@@ -211,11 +212,46 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       boat.mode = 'stop'; boat.stop = nx.id; boat.stopLeft = K.stopS[nx.id] ?? 90; boat.stopIdxAt = boat.stopIdx; boat.stopIdx = (boat.stopIdx + 1) % loop.stops.length; stats.stops++;
     }
   }
+  // the fireworks cruise (setHold): off her route to a hold point, stopped there facing the show, then back onto the route at its
+  // nearest point (her next stop the one after it)
+  let hold = null;
+  const nearestS = (px, pz) => { let best = 0, bd = Infinity; for (let q = 0; q < loop.length; q += 5) { const p = pointAt(loop, q), d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = q; } } return best; };
+  function rejoin() {
+    boat.s = nearestS(boat.x, boat.z); boat.mode = 'run'; boat.stop = null; boat.lat = 0; boat.clearT = 0;
+    let k = loop.stops.findIndex((q) => q.s > boat.s); if (k < 0) k = 0;
+    boat.stopIdx = k; boat.stopIdxAt = (k + loop.stops.length - 1) % loop.stops.length;
+  }
+  function steerHold(dt, S) {
+    const dx = hold.x - boat.x, dz = hold.z - boat.z, d = Math.hypot(dx, dz);
+    if (boat.mode === 'outbound' && d < K.arriveM * 3 && boat.v < 0.4) { boat.mode = 'hold'; stats.holds++; }
+    const y = yieldTo(boat, S, K); boat.yielding = y.slow < 1;
+    let want = 0, wantH = hold.headingDeg * DEG;
+    if (boat.mode === 'outbound') {
+      want = Math.min(K.fastKn * KN * y.slow, Math.sqrt(2 * K.decel * Math.max(0, d - K.arriveM)));
+      if (d > K.arriveM * 2) wantH = Math.atan2(dx, -dz);
+    }
+    boat.v += Math.max(-K.decel * dt * (y.slow < 0.5 ? K.hardDecel : 1), Math.min(K.accel * dt, want - boat.v));
+    boat.v = Math.max(0, boat.v);
+    const rate = K.yawRate * DEG * Math.max(0.25, Math.min(1, boat.v / vc));
+    boat.heading = wrapPi(boat.heading + Math.max(-rate * dt, Math.min(rate * dt, wrapPi(wantH - boat.heading))));
+    boat.x += Math.sin(boat.heading) * boat.v * dt; boat.z -= Math.cos(boat.heading) * boat.v * dt;
+  }
+  function setHold(h, { snap = false } = {}) {
+    if (!loop) return;
+    if (h) {
+      hold = { x: h.x, z: h.z, headingDeg: h.headingDeg ?? 0 };
+      if (snap) { Object.assign(boat, { x: hold.x, z: hold.z, heading: hold.headingDeg * DEG, v: 0, mode: 'hold', stop: null, yielding: false }); stats.holds++; trail.length = 0; }
+      else if (boat.mode !== 'hold' && boat.mode !== 'outbound') { boat.mode = 'outbound'; boat.stop = null; }
+    } else if (hold) {
+      hold = null;
+      if (boat.mode === 'hold' || boat.mode === 'outbound') rejoin();
+    }
+  }
   function post(dt, S = null) {
     if (!(dt > 0)) return;
     t += dt; stats.steps++;
     if (loop) {
-      steer(dt, S);
+      if (hold && (boat.mode === 'outbound' || boat.mode === 'hold')) steerHold(dt, S); else steer(dt, S);
       // the solid hull: the circles at their stations; the player's hull against them (a heavy body: she gives almost nothing)
       const hx = Math.sin(boat.heading), hz = -Math.cos(boat.heading), bs = bodies.bodies;
       for (let i = 0; i < circles.length; i++) { const nx = boat.x + hx * circles[i].f, nz = boat.z + hz * circles[i].f; if (stats.steps === 1 || !S) { bs[i].x = nx; bs[i].z = nz; bs[i].vx = 0; bs[i].vz = 0; } bs[i].x0 = nx; bs[i].z0 = nz; }
@@ -285,7 +321,8 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     return n;
   }
   return {
-    boat, trail, post, lights, stats, lenses: LENS, loop, bodies,
+    boat, trail, post, lights, stats, lenses: LENS, loop, bodies, setHold,
+    get hold() { return hold; },
     get t() { return t; },
     get routed() { return !!loop; },
     setPiers(list) { nearPiers = pierNear(list ?? []); },   // the piers (their file arrives after the start)

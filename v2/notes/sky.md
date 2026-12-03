@@ -413,8 +413,8 @@ bursts' wash on the land and the boat (v1's FLASH_LOOK); the show's night (sky �
 copies the picture first (it reads the colour under it); the cost measured in-page (ABBA) is under 0.1 ms on the Mac. Still
 different: the smoke is its brightest 32 lit puffs, added into the stars' target (graded with them; v1: all 160 in its own
 target, covering each other); the glow
-from the bank's brightest 4 slots; no Tahoe City show on the horizon; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers, no barges' tow
-or solidity, no anchor light; the show runs in real time from the page's hour, not on v1's evening clock.
+from the bank's brightest 4 slots; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers (South Lake's spectators' powerboats since feat/fireworks-more), no barges' tow
+or solidity; the show runs in real time from the page's hour, not on v1's evening clock.
 
 ### Two sites: past the mouth and South Lake (feat/south-lake-fireworks, 2026-11-29)
 
@@ -442,6 +442,38 @@ three). The two sites are 10.0 km apart; the mouth's is 10.45 km from the marina
   turn (the Fireworks pick where she is, an evening birth's facing) faces the nearer show too.
 - The fireworks scene's start (`showStartPose`) stays the mouth's; no South Lake start is added: the birthplaces already hold two
   (Lakeside Marina, 1.27 km from the show on 344°, and Off Ski Run, 1.16 km on 40°), and a saved pick wins over the show's start.
+
+### More places: the south shore's show night and the north shore's shows (feat/fireworks-more, 2026-12-02)
+
+The real July 4th shows on the lake (Visit Lake Tahoe's fireworks pages; KTVU, 2026-06-28; South Tahoe Now, 2026-06-21; the Tahoe
+City Downtown Association's listing; Placer County, 2026-06-25; lake.com's Kings Beach listing; Washoe County Sheriff, ABC7 and Tahoe
+Daily Tribune on Incline's 2025 barge, all read 2026-12-02): "Lights on the Lake" off Stateline (barges "near the casinos", 21:45 to
+22:05; two barges in the newest source, three in another), Tahoe City off Commons Beach (21:30, held 2026), Kings Beach (no event
+listed for 2026; drones were grounded by wind in 2022), Incline Village (its 2025 barge sank the night before; 2026 unconfirmed). No
+public show at Zephyr Cove, Homewood, Carnelian Bay, Glenbrook, Sand Harbor or Emerald Bay: the mouth's show is the game's own.
+- **South Lake's viewers** (`sim/fireworksViewers.js`, baked by `tools/v2-fireworks-viewers.mjs` into `sim/fireworksViewers.json`
+  from the terrain's own grids: South Lake's 4 m level, then the lake file's basin and lake levels): 420 people on eight beaches (points at head height, 1.5 m, kept over the drawn ground at runtime: `gpu.liftLamps`, when the barges come out and every 15 s)
+  (Lakeview Commons and El Dorado Beach, Lakeside, Nevada, Timber Cove, Pope, Camp Richardson, the Tallac site, Baldwin; each on the
+  sand 3 to 40 m from the water, at a person's height), 14 campground fires behind Camp Richardson and Nevada beaches (85 m or more
+  back), 56 spectators' boats at anchor 330 to 1,000 m round the barges (4 m of water or more, clear of the marina's way out and the
+  paddle-wheeler's route). The people and the fires are the show's lamps (render/fireworks.js LAMP_WGSL kinds 5 to 7: a warm lantern
+  or screen, steady; a campfire, flickering; a phone held up to film, coming and going), at `lampLevels().viewers` (the night, up once
+  the show runs), dimming as 1 / d past 600 m to 0.18 (`VIEWER_LAMP`). The boats are the patrol boat's hull, instanced after the
+  patrol boats (one more instance range in the same draw), riding the swell; 35 % show a cabin lamp; their white anchor lights
+  (COLREGs rule 30) go on the night's glow list as far point lights, the nearest 40 (the list is now 72: `render/night.js CAPS.race`).
+  Out with the barges (20:30 to 23:30). The phone tier (`fireworksTier`) keeps half the people and half the boats; a phone has no show.
+  `?fwviewers=0` turns them off (the A/B). Not solid (the boats are props; the barges and patrol boats stay the solids).
+- **The paddle-wheeler's fireworks cruise** (`sim/fireworksSite.js PADDLE_CRUISE`, `sim/paddleWheeler.js setHold`): the real boats run
+  fireworks cruises (the M.S. Dixie II from Zephyr Cove, 19:00 to 22:00); ours, unnamed, leaves her route on the barges' evening and
+  holds 1,150 m off South Lake's barges on 330° (the lake side, 19 m of water, clear of the fleet), facing the show, then rejoins her
+  route at its nearest point. A cut of the clock (the Fireworks pick) places her there at once; a live clock steers her there (8 kn,
+  her own turn and braking, the yield to the player) and back.
+- **The north shows** (`NORTH_SHOWS`): one barge each, at the nearest water 200 m or more off its beach (Tahoe City in 5 m on its
+  shallow shelf, Kings Beach 14 m, Incline 21 m), its own seed, 5, 25 and 35 show s after the mouth's start (the real start, 21:30,
+  is kept as data: every show starts within a minute so one Fireworks pick shows the nearest within seconds). They play only where
+  the map holds them (`siteInMap`: a region of the region table covers the barge); today none does, so a page has the same two shows
+  as before. `?fwnorth=1` forces them (the tests, the evidence), `=0` never. Everything else is the shared show system: the joined
+  script, the far shows' cheap draw, the sound per site from its own beach, the Fireworks pick and Cruise facing the nearest show.
 
 ### Budgets (measured 2026-11-13 on the M5 Pro Mac, headless Chrome, 2560 × 1600 backing, 60 frames, the GPU shared with other helpers' jobs; A/B by `?layers=` with and without `fireworks`, the same camera)
 | Show time | Without (ms) | With (ms) | Fireworks (ms) | What is in the air |
