@@ -21,7 +21,7 @@ export const SHELF = Object.freeze({
   big: Object.freeze({ r: [1.0, 2.6], share: 0.8 }),
   shallow: Object.freeze([0.8, 1.6, 0.9]),      // m of water, m, the share kept: the wash keeps its stones whatever the clusters say   // stones from r[0] to r[1] m thin to this share (big blocks are rarer)
   foot: 1.12,                                   // the 3D stone's footprint over its radius (render/rocks.js ROCK_BED_WGSL's scale)
-  tall: Object.freeze([0.75, 2.1]),             // a waterline block's height × its own share between these (flat shelves to tall split blocks)
+  tall: Object.freeze([0.7, 1.6]),              // a waterline block's height × its own share between these (flat shelves to tall split blocks)
   // linear albedo: the granite's grey, white and buff (each block its own), the tan periphyton film under water, the dark
   // olive-grey of the wet rock at the waterline
   grey: Object.freeze([0.38, 0.38, 0.37]), white: Object.freeze([0.53, 0.53, 0.51]), buff: Object.freeze([0.50, 0.45, 0.37]),
@@ -99,7 +99,7 @@ fn bkFace(n: vec3f) -> f32 { return mix(0.86, 1.08, fract(sin(dot(floor(n * 6.0 
 fn bkJoints(lp: vec3f, seed: u32) -> vec2f {
   let a1 = bkR(seed, 50u) * 6.2831853; let j1 = dot(lp, normalize(vec3f(cos(a1), (bkR(seed, 51u) - 0.5) * 0.6, sin(a1)))) - (bkR(seed, 52u) - 0.5) * 0.5;
   let a2 = a1 + 1.2 + bkR(seed, 53u); let j2 = dot(lp, normalize(vec3f(cos(a2), (bkR(seed, 54u) - 0.5) * 0.9, sin(a2)))) - (bkR(seed, 55u) - 0.5) * 0.7;
-  return vec2f(mix(0.88, 1.08, step(0.0, j1)) * mix(0.94, 1.04, step(0.0, j2)), max((1.0 - smoothstep(0.0, 0.05, abs(j1))) * 0.8, (1.0 - smoothstep(0.0, 0.035, abs(j2))) * 0.5));
+  return vec2f(mix(0.88, 1.08, step(0.0, j1)) * mix(0.94, 1.04, step(0.0, j2)), max((1.0 - smoothstep(0.0, 0.035, abs(j1))) * 0.62, (1.0 - smoothstep(0.0, 0.025, abs(j2))) * 0.4));
 }
 // the block along unit direction d: xyz the face's normal, w the radius (at most 1: the ball, so a stone's top keeps its clearance)
 fn bkCut(d: vec3f, pl: array<vec4f, ${BLOCK_PLANES}>) -> vec4f {
@@ -148,8 +148,8 @@ fn shelfRock(p: vec3f, n: vec3f, lp: vec3f, seed: u32, tq: f32, near: vec2f) -> 
     g *= mix(1.0, 0.8 + 0.2 * vnoise(q * 0.8 + vec2f(tq * 7.0, 1.0)), upper) * (1.0 - streak * 0.35);
     // the wet rock: darker toward the water, a soft gradient to about 0.9 m (the wash), olive-grey and darkest at the surface
     let wet = 1.0 - smoothstep(0.0, 0.9, hb + (vnoise(q * 3.0) - 0.5) * 0.35);
-    g = mix(g, g * 0.45, wet);
-    g = mix(g, SB_ALGAE, wet * wet * 0.88);
+    g = mix(g, g * 0.4, wet);
+    g = mix(g, SB_ALGAE, wet * 0.9 * smoothstep(0.15, 0.7, wet));
   } else {
     // under it the same rock goes on down: the wet band's dark to 0.35 m, then a tan periphyton film on the faces that look up,
     // patchy, thinning with depth (lit tops, the bare grey rock down the sides)
