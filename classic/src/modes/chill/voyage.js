@@ -62,7 +62,6 @@ export async function createVoyage(core, cx) {
   const startCam = flags.cruisecam === 'deck' ? 'above' : flags.cruisecam ?? 'cinematic';   // the old Deck camera's links land on Above
   const rig = createCameraRig({ terrain, follow, view: startCam, solid: crowns, sky: () => core.milkyway?.aim?.() ?? null, helm: camerasFor(phys.vessel).helm });
   const starry = () => !!core.milkyway?.dark?.(0.6) && !!core.milkyway?.aim?.();   // a dark night with the band up: the stars camera on C
-  if (flags.coursecam) rig.above.toggle();
   director.solid = crowns.at;
   const input = { look: null, zoom: 1 };   // this frame's passenger drag and wheel (live pages; cleared each frame)
   const interp = new StateInterp();
