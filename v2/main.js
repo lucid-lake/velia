@@ -145,9 +145,9 @@ import { createNavAids } from './render/navAids.js';
 import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the anchorage cues: the Boat Camp's mooring balls
 import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
-import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';
-import { createGranite, graniteFor } from './render/granite.js';
-import { blendShot } from '../src/sim/boat/followCamera.js';   // a start's opening shot (its row's camShot)   // the scanned granite boulders (a region that opts in)   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { createPlaceParts } from './render/places/placeParts.js';   // the tea house, the Rubicon light, a level's granite boulders
+import { createBirthCam } from './sim/birthCam.js';   // a start's opening glance and shot
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
 import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
@@ -522,10 +522,6 @@ async function boot() {
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
   // lawns, so a race cuts them with the towns (the landmarks stay)
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
-  // the granite boulders (render/granite.js, a shared kind a region opts into: Sand Harbor), their pipeline and files only when this start's
-  // level has a site
-  const graniteSite = graniteFor(levelKey);
-  const granite = graniteSite ? inGroup('towns', () => createGranite({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors })) : null;
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
@@ -558,23 +554,8 @@ async function boot() {
   // the landmarks' own pipeline in place of v1's ruin; a phone and a tablet never fetch it
   const teaOn = feature('teaHouse').on;
   if (!teaOn) landmarks.hideRuin();   // owner, 2026-11-18: no box-and-gable ruin on a phone or a tablet
-  // the Rubicon Point light (render/lighthouse.js): its own chunk, fetched only for a start on its level (the Rubicon start), its
-  // parts drawn with the tea house's (one extra range of the landmarks' own pipeline); every tier (14 boxes, 174 triangles)
-  const lightOn = levelKey === 'tahoe-west';
-  // Sand Harbor's boulder piles (render/places/sandHarbor.js): the same way, only for a start on its level
-  const shOn = levelKey === 'sand-harbor' && !granite;   // (the scanned granite in its place where the level opts in)
-  let teaLoad = null;
-  const teaHouseLoad = () => (teaOn || lightOn || shOn || granite ? (teaLoad ??= Promise.all([
-    teaOn ? import('./render/teaHouse.js').then(({ teaHouseParts }) => teaHouseParts({ seed: 1 }).parts) : [],
-    lightOn ? import('./render/lighthouse.js').then(({ lighthouseFor, lighthouseParts }) => (lighthouseFor(levelKey) ? lighthouseParts().parts : [])) : [],
-    shOn ? import('./render/places/sandHarbor.js').then(({ sandHarborFor, sandHarborParts }) => (sandHarborFor(levelKey) ? sandHarborParts().parts : [])) : [],
-  ]).then(([tea, light, boulders]) => {
-    const st = landmarks.addParts([...tea, ...light, ...boulders], { hide: teaOn ? 'ruin' : null });
-    if (tea.length) hook.teaHouse = st;
-    if (light.length) hook.lighthouse = { parts: light.length, triangles: light.reduce((n, p) => n + p.idx.length / 3, 0) };
-    if (boulders.length) hook.sandHarbor = { parts: boulders.length, triangles: boulders.reduce((n, p) => n + p.idx.length / 3, 0) };
-  }).then(() => granite?.load(graniteSite)).then(() => { if (granite) hook.granite = granite.stats;
-  }).catch((e) => { errors.push(`teaHouse: ${e?.message ?? e}`); })) : Promise.resolve());
+  // the Rubicon Point light and a level's granite boulders (Sand Harbor) load the same way: render/places/placeParts.js
+  const { granite, load: teaHouseLoad } = createPlaceParts({ levelKey, teaOn, landmarks, hook, errors, makeGranite: (make) => inGroup('towns', () => make({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors })) });
   // --- end towns ---
   // --- the plug-in list (refactor round 3 C2; engine/plugins.js, living/lakePlugins.js): the living lake's features, each one row;
   // ctx is the bag they share (getters: what boot makes later). plugins.run(anchor) stands where a feature was called by hand ---
@@ -920,10 +901,8 @@ async function boot() {
   // the hero further than 35° off the bow: the camera starts turned to it, holds BIRTH.camHoldS of sim, then the chase brings it back
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
   // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake (Off Fannette, 2026-11-25)
-  let birthCamUntil = null, birthCamArm = false, birthCamHold = BIRTH.camHoldS, birthShot = null;   // (a row may hold its glance longer: camHoldS)
-  const birthCam = (pose) => { if (!B || !(pose?.camYawDeg || pose?.camShot) || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + (pose.camYawDeg || 0)) * DEG;   // (a row's camShot frames its hero whatever the glance)
-    B.follow.chase = false; birthCamHold = pose.camHoldS ?? BIRTH.camHoldS; birthShot = pose.camShot ?? null; birthCamUntil = B.t + birthCamHold; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
-  birthCam(birthPose0);
+  const birthCam = createBirthCam({ B, holdS: BIRTH.camHoldS, off: () => flags.camyaw != null, headless: P.headless });   // sim/birthCam.js (a row may hold its glance longer, or frame its own shot)
+  birthCam.set(birthPose0);
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
   let gustNow = gust ? gust.last : null;
@@ -972,7 +951,7 @@ async function boot() {
     if (sea.berthed && !sailOutBerthed) { if (sailOut?.running) sailOut.stop('off'); sailOut = makeSailOut(); sailOutDoneAt = -Infinity; pilotHush(); }
     sailOutBerthed = sea.berthed;
     if (!sailOut || !(dt > 0)) return;
-    const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && birthCamUntil == null && !intro.holding;   // after the arrival, the opening look at the hero and the marina overview's hold
+    const card = cardNow(), ready = (card == null || card === 'gone') && !arrival.playing && modes.current === homeId() && !regatta?.on && !cruise?.on && !player.played && !birthplaces?.moving && !B.driven && !birthCam.active && !intro.holding;   // after the arrival, the opening look at the hero and the marina overview's hold
     if (sailOut.running && (!ready && (regatta?.on || cruise?.on || player.played || B.driven))) sailOut.stop('off');   // another mode or a driver took her
     sailOut.tick(dt, { ready });
     if (sailOut.state === 'done' && sailOutDoneAt === -Infinity) sailOutDoneAt = B.t;
@@ -1128,14 +1107,7 @@ async function boot() {
     // or the chart's Above view send it back)
     if (cp && tessie) cp = tessie.cruiseCamera(dt, cp, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) || !!m4?.captain?.binoUp || cruise.view?.() === 'above' });
     let c = cp ? m4.overlay(dt, cp) : (flags.shot && shotPose(flags.shot, B.pose)) || m4.camera(dt, regatta?.on ? regatta.camera(dt, B.camera(dt)) : (gust ? gust.lean(dt, B.camera(dt), B.camState) : B.camera(dt)));   // Regatta: the race camera before the gun   // M4: the views (follow | helm, the move between)
-    // a start's own opening shot (its row's camShot, during the glance's hold): the hero framed with her to one side, the camera behind
-    // her and to the left of her line to it; eased back into the follow view over the hold's last 3 s
-    if (!cp && B && birthShot && birthCamUntil != null) {
-      const s = B.state, P = birthShot.at, ux = P[0] - s.x, uz = P[2] - s.z, L = Math.hypot(ux, uz) || 1, fx = ux / L, fz = uz / L;
-      const pos = [s.x - fx * birthShot.back + fz * birthShot.side, birthShot.up, s.z - fz * birthShot.back - fx * birthShot.side];
-      const w = Math.max(0, Math.min(1, (birthCamUntil - B.t) / 3));
-      c = { ...c, ...blendShot(c, { pos, target: [P[0], P[1], P[2]], fov: birthShot.fov, w }, [s.x, 0, s.z]) };
-    }
+    if (!cp) c = birthCam.frame(c);   // a start's own opening shot (its row's camShot), during the glance's hold
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
     if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before Setup's turn, which frames it beside the card
     if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() });   // step D1: the Menu card over the live lake: a gentle drift
@@ -1366,7 +1338,7 @@ async function boot() {
     place: (pose) => {
       const p = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, speed: pose.speed, berth: pose.berth ?? null };   // berth: the harbour's slip, tied up
       if (cruise?.on && cruise.voyage) cruise.voyage.place(p.berth ? undefined : { ...p, speed: 2.5 }); else B.place(p);   // Cruise never motors: at the harbour it keeps its own start
-      birthCam(pose);   // the hero on screen, then the chase eases back
+      birthCam.set(pose);   // the hero on screen, then the chase eases back
       if (!cruise?.on) relayGust(windField, p, { t: B.t, flags });   // the first gust ahead of the new pose (Sail's wind has one; Cruise's none)
       plug('kayaks')?.relay(p);
       stage?.quiet(BIRTH.quietS);
@@ -1868,11 +1840,7 @@ async function boot() {
     intro.step(dt);   // the marina overview's clock
     if (intro.playing && ((h.orbit && (h.orbit[0] || h.orbit[1])) || (h.zoom && h.zoom !== 1))) intro.cancel();   // a drag or a zoom during the overview: the camera is the player's (it eases into the live Boat view); the pilot goes on
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
-    if (birthCamUntil != null) {
-      const st = cardNow();
-      if (birthCamArm) { if (st == null || st === 'gone') { birthCamArm = false; birthCamUntil = B.t + birthCamHold; } }
-      else if (B.t >= birthCamUntil) { birthCamUntil = null; B.follow.chase = true; }   // the hero shown: the camera's chase on again
-    }
+    birthCam.step(cardNow());   // the opening glance's hold, then the chase on again
     birthplaces?.step(P.headless ? n * clock.dt : dt);   // a birthplace move's veil and its place, before the boat's step
     const kts = kdFrame(P.headless ? n * clock.dt : dt); leadK = kts;   // K3: the knockdown's slow (1 while she sails)
     sailOutFrame(n * clock.dt * kts);   // the harbour pilot: its lever and course for this frame, before the boat's step
@@ -2090,7 +2058,7 @@ async function boot() {
   hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
 
   if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
-  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); if ((own ? intro.start() : arrival.start(m)) && birthCamUntil != null) { birthCamUntil = null; birthCamArm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; } }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
+  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); if ((own ? intro.start() : arrival.start(m)) && birthCam.active) birthCam.cancel(); }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)
   hook.night = night;   // M5e: the night's stats, its moon and loader
   hook.landmarks = landmarks;   // G1, G2: the landmarks' stats, the flags' sim (flight(i), sites)
