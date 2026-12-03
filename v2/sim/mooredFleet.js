@@ -46,7 +46,7 @@ export const MOORED = Object.freeze({
   skiRun: Object.freeze({ box: Object.freeze([12180, 12260, 280, 445]), pitchM: 3.4, pierHalfM: 0.63, gapM: 0.55, minLenM: 4, minDepthM: 1.0 }),
   // Lakeside Marina's wall rows: the plan's slips off the crib (dock −1) deep enough for a boat; the crib's half width (its crest)
   lakeside: Object.freeze({ cribHalfM: 1.2, gapM: 0.6 }),
-  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45 }),   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
+  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45, startM: 45 }),   // startM: a buoy this near a start is left out (her first seconds under way)   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
   // the swing (v2/sim/anchoredBoats.js's rule): toward downwind with tauS, a sheer either side over its own period
   tauS: 22, sheerDeg: 14, sheerS: Object.freeze([46, 72]),
   // the ride on the drawn water: the share of its slope she follows (a heavy hull averages the short waves)
@@ -66,7 +66,7 @@ function dress(k, kind, src) {
 
 // the plan (pure): harbour: the Lakeside plan; piers: the piers file's segments [[ax, az, bx, bz, w, kind]] and its kinds; moorings:
 // [[x, z, 'Boat' | 'PWC']] (world m); heightAt(x, z): the lake bed (m, negative under water)
-export function planFleet({ harbour = null, piers = null, moorings = [], heightAt, keepOut = [] }) {
+export function planFleet({ harbour = null, piers = null, moorings = [], heightAt, keepOut = [], slips = [] }) {
   const out = [], placed = [];
   let k = 0;
   const clearOf = (x, z, r) => placed.every((p) => Math.hypot(p[0] - x, p[1] - z) > r + p[2]);
@@ -120,6 +120,17 @@ export function planFleet({ harbour = null, piers = null, moorings = [], heightA
     const boat = type === 'Boat' && hashM(i, 1) < MOORED.buoyFill;
     const kind = boat ? pick(MOORED.buoyMix, hashM(i, 2)) : 'ball';
     out.push({ x: +bx.toFixed(2), z: +bz.toFixed(2), heading: null, ...dress(i, kind, 'buoy') });
+  }
+  // (after the buoys, so the south's rows keep their hashes) other marinas' slips, given whole (Tahoe City Marina's: tools/v2-buildings-pack.mjs tahoeCitySlips): [{ x, z, heading, maxL }], a
+  // boat in most, the kind that fits the slip's length (a bowrider when the drawn kind is longer)
+  for (const sl of slips) {
+    const i = k++;
+    if (hashM(i, 1) > MOORED.slipFill) continue;
+    let kind = pick(MOORED.slipMix, hashM(i, 2)); if (KIND_DIMS[kind].L * KIND_DIMS[kind].scale[0] > sl.maxL) kind = 'bowrider';
+    const D = KIND_DIMS[kind], d = dress(i, kind, 'slip'); if (D.L * d.scale > sl.maxL) d.scale = +Math.max(D.scale[0], sl.maxL / D.L).toFixed(3);
+    if (!clearOf(sl.x, sl.z, D.B * d.scale / 2 + 0.2)) continue;
+    placed.push([sl.x, sl.z, D.B * d.scale / 2]);
+    out.push({ x: sl.x, z: sl.z, heading: sl.heading, ...d });
   }
   return out;
 }

@@ -243,7 +243,7 @@ test('every route on the chart: each leg in 4 m of water or more and 80 m off th
 
 // the regions' power traffic (South Lake: the paddle-wheeler, the runabouts, the jet ski; v2/sim/regions.js trafficOf): the same rule,
 // the jet ski's S-curves included (its weave either side of the loop), every keep-out disc, and 250 m off every start
-test('every traffic route on the chart: each leg (the jet ski\'s weave both sides) in 4 m of water or more and 80 m off the shore, outside every keep-out disc and 250 m off every start', () => {
+test('every traffic route on the chart: each leg (the jet ski\'s weave both sides) in 4 m of water or more and 80 m off the shore, outside every keep-out disc and 250 m off every start (a paddle-wheeler 60 m)', () => {
   const C = chart(), rows = trafficOf(WATERS), discs = WATERS.regions.flatMap((r) => r.keepOut ?? []);
   assert.ok(rows.length >= 4 && ['paddle', 'power', 'jetski'].every((k) => rows.some((r) => r.kind === k)), rows.map((r) => r.id).join());
   for (const b of rows) {
@@ -254,7 +254,10 @@ test('every traffic route on the chart: each leg (the jet ski\'s weave both side
         const x = a[0] + (c[0] - a[0]) * d / L + nx * w, z = a[1] + (c[1] - a[1]) * d / L + nz * w;
         assert.ok(C.depthAt(x, z) >= 4 && C.shoreAt(x, z) >= 80, `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m deep, ${C.shoreAt(x, z).toFixed(0)} m off`);
         for (const [cx, cz, kr] of discs) assert.ok(Math.hypot(x - cx, z - cz) >= kr, `${b.id} leg ${i}: inside the keep-out at (${cx}, ${cz})`);
-        for (const [sx, sz] of STARTS) assert.ok(Math.hypot(x - sx, z - sz) >= 250, `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) within 250 m of the start (${sx}, ${sz})`);
+        // a paddle-wheeler's run keeps 60 m off a start (she yields to the boat; Zephyr Cove's start is the postcard view of her at
+        // her own dock: the owner, 2026-12-03, rules that keep a birthplace from looking real are out of date); the rest 250 m
+        const keep = b.kind === 'paddle' ? 60 : 250;
+        for (const [sx, sz] of STARTS) assert.ok(Math.hypot(x - sx, z - sz) >= keep, `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) within ${keep} m of the start (${sx}, ${sz})`);
       }
     }
   }

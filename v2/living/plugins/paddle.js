@@ -1,6 +1,7 @@
 // The paddle-wheeler's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
 import { createPaddlePlugin } from '../paddleWheeler.js';
 import { trafficOf } from '../../sim/regions.js';
+import { paddleRowFor } from '../../sim/paddleWheeler.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { birthIn } from './shared.js';
 
@@ -10,16 +11,17 @@ import { birthIn } from './shared.js';
 // off Emerald Bay) on every start, drawn wherever her route lies within the draw distance; a first birth in her region meets her
 // within 2 minutes; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js paddleWheeler: full on a desktop or
 // a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
-const paddleRow = () => trafficOf(CURRENT_WATERS, 'paddle')[0] ?? null;
+// her row: the start's region's own paddle row when it has one (Zephyr Cove: her home pier there), else the first (South Lake's)
+const paddleRow = (c = null) => paddleRowFor(trafficOf(CURRENT_WATERS, 'paddle'), c?.levelKey);
 export const PADDLE = {
   id: 'paddle', group: 'boatfx', createAt: 'living', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('paddleWheeler').tier !== 'off',
-  create: (c) => createPaddlePlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, flags: c.flags, tier: c.feature('paddleWheeler').tier, wake: c.wake, row: paddleRow() }),
+  create: (c) => createPaddlePlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, flags: c.flags, tier: c.feature('paddleWheeler').tier, wake: c.wake, row: paddleRow(c) }),
   at: {
     boat: (p, c) => {
       const { B } = c;
       if (!B) return;
-      p.attach({ depthAt: (x, z) => -c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: birthIn(c, paddleRow()?.region), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
+      p.attach({ depthAt: (x, z) => -c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: birthIn(c, paddleRow(c)?.region), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
       B.sea?.addPost?.((st, dt) => p.post(dt, st));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)

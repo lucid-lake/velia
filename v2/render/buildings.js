@@ -255,7 +255,12 @@ ${SUN_HORIZON_WGSL}
   let k = id.x; if (k >= GPU_.n) { return; }
   let rid = IDX[k]; let q = INST[rid];
   let mode = (u32(q.c.y) >> 4u) & 3u;
-  if (mode == ${MODE.abs}u) { G[k] = vec2f(q.a.y, q.a.y + q.b.z); return; }
+  if (mode == ${MODE.abs}u) {
+    G[k] = vec2f(q.a.y, q.a.y + q.b.z);
+    // a box on the water (a floating dock, a pier's hut: under 3 m over the lake) takes the sun over the horizon as a grounded one
+    if (q.a.y < 3.0) { let sv = sunOverHorizon(q.a.x, q.a.z, q.a.y + 1.5, GPU_.sun); SV[k] = vec2f(sv, sv); }
+    return;
+  }
   if (mode == ${MODE.foot}u) {
     let fb = terrainHeight(q.a.x, q.a.z) - ${GROUND.footSink.toFixed(2)}; G[k] = vec2f(fb, q.a.y);
     // a Stateline tower's boxes (a look in the facade's high nibble): the sun over the horizon too, as a grounded box's

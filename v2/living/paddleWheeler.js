@@ -9,7 +9,7 @@
 //   PW.attach({ depthAt, hour, seed, birth, onBump })   once the boat exists;   PW.post(dt, player)   the boat's tick
 //   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra })   once a frame (extra(eye): the runabouts' wakes);   PW.runWater(pass, c)
 //   PW.draw(pass, c)   PW.lights(out, o, opts)   PW.stats()
-import { createPaddleWheeler, parsePaddle, paddleRoute } from '../sim/paddleWheeler.js';
+import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor } from '../sim/paddleWheeler.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createVesselWake } from '../render/vesselWake.js';
 
@@ -25,7 +25,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     on: true,   // the harness's A/B (hook.paddle.on)
     get sim() { return S; }, render: R, pose, route, hasWake: !!VW,
     attach({ depthAt = null, hour = 13, seed = 1, birth = null, onBump = null } = {}) {
-      S = pose ? createPaddleWheeler({ ...pose, depthAt }) : createPaddleWheeler({ route, hour, seed, birth, depthAt, onBump });
+      S = pose ? createPaddleWheeler({ ...pose, depthAt }) : createPaddleWheeler({ route, hour, seed, birth, birthAt: row?.birthAt ?? null, depthAt, onBump, K: paddleRunFor(row) });
       if (!pose) import('../assets/towns/piers.json').then((m) => S.setPiers?.((m.default ?? m).piers ?? [])).catch(() => {});   // the piers she keeps off
       return self;
     },

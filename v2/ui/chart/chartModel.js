@@ -111,10 +111,10 @@ export function boatMark(b, box = EXTENT.box) {
 // leave less a margin a side, 12 % more round them, at the size's zoom range; centred in that free part. The margins (px):
 //   panel   the desktop's and the tablet's map beside the panel: 95 each side for the names, 75 top and bottom (the layer bar, the fact)
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
-// With the whole lake (2026-12-02) the frame holds the starts near the chosen one (near: { x, z }, within FRAME.nearM, 16.8 km): Off Fannette's
-// view is the south half's as before; a north start frames the north's (Off Tahoe City and Off Incline Village, 16.7 km apart; Sand Harbor
-// with Off Incline Village, never with Off Tahoe City 17 km off: the two do not fit a phone's box); a zoom out shows the rest. No near: every start
-export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 16800 });
+// With the whole lake (2026-12-02) the frame holds the starts near the chosen one (near: { x, z }, within FRAME.nearM, 13 km): Off Fannette's
+// view is the south half's (the bay's two, Off Ski Run and Lakeside Marina; Zephyr Cove, 13.9 km, past it); a north or east start frames
+// the starts near it (Off Tahoe City and Sand Harbor, 17 km apart, each alone); a zoom out shows the rest. No near: every start
+export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 13000 });
 export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null } = {}) {
   const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
   const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;

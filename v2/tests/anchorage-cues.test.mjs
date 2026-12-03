@@ -49,7 +49,7 @@ function boat({ depth = 8, heading = 90, speed = 0, balls = [], anchorages = [] 
 
 // ---- the mooring field ----
 test('the Boat Camp field: 22 balls in two rows (odd shoreward, even lakeward), every one in 3.5 m of water or more and off the shore', () => {
-  const balls = resolveMoorings(MOORINGS);
+  const balls = resolveMoorings(MOORINGS).filter((b) => b.field === 'boat-camp');   // (Zephyr Cove's field: zephyr.test.mjs)
   assert.equal(balls.length, 22, 'the 1996 report\'s 22 buoys');
   const C = chart();
   for (const b of balls) {

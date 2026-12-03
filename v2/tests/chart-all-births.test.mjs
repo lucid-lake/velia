@@ -39,14 +39,14 @@ function landed(list, s) {
 // the part a pin must land in: past the panel, clear of the box's right column (layers, + and −) and of the edges by its mark
 const freePart = (s) => ({ l: (s.insets.left ?? 0) + 8, r: s.w - (s.card ? 56 : 8), t: 8, b: s.h - 8 });
 
-// the starts a first view frames: those within FRAME.nearM of the chosen one (Off Fannette: the south half's four; a north start: the north's two)
+// the starts a first view frames: those within FRAME.nearM of the chosen one (Off Fannette: the south half's four; Off Tahoe City and Sand Harbor: each alone)
 const near = (id) => BIRTHS.find((b) => b.id === id);
 const framedFor = (id) => BIRTHS.filter((b) => Math.hypot(b.x - near(id).x, b.z - near(id).z) <= FRAME.nearM).map((b) => b.id);
 test('the first view frames the starts near the chosen one, on the paper, at every landscape size; with none chosen, every start', () => {
-  assert.equal(BIRTHS.length, 7, 'the bay\'s two (Off Fannette, the narrows), Off Ski Run and Lakeside Marina, Off Tahoe City and Off Incline Village, Sand Harbor');
-  assert.deepEqual(framedFor('fannette'), ['fannette', 'narrows', 'ski-run', 'harbour'], 'Off Fannette: the south half');
-  assert.deepEqual(framedFor('tahoe-city'), ['tahoe-city', 'incline'], 'a north start: the north shore');
-  assert.deepEqual(framedFor('sand-harbor'), ['incline', 'sand-harbor'], 'Sand Harbor: with Off Incline Village up the east shore');
+  assert.equal(BIRTHS.length, 8, 'the bay\'s two (Off Fannette, the narrows), Off Ski Run and Lakeside Marina, Zephyr Cove\'s two, Off Tahoe City, Sand Harbor');
+  assert.deepEqual(framedFor('fannette'), ['fannette', 'narrows', 'ski-run', 'harbour'], 'Off Fannette: the south half (Zephyr Cove, 13.9 km, past the first view)');
+  assert.deepEqual(framedFor('tahoe-city'), ['tahoe-city'], 'a north start: the north shore');
+  assert.deepEqual(framedFor('sand-harbor'), ['sand-harbor'], 'Sand Harbor: alone (Off Tahoe City 17 km off)');
   for (const [pick, s] of [...PANEL, ...BOX].flatMap((q) => [['fannette', q], ['tahoe-city', q], [null, q]])) {
     const list = pick ? BIRTHS.filter((b) => framedFor(pick).includes(b.id)) : BIRTHS;
     const { v, rows: all } = landed(BIRTHS, { ...s, near: pick ? near(pick) : null }), F = freePart(s);
@@ -65,7 +65,7 @@ test('the first view frames the starts near the chosen one, on the paper, at eve
 test('a fake extra region row is framed too: a cove inside the paper at every size; a place past the paper at its edge, beside the panel', () => {
   const add = (...rows) => birthplaceRows({ ...WATERS, regions: [...WATERS.regions, ...rows.map((b) => ({ id: b.region, name: b.name, centre: [b.x, b.z], radiusM: 500, birthplaces: [b] }))] });
   const cove = add(FAKE);
-  assert.equal(cove.length, 8);
+  assert.equal(cove.length, 9);
   for (const s of [...PANEL, ...BOX]) {
     const { v, rows: all } = landed(cove, { ...s, near: near('fannette') }), F = freePart(s);
     const rows = all.filter((r) => Math.hypot(r.x - near('fannette').x, r.z - near('fannette').z) <= FRAME.nearM);

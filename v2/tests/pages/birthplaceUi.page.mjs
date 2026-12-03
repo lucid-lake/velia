@@ -50,7 +50,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
 {
   const { ctx, page, errors } = await open(DESK);
   const s0 = await chartState(page);
-  const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // every birthplace in the first view
+  const pins = s0.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace in the first view (Zephyr Cove, past the framed five, may show at its edge)
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
   check(pins.length === 4 && sur === 0, `desk: the four starts near Off Fannette on the map (the north shore's two and Sand Harbor past the first view) and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
   check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
@@ -144,7 +144,7 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   });
   const s0 = await chartState(page);
   check(m.phone === 'on', 'phone: the phone card is on (feature phoneCard)');
-  check(s0.pois.filter((p) => p.kind === 'birthplace').length === 4 && m.sur === 0, `phone: the four near pins on the map and no Surprise me (${m.sur})`);
+  check(s0.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr')).length === 4 && m.sur === 0, `phone: the four near pins on the map and no Surprise me (${m.sur})`);
   check(m.modes.every(([, w, h, ins]) => w >= 44 && h >= 44 && ins) && m.modes.find((r) => r[0] === 'sail')[2] >= 44 && m.modes.every(([, , h]) => h <= 56), `phone: the modes are compact pills (44 to 56 px; owner 2026-11-19: too big), Sail the tallest (${JSON.stringify(m.modes)})`);
   const links = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .lk-links')).display);
   check(links === 'none', 'phone: Chart, Log, Controls, Setup, About and Support are folded away');

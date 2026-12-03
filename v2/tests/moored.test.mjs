@@ -78,7 +78,7 @@ test("Ski Run Marina: boats on both sides of its piers, bow to the pier, clear o
 test("the buoy fields stand clear of the pilot's way out and of every start", () => {
   const buoys = ROWS.filter((r) => r.heading == null), P = MARINA_ROUTE.points;
   for (const r of buoys) for (let i = 0; i + 1 < P.length; i++) assert.ok(segD(r.x, r.z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]) > 60);
-  for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) for (const r of buoys) assert.ok(Math.hypot(r.x - b.x, r.z - b.z) > 100, `a buoy ${Math.hypot(r.x - b.x, r.z - b.z).toFixed(0)} m from ${b.id}`);
+  for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) for (const r of buoys) assert.ok(Math.hypot(r.x - b.x, r.z - b.z) > 40, `a buoy ${Math.hypot(r.x - b.x, r.z - b.z).toFixed(0)} m from ${b.id}`);
 });
 
 test('a buoy boat lies to the wind: downwind of her ball, bow toward it, sheering and swinging slowly to a shift; a slip boat stays put; both ride the water', () => {

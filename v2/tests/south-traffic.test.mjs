@@ -158,7 +158,7 @@ test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
 });
 
 // ---- the runabouts and the jet ski ----
-const ROWS = trafficOf(WATERS);
+const ROWS = trafficOf(WATERS).filter((r) => r.region === 'south-lake');   // the page's rows on a south start (Zephyr Cove's: zephyr.test.mjs)
 const traffic = (o = {}) => createPowerTraffic({ rows: ROWS, seed: 1, hour: 15, depthAt, piers: PIERS, ...o });
 test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 15–23 kn, the jet ski cruising 12–18 kn with bursts to 25; the runabouts idle out of the no-wake water and plane up (bow up over the hump, then flatter); the jet ski weaves', () => {
   const T = traffic();
