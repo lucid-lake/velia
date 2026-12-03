@@ -146,7 +146,8 @@ import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the anchorage cues: the Boat Camp's mooring balls
 import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';
-import { createGranite, graniteFor } from './render/granite.js';   // the scanned granite boulders (a region that opts in)   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { createGranite, graniteFor } from './render/granite.js';
+import { blendShot } from '../src/sim/boat/followCamera.js';   // a start's opening shot (its row's camShot)   // the scanned granite boulders (a region that opts in)   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
 import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
@@ -910,8 +911,9 @@ async function boot() {
   // the hero further than 35° off the bow: the camera starts turned to it, holds BIRTH.camHoldS of sim, then the chase brings it back
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
   // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake (Off Fannette, 2026-11-25)
-  let birthCamUntil = null, birthCamArm = false, birthCamHold = BIRTH.camHoldS;   // (a row may hold its glance longer: camHoldS)
-  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamHold = pose.camHoldS ?? BIRTH.camHoldS; birthCamUntil = B.t + birthCamHold; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
+  let birthCamUntil = null, birthCamArm = false, birthCamHold = BIRTH.camHoldS, birthShot = null;   // (a row may hold its glance longer: camHoldS)
+  const birthCam = (pose) => { if (!B || !(pose?.camYawDeg || pose?.camShot) || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + (pose.camYawDeg || 0)) * DEG;   // (a row's camShot frames its hero whatever the glance)
+    B.follow.chase = false; birthCamHold = pose.camHoldS ?? BIRTH.camHoldS; birthShot = pose.camShot ?? null; birthCamUntil = B.t + birthCamHold; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
   birthCam(birthPose0);
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
@@ -1117,6 +1119,14 @@ async function boot() {
     // or the chart's Above view send it back)
     if (cp && tessie) cp = tessie.cruiseCamera(dt, cp, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) || !!m4?.captain?.binoUp || cruise.view?.() === 'above' });
     let c = cp ? m4.overlay(dt, cp) : (flags.shot && shotPose(flags.shot, B.pose)) || m4.camera(dt, regatta?.on ? regatta.camera(dt, B.camera(dt)) : (gust ? gust.lean(dt, B.camera(dt), B.camState) : B.camera(dt)));   // Regatta: the race camera before the gun   // M4: the views (follow | helm, the move between)
+    // a start's own opening shot (its row's camShot, during the glance's hold): the hero framed with her to one side, the camera behind
+    // her and to the left of her line to it; eased back into the follow view over the hold's last 3 s
+    if (!cp && B && birthShot && birthCamUntil != null) {
+      const s = B.state, P = birthShot.at, ux = P[0] - s.x, uz = P[2] - s.z, L = Math.hypot(ux, uz) || 1, fx = ux / L, fz = uz / L;
+      const pos = [s.x - fx * birthShot.back + fz * birthShot.side, birthShot.up, s.z - fz * birthShot.back - fx * birthShot.side];
+      const w = Math.max(0, Math.min(1, (birthCamUntil - B.t) / 3));
+      c = { ...c, ...blendShot(c, { pos, target: [P[0], P[1], P[2]], fov: birthShot.fov, w }, [s.x, 0, s.z]) };
+    }
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
     if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before Setup's turn, which frames it beside the card
     if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg, c, { reduced: reducedNow() });   // step D1: the Menu card over the live lake: a gentle drift

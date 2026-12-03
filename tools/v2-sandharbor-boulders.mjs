@@ -20,7 +20,8 @@ const H = (x, z) => -R.depthAt(x, z);
 const CLUSTERS = [
   // Sand Point's granite lake face, its whole length (the NAIP aerial, 2022, 0.6 m: a pale boulder edge from the north face to the tip
   // where the main beach starts), the pile at the water
-  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 52, r: [0.9, 4.8], lo: -2.5, hi: 4.5 },
+  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 56, r: [2.0, 7.0], lo: -2.5, hi: 4.5 },
+  { id: 'west-reef', at: [14336, -27072], ax: [16, 44], yaw: 0.3, n: 34, r: [1.0, 3.4], lo: -3.6, hi: -0.3 }, // the pile running on under the water, on the aerial's pale shelf
   { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 36, r: [0.8, 4.0], lo: -2.5, hi: 4.0 },
   { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 18, r: [1.0, 4.5], lo: -2.5, hi: 3.0 },
   { id: 'point-north', at: [14460, -27145], ax: [70, 16], yaw: 0.0, n: 30, r: [1.2, 4.2], lo: -3.0, hi: 4.0 },      // its north face, down into Divers Cove
@@ -57,12 +58,14 @@ for (const [ci, C] of CLUSTERS.entries()) {
   }
 }
 // the piles: on the point, the islet and the finger a big block (over 2.2 m) carries a second one on its shoulder, about half the time
-const PILED = new Set(['point-west', 'point-southwest', 'point-tip', 'point-north', 'knoll-outcrop', 'islet', 'mid-headland']);
+const PILED = new Set(['west-reef', 'point-west', 'point-southwest', 'point-tip', 'point-north', 'knoll-outcrop', 'islet', 'mid-headland']);
+const MOUNDS = new Set(['west-reef', 'point-west']);
 for (const b of out.slice()) {
   const C = CLUSTERS[b[6]];
-  if (!PILED.has(C.id) || b[3] < 2.2) continue;
+  const mound = MOUNDS.has(C.id);   // the west face (the opening view's pile): stacked mounds, nearly every block carrying one
+  if (!PILED.has(C.id) || b[3] < (mound ? 1.6 : 2.2)) continue;
   const k = Math.round(b[0] * 3 + b[2] * 7);
-  if (cellHash(k, 1, 66) >= 0.65) continue;
+  if (cellHash(k, 1, 66) >= (mound ? 0.9 : 0.65)) continue;
   // on its shoulder, near the middle (a rounded block's edge falls away: off-centre the upper one floated), sunk into it
   const a = cellHash(k, 2, 67) * Math.PI * 2, r = +(b[3] * (0.45 + 0.2 * cellHash(k, 3, 68))).toFixed(2), off = 0.22 * b[3];
   out.push([+(b[0] + Math.cos(a) * off).toFixed(2), +(b[1] + 0.42 * b[3] + 0.05 * r).toFixed(2), +(b[2] + Math.sin(a) * off).toFixed(2), r, +(cellHash(k, 4, 69) * 6.2832).toFixed(3), +cellHash(k, 5, 70).toFixed(3), b[6]]);

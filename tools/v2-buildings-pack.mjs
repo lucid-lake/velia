@@ -107,6 +107,8 @@ export function lakeward(heightAt, x, z) {
   return null;
 }
 
+const FESTIVAL = [14469, -27041];   // the Sand Harbor festival building's OSM centre (world m)
+
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
   // (a region with its own detail level counts as one with a birthplace: Rubicon's west shore keeps its buildings after its start moved)
@@ -131,10 +133,15 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       const t = len <= RULES.types.maxLenM && wid <= RULES.types.maxWidM ? typeAt(types, x, z, len, wid, yaw) : null;   // (a shopping block holding a motel's point stays a block)
       if (t) { Object.assign(shape, typeShape(t, k, wid)); style = STYLE[t.type]; stats.typed = (stats.typed ?? 0) + 1; }
     }
+    // the Sand Harbor festival's building beside the stage on the spit (OSM's 24 x 15 m footprint matches the roof on the aerial): the
+    // park's own build in public photos, a low brown timber house over stone under a dark pitched roof, not OSM's grey arts box
+    const festival = Math.hypot(x - FESTIVAL[0], z - FESTIVAL[1]) < 12;
+    if (festival) Object.assign(shape, { wall: 4.2, roof: 2.6 });
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
+    if (festival) { r.kind = KIND.house; r.facade = 0; r.lit = 0; r.tint = 6 | (1 << 4); stats.festival = 1; }   // the chart's ochre timber chip, a brown roof
     // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
     if (r.kind === KIND.house && !style && inBox(SETS.south.box, x, z)) {
       const lk = lakeward(heightAt, x, z);
