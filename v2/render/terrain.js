@@ -881,14 +881,14 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
     var bo: BL;
     if (BED_BIG && M.bed.x > 0.5) {
       let dk = rocky * (patchy * BG_PATCHY + 1.0 - BG_PATCHY) * bigDepthK(dep);
-      let b1 = bedLayer(pd, BG_CELL1, BG_R01, BG_R11, BG_FLAT1, true, BG_SALT1, BG_DENS1 * dk, sunU, blur, BG_LUMP);
-      var b2 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
-      if (blur < BG_BLUR2) { b2 = bedLayer(pd, BG_CELL2, BG_R02, BG_R12, BG_FLAT2, true, BG_SALT2, BG_DENS2 * dk * (1.0 - smoothstep(BG_BLUR2 * 0.6, BG_BLUR2, blur)), sunU, blur, BG_LUMP); }
-      var b3 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
+      let b1 = bigLayer(pd, BG_CELL1, BG_R01, BG_R11, BG_FLAT1, BG_SALT1, BG_DENS1 * dk, sunU, blur, dep);
+      var b2 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
+      if (blur < BG_BLUR2) { b2 = bigLayer(pd, BG_CELL2, BG_R02, BG_R12, BG_FLAT2, BG_SALT2, BG_DENS2 * dk * (1.0 - smoothstep(BG_BLUR2 * 0.6, BG_BLUR2, blur)), sunU, blur, dep); }
+      var b3 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
       if (blur < BG_BLUR3) {
         let f3 = BG_DENS3 * dk * (1.0 - smoothstep(BG_BLUR3 * 0.6, BG_BLUR3, blur));
-        b3 = bedLayer(pd, BG_CELL3, BG_R03, BG_R13, BG_FLAT3, true, BG_SALT3, f3, sunU, blur, BG_LUMP);
-        let b4 = bedLayer(pd, BG_CELL4, BG_R04, BG_R14, BG_FLAT4, true, BG_SALT4, f3 * BG_DENS4, sunU, blur, BG_LUMP);
+        b3 = bigLayer(pd, BG_CELL3, BG_R03, BG_R13, BG_FLAT3, BG_SALT3, f3, sunU, blur, dep);
+        let b4 = bigLayer(pd, BG_CELL4, BG_R04, BG_R14, BG_FLAT4, BG_SALT4, f3 * BG_DENS4, sunU, blur, dep);
         let m3 = max(b3.m, b4.m); let s3 = max(b3.shadeC * (1.0 - b4.m), b4.shadeC * (1.0 - b3.m)); let c3 = max(b3.contact * (1.0 - b4.m), b4.contact * (1.0 - b3.m));
         if (b4.h > b3.h) { b3 = b4; }
         b3.m = m3; b3.shadeC = s3; b3.contact = c3;
@@ -905,7 +905,7 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
       bo = bedLayer(pd, BO_CELL, BO_R0, BO_R1, BO_FLAT, true, 3.7, dB, sunU, 0.0, 1.0);
     }
     var sandA = BSAND; var nSand = nBed;
-    var co = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
+    var co = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
     if (wNear > 0.0) {
       let dC = 0.5 * (patchy * 0.6 + 0.4) * (1.0 - smoothstep(CO_D0, CO_D1, dep)) * (1.0 - bo.m) * (1.0 - smoothstep(0.04, 0.12, blur));
       if (blur < 0.12 && M.bed2.x > 0.5) { co = bedLayer(pd, CO_CELL, CO_R0, CO_R1, CO_FLAT, false, 11.9, dC, sunU, 0.0, 1.0); }

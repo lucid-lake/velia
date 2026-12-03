@@ -517,6 +517,27 @@ sets, streamed per set), `dist-v2/terrain/ground/` 0.47 MB; 23 MB in all with th
 their mip bakes). CPU: the shadow's second selection ≤ 0.1 ms on its draw frames; the boulders' and the photo's per-frame
 work is one small uniform write each. v1's frame at these poses is 32–52 ms at 2560 × 1600 (its full page).
 
+### The granite blocks of Fannette's shelf (render/shelfBlocks.js)
+
+Inside one zone (a disc of 165 m over Fannette Island and its shallow shelf; its edge runs through water too deep for stones)
+the bed's stones are jointed granite blocks, not domes. Outside the zone every number is as before.
+
+- **Shape.** A block is the unit ball cut by eleven planes: four near-upright sides at the block's own turn, a tilted flat top,
+  four corner breaks, two breaks across the top. Each stone draws its planes from an 8-bit seed (the stretch and the tone the 3D
+  record already packs), so the painted stone (`shelfBlock`, read from above: outline, flat top, bevels, its own cast shadow) and
+  its 3D twin (the vertex cut `bkCut`) are the same block. The cut never passes the ball, so a 3D stone's top keeps the keel
+  clearance. The fragment takes the normal of the plane the pixel lies nearest (`blockFace`): straight, slightly worn edges
+  whatever the mesh's resolution.
+- **Placing.** The same four painted layers and the waterline layer. A stone keeps its cell with the share `shelfKeep` gives
+  (a two-scale value noise: clusters with open sand between), shrunk by its own share (0.35 to 1), nearly always kept in the
+  wash (under 0.8 m of water). No stacking in the zone (a block's top is flat and lower than a dome's). Round the island the
+  waterline layer seeds almost every cell (`BED3D.emerge.isleFloor`), its stones stand from 0.85 m under the water to 0.5 m up
+  the shore (`isleH`), each with its own height (`SHELF.tall`). The shore band's rounded lumps are not drawn in the zone.
+- **Granite.** Each block grey, white or buff, with joints (a dark line, a shade apart on its two sides), a mottle and three
+  octaves of grain that fade where a pixel no longer resolves them. Over the water the rock darkens softly toward the wash
+  (wet, olive-grey at the surface). Under it a tan periphyton film lies on the faces that look up, thinning with depth.
+- **Tests:** `v2/tests/shelf-blocks.test.mjs` (the zone on the real heights, the planes, the cut inside the ball, the shared text).
+
 ## The lake bed's straight edges (fix(terrain) + fix(v2), 2026-11-13: tools/terrain/build_tahoe.py, render/bed.js, terrain.js)
 
 The owner, 2026-11-13: "For the underwater part, is the terrain the same for v1 vs v2? I feel the lake bed is not real.
