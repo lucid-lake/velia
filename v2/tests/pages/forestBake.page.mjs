@@ -23,7 +23,16 @@ async function atlas(hour) {
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   await page.evaluate(() => window.__velia.renderOnce());
   const out = [];
-  for (let l = 0; l < LAYERS.length; l++) out.push(await page.evaluate((k) => window.__velia.forest.readLayer(k), l));
+  // each layer's texels as a latin-1 string across the bridge, typed arrays here (plain arrays of 14 layers × 2 hours ran
+  // the runner out of heap)
+  for (let l = 0; l < LAYERS.length; l++) {
+    const d = await page.evaluate(async (k) => {
+      const r = await window.__velia.forest.readLayer(k);
+      const s = (v) => { const u = Uint8Array.from(v); let o = ''; for (let i = 0; i < u.length; i += 8192) o += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return o; };
+      return { ...r, a: s(r.a), b: s(r.b) };
+    }, l);
+    out.push({ ...d, a: Buffer.from(d.a, 'latin1'), b: Buffer.from(d.b, 'latin1') });
+  }
   await page.close();
   return { layers: out, errors };
 }
