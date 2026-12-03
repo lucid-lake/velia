@@ -23,7 +23,11 @@ export const SAILOR = Object.freeze({
   tol: Object.freeze({ ring: 1.2, near: 2.5, far: 6 }),   // m: Douglas-Peucker tolerance by tier
   mphM: 182.9,                              // 600 ft
   minLoopM: 60,                             // closed contours shorter than this are noise
-  cells: Object.freeze({ ring: 100, near: 200, far: 600 }),   // m: the sounding cell by tier
+  minLoopArea: 40000,                       // m²: a closed contour round less is a false shoal or deep (a 200 m blob)
+  feather: Object.freeze({ r: 3, passes: 3, shoreM: 25, shoreRampM: 60 }),   // the field's blur (cells) where the grids meet; off within shoreM of land, full 60 m farther out
+  cells: Object.freeze({ ring: 100, near: 200, far: 600 }),   // m: the sounding cell by tier (the least)
+  depthCells: Object.freeze([[10, 100], [30, 200], [100, 400], [Infinity, 800]]),   // [depth m under, cell m]: a sounding's cell also grows with depth
+  thin: 0.6,                                // drop a sounding nearer than this × its cell to a shallower kept one
   keepOffContourM: 30, minShoreM: 60, minDepthM: 1.5,
   ringM: 2000, nearM: 6000,
   keys: Object.freeze({ x0: 6900, z0: 900, x1: 8800, z1: 2500 }),   // the Tahoe Keys channels: the survey does not resolve them, no soundings
@@ -39,6 +43,40 @@ export function sampleGrid(heightAt, { box = SAILOR.box, step = SAILOR.step } = 
   const w = Math.floor((box.x1 - box.x0) / step) + 1, h = Math.floor((box.z1 - box.z0) / step) + 1, g = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) g[j * w + i] = -heightAt(box.x0 + i * step, box.z0 + j * step);
   return { w, h, g, box, step };
+}
+
+// the field feathered where the grids meet: a separable box blur (r cells, a few passes) of the depth field with land held at -3 m, mixed back
+// to the raw field within shoreM of land so the shore keeps its own line. One surface at every level boundary: the seams' right-angle notches go.
+export function featherField(g, w, h, dist, { r, passes, shoreM, shoreRampM } = SAILOR.feather) {
+  let a = Float32Array.from(g, (v) => Math.max(v, -3)), b = new Float32Array(w * h);
+  const blur = (src, dst, len, stride, lines, lstride) => {
+    for (let l = 0; l < lines; l++) {
+      const o = l * lstride; let s = 0;
+      for (let i = -r; i <= r; i++) s += src[o + Math.min(len - 1, Math.max(0, i)) * stride];
+      for (let i = 0; i < len; i++) {
+        dst[o + i * stride] = s / (2 * r + 1);
+        s += src[o + Math.min(len - 1, i + r + 1) * stride] - src[o + Math.max(0, i - r) * stride];
+      }
+    }
+  };
+  for (let p = 0; p < passes; p++) { blur(a, b, w, 1, h, w); blur(b, a, h, w, w, 1); }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { const t = Math.min(1, Math.max(0, (dist[i] - shoreM) / shoreRampM)); out[i] = g[i] + (a[i] - g[i]) * t; }
+  return out;
+}
+const polyArea = (p) => { let s = 0; const n = p.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; } return Math.abs(s) / 2; };
+// Chaikin corner cutting, once (a closed ring wraps; an open line keeps its ends)
+export function chaikin(p, closed) {
+  const n = p.length / 2, out = [];
+  if (!closed) out.push(p[0], p[1]);
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const j = (i + 1) % n, ax = p[2 * i], az = p[2 * i + 1], bx = p[2 * j], bz = p[2 * j + 1];
+    if (closed || i > 0) out.push(0.75 * ax + 0.25 * bx, 0.75 * az + 0.25 * bz);
+    if (closed || i < n - 2) out.push(0.25 * ax + 0.75 * bx, 0.25 * az + 0.75 * bz);
+  }
+  if (!closed) out.push(p[2 * n - 2], p[2 * n - 1]);
+  return out;
 }
 
 // marching squares: the polylines of f = level (f over the grid, w × h), in grid units; { closed, pts: [x, z, …] }
@@ -126,13 +164,20 @@ export function simplify(pts, tol) {
 }
 const polyLen = (p) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
 // grid lines → world metres (whole), simplified, noise loops dropped
-export function worldLines(lines, { box, step }, tol, minLoop = SAILOR.minLoopM) {
+export function worldLines(lines, { box, step }, tol, minLoop = SAILOR.minLoopM, { minArea = 0, smooth = false } = {}) {
   const out = [];
   for (const L of lines) {
     const p = []; for (let i = 0; i < L.pts.length; i += 2) p.push(box.x0 + L.pts[i] * step, box.z0 + L.pts[i + 1] * step);
-    if (L.closed && polyLen(p) < minLoop) continue;
+    if (L.closed && (polyLen(p) < minLoop || polyArea(p) < minArea)) continue;
     if (!L.closed && polyLen(p) < 24) continue;
-    const s = simplify(p, tol), r = [];
+    let s = simplify(p, tol);
+    if (smooth && s.length >= 8) {
+      if (L.closed) s = s.slice(0, -2);   // the ring's repeated end point
+      s = chaikin(chaikin(s, L.closed), L.closed);
+      if (L.closed) s.push(s[0], s[1]);
+      s = simplify(s, () => 0.7);
+    }
+    const r = [];
     for (let i = 0; i < s.length; i += 2) {
       const x = Math.round(s[i]), z = Math.round(s[i + 1]);
       if (r.length && r[r.length - 2] === x && r[r.length - 1] === z) continue;
@@ -165,29 +210,34 @@ export function landDistance(f, w, h, step) {
   return d;
 }
 
-// the soundings: the shallowest point in each cell (tier by distance to the nearest start), kept off every contour and the shore
+// the soundings: the shallowest point in each cell, kept off every contour and the shore. A cell grows with depth (a chart sounds the
+// shoals close and the deep sparsely: 100 m under 10 m of water, 200 to 30, 400 to 100, 800 past), and never under the tier's own cell
+// (ring 100, near 200, far 600). Ties break on a hash, not the scan's rows. Then thinned: none within 0.6 cells of a shallower one.
 export function soundings({ g, w, h, box, step }, dist, bay) {
-  const out = [], K = SAILOR.keys;
-  for (const tier of [0, 1, 2]) {
-    const cell = SAILOR.cells[['ring', 'near', 'far'][tier]], cw = Math.ceil((box.x1 - box.x0) / cell), best = new Map();
-    for (let j = 1; j < h - 1; j++) {
-      const z = box.z0 + j * step;
-      for (let i = 1; i < w - 1; i++) {
-        const x = box.x0 + i * step, d = g[j * w + i];
-        if (d < SAILOR.minDepthM || dist[j * w + i] < SAILOR.minShoreM || tierAt(x, z) !== tier) continue;
-        if (x > K.x0 && x < K.x1 && z > K.z0 && z < K.z1) continue;
-        const gx = (g[j * w + i + 1] - g[j * w + i - 1]) / (2 * step), gz = (g[(j + 1) * w + i] - g[(j - 1) * w + i]) / (2 * step), gr = Math.max(Math.hypot(gx, gz), 1e-4);
-        if (SAILOR.levels.some((L) => Math.abs(d - L) / gr < SAILOR.keepOffContourM)) continue;
-        const key = Math.floor((z - box.z0) / cell) * cw + Math.floor((x - box.x0) / cell), cur = best.get(key);
-        if (!cur || d < cur.d || (d === cur.d && (x < cur.x || (x === cur.x && z < cur.z)))) best.set(key, { x, z, d });
-      }
-    }
-    for (const s of best.values()) {
-      const dm = s.d < 10 ? Math.round(s.d * 10) : Math.round(s.d) * 10;
-      out.push({ tier, x: Math.round(s.x), z: Math.round(s.z), dm, must: false });
+  const K = SAILOR.keys, hash = (x, z) => Math.imul(Math.imul((x / step) | 0, 73856093) ^ Math.imul((z / step) | 0, 19349663), 83492791) >>> 0;
+  const classes = SAILOR.depthCells.map(([under, cell]) => ({ under, cell, best: new Map() }));
+  for (let j = 1; j < h - 1; j++) {
+    const z = box.z0 + j * step;
+    for (let i = 1; i < w - 1; i++) {
+      const x = box.x0 + i * step, d = g[j * w + i];
+      if (d < SAILOR.minDepthM || dist[j * w + i] < SAILOR.minShoreM) continue;
+      if (x > K.x0 && x < K.x1 && z > K.z0 && z < K.z1) continue;
+      const gx = (g[j * w + i + 1] - g[j * w + i - 1]) / (2 * step), gz = (g[(j + 1) * w + i] - g[(j - 1) * w + i]) / (2 * step), gr = Math.max(Math.hypot(gx, gz), 1e-4);
+      if (SAILOR.levels.some((L) => Math.abs(d - L) / gr < SAILOR.keepOffContourM)) continue;
+      const tier = tierAt(x, z), c = classes.find((q) => d < q.under), cell = Math.max(c.cell, SAILOR.cells[['ring', 'near', 'far'][tier]]);
+      const key = `${cell}|${Math.floor((z - box.z0) / cell)},${Math.floor((x - box.x0) / cell)}`, cur = c.best.get(key), hs = hash(x, z);
+      if (!cur || d < cur.d - 0.05 || (Math.abs(d - cur.d) <= 0.05 && hs < cur.hs)) c.best.set(key, { x, z, d, tier, cell, hs });
     }
   }
-  return out.sort((a, b) => a.z - b.z || a.x - b.x);
+  const all = classes.flatMap((c) => [...c.best.values()]).sort((a, b) => a.d - b.d || a.hs - b.hs), kept = [], grid = new Map(), G = 200;
+  for (const s of all) {   // shallow first: a deeper one too near a kept shallower one goes
+    const gx = Math.floor(s.x / G), gz = Math.floor(s.z / G), r = Math.ceil((SAILOR.thin * s.cell) / G);
+    let near = false;
+    for (let a = -r; a <= r && !near; a++) for (let b = -r; b <= r && !near; b++) for (const q of grid.get(`${gx + a},${gz + b}`) ?? []) if (Math.hypot(q.x - s.x, q.z - s.z) < SAILOR.thin * Math.min(s.cell, q.cell)) { near = true; break; }
+    if (near) continue;
+    kept.push(s); const k = `${gx},${gz}`; (grid.get(k) ?? grid.set(k, []).get(k)).push(s);
+  }
+  return kept.map((s) => ({ tier: s.tier, x: Math.round(s.x), z: Math.round(s.z), dm: s.d < 10 ? Math.round(s.d * 10) : Math.round(s.d) * 10, must: false })).sort((a, b) => a.z - b.z || a.x - b.x);
 }
 
 // the water of Emerald Bay inside its mouth: a flood from Fannette's lee over the water cells, walled by the mouth's line. Returns a
@@ -259,7 +309,8 @@ export async function bakeSailor() {
   const mouth = MOUTH;
   const bay = bayMask(grid, mouth[0], mouth[1]);
   const contours = new Map();
-  for (const L of SAILOR.levels) contours.set(L, worldLines(contourLines(g, w, h, L), grid, tolAt));
+  const fg = featherField(g, w, h, dist);
+  for (const L of SAILOR.levels) contours.set(L, worldLines(contourLines(fg, w, h, L), grid, tolAt, SAILOR.minLoopM, { minArea: SAILOR.minLoopArea, smooth: true }));
   const mph = mphLines(grid, dist, bay);
   const snd = soundings(grid, dist, bay);
   // the sill's least depth: the channel's axis where it crosses the bar (nearest the mouth line's middle), forced

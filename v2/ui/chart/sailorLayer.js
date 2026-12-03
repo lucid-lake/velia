@@ -52,7 +52,7 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
       if (sw && L?.depth && !(sw.soundings === 'all' && !closest)) cand = soundingsIn(store.data, v, W, H, sw.soundings).sort((p, q) => (q.must - p.must) || p.dm - q.dm);
       else if ((!L || (L.depth && !store.data)) && closest) { const [x0, z0] = v.toWorld(-10, -10), [x1, z1] = v.toWorld(W + 10, H + 10); cand = bake().filter(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1).map(([x, z, d]) => ({ x, z, dm: d * 10 })); }
       if (cand.length) {
-        const boxes = keep.slice(), P = [0, 0], placed = [];
+        const boxes = keep.slice(), P = [0, 0], placed = []; let deep = 0;
         for (const L2 of lay) {   // each shown name's box, turned with its angle
           if (!L2.shown || !Number.isFinite(L2.x)) continue;
           const n = nById.get(L2.id), al = L2.align ?? n?.align, x0 = al === 'left' ? 0 : al === 'right' ? -L2.w : -L2.w / 2, a = ((n?.angle ?? 0) * Math.PI) / 180;
@@ -61,11 +61,12 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
         }
         for (const sd of cand) {
           if (st.stamps >= SAILOR.maxSoundings) break;
+          if (sd.dm >= SAILOR.deepDm && !sd.must && deep >= SAILOR.maxDeep) continue;
           v.toPx(sd.x, sd.z, P);
           const sx = P[0], sy = P[1];
           if (!sd.must && boxes.some((b) => sx + 8 > b[0] && sx - 8 < b[2] && sy + 6 > b[1] && sy - 6 < b[3])) continue;
           if (placed.some((q) => Math.abs(q[0] - sx) < 26 && Math.abs(q[1] - sy) < 13)) continue;
-          placed.push([sx, sy]);
+          placed.push([sx, sy]); if (sd.dm >= SAILOR.deepDm) deep++;
           const s = sprite(sd.dm); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h); st.stamps++;
         }
         st.stampsMax = Math.max(st.stampsMax, st.stamps);

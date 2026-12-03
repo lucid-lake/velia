@@ -32,10 +32,13 @@ test('the file: round trip, its sha and size in the bake record, at most 80 KB g
 test('each contour level lies at its depth, in every ring tier the lake has it; the 2 m line is never on land', () => {
   for (const [lvl, lines] of raw.contours) {
     let n = 0, bad = 0;
-    for (const L of lines) for (let i = 0; i < L.pts.length; i += 2) { n++; const d = -heightAt(L.pts[i], L.pts[i + 1]); if (Math.abs(d - lvl) > Math.max(1.5, lvl * 0.35)) bad++; }
+    for (const L of lines) for (let i = 0; i < L.pts.length; i += 2) { n++; 
+      const x = L.pts[i], z = L.pts[i + 1], d = -heightAt(x, z), gr = Math.max(Math.hypot(heightAt(x + 8, z) - heightAt(x - 8, z), heightAt(x, z + 8) - heightAt(x, z - 8)) / 16, 1e-3);
+      if (Math.abs(d - lvl) > Math.max(1.5, lvl * 0.35) && Math.abs(d - lvl) / gr > 60) bad++;   // off its depth and more than 60 m from the level on the bed (the field is feathered over about 40 m)
+    }
     assert.ok(n > 100 && bad / n < 0.03, `${lvl} m: ${bad}/${n} points off its depth`);
   }
-  for (const L of raw.contours.get(2)) for (let i = 0; i < L.pts.length; i += 2) assert.ok(heightAt(L.pts[i], L.pts[i + 1]) < 0.6, '2 m line on land');
+  for (const L of raw.contours.get(2)) for (let i = 0; i < L.pts.length; i += 2) assert.ok(heightAt(L.pts[i], L.pts[i + 1]) < 1.5, '2 m line on land (a smoothed line may lie on a beach under 1.5 m up)');
   for (const [sx, sz] of STARTS) for (const lvl of [2, 5, 10]) {
     assert.ok(raw.contours.get(lvl).some((L) => near(L.pts, sx, sz, 2000)), `${lvl} m within 2 km of the start at ${sx}, ${sz}`);
   }
@@ -61,11 +64,19 @@ test('the 5 mph line stands 600 ft off the shore and closes Emerald Bay at the m
 });
 
 test('soundings: one a cell at their depth, off every contour, none in the Tahoe Keys, the sill forced', () => {
-  assert.ok(raw.soundings.length > 3000 && raw.soundings.length < 14000);
+  assert.ok(raw.soundings.length > 1500 && raw.soundings.length < 6000, `${raw.soundings.length} soundings`);
   const K = BAKE.keys, forced = raw.soundings.filter((s) => s.must);
   assert.equal(forced.length, 1);
   assert.ok(Math.hypot(forced[0].x - 1583, forced[0].z + 1242) < 30 && forced[0].dm >= 30 && forced[0].dm <= 50, 'the sill: the channel floor, about 4 m');
   const cells = new Map();
+  // F7: no pair of near-identical figures: no two soundings nearer than 60 m (0.6 of the finest cell), none 36 m apart in the ring tier's shoals
+  const list = raw.soundings.filter((q) => !q.must);
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length && list[j].z - list[i].z < 60; j++) assert.ok(Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z) >= 60, 'a pair of soundings under 60 m apart');
+  // F2: deep water is sparse: at most 25 soundings deeper than 100 m in any 3200 x 1800 m window (a 1280 x 720 view at 2.5 m/px)
+  for (const [cx, cz] of [[1000, -900], [7900, 1300], [-2650, -24075], [6000, -14000], [0, -6000]]) {
+    const n = raw.soundings.filter((q) => q.dm >= 1000 && Math.abs(q.x - cx) < 1600 && Math.abs(q.z - cz) < 900).length;
+    assert.ok(n <= 25, `${n} deep soundings in a 1280 view at ${cx}, ${cz}`);
+  }
   for (const s of raw.soundings) {
     if (s.must) continue;
     assert.ok(!(s.x > K.x0 && s.x < K.x1 && s.z > K.z0 && s.z < K.z1), 'a sounding inside the Keys');
@@ -75,8 +86,7 @@ test('soundings: one a cell at their depth, off every contour, none in the Tahoe
       const g = Math.max(Math.hypot(-heightAt(s.x + 8, s.z) + heightAt(s.x - 8, s.z), -heightAt(s.x, s.z + 8) + heightAt(s.x, s.z - 8)) / 16, 1e-4);
       assert.ok(Math.abs(d - L) / g >= 20, `a sounding ${Math.round(Math.abs(d - L) / g)} m from the ${L} m line`);
     }
-    const key = `${s.tier}|${Math.floor((s.x - BAKE.box.x0) / BAKE.cells[['ring', 'near', 'far'][s.tier]])},${Math.floor((s.z - BAKE.box.z0) / BAKE.cells[['ring', 'near', 'far'][s.tier]])}`;
-    assert.ok(!cells.has(key), 'two soundings in one cell'); cells.set(key, s);
+    cells.set(`${s.x},${s.z}`, s);
   }
 });
 
@@ -108,7 +118,7 @@ test('the zoom table: Depth and Marks by m per pixel, a finger, and rows off', (
 test('soundings in view: a z-sorted range, the coarse cells at B, whole metres with a small decimal under 10 m', () => {
   const v = chartView({ cx: 1000, cz: -900, mpp: 2, w: 900, h: 600 });
   const all = soundingsIn(S, v, 900, 600, 'all'), c300 = soundingsIn(S, v, 900, 600, 'ring300'), c600 = soundingsIn(S, v, 900, 600, 'ring600');
-  assert.ok(all.length > 30 && c300.length < all.length && c600.length <= c300.length);
+  assert.ok(all.length > 20 && c300.length < all.length && c600.length <= c300.length);
   const [x0, z0] = v.toWorld(-12, -12), [x1, z1] = v.toWorld(912, 612);
   for (const s of all) assert.ok(s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1);
   assert.deepEqual(soundingParts(34), { whole: '3', frac: '4' }); assert.deepEqual(soundingParts(120), { whole: '12', frac: '' }); assert.deepEqual(soundingParts(2340), { whole: '234', frac: '' });
@@ -178,4 +188,16 @@ test('the 5 mph line shows from 12 m/px in; its words go on a finger device; Eme
   assert.ok(sailorWanted(4, on).bay && !sailorWanted(8, on).bay && !sailorWanted(4, on, true).bay, 'the bay\'s own words at B, not on a finger device');
   const boxes = markBoxes({ hazards: [], marks: [] }, { toWorld: (x, y) => [x, y], toPx: (x, z, o) => { o[0] = x; o[1] = z; return o; } }, 400, 300, { ...sailorWanted(4, on), hazards: false, laterals: false });
   assert.equal(boxes.length, 1, 'the bay\'s words keep a name off their spot');
+});
+
+test('F3: contours are smooth surfaces: no tiny rings, no long straight run along a grid axis', () => {
+  for (const [lvl, lines] of raw.contours) {
+    for (const L of lines) {
+      if (L.closed) { let a = 0; const n = L.pts.length / 2; for (let i = 0; i < n - 1; i++) a += L.pts[2 * i] * L.pts[2 * i + 3] - L.pts[2 * i + 2] * L.pts[2 * i + 1]; assert.ok(Math.abs(a) / 2 >= BAKE.minLoopArea * 0.9, `${lvl} m: a ring under ${BAKE.minLoopArea} m²`); }
+      for (let i = 2; i < L.pts.length; i += 2) {
+        const dx = L.pts[i] - L.pts[i - 2], dz = L.pts[i + 1] - L.pts[i - 1], d = Math.hypot(dx, dz), ang = Math.abs((Math.atan2(dz, dx) * 180) / Math.PI), ax = Math.min(ang, Math.abs(ang - 90), Math.abs(180 - ang));
+        assert.ok(!(d > 600 && ax < 0.5), `${lvl} m: a ${Math.round(d)} m run along an axis at ${L.pts[i]}, ${L.pts[i + 1]}`);   // the flat shelves keep a few shorter ones (their bed is flat to the data's step)
+      }
+    }
+  }
 });

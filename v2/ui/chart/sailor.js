@@ -26,7 +26,7 @@ export const SAILOR = Object.freeze({
   }),
   mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600, mpp: 12, inset: 8, markGap: 16, gap: 3 }),
   bay: Object.freeze({ x: -250, z: 250 }),   // a point on Emerald Bay's water, where the bay's own "5 mph" stands (the whole bay is inside the limit)
-  cellB: 300, cellBTouch: 600, maxSoundings: 300,
+  cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
 });
 export const DEFAULT_LAYERS = Object.freeze({ depth: true, marks: true });
 
@@ -198,7 +198,7 @@ export function soundingsIn(S, v, w, h, mode, pad = 12) {
   for (let i = lo; i < L.length && L[i].z <= z1; i++) {
     const s = L[i];
     if (s.x < x0 || s.x > x1) continue;
-    if (mode !== 'all' && !s.must && !s[key]) continue;
+    if (mode !== 'all' && !s.must && (!s[key] || s.dm >= SAILOR.deepDm)) continue;   // past 100 m: only at C
     out.push(s);
   }
   return out;
