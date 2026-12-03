@@ -46,10 +46,8 @@ export const RULES = Object.freeze({
     Object.freeze({ at: [35037, 27031], sig: 3 }),
     Object.freeze({ at: [35240, 26956], sig: 4 }),
   ]) }),
-  // Tahoe City's boats on a July afternoon: a boat on most of the buoy fields' moorings (OSM's 378), lying to the afternoon's
-  // south-westerly (bow toward the wind, each sheered a little), runabouts and bowriders with a few sloops; the empty moorings show
-  // their white ball. The marina (OSM's docks inside its box): a boat beside most fingers, and the long boats alongside the inner
-  // face of its floating breakwater
+  // Tahoe City Marina: its floating docks drawn from OSM's lines (the boats in its slips and on the buoy fields are the moored fleet's:
+  // tools/v2-moored-pack.mjs)
   // Tahoe City's houses take the south shore's survey rules (cabins under a dominant steep roof, the lakeside ones facing the
   // water) inside townBox; the condo groups of Tahoe Tavern and Tavern Shores (OSM landuse=residential, 2-3 storeys, dark wood,
   // decks to the lake) inside condoBox take the condo type
@@ -59,9 +57,7 @@ export const RULES = Object.freeze({
     // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
     frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90,
     lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 2 })]),
-    box: TC_MARINA_BOX, deckH: 0.45, deckY: 0.12, spineW: 2.2, fingerW: 0.9, breakW: 3.2, windFromDeg: 205, sheerDeg: 28, fill: 0.84,
-    len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.95, ballM: 0.5,
-    finger: [3.5, 11], slipFill: 0.86, alongLen: [8, 12.5], alongGapM: 1.6 }),
+    box: TC_MARINA_BOX, deckH: 0.45, deckY: 0.12, spineW: 2.2, fingerW: 0.9, breakW: 3.2, finger: [3.5, 11] }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
 
@@ -77,11 +73,10 @@ export async function inputs() {
   const [E0, N0] = data.origin;
   const toW = (e, n) => { const q = fromUTM(e + E0, n + N0); return g.lonLatToWorld(q.lon, q.lat); };
   const types = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/lakeside-types.json'), 'utf8')).points.map(([lat, lon, type, levels]) => { const [x, z] = g.lonLatToWorld(lon, lat); return { x, z, type, levels }; });
-  const moorings = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/tahoe-city-moorings.json'), 'utf8')).points.map(([lat, lon]) => g.lonLatToWorld(lon, lat));
   // Tahoe City's boats sit on the water the page draws there: the region level's 4 m bed (v1's coarse grid reads the shelf as dry)
   const { regionDepths } = await import('./birthplace-check.mjs');
   const tcDepth = (await regionDepths(CURRENT_WATERS))['tahoe-city'] ?? null;
-  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types, moorings, tcDepth };
+  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types, tcDepth };
 }
 
 // a south-shore house's walls and ridge (m): OSM's rolled defaults redone (RULES.house); a tagged height is kept. The roof's pitch
@@ -366,93 +361,66 @@ export function marinaRecords(I) {
   return { records: recs, boats: boats.length, docks: docks.length, segments: segs.length };
 }
 
-// --- Tahoe City's boats (the tahoecity set): one boat's records (a hull, a deck cabin or a bimini, a mast on a sloop) ---
-function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
-  const beam = len * M.beam, base = { shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw };
-  const top = sloop || hash(k, 43) < 0.85 ? PART_ID.white : [PART_ID.navy, PART_ID.maroon, PART_ID.green][Math.floor(hash(k, 49) * 3)];   // most hulls white (the buoy fields read as white dashes)
-  recs.push({ ...base, kind: KIND.hull, x: cx, z: cz, len, wid: beam, h: M.draftM + M.freeM, y: -M.draftM, tint: top | ((hash(k, 44) < 0.75 ? PART_ID.white : PART_ID.teak) << 4) });
-  const fx = Math.cos(yaw), fz = -Math.sin(yaw);
-  if (sloop) {
-    recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.05, z: cz - fz * len * 0.05, len: len * 0.34, wid: beam * 0.62, h: 0.55, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.1, z: cz + fz * len * 0.1, len: 0.13, wid: 0.13, h: len * 1.35, y: M.freeM, tint: PART_ID.white | (PART_ID.white << 4) });
-  } else if (hash(k, 45) < 0.7) {   // a bowrider's windscreen and console amidships
-    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.02, z: cz + fz * len * 0.02, len: len * 0.16, wid: beam * 0.8, h: 0.6, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-  } else {   // a cuddy's low cabin forward (its canvas stowed: a raised bimini read as a floating plate from the water)
-    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.12, z: cz + fz * len * 0.12, len: len * 0.32, wid: beam * 0.7, h: 0.5, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-  }
-}
-export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDepth = null }) {
-  const heightAt = tcDepth ? (x, z) => -tcDepth.depthAt(x, z) : h1;
-  const M = RULES.tahoeCity, recs = [], B = M.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3];
-  let moored = 0, balls = 0, slips = 0, along = 0, docks = 0, k = 0;
-  // the buoy fields: bow to the wind (the hull's +x: heading fx = cos yaw, fz = −sin yaw), sheered by the hash; the hull's middle
-  // lies the pennant and half her length downwind of the ball
-  const w = M.windFromDeg * DEG, wx = Math.sin(w), wz = -Math.cos(w);
-  for (const [bx, bz] of moorings) {
-    const i = k++;
-    if (heightAt(bx, bz) > -1.2) continue;
-    if (hash(i, 41) > M.fill) {
-      recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: 0, kind: KIND.part, x: bx, z: bz, len: M.ballM, wid: M.ballM, h: M.ballM * 0.8, y: -0.1, tint: PART_ID.white | (PART_ID.white << 4) });
-      balls++; continue;
-    }
-    const sloop = hash(i, 42) < M.sloop, L = sloop ? M.sloopLen[0] + (M.sloopLen[1] - M.sloopLen[0]) * hash(i, 47) : M.len[0] + (M.len[1] - M.len[0]) * hash(i, 47);
-    const sh = (2 * hash(i, 48) - 1) * M.sheerDeg * DEG, hx = wx * Math.cos(sh) - wz * Math.sin(sh), hz = wx * Math.sin(sh) + wz * Math.cos(sh);
-    const off = 2.5 + L / 2, cx = bx - hx * off, cz = bz - hz * off;
-    boatRecs(recs, i, cx, cz, Math.atan2(-hz, hx), L, sloop, M); moored++;
-  }
-  // the marina: its docks (OSM's piers inside the box); a finger is a segment finger[0]–finger[1] m long on a dock traced with its
-  // fingers (a many-point line); a boat lies beside it on either side, clear of every other dock line and every boat placed
-  const lines = [];
+// --- Tahoe City Marina (the tahoecity set): its docks from OSM's lines; its slips for the moored fleet (tools/v2-moored-pack.mjs) ---
+function tcMarinaSegs({ data, toW }) {
+  const B = RULES.tahoeCity.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3], lines = [];
   for (const p of data.piers) {
     const q = []; for (let j = 0; j < p.p.length; j += 2) q.push(toW(p.p[j], p.p[j + 1]));
     if (q.some(([x, z]) => inB(x, z))) lines.push({ q, wide: p.k === 1 });
   }
   const segs = []; for (const l of lines) for (let j = 0; j + 1 < l.q.length; j++) segs.push({ a: l.q[j], b: l.q[j + 1], line: l });
+  return segs;
+}
+const isFinger = (sg, M) => { const L = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]); return !sg.line.wide && sg.line.q.length >= 6 && L >= M.finger[0] && L <= M.finger[1]; };
+export function tahoeCityRecords(I) {
+  const M = RULES.tahoeCity, recs = [];
+  let docks = 0;
   // the docks themselves: thin floating decks on OSM's lines (a finger 0.9 m, a spine 2.2 m, the breakwater 3.2 m), low on the water
-  for (const sg of segs) {
+  for (const sg of tcMarinaSegs(I)) {
     const [ax, az] = sg.a, [bx, bz] = sg.b, Lg = Math.hypot(bx - ax, bz - az);
     if (Lg < 0.5) continue;
-    const finger = !sg.line.wide && sg.line.q.length >= 6 && Lg >= M.finger[0] && Lg <= M.finger[1];
-    const w = sg.line.wide ? M.breakW : finger ? M.fingerW : M.spineW;
+    const finger = isFinger(sg, M), w = sg.line.wide ? M.breakW : finger ? M.fingerW : M.spineW;
     recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: Math.atan2(-(bz - az), bx - ax), kind: KIND.part,
       x: (ax + bx) / 2, z: (az + bz) / 2, len: Lg + (finger ? 0 : w * 0.6), wid: w, h: sg.line.wide ? M.deckH + 0.25 : M.deckH, y: M.deckY - (sg.line.wide ? 0.25 : 0),
       tint: (sg.line.wide ? PART_ID.steel : PART_ID.canvas) | (PART_ID.canvas << 4) });   // walls, then the deck's top (the roof nibble): pale concrete
     docks++;
   }
+  return { records: recs, docks };
+}
+// the marina's slips (the moored fleet's rows: v2/sim/mooredFleet.js planFleet `slips`): beside each finger on either side, clear of every
+// other dock line and slip, in water deep enough on the Tahoe City level's bed; and alongside the floating breakwater's inner face.
+// → [{ x, z, heading (compass deg: the bow), maxL (m) }]
+export function tahoeCitySlips(I) {
+  const M = RULES.tahoeCity, B = M.box, segs = tcMarinaSegs(I), out = [];
+  const heightAt = I.tcDepth ? (x, z) => -I.tcDepth.depthAt(x, z) : I.heightAt;
   const placed = [], clearOf = (cx, cz, r, own) => segs.every((s) => s === own || segD(cx, cz, s.a[0], s.a[1], s.b[0], s.b[1]) > r) && placed.every((b) => Math.hypot(b[0] - cx, b[1] - cz) > r + b[2]);
+  const compass = (ux, uz) => ((Math.atan2(ux, -uz) / DEG) + 360) % 360;
+  let k = 0;
   for (const s of segs) {
-    const [ax, az] = s.a, [bx, bz] = s.b, Lf = Math.hypot(bx - ax, bz - az);
-    if (s.line.wide || s.line.q.length < 6 || Lf < M.finger[0] || Lf > M.finger[1]) continue;
-    const ux = (bx - ax) / Lf, uz = (bz - az) / Lf, nx = -uz, nz = ux;
+    if (!isFinger(s, M)) continue;
+    const [ax, az] = s.a, [bx, bz] = s.b, Lf = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / Lf, uz = (bz - az) / Lf, nx = -uz, nz = ux;
     for (const sd of [-1, 1]) {
-      const i = k++;
-      if (hash(i, 51) > M.slipFill) continue;
-      const L = Math.max(5.2, Math.min(Lf + 1.2, M.len[0] + (M.len[1] - M.len[0]) * hash(i, 47))), beam = L * M.beam;
+      const i = k++, beam = 2.6;
       const cx = (ax + bx) / 2 + nx * sd * (beam / 2 + 0.75), cz = (az + bz) / 2 + nz * sd * (beam / 2 + 0.75);
       if (heightAt(cx, cz) > -0.8 || !clearOf(cx, cz, beam / 2 + 0.25, s)) continue;
       placed.push([cx, cz, beam / 2]);
       const dir = hash(i, 52) < 0.5 ? 1 : -1;
-      boatRecs(recs, i, cx, cz, Math.atan2(-uz * dir, ux * dir), L, hash(i, 42) < M.sloop * 1.5, M); slips++;
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux * dir, uz * dir).toFixed(2), maxL: +(Lf + 1.2).toFixed(2) });
     }
   }
-  // the floating breakwater's inner face: long boats alongside, end to end
   for (const s of segs) {
     if (!s.line.wide) continue;
     const [ax, az] = s.a, [bx, bz] = s.b, Lf = Math.hypot(bx - ax, bz - az);
     if (Lf < 15) continue;
-    const ux = (bx - ax) / Lf, uz = (bz - az) / Lf;
-    // the inner side: toward the box's middle
-    const mx = (B[0] + B[1]) / 2, mz = (B[2] + B[3]) / 2, nx0 = -uz, nz0 = ux, sd = (mx - ax) * nx0 + (mz - az) * nz0 > 0 ? 1 : -1;
-    for (let t = 4; t < Lf - 4;) {
-      const i = k++, L = M.alongLen[0] + (M.alongLen[1] - M.alongLen[0]) * hash(i, 53), beam = L * M.beam;
-      const c = t + L / 2, cx = ax + ux * c + nx0 * sd * (3 + beam / 2 + 0.5), cz = az + uz * c + nz0 * sd * (3 + beam / 2 + 0.5);
-      t += L + M.alongGapM;
-      if (t > Lf - 2 || hash(i, 54) > 0.88 || heightAt(cx, cz) > -1 || !clearOf(cx, cz, beam / 2 + 0.2, s)) continue;
+    const ux = (bx - ax) / Lf, uz = (bz - az) / Lf, mx = (B[0] + B[1]) / 2, mz = (B[2] + B[3]) / 2, nx0 = -uz, nz0 = ux, sd = (mx - ax) * nx0 + (mz - az) * nz0 > 0 ? 1 : -1;
+    for (let t = 4; t < Lf - 12; t += 10.5) {
+      const beam = 3, c = t + 4.5, cx = ax + ux * c + nx0 * sd * (3 + beam / 2 + 0.5), cz = az + uz * c + nz0 * sd * (3 + beam / 2 + 0.5);
+      if (heightAt(cx, cz) > -1 || !clearOf(cx, cz, beam / 2 + 0.2, s)) continue;
       placed.push([cx, cz, beam / 2]);
-      boatRecs(recs, i, cx, cz, Math.atan2(-uz, ux), L, hash(i, 42) < 0.35, M); along++;
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 9.5 });
     }
   }
-  return { records: recs, moored, balls, slips, along, docks };
+  return out;
 }
 
 // --- the night's extra lights for the south (tools/v2-lights-pack.mjs → v2/assets/night/lights-south.bin): the high-rises'
@@ -509,7 +477,7 @@ export async function packBuildings(I = null) {
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
     files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt), [SETS.tahoecity.file]: encodeBuildings(Tc.records, I.heightAt) },
-    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { moored: Tc.moored, balls: Tc.balls, slips: Tc.slips, along: Tc.along, docks: Tc.docks, records: Tc.records.length } },
+    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { docks: Tc.docks, records: Tc.records.length } },
   };
 }
 

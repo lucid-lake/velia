@@ -7,37 +7,33 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { CURRENT_WATERS as W } from '../../src/sim/waters/current.js';
 import { birthplaceRows, regionsOf, trafficOf } from '../sim/regions.js';
-import { decodeBuildings, setsFor, SETS, KIND } from '../towns/buildings.js';
+import { decodeBuildings, setsFor, SETS, KIND, TC_MARINA_BOX } from '../towns/buildings.js';
+import { rowsOf } from '../sim/mooredFleet.js';
 import { forestRegion, REGION } from '../forest/lod.js';
 import { rulesOf, RULES } from '../forest/scatter.js';
 import { lonLatToWorld } from '../../src/sim/geo.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const TC = regionsOf(W).find((r) => r.id === 'tahoe-city'), START = birthplaceRows(W).find((b) => b.id === 'tahoe-city');
-const boats = () => {
+const boats0 = () => {
   const D = decodeBuildings(gunzipSync(readFileSync(new URL(`v2/assets/towns/${SETS.tahoecity.file}`, ROOT))));
   return Array.from({ length: D.count }, (_, i) => D.rec(i));
 };
 
-test('Tahoe City\'s boats: a boat on most of the OSM moorings, the empty ones show their ball; the marina\'s slips taken; loaded only there', () => {
+test('Tahoe City\'s boats: the moored fleet on TRPA\'s Tahoe City and Lake Forest buoys (most carry a boat, the rest a ball) and in the marina\'s slips; the marina\'s thin docks in the tahoecity set, loaded only there', () => {
   const moor = JSON.parse(readFileSync(new URL('data/geo/tahoe-city-moorings.json', ROOT), 'utf8')).points.map(([lat, lon]) => lonLatToWorld(lon, lat));
-  assert.ok(moor.length >= 300, `${moor.length} moorings`);
-  const R = boats(), hulls = R.filter((r) => r.kind === KIND.hull);
-  assert.ok(hulls.length >= 0.7 * moor.length, `${hulls.length} hulls for ${moor.length} moorings`);
-  const nearBall = (h) => moor.some(([x, z]) => Math.hypot(x - h.x, z - h.z) < 12);
-  const moored = hulls.filter(nearBall), inMarina = hulls.filter((h) => h.x > -3330 && h.x < -3020 && h.z > -24260 && h.z < -24030);
-  assert.ok(moored.length >= 0.6 * moor.length, `${moored.length} boats on their balls`);
-  assert.ok(inMarina.length >= 60, `${inMarina.length} boats in the marina`);
-  const docks = R.filter((r) => r.kind === KIND.part && r.wid >= 0.8 && r.y <= 0.15 && r.h < 1 && r.x > -3330 && r.x < -3020 && r.z > -24260 && r.z < -24030);
+  assert.ok(moor.length >= 400, `${moor.length} buoys`);
+  const fleet = rowsOf(JSON.parse(readFileSync(new URL('v2/assets/towns/moored.json', ROOT), 'utf8'))).filter((r) => r.z < -20000);
+  const onBuoys = fleet.filter((r) => r.heading == null), boats = onBuoys.filter((r) => r.kind !== 'ball');
+  assert.ok(onBuoys.length >= 0.85 * moor.length, `${onBuoys.length} rows on ${moor.length} buoys (the rest on dry ground on the level)`);
+  assert.ok(boats.length >= 0.55 * onBuoys.length && boats.length <= 0.8 * onBuoys.length, `${boats.length} boats on ${onBuoys.length} buoys`);
+  const B = TC_MARINA_BOX, inMarina = fleet.filter((r) => r.heading != null && r.x > B[0] && r.x < B[1] && r.z > B[2] && r.z < B[3]);
+  assert.ok(inMarina.length >= 60, `${inMarina.length} boats in the marina's slips`);
+  const R = boats0();
+  assert.ok(R.every((r) => r.kind === KIND.part), 'the tahoecity set holds only the docks (no box boats)');
+  const docks = R.filter((r) => r.wid >= 0.8 && r.y <= 0.15 && r.h < 1 && r.x > B[0] && r.x < B[1] && r.z > B[2] && r.z < B[3]);
   assert.ok(docks.length >= 300 && docks.every((d) => d.wid <= 3.5), `${docks.length} thin floating dock pieces on OSM's lines`);
-  for (const h of hulls) assert.ok(h.len >= 5 && h.len <= 13, `a boat ${h.len.toFixed(1)} m long`);
-  // the moored boats lie to the afternoon's south-westerly: bow toward 205° within the sheer
-  for (const h of moored.filter((q) => !inMarina.includes(q))) {
-    const brg = ((Math.atan2(Math.cos(h.yaw), Math.sin(h.yaw)) * 180) / Math.PI + 360) % 360;   // the bow's compass bearing (+x: fx = cos yaw, fz = −sin yaw)
-    const off = Math.abs(((brg - 205 + 540) % 360) - 180);
-    assert.ok(off <= 29, `a moored boat heads ${brg.toFixed(0)}°`);
-  }
-  assert.ok(setsFor(START.x, START.z).includes('tahoecity'), 'the start loads them');
+  assert.ok(setsFor(START.x, START.z).includes('tahoecity'), 'the start loads the docks');
   for (const b of birthplaceRows(W).filter((q) => q.region !== 'tahoe-city')) assert.ok(!setsFor(b.x, b.z).includes('tahoecity'), `${b.id}: not loaded`);
 });
 

@@ -24,13 +24,20 @@ export async function mooredInputs() {
   const { MOORED } = await import('../v2/sim/mooredFleet.js');
   const keepOut = trafficOf(CURRENT_WATERS).filter((r) => r.kind === 'paddle').map((r) => ({ pts: r.route.map((q) => (Array.isArray(q) ? q : q.at)), m: MOORED.buoy.laneM }));   // the paddle-wheeler's lane
   const moorings = read('data/geo/south-moorings.json').points.map(([lat, lon, type]) => [...g.lonLatToWorld(lon, lat), type]);
-  return { harbour: read('v2/assets/towns/harbour.json'), piers: read('v2/assets/towns/piers.json'), moorings, heightAt: S.height, keepOut };
+  // Tahoe City (TRPA's lake zones Tahoe City/Commons Beach and Lake Forest) and its marina's slips (OSM's docks), on the Tahoe City level's
+  // bed inside its box (v1's coarse grid reads that sand shelf as dry): tools/v2-buildings-pack.mjs
+  for (const [lat, lon, type] of read('data/geo/tahoe-city-moorings.json').points) moorings.push([...g.lonLatToWorld(lon, lat), type]);
+  const { inputs: townInputs, tahoeCitySlips } = await import('./v2-buildings-pack.mjs');
+  const T = await townInputs(), slips = tahoeCitySlips(T);
+  const TB = [-6000, 1000, -27000, -21000], inTc = (x, z) => x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3];
+  const heightAt = (x, z) => (T.tcDepth && inTc(x, z) ? -T.tcDepth.depthAt(x, z) : S.height(x, z));
+  return { harbour: read('v2/assets/towns/harbour.json'), piers: read('v2/assets/towns/piers.json'), moorings, heightAt, keepOut, slips };
 }
 
 export async function packMoored(I = null) {
   I ??= await mooredInputs();
   const boats = planFleet(I);
-  const json = { v: 1, note: 'the south shore\'s moored fleet: Lakeside Marina\'s wall rows, Ski Run Marina\'s piers, the buoy fields (TRPA 2016 survey); tools/v2-moored-pack.mjs', kinds: MOORED_KINDS, boats: boats.map(packRow) };
+  const json = { v: 1, note: 'the moored fleet: Lakeside Marina\'s wall rows, Ski Run Marina\'s piers, Tahoe City Marina\'s slips, the buoy fields (TRPA 2016 survey); tools/v2-moored-pack.mjs', kinds: MOORED_KINDS, boats: boats.map(packRow) };
   return { json, text: JSON.stringify(json).replace(/\],\[/g, '],\n['), boats };
 }
 
