@@ -53,3 +53,26 @@ test('a water name is cream whatever the ground under it; a land name navy even 
   assert.equal(ng.inkForName(L, { id: 'a', kind: 'water', x: 0, z: 0 }, v).ink, GROUND_INK.light);
   assert.equal(ng.inkForName(L, { id: 'b', kind: 'land', x: 0, z: 0 }, v).ink, GROUND_INK.dark);
 });
+
+// the default zoom over the south bay (18 m a pixel, the panel on the left): each start's name is a land name set off its pin (pinSpots, then
+// the layout's far ring); no navy name's box sits mostly on water (a start with no land spot at all is cream), and a start keeps its whole words
+// where land has room for them
+import { pinSpots, shortName } from '../ui/chart/chartModel.js';
+test('default zoom: no navy name sits on water; Lakeside Marina keeps its whole name', () => {
+  const w = 1280, h = 800, left = 300, mpp = 18, ins = { left, right: 0, top: 0, bottom: 0 };
+  const ski = pins.find((p) => /ski/i.test(p.id)), fan = pins.find((p) => /fannette/i.test(p.id));
+  const c = clampView({ cx: (ski.x + fan.x) / 2 + 300, cz: (ski.z + fan.z) / 2 - 600, mpp }, { w, h, size: 'menu', insets: ins }), v = chartView({ ...c, w, h }), q = [0, 0];
+  const starts = pins.map((p) => ({ id: `n-bp-${p.id}`, text: p.name, x: p.x, z: p.z, cls: 'A', pri: -1.5, kind: 'land', must: true, short: shortName(p.name), dx: 13, dy: 0, align: 'left', altPx: pinSpots(13, 25) }));
+  const keep = pins.map((p) => { v.toPx(p.x, p.z, q); return [q[0] - 10, q[1] - 10, q[0] + 10, q[1] + 10]; });
+  const lay = layoutLabels([...namesFor(pins), ...starts], (x, z, o) => v.toPx(x, z, o), measure, { w, h, left, mpp, keep, cx: c.cx, cz: c.cz, clear: onLand(heightAt, v) });
+  const byId = new Map(starts.map((s) => [s.id, s]));
+  let shown = 0;
+  for (const L of lay.filter((e) => e.shown && byId.has(e.id))) {
+    shown++;
+    const hs = heights(v, boxOf(L)), onWater = hs.filter((y) => y < 0).length / hs.length;
+    if (!L.relaxed) assert.ok(onWater < 0.5 && hs.every((y) => !(y < 0)), `${L.id}: a navy name on land (${onWater})`);
+  }
+  assert.ok(shown >= 3, `starts shown (${shown})`);
+  const lm = lay.find((e) => e.id === `n-bp-${pins.find((p) => /lakeside|harbour/i.test(p.name))?.id}`);
+  if (lm?.shown) assert.equal(lm.text, undefined, 'the whole name, not the shortened one');
+});

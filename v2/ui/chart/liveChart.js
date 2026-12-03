@@ -550,7 +550,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
     return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
-  const isStart = (n) => typeof n.id === 'string' && n.id.startsWith('n-place-'), weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
+  const isStart = (n) => !!n.must, weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);

@@ -195,7 +195,7 @@ export const FAR_NAMES = Object.freeze([
   { id: 'f-genoa', text: 'Genoa', x: 21936, z: -5613 },
   { id: 'f-dayton', text: 'Dayton', x: 46484, z: -33167 },
   { id: 'f-foresthill', text: 'Foresthill', x: -63313, z: -5929 },
-  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water', alt: [[26500, -33400]] },   // alt: 640 m east, still on its water (Diamond Peak's name beside it on a 1280 window)
+  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'land' },   // a small pale far lake: its name navy beside it (the layout's ring of spots), like a town's (the one exception to water names on water)
   { id: 'f-granite-chief', text: 'Granite Chief', x: -16888, z: -21698 },
   { id: 'f-pine-nut', text: 'Pine Nut Mountains', x: 47667, z: -12141 },
   { id: 'f-desolation', text: 'Desolation Wilderness', x: -12500, z: 3000 },
@@ -340,7 +340,11 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // over the ground under that spot: a name with other spots takes the first free one at evenMin or more, else the free one that reads
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 // the spots round a land name's point (px: dx, dy, align) tried after its own, nearest first, so a name on the shore finds the land side
-const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right']].map((e) => Object.freeze(e)));
+const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
+// a start's name when none of its near spots is land (an offshore start): spots 56 to 140 px out in eight directions, nearest first, so
+// the name finds the shore and keeps its words (px: dx, dy, align)
+const LAND_FAR = Object.freeze([56, 84, 112, 140].flatMap((r) => [[1, 0], [1, 1], [1, -1], [0, 1], [0, -1], [-1, 0], [-1, 1], [-1, -1]]
+  .map(([ux, uy]) => Object.freeze([Math.round(ux * r * (ux && uy ? 0.7 : 1)), Math.round(uy * r * (ux && uy ? 0.7 : 1)), ux > 0 ? 'left' : ux < 0 ? 'right' : 'center']))));
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
   const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
@@ -353,7 +357,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   function place(l, m, mode = 0) {
     const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
     // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? (clear && l.kind === 'land' && !l.alt ? LAND_RING : [])).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
+    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? [...l.altPx, ...(clear && l.must && l.kind === 'land' ? LAND_FAR : [])] : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
     if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
       const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
       spots.sort((a2, b2) => d(a2) - d(b2));
