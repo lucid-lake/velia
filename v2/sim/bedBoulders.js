@@ -75,10 +75,17 @@ export function stoneHeight(r, dep, steep, K = BED3D) {
 // the zones kept clear of 3D stones (x, z, r m): every mooring ball and its swing, the boats at anchor and their swing, the
 // starts (the Sail start, the show's start, each birthplace) with room to bear away; the paint stays (it is not solid)
 export const CLEAR_R = Object.freeze({ mooring: 18, anchored: 45, start: 70 });
+export const FIELD_BALLS = 24;   // a mooring field with more balls is cleared as one disc (clearZones)
 export const FIXED_STARTS = Object.freeze([[1200, -1050], [825, -825]]);   // v1's Sail start; the show's start (v2/sim/fireworksSite.js)
 export function clearZones({ moorings = [], anchored = [], birthplaces = [], starts = FIXED_STARTS, max = 64 } = {}) {
-  const out = [];
-  for (const m of moorings) out.push([m.x, m.z, CLEAR_R.mooring]);
+  const out = [], byField = new Map();
+  for (const m of moorings) { const f = m.field ?? m.id; if (!byField.has(f)) byField.set(f, []); byField.get(f).push(m); }
+  for (const list of byField.values()) {
+    if (list.length <= FIELD_BALLS) { for (const m of list) out.push([m.x, m.z, CLEAR_R.mooring]); continue; }
+    // a big field (Zephyr Cove's 71 balls) is one disc over its balls and their swing: the zone list stays within max for every start
+    const cx = list.reduce((s, m) => s + m.x, 0) / list.length, cz = list.reduce((s, m) => s + m.z, 0) / list.length;
+    out.push([cx, cz, Math.max(...list.map((m) => Math.hypot(m.x - cx, m.z - cz))) + CLEAR_R.mooring]);
+  }
   for (const b of anchored) if (b.at) out.push([b.at[0], b.at[1], CLEAR_R.anchored]);   // a boat on a ball: the ball's zone holds her
   for (const s of starts) out.push([s[0], s[1], CLEAR_R.start]);
   for (const b of birthplaces) if (Number.isFinite(b.x) && Number.isFinite(b.z)) out.push([b.x, b.z, CLEAR_R.start]);

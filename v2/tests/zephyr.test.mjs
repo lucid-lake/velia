@@ -112,3 +112,11 @@ test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts 
   const south = paddleRowFor(trafficOf(W, 'paddle'), 'south-lake');
   assert.equal(south.birthAt, undefined); assert.equal(paddleRunFor(south).stopS.pier, 90);
 });
+
+test('the bed\'s clear zones: the cove\'s field is one disc, so every start and every other ball keeps its zone (under the 64 cap)', async () => {
+  const { clearZones, inClearZone } = await import('../sim/bedBoulders.js');
+  const z = clearZones({ moorings: resolveMoorings(MOOR), anchored: ANCHORED_BOATS, birthplaces: listBirthplaces(W, { all: true }) });
+  assert.ok(z.length < 64, `${z.length} zones`);
+  for (const b of listBirthplaces(W, { all: true })) assert.ok(inClearZone(z, b.x, b.z), `${b.id} clear`);
+  for (const m of resolveMoorings(MOOR)) assert.ok(inClearZone(z, m.x, m.z), `${m.id} clear`);
+});
