@@ -59,6 +59,13 @@ fn graniteAlbedo(tone: f32, ny: f32, film: f32) -> vec3f {
   a = mix(a, PL_MOSS, filmK * 0.85);
   return mix(a, PL_MOSSD, (1.0 - smoothstep(${(PHOTO_LOOK.film[0] - 0.02).toFixed(3)}, ${PHOTO_LOOK.film[0].toFixed(3)}, tone)) * ${PHOTO_LOOK.dark.toFixed(2)});
 }`;
+// the painted stones' outline (bedLayer): warp the value-noise wander of the rim (× r), facet the share taken from three planes,
+// contact the contact shade's outer reach (rho², was 2.4: a wide soft halo round every stone read as a dark disc)
+// sparse dark outcrops (bedRadiance): their noise scale (1/m), the threshold's span, the depths they fade out over, their tone (× mossDark, + a little granite)
+export const BED_OUTCROP = Object.freeze({ scale: 0.07, on: [0.66, 0.72], depth: [8, 14], dark: 1.6 });
+// the bake's own shade on the bed under the water, at most ± this share (bedRadiance)
+export const BED_SHADE = 0.08;
+export const BIG_SHAPE = Object.freeze({ warp: 0.45, facet: 0.5, contact: 1.6 });
 export const TINT_SHELF = WATER_LOOK.shelf.map((c, i) => c / WATER_LOOK.deep[i] * ENTER[i] * (i === 1 ? PHOTO_LOOK.green : 1));
 // BIG (the big-boulder bed's numbers) lives in sim/bedBoulders.js beside the 3D stones that share it (refactor round 3 C6)
 export { BIG };
@@ -142,6 +149,7 @@ const BG_D0 = ${BIG.depthFull}.0; const BG_D1 = ${BIG.depthNone}.0; const BG_DP 
 const BG_BLUR = ${BIG.blur}; const BG_BLUR2 = ${BIG.blur2}; const BG_BLUR3 = ${BIG.blur3};
 const BG_CELL4 = ${BIG.layers[3].cell}; const BG_R04 = ${BIG.layers[3].rMin}; const BG_R14 = ${BIG.layers[3].rMax}; const BG_FLAT4 = ${BIG.layers[3].flat}; const BG_DENS4 = ${BIG.layers[3].density}; const BG_SALT4 = ${BIG.layers[3].salt};
 const BG_CELL3 = ${BIG.layers[2].cell}; const BG_R03 = ${BIG.layers[2].rMin}; const BG_R13 = ${BIG.layers[2].rMax}; const BG_FLAT3 = ${BIG.layers[2].flat}; const BG_DENS3 = ${BIG.layers[2].density}; const BG_SALT3 = ${BIG.layers[2].salt}; const BG_LUMP = ${BIG.lump}; const BG_COVER = ${(big ? BIG.cover : BIG.coverLite).toFixed(3)};
+const BG_WARP = ${BIG_SHAPE.warp.toFixed(3)}; const BG_FACET = ${BIG_SHAPE.facet.toFixed(3)}; const BG_CONTACT = ${BIG_SHAPE.contact.toFixed(3)};
 const PL_MOSS = ${v3(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3(PHOTO_LOOK.pale)}; const ROCK_MEAN = ${v3(ROCK_MEAN)};
 ${GRANITE_WGSL}
 const WOBBLE = ${WOBBLE}; const NEAR_BLUR = ${NEAR_BLUR};
@@ -178,18 +186,23 @@ fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, sa
   let st = mix(0.78, 1.22, h2.y);
   let q1 = vec2f(q0.x * st, q0.y / st);
   let q = q1 + vec2f(sin(q1.y / r * 2.3 + h1.x * 40.0), sin(q1.x / r * 1.9 + h2.x * 40.0)) * (r * 0.16 * lump)
-             + vec2f(sin(q1.y / r * 5.1 + h2.y * 30.0), sin(q1.x / r * 4.7 + h1.y * 30.0)) * (r * 0.07 * lump);
-  // granite splits: a third of the outline from three planes at the stone's own angle (rounded corners, never a circle)
+             + vec2f(sin(q1.y / r * 5.1 + h2.y * 30.0), sin(q1.x / r * 4.7 + h1.y * 30.0)) * (r * 0.07 * lump)
+             // a value-noise warp at the stone's own scale: the rim wanders unevenly, never the sines' regular lobes
+             + (vec2f(vnoise(q1 / r * 1.7 + h1 * 23.0), vnoise(q1 / r * 1.7 + h2 * 31.0 + 5.0)) - 0.5) * (r * BG_WARP);
+  // granite splits: half the outline from three planes at the stone's own angle (rounded corners, never a circle)
   let fa = h1.x * 9.42; let e1 = vec2f(cos(fa), sin(fa)); let e2 = vec2f(cos(fa + 2.09), sin(fa + 2.09)); let e3 = vec2f(cos(fa + 4.19), sin(fa + 4.19));
   let facet = max(max(abs(dot(q, e1)), abs(dot(q, e2))), abs(dot(q, e3))) * 1.12;
-  let rq = mix(length(q), facet, 0.35);
+  let rq = mix(length(q), facet, BG_FACET);
   let rho2 = rq * rq / (r * r);
   let inn = clamp(1.0 - rho2, 0.0, 1.0); let sq = sqrt(inn);
   let m = (1.0 - smoothstep(1.0 - max(0.1, soft / r), 1.0, rho2)) * pres;   // soft: the edge widens with the pixel's footprint (m), so a far stone never shimmers
   let n = normalize(vec3f(q.x, r * sq / flat + 1e-3, q.y));
   // the dome's shadeC shadow on the sand: a disk shifted away from the sun by 0.6 of its height along the refracted sun (off)
-  let qs = q + off; let shadeC = (1.0 - smoothstep(0.75, 1.0, dot(qs, qs) / (r * r))) * pres * (1.0 - m);
-  let contact = (1.0 - smoothstep(1.0, 2.4, rho2)) * pres * (1.0 - m);   // a soft dark ring where sand meets rock
+  // (the shadow takes the stone's own outline: the same planes, so no round shadow disc stands beside a faceted stone)
+  let qs = q + off; let rs = mix(length(qs), max(max(abs(dot(qs, e1)), abs(dot(qs, e2))), abs(dot(qs, e3))) * 1.12, BG_FACET);
+  let shadeC = (1.0 - smoothstep(0.75, 1.0, rs * rs / (r * r))) * pres * (1.0 - m);
+  // a tight dark line where sand meets rock (a wide soft ring drew a round halo round every stone, a dark disc through the water)
+  let contact = (1.0 - smoothstep(1.0, BG_CONTACT, rho2)) * pres * (1.0 - m);
   return BL(m, a * sq * pres, n, h2.x, shadeC, contact);
 }
 // rock (the Emerald Bay photos): granite under a mossy periphyton film, dark green-teal, each stone its own
@@ -285,7 +298,9 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   let Esun = E * fD; let Esky = E * (1.0 - fD);
   // the bed's albedo under the column is v1's sand everywhere (src/water.js L1: BED.mean; M2's silt below 4–25 m made the
   // mid-depth bed dark, which is what cut the luminous band over the drop-off); the bake's own noise shade stays
-  let shade = clamp(A0 / mix(${v3([0.46, 0.43, 0.36])}, ${v3([0.20, 0.19, 0.16])}, smoothstep(4.0, 25.0, dep)), vec3f(0.7), vec3f(1.3));
+  // (2026-12-02: held to ±BED_SHADE; at ±30 % the bake's classes under the water (a harbour's urban and wet cells, its broad noise) drew
+  // dark blotches metres across through the shallows, read as round dark patches on the sand)
+  let shade = clamp(A0 / mix(${v3([0.46, 0.43, 0.36])}, ${v3([0.20, 0.19, 0.16])}, smoothstep(4.0, 25.0, dep)), vec3f(${(1 - BED_SHADE).toFixed(3)}), vec3f(${(1 + BED_SHADE).toFixed(3)}));
   // the bed's slope says where the shore is rocky (the boulders pack there) and where it is a sand flat (the head)
   let rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
   let aMean = bedMeanAlbedo(depOpt, rocky);
@@ -357,6 +372,13 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     var shadeC = bo.shadeC; var contact = bo.contact; var rm = bo.m;
     if (co.m > 0.0) { a = mix(a, rockAlbedo(pd, co, blur, dep), co.m); } nB = mix(nB, co.n, co.m); hB = max(hB, co.h);
     shadeC = max(shadeC, co.shadeC); contact = max(contact, co.contact); rm = max(rm, co.m);
+    // sparse dark rock: ragged outcrops of weathered granite on the rocky shore (three octaves of value noise through a narrow
+    // threshold: torn edges at every scale, never a disc), under the stones (the stones lie on it)
+    if (rocky > 0.3) {
+      let on = vnoise(pd * ${BED_OUTCROP.scale.toFixed(3)}) * 0.6 + vnoise(pd * ${(BED_OUTCROP.scale * 4.3).toFixed(3)} + vec2f(3.1, 7.7)) * 0.28 + vnoise(pd * ${(BED_OUTCROP.scale * 17.0).toFixed(3)} + vec2f(9.2, 1.4)) * 0.12;
+      let oc = smoothstep(${BED_OUTCROP.on[0].toFixed(3)}, ${BED_OUTCROP.on[1].toFixed(3)}, on) * smoothstep(0.3, 0.8, rocky) * (1.0 - smoothstep(${BED_OUTCROP.depth[0].toFixed(1)}, ${BED_OUTCROP.depth[1].toFixed(1)}, dep)) * (1.0 - bo.m);
+      a = mix(a, PL_MOSSD * ${BED_OUTCROP.dark.toFixed(2)} + PL_PALE * 0.12, oc * wNear);
+    }
     rockM = rm;
     // the baked bed's own tone (sand to silt with depth, its noise) carries the sand's colour: the bed's mean x the bake's shade
     albedo = mix(aMean * shade, a * shade, mix(fade, fadeBig, rm));
