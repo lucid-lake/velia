@@ -638,9 +638,6 @@ ${water ? '  if (wet) { col += fwReflect(P); }' : ''}
   return vec4f(col, 1.0);
 }`;
 
-// the viewers' points (sim/fireworksViewers.js kinds 5-7): full within nearM of the eye, then falling as 1 / d to farDim; each kind's
-// share of the level (refl.w: render/fireworks.js frame, the plug-in's viewers level)
-export const VIEWER_LAMP = Object.freeze({ nearM: 600, farDim: 0.18, warm: 1.2, fire: 2.2, phone: 1.6 });
 // their lamps: soft points of a fixed screen size (v1's sprites, sizeAttenuation off), additive
 export const LAMP_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -659,14 +656,6 @@ struct LV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
   var lv = U.lamp.y;
   if (kind == 0u) { lv = U.lamp.x; }
   if (kind == 4u) { lv = U.lamp.z * step(0.5, fract(U.lamp.w * 1.25 + f32(ii % 2u) * 0.5)); }
-  if (kind >= 5u) {   // the viewers (sim/fireworksViewers.js): refl.w their level (the night, more once the show runs), dimmer far off
-    let fi = f32(ii);
-    let far = clamp(${VIEWER_LAMP.nearM.toFixed(1)} / max(clip.w, 1.0), ${VIEWER_LAMP.farDim.toFixed(2)}, 1.0);
-    lv = U.refl.w * far;
-    if (kind == 6u) { lv *= ${VIEWER_LAMP.fire.toFixed(2)} * (0.78 + 0.22 * sin(U.lamp.w * 7.3 + fi * 1.7) * sin(U.lamp.w * 3.1 + fi * 0.9)); }
-    else if (kind == 7u) { let slot = floor(U.lamp.w / 3.0 + fract(fi * 0.618) * 7.0); lv *= ${VIEWER_LAMP.phone.toFixed(2)} * step(0.55, fract(sin(slot * 12.9898 + fi * 78.233) * 43758.547)); }
-    else { lv *= ${VIEWER_LAMP.warm.toFixed(2)}; }
-  }
   var o: LV; o.pos = clip; o.uv = c; o.col = b.rgb * lv * U.look.x; return o;
 }
 @fragment fn fs(v: LV) -> @location(0) vec4f {
@@ -674,7 +663,7 @@ struct LV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
   return vec4f(v.col * f * f, 1.0);
 }`;
 
-export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, msaaCounts = null, depthFormat = 'depth32float', state, scale, barges, slopeView = null, errors = [], viewers = null }) {   // viewers: { lamps, boats } (sim/fireworksViewers.js), drawn with the props
+export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, msaaCounts = null, depthFormat = 'depth32float', state, scale, barges, slopeView = null, errors = [] }) {
   const S = state, N = S.N, H8 = S.history, trails = S.trails;
   const C = GPUShaderStage.COMPUTE, VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const STAR_BYTES = STAR_FLOATS * 4;
@@ -686,8 +675,6 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
   const uData = new Float32Array((5 + 2 * FLASH_SLOTS) * 4);
   const puffBuf = device.createBuffer({ label: 'fw-puffs', size: Math.max(16, S.puffData.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const props = bargeProps(barges);
-  const watchers = viewers?.boats ?? [];   // the spectators' boats on the patrol boat's hull, after the patrol boats
-  if (viewers?.lamps?.length) props.lamps.push(...viewers.lamps);
   const boxData = new Float32Array(props.boxes.length * BOX_FLOATS);   // the props' plan (the patrol boats' records: patrolInto)
   props.boxes.forEach((b, i) => boxData.set(boxRecord(b), i * BOX_FLOATS));
   // the meshes (render/bargeMesh.js: the barge's high and low levels and the patrol boat, one vertex buffer) and their instances:
@@ -695,7 +682,7 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
   const meshes = buildPropMeshes();
   const meshBuf = device.createBuffer({ label: 'fw-props-mesh', size: meshes.all.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(meshBuf, 0, meshes.all);
-  const nBarge = barges.length, nInst = nBarge + props.patrols.length + watchers.length, CONT = [[0.66, 0.196, 0.122], [0.243, 0.361, 0.463]].map((c) => c.map((x) => x ** 2.2));
+  const nBarge = barges.length, nInst = nBarge + props.patrols.length, CONT = [[0.66, 0.196, 0.122], [0.243, 0.361, 0.463]].map((c) => c.map((x) => x ** 2.2));
   const instData = new Float32Array(nInst * PROP_INST), near = new Uint8Array(nBarge).fill(255);
   const instBuf = device.createBuffer({ label: 'fw-props', size: instData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bargeYaw = barges.map((b) => Math.atan2(-b.axis[1], b.axis[0]));
@@ -705,7 +692,6 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
     const put = (x, z, yaw, bob, seed, kind, col) => { instData.set([x, 0, z, yaw, bob, seed, kind, 0, ...col, 0, 0, 0, 0, 0], k * PROP_INST); k++; };
     for (const pass of [1, 0]) barges.forEach((b, i) => { if (near[i] === pass) put(b.x, b.z, bargeYaw[i], 1, (i * 0.37 + 0.11) % 1, 0, CONT[i % 2]); });
     for (const q of props.patrols) put(q.x, q.z, q.yaw, 0, 0.5, 1, [0, 0, 0]);
-    watchers.forEach((q, i) => put(q.x, q.z, q.yaw, 0.6, (i * 0.29 + 0.07) % 1, 2, [0, 0, 0]));   // they ride the swell (bob 0.6 of a barge's)
     device.queue.writeBuffer(instBuf, 0, instData);
   };
   const updateLod = () => {
@@ -847,18 +833,6 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
     // the parts drawn (profiling: __velia.fireworks.gpu.parts = new Set(['stars']) toggles them on a live page, for an in-page A/B)
     parts: new Set(['stars', 'reflect', 'reflect-streaks', 'smoke', 'glow', 'lamps', 'post', 'bloom']),
     props,
-    // the viewers' points kept over the ground as drawn (the page's terrain may be coarser than the baked level: a beach the region's
-    // 4 m level puts lower stands higher on the lake's 32 m grid): each from lamp `from` on at least lift(kind) over heightAt
-    liftLamps(heightAt, from, lift) {
-      let moved = 0;
-      for (let i = from; i < props.lamps.length; i++) {
-        const l = props.lamps[i], k = lift(l.kind); if (!(k > 0)) continue;
-        const y = Math.max(l.p[1], heightAt(l.p[0], l.p[2]) + k);
-        if (Math.abs(y - lampData[i * 8 + 1]) > 0.05) { lampData[i * 8 + 1] = y; moved++; }
-      }
-      if (moved) device.queue.writeBuffer(lampBuf, 0, lampData);
-      return moved;
-    },
     // L3: the patrol boats where the show's solids put them (src/fireworks/solids.js bodies: a bump shoves a light body off its
     // station; it swings back in ≈ 12 s): rewrites the moved ones' boxes and lamps in place, one writeBuffer each when any moved
     setPatrols(bodies) {
@@ -950,7 +924,7 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
       // the post: from a minute before the show to a minute after it, at night (the land's night look eased over POST.ramp s)
       const ramp = o.showT == null ? 0 : showRamp(o.showT);   // the page's show clock (null outside the show: the state's own t stays at its last value)
       postOn = self.parts.has('post') && o.night > 0 && ramp > 0;
-      uData.set([o.showDist ?? 750, S.t, ramp, o.lamps.viewers ?? 0], 16);   // refl.z: the post's ramp; refl.w: the viewers' level
+      uData.set([o.showDist ?? 750, S.t, ramp, 0], 16);   // refl.z: the post's ramp
       uData.set(S.flash.pos, 20); uData.set(S.flash.col, 20 + FLASH_SLOTS * 4);
       device.queue.writeBuffer(uBuf, 0, uData);
       if (S.puffCount) device.queue.writeBuffer(puffBuf, 0, S.puffData, 0, S.puffCount * PUFF_FLOATS);
@@ -1022,7 +996,7 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bxBG);
       pass.setPipeline(reg.get('fw-props')); pass.setVertexBuffer(0, meshBuf);
       const R = meshes.runs, draw = (r, n, first) => { if (n > 0) { pass.draw(r.count, n, r.first, first); c.calls++; c.triangles += (r.count / 3) * n; } };
-      draw(R.bargeHigh, nearN, 0); draw(R.bargeLow, nBarge - nearN, nearN); draw(R.patrol, props.patrols.length + watchers.length, nBarge);
+      draw(R.bargeHigh, nearN, 0); draw(R.bargeLow, nBarge - nearN, nearN); draw(R.patrol, props.patrols.length, nBarge);
     },
     drawLight(pass, c) {
       const P = self.parts, drawn = P.has('stars') ? S.drawn : 0;

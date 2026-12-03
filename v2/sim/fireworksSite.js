@@ -165,14 +165,3 @@ export function fireworksSites(flags = {}, { waters = CURRENT_WATERS } = {}) {
 }
 // the nearest show to (x, z): the Fireworks pick's facing, Cruise's aim
 export const nearestSite = (sites, x, z) => sites.reduce((m, s) => { const d = Math.hypot(s.centre[0] - x, s.centre[1] - z); return d < m.d ? { s, d } : m; }, { s: sites[0], d: Infinity });
-
-// The paddle-wheeler's fireworks cruise (the real excursion boats run July 4th fireworks cruises: the M.S. Dixie II from Zephyr
-// Cove 19:00-22:00, others from the south shore's marinas): on the show's evening she leaves her route and holds on the lake side of
-// South Lake's barges, PADDLE_CRUISE.holdM off their middle on holdDeg (true), facing the show, clear of the spectators' fleet ring,
-// the barges' fallout ring and the marina's way out; back on her route after. Her evening: the barges' (20:30-23:30 on the day clock).
-export const PADDLE_CRUISE = Object.freeze({ holdM: 1150, holdDeg: 330, hours: Object.freeze([20.5, 23.5]) });
-export function paddleHold(site = southSite(), C = PADDLE_CRUISE) {
-  const a = C.holdDeg * Math.PI / 180, x = site.centre[0] + Math.sin(a) * C.holdM, z = site.centre[1] - Math.cos(a) * C.holdM;
-  return { x, z, headingDeg: facingShow(site, x, z) };
-}
-export const paddleCruiseOn = (hour, C = PADDLE_CRUISE) => Number.isFinite(hour) && ((hour % 24) + 24) % 24 > C.hours[0] && ((hour % 24) + 24) % 24 < C.hours[1];

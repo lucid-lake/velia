@@ -53,7 +53,7 @@ export const ORDER = {
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
   'fill.living': ['kayaks', 'crew', 'tessie'],
   'fill.birds': ['birds'],
-  'night.lights': ['anchored', 'tour', 'paddle', 'heli', 'fireworks'],
+  'night.lights': ['anchored', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
   'scene.solid2': ['birds', 'fireworks', 'heli'],
   'scene.solid3': ['tour', 'paddle', 'power'],

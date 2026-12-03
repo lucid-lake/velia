@@ -7,7 +7,6 @@
 // straight along a heading instead (the model's review row).
 //   const PW = createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier, wake, row })
 //   PW.attach({ depthAt, hour, seed, birth, onBump })   once the boat exists;   PW.post(dt, player)   the boat's tick
-//   PW.hold(h | null, cuts)   the fireworks cruise's hold each frame (sim/fireworksSite.js PADDLE_CRUISE); a cut places her at once
 //   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra })   once a frame (extra(eye): the runabouts' wakes);   PW.runWater(pass, c)
 //   PW.draw(pass, c)   PW.lights(out, o, opts)   PW.stats()
 import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor } from '../sim/paddleWheeler.js';
@@ -21,7 +20,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
   if (!pose && !(route?.length > 1)) return null;   // no placement and no route: no boat
   const R = createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake, name: 'paddle-wake' }) : null;
-  let S = null, lastEye = [0, 0, 0], simT = 0, active = true, wakeOf = null, holdCuts;
+  let S = null, lastEye = [0, 0, 0], simT = 0, active = true, wakeOf = null;
   const self = {
     on: true,   // the harness's A/B (hook.paddle.on)
     get sim() { return S; }, render: R, pose, route, hasWake: !!VW,
@@ -31,13 +30,6 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
       return self;
     },
     post(dt, player = null) { if (S) { simT += dt; S.post(dt, player); } },
-    // the fireworks cruise (living/lakePlugins.js): her hold this frame (or null); the first frame and a cut of the clock place her at once
-    hold(h, cuts = 0) {
-      if (!S?.routed) return;
-      const snap = holdCuts === undefined || cuts !== holdCuts, had = !!S.hold;
-      holdCuts = cuts;
-      if (h || had) S.setHold(h, { snap: snap && !!h });
-    },
     // wakeBusy: another boat holds the vessels' map this frame (the glass boat near the eye): hers stands down (one map on the page)
     fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null } = {}) {
       lastEye = eye; active = !race && self.on;
@@ -59,7 +51,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     draw(pass, c) { if (S && active) R.draw(pass, c); },
     lights(out, o, opts) { return S && active ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     get wakeStats() { return VW?.stats ?? null; },
-    stats() { return S ? { tier, routed: !!S.routed, mode: S.boat.mode, hold: S.hold ? [Math.round(S.hold.x), Math.round(S.hold.z)] : null, x: Math.round(S.boat.x), z: Math.round(S.boat.z), headingDeg: +(S.boat.heading * 180 / Math.PI).toFixed(1), v: +S.boat.v.toFixed(2), wheelRpm: +(S.boat.wheelRate * 60 / (2 * Math.PI)).toFixed(1), yielding: !!S.boat.yielding, tau: S.stats.tau, shoal: S.stats.shoal, wakeOf, render: { ...R.stats }, wake: VW?.stats ? { ...VW.stats } : null } : null; },
+    stats() { return S ? { tier, routed: !!S.routed, mode: S.boat.mode, x: Math.round(S.boat.x), z: Math.round(S.boat.z), headingDeg: +(S.boat.heading * 180 / Math.PI).toFixed(1), v: +S.boat.v.toFixed(2), wheelRpm: +(S.boat.wheelRate * 60 / (2 * Math.PI)).toFixed(1), yielding: !!S.boat.yielding, tau: S.stats.tau, shoal: S.stats.shoal, wakeOf, render: { ...R.stats }, wake: VW?.stats ? { ...VW.stats } : null } : null; },
   };
   return self;
 }

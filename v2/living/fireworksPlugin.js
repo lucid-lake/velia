@@ -19,8 +19,7 @@ import { createFireworksAudio } from '../audio/fireworks.js';
 import { showNeed, createLazy } from '../sim/lazyShow.js';   // the show's script off the boot path (perf/v2-phone-load)
 import { createOccluder } from '../sim/fireworksOcclude.js';   // the bursts' light behind the land (owner, 2026-11-18)
 import { createSolids } from '../sim/solids.js';   // L3: v1's solid props (src/fireworks/solids.js, copied three-free): the barges, tugs and patrol boats stop our boat
-import { fireworksSites, inShowScene, showStartHeading, showStartPose, showPlaces, nearestSite, paddleHold, paddleCruiseOn } from '../sim/fireworksSite.js';   // the north shore's shows only where the map holds them (?fwnorth)
-import { viewerLamps, viewerBoats, anchorLights } from '../sim/fireworksViewers.js';   // South Lake's show night on its shore (?fwviewers=0 off)   // the launch sites: past the mouth (?fwsited m) and off Stateline (?fwsouth=0 off)
+import { fireworksSites, inShowScene, showStartHeading, showStartPose, showPlaces, nearestSite } from '../sim/fireworksSite.js';   // the north shore's shows only where the map holds them (?fwnorth)
 import { CHEER } from '../../src/fireworks/sound.js';
 import { isHighlightDay } from '../../src/sim/day.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
@@ -42,12 +41,6 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   // one joined script on one ring of slots (sim/fireworks.js lakeShow): every site's barges in one list (lakeBarges)
   const sites = fireworksSites(flags), site = sites[0], barges = lakeBarges(sites), SHOW_CENTRE = site.centre;
   const crowds = sites.map((q) => ({ pos: q.crowd ?? CHEER.pos, fall: true }));   // each show's shore: the state park's beach (the mouth's), Lakeside Beach by Stateline, each north show's beach
-  // South Lake's viewers (sim/fireworksViewers.js): the people and fires as the show's lamps, the boats on the patrol boat's hull, their anchor lights
-  const south = sites.find((q) => q.id === 'south') ?? null;
-  const viewersOn = !!south && flags.fwviewers !== false;
-  const viewers = viewersOn ? { lamps: viewerLamps(undefined, { tier }), boats: viewerBoats(undefined, { tier }) } : null;
-  let eyeNow = [0, 0, 0], hourNow = P.hour, propsNow = false, liftT = 0;
-  const LIFT_S = 15, VIEWER_LIFT = { person: 1.5, fire: 0.4 };   // s between the viewers' lifts; m over the drawn ground
   // which barges are far from the eye (sim/fireworks.js FAR): a capture's prime can run before its camera is placed, so its first
   // frame seeks again when this differs from the seek's (a live page decides per shell as it is written)
   const farKey = (e) => (e ? barges.map((b) => (Math.hypot(b.x - e[0], b.z - e[2]) > FAR.m ? 1 : 0)).join('') : '');
@@ -58,7 +51,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   // the evening is near, else never; until then the state holds an empty script (nothing is spawned outside the window)
   const state = createShowState({ show: { seed: P.seed, length: SHOW_LENGTH, events: [] }, barges, scale: SCALE, tier });
   const lazy = createLazy(() => { const s = lakeShow(P.seed, { tall, sites }); state.setShow(s); snd?.setShow(s); return s; });
-  const gpu = createFireworksRender({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, msaaCounts, depthFormat, state, scale: SCALE, barges, slopeView: water?.slope?.createView({ dimension: '2d-array' }) ?? null, errors, viewers });
+  const gpu = createFireworksRender({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, msaaCounts, depthFormat, state, scale: SCALE, barges, slopeView: water?.slope?.createView({ dimension: '2d-array' }) ?? null, errors });
   const pin = flags.fwt != null && Number.isFinite(parseFloat(flags.fwt)) ? parseFloat(flags.fwt) : null;
   const clockOf = showClock({ pin, hour0: P.hour, timerate: P.timerate });
   // a live page whose day clock runs: the show on its own real-time clock from 21:44 (sim/fireworks.js liveShowClock; owner,
@@ -87,11 +80,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   const frameLook = { wind: [0, 0, 0], gain: 1, pixRad: 0.001, night: 0, lamps: null, simT: 0, props: false, fixedSteps: 0, showDist: 750, showT: null, occlude: null };
   frameLook.occlude = (flash) => occ.apply(flash, occEye); frameLook.eye = occEye;   // the eye: the occlusion and the barges' level of detail   // the bank's light × the share of each burst the eye sees past the land
   const self = {
-    tier, state, gpu, audio: snd, site, sites, viewers,
-    // the spectators' boats' anchor lights on the night's glow list (living/lakePlugins.js night.lights), out with the barges
-    lights(out, o, { sunElevDeg, heightAt = null } = {}) { return viewers && propsNow ? anchorLights(out, o, { boats: viewers.boats, eye: eyeNow, sunElevDeg, heightAt }) : 0; },
-    // the paddle-wheeler's fireworks cruise (sim/fireworksSite.js PADDLE_CRUISE): where she holds for South Lake's show this hour, or null
-    paddleHold: (hour = hourNow) => (south && paddleCruiseOn(hour) ? paddleHold(south) : null),
+    tier, state, gpu, audio: snd, site, sites,
     mainBloom: () => 1 - (1 - MAIN_BLOOM_IN_SHOW) * (drawOn && gpu.wantsDepth() && showT != null ? showRamp(showT) : 0),
     inScene: (hour, pinned) => inShowScene(hour, pinned), facing: (x, z, windFromDeg = null) => showStartHeading(nearest(x, z).s, x, z, windFromDeg), startAt: () => showStartPose(site),   // the fireworks scene faces the nearer show (main.js); its start stays the mouth's
     get show() { return lazy.get(); },   // the script (made now if it was not yet)
@@ -147,11 +136,6 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
     // rate: game s per sim s now, speed: sim s per real s, cuts: the clock's cuts, gliding: a glide under way (the live show clock's inputs)
     frame({ simT, hour, dt, eye, fwd, h, fovDeg, sunElevDeg, exposure, rate = 0, speed = 1, cuts = 0, gliding = false, loading = false }) {
       state.setEye(eye);   // before any shell is written this frame (the far show's cheap draw)
-      eyeNow = eye; hourNow = hour;
-      const out = bargesOut(hour);
-      // the viewers kept over the ground as drawn: when the barges come out, then every LIFT_S while they are (the terrain streams in)
-      if (viewers && heightAt && out && (!propsNow || (liftT -= Math.max(0, dt)) <= 0)) { liftT = LIFT_S; gpu.liftLamps(heightAt, gpu.props.lamps.length - viewers.lamps.length, (k) => (k === 6 ? VIEWER_LIFT.fire : k === 5 || k === 7 ? VIEWER_LIFT.person : 0)); }
-      propsNow = out;
       const fk = farKey(eye);
       if (P.headless && primed && fk !== seekKey) primed = false;   // a capture's camera placed after its prime: seek again with it
       if (salT != null) {   // the salute's own clock (real seconds; a capture's frames step it by their dt too)
