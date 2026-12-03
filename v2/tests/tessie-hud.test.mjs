@@ -4,21 +4,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HUD, hudLayout, sonarBlips, legendLevels, legendLineOf, slotLook, LEGEND, legendVisible, capLine } from '../ui/tessieHud.js';
 import { createSkills, SKILLS, SLOT_COUNT, skillOfCode, slotLabel } from '../sim/tessieSkills.js';
+import { dialSpotsPx } from '../ui/activityDials.js';
 
-test('the layout at 1280 × 720: DEPTH bottom left, SONAR bottom right, the four slots bottom centre, the keys on the right edge above the sonar', () => {
-  const L = hudLayout({ w: 1280, h: 720 });
-  assert.deepEqual(L.depth, { left: 22, bottom: 22, size: 132 });
-  assert.deepEqual(L.sonar, { right: 22, bottom: 22, size: 132 });
+test('the layout at 1280 × 720: DEPTH and SONAR in every activity\'s two top-corner spots (Sail\'s Chart and Coach), the four slots bottom centre, the keys on the right edge', () => {
+  const L = hudLayout({ w: 1280, h: 720 }), D = dialSpotsPx({ w: 1280, h: 720, capTop: 58 });
+  assert.deepEqual(L.depth, { spot: 'left', left: 16, top: 54, size: 176 }, 'the left spot: 16 px in, under the bar, 0.8 x --lk-d (176 px)');
+  assert.deepEqual(L.sonar, { spot: 'right', left: 1280 - 16 - 176, top: 54, size: 176 });
+  assert.deepEqual([L.depth.left, L.depth.top, L.depth.size, L.sonar.left], [D.left.x, D.left.y, D.size, D.right.x], 'the shared spots (ui/activityDials.js)');
   assert.equal(L.skills.width, 4 * 64 + 3 * 12); assert.equal(L.skills.left, (1280 - 292) / 2); assert.equal(L.skills.bottom, 22);
-  assert.ok(L.skills.left > 22 + 132 && L.skills.left + L.skills.width < 1280 - 22 - 132, 'the row stands clear between the dials');
-  assert.equal(L.legend.show, true); assert.equal(L.legend.right, undefined, 'the right margin is Sail\'s (--lk-mx, the edge pair)'); assert.ok(L.legend.minBottom >= 22 + 132 + 12, 'its foot at least clear above the sonar');
+  assert.ok(L.depth.top + L.depth.size < 720 - (L.xp.growBottom + 22 + 40), 'the dials stand well above the slots, the XP bar and the chevrons');
+  assert.equal(L.legend.show, true); assert.equal(L.legend.right, undefined, 'the right margin is Sail\'s (--lk-mx, the edge pair)'); assert.equal(L.legend.minBottom, 22, 'its foot Sail\'s edge foot (the sonar is up top)');
   const n = hudLayout({ w: 1024, h: 700 });
-  assert.equal(n.legend.show, false); assert.equal(n.depth.size, 112); assert.equal(n.skills.slot, 56);
+  assert.equal(n.legend.show, false); assert.equal(n.depth.size, Math.round(0.306 * 700 * 0.8)); assert.equal(n.skills.slot, 56);
 });
 
-test('the layout on a tablet (1180 × 820): the dials in the top corners under the bar, the slots bottom centre in the free band, no key legend', () => {
+test('the layout on a tablet (1180 × 820): the dials stacked in the top-left spot as Sail\'s, the slots bottom centre in the free band, no key legend', () => {
   const L = hudLayout({ w: 1180, h: 820, tablet: true, barB: 58 });
-  assert.deepEqual(L.depth, { left: 16, top: 74, size: 104 }); assert.deepEqual(L.sonar, { right: 16, top: 74, size: 104 });
+  assert.equal(L.depth.spot, 'left'); assert.equal(L.sonar.spot, 'right');
+  assert.deepEqual([L.depth.left, L.depth.top, L.depth.size], [16, 54, 160]); assert.equal(L.sonar.left, 16); assert.ok(L.sonar.top > L.depth.top + L.depth.size, 'the sonar under the depth dial');
   assert.equal(L.legend.show, false); assert.equal(L.skills.slot, 72);
   const mid = L.skills.left + L.skills.width / 2;
   assert.ok(Math.abs(mid - 708) < 12, `centred in the free band (${mid})`);

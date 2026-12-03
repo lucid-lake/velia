@@ -37,3 +37,27 @@ One glyph per vessel type on both dials (the plain 160 m dial and the ping's), t
 | Paddle-wheeler | big block | 1.25 |
 
 Hovering the sonar shows a small key of the glyphs on the dial now; in the RPG each row carries the XP that type pays (`BOUNTY.xp`). `SONAR_GLYPH`, `blipGlyph`, `blipLabel`, `sonarKey` are the pure parts.
+
+## Every activity's two dials (v2/ui/activityDials.js)
+
+One pair of spots for every activity, read by Sail (`ui/dialsSky.js`, its Chart and Coach) and Tessie (`ui/tessieHud.js`): under the top bar, 0.8 x `--lk-d` each (176 px at 1280 x 720, 264 at 1920 x 1080), 16 px from the edges and the safe areas; a tablet stacks the right dial under the left one. The left dial says where you are (Sail's Chart; her dive dial with her heading), the right one what is round you (Sail's Coach; her sonar). Both of hers wear Sail's frame: the dense navy glass, the hairline edge, the glass texture, the cream ring and 10° ticks, the bow ▲ at the top. A new activity places its pair with `dialSpotCss({ scope, left, right })`; `dialSpotsPx` gives the same spots in px for layout checks. Sail's CSS is byte for byte what it was.
+
+## Her dive dial: how depth gauges show depth
+
+Surveyed 2026-12-02.
+
+| Source | What it shows | Cue taken |
+|---|---|---|
+| Analog scuba depth gauges (Scubapro U-Line, Seac Console 2, Mares capillary) | A round scale 0 to about 60 m with a needle, and a max-depth needle the main needle pushes and leaves at the deepest point (sourced: retailer listings) | A round scale read at a glance; a second mark on the same scale |
+| Silent Hunter's depth gauge | A needle gauge with a red mark at the boat's rated depth (MaxDepth or test depth; the community sources disagree which) (sourced: SUBSIM forum) | A limit drawn on the scale itself, not in words |
+| Subnautica | A depth readout with the compass at the top centre; older versions turned it yellow at 100 m and red at 200 m (sourced: Subnautica wiki, mod docs) | Depth and heading read together |
+
+Sources (accessed 2026-12-02): https://www.scuba.com/collections/scuba-gauges-compasses/products/scubapro-2-gauge-console-pressure-and-depth-gauge-imperial, https://www.scuba.com/products/seac-console-2-pressure-depth-gauge, https://www.subsim.com/radioroom/showthread.php?p=2378556, https://subnautica.fandom.com/wiki/Depth_Levels, https://www.nexusmods.com/subnautica/mods/78/
+
+What the dial does (`DIVE`, `diveReading`, `diveDialSvg`, `paintDive`):
+- A 270° scale, 0 m at the lower left through 10 m at the top to 20 m at the lower right, numbered every 5 m inside the track.
+- Her depth: an amber arc from 0 m ending in an amber dot (the live value), the number large in the middle with ▲ or ▼ while she climbs or sinks, her word over it (SURFACE, AWASH, DIVE, DEEP; HIDDEN in amber).
+- The HIDDEN band: a dashed arc outside the scale from 8 m down (no boat can see her there).
+- The floor: a cream bar across the scale at the water's depth under her, the scale past it dimmed (no room to dive there), and "floor 14 m" under her depth ("floor 20+ m" past the scale): how much water is below.
+- Her heading: the bezel's ticks turn under a small fixed ▲, with Sail's amber circled N riding upright on the rim.
+- The speed chevrons stay in the foot (amber on the dash).

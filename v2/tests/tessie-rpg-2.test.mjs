@@ -157,13 +157,14 @@ test('South Lake: a runabout knocked down 3 XP, the jet ski rider splashed 2 XP,
   r = scoreInto(s, { kind: 'jetski', splash: true }); assert.equal(r.set, null, 'the set waits for the paddle-wheeler and an anchored boat');
 });
 
-test('five slots fit between the dials: 1280, 1180 and 1100 px wide, and a tablet; flag off keeps four', () => {
+test('five slots fit at the foot under the top-corner dials: 1280, 1180 and 1100 px wide, and a tablet; flag off keeps four', () => {
   assert.equal(SLOT_COUNT, 4); assert.equal(RPG_SLOT_COUNT, 5); assert.equal(HUD.slots, 4);
   for (const w of [1280, 1180, 1100, 1000]) {
     const L = hudLayout({ w, h: 720, slots: 5 }), r = L.skills, right = r.left + r.width;
     assert.equal(r.width, 5 * r.slot + 4 * r.gap);
-    assert.ok(r.left >= L.depth.left + L.depth.size + 24, `${w}: clear of DEPTH (${r.left})`);
-    assert.ok(right <= w - L.sonar.right - L.sonar.size - 24, `${w}: clear of SONAR (${right})`);
+    assert.ok(r.left >= 24 && right <= w - 24, `${w}: inside the frame (${r.left}, ${right})`);
+    const rowTop = 720 - L.xp.growBottom - 22;   // the chevrons' top over the bar and the slots
+    assert.ok(L.depth.top + L.depth.size < rowTop && L.sonar.top + L.sonar.size < rowTop, `${w}: the dials up in their top corners, above the row (${L.depth.top + L.depth.size} < ${rowTop})`);
   }
   assert.equal(hudLayout({ w: 1280, slots: 5 }).skills.width, 368);
   const T = hudLayout({ w: 1180, h: 820, tablet: true, slots: 5 }).skills;

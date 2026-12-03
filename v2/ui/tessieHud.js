@@ -42,12 +42,13 @@
 //          the blips fading as the marks run out; a marked boat that has run past the range sits on the rim as a tick
 import { SLOT_COUNT, slotLabel } from '../sim/tessieSkills.js';
 import { BOUNTY, BOUNTY_KIND } from '../sim/tessieBounty.js';
+import { dialSpotCss, dialSpotsPx } from './activityDials.js';
 import { CAP_RULE, capFace, ensureLegendStyle } from '../../src/ui/keyLegend.js';
 export { CAP_RULE };
 export const HUD = Object.freeze({
   margin: 22, dial: 132, slot: 64, gap: 12, slots: 4, legendGap: 22,   // legendGap: the legend's foot this far over the sonar's top
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
-  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, stickShare: 0.4, buttonsW: 236 }),   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
+  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, stickShare: 0.4, buttonsW: 236, d: 200 }),   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
   sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
   ping: Object.freeze({ waveS: 0.9, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
@@ -89,14 +90,14 @@ export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots 
   if (tablet) {
     const T = H.tablet, n = slots, row = n * T.slot + (n - 1) * H.gap;
     const free0 = w * T.stickShare, free1 = w - T.buttonsW, cx = (free0 + free1) / 2;   // the free band between the stick's zone and the buttons
-    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, gap: H.gap, width: row };
-    return { tablet: true, depth: { left: T.inset, top: barB + T.inset, size: T.dial }, sonar: { right: T.inset, top: barB + T.inset, size: T.dial },
+    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
+    return { tablet: true, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
       skills, xp: xpLayout(skills, H.xp.tablet), legend: { show: false } };
   }
   const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap;
-  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, gap: H.gap, width: row };
-  return { tablet: false, depth: { left: H.margin, bottom: H.margin, size: dial }, sonar: { right: H.margin, bottom: H.margin, size: dial },
-    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin + dial + H.legendGap } };   // the edge foot (--lk-edge-foot), raised clear of the sonar
+  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, capTop: barB });
+  return { tablet: false, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
+    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin } };   // the edge foot (--lk-edge-foot); the sonar is up in its top corner
 }
 
 // the RPG's level badge and XP bar over the skills row (pure; the action-bar pattern): the bar a thin strip just over the slots, as wide
@@ -233,9 +234,34 @@ function spread(list, min, R) {
 }
 
 const LOCKED_LOOK = Object.freeze({ ring: 0, ink: 'empty', glyph: slotGlyph('locked') }), TRIAL_LOOK = Object.freeze({ ring: 0, ink: 'empty', glyph: slotGlyph('trial') }), READY = Object.freeze({ phase: 'ready' });
-const HUD_CSS = `#lk-tplay .tp-sonar{position:absolute;right:22px;bottom:22px;width:132px;height:132px}
-#lk-tplay .tp-sonar svg{width:100%;height:100%;overflow:visible}
-#lk-tplay .tp-sonar .sw{position:absolute;left:0;right:0;top:84px;text-align:center;font:600 11px/1 var(--lk-ui,system-ui);letter-spacing:.16em;opacity:.8}
+const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', right: '.tp-sonar.tp-rd', sizeVar: '--tp-dd', tablet: ':root.lk-tablet #lk-tplay' })}
+#lk-tplay .tp-rd{position:absolute;box-sizing:border-box;border-radius:50%;background:var(--lk-glass-dense,rgb(var(--lk-brand-navy) / .93));-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:var(--lk-line,1px) solid var(--lk-glass-edge,rgb(var(--lk-cream) / .25));box-shadow:var(--lk-glass-shadow);container-type:size}
+#lk-tplay .tp-rd::before{content:'';position:absolute;inset:0;border-radius:50%;background:url(/brand/dial/dial-glass.webp) center/cover;opacity:.13;mix-blend-mode:screen;pointer-events:none}
+#lk-tplay .tp-rd svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#lk-tplay .tp-rd .ring{fill:none;stroke:rgb(var(--lk-cream) / .7);stroke-width:1.6}
+#lk-tplay .tp-rd .tick{fill:none;stroke:rgb(var(--lk-cream) / .85);stroke-width:1.7;stroke-linecap:round}
+#lk-tplay .tp-rd .bow{fill:rgb(var(--lk-cream) / .9);stroke:none}
+#lk-tplay .tp-dial .nn circle{fill:rgb(var(--lk-brand-navy));stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.2}
+#lk-tplay .tp-dial .nn text{font:800 7.2px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-amber,240 172 64));text-anchor:middle}
+#lk-tplay .tp-dial .tk{fill:none;stroke:rgb(var(--lk-cream) / .2);stroke-width:6;stroke-linecap:round}
+#lk-tplay .tp-dial .hb{fill:none;stroke:rgb(var(--lk-cream) / .55);stroke-width:1.3;stroke-dasharray:2 2.4}
+#lk-tplay .tp-dial .rock{fill:none;stroke:rgb(var(--lk-brand-navy));stroke-width:6.6;opacity:.85}
+#lk-tplay .tp-dial .st{fill:none;stroke:rgb(var(--lk-cream) / .7);stroke-width:1.2;stroke-linecap:round}
+#lk-tplay .tp-dial .sl{font:600 6.4px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .62);text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-tplay .tp-dial .fl{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:6;stroke-linecap:round}
+#lk-tplay .tp-dial .fb{stroke:rgb(var(--lk-cream) / .95);stroke-width:2.6;stroke-linecap:round}
+#lk-tplay .tp-dial .dot{fill:rgb(var(--lk-amber,240 172 64));stroke:rgb(var(--lk-brand-navy));stroke-width:1.6}
+#lk-tplay .tp-dial .w{font:700 7.4px/1 var(--lk-ui,system-ui);letter-spacing:.16em;fill:rgb(var(--lk-cream) / .92);text-anchor:middle}
+#lk-tplay .tp-dial[data-hidden] .w{fill:rgb(var(--lk-amber,240 172 64))}
+#lk-tplay .tp-dial .m{font:600 17px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-tplay .tp-dial .m .mu{font-size:8px;font-weight:500;fill:rgb(var(--lk-cream) / .8)}
+#lk-tplay .tp-dial .m .ar{font-size:9px;fill:rgb(var(--lk-cream) / .85)}
+#lk-tplay .tp-dial .fm{font:500 6.6px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .75);text-anchor:middle}
+#lk-tplay .tp-dial .chev path{fill:none;stroke:rgb(var(--lk-cream) / .92);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.18;transition:opacity .4s ease,stroke .4s ease}
+#lk-tplay .tp-dial .chev path[data-on]{opacity:1}
+#lk-tplay .tp-dial .chev[data-dash] path[data-on]{stroke:rgb(var(--lk-amber,240 172 64))}
+#lk-tplay .tp-sonar .sw{position:absolute;left:0;right:0;top:63.6%;text-align:center;font:600 8.3cqw/1 var(--lk-ui,system-ui);letter-spacing:.16em;opacity:.8}
+#lk-tplay .tp-sonar[data-ping] .bow{display:none}
 #lk-tplay .tp-sonar[data-hidden] .me{opacity:.45}
 #lk-tplay .tp-sonar .bl{fill:rgb(var(--lk-cream) / .6);stroke:none}
 #lk-tplay .tp-sonar .bl.o{fill:none;stroke:rgb(var(--lk-cream) / .75);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
@@ -289,7 +315,8 @@ const HUD_CSS = `#lk-tplay .tp-sonar{position:absolute;right:22px;bottom:22px;wi
 #lk-tplay .tp-lv[data-up] .bd{animation:tp-lvup 1.4s ease-out}
 @keyframes tp-lvup{0%{border-color:rgb(var(--lk-amber,240 172 64));box-shadow:0 0 0 0 rgb(var(--lk-amber,240 172 64) / .9)}35%{transform:scale(1.18);box-shadow:0 0 0 9px rgb(var(--lk-amber,240 172 64) / .35)}100%{transform:scale(1);box-shadow:0 0 0 16px rgb(var(--lk-amber,240 172 64) / 0)}}
 #lk-tplay .tp-sonar .sk{position:absolute;right:calc(100% + 10px);bottom:6px;display:none;grid-template-columns:14px auto;gap:3px 6px;align-items:center;padding:6px 8px;border-radius:8px;background:rgb(var(--lk-brand-navy) / .88);border:1px solid rgb(var(--lk-cream) / .35);font:600 11px/1 var(--lk-ui,system-ui);letter-spacing:.02em;white-space:nowrap;pointer-events:none;color:rgb(var(--lk-cream) / .95)}
-#lk-tplay .tp-sonar[data-top] .sk{bottom:auto;top:6px}
+#lk-tplay .tp-sonar .sk{bottom:auto;top:6px}
+:root.lk-tablet #lk-tplay .tp-sonar .sk{right:auto;left:calc(100% + 10px)}
 #lk-tplay .tp-sonar:hover .sk:not(:empty),#lk-tplay .tp-sonar[data-key] .sk:not(:empty){display:grid}
 #lk-tplay .tp-sonar .sk svg{width:14px;height:14px;overflow:visible}
 #lk-tplay .tp-sonar .sk .bl{fill:rgb(var(--lk-cream) / .95)}
@@ -367,16 +394,70 @@ export const tileSvg = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient i
   + `<g class="gl">${ICONS[id] ?? ''}</g><path class="cd" clip-path="url(#tpc-${id})" d=""/><line class="ch" clip-path="url(#tpc-${id})" x1="32" y1="32" x2="32" y2="32"/>`
   + `<rect class="bv" x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="url(#tpv-${id})" stroke-width="1.4"/>`
   + `<path class="base" d="${FRAME}"/><path class="rg" d="${FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`;
-const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="58" stroke-width="2" style="fill:rgb(var(--lk-brand-navy) / .72);stroke:rgb(var(--lk-cream) / .7)"/>
+const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><path class="bow" d="${BOW}"/>
 <circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
 <path class="cone" d="M66 66L${(66 + 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}A54 54 0 0 0 ${(66 - 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}Z" style="fill:rgb(var(--lk-cream) / .06)"/>
 <g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="66" y="96"></text><text class="l2" x="66" y="123.5"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
+
+// ---- her dive dial (the left dial: where she is, as Sail's Chart is the boat's): a depth gauge in the activities' frame ----
+// A capsule depth gauge's face (a 270° scale, 0 m at the lower left, 20 m at the lower right, through the top), on her compass bezel:
+// the bezel's ticks turn with her heading under a small fixed ▲ (her heading) and carry Sail's amber circled N, upright. On the scale: the
+// track, the HIDDEN band (8 m and deeper: no boat can see her) as a thin inner arc, the lake floor under her as a cream bar across
+// the scale with the water past it dimmed (no room to dive there), her depth as an amber arc from 0 m ending in an amber dot (the
+// live value). In the middle her word (SURFACE, AWASH, DIVE, DEEP; HIDDEN wins), her depth large, the floor under it ("floor 34 m",
+// "floor 20+ m" past the scale); the speed chevrons in the foot, ▲ or ▼ by the number while she climbs or sinks
+export const DIVE = Object.freeze({ maxM: 20, hiddenM: 8, r: 47, a0: 225, sweep: 270, labels: Object.freeze([0, 5, 10, 15, 20]) });
+// a depth's point on the scale (pure): m → [x, y] in the 132 box at radius r
+export const diveAt = (m, r = DIVE.r) => { const u = Math.min(1, Math.max(0, m / DIVE.maxM)), a = (DIVE.a0 + DIVE.sweep * u) * DEG; return [+(66 + r * Math.sin(a)).toFixed(2), +(66 - r * Math.cos(a)).toFixed(2)]; };
+// an arc along the scale from m0 to m1 (pure): an SVG path
+export function diveArc(m0, m1, r = DIVE.r) {
+  const a = Math.min(m0, m1), b = Math.max(m0, m1, a + 1e-3), [x0, y0] = diveAt(a, r), [x1, y1] = diveAt(b, r), large = ((Math.min(b, DIVE.maxM) - Math.max(0, a)) / DIVE.maxM) * DIVE.sweep > 180 ? 1 : 0;
+  return `M${x0} ${y0}A${r} ${r} 0 ${large} 1 ${x1} ${y1}`;
+}
+// the dial's reading (pure): her nose's depth (m), the water under her (m; null unknown), hidden, her word, heading psi (rad, clockwise
+// from north), climb (m/s, + sinking) → { k (her share of the scale), word, num, floorM, floorK (null past the scale), floorText,
+// north (deg: the bezel's turn), arrow ('▲' | '▼' | '') }
+export function diveReading({ nose = 0, floor = null, hidden = false, word = 'SURFACE', psi = 0, climb = 0, arrowV = 0.2 } = {}) {
+  const n = Math.max(0, +nose || 0), f = Number.isFinite(floor) && floor > 0 ? floor : null;
+  return { k: Math.min(1, n / DIVE.maxM), word: hidden ? 'HIDDEN' : word, num: n.toFixed(n < 10 ? 1 : 0), floorM: f, floorK: f != null && f < DIVE.maxM ? f / DIVE.maxM : null,
+    floorText: f == null ? '' : f > DIVE.maxM ? `floor ${DIVE.maxM}+ m` : `floor ${f.toFixed(f < 10 ? 1 : 0)} m`, north: Math.round(-wrap(psi) / DEG), arrow: climb < -arrowV ? '▲' : climb > arrowV ? '▼' : '' };
+}
+const TICKS = (r0 = 63.9, rMin = 60.2, rMaj = 57.3) => Array.from({ length: 36 }, (_, i) => i).filter((i) => i).map((i) => { const a = i * 10 * DEG, r1 = i % 3 ? rMin : rMaj; return `M${(66 + Math.sin(a) * r0).toFixed(1)} ${(66 - Math.cos(a) * r0).toFixed(1)}L${(66 + Math.sin(a) * r1).toFixed(1)} ${(66 - Math.cos(a) * r1).toFixed(1)}`; }).join('');
+const BOW = 'M66 6.6L61.8 15.2H70.2Z';   // Sail's Coach's bow, in the 132 box
+const NOTCH = 'M66 2.6L62.4 8.6H69.6Z';   // the dive dial's lubber mark: a small bow at the rim, so the bezel's N reads under it
+const scaleTicks = () => Array.from({ length: DIVE.maxM / 5 + 1 }, (_, i) => { const m = i * 5, [x0, y0] = diveAt(m, 50.6), [x1, y1] = diveAt(m, 52.4); return `M${x0} ${y0}L${x1} ${y1}`; }).join('');
+// the dive dial's SVG (the 132 box; its frame is the .tp-rd glass, as Sail's dials)
+export const diveDialSvg = () => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/>
+<g class="cmp"><path class="tick" d="${TICKS()}"/></g><g class="nn" transform="translate(66 7.4)"><circle r="5.2"/><text y="2.7">N</text></g><path class="bow" d="${NOTCH}"/>
+<path class="tk" d="${diveArc(0, DIVE.maxM)}"/><path class="hb" d="${diveArc(DIVE.hiddenM, DIVE.maxM, 52.6)}"/><path class="rock" d=""/><path class="st" d="${scaleTicks()}"/>
+${DIVE.labels.map((m) => { const [x, y] = diveAt(m, 36.2); return `<text class="sl" x="${x}" y="${(y + 2.3).toFixed(2)}">${m}</text>`; }).join('')}
+<path class="fl" d=""/><line class="fb" x1="66" y1="66" x2="66" y2="66"/><circle class="dot" cx="${diveAt(0)[0]}" cy="${diveAt(0)[1]}" r="4.4"/>
+<text class="w" x="66" y="56">SURFACE</text><text class="m" x="66" y="74.5"><tspan class="mv">0.0</tspan><tspan class="mu" dx="1.5">m</tspan><tspan class="ar" dx="2"></tspan></text><text class="fm" x="66" y="86"></text>
+<g class="chev"><path d="M55 106l4.4 4.4-4.4 4.4"/><path d="M64 106l4.4 4.4-4.4 4.4"/><path d="M73 106l4.4 4.4-4.4 4.4"/></g></svg>`;
+// paint the dive dial (el: the .tp-dial) from a reading (diveReading) and the speed chevrons (on: [bool × 3], dash: amber); only the
+// parts that changed are written
+export function paintDive(el, R, { on = [false, false, false], dash = false } = {}) {
+  if (!el || !R) return false;
+  const q = (s) => el.querySelector?.(s) ?? null, set = (e, a, v) => { if (typeof e?.getAttribute === 'function' && e.getAttribute(a) !== v) e.setAttribute(a, v); }, txt = (e, v) => { if (e && e.textContent !== v) e.textContent = v; };
+  set(q('.fl'), 'd', diveArc(0, Math.max(0.05, R.k * DIVE.maxM)));
+  const [dx, dy] = diveAt(R.k * DIVE.maxM); set(q('.dot'), 'cx', String(dx)); set(q('.dot'), 'cy', String(dy));
+  set(q('.rock'), 'd', R.floorK == null ? '' : diveArc(R.floorK * DIVE.maxM, DIVE.maxM));
+  const fb = q('.fb'); if (R.floorK == null) { set(fb, 'x1', '66'); set(fb, 'y1', '66'); set(fb, 'x2', '66'); set(fb, 'y2', '66'); fb?.setAttribute?.('visibility', 'hidden'); }
+  else { const [x0, y0] = diveAt(R.floorM, 42.4), [x1, y1] = diveAt(R.floorM, 51.6); set(fb, 'x1', String(x0)); set(fb, 'y1', String(y0)); set(fb, 'x2', String(x1)); set(fb, 'y2', String(y1)); fb?.setAttribute?.('visibility', 'visible'); }
+  set(q('.cmp'), 'transform', `rotate(${R.north} 66 66)`);
+  { const a = R.north * DEG; set(q('.nn'), 'transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`); }   // the N rides the bezel, upright
+  txt(q('.w'), R.word); txt(q('.mv'), R.num); txt(q('.ar'), R.arrow); txt(q('.fm'), R.floorText);
+  el.toggleAttribute?.('data-hidden', R.word === 'HIDDEN');
+  const ch = q('.chev'); if (ch?.toggleAttribute) { ch.toggleAttribute('data-dash', !!dash); ch.querySelectorAll('path').forEach((p, i) => p.toggleAttribute('data-on', !!on[i])); }
+  if (el.dataset) Object.assign(el.dataset, { depth: R.num, word: R.word, floor: R.floorM == null ? '' : String(Math.round(R.floorM)), north: String(R.north) });
+  return true;
+}
 
 // the DOM: the sonar, the skills row, the legend, made in the play's layer; returns { paint(frame), place(layout), count(code), el }
 export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false } = {}) {
   if (!root || !doc) return null;
   if (!doc.getElementById('lk-thud-css')) { const st = doc.createElement('style'); st.id = 'lk-thud-css'; st.textContent = HUD_CSS; doc.head.appendChild(st); }
-  const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
+  const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-rd tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
   const row = doc.createElement('div'); row.className = 'tp-skills tp-hud';
   const circ = 100;   // the frame's pathLength
   const slot = (sk, n) => sk
@@ -430,8 +511,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     place(L, depthEl = null) {
       lay = L;
       const put = (el, p) => { el.style.left = px(p.left); el.style.right = px(p.right); el.style.top = px(p.top); el.style.bottom = px(p.bottom); if (p.size) { el.style.width = px(p.size); el.style.height = px(p.size); } };
-      if (depthEl) put(depthEl, L.depth);
-      put(sonar, L.sonar);
+      // the two dials stand in every activity's spots (ui/activityDials.js, the CSS above): no inline place
+      for (const e of [depthEl, sonar]) if (e) for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) e.style[k] = '';
       row.style.left = px(L.skills.left); row.style.bottom = px(L.skills.bottom); row.style.gap = px(L.skills.gap);
       row.toggleAttribute('data-tablet', !!L.tablet);
       Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28; g.style.left = `${Math.round(L.skills.left + i * (L.skills.slot + L.skills.gap) + (L.skills.slot - w) / 2)}px`; g.style.bottom = `${Math.round(L.xp && xpEl ? L.xp.growBottom : L.skills.bottom + L.skills.slot + 6)}px`; });
@@ -443,7 +524,6 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         xpEl.toggleAttribute('data-edge', X.badge.left < 72);   // too near the frame's left edge for the numbers to run left of the badge: they start at it
         Object.assign(bar.style, { left: px(X.bar.left - X.badge.left), bottom: px(X.bar.bottom - X.badge.bottom), width: px(X.bar.width), height: px(X.bar.h) });
       }
-      sonar.toggleAttribute('data-top', L.sonar.top != null);
       if (L.legend.show) legend.style.bottom = `max(var(--lk-edge-foot), ${px(L.legend.minBottom)})`;
       api.legendOn();
     },

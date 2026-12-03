@@ -105,6 +105,10 @@ try {
     check(errors.length === 0, `panel: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
+  // Sail's two dials as drawn (the Chart top-left, the Coach top-right; a tablet stacks them): every activity's spots (ui/activityDials.js)
+  const SAIL_DIALS = () => { const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+    const c = r('.lk-chart .small'), w = r('.lk-cv'); return c && w && c[2] > 0 && w[2] > 0 ? { chart: c, coach: w } : null; };
+  const same = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1);
   // ---- the line, T in, a knockdown, T back ----
   {
     const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}${BAY}`, { init: QUIET });
@@ -120,6 +124,7 @@ try {
     const boatHud = () => page.evaluate(() => ['.lk-cv', '.lk-chart .small', '.lk-pro', '.lk-cp', '.lk-thr', '.lk-guide', '.lk-calm-mark'].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05)));
     await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(1200);
     const hud0 = await boatHud();
+    const sail = await page.waitForFunction(SAIL_DIALS, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
     check(DIALS.every((q) => hud0.includes(q)), `the boat's HUD: the dials up as the Halcyon with Pro (${JSON.stringify(hud0)})`);
     await page.keyboard.press('KeyT');
     const inT = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 8000 }).then(() => true, () => false);
@@ -136,14 +141,18 @@ try {
     const hud1 = await boatHud();
     check(hud1.length === 0, `as Tessie: no boat instrument, trim readout, cockpit plate or coaching on screen (${JSON.stringify(hud1)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(false));   // her own checks below run as before (Pro back on before she is given back)
-    //: the HUD family at 1280 × 720: DEPTH bottom left, SONAR bottom right, the skills row bottom centre, her keys on the right edge above the sonar
+    //: the HUD family at 1280 × 720: her two dials in Sail's two top-corner spots, the skills row bottom centre, her keys on the right edge
     await page.waitForTimeout(400);
     const hud = await page.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e || e.hidden || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(innerWidth - b.right), b: Math.round(innerHeight - b.bottom) }; };
       return { vw: innerWidth, vh: innerHeight, depth: r('#lk-tplay .tp-dial'), sonar: r('#lk-tplay .tp-sonar'), skills: r('#lk-tplay .tp-skills'), legend: r('#lk-tplay .tp-keys'), legendCls: document.querySelector('#lk-tplay .tp-keys')?.className, rowOp: +getComputedStyle(document.querySelector('#lk-tplay .tp-keys .kl') ?? document.body).opacity, slots: document.querySelectorAll('#lk-tplay .tp-slot').length, dash: document.querySelector('#lk-tplay .tp-slot.sk .nm')?.textContent, lv: document.querySelector('#lk-tplay .tp-slot.sk .lv')?.textContent, empty: document.querySelectorAll('#lk-tplay .tp-slot.empty').length, rows: document.querySelectorAll('#lk-tplay .tp-keys .kl').length }; });
-    check(hud.depth && hud.depth.x === 22 && hud.depth.b === 22 && hud.depth.w === 132, `HUD: DEPTH bottom left (${JSON.stringify(hud.depth)})`);
-    check(hud.sonar && hud.sonar.r === 22 && hud.sonar.b === 22 && hud.sonar.w === 132, `HUD: SONAR bottom right (${JSON.stringify(hud.sonar)})`);
+    const at = (o) => o && [o.x, o.y, o.w, o.h];
+    check(same(at(hud.depth), sail?.chart), `HUD: her dive dial in Sail's Chart spot, top left, the same size (${JSON.stringify({ depth: at(hud.depth), chart: sail?.chart })})`);
+    check(same(at(hud.sonar), sail?.coach), `HUD: her sonar in Sail's Coach spot, top right, the same size (${JSON.stringify({ sonar: at(hud.sonar), coach: sail?.coach })})`);
+    const tops = await page.evaluate(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const bar = b('.lk-view'), d = b('#lk-tplay .tp-dial'), so = b('#lk-tplay .tp-sonar'), k = b('#lk-tplay .tp-keys'), sk = b('#lk-tplay .tp-skills'), xp = b('#lk-tplay .tp-lv');
+      const hit = (a, c) => !!a && !!c && !(a.right <= c.left || a.left >= c.right || a.bottom <= c.top || a.top >= c.bottom); return { underBar: d.top >= bar.bottom && so.top >= bar.bottom, keys: hit(so, k) || hit(d, k), row: hit(d, sk) || hit(so, sk) || hit(d, xp) || hit(so, xp) }; });
+    check(tops.underBar && !tops.keys && !tops.row, `HUD: the dials under the top bar, clear of the key legend, the skills row and the XP bar (${JSON.stringify(tops)})`);
     check(hud.skills && Math.abs(hud.skills.x + hud.skills.w / 2 - hud.vw / 2) <= 2 && hud.skills.b <= 40 && hud.slots === 4 && hud.empty === 3 && /DASH/.test(hud.dash ?? '') && hud.lv === 'Lv 1', `HUD: the skills row bottom centre, DASH ⇧ Lv 1 and three empty slots (${JSON.stringify({ s: hud.skills, d: hud.dash, lv: hud.lv })})`);
-    check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 + 132 && hud.rows === 5 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, above the sonar, five lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
+    check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 && hud.rows === 5 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, five lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
     // Setup › key hints off hides her legend, as Sail's
     await page.evaluate(() => window.__velia.settings().set('keyHints', false)); await page.waitForTimeout(300);
     const hintsOff = await page.evaluate(() => { const e = document.querySelector('#lk-tplay .tp-keys'); return !!e && (e.hidden || !e.classList.contains('on')); });
@@ -287,6 +296,7 @@ try {
   {
     const { ctx, page, errors } = await open(`${QQ}&tessie=now&touch=1${BAY}`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
+    const sailT = await page.waitForFunction(SAIL_DIALS, null, { timeout: 60000 }).then((h) => h.jsonValue(), () => null);
     // read the line and tap it in the frame it is found (a loaded machine: a later read can meet the next line)
     const tl0 = await page.waitForFunction(() => { const r = document.querySelector('.lk-hint .row.in'); if (!window.__velia.tessiePlay?.pill || !/Tessie.s up\./.test(r?.textContent ?? '')) return null;
       const b = r.getBoundingClientRect(), out = { text: r.textContent.replace(/\s+/g, ' ').trim(), caps: r.querySelectorAll('.cap').length, tap: r.dataset.tap != null, pe: getComputedStyle(r).pointerEvents, h: Math.round(b.height), pill: !!document.querySelector('#lk-tplay .tp-be') };
@@ -302,9 +312,10 @@ try {
     const v1 = (await stats(page))?.ctl?.want ?? 0;
     await page.mouse.up();
     check(v1 > v0 + 1, `tablet: the stick pushed up raises her pace (to her cruise) (${v0.toFixed(2)} → ${v1.toFixed(2)} m/s)`);
-    //: a tablet: DEPTH and SONAR in the top corners under the bar, the skills row bottom centre; a tap on DASH dashes
+    //: a tablet: her dials stacked in Sail's two spots on the left, the skills row bottom centre; a tap on DASH dashes
     const tl = await page.evaluate(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b ? { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), r: Math.round(innerWidth - b.right), b: Math.round(innerHeight - b.bottom) } : null; }; return { depth: r('#lk-tplay .tp-dial'), sonar: r('#lk-tplay .tp-sonar'), skills: r('#lk-tplay .tp-skills') }; });
-    check(tl.depth?.x === 16 && tl.depth.y < 140 && tl.depth.w === 104 && tl.sonar?.r === 16 && tl.sonar.y < 140 && tl.skills?.b <= 40, `tablet: the dials in the top corners, the skills row at the foot (${JSON.stringify(tl)})`);
+    const tat = (o) => o && [o.x, o.y, o.w, o.w];
+    check(same(tat(tl.depth), sailT?.chart) && same(tat(tl.sonar), sailT?.coach) && tl.skills?.b <= 40, `tablet: the dials stacked in Sail's spots (the Chart's, then the Coach's under it), the skills row at the foot (${JSON.stringify({ tl, sail: sailT })})`);
     const tnm = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-skills .tp-slot')].map((s) => { const n = s.querySelector('.nm'), r = n?.getBoundingClientRect(), t = s.getBoundingClientRect(), cs = n && getComputedStyle(n); return { t: n?.textContent, ok: !!n && cs.display !== 'none' && r.width > 0 && r.top >= t.bottom - 1 && r.bottom <= innerHeight && parseFloat(cs.fontSize) >= 11, l: Math.round(r?.left ?? 0), r: Math.round(r?.right ?? 0) }; }));
     check(tnm.length >= 5 && tnm.every((x) => x.t && x.ok) && tnm.every((x, i) => i === 0 || x.l >= tnm[i - 1].r + 2), `tablet: every slot's name under its icon, apart, on screen (${JSON.stringify(tnm)})`);
     await page.locator('#lk-tplay .tp-slot.sk[data-skill="dash"]').dispatchEvent('pointerdown'); await page.waitForTimeout(300);
