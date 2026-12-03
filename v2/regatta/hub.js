@@ -29,10 +29,10 @@
 // pop: the hub fades in and out (HUB_OUT_MS), the Custom sheet and its scrim fade and rise in and fade out (CUS_OUT_MS), the race's
 // plates fade in after the hub; the veil is a softer left wash with a vignette (the course in the middle, behind the columns' gap)
 //   cardImg(courseId, kind) → the baked card's <img> (srcset 1x, 2x)
-// The race card (owner 2026-11-20,'s hub: the race card): two parchment cards with navy ink over the lake, one edge and
+// The race card: two parchment cards with navy ink over the lake, one edge and
 // one spacing scale; left the cups and their races (a row: name, goal, length and minutes, best and medal), Level, Custom and the Cup in a
 // quiet foot; right the selected race's preview (a desktop moves the plate onto the board's card; a phone keeps it left)
-// Select, then go (owner 2026-11-20,'s hub: select, then go): a row click or tap SELECTS a place race (the engine lays it
+// Select, then go: a row click or tap SELECTS a place race (the engine lays it
 // behind the hub: its start area, marks, gates and lines, the camera gliding to them); a double-click, a double-tap or Enter starts it; the
 // right card (name, one line, its marks and gates, the boats) and To the line start the selected race. No dealt hand, no Another hand, no
 // fact grid, no Emerald Cup block; Level and Custom race stay as quiet rows (Custom keeps its own sheet)

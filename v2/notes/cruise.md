@@ -5,7 +5,7 @@ Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map 
 ## Cruise (BACKLOG-v2 #11, 2026-11-14: cruise/*, a chunk of its own)
 : "Sail on a safe autopilot, music on, a background experience". **v1's Cruise on v2's shared sim, v1's three-free
 modules as they are** (src/modes/chill/: the navigator, the AI skipper, the director, the five cameras, the passenger's rules,
-the mark;: one bar, the Locker, the lake sets the mark). The home card's Cruise pick, the welcome's "Just enjoy
+the mark: one bar, the Locker, the lake sets the mark). The home card's Cruise pick, the welcome's "Just enjoy
 the view", `?mode=cruise` (or v1's `?mode=chill`) and the idle attract enter it.
 
 | File | What |

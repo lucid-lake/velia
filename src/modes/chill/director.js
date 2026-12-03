@@ -17,7 +17,7 @@
 //           where the line allows, panning slowly to keep it framed; the first shot, then rarely
 // Framing: the rule of thirds. The boat sits on the lower third line and on the left or the right third, with the room
 // ahead of it: the side it moves toward across the frame (decided when the shot is planned, so it never swaps mid-shot).
-// The helmsman (the one figure aboard) is never nearer the lens than DIRECTOR.helmM (25 m;: no humans up close),
+// The helmsman (the one figure aboard) is never nearer the lens than DIRECTOR.helmM (25 m: no humans up close),
 // which also keeps the lens clear of the hull, the boom and the sails: a shot that would come nearer ends at once.
 // Golden hour (the sun under 15°): wide shots and orbits favour the sun 20–50° off the lens axis (backlit sails, the
 // glint) or behind the camera's shoulder (warm front light), alternating.

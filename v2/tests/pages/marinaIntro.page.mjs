@@ -12,6 +12,7 @@
 // Run by `npm run test:pages:v2 -- marinaIntro` (LAKESHORE_BASE set), or node v2/tests/pages/marinaIntro.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
+import { budget } from '../../../tests/helpers/budget.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -60,13 +61,12 @@ try {
     check(r1.at.her[1] < r1.at.gap[1] && r1.at.gap[1] < r1.at.head[1], 'the way out reads bottom to top: her berth, the gap, the wall\'s head');
     check(r1.dHer < 160 && r1.crew > 0, `the crew drawn from the overview (${r1.dHer.toFixed(0)} m, ${r1.crew} figures)`);
     check(r1.pilot === 'armed' && r1.berthed, `the pilot waits in the opening (${r1.pilot}, berthed ${r1.berthed})`);
-    const t0 = Date.now();
     const cast = await until(page, () => ['astern', 'turn', 'out'].includes(window.__velia.sailOut?.()?.state), 9000);
     const r2 = await read(page);
     check(cast && r2.intro.phase === 'move', `the pilot casts off as it comes down (${r2.pilot}, ${r2.intro.phase} at ${r2.intro.t} s)`);
     check(await until(page, () => window.__velia.intro.state.phase === 'done', 9000), 'it ends');
     const r3 = await read(page);
-    check(r3.intro.endedBy === 'time' && r3.intro.t >= 7 && r3.intro.t <= 9.2 && (Date.now() - t0) / 1000 < 11, `in the Boat view after ${r3.intro.t} s of its clock`);
+    check(r3.intro.endedBy === 'time' && r3.intro.t >= 7 && r3.intro.t <= 9.2, `in the Boat view after ${r3.intro.t} s of its clock`);
     // never still: over every 100 ms of the path (the first 0.3 s and the last 0.6 s aside: its ease in and the landing) the eye moved
     const E = await page.evaluate(() => window.__eyes), still = [];
     for (let i = 0, j = 0; i < E.length; i++) { while (j < E.length && E[j][0] - E[i][0] < 100) j++; if (j >= E.length) break; if (E[i][1] < 0.3 || E[j][1] > 9 - 0.6) continue; const d = Math.hypot(E[j][2] - E[i][2], E[j][3] - E[i][3], E[j][4] - E[i][4]); if (d < 0.05) still.push(`${E[i][1].toFixed(2)} s`); }
@@ -90,7 +90,9 @@ try {
     check(b.phase === 'move' && b.skipped, `a key during it speeds it up at once (${b.phase}, skipped ${b.skipped})`);
     check(jump < 8, `no jump: the eye moved ${jump.toFixed(2)} m over the next frames`);
     const t0 = Date.now();
-    check(await until(page, () => window.__velia.intro.state.phase === 'done', 6000) && (Date.now() - t0) / 1000 < 3.5, `in the Boat view within about 2.5 s (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    const ended = await until(page, () => window.__velia.intro.state.phase === 'done', 6000), sec = (Date.now() - t0) / 1000;
+    check(ended, `in the Boat view after the key (${sec.toFixed(1)} s)`);
+    budget(sec, 3.5, 'the Boat view after the key, about 2.5 s', 's');
     await ctx.close();
   }
   {

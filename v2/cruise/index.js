@@ -1,4 +1,4 @@
-// Cruise on v2 (BACKLOG-v2 #11;: "Sail on a safe autopilot, music on, a background experience"): v1's
+// Cruise on v2 ("Sail on a safe autopilot, music on, a background experience"): v1's
 // src/modes/chill/ (index.js, voyage.js, passenger.js, handover.js) on v2's page, its own chunk (main.js imports it when Cruise
 // is asked for). v1's three-free parts run as they are: the navigator, the AI skipper, the director, the five cameras (voyage.js
 // here), the bar (src/ui/viewSwitch.js with Cruise's slots: Menu | Boat ▾ · Take the helm | Locker ▾ | Music Full Setup |

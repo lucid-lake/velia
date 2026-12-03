@@ -67,6 +67,17 @@ export function createPluginList(defs, order, ctx) {
     const i = d.group ? ctx.inGroup(d.group, go) : go();
     if (i != null) { inst.set(d.id, i); made.push(d.id); }
   };
+  // one plug-in's call at an anchor, isolated: a throw logs `id@anchor: message` to ctx.errors (the page tests assert that list is
+  // empty, so a throw stays loud), disposes that plug-in and turns it off (get(id) null, its stats and hook "off"); the others run on.
+  // `fallback` is what the call answers instead (reduce: the acc unchanged; some and first: nothing)
+  const call = (id, anchor, i, args, fallback) => {
+    try { return byId.get(id).at[anchor](i, ctx, ...args); } catch (e) {
+      (ctx.errors ?? (ctx.errors = [])).push(`${id}@${anchor}: ${e?.stack ?? e?.message ?? e}`);
+      inst.delete(id); const k = made.indexOf(id); if (k >= 0) made.splice(k, 1);
+      try { i?.dispose?.(); } catch (e2) { ctx.errors.push(`${id}@dispose: ${e2?.message ?? e2}`); }
+      return fallback;
+    }
+  };
   const list = {
     // create(anchor): the plug-ins made at this anchor, in ORDER; a promise only when an on plug-in has a load() (boot awaits
     // it then, as it awaited the chunk before the move), else undefined (no extra await: the boot's ticks unchanged)
@@ -76,13 +87,13 @@ export function createPluginList(defs, order, ctx) {
       return (async () => { for (const d of todo) make(d, d.load ? await d.load(ctx) : undefined); })();
     },
     // run(anchor, ...args): each on plug-in's at[anchor](inst, ctx, ...args), in ORDER
-    run(anchor, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) byId.get(id).at[anchor](i, ctx, ...args); } },
+    run(anchor, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) call(id, anchor, i, args); } },
     // reduce(anchor, acc, ...args): acc = at[anchor](inst, ctx, acc, ...args) through the on plug-ins (the night's lit records)
-    reduce(anchor, acc, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) acc = byId.get(id).at[anchor](i, ctx, acc, ...args); } return acc; },
+    reduce(anchor, acc, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) acc = call(id, anchor, i, [acc, ...args], acc); } return acc; },
     // some(anchor, ...args): every on plug-in asked (each runs: an event fans out to all), true when any said a truthy value
-    some(anchor, ...args) { let any = false; for (const id of ids(anchor)) { const i = inst.get(id); if (i && byId.get(id).at[anchor](i, ctx, ...args)) any = true; } return any; },
+    some(anchor, ...args) { let any = false; for (const id of ids(anchor)) { const i = inst.get(id); if (i && call(id, anchor, i, args, false)) any = true; } return any; },
     // first(anchor, ...args): the first on plug-in's answer that is not null (in ORDER), else null
-    first(anchor, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) { const v = byId.get(id).at[anchor](i, ctx, ...args); if (v != null) return v; } } return null; },
+    first(anchor, ...args) { for (const id of ids(anchor)) { const i = inst.get(id); if (i) { const v = call(id, anchor, i, args, null); if (v != null) return v; } } return null; },
     // runs(anchor): an on plug-in has a hook at this anchor
     runs(anchor) { return ids(anchor).some((id) => inst.has(id)); },
     // prime(stage, path, ...args): the on plug-ins primed on this path at this stage, one after another (each awaited)
@@ -103,4 +114,31 @@ export function createPluginList(defs, order, ctx) {
   };
   ctx.plugins = list;
   return list;
+}
+
+// The frame loop's guard (main.js tick), next to the runner's own per-plug-in isolation: frame(ts) runs inside try/finally, so the
+// next frame is always scheduled; each distinct throw is logged once to errors (never hidden: the page tests assert the list is
+// empty); FRAME_FAIL_LIMIT throwing frames in a row, or stop(why) (the device lost after the first frame), end the loop and call
+// onFail(why) once (main.js: the 'failed' card). GPU validation errors are not exceptions: they still reach errors on their own.
+// A frame that returns false skipped its work (the phone's 30 fps pacer): it neither resets the count nor adds to it, so
+// throwing drawn frames with skipped callbacks between them still reach the limit.
+export const FRAME_FAIL_LIMIT = 30;
+export function guardFrames({ frame, schedule, errors = [], onFail = null, limit = FRAME_FAIL_LIMIT }) {
+  let stopped = false, bad = 0;
+  const seen = new Set();
+  const stop = (why) => {
+    if (stopped) return false;
+    stopped = true;
+    try { onFail?.(why); } catch (e) { errors.push(`frame stop: ${e?.message ?? e}`); }
+    return true;
+  };
+  const tick = (ts) => {
+    if (stopped) return;
+    try { if (frame(ts) !== false) bad = 0; } catch (e) {
+      const msg = String(e?.message ?? e);
+      if (seen.size < 20 && !seen.has(msg)) { seen.add(msg); errors.push(`frame: ${e?.stack ?? msg}`); }
+      if (++bad >= limit) stop(`frame error: ${msg}`);
+    } finally { if (!stopped) schedule(tick); }
+  };
+  return { tick, stop, get stopped() { return stopped; }, get bad() { return bad; } };
 }

@@ -1,4 +1,4 @@
-// The passage plan on v2's enlarged chart (feat(v2): the passage plan;: it lives in the chart, no
+// The passage plan on v2's enlarged chart (it lives in the chart, no
 // mode to enter). v1's three-free modules as they are, wired as v1's src/sail/chart.js attachChart wires them for Sail:
 //   src/sail/passagePlan.js   the 'course' service (ensureCourse: the route, Set course, the legs, arrival) and the planner
 //                             (createPlanner: each tap checked by the navigator's own rules, the route layer, the sheet, the

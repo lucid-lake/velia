@@ -26,7 +26,7 @@ const SEEN = UM_WIND;
 //     total internal reflection; its edge soft over k ∈ [0, UNDER.edge] (Abyssal Garden's ss(0, .22, k), MIT).
 // The water's own light (owner, 2026-11-20: "the water is clear; it should turn to dark navy gradually, not immediately when you go under"):
 // just under the surface it is bright and clear (UNDER.gainTop of E R∞ / π, the sunlit water), easing over UNDER.gainM m of the eye's depth to
-// UNDER.gain = WUP (0.54: the deep body's navy seen from above,'s calibration point), on top of the light's own fall with
+// UNDER.gain = WUP (0.54: the deep body's navy seen from above, the calibration point), on top of the light's own fall with
 // depth (E by K), its colour in the sunlit top UNDER.clearM m eased from R∞'s deep blue toward Abyssal Garden's sunlit water colour (UNDER.clear
 // = its WCOL (0.16, 0.58, 0.90); MIT © 2026 Maksymilian Dendura), its forward lobe (1.22 + 0.3 μ⁴); over a shallow bed the sand's light comes back up through the water (UNDER.bedAlb, UNDER.bedGlow: the shelf's turquoise near
 // the bed), so far things and deep water are navy, near and shallow water clear blue to turquoise.

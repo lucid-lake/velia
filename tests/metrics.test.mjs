@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMetrics, tracking, EVENTS, LIMITS, clean, fileOf, gpuClass, GPU_CLASSES, loadSteps, LOAD_WHY } from '../src/metrics.js';
-import { handle, pointOf, uidOf } from '../functions/api/e.js';
+import { handle, pointOf, uidOf, foreign } from '../functions/api/e.js';
 
 const live = { search: '', hostname: 'velia.lucidlakelabs.com' };
 const rig = (env = live) => {
@@ -161,6 +161,35 @@ test('the function drops and cleans: DNT, GPC, bots write nothing; labels are en
   assert.ok(env.pts[1].blobs[9].length <= LIMITS.str);
   assert.equal(pointOf({ n: 'regatta_finish', p: { place: 99, level: 'Easy!' } }).place, 0);
   assert.equal((await handle(req({ v: 1, e: [{ n: 'set_sail' }] }), {}, day1)).status, 503, 'no binding: say so');
+});
+
+test('with no VELIA_SALT the uid is empty: no unsalted hash is written', async () => {
+  for (const salt of [undefined, '']) {
+    const env = envWith();
+    if (salt === undefined) delete env.VELIA_SALT; else env.VELIA_SALT = salt;
+    assert.equal((await handle(req({ v: 1, e: [{ n: 'set_sail', p: { mode: 'sail' } }, { n: 'goal_reached' }] }), env, day1)).status, 204);
+    assert.equal(env.pts.length, 2, 'still counted');
+    assert.ok(env.pts.every((p) => p.blobs[8] === '' && p.blobs.length === 15), `uid empty (salt ${JSON.stringify(salt)})`);
+  }
+  const env = envWith();
+  await handle(req({ v: 1, e: [{ n: 'set_sail' }] }), env, day1);
+  assert.match(env.pts[0].blobs[8], /^[0-9a-f]{16}$/, 'with the salt: the daily hash');
+});
+
+test('another site\'s page writes nothing: a cross-site Sec-Fetch-Site or a foreign Origin gets 204', async () => {
+  const one = { v: 1, e: [{ n: 'set_sail', p: { mode: 'sail' } }] };
+  for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { origin: 'https://evil.example' }, { origin: 'http://velia.lucidlakelabs.com' },
+    { origin: 'https://other.lucidlakelabs.com' }, { origin: 'null' }, { origin: 'https://velia.lucidlakelabs.com', 'sec-fetch-site': 'cross-site' }]) {
+    const env = envWith();
+    assert.equal((await handle(req(one, { headers }), env, day1)).status, 204, JSON.stringify(headers));
+    assert.equal(env.pts.length, 0, `not written: ${JSON.stringify(headers)}`);
+  }
+  for (const headers of [{}, { origin: 'https://velia.lucidlakelabs.com', 'sec-fetch-site': 'same-origin' }, { 'sec-fetch-site': 'same-origin' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }]) {
+    const env = envWith();
+    assert.equal((await handle(req(one, { headers }), env, day1)).status, 204);
+    assert.equal(env.pts.length, 1, `written: ${JSON.stringify(headers)}`);
+  }
+  assert.equal(foreign(new Request('http://localhost:8788/api/e', { method: 'POST', headers: { origin: 'http://localhost:8788' } })), false, 'the local preview is its own origin');
 });
 
 test('session_start\'s display: the client sends it, the function writes it as blob15; v1 without it and unknown values or fields write nothing', async () => {

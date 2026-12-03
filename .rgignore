@@ -1,0 +1,7 @@
+# ripgrep skips these (git still tracks the goldens): build output, local renders and the golden frames
+renders/
+dist/
+dist-v2/
+dist-classic/
+dist-site/
+golden/

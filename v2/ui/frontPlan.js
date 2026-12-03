@@ -16,8 +16,8 @@ import { playedIds } from '../engine/modes.js';
 
 // the modes v2 plays today (Sail; Cruise since BACKLOG-v2 #11: v2/cruise; Regatta since #12: v2/regatta; School waits for its v2 port)
 export const V2_MODES = playedIds();   // the mode table's rows (engine/modes.js): Sail, Cruise, Regatta since BACKLOG-v2 #12
-//), and the card's other not-yet choices say
-// "soon" (the lake and boat pages' "Soon" tiles, the language row's "中文 (soon)",'s "Regatta soon"): so a mode v2
+// The mode pill keeps three equal cells (Cruise | Sail | Regatta), and the card's other not-yet choices say
+// "soon" (the lake and boat pages' "Soon" tiles, the language row's "中文 (soon)", v1's "Regatta soon"): so a mode v2
 // does not play stays in its cell, disabled, with a quiet "soon" under its name. School has no pick in v1 either: hidden.
 export const SOON = 'soon';
 // the go button names the choice (Tessie picked: Dive in); in play it reads Resume, or the word of a changed pick

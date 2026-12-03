@@ -80,7 +80,7 @@ Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's fir
 
 ## Run
 
-You need Node.js 24 or newer and a browser with WebGPU.
+You need Node.js 24 or newer, Python 3 (`python3`, for a few checks in `npm test`) and a browser with WebGPU.
 
 ```sh
 npm ci
@@ -93,7 +93,7 @@ The classic version (v1) still builds: `npm run dev` (port 5173) and `npm run bu
 ## Test
 
 ```sh
-npm run test:v2     # v2's fast suite (v2/tests/, no browser, about 20 s)
+npm run test:v2     # v2's fast suite (v2/tests/, no browser, about 36 s)
 npm test            # the shared modules and both trees (about 25 s)
 ```
 
