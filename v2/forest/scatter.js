@@ -6,6 +6,7 @@
 // scatterSlot() is its JS twin, line for line, for the node tests (no tree in the lake, none on snow or bare rock, the
 // heights within the lidar's range). Deterministic: u32 hashes of the cell index, no Math.random().
 import { REGION, inBox } from './lod.js';
+import { varietyOf, vary, varietyScatterWgsl } from './variety.js';   // the stand's variety: openings, granite, species by wet ground, stand age
 
 export const RULES = Object.freeze({
   minH: 2.5,          // m above the lake: v1's TREE_RULES.minH (and the guard: never in the lake)
@@ -70,7 +71,10 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   let layer = 0;
   if (tot > 0) { let pick = cellHash(ci, cj, 4) * tot; for (let k = 0; k < w.length; k++) { pick -= w[k]; if (pick <= 0) { layer = k; break; } layer = k; } }
   if (cellHash(ci, cj, 7) < 0.03) { layer = 5; h *= 0.8; }
-  return { valid: true, x, z, y, h, r, layer, why: '' };
+  // the stand's variety (forest/variety.js; a region's own knobs: REGIONS[key].variety)
+  const vv = vary({ x, z, y, steep, c, h, r, layer, p, u: (k) => cellHash(ci, cj, k) }, varietyOf(R));
+  if (vv.why) return no(vv.why);
+  return { valid: true, x, z, y, h: vv.h, r: vv.r, layer: vv.layer, why: '' };
 }
 
 // the WGSL (render/forest.js prepends the terrain's heights, cover reader and noise): scatter(ci, cj) → the GPU record;
@@ -120,6 +124,7 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   var layer = 0u;
   if (tot > 0.0) { var pick = cellHash(ci, cj, 4) * tot; for (var k = 0u; k < 5u; k++) { pick -= w[k]; layer = k; if (pick <= 0.0) { break; } } }
   if (cellHash(ci, cj, 7) < 0.03) { layer = 5u; h *= 0.8; }
-  return vec4f(x, z, y, bitcast<f32>(packTree(h, r, layer)));
-}`;
+  return vary(ci, cj, vec4f(x, z, y, bitcast<f32>(packTree(h, r, layer))), steep, c, p);
+}
+${varietyScatterWgsl(varietyOf(R))}`;
 export const SCATTER_WGSL = scatterWgsl(REGION);

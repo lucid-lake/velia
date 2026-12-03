@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scatterSlot, cellHash, hashU, RULES } from '../forest/scatter.js';
+import { VARIETY } from '../forest/variety.js';
 import { REGION, inBox } from '../forest/lod.js';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';   // the cover grids: v2 has no CPU cover twin (the GPU samples them); C7b list
 import { ground } from './helpers/ground.mjs';   // v2's own height field
@@ -39,7 +40,7 @@ test('the rules\' trees: never in the lake, the box, on snow or past the treelin
     assert.ok(y >= RULES.minH, `a tree at ${s.x.toFixed(0)}, ${s.z.toFixed(0)}: ${y.toFixed(2)} m (the lake)`);
     assert.ok(!inBox(s.x, s.z), 'a rule tree inside the lidar box');
     assert.ok(y + ctx.y0 <= ctx.treeline + RULES.treelineJitter, 'a tree above the treeline');
-    assert.ok(s.h >= (s.layer === 5 ? 3.2 : 4) && s.h <= RULES.h[0] + RULES.h[1] + 0.01, `height ${s.h}`);   // a snag: 0.8 × its height
+    assert.ok(s.h >= (s.layer === 5 ? 3.2 : 4) && s.h <= (RULES.h[0] + RULES.h[1]) * (1 + VARIETY.hStand) + 0.01, `height ${s.h}`);   // a snag: 0.8 × its height
     assert.ok(s.layer >= 0 && s.layer <= 5);
     const c = ctx.cover(s.x, s.z), known = c.reduce((a, b) => a + b, 0);
     if (known > 0.5 && c[4] > 0.9) rockish++;

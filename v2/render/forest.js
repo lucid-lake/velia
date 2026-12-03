@@ -27,14 +27,15 @@ import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker } from '../for
 import { scatterWgsl } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
-import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
+import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL, DATA_EXTRA } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
 import { TOWNS_BIND, TOWNS_READ } from '../towns/wgsl.js';   // 10a: no tree on a ski run, Hwy 89 or its cut (v1's keepOut)
 import { SWAY, SWAY_WGSL } from '../forest/sway.js';   // the trees sway in the one wind (v1's main bending)
 import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTex.js), the water's own texture
 import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
 import { NEAR, NEAR_CAP_MAX, SLOT_BITS, LAYER_SHIFT, DIST_Q, mergeMeshes } from '../forest/near.js';   // the near trees (LOD0): the real meshes for the trees big on the screen   // T3: the far forest's canopy grid, splatted from these same records
-import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
+import { NIGHT } from '../sim/night.js';
+import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
@@ -63,10 +64,13 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   variant('whitefir-old', 'whitefir', { cb: 0.08, rho: 0.225, R: 0.28 }),
   variant('redfir-young', 'redfir', { cb: 0.04, rho: 0.165, R: 0.202 }),
   variant('redfir-old', 'redfir', { cb: 0.10, rho: 0.22, R: 0.3 }),
+  // the aspen (forest/trees.js buildAspen): pale gold-green leaves (summer aspen, about 2.2 × the pine's needles, less yellow than a lawn), a white stem
+  { id: 'aspen', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.068, 0.096, 0.042], bark: [0.50, 0.50, 0.45] },
 ].map(Object.freeze));
-if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => d >= N_LAYERS || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
+if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
 export const ATLAS_LAYERS = SHAPES.length;
+export const ASPEN_LAYER = SHAPES.findIndex((s) => s.id === 'aspen');
 // the instance buffer: the lidar's trees, its shrubs, then the region's slots (fixed offsets: the tile picker's)
 export const CAP = Object.freeze({ trees: 131072, shrubs: 655360, yard: 32768 });   // yard: the trees beside the buildings (setYard)
 export const LIDAR_MIN_Y = 1.0;   // v1's LIDAR_LAND.minY: a crown under this (m above the lake) is no tree
@@ -232,6 +236,7 @@ fn treeSurf(bp: vec3f, n0: vec3f, Ng: vec3f, mat: vec4f, tx: vec4f, layer: u32, 
     let pl = vn3(pq); let fis = smoothstep(0.08, 0.2, abs(pl - 0.5) * (1.0 + vn3(pq * 2.3)));
     tone = saturate((0.25 + 0.75 * fis) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
     if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }   // a dead bough: weathered dark wood, no live bark's colour
+    if (layer == ${ASPEN_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen: smooth white bark, dark eyes and scars
   }
   return TreeSurf(cut, fc, N, tone, select(0.0, 1.0, bark));
 }`;
@@ -401,6 +406,7 @@ const TREE_OF_WGSL = `const CROWN = ${CROWN_K};
 fn treeOf(l: u32, q: f32, u: f32) -> u32 {
   var t = vec3u(l); var qr = vec2f(0.0, 1.0);
   ${VARIANTS.map((v, k) => `${k ? 'else ' : ''}if (l == ${v.layer}u) { t = vec3u(${v.trees.map((x) => `${x}u`).join(', ')}); qr = vec2f(${f(v.q0)}, ${f(v.q1)}); }`).join('\n  ')}
+  ${DATA_EXTRA.map((e) => `else if (l == ${e.data}u) { return ${e.layer}u; }`).join('\n  ')}
   else { return l; }
   let s = saturate((q - qr.x) / (qr.y - qr.x)) + (u - 0.5) * ${f(VARIANT_SPREAD)};
   return select(select(t.z, t.y, s < ${(2 / 3).toFixed(7)}), t.x, s < ${(1 / 3).toFixed(7)});
@@ -526,7 +532,7 @@ fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
 // really stands (the depth puts it back on the tree).
 // the tree draws' shared head (the cards' and the near trees'): the frame, the sky, the forest's uniform, the visible list
 // (binding 0), the terrain's shadow, the wind; own: the draw's own bindings (1–3); then the variant pick, the light
-const DRAW_HEAD = (frameStruct, own) => `diagnostic(off, derivative_uniformity);
+const DRAW_HEAD = (frameStruct, own, V = VARIETY) => `diagnostic(off, derivative_uniformity);
 ${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -548,6 +554,8 @@ ${SHADOW_READ('tFShadow', 'sFShadow', 'TSH')}
 ${WIND_READ_WGSL(8)}
 ${SWAY_WGSL}
 ${TREE_OF_WGSL}
+${varietyDrawWgsl(V)}
+${STAND_TONE_WGSL}
 fn rotY(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 fn sunAt(h: f32, s: vec3f) -> vec3f {
   let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
@@ -623,9 +631,9 @@ fn covMask(p: vec2f, a: f32) -> u32 {
 }
 `;
 
-export const CARD_DRAW_WGSL = (frameStruct, msaa, fw, fh) => `${DRAW_HEAD(frameStruct, `@group(2) @binding(1) var tA: texture_2d_array<f32>;
+export const CARD_DRAW_WGSL = (frameStruct, msaa, fw, fh, V = VARIETY) => `${DRAW_HEAD(frameStruct, `@group(2) @binding(1) var tA: texture_2d_array<f32>;
 @group(2) @binding(2) var tN: texture_2d_array<f32>;
-@group(2) @binding(3) var sA: sampler;`)}
+@group(2) @binding(3) var sA: sampler;`, V)}
 struct CV {
   @builtin(position) pos: vec4f,
   @location(0) world: vec3f,
@@ -654,7 +662,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let yaw = hash01(seed) * 6.2831853; let cy = cos(yaw); let sy = sin(yaw);
   // the lidar crown's radius (a shrub: as wide as tall). T1: up to 2.2 × the height (was 1.6: the clamp held most crowns,
   // so every tree of a species had one width); the snag and the shrub keep 1.6 (a stem is not widened)
-  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen;
+  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed);   // (a crown ± its own width: forest/variety.js)
   // sunk 0.25 m + 1.5 % so a trunk's foot never floats on a slope; a shrub (layer 6) only 0.08 m: its skirt lies on the ground
   let sink = select(0.25 + 0.015 * h, 0.08, layer == 6u);
   let base = vec3f(rec.x, rec.z - sink, rec.y);
@@ -672,7 +680,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // the sway (forest/sway.js): the local wind at the root, the tree's own phase, bent from the foot (q.y: the height's share)
   var sw = vec2f(0.0);
   if (U.sway.x > 0.0) { sw = treeSway(windLocal(rec.xy).xy, F.cam.w, hash01(seed ^ SWAY_SALT) * 6.2831853, q.y, h, U.sway.x); }
-  let world = base + ofs + vec3f(sw.x, 0.0, sw.y);
+  let ln = treeLean(seed) * q.y * h;   // the stem's own lean (forest/variety.js), bent from the foot as the sway
+  let world = base + ofs + vec3f(sw.x + ln.x, 0.0, sw.y + ln.y);
   // the 4 frames round the view: 2 azimuths × 2 elevations (from below: the 0° row)
   let a = atan2(d.x, d.z); let af = (a + select(0.0, 6.2831853, a < 0.0)) / AZS;
   let fa0 = u32(floor(af)) % NA; let fa1 = (fa0 + 1u) % NA; let wa = fract(af);
@@ -688,7 +697,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.dW = vec4f(rotY(vec3f(d.x * sxz, d.y * h, d.z * sxz), cy, sy), S.rho * sxz);
   // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)), 0.5 * h * (1.0 - S.cb));
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy), 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too)
   // the near trees: a tree on the near list (bit 23 cleared by the cull) hands over to its mesh by its size on the screen;
   // wholly the mesh: the card is not drawn at all (its 4 vertices off the screen)
   o.nf = 0.0;
@@ -820,11 +829,11 @@ fn env(t: f32) -> f32 { return sqrt(max(0.0, 5.07 * t * (1.0 - t) * (1.0 - 0.45 
 // the near tree's crown toward the sun: how much of the crown's foliage lies between a point and the sun, marched through
 // the species' own envelope (forest/trees.js: R0 × (1 − y)^pw + 0.014 of the height, foliage from y0), as light through a
 // cloud of needles (Beer–Lambert); a pine's open crown lets more through
-export const NEAR_LIGHT = Object.freeze({ steps: 8, step: 0.035, k: 7.0, floor: 0.08, aoMix: 0.7, bough: [0.62, 0.62, 0.7], dead: [0.75, 0.85, 1.05], dens: { pine: 0.55, brush: 0.7, fir: 1.0, cedar: 1.0, snag: 0.1, shrub: 0.6 } });
+export const NEAR_LIGHT = Object.freeze({ steps: 8, step: 0.035, k: 7.0, floor: 0.08, aoMix: 0.7, bough: [0.62, 0.62, 0.7], dead: [0.75, 0.85, 1.05], dens: { pine: 0.55, brush: 0.7, fir: 1.0, cedar: 1.0, snag: 0.1, shrub: 0.6, aspen: 0.5 } });
 // the near tree's wind (forest/sway.js's trunk bend, the card's, so mesh and card lean as one; then each bough's own bob,
 // out along it, and the tufts' shiver): m per (m/s × m out from the stem)
 export const NEAR_WIND = Object.freeze({ bough: 0.0035, boughW: 2.1, tuft: 0.0012, tuftW: 5.3 });
-export const NEAR_DRAW_WGSL = (frameStruct, msaa, ranges) => `${DRAW_HEAD(frameStruct, '@group(2) @binding(1) var<storage, read> nstart: array<u32>;\n@group(2) @binding(2) var tTuft: texture_2d<f32>;\n@group(2) @binding(3) var sTuft: sampler;\n@group(2) @binding(9) var tBranch: texture_2d<f32>;')}
+export const NEAR_DRAW_WGSL = (frameStruct, msaa, ranges, V = VARIETY) => `${DRAW_HEAD(frameStruct, '@group(2) @binding(1) var<storage, read> nstart: array<u32>;\n@group(2) @binding(2) var tTuft: texture_2d<f32>;\n@group(2) @binding(3) var sTuft: sampler;\n@group(2) @binding(9) var tBranch: texture_2d<f32>;', V)}
 ${TREE_CUT_WGSL}
 ${TREE_SURF_WGSL}
 const NLY = ${ranges.length}u;
@@ -854,7 +863,7 @@ struct NV {
   let seed = treeSeed(rec.x, rec.y);
   let S = SH[layer];
   let yaw = hash01(seed) * 6.2831853; let cy = cos(yaw); let sy = sin(yaw);
-  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen;
+  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed);
   let sink = select(0.25 + 0.015 * h, 0.08, layer == 6u);
   let base = vec3f(rec.x, rec.z - sink, rec.y);
   let ofs = rotY(vec3f(a.pos.x * sxz, a.pos.y * h, a.pos.z * sxz), cy, sy);
@@ -871,7 +880,8 @@ struct NV {
       sw += vec3f(wv.x / spd * (0.4 * bob + shv), bob + shv, wv.y / spd * (0.4 * bob + shv));
     }
   }
-  let world = base + ofs + sw;
+  let ln = treeLean(seed) * a.pos.y * h;   // the card's lean (forest/variety.js)
+  let world = base + ofs + sw + vec3f(ln.x, 0.0, ln.y);
   let d = distance(U.eye.xyz, vec3f(rec.x, rec.z + 0.5 * h, rec.y));
   let px = h * U.lod2.y / max(d, 1e-3);
   let cw = rotY(F.cam.xyz - base, cy, -sy);
@@ -880,7 +890,7 @@ struct NV {
   o.bp = a.pos; o.n = a.nrm; o.mat = a.mat; o.tx = a.tx; o.rel = ofs;
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)), 0.5 * h * (1.0 - S.cb));
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy), 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too)
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), smoothstep(U.sway.y, U.sway.z, px), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
@@ -951,7 +961,8 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
     let p0 = vn3(pq); let fis0 = smoothstep(0.08, 0.2, abs(p0 - 0.5) * (1.0 + vn3(pq * 2.3)));
     tone = saturate((0.25 + 0.75 * fis0) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
     if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }
-    if (sd < -0.5 && sd > -1.5) {
+    if (layer == ${ASPEN_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen's smooth white bark (treeSurf's rule)
+    else if (sd < -0.5 && sd > -1.5) {
       let e = 0.06;
       let g = vec3f(vn3(pq + vec3f(e, 0.0, 0.0)) - p0, vn3(pq + vec3f(0.0, e, 0.0)) - p0, vn3(pq + vec3f(0.0, 0.0, e)) - p0) / e;
       let fis = smoothstep(0.07, 0.3, abs(p0 - 0.5) * (1.0 + vn3(pq * 2.3)));
@@ -1094,7 +1105,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // #31 (MSAA live): the cut changes with the sample count (alpha to coverage under MSAA, a plain cut without), so the draw is
   // declared as a function of the count: the registry makes each count's module at load and builds each count's pipeline
   const drawLayout = pl(frameBGL, sky.skyBGL, drawBGL);
-  reg.add('forest-draw', (n) => { const mDraw = reg.shader(n === msaa ? 'forest-draw' : `forest-draw@${n}x`, CARD_DRAW_WGSL(frameStruct, n, fw, fh));
+  reg.add('forest-draw', (n) => { const mDraw = reg.shader(n === msaa ? 'forest-draw' : `forest-draw@${n}x`, CARD_DRAW_WGSL(frameStruct, n, fw, fh, varietyOf(region)));
     return { layout: drawLayout, vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
       primitive: { topology: 'triangle-strip', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n } }; });   // (coverage: the shader's sample mask, covMask and nearMask)
 
@@ -1135,7 +1146,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       { binding: 5, resource: shadow.view }, { binding: 6, resource: shadow.sampler }, { binding: 7, resource: { buffer: shadow.buffer } }, { binding: 8, resource: { buffer: windBuf } }] });
     const ndLayout = pl(frameBGL, sky.skyBGL, ndBGL);
     const nearMods = new Map();
-    const nearMod = (n) => { if (!nearMods.has(n)) nearMods.set(n, reg.shader(n === msaa ? 'forest-near' : `forest-near@${n}x`, NEAR_DRAW_WGSL(frameStruct, n, merged.ranges))); return nearMods.get(n); };
+    const nearMod = (n) => { if (!nearMods.has(n)) nearMods.set(n, reg.shader(n === msaa ? 'forest-near' : `forest-near@${n}x`, NEAR_DRAW_WGSL(frameStruct, n, merged.ranges, varietyOf(region)))); return nearMods.get(n); };
     const nearVert = (m) => ({ module: m, entryPoint: 'vs', buffers: [{ arrayStride: FL * 4, attributes: vAttr }] });
     // two passes over the same vertices: the depth (the cut, alpha to coverage, no colour) and the shading (depth equal)
     reg.add('forest-near-depth', (n) => { const m = nearMod(n);
