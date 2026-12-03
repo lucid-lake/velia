@@ -57,6 +57,7 @@
 // the paddle-wheeler's splash scores; a set completed says its legend line once on the skipper's line
 import { createTessiePlay, LINES as PLAY_LINES, PLAY } from '../sim/tessiePlay.js';
 import { hitRule, createTessieHits, hullDist } from '../sim/tessieHits.js';
+import { PADDLE } from '../sim/paddleWheeler.js';
 import { createSwap } from '../sim/tessieSwap.js';
 import { isRace } from '../engine/modes.js';   // a race: the mode table's race rows
 import { createFlee } from '../sim/tessieFlee.js';
@@ -135,6 +136,7 @@ export const firstKind = (type) => `tip.tessie.first.${type}`;
 export const PADDLE_LINE = Object.freeze({ kind: 'tessie.paddle', text: (xp) => (xp != null ? `Paddle-wheeler soaked. +${xp} XP` : 'Paddle-wheeler soaked.') });
 // her leader kept out of the paddle-wheeler's hull (m beyond its box; only while her nose is shallower than underM: deeper she passes under)
 export const PADDLE_HOLD = Object.freeze({ marginM: 0.5, underM: 2.5 });
+const PADDLE_DECKS = Object.freeze(PADDLE.decks.slice(0, 2));   // m: the main and second deck edges the soak runs off
 export const MARKED_LINE = Object.freeze({ kind: 'tip.tessie.marked', text: 'Sonar or Lure first: that boat pays half again.' });
 const HALCYON = { L: 8.5, B: 3.0 }, BUSY_HULL = { L: 8.5, B: 3.0 }, GLASS = { L: 12.2, B: 3.8 };
 export const PLAYER = Object.freeze({ offM: 150, veilOut: 0.22, veilIn: 0.4, reachDelayS: 2, reachM: [100, 90, 115, 80, 125], reachConeDeg: 20, nextDelayS: 6, nextNearM: 220, nextM: Object.freeze([170, 150, 190, 130, 210]), holdNearM: 30, dialM: 20, arrowV: 0.2, lookUpM: 6, fastS: 3, chevV: Object.freeze([1.5, 6.5, 15]), dashLineS: 2 });   // nextDelayS, nextNearM, nextM: the RPG's next boat after a wreck (6 s on, none upright and fresh within 220 m: one laid 130–210 m ahead)   // dashLineS: a boat in her corners out of reach this long, once ever: the dash's line   //: the fast line after 3 s swimming at the surface; the speed chevrons lit past 1.5, 6.5 and 15 m/s   // phase 2a: the dial's 0–20 m, its ▲/▼ past 0.2 m/s, the first dive's line, the first time past 6 m
@@ -638,11 +640,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   // at the rail, and the skipper's line that names her (every hit; the sim rolls her, stops her wheel, sounds her horn: sim/paddleWheeler.js)
   function paddleSoak(b, at, scored) {
     const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), rx = -fz, rz = fx, px = (at?.x ?? b.x) - b.x, pz = (at?.z ?? b.z) - b.z;
-    const half = (b.L ?? 46) / 2, along = Math.max(-half + 3, Math.min(half - 3, px * fx + pz * fz)), sd = px * rx + pz * rz >= 0 ? 1 : -1;
+    // the sheet's middle on her hull proper (from the transom to the bow, PADDLE_HIT's box less the wheel), half its length in from each end
+    const half = (b.L ?? 46) / 2, aft = -half + PADDLE.wheel.z + PADDLE.wheel.r - PADDLE.transomZ, along = Math.max(aft + 8, Math.min(half - 8, px * fx + pz * fz)), sd = px * rx + pz * rz >= 0 ? 1 : -1;
     const cx = b.x + fx * along + rx * sd * (b.B ?? 10) / 2, cz = b.z + fz * along + rz * sd * (b.B ?? 10) / 2, u = b.u ?? 0;
-    spray('paddle', 'sheet', { x: cx, z: cz, nx: -rx * sd, nz: -rz * sd, len: 16, vx: fx * u, vz: fz * u, s: 1 });
-    spray('paddle', 'hull', { x: cx, z: cz, fx: cx + rx * sd * 6, fz: cz + rz * sd * 6, s: 1.4 });
+    spray('paddle', 'sheet', { x: cx, z: cz, nx: -rx * sd, nz: -rz * sd, len: 16, vx: fx * u, vz: fz * u, edges: PADDLE_DECKS, railY: PADDLE.decks[0] + 1.05, s: 1 });
+    // the foam on the water at her side: the churn where the sheet left it, rings spreading off the hull along the strike
     wave('paddle', 'churn', cx + rx * sd * 1.5, cz + rz * sd * 1.5, SKILL_FX.leap.churn, SKILL_FX.leap.churnS);
+    for (const k of [-6, 0, 6]) { if (fxOn) sim.ring?.(cx + fx * k + rx * sd * 1.2, cz + fz * k + rz * sd * 1.2, 0.9); }
     hintSvc()?.note?.(capLine(PADDLE_LINE.text(scored ? scored.xp : null)), '', null, { kind: PADDLE_LINE.kind });
     log.paddle = { at: +clock.toFixed(1), x: +cx.toFixed(1), z: +cz.toFixed(1), side: sd, xp: scored?.xp ?? null, line: PADDLE_LINE.text(scored ? scored.xp : null) };
   }

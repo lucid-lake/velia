@@ -1,5 +1,5 @@
 // Tessie on the paddle-wheeler (v2/sim/paddleWheeler.js PADDLE_HIT, v2/sim/tessieHits.js, v2/sim/tessieSurge.js splashKinds,
-// v2/living/tessie-fx.js 'sheet'): her hit box runs from the stem to the back of the wheel, so a bite at the stern, either side or the
+// v2/living/tessie-fx.js 'sheet', render/tessie.js fsSheet): her hit box runs from the stem to the back of the wheel, so a bite at the stern, either side or the
 // bow lands; a hit is never a knockdown but the player sees it: she rolls a few degrees away from the blow and rocks back, her wheel
 // stops for 3 s and turns again, she runs off faster with her course bent away from Tessie, her horn's cue; the slap soaks her
 // when her hull lies within the knock radius; a soaked paddle-wheeler is a target again after 6 s, not 45 s. Behaviour only.
@@ -13,7 +13,7 @@ import { createTessieHits, hullDist, graceFor, HITS, hitRule } from '../sim/tess
 import { surgeResolve } from '../sim/tessieSurge.js';
 import { POUNCE_RANKS } from '../sim/tessiePounce.js';
 import { trafficOf } from '../sim/regions.js';
-import { createTessieFx } from '../living/tessie-fx.js';
+import { createTessieFx, SHEET } from '../living/tessie-fx.js';
 import { PADDLE_LINE } from '../living/tessiePlayer.js';
 import { classOf, MUST } from '../ui/leanSkipper.js';
 
@@ -133,17 +133,25 @@ test('the slap soaks her when her hull (not her far middle) lies within the knoc
   assert.equal(H.contact({ x: head.x, y: 0, z: head.z }, S.targets(), 6.5).hit?.id, 'paddle', 'a target again 6.5 s later');
 });
 
-test('the soak\'s look and line: a sheet of water thrown up her side and in over the deck; "Paddle-wheeler soaked. +N XP", said at once', () => {
-  const fx = createTessieFx({ seed: 3 });
-  const n = fx.skill('sheet', { x: 0, z: 0, nx: 1, nz: 0, len: 16, s: 1 });
-  assert.ok(n >= 300, `${n} drops`);
-  // fly them 0.9 s: most above her main deck (1.85 m) and inboard of her rail (x > 0), spread along 16 m
-  for (let i = 0; i < 27; i++) fx.step(1 / 30, { visible: false });
-  const up = fx.drops.filter((d) => d.y > PADDLE.decks[0] && d.x > 1);
-  const zs = up.map((d) => d.z);
-  assert.ok(up.length > n * 0.6, `${up.length} of ${n} over the deck, inboard`);
-  assert.ok(Math.max(...zs) - Math.min(...zs) > 12, 'along the hull');
-  assert.ok(fx.drops.some((d) => d.y > PADDLE.decks[1]), 'some up past the second deck');
+test('the soak\'s look and line: a thin sheet up her side arching in over the rail, torn at its edge into droplets that fall back; water runs off the decks after; no mist; "Paddle-wheeler soaked. +N XP", said at once', () => {
+  const fx = createTessieFx({ seed: 3 }), out = new Float32Array(SHEET.max * (SHEET.ns - 1) * (SHEET.nq - 1) * 6 * SHEET.floats);
+  fx.skill('sheet', { x: 0, z: 0, nx: 1, nz: 0, len: 16, edges: PADDLE.decks.slice(0, 2), railY: PADDLE.decks[0] + 1.05, s: 1 });
+  assert.equal(fx.sheets.length, 1); assert.equal(fx.mists.length, 0, 'no fog sprite');
+  const at = (sec) => { while (fx.sheets[0] && fx.sheets[0].age < sec - 1e-9) fx.step(1 / 60, { visible: false }); const n = fx.sheetMesh(out), live = [];
+    for (let v = 0; v < n; v++) { const o = v * SHEET.floats; if (out[o + 3] > 0.05) live.push({ x: out[o], y: out[o + 1], z: out[o + 2], k: out[o + 3], w: out[o + 7] }); } return { n, live }; };
+  const a = at(0.4), b = at(0.85), c = at(1.3);
+  // the run-off by then: drops just outboard of the skin, leaving the deck edges and the scuppers
+  const run = fx.drops.filter((d) => d.x < 0.05 && d.x > -2.5 && d.y > 0.3); assert.ok(run.length > 20, `run-off: ${run.length}`);
+  assert.ok(a.live.length > b.live.length && b.live.length > c.live.length && c.live.length > 0, `it tears away: ${a.live.length} → ${b.live.length} → ${c.live.length} live vertices`);
+  const top = Math.max(...b.live.map((p) => p.y)), over = b.live.filter((p) => p.y > PADDLE.decks[0] + 1.0 && p.x > 1.0);
+  assert.ok(top > PADDLE.decks[0] + 1.0 && top < PADDLE.decks[2], `up past the main deck's rail, under the sun deck: ${top.toFixed(2)} m`);
+  assert.ok(over.length > 20, `arching in over the rail: ${over.length} vertices inboard above it`);
+  const zs = b.live.map((p) => p.z); assert.ok(Math.max(...zs) - Math.min(...zs) > 12, 'along the hull');
+  const white = b.live.filter((p) => p.w > 0.5).length / b.live.length;
+  assert.ok(white < 0.35, `mostly clear water, white only where it breaks: ${(white * 100).toFixed(0)} % white`);
+  assert.ok(fx.drops.some((d) => d.y > PADDLE.decks[0] && d.vy < 0), 'droplets off its torn edge falling back');
+  at(1.7); assert.equal(fx.sheets.length, 0, 'gone after its life');
+  assert.equal(fx.mists.length, 0, 'still no mist');
   assert.equal(PADDLE_LINE.text(10), 'Paddle-wheeler soaked. +10 XP'); assert.equal(PADDLE_LINE.text(null), 'Paddle-wheeler soaked.');
   assert.equal(classOf(PADDLE_LINE.kind), MUST, 'the answer to the player\'s strike: shown at once');
 });

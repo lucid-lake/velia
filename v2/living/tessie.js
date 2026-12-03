@@ -240,7 +240,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
       const c = sim.state.centre;
       // M3: her night wake's glow (owner 2026-11-18): from the sun 2° under the horizon to 7° (?tessiem=glow: at any hour, captures)
       R.update(sim.state, on, eye, focalPx, on && sim.state.visible && c ? depthAt(c[0], c[1]) : 30, glowShare(sunOf()[1], force === 'glow'));   // the water under her: the column behind her (render/tessie.js)
-      R.updateFx(on ? { shadowPts: fx.shadow, nShadow: fx.nShadow, drops: fx.drops, mists: fx.mists, focalPx } : {});
+      R.updateFx(on ? { shadowPts: fx.shadow, nShadow: fx.nShadow, drops: fx.drops, mists: fx.mists, focalPx, sheetMesh: fx.sheetMesh } : {});
       LC?.update(ok ? self.lureCrew : null, { eye: eye ?? [0, 0, 0], focal: focalPx });   // the lured boats' standing crew (the player's list; they look on after you swap back)
       // TK: the gloom round the boat while the revenge runs (0 under reduced motion: the revenge's own rule)
       const g = revenge?.state.gloom ?? 0, s = B?.state;
