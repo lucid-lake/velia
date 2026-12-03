@@ -48,7 +48,7 @@
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
-import { createNameGround, createCtlKeep } from './nameRoom.js';   // a name's ground (its ink, an even spot) and the controls' room
+import { createNameGround, createCtlKeep, rimOf } from './nameRoom.js';   // a name's ground (its ink, an even spot) and the controls' room
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
@@ -727,8 +727,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const path = () => { g.beginPath(); g.moveTo(sx - 2.6, sy - 2.6); g.lineTo(sx + 2.6, sy + 2.6); g.moveTo(sx + 2.6, sy - 2.6); g.lineTo(sx - 2.6, sy + 2.6); };
     g.save(); g.globalAlpha = a * NOTE_INK; g.lineCap = 'round';
     g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx + (ex > sx ? 4 : -4), sy + (ey > sy ? 4 : -4)); g.lineTo(ex, ey);
-    g.strokeStyle = rgba(k.halo, 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
-    g.setLineDash([]); path(); g.strokeStyle = rgba(k.halo, 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke();
+    g.strokeStyle = rgba(rimOf(k), 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
+    g.setLineDash([]); path(); g.strokeStyle = rgba(rimOf(k), 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke();
     g.restore();
   }
   let lastT = now();

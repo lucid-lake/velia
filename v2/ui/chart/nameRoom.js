@@ -7,6 +7,8 @@ const GLOW_FLAT = 0.03, GLOW_BUSY = 0.12, GLOW_MIN = 0.35;
 const glowOf = (ls) => { if (!ls.length) return 0; const d = Math.max(...ls) - Math.min(...ls); return d <= GLOW_FLAT ? 0 : GLOW_MIN + (1 - GLOW_MIN) * Math.min(1, (d - GLOW_FLAT) / (GLOW_BUSY - GLOW_FLAT)); };
 const SAND_PAPER = Object.freeze([228, 218, 198]);
 const INK_LIGHT = Object.freeze({ ink: GROUND_INK.light, halo: null, glow: 0 });
+// a cream (water) name has no rim (halo null); a line drawn in its ink takes the dark rim so it still reads
+export const rimOf = (k) => k.halo ?? GROUND_INK.dark;
 const inkDark = (glow) => ({ ink: GROUND_INK.dark, halo: SAND_PAPER, glow: Math.round(glow * 4) / 4 });
 
 // lumAt(x, z) → the ground's luminance at a world spot, or null (no height field: every name navy on cream, which reads anywhere);
