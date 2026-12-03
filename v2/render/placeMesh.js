@@ -31,8 +31,8 @@ export const PLACE = Object.freeze({ propsM: 1400,   // beyond this the beach ge
 export const CLOTH = Object.freeze({ striped: 16, towel: 32, canvas: 1, popTop: 11 });
 export const CAST_FLOATS = 7;   // a cast vertex: x, the height over the plane, z, the plane (a, gx, gz), the sun it stops
 const PATCH_M = 3;   // a group's sand patch: nine heights on this grid (tools/v2-places-bake.mjs PATCH)
-const UMBRELLA_COLOURS = [0, 0, 1, 2, 3, 4, 5, 6, 7, 9, 12, 15, 8, 10], CANOPY_COLOURS = [11, 0, 3, 8, 15, 10, 0, 14], TOWEL_COLOURS = [0, 2, 4, 6, 9, 10, 12, 13, 14, 15, 1, 8, 3, 10], CHAIR_COLOURS = [0, 2, 3, 4, 6, 8, 10, 12];
-const COOLERS = [3, 2, 5, 5, 4];   // the hull part's colours (render/harbour.js CRAFT_HEX): teal, red, an old white, olive
+const UMBRELLA_COLOURS = [0, 0, 5, 2, 3, 4, 5, 6, 7, 9, 12, 15, 8, 10], CANOPY_COLOURS = [11, 0, 3, 8, 15, 10, 0, 14], TOWEL_COLOURS = [0, 2, 4, 6, 9, 10, 12, 13, 14, 15, 1, 8, 3, 10], CHAIR_COLOURS = [0, 2, 3, 4, 6, 8, 10, 12];
+const COOLERS = [3, 2, 4, 3, 5, 4];   // the hull part's colours (render/harbour.js CRAFT_HEX): teal, red, an old white, olive
 
 // the cast shadows' sink: a triangle per outline piece, each vertex its height over its group's ground plane
 function makeCast(ox, oz) {

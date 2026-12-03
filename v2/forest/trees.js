@@ -415,8 +415,8 @@ function buildAspen(layer, S, shape) {
   const lobes = [], NLB = 6;
   for (let l = 0; l < NLB; l++) {
     const t = (l + 0.15 + 0.7 * rnd()) / NLB, y = S.y0 - 0.05 + (0.93 - S.y0 + 0.05) * t, a = l * 2.39996 + rnd() * 1.2;
-    const wide = Math.sin(Math.PI * Math.min(1, 0.18 + 0.82 * t) ** 0.8) ** 0.7, off = S.rx * (0.28 + 0.4 * rnd()) * wide, ax = axis(y);
-    lobes.push({ c: [ax[0] + Math.cos(a) * off, y, ax[1] + Math.sin(a) * off], rx: S.rx * (0.5 + 0.38 * rnd()) * (0.45 + 0.75 * wide), ry: S.ry * (0.24 + 0.16 * rnd()), thin: l === 0 ? 0.55 : 0 });
+    const wide = Math.sin(Math.PI * Math.min(1, 0.18 + 0.82 * t) ** 0.8) ** 0.7, off = S.rx * (0.3 + 0.5 * rnd()) * wide, ax = axis(y);
+    lobes.push({ c: [ax[0] + Math.cos(a) * off, y, ax[1] + Math.sin(a) * off], rx: S.rx * (0.42 + 0.3 * rnd()) * (0.45 + 0.75 * wide), ry: S.ry * (0.2 + 0.14 * rnd()), thin: l === 0 ? 0.55 : 0 });
   }
   const NL = 170;
   for (let i = 0; i < NL; i++) {

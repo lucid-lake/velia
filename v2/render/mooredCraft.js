@@ -19,7 +19,7 @@ const REC = 7;   // vec4 per instance: three rows of her pose (× her scale), (h
 // rail and the scuppers, a wider scum band, a faded stripe and cover, greyed vinyl; her outboard is drawn at `outboard` of the
 // mesh's size about its clamp (a 90 to 115 hp on a 20 ft runabout) with a cowl in charcoal, grey or off-white. Elsewhere the wear
 // is 0 and every term is the showroom's.
-export const MOORED_WEAR = Object.freeze({ boxes: Object.freeze([Object.freeze([-6000, -27000, 1000, -21000]), Object.freeze([11800, -7600, 14400, -4300])]), share: Object.freeze([0.45, 1]), outboard: 0.74 });
+export const MOORED_WEAR = Object.freeze({ boxes: Object.freeze([Object.freeze([-6000, -27000, 1000, -21000]), Object.freeze([11800, -7600, 14400, -4300])]), share: Object.freeze([0.45, 1]), outboard: 0.68 });
 export const wearAt = (r) => (r.kind !== 'ball' && MOORED_WEAR.boxes.some((b) => r.x > b[0] && r.x < b[2] && r.z > b[1] && r.z < b[3]) ? +(MOORED_WEAR.share[0] + (MOORED_WEAR.share[1] - MOORED_WEAR.share[0]) * r.phase).toFixed(3) : 0);
 // the transom's z and the outboard's foot (mesh m) of the kinds that carry one on the transom
 const OUTBOARD = { bowrider: [CRAFT_HULLS.power.L / 2, CRAFT_HULLS.power.sheer], covered: [CRAFT_HULLS.power.L / 2, CRAFT_HULLS.power.sheer], pontoon: [PONTOON.L / 2, PONTOON.deckY - 0.1] };
@@ -41,7 +41,6 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     // (more at the back than the sides), the crown tipped forward, the cheeks eased in under the split line
     let c = vec3f(0.0, w3.z, w3.y); var d = q - c; let up = d.y - 0.36;
     let k = smoothstep(0.3, 0.82, d.y); let ax = 0.38;
-    d.y += 0.14 * k;   // a taller hood than it is wide
     d.x *= 0.92 - 0.4 * k * k - 0.12 * (1.0 - smoothstep(0.0, 0.14, abs(up))) * step(0.3, d.y);
     d.z = ax + (d.z - ax) * (1.0 - 0.3 * k * k) - 0.09 * k;
     d.y -= 0.05 * k * smoothstep(0.1, 0.45, d.z - ax) + 0.03 * k * (d.x * d.x) * 12.0;
@@ -128,19 +127,25 @@ fn litM(v: CV) -> vec3f {
       let g = abs(fract(vec2f(lp.x + lp.z, lp.x - lp.z) * 28.0) - 0.5); let fw = max(fwidth(lp.x * 28.0), 1e-3);
       let dia = (1.0 - smoothstep(0.0, 0.08 + fw, min(g.x, g.y))) * (1.0 - smoothstep(0.3, 0.6, fw));
       alb = vec3f(0.7, 0.69, 0.66) * (1.0 - 0.1 * dia); rough = 0.8; spK = 0.45;
-      if (wear > 0.0) { alb = mix(alb, vec3f(0.33, 0.32, 0.28), wear * (0.55 + 0.35 * smoothstep(0.4, 0.75, vn3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0))))) * pit; }   // trodden and weathered
+      if (wear > 0.0) { alb = mix(alb, vec3f(0.5, 0.45, 0.35), wear * (0.3 + 0.35 * smoothstep(0.4, 0.75, vn3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0))))) * pit; }   // a sand-tan non-skid, trodden darker where feet land
     }
     case ${SLOT.liner}u: { let well = smoothstep(0.0, 0.5, ${f(CRAFT_HULLS.power.sheer)} - lp.y); alb = vec3f(0.76, 0.75, 0.72) * (1.0 - 0.2 * well); rough = 0.5; spK = 0.6;
       if (wear > 0.0) {   // the well's liner: scuffed, footmarks and a tide of dirt on the sole, mould creeping up from the corners
         let dirt = smoothstep(0.35, 0.8, vn3(lp * vec3f(3.0, 1.5, 2.0) + vec3f(own * 19.0)));
-        alb = mix(alb, vec3f(0.3, 0.29, 0.26), wear * (0.45 + 0.3 * well + 0.2 * dirt)) * pit; rough = 0.62 + 0.2 * dirt; spK = 0.4; } }
+        alb = mix(alb, vec3f(0.3, 0.29, 0.26), wear * (0.45 + 0.3 * well + 0.2 * dirt)) * pit; rough = 0.62 + 0.2 * dirt; spK = 0.4;
+        // the sole and the seat bases' tops: marine carpet in the stripe's colour, sun-faded and matted (a runabout of her years)
+        let rug = smoothstep(0.75, 0.95, n.y) * smoothstep(0.2, 0.45, well);
+        let pile = mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.33))), 0.55) * 0.55 + vec3f(0.035, 0.033, 0.03);
+        alb = mix(alb, pile * (0.75 + 0.5 * vn3(lp * 60.0)) * (0.8 + 0.3 * dirt) * mix(1.0, pit, 0.6), rug); rough = mix(rough, 0.98, rug); spK = mix(spK, 0.08, rug); } }
     case ${SLOT.mat}u: { alb = vec3f(0.22, 0.15, 0.09) * (0.85 + 0.3 * ch3(floor(lp * 30.0))); rough = 0.9; spK = 0.2; }   // the swim platform's teak-look mat
     case ${SLOT.glass}u: { alb = vec3f(0.02, 0.025, 0.03); rough = 0.06; spK = 1.1;
       if (wear > 0.0) { let haze = smoothstep(0.3, 0.8, vn3(lp * vec3f(4.0, 3.0, 4.0) + vec3f(own * 7.0))); alb = mix(alb, vec3f(0.16, 0.17, 0.17), wear * (0.35 + 0.4 * haze)); rough = 0.1 + 0.3 * wear * haze; spK = 0.9; } }   // an acrylic screen crazed and water-spotted
     case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67); rough = 0.6; spK = 0.5;   // cream vinyl
       if (wear > 0.0) {   // marine vinyl after its summers: yellowed cream (some re-covered in a grey), pleats sewn across each cushion with
                           // dirt in the stitching, the tops bleached, a satin sheen left on the bolsters
-        let tone = mix(vec3f(0.6, 0.55, 0.44), vec3f(0.36, 0.38, 0.4), step(0.6, own));
+        var tone = mix(vec3f(0.66, 0.6, 0.47), vec3f(0.5, 0.47, 0.41), step(0.6, own));
+        let acc = smoothstep(0.1, 0.12, abs(fract(lp.x * 1.72 + 0.5) - 0.5)) ;   // the cushions' middle panels in the stripe's colour, faded
+        tone = mix(mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.33))), 0.4) * 0.8 + vec3f(0.05), tone, mix(1.0, acc, step(0.35, own)));
         let fw = max(fwidth(lp.z) * 9.0, 1e-3); let pleat = (1.0 - smoothstep(0.03, 0.07 + fw, abs(fract(lp.z * 9.0) - 0.5))) * (1.0 - smoothstep(0.25, 0.6, fw));
         alb = mix(alb, tone, min(1.0, wear * 0.9)) * (0.9 + 0.12 * vn3(lp * 5.0)) * (1.0 - 0.3 * pleat) * mix(1.0, pit, 0.8);
         rough = 0.5 + 0.2 * vn3(lp * 3.0 + vec3f(own)); spK = 0.5; } }
@@ -151,13 +156,13 @@ fn litM(v: CV) -> vec3f {
         alb *= pit;
         if (lp.z > p3.y + 0.004) {   // the cowl: a moulded hood in satin paint, a pale decal band round it under the crown, the air intake's dark louvres
                                      // aft, the split line; the leg and the bracket a flat dark grey
-          let hy = lp.y - p3.z; let base = select(select(vec3f(0.045, 0.047, 0.05), vec3f(0.11, 0.12, 0.135), own > 0.5), vec3f(0.2, 0.2, 0.19), own > 0.85);
+          let hy = lp.y - p3.z; let base = select(select(vec3f(0.022, 0.023, 0.026), vec3f(0.05, 0.053, 0.06), own > 0.6), vec3f(0.17, 0.17, 0.16), own > 0.93);   // black, a charcoal, rarely an old off-white
           let hood = smoothstep(0.3, 0.34, hy);
           let band = smoothstep(0.6 - aaY, 0.6 + aaY, hy) * (1.0 - smoothstep(0.66 - aaY, 0.66 + aaY, hy)) * step(0.3, fract(own * 3.0));
           let split = 1.0 - smoothstep(0.0, 0.012 + aaY, abs(hy - 0.4));
           alb = base * (0.9 + 0.15 * vn3(lp * 6.0)) * (1.0 - 0.5 * split);
           alb = mix(alb, mix(vec3f(0.42, 0.43, 0.44), vec3f(0.3, 0.07, 0.05), step(0.7, fract(own * 5.3))), band * hood * 0.8);
-          rough = mix(0.6, 0.32 + 0.15 * vn3(lp * 9.0), hood); spK = mix(0.4, 0.85, hood);
+          rough = mix(0.6, 0.42 + 0.15 * vn3(lp * 9.0), hood); spK = mix(0.4, 0.55, hood);
         }
       } }
     case ${SLOT.metal}u: { alb = vec3f(0.75, 0.76, 0.78); rough = 0.22; metal = 0.9;
