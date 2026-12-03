@@ -79,7 +79,9 @@ test('the Keys page: a Tessie tab only where she is playable; every key she acts
   const listed = new Set(KEY_TESSIE.rows.flatMap((r) => r.codes));
   assert.deepEqual([...TESSIE_KEYS].filter((c) => !listed.has(c)).sort(), [], 'every key of hers listed');
   assert.deepEqual([...listed].filter((c) => !TESSIE_KEYS.has(c)).sort(), [], 'every listed key acts');
-  assert.ok(KEY_TESSIE.rows.find((r) => r.codes.includes('KeyT')), 'T: the swap');
+  assert.ok(!KEY_TESSIE.rows.some((r) => r.codes.includes('KeyT')), 'T is not hers: the activity switch\'s');
+  assert.match(html, /data-row="switch"/, 'T, the activity switch, on the Sail tab where she is playable');
+  assert.doesNotMatch(keysPageHtml({ table: keyTable({ tessie: false }) }), /data-row="switch"/, 'one activity: no T');
 });
 
 test('the phone\'s load advice is two short sentences', () => {

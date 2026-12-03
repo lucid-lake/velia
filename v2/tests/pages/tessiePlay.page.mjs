@@ -2,13 +2,14 @@
 //   the panel: the waters row is a plain label, one conditions row (the clock, the weather, the wind); the Boat plate offers Tessie; picked, the
 //     mode pill goes (one way to play: owner, 2026-11-20) and Set sail reads Dive in; back on the Halcyon the pill and its lit mode return; Dive in starts you as her (the menu's entry), the Halcyon 150 m off
 //     with the skipper aboard, a sailboat laid ahead within 10 s
-//   the swap: she shows herself near the boat and the skipper's line says "Tessie's up. [T] to be her." (no pill); T swaps you in (her dial, the folded cockpit's flag),
-//     T swaps back (the boat's hands again)
+//   the activity switch: she shows herself near the boat and no line invites you (no "Tessie's up."); her player chunk is not fetched
+//     until T; a tap on T glides you down to her (her dial, the folded cockpit's flag); holding T lists the activities on the skipper's
+//     line and 1 gives the Halcyon back (the boat's hands again)
 //   the controls (the owner's final scheme; phase 2a's climb rate): C near or far; a drag down and W take her under and the eye
 //     goes under with her (the eye-under flag), a drag up brings her up (the flag off); Q dives, E comes up; Space with nothing in
 //     reach is the snap; a knockdown: a sailboat of the busy lake ahead, W and Space when the corners turn amber (locked): over past 55°, and still capsized on camera 30 s later (owner: "they stay capsized")
 //   her mark: the live map's card on her water offers Be Tessie; it moves you there and you are her
-//   a tablet: the line reads "Tessie's up. Tap here to be her." and is the tap target (44 px or more); the tap swaps her in
+//   a tablet: no invite line; in from the activity switch (the menu's entry), her floating stick, Bite and the look drag
 //   a phone: no play as Tessie at all (no hook, no Tessie cell, no line)
 // Run by `npm run test:pages:v2 -- tessiePlay`, or node v2/tests/pages/tessiePlay.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -35,22 +36,16 @@ async function open(q, { init = null, ...opts } = {}) {
   await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 });
   return { ctx, page, errors };
 }
-// the skipper's line while she shows herself (v2/living/tessiePlayer.js createBeLine): up on the hint row, no pill
 // a skipper who has taught the boat already: the tips store on (once=1) with every first-time boat TIP marked seen (not hers), so no
-// boat tip takes the row and its 20 s gap while she shows herself. Her line waits for a quiet moment (the lean rules, by design): with
-// once=0 the untrimmed boat's first tip (about 2 s) held the row to about 22 s of her 25 s sighting, and the next boat tip (irons)
-// raced her line for that slot; on a loaded machine it won and the line never came
+// boat tip takes the row while she shows herself (the hold-T list and her own tips read clean)
 const QUIET = { fn: ([key, kinds]) => { try { localStorage.setItem(key, JSON.stringify(kinds)); } catch {} },
   arg: [LEAN.storeKey, Object.keys(LEAN_CLASS).filter((k) => LEAN_CLASS[k] === TIP && !k.startsWith('tip.tessie'))] };
 const QQ = Q.replace('once=0', 'once=1');
 const BAY = '&birth=fannette';   // her water (Off Fannette), pinned (it is also the first visit's start)
 const OFF = '&tessierpg=0';   // the RPG is on by default; this file checks today's four-slot HUD (the RPG's own: tessieRpg.page.mjs)
-const BE_UP = () => window.__velia.tessiePlay?.pill && /Tessie.s up\./.test(document.querySelector('.lk-hint .row.in')?.textContent ?? '');
-// the line's facts, read in the frame it is found (a loaded machine: a later read can meet the next line)
-const beLine = (page) => page.waitForFunction(() => { const r = document.querySelector('.lk-hint .row.in'), b = r?.getBoundingClientRect();
-  if (!window.__velia.tessiePlay?.pill || !/Tessie.s up\./.test(r?.textContent ?? '')) return null;
-  return { text: (r?.textContent ?? '').replace(/\s+/g, ' ').trim(), caps: [...(r?.querySelectorAll('.cap') ?? [])].map((c) => c.textContent), tap: r?.dataset.tap != null, h: Math.round(b?.height ?? 0), top: Math.round(b?.top ?? -1),
-    pe: r ? getComputedStyle(r).pointerEvents : null, barB: Math.round(document.querySelector('.lk-view')?.getBoundingClientRect().bottom ?? -1), pill: !!document.querySelector('#lk-tplay .tp-be') }; }, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => ({}));
+// she shows herself near the boat (the creature's own state; her player is not read, so nothing of it is fetched)
+const SHOWN = () => { const st = window.__velia.tessie?.sim?.state, b = window.__velia.boat?.sim?.state, n = st?.nose; return !!(st?.visible && n && b && Math.hypot(n.x - b.x, n.z - b.z) < 300); };
+const INVITE = () => /Tessie.s up|to be her/.test(document.querySelector('.lk-hint')?.textContent ?? '');
 const stats = (page) => page.evaluate(() => window.__velia.tessiePlay?.stats() ?? null);
 try {
   // ---- the panel and Dive in ----
@@ -113,11 +108,11 @@ try {
   {
     const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}${BAY}`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
-    const up = await page.waitForFunction(BE_UP, null, { timeout: 120000 }).then(() => true, () => false);
-    check(up, 'swap: she shows herself near the boat, the skipper\'s line says so');
-    // owner, 2026-11-24: one skipper line, not a pill: "Tessie's up. [T] to be her.", the cap inline, on the hint row under the bar
-    const be = await beLine(page);
-    check(/^Tessie's up\. ?T to be her\.$/.test(be.text) && be.caps.join() === 'T' && !be.tap && !be.pill && be.barB > 0 && be.top >= be.barB && be.top < be.barB + 60, `the line: "Tessie's up. [T] to be her." on the skipper's row under the bar, no pill (${JSON.stringify(be)})`);
+    const up = await page.waitForFunction(SHOWN, null, { timeout: 120000 }).then(() => true, () => false);
+    check(up, 'she shows herself near the boat');
+    await page.waitForTimeout(3000);
+    const cold = await page.evaluate(() => ({ loaded: !!window.__velia.activities?.loaded('tessie'), invite: /Tessie.s up|to be her/.test(document.querySelector('.lk-hint')?.textContent ?? ''), as: window.__velia.played.as }));
+    check(!cold.loaded && !cold.invite && cold.as === 'boat', `the switch: no invite line, her player not fetched before T (${JSON.stringify(cold)})`);
     // owner, 2026-11-21: the boat's instruments showed while you were her. The boat's HUD is the two dials (the wind dial .lk-cv, the
     // chart dial .lk-chart .small; ui/dials.js), PRO's layer on them; Pro puts the boat's HUD up first
     const DIALS = ['.lk-cv', '.lk-chart .small'];
@@ -127,7 +122,8 @@ try {
     const sail = await page.waitForFunction(SAIL_DIALS, null, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
     check(DIALS.every((q) => hud0.includes(q)), `the boat's HUD: the dials up as the Halcyon with Pro (${JSON.stringify(hud0)})`);
     await page.keyboard.press('KeyT');
-    const inT = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 8000 }).then(() => true, () => false);
+    const inT = await page.waitForFunction(() => window.__velia.played.as === 'tessie' && window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 15000 }).then(() => true, () => false);
+    check(inT && (await stats(page))?.entry === 'swap', `the switch: a tap on T fetches her and glides down to her (${(await stats(page))?.entry})`);
     const h = await page.evaluate(() => ({ attr: document.documentElement.hasAttribute('data-tessie-play'), dial: !document.querySelector('#lk-tplay .tp-dial')?.hidden, sw: !!document.querySelector('.lk-view .lk-tsw'), driven: window.__velia.boat.sim.driven }));
     check(inT && h.attr && h.dial && h.sw && h.driven, `swap: T swaps you in: her dial, the Halcyon | Tessie switch, the skipper has the boat (${JSON.stringify(h)})`);
     // decisions A + D: Halcyon | Tessie, Tessie lit amber
@@ -283,9 +279,15 @@ try {
     check(kd.max > 55 * Math.PI / 180 && down.capsized && down.heel > 70 * Math.PI / 180, `knockdown: over to ${(kd.max * 180 / Math.PI).toFixed(0)}°, still capsized 30 s on (${JSON.stringify(down)})`);
     check(down.target !== kd.id, 'knockdown: a capsized boat is no target');
     await page.evaluate(() => window.__velia.m4.ui.setPro(true));
-    await page.keyboard.press('KeyT');
+    // hold T: the activities on the skipper's line, each with its number; 1 while T is held gives the Halcyon back
+    await page.keyboard.down('KeyT');
+    const list = await page.waitForFunction(() => { const r = [...document.querySelectorAll('.lk-hint .row.in')].find((x) => /Sail/.test(x.textContent) && /Tessie/.test(x.textContent)); return r ? { text: r.textContent.replace(/\s+/g, ' ').trim(), caps: [...r.querySelectorAll('.cap')].map((c) => c.textContent) } : null; }, null, { timeout: 4000 }).then((x) => x.jsonValue(), () => null);
+    check(!!list && list.caps.join() === 'T,1,2' && /Tessie \(now\)/.test(list.text), `hold T: the list on the skipper's line (${JSON.stringify(list)})`);
+    await page.keyboard.press('Digit1'); await page.keyboard.up('KeyT');
     const back = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'boat' && !window.__velia.boat.sim.driven && !document.documentElement.hasAttribute('data-tessie-play'), null, { timeout: 8000 }).then(() => true, () => false);
-    check(back, 'swap: T again gives you the Halcyon back (the boat\'s hands, the cockpit)');
+    check(back, 'hold T + 1: the Halcyon back (the boat\'s hands, the cockpit)');
+    const dash = await page.evaluate(() => window.__velia.tessiePlay.stats().ctl.dash);
+    check(!dash, 'the 1 pressed with T held is the switch\'s, never her dash');
     // the dials come back at once (Calm may dim them after its idle, never hides them)
     const dialsBack = await page.waitForFunction((qs) => qs.every((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05)), DIALS, { timeout: 3000 }).then(() => true, () => false);
     check(dialsBack, `given back: the dials return (${JSON.stringify(await boatHud())})`);
@@ -297,14 +299,12 @@ try {
     const { ctx, page, errors } = await open(`${QQ}&tessie=now&touch=1${BAY}`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
     const sailT = await page.waitForFunction(SAIL_DIALS, null, { timeout: 60000 }).then((h) => h.jsonValue(), () => null);
-    // read the line and tap it in the frame it is found (a loaded machine: a later read can meet the next line)
-    const tl0 = await page.waitForFunction(() => { const r = document.querySelector('.lk-hint .row.in'); if (!window.__velia.tessiePlay?.pill || !/Tessie.s up\./.test(r?.textContent ?? '')) return null;
-      const b = r.getBoundingClientRect(), out = { text: r.textContent.replace(/\s+/g, ' ').trim(), caps: r.querySelectorAll('.cap').length, tap: r.dataset.tap != null, pe: getComputedStyle(r).pointerEvents, h: Math.round(b.height), pill: !!document.querySelector('#lk-tplay .tp-be') };
-      const x = b.left + b.width / 2, y = b.top + b.height / 2; out.hit = document.elementFromPoint(x, y)?.closest?.('.lk-hint .row') === r;   // the line is what a finger there touches
-      r.click(); return out; }, null, { timeout: 120000 }).then((h) => h.jsonValue(), () => ({}));
-    check(tl0.text === "Tessie's up. Tap here to be her." && !tl0.caps && tl0.tap && tl0.pe === 'auto' && tl0.hit && tl0.h >= 44 && !tl0.pill, `tablet: "Tessie's up. Tap here to be her.", the line its own tap target, ${tl0.h} px high (${JSON.stringify(tl0)})`);
-    const tapped = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 8000 }).then(() => true, () => false);
-    check(tapped && (await stats(page))?.entry === 'swap', 'tablet: a tap on the line swaps her in');
+    await page.waitForFunction(SHOWN, null, { timeout: 120000 }).catch(() => {});
+    await page.waitForTimeout(3000);
+    check(!(await page.evaluate(INVITE)), 'tablet: no invite line while she shows herself');
+    const went = await page.evaluate(async () => (await window.__velia.activities.enter('tessie', { entry: 'menu' })));
+    const tapped = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 15000 }).then(() => true, () => false);
+    check(tapped && went?.ok, `tablet: in from the activity switch (${JSON.stringify(went)})`);
     const t = await page.evaluate(() => { const L = document.querySelector('#lk-tplay .tp-lunge'); return { shown: !document.querySelector('#lk-tplay .tp-touch')?.hidden, bite: L ? Math.round(L.getBoundingClientRect().width) : 0, word: L?.textContent, dive: !!document.querySelector('#lk-tplay .tp-dive'), keys: !!document.querySelector('#lk-tplay .tp-legend')?.getClientRects().length }; });
     check(t.shown && t.bite === 104 && t.word === 'Bite' && !t.dive && !t.keys, `tablet: the stick's zone, one Bite button (${t.bite} px), no Dive, no key line (${JSON.stringify(t)})`);
     const v0 = (await stats(page))?.ctl?.want ?? 0;

@@ -58,8 +58,7 @@ export const LEAN_CLASS = Object.freeze({
   // play as Tessie (v2/living/tessiePlayer.js tip(); the UI audit, owner 2026-11-21: every line of hers is the skipper's line): her
   // first-time teaching lines, once ever, under the same 20 s gap and busy rule; no status lines ("Got them!", "Next time…" are gone)
   'tip.tessie.swim': TIP, 'tip.tessie.dive': TIP, 'tip.tessie.dash': TIP, 'tip.tessie.look': TIP,
-  // "Tessie's up. [T] to be her." (tessiePlayer.js createBeLine): a TIP that may come back (LEAN_REPEAT), retired for good by the first swap
-  'tip.tessie.be': TIP,
+  'act.pick': MUST,   // the activity list while T is held (engine/activitySwitch.js): at once, gone when T is let go
   // the Tessie RPG's level-up (v2/sim/tessieLevelUp.js, ?tessierpg=1): "Level N: pick one skill to grow: [1] or [2].", a TIP that comes back while a
   // point waits (its own cadence: still 2 s, at most every 60 s, at most 3 reminders a session, reset by a new level); it jumps the gap (LEAN_JUMP)
   'tip.tessie.level': TIP,
@@ -82,6 +81,7 @@ export const LEAN_CLASS = Object.freeze({
   'tip.tessie.marked': TIP,   // a boat Sonar marked or Lure called pays half again (v2/sim/tessieBounty.js marked), once ever
   'tip.tessie.locked': TIP,   // the same boat wrecked again within 2 min pays half (v2/sim/tessieBounty.js repeatS)
   // a press or a tap refused, with the way out (the planner, the double-tap mark, the pilot)
+  'helm.point': MUST,   // a point of sail set (1–5, ui/sailPoints.js) or G refused: the answer to the press, at once
   'mark.set': MUST,   // "Mark set. Click NAV to sail there.": the answer to a double-click; said at once
   'tessie.cheat': MUST,
   'tessie.sonar': MUST,   // skills v2's Sonar: "Sonar: 6 boats found for 8 s." (v2/sim/tessieSonar.js sonarLine), the answer to the player's own key   // Tessie's cheat mode on or off (v2/sim/tessieCheat.js): the answer to the code the player typed
@@ -111,13 +111,12 @@ export const COACH_HINTS = Object.freeze(['pull', 'ease', 'irons', 'heavy']);   
 // A TIP that may show again (a nudge, not a lesson): at most max times a session, never within everyS of its own last showing, and
 // never once retired (lean.retire(kind): the player did it; kept in the same store as the once-ever marks). The gap and busy rules hold (a LEAN_JUMP kind: below).
 // A TIP that is the only door into a feature (it must not miss a whole moment): it jumps the gapS rule, and a busy() moment holds it
-// for at most busyMaxS of asking (then it shows anyway); the MUST hold, once-ever, retire and LEAN_REPEAT rules hold. "Tessie's up.
-// [T] to be her." (a sighting lasts seconds: the 20 s gap after any line, or a long tack, used to drop the whole sighting)
+// for at most busyMaxS of asking (then it shows anyway); the MUST hold, once-ever, retire and LEAN_REPEAT rules hold.
 // afterS: a LEAN_JUMP kind still waits this long after the last line, so the line it follows is read (0: none). The level-up line
 // ("Level N: pick one skill to grow: [1] or [2].") is the only door to the pick (a press picks only while it is up), so it jumps the gap
 // too: a why-line or a first-time line that took the row a moment before no longer holds it back 20 s (it waits out a note's 7 s)
-export const LEAN_JUMP = Object.freeze({ 'tip.tessie.be': Object.freeze({ busyMaxS: 3 }), 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
-export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.be': Object.freeze({ everyS: 0, max: Infinity }), 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
+export const LEAN_JUMP = Object.freeze({ 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
+export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
   ...Object.fromEntries(['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
 // A line that arrives with no kind (the shared modules that never pass one: the bar's say, the Calm HUD's line, the logbook's find,
 // the practice marks, the kayaks' and Tessie's call-outs): its kind by its text. The few that teach or must be acted on are named;

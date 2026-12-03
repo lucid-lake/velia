@@ -5,11 +5,12 @@
 // ui/seamanship.js (I, + −, 0, J, Y), ui/captain.js (B), src/ui/chartplotter.js (N), src/ui/calmHud.js (H: a tap folds the cockpit),
 // src/ui/home.js (Esc), cruise/index.js (Cruise's C, Shift+C, V, [ ]; its P photo never fires: src/sail/keys.js CRUISE_KEYMAP has no P).
 // Off the keyboard, on screen only: the jib's own sheet in basic (its winch), L (the logbook), O (VHF), M (sound), ` (the top bar's
-// Cruise ⇄ Sail), 1–4 (the Conditions sheet), K (REEF), WING (Pro), U (MOOR); no key for the gennaker (round 2: the crew flies it; Pro's R/F trim it); gone: Shift+C chase, the H list and H+5/6/7, ?, Shift+F,
+// Cruise ⇄ Sail), the wind level (the Conditions sheet; 1–5 are Sail's points of sail now), K (REEF), WING (Pro), U (MOOR); no key for the gennaker (round 2: the crew flies it; Pro's R/F trim it); gone: Shift+C chase, the H list and H+5/6/7, ?, Shift+F,
 // V in Sail. The AUTO button has no key (ui/autopilot.js); a steering key takes the helm back from it.
 // A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyC' for a shifted one), v a short verb
 // (words.js markup glosses on hover), g a note on the row's title, a the mouse or touch way (the Mouse, touch tab).
-// modes: where it acts ('sail' covers Regatta: a race is Sail's page); pro: true only in Pro, false only without.
+// modes: where it acts ('sail' covers Regatta: a race is Sail's page); pro: true only in Pro, false only without; act: the activity whose
+// own number keys the row is (engine/activities.js keys): 1–5 belong to an activity, never to the whole page, and T to the switch alone.
 import { PILOT_LABEL } from './pilotLabel.js';   // the autopilot button's name (NAV)
 
 const SR = ['sail'], ALL = ['sail', 'cruise'];
@@ -17,6 +18,8 @@ const KEY_GROUPS = [
   { id: 'helm', title: 'Helm', rows: [
     { id: 'steer', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], alt: ['←', '→'], v: 'steer', g: `a hand on the helm lets ${PILOT_LABEL} go`, a: 'drag or scroll the wheel', modes: SR },
     { id: 'tack', k: ['Space'], codes: ['Space'], v: 'the assist', g: 'the round key\'s word now, the whole manoeuvre for you: Tack, Gybe, Free (out of irons), Refloat (kedges her off); again cancels', a: 'the round key on the wheel\'s hub', modes: SR },
+    { id: 'gybe', k: ['G'], codes: ['KeyG'], v: 'gybe', g: 'downwind only; Space is the assist: the tack upwind, the gybe downwind', modes: SR },
+    { id: 'points', k: ['1–5'], codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], v: 'point of sail', g: '1 close-hauled, 2 beam reach, 3 broad reach, 4 heave to, 5 hold this wind angle; on the tack she is on, following the shifts; a hand on the helm takes over', modes: SR, act: 'sail' },
     { id: 'auto', k: ['click'], codes: [], v: PILOT_LABEL, g: 'the crescent beside the round key holds her course, or sails to a mark set; no key', a: `the ${PILOT_LABEL} crescent`, modes: SR },
   ] },
   { id: 'sails', title: 'Sails', rows: [
@@ -85,18 +88,22 @@ export const FLAT_ROWS = [
   ['Menu, chart', 'tap Menu, top left: the chart is the menu'],
 ];
 // Play as Tessie (living/tessiePlayer.js TESSIE_KEYS; the UI audit, owner 2026-11-21): her own tab, only where feature('playTessie') is on
-// (front.js keyTable); the boat's keys do nothing while you are her. T is the swap both ways: in Sail it becomes her while she shows
-// herself (the skipper's line says "Tessie's up. [T] to be her."), as her it gives the Halcyon back. The words are her legend's (ui/tessieHud.js LEGEND).
+// (front.js keyTable); the boat's keys do nothing while you are her. T is the activity switch's (KEY_SWITCH), not hers. The words are her legend's (ui/tessieHud.js LEGEND).
 export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', note: 'Drag to look. Esc opens the menu.', rows: [
   { id: 't-swim', k: ['WASD'], codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], alt: ['↑', '↓', '←', '→'], v: 'swim', g: 'about the camera: W away from it', modes: ['tessie'] },
-  { id: 't-dash', k: ['1', '⇧'], codes: ['Digit1', 'ShiftLeft', 'ShiftRight'], v: 'dash', g: 'a burst of speed, then a cooldown', modes: ['tessie'] },
+  { id: 't-dash', k: ['1', '⇧'], codes: ['Digit1', 'ShiftLeft', 'ShiftRight'], v: 'dash', g: 'a burst of speed, then a cooldown', modes: ['tessie'], act: 'tessie' },
   { id: 't-bite', k: ['Space', 'click'], codes: ['Space'], v: 'bite', g: 'Space, or a left click on the water', modes: ['tessie'] },   // no F (owner, 2026-11-24)
   { id: 't-updown', k: ['E', 'Q'], codes: ['KeyE', 'KeyQ'], v: 'up, down', g: 'held', modes: ['tessie'] },
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
-  { id: 't-swap', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'Sail ⇄ Tessie (in Sail, while she shows herself)', modes: ['sail', 'tessie'] },
 ] };
+// the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it. Listed where more than one
+// activity is offered (keyTable({ tessie }))
+export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'a tap: back and forth between the last two (Sail, Tessie); hold T and press a number: 1 Sail, 2 Tessie', modes: ['sail', 'cruise', 'tessie'] };
 const KEY_COLUMNS = [['helm', 'sails', 'view'], ['engine', 'tools']];
 export const KEY_TABLE = { groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: KEY_FOOT, pro: KEY_PRO, extra: [KEY_CRUISE], hands: KEY_HANDS };
 // the Keys page's table for this device: Tessie's tab only where she is playable (src/core/features.js playTessie)
-export const keyTable = ({ tessie = false } = {}) => (tessie ? { ...KEY_TABLE, extra: [...KEY_TABLE.extra, KEY_TESSIE] } : KEY_TABLE);
+const KEY_ACTIVITY = { id: 'activity', title: 'Activity', rows: [KEY_SWITCH] };   // under Tools, in the second column's free room
+export const keyTable = ({ tessie = false } = {}) => (tessie ? { ...KEY_TABLE, groups: [...KEY_TABLE.groups, KEY_ACTIVITY], columns: [KEY_COLUMNS[0], [...KEY_COLUMNS[1], KEY_ACTIVITY.id]], extra: [...KEY_TABLE.extra, KEY_TESSIE] } : KEY_TABLE);
 export const KEY_ROWS = [...KEY_GROUPS.flatMap((g) => g.rows), ...KEY_FOOT, ...KEY_PRO.rows, ...KEY_CRUISE.rows, ...KEY_HANDS];
+// every row any table can show (the reserved-key test reads it)
+export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows];

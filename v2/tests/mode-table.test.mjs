@@ -41,14 +41,14 @@ test('a fake School row is listed by the readers, unedited', async () => {
 
 // mode-name literals ('sail', "cruise" …) in v2's code outside each mode's own folder, comments left out: file → count
 const NAMES = /(['"`])(sail|cruise|regatta|school|fly)\1/g;
-const OWN = ['cruise/', 'regatta/', 'engine/modes.js', 'tests/'];
+const OWN = ['cruise/', 'regatta/', 'engine/modes.js', 'engine/activities.js', 'tests/'];   // the activity table lists its modes by id, as the mode table does
 const ALLOW = {
   'audio/fireworks.js': 3, 'audio/music.js': 7, 'audio/playlist.js': 1, 'audio/tessieMix.js': 1, 'living/kayaks.js': 2,
   'living/tessie.js': 1, 'living/tessiePlayer.js': 6, 'main.js': 5, 'render/kayak/asset.js': 1, 'sim/birds.js': 1,
   'sim/boat.js': 2, 'sim/kayak-stroke.js': 2, 'sim/solids.js': 1, 'sim/tessieBounty.js': 2, 'sim/tessieBreach.js': 1, 'sim/tessieHits.js': 1, 'sim/tessieLure.js': 1, 'sim/tessiePounce.js': 1, 'sim/tessieRevenge.js': 3, 'sim/tessieSurge.js': 2,
   'sim/waymark.js': 2, 'sim/wind.js': 4, 'ui/autoReef.js': 1, 'ui/chart/chartModel.js': 1, 'ui/chart/liveChart.js': 3,
   'ui/arrival.js': 2, 'ui/chart/mapScreen.js': 1, 'ui/engagement.js': 1, 'ui/firstSail.js': 1, 'ui/flat.js': 13,
-  'ui/front.js': 3, 'ui/install.js': 2, 'ui/keyMap.js': 11, 'ui/metrics.js': 1, 'ui/plan.js': 9,
+  'ui/front.js': 3, 'ui/install.js': 2, 'ui/keyMap.js': 13, 'ui/metrics.js': 1, 'ui/plan.js': 9,
   'ui/sail.js': 15, 'ui/setup.js': 2, 'ui/tessieMark.js': 1, 'ui/thumb.js': 2, 'ui/topBar.js': 3,
 };
 const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'node_modules' ? [] : files(p)) : p.endsWith('.js') ? [p] : []; });

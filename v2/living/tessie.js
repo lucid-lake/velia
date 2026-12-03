@@ -24,8 +24,7 @@ import { NOTES } from '../../src/ui/skipper.js';   // the revenge's two spoken l
 import { createBehave } from '../sim/tessieBehave.js';   // M3: alongside and under the hull
 import { createCamCut } from '../sim/tessieCamCut.js';   // M3: Cruise's camera cut
 import { pickMoment, momentFlag, neckReady, glowShare, NECK } from '../stage/tessieMoments.js';   // M3: the rare moments' staging
-export { createTessiePlayer } from './tessiePlayer.js';
-import { createLureCrewRender } from '../render/lureCrew.js';   // skills v2's Lure: the lured boats' standing crew   // play as Tessie: the page's swap, her keys, camera and HUD (her chunk)
+import { createLureCrewRender } from '../render/lureCrew.js';   // skills v2's Lure: the lured boats' standing crew (play as Tessie is its own chunk: living/tessiePlay.js)
 
 const TESSIE_URL = new URL('../assets/tessie/tessie.glb', import.meta.url);
 

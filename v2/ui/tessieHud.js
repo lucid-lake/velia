@@ -66,7 +66,7 @@ export const LEGEND = Object.freeze([
   Object.freeze({ id: 'bite', word: 'Bite', caps: Object.freeze(['Space', 'click']), sep: '/', codes: Object.freeze(['Space']) }),   // or a left click on the water (living/tessiePlayer.js createClickBite)
   Object.freeze({ id: 'updown', word: 'Up / Down', caps: Object.freeze(['E', 'Q']), codes: Object.freeze(['KeyE', 'KeyQ']) }),
   Object.freeze({ id: 'view', word: 'View', caps: Object.freeze(['C']), codes: Object.freeze(['KeyC']) }),
-  Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']) }),   // back to your boat: its name, as the top bar's switch
+  Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']), switch: true }),   // back to your boat: its name, as the top bar's switch; T is the activity switch's (engine/activitySwitch.js: a tap, back to Sail)
 ]);
 // the RPG's skills after the dash, in their slots' order (skills v2): the actives Sonar and Lure (keys 2, 3), then the passives Nimble
 // and Pounce (round tiles marked AUTO, no key)
