@@ -20,7 +20,7 @@ test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, th
   for (const [vw, vh] of [[800, 600], [1024, 640], [700, 900], [1280, 460], [844, 390], [390, 844]]) {
     const L = bookLayout({ vw, vh });
     assert.equal(L.one, true, `${vw}×${vh}: one page`);
-    assert.ok(L.x + L.W + BOOK.tabW * L.s <= vw + 1 && L.y + L.H <= vh, `${vw}×${vh}: fits (${JSON.stringify(L)})`);
+    assert.ok(L.x + L.W + BOOK.tabWOne * L.s <= vw + 1 && L.y + L.H <= vh, `${vw}×${vh}: fits (${JSON.stringify(L)})`);
   }
   assert.equal(bookLayout({ vw: 1920, vh: 1080, narrow: true }).one, true, 'a phone\'s screen: one page');
   const a = bookLayout({ vw: 1920, vh: 1080 }), b = bookLayout({ vw: 1200, vh: 760 });
@@ -65,7 +65,7 @@ test('the sketch and the summary line', () => {
   const chart = { bounds: { x0: -1000, x1: 1000, z0: -1000, z1: 1000 }, shore: [[-900, -900], [900, -900], [900, 900], [-900, 900]], island: [[0, 0], [20, 0], [20, 20]], places: { island: { x: 10, z: 10 } } };
   const svg = sketchSvg({ chart, lines: [{ pts: [[0, 0], [200, 100], [400, 300]] }], names: [{ text: 'Fannette Island', x: 0, z: 0 }], found: () => true });
   assert.match(svg, /class="shore"/); assert.match(svg, /class="trk "/); assert.match(svg, /Fannette Island/); assert.match(svg, /N ↑/);
-  assert.equal(summaryLine({ dur: 46 * 60, dist: 5.8 * 1852, best: 6.4 * 0.514444 }), '46 min · 5.8 nm · best 6.4 kn');
+  assert.equal(summaryLine({ dur: 46 * 60, dist: 5.8 * 1852, best: 6.4 * 0.514444 }), '46 min sailed · 5.8 nm · best 6.4 kn');
 });
 
 test('the book: opens on its activity\'s tabs, Tab turns through the whole book, Esc closes, the skin swaps live', () => {

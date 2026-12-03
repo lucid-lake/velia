@@ -51,7 +51,7 @@ ${P}[data-build] .lk-card .lk-bld{left:20px;right:auto;width:calc(100% - var(--l
 ${P}[data-build=ready] .lk-card .lk-bld,${P} .lk-card .lk-bld-tag{display:none}
 /* a Help page (Tutorials, Controls, Setup, About …) covers the whole card: opaque and above the live chart, the modes and the ⋯ button (the live map's
    host sits in the card at z 3 since the map card, phase 2b, and showed through the pages' clear layer) */
-${P}[data-pg] .lk-pg{z-index:8;background:rgb(var(--lk-brand-navy))}
+${P}[data-pg] .lk-pg{z-index:8;background:var(--paper,rgb(var(--lk-brand-navy)))}   /* the page on the card's paper (sand: its ink is navy) */
 ${P}[data-pg] .lk-card .lk-pmore{display:none}
 /* the ⋯ menu: the card's links and foot in one list */
 ${P} .lk-card .lk-pmore{all:unset;box-sizing:border-box;position:absolute;z-index:5;top:8px;right:10px;width:48px;height:48px;border:1px solid var(--hair);border-radius:50%;background:var(--back);
