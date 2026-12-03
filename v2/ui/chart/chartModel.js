@@ -180,6 +180,9 @@ export const NAMES = Object.freeze([
   { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land' },
   { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
+  // the inland lakes the sailor layer draws as water (sailor.bin: NLCD still water above the lake): water names on their own surface
+  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', pond: true, alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
+  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', pond: true },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
 ]);
 

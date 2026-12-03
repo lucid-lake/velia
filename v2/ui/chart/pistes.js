@@ -137,7 +137,7 @@ const ISLAND_NAMES = new Set(['n-fannette', 'n-pl-teahouse']);   // a name that 
 export function onLand(heightAt, view, pad = 4) {
   return (n, bx) => {
     if (n.lake) return onWater(heightAt, view, bx, pad);
-    if (n.kind === 'water') return n.far || onWater(heightAt, view, bx, pad);   // a water name only on water (a far one: the far ground has no depth)
+    if (n.kind === 'water') return n.far || n.pond || onWater(heightAt, view, bx, pad);   // a water name only on water (a far one: the far ground has no depth)
     if (ISLAND_NAMES.has(n.id)) return true;   // an island's name sets over its water
     const x0 = bx[0] + pad, x1 = bx[2] - pad, y0 = bx[1] + pad, y1 = bx[3] - pad;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
