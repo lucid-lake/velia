@@ -8,9 +8,11 @@ import { createVoyageLog, placeName, windOf, courseOf, capList, VOYAGE, compass8
 const NAMES = [{ text: 'Fannette Island', x: 0, z: 0, cls: 'B' }, { text: 'Eagle Falls', x: -1000, z: 0, cls: 'B' }, { text: 'Emerald Bay', x: -300, z: 0, cls: 'A', kind: 'water' }];
 const store = () => { let d = {}; return { data: (k) => d[k] ?? null, setData: (k, v) => { d[k] = JSON.parse(JSON.stringify(v)); }, get raw() { return d; } }; };
 
-test('a place as written: the name near it, "off" it farther out, the region past that', () => {
-  assert.equal(placeName(100, 0, NAMES), 'Fannette Island');
-  assert.equal(placeName(0, 1200, NAMES), 'off Fannette Island');
+test('a place as written: "off" a name on land, a water\'s own name inside it, the region past that', () => {
+  assert.equal(placeName(100, 0, NAMES), 'off Fannette Island');
+  assert.equal(placeName(0, 1200, NAMES), '1.2 km off Fannette Island');
+  assert.equal(placeName(1000, -880, [{ text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' }]), 'The narrows');
+  assert.equal(placeName(1000, -1800, [{ text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' }]), 'near The narrows');
   assert.equal(placeName(0, 9000, NAMES), 'Emerald Bay');
   assert.equal(placeName(0, 9000, []), 'open water');
   assert.equal(compass8(180), 'S'); assert.equal(compass8(225), 'SW');
@@ -32,18 +34,22 @@ test('a voyage, row by row: cast off, a place, a find, a tack, the anchor; the s
   assert.equal(log.list().length, 0, 'not under way: no voyage');
   s.sog = 3; run(1);
   let v = log.current;
-  assert.ok(v && v.rows.length === 1 && v.rows[0].rm === 'Cast off.' && v.rows[0].place === 'Fannette Island' && v.rows[0].course === null && v.rows[0].from, `cast off (${JSON.stringify(v?.rows)})`);
+  assert.ok(v && v.rows.length === 1 && v.rows[0].rm === 'Cast off.' && v.rows[0].place === 'off Fannette Island' && v.rows[0].course === null && v.rows[0].from, `cast off (${JSON.stringify(v?.rows)})`);
   s.heading = -Math.PI / 2; run(5);   // west, toward Eagle Falls
   run(320);   // ≈ 960 m west: past "off" into Eagle Falls' water
   v = log.current;
-  assert.ok(v.rows.some((r) => r.place === 'Eagle Falls' && r.rm === ''), `a place passed (${JSON.stringify(v.rows.map((r) => r.place))})`);
+  assert.ok(v.rows.some((r) => /Eagle Falls$/.test(r.place) && r.rm === ''), `a place passed (${JSON.stringify(v.rows.map((r) => r.place))})`);
   finds[0].foundAt = '2026-07-04T15:10:00Z'; run(2);
   assert.ok(log.current.rows.some((r) => r.rm === 'Reached the island.'), 'a find: the remark');
   assert.deepEqual(log.current.finds, ['the island']);
   corners[0].rows[0].foundAt = '4 Jul'; run(2);
-  assert.ok(log.current.rows.some((r) => r.rm === 'Corner: the tea house.'), 'a corner');
+  assert.ok(log.current.rows.some((r) => r.rm === 'Found a corner: the tea house.'), 'a corner');
   s.trueWind.angle = -0.8; run(6);
-  assert.ok(log.current.rows.some((r) => r.rm === 'Tacked.'), 'a tack, held 4 s');
+  assert.ok(!log.current.rows.some((r) => r.rm === 'Tacked.'), 'no tack written before the logbook has her first');
+  finds[1].foundAt = '2026-07-04T15:20:00Z'; run(2);
+  assert.ok(log.current.rows.some((r) => r.rm === 'First tack.'), 'the first tack: the find\'s own row');
+  t += 100; s.trueWind.angle = 0.8; run(6);
+  assert.ok(log.current.rows.some((r) => r.rm === 'Tacked.'), 'a later tack, held 4 s');
   anchored = true; run(1);
   assert.equal(log.current.rows.at(-1).rm, 'Anchored.');
   v = log.current;

@@ -28,7 +28,7 @@ import { shipClock } from '../../src/ui/shipClock.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
 
 const KN = 0.514444, NM = 1852;
-export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 40, minSpreadW: 680 });   // under 680 px a page is too narrow for the log's five columns: one page
+export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 112, tabWOne: 92, minSpreadW: 680 });   // tabW, tabWOne: the level index tabs out of the fore-edge; under minSpreadW a page is too narrow for the log's five columns: one page
 
 // ---- the sections ----
 export const SECTIONS = Object.freeze({
@@ -61,10 +61,10 @@ export function bookLayout({ vw, vh, narrow = false, menuRight = null } = {}) {
   }
   if (one) {
     s = clamp(Math.min(vw / 860, vh / 520), 0.84, 1);
-    const tab = B.tabW * s;
+    const tab = B.tabWOne * s;
     W = Math.max(240, Math.min(vw - 24 - tab, B.oneMaxW)); H = Math.max(220, Math.min(vh - 20, B.oneMaxH));
   }
-  const tab = B.tabW * s, total = W + tab;
+  const tab = (one ? B.tabWOne : B.tabW) * s, total = W + tab;
   let x = (vw - total) / 2;
   if (menuRight != null && !one) { const room = vw - menuRight - 16 - 16; if (room >= total) x = menuRight + 16 + (room - total) / 2; }
   const y = Math.max(10, (vh - H) / 2);
@@ -79,10 +79,8 @@ export const timeOf = (hour) => (Number.isFinite(hour) ? shipClock({ hour }).tim
 export function summaryLine(v) {
   if (!v) return '';
   const parts = [];
-  // the time on the ship's clock, as the rows read it (the game's day clock), else the voyage's own seconds
-  const dur = Number.isFinite(v.start) && Number.isFinite(v.h1) && v.h1 !== v.start ? ((((v.h1 - v.start) % 24) + 24) % 24) * 3600 : v.dur;
-  v = { ...v, dur };
-  if (v.dur > 0) parts.push(v.dur >= 3600 ? `${Math.floor(v.dur / 3600)} h ${Math.round((v.dur % 3600) / 60)} min` : `${Math.max(1, Math.round(v.dur / 60))} min`);
+  // the time sailed (the voyage's own seconds: the day's clock runs faster than sailing time, so the rows' hours span more)
+  if (v.dur > 0) parts.push(`${v.dur >= 3600 ? `${Math.floor(v.dur / 3600)} h ${Math.round((v.dur % 3600) / 60)} min` : `${Math.max(1, Math.round(v.dur / 60))} min`} sailed`);
   parts.push(`${((v.dist ?? 0) / NM).toFixed(1)} nm`);
   if (v.best > 0) parts.push(`best ${(v.best / KN).toFixed(1)} kn`);
   return parts.join(' · ');
@@ -148,9 +146,30 @@ function stampHtml(e, { date, picture = false }) {
   const when = got ? `${e.kind === 'place' ? 'reached' : 'found'} ${day}${Number.isFinite(e.hour) ? `, ${timeOf(e.hour)}` : ''}` : (e.kind === 'place' ? 'not yet reached' : 'not yet');
   const pic = picture && got && e.image ? `<img alt="" src="${e.image}">` : '';
   return `<div class="lb-st${got ? '' : ' no'}" role="listitem"><div class="lb-stamp"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="${SIL[e.id] ?? SIL.island}"/></svg>${pic}${got ? `<span class="lb-cancel" aria-hidden="true"><b>${esc(dd)}</b>${esc((mon ?? '').toUpperCase())}</span>` : ''}</div>`
-    + `<div class="lb-stx"><div class="n">${esc(e.name)}</div><div class="s${got ? '' : ' lb-hand'}">${esc(when)}</div>${got && e.sound ? `<span class="lb-snd"><span aria-hidden="true">♪</span> ${esc(e.sound)}</span>` : ''}</div></div>`;
+    + `<div class="lb-stx"><div class="n">${esc(e.name)}</div>${(e.kind === 'place' ? PLACE_WHERE : MOMENT_HOW)[e.id] ? `<div class="w">${esc((e.kind === 'place' ? PLACE_WHERE : MOMENT_HOW)[e.id])}</div>` : ''}<div class="s${got ? '' : ' lb-hand'}">${esc(when)}</div>${got && e.sound ? `<span class="lb-snd"><span aria-hidden="true">♪</span> ${esc(e.sound)}</span>` : ''}</div></div>`;
 }
 
+// ---- plain words for a newcomer: where each place is, how each moment comes, what each skill and challenge asks ----
+export const PLACE_WHERE = Object.freeze({
+  island: 'Fannette Island, in the middle of Emerald Bay', waterfall: 'Eagle Falls, at the head of Emerald Bay', house: 'Vikingsholm, the stone house at the head of the bay',
+  narrows: 'the narrow mouth of Emerald Bay', harbour: 'Lakeside Marina, by Ski Run in South Lake', light: 'the light by Eagle Point, at the mouth of the bay',
+  ruin: 'the tea house ruin on top of Fannette Island; binoculars find it too',
+});
+export const MOMENT_HOW = Object.freeze({
+  gust: 'a sudden stronger puff of wind', tack: 'turn the bow through the wind to the other side', round: 'sail all the way round Fannette Island',
+  sunset: 'still sailing after the sun goes down', anchor: 'drop the anchor in a quiet spot', aground: 'the keel touches the bottom (best avoided)',
+  milkyway: 'a clear dark night: look up', sail: 'another sailboat seen through the binoculars', fireworks: 'the Fourth of July show, seen from the water', kayak: 'a gentle bump with a kayak',
+});
+export const SKILL_GLOSS = Object.freeze({
+  steering: 'hold a steady course with small turns of the wheel', trim: 'set the sail so the ribbons on it stream back', nogo: 'no boat sails straight into the wind: turn away from it',
+  tacking: 'turn the bow through the wind to the other side', gybing: 'turn the stern through the wind, under control', gusts: 'spot the dark patches of stronger wind and ease through them',
+  groove: 'sail close to the wind at full speed', heavy: 'sail in strong wind without being knocked flat', shifts: 'turn with the wind when it changes direction',
+  surfing: 'ride the waves downwind for a burst of speed',
+});
+export const CHALLENGE_GLOSS = Object.freeze({
+  round: 'sail round Fannette Island as fast as you can', beat: 'sail upwind from the mouth to the head of the bay', narrows: 'pass the narrows cleanly, clear of the shallows',
+  surf: 'surf downwind at your best speed', sloop: 'finish ahead of another sloop', moor: 'dock at Lakeside Marina without a bump',
+});
 const chunk = (list, n) => { const out = []; n = Math.max(1, n); for (let k = 0; k < list.length; k += n) out.push(list.slice(k, k + n)); return out.length ? out : [[]]; };
 
 // ---- the book ----
@@ -168,7 +187,7 @@ export function createLogBook({
     <div class="lb-spread" id="lb-pages" role="tabpanel"></div><div class="lb-ribbon" aria-hidden="true"></div>
     <div class="lb-tabs" role="tablist" aria-orientation="vertical"></div>
     <button class="lb-close" type="button" data-close aria-label="close the logbook">×</button>
-    <span class="lb-sr" id="lb-keys">Tab turns the page, the arrow keys move between sections, Escape closes.</span><span class="lb-sr" aria-live="polite"></span></div>`;
+    <span class="lb-sr" id="lb-keys">Tab turns the page; the left and right arrows turn inside a section; the up and down arrows move between sections; Escape closes.</span><span class="lb-sr" aria-live="polite"></span></div>`;
   const bookEl = el.querySelector('.lb-book'), spread = el.querySelector('.lb-spread'), tabsEl = el.querySelector('.lb-tabs'), ribbon = el.querySelector('.lb-ribbon'), live = el.querySelector('[aria-live]');
 
   let state = 'closed', book = 'boat', secs = sectionsFor('boat'), sec = 0, sp = 0, lay = null, built = null, sig = '', sigT = 0, returnFocus = null, forced = null, lastSkin = null;
@@ -196,7 +215,7 @@ export function createLogBook({
     const cols = pageW > 470 ? 2 : 1;
     return {
       table: Math.max(4, Math.floor((bodyH - 26 * s) / (31 * s))),
-      stamps: cols * Math.max(1, Math.floor((bodyH + 12 * s) / (84 * s))), cols,
+      stamps: cols * Math.max(1, Math.floor((bodyH + 12 * s) / (94 * s))), cols,
       sea: Math.max(2, Math.floor(bodyH / (64 * s))),
       words: Math.max(2, Math.floor(bodyH / (70 * s))),
       rows: Math.max(3, Math.floor(bodyH / (34 * s))),
@@ -221,7 +240,7 @@ export function createLogBook({
           + (rows.length ? '' : `<tr><td colspan="5" class="rm">${v.today ? 'The log writes itself as you sail.' : 'No entries.'}</td></tr>`)
           + '<tr aria-hidden="true"><td></td><td></td><td></td><td></td><td class="rm"></td></tr>'.repeat(filler);
         const hd = pi === 0 ? scriptHead(`Voyage ${v.n} · ${esc(vday)}`) : `<span class="lb-sc" style="margin-left:0">Voyage ${v.n} · continued</span>`;
-        return { head: hd, body: `<table class="lb-log"><caption class="lb-sr">Voyage ${v.n}</caption><colgroup><col class="c-t"><col class="c-p"><col class="c-w"><col class="c-c"><col></colgroup><thead><tr><th scope="col">Time</th><th scope="col">Place</th><th scope="col" abbr="Wind in knots">Wind <span class="u">kn</span></th><th scope="col" abbr="Course"><span class="lg">Course</span><span class="sh">Co.</span></th><th scope="col">Remarks</th></tr></thead><tbody>${tr}</tbody></table>`, foot: summaryLine(v) };
+        return { head: hd, body: `<table class="lb-log"><caption class="lb-sr">Voyage ${v.n}</caption><colgroup><col class="c-t"><col class="c-p"><col class="c-w"><col class="c-c"><col></colgroup><thead><tr><th scope="col">Time</th><th scope="col">Place</th><th scope="col" abbr="Wind in knots">Wind <span class="u">kn</span></th><th scope="col" abbr="Course"><span class="lg">Course</span><span class="sh">Co.</span></th><th scope="col">Remarks</th></tr></thead><tbody>${tr}</tbody></table>`, foot: v.today ? '' : summaryLine(v) };   // no voyage yet: no numbers
       });
       // the facing page: the day's chart in ink, the line dashed in blue, the skipper's margin note
       const note = mastered.length ? MARGIN[mastered[(v.n - 1) % mastered.length]] : null;
@@ -230,8 +249,11 @@ export function createLogBook({
       lines.push({ pts: v.track ?? [] });
       const svg = sketchSvg({ chart, lines: v.today ? lines : lines.filter((l) => l.cls !== 'old'), names, places: chart?.places, found: (id) => allEntries().some((e) => e.id === id && e.foundAt), boat: v.live || v.today ? position() : null, fit: (v.track?.length ?? 0) > 1 ? 'line' : 'bay' });
       const finds = v.finds ?? (v.today ? today : []);
-      pages.push({ head: head('the bay', v.today || v.live ? `today, ${esc(vday)}` : esc(vday)),
-        body: `<div class="lb-sketch" style="height:${Math.round(C.sketchH)}px">${svg}</div>${note ? `<div class="lb-note"><div class="lb-hand">${esc(note)}</div><div class="lb-sig">${esc(SIGN)}</div></div>` : ''}${v.live || v.today ? movedHtml() : ''}`,
+      const drawn = (v.track?.length ?? 0) > 1;
+      // the ship's clock from cast off to now (the day runs faster than sailing: the foot gives the time sailed)
+      const span = Number.isFinite(v.start) && Number.isFinite(v.h1) && v.h1 !== v.start ? `${timeOf(v.start)}–${timeOf(v.h1)}` : '';
+      pages.push({ head: head('the chart', `${v.today || v.live ? 'today' : esc(vday)}${span ? `, ${span}` : ''}`),
+        body: `<div class="lb-sketch" role="img" aria-label="${drawn ? `the chart with voyage ${v.n}'s line` : 'the chart of Emerald Bay'}" style="height:${Math.round(C.sketchH)}px">${svg}</div>${drawn ? '' : '<p class="lb-hand lb-none">Set sail: your line is drawn here as you go.</p>'}${note ? `<div class="lb-note"><div class="lb-hand">${esc(note)}</div><div class="lb-sig">${esc(SIGN)}</div></div>` : ''}${v.live || v.today ? movedHtml() : ''}`,
         foot: finds.length ? `new: ${esc(finds.slice(0, 4).join(', '))}` : '' });
       return pages;
     });
@@ -251,7 +273,7 @@ export function createLogBook({
     const s = seaState(), m = s.mastered ?? {}, b = s.bests ?? {};
     const one = (k, isCh) => { const got = isCh ? b[k.id] != null : !!m[k.id], note = !isCh && got ? MARGIN[k.id] : null;
       return `<div class="lb-sk${got ? '' : ' no'}" role="listitem"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="${k.sil ?? SIL.island}"/></svg><div><span class="n">${esc(k.name)}</span>${isCh && got ? `<span class="lb-chip">${esc(b[k.id])}</span>` : ''}`
-        + `${note ? `<span class="lb-hand">${esc(note)}<span class="sg">${esc(SIGN)}</span></span>` : got ? '' : '<span class="lb-hand" style="color:var(--lb-soft)">not yet</span>'}</div></div>`; };
+        + `${note ? `<span class="lb-hand">${esc(note)}<span class="sg">${esc(SIGN)}</span></span>` : `<span class="w">${esc((isCh ? CHALLENGE_GLOSS : SKILL_GLOSS)[k.id] ?? '')}${got ? '' : ' · not yet'}</span>`}</div></div>`; };
     const units = [];
     for (const [label, list, isCh] of [['Skills', seamanship?.skills ?? SKILLS, false], ['Challenges', seamanship?.challenges ?? CHALLENGES, true]]) {
       const got = list.filter((k) => (isCh ? b[k.id] != null : !!m[k.id])).length;
@@ -264,8 +286,10 @@ export function createLogBook({
     const met = (words.met?.() ?? []).slice().sort((a, b) => String(words.metAt?.(a.id) ?? '').localeCompare(String(words.metAt?.(b.id) ?? '')));
     const meta = `${met.length} of ${words.total ?? met.length} met`;
     if (!met.length) return [[{ head: head('Sailor’s words', meta), body: '<p class="lb-hand lb-none">Words appear here as you meet them on the water.</p>', foot: '' }]];
-    return [chunk(met, C.words).map((part, pi) => ({ head: pi === 0 ? head('Sailor’s words', meta) : '',
-      body: `<div class="lb-rows" role="list">${part.map((t) => { const w = words.gloss(t.id) ?? {}; return `<div class="lb-w" role="listitem"><span class="t">${esc(w.term ?? t.id)}</span><span class="g">${esc(w.gloss ?? '')}</span><span class="y lb-hand">${esc(w.why ?? '')}</span></div>`; }).join('')}</div>`, foot: '' }))];
+    const more = met.length < (words.total ?? met.length) ? '<p class="lb-hand lb-none">More words appear here as you meet them on the water: each one with what it means.</p>' : '';
+    const wp = chunk(met, C.words);
+    return [[...wp.map((part, pi) => ({ head: pi === 0 ? head('Sailor’s words', meta) : '',
+      body: `<div class="lb-rows" role="list">${part.map((t) => { const w = words.gloss(t.id) ?? {}; return `<div class="lb-w" role="listitem"><span class="t">${esc(w.term ?? t.id)}</span><span class="g">${esc(w.gloss ?? '')}</span><span class="y lb-hand">${esc(w.why ?? '')}</span></div>`; }).join('')}</div>${pi === wp.length - 1 && part.length < C.words ? more : ''}`, foot: '' }))]];
   }
   function cornerPagesHtml(C) {
     const hs = cornerPages();
@@ -280,8 +304,8 @@ export function createLogBook({
     if (lt?.length > 1) lines.push({ pts: lt.map(([x, z]) => [x, z]), cls: 'old' });
     const t = nowTrack(); if (t.length > 1) lines.push({ pts: t.map(([x, z]) => [x, z]) });
     const svg = sketchSvg({ chart, lines, names, places: chart?.places, found: (id) => allEntries().some((e) => e.id === id && e.foundAt) });
-    const out = [{ head: head('The lake', 'all your lines', 'every book'), body: `<div class="lb-sketch" style="height:${Math.round(C.sketchH)}px">${svg}</div><p class="lb-hand" style="margin-top:10px">${esc(facts[0] ?? '')}</p>`, foot: 'every voyage, in every book' }];
-    chunk(facts.slice(1), C.facts).forEach((part, pi) => out.push({ head: pi === 0 ? head('Lake Tahoe', 'true things') : '', body: `<div class="lb-rows" role="list">${part.map((f) => `<div class="lb-fact lb-hand" role="listitem">${esc(f)}</div>`).join('')}</div>`, foot: '' }));
+    const out = [{ head: head('The lake', 'all your lines', 'every book'), body: `<div class="lb-sketch" role="img" aria-label="the chart with every line you have sailed" style="height:${Math.round(C.sketchH)}px">${svg}</div>${lines.length ? '' : '<p class="lb-hand lb-none">Your lines appear here after a sail.</p>'}<p class="lb-hand" style="margin-top:10px">${esc(facts[0] ?? '')}</p>`, foot: 'every voyage, in every book' }];
+    chunk(facts.slice(1), C.facts).forEach((part, pi) => out.push({ head: pi === 0 ? head('Lake Tahoe', 'facts') : '', body: `<div class="lb-rows" role="list">${part.map((f) => `<div class="lb-fact lb-hand" role="listitem">${esc(f)}</div>`).join('')}</div>`, foot: '' }));
     return [out];
   }
   function tessiePages(which, C) {
@@ -292,12 +316,12 @@ export function createLogBook({
     if (which === 'bounty') {
       if (!sets.length) return [[{ head: scriptHead('the lake monster'), body: '<p class="lb-hand lb-none">Her bounty fills in as she meets the boats.</p>', foot: '' }]];
       return [sets.map((v, i) => { const [n, meta] = label(v.label);
-        return { head: i === 0 ? scriptHead('the lake monster') : '', body: `${i === 0 ? lead : ''}<div class="lb-sub">${n}<i>${meta}</i></div>${rowsHtml(v.rows ?? [])}`, foot: `Bounty · ${i + 1} of ${sets.length}` }; })];
+        return { head: i === 0 ? scriptHead('the lake monster') : '', body: `${i === 0 ? lead : ''}<div class="lb-sub">${n}<i>${meta}</i></div>${rowsHtml(v.rows ?? [])}`, foot: i === 0 ? 'every boat she meets, by set' : '' }; })];
     }
     const v = skills[0];
     if (!v) return [[{ head: head('Skills'), body: '<p class="lb-hand lb-none">Her skills grow as she levels.</p>', foot: '' }]];
     const [, meta] = label(v.label);
-    return [[{ head: head('Skills', meta), body: `${lead}${rowsHtml(v.rows ?? [])}`, foot: 'press a lit row to spend a point' }]];
+    return [[{ head: head('Skills', meta), body: `${lead}${rowsHtml(v.rows ?? [])}`, foot: (v.rows ?? []).some((r) => r.press) ? 'press a lit row to spend a point' : 'points come with each level' }]];
   }
   function sectionPages(id, C) {
     switch (id) {
@@ -361,7 +385,8 @@ export function createLogBook({
   function fitTabs() {
     const fits = () => { const kids = [...tabsEl.children], gap = parseFloat(getComputedStyle(tabsEl).rowGap) || 0;
       return kids.reduce((n, c) => n + (c.classList.contains('lb-tab') ? c.scrollHeight : c.offsetHeight), 0) + gap * Math.max(0, kids.length - 1) <= tabsEl.clientHeight + 1; };
-    for (const k of ['long', 'short', 'tight']) { el.dataset.tabs = k; if (fits()) break; }
+    // the long words on a spread when they fit the fore-edge's height; a one-page book and a short window take the short words
+    for (const k of lay.one ? ['short', 'tight'] : ['long', 'short', 'tight']) { el.dataset.tabs = k; if (fits()) break; }
   }
   // a leaf turns from the spine: forward, the old right page over to the left showing the new left page on its back
   function turnLeaf(dir, prev) {
