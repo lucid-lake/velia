@@ -6,9 +6,6 @@
 // unorm8 × 4 weights, uint8 × 4 (the material class, three class bytes). The clips: per figure, gait and frame, every slot's
 // S (a rotation, a translation, a uniform scale) as int16 (q × 32767, t × tScale m, s × sScale) in 8 shorts; per frame the phase rate (1/s) and the hull's surge (× its mean).
 export const KYB_MAGIC = 'KYB1';
-export const POS_RANGE = 2.5;     // m: every bind-frame position fits ±2.5 m (the kayak is 3.0 m long, its frame at the middle)
-export const T_SCALE = 8192;      // the clips' translations in 1/8192 m (±4 m)
-export const S_SCALE = 16384;     // the clips' uniform scales in 1/16384 (0–2: the figure is scaled after its bind)
 export const GAIT_NAMES = Object.freeze(['rest', 'cruise', 'sprint', 'back', 'sweepR', 'sweepL']);   // src/sim/kayaks/agent.js GAIT's keys
 // the material classes (v1's material names → a byte the WGSL switches on)
 export const CLASSES = Object.freeze({

@@ -62,9 +62,6 @@ export function glyphSvg(id) {
     ? `<svg class="vg vg-t" viewBox="1 4 28.4 11" aria-hidden="true"><g transform="translate(30 0) scale(-1 1)">${TESSIE_INK}</g><path class="w" d="M1 14.4h28.4"/></svg>`
     : `<svg class="vg vg-s" viewBox="-6 -4 152 134" aria-hidden="true"><g transform="scale(-1 1) translate(-140 0)">${SLOOP_INK}</g></svg>`;
 }
-export const GLYPH_CSS = (sel) => `${sel} .vg *{fill:none;stroke:currentColor;stroke-width:1.5px!important;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-${sel} .vg .k,${sel} .vg .w{stroke-width:1px!important;opacity:.7}
-${sel} .vg circle{fill:currentColor;stroke:none}`;
 
 export const voyageBarHtml = () => `<div class="lk-line"><i class="lk-sailed"></i><span class="lk-psloop" aria-hidden="true">${VOYAGE_SVG}</span></div>`;
 

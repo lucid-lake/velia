@@ -96,38 +96,6 @@ export function spline(ctrl, step = 0.016, bend = 0.008) {
   return out;
 }
 
-// a 2-D wandering heap (x, z) of `loops` loose loops inside the box R = { x: [a, b], z: [a, b] }, starting at p0 heading h0
-// (rad in x-z: (cos, sin)); each loop a wobbly ellipse (no perfect circles), the hand mostly one way (a sheet runs off a
-// clockwise winch), now and then the other (a figure-8 where it was flaked), the loops overlapping
-export function heap2d(seed, p0, h0, R, loops, rMin = 0.08, rMax = 0.16) {
-  const g = rnd(seed), pts = [[p0[0], p0[1]]];
-  let p = [p0[0], p0[1]], h = h0, hand = 1;
-  const cx = (R.x[0] + R.x[1]) / 2, cz = (R.z[0] + R.z[1]) / 2;
-  for (let k = 0; k < loops; k++) {
-    if (g() < 0.22) hand = -hand;
-    const r0 = rMin + (rMax - rMin) * g(), squash = 0.55 + 0.4 * g(), turns = 0.85 + 0.35 * g(), f1 = g() * 6.28, f2 = g() * 6.28;
-    const N = Math.ceil(turns * 40);
-    // the loop's centre to the side of the heading, pulled toward the box's middle
-    let c = [p[0] - Math.sin(h) * hand * r0, p[1] + Math.cos(h) * hand * r0];
-    c = [c[0] + (cx - c[0]) * 0.35, c[1] + (cz - c[1]) * 0.35];
-    const a0 = Math.atan2(p[1] - c[1], p[0] - c[0]), axis = g() * Math.PI;
-    for (let i = 1; i <= N; i++) {
-      const a = a0 + hand * turns * 2 * Math.PI * i / N;
-      const rr = r0 * (1 + 0.16 * Math.sin(2 * a + f1) + 0.09 * Math.sin(3 * a + f2)) * (1 - 0.25 * i / N);
-      const ex = Math.cos(a - axis) * rr, ez = Math.sin(a - axis) * rr * squash;
-      let q = [c[0] + ex * Math.cos(axis) - ez * Math.sin(axis), c[1] + ex * Math.sin(axis) + ez * Math.cos(axis)];
-      q = [Math.min(R.x[1], Math.max(R.x[0], q[0])), Math.min(R.z[1], Math.max(R.z[0], q[1]))];
-      pts.push(q);
-    }
-    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-    p = last; h = Math.atan2(last[1] - prev[1], last[0] - prev[0]);
-  }
-  // a free end: a short run out of the heap
-  const end = [p[0] + Math.cos(h) * 0.14, p[1] + Math.sin(h) * 0.14];
-  pts.push([Math.min(R.x[1], Math.max(R.x[0], end[0])), Math.min(R.z[1], Math.max(R.z[0], end[1]))]);
-  return pts;
-}
-
 // a rope dropped in a pile (round 2: "heaps that look dropped"): a path that never bends tighter than minR (rope has bending
 // stiffness: about 4 diameters), its curvature wandering smoothly between wide and tight loops, the hand flipping now and then (a
 // figure-8), steered softly back into the ellipse C ± R (no hard walls: a clamped path made kinks), then a loose end run out of
