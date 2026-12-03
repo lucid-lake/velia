@@ -39,6 +39,7 @@ const TC_TOWN = Object.freeze([-4300, -1900, -25600, -22000]);
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { MIRROR_HAZE_M } from './water-aa.js';   // M5d: v1's mirror haze on the reflected land
 import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
+import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY } from '../forest/canopy.js';
@@ -647,12 +648,17 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
     var fshare = mix(m.a.a, ph.forest, top) * (1.0 - snow);
+    // Homewood's and Diamond Peak's slopes (towns/format.js SKI_FOREST): a dense stand under the runs' cut (the paint below takes it
+    // back on the runs); no cards stand there, so the canopy keeps the ground the cards' distance curve would hand them
+    let skiF = skiForest(p.xz);
+    fshare = mix(fshare, max(fshare, ${SKI_FOREST.share.toFixed(2)} * (1.0 - snow)), skiF);
+    let cardsHere = 1.0 - skiF * (1.0 - canopyIn(p.xz));
     A = mix(A, ph.rgb, top);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
     townsPaint(p, n, fp, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
     // M5b: where the forest's cards stand (render/forest.js), the ground between them is the forest floor; the canopy's
     // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve)
-    if (TU.forest.w > 0.5) { A = max(A + fshare * forestNear(dist) * (FLOOR - ${v3(ALBEDO.forest)}), vec3f(0.0)); }
+    if (TU.forest.w > 0.5) { A = max(A + fshare * forestNear(dist) * cardsHere * (FLOOR - ${v3(ALBEDO.forest)}), vec3f(0.0)); }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
@@ -661,7 +667,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the lidar's gentle rise there would leave only the 1.8 m band)
     let commons = step(-3590.0, p.x) * step(p.x, -3385.0) * step(-24100.0, p.z) * step(p.z, -23860.0) * (1.0 - smoothstep(2.6, 3.6, h)) * (1.0 - smoothstep(0.10, 0.2, steep));
     let beach = max((1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h)), commons);
-    let bare = mix(1.0 - fshare, ph.bare, top);
+    let bare = mix(1.0 - fshare, ph.bare, top) * (1.0 - twRun);   // a ski run (towns/wgsl.js) is meadow, not bare rock
     // the low flat shore (a beach, a lawn, a lot within ~12 m of the lake and under ~7°): the photo's "bare" there is decomposed-
     // granite sand, dirt or gravel, not rock: no granite slabs, relief or the rock's pale lichen lift (it read as frost on the shore)
     // and the beach's bank at the water's edge (under ~3 m, short of a true cliff: the lidar makes a 1 m sand step steep), where
@@ -810,7 +816,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the clumps), the trees' far tint (sky.js depthTintTree, as the cards'), the air on top. Past the grid (the rules'
     // region, 5–6 km out) a blanket from the cover's forest share; none on the painted snow
     if (TU.canopy2.y > 0.5) {
-      let fN = select(0.0, forestNear(dist), TU.forest.w > 0.5);
+      let fN = select(0.0, forestNear(dist) * cardsHere, TU.forest.w > 0.5);
       if (fN < 0.999) {
         let cg = canopyAt(p.xz); let inG = canopyIn(p.xz);
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
@@ -831,6 +837,10 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
           Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
+          // the ski areas' stand past the grid: a closed fir and pine canopy, darker than the open blanket, its crowns' grain while
+          // a pixel is under a few metres (the shade between 7 m crowns)
+          let skiS = skiF * (1.0 - inG);
+          if (skiS > 0.0) { let cw = 1.0 - smoothstep(2.0, 9.0, fp); Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * (1.0 + (vnoise(p.xz / 7.0) - 0.5) * ${SKI_FOREST.crown.toFixed(2)} * cw), skiS); }
           let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
           let Ec = sC + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)

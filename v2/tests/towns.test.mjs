@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask } from '../towns/format.js';
+import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask, skiForestW, SKI_FOREST } from '../towns/format.js';
 import { SHORE_REGION } from '../../src/shoreline-layout.js';
 import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, MIRROR } from '../render/towns.js';
 import { decodeLights } from '../sim/night.js';
@@ -128,6 +128,21 @@ test('the marks: Hwy 89 in the fine window, the ski runs in the coarse one; the 
   assert.ok(probe && keepOut(M, ...probe));
   assert.ok(keepOutR(M, probe[0], probe[1] + 6, 6) || keepOut(M, probe[0], probe[1] + 6), 'a 6 m crown 6 m off the road reaches it');
   assert.ok(!keepOut(M, 0, 0) && !keepOutR(M, -300, 900, 4), 'the island and the far woods stay');
+});
+
+test('the ski areas\' stand: every run cell at Homewood and Diamond Peak wholly inside it, even at the rim\'s widest warp; none at Heavenly or the starts', () => {
+  const ski = M.rasters.find((r) => r.kind === RASTER.SKI);
+  for (const [name, [x0, z0, x1, z1]] of [['Homewood', [-8800, -15200, -4800, -12000]], ['Diamond Peak', [14600, -34500, 17600, -32200]]]) {
+    let runs = 0, worst = 1;
+    for (let x = x0; x <= x1; x += ski.cell) for (let z = z0; z <= z1; z += ski.cell) if (maskAt(M, x, z).ski > KEEP.ski) { runs++; worst = Math.min(worst, skiForestW(x, z, -1)); }
+    assert.ok(runs > 300, `${runs} run cells at ${name}`);
+    assert.ok(worst > 0.99, `${name}'s runs: the stand's least weight ${worst.toFixed(3)}`);
+  }
+  let heavenly = 0; for (let x = 13500; x < 19200; x += 50) for (let z = -1700; z < 4700; z += 50) heavenly = Math.max(heavenly, skiForestW(x, z, 1));
+  assert.equal(heavenly, 0, 'Heavenly keeps its cards and canopy grid');
+  // Fannette, Lakeside Marina, Off Ski Run, Emerald Bay's mouth, Tahoe City, Sand Harbor, Zephyr Cove
+  for (const [x, z] of [[210, 50], [11500, -700], [11800, -875], [2600, -900], [-3500, -24000], [14300, -27175], [12450, -6050]]) assert.equal(skiForestW(x, z, 1), 0, `${x}, ${z}`);
+  assert.ok(SKI_FOREST.share > 0.9 && SKI_FOREST.share <= 1);
 });
 
 test('the culling: the chunks hold every instance once; the bay\'s camera picks its piers, a far one none of the pilings', () => {

@@ -33,6 +33,28 @@ export const CHUNK = 1000;   // m: the loader's culling cells
 // v1's keep-out thresholds (src/towns-layout.js makeQueries keepOut) and the ski runs' thinning (treeDensity)
 // reach: v2's own (its cards draw a crown 1.35 × the lidar's radius): the road and the cut are tested out to 1.1 × r
 export const KEEP = Object.freeze({ ski: 0.6, road: 0.3, cut: 0.3, thinA: 0.3, thinB: 0.6, thinShare: 0.55, reach: 1.1 });
+// The ski areas the boat sees past the forest's card boxes (Homewood on the west shore, Diamond Peak over Incline Village):
+// world boxes (x0, z0, x1, z1, m) round their runs, to the lake at Homewood. Inside, the terrain's far canopy takes a dense
+// conifer stand (the land cover's 30 m cells and the 32 m photo read the mixed fir and pine slopes as brush, so the blanket
+// there was thin and the runs read as paint on bare hills), the runs cut out of it by the mask; no cards stand there, so the
+// canopy is not handed to them by distance. edge: the soft rim (m, warped by warp m of noise); share: the stand's forest share;
+// tone: the canopy's colour there (a closed stand, darker than the open blanket); crown: its crowns' grain near the eye.
+export const SKI_FOREST = Object.freeze({
+  boxes: Object.freeze([Object.freeze([-9600, -16400, -3600, -11000]), Object.freeze([13400, -35700, 18700, -30900])]),
+  edge: 900, warp: 350, share: 0.95, tone: 0.7, crown: 0.8,
+});
+// the runs' July meadow: its paint's colour scaled by this (linear rgb) to the grass's shaded, tan-green read from the lake
+export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.4, 0.46, 0.33]) });
+// the stand's weight at (x, z): 1 inside, 0 outside, smooth over the rim; n: the warp's noise in [-1, 1] (the WGSL's vnoise)
+export function skiForestW(x, z, n = 0) {
+  let w = 0;
+  for (const [x0, z0, x1, z1] of SKI_FOREST.boxes) {
+    const d = Math.min(x - x0, x1 - x, z - z0, z1 - z) + n * SKI_FOREST.warp;
+    const t = Math.min(1, Math.max(0, d / SKI_FOREST.edge));
+    w = Math.max(w, t * t * (3 - 2 * t));
+  }
+  return w;
+}
 
 const pad4 = (n) => (n + 3) & ~3;
 
