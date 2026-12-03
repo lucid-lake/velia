@@ -55,7 +55,9 @@ export const RULES = Object.freeze({
     // the marina's buildings by the aerial (their roofs' colours)
     // the waterfront row on N Lake Blvd (restaurants and shops on decks over the beach, between the dam and the marina): the low
     // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
-    frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90,
+    frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90, flatM2: 1100,
+    // the town's parking lots (OSM's landuse parking inside the town): cars in rows, a July afternoon's share of the stalls taken
+    cars: Object.freeze({ stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.62, size: Object.freeze([4.6, 1.85, 1.45]), edgeM: 2.0, maxSlope: 0.12 }),
     lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3232, -24175]), roof: 9 }), Object.freeze({ at: Object.freeze([-3275, -24155]), roof: 9 })]),   // the marina's lodge (L-shaped) and the long building beside it, both under green metal in the 2022 aerial
     boatworks: Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 7 }),   // the Boatworks building: wood walls under a big pale roof (the aerial)
     // the town's materials (the reference photos and the 2022 aerial: weathered cedar, grey-green and brown board; pale grey and tan
@@ -162,7 +164,8 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       return false; })();
     if (front) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcFront = (stats.tcFront ?? 0) + 1; }
     // the strip's big low blocks (shops, restaurants, the shopping centre) inside the town: the low commercial look with a pale roof
-    if (!style && !lodge && inTown(x, z) && TC.strip && (kind === KIND.low || kind === KIND.mid) && shape.wall < RULES.types.maxM) {
+    const flatBig = !style && !lodge && inTown(x, z) && (kind === KIND.low || kind === KIND.mid) && len * wid >= TC.flatM2;   // the Safeway, the Lighthouse Center, the shopping blocks: flat pale roofs
+    if (!style && !lodge && !flatBig && inTown(x, z) && TC.strip && (kind === KIND.low || kind === KIND.mid) && shape.wall < RULES.types.maxM) {
       Object.assign(shape, typeShape({ type: 'motel', levels: 0 }, k, Math.min(wid, 30))); style = STYLE.motel; stats.tcStrip = (stats.tcStrip ?? 0) + 1;
     }
     if (lodge) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcLodge = (stats.tcLodge ?? 0) + 1; }
@@ -170,6 +173,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }
+    if (flatBig) { r.tint = ((r.tint & 15) % 5) | ((hash(k, 63) < 0.6 ? 7 : 8) << 4); stats.tcFlat = (stats.tcFlat ?? 0) + 1; }   // a pale composite or tan flat roof over the block's own wall chip
     if (inTown(x, z) && r.kind === KIND.house) {   // Tahoe City's own boards and roofs
       const pickI = (mix, u) => { let a = 0; for (const [i, w] of mix) { a += w; if (u < a) return i; } return mix[mix.length - 1][0]; };
       r.tint = pickI(TC.walls, hash(k, 61)) | (pickI(TC.roofs, hash(k, 62)) << 4);
@@ -399,7 +403,39 @@ export function tahoeCityRecords(I) {
       tint: (sg.line.wide ? PART_ID.steel : PART_ID.canvas) | (PART_ID.canvas << 4) });   // walls, then the deck's top (the roof nibble): pale concrete
     docks++;
   }
-  return { records: recs, docks };
+  // the town's parking lots: cars in double rows along each lot's longest edge, nose to nose across a 0.6 m gap, an aisle between
+  // the pairs; inside the ring by edgeM; on gentle ground; muted colours (white, silver-grey, black, navy, maroon, a tan)
+  const C = M.cars, TB = M.townBox, inT = (x, z) => x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3];
+  const segDist = (px, pz, r) => { let d = Infinity; for (let j = 0; j + 1 < r.length; j++) d = Math.min(d, segD(px, pz, r[j][0], r[j][1], r[j + 1][0], r[j + 1][1])); return d; };
+  const inPoly = (px, pz, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const COL = [PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.navy, PART_ID.maroon, PART_ID.canvas];
+  let cars = 0, ck = 0;
+  for (const l of I.data.land) {
+    if (l.k !== 4) continue;
+    const ring = []; for (let j = 0; j < l.r.length; j += 2) ring.push(I.toW(l.r[j], l.r[j + 1]));
+    if (!ring.every(([x, z]) => inT(x, z))) continue;
+    let best = 0, ux = 1, uz = 0;
+    for (let j = 0; j + 1 < ring.length; j++) { const dx = ring[j + 1][0] - ring[j][0], dz = ring[j + 1][1] - ring[j][1], L = Math.hypot(dx, dz); if (L > best) { best = L; ux = dx / L; uz = dz / L; } }
+    const nx = -uz, nz = ux, cx0 = ring.reduce((a, q) => a + q[0], 0) / ring.length, cz0 = ring.reduce((a, q) => a + q[1], 0) / ring.length;
+    const yaw = Math.atan2(-nz, nx);   // a car's length across the rows (its +x along n)
+    const pitchN = 2 * C.stallL + 0.6 + C.aisleM;
+    for (let v = -400; v <= 400; v += pitchN) for (const side of [0, 1]) {
+      const off = v + side * (C.stallL + 0.6) + C.stallL / 2;
+      for (let u = -400; u <= 400; u += C.stallW) {
+        const x = cx0 + ux * u + nx * off, z = cz0 + uz * u + nz * off;
+        if (!inPoly(x, z, ring) || segDist(x, z, ring) < C.edgeM + C.size[0] / 2) continue;
+        const i = ck++;
+        if (hash(i, 71) > C.fill) continue;
+        const g = I.heightAt(x, z), gs = Math.hypot(I.heightAt(x + 3, z) - g, I.heightAt(x, z + 3) - g) / 3;
+        if (g < 0.5 || gs > C.maxSlope) continue;
+        const col = COL[Math.floor(hash(i, 72) * COL.length)];
+        recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.ground, yaw: yaw + (hash(i, 73) - 0.5) * 0.06 + (hash(i, 74) < 0.5 ? 0 : Math.PI), kind: KIND.part,
+          x, z, len: C.size[0], wid: C.size[1], h: C.size[2], y: 0, tint: col | (col << 4) });
+        cars++;
+      }
+    }
+  }
+  return { records: recs, docks, cars };
 }
 // the marina's slips (the moored fleet's rows: v2/sim/mooredFleet.js planFleet `slips`): beside each finger on either side, clear of every
 // other dock line and slip, in water deep enough on the Tahoe City level's bed; and alongside the floating breakwater's inner face.
@@ -504,7 +540,7 @@ export async function packBuildings(I = null) {
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
     files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt), [SETS.tahoecity.file]: encodeBuildings(Tc.records, I.heightAt) },
-    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { docks: Tc.docks, records: Tc.records.length } },
+    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { docks: Tc.docks, cars: Tc.cars, records: Tc.records.length } },
   };
 }
 

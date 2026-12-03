@@ -104,6 +104,7 @@ test('the grounding: every sampled box stands on the terrain (its foot under its
     for (let i = 0; i < D.count; i += 11) {
       const r = D.rec(i);
       if (r.mode !== MODE.ground) continue;
+      if (r.kind === KIND.part && r.h < 2) continue;   // a parked car (Tahoe City's lots): grounded, not a building's eaves
       const [base, top] = groundBox(h, r), ca = Math.cos(r.yaw), sa = Math.sin(r.yaw);
       const ys = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([u, v]) => h(r.x + u * r.len / 2 * ca + v * r.wid / 2 * sa, r.z - u * r.len / 2 * sa + v * r.wid / 2 * ca));
       const lo = Math.min(...ys.slice(0, 4)), hi = Math.max(...ys.slice(0, 4)), mean = ys.slice(0, 4).reduce((a, b) => a + b) / 4;

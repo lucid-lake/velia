@@ -204,6 +204,10 @@
         { "id": "sup-commons-beach", "lane": [[-3480, -23900], [-3500, -23840], [-3470, -23810], [-3450, -23870]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" } },
         { "id": "sup-tc-waterfront", "lane": [[-3380, -24020], [-3340, -24050], [-3300, -24025], [-3340, -23990]], "board": "red", "pfd": "yellow", "cap": "white", "mate": { "board": "white", "pfd": "red", "cap": "navy" } }
       ],
+      "boats": [
+        { "id": "tc-town", "prio": 0, "tint": "#f3f1ea", "sail": null, "route": [[-2400, -23300], [-2680, -23690], [-2380, -23800]] },
+        { "id": "tc-shelf", "prio": 1, "tint": "#1d3557", "sail": { "cloth": "white", "inkA": "#1C2340", "inkB": "#2F5E95", "roseAlpha": 0.5, "number": "" }, "route": [[-2300, -23150], [-1950, -23450], [-2150, -23900], [-2500, -23550]] }
+      ],
       "traffic": [
         { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
         { "id": "tc-runabout-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#8e2a1e", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },

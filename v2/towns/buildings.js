@@ -125,7 +125,8 @@ export function coloursOf(r, i) {
   if (r.kind === KIND.hull || r.kind === KIND.part) return { wall: pick(PART[wi % PART.length], 5), roof: pick(PART[ri % PART.length], 6) };
   const sig = sigOf(r);
   const wall = sig && TOWER_LOOK[sig] ? TOWER_LOOK[sig].wall : isTowerFacade(r.facade) ? FACADE[r.facade & 15] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
-  return { wall: sig ? pick(wall, -1) : pick(wall, 5), roof: pick(isBig(r.kind) ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
+  // (a big block's roof is BIG_ROOF unless its roof nibble names one of the appended pale roofs, 7 and on: Tahoe City's flat commercial roofs)
+  return { wall: sig ? pick(wall, -1) : pick(wall, 5), roof: pick(isBig(r.kind) && ri < 7 ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
 }
 
 // ---- the file ----
