@@ -707,8 +707,6 @@
     html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55);color:#1c2340}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:rgb(236 174 66)}
     html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
     /* the idle attract (45 s untouched: the world plays Cruise behind the card): the card stays and is the regular card, with its go button, so one tap starts; a press wakes the card (src/ui/home.js) */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card{pointer-events:auto}
@@ -1070,28 +1068,6 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 #lk-load .lk-cond .seg button[disabled]{cursor:not-allowed;opacity:.5}
 html[data-hand=touch] #lk-load .lk-cond .seg button{min-height:44px}
 html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr{min-height:44px}
-/* the route (owner, 2026-12-01, map-app-like): in the menu, while a route exists, its stops in the ledger, each with an x, and Sail route
-   (while planned) and Clear route; the chart's cards add and change stops, this list shows and trims them */
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding:8px 0 0;border-top:1px solid rgb(var(--ink3) / .14);color:var(--navy);font:400 15px/1.2 var(--lk-ui);pointer-events:auto}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route[hidden]{display:none}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 4px;font-weight:500;letter-spacing:.02em}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rh .rs{font-weight:400;font-size:14px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:150px;overflow-y:auto}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li{display:grid;grid-template-columns:22px 1fr auto 32px;align-items:center;column-gap:8px;min-height:32px}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .n{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:1.2px solid currentColor;border-radius:50%;font:500 11px/1 var(--lk-ui);font-style:normal}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .d{font-size:14px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li.past{opacity:.45}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .x{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;cursor:pointer;font:400 20px/1 var(--lk-ui);opacity:.7}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .x:hover{opacity:1;background:rgb(var(--ink3) / .1)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb{display:flex;gap:8px;margin:6px 0 0}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:34px;padding:0 10px;cursor:pointer;border:1px solid rgb(var(--ink3) / .42);border-radius:999px;font:400 15px/1 var(--lk-ui);white-space:nowrap}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button:hover{background:rgb(var(--ink3) / .1)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go{background:var(--navy);border-color:var(--navy);color:var(--paper);font-weight:500}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:var(--navy2)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route :is(.x,.rb button):focus-visible{outline:2px solid var(--navy);outline-offset:2px}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route li .x{width:44px;height:44px}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button{min-height:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}
