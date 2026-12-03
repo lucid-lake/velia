@@ -124,7 +124,7 @@ export function createKeyPan({ rampS = EDGE.rampS, maxPxS = EDGE.maxPxS, minFrac
 // every later listener stopped: the boat's helm and sheets, Tessie's swim); a key typed into a field, a chord (Ctrl, Cmd, Alt) and every
 // other key pass; a release always passes (a key held before the map opened lets go honestly); Esc stops the pan
 export function keyPanHandlers(pan, on, { moved = null } = {}) {
-  const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') || !!e.target?.isContentEditable;
+  const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') || !!e.target?.isContentEditable || !!e.target?.closest?.('[role=radiogroup]');   // a radiogroup (the layers switch) keeps its own arrows
   return {
     down(e) {
       if (e.code === 'Escape') { pan.clear(); return; }

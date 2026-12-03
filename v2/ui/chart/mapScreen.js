@@ -125,7 +125,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
       return chartActions(services).swim(row);
     },
   };
-  const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux: ux && box ? { ...ux, compact: true } : ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); a phone's box: one Layers button
+  const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); the Layers button over + and − on desktop and phone alike
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()), player: () => (entrance ? null : rawPlayer()), depth: deepAt, deepM: () => DEEP_M } });
   // the overview's discs: one per listed activity (Sail, and Tessie where she is playable); a phone's box has Sail alone (no discs)
   const listed = () => (!box && showTessie() ? [LENSES.sail, LENSES.tessie] : []);
@@ -249,8 +249,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     get entrance() { return entrance; },
     get setupScene() { return sceneUp; },   // Setup is up over the live lake (the chart out)
     panelWidth: panelPx,
-    // true when the chart took Esc (its open card closed); home.js menuEsc
-    escTaken() { if (plan?.escTaken()) return true; if (chart.state.card) { chart.select(null); return true; } return false; },
+    // true when the chart took Esc (its Layers popover folded, else its open card closed); home.js menuEsc
+    escTaken() { if (chart.layersEsc?.()) return true; if (plan?.escTaken()) return true; if (chart.state.card) { chart.select(null); return true; } return false; },
     // the card's CHART: every birthplace at the entrance, the boat in the menu
     showAll() {
       if (host.hidden) return;
