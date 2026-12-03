@@ -1999,7 +1999,7 @@ async function boot() {
   Object.defineProperty(hook, 'tessiePlay', { configurable: true, enumerable: true, get: () => { const t = activities.loaded('tessie'); if (!t && plug('tessie')) activities.load('tessie'); return t?.raw ?? null; } });
   hook.activities = activities;
   // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over
-  m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
+  m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, active: false, back: () => false, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
   // what the binoculars can name on the water (ui/captain.js): the busy lake's sailboats, the kayakers, Tessie while she is up
   m4.uiReady.then((u) => u?.services?.provide?.('livingLook', () => {
     const out = [], L = plug('busy'), F = plug('kayaks')?.fleet, n = plug('tessie')?.sim?.state?.nose;
