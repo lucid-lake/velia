@@ -88,7 +88,7 @@ try {
     const res = await fetch(`${BASE}/brand/app/velia.webmanifest`);
     const ct = res.headers.get('content-type') ?? '';
     let m = null; try { m = await res.json(); } catch { m = null; }
-    check(res.ok && /manifest\+json/.test(ct) && m?.name === 'Velia' && m.display === 'fullscreen' && m.orientation === 'landscape', `the manifest served (${res.status}, ${ct}): name ${m?.name}, display ${m?.display}, ${m?.orientation}`);
+    check(res.ok && /manifest\+json/.test(ct) && m?.name === 'Velia: Lake Tahoe Sim' && m.display === 'fullscreen' && m.orientation === 'landscape', `the manifest served (${res.status}, ${ct}): name ${m?.name}, display ${m?.display}, ${m?.orientation}`);
     const icons = await Promise.all((m?.icons ?? []).map(async (ic) => { const r = await fetch(`${BASE}${ic.src}`); return r.ok && r.headers.get('content-type') === 'image/png'; }));
     check(icons.length >= 3 && icons.every(Boolean), `its ${icons.length} icons served as PNGs`);
     const at = await fetch(`${BASE}/brand/app/velia-icon-180.png`);
