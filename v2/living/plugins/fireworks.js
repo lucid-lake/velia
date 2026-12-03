@@ -35,6 +35,7 @@ export const FIREWORKS = {
     'camera.cruise': (fw, c, pose, dt, o) => fw.cruiseCamera(dt, pose, o()),   // Cruise in the show: the rig's shot turned toward the bursts
     'camera.race': (fw, c, pose, dt, o) => (fw.saluting ? fw.saluteCamera(dt, pose, o) : pose),   // Pass the Channel's salute in the frame
     'race.salute': (fw) => !!fw.salute?.(),   // a place race's finish: the barges' salute
+    'show.places': (fw) => fw.places(),   // the shows' places and start times (the chart's fireworks notes)
     'show.t': (fw) => fw.showT,   // the show's clock (null outside it): the day clock, the night's cover
     // before the graph, every frame: the show's clock, the GPU's step, the look, the sound; a race cuts it (its stars, smoke, post and
     // sound cleared once) but its salute and a show race
