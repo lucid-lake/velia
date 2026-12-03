@@ -76,12 +76,12 @@ await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('hub-boa
 s = await st();
 check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Choose Sail picks Sail on the panel and glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
 
-await page.click('.lk-livechart .lkc-layers [data-key]'); await page.waitForTimeout(400);
+await page.click('.lk-livechart .lkc-lyb'); await page.waitForTimeout(400);   // the Layers button: its popover's foot is the legend
 s = await st();
 const drawn = new Set(s.pois.map((p) => p.kind));
 check(Array.isArray(s.legend) && s.legend.length >= 1 && s.legend.length <= drawn.size + 2 && (drawn.has('anchorage') === s.legend.includes('An anchorage')), `legend: only what is drawn (${s.legend?.join(' · ')}; drawn ${[...drawn].join(', ')})`);
-await page.click('.lk-livechart .lkc-layers [data-key]'); await page.waitForTimeout(200);
-check((await st()).legend === null, 'legend: the key closes it again');
+await page.click('.lk-livechart .lkc-lyb'); await page.waitForTimeout(200);
+check((await st()).legend === null, 'legend: the Layers button folds it again');
 
 // in play as Tessie
 await page.click('#lk-load button[data-vb=tessie]'); await page.waitForTimeout(1200);

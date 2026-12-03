@@ -4,11 +4,11 @@
 //            point it reads that point, under its name. No lines across the map and no lag (the full-width crosshair that eased
 //            after the pointer is gone: the map now moves at its edge, edgePan.js, and the lines ran into those bands); hidden while
 //            the map moves at its edge (the edge's chevron is the cue then). A mouse only: a finger has no hover.
-//   where to?  the bar at the map's top edge, exactly two chips: Birthplaces · Anchorages (owner 2026-11-25: a sailor always finds a place to explore
+//   where to?  the Layers button (one round button over + and −) opens a popover: exactly two toggles, Birthplaces · Anchorages (2026-11-25: a sailor always finds a place to explore
 //            and a place to rest; Regatta adds Races). Both kinds draw at every zoom. A chip shows its kind alone AND opens the card of the
 //            one nearest the boat (the start screen: the current start; else the map's centre), Sail here first: one more tap sails
 //            there. A second tap on the same chip goes to the next nearest. The normal view returns when the card closes (Esc, a tap on
-//            the water, its own close). A phone's box: one round Layers button (44 px) opens the same chips.
+//            the water, its own close). The popover's foot is the legend; desktop and phone share it (44 px on a finger).
 //   wake     (no chip: always drawn) the last 3 voyages sailed (newest full, then 60 %, 30 %), kept per device (localStorage, try/catch: a private window simply forgets), drawn
 //            as a soft wash with a fine core under today's track, on the start screen too: an exploring feeling, no fog of war.
 //            Setup › Sail › your wake › forget clears it (ui/wakeRow.js).
@@ -141,113 +141,110 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 
 const CSS = `
 .lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.lkc .lkc-layers{position:absolute;z-index:2;top:14px;left:calc(var(--lkc-in,0px) + (100% - var(--lkc-in,0px)) / 2);transform:translateX(-50%);display:flex;gap:2px;padding:3px 6px;
-  background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:999px;white-space:nowrap}
-.lkc .lkc-layers button{appearance:none;background:none;border:0;cursor:pointer;min-height:32px;padding:0 .75em;font:500 15px/1 var(--lk-ui);letter-spacing:.06em;
-  color:rgb(var(--lk-cream) / .82);border-radius:999px;transition:color .12s,background .12s}
-.lkc .lkc-layers button[aria-pressed=true]{color:#1c2340;background:rgb(var(--lk-amber))}
-.lkc .lkc-layers button:hover{color:var(--lk-ink)}
-.lkc .lkc-layers button:focus-visible{color:var(--lk-ink);outline:2px solid rgb(var(--lk-cream));outline-offset:-2px}
-.lkc .lkc-layers .sep{width:1px;margin:7px 4px;background:var(--lk-glass-edge)}
-.lkc .lkc-lyb{position:absolute;z-index:2;top:8px;right:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
+.lkc .lkc-lyb{width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
   color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
-.lkc .lkc-lyb[aria-expanded=true]{border-color:rgb(var(--lk-cream) / .6)}
-.lkc .lkc-lyb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.lkc .lkc-layers[data-compact]{top:58px;left:auto;right:8px;transform:none;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:6px;border-radius:14px}
-.lkc .lkc-layers[data-compact][hidden]{display:none}
-.lkc .lkc-layers[data-compact] button{min-height:44px;text-align:left}
-.lkc .lkc-layers[data-compact] .sep{display:none}
-.lkc .lkc-layers .lkc-key{padding:0 .5em;display:flex;align-items:center}
-.lkc .lkc-layers .lkc-key svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.lkc .lkc-layers[data-compact] .lkc-key{display:none}
-.lkc .lkc-legend{position:absolute;z-index:2;top:58px;left:calc(var(--lkc-in,0px) + (100% - var(--lkc-in,0px)) / 2);transform:translateX(-50%);box-sizing:border-box;min-width:200px;padding:10px 14px 12px;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 6px 24px rgb(var(--lk-shade) / .4)}
-.lkc .lkc-legend[hidden]{display:none}
-.lkc .lkc-legend b{display:block;margin:0 0 6px;font:500 12px/1.2 var(--lk-ui);letter-spacing:.16em;text-transform:uppercase;color:var(--lk-ink-soft)}
-.lkc .lkc-legend ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.lkc .lkc-legend li{display:flex;align-items:center;gap:9px;font:400 14px/1.25 var(--lk-ui);white-space:nowrap}
-.lkc .lkc-legend li canvas{width:22px;height:22px;flex:none}
-.lkc .lkc-legend li[data-lg=seen] span{font-style:italic}   /* a sighting is a note on the chart, written in italic */
-.lkc .lkc-layers[data-compact] .lkc-legend-in{grid-column:1 / -1;border-top:1px solid var(--lk-glass-edge);margin-top:4px;padding:8px 4px 2px}
+.lkc .lkc-lyb[hidden]{display:none}
+.lkc .lkc-lyb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.lkc .lkc-lyb:hover,.lkc .lkc-lyb:focus-visible,.lkc .lkc-lyb[aria-expanded=true]{border-color:rgb(var(--lk-cream) / .6);outline:none}
+.lkc[data-touch] .lkc-lyb{width:44px;height:44px}
+.lkc[data-touch] .lkc-lyb svg{width:22px;height:22px}
+.lkc .lkc-layers{position:absolute;z-index:3;right:calc(100% + 10px);bottom:0;box-sizing:border-box;min-width:212px;max-height:var(--lkc-lymax,70vh);overflow:auto;padding:6px;
+  color:#1c2340;background:rgb(228 218 198 / .97);border:1px solid rgb(28 35 64 / .3);border-radius:14px;box-shadow:0 6px 24px rgb(28 35 64 / .3);text-align:left}
+.lkc .lkc-layers[hidden]{display:none}
+.lkc .lkc-layers button{appearance:none;display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0 8px;background:none;border:0;border-radius:9px;cursor:pointer;
+  font:500 15px/1 var(--lk-ui);letter-spacing:.02em;color:#1c2340;text-align:left;white-space:nowrap}
+.lkc[data-touch] .lkc-layers button{min-height:44px}
+.lkc .lkc-layers button canvas{width:22px;height:22px;flex:none}
+.lkc .lkc-layers button span{flex:1}
+.lkc .lkc-layers button i{flex:none;width:16px;height:16px;box-sizing:border-box;border:1.5px solid rgb(28 35 64 / .55);border-radius:4px;display:flex;align-items:center;justify-content:center}
+.lkc .lkc-layers button[aria-checked=true] i{background:rgb(247 192 96);border-color:rgb(28 35 64 / .7)}
+.lkc .lkc-layers button[aria-checked=true] i::after{content:'';width:4px;height:8px;margin-top:-2px;border:solid #1c2340;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.lkc .lkc-layers button:hover{background:rgb(28 35 64 / .07)}
+.lkc .lkc-layers button:focus-visible{outline:2px solid #1c2340;outline-offset:-2px}
+.lkc .lkc-layers .lkc-legend-in{border-top:1px solid rgb(28 35 64 / .25);margin:6px 2px 0;padding:8px 6px 4px}
+.lkc .lkc-layers .lkc-legend-in:empty{display:none}
+.lkc .lkc-layers b{display:block;margin:0 0 6px;font:500 12px/1.2 var(--lk-ui);letter-spacing:.16em;text-transform:uppercase;color:rgb(28 35 64 / .78)}
+.lkc .lkc-layers ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lkc .lkc-layers li{display:flex;align-items:center;gap:9px;font:400 14px/1.25 var(--lk-ui);white-space:nowrap}
+.lkc .lkc-layers li canvas{width:22px;height:22px;flex:none}
+.lkc .lkc-layers li[data-lg=seen] span{font-style:italic}   /* a sighting is a note on the chart, written in italic */
 `;
-const KEY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
-const LYR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:22px;height:22px"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>';
+const LYR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>';
+// a toggle row's mark: the legend's own mark for the kind the chip shows
+const ROW_MARK = Object.freeze({ birthplaces: 'birthplace', anchorages: 'anchorage', races: 'racePin', dive: 'dive', seen: 'seen' });
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
-//   ctx: { el, rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
-export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, compact = false } = {}) {   // compact: a phone's box (one Layers button opens the chips as a grid)
+//   ctx: { el, ctl (the + / − column: the Layers button joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
+export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = {}) {
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
   let pills = LAYERS, races = false;   // the lens's two chips (chartLenses.js); races: Regatta's Races chip joins Sail's
   let active = barLayers(false);   // the chips in the bar now: Birthplaces, Anchorages; Regatta adds Races and Marks
   let only = null;   // null: the normal view; else the one chip's id (a layer alone); n: how many times that chip was tapped in a row (the nearest, the next nearest)
   let n = 0;
-  // ---- the layers ----
-  let bar = null, lyb = null;
+  // ---- the layers: one round button over + and − opens a small popover beside it (desktop and phone alike): the lens's two toggles,
+  // then the legend (only what the chart draws now). No bar over the map (2026-12-02: the top bar caught the eye and hid the chart) ----
+  let bar = null, lyb = null, open = false;
   const btns = new Map();
-  function setOpen(o) { if (!lyb || !bar) return; bar.hidden = !o; lyb.setAttribute('aria-expanded', String(!!o)); if (o) paintLegend(); }
-  function syncBar() { for (const l of active) btns.get(l.id)?.setAttribute('aria-pressed', String(only === l.id)); }
-  function fillBar() {   // the chips
+  const stop = (node) => { for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) node.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' }); };
+  function setOpen(o, focusFirst = false) {
+    if (!lyb || !bar) return;
+    open = !!o; bar.hidden = !open; lyb.setAttribute('aria-expanded', String(open));
+    if (open) { el.style.setProperty('--lkc-lymax', `${Math.max(120, (el.clientHeight || 400) - 24)}px`); paintRows(); paintLegend(true); if (focusFirst) bar.querySelector('button')?.focus(); }
+  }
+  function syncBar() { for (const l of active) btns.get(l.id)?.setAttribute('aria-checked', String(only === l.id)); }
+  function mark(c, id) { const g = c.getContext?.('2d'); if (g) { g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 22, 22); ctx.legendMark?.(g, id, 11, 11); } }
+  function paintRows() { for (const [id, b] of btns) { const c = b.querySelector('canvas'); if (c) mark(c, ROW_MARK[id] ?? id); } }
+  function fillBar() {   // the toggles, then the legend
     if (!bar) return;
     bar.replaceChildren(); btns.clear();
-    const mk = (id, word) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = word; b.dataset.layer = id; btns.set(id, b); bar.appendChild(b); };
-    for (const l of active) mk(l.id, l.word);
-    // the legend (the map's key): a small button at the bar's end opens what is on the chart now; a phone's grid lists it under the chips
-    if (ctx.legend) {
-      if (compact) { legIn = document.createElement('div'); legIn.className = 'lkc-legend-in'; bar.appendChild(legIn); paintLegend(); }
-      else {
-        const k = document.createElement('button'); k.type = 'button'; k.className = 'lkc-key'; k.innerHTML = KEY_SVG; k.dataset.key = '';
-        k.setAttribute('aria-label', 'On this chart'); k.title = 'On this chart'; k.setAttribute('aria-expanded', String(!!legOpen)); bar.appendChild(k); keyBtn = k;
-      }
+    for (const l of active) {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'checkbox'); b.dataset.layer = l.id;
+      b.innerHTML = '<canvas width="44" height="44" aria-hidden="true"></canvas><span></span><i aria-hidden="true"></i>';
+      b.querySelector('span').textContent = l.word; btns.set(l.id, b); bar.appendChild(b);
     }
+    legIn = null;
+    if (ctx.legend) { legIn = document.createElement('div'); legIn.className = 'lkc-legend-in'; legIn.setAttribute('role', 'note'); legIn.setAttribute('aria-label', 'On this chart'); bar.appendChild(legIn); legKey = ''; }
     syncBar();
+    if (open) { paintRows(); paintLegend(true); }
   }
   // ---- the legend: only what the chart draws now (chartLenses.js legendRows), each row its own small mark ----
-  let legOpen = false, legEl = null, legIn = null, keyBtn = null, legKey = '';
+  let legIn = null, legKey = '';
   function legendHtml(rows) { return `<b>On this chart</b><ul>${rows.map((r) => `<li data-lg="${r.id}"><canvas width="44" height="44" aria-hidden="true"></canvas><span>${r.word}</span></li>`).join('')}</ul>`; }
   function paintLegend(force = false) {
-    const host = legIn ?? legEl; if (!host || !ctx.legend) return;
+    if (!legIn || !ctx.legend || !open) return;
     const rows = ctx.legend(), key = rows.map((r) => r.id).join(',');
-    if (!force && key === legKey && host.firstChild) return;
-    legKey = key; host.innerHTML = legendHtml(rows);
-    for (const li of host.querySelectorAll('li')) { const c = li.querySelector('canvas'), g = c.getContext?.('2d'); if (g) { g.scale(2, 2); ctx.legendMark?.(g, li.dataset.lg, 11, 11); } }
-  }
-  function setLegend(o) {
-    if (compact || !ctx.legend) return;
-    legOpen = !!o;
-    if (legOpen && !legEl) {
-      legEl = document.createElement('div'); legEl.className = 'lkc-legend'; legEl.setAttribute('role', 'note'); legEl.setAttribute('aria-label', 'On this chart');
-      for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick', 'click']) legEl.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
-      el.appendChild(legEl);
-    }
-    if (legEl) { legEl.hidden = !legOpen; if (legOpen) paintLegend(true); }
-    keyBtn?.setAttribute('aria-expanded', String(legOpen));
+    if (!force && key === legKey && legIn.firstChild) return;
+    legKey = key; legIn.innerHTML = rows.length ? legendHtml(rows) : '';
+    for (const li of legIn.querySelectorAll('li')) mark(li.querySelector('canvas'), li.dataset.lg);
   }
   if (layers) {
-    bar = document.createElement('div'); bar.className = 'lkc-layers'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Chart layers');
+    bar = document.createElement('div'); bar.className = 'lkc-layers'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Chart layers'); bar.hidden = true;
     fillBar();
     bar.addEventListener('click', (e) => {
-      if (e.target?.closest?.('[data-key]')) { e.stopPropagation(); setLegend(!legOpen); return; }
-      const id = e.target?.dataset?.layer; if (!id) return;
+      const id = e.target?.closest?.('[data-layer]')?.dataset?.layer; if (!id) return;
       e.stopPropagation();
-      if (!WHERE_TO.includes(id) && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a chip with no card (Sightings): a second tap ends it
-      n = only === id ? n + 1 : 0; only = id;   // a chip shows its kind alone and opens the nearest card; the same chip again is the next nearest
+      if (!WHERE_TO.includes(id) && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a row with no card (Sightings): a second tap ends it
+      n = only === id ? n + 1 : 0; only = id;   // a row shows its kind alone and opens the nearest card; the same row again is the next nearest
       syncBar(); ctx.redraw();
       if (WHERE_TO.includes(id)) ctx.whereTo?.(active.find((l) => l.id === id).kinds, n, id !== 'races');   // Races: Race here, not Sail here
       else ctx.showNotes?.();   // Sightings: her notes alone, glided into view
     });
-    for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) bar.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
-    el.appendChild(bar); syncBar();
-    if (compact) {   // a phone: the grid sits behind one round Layers button (44 px) in the box's top-right corner; a press on the map folds it
-      bar.dataset.compact = ''; bar.hidden = true;
-      lyb = document.createElement('button'); lyb.type = 'button'; lyb.className = 'lkc-lyb'; lyb.innerHTML = LYR_SVG;
-      lyb.setAttribute('aria-label', 'Chart layers'); lyb.setAttribute('aria-expanded', 'false');
-      lyb.addEventListener('click', (e) => { e.stopPropagation(); setOpen(bar.hidden); });
-      for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) lyb.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
-      el.appendChild(lyb);
-      el.querySelector('canvas')?.addEventListener('pointerdown', () => setOpen(false));
-    }
-    el.querySelector('canvas')?.addEventListener('pointerdown', () => setLegend(false));
+    lyb = document.createElement('button'); lyb.type = 'button'; lyb.className = 'lkc-lyb'; lyb.innerHTML = LYR_SVG;
+    lyb.setAttribute('aria-label', 'Chart layers'); lyb.title = 'Layers'; lyb.setAttribute('aria-expanded', 'false'); lyb.setAttribute('aria-haspopup', 'true');
+    lyb.addEventListener('click', (e) => { e.stopPropagation(); setOpen(!open, e.detail === 0); });   // a key (detail 0): focus moves into the popover
+    // the keys stay here (Tab, Enter and Space are the popover's, not the chart's walk): Esc folds an open popover first (focus back on the
+    // button); with it folded, Esc goes on to the chart (the card's close, then the screen's)
+    const onKeys = (e) => {
+      if (e.key === 'Escape') { if (!open) return; e.preventDefault(); e.stopPropagation(); setOpen(false); lyb.focus(); return; }
+      e.stopPropagation();
+    };
+    lyb.addEventListener('keydown', onKeys); bar.addEventListener('keydown', onKeys);
+    stop(lyb); stop(bar);
+    const host = ctx.ctl ?? el;
+    host.insertBefore(lyb, host.firstChild); host.appendChild(bar);
+    el.querySelector('canvas')?.addEventListener('pointerdown', () => setOpen(false));
+    syncBar();
   }
   // ---- the cursor's reading: its own canvas over the chart's, so the chart's draw never runs for it ----
   const xc = document.createElement('canvas'); xc.className = 'lkc-rd'; xc.setAttribute('aria-hidden', 'true');
@@ -315,15 +312,19 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
       if (next === pills || (next.length === pills.length && next.every((l, i) => l.id === pills[i].id))) return;
       pills = next; active = barLayers(races, pills); only = null; n = 0; fillBar(); ctx.redraw();
     },
-    get legendOpen() { return legOpen; },
-    setLegend,
+    get legendOpen() { return open; },   // the popover open: the chart repaints its legend after a draw
+    get layersOpen() { return open; },
+    setLegend: (o) => setOpen(o),
+    setOpen: (o) => setOpen(o),
+    // Esc from the screen's own key listener (home.js takes Esc in the capture phase): an open popover folds first, focus back on its button
+    escape() { if (!open) return false; const back = bar.contains(document.activeElement) || document.activeElement === lyb; setOpen(false); if (back) lyb.focus(); return true; },
     paintLegend,   // the chart calls it after a draw (cheap: only a changed set of rows rebuilds the list)
     get snapped() { return snap?.id ?? null; },
     // where the reading points (the snapped point, else the pointer) and its lines; null while hidden (no pointer, a finger, the edge pan)
     get cursor() { const at = snap ? { x: snap.px, y: snap.py } : ptr; return at && lines ? { x: +at.x.toFixed(1), y: +at.y.toFixed(1), pointer: { ...ptr }, lines: [...lines] } : null; },
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
-    show(v) { shown = !!v; if (bar) bar.hidden = !shown || !!lyb; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (!shown) setLegend(false); if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
-    destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); bar?.remove(); lyb?.remove(); legEl?.remove(); },
+    show(v) { shown = !!v; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
+    destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); bar?.remove(); lyb?.remove(); },
   };
 }
 

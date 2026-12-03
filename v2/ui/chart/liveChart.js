@@ -129,6 +129,13 @@ const CSS = `
 .lkc .lkc-rc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
 .lkc .lkc-rc:hover,.lkc .lkc-rc:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-rc{width:44px;height:44px}
+/* the round controls (Layers, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water
+   (and the paper's navy past the chart's edge), the chart's sand and navy over the land (tintCtl: a depth read under each, a few a second) */
+.lkc .lkc-ctl button[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
+.lkc .lkc-ctl button[data-under=water]:is(:hover,:focus-visible,[aria-expanded=true]){border-color:rgb(239 230 210 / .75)}
+.lkc .lkc-ctl button[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
+.lkc .lkc-ctl button[data-under=land]:is(:hover,:focus-visible,[aria-expanded=true]){border-color:rgb(28 35 64 / .75)}
+.lkc .lkc-ctl button{transition:color .25s,background-color .25s,border-color .25s}
 `;
 const RC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
 
@@ -1157,7 +1164,30 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const rcWant = !following && !!who();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
     if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); if (uxApi?.legendOpen) uxApi.paintLegend(); }   // the frame's whole cost (the points, the draw) in stats()
+    if (t - tintAt >= CTL_TINT_MS) tintCtl(t);
     raf = requestAnimationFrame(frame);
+  }
+  // ---- the controls' tint: land or water under each round button (the chart's depth source, a few reads), at most every
+  // CTL_TINT_MS and only when the view or the column moved; never inside the draw ----
+  const CTL_TINT_MS = 200;
+  let tintAt = -Infinity, tintKey = '';
+  const pastPaper = (x, z) => { const E = EXTENT.box; return x < E.x0 || x > E.x1 || z < E.z0 || z > E.z1; };
+  function underAt(x, z) {
+    if (pastPaper(x, z)) return 'water';   // the paper's plain navy past the extent
+    let d = null; try { d = sources.depth?.(x, z); } catch { d = null; }
+    return Number.isFinite(d) && d <= 0 ? 'land' : 'water';
+  }
+  function tintCtl(t = now(), force = false) {
+    tintAt = t;
+    const bs = [...ctl.children].filter((b) => b.tagName === 'BUTTON' && !b.hidden);
+    const key = `${view.cx.toFixed(1)}|${view.cz.toFixed(1)}|${view.mpp.toFixed(3)}|${W}|${H}|${bs.length}|${ctl.offsetTop}`;
+    if (!force && key === tintKey) return;
+    tintKey = key;
+    const v = visView();
+    for (const b of bs) {
+      const u = underAt(...v.toWorld(ctl.offsetLeft + b.offsetLeft + b.offsetWidth / 2, ctl.offsetTop + b.offsetTop + b.offsetHeight / 2));
+      if (b.dataset.under !== u) b.dataset.under = u;
+    }
   }
   let fadingNow = false;
   function show(on) {
@@ -1168,7 +1198,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (on) {
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
       if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns() }); }
-      dirty = true; raf = requestAnimationFrame(frame); showHint();
+      dirty = true; tintAt = -Infinity; tintKey = ''; raf = requestAnimationFrame(frame); showHint();
     } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
 
@@ -1201,7 +1231,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the mock (ux): mounted only when asked; reads the chart through these few calls
   let uxApi = null, uxTimer = 0;
   if (ux) {
-    uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
+    uxApi = mountMapUx({ el, ctl, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
@@ -1247,6 +1277,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       openCard(r);
       return true;
     },
+    layersEsc: () => !!uxApi?.escape?.(),   // the Layers popover takes Esc first (mapScreen.js escTaken)
     select(id) { if (id == null) { closeCard(); return true; } refreshRows(); const r = rowById(id); if (!r) return false; openCard(r); return true; },
     setView({ center = null, mpp = null, animate = true, duration = null, smoothing = null } = {}) {   // duration: seconds of the glide (default 0.25; the entrance's zoom-in is 0.9); smoothing: the ground's filtering while it glides
       following = false;
