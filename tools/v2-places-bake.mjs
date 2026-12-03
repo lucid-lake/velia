@@ -29,44 +29,53 @@ export const ZEPHYR = Object.freeze({
       { kind: 'store', at: [13228, -5943], w: 14, d: 9, h: 3.0, storeys: 1, roof: 'charcoal', wall: 'grey' },    // the marina's store and office by the pier's foot (brown lap siding)
       { kind: 'shack', at: [13147, -5913], w: 6, d: 4.5, h: 2.7, storeys: 1, roof: 'brown', wall: 'timber' },     // the rental shack on the beach
     ]),
-    rentals: Object.freeze({ a: [13137, -5927], b: [13155, -5924] }),   // the rental craft on the sand south of the pier, from the water inland
+    rentals: Object.freeze({ a: [13134, -5929], b: [13152, -5926] }),   // the rental craft on the sand south of the pier, from the water inland
+    craft: Object.freeze([4, 3, 5, 1, 3]),   // the kayaks on the sand: olive, teal, an old white, a faded orange (render/harbour.js CRAFT_HEX)
+    walk: Object.freeze([[13219.5, -5941.5], [13190, -5928], [13160, -5913], [13151, -5911.5], [13143.5, -5893.4]]),   // the boardwalk: the store's deck, past the shack's window, to the pier's ramp
     lane: Object.freeze({ a: [13216, -5936], b: [13146, -5896], width: 2.4 }),   // the walk from the store down to the pier's foot
     rows: Object.freeze([]), paths: Object.freeze([]), trees: Object.freeze([]),
   }),
   // the beach's groups: one every stepM along the crescent on average, thicker by the pier; each a family's spot (placeMesh.js lays
   // it out): an umbrella with chairs and towels, a pop-up canopy over chairs and a cooler, or towels alone
-  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 13, apartM: 6.5, nearPier: [220, 2.1], back: [7, 24], ground: [0.45, 2.7], pierM: 9, kinds: [['umbrella', 0.5], ['canopy', 0.17], ['towels', 0.33]] }),
+  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 15, apartM: 4.4, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.52], ['canopy', 0.14], ['towels', 0.34]] }),
 });
 
 // a spot's ground: its height and its slope over ±2 m (the props and their shadows lie on that plane)
 const plane = (g, x, z) => [r2(g(x, z)), r3((g(x + 2, z) - g(x - 2, z)) / 4), r3((g(x, z + 2) - g(x, z - 2)) / 4)];
 
+// the sand under a spot: its heights (cm) at the nine points of a PATCH m grid round it, rows along z (the props stand on these;
+// their shadows lie on the plane)
+export const PATCH = 3;
+const patch = (g, x, z) => { const o = []; for (const dz of [-PATCH, 0, PATCH]) for (const dx of [-PATCH, 0, PATCH]) o.push(Math.round(g(x + dx, z + dz) * 100)); return o; };
 // the groups along a beach: [x, z, ground, slope x, slope z, kind (0 umbrella, 1 canopy, 2 towels), the lake's bearing (rad: where the open
-// water lies, the chairs face it), seed]
+// water lies, the chairs face it), seed, the sand's patch]
 export function beachGroups(g, B, { pier = null, discs = [], keep = () => true, seed = 0 } = {}) {
   const out = [];
   const nearSeg = (x, z) => { if (!pier) return Infinity; const vx = pier.b[0] - pier.a[0], vz = pier.b[1] - pier.a[1], t = Math.max(-0.2, Math.min(1, ((x - pier.a[0]) * vx + (z - pier.a[1]) * vz) / (vx * vx + vz * vz))); return Math.hypot(x - pier.a[0] - vx * t, z - pier.a[1] - vz * t); };
   let k = 0;
   for (let z = B.z[0]; z <= B.z[1]; k++) {
     const busy = pier ? 1 + (B.nearPier[1] - 1) * Math.max(0, 1 - Math.abs(z - pier.a[1]) / B.nearPier[0]) : 1;
-    z += (B.stepM / busy) * (0.55 + 0.9 * hash(seed + k, 1));
+    z += (B.stepM / busy) * (0.5 + 1.0 * hash(seed + k, 1));
     const dirX = B.lake === 'east' ? -1 : 1, xs = dirX > 0 ? B.x[0] : B.x[1];   // the lake lies west of the beach (Zephyr), or east of it
-    let xw = null; for (let x = xs; x >= B.x[0] && x <= B.x[1]; x += 0.5 * dirX) if (g(x, z) > 0.05) { xw = x; break; }
-    if (xw == null || xw === xs) continue;
-    // families sit in loose bunches: two or three spots share a stretch, then a gap
-    const n = hash(seed + k, 2) < 0.3 ? 2 : 1;
+    const water = (zz) => { for (let x = xs; x >= B.x[0] && x <= B.x[1]; x += 0.5 * dirX) if (g(x, zz) > 0.05) return x; return null; };
+    if (water(z) == null || water(z) === xs) continue;
+    // families sit in bunches: one to five spots a few metres apart, at one depth up the beach or in two rows, then open sand
+    const u0 = hash(seed + k, 2), n = u0 < 0.22 ? 1 : u0 < 0.5 ? 2 : u0 < 0.75 ? 3 : u0 < 0.92 ? 4 : 5;
+    const depth = B.back[0] + (B.back[1] - B.back[0]) * Math.pow(hash(seed + k, 3), 1.25);
     for (let j = 0; j < n; j++) {
-      const x = xw + dirX * (B.back[0] + (B.back[1] - B.back[0]) * Math.pow(hash(seed + k, 3 + j), 1.4)), zz = z + (j ? 3.5 + 3 * hash(seed + k, 7) : 0), gy = g(x, zz);
+      const zz = z + (j - (n - 1) / 2) * (4.8 + 1.6 * hash(seed + k, 30 + j)) + 1.2 * (hash(seed + k, 40 + j) - 0.5), xw = water(zz);
+      if (xw == null || xw === xs) continue;
+      const x = xw + dirX * (depth + (hash(seed + k, 50 + j) < 0.3 ? 5.5 : 0) + 2.4 * (hash(seed + k, 60 + j) - 0.5)), gy = g(x, zz);
       if (gy < B.ground[0] || gy > B.ground[1] || nearSeg(x, zz) < B.pierM || !keep(x, zz)) continue;
       if (discs.some(([gx, gz, gr]) => Math.hypot(x - gx, zz - gz) < gr + 8)) continue;   // the granite point: rock, not beach
       const sl = Math.hypot(g(x + 2, zz) - g(x - 2, zz), g(x, zz + 2) - g(x, zz - 2)) / 4;
       if (sl > 0.16) continue;   // the bank behind the beach: nobody sits on it
-      if (out.some((q) => Math.hypot(q[0] - x, q[1] - zz) < B.apartM)) continue;   // every spot keeps its own sand
       const u = hash(seed + k, 11 + j); let kind = 0, acc = 0;
       for (let q = 0; q < B.kinds.length; q++) { acc += B.kinds[q][1]; if (u < acc) { kind = q; break; } kind = q; }
+      if (out.some((q) => Math.hypot(q[0] - x, q[1] - zz) < (kind === 1 || q[5] === 1 ? B.apartM + 1.2 : B.apartM))) continue;   // every spot keeps its own sand
       // the lake's bearing: down the ground's slope (the beach faces its own water)
       const sx = g(x + 3, zz) - g(x - 3, zz), sz = g(x, zz + 3) - g(x, zz - 3), lake = Math.atan2(-sz, -sx);
-      out.push([r2(x), r2(zz), ...plane(g, x, zz), kind, r3(lake), (seed + k * 4 + j) | 0]);
+      out.push([r2(x), r2(zz), ...plane(g, x, zz), kind, r3(lake), (seed + k * 8 + j) | 0, patch(g, x, zz)]);
     }
   }
   return out;
@@ -90,11 +99,16 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
   const pier = { a: [r2(P.a[0]), r2(P.a[1])], dir: [r3(e[0]), r3(e[1])], len: r2(L), from: r2(s0), width: P.width, deckY: P.deckY, bay: P.bay, bents, ramp, head,
     float: { a: fa.map(r2), b: fb.map(r2), width: F.width, bedA: r2(g(...fa)), bedB: r2(g(...fb)) } };
   const sh = shorePlan(depthAt, K.shore);
+  sh.sand.forEach((q, i) => { q[5] = K.shore.craft[i % K.shore.craft.length]; });
+  // the boardwalk on the sand: its middle line every 2 m with the ground under it
+  const walk = { w: 1.8, pts: [] };
+  { const W = K.shore.walk; for (let i = 0; i + 1 < W.length; i++) { const L = Math.hypot(W[i + 1][0] - W[i][0], W[i + 1][1] - W[i][1]), n = Math.max(1, Math.round(L / 2)); for (let j = i ? 1 : 0; j <= n; j++) { const x = W[i][0] + (W[i + 1][0] - W[i][0]) * j / n, z = W[i][1] + (W[i + 1][1] - W[i][1]) * j / n; walk.pts.push([r2(x), r2(z), r2(Math.max(0.3, g(x, z)))]); } } }
   const B = K.beach, rent = sh.rentGround, inRent = (x, z) => x > rent.x0 - 2 && x < rent.x0 + rent.nx * rent.step + 2 && z > rent.z0 - 2 && z < rent.z0 + rent.nz * rent.step + 2;
   const nearB = (x, z) => sh.buildings.some((b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 7);
-  const groups = beachGroups(g, B, { pier: P, discs: GRANITE.discs['zephyr-cove'] ?? [], keep: (x, z) => !inRent(x, z) && !nearB(x, z), seed: 9100 });
+  const nearWalk = (x, z) => walk.pts.some((q) => Math.hypot(x - q[0], z - q[1]) < 4);
+  const groups = beachGroups(g, B, { pier: P, discs: GRANITE.discs['zephyr-cove'] ?? [], keep: (x, z) => !inRent(x, z) && !nearB(x, z) && !nearWalk(x, z), seed: 9100 });
   return { v: 1, id: 'zephyr', note: 'Zephyr Cove: the pier (OSM), the store and the shack (USGS NAIP 2022, public domain), the beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, pier, shore: { buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, lane: sh.lane, lots: [], cars: [], paths: [], trees: [] }, groups };
+    frame: { origin: K.origin }, pier, shore: { buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, walk, lots: [], cars: [], paths: [], trees: [] }, groups };
 }
 
 // Tahoe City (world m): the marina's docks are OSM's own outlines (each closed way a dock with its fingers, filled as it is drawn;
@@ -104,7 +118,7 @@ export const TAHOE_CITY = Object.freeze({
   deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 0.9, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 26,   // a finger's two edges: 3 to 12 m, under 44° apart
   fuel: Object.freeze({ at: [-3058, -24210], dir: [0.715, 0.699], len: 30, wid: 12 }),
   hut: Object.freeze({ at: [-3490, -23719], dir: unit(-3479 + 3612, -23714 + 23765), w: 6, d: 4.5, h: 2.6, y: 1.2 }),   // the Commons pier's shed at its lake end
-  beach: Object.freeze({ lake: 'east', z: [-24120, -23880], x: [-3660, -3380], stepM: 22, apartM: 6.5, back: [6, 20], ground: [0.45, 2.6], kinds: [['umbrella', 0.5], ['canopy', 0.1], ['towels', 0.4]] }),
+  beach: Object.freeze({ lake: 'east', z: [-24120, -23880], x: [-3660, -3380], stepM: 26, apartM: 4.4, back: [5, 18], ground: [0.45, 2.6], kinds: [['umbrella', 0.5], ['canopy', 0.1], ['towels', 0.4]] }),
 });
 
 export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {

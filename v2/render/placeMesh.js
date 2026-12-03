@@ -19,7 +19,7 @@
 import { KIT, PART, ROOF, WALL, LAMP, HARBOUR, TIERS, packSink } from './harbourMesh.js';
 import { rentalCraft, obox, CRAFT } from './rentalCraft.js';
 
-const { makeSink, box, boxAB, cyl, logPile, floatingDock, gangway, cleat, house, railingTimber, patioSet, fuelPump, dressGround, hash, norm3, cross, sub } = KIT;
+const { makeSink, box, boxAB, cyl, logPile, floatingDock, gangway, cleat, pedestal, house, railingTimber, patioSet, fuelPump, dressGround, hash, norm3, cross, sub } = KIT;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export const PLACE = Object.freeze({ propsM: 1400,   // beyond this the beach gear is not drawn (a 2 m umbrella is under two pixels)
@@ -28,6 +28,7 @@ export const PLACE = Object.freeze({ propsM: 1400,   // beyond this the beach ge
   chair: Object.freeze({ w: 0.56 }), towel: Object.freeze({ L: [1.5, 1.85], W: [0.75, 0.95] }) });
 // the cloth part's code: bits 0-3 the colour (render/harbour.js CLOTH_HEX), bit 4 every other panel in canvas, bit 5 a towel
 export const CLOTH = Object.freeze({ striped: 16, towel: 32, canvas: 1, popTop: 11 });
+const PATCH_M = 3;   // a group's sand patch: nine heights on this grid (tools/v2-places-bake.mjs PATCH)
 const UMBRELLA_COLOURS = [0, 0, 1, 2, 3, 4, 5, 6, 7, 9, 12, 15, 1, 10], CANOPY_COLOURS = [11, 0, 3, 12, 2, 10, 0, 14], TOWEL_COLOURS = [0, 2, 4, 5, 6, 7, 9, 10, 12, 13, 14, 15, 1, 8], CHAIR_COLOURS = [0, 2, 3, 4, 6, 8, 10, 12];
 const COOLERS = [3, 2, 5, 5, 4];   // the hull part's colours (render/harbour.js CRAFT_HEX): teal, red, an old white, olive
 
@@ -36,8 +37,14 @@ function makeCast(ox, oz) {
   const V = [];
   let G = null;
   return { V, set(g) { G = g; },
-    y(x, z) { return G ? G.g + G.gx * (x - G.cx) + G.gz * (z - G.cz) : 0; },
-    tri(a, b, c) { if (!G) return; const A = G.g - G.gx * (G.cx - ox) - G.gz * (G.cz - oz); for (const p of [a, b, c]) V.push(p[0] - ox, Math.max(0, p[1] - this.y(p[0], p[2])), p[2] - oz, A, G.gx, G.gz); },
+    plane(x, z) { return G ? G.g + G.gx * (x - G.cx) + G.gz * (z - G.cz) : 0; },
+    // the sand's height at (x, z): the group's patch (nine heights on a PATCH_M grid, bilinear, held at its edge), else its plane
+    y(x, z) {
+      if (!G?.h) return this.plane(x, z);
+      const fx = Math.min(1.999, Math.max(0, (x - G.cx) / PATCH_M + 1)), fz = Math.min(1.999, Math.max(0, (z - G.cz) / PATCH_M + 1)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, H = (a, b) => G.h[b * 3 + a] / 100;
+      return (H(i, j) * (1 - u) + H(i + 1, j) * u) * (1 - v) + (H(i, j + 1) * (1 - u) + H(i + 1, j + 1) * u) * v;
+    },
+    tri(a, b, c) { if (!G) return; const A = G.g - G.gx * (G.cx - ox) - G.gz * (G.cz - oz); for (const p of [a, b, c]) V.push(p[0] - ox, Math.max(0, p[1] - this.plane(p[0], p[2])), p[2] - oz, A, G.gx, G.gz); },
     quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); } };
 }
 // a thin square bar from a to b (world), half thickness r
@@ -135,9 +142,14 @@ function towel(S, C, x, z, d, L, W, code, seed) {
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const u = (i / nu - 0.5) * L, v = (j / nv - 0.5) * W, px = x + d[0] * u + r[0] * v, pz = z + d[1] * u + r[1] * v;
     const edge = i === 0 || i === nu || j === 0 || j === nv ? 0.3 : 1;
-    k.push(S.vert([px, C.y(px, pz) + 0.012 + 0.022 * hash(seed, i, j) * edge, pz], [0, 1, 0], PART.cloth, 1, code | CLOTH.towel, u + L / 2, v + W / 2));
+    k.push(S.vert([px, C.y(px, pz) + 0.014 + 0.05 * hash(seed, i, j) * edge, pz], [0, 1, 0], PART.cloth, 1, code | CLOTH.towel, u + L / 2, v + W / 2));
   }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; S.tri(k[a], k[a + nu + 1], k[a + nu + 2], [0, 1, 0]); S.tri(k[a], k[a + nu + 2], k[a + 1], [0, 1, 0]); }
+  // its hem: the edge turned down to the sand (the towel has a thickness, and a dark line where it meets the ground)
+  const P = (i, j) => { const u = (i / nu - 0.5) * L, v = (j / nv - 0.5) * W, px = x + d[0] * u + r[0] * v, pz = z + d[1] * u + r[1] * v; return [px, C.y(px, pz) + 0.014 + 0.05 * hash(seed, i, j) * 0.3, pz]; };
+  const hem = (a, b, n) => { const q = [[a[0], C.y(a[0], a[2]) - 0.01, a[2]], [b[0], C.y(b[0], b[2]) - 0.01, b[2]], b, a]; S.quad(q, n, PART.cloth, [[0, 0], [0.3, 0], [0.3, 0.02], [0, 0.02]], [0.35, 0.35, 0.8, 0.8], code | CLOTH.towel); };
+  for (let i = 0; i < nu; i++) { hem(P(i, 0), P(i + 1, 0), [-r[0], 0.3, -r[1]]); hem(P(i + 1, nv), P(i, nv), [r[0], 0.3, r[1]]); }
+  for (let j = 0; j < nv; j++) { hem(P(0, j + 1), P(0, j), [-d[0], 0.3, -d[1]]); hem(P(nu, j), P(nu, j + 1), [d[0], 0.3, d[1]]); }
 }
 // a cooler on the sand: a moulded body, a paler lid, its handles' recess a dark band
 function cooler(S, C, x, z, d, colour) {
@@ -145,13 +157,23 @@ function cooler(S, C, x, z, d, colour) {
   box(S, x, z, y, y + 0.33, e, 0.31, 0.18, { top: null, side: PART.hull, end: PART.hull }, { code: colour, ao: { bottom: 0.6, top: 1 } });
   box(S, x, z, y + 0.33, y + 0.4, e, 0.32, 0.19, { top: PART.tube, side: PART.tube, end: PART.tube }, { code: 4 });
   const P = (a, b, h) => [x + e[0] * a - e[1] * b, y + h, z + e[1] * a + e[0] * b];
+  for (const sa of [-1, 1]) { const c = P(sa * 0.318, 0, 0); box(S, c[0], c[2], y + 0.2, y + 0.27, e, 0.012, 0.09, { top: PART.tube, side: PART.tube, end: PART.tube }, { code: 3 }); }   // the swing handles
+  box(S, x, z, y + 0.31, y + 0.335, e, 0.322, 0.192, { top: null, side: PART.tube, end: PART.tube }, { code: 3 });   // the lid's gasket line
   C.quad(P(-0.31, -0.18, 0.4), P(0.31, -0.18, 0.4), P(0.31, 0.18, 0.4), P(-0.31, 0.18, 0.4));
+}
+// a canvas tote standing on the sand by a towel: a soft box of cloth, wider at its mouth, its two straps over the top
+function tote(S, C, x, z, d, code) {
+  const y = C.y(x, z), r = [-d[1], d[0]], P = (a, b, h) => [x + d[0] * a + r[0] * b, y + h, z + d[1] * a + r[1] * b];
+  const foot = [[-0.17, -0.07], [0.17, -0.07], [0.17, 0.07], [-0.17, 0.07]], top = [[-0.22, -0.1], [0.22, -0.1], [0.22, 0.1], [-0.22, 0.1]];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; cloth(S, [P(...foot[i], 0), P(...foot[j], 0), P(...top[j], 0.3), P(...top[i], 0.3)], code, [[0.2, 0.3], [0.8, 0.3], [0.8, 0.6], [0.2, 0.6]], P(0, 0, 0.15)); }
+  for (const b of [-0.1, 0.1]) { stick(S, P(-0.09, b, 0.3), P(-0.05, b * 0.6, 0.42), 0.008, PART.cloth, code); stick(S, P(-0.05, b * 0.6, 0.42), P(0.05, b * 0.6, 0.42), 0.008, PART.cloth, code); stick(S, P(0.05, b * 0.6, 0.42), P(0.09, b, 0.3), 0.008, PART.cloth, code); }
+  C.quad(P(...top[0], 0.3), P(...top[1], 0.3), P(...top[2], 0.3), P(...top[3], 0.3));
 }
 
 // a beach group: [x, z, ground, slope x, slope z, kind, the lake's bearing, seed]
 function group(S, C, G, full, counts) {
-  const [x, z, g, gx, gz, kind, lake, seed] = G, h = (k) => hash(seed, k, 77);
-  C.set({ g, gx, gz, cx: x, cz: z });
+  const [x, z, g, gx, gz, kind, lake, seed, patch] = G, h = (k) => hash(seed, k, 77);
+  C.set({ g, gx, gz, cx: x, cz: z, h: patch ?? null });
   const f = [Math.cos(lake), Math.sin(lake)], r = [-f[1], f[0]];
   const at = (a, b) => [x + f[0] * a + r[0] * b, z + f[1] * a + r[1] * b];
   const turn = (d, a) => [d[0] * Math.cos(a) - d[1] * Math.sin(a), d[1] * Math.cos(a) + d[0] * Math.sin(a)];
@@ -165,6 +187,7 @@ function group(S, C, G, full, counts) {
     counts.umbrellas++;
     chairs(h(8) < 0.2 ? 1 : h(8) < 0.88 ? 2 : 3, 0.75, 0.82, 20);
     towels(h(9) < 0.45 ? 1 : 2, -0.2, h(10) < 0.5 ? 1.7 : -1.7, 50);
+    if (h(15) < 0.6) { const [bx, bz] = at(-0.5, (h(10) < 0.5 ? 1 : -1) * (0.75 + 0.3 * h(16))); tote(S, C, bx, bz, turn(f, h(17) * 3), pick(TOWEL_COLOURS, 18)); counts.bags++; }
     if (h(11) < 0.55) { const [cx, cz] = at(-0.45, 0.35 - 0.7 * h(12)); cooler(S, C, cx, cz, turn(f, h(13) * 3), pick(COOLERS, 14)); counts.coolers++; }
   } else if (kind === 1) {
     popUp(S, C, [x, g, z], lake + (h(1) - 0.5) * 0.5, pick(CANOPY_COLOURS, 2), full); counts.canopies++;
@@ -173,6 +196,7 @@ function group(S, C, G, full, counts) {
     towels(1 + Math.floor(h(9) * 1.99), 2.3, 0.4, 50);
   } else {
     towels(2 + Math.floor(h(9) * 2.99), 0, 0.01, 50);
+    if (h(15) < 0.75) { const [bx, bz] = at(-1.15, 0.9 + 1.2 * h(16)); tote(S, C, bx, bz, turn(f, h(17) * 3), pick(TOWEL_COLOURS, 18)); counts.bags++; }
     if (h(8) < 0.35) chairs(1, -1.0, 0.8, 20);
     if (h(11) < 0.3) { const [cx, cz] = at(-0.9, -0.9); cooler(S, C, cx, cz, turn(f, h(13) * 3), pick(COOLERS, 14)); counts.coolers++; }
   }
@@ -196,16 +220,19 @@ function pierOf(S, P, T, counts) {
   box(S, H.c[0], H.c[1], y - 0.07, y, ez, hl, hd, { top: PART.timber, side: PART.timber, end: PART.timber }, wood(4));
   return () => {
     // the stringers under the deck's edges and its middle; a cap across each bent on its two log piles; a cross brace where the water is deep
-    for (const v of [-hw + 0.2, 0, hw - 0.2]) boxAB(S, at(P.from, v), at(Lw, v), y - 0.35, y - 0.07, 0.06, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+    for (const v of [-hw + 0.03, -hw / 2, 0, hw / 2, hw - 0.03]) boxAB(S, at(P.from, v), at(Lw, v), y - 0.37, y - 0.07, Math.abs(v) > hw - 0.1 ? 0.045 : 0.06, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+    { const hat0 = (u, v) => [H.c[0] + ez[0] * u + e[0] * v, H.c[1] + ez[1] * u + e[1] * v];   // the head's rim joists and its stringers
+      for (const v of [-hd + 0.04, -hd / 2, 0, hd / 2, hd - 0.04]) boxAB(S, hat0(-hl, v), hat0(hl, v), y - 0.37, y - 0.07, 0.05, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+      for (const u of [-hl + 0.04, hl - 0.04]) boxAB(S, hat0(u, -hd), hat0(u, hd), y - 0.37, y - 0.07, 0.05, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5)); }
     P.bents.forEach(([s, bed], i) => {
       const post = i % 4 === 2 && s > 12;   // a mooring post: the pile stands outside the deck's edge and rises past it
       boxAB(S, at(s, -hw - (post ? 0.3 : 0.05)), at(s, hw + (post ? 0.3 : 0.05)), y - 0.57, y - 0.35, 0.11, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
       for (const sd of [-1, 1]) {
         const [px, pz] = at(s, sd * (post ? hw + 0.2 : hw - 0.25)), top = post ? y + 0.85 + 0.2 * hash(i, sd + 3) : y - 0.57;
-        logPile(S, px, pz, [bed - 0.4, Math.min(-0.5, bed + 0.1), 0.25, top], 0.15, T.pileSides, 900 + i * 2 + sd, { lean: 0.008, taper: 0.94, ragged: post ? 0.03 : 0, endGrain: post });
+        logPile(S, px, pz, [bed - 0.4, Math.min(-0.5, bed + 0.1), 0.25, top], 0.2, T.pileSides, 900 + i * 2 + sd, { lean: 0.008, taper: 0.94, ragged: post ? 0.03 : 0, endGrain: post });
         counts.piles++;
       }
-      if (bed < -0.9 && i % 2 === 0) { const a = at(s, -hw + 0.25), b = at(s, hw - 0.25); stick(S, [a[0], 0.35, a[1]], [b[0], y - 0.62, b[1]], 0.045, PART.timber, 5); }
+      if (bed < -0.9) { const a = at(s, (i % 2 ? 1 : -1) * (hw - 0.25)), b = at(s, (i % 2 ? -1 : 1) * (hw - 0.25)); stick(S, [a[0], 0.35, a[1]], [b[0], y - 0.62, b[1]], 0.05, PART.timber, 5); }
     });
     // the bull rails: a 14 cm timber along each edge on blocks
     for (const sd of [-1, 1]) {
@@ -225,7 +252,7 @@ function pierOf(S, P, T, counts) {
     let k = 0;
     for (let u = -hl + 0.6; u <= hl - 0.6 + 1e-6; u += P.bay, k++) for (const v of [-hd + 0.3, 0, hd - 0.3]) {
       const outer = v > 0 && k % 2 === 0, [px, pz] = hat(u, outer ? hd + 0.2 : v), top = outer ? y + 0.9 + 0.15 * hash(k, 9) : y - 0.07;
-      logPile(S, px, pz, [H.bed - 0.4, -0.5, 0.25, top], 0.16, T.pileSides, 1200 + k * 3 + Math.round(v), { lean: 0.006, taper: 0.95, ragged: outer ? 0.03 : 0, endGrain: outer });
+      logPile(S, px, pz, [H.bed - 0.4, -0.5, 0.25, top], 0.2, T.pileSides, 1200 + k * 3 + Math.round(v), { lean: 0.006, taper: 0.95, ragged: outer ? 0.03 : 0, endGrain: outer });
       counts.piles++;
     }
     const full = T.cleatsPerFinger >= 4, rail = (a, b) => railingTimber(S, a, b, y, full);
@@ -234,7 +261,6 @@ function pierOf(S, P, T, counts) {
     for (const [u0, u1] of [[-hl + 0.3, -3], [3, hl - 0.3]]) boxAB(S, hat(u0, hd - 0.09), hat(u1, hd - 0.09), y + 0.09, y + 0.23, 0.07, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(3));
     // two benches against the shore-side rail; a flagpole at the north end
     for (const u of [-8.2, 6.4]) { const [bx, bz] = hat(u, -hd + 0.55); box(S, bx, bz, y + 0.4, y + 0.46, ez, 0.85, 0.2, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(3)); for (const du of [-0.7, 0.7]) { const [qx, qz] = hat(u + du, -hd + 0.55); box(S, qx, qz, y, y + 0.4, ez, 0.04, 0.17, { top: null, side: PART.timber, end: PART.timber }, wood(1)); } }
-    { const [fx, fz] = hat(-hl + 0.7, hd - 0.7); cyl(S, fx, fz, [y, y + 7.5], 0.045, 8, PART.pole, { rTop: 0.03 }); cyl(S, fx, fz, [y + 7.5, y + 7.62], 0.06, 8, PART.metal, { capPart: PART.metal, rTop: 0.02 }); }
     // the floating dock off the south side: its gangway down from the walk, its guide piles, cleats along its outer edge
     const F = P.float, fd = { a: F.a, b: F.b, width: F.width, deckY: HARBOUR.freeboard };
     floatingDock(S, fd); counts.docks++;
@@ -246,10 +272,14 @@ function pierOf(S, P, T, counts) {
       for (let s = 2; s < L; s += 5) { cleat(S, F.a[0] + fe[0] * s - fz[0] * (F.width / 2 - 0.14), HARBOUR.freeboard, F.a[1] + fe[1] * s - fz[1] * (F.width / 2 - 0.14), fe, !full); counts.cleats++; } }
   };
 }
-// the pier head's ticket shed: cedar boards under a low metal roof, a service window toward the walk
+// the pier head's ticket shed: cedar boards under a brown metal roof with deep eaves, a service window toward the walk with its
+// counter and a plank awning propped over it, a life ring's post beside it
 function headShed(S, P) {
-  const e = P.dir, ez = [-e[1], e[0]], H = P.head, c = [H.c[0] + ez[0] * (H.across / 2 - 3.2) - e[0] * 0.6, H.c[1] + ez[1] * (H.across / 2 - 3.2) - e[1] * 0.6];
-  house(S, c[0], c[1], P.deckY + 0.02, ez, 3.4, 2.5, 2.25, { pitch: 0.34, ohE: 0.35, ohR: 0.3, roofCode: ROOF.brown, wallCode: WALL.cream, win: { back: 1.7 }, door: { u: 0.7, w: 0.85, h: 2.0, side: 1 } });
+  const e = P.dir, ez = [-e[1], e[0]], H = P.head, c = [H.c[0] + ez[0] * (H.across / 2 - 3.6) - e[0] * 0.4, H.c[1] + ez[1] * (H.across / 2 - 3.6) - e[1] * 0.4], y = P.deckY + 0.02;
+  const Hh = house(S, c[0], c[1], y, ez, 4.4, 3.0, 2.35, { pitch: 0.5, ohE: 0.6, ohR: 0.45, roofCode: ROOF.brown, wallCode: WALL.cream, win: { back: 2.2, ends: true }, door: { u: 1.3, w: 0.85, h: 2.0, side: 1 } });
+  const cc = Hh.P(-0.7, 0, 1.5 + 0.2), a = Hh.P(-0.7, 0, 1.5 + 0.5);
+  box(S, cc[0], cc[2], y + 0.95, y + 1.02, ez, 0.9, 0.22, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.soffit });
+  box(S, a[0], a[2], y + 2.05, y + 2.12, ez, 1.05, 0.5, { top: PART.roof, side: PART.trim, end: PART.trim, bottom: PART.soffit }, { code: ROOF.brown });
 }
 // Zephyr's two buildings: the marina's store (brown lap siding under a steep shingle roof, a glazed lake gable onto a railed deck
 // with tables) and the rental shack on the beach (board and batten, an order window under its awning)
@@ -273,6 +303,19 @@ function zephyrBuildings(S, sh, T, counts, later) {
     }
     later.push(() => dressGround(S, b, T));
     counts.buildings++;
+  }
+}
+
+// a plank boardwalk laid on the sand along pts [x, z, y] (width w): the planks' top a hand over the ground, a sleeper's edge down each side
+function boardwalk(S, st, lift = 0.07) {
+  const P = st.pts, hw = st.w / 2;
+  let along = 0;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, n = [-dz / L * hw, dx / L * hw];
+    const q = [[a[0] - n[0], a[2] + lift, a[1] - n[1]], [b[0] - n[0], b[2] + lift, b[1] - n[1]], [b[0] + n[0], b[2] + lift, b[1] + n[1]], [a[0] + n[0], a[2] + lift, a[1] + n[1]]];
+    S.quad(q, [0, 1, 0], PART.timber, [[along, -hw], [along + L, -hw], [along + L, hw], [along, hw]], undefined, 4);
+    for (const [p0, p1, sg] of [[q[0], q[1], -1], [q[3], q[2], 1]]) S.quad([[p0[0], p0[1] - lift - 0.05, p0[2]], [p1[0], p1[1] - lift - 0.05, p1[2]], p1, p0], [n[0] / hw * sg, 0, n[1] / hw * sg], PART.timber, [[along, 0], [along + L, 0], [along + L, 0.16], [along, 0.16]], [0.7, 0.7, 1, 1], 3);
+    along += L;
   }
 }
 
@@ -323,17 +366,33 @@ function marina(S, M, T, counts, shadowParts, farParts) {
   for (const bw of M.breakwater) for (let i = 0; i + 1 < bw.length; i++) {
     const a = bw[i], b = bw[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], a2 = [a[0] - d[0] * M.breakW * 0.3, a[1] - d[1] * M.breakW * 0.3], b2 = [b[0] + d[0] * M.breakW * 0.3, b[1] + d[1] * M.breakW * 0.3];
     boxAB(S, a2, b2, -0.5, 0.62, M.breakW / 2, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.55, top: 1 } });
-    farParts.push(() => { for (const sd of [-1, 1]) { const o = [-d[1] * sd * (M.breakW / 2 - 0.12), d[0] * sd * (M.breakW / 2 - 0.12)]; boxAB(S, [a2[0] + o[0], a2[1] + o[1]], [b2[0] + o[0], b2[1] + o[1]], 0.62, 0.78, 0.1, { top: PART.concrete, side: PART.concrete, end: PART.concrete }); } });
+    farParts.push(() => {
+      for (const sd of [-1, 1]) {
+        const o = [-d[1] * sd * (M.breakW / 2 - 0.12), d[0] * sd * (M.breakW / 2 - 0.12)], w = [-d[1] * sd * (M.breakW / 2 + 0.07), d[0] * sd * (M.breakW / 2 + 0.07)];
+        boxAB(S, [a2[0] + o[0], a2[1] + o[1]], [b2[0] + o[0], b2[1] + o[1]], 0.62, 0.78, 0.1, { top: PART.concrete, side: PART.concrete, end: PART.concrete });   // the kerb
+        boxAB(S, [a2[0] + w[0], a2[1] + w[1]], [b2[0] + w[0], b2[1] + w[1]], 0.22, 0.52, 0.07, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, { code: 5 });   // the timber waler
+        for (let s = 3; s < L; s += 9) { const bx = a[0] + d[0] * s + o[0] * 0.7, bz = a[1] + d[1] * s + o[1] * 0.7; cyl(S, bx, bz, [0.62, 0.98], 0.1, 8, PART.tyre, { rTop: 0.085 }); cyl(S, bx, bz, [0.98, 1.05], 0.15, 8, PART.tyre, { capPart: PART.tyre, rTop: 0.13 }); }
+      }
+    });
   }
   // the fuel dock: a wide float, the kiosk on it, the canopy over two pumps
   const F = M.fuel, fe = F.dir, fz = [-fe[1], fe[0]], fa = [F.x - fe[0] * F.len / 2, F.z - fe[1] * F.len / 2], fb = [F.x + fe[0] * F.len / 2, F.z + fe[1] * F.len / 2];
   { const kx = F.x + fe[0] * 6, kz = F.z + fe[1] * 6, yb = M.deckY;
-    house(S, kx, kz, yb + 0.02, fe, 5.2, 3.4, 2.6, { pitch: 0.42, ohE: 0.5, ohR: 0.4, roofCode: ROOF.grey, wallCode: WALL.green, win: { front: 1.7, back: 1.7, ends: true }, door: { u: 1.6, w: 0.9, h: 2.05, side: -1 } });
+    house(S, kx, kz, yb + 0.02, fe, 5.2, 3.4, 2.6, { pitch: 0.5, ohE: 0.65, ohR: 0.5, roofCode: ROOF.grey, wallCode: WALL.cream, win: { front: 1.7, back: 1.7, ends: true }, door: { u: 1.6, w: 0.9, h: 2.05, side: -1 } });
     const cx = F.x - fe[0] * 4.5, cz = F.z - fe[1] * 4.5;
-    box(S, cx, cz, yb + 3.2, yb + 3.5, fe, 3.4, 2.2, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
+    box(S, cx, cz, yb + 3.2, yb + 3.72, fe, 3.6, 2.4, { top: PART.canopy, side: PART.canopy, bottom: PART.soffit }, { code: 1 });
     farParts.push(() => {
       for (const su of [-1, 1]) for (const sv of [-1, 1]) box(S, cx + fe[0] * su * 2.8 + fz[0] * sv * 1.6, cz + fe[1] * su * 2.8 + fz[1] * sv * 1.6, yb, yb + 3.2, fe, 0.07, 0.07, { top: null, side: PART.pole }, { code: 1 });
       for (const sv of [-0.7, 0.7]) fuelPump(S, cx + fz[0] * sv, yb, cz + fz[1] * sv, fe, sv > 0, T.cleatsPerFinger >= 4);
+      // the kiosk's service side (toward the pumps): a counter under its window, a plank awning over it; a hose reel on the wall, a
+      // bench and a bin on the deck
+      { const k0 = [kx - fe[0] * 2.85, kz - fe[1] * 2.85], k1 = [kx - fe[0] * 3.2, kz - fe[1] * 3.2];
+        box(S, k0[0], k0[1], yb + 0.97, yb + 1.04, fz, 1.2, 0.25, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.soffit });
+        box(S, k1[0], k1[1], yb + 2.2, yb + 2.28, fz, 1.4, 0.6, { top: PART.roof, side: PART.trim, end: PART.trim, bottom: PART.soffit }, { code: ROOF.grey });
+        const b0 = [kx + fz[0] * 2.2, kz + fz[1] * 2.2]; box(S, b0[0], b0[1], yb + 0.4, yb + 0.46, fe, 0.85, 0.2, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, { code: 3 });
+        for (const du of [-0.7, 0.7]) box(S, b0[0] + fe[0] * du, b0[1] + fe[1] * du, yb, yb + 0.4, fe, 0.04, 0.17, { top: null, side: PART.timber, end: PART.timber }, { code: 1 });
+        const t0 = [kx - fe[0] * 3.4 + fz[0] * 2.3, kz - fe[1] * 3.4 + fz[1] * 2.3]; cyl(S, t0[0], t0[1], [yb, yb + 0.85], 0.26, 10, PART.tube, { code: 3, capPart: PART.tube });
+        const r0 = [cx + fe[0] * 3.1, cz + fe[1] * 3.1]; cyl(S, r0[0], r0[1], [yb, yb + 0.5, yb + 0.55, yb + 1.0], 0.2, 10, PART.pump, { code: 2, capPart: PART.pump }); }
       for (let s = 3; s < F.len; s += 6) for (const sv of [-1, 1]) { cleat(S, fa[0] + fe[0] * s + fz[0] * sv * (F.wid / 2 - 0.15), yb, fa[1] + fe[1] * s + fz[1] * sv * (F.wid / 2 - 0.15), fe, T.cleatsPerFinger < 4); counts.cleats++; }
     });
     counts.buildings++; }
@@ -343,7 +402,17 @@ function marina(S, M, T, counts, shadowParts, farParts) {
   shadowParts.done();
   farParts.push(() => {
     for (const w of M.walks) for (let i = 0; i + 1 < w.length; i++) { floatingDock(S, { a: w[i], b: w[i + 1], width: M.walkW, deckY: M.deckY }); counts.docks++; }
-    for (const [ax, az, bx, bz] of M.fingers) { floatingDock(S, { a: [ax, az], b: [bx, bz], width: M.fingerW, deckY: M.deckY }); counts.fingers++; }
+    const full = T.cleatsPerFinger >= 4;
+    M.fingers.forEach(([ax, az, bx, bz], i) => {
+      floatingDock(S, { a: [ax, az], b: [bx, bz], width: M.fingerW, deckY: M.deckY }); counts.fingers++;
+      const L = Math.hypot(bx - ax, bz - az), e = [(bx - ax) / L, (bz - az) / L], ez = [-e[1], e[0]], hw = M.fingerW / 2, y = M.deckY;
+      // a cleat each side near the tip (the lite tier: every other finger), a bumper on the tip's corners; at every third finger's root a
+      // power pedestal, at every fifth a dock box (grey fibreglass, its lid proud)
+      if (full || i % 2 === 0) for (const sv of [-1, 1]) { cleat(S, bx - e[0] * 0.6 + ez[0] * sv * (hw - 0.13), y, bz - e[1] * 0.6 + ez[1] * sv * (hw - 0.13), e, !full); counts.cleats++; }
+      if (full) for (const sv of [-1, 1]) cyl(S, bx + ez[0] * sv * (hw + HB.rubOut), bz + ez[1] * sv * (hw + HB.rubOut), [y - HB.deckT - HB.rubT - 0.05, y + 0.02], 0.075, 8, PART.bumper, { capPart: PART.bumper });
+      if (i % 3 === 0) { pedestal(S, ax + e[0] * 0.75 + ez[0] * 0.75, y, az + e[1] * 0.75 + ez[1] * 0.75, e); counts.pedestals++; }
+      else if (full && i % 5 === 1) { const cx = ax + e[0] * 0.8 - ez[0] * 0.8, cz = az + e[1] * 0.8 - ez[1] * 0.8; box(S, cx, cz, y, y + 0.5, ez, 0.55, 0.3, { top: null, side: PART.pedestal, end: PART.pedestal }, { ao: { bottom: 0.6, top: 1 } }); box(S, cx, cz, y + 0.5, y + 0.56, ez, 0.58, 0.33, { top: PART.pedestal, side: PART.pedestal, end: PART.pedestal }); counts.boxes++; }
+    });
     M.piles.forEach(([x, z, top, bed], i) => {
       const t = top + (hash(i, 11) - 0.5) * 2 * HB.pileJit;
       logPile(S, x, z, [bed - 0.3, -0.5, 0.25, M.deckY + 0.3, t], HB.pileR, T.pileSides, 2000 + i * 7, { aos: [1, 1, 0.8, 0.85, 1], lean: 0.012, taper: 0.93 });
@@ -356,7 +425,7 @@ function marina(S, M, T, counts, shadowParts, farParts) {
 export function buildPlace(plan, { tier = 'full' } = {}) {
   const T = TIERS[tier] ?? TIERS.full, full = tier === 'full';
   const [ox, oz] = plan.frame.origin, S = makeSink(ox, oz), C = makeCast(ox, oz);
-  const counts = { buildings: 0, docks: 0, fingers: 0, gangways: 0, piles: 0, cleats: 0, lamps: 0, umbrellas: 0, canopies: 0, chairs: 0, towels: 0, coolers: 0 };
+  const counts = { buildings: 0, docks: 0, fingers: 0, pedestals: 0, boxes: 0, gangways: 0, piles: 0, cleats: 0, lamps: 0, umbrellas: 0, canopies: 0, chairs: 0, towels: 0, coolers: 0, bags: 0 };
   const dressing = [], far = [];
   let shadowCount = 0;
   // ---- what casts into the sun map first: the buildings, the decks ----
@@ -367,6 +436,7 @@ export function buildPlace(plan, { tier = 'full' } = {}) {
   // ---- seen from far: the framing, the piles, the rails ----
   for (const f of far) f();
   for (const f of dressing) f();
+  if (plan.shore?.walk) boardwalk(S, plan.shore.walk);
   let craft = null;
   const farCount = S.I.length;
   // ---- the beach gear and the rental craft (near only) ----

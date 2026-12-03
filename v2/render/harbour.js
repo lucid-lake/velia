@@ -22,7 +22,7 @@ import { CRAFT } from './rentalCraft.js';
 // the beach fabrics (sRGB; the cloth part's colour index): solution-dyed acrylic and cotton as they are after a few summers, none
 // saturated, none white: navy, natural canvas, brick, forest, teal, ochre, a washed blue, terracotta, charcoal, sage, tan, a pop-up's
 // grey-white top, a faded royal blue, plum, light grey, burgundy
-export const CLOTH_HEX = Object.freeze([0x2f4059, 0xc4baa2, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0xab997a, 0xb3afa3, 0x40598a, 0x655063, 0x9d9e9a, 0x673037]);
+export const CLOTH_HEX = Object.freeze([0x2f4059, 0xb3a991, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0xab997a, 0xa5a195, 0x4a5a78, 0x655063, 0x9d9e9a, 0x673037]);
 export const CRAFT_HEX = Object.freeze([0xc29b38, 0xb35a2c, 0x8e2f26, 0x2c6669, 0x55623a, 0xc9c5b8, 0x1f2022, 0xa8916c]);
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
@@ -455,13 +455,16 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       var c = hexLin(pal[code & 15u]);
       let towel = (code & 32u) != 0u;
       if ((code & 16u) != 0u && (u32(floor(uv.x)) & 1u) == 1u) { c = hexLin(pal[1]); }
-      if (towel) {
-        let band = smoothstep(0.42, 0.5, abs(fract(uv.x / 0.32 + hh(vec2f(f32(code), 3.0))) - 0.5)) * (1.0 - smoothstep(0.3, 0.9, fwidth(uv.x / 0.32)));
-        c = mix(c, mix(hexLin(pal[1]), c * 0.55, step(0.5, hh(vec2f(f32(code & 15u), 9.0)))), band * 0.85 * step(hh(vec2f(f32(code & 15u), 5.0)), 0.7));
-        c *= 0.86 + 0.2 * nz(uv * 7.0) ;
-        *n = normalize(*n + vec3f(nz(uv * 3.1) - 0.5, 0.0, nz(uv * 3.1 + vec2f(9.0)) - 0.5) * 0.5);   // the rumples it lies in
-        m.a = mix(c, hexLin(0xa49479u), smoothstep(0.62, 0.9, nz(uv * 5.0 + vec2f(4.0))) * 0.35);   // sand kicked over it
-        m.rough = 0.97; m.spec = 0.15;
+      if (towel) {   // terry: two or three broad woven bands of a second tone with soft edges, the pile's fine mottle, the dips it lies in,
+                     // a little sand in its low folds
+        let hb = hh(vec2f(f32(code & 15u), 5.0));
+        let band = smoothstep(0.3, 0.42, abs(fract(uv.x / 0.62 + hb) - 0.5)) * (1.0 - smoothstep(0.3, 0.9, fwidth(uv.x / 0.62)));
+        c = mix(c, mix(c * 0.6, mix(c, hexLin(pal[1]), 0.55), step(0.5, hh(vec2f(f32(code & 15u), 9.0)))), band * 0.8 * step(hb, 0.75));
+        let fold = nz(uv * 3.1);
+        c *= (0.84 + 0.2 * nz(uv * 60.0)) * (0.8 + 0.35 * fold);
+        *n = normalize(*n + vec3f(nz(uv * 3.1 + vec2f(0.15, 0.0)) - fold, 0.0, nz(uv * 3.1 + vec2f(0.0, 0.15)) - fold) * 2.2);   // the rumples it lies in
+        m.a = mix(c, hexLin(0x8f8068u), (1.0 - smoothstep(0.2, 0.42, fold)) * smoothstep(0.55, 0.85, nz(uv * 40.0)) * 0.22);   // sand in the low folds
+        m.rough = 0.97; m.spec = 0.12;
       } else {
         let top = smoothstep(-0.1, 0.35, (*n).y);
         c = mix(c, desat(c, 0.5) * 1.12 + vec3f(0.012), top * (0.3 + 0.25 * nz(p.xz * 1.3)));   // the sun's fading, uneven
@@ -478,9 +481,9 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
     case ${P.tube}u: {   // a pole or a frame: code 0 anodised aluminium gone dull, 1 an ash pole (varnish weathered off), 2 powder-coated steel in a
                          // chalked grey-white (a pop-up's legs), 3 dark steel, 4 a chair's or a cooler's moulded plastic (a chalked grey)
       let v = vec2f(p.x * 5.0 + p.z * 5.0, p.y * 3.0);
-      m.a = hexLin(0x8f9193u) * (0.85 + 0.2 * nz(v)); m.rough = 0.42; m.metal = 0.55; m.spec = 0.9;
+      m.a = hexLin(0x6f7173u) * (0.85 + 0.2 * nz(v)); m.rough = 0.5; m.metal = 0.35; m.spec = 0.7;
       if (code == 1u) { m.a = hexLin(0x86694au) * (0.8 + 0.3 * nz(vec2f(v.x * 6.0, v.y * 0.5))); m.rough = 0.8; m.metal = 0.0; m.spec = 0.5; }
-      else if (code == 2u) { m.a = hexLin(0xa9a8a1u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.0; m.spec = 0.6; }
+      else if (code == 2u) { m.a = hexLin(0x8a8984u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.0; m.spec = 0.6; }
       else if (code == 3u) { m.a = hexLin(0x2d2e2fu) * (0.85 + 0.25 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.3; m.spec = 0.7; }
       else if (code == 4u) { m.a = hexLin(0x8b8a84u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.7; m.metal = 0.0; m.spec = 0.4; }
     }

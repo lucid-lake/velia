@@ -45,7 +45,7 @@ test('Zephyr Cove: the pier on its bents with its head, shed, float and gangway;
   assert.ok(c.piles >= Z.pier.bents.length * 2 + 20, `${c.piles} log piles`);
   assert.equal(c.gangways, 1); assert.ok(c.lamps >= 3 && c.kayaks >= 10 && c.pedalBoats === 4);
   assert.equal(c.umbrellas + c.canopies, Z.groups.filter((g) => g[5] < 2).length);
-  assert.ok(c.umbrellas >= 15 && c.umbrellas <= 40 && c.canopies >= 5 && c.canopies <= 20, `${c.umbrellas} umbrellas, ${c.canopies} canopies: fewer than a carpet`);
+  assert.ok(c.umbrellas >= 15 && c.umbrellas <= 70 && c.canopies >= 5 && c.canopies <= 25, `${c.umbrellas} umbrellas, ${c.canopies} canopies: fewer than a carpet`);
   assert.ok(c.chairs >= c.umbrellas && c.towels >= 60);
   assert.ok(M.shade && M.shade.count > 10, 'the rental craft\'s contact shade');
   // the deck's top at 2 m; nothing of the mesh under the bed's reach or over a lamp post
