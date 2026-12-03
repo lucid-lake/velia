@@ -1115,6 +1115,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       return { ok: true, entry };
     },
     back({ cut = false } = {}) {
+      pendingEntry = null; pendingChart = false;   // an entry still waiting (her model loading, the chart's card) is dropped, played or not
       if (W.as !== 'tessie') return false;
       W.back(); C.end(); focus.cancel('back');
       if (fleeOn) { if (B.drivenBy?.(flee.drive)) B.drive(null); fleeOn = false; }   // only if her flee still owns the hook (Cruise's autopilot survives)

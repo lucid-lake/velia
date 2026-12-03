@@ -41,7 +41,6 @@ export function easeZoom(mag, target, dt, tau = ZOOM.tau) {
   const k = 1 - Math.exp(-Math.max(0, dt) / tau);
   return Math.exp(Math.log(mag) + (Math.log(target) - Math.log(mag)) * k);
 }
-export const fmtMag = (mag) => `${Math.round(mag)}×`;
 
 // the reticle's cross sits in the left eyepiece, left of the view's centre by the circles' half-separation (binocularsView.js);
 // the ray through it: forward + right · ndcX · tan(fov/2), ndcX in units of the half-height

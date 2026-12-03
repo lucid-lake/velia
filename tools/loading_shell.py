@@ -45,6 +45,16 @@ COURSE = (tuple(LAKE["chart"]["course"]["from"]), tuple(LAKE["chart"]["course"][
 MPU = LAKE["chart"]["metresPerUnit"]
 
 
+def sub1(text, old, new, where, regex=False, flags=0):
+    """Replace the one match of old in text (a literal, or a pattern with regex=True; new may then use groups or be a function).
+    Exits naming where and the count unless there is exactly one match, so a moved anchor fails the build instead of doing nothing."""
+    pat = old if regex else re.escape(old)
+    n = len(re.findall(pat, text, flags))
+    if n != 1:
+        sys.exit(f"loading_shell: {where}: {n} matches, want 1, for {old[:100]!r}")
+    return re.sub(pat, new, text, count=1, flags=flags) if regex else text.replace(old, new, 1)
+
+
 def dm(deg, pos, neg):
     """38.954 -> 38 deg 57 min N (degrees and whole minutes)"""
     a = abs(deg); d = int(a); m = round((a - d) * 60)
@@ -55,10 +65,16 @@ def dm(deg, pos, neg):
 def voyage_subs():
     """The voyage bar (src/ui/voyageBar.js, the one source): its CSS and its SVG, read from the module's two template strings."""
     js = (ROOT / "src/ui/voyageBar.js").read_text()
-    css = re.search(r"export const VOYAGE_CSS = `(.*?)`;", js, re.S).group(1)
-    expr = re.search(r"export const VOYAGE_SVG = (.*?);\n", js, re.S).group(1)
+
+    def grab(pat, what, flags=0):
+        m = re.search(pat, js, flags)
+        if not m:
+            sys.exit(f"loading_shell: src/ui/voyageBar.js has no {what} (want: {pat})")
+        return m.group(1)
+    css = grab(r"export const VOYAGE_CSS = `(.*?)`;", "VOYAGE_CSS template string", re.S)
+    expr = grab(r"export const VOYAGE_SVG = (.*?);\n", "VOYAGE_SVG expression", re.S)
     expr = re.sub(r"^\s*//.*$", "", expr, flags=re.M)   # the comments between the parts
-    const = lambda name: re.search(r"export const " + name + r" = `([^`]*)`;", js).group(1)   # a shared glyph (SLOOP_INK, TESSIE_INK)
+    const = lambda name: grab(r"export const " + name + r" = `([^`]*)`;", name + " template string (VOYAGE_SVG names it)")   # a shared glyph (SLOOP_INK, TESSIE_INK)
     svg = "".join(t if t or not n else const(n) for t, n in re.findall(r"`([^`]*)`|\b([A-Z][A-Z_]+)\b", expr))
     return {"__VOYAGE_CSS__": css, "__VOYAGE_SVG__": svg}
 
@@ -397,33 +413,27 @@ def v2_first_paint(head, body):
     # the markup: no engraved art (the parchment and the navy N3), no sketched course chart, no light; the ledger before the mode pill;
     # the pill as the panel reads it (Just sail first; panelPlan.js PILL_WORDS); the go button's word
     for pat in (r'      <img class="lk-art-n"[^\n]*\n', r'      <img class="lk-art"[^\n]*\n', r'      <svg class="lk-map".*?</svg>\n', r'      <i class="lk-light"></i>\n'):
-        body, n = re.subn(pat, "", body, count=1, flags=re.S)
-        if n != 1:
-            sys.exit(f"loading_shell: v2 first paint: no match for {pat!r}")
+        body = sub1(body, pat, "", "v2 first paint: an old card part", regex=True, flags=re.S)
     picks = ('<button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i>'
              '<button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Sail</button><i class="lk-sep" aria-hidden="true">·</i>')
-    if picks not in body:
-        sys.exit("loading_shell: v2 first paint: the mode picks moved")
-    body = body.replace(picks, '<button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Just sail</button>'
-                        '<button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i><i class="lk-sep" aria-hidden="true">·</i>', 1)
-    body = body.replace('          <div class="lk-row plan">', '          ' + c["ledger"] + '\n          <div class="lk-row plan">', 1)
-    body = body.replace('<button class="lk-link lk-go" type="button" title="enter the mode picked"><span class="pq">ENTER</span></button>',
-                        f'<button class="lk-link lk-go" type="button" aria-label="{c["go"]}"><span class="pq">{c["go"]}</span></button>', 1)
+    body = sub1(body, picks, '<button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Just sail</button>'
+                        '<button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i><i class="lk-sep" aria-hidden="true">·</i>', "v2 first paint: the mode picks")
+    body = sub1(body, '          <div class="lk-row plan">', '          ' + c["ledger"] + '\n          <div class="lk-row plan">', "v2 first paint: the ledger")
+    body = sub1(body, '<button class="lk-link lk-go" type="button" title="enter the mode picked"><span class="pq">ENTER</span></button>',
+                        f'<button class="lk-link lk-go" type="button" aria-label="{c["go"]}"><span class="pq">{c["go"]}</span></button>', "v2 first paint: the go button")
     # the foot's short version (v0.9; the desktop card's ::after reads data-short, as birthplaceCard.js sets it)
-    m = re.search(r'<button class="lk-ver" type="button" data-go="news" data-from="home">Version ([\d.]+)', body)
-    if not m:
-        sys.exit("loading_shell: v2 first paint: no version button")
-    body = body.replace(m.group(0), f'<button class="lk-ver" type="button" data-go="news" data-from="home" data-short="v{m.group(1)}" aria-label="What\u2019s new in v{m.group(1)}">Version {m.group(1)}', 1)
-    body = body.replace('          <p class="lk-invite"', '          <p class="lk-failed" hidden></p>\n          <noscript><p class="lk-failed">Velia needs JavaScript. Turn it on, then reload.</p></noscript>\n          <p class="lk-invite"', 1)
+    body = sub1(body, r'<button class="lk-ver" type="button" data-go="news" data-from="home">Version ([\d.]+)',
+                lambda m: f'<button class="lk-ver" type="button" data-go="news" data-from="home" data-short="v{m.group(1)}" aria-label="What\u2019s new in v{m.group(1)}">Version {m.group(1)}', "v2 first paint: the version button", regex=True)
+    body = sub1(body, '          <p class="lk-invite"', '          <p class="lk-failed" hidden></p>\n          <noscript><p class="lk-failed">Velia needs JavaScript. Turn it on, then reload.</p></noscript>\n          <p class="lk-invite"', "v2 first paint: the failed line")
     # the head: no ?card=parchment; the card's base without the old art's blurred placeholder; the old card's rules out
-    head = re.sub(r"      if \(/\[\?&\]card=parchment\\b/\.test\(q\)\)[^\n]*\n", "", head, count=1)
-    head = re.sub(r'background:var\(--paper\) url\("data:image/webp;base64,[^"]*"\) 0 0/cover;[^\n]*\n', "background:var(--paper);\n", head, count=1)
+    head = sub1(head, r"      if \(/\[\?&\]card=parchment\\b/\.test\(q\)\)[^\n]*\n", "", "v2 first paint: ?card=parchment", regex=True)
+    head = sub1(head, r'background:var\(--paper\) url\("data:image/webp;base64,[^"]*"\) 0 0/cover;[^\n]*\n', "background:var(--paper);\n", "v2 first paint: the card's blurred base", regex=True)
     head = strip_old_card_css(head)
-    head = head.replace("  <!-- lk-load:head:end -->",
+    head = sub1(head, "  <!-- lk-load:head:end -->",
                         f'  <style id="lk-mapscreen-css">\n{c["map"]}\n  </style>\n  <style id="lk-panelplan-css">\n{c["plan"]}\n  </style>\n'
                         '  <style>\n' + V2_FAILED_CSS + V2_STANDALONE_CSS.replace("__F__", ":root:not(.lk-nol) #lk-load[data-load-failed]") + '\n  </style>\n'
                         '  <noscript><style>\n' + V2_STANDALONE_CSS.replace("__F__", ":root:not(.lk-nol) #lk-load[data-state]") + '\n  </style></noscript>\n'
-                        "  <!-- lk-load:head:end -->", 1)
+                        "  <!-- lk-load:head:end -->", "v2 first paint: the head's end")
     return head, body
 
 
@@ -485,30 +495,32 @@ def render(auto, v2=False):
     if v2:   # v2 only (owner 2026-11-17): the row reads CHART LOG KEYS SETUP; the foot's right link is About, not What's new (it stays in the Help nav and About)
         # owner 2026-11-18: Log reads Logbook (a voyage logbook, not a programmer's log); the desktop panel's row is SETUP · KEYS · TUTORIAL · LOGBOOK
         # (CHART and TUTORIAL are hidden by CSS where they do not belong: v2/ui/menuCard.js, v2/ui/chart/panelPlan.js)
-        body = body.replace('<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button>', 1)
-        body = body.replace('<button class="lk-link" type="button" data-go="settings">Setup</button>', '<button class="lk-link" type="button" data-go="settings">Setup</button><button class="lk-link lk-tut" type="button" data-go="tutorials">Tutorial</button>', 1)
-        body = body.replace('<button class="lk-link" type="button" data-go="about">About</button>', "", 1)
-        body = re.sub(r'<button class="lk-news" type="button" data-go="news" data-from="home" aria-label="[^"]*"><span class="t">What’s new ', '<button class="lk-news" type="button" data-go="about" data-from="home" aria-label="About"><span class="t">About ', body, count=1)
+        body = sub1(body, '<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button>', "v2 nav: Chart and Logbook")
+        body = sub1(body, '<button class="lk-link" type="button" data-go="settings">Setup</button>', '<button class="lk-link" type="button" data-go="settings">Setup</button><button class="lk-link lk-tut" type="button" data-go="tutorials">Tutorial</button>', "v2 nav: Tutorial")
+        body = sub1(body, '<button class="lk-link" type="button" data-go="about">About</button>', "", "v2 nav: About out")
+        body = sub1(body, r'<button class="lk-news" type="button" data-go="news" data-from="home" aria-label="[^"]*"><span class="t">What’s new ', '<button class="lk-news" type="button" data-go="about" data-from="home" aria-label="About"><span class="t">About ', "v2 foot: About link", regex=True)
     if v2:   # v2 only (owner 2026-11-18): no hero line on the card (owner 2026-11-24: no "Free · no sign-up" on it either)
-        body = body.replace('        <p class="lk-sub">__TAGLINE__ <span class="lk-free">__WHAT__</span></p>\n', "", 1)
-        body = body.replace('<p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', '<p class="lk-hero"><span class="hs1">{_H1}</span><svg class="hw" viewBox="0 0 150 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5 C8 0 16 0 24 4.5 S40 9 48 4.5 S64 0 72 4.5 S88 9 96 4.5 S112 0 120 4.5 S136 8 146 3.5 c3 -1.5 5 0 3 2"/></svg><span class="hs2">{_H2}</span></p>\n        <p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', 1)   # owner 2026-11-19 (header A; owner 2026-11-19: the old slogan, the descriptor's tagline, replaces "Sail a real lake in your browser." on the panel): the panel shows VELIA and the hero line; the studio line stays in the markup (About reads its mark) and is hidden on the panel (v2/ui/chart/panelPlan.js). "Free · no sign-up" left the card (owner, 2026-11-24); the meta description and the share tags keep it
+        body = sub1(body, '        <p class="lk-sub">__TAGLINE__ <span class="lk-free">__WHAT__</span></p>\n', "", "v2 card: the hero line out")
+        body = sub1(body, '<p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', '<p class="lk-hero"><span class="hs1">{_H1}</span><svg class="hw" viewBox="0 0 150 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5 C8 0 16 0 24 4.5 S40 9 48 4.5 S64 0 72 4.5 S88 9 96 4.5 S112 0 120 4.5 S136 8 146 3.5 c3 -1.5 5 0 3 2"/></svg><span class="hs2">{_H2}</span></p>\n        <p class="lk-by">__LL_MARK__<span>by Lucid Lake Studio</span></p>', "v2 card: the hero")   # owner 2026-11-19 (header A; owner 2026-11-19: the old slogan, the descriptor's tagline, replaces "Sail a real lake in your browser." on the panel): the panel shows VELIA and the hero line; the studio line stays in the markup (About reads its mark) and is hidden on the panel (v2/ui/chart/panelPlan.js). "Free · no sign-up" left the card (owner, 2026-11-24); the meta description and the share tags keep it
         if SIM:   # the card's top is VELIA and the sim line only (owner, 2026-12-02): no script hero and no wave on the card; the loading screen, the share card and the site keep the hero
-            body = re.sub(r'<span class="hs1">\{_H1\}</span><svg class="hw".*?</svg>', "", body, count=1, flags=re.S).replace("{_H2}", SIM)
+            body = sub1(body, r'<span class="hs1">\{_H1\}</span><svg class="hw".*?</svg>', "", "v2 card: the script hero out", regex=True, flags=re.S)
+            body = sub1(body, "{_H2}", SIM, "v2 card: the sim line")
         else:   # the slogan's two sentences: a script line and a small-caps line (owner 2026-11-19, pick A)
-            _t = TAGLINE.split(". ", 1); body = body.replace("{_H1}", _t[0] + ("." if len(_t) > 1 else "")).replace("{_H2}", _t[1] if len(_t) > 1 else "")
-        body = body.replace('<div class="lk-bword">Velia</div>', '<div class="lk-bword">Velia</div><p class="lk-bsim">' + SIM + '</p>', 1) if SIM else body   # the loading brand block: VELIA, the sim line, then the hero
-        body = re.sub(r'      <div class="lk-lang" inert>\n.*?\n      </div>\n', "", body, count=1, flags=re.S)   # no language chip on v2's card: the source link takes its place in the foot
-        body = body.replace('</small></div>\n        <small class="lk-ver">', '</small></div>\n        ' + source_link() + '\n        <small class="lk-ver">', 1)
-        body = re.sub(r'<small class="lk-ver">(.*?)</small>', r'<button class="lk-ver" type="button" data-go="news" data-from="home">\1</button>', body, count=1, flags=re.S)   # owner 2026-11-19: the version is a button too (it opens What's new); birthplaceCard.js names it "What's new in v0.7"
+            _t = TAGLINE.split(". ", 1); body = sub1(body, "{_H1}", _t[0] + ("." if len(_t) > 1 else ""), "v2 card: the script line")
+            body = sub1(body, "{_H2}", _t[1] if len(_t) > 1 else "", "v2 card: the small-caps line")
+        body = sub1(body, '<div class="lk-bword">Velia</div>', '<div class="lk-bword">Velia</div><p class="lk-bsim">' + SIM + '</p>', "v2 loading brand: the sim line") if SIM else body   # the loading brand block: VELIA, the sim line, then the hero
+        body = sub1(body, r'      <div class="lk-lang" inert>\n.*?\n      </div>\n', "", "v2 card: the language chip out", regex=True, flags=re.S)   # no language chip on v2's card: the source link takes its place in the foot
+        body = sub1(body, '</small></div>\n        <small class="lk-ver">', '</small></div>\n        ' + source_link() + '\n        <small class="lk-ver">', "v2 foot: the source link")
+        body = sub1(body, r'<small class="lk-ver">(.*?)</small>', r'<button class="lk-ver" type="button" data-go="news" data-from="home">\1</button>', "v2 foot: the version button", regex=True, flags=re.S)   # owner 2026-11-19: the version is a button too (it opens What's new); birthplaceCard.js names it "What's new in v0.7"
     if v2:   # v2 only (owner 2026-11-19: "the default navy and white is enough"): pages and menus stay navy and cream at night; v1's tokens.css and shell keep the night red
         sub["__TOKENS__"] = v2_navy_tokens(sub["__TOKENS__"])
-        head = re.sub(r"    /\* night \(src/ui/theme\.js\): the lit parchment[^\n]*\n    :root\[data-lk-theme=night\] #lk-load\[data-state=menu\]:not\(\[data-pg\]\) \.lk-card\{filter:[^\n]*\n", "", head, count=1)   # the card's night sepia
-    if v2: head = head.replace("      var q = location.search, H = document.documentElement;\n", V2_STORAGE_JS + "      var q = location.search, H = document.documentElement;\n", 1)
+        head = sub1(head, r"    /\* night \(src/ui/theme\.js\): the lit parchment[^\n]*\n    :root\[data-lk-theme=night\] #lk-load\[data-state=menu\]:not\(\[data-pg\]\) \.lk-card\{filter:[^\n]*\n", "", "v2 head: the card's night sepia", regex=True)   # the card's night sepia
+    if v2: head = sub1(head, "      var q = location.search, H = document.documentElement;\n", V2_STORAGE_JS + "      var q = location.search, H = document.documentElement;\n", "v2 head: the storage script")
     if v2:   # the still: picked per visit (V2_STILL_JS), so the static golden preload and img source go
-        head = head.replace("      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, 1)
-        head = re.sub(r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", head, count=1)
-        body = re.sub(r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, body, count=1)
-    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" + V2_SAND_CSS + "\n" if v2 else "")
+        head = sub1(head, "      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, "v2 head: the still script")
+        head = sub1(head, r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", "v2 head: the golden preload", regex=True)
+        body = sub1(body, r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, "v2 card: the still img", regex=True)
+    head = sub1(head, "__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" + V2_SAND_CSS + "\n" if v2 else "", "the __V2_OUT_CSS__ line")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
     for k, v in sub.items():

@@ -14,21 +14,30 @@
 //   S.openWheel()  the top bar's activity button: the wheel in click mode (up until a slot is picked, a click outside it or Esc; the
 //                  arrows light a slot, Enter picks it)   S.cancelWheel()
 //   used(code)     after T (or T and a number) did its switch: the legends count the press (the line fades once learned)
-//   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id)
+//   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
+// One generation counts the picks: every enter and leave takes the next number, and an enter still waiting on its chunk when a later
+// pick came returns { ok: false, why: 'superseded' } (the later pick wins). A leave, or an enter of another activity, calls back() on
+// each made thing not played: a played thing's back() when it is not played drops the entry it was holding (Tessie's, while her model
+// loads, or the chart's Be Tessie waiting for the card to close). An enter that throws is logged to errors (log.errors, and the page's
+// errors list when given) and answers { ok: false, why: 'error' }.
 import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITCH_KEY } from './activities.js';
 
 export const SWITCH = Object.freeze({ holdS: 0.15 });
 const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, used = () => {},
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, used = () => {}, errors = null,
   win = globalThis.window ?? null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
-  let last = null, held = null, cardWasUp = false, clickOpen = false;   // last: the other activity last played (tap T's way back to it); held: T's press
-  const log = { loads: [], enters: [], refused: [] };
+  let last = null, held = null, cardWasUp = false, clickOpen = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
+  const log = { loads: [], enters: [], refused: [], errors: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
   const closeWheel = () => { if (held?.open) wheel?.close?.(); if (held) held.open = false; };
-  const pickAt = (i) => { const r = list()[i]; if (r) self.enter(r.id, { entry: 'swap' }).then(() => used(SWITCH_KEY), () => {}); return !!r; };
+  const pickAt = (i) => { const r = list()[i]; if (r) self.enter(r.id, { entry: 'swap' }).catch(failed(r.id)).then(() => used(SWITCH_KEY), () => {}); return !!r; };
+  // a thrown enter: logged; the page's errors list, else thrown on (the page's unhandled-rejection line logs it)
+  const failed = (id) => (e) => { const m = `activity switch: ${id}: ${e?.message ?? e}`; log.errors.push(m); if (!errors) throw e; errors.push(m); return { ok: false, why: 'error' }; };
+  // the waiting entries of the made things other than `keep` dropped (their back() when not played)
+  const drop = (keep = null) => { for (const [id, t] of made) if (id !== keep && !t.active) t.back?.({ cut: true }); };
   const self = {
     get current() { return current(); },
     get open() { return !!held?.open || clickOpen; },
@@ -55,29 +64,35 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     async enter(id, { entry = 'swap', at = null } = {}) {
       const r = activityRow(id), home = homeActivity();
       if (!r || !list().includes(r)) return refuse(id, 'off');
+      const my = ++gen;
       if (id === current()) return { ok: false, why: 'already' };
       if (race()) return refuse(id, 'race');
       if (r === home) { self.leave(); return { ok: true }; }
-      if (!(await self.load(id))) return refuse(id, 'unloaded');
+      drop(id);
+      const thing = await self.load(id);
+      if (my !== gen) return refuse(id, 'superseded');   // a later pick or leave came while the chunk loaded
+      if (!thing) return refuse(id, 'unloaded');
+      if (id === current()) return { ok: false, why: 'already' };
+      if (race()) return refuse(id, 'race');
       if (player.played) player.back({ cut: true });   // one activity to another: through the boat
       const res = player.swap(r.played, entry, at) ?? { ok: false, why: 'unknown' };
       if (res.ok) last = id;
       log.enters.push({ id, entry, ok: !!res.ok, why: res.why ?? null });
       return res;
     },
-    leave() { const was = current(); if (was !== homeActivity().id) last = was; return player.back(); },
+    leave() { gen++; const was = current(); if (was !== homeActivity().id) last = was; const out = player.back(); drop(); return out; },
     // tap T: back to Sail from anything else; from Sail to the activity last played, else the first other listed
     quick() {
       const home = homeActivity().id;
       if (current() !== home) return Promise.resolve({ ok: !!self.leave() });
       const to = (last && list().some((r) => r.id === last) ? last : list().find((r) => r.id !== home)?.id) ?? null;
-      return to ? self.enter(to, { entry: 'swap' }) : Promise.resolve({ ok: false, why: 'none' });
+      return to ? self.enter(to, { entry: 'swap' }).catch(failed(to)) : Promise.resolve({ ok: false, why: 'none' });
     },
     step() {
       // the menu's activity pick, applied as the card closes (Dive in, Resume): only on that close, so a swap made with the card down (T,
       // the wheel, a page hook) is never undone by a pick the card left behind
       const c = !!card();
-      if (!c && cardWasUp) { const want = pick(); if (want && want !== current() && activityRow(want)) self.enter(want, { entry: 'menu' }); }   // the pick as it is now (a swap sets it to match)
+      if (!c && cardWasUp) { const want = pick(); if (want && want !== current() && activityRow(want)) self.enter(want, { entry: 'menu' }).catch(failed(want)).then((res) => picked(want, res)); }   // the pick as it is now (a swap sets it to match)
       cardWasUp = c;
       if (held && !held.open && !held.picked && now() - held.t0 >= K.holdS) { held.open = true; wheel?.open?.(list(), current()); }
     },

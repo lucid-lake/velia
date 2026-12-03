@@ -203,7 +203,7 @@ fn kitPuff(bp: vec3f, shoe: f32, g: vec2f, cut: vec4f) -> f32 {
 }
 // x: the push along z (m), y: how far the normal turns to face straight back (-) or forward (+), so the filled hollow shades flat
 fn kitBridge(bp: vec3f) -> vec2f {
-  let mid = 1.0 - smoothstep(0.0, 0.07, abs(bp.x)); let y = bp.y; let backZ = smoothstep(-0.03, -0.08, bp.z);
+  let mid = 1.0 - smoothstep(0.0, 0.07, abs(bp.x)); let y = bp.y; let backZ = 1.0 - smoothstep(-0.08, -0.03, bp.z);
   let seat = mid * backZ * smoothstep(0.82, 0.86, y) * (1.0 - smoothstep(0.98, 1.02, y));
   let spine = mid * backZ * smoothstep(0.98, 1.02, y) * (1.0 - smoothstep(1.09, 1.12, y));
   let front = mid * smoothstep(0.84, 0.88, y) * (1.0 - smoothstep(0.96, 1.0, y)) * smoothstep(0.02, 0.06, bp.z);

@@ -94,6 +94,7 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-cancel b{font:600 calc(15px*var(--s))/1 'Velia SC',Georgia,serif}
 .lb-stx{min-width:0}
 .lb-stx .n{font:500 calc(15px*var(--s))/1.2 'Velia Sub A',Georgia,serif}
+.lb-stx .w,.lb-sk .w{display:block;margin-top:calc(2px*var(--s));color:var(--lb-soft);line-height:1.3}
 .lb-stx .s{margin-top:calc(3px*var(--s));color:var(--lb-soft)}
 .lb-stx .s.lb-hand{color:var(--lb-soft)}
 .lb-st.no .lb-stx .n{color:var(--lb-soft)}
@@ -137,20 +138,24 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-ribbon{position:absolute;top:calc(-4px*var(--s));width:calc(13px*var(--s));height:calc(100% + 26px*var(--s));z-index:3;pointer-events:none}
 .lb-ribbon::before{content:'';position:absolute;inset:0 0 calc(16px*var(--s)) 0;background:linear-gradient(90deg,#E5A945,#F7C060 45%,#E9B050);box-shadow:1px 0 2px rgb(0 0 0/.25)}
 .lb-ribbon::after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(16px*var(--s));background:linear-gradient(90deg,#E5A945,#F7C060 45%,#E9B050);clip-path:polygon(0 0,100% 0,100% 100%,50% 55%,0 100%)}
-/* the index tabs on the fore-edge: the activity's first, then a gap, then the common ones in the lake's tint; the open one amber */
-.lb-tabs{position:absolute;top:calc(34px*var(--s));bottom:calc(14px*var(--s));left:calc(100% - 3px);display:flex;flex-direction:column;align-items:flex-start;gap:calc(4px*var(--s));z-index:-1}
-.lb-tab{all:unset;box-sizing:border-box;flex:0 1 auto;min-height:0;overflow:hidden;width:calc(34px*var(--s));padding:calc(9px*var(--s)) 0 calc(9px*var(--s)) calc(7px*var(--s));border-radius:0 calc(6px*var(--s)) calc(6px*var(--s)) 0;
-  background:var(--lb-tab);color:var(--lb-tabink);box-shadow:inset 0 0 0 1px var(--lb-edge),2px 2px 4px rgb(0 0 0/.18);writing-mode:vertical-rl;
-  font:500 max(12px,calc(12px*var(--s)))/1 'Jost',sans-serif;letter-spacing:.06em;text-align:center;cursor:pointer;white-space:nowrap;transition:background-color var(--lb-t) ease,width .2s ease}
+/* the index tabs on the fore-edge: sticky-index tabs out of the page's edge, their words level (read at a glance); the activity's
+   first, then a gap, then the common ones in the lake's tint; the open one amber, lifted out a little further */
+.lb{--lb-tabw:calc(106px*var(--s))}
+.lb[data-tabs=short],.lb[data-tabs=tight]{--lb-tabw:calc(86px*var(--s))}
+.lb-tabs{position:absolute;top:calc(30px*var(--s));bottom:calc(12px*var(--s));left:calc(100% - 4px);width:calc(var(--lb-tabw) + 8px);display:flex;flex-direction:column;align-items:flex-start;gap:calc(4px*var(--s));z-index:-1}
+.lb-tab{all:unset;box-sizing:border-box;flex:0 0 auto;width:var(--lb-tabw);min-height:max(30px,calc(30px*var(--s)));padding:calc(6px*var(--s)) calc(10px*var(--s)) calc(6px*var(--s)) calc(14px*var(--s));
+  border-radius:0 calc(7px*var(--s)) calc(7px*var(--s)) 0;background:var(--lb-tab);color:var(--lb-tabink);box-shadow:inset 0 0 0 1px var(--lb-edge),2px 2px 4px rgb(0 0 0/.18);
+  display:flex;align-items:center;font:500 max(13px,calc(13.5px*var(--s)))/1.1 'Jost',sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer;
+  transform:translateX(calc(-6px*var(--s)));transition:background-color var(--lb-t) ease,transform .18s ease,box-shadow .18s ease}
 .lb-tab.common{background:var(--lb-tabc);color:var(--lb-tabcink)}
-.lb-tab:hover{width:calc(38px*var(--s))}
-.lb-tab[aria-selected=true]{background:#F7C060;color:#1C2340;box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),2px 2px 4px rgb(0 0 0/.2);width:calc(40px*var(--s))}
+.lb-tab:hover{transform:translateX(calc(-2px*var(--s)))}
+.lb-tab[aria-selected=true]{background:#F7C060;color:#1C2340;font-weight:600;transform:translateX(calc(4px*var(--s)));box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),3px 3px 8px rgb(0 0 0/.28)}
 .lb-tab .sh{display:none}
 .lb:is([data-tabs=short],[data-tabs=tight]) .lb-tab .lg{display:none}.lb:is([data-tabs=short],[data-tabs=tight]) .lb-tab .sh{display:inline}
-table.lb-log th .sh{display:none}.lb[data-pw=narrow] table.lb-log th .lg{display:none}.lb[data-pw=narrow] table.lb-log th .sh{display:inline}
 .lb-tabgap{flex:0 0 calc(10px*var(--s))}
-.lb[data-tabs=tight] .lb-tabs{top:6px;bottom:6px;gap:2px}.lb[data-tabs=tight] .lb-tab{padding:5px 0 5px 6px;font-size:11px;letter-spacing:.02em}.lb[data-tabs=tight] .lb-tabgap{flex-basis:5px}
-:root[data-hand=touch] .lb-tab{min-width:36px}
+table.lb-log th .sh{display:none}.lb[data-pw=narrow] table.lb-log th .lg{display:none}.lb[data-pw=narrow] table.lb-log th .sh{display:inline}
+.lb[data-tabs=tight] .lb-tabs{top:6px;bottom:6px;gap:2px}.lb[data-tabs=tight] .lb-tab{min-height:28px;padding-top:4px;padding-bottom:4px}.lb[data-tabs=tight] .lb-tabgap{flex-basis:5px}
+:root[data-hand=touch] .lb-tab{min-height:36px}
 /* the page turn: a leaf from the spine between sections, a cross-fade inside one; reduced motion: the fade */
 .lb-leaf{position:absolute;top:0;bottom:0;width:50%;transform-style:preserve-3d;z-index:5;pointer-events:none;transition:transform .45s cubic-bezier(.45,.05,.35,1)}
 .lb-leaf.fwd{left:50%;transform-origin:0 50%}.lb-leaf.back{left:0;transform-origin:100% 50%}

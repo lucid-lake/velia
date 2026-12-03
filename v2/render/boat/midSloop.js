@@ -170,4 +170,3 @@ export function fillMidSails(out, o, desc, scratch) {
   }
   return k;
 }
-export { VF as MID_VF };

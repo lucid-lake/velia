@@ -5,7 +5,7 @@
 // the south's detail is fetched only near it; the bay's own art is byte for byte as before; the south's names are on the chart.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,9 +119,13 @@ test('the bay\'s art: its box, size, pixels and WebP (the sunlit palette; tools/
   assert.equal(GROUND_BAKE.sunlit.sha, 'dd0f23cd0312fd9a3e019cbaafa734b229faa1fbbf9b51bca46e5a1dd3f11a57', 'sunlit pixels');
   assert.equal(sha('v2/assets/chart/emerald-bay-sunlit.webp'), GROUND_BAKE.sunlit.webp, 'sunlit WebP');
   assert.ok(!GROUND_BAKE.day && !GROUND_BAKE.night, 'one palette');
-  assert.equal(sha('v2/ui/chart/groundData.js'), BAY_DATA_SHA, 'groundData.js unchanged');
+  assert.equal(statSync(resolve(ROOT, 'v2/assets/chart/emerald-bay-sunlit.webp')).size, GROUND_BAKE.sunlit.bytes, 'sunlit WebP bytes');
 });
-const BAY_DATA_SHA = createHash('sha256').update(readFileSync(resolve(ROOT, 'v2/ui/chart/groundData.js'))).digest('hex');
+
+test('the bay\'s ground is a fresh bake: its pixels, WebP, soundings and size (a hand edit to groundData.js fails)', async () => {
+  const { staleParts } = await import('../../tools/v2-chart-bake.mjs');
+  assert.deepEqual(await staleParts(), [], 'run node tools/v2-chart-bake.mjs');
+});
 
 test('the sheets are a fresh bake of today\'s grids with the south level in them', async () => {
   const { staleSheets } = await import('../../tools/v2-chart-bake.mjs');

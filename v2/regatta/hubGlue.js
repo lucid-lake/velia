@@ -39,7 +39,7 @@ export function installHub(R) {
       cups: listCups({ store: persist ? store : null, has: hasF, hunts: huntCounts(persist ? loadHunts(store) : {}) }),   //: the hub's cups; a race this device cannot run is flagged unavailable; each cup's hunt count
       selected: R.sel, cupNow: cupAt(B.phys.state.x, B.phys.state.z), placeCup: placeCupState(R.placeCup, NAMES) };   // phase 2: the hub opens on the cup of the area the boat is in
   }
-  // select, then go (owner 2026-11-20,'s hub: select, then go): the hub's selected place race is the hand in force, so the
+  // select, then go: the hub's selected place race is the hand in force, so the
   // lake behind the hub lays its start area, marks and lines; the hub opens on the first race of the area's cup (or the race just sailed)
   // the selection is a place race ('tea-house-run'), the cup's series ('cup:emerald-bay': preview the first race, To the line sails the three)
   // or the cup's hunt ('hunt:chart-the-bay': the water frames its area with the corners as hints, the button says Explore)
