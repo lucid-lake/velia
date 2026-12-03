@@ -78,9 +78,6 @@ export const SETS = Object.freeze({
   south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]), also: Object.freeze([Object.freeze([10000, 15600, -8400, -4400])]) }),
   // north: the north shore's other buildings (Tahoe City to Incline Village and Sand Harbor), loaded only for a start or a move inside its box
   north: Object.freeze({ id: 'north', file: 'buildings-north.vbd.gz', box: Object.freeze([-8000, 18000, -36000, -17000]) }),
-  // zephyr: the power boats lying on Zephyr Cove's buoys (tools/v2-buildings-pack.mjs zephyrMoored), loaded only for a start or a
-  // move inside its box; last in the table, so every other set keeps its place in the page's list (and its hashed colours)
-  zephyr: Object.freeze({ id: 'zephyr', file: 'buildings-zephyr.vbd.gz', box: Object.freeze([10000, 15600, -8400, -4400]) }),
 });
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)

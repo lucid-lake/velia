@@ -54,7 +54,7 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   assert.notEqual(F, REGION);
   assert.ok(ROW.x > F.x0 && ROW.x < F.x0 + F.tw * F.tile && ROW.z > F.z0 && ROW.z < F.z0 + F.th * F.tile);
   assert.deepEqual(shoreSetsFor(ROW.x, ROW.z), ['zephyr']);
-  assert.deepEqual(setsFor(ROW.x, ROW.z), ['lake', 'south', 'zephyr']);
+  assert.deepEqual(setsFor(ROW.x, ROW.z), ['lake', 'south']);
   assert.deepEqual(shoreSetsFor(11800, -875), ['south'], 'Off Ski Run: the south\'s piers only');
   assert.deepEqual(setsFor(1200, -1050), ['lake'], 'Emerald Bay: the lake\'s buildings only');
   assert.deepEqual(setsFor(11800, -875), ['lake', 'south'], 'Off Ski Run: no Zephyr boats');
@@ -72,7 +72,7 @@ test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pie
   assert.ok(len > 18000 && len < 26000, `${len.toFixed(0)} m: the real cruise's run (about 45 min each way at 8 kn)`);
 });
 
-test('the buoy field: 71 balls off the beach in 3.6-10.5 m, clear of the pier, the paddle-wheeler\'s run and the start; the fleet\'s sloops on 20 of them', async () => {
+test('the buoy field: 71 balls off the beach in 3.6-10.5 m, clear of the pier, the paddle-wheeler\'s run and the start; the fleet\'s sloops on 36 of them', async () => {
   const balls = resolveMoorings(MOOR).filter((b) => b.field === 'zephyr-cove');
   assert.equal(balls.length, 71);
   const R = await regionDepth(levelOfBirth(W, 'zephyr-cove'));
@@ -85,9 +85,9 @@ test('the buoy field: 71 balls off the beach in 3.6-10.5 m, clear of the pier, t
       assert.ok(segD([b.x, b.z], route[i], route[i + 1]) >= 40, `${b.id} off her run`);
   }
   const rows = ANCHORED_BOATS.filter((r) => r.anchorage === 'Zephyr Cove moorings');
-  assert.equal(rows.length, 20);
+  assert.equal(rows.length, 36);
   const AB = createAnchoredBoats(rows, { depthAt: () => 9, balls: createMarkBodies(balls).bodies });
-  assert.equal(AB.boats.length, 20, 'each on its ball');
+  assert.equal(AB.boats.length, 36, 'each on its ball');
 });
 
 test('the cove\'s shore file: the pier on pilings with the landing\'s head, the beach\'s umbrellas, canopies, towels and kayaks on the sand', () => {
@@ -99,19 +99,6 @@ test('the cove\'s shore file: the pier on pilings with the landing\'s head, the 
   assert.ok(piles.filter((p) => segD([p.x, p.z], ...PIER) < 6).length > 40, 'the pier\'s pilings');
   assert.ok(roofs.length > 150 && roofs.length < 400, `${roofs.length} umbrellas and canopies`);
   assert.ok(boxes.filter((b) => b.y < 3).length > 300, 'towels and kayaks on the sand');
-});
-
-test('the power boats on the buoys: a set of their own (last in the table), on the field\'s free balls, bow to the afternoon wind', async () => {
-  const { SETS, decodeBuildings, KIND } = await import('../towns/buildings.js');
-  assert.equal(Object.keys(SETS).at(-1), 'zephyr', 'last: every other set keeps its place in the page\'s list');
-  const D = decodeBuildings(gunzipSync(readFileSync(new URL(`../assets/towns/${SETS.zephyr.file}`, import.meta.url))));
-  const hulls = Array.from({ length: D.count }, (_, i) => D.rec(i)).filter((r) => r.kind === KIND.hull);
-  const balls = resolveMoorings(MOOR).filter((b) => b.field === 'zephyr-cove'), taken = new Set(ANCHORED_BOATS.map((r) => r.ball).filter(Boolean));
-  assert.ok(hulls.length >= 30 && hulls.length <= balls.length - taken.size, `${hulls.length} power boats`);
-  for (const h of hulls) {
-    const b = balls.filter((q) => !taken.has(q.id)).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
-    const d = Math.hypot(b.x - h.x, b.z - h.z); assert.ok(d > 5 && d < 9, `a hull ${d.toFixed(1)} m from its ball`);
-  }
 });
 
 test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts off within her 5 minute stop and runs her route', () => {

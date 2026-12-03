@@ -311,46 +311,12 @@ export function southLights(I, towns = buildingRecords(I)) {
   return { count: L.length / 8, data: Float32Array.from(L) };
 }
 
-// --- Zephyr Cove's buoy field on a July afternoon (v2/sim/moorings.json 'zephyr-cove'; the aerial photo, NAIP 2022: about 70 boats
-// on the cove's buoys, nearly all power boats): a power boat on a share of the balls the fleet's sloops leave free
-// (v2/sim/anchoredBoats.js), lying 3 m off her ball, bow to it, her bow to the July afternoon's wind (from about 210°, a seeded
-// spread); a 6-9 m bowrider or cruiser: the hull, a console or a small cabin, a canvas top on some. Static: no swing (the
-// sloops on their balls swing; these are far-field dots from the start) ---
-export const MOORED = Object.freeze({ field: 'zephyr-cove', fill: 0.95, fromDeg: 210, spreadDeg: 14, pennantM: 3, len: Object.freeze([6, 9.2]), beam: 0.36,
-  draftM: 0.35, freeM: 0.95, canvas: 0.3 });
-export function zephyrMoored({ moorings, taken = new Set() } = {}) {
-  const K = MOORED, recs = [], balls = moorings.waters['tahoe-emerald'].fields.find((f) => f.id === K.field)?.balls ?? [];
-  balls.forEach(([bx, bz], i) => {
-    const k = 900000 + i;
-    if (taken.has(`${K.field}-${i + 1}`) || hash(k, 31) > K.fill) return;
-    const len = K.len[0] + (K.len[1] - K.len[0]) * hash(k, 32), beam = len * K.beam;
-    const h = (K.fromDeg + (hash(k, 33) - 0.5) * 2 * K.spreadDeg) * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h);   // her bow toward the wind (and the ball)
-    const cx = bx - fx * (K.pennantM + len / 2), cz = bz - fz * (K.pennantM + len / 2), yaw = Math.atan2(-fz, fx);
-    const top = hash(k, 34) < 0.85 ? PART_ID.white : PART_ID.navy;   // white gelcoat, a few dark hulls
-    const base = { shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw };
-    const at = (f) => ({ x: cx + fx * len * f, z: cz + fz * len * f });   // a point f of her length forward of her middle
-    recs.push({ ...base, kind: KIND.hull, x: cx, z: cz, len, wid: beam, h: K.draftM + K.freeM, y: -K.draftM, tint: top | (PART_ID.white << 4) });
-    if (hash(k, 35) < 0.35) {   // a cruiser: a cabin trunk with its dark window band, the flybridge's screen on some
-      recs.push({ ...base, kind: KIND.part, ...at(0.02), len: len * 0.42, wid: beam * 0.74, h: 0.75, y: K.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-      recs.push({ ...base, kind: KIND.part, ...at(0.02), len: len * 0.40, wid: beam * 0.76, h: 0.28, y: K.freeM + 0.3, tint: PART_ID.cable | (PART_ID.cable << 4) });
-    } else {   // a bowrider: the console amidships, its windscreen across the boat, an open bow
-      recs.push({ ...base, kind: KIND.part, ...at(-0.06), len: 0.9, wid: beam * 0.86, h: 0.55, y: K.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-      recs.push({ ...base, kind: KIND.part, ...at(0.0), len: 0.1, wid: beam * 0.9, h: 0.42, y: K.freeM + 0.45, tint: PART_ID.cable | (PART_ID.cable << 4) });
-      if (hash(k, 36) < K.canvas) recs.push({ ...base, kind: KIND.part, ...at(-0.2), len: len * 0.3, wid: beam * 0.9, h: 0.06, y: K.freeM + 1.3, tint: PART_ID.canvas | (PART_ID.canvas << 4) });
-    }
-  });
-  return recs;
-}
-
 export async function packBuildings(I = null) {
   I ??= await inputs();
   const B = buildingRecords(I), Gd = gondolaRecords(I), Mr = marinaRecords(I);
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
-  const { ANCHORED_BOATS } = await import('../v2/sim/anchoredBoats.js');
-  const moorings = JSON.parse(readFileSync(resolve(ROOT, 'v2/sim/moorings.json'), 'utf8'));
-  const zephyr = zephyrMoored({ moorings, taken: new Set(ANCHORED_BOATS.filter((r) => r.ball).map((r) => r.ball)) });
   return {
-    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.zephyr.file]: encodeBuildings(zephyr, I.heightAt) },
+    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt) },
     stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks } },
   };
 }
