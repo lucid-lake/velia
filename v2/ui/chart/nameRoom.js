@@ -32,6 +32,16 @@ export function createNameGround(lumAt, stats) {
     const ls = lumsOver(pts, v);
     return keep(boxInk, key, !ls.length ? inkDark(0) : nameInk(ls).ink === GROUND_INK.dark ? inkDark(glowOf(ls)) : INK_LIGHT);
   }
+  // a name's ink by what the place is: a land name navy (with the soft glow where the relief under it is busy), a water name cream, whatever the ground
+  const kindInk = new Map();
+  function inkForName(L, n, v) {
+    if (n.kind === 'water') return INK_LIGHT;
+    let key = null;
+    if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = kindInk.get(key); if (k) return k; }
+    const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
+    return keep(kindInk, key, inkDark(glowOf(lumsOver(pts, v))));
+  }
   // the worst contrast a name's ink has over a spot's ground (chartModel.js layoutLabels' even): 5 × 3 points over its box (b: padded
   // by pad)
   const evenAt = new Map(), EP = [0, 0];
@@ -46,7 +56,7 @@ export function createNameGround(lumAt, stats) {
     const ls = lumsOver(pts, v);
     return keep(evenAt, key, ls.length ? nameInk(ls).min : Infinity);
   }
-  return { inkForBox, evenSpot };
+  return { inkForBox, inkForName, evenSpot };
 }
 
 // the control column's buttons (ctl's children: the layers switch, + and −, the recentre chip) as boxes in the chart's px, pad px wider
