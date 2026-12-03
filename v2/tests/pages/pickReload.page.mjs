@@ -7,6 +7,7 @@
 //                                                                 (Midday), weather (Clear) and wind (level 2) kept
 //   saved Lakeside Marina, one click on The narrows, Start here   one reload onto the bay's level, under way off The narrows
 //   saved Lakeside Marina, a double click on The narrows          the same: one reload, under way off The narrows with no further press
+//   saved Lakeside Marina, Tessie picked, The narrows' Dive in here   one reload, and you are her off The narrows (not the boat)
 //   site data blocked (a real profile), a first visit's click on Lakeside Marina, Start here   one reload, its address ?birth=harbour,
 //                                                                 opening at The narrows on the bay's level; the new load drops ?birth=
 // Run by `npm run test:pages:v2 -- pickReload` (LAKESHORE_BASE set), or node v2/tests/pages/pickReload.page.mjs --base http://127.0.0.1:<port>
@@ -109,6 +110,24 @@ try {
     await page.waitForTimeout(2000);
     check(loads.length === 2, `marina → The narrows: no further reload (${loads.length} loads)`);
     check(errors.length === 0, `marina → The narrows: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
+  }
+  {
+    // saved Lakeside Marina; Tessie picked on the panel, then The narrows' Dive in here: the reload enters her there (not the boat)
+    const { ctx, page, errors, loads } = await open('harbour');
+    await page.click('#lk-load button[data-vb=tessie]'); await page.waitForTimeout(1500);
+    const at = await pinAt(page, 'narrows');
+    await page.mouse.click(at.x, at.y); await page.waitForTimeout(900);
+    const go = await page.evaluate(() => document.querySelector('.lk-livechart .lkc-card .go')?.textContent ?? '');
+    check(/dive in here/i.test(go), `marina → The narrows as Tessie: the card offers Dive in here (${go})`);
+    const t0 = await origin(page);
+    await page.click('.lk-livechart .lkc-card .go');
+    check(await reloaded(page, t0), 'marina → The narrows as Tessie: Dive in here reloads');
+    await sailing(page);
+    const her = await page.waitForFunction(() => window.__velia.m4.ui.services.get('played')?.as === 'tessie', null, { timeout: 60000, polling: 200 }).then(() => true, () => false);
+    const s = await state(page), n = await page.evaluate(() => window.__velia.tessie?.sim?.state?.nose ?? null);
+    check(her && s.key === 'bay' && s.current === 'narrows' && n && near(n, ROW.narrows, 300), `marina → The narrows as Tessie: one reload, and you are her off The narrows (${her}, ${s.key}, ${n ? `${Math.round(n.x)}, ${Math.round(n.z)}` : 'no nose'})`);
+    check(loads.length === 2 && errors.length === 0, `marina → The narrows as Tessie: no further reload, no page errors (${loads.length} loads; ${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
   {
