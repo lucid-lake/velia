@@ -157,7 +157,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function pickLens(activity, { quiet = false } = {}) {
     if (box) return;   // a phone has Sail alone: its box keeps Sail's lens
     const L = lensOf(activity);
-    if (!entrance) { chart.setLens(lensOf(rawPlayer() ? 'tessie' : 'boat')); return; }   // in play the lens is who you are
+    if (!entrance) { chart.setLens(L); lensId = L.id; return; }   // in play the lens is the panel's pick: who you are, or who the card makes you as it closes (its cards never offer a Sail verb once Tessie is picked)
     if (L.id === lensId) return;
     lensId = L.id; chart.setLens(L); chart.setHubs(listed());
     if (quiet || host.hidden || st() !== 'home') return;

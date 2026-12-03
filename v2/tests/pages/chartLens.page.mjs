@@ -7,6 +7,8 @@
 //   overview  zoomed past 30 m a pixel: one disc per activity over the starts; a disc's card chooses its activity (the lens and the panel follow)
 //   legend    the key at the bar's end lists only what the chart draws
 //   play      as Tessie in play: her mark, the boat a quiet second mark whose card reads "Back to the boat"; the map's boat layer off
+//   menu      on the boat in play, Tessie picked on the menu's panel: her lens at once (her dive spot reads "Dive in here"; a place and the
+//             open water offer no Sail verb); Sail picked again: Sail's lens
 //   cost      the dynamic layer's p95 under 1.5 ms a frame with her lens
 // Run by `npm run test:pages:v2 -- chartLens` (LAKESHORE_BASE set), or node v2/tests/pages/chartLens.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -107,6 +109,36 @@ if (inPlay) {
   await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('second'));
   const back = await page.waitForFunction(() => window.__velia.m4.ui.services.get('played')?.as === 'boat', null, { timeout: 10000 }).then(() => true, () => false);
   check(back, 'play: "Back to the boat" brings the boat back');
+  if (back) {
+    // the menu in play on the boat, Tessie picked on its panel: the map takes her lens at once, so no card offers a Sail verb
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'menu' && window.__velia.m4.ui.services.get('liveChart').shown, null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(900);
+    const l0 = (await st()).lens;
+    await page.click('#lk-load button[data-vb=tessie]'); await page.waitForTimeout(900);
+    s = await st();
+    check(l0 === 'boat' && s.lens === 'tessie' && s.mode === 'play', `menu: Tessie picked in play gives the map her lens (${l0} → ${s.lens}, ${s.mode})`);
+    const words = async () => (await lc(() => ({ ...window.__velia.m4.ui.services.get('liveChart').state.card, text: document.querySelector('.lk-livechart .lkc-card')?.innerText ?? '' })));
+    await lc(() => window.__velia.m4.ui.services.get('liveChart').select('bp-narrows')); await page.waitForTimeout(300);
+    const dive = await words();
+    check(dive.action === 'Dive in here' && !SAIL_WORDS.some((w) => dive.text.includes(w)), `menu: her dive spot's card reads "Dive in here", no Sail word (${JSON.stringify(dive.action)})`);
+    await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null)); await page.waitForTimeout(200);
+    const place = s.pois.find((p) => p.kind === 'place');
+    if (place) {
+      await lc((id) => window.__velia.m4.ui.services.get('liveChart').select(id), place.id); await page.waitForTimeout(300);
+      const pc = await words();
+      check(!SAIL_WORDS.some((w) => pc.text.includes(w)), `menu: a place's card (${place.id}) offers no Sail verb (${JSON.stringify(pc.action)})`);
+      await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null)); await page.waitForTimeout(200);
+    }
+    const wp = await lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'), l = c.state.insets.left ?? 0, m = c.state.view.mpp; c.setView({ center: { x: 500 - (l / 2) * m, z: -500 }, mpp: m, animate: false }); return c.toClient(500, -500); });
+    await page.waitForTimeout(300); await page.mouse.click(wp.x, wp.y); await page.waitForTimeout(500);
+    const wc = await lc(() => ({ ...window.__velia.m4.ui.services.get('liveChart').state, text: document.querySelector('.lk-livechart .lkc-card')?.innerText ?? '' }));
+    check(wc.card && (wc.water?.actions ?? []).length === 0 && !SAIL_WORDS.some((w) => wc.text.includes(w)), `menu: the open water's card under her lens offers no Sail verb (${JSON.stringify(wc.water)})`);
+    await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null));
+    await page.click('#lk-load button[data-vb=halcyon]'); await page.waitForTimeout(600);
+    check((await st()).lens === 'boat', 'menu: Sail picked again gives Sail\'s lens back');
+  }
 }
 check(!errors.length, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 await browser.close();

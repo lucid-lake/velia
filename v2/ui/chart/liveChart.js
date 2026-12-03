@@ -1399,7 +1399,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the activity's lens (chartLenses.js): its pins, pills, mark and verb; the map screen glides to its frame
     setLens(l) {
       const next = l ?? LENSES.sail; if (next === lens) return;
-      lens = next; closeCard(); uxApi?.setPills?.(lens.pills); refreshRows(); dirty = true;
+      lens = next; closeCard(); if (!lens.routes) hideHint(); uxApi?.setPills?.(lens.pills); refreshRows(); dirty = true;   // her lens: Sail's one-time line ('Click the water to sail there') goes with Sail's lens
       rc.title = lens.glyph === 'tessie' ? 'Back to Tessie (Home)' : 'Back to the boat (Home)'; rc.setAttribute('aria-label', lens.glyph === 'tessie' ? 'Back to Tessie' : 'Back to the boat');
     },
     get lens() { return lens; },
