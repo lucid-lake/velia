@@ -16,6 +16,8 @@ import { forestRegion, REGION } from '../forest/lod.js';
 import { rocksFor } from '../terrain/rocks-rules.js';
 import { shoreFile } from '../render/shore.js';
 import { checkRows, bakedDepth, regionDepths, regionDepth } from '../../tools/birthplace-check.mjs';
+import { spotBy } from '../living/tessieSpot.js';
+import { PLAYER } from '../living/tessiePlayer.js';
 
 const terrain = new URL('../../terrain/', import.meta.url);
 const readJson = (f) => JSON.parse(readFileSync(new URL(f, terrain), 'utf8'));
@@ -23,7 +25,7 @@ const ROW = birthplaceRows(W).find((r) => r.id === 'zephyr-cove');
 const PIER = [[13132.3, -5890.6], [13029.1, -5914.9]];   // OSM's pier way (the paddle-wheeler's landing at its outer end)
 const segD = (p, a, b) => { const vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / (vx * vx + vz * vz))); return Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vz * t); };
 
-test('the start: Zephyr Cove in its own region on its own 4 m level, passing the birthplace check; Off Incline Village\'s saved pick reads Zephyr Cove', async () => {
+test('the start: Zephyr Cove in its own region on its own 4 m level, passing the birthplace check, its one pin; Off Incline Village\'s and Off Zephyr Cove\'s saved picks read Zephyr Cove; Tessie rises in deep water off the cove', async () => {
   assert.ok(ROW, 'the row');
   assert.equal(ROW.region, 'zephyr-cove');
   assert.equal(levelKeyOfBirth(W, 'zephyr-cove'), 'zephyr-cove');
@@ -32,8 +34,9 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   const c = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-cove');
   assert.ok(c.ok, c.fail.join('; '));
   assert.ok(c.depth >= 4, `${c.depth} m: the keel's start inside the cove (keel safety: 4 m)`);
-  const deep = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-deep');
-  assert.ok(deep.ok && deep.depth >= 10, `Off Zephyr Cove ${deep.depth} m: Tessie's dive spot`);
+  // one pin: Off Zephyr Cove (a 13 m start kept for Tessie's dive) is gone; its saved pick reads Zephyr Cove
+  assert.deepEqual(birthplaceRows(W).filter((r) => r.region === 'zephyr-cove').map((r) => r.id), ['zephyr-cove']);
+  assert.equal(chooseBirthplace(listBirthplaces(W), 'zephyr-deep').id, 'zephyr-cove');
   const L = levelOfBirth(W, 'zephyr-cove'), M = readJson(`${L.dir}/${L.full}`);
   assert.equal(M.y0, readJson('tahoe.json').y0); assert.equal(M.levels[0].step, 4);
   const bytes = levelFiles(L, readJson).reduce((s, f) => s + statSync(new URL(f, terrain)).size, 0);
@@ -43,6 +46,9 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   const [lx, lz] = ROW.look, d = Math.hypot(lx - ROW.x, lz - ROW.z);
   let shore = null; for (let s = 0; s <= 1200; s += 5) { const x = ROW.x + (lx - ROW.x) * s / d, z = ROW.z + (lz - ROW.z) * s / d; if (R.depthAt(x, z) < 0) { shore = s; break; } }
   assert.ok(shore > 200 && shore < 1000, `the beach ${shore} m along the look`);
+  // Tessie from Zephyr Cove: the menu's and the chart's entry find 12 m water within 500 m of the start (not the 60 m fallback)
+  const sp = spotBy({ x: ROW.x, z: ROW.z, heading: 95 * Math.PI / 180 }, R.depthAt, PLAYER.offM);
+  assert.ok(R.depthAt(sp.x, sp.z) >= 12, `Tessie's spot ${R.depthAt(sp.x, sp.z).toFixed(1)} m deep`);
 });
 
 test('the region\'s life: its own breakers, rocks and forest box; its pier file; the south buildings (the resort\'s) load for the start', () => {
