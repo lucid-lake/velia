@@ -162,7 +162,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.rough = 0.82; m.spec = 0.6;
     }
     case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
-      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); }
+      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); } else if (code == 3u) { roofC = hexLin(0x3c4a40u); }   // 3: a forest-green standing seam, sun-dulled
       // the age a roof shows from across the water (kept at every distance, under the courses' detail): broad sun-faded and
       // stained patches, runoff streaks down the slope, bundles of shingle or panels each a little off, needle litter
       m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3)) * (0.84 + 0.3 * nz(p.xz * 0.13 + vec2f(11.0, 3.0)));
@@ -287,6 +287,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       var hc = array<u32, 8>(${CRAFT_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
       let ci = code & 7u; let kay = (code & 8u) != 0u; let ped = (code & 16u) != 0u; let craft = kay || ped;
       var c = hexLin(hc[ci]);
+      if ((code & 32u) != 0u) { c = desat(c, 0.42) * 0.8; }   // a hard-used fleet's (render/rentalCraft.js CRAFT.worn): the colour half gone
       let deck = uv.y >= 1.0; let lat = uv.y - 1.0; let hgt = select(uv.y, 0.4, deck);
       let up = max((*n).y, 0.0); let dark = ci == 6u;
       c *= 0.93 + 0.1 * nz(vec2f(uv.x * 3.0, uv.y * 7.0 + p.y * 2.0)) - 0.05 * nz(p.xz * 0.9 + vec2f(p.y));
@@ -439,6 +440,14 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a *= 1.0 - 0.35 * (1.0 - smoothstep(0.012, 0.03, abs(fract(uv.y / 0.6 + 0.5) - 0.5) * 0.6)) * step(abs(fract(uv.x / 0.19) - 0.5), 0.3) * (1.0 - smoothstep(0.1, 0.4, fwidth(uv.y / 0.6)));
         m.rough = 0.93; m.spec = 0.4; break;
       }
+      if (code == 6u) {   // a floating dock's waler (the 2×12 frame round its deck): treated timber weathered grey-brown, the grain along it, each
+                          // length its own tone, a bolt's dark washer every 1.2 m, damp and darker toward the water
+        let g = nz(vec2f(uv.x * 1.1, p.y * 60.0));
+        m.a = hexLin(0x63584bu) * (0.72 + 0.36 * g) * (0.86 + 0.2 * hh(vec2f(floor(uv.x / 3.6), 9.0)));
+        m.a *= 1.0 - 0.5 * (1.0 - smoothstep(0.012, 0.03, length(vec2f((fract(uv.x / 1.2) - 0.5) * 1.2, p.y - 0.27)))) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.x / 1.2) * 20.0));
+        m.a = mix(m.a, m.a * 0.55, 1.0 - smoothstep(0.12, 0.3, p.y));
+        m.rough = 0.9; m.spec = 0.4; break;
+      }
       if (code == 5u) {   // a pier's framing under the deck (stringers, caps, braces): dark treated timber, the grain along it, checks
         let g = nz(vec2f(uv.x * 1.3, uv.y * 30.0 + p.y * 9.0));
         m.a = hexLin(0x3f352cu) * (0.75 + 0.35 * g) * (0.9 + 0.15 * hh(floor(vec2f(p.x + p.z, p.y) * 0.9)));
@@ -452,7 +461,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
                           // Solution-dyed acrylic and cotton after a few summers: faded most where the sun lands, the weave, soft folds between
                           // the ribs, grime and damp along the rim
       var pal = array<u32, 16>(${CLOTH_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
-      var c = desat(hexLin(pal[code & 15u]), 0.14);
+      var c = desat(hexLin(pal[code & 15u]), 0.3) * 0.92;
       let towel = (code & 32u) != 0u;
       if ((code & 16u) != 0u && (u32(floor(uv.x)) & 1u) == 1u) { c = hexLin(pal[1]); }
       if (towel) {   // terry: two or three broad woven bands of a second tone with soft edges, the pile's fine mottle, the dips it lies in,

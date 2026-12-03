@@ -151,6 +151,9 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     if (y1 < RULES.inLakeM) { stats.inLake++; continue; }
     const kind = D[o + 7], facade = D[o + 8], shape = { wall: D[o + 5] / 2, roof: D[o + 6] / 2 };
     if (kind === KIND.boathouse && inShore(x, z)) { stats.bayBoathouse++; continue; }   // the bay's boathouses are the shoreline's (render/towns.js)
+    // Tahoe City's waterfront buildings are the place mesh's (v2/render/placeMesh.js lodges): each keeps its record's place in its set
+    // (every other record keeps its index, so its hashed colours and yard) as a speck far under the ground
+    const placed = TC_PLACE.some((b) => Math.hypot(b.at[0] - x, b.at[1] - z) < 8);
     if (x > SB.x0 && x < SB.x1 && z > SB.z0 && z < SB.z1) { stats.marinaShore = (stats.marinaShore ?? 0) + 1; continue; }   // Lakeside Marina's shore: its own buildings (render/harbour.js)
     if (kind === KIND.house && styled(x, z)) Object.assign(shape, houseShape(k, len, wid, shape.wall, shape.roof));
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
@@ -219,6 +222,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       }
       stats.towers = (stats.towers ?? 0) + 1;
     }
+    if (placed) { Object.assign(r, { len: 0.2, wid: 0.2, h: 0.1, roof: 0, shear: 0, mode: MODE.abs, y: -120, kind: KIND.part, facade: 0, lit: 0, tint: 0 }); stats.tcPlace = (stats.tcPlace ?? 0) + 1; }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
     else if (inBox(SETS.north.box, x, z)) out[big ? 'lake' : 'north'].push(r);
     else if (big || nearRegion(x, z)) out.lake.push(r);
@@ -340,6 +344,8 @@ function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 2; i < 
 const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
 // Lakeside Marina's box (tools/v2-tackle-bake.mjs MARINA_BOX): the game's harbour stands there with its own docks and boats
 import { LAKESIDE } from './v2-harbour-bake.mjs';
+import { TAHOE_CITY as TC_PLACE_PLAN } from './v2-places-bake.mjs';
+const TC_PLACE = TC_PLACE_PLAN.buildings;
 import { MARINA_BOX } from './v2-tackle-bake.mjs';
 const MB = MARINA_BOX(LAKESIDE), SB = { x0: 12895, x1: 12995, z0: -570, z1: -465 };   // SB: the marina's shore box (its plan's shore.box)
 export function marinaDocks({ data, toW }) {
@@ -450,6 +456,9 @@ export function tahoeCitySlips(I) {
   const offFuel = (x, z) => Math.hypot(x - M.fuel.at[0], z - M.fuel.at[1]) > M.fuel.len / 2 + 3;   // the fuel dock's platform
   const placed = [], clearOf = (cx, cz, r, own) => offFuel(cx, cz) && segs.every((s) => s === own || segD(cx, cz, s.a[0], s.a[1], s.b[0], s.b[1]) > r) && placed.every((b) => Math.hypot(b[0] - cx, b[1] - cz) > r + b[2]);
   const compass = (ux, uz) => ((Math.atan2(ux, -uz) / DEG) + 360) % 360;
+  // the clear water along (dx, dz) from a slip's middle: up to where a dock's edge (not her own finger's) comes within 0.3 m of her
+  // middle line or of either rail (1.15 m off it: a finger set askew of hers)
+  const run = (cx, cz, dx, dz, own) => { for (let t = 0; t <= 12; t += 0.2) for (const lat of [0, -1.15, 1.15]) { const px = cx + dx * t - dz * lat, pz = cz + dz * t + dx * lat; if (!offFuel(px, pz) || segs.some((q) => q !== own && segD(px, pz, q.a[0], q.a[1], q.b[0], q.b[1]) < (lat ? 0.12 : 0.3))) return +t.toFixed(1); } return 12; };
   let k = 0;
   for (const s of segs) {
     if (!isFinger(s, M)) continue;
@@ -459,8 +468,9 @@ export function tahoeCitySlips(I) {
       const cx = (ax + bx) / 2 + nx * sd * (beam / 2 + 0.75), cz = (az + bz) / 2 + nz * sd * (beam / 2 + 0.75);
       if (heightAt(cx, cz) > -0.8 || !clearOf(cx, cz, beam / 2 + 0.25, s)) continue;
       placed.push([cx, cz, beam / 2]);
-      const dir = hash(i, 52) < 0.5 ? 1 : -1;
-      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux * dir, uz * dir).toFixed(2), maxL: +(Lf + 1.2).toFixed(2) });
+      // bow in to the walkway (the end with less clear water), her stern and its outboard to the fairway
+      const fa = run(cx, cz, ux, uz, s), fb = run(cx, cz, -ux, -uz, s), dir = fa < fb - 0.4 ? 1 : fb < fa - 0.4 ? -1 : hash(i, 52) < 0.5 ? 1 : -1;
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux * dir, uz * dir).toFixed(2), maxL: +(Lf + 1.2).toFixed(2), bowM: dir > 0 ? fa : fb, sternM: dir > 0 ? fb : fa });
     }
   }
   // the long dock runs (not fingers, not the breakwater): boats side-tied end to end on both faces, where clear
@@ -473,7 +483,7 @@ export function tahoeCitySlips(I) {
       const beam = 2.6, c = t + 3.5, cx = ax + ux * c + nx * sd * (1.1 + beam / 2 + 0.4), cz = az + uz * c + nz * sd * (1.1 + beam / 2 + 0.4);
       if (heightAt(cx, cz) > -0.9 || !clearOf(cx, cz, beam / 2 + 0.25, s)) continue;
       placed.push([cx, cz, beam / 2]);
-      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 7.4 });
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 7.4, bowM: run(cx, cz, ux, uz, s), sternM: run(cx, cz, -ux, -uz, s) });
     }
   }
   for (const s of segs) {
@@ -485,7 +495,7 @@ export function tahoeCitySlips(I) {
       const beam = 3, c = t + 4.5, cx = ax + ux * c + nx0 * sd * (3 + beam / 2 + 0.5), cz = az + uz * c + nz0 * sd * (3 + beam / 2 + 0.5);
       if (heightAt(cx, cz) > -1 || !clearOf(cx, cz, beam / 2 + 0.2, s)) continue;
       placed.push([cx, cz, beam / 2]);
-      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 9.5 });
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 9.5, bowM: run(cx, cz, ux, uz, s), sternM: run(cx, cz, -ux, -uz, s) });
     }
   }
   return out;

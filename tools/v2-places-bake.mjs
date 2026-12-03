@@ -22,7 +22,7 @@ const hash = (a, b = 0) => { let h = Math.imul((a * 73856093) ^ (b * 19349663), 
 // (the public photos: no published plan). The store and the rental shack: the aerial's roofs. The beach: a July afternoon
 export const ZEPHYR = Object.freeze({
   origin: Object.freeze([13120, -5960]),
-  pier: Object.freeze({ a: [13132.3, -5890.6], b: [13029.1, -5914.9], width: 3.6, deckY: 2.0, head: [24, 9], bay: 3.0, shoreM: 14, float: Object.freeze({ from: 44, len: 24, off: 5.2, width: 2.4 }) }),
+  pier: Object.freeze({ a: [13132.3, -5890.6], b: [13029.1, -5914.9], width: 4.2, deckY: 2.0, head: [24, 9], bay: 4.4, bayJit: 0.9, shoreM: 14, float: Object.freeze({ from: 44, len: 24, off: 5.2, width: 2.4 }) }),
   shore: Object.freeze({
     axis: [0.974, -0.225],   // along the pier: the store and the shack stand square to it
     buildings: Object.freeze([
@@ -30,7 +30,8 @@ export const ZEPHYR = Object.freeze({
       { kind: 'shack', at: [13147, -5913], w: 6, d: 4.5, h: 2.7, storeys: 1, roof: 'brown', wall: 'timber' },     // the rental shack on the beach
     ]),
     rentals: Object.freeze({ a: [13134, -5929], b: [13152, -5926] }),   // the rental craft on the sand south of the pier, from the water inland
-    craft: Object.freeze([4, 3, 5, 1, 3]),   // the kayaks on the sand: olive, teal, an old white, a faded orange (render/harbour.js CRAFT_HEX)
+    craft: Object.freeze([4, 7, 5, 6, 0]),   // the kayaks on the sand: olive, tan, an old white, charcoal, a faded mustard (render/harbour.js CRAFT_HEX)
+    rackColours: Object.freeze([[4, 5, 7, 6, 4, 1], [7, 4, 0, 5, 6, 4]]), pedalColours: Object.freeze([7, 4, 7, 6]),   // the racks' kayaks; the pedal boats: tan, olive, charcoal (a white one glows on the sand)
     walk: Object.freeze([[13219.5, -5941.5], [13190, -5928], [13160, -5913], [13151, -5911.5], [13143.5, -5893.4]]),   // the boardwalk: the store's deck, past the shack's window, to the pier's ramp
     lane: Object.freeze({ a: [13216, -5936], b: [13146, -5896], width: 2.4 }),   // the walk from the store down to the pier's foot
     rows: Object.freeze([]), paths: Object.freeze([]), trees: Object.freeze([]),
@@ -55,13 +56,17 @@ export function beachGroups(g, B, { pier = null, discs = [], keep = () => true, 
   let k = 0;
   for (let z = B.z[0]; z <= B.z[1]; k++) {
     const busy = pier ? 1 + (B.nearPier[1] - 1) * Math.max(0, 1 - Math.abs(z - pier.a[1]) / B.nearPier[0]) : 1;
-    z += (B.stepM / busy) * (0.5 + 1.0 * hash(seed + k, 1));
+    // a July beach is never evenly taken: crowds where the sand is best (a camp every few metres, three rows deep), then a
+    // stretch with a towel or two; crowd: a smooth 0 to 1 along the shore (about 90 m a swell), its own for each beach
+    const cz = z / 90, c0 = Math.floor(cz), cf = cz - c0, cs = cf * cf * (3 - 2 * cf), crowd = hash(seed + 500 + c0, 70) * (1 - cs) + hash(seed + 501 + c0, 70) * cs;
+    const dens = 0.22 + 2.6 * crowd * crowd;
+    z += (B.stepM / (busy * dens)) * (0.5 + 1.0 * hash(seed + k, 1));
     const dirX = B.lake === 'east' ? -1 : 1, xs = dirX > 0 ? B.x[0] : B.x[1];   // the lake lies west of the beach (Zephyr), or east of it
     const water = (zz) => { for (let x = xs; x >= B.x[0] && x <= B.x[1]; x += 0.5 * dirX) if (g(x, zz) > 0.05) return x; return null; };
     if (water(z) == null || water(z) === xs) continue;
     // families sit in bunches: one to five spots a few metres apart, at one depth up the beach or in two rows, then open sand
-    const u0 = hash(seed + k, 2), n = u0 < 0.22 ? 1 : u0 < 0.5 ? 2 : u0 < 0.75 ? 3 : u0 < 0.92 ? 4 : 5;
-    const depth = B.back[0] + (B.back[1] - B.back[0]) * Math.pow(hash(seed + k, 3), 1.25);
+    const u0 = hash(seed + k, 2), n0 = u0 < 0.22 ? 1 : u0 < 0.5 ? 2 : u0 < 0.75 ? 3 : u0 < 0.92 ? 4 : 5, n = dens < 0.5 ? Math.min(n0, 2) : dens > 1.4 ? n0 + 1 : n0;
+    const depth = B.back[0] + (B.back[1] - B.back[0]) * Math.pow(hash(seed + k, 3), dens > 1.2 ? 0.9 : 1.6);   // the crowd fills the beach's depth; a lone camp sits by the water
     for (let j = 0; j < n; j++) {
       const zz = z + (j - (n - 1) / 2) * (4.8 + 1.6 * hash(seed + k, 30 + j)) + 1.2 * (hash(seed + k, 40 + j) - 0.5), xw = water(zz);
       if (xw == null || xw === xs) continue;
@@ -86,7 +91,7 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
   const P = K.pier, e = unit(P.b[0] - P.a[0], P.b[1] - P.a[1]), L = Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]);
   // the pier's bents: a pile each side every bay from the head back to where the deck meets the sand, each with its bed
   const bents = [];
-  for (let s = -P.shoreM; s <= L - P.head[1] + 1e-6; s += P.bay) {
+  for (let s = -P.shoreM, k = 0; s <= L - P.head[1] + 1e-6; s += P.bay + (hash(8800 + k, 1) - 0.5) * P.bayJit, k++) {   // the bents: never quite evenly driven
     const x = P.a[0] + e[0] * s, z = P.a[1] + e[1] * s, gy = g(x, z);
     if (gy > P.deckY - 0.55) continue;   // the deck sits on the sand there
     bents.push([r2(s), r2(Math.max(-8, gy))]);
@@ -99,7 +104,15 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
   const pier = { a: [r2(P.a[0]), r2(P.a[1])], dir: [r3(e[0]), r3(e[1])], len: r2(L), from: r2(s0), width: P.width, deckY: P.deckY, bay: P.bay, bents, ramp, head,
     float: { a: fa.map(r2), b: fb.map(r2), width: F.width, bedA: r2(g(...fa)), bedB: r2(g(...fb)) } };
   const sh = shorePlan(depthAt, K.shore);
-  sh.sand.forEach((q, i) => { q[5] = K.shore.craft[i % K.shore.craft.length]; });
+  // a public beach's rental corner, not a showroom's: the kayaks on the sand each a little off its neighbour and its own way round
+  // (two hull up), the second rack set askew of the first, the pedal boats pulled up where they were left; hard-used colours
+  sh.worn = true; sh.pedalColours = K.shore.pedalColours;
+  sh.sand.forEach((q, i) => {
+    const a = (hash(7300 + i, 1) - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a), x = q[0] + (hash(7300 + i, 2) - 0.5) * 1.1, z = q[1] + (hash(7300 + i, 3) - 0.5) * 1.1;
+    q[0] = r2(x); q[1] = r2(z); q[2] = r2(g(x, z)); [q[3], q[4]] = [r3(q[3] * c - q[4] * s), r3(q[4] * c + q[3] * s)]; q[5] = K.shore.craft[i % K.shore.craft.length]; q[6] = i === 1 || i === 3 ? 1 : 0;
+  });
+  sh.racks.forEach((rk, i) => { rk.colours = K.shore.rackColours[i % K.shore.rackColours.length]; if (i === 1) { const a = 0.3, c = Math.cos(a), s = Math.sin(a); rk.dir = [r3(rk.dir[0] * c - rk.dir[1] * s), r3(rk.dir[1] * c + rk.dir[0] * s)]; rk.x = r2(rk.x + 0.7); rk.z = r2(rk.z + 0.5); rk.y = r2(g(rk.x, rk.z)); } });
+  sh.pedal = sh.pedal.map(([x, z, , k], i) => { const nx = x + (hash(7400 + i, 1) - 0.5) * 1.2, nz = z + (hash(7400 + i, 2) - 0.5) * 1.0; return [r2(nx), r2(nz), r2(g(nx, nz)), k, r3((hash(7400 + i, 3) - 0.5) * 0.7)]; });
   // the boardwalk on the sand: its middle line every 2 m with the ground under it
   const walk = { w: 1.8, pts: [] };
   { const W = K.shore.walk; for (let i = 0; i + 1 < W.length; i++) { const L = Math.hypot(W[i + 1][0] - W[i][0], W[i + 1][1] - W[i][1]), n = Math.max(1, Math.round(L / 2)); for (let j = i ? 1 : 0; j <= n; j++) { const x = W[i][0] + (W[i + 1][0] - W[i][0]) * j / n, z = W[i][1] + (W[i + 1][1] - W[i][1]) * j / n; walk.pts.push([r2(x), r2(z), r2(Math.max(0.3, g(x, z)))]); } } }
@@ -108,18 +121,77 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
   const nearWalk = (x, z) => walk.pts.some((q) => Math.hypot(x - q[0], z - q[1]) < 4);
   const groups = beachGroups(g, B, { pier: P, discs: GRANITE.discs['zephyr-cove'] ?? [], keep: (x, z) => !inRent(x, z) && !nearB(x, z) && !nearWalk(x, z), seed: 9100 });
   return { v: 1, id: 'zephyr', note: 'Zephyr Cove: the pier (OSM), the store and the shack (USGS NAIP 2022, public domain), the beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, pier, shore: { buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, walk, lots: [], cars: [], paths: [], trees: [] }, groups };
+    frame: { origin: K.origin }, pier, shore: { worn: true, pedalColours: sh.pedalColours, buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, walk, lots: [], cars: [], paths: [], trees: [] }, groups };
 }
 
 // Tahoe City (world m): the marina's docks are OSM's own outlines (each closed way a dock with its fingers, filled as it is drawn;
 // an open way a walkway or the floating breakwater); the fuel dock at the outer corner (the aerial); Commons Beach's sand
 export const TAHOE_CITY = Object.freeze({
   origin: Object.freeze([-3170, -24140]),
-  deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 0.9, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 34, tipPiles: 3,   // a finger's two edges: 3 to 12 m, under 44° apart
-  fuel: Object.freeze({ at: [-3058, -24210], dir: [0.715, 0.699], len: 30, wid: 12 }),
+  deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 1.1, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 14, tipShare: 0.22,   // a finger's two edges: 3 to 12 m, under 44° apart
+  lakeDir: Object.freeze([0.5, 0.866]),   // toward the open lake from the town's front (unit, world x and z)
+  fuel: Object.freeze({ at: [-3058, -24210], dir: [0.715, 0.699], len: 24, wid: 9, linkM: 20 }),   // the float itself (the aerial's pale platform is it and the boats on it)
   hut: Object.freeze({ at: [-3490, -23719], dir: unit(-3479 + 3612, -23714 + 23765), w: 6, d: 4.5, h: 2.6, y: 1.2 }),   // the Commons pier's shed at its lake end
+  // the waterfront's buildings behind the marina (OSM's footprints: centre, length, width, the long axis' yaw as the buildings set
+  // reads it; the 2022 aerial's roofs: green metal on the marina's L-shaped lodge and the long building beside it). What they look
+  // like from the water in public photos (looked at, not traced): two storeys of dark-stained wood under steep gables, cross
+  // gables with glazed ends toward the lake, shopfronts and restaurant decks below, stone at the foot. Each a plan of wings:
+  //   barn: one long two-storey wing, a low shopfront wing and a deck along its lake side, a glazed cross gable
+  //   row: a long two-storey wing with two cross gables toward the lake, a veranda between them
+  //   court: a two-storey wing at the back, two wings toward the lake (one low), a railed deck with tables between them
+  //   lodge: a two-storey house, a glazed one-storey bay and a deck toward the lake
+  buildings: Object.freeze([
+    { at: [-3336, -24176], len: 61, wid: 24, yaw: 2.46, style: 'barn', wall: 1, roof: 1 },
+    { at: [-3275, -24155], len: 50.5, wid: 16, yaw: 2.36, style: 'row', wall: 3, roof: 3 },
+    { at: [-3232, -24175], len: 48.5, wid: 44, yaw: 0.73, style: 'court', wall: 2, roof: 3 },
+    { at: [-3161, -24251], len: 55, wid: 50.5, yaw: 2.35, style: 'court', wall: 1, roof: 0 },
+    { at: [-3378, -24158], len: 24.5, wid: 22, yaw: 0.8, style: 'lodge', wall: 4, roof: 1 },
+    { at: [-3298, -24146], len: 20, wid: 17, yaw: 2.06, style: 'lodge', wall: 3, roof: 1 },
+    { at: [-3179, -24189], len: 18.5, wid: 16.5, yaw: 0.81, style: 'lodge', wall: 2, roof: 0 },
+  ].map(Object.freeze)),
   beach: Object.freeze({ lake: 'east', z: [-24120, -23880], x: [-3660, -3380], stepM: 15, apartM: 4.2, back: [5, 18], ground: [0.45, 2.6], kinds: [['umbrella', 0.5], ['canopy', 0.1], ['towels', 0.4]] }),
 });
+
+// a waterfront building's wings (world m): [{ x, z, dir (its ridge), w, d, h, y (its floor), base (the lowest ground under it), storeys,
+// pitch, wall, roof, win, bigEnd, door, chimney, deck: { dep, w, tables } | null }]; a wing's front (+its own z axis) faces the lake
+// where it can, so its shopfront band and its deck do
+export function lodgeWings(g, B, k) {
+  const e0 = [Math.cos(B.yaw), -Math.sin(B.yaw)], z0 = [-e0[1], e0[0]];
+  // the lake's side of the footprint (K.lakeDir: the marina lies south-east of the town's front)
+  const LK = TAHOE_CITY.lakeDir, out = z0[0] * LK[0] + z0[1] * LK[1] > 0 ? 1 : -1;
+  const e = out > 0 ? e0 : [-e0[0], -e0[1]], ez = [-e[1], e[0]];   // the wings' front (+ez) toward the lake
+  const endOn = e[0] * LK[0] + e[1] * LK[1], lakeEnd = Math.abs(endOn) > 0.6 ? { side: Math.sign(endOn), n: 4 } : null;   // a gable end to the lake: glazed
+  const P = (u, v) => [B.at[0] + e[0] * u + ez[0] * v, B.at[1] + e[1] * u + ez[1] * v];
+  const wings = [], h2 = 5.5, h1 = 3.1, hw = B.wid / 2, hl = B.len / 2, u1 = hash(9900 + k, 1), u2 = hash(9900 + k, 2);
+  const wing = (u, v, w, d, h, storeys, o = {}) => {
+    const cross = !!o.cross, dir = cross ? ez : e, [x, z] = P(u, v), a = cross ? [d / 2, w / 2] : [w / 2, d / 2];
+    let lo = Infinity, hi = -Infinity; for (const su of [-1, 1]) for (const sv of [-1, 1]) { const [cx, cz] = P(u + su * a[0], v + sv * a[1]), y = g(cx, cz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    wings.push({ x: r2(x), z: r2(z), dir: [r3(dir[0]), r3(dir[1])], w: r2(w), d: r2(d), h: r2(h), storeys, balcony: o.balcony ?? 0, lo: r2(lo), hi: r2(hi), pitch: o.pitch ?? 0.5, wall: B.wall, roof: B.roof, win: o.win ?? {}, bigEnd: o.bigEnd ?? null, door: o.door ?? null, chimney: o.chimney ?? null, deck: o.deck ?? null });
+  };
+  if (B.style === 'barn') {
+    const dm = 17, dl = B.wid - dm + 0.4;
+    wing(0, -hw + dm / 2, B.len, dm, h2 + 0.4, 2, { pitch: 0.62, win: { front: 3.6, back: 2.9, ends: !lakeEnd }, bigEnd: lakeEnd, balcony: 0, chimney: lakeEnd ? null : { side: -1, v: 2.5 } });
+    wing(-hl * 0.12, hw - dl / 2, B.len * 0.74, dl, h1, 1, { pitch: 0.32, win: { front: 2.3, ends: true }, door: { u: B.len * 0.2, w: 1.8, h: 2.3, side: 1 }, deck: { dep: 3.6, w: B.len * 0.7, tables: 4 } });
+    wing(hl * 0.62, hw - dl / 2 - 1.5, dl + 5, 10, h2, 2, { cross: true, pitch: 0.7, bigEnd: { side: 1, n: 4 }, win: { front: 3.2 } });
+  } else if (B.style === 'row') {
+    wing(0, 0, B.len, B.wid - 3, h2, 2, { balcony: 0.3, pitch: 0.5, win: { front: 2.5, back: 3.4, ends: !lakeEnd }, bigEnd: lakeEnd, door: { u: -B.len * 0.08, w: 1.6, h: 2.2, side: 1 }, deck: { dep: 3.0, w: B.len * 0.36, tables: 2 }, chimney: { side: 1, v: -1.5 } });
+    wing(-hl * 0.62, hw - 5.5, 11, 8.5, h2, 2, { cross: true, pitch: 0.75, bigEnd: { side: 1, n: 3 }, win: { front: 3.0, back: 3.0 } });
+    wing(hl * 0.58, hw - 5, 10, 7.5, h2 - 0.3, 2, { cross: true, pitch: 0.7, bigEnd: { side: 1, n: 3 }, win: { back: 2.6 } });
+  } else if (B.style === 'court') {
+    const db = 15, lw = B.wid - db + 1.5, wa = 13.5, wb = 12;
+    wing(0, -hw + db / 2, B.len, db, h2 + 0.3, 2, { balcony: 0.42, pitch: 0.55, win: { front: 3.3, back: 2.7, ends: !lakeEnd }, bigEnd: lakeEnd, chimney: { side: u1 < 0.5 ? 1 : -1, v: 2 } });
+    wing(-hl + wa / 2, hw - lw / 2, lw, wa, h2, 2, { cross: true, pitch: 0.6, bigEnd: { side: 1, n: 4 }, win: { front: 2.8, back: 3.6 } });
+    wing(hl - wb / 2, hw - lw / 2 - 3, lw - 6, wb, h1 + 0.3, 1, { cross: true, pitch: 0.55, bigEnd: { side: 1, n: 3 }, win: { front: 2.4 }, door: { u: 2, w: 1.6, h: 2.2, side: 1 } });
+    wing(0, -hw + db + 0.1, B.len - wa - wb - 1, 0.2, 0.2, 0, { deck: { dep: Math.min(lw - 4, 16), w: B.len - wa - wb - 1.5, tables: 5 + Math.floor(u2 * 3) } });   // the courtyard's deck alone
+  } else {
+    const dm = Math.min(B.wid - 5, 11.5), bw = 7.5 + 2 * u1;
+    wing(0, -hw + dm / 2, B.len, dm, h2 - 0.3 * u2, 2, { balcony: u2 < 0.7 ? 0.5 : 0, pitch: r2(0.65 + 0.15 * u2), win: { front: 2.6 + u1, back: 3.2, ends: true }, chimney: { side: u2 < 0.5 ? 1 : -1, v: -1.5 }, door: { u: -B.len * 0.2, w: 1.0, h: 2.1, side: 1 }, deck: { dep: B.wid - dm - 0.5, w: B.len - bw - 1.5, tables: 2, u: -(bw + 1.5) / 2 * (u1 < 0.5 ? 1 : -1) } });
+    wing((hl - bw / 2 - 0.4) * (u1 < 0.5 ? 1 : -1), hw - (B.wid - dm + 2) / 2, B.wid - dm + 2, bw, h1, 1, { cross: true, pitch: 0.7, bigEnd: { side: 1, n: 3 } });
+  }
+  // one floor for the whole building: just over its highest ground, never more than 1.6 m over its lowest (a stone foot takes the rest)
+  const lo = Math.min(...wings.map((w) => w.lo)), hi = Math.max(...wings.map((w) => w.hi)), y = r2(Math.min(hi, lo + 1.6) + 0.15);
+  return wings.map(({ lo: l, hi: _h, ...w }) => ({ ...w, y, base: r2(Math.min(l, y - 0.8)) }));
+}
 
 export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
   const g = (x, z) => -depthAt(x, z);
@@ -140,7 +212,7 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     const finger = (a, b, p) => {
       const root = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = unit(p[0] - root[0], p[1] - root[1]);
       fingers.push([r2(root[0] - d[0] * 0.5), r2(root[1] - d[1] * 0.5), r2(p[0]), r2(p[1])]);
-      if (fingers.length % K.tipPiles === 0) pile(p[0] + d[0] * 0.3, p[1] + d[1] * 0.3, 1.9);   // a guide pile off every third finger's end
+      if (hash(4400 + fingers.length, 3) < K.tipShare) pile(p[0] + d[0] * 0.32, p[1] + d[1] * 0.32, 1.9);   // a guide pile off some fingers' ends (a boat lies either side of it, never in a slip)
     };
     ring.forEach((p, i) => { if (tip[i]) finger(ring[(i + n - 1) % n], ring[(i + 1) % n], p); });
     // a finger drawn with a square end: a short edge between two long ones that run back the same way
@@ -158,11 +230,14 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     const m = ring.length;
     let area = 0; for (let i = 0; i < m; i++) { const a = ring[i], b = ring[(i + 1) % m]; area += a[0] * b[1] - b[0] * a[1]; }
     const sg = area > 0 ? 1 : -1;   // the outward side of an edge
-    let run = 0;
-    for (let i = 0; i < m; i++) {   // a pile beside the walkway every pileM along its outline
-      const a = ring[i], b = ring[(i + 1) % m], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = unit(b[0] - a[0], b[1] - a[1]), out = [d[1] * sg, -d[0] * sg];
-      for (let s = K.pileM - run; s < L; s += K.pileM) pile(a[0] + d[0] * s + out[0] * 0.28, a[1] + d[1] * s + out[1] * 0.28, 2.3);
-      run = (run + L) % K.pileM;
+    // the walkway's own piles: at its corners (a turn of 50° or more), in the corner's hoop, none nearer than pileM to the last:
+    // never out in a slip
+    let last = null;
+    for (let i = 0; i < m; i++) {
+      const a = ring[(i + m - 1) % m], p = ring[i], b = ring[(i + 1) % m], d0 = unit(p[0] - a[0], p[1] - a[1]), d1 = unit(b[0] - p[0], b[1] - p[1]);
+      if (d0[0] * d1[0] + d0[1] * d1[1] > 0.64 || (d0[0] * d1[1] - d0[1] * d1[0]) * sg < 0) continue;   // straight on, or a reflex corner
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < K.pileM) continue;
+      const o = unit(d0[0] - d1[0], d0[1] - d1[1]); pile(p[0] + o[0] * 0.3, p[1] + o[1] * 0.3, 2.3); last = p;
     }
   }
   for (const bw of breakwater) for (let i = 0; i + 1 < bw.length; i++) {
@@ -170,7 +245,14 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     for (let s = 4; s < L - 2; s += 14) for (const sd of [-1, 1]) pile(a[0] + d[0] * s - d[1] * sd * (K.breakW / 2 + 0.3), a[1] + d[1] * s + d[0] * sd * (K.breakW / 2 + 0.3), 2.6);
   }
   const F = K.fuel, fd = unit(...F.dir);
-  const fuel = { x: F.at[0], z: F.at[1], dir: [r3(fd[0]), r3(fd[1])], len: F.len, wid: F.wid, bed: r2(Math.max(-7, g(...F.at))) };
+  const fuel = { x: F.at[0], z: F.at[1], dir: [r3(fd[0]), r3(fd[1])], len: F.len, wid: F.wid, bed: r2(Math.max(-7, g(...F.at))), link: null };
+  { // the walkway to the fuel dock: from the nearest dock's edge square onto its back face ([u along the dock, v where it starts])
+    let best = null;
+    const near = (a, b) => { for (let t = 0; t <= 1; t += 0.02) { const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, u = (x - F.at[0]) * fd[0] + (z - F.at[1]) * fd[1], v = -(x - F.at[0]) * fd[1] + (z - F.at[1]) * fd[0]; if (Math.abs(u) < F.len / 2 - 2 && v > F.wid / 2 && (!best || v < best[1])) best = [r2(u), r2(v)]; } };
+    for (const ring of docks) ring.forEach((a, i) => near(a, ring[(i + 1) % ring.length]));
+    for (const w of walks) for (let i = 0; i + 1 < w.length; i++) near(w[i], w[i + 1]);
+    if (best && best[1] - F.wid / 2 < F.linkM) fuel.link = best;
+  }
   for (const su of [-1, 1]) for (const sv of [-1, 1]) pile(F.at[0] + fd[0] * su * (F.len / 2 - 1.5) - fd[1] * sv * (F.wid / 2 + 0.3), F.at[1] + fd[1] * su * (F.len / 2 - 1.5) + fd[0] * sv * (F.wid / 2 + 0.3), 2.6);
   const H = K.hut, hut = { x: H.at[0], z: H.at[1], dir: [r3(H.dir[0]), r3(H.dir[1])], w: H.w, d: H.d, h: H.h, y: H.y };
   const groups = beachGroups(g, K.beach, { seed: 9500 });
@@ -184,7 +266,8 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     picnic.push([r2(x), r2(z), r2(gy), r3(Math.cos(a)), r3(Math.sin(a)), 2 + (k % 4)]);
   }
   return { v: 1, id: 'tahoecity', note: 'Tahoe City: the marina\'s docks (OpenStreetMap, ODbL), its fuel dock (USGS NAIP 2022, public domain), Commons Beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups, picnic };
+    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups, picnic,
+    buildings: K.buildings.map((B, k) => ({ style: B.style, wings: lodgeWings(g, B, k) })) };
 }
 
 export async function bakePlaces() {
@@ -194,7 +277,8 @@ export async function bakePlaces() {
   return { zephyr: JSON.stringify(zephyrPlan(R['zephyr-cove'].depthAt)) + '\n', tahoecity: JSON.stringify(tahoeCityPlan(R['tahoe-city'].depthAt, tcMarinaSegs(await inputs()))) + '\n' };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// (not awaited at the top: tools/v2-buildings-pack.mjs reads TAHOE_CITY from this module while the bake reads that one)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) (async () => {
   const out = await bakePlaces(), check = process.argv.includes('--check');
   let bad = 0;
   for (const [id, text] of Object.entries(out)) {
@@ -202,4 +286,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else { writeFileSync(PLACE_FILES[id], text); const p = JSON.parse(text); console.log(`place-${id}.json: ${text.length} B; ${p.groups.length} beach groups${p.docks ? `, ${p.docks.length} docks, ${p.fingers.length} fingers, ${p.piles.length} piles` : `, ${p.pier.bents.length} bents`}`); }
   }
   if (bad) process.exit(1);
-}
+})();

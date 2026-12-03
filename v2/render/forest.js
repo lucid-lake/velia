@@ -64,8 +64,9 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   variant('whitefir-old', 'whitefir', { cb: 0.08, rho: 0.225, R: 0.28 }),
   variant('redfir-young', 'redfir', { cb: 0.04, rho: 0.165, R: 0.202 }),
   variant('redfir-old', 'redfir', { cb: 0.10, rho: 0.22, R: 0.3 }),
-  // the aspen (forest/trees.js buildAspen): pale gold-green leaves (summer aspen, about 2.2 × the pine's needles, less yellow than a lawn), a white stem
-  { id: 'aspen', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.068, 0.096, 0.042], bark: [0.50, 0.50, 0.45] },
+  // the aspen (forest/trees.js buildAspen): grey-green leaves (a summer aspen at midday, about 1.1 × the pine's needles: a paler crown among the
+  // pines, never a lime ball), a white stem
+  { id: 'aspen', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.034, 0.047, 0.032], bark: [0.42, 0.42, 0.38] },
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)

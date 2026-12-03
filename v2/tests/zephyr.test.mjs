@@ -100,7 +100,7 @@ test('the cove\'s shore file holds its other piers; the paddle-wheeler\'s pier, 
   assert.ok(piles.length > 300 && boxes.length > 30, `${piles.length} pilings, ${boxes.length} decks and breakwaters on the cove's other piers`);
   const P = JSON.parse(readFileSync(new URL('../assets/towns/place-zephyr.json', import.meta.url), 'utf8'));
   assert.ok(Math.hypot(P.pier.a[0] - PIER[0][0], P.pier.a[1] - PIER[0][1]) < 0.1 && Math.abs(P.pier.len - Math.hypot(PIER[1][0] - PIER[0][0], PIER[1][1] - PIER[0][1])) < 0.1, 'OSM\'s pier way');
-  assert.ok(P.pier.bents.length > 25 && P.pier.head.across === 24 && P.pier.deckY === 2, 'its bents and its head');
+  assert.ok(P.pier.bents.length >= 18 && P.pier.bents.length <= 30 && P.pier.head.across === 24 && P.pier.deckY === 2, 'its bents and its head');
   assert.deepEqual(P.shore.buildings.map((b) => b.kind), ['store', 'shack']);
   assert.ok(P.groups.length >= 40 && P.groups.length <= 170, `${P.groups.length} groups on the beach (a few real ones, not a carpet)`);
   for (const g of P.groups) { assert.ok(g[2] > 0.4 && g[2] < 3.3, 'on the sand'); assert.ok(segD([g[0], g[1]], ...PIER) >= 9, 'clear of the pier'); }

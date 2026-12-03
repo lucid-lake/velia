@@ -54,7 +54,9 @@ test('Zephyr Cove: the pier on its bents with its head, shed, float and gangway;
 
 test('Tahoe City: OSM\'s dock outlines filled as decks, the breakwater, the fuel dock\'s kiosk, guide piles, Commons Beach\'s groups', () => {
   const M = buildPlace(T, { tier: 'full' }), c = M.counts;
-  assert.ok(c.docks >= T.docks.length + T.walks.length + 1); assert.equal(c.fingers, T.fingers.length); assert.ok(c.fingers > 150, `${c.fingers} fingers`); assert.equal(c.piles, T.piles.length); assert.equal(c.buildings, 2, 'the kiosk, the pier\'s shed');
+  assert.ok(c.docks >= T.docks.length + T.walks.length + 1); assert.equal(c.fingers, T.fingers.length); assert.ok(c.fingers > 150, `${c.fingers} fingers`); assert.equal(c.piles, T.piles.length); assert.equal(c.buildings, 3 + T.buildings.length, 'the kiosk, its store shed, the pier\'s shed, the waterfront\'s buildings');
+  assert.ok(T.buildings.length >= 6 && T.buildings.every((b) => b.wings.length >= 2 && b.wings.every((w) => w.y >= w.base && w.y > 0.5 && Math.abs(Math.hypot(...w.dir) - 1) < 0.01)), 'each a plan of wings on its ground');
+  assert.ok(T.fuel.link && T.fuel.link[1] > T.fuel.wid / 2, 'the fuel dock is joined to a dock');
   assert.ok(T.groups.length >= 6 && T.groups.length <= 32 && c.umbrellas >= 2);
   // every outline is covered by its triangles (ear clipping: n − 2 a ring, the same area)
   for (const ring of T.docks) {

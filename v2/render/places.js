@@ -16,7 +16,7 @@ import { CRAFT } from './rentalCraft.js';
 // each place's box (world x0, z0, x1, z1: the range tests before its plan is in) and its plan
 export const PLACES = Object.freeze([
   Object.freeze({ id: 'zephyr', box: Object.freeze([12960, -6400, 13240, -5560]), plan: () => import('../assets/towns/place-zephyr.json') }),
-  Object.freeze({ id: 'tahoecity', box: Object.freeze([-3660, -24260, -3020, -23700]), plan: () => import('../assets/towns/place-tahoecity.json') }),
+  Object.freeze({ id: 'tahoecity', box: Object.freeze([-3660, -24320, -3020, -23700]), plan: () => import('../assets/towns/place-tahoecity.json') }),
 ]);
 export const PLACE_RANGE = Object.freeze({ draw: 6000, load: 6500, lift: 0.08, slideMax: 12, dark: 0.66 });
 

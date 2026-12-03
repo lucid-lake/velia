@@ -7,13 +7,22 @@
 //   MC.update({ eye, viewProj, t, dt, windFromDeg, waterAt, bodies })   once a frame (bodies: v2/sim/mooredBodies.js, a bump's give)
 //   MC.draw(pass, c)                                          before the water (the boats' order)
 import { COMMON } from './kayaks.js';
-import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, LOD_M, DIMS, RIG } from './mooredCraftMesh.js';
+import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, LOD_M, DIMS, RIG, PONTOON } from './mooredCraftMesh.js';
 import { HULLS as CRAFT_HULLS } from './smallCraftMesh.js';
 import { createMooredFleet, PALETTE, KIND_DIMS } from '../sim/mooredFleet.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { frustumPlanes } from '../terrain/quadtree.js';
 
-const REC = 6;   // vec4 per instance: three rows of her pose (× her scale), (hull rgb, kind), (stripe rgb, stripe y0), (cover rgb, stripe y1)
+const REC = 7;   // vec4 per instance: three rows of her pose (× her scale), (hull rgb, kind), (stripe rgb, stripe y0), (cover rgb, stripe y1), (her wear, the transom's z, the outboard's foot, 0)
+// A working marina's fleet, not a showroom's: inside these boxes (world x0, z0, x1, z1: Tahoe City's marina and buoy field, Zephyr
+// Cove's buoys) a boat carries wear (her own, between the two shares): chalked and yellowed gelcoat, runs of grime under the rub
+// rail and the scuppers, a wider scum band, a faded stripe and cover, greyed vinyl; her outboard is drawn at `outboard` of the
+// mesh's size about its clamp (a 90 to 115 hp on a 20 ft runabout) with a cowl in charcoal, grey or off-white. Elsewhere the wear
+// is 0 and every term is the showroom's.
+export const MOORED_WEAR = Object.freeze({ boxes: Object.freeze([Object.freeze([-6000, -27000, 1000, -21000]), Object.freeze([11800, -7600, 14400, -4300])]), share: Object.freeze([0.45, 1]), outboard: 0.74 });
+export const wearAt = (r) => (r.kind !== 'ball' && MOORED_WEAR.boxes.some((b) => r.x > b[0] && r.x < b[2] && r.z > b[1] && r.z < b[3]) ? +(MOORED_WEAR.share[0] + (MOORED_WEAR.share[1] - MOORED_WEAR.share[0]) * r.phase).toFixed(3) : 0);
+// the transom's z and the outboard's foot (mesh m) of the kinds that carry one on the transom
+const OUTBOARD = { bowrider: [CRAFT_HULLS.power.L / 2, CRAFT_HULLS.power.sheer], covered: [CRAFT_HULLS.power.L / 2, CRAFT_HULLS.power.sheer], pontoon: [PONTOON.L / 2, PONTOON.deckY - 0.1] };
 export const MOORED_DRAW = Object.freeze({ full: 3500, lite: 1800, rideM: 700, hyst: 0.08 });   // m: drawn within; her ride on the water's slope within rideM
 const f = (x) => x.toFixed(3);
 const lin = (hex) => { const v = parseInt(String(hex).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
@@ -23,7 +32,9 @@ const MOORED_WGSL = (fs) => `${COMMON(fs)}
 struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) ii: u32 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> CV {
   let r0 = CI[ii * ${REC}u]; let r1 = CI[ii * ${REC}u + 1u]; let r2 = CI[ii * ${REC}u + 2u];
-  let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
+  let w3 = CI[ii * ${REC}u + 6u]; var q = p; let sl = u32(slot + 0.5);
+  if (w3.x > 0.0 && q.z > w3.y + 0.004 && (sl == ${SLOT.dark}u || sl == ${SLOT.metal}u)) { q = vec3f(0.0, w3.z, w3.y) + (q - vec3f(0.0, w3.z, w3.y)) * ${f(MOORED_WEAR.outboard)}; }   // a worn boat's outboard at its real size, about its clamp
+  let p4 = vec4f(q, 1.0); let n4 = vec4f(n, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   var o: CV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = u32(slot + 0.5); o.ii = ii; return o;
 }
@@ -48,6 +59,7 @@ fn litM(v: CV) -> vec3f {
   var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
   var alb = vec3f(0.78); var rough = 0.4; var metal = 0.0; var spK = 1.0;
   let seed = fract(p0.w * 0.618 + v.world.x * 0.013 + v.world.z * 0.007);
+  let p3 = CI[v.ii * ${REC}u + 6u]; let wear = p3.x; let own = fract(p0.w * 7.31);   // her wear (0: the showroom's terms) and her own number
   switch (v.slot) {
     case ${SLOT.hull}u, ${SLOT.tube}u: {
       // matte gelcoat (a gentle sheen, a little chalked by the sun), the instance's stripe band; the pontoon's tubes brushed aluminium
@@ -56,6 +68,21 @@ fn litM(v: CV) -> vec3f {
         let band = smoothstep(p1.w - aaY, p1.w + aaY, lp.y) * (1.0 - smoothstep(p2.w - aaY, p2.w + aaY, lp.y));
         alb = mix(p0.rgb, p1.rgb, band) * (0.95 + 0.07 * vn3(lp * 1.7 + vec3f(seed * 9.0)));
         rough = 0.38; spK = 0.75;
+        if (wear > 0.0) {
+          // seasons in the sun and on the water: the gelcoat chalked (duller, flatter) and a little yellowed, the stripe faded
+          // toward it; runs of grime down the topsides from the rub rail (narrow, each its own length), scuffs where she lies
+          // against the dock; a brown-green film climbing a hand over the waterline
+          let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
+          alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.52), 0.45), wear * (0.22 + 0.3 * band));
+          alb *= mix(vec3f(1.0), vec3f(0.93, 0.9, 0.82) * (0.54 + 0.2 * own), wear * smoothstep(0.3, 0.6, lum));
+          let col = floor(lp.z * 5.0 + own * 40.0); let run = ch3(vec3f(col, own * 17.0, 3.0)); let off = (ch3(vec3f(col, own * 5.0, 9.0)) - 0.5) * 0.5;
+          let top = ${f(CRAFT_HULLS.power.sheer)} * (0.8 + 0.4 * run); let streak = step(0.7, run) * smoothstep(top - 0.9 * run, top, lp.y) * (1.0 - smoothstep(0.04, 0.16 + 0.2 * run, abs(fract(lp.z * 5.0 + own * 40.0) - 0.5 - off)));
+          let blot = smoothstep(0.5, 0.85, vn3(lp * vec3f(1.3, 2.6, 1.3) + vec3f(own * 31.0)));
+          alb *= (1.0 - wear * (0.2 * streak + 0.2 * blot)) * (1.0 - 0.1 * wear);
+          let film = (1.0 - smoothstep(0.05, 0.2 + 0.1 * vn3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
+          alb = mix(alb, vec3f(0.2, 0.19, 0.11), 0.55 * film);
+          rough = mix(rough, 0.72, wear); spK = mix(spK, 0.3, wear);
+        }
       }
       // the waterline: a wet darker band, a faint yellow-brown scum line just over it (the lake's film)
       let wl = 1.0 - smoothstep(0.0, 0.06 + aaY, lp.y);
@@ -67,18 +94,26 @@ fn litM(v: CV) -> vec3f {
       let g = abs(fract(vec2f(lp.x + lp.z, lp.x - lp.z) * 28.0) - 0.5); let fw = max(fwidth(lp.x * 28.0), 1e-3);
       let dia = (1.0 - smoothstep(0.0, 0.08 + fw, min(g.x, g.y))) * (1.0 - smoothstep(0.3, 0.6, fw));
       alb = vec3f(0.7, 0.69, 0.66) * (1.0 - 0.1 * dia); rough = 0.8; spK = 0.45;
+      if (wear > 0.0) { alb = mix(alb, vec3f(0.33, 0.32, 0.28), wear * (0.55 + 0.35 * smoothstep(0.4, 0.75, vn3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0))))); }   // trodden and weathered
     }
-    case ${SLOT.liner}u: { let well = smoothstep(0.0, 0.5, ${f(CRAFT_HULLS.power.sheer)} - lp.y); alb = vec3f(0.76, 0.75, 0.72) * (1.0 - 0.2 * well); rough = 0.5; spK = 0.6; }
+    case ${SLOT.liner}u: { let well = smoothstep(0.0, 0.5, ${f(CRAFT_HULLS.power.sheer)} - lp.y); alb = vec3f(0.76, 0.75, 0.72) * (1.0 - 0.2 * well); rough = 0.5; spK = 0.6;
+      if (wear > 0.0) { alb = mix(alb, vec3f(0.3, 0.29, 0.26), wear * (0.6 + 0.35 * well)); rough = 0.7; spK = 0.35; } }   // the well's liner: shaded and scuffed
     case ${SLOT.mat}u: { alb = vec3f(0.22, 0.15, 0.09) * (0.85 + 0.3 * ch3(floor(lp * 30.0))); rough = 0.9; spK = 0.2; }   // the swim platform's teak-look mat
     case ${SLOT.glass}u: { alb = vec3f(0.02, 0.025, 0.03); rough = 0.06; spK = 1.1; }
-    case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67); rough = 0.6; spK = 0.5; }   // cream vinyl
+    case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67); rough = 0.6; spK = 0.5;   // cream vinyl
+      if (wear > 0.0) { alb = mix(alb, mix(vec3f(0.4, 0.37, 0.3), vec3f(0.27, 0.29, 0.32), step(0.6, own)), min(1.0, wear * 1.1)) * (0.88 + 0.14 * vn3(lp * 5.0)); rough = 0.75; spK = 0.3; } }   // sun-greyed, some re-covered in grey
     case ${SLOT.seatDark}u: { alb = vec3f(0.03, 0.03, 0.035); rough = 0.5; spK = 0.6; }
-    case ${SLOT.dark}u, ${SLOT.stay}u: { alb = vec3f(0.035, 0.036, 0.04); rough = 0.4; spK = 0.8; }
+    case ${SLOT.dark}u, ${SLOT.stay}u: { alb = vec3f(0.035, 0.036, 0.04); rough = 0.4; spK = 0.8;
+      if (wear > 0.0) {   // sun-greyed black; her outboard's cowl charcoal, a maker's grey or an old off-white, never a gloss black or a pale box
+        alb = vec3f(0.06, 0.06, 0.062); rough = 0.6; spK = 0.45;
+        if (lp.z > p3.y + 0.004) { alb = select(select(vec3f(0.06, 0.062, 0.066), vec3f(0.13, 0.14, 0.155), own > 0.5), vec3f(0.2, 0.2, 0.19), own > 0.85) * (0.9 + 0.15 * vn3(lp * 6.0)); rough = 0.55; spK = 0.4; }
+      } }
     case ${SLOT.metal}u: { alb = vec3f(0.75, 0.76, 0.78); rough = 0.22; metal = 0.9; }
     case ${SLOT.spar}u: { alb = vec3f(0.72, 0.73, 0.74); rough = 0.35; metal = 0.7; spK = 0.9; }   // anodised aluminium
     case ${SLOT.canvas}u: {   // acrylic canvas (the instance's cover colour): matte, a weave faded to its mean, the folds a little darker
       let wv = abs(fract(vec2f(lp.x, lp.z) * 60.0) - 0.5); let fw = max(fwidth(lp.x * 60.0), 1e-3);
       alb = p2.rgb * (0.9 + 0.12 * vn3(lp * 6.0)) * (1.0 - 0.06 * (1.0 - smoothstep(0.3, 0.6, fw)) * step(min(wv.x, wv.y), 0.12)); rough = 0.9; spK = 0.15;
+      if (wear > 0.0) { let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722)); alb = mix(alb, vec3f(lum * 1.25 + 0.03) * vec3f(1.0, 0.98, 0.92), wear * (0.3 + 0.3 * smoothstep(0.35, 0.8, normalize(v.n).y))) * (1.0 - 0.25 * wear * smoothstep(0.55, 0.85, vn3(lp * vec3f(1.5, 3.0, 1.5) + vec3f(own * 3.0)))); }   // a cover bleached on top, water-stained in its hollows
     }
     case ${SLOT.ball}u: {   // the mooring ball: white, its blue band over the water
       let b = smoothstep(0.1 - aaY, 0.1 + aaY, lp.y) * (1.0 - smoothstep(0.25 - aaY, 0.25 + aaY, lp.y));
@@ -108,6 +143,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
   const drawM = tier === 'full' ? MOORED_DRAW.full : MOORED_DRAW.lite;
   const stats = { rows: rows.length, boats: fleet.stats.boats, balls: fleet.stats.balls, near: 0, shown: 0, culled: 0, calls: 0, triangles: 0, groups: {}, tier, updateUs: 0 };
   const cols = rows.map((r) => ({ hull: lin(PALETTE.hull[r.hull] ?? PALETTE.hull[0]), stripe: lin(PALETTE.stripe[r.stripe] ?? PALETTE.stripe[0]), cover: lin(PALETTE.cover[r.cover] ?? PALETTE.cover[0]) }));
+  const wears = rows.map(wearAt);
   const lods = new Uint8Array(rows.length);   // 0 near, 1 far (last frame's, for the hysteresis)
   const planes = new Float64Array(24), idx = [], pose = {}, off = {}, rowsTmp = new Float32Array(12), flatAt = () => 0;
   const buckets = MOORED_KINDS.flatMap((k) => ['near', 'far'].map((l) => ({ key: `${k}-${l}`, list: [] })));
@@ -124,6 +160,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
     inst[o + 12] = c.hull[0]; inst[o + 13] = c.hull[1]; inst[o + 14] = c.hull[2]; inst[o + 15] = MOORED_KINDS.indexOf(kind) + rows[i].phase;
     inst[o + 16] = c.stripe[0]; inst[o + 17] = c.stripe[1]; inst[o + 18] = c.stripe[2]; inst[o + 19] = D.stripe[0];
     inst[o + 20] = c.cover[0]; inst[o + 21] = c.cover[1]; inst[o + 22] = c.cover[2]; inst[o + 23] = D.stripe[1];
+    const ob = OUTBOARD[kind]; inst[o + 24] = wears[i]; inst[o + 25] = ob ? ob[0] : 1e6; inst[o + 26] = ob ? ob[1] : 0; inst[o + 27] = 0;
   }
   function update({ eye, viewProj = null, t = 0, dt = 0, windFromDeg = () => 225, waterAt = flatAt, on = true, bodies = null } = {}) {
     const t0 = now();

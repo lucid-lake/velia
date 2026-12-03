@@ -32,7 +32,7 @@ export const PART = Object.freeze({
   cloth: 34, tube: 35,   // the other places' beach gear (render/placeMesh.js): a canopy's or a towel's fabric, a pole's or a frame's tube
 });
 // the codes the shore's parts carry (their colours: render/harbour.js): a roof's and a wall's finish, a car's paint, a craft's hull
-export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
+export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2, green: 3 });
 export const WALL = Object.freeze({ blue: 0, timber: 1, cream: 2, grey: 3, green: 4 });
 // the detail of each tier (src/core/features.js harbourDetail): full on a desktop or a tablet, lite on a phone or a weak GPU
 export const TIERS = Object.freeze({

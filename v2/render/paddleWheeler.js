@@ -79,7 +79,7 @@ fn lit(v: PV) -> vec3f {
   switch (v.slot) {
     case ${SLOT.hull}u: {   // white topsides: orange peel, rust-tea streaks under the scuppers, the dark-red boot top, the scum line
       let streak = smoothstep(0.7, 0.92, vn3(vec3f(lp.z * 3.0, lp.y * 0.5, lp.x * 3.0))) * smoothstep(0.3, 1.2, lp.y) * 0.5;
-      alb = vec3f(0.79, 0.785, 0.76) * (0.95 + 0.05 * hi) * (1.0 - 0.08 * streak) + vec3f(0.03, 0.02, 0.01) * streak;
+      alb = vec3f(0.68, 0.675, 0.65) * (0.95 + 0.05 * hi) * (1.0 - 0.08 * streak) + vec3f(0.03, 0.02, 0.01) * streak;
       rough = 0.32 + 0.1 * lo; spK = 0.8;
       let boot = 1.0 - smoothstep(0.34 - aaY, 0.34 + aaY, lp.y);
       alb = mix(alb, ${v3(BOOT, 0.9)} * (0.9 + 0.1 * lo), boot);
@@ -88,7 +88,7 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.deck}u: { alb = vec3f(0.36, 0.37, 0.35) * (0.9 + 0.1 * lo); rough = 0.8; spK = 0.4; }   // grey deck paint
     case ${SLOT.cabin}u: {   // the cabins' white panels: faint seams every 1.5 m
       let seam = 1.0 - smoothstep(0.0, aaU * 1.2 + 0.006, abs(fract(u / 1.5 + 0.5) - 0.5) * 1.5);
-      alb = vec3f(0.8, 0.795, 0.77) * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = 0.35 + 0.1 * lo; spK = 0.85;
+      alb = vec3f(0.69, 0.685, 0.66) * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = 0.35 + 0.1 * lo; spK = 0.85;
     }
     case ${SLOT.window}u: {   // the window bands: panes 1.5 m wide between white mullions; dark glass by day, lit warm at night
       let pw = 1.5; let fr = fract(u / pw); let d = min(fr, 1.0 - fr) * pw;
@@ -103,7 +103,7 @@ fn lit(v: PV) -> vec3f {
       alb = mix(vec3f(0.012, 0.014, 0.017), vec3f(0.8, 0.795, 0.77), frame); rough = mix(0.04, 0.35, frame); spK = 1.0;
       emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame);
     }
-    case ${SLOT.rail}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.95 + 0.05 * hi); rough = 0.38; }
+    case ${SLOT.rail}u: { alb = vec3f(0.7, 0.7, 0.68) * (0.95 + 0.05 * hi); rough = 0.38; }
     case ${SLOT.railBand}u: {   // the mid LOD's railing: posts every 1.6 m, a top rail and a mid rail, cut out of a band
       var hh = -1.0;
       ${RAIL_DECKS.map((d) => `if (lp.y > ${f(d - 0.02)} && lp.y < ${f(d + SHAPE.railH + 0.04)}) { hh = lp.y - ${f(d)}; }`).join('\n      ')}
@@ -115,7 +115,7 @@ fn lit(v: PV) -> vec3f {
     }
     case ${SLOT.dark}u: { alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo); rough = 0.5; }
     case ${SLOT.stack}u: {   // the stacks: white, a dark-red band under the black crown, soot on the top
-      alb = vec3f(0.8, 0.79, 0.76) * (0.95 + 0.05 * hi); rough = 0.35;
+      alb = vec3f(0.69, 0.68, 0.655) * (0.95 + 0.05 * hi); rough = 0.35;
       let band = smoothstep(${f(SHAPE.stacks.y1 - 0.75)} - aaY, ${f(SHAPE.stacks.y1 - 0.75)} + aaY, lp.y) * (1.0 - smoothstep(${f(SHAPE.stacks.y1 - 0.35)} - aaY, ${f(SHAPE.stacks.y1 - 0.35)} + aaY, lp.y));
       alb = mix(alb, ${v3(BOOT)}, band);
       alb = mix(alb, vec3f(0.1, 0.095, 0.09), smoothstep(${f(SHAPE.stacks.y1 - 0.3)}, ${f(SHAPE.stacks.y1)}, lp.y) * 0.8);
@@ -130,7 +130,7 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.lensR}u: { alb = vec3f(0.3, 0.035, 0.03); rough = 0.1; emit = vec3f(1.0, 0.22, 0.16) * 6.0 * night; }
     case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night; }
     case ${SLOT.guard}u: {   // the decks' fascias and the wheel's beams: white, a navy rub strake low on the guards
-      alb = vec3f(0.8, 0.795, 0.77) * (0.95 + 0.05 * hi); rough = 0.36;
+      alb = vec3f(0.69, 0.685, 0.66) * (0.95 + 0.05 * hi); rough = 0.36;
       let rub = step(${f(SHAPE.guard.y0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(SHAPE.guard.y0 + 0.13)} - aaY, ${f(SHAPE.guard.y0 + 0.13)} + aaY, lp.y));
       alb = mix(alb, ${v3(NAVY)} * 1.2, rub);
     }
