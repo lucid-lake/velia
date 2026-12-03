@@ -53,7 +53,7 @@ function section(H, u, sx, round) {
   return [P(s.hb, s.ys), P(f1[0], f1[1]), P(f2[0], f2[1]), P(cu[0], cu[1]), P(cm[0], cm[1]), P(cl[0], cl[1]), P(0, s.yk)];
 }
 
-function hull(B, H, n, near) {
+export function hull(B, H, n, near) {
   const us = []; for (let i = 0; i <= n; i++) us.push((i / n) ** 1.15);
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   // each side its own sheet (sheer to keel; smooth across the chine's round, a sharp crease at the keel and at the sheer)
@@ -124,10 +124,10 @@ function figure(B, { x, y, z, lean = 0.15, vest = false, hands = null, near = tr
 }
 
 // a superellipse ring of half sizes (a, b) in the x-z plane at height y (the hull's rings, the outboard's leg)
-const sring = (cx, y, cz, a, b, e = 2.6, n = 16) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [cx + a * Math.sign(c) * Math.abs(c) ** (2 / e), y, cz + b * Math.sign(s) * Math.abs(s) ** (2 / e)]; });
+export const sring = (cx, y, cz, a, b, e = 2.6, n = 16) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [cx + a * Math.sign(c) * Math.abs(c) ** (2 / e), y, cz + b * Math.sign(s) * Math.abs(s) ** (2 / e)]; });
 // a cushion or a moulding: a rounded box (half sizes h) about c, its sections superellipses (e: 2 round, larger squarer), lofted along
 // z with rounded ends; tilt turns it about x (a backrest); pipe: a welt round its top edge in that slot
-function pillow(B, c, h, slot, { e = 4, n = 16, m = 6, tilt = 0, pipe = null } = {}) {
+export function pillow(B, c, h, slot, { e = 4, n = 16, m = 6, tilt = 0, pipe = null } = {}) {
   const ct = Math.cos(tilt), st = Math.sin(tilt);
   const P = (x, y, z) => [c[0] + x, c[1] + y * ct - z * st, c[2] + y * st + z * ct];
   const se = (t) => Math.sign(t) * Math.abs(t) ** (2 / e);
@@ -142,7 +142,7 @@ function pillow(B, c, h, slot, { e = 4, n = 16, m = 6, tilt = 0, pipe = null } =
   if (pipe != null) B.tube([...Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI * 2; return P(h[0] * se(Math.cos(a)) * 0.98, h[1] * 0.35, h[2] * se(Math.sin(a)) * 0.98); })], 0.008, 4, pipe);
 }
 
-export function buildCraft(kind, { lod = 'near' } = {}) {
+export function buildCraft(kind, { lod = 'near', figure: withFigure = true } = {}) {
   const B = builder(), H = HULLS[kind], near = lod === 'near';
   if (kind === 'power') {
     hull(B, H, near ? 30 : 6, near);
@@ -208,12 +208,12 @@ export function buildCraft(kind, { lod = 'near' } = {}) {
       B.box(-0.12, y0 - 0.25, H.L / 2, 0.12, y0 + 0.12, H.L / 2 + 0.12, SLOT.metal);
       for (const sx of [-1, 1]) B.box(sx * 0.45, 0.08, H.L / 2, sx * 0.95, 0.12, H.L / 2 + 0.38, SLOT.deck);
       // the skipper at the helm, hands on the wheel (the procedural figure; the kayakers' figure replaces it where it is drawn: render/smallCraft.js)
-      figure(B, { x: 0.58, y: ss + 0.42, z: zs, lean: 0.1, hands: [0.58, wc[1] + 0.02, wc[2] + 0.04, 0.15], near: true, floorY: ss });
+      if (withFigure) figure(B, { x: 0.58, y: ss + 0.42, z: zs, lean: 0.1, hands: [0.58, wc[1] + 0.02, wc[2] + 0.04, 0.15], near: true, floorY: ss });
     } else {
       B.box(-0.9, y0, -0.6, 0.9, y0 + 0.32, -0.45, SLOT.glass);
       B.box(-1.0, y0, 2.15, 1.0, y0 + 0.5, 2.8, SLOT.seat);
       B.box(-0.25, y0, H.L / 2, 0.25, y0 + 0.8, H.L / 2 + 0.6, SLOT.dark);
-      figure(B, { x: 0.6, y: y0 + 0.36, z: 0.5, lean: 0.1, near: false });
+      if (withFigure) figure(B, { x: 0.6, y: y0 + 0.36, z: 0.5, lean: 0.1, near: false });
     }
   } else {
     jetSki(B, near);

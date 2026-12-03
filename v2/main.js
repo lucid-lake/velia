@@ -124,6 +124,10 @@ import { stageOf } from './ui/frontPlan.js';   // the front door: the loading st
 import { createTowns, createShoreMirrorTarget } from './render/towns.js';
 import { createBuildings } from './render/buildings.js';   // Phase B of the South Lake birthplace: the buildings, the Stateline towers, the gondola, the marina's boats
 import { createHarbour } from './render/harbour.js';   // Lakeside Marina (docking phase 1): its docks, piles, cleats, lines, walls, fuel float
+import { createMooredCraft } from './render/mooredCraft.js';   // the south shore's moored fleet: Lakeside's wall rows, Ski Run Marina's slips, the buoy fields
+import MOORED_FLEET from './assets/towns/moored.json';
+import { rowsOf as mooredRows } from './sim/mooredFleet.js';
+import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
 import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
@@ -504,6 +508,11 @@ async function boot() {
   const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier, phone: !feature('farTowns').on,
     neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns'), onYard: (cell) => { yards.h = [cell]; pushYard(); } }));
   tshadow.addCaster(harbourR.shadowCaster);
+  // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
+  // they ride the drawn water, the buoy boats lie to the wind
+  const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns') }));
+  const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
+  let mooredT = null, mooredOn = true;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
@@ -577,7 +586,7 @@ async function boot() {
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },
     get fovDeg() { return fovDeg; }, set fovDeg(v) { fovDeg = v; }, get livingNow() { return livingNow; }, get stage() { return stage; }, get birdBeat() { return birdBeat; },
-    get ballBodies() { return ballBodies; }, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, activities, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
+    get ballBodies() { return ballBodies; }, get mooredBodies() { return mooredBodies; }, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, activities, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
   const plugins = createPluginList(LAKE_PLUGINS, PLUGIN_ORDER, plugCtx), plug = plugins.get;
   // --- kayaks: living/lakePlugins.js KAYAKS (two pipelines declared now; the shore grids and the asset stream after the first
   // frame, a capture: before it) ---
@@ -709,6 +718,7 @@ async function boot() {
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
+    if (L.towns && !regatta?.on && !uw) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
@@ -1001,6 +1011,7 @@ async function boot() {
   const aidBodies = createMarkBodies(aids, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
   if (B?.sea?.addPost && aids.length) B.sea.addPost((st, dt, t) => aidBodies.post(st, dt, t));
   if (B?.sea?.addPost && moorings.length) B.sea.addPost((st, dt, t) => ballBodies.post(st, dt, t));
+  if (B?.sea?.addPost) B.sea.addPost((st, dt, t) => { if (!regatta?.on) mooredBodies.post(st, dt, t); });   // the moored fleet's bodies (a race cuts them with the boats)
   // the boats at anchor and the busy lake (living/lakePlugins.js ANCHORED, BUSY_LAKE): made here, in the boat's tick below (the posts in
   // their old order: the anchored boats, the glass boat, the busy lake), on the rival slots in fill.boats
   plugins.create('anchorage');
@@ -1640,6 +1651,7 @@ async function boot() {
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
     harbourR.update(eye, viewProj, harbourFrame(eye, 0.5 * h / Math.tan(0.5 * fovDeg * DEG)));   // Lakeside Marina: its level for the eye's distance
+    moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && !regatta?.on, bodies: mooredBodies }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
@@ -1962,6 +1974,7 @@ async function boot() {
       towns: { ...towns.stats, log: undefined },   // 10a
       firstView: firstView.state(),   // the loading card's wait after the first frame: why it opened, when, each loader's ms, the late ones
       harbour: { ...harbourR.stats },   // the harbour in detail (docking phase 1): its tier, near, triangles, the build's ms
+      moored: { ...moored.stats, bodies: { ...mooredBodies.stats } },   // the moored fleet: rows, near, shown, calls, triangles, the update's µs
       buildings: buildings ? { ...buildings.stats } : null,
       shore: shore ? { ...shore.stats } : null,   // #56 M3
       landmarks: { ...landmarks.stats },   // G1, G2
@@ -2051,6 +2064,9 @@ async function boot() {
   hook.buildings = buildings;   // the buildings' stats, sets, records and the GPU's ground (readGround)
   hook.setBuildingsDraw = (on) => buildings?.setOn(on);   // the in-page A/B: the buildings' cull, grounding and draw off and on in place
   hook.firstView = firstView;   // the first view's gate: open, state() (the page tests, the load report)
+  hook.moored = moored;   // the moored fleet: stats, fleet (its rows and poses)
+  hook.mooredBodies = mooredBodies;   // the moored fleet's bodies: stats, near, offset
+  hook.setMooredDraw = (on) => { mooredOn = !!on; };   // the in-page A/B: the moored fleet's update and draw off and on in place
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // the berth outlined now (shown), the free berths
   hook.docking = { get last() { return lastDocking; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
