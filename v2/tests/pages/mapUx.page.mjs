@@ -12,7 +12,9 @@
 //   where to  the switch's choices are Birthplaces · Anchorages; a choice shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
 //             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
 //   water     a click on open water opens its card (Sail here, Plan route) and the menu stays open; Sail here sets Sail's
-//             mark and NAV sails to it; Plan route and Make this the destination draw the route (the panel lists it); on land both refuse
+//             mark and NAV sails to it; Plan route and Make this the destination draw the route: numbered pins, each leg's label on the map, the pill's totals,
+//             no list in the menu card; a pin's card removes its stop; Space on the pill's focused Sail route sails it (the map keeps its
+//             keys off the pill); the pill's Clear clears it; on land both refuse
 //   phone     the same switch (44 px wide) in the same place; a choice works
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { chromium } from 'playwright-core';
@@ -259,7 +261,8 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await auto(page); await wait(page, 300);   // NAV off: the helm is the player's again
   await page.evaluate(() => window.__velia.beacon?.mark?.clear?.());
 
-  // Plan route, then Make this the destination: the route draws (dashed, numbered); the panel lists it with Sail route and Clear route
+  // Plan route, then Make this the destination: the route draws (dashed, numbered pins, a label on each leg); the pill at the map's foot
+  // holds its totals with Sail route and Clear; the menu card keeps no route list
   await openMenu(page);
   await page.evaluate(() => window.__velia.m4.ui.services.get('chart').planReady);
   const p1 = await spot(page, { dist: 300, lo: 8, wp: true });
@@ -278,9 +281,34 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const route = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
   check(route.length === 2 && Math.hypot(route[0].x - p1.x, route[0].z - p1.z) < 60 && Math.hypot(route[1].x - p2.x, route[1].z - p2.z) < 60, `route: a destination and a new one after it, the route drawn through them (${route.map((w) => `${w.x.toFixed(0)},${w.z.toFixed(0)}`).join(' → ')})`);
   await page.mouse.move(160, 450); await wait(page, 300);
-  const list = await page.evaluate(() => { const r = document.querySelector('#lk-load .lk-route'); return r && !r.hidden && r.getClientRects().length ? { n: r.querySelectorAll('li').length, go: !r.querySelector('[data-ra=go]').hidden, x: r.querySelectorAll('li .x').length } : null; });
-  check(list?.n === 2 && list.go && list.x === 2, `route: the panel lists the two points, each with an x, and Sail route (${JSON.stringify(list)})`);
+  check(await page.evaluate(() => !document.querySelector('#lk-load .lk-card .lk-route, #lk-load .lk-card ol li .x')), 'route: the menu card has no route list');
+  c = await lc(page);
+  const pill = c.route?.pill, legs = c.route?.legs ?? [];
+  check(!!pill && /^1 stop · \d+\.\d\d nm$/.test(pill.text) && pill.go, `route: the pill reads its totals with Sail route (${JSON.stringify(pill)})`);
+  check(legs.length === 2 && legs.find((l) => l.next)?.kind !== 'none' && legs.some((l) => /^\d+\.\d\d nm/.test(l.text ?? '')), `route: the legs carry their labels on the map, the next leg always (${legs.map((l) => `${l.i}:${l.kind}:${l.text ?? ''}`).join(' | ')})`);
+  // no leg label over a shown name, a pin, the pill or the map's controls
+  const clash = await page.evaluate(() => {
+    const ch = window.__velia.m4.ui.services.get('liveChart'), st = ch.state, el = document.querySelector('.lk-livechart'), r0 = el.getBoundingClientRect();
+    const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const ctl = [...el.querySelectorAll('.lkc-ctl > *')].filter((b) => b.offsetWidth).map((b) => { const r = b.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; });
+    const names = st.labels.filter((l) => l.shown && l.alpha > 0.5 && Number.isFinite(l.x) && l.angle === 0).map((l) => { const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2; return [x0 + 2, l.y - l.h / 2 + 2, x0 + l.w - 2, l.y + l.h / 2 - 2]; });
+    const pins = st.route.stops.map((s) => [s.x - 6, s.y - 6, s.x + 6, s.y + 6]), pillB = st.route.pill?.box ? [st.route.pill.box] : [];
+    return st.route.legs.filter((l) => l.box).flatMap((l) => [...ctl.filter((b) => hit(l.box, b)).map(() => `${l.i}: control`), ...names.filter((b) => hit(l.box, b)).map(() => `${l.i}: name`), ...pins.filter((b) => hit(l.box, b)).map(() => `${l.i}: pin`), ...pillB.filter((b) => hit(l.box, b)).map(() => `${l.i}: pill`)]);
+  });
+  check(!clash.length, `route: no leg label over a name, a pin, the pill or a control (${clash.join(', ')})`);
   await shot(page, '12-route-two-waypoints');
+  // zoomed far out the two stops merge into one badge; a tap on it zooms in until they split
+  const vRoute = c.view;
+  await page.evaluate(([x, z]) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x, z }, mpp: 40, animate: false }), [(p1.x + p2.x) / 2, (p1.z + p2.z) / 2]); await wait(page, 500);
+  const far = (await lc(page)).route?.stops ?? [];
+  check(far.length === 1 && far[0].label === '1–2', `route: far out the stops merge into one badge (${far.map((g) => g.label).join(' ')}; ${(await lc(page)).view.mpp.toFixed(1)} m/px)`);
+  if (far.length === 1) {
+    const r0 = await page.evaluate(() => document.querySelector('.lk-livechart').getBoundingClientRect().toJSON());
+    await page.mouse.click(r0.x + far[0].x, r0.y + far[0].y); await wait(page, 1300);
+    const near = (await lc(page)).route?.stops ?? [];
+    check(near.length === 2 && !(await cardState(page)), `route: a tap on the badge zooms in and splits it (${near.map((g) => g.label).join(' ')}; ${(await lc(page)).view.mpp.toFixed(1)} m/px)`);
+  }
+  await page.evaluate((v) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: v.cx, z: v.cz }, mpp: v.mpp, animate: false }), vRoute); await wait(page, 400);
 
   // land: both refuse in plain words; nothing set
   const land = (await spot(page, { lo: -1e9, hi: -3, dist: 260 })) ?? (await spot(page, { lo: -1e9, hi: -3, dist: 600 }));   // the shore near her, or further off
@@ -298,10 +326,24 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await shot(page, '13-land-refusal');
   await page.keyboard.press('Escape'); await wait(page, 200);
   check(await menuOpen(page) && !(await cardState(page)), 'Esc closes the card first; the menu stays');
-  // Clear route (the panel's list)
-  await page.click('#lk-load .lk-route [data-ra=clear]'); await wait(page, 500);
-  check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the panel\'s Clear route clears it');
-  check(await page.evaluate(() => document.querySelector('#lk-load .lk-route')?.hidden === true), 'route: the panel\'s list goes with it');
+  // a stop's pin: its card (the leg in, Remove stop); Remove stop drops it and the pill follows
+  await clickAt(page, route[0]);
+  c = await cardState(page);
+  check(c?.name === 'Stop 1' && /nm · \d{3}°T/.test((await page.locator('.lk-livechart .lkc-card .w').textContent()) ?? ''), `route: a stop's pin opens its card with its leg (${c?.name})`);
+  await page.locator('.lk-livechart .lkc-card .more button[data-act=removeStop]').click(); await wait(page, 600);
+  const route3 = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
+  c = await lc(page);
+  check(route3.length === 1 && Math.hypot(route3[0].x - p2.x, route3[0].z - p2.z) < 60 && /^\d+\.\d\d nm$/.test(c.route?.pill?.text ?? ''), `route: Remove stop from its pin; the pill reads the one leg (${route3.length}; "${c.route?.pill?.text}")`);
+  // the pill's buttons take their own keys: Space on a focused Sail route sails the route; no map row card opens, the map's row walk stays out
+  // (a row walked to first: the map's own Space would open that row's card)
+  await page.focus('.lk-livechart'); await page.keyboard.press('Tab'); await wait(page, 100);
+  await page.focus('.lk-livechart .lkc-rt [data-ra=go]'); await page.keyboard.press('Space'); await wait(page, 500);
+  c = await lc(page);
+  check(c.route?.pill?.go === false && !(await cardState(page)), `route: Space on the pill's focused Sail route sails it, no row card (${JSON.stringify(c.route?.pill)}; card ${JSON.stringify(await cardState(page))})`);
+  // Clear (the pill)
+  await page.click('.lk-livechart .lkc-rt [data-ra=clear]'); await wait(page, 500);
+  check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the pill\'s Clear clears it');
+  check((await lc(page)).route?.pill === null && await page.evaluate(() => document.querySelector('.lk-livechart .lkc-rt')?.hidden === true), 'route: the pill goes with it');
 
   // Setup › Sail › your wake › forget
   await page.evaluate(() => window.__velia.m4.front.home.show('settings', false)); await wait(page, 400);
