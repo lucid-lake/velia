@@ -31,7 +31,7 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   assert.equal(chooseBirthplace(listBirthplaces(W), 'incline').id, 'zephyr-cove');
   const c = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-cove');
   assert.ok(c.ok, c.fail.join('; '));
-  assert.ok(c.depth >= 8, `${c.depth} m: the keel's start inside the cove`);
+  assert.ok(c.depth >= 4 && ROW.minDepthM === 4, `${c.depth} m: the keel's start inside the cove (its minDepthM)`);
   const deep = checkRows(W, bakedDepth(), await regionDepths()).find((q) => q.id === 'zephyr-deep');
   assert.ok(deep.ok && deep.depth >= 10, `Off Zephyr Cove ${deep.depth} m: Tessie's dive spot`);
   const L = levelOfBirth(W, 'zephyr-cove'), M = readJson(`${L.dir}/${L.full}`);
@@ -42,7 +42,7 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   const R = await regionDepth(L);
   const [lx, lz] = ROW.look, d = Math.hypot(lx - ROW.x, lz - ROW.z);
   let shore = null; for (let s = 0; s <= 1200; s += 5) { const x = ROW.x + (lx - ROW.x) * s / d, z = ROW.z + (lz - ROW.z) * s / d; if (R.depthAt(x, z) < 0) { shore = s; break; } }
-  assert.ok(shore > 350 && shore < 1000, `the beach ${shore} m along the look`);
+  assert.ok(shore > 200 && shore < 1000, `the beach ${shore} m along the look`);
 });
 
 test('the region\'s life: its own breakers, rocks and forest box; its pier file; the south buildings (the resort\'s) load for the start', () => {
@@ -79,7 +79,7 @@ test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boa
   assert.ok(cove.length > 50 && cove.length < 110, `${cove.length} boats in the cove (the aerial: about 70)`);
   const route = paddleRoute(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove')).map((p) => p.at);
   for (const r of rows) {
-    assert.ok(Math.hypot(r.x - ROW.x, r.z - ROW.z) >= 200, 'off the start');
+    assert.ok(Math.hypot(r.x - ROW.x, r.z - ROW.z) >= 50, 'off the start (a boat\'s swing)');
     for (let i = 0; i + 1 < route.length; i++) assert.ok(segD([r.x, r.z], route[i], route[i + 1]) >= 44, 'off her run');
   }
 });

@@ -25,6 +25,8 @@ export const BIRTH = Object.freeze({
   lookConeDeg: 60,    // a heading this near the hero feature's bearing probes only up to lookShortM short of it
   lookShortM: 200,    // m
   lookMinM: 150,      // m: the shortest probe
+  depthM: 8,          // a start's depth by default (tools/birthplace-check.mjs); a row's own minDepthM (keel-safe, never under minDepthFloorM) wins
+  minDepthFloorM: 4,
   keelM: 2.6,         // water under this depth is land to the probe (the keel's 1.6 m and 1 m under it: planChart's LANE_DEPTH)
   camOffDeg: 35,      // the hero feature further off the bow than this: the follow camera starts turned toward it
   camMaxDeg: 90,      // at most this far
@@ -45,7 +47,7 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.minDepthM != null ? { minDepthM: Math.max(BIRTH.minDepthFloorM, r.minDepthM) } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
 

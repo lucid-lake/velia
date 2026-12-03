@@ -86,9 +86,9 @@ REGIONS = {
     # the resort under the pines, the forested ridge behind the cove that the start looks at, Zephyr Point and Marla Bay to the
     # south, the drop off the cove); 4 m, the same rules
     'zephyr': dict(name='zephyr', step=4.0, x0=10998.0, z0=-8398.0, w=1400, h=1000, src='dem1m_zephyr', smooth=1.6,
-                   flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf_run=30.0),
+                   flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf_run=40.0),
     # (shelf_run: the cove is a gap in the survey; the aerial photo (NAIP 2022, 0.6 m) shows its sand shelf pale teal out to the
-    # buoys, about 300 m, where the survey's edge is 9-10 m: a 1:30 shelf (8 m at 230 m), not the default 1:6 that reached 9.4 m in 54 m)
+    # buoys, about 300 m, where the survey's edge is 9-10 m: a 1:40 shelf (6 m at 220 m), not the default 1:6 that reached 9.4 m in 54 m)
 }
 
 def world_grid(L, k=1):
