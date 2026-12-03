@@ -1,5 +1,5 @@
 // The top bar on a live v2 page (v2/ui/topBar.js): the new bar by default (owner, 2026-11-15):
-//   Sail     Menu · Full │ Cruise ⇄ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it: owner 2026-11-18), no Setup, no Music, no
+//   Sail     Menu · Full │ Cruise ⇄ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it), no Setup, no Music, no
 //            Wind / Weather / clock buttons; Full right after Menu; the mode button reads where it goes (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
 //            changes the world as the old buttons did (a time cut, the wind's level, the weather, the music's pause and next);
 //            Escape closes the sheet; the music's ] key still skips

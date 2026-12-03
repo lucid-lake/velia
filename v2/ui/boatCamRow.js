@@ -1,6 +1,6 @@
-// Setup › Screen › Chase camera: close · far (the Chase view's distance; the store key and ?boatcam= keep their old name) (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch
-// back if needed"). Close, the near chase with her transom large (sim/camTilt.js BOAT_VIEW_CLOSE), is the default; Far is the Boat
-// view before it (BOAT_VIEW). Its own stored key, as the performance stats row (the v1 store is shared with /classic/); ?boatcam=close
+// Setup › Screen › Chase camera: close · far (the Chase view's distance; the store key and ?boatcam= keep their old name).
+// Close, the near chase with her transom large (sim/camTilt.js BOAT_VIEW_CLOSE), is the default; Far is the chase view before it
+// (BOAT_VIEW). Its own stored key, as the performance stats row (the v1 store is shared with /classic/); ?boatcam=close
 // or =far wins for the start of a page (sim/camTilt.js boatCamMode), a choice here applies at once (main.js B.setBoatCam).
 //   const S = boatCamSettings(store)   S.cam → 'close' | 'far' | null (none chosen); S.set(v); S.listen(fn) → off; S.forget()
 //   mountBoatCamRow(root, { settings })  → { row, buttons, paint, dispose } | null (no Screen tab, or mounted already)
