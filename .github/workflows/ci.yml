@@ -1,5 +1,5 @@
-# The fast suites and the build on every push and pull request. The page tests and the golden frames need a GPU and run
-# locally only (README.md § Test).
+# The fast suites, the site build that ships and its scrubs on every push and pull request. The page tests and the golden
+# frames need a GPU and run locally only (README.md § Test).
 name: ci
 on:
   push:
@@ -14,10 +14,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run test:v2
       - run: npm test
-      - run: npm run build:v2
-      - run: npm run build
+      - run: npm run test:classic
+      # the public site: build:v2 + build:classic, assembled into dist-site/ with the site checks (canonical, JSON-LD, /classic/ URLs)
+      - run: npm run build:site
+      - run: bash tools/scrub_dist.sh dist-site
+      # the public-repo scrub over the tree, generic rules only (no local deny lists on the runner)
+      - run: node tools/oss/scrub.mjs --tree .
+        env:
+          OSS_SCRUB_NO_LOCAL: '1'

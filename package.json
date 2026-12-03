@@ -5,6 +5,9 @@
   "description": "Velia: Lake Tahoe Sim. The real Lake Tahoe in your browser, in a custom WebGPU engine.",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
