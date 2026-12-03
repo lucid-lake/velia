@@ -28,7 +28,7 @@ import { shipClock } from '../../src/ui/shipClock.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
 
 const KN = 0.514444, NM = 1852;
-export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 40, minSpreadW: 600 });
+export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 40, minSpreadW: 680 });   // under 680 px a page is too narrow for the log's five columns: one page
 
 // ---- the sections ----
 export const SECTIONS = Object.freeze({

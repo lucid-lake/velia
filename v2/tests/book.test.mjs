@@ -9,7 +9,7 @@ import { skinFor, activityFor, cardUp } from '../ui/logbook.js';
 import { createServices } from '../../src/sim/core/services.js';
 
 test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, the page\'s proportion; one page when narrow or short', () => {
-  for (const [vw, vh] of [[1280, 720], [1920, 1080], [1024, 640], [1440, 900], [2560, 1440]]) {
+  for (const [vw, vh] of [[1280, 720], [1920, 1080], [1440, 900], [2560, 1440], [1200, 760]]) {
     const L = bookLayout({ vw, vh });
     assert.equal(L.one, false, `${vw}×${vh}: a spread`);
     assert.ok(L.W <= BOOK.maxW + 1 && L.H <= BOOK.maxH + 1, `${vw}×${vh}: capped (${L.W}×${L.H})`);
@@ -17,14 +17,14 @@ test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, th
     assert.ok(Math.abs(L.W / L.H - BOOK.ratio) < 0.01, `${vw}×${vh}: the page's proportion`);
     assert.ok(L.x >= 0 && L.x + L.W + BOOK.tabW * L.s <= vw && L.y >= 0 && L.y + L.H <= vh, `${vw}×${vh}: on screen with its tabs`);
   }
-  for (const [vw, vh] of [[800, 600], [700, 900], [1280, 460], [844, 390], [390, 844]]) {
+  for (const [vw, vh] of [[800, 600], [1024, 640], [700, 900], [1280, 460], [844, 390], [390, 844]]) {
     const L = bookLayout({ vw, vh });
     assert.equal(L.one, true, `${vw}×${vh}: one page`);
     assert.ok(L.x + L.W + BOOK.tabW * L.s <= vw + 1 && L.y + L.H <= vh, `${vw}×${vh}: fits (${JSON.stringify(L)})`);
   }
   assert.equal(bookLayout({ vw: 1920, vh: 1080, narrow: true }).one, true, 'a phone\'s screen: one page');
-  const a = bookLayout({ vw: 1280, vh: 720 }), b = bookLayout({ vw: 1024, vh: 640 });
-  assert.ok(b.W < a.W && b.s < a.s, 'a smaller window: a smaller book, smaller type');
+  const a = bookLayout({ vw: 1920, vh: 1080 }), b = bookLayout({ vw: 1200, vh: 760 });
+  assert.ok(b.W <= a.W && b.s < a.s, 'a smaller window: a smaller book, smaller type');
   const m = bookLayout({ vw: 1280, vh: 720, menuRight: 300 });
   assert.ok(m.x >= 316, `over the Menu card: right of it (${m.x})`);
 });

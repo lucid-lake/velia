@@ -59,9 +59,9 @@ table.lb-log th{white-space:nowrap;font:600 max(12.5px,calc(12.5px*var(--s)))/1 
 table.lb-log td{height:calc(30px*var(--s));padding:0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 table.lb-log td+td,table.lb-log th+th{border-left:1px solid var(--lb-col)}
 table.lb-log td.rm{font:italic 400 max(13px,calc(13px*var(--s)))/1 'Velia Hand',Georgia,serif}
-table.lb-log col.c-t{width:max(50px,calc(46px*var(--s)))}table.lb-log col.c-p{width:30%}table.lb-log col.c-w{width:max(64px,calc(62px*var(--s)))}table.lb-log col.c-c{width:max(46px,calc(44px*var(--s)))}.lb[data-pw=wide] table.lb-log col.c-c{width:max(62px,calc(60px*var(--s)))}
+table.lb-log col.c-t{width:max(46px,calc(44px*var(--s)))}table.lb-log col.c-p{width:28%}table.lb-log col.c-w{width:max(54px,calc(52px*var(--s)))}table.lb-log col.c-c{width:max(40px,calc(38px*var(--s)))}.lb[data-pw=wide] table.lb-log col.c-w{width:max(66px,calc(64px*var(--s)))}.lb[data-pw=wide] table.lb-log col.c-c{width:max(62px,calc(60px*var(--s)))}.lb[data-pw=wide] table.lb-log col.c-t{width:max(52px,calc(50px*var(--s)))}
 table.lb-log th .u{font:400 max(12px,calc(11px*var(--s))) 'Jost',sans-serif;letter-spacing:.02em;text-transform:none}
-table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1.15;padding-top:calc(3px*var(--s));padding-bottom:calc(3px*var(--s));overflow-wrap:anywhere}
+table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1.15;padding-top:calc(3px*var(--s));padding-bottom:calc(3px*var(--s));overflow-wrap:break-word}
 .lb-none{color:var(--lb-soft);padding-top:calc(10px*var(--s))}
 /* the chart sketch */
 .lb-sketch{position:relative;border:1px solid var(--lb-col);border-radius:2px;background:var(--lb-stampbg);color:var(--lb-ink)}
