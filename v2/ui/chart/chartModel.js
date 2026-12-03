@@ -395,8 +395,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another

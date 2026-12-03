@@ -35,7 +35,7 @@ export function createNameGround(lumAt, stats) {
   // a name's ink by what the place is: a land name navy (with the soft glow where the relief under it is busy), a water name cream, whatever the ground
   const kindInk = new Map();
   function inkForName(L, n, v) {
-    if (n.kind === 'water') return INK_LIGHT;
+    if (n.kind === 'water' || L.relaxed) return INK_LIGHT;   // relaxed: a start's name that found no land spot, set on water, so cream
     let key = null;
     if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = kindInk.get(key); if (k) return k; }
     const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
