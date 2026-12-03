@@ -18,7 +18,8 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
   const onResize = [];
 
   // --- timestamps: 2 queries per pass, one query set, one resolve buffer, 3 mappable copies ---
-  const Q = timestamps ? makeTimer(device, 32) : null;   // 2 queries a pass, up to 16 passes (M5c: the terrain shadow pass; ultra M2: the caustics; 2026-11-18: the bloom, the 12th with the fireworks)
+  // made by render() at 2 queries a pass for the passes it has, and made again larger if a pass is added after that
+  let Q = null;
 
   function resize(w, h) {
     if (w === targets.w && h === targets.h && targets.hdr) return false;
@@ -55,7 +56,7 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
   // a compute pass: { name, kind: 'compute', run(pass, ctx, counters) }  (counters.dispatches counts its dispatches)
   // an own pass (M3: the boat's shadow map): { name, kind: 'custom', encode(encoder, ctx, counters, timestampWrites) }
   // records its own render pass on the frame's encoder (its own attachments), with the frame's timestamps if it uses them
-  const addPass = (p) => { if (passes.length >= 16) throw new Error("frame graph: at most 16 passes (the timer query set)"); passes.push({ ...p, index: passes.length }); return p; };
+  const addPass = (p) => { passes.push({ ...p, index: passes.length }); return p; };
 
   function descriptorOf(p) {
     const color = p.target === 'swap'
@@ -72,11 +73,14 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
   const counters = { calls: 0, triangles: 0, dispatches: 0 };
   const computeDesc = (p) => (Q ? { label: p.name, timestampWrites: { querySet: Q.set, beginningOfPassWriteIndex: p.index * 2, endOfPassWriteIndex: p.index * 2 + 1 } } : { label: p.name });
   const beforeSubmit = [], afterSubmit = [], drains = [];
-  const skip = new Set(), on = new Uint8Array(16);   // perf(v2) phone: pass names the diag sweep skips for a moment (never the scene or the composite)
+  const skip = new Set();   // perf(v2) phone: pass names the diag sweep skips for a moment (never the scene or the composite)
   let tag = 0;   // perf(v2) phone round 2: a number the next render's timestamps carry back (the sweep's case and state)
+  let on = new Uint8Array(0);   // per pass: 1 when encoded this frame (the timer reads a 0 as 0 ms)
   // one encoder, every pass, one submit; returns the submit's promise of completion when awaited by a capture
   function render(ctx) {
     counters.calls = 0; counters.triangles = 0; counters.dispatches = 0;
+    if (on.length < passes.length) on = new Uint8Array(passes.length);
+    if (timestamps && (!Q || Q.passes < passes.length)) Q = makeTimer(device, passes.length * 2);
     const enc = device.createCommandEncoder({ label: 'frame' });
     for (const p of passes) {
       // perf(v2) phone: a pass the diag sweep skips (engine/sweep.js), or an own pass with nothing to draw this frame (its
@@ -107,7 +111,7 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
     onBeforeSubmit: (f) => beforeSubmit.push(f),   // f(encoder): record copies after the passes
     onAfterSubmit: (f) => afterSubmit.push(f),     // f(): start a map, rotate a ring
     onDrain: (d) => drains.push(d),                // async d(): awaited by settle()
-    get hasTimestamps() { return !!Q; },
+    get hasTimestamps() { return timestamps; },
     // the newest resolved pass times, ms: { total, span, work, passes: [ms per pass], own: [ms per pass], gap, seq, tag } or
     // null (seq counts resolved frames; own: each pass's exclusive share of the span, see makeTimer; gap: the span's idle
     // time; work: the shares' sum, span − gap)
@@ -130,47 +134,20 @@ function makeTimer(device, count) {
   let slot = 0, latest = null, used = 0, written = false, seq = 0;
   const tail = [], passTail = [], spanTail = [], ownTail = [], workTail = [];   // the last ≤ 240 totals (and spans); per pass, the last ≤ 240 times and own shares (medians for the stats)
   function finish(r, n) {
-    const mask = r.mask;
-    const a = new BigInt64Array(r.buf.getMappedRange());
-    const per = [], own = []; let total = 0, lo = null, hi = null, reach = null;
-    for (let i = 0; i + 1 < n; i += 2) {
-      if (!mask[i >> 1]) { per.push(0); own.push(0); continue; }   // perf(v2) phone: not encoded this frame
-      const b = a[i], e = a[i + 1];
-      const ms = Number(e - b) / 1e6; per.push(ms); total += ms;
-      // perf(v2) phone round 2: the pass's own share, its end minus the later of its start and every earlier pass's end. On
-      // Apple's tile GPU a pass's start is stamped when its vertex stage starts, which can be while the last pass's fragments
-      // still run, so a light pass after a heavy one read as heavy (the owner's composite: 5.1 ms for one triangle). The
-      // shares sum to the busy span less its idle gaps; a wait inside a pass (a swap-chain image not yet free) stays its own
-      let o = 0;
-      if (e > b) {
-        const from = reach != null && reach > b ? reach : b;
-        o = e > from ? Number(e - from) / 1e6 : 0;
-        if (reach == null || e > reach) reach = e;
-        if (lo == null || b < lo) lo = b; if (hi == null || e > hi) hi = e;
-      }
-      own.push(o);
-    }
+    const res = passTimes(new BigInt64Array(r.buf.getMappedRange()), n, r.mask);
     r.buf.unmap(); r.busy = false; r.pending = null;
-    if (total > 0 && total < 10000) {
-      // perf(v2) phone: the span (the first pass's start to the last pass's end) beside the sum: a tile GPU (Apple) overlaps
-      // one pass's vertex work with the last one's fragments, so the sum can exceed the frame (Safari: 42 ms of passes in
-      // 33 ms frames); the span is the GPU's busy window for the frame, the number the governor and the ladder now read
-      const span = lo != null ? Math.min(Number(hi - lo) / 1e6, total) : total;
-      const ownSum = own.reduce((x, y) => x + y, 0);
-      // fix(v2) governor: the work, the shares' sum (the span less its idle gaps), is what the governor, the ladder, the
-      // refresh probe and the sweep read. The owner's iPhone at 60 fps: span 22.5 ms, idle 11.7, work 10.8; the span held
-      // gaps where the GPU waited (on the next frame's encode, the compositor, or ran another frame's passes)
-      const work = Math.min(span, ownSum);
-      latest = { total, span, work, passes: per, own, gap: Math.max(0, span - ownSum), seq: ++seq, tag: r.tag }; tail.push(total); if (tail.length > 240) tail.shift(); spanTail.push(span); if (spanTail.length > 240) spanTail.shift(); workTail.push(work); if (workTail.length > 240) workTail.shift();
+    if (res) {
+      const { total, span, work, passes: per, own, gap } = res;
+      latest = { total, span, work, passes: per, own, gap, seq: ++seq, tag: r.tag }; tail.push(total); if (tail.length > 240) tail.shift(); spanTail.push(span); if (spanTail.length > 240) spanTail.shift(); workTail.push(work); if (workTail.length > 240) workTail.shift();
       own.forEach((ms, k) => { const t = (ownTail[k] ??= []); t.push(ms); if (t.length > 240) t.shift(); });
       per.forEach((ms, k) => { const t = (passTail[k] ??= []); t.push(ms); if (t.length > 240) t.shift(); });
     }
   }
   return {
-    set,
+    set, passes: count >> 1,
     resolve(enc, n, mask = null, tag = 0) {
       const r = ring[slot];
-      if (!r.busy) { if (mask) r.mask.set(mask); else r.mask.fill(1); r.tag = tag; }
+      if (!r.busy) { if (mask) r.mask.set(mask.subarray(0, r.mask.length)); else r.mask.fill(1); r.tag = tag; }
       if (r.busy) { written = false; return; }   // every readback in flight: skip this frame's copy (its queries are still written)
       enc.resolveQuerySet(set, 0, n, resolveBuf, 0);
       enc.copyBufferToBuffer(resolveBuf, 0, r.buf, 0, bytes);
@@ -190,4 +167,41 @@ function makeTimer(device, count) {
     ownMedians: () => ownTail.map((t) => { const a = t.slice().sort((x, y) => x - y); return a[a.length >> 1]; }),
     passMedians: () => passTail.map((t) => { const a = t.slice().sort((x, y) => x - y); return a[a.length >> 1]; }),
   };
+}
+
+// The pass times of one resolved frame (pure): a holds 2 timestamps (ns) a pass, n the queries used, mask 1 per pass
+// encoded. Returns { total, span, work, passes: [ms per pass], own: [ms per pass], gap }, or null for a frame whose
+// sum is 0 or 10 s or more (no timestamps written, or a counter reset).
+export function passTimes(a, n, mask) {
+  const per = [], own = []; let total = 0, lo = null, hi = null, reach = null;
+  for (let i = 0; i + 1 < n; i += 2) {
+    if (!mask[i >> 1]) { per.push(0); own.push(0); continue; }   // perf(v2) phone: not encoded this frame
+    const b = a[i], e = a[i + 1];
+    const ms = Number(e - b) / 1e6; per.push(ms); total += ms;
+    // perf(v2) phone round 2: the pass's own share, its end minus the later of its start and every earlier pass's end. On
+    // Apple's tile GPU a pass's start is stamped when its vertex stage starts, which can be while the last pass's fragments
+    // still run, so a light pass after a heavy one read as heavy (a composite: 5.1 ms for one triangle). The
+    // shares sum to the busy span less its idle gaps; a wait inside a pass (a swap-chain image not yet free) stays its own
+    let o = 0;
+    if (e > b) {
+      const from = reach != null && reach > b ? reach : b;
+      o = e > from ? Number(e - from) / 1e6 : 0;
+      if (reach == null || e > reach) reach = e;
+      if (lo == null || b < lo) lo = b; if (hi == null || e > hi) hi = e;
+    }
+    own.push(o);
+  }
+  if (total > 0 && total < 10000) {
+    // perf(v2) phone: the span (the first pass's start to the last pass's end) beside the sum: a tile GPU (Apple) overlaps
+    // one pass's vertex work with the last one's fragments, so the sum can exceed the frame (Safari: 42 ms of passes in
+    // 33 ms frames); the span is the GPU's busy window for the frame, the number the governor and the ladder now read
+    const span = lo != null ? Math.min(Number(hi - lo) / 1e6, total) : total;
+    const ownSum = own.reduce((x, y) => x + y, 0);
+    // fix(v2) governor: the work, the shares' sum (the span less its idle gaps), is what the governor, the ladder, the
+    // refresh probe and the sweep read. An iPhone at 60 fps: span 22.5 ms, idle 11.7, work 10.8; the span held
+    // gaps where the GPU waited (on the next frame's encode, the compositor, or ran another frame's passes)
+    const work = Math.min(span, ownSum);
+    return { total, span, work, passes: per, own, gap: Math.max(0, span - ownSum) };
+  }
+  return null;
 }
