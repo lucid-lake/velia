@@ -135,8 +135,8 @@ const CSS = `
 .lkc .lkc-rc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
 .lkc .lkc-rc:hover,.lkc .lkc-rc:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-rc{width:44px;height:44px}
-/* the round controls (Layers, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water
-   (and the paper's navy past the chart's edge), the chart's sand and navy over the land (tintCtl: a depth read under each, a few a second) */
+/* the round controls (Layers, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water,
+   the chart's sand and navy over the land and the paper past the chart's edge (tintCtl: a depth read under each, a few a second) */
 .lkc .lkc-ctl button[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
 .lkc .lkc-ctl button[data-under=water]:is(:hover,:focus-visible,[aria-expanded=true]){border-color:rgb(239 230 210 / .75)}
 .lkc .lkc-ctl button[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
@@ -1195,7 +1195,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let tintAt = -Infinity, tintKey = '';
   const pastPaper = (x, z) => { const E = EXTENT.box; return x < E.x0 || x > E.x1 || z < E.z0 || z > E.z1; };
   function underAt(x, z) {
-    if (pastPaper(x, z)) return 'water';   // the paper's plain navy past the extent
+    if (pastPaper(x, z)) return 'land';   // past the extent: the far ground and the paper's sand (the whole lake lies inside it)
     let d = null; try { d = sources.depth?.(x, z); } catch { d = null; }
     return Number.isFinite(d) && d <= 0 ? 'land' : 'water';
   }
