@@ -26,7 +26,11 @@ untouched by day).
   pattern (a sheet with holes and bubbles) torn by the lanes, eroded as the strip weakens (`WAKE_FOAM.thr`: about a third covered
   at the transom, a sixth by 0.8, nothing under 0.45), thin foam partly see-through. The Kelvin ripples and the slick are unchanged.
 - **Gusts over the shallows:** a gust's dark patch (it mirrors less) let the dim grazing bed through, a round dark disc on the
-  sand; over water under 2 m it keeps 30 % of its look, full again past 12 m (`SHALLOW_GUST`).
+  sand; over water under 3 m it keeps 10 % of its look, full again past 18 m (`SHALLOW_GUST`; the bed fix round: 30 % under 2 m to 12 m still drew dark blotches over a 3-7 m harbour floor).
+- **No round patches on the bed (follow-up):** the painted stones' rims wander by a value-noise warp at their own scale and take half
+  their outline from three planes (`BIG_SHAPE`); their sun shadow takes the same outline; the contact shade is a tight line
+  (rho² 1.6, was a 2.4 halo round every stone); sparse ragged dark outcrops on rocky shores (`BED_OUTCROP`: three octaves of value
+  noise through a narrow threshold, fading out 8-14 m); the bake's own shade on the bed held to ±8 % (`BED_SHADE`, was ±30 %).
 - **The far ridges:** `LAND_HAZE` (sky.js landHaze, in aerialLand): a share of the horizon sky as drawn (its low sun's band and glow
   too) by the distance past 1.5 km (e-folding 18 km), thinner with the land's height (scale height 1.5 km), × (1 + 1.0 lobe)
   toward a low sun (a golden-hour gain on the whole sky, tried at 0.3 and 0.8, greyed the sunlit ridges opposite it), at most 0.55; none nearer than 1.5 km, none under the storm.
