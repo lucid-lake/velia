@@ -29,6 +29,9 @@ const CLUSTERS = [
   // on the aerial the rocky finger between Divers Cove and the ramp's beach (OSM bare rock at its root) and the blocks scattered through
   // the north bay stand at the surface, where the level's filled bed lies 6-9 m down: they stand on a hidden pile (floor: the seat
   // never under it); the dark boulder shelf south-west of the point lies under the water
+  // Sand Point's knoll (the aerial: a granite outcrop under its pines, the stage's open sand on its east side): big blocks sunk half
+  // into its 3-14 m crown, kept 30 m off the stage's seating (OSM's theatre); the trees stand among them
+  { id: 'knoll-outcrop', at: [14440, -27088], ax: [42, 48], yaw: 0.2, n: 46, r: [1.8, 5.5], lo: 3.0, hi: 14.5, sink: 0.5, avoid: [14467, -27063, 30] },
   { id: 'mid-headland', at: [14497, -27305], ax: [24, 75], yaw: 0.16, n: 44, r: [1.4, 5.0], lo: -9.0, hi: 4.0, floor: -1.6 },
   { id: 'north-bay', at: [14580, -27440], ax: [55, 30], yaw: 0.2, n: 10, r: [1.0, 2.6], lo: -10.0, hi: -1.0, floor: -1.2 },
   { id: 'sw-shelf', at: [14370, -26935], ax: [45, 30], yaw: -0.4, n: 16, r: [0.9, 2.4], lo: -7.5, hi: -1.5 },
@@ -43,17 +46,18 @@ for (const [ci, C] of CLUSTERS.entries()) {
     const x = C.at[0] + lx * cy - lz * sy, z = C.at[1] + lx * sy + lz * cy;
     const g = H(x, z);
     if (!(g >= C.lo && g <= C.hi)) continue;
+    if (C.avoid && Math.hypot(x - C.avoid[0], z - C.avoid[1]) < C.avoid[2]) continue;
     const t = cellHash(ci, k, 63), r = C.r[0] + (C.r[1] - C.r[0]) * t * t;
     // not inside one already placed (they may touch and stack: 0.7 of the sum)
     if (out.some((b) => Math.hypot(b[0] - x, b[2] - z) < 0.6 * (b[3] + r))) continue;
-    const sink = g < 0 ? 0.25 : 0.35;   // in the water a block shows its shoulders; on the shore it sits in the sand
+    const sink = C.sink ?? (g < 0 ? 0.25 : 0.35);   // in the water a block shows its shoulders; on the shore it sits in the sand
     const seat = C.floor != null ? Math.max(g, C.floor) : g;
     out.push([+x.toFixed(2), +(seat - sink * r).toFixed(2), +z.toFixed(2), +r.toFixed(2), +(cellHash(ci, k, 64) * 6.2832).toFixed(3), +cellHash(ci, k, 65).toFixed(3), ci]);
     made++;
   }
 }
 // the piles: on the point, the islet and the finger a big block (over 2.2 m) carries a second one on its shoulder, about half the time
-const PILED = new Set(['point-west', 'point-southwest', 'point-tip', 'point-north', 'islet', 'mid-headland']);
+const PILED = new Set(['point-west', 'point-southwest', 'point-tip', 'point-north', 'knoll-outcrop', 'islet', 'mid-headland']);
 for (const b of out.slice()) {
   const C = CLUSTERS[b[6]];
   if (!PILED.has(C.id) || b[3] < 2.2) continue;

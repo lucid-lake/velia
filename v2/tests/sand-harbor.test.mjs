@@ -35,25 +35,26 @@ const full = json('terrain/sandharbor/sandharbor.json'), lake = json('terrain/ta
 const bearing = (x0, z0, x1, z1) => ((Math.atan2(x1 - x0, -(z1 - z0)) * 180) / Math.PI + 360) % 360;
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 
-test('the row: Sand Harbor off Divers Cove, its own region and level; an old saved or flagged `lake` (Rubicon Point) starts here', () => {
+test('the row: Sand Harbor off the main bay, its own region and level; an old saved or flagged `lake` (Rubicon Point) starts here', () => {
   assert.equal(PIN.name, 'Sand Harbor'); assert.equal(PIN.region, 'sand-harbor');
-  // Divers Cove's beach (OpenStreetMap 39.19870 N, 119.93208 W, below the visitor centre) 250-400 m east of the pin, its look: the
-  // reach runs into the cove with the rocky finger's piles on the left and Sand Point's on the right
-  const [cx, cz] = lonLatToWorld(-119.93208, 39.19870);
-  const d = Math.hypot(PIN.x - cx, PIN.z - cz);
-  assert.ok(d >= 250 && d <= 400, `${d.toFixed(0)} m off Divers Cove`);
-  assert.ok(Math.hypot(PIN.look[0] - cx, PIN.look[1] - cz) < 60, 'the hero: Divers Cove');
+  // off the main bay's sand flat, 300-550 m from the main beach's middle (OpenStreetMap 39.19557 N, 119.93036 W); its look between the
+  // spit (the Shakespeare stage, 39.19761 N, 119.93297 W) and that beach: the point's piles and pines, the flat, the beach
+  const [bx, bz] = lonLatToWorld(-119.93036, 39.19557), [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
+  const d = Math.hypot(PIN.x - bx, PIN.z - bz);
+  assert.ok(d >= 300 && d <= 550, `${d.toFixed(0)} m off the main beach`);
+  assert.ok(Math.hypot(PIN.look[0] - sx, PIN.look[1] - sz) < 200 && Math.hypot(PIN.look[0] - bx, PIN.look[1] - bz) < 200, 'the hero: between the point and the beach');
+  assert.ok(PIN.camHoldS >= 20, 'the opening glance held while she reaches toward the beach');
   assert.ok(Math.hypot(PIN.x - ROW.centre[0], PIN.z - ROW.centre[1]) < ROW.radiusM, 'inside its region\'s circle');
   assert.deepEqual({ ...ROW.level }, { dir: 'sandharbor', full: 'sandharbor.json', phone: 'sandharbor-phone.json', photo: 'photo/manifest.json' });
   assert.equal(resolveStart({ waters: W, settings: { get: (k) => (k === 'birthplace' ? 'lake' : null) } }).id, 'sand-harbor');
   assert.equal(resolveStart({ waters: W, flags: { birth: 'lake' } }).id, 'sand-harbor');
 });
 
-test('the start: open water off the point, clear of the shore; the depth check passes; the afternoon reach sails at the point', () => {
+test('the start: open water off the main bay\'s flat, clear of the shore; the depth check passes; the opening view toward the point and the beach', () => {
   const row = checkRows(W, bakedDepth(), { 'sand-harbor': R }).find((r) => r.id === 'sand-harbor');
   assert.equal(row.ok, true, row.fail.join('; '));
   assert.equal(row.ground, 'sand-harbor');
-  assert.ok(row.depth > 15, `${row.depth} m`);
+  assert.ok(row.depth >= 8, `${row.depth} m`);
   const toLook = bearing(PIN.x, PIN.z, PIN.look[0], PIN.look[1]);
   for (const hour of [13, 16]) {
     const p = birthPose(PIN, { windDeg: dayWind(hour, { seed: 1 }).dirDeg, depthAt: R.depthAt });
@@ -103,7 +104,7 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
   assert.ok(BOULDERS.length >= 100 && BOULDERS.length <= 350, `${BOULDERS.length} boulders`);
   const [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
   for (const [x, y, z, r] of BOULDERS) {
-    assert.ok(r >= 0.6 && r <= 5.0, `r ${r}`);
+    assert.ok(r >= 0.6 && r <= 6.0, `r ${r}`);
     assert.ok(Math.hypot(x - sx, z - sz) < 900, `(${x}, ${z}) near the harbour`);
     assert.ok(y + 0.6 * r > -2.5, `(${x}, ${z}): its top within 2.5 m of the surface (a block seen through the clear water)`);
     assert.ok(Math.hypot(x - PIN.x, z - PIN.z) > 60, 'none at the start');
@@ -129,12 +130,12 @@ test('the paddlers: kayak pairs round the point, among the north coves and off t
     const minD = k.board ? 0.6 : 1.0;   // a paddleboard stands in knee-deep water off the sand, a kayak in a metre or more
     for (let s = 0; s < p.length; s += 5) { const q = p.at(s); assert.ok(R.depthAt(q.x, q.z) >= minD && -R.shoreAt(q.x, q.z) >= 10, `${k.id}: (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${R.depthAt(q.x, q.z).toFixed(1)} m deep`); }
   }
-  // one pair rounds the point within 150 m of the start: a kayaker in the first view
-  const near = ROW.kayaks.find((k) => k.id === 'kayak-sand-point');
+  // one pair crosses the flat within 150 m of the start: kayakers in the first view
+  const near = ROW.kayaks.find((k) => k.id === 'kayak-sand-beach');
   assert.ok(Math.min(...near.lane.map(([x, z]) => Math.hypot(x - PIN.x, z - PIN.z))) < 150);
   assert.deepEqual(ROW.launchSpots.map((s) => s.id), ['sand-harbor-ramp', 'sand-harbor-beach']);
   const live = residentKayaks(regionsOf(W), birthplaceRows(W), { seed: 1, hour: 13, polyline, loaded: 'sand-harbor' }).filter((s) => s.region === 'sand-harbor');
-  assert.equal(live.length, 5, 'two pairs and one');
+  assert.equal(live.length, 6, 'three pairs');
   assert.equal(residentKayaks(regionsOf(W), birthplaceRows(W), { seed: 1, hour: 13, polyline, loaded: 'bay' }).filter((s) => s.region === 'sand-harbor').length, 0, 'none on a bay start');
 });
 

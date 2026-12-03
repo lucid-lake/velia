@@ -217,12 +217,12 @@
       "label": { "id": "n-sand-harbor-park", "text": "Lake Tahoe Nevada State Park", "x": 15050, "z": -26700, "cls": "B", "kind": "land" },
       "level": { "dir": "sandharbor", "full": "sandharbor.json", "phone": "sandharbor-phone.json", "photo": "photo/manifest.json" },
       "birthplaces": [
-        { "id": "sand-harbor", "name": "Sand Harbor", "x": 14240, "z": -27230, "look": [14500, -27195], "why": "Off Sand Harbor on the east shore: round granite boulders in clear turquoise water, the coves, two beaches and the sandy spit. The lake's favourite place to paddle." }
+        { "id": "sand-harbor", "name": "Sand Harbor", "x": 14250, "z": -26650, "look": [14560, -26930], "camHoldS": 40, "why": "Off Sand Harbor on the east shore: clear turquoise water over the sand flats, Sand Point's round granite boulders and Jeffrey pines, the main beach ahead. The lake's favourite place to paddle." }
       ],
       "kayaks": [
         { "id": "kayak-sand-point", "lane": [[14405, -27225], [14340, -27190], [14290, -27120], [14290, -27010], [14330, -26900], [14420, -26830], [14460, -26840], [14360, -26885], [14310, -27010], [14315, -27105], [14370, -27175], [14415, -27200]], "colour": "red", "pfd": "orange", "mate": { "colour": "yellow", "pfd": "blue" }},
         { "id": "kayak-sand-coves", "lane": [[14560, -27420], [14470, -27460], [14470, -27580], [14530, -27700], [14610, -27620], [14640, -27480]], "colour": "orange", "pfd": "red", "mate": { "colour": "red", "pfd": "yellow" }},
-        { "id": "kayak-sand-beach", "lane": [[14520, -26840], [14640, -26770], [14770, -26690], [14750, -26660], [14625, -26740], [14505, -26810]], "colour": "yellow", "pfd": "red" }
+        { "id": "kayak-sand-beach", "lane": [[14340, -26700], [14460, -26770], [14580, -26820], [14600, -26790], [14480, -26730], [14360, -26670]], "colour": "yellow", "pfd": "red", "mate": { "colour": "orange", "pfd": "blue" }}
       ],
       "sups": [
         { "id": "sup-sand-beach", "lane": [[14600, -26790], [14720, -26725], [14705, -26705], [14590, -26770]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" }},
@@ -280,7 +280,7 @@
         { "key": "dollarPoint", "at": [500, -23500], "look": [-392, 20, -25627], "name": "toward Dollar Point" }] },
     "sandHarbor": { "name": "Sand Harbor and the east shore coves", "births": ["sand-harbor"],
       "stops": [
-        { "key": "sandHarbor", "at": [14240, -27230], "look": [14500, 5, -27195], "name": "off Sand Harbor" },
+        { "key": "sandHarbor", "at": [14250, -26650], "look": [14600, 5, -26860], "name": "off Sand Harbor" },
         { "key": "shBeach", "at": [14350, -26800], "look": [14700, 5, -26900], "name": "off the main beach" },
         { "key": "shCoves", "at": [14500, -26000], "look": [14900, 10, -25700], "name": "the boulder coves" },
         { "key": "openEast", "at": [13200, -27000], "look": [14600, 300, -27100], "name": "the open lake" },

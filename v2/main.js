@@ -144,7 +144,8 @@ import { createNavAids } from './render/navAids.js';
 import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the anchorage cues: the Boat Camp's mooring balls
 import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
-import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';
+import { createGranite, graniteFor } from './render/granite.js';   // the scanned granite boulders (a region that opts in)   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
 import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
@@ -518,6 +519,10 @@ async function boot() {
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
   // lawns, so a race cuts them with the towns (the landmarks stay)
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
+  // the granite boulders (render/granite.js, a shared kind a region opts into: Sand Harbor), their pipeline and files only when this start's
+  // level has a site
+  const graniteSite = graniteFor(levelKey);
+  const granite = graniteSite ? inGroup('towns', () => createGranite({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors })) : null;
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
@@ -554,9 +559,9 @@ async function boot() {
   // parts drawn with the tea house's (one extra range of the landmarks' own pipeline); every tier (14 boxes, 174 triangles)
   const lightOn = levelKey === 'tahoe-west';
   // Sand Harbor's boulder piles (render/places/sandHarbor.js): the same way, only for a start on its level
-  const shOn = levelKey === 'sand-harbor';
+  const shOn = levelKey === 'sand-harbor' && !granite;   // (the scanned granite in its place where the level opts in)
   let teaLoad = null;
-  const teaHouseLoad = () => (teaOn || lightOn || shOn ? (teaLoad ??= Promise.all([
+  const teaHouseLoad = () => (teaOn || lightOn || shOn || granite ? (teaLoad ??= Promise.all([
     teaOn ? import('./render/teaHouse.js').then(({ teaHouseParts }) => teaHouseParts({ seed: 1 }).parts) : [],
     lightOn ? import('./render/lighthouse.js').then(({ lighthouseFor, lighthouseParts }) => (lighthouseFor(levelKey) ? lighthouseParts().parts : [])) : [],
     shOn ? import('./render/places/sandHarbor.js').then(({ sandHarborFor, sandHarborParts }) => (sandHarborFor(levelKey) ? sandHarborParts().parts : [])) : [],
@@ -565,6 +570,7 @@ async function boot() {
     if (tea.length) hook.teaHouse = st;
     if (light.length) hook.lighthouse = { parts: light.length, triangles: light.reduce((n, p) => n + p.idx.length / 3, 0) };
     if (boulders.length) hook.sandHarbor = { parts: boulders.length, triangles: boulders.reduce((n, p) => n + p.idx.length / 3, 0) };
+  }).then(() => granite?.load(graniteSite)).then(() => { if (granite) hook.granite = granite.stats;
   }).catch((e) => { errors.push(`teaHouse: ${e?.message ?? e}`); })) : Promise.resolve());
   // --- end towns ---
   // --- the plug-in list (refactor round 3 C2; engine/plugins.js, living/lakePlugins.js): the living lake's features, each one row;
@@ -724,6 +730,7 @@ async function boot() {
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !regatta?.on && !uw) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
+    if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
     if (L.boat) boatR.draw(pass, c);                         // the sloop, opaque: the water's blend then covers its hull below the waterline (v1's order)
@@ -901,8 +908,8 @@ async function boot() {
   // the hero further than 35° off the bow: the camera starts turned to it, holds BIRTH.camHoldS of sim, then the chase brings it back
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
   // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake (Off Fannette, 2026-11-25)
-  let birthCamUntil = null, birthCamArm = false;
-  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamUntil = B.t + BIRTH.camHoldS; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
+  let birthCamUntil = null, birthCamArm = false, birthCamHold = BIRTH.camHoldS;   // (a row may hold its glance longer: camHoldS)
+  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamHold = pose.camHoldS ?? BIRTH.camHoldS; birthCamUntil = B.t + birthCamHold; birthCamArm = !P.headless; };   // a capture counts from the pose, as before
   birthCam(birthPose0);
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
@@ -1658,6 +1665,7 @@ async function boot() {
     moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && !regatta?.on, bodies: mooredBodies }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
+    granite?.update(eye);   // the granite boulders' LOD buckets (rewritten only when the eye moves)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
     // M5e: the moon (v2/sim/moon.js), the night's levels (v2/sim/night.js), the night record and the boat's lights
     const moonNow = night.moon.moonAt(clock.hour);
@@ -1840,7 +1848,7 @@ async function boot() {
     if (!P.headless) m4.beforeStep(dt, h);   // M4: the station's hands go in (the wheel, the winches, the Tack assist)
     if (birthCamUntil != null) {
       const st = cardNow();
-      if (birthCamArm) { if (st == null || st === 'gone') { birthCamArm = false; birthCamUntil = B.t + BIRTH.camHoldS; } }
+      if (birthCamArm) { if (st == null || st === 'gone') { birthCamArm = false; birthCamUntil = B.t + birthCamHold; } }
       else if (B.t >= birthCamUntil) { birthCamUntil = null; B.follow.chase = true; }   // the hero shown: the camera's chase on again
     }
     birthplaces?.step(P.headless ? n * clock.dt : dt);   // a birthplace move's veil and its place, before the boat's step
