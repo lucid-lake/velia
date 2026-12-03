@@ -20,7 +20,9 @@ const H = (x, z) => -R.depthAt(x, z);
 const CLUSTERS = [
   // Sand Point's granite lake face, its whole length (the NAIP aerial, 2022, 0.6 m: a pale boulder edge from the north face to the tip
   // where the main beach starts), the pile at the water
-  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 56, r: [2.0, 7.0], lo: -2.5, hi: 4.5 },
+  // (mound: the opening view's heap, the photos' pile stacked 3-5 m over the water: a block's seat lifted toward the heap's
+  // middle, a bigger block under each lifted one, so the heap is solid granite, not a row on the sand)
+  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 56, r: [2.0, 7.0], lo: -2.5, hi: 4.5, mound: { at: [14361, -27078], rad: 22, h: 4.6 } },
   { id: 'west-reef', at: [14336, -27072], ax: [16, 44], yaw: 0.3, n: 34, r: [1.0, 3.4], lo: -3.6, hi: -0.3 }, // the pile running on under the water, on the aerial's pale shelf
   { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 36, r: [0.8, 4.0], lo: -2.5, hi: 4.0 },
   { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 18, r: [1.0, 4.5], lo: -2.5, hi: 3.0 },
@@ -53,7 +55,12 @@ for (const [ci, C] of CLUSTERS.entries()) {
     if (out.some((b) => Math.hypot(b[0] - x, b[2] - z) < 0.6 * (b[3] + r))) continue;
     const sink = C.sink ?? (g < 0 ? 0.25 : 0.35);   // in the water a block shows its shoulders; on the shore it sits in the sand
     const seat = C.floor != null ? Math.max(g, C.floor) : g;
-    out.push([+x.toFixed(2), +(seat - sink * r).toFixed(2), +z.toFixed(2), +r.toFixed(2), +(cellHash(ci, k, 64) * 6.2832).toFixed(3), +cellHash(ci, k, 65).toFixed(3), ci]);
+    const md = C.mound ? Math.hypot(x - C.mound.at[0], z - C.mound.at[1]) / C.mound.rad : 1, lift = md < 1 ? C.mound.h * (1 - md * md) : 0;
+    if (lift > 0.8) {   // the block under it: wider, seated on the ground, its top inside the lifted one
+      const rb = Math.min(C.r[1], Math.max(r * 1.15, lift * 1.1));
+      out.push([+x.toFixed(2), +(seat - 0.35 * rb).toFixed(2), +z.toFixed(2), +rb.toFixed(2), +(cellHash(ci, k, 71) * 6.2832).toFixed(3), +cellHash(ci, k, 72).toFixed(3), ci]);
+    }
+    out.push([+x.toFixed(2), +(seat + lift - sink * r).toFixed(2), +z.toFixed(2), +r.toFixed(2), +(cellHash(ci, k, 64) * 6.2832).toFixed(3), +cellHash(ci, k, 65).toFixed(3), ci]);
     made++;
   }
 }

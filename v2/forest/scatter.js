@@ -51,6 +51,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   let known = 0; for (let i = 0; i < 11; i++) known += c[i];
   let forest = c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3], shrub = c[6] + 0.5 * c[8];
   if (R.forestFloor != null) forest = Math.max(forest, R.forestFloor * (1 - c[1]));   // forestFloor: a region's pines where its 30 m cover reads park or water's edge (lod.js REGIONS)
+  if (R.open) for (const [ox, oz, or, keep] of R.open) forest *= keep + (1 - keep) * smoothstep(0.6 * or, or, Math.hypot(x - ox, z - oz));   // open: a region's clearings (a sparse stand over a boulder pile)
   const elev = y + y0;
   if (known < 0.5) { const t = smoothstep(treeline - 250, treeline, elev); forest = 0.7 * (1 - t); shrub = 0.3 * (1 - t); }
   const cliff = smoothstep(RULES.cliff[0], RULES.cliff[1], steep);
@@ -104,7 +105,8 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let c = coverAt(x, z);
   var known = 0.0; for (var i = 0u; i < 11u; i++) { known += c[i]; }
   var forest = c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]; var shrub = c[6] + 0.5 * c[8];${R.forestFloor != null ? `
-  forest = max(forest, ${R.forestFloor.toFixed(3)} * (1.0 - c[1]));` : ''}
+  forest = max(forest, ${R.forestFloor.toFixed(3)} * (1.0 - c[1]));` : ''}${(R.open ?? []).map(([ox, oz, or, keep]) => `
+  forest *= ${keep.toFixed(3)} + ${(1 - keep).toFixed(3)} * smoothstep(${(0.6 * or).toFixed(1)}, ${or.toFixed(1)}, length(vec2f(x - ${ox.toFixed(1)}, z - ${oz.toFixed(1)})));`).join('')}
   let elev = y + TU.season2.w; let treeline = TU.season2.z;
   if (known < 0.5) { let t = smoothstep(treeline - 250.0, treeline, elev); forest = 0.7 * (1.0 - t); shrub = 0.3 * (1.0 - t); }
   let cliff = smoothstep(${RULES.cliff[0]}, ${RULES.cliff[1]}, steep);

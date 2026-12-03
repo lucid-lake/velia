@@ -50,7 +50,8 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // species: the east shore's low slopes are Jeffrey pine with cedar (the park's photos: orange bark, open crowns), few firs;
   // slopeThin: an open stand on the steep granite (24-39 deg: 70 % fewer), the slabs showing between the pines; variety: the Carson face
   // open (granite breaks from 17 deg, more and wider openings, coarser clumps), little shore lodgepole on its dry sand, no aspen (no creek)
-  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.1, forestFloor: 0.55, species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7], variety: Object.freeze({ rock: 1, rockSlope: Object.freeze([0.3, 0.7]), gaps: 0.75, clump: 0.35, lodgeShore: 0.1 }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
+  // open: Sand Point's west-face pile stands under a sparse stand (the photos: a few tall pines rooted in the cracks, the sky between)
+  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.1, forestFloor: 0.55, open: Object.freeze([Object.freeze([14378, -27076, 46, 0.35]), Object.freeze([14398, -27028, 38, 0.45])]), species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7], variety: Object.freeze({ rock: 1, rockSlope: Object.freeze([0.3, 0.7]), gaps: 0.75, clump: 0.35, lodgeShore: 0.1 }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {

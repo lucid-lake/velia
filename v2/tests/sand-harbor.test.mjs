@@ -128,6 +128,22 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
   for (let i = 0; i < m.pos.length / 3; i++) { const p = P(i); assert.ok(p[0] * m.nrm[3 * i] + p[1] * m.nrm[3 * i + 1] + p[2] * m.nrm[3 * i + 2] > 0, `corner ${i}'s normal outward`); }
 });
 
+test('the opening pile: a heap stacked over the water on Sand Point\'s west face, a sparse stand of pines over it', async () => {
+  const west = CLUSTER_IDS.indexOf('point-west'), S = PIN.camShot.at;
+  const heap = BOULDERS.filter((b) => b[6] === west && Math.hypot(b[0] - S[0], b[2] - S[2]) < 25);
+  const top = Math.max(...heap.map((b) => b[1] + 0.6 * b[3]));
+  assert.ok(heap.length >= 20 && top >= 5 && top <= 12, `${heap.length} blocks, the heap's top ${top.toFixed(1)} m over the lake`);
+  // every lifted block rests on one under it (none hangs in the air): another block's centre within its radius, lower
+  for (const b of heap) if (b[1] - 0.4 * b[3] > 2.5) assert.ok(BOULDERS.some((o) => o !== b && o[1] < b[1] && Math.hypot(o[0] - b[0], o[2] - b[2]) < Math.max(o[3], b[3])), `(${b[0]}, ${b[2]}) rests on a block`);
+  // the stand over it: the region's clearing keeps under two thirds of the trees a closed stand would hold there
+  const { scatterSlot } = await import('../forest/scatter.js');
+  const F = forestRegion('sand-harbor'), ctx = { field: { height: () => 6 }, cover: () => [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], S: { snowLine: 3000, fullM: 100, aspectM: 0, maxSlope: 1 }, treeline: 3200, y0: 1897 };
+  const count = (R) => { let n = 0; const [ox, oz, or] = F.open[0], i0 = Math.floor((ox - or - R.x0) / R.cell), j0 = Math.floor((oz - or - R.z0) / R.cell), m = Math.ceil(2 * or / R.cell);
+    for (let i = i0; i <= i0 + m; i++) for (let j = j0; j <= j0 + m; j++) { const t = scatterSlot(i, j, ctx, R); if (t.valid && Math.hypot(t.x - ox, t.z - oz) < 0.6 * or) n++; } return n; };
+  const open = count(F), closed = count({ ...F, open: null });
+  assert.ok(closed > 10 && open > 0 && open < 0.67 * closed, `${open} trees of a closed stand's ${closed}`);
+});
+
 test('the paddlers: kayak pairs round the point, among the north coves and off the main beach, SUPs off the beach and in Divers Cove, two put-ins; on water on the level; only for its start', () => {
   assert.deepEqual(ROW.kayaks.map((k) => k.id), ['kayak-sand-point', 'kayak-sand-coves', 'kayak-sand-beach']);
   assert.ok(ROW.kayaks.filter((k) => k.mate).length >= 2, 'mostly pairs');

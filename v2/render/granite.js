@@ -147,7 +147,11 @@ ${SHORE_LIGHT_WGSL}
   // and the sky), so a block's submerged shoulders sink into the turquoise, not a dry grey seen through glass
   if (p.y < 0.0) {
     let d = -p.y;
-    let path = d * (1.0 + 1.0 / max(V.y, 0.25));
+    // the view's way back up, bent at the surface (Snell, n 1.33): never flatter than 49 degrees off the vertical, so a block's shoulder
+    // seen low across the water keeps its own dark wet stone under a short column (a long straight path made it pale glass)
+    let cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.769);
+    let path = d * (1.0 + 1.0 / cosT);
+    lit *= mix(1.0, 0.62, smoothstep(0.0, 0.5, d));   // the algae's dark film under the waterline (the photos: the blocks' feet dark under the turquoise)
     let T = exp(-W_K * path);
     let glow = W_RINF * (sunAt(0.0, s) * max(s.y, 0.0) + LIGHT.sky.rgb * SKY_K) / PI;
     lit = lit * T + glow * (1.0 - T);
