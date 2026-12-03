@@ -6,7 +6,7 @@
 // at once (yieldTo: the chase on and the drag applied this frame; a framed shot hands over to the follow view in yieldS), and an
 // approach start's bear-away ends it too (done: the shot eased out over easeS while she turns).
 import { blendShot } from '../../src/sim/boat/followCamera.js';
-export { createOpening } from './birthApproach.js';   // the opening as main.js runs it: this camera, the approach and the input over both
+export { createOpening, shoreMarks, approachVet, assistOn } from './birthApproach.js';   // the opening as main.js runs it: this camera, the approach and the input over both
 
 const DEG = Math.PI / 180;
 export const BIRTH_CAM = Object.freeze({ easeS: 3, yieldS: 0.35 });
