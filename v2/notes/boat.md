@@ -360,8 +360,8 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   angles read from the posed bones; the test fails on the rig before (9 of 11).
 - **The kit** (2026-12-02, fix/crew-cloth; was a coated shell over graphite salopettes, which read as rubber leggings with sun hot
   spots): what a crew wears on a 28 ft sloop on the lake in July at 15-17 kn. **Him:** a long-sleeved UPF sun tee in a muted
-  orange-red (#A3412A, sleeves pushed to mid-forearm) worn untucked, navy deck shorts (#25355B) with the hem 7 cm above the knee
-  and a slight flare over charcoal full-length base-layer tights (#222428, a matte knit, rough 0.85, into the shoe), brown leather
+  orange-red (#A3412A, sleeves pushed to mid-forearm) worn untucked, black deck shorts (#222428, the tights' colour) with the hem 7 cm above the
+  knee and a slight flare over black full-length base-layer tights (#222428, a matte knit, rough 0.85, into the shoe), brown leather
   deck shoes. **Her:** the same tee in mustard (#B38A2A, to the wrist) tucked into loose high-waisted navy sailing trousers (#2E3A55)
   cut just over the ankle, pale canvas deck shoes. Both keep their dark navy caps (#1D2433, now matte cotton) and the buoyancy aid
   in the signal colour (#B8492C, #C99A2C). No pure red or green (port and

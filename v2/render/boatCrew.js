@@ -16,15 +16,15 @@ import { linear } from '../sim/kayaks.js';
 
 // the two looks (fixed: the same people every sail), dressed as a summer crew on the lake (July, 15-17 kn; 2026-12-02: the
 // shell and the graphite salopettes read as rubber leggings): a technical long-sleeved sun shirt (UPF knit) in a muted signal colour
-// under the buoyancy aid (a shade apart; his worn untucked over the waistband, hers tucked into high-waisted trousers). Him: navy
-// deck shorts (the hem a hand above the knee, a slight flare) over charcoal full-length base-layer tights, brown leather deck shoes.
+// under the buoyancy aid (a shade apart; his worn untucked over the waistband, hers tucked into high-waisted trousers). Him:
+// black deck shorts (the hem a hand above the knee, a slight flare) over matching black base-layer tights, brown leather deck shoes.
 // Her: loose navy sailing trousers cut just over the ankle, pale canvas deck shoes. Both keep their dark navy caps (matte cotton).
 // No pure red or green on them: those mean port and starboard here. cut: the garments' edges in the figure's bind frame (m;
 // render/kayaks.js KIT_PUFF, kitCut): the shirt's hem, the sleeve's cuff (his pushed up to mid-forearm), the leg's hem, the knee,
 // the elbow, and the tights' hem (near the ankle) when a base layer is worn under shorts
 export const CREW_LOOKS = Object.freeze({
   helm: Object.freeze({ seed: 9101, o: Object.freeze({ sex: 'male', pfd: '#B8492C', hatColour: '#1D2433' }),
-    kit: Object.freeze({ top: '#A3412A', shorts: '#25355B', shoes: '#6B4A30', tights: '#222428' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.6, hem: 0.62, knee: 0.548, elbow: 0.463, tights: 0.07 }) }),
+    kit: Object.freeze({ top: '#A3412A', shorts: '#222428', shoes: '#6B4A30', tights: '#222428' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.6, hem: 0.62, knee: 0.548, elbow: 0.463, tights: 0.07 }) }),
   crew: Object.freeze({ seed: 9102, o: Object.freeze({ sex: 'female', pfd: '#C99A2C', hatColour: '#1D2433' }),
     kit: Object.freeze({ top: '#B38A2A', shorts: '#2E3A55', shoes: '#CFC8B8' }), cut: Object.freeze({ shirtHem: 1.06, cuff: 0.625, hem: 0.13, knee: 0.524, elbow: 0.39 }) }),
 });

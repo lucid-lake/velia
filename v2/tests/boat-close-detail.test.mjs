@@ -35,7 +35,7 @@ test('the sailing kit: sleeves over the arm bones, trousers over the leg bones, 
   for (const who of ['helm', 'crew']) assert.ok(/^#[0-9A-F]{6}$/i.test(CREW_LOOKS[who].kit.top));
 });
 
-test('the sailing kit: his navy shorts over base-layer tights, her loose trousers near the ankle, both loose', () => {
+test('the sailing kit: his black shorts over base-layer tights, her loose trousers near the ankle, both loose', () => {
   const { helm, crew } = CREW_LOOKS;
   const cutOf = (c) => [c.shirtHem, c.cuff, c.hem, c.knee];
   // the hems: his a hand (5-10 cm) above the knee, hers near the ankle (the figure's knee 0.52-0.55 m, its shoe top about 0.1 m)
@@ -62,8 +62,8 @@ test('the sailing kit: his navy shorts over base-layer tights, her loose trouser
   assert.ok(kitBridgeM([0, 0.95, -0.12]) < -0.025, 'the cleft bridged');
   assert.equal(kitBridgeM([0.12, 0.95, -0.12]), 0, 'the hip untouched');
   assert.equal(kitBridgeM([0, 1.3, -0.12]), 0, 'the back untouched');
-  // his layers: navy shorts over charcoal base-layer tights to the ankle (a shin is tights, not skin; the shorts' hem stands
-  // off them); her trousers a navy lifted off black; the shorts lighter than the tights so the two layers read
+  // his layers: black shorts over black base-layer tights into the shoe (a shin is tights, not skin; the shorts' hem stands
+  // off them); her trousers a navy lifted off black
   const lum = (h) => { const g = parseInt(h.slice(1), 16); return (0.2126 * (g >> 16) + 0.7152 * ((g >> 8) & 255) + 0.0722 * (g & 255)) / 255; };
   const hc = [...cutOf(helm.cut), helm.cut.tights];
   assert.equal(kitGarments(shin, 0, legBones, hc).tights, 1, 'his shin in tights');
@@ -71,8 +71,8 @@ test('the sailing kit: his navy shorts over base-layer tights, her loose trouser
   assert.equal(kitGarments([0.1, 0.05, 0], 1, legBones, hc).tights, 0, 'the shoe stays a shoe');
   assert.equal(kitGarments(shin, 0, legBones, [...cutOf(crew.cut), crew.cut.tights]).tights, 0, 'none on her');
   assert.ok(helm.cut.tights > 0.04 && helm.cut.tights < 0.14, `tights into the shoe (${helm.cut.tights})`);
-  assert.ok(lum(helm.kit.shorts) > lum(helm.kit.tights) * 1.05 && lum(helm.kit.shorts) < 0.3, `navy shorts over darker tights (${helm.kit.shorts} / ${helm.kit.tights})`);
-  const g = parseInt(helm.kit.shorts.slice(1), 16); assert.ok((g & 255) > (g >> 16) + 0x20, 'the shorts a navy');
+  assert.equal(helm.kit.shorts, helm.kit.tights, 'his shorts the same black as his tights (the cut and the hem shadow carry the layer)');
+  assert.ok(lum(helm.kit.tights) > 0.1 && lum(helm.kit.tights) < 0.2, `a black lifted off pure black (${helm.kit.tights})`);
   assert.ok(lum(crew.kit.shorts) > 0.15 && lum(crew.kit.shorts) < 0.35, `navy trousers (${crew.kit.shorts})`);
 });
 
