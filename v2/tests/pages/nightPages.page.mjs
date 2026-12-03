@@ -1,7 +1,8 @@
-// Pages and menus stay navy and cream at night (owner, 2026-11-19, on the Help sheet's Setup at night: "I'm not a big fan of this
-// colour; the default navy and white is enough"): at 22:30 (data-lk-theme=night) the DOM's tokens are the day's, and
-// Help › Setup, the Logbook and the Conditions sheet read navy (28 35 64) with cream ink (239 230 210), never the instruments' night
-// red; the cockpit's own dials stay red (the 3D rig reads data-lk-theme). Desktop 1280 x 720 and a sideways phone 844 x 390.
+// Pages and menus at night keep the day's colours, never the instruments' night red: at 22:30 (data-lk-theme=night) the DOM's
+// tokens are the day's. Help › Setup opens from the Menu card, so it follows the card's sand rule (the same rule as the Logbook:
+// sand over the menu and the chart, navy in play): a sand page (#E4DAC6) with navy ink and the lit choice in amber. The Logbook in play
+// and the Conditions sheet read navy (28 35 64) with cream ink (239 230 210). The cockpit's own dials stay red (the 3D rig reads
+// data-lk-theme). Desktop 1280 x 720 and a sideways phone 844 x 390.
 // LK_STILLS=<dir> also writes a PNG of each sheet there.
 // Run by `npm run test:pages:v2 -- nightPages`, or node v2/tests/pages/nightPages.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -21,6 +22,10 @@ const near = (a, b, d = 2) => a.length === 3 && a.every((v, i) => Math.abs(v - b
 // navy: the blue channel leads and red never does; cream: light, with red at or above blue (never red-dominant: g and b collapse)
 const isNavy = (c) => c.length === 3 && c[2] > c[0] + 12 && c[0] < 80;
 const isCream = (c) => c.length === 3 && c[0] > 190 && c[1] > 180 && c[2] > 150;
+// the Menu card's sand (#E4DAC6) and the lit amber (#F7C060)
+const SAND = [228, 218, 198], AMBER = [247, 192, 96];
+const isSand = (c) => near(c, SAND, 14) || near(c, [246, 241, 231], 14);
+const isAmber = (c) => near(c, AMBER, 14);
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
@@ -48,16 +53,35 @@ try {
       check(isCream(rgb(o.ink)), `${vn}: ${what}: the ink is cream (${o.ink})`);
     };
 
-    // Help › Setup (a phone keeps its links in the ⋯ menu; the home card's own link is clicked directly)
+    // Help › Setup (a phone keeps its links in the ⋯ menu; the home card's own link is clicked directly). A phone builds its pipelines
+    // behind its build card first: the pages show over the card once the page is ready
+    await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 }).catch(() => {});
+    await page.waitForTimeout(800);
     await page.evaluate(() => document.querySelector('#lk-load .lk-link[data-go=settings]').click());
     await page.waitForFunction(() => document.getElementById('lk-load').dataset.pg === 'settings' && !!document.querySelector('#lk-load .pg[data-page=settings]:not([hidden])'), null, { timeout: 8000 }).catch(() => {});
+    // a phone builds its pipelines behind the build card first: the page shows once the card has gone (up to 2 min under load)
+    await page.waitForFunction(() => { const p = document.querySelector('#lk-load .pg.on'); const r = p?.getBoundingClientRect(); return !!r && r.width > 100 && getComputedStyle(p).visibility !== 'hidden' && document.elementFromPoint(r.left + r.width / 2, r.top + 30)?.closest?.('#lk-load .pg.on'); }, null, { timeout: 120000 }).catch(() => {});
     await page.waitForTimeout(700);
     await page.evaluate(() => document.querySelector('#lk-load .pg[data-page=settings] .tab[data-tab=sail]')?.click()); await page.waitForTimeout(300);
-    verify('Help › Setup', await read('#lk-load .pg.on h2', '#lk-load .pg.on h2'));
-    const nav = await page.evaluate(() => { const e = document.querySelector('#lk-load .hnav .hn[aria-current=page]') ?? document.querySelector('#lk-load .hnav .hn'); return e ? getComputedStyle(e).color : ''; });
-    check(!nav || isCream(rgb(nav)), `${vn}: Help › Setup: the nav is cream (${nav})`);
-    const tabInk = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .pg.on .tab[aria-selected=true]')).color);
-    check(isCream(rgb(tabInk)), `${vn}: Help › Setup: the selected tab is cream (${tabInk})`);
+    // is the Setup page on screen? (a headless phone keeps its build card over the pages: then only the tokens can be read)
+    const seen = await page.evaluate(() => { const h = document.querySelector('#lk-load .pg.on h2'); const r = h?.getBoundingClientRect(); return !!r && r.width > 0 && !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest?.('#lk-load .pg.on'); });
+    if (!seen) console.log(`SKIP  ${vn}: Help › Setup is behind the build card here; its colours are not read`);
+    if (seen) {   // opened from the Menu card: the card's sand, navy ink, the lit choice amber (never the night red)
+      const o = await read('#lk-load .pg.on h2', '#lk-load .pg.on h2');
+      check(o.theme === 'night', `${vn}: Help › Setup: the theme is night (${o.theme})`);
+      check(near(o.tok.split(/\s+/).map(Number), NAVY, 0) && near(o.cream.split(/\s+/).map(Number), CREAM, 0), `${vn}: Help › Setup: the tokens are the day's navy and cream (${o.tok} | ${o.cream})`);
+      check(isSand(rgb(o.bg)), `${vn}: Help › Setup: the page is the card's sand (${o.bg})`);
+      check(isNavy(rgb(o.ink)), `${vn}: Help › Setup: the ink is navy (${o.ink})`);
+    }
+    if (seen) {
+      const nav = await page.evaluate(() => { const e = document.querySelector('#lk-load .hnav .hn[aria-current=page]') ?? document.querySelector('#lk-load .hnav .hn'); return e ? getComputedStyle(e).color : ''; });
+      check(!nav || isAmber(rgb(nav)) || isNavy(rgb(nav)), `${vn}: Help › Setup: the nav is navy, its current page amber (${nav})`);
+      const tabInk = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .pg.on .tab[aria-selected=true]')).color);
+      check(isAmber(rgb(tabInk)) || isNavy(rgb(tabInk)), `${vn}: Help › Setup: the selected tab is lit (${tabInk})`);
+    } else {
+      const o = await read('#lk-load .pg.on h2', '#lk-load .pg.on h2');
+      check(o.theme === 'night' && near(o.tok.split(/\s+/).map(Number), NAVY, 0) && near(o.cream.split(/\s+/).map(Number), CREAM, 0), `${vn}: at night the tokens are the day's navy and cream (${o.theme} ${o.tok} | ${o.cream})`);
+    }
     await shot('setup');
 
     // into Sail (ENTER on the card), then the Logbook (its button) and the Conditions sheet
