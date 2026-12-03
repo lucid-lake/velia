@@ -49,7 +49,10 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
       open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35])]) }),
     // the full stand only near the eye: past thinM the cards thin by (thinM / d)² (the canopy layer takes the share they leave), so the
     // denser town costs about the bay's trees in view (a desktop's thin is 2,000 m; a phone keeps its own, nearer one)
-    thinM: 1200 }),
+    thinM: 1400,
+    // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
+    // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
+    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
 });
 const PHONE_N = 20;

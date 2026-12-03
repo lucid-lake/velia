@@ -57,6 +57,7 @@ export const RULES = Object.freeze({
     // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
     frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90, flatM2: 1100,
     // the town's parking lots (OSM's landuse parking inside the town): cars in rows, a July afternoon's share of the stalls taken
+    huts: Object.freeze([Object.freeze({ at: Object.freeze([-3490, -23719]), yaw: Math.atan2(-(-23714 + 23765), -3479 + 3612), len: 6, wid: 4.5, h: 2.6, roof: 1.6, y: 1.2 })]),
     cars: Object.freeze({ stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.62, size: Object.freeze([4.6, 1.85, 1.45]), edgeM: 2.0, maxSlope: 0.12 }),
     lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3232, -24175]), roof: 9 }), Object.freeze({ at: Object.freeze([-3275, -24155]), roof: 9 })]),   // the marina's lodge (L-shaped) and the long building beside it, both under green metal in the 2022 aerial
     boatworks: Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 7 }),   // the Boatworks building: wood walls under a big pale roof (the aerial)
@@ -173,7 +174,10 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }
-    if (flatBig) { r.tint = ((r.tint & 15) % 5) | ((hash(k, 63) < 0.6 ? 7 : 8) << 4); stats.tcFlat = (stats.tcFlat ?? 0) + 1; }   // a pale composite or tan flat roof over the block's own wall chip
+    if (flatBig && wall > 9) {   // a three-storey block (it read as a hospital in the grey box's window grid): wood board, three storeys under a gable
+      const ts = typeShape({ type: 'condo', levels: 3 }, k, Math.min(wid, 24));
+      Object.assign(r, { h: ts.wall, roof: ts.roof, kind: KIND.house, facade: STYLE.condo, lit: 0, cls: CLASS.near, tint: 10 | (8 << 4) }); stats.tcTall = (stats.tcTall ?? 0) + 1;
+    } else if (flatBig) { r.tint = ((r.tint & 15) % 5) | ((hash(k, 63) < 0.6 ? 7 : 8) << 4); stats.tcFlat = (stats.tcFlat ?? 0) + 1; }   // a pale composite or tan flat roof over the block's own wall chip
     if (inTown(x, z) && r.kind === KIND.house) {   // Tahoe City's own boards and roofs
       const pickI = (mix, u) => { let a = 0; for (const [i, w] of mix) { a += w; if (u < a) return i; } return mix[mix.length - 1][0]; };
       r.tint = pickI(TC.walls, hash(k, 61)) | (pickI(TC.roofs, hash(k, 62)) << 4);
@@ -435,7 +439,10 @@ export function tahoeCityRecords(I) {
       }
     }
   }
-  return { records: recs, docks, cars };
+  // the Commons pier's hut at its lake end (the reference photo: a small brown shed on the pier's head; OSM's pier line): a cabin on
+  // the deck, cedar under a rust-red metal roof
+  for (const h of M.huts) recs.push({ shear: 0, roof: h.roof, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: h.yaw, kind: KIND.house, x: h.at[0], z: h.at[1], len: h.len, wid: h.wid, h: h.h, y: h.y, tint: 9 | (10 << 4) });
+  return { records: recs, docks, cars, huts: M.huts.length };
 }
 // the marina's slips (the moored fleet's rows: v2/sim/mooredFleet.js planFleet `slips`): beside each finger on either side, clear of every
 // other dock line and slip, in water deep enough on the Tahoe City level's bed; and alongside the floating breakwater's inner face.
