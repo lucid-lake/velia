@@ -16,14 +16,19 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { createPlaces } from './places.js';   // the other starts' places in the same pipeline (Zephyr Cove, Tahoe City)
 import { CRAFT } from './rentalCraft.js';
 // the rental craft's colours (sRGB): sun-faded yellow, orange, red, teal, olive, an old white, near-black (shafts, handles), tan
+// the beach fabrics (sRGB; the cloth part's colour index): solution-dyed acrylic and cotton as they are after a few summers, none
+// saturated, none white: navy, natural canvas, brick, forest, teal, ochre, a washed blue, terracotta, charcoal, sage, tan, a pop-up's
+// grey-white top, a faded royal blue, plum, light grey, burgundy
+export const CLOTH_HEX = Object.freeze([0x2f4059, 0x8c836d, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0x8a7b5f, 0x85827a, 0x4a5a78, 0x655063, 0x7b7d7a, 0x673037]);
 export const CRAFT_HEX = Object.freeze([0xc29b38, 0xb35a2c, 0x8e2f26, 0x2c6669, 0x55623a, 0xc9c5b8, 0x1f2022, 0xa8916c]);
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
 export const RANGE = Object.freeze({ full: 3000, lite: 1500, far: 25000, farPhone: 12000, buildK: 1.05 });   // far: the old towns' harbour ranges (render/towns.js RANGE)
-export const LOOK = Object.freeze({ berthRad: 0.05, winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
+export const LOOK = Object.freeze({ clothPass: 0.5, berthRad: 0.05, winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
 export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina's box middle (world m): the range tests
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
@@ -157,7 +162,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.rough = 0.82; m.spec = 0.6;
     }
     case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
-      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); }
+      var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); } else if (code == 3u) { roofC = hexLin(0x3c4a40u); }   // 3: a forest-green standing seam, sun-dulled
       // the age a roof shows from across the water (kept at every distance, under the courses' detail): broad sun-faded and
       // stained patches, runoff streaks down the slope, bundles of shingle or panels each a little off, needle litter
       m.a = roofC * (0.9 + 0.15 * nz(p.xz * 0.3)) * (0.84 + 0.3 * nz(p.xz * 0.13 + vec2f(11.0, 3.0)));
@@ -273,6 +278,14 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a = hexLin(0x3a2c20u) * (0.7 + 0.45 * nz(p.xz * 4.0)) * (0.8 + 0.35 * hh(floor(p.xz * 14.0)));
         m.a = mix(m.a, hexLin(0x8a8378u) * (0.8 + 0.3 * hh(floor(p.xz * 5.0))), step(0.93, hh(floor(p.xz * 5.0) + vec2f(3.0))) * 0.8);
         m.rough = 0.95; m.spec = 0.25;
+      } else if (code == 3u) {   // a mown lawn in July: watered green with straw-dry patches where the sprinklers miss, the mower's
+                                 // faint stripes, clover-dark flecks, trodden to earth in places
+        let dry = smoothstep(0.42, 0.75, nz(p.xz * 0.23) * 0.7 + 0.3 * nz(p.xz * 1.1)) ;
+        let stripe = 0.5 + 0.5 * sin((p.x * 0.8 + p.z * 0.6) * 3.6);
+        var g = mix(hexLin(0x4c5f2cu), hexLin(0x8b8450u), dry * 0.85) * (0.86 + 0.1 * stripe) * (0.8 + 0.3 * nz(p.xz * 7.0)) * (0.88 + 0.2 * hh(floor(p.xz * 23.0)));
+        let worn = smoothstep(0.62, 0.8, nz(p.xz * 0.5 + vec2f(40.0)));   // (a world field, so overlapping patches agree)
+        m.a = mix(g, hexLin(0x7d6a4cu) * (0.8 + 0.3 * nz(p.xz * 3.0)), worn * 0.7);
+        m.rough = 0.95; m.spec = 0.2;
       } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
     }
     case ${P.hull}u: {   // the rental craft's rotomoulded polyethylene (code: bits 0-2 the colour, bit 3 a kayak's deck, bit 4 a pedal boat;
@@ -282,10 +295,12 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       var hc = array<u32, 8>(${CRAFT_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
       let ci = code & 7u; let kay = (code & 8u) != 0u; let ped = (code & 16u) != 0u; let craft = kay || ped;
       var c = hexLin(hc[ci]);
+      if ((code & 32u) != 0u) { c = desat(c, 0.42) * 0.8 * select(1.0, 0.8, ci == 5u); }   // a hard-used fleet's (render/rentalCraft.js CRAFT.worn): the colour half gone
       let deck = uv.y >= 1.0; let lat = uv.y - 1.0; let hgt = select(uv.y, 0.4, deck);
       let up = max((*n).y, 0.0); let dark = ci == 6u;
       c *= 0.93 + 0.1 * nz(vec2f(uv.x * 3.0, uv.y * 7.0 + p.y * 2.0)) - 0.05 * nz(p.xz * 0.9 + vec2f(p.y));
-      c = mix(c, desat(c, 0.55) * 1.06 + vec3f(0.008), (up * select(0.32, 0.12, dark) + 0.05) * f32(craft));   // the sun's chalking
+      let wornF = (code & 32u) != 0u;
+      c = mix(c, desat(c, 0.55) * select(1.06, 0.96, wornF) + vec3f(select(0.008, 0.004, wornF)), (up * select(0.32, 0.12, dark) + 0.05) * f32(craft));   // the sun's chalking
       c *= mix(0.78, 1.0, smoothstep(-0.6, 0.4, (*n).y)) * select(1.0, 0.92, ci == 5u);   // grime on the lower flanks; an old white is never white
       let sw = max(fwidth(uv.y * 140.0), 1e-4);
       let scr = smoothstep(0.72, 0.95, nz(vec2f(uv.x * 1.3, uv.y * 140.0))) * (1.0 - smoothstep(0.08, 0.26, hgt)) * (1.0 - smoothstep(0.3, 0.8, sw));
@@ -423,7 +438,99 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a *= 1.0 - 0.45 * step(0.9, nz(gu * vec2f(0.4, 2.2) + vec2f(p.x * 5.0, 0.0)));
         m.rough = 0.92; m.spec = 0.45; break;
       }
+      if (code == 4u) {   // a public pier's deck planks (0.19 m boards across the walk): sun-bleached grey-brown, each plank its own tone, the grain along
+                          // it, the walked middle paler and smoother, dark gaps, a nail line over each joist, a few newer replaced planks
+        let b = floor(uv.x / 0.19);
+        let g = nz(vec2f(uv.x * 28.0, uv.y * 1.6 + b * 3.7));
+        m.a = hexLin(0x7b6f60u) * (0.74 + 0.3 * hh(vec2f(b, 5.0))) * (0.82 + 0.26 * g);
+        m.a = mix(m.a, hexLin(0x8f7556u) * (0.85 + 0.2 * g), step(0.93, hh(vec2f(b, 17.0))) * 0.8);   // a plank replaced last season
+        m.a = mix(m.a, m.a * 1.14 + vec3f(0.006), (1.0 - smoothstep(0.3, 1.2, abs(uv.y))) * 0.5);   // the walked middle
+        m.a *= 1.0 - 0.8 * seam(uv.x, 0.19, 0.014);
+        m.a *= 1.0 - 0.35 * (1.0 - smoothstep(0.012, 0.03, abs(fract(uv.y / 0.6 + 0.5) - 0.5) * 0.6)) * step(abs(fract(uv.x / 0.19) - 0.5), 0.3) * (1.0 - smoothstep(0.1, 0.4, fwidth(uv.y / 0.6)));
+        m.rough = 0.93; m.spec = 0.4; break;
+      }
+      if (code == 6u) {   // a floating dock's waler (the 2×12 frame round its deck): treated timber weathered grey-brown, the grain along it, each
+                          // length its own tone, a bolt's dark washer every 1.2 m, damp and darker toward the water
+        let g = nz(vec2f(uv.x * 1.1, p.y * 60.0));
+        m.a = hexLin(0x63584bu) * (0.72 + 0.36 * g) * (0.86 + 0.2 * hh(vec2f(floor(uv.x / 3.6), 9.0)));
+        m.a *= 1.0 - 0.5 * (1.0 - smoothstep(0.012, 0.03, length(vec2f((fract(uv.x / 1.2) - 0.5) * 1.2, p.y - 0.27)))) * (1.0 - smoothstep(0.2, 0.6, fwidth(uv.x / 1.2) * 20.0));
+        m.a = mix(m.a, m.a * 0.55, 1.0 - smoothstep(0.12, 0.3, p.y));
+        m.rough = 0.9; m.spec = 0.4; break;
+      }
+      if (code == 5u) {   // a pier's framing under the deck (stringers, caps, braces): dark treated timber, the grain along it, checks
+        let g = nz(vec2f(uv.x * 1.3, uv.y * 30.0 + p.y * 9.0));
+        m.a = hexLin(0x3f352cu) * (0.75 + 0.35 * g) * (0.9 + 0.15 * hh(floor(vec2f(p.x + p.z, p.y) * 0.9)));
+        m.a = mix(m.a, m.a * 0.5, wet);
+        m.rough = 0.9; m.spec = 0.4; break;
+      }
       m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6;
+    }
+    case ${P.sign}u: {   // a painted sign board (render/placeMesh.js postSign; uv in metres from its middle and its foot; code: its colour): a
+                         // routed border, two lines of letter-like marks (no words, no names: each mark a hashed 3 by 5 block letter,
+                         // gaps between "words"), the paint chalked and checked by the sun, grime up from its foot
+      var bgs = array<u32, 6>(0x25402fu, 0x4f211du, 0x22324au, 0x3a2e24u, 0x2c4a52u, 0x5b4a2au);
+      let bg = hexLin(bgs[min(code, 5u)]); let ink = hexLin(0xc9bf9fu);
+      let Hb = 0.9; let hwB = 1.2; let fw = max(fwidth(uv.x), fwidth(uv.y));
+      let edge = min(hwB - abs(uv.x), min(uv.y, Hb - uv.y));
+      let border = (1.0 - smoothstep(0.012, 0.018 + fw, abs(edge - 0.06))) * (1.0 - smoothstep(0.03, 0.09, fw));
+      var mark = 0.0;
+      for (var line = 0; line < 2; line++) {
+        let y0 = select(0.4, 0.17, line == 1); let hL = select(0.3, 0.12, line == 1); let cw = hL * 0.72;
+        let half = select(0.95, 0.7, line == 1);
+        let cx = floor((uv.x + half) / cw); let gx = fract((uv.x + half) / cw); let gy = (uv.y - y0) / hL;
+        if (abs(uv.x) < half && gy > 0.0 && gy < 1.0) {
+          let word = step(0.16, hh(vec2f(cx + f32(code) * 17.0, 3.0 + f32(line))));
+          let bx = floor(gx * 4.0); let by = floor(gy * 5.0);
+          let on = step(0.38, hh(vec2f(cx * 5.0 + min(bx, 2.0) + f32(code) * 31.0, by + f32(line) * 9.0))) * step(bx, 2.5);
+          let stem = step(bx, 0.5) * step(0.25, hh(vec2f(cx, 7.0 + f32(code))));
+          mark = max(mark, word * max(on, stem) * (1.0 - smoothstep(0.012, 0.05, fw)) + word * 0.45 * smoothstep(0.012, 0.05, fw) * step(gx, 0.75));
+        }
+      }
+      var c = mix(bg, ink, max(border * 0.8, mark));
+      c = mix(c, desat(c, 0.5) * 1.1 + vec3f(0.01), 0.3 + 0.25 * nz(uv * 3.0));   // chalked
+      c *= 0.9 + 0.12 * nz(uv * vec2f(40.0, 6.0));
+      c = mix(c, hexLin(0x4a3f30u), (1.0 - smoothstep(0.0, 0.2 + 0.1 * nz(vec2f(uv.x * 6.0, 1.0)), uv.y)) * 0.35);
+      m.a = c; m.rough = 0.7; m.spec = 0.4;
+    }
+    case ${P.cloth}u: {   // beach fabric (render/placeMesh.js): code bits 0-3 the colour, bit 4 every other panel in natural canvas (uv.x: the panel's
+                          // index), bit 5 a towel (terry, woven bands along it; uv in m); uv.y on a canopy: 0 at the hub, 1 at the rim.
+                          // Solution-dyed acrylic and cotton after a few summers: faded most where the sun lands, the weave, soft folds between
+                          // the ribs, grime and damp along the rim
+      var pal = array<u32, 16>(${CLOTH_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
+      var c = desat(hexLin(pal[code & 15u]), 0.3) * 0.92;
+      let towel = (code & 32u) != 0u;
+      if ((code & 16u) != 0u && (u32(floor(uv.x)) & 1u) == 1u) { c = hexLin(pal[1]); }
+      if (towel) {   // terry: two or three broad woven bands of a second tone with soft edges, the pile's fine mottle, the dips it lies in,
+                     // a little sand in its low folds
+        let hb = hh(vec2f(f32(code & 15u), 5.0));
+        let band = smoothstep(0.3, 0.42, abs(fract(uv.x / 0.62 + hb) - 0.5)) * (1.0 - smoothstep(0.3, 0.9, fwidth(uv.x / 0.62)));
+        c = mix(c, mix(c * 0.6, mix(c, hexLin(pal[1]), 0.55), step(0.5, hh(vec2f(f32(code & 15u), 9.0)))), band * 0.8 * step(hb, 0.75));
+        let fold = nz(uv * 3.1);
+        c *= (0.84 + 0.2 * nz(uv * 60.0)) * (0.8 + 0.35 * fold);
+        *n = normalize(*n + vec3f(nz(uv * 3.1 + vec2f(0.15, 0.0)) - fold, 0.0, nz(uv * 3.1 + vec2f(0.0, 0.15)) - fold) * 2.2);   // the rumples it lies in
+        m.a = mix(c, hexLin(0x8f8068u), (1.0 - smoothstep(0.2, 0.42, fold)) * smoothstep(0.55, 0.85, nz(uv * 40.0)) * 0.22);   // sand in the low folds
+        m.rough = 0.97; m.spec = 0.12;
+      } else {
+        let top = smoothstep(-0.1, 0.35, (*n).y);
+        c = mix(c, desat(c, 0.5) * 1.0 + vec3f(0.008), top * (0.3 + 0.25 * nz(p.xz * 1.3)));   // the sun's fading, uneven
+        c *= 0.9 + 0.12 * nz(p.xz * 3.0 + vec2f(p.y * 2.0));
+        c *= 1.0 - 0.07 * seam(p.x * 2.0 + p.z * 2.0 + p.y, 0.012, 0.004);   // the weave
+        c = mix(c, c * vec3f(0.74, 0.72, 0.66), smoothstep(0.8, 1.0, uv.y) * (0.35 + 0.4 * nz(vec2f(uv.x * 5.0, 1.0))));   // grime along the rim
+        let fr = fract(uv.x);
+        let t = normalize(cross(vec3f(0.0, 1.0, 0.0), *n) + vec3f(1e-5));
+        *n = normalize(*n + t * sin(fr * 6.2832) * 0.16 * smoothstep(0.15, 1.0, uv.y));   // the cloth bellies between two ribs
+        c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.035, min(fr, 1.0 - fr))) * (1.0 - smoothstep(0.02, 0.2, fwidth(uv.x)));   // the seam over each rib
+        m.a = c; m.rough = 0.94; m.spec = 0.2;
+      }
+    }
+    case ${P.tube}u: {   // a pole or a frame: code 0 anodised aluminium gone dull, 1 an ash pole (varnish weathered off), 2 powder-coated steel in a
+                         // chalked grey-white (a pop-up's legs), 3 dark steel, 4 a chair's or a cooler's moulded plastic (a chalked grey)
+      let v = vec2f(p.x * 5.0 + p.z * 5.0, p.y * 3.0);
+      m.a = hexLin(0x6f7173u) * (0.85 + 0.2 * nz(v)); m.rough = 0.5; m.metal = 0.35; m.spec = 0.7;
+      if (code == 1u) { m.a = hexLin(0x86694au) * (0.8 + 0.3 * nz(vec2f(v.x * 6.0, v.y * 0.5))); m.rough = 0.8; m.metal = 0.0; m.spec = 0.5; }
+      else if (code == 2u) { m.a = hexLin(0x8a8984u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.0; m.spec = 0.6; }
+      else if (code == 3u) { m.a = hexLin(0x2d2e2fu) * (0.85 + 0.25 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.3; m.spec = 0.7; }
+      else if (code == 4u) { m.a = hexLin(0x8b8a84u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.7; m.metal = 0.0; m.spec = 0.4; }
     }
     default: {}
   }
@@ -501,6 +608,10 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
     let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
     let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
     col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
+    if (v.part == ${P.cloth}u && (v.code & 32u) == 0u) {   // a canopy's cloth passes a share of the sun: its shaded side glows in its own colour
+      let back = max(dot(-n, s), 0.0);
+      if (back > 0.001) { col += m.a * sunAt(p.y, s) * back * shadowAt(p + n * 0.3, back) * ${LOOK.clothPass.toFixed(2)} / PI; }
+    }
   }
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
@@ -584,6 +695,8 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
   drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }, { binding: 4, resource: { buffer: shadeU } }] });
   shBG = device.createBindGroup({ label: 'harbour-shadow', layout: shBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }, { binding: 1, resource: { buffer: ubuf } }] });
+  const places = createPlaces({ device, reg, frameBGL, frameStruct, sky, shadow, drawBGL, shBGL, hdrTarget, msaa, depthFormat, tier, ready, errors });
+  stats.places = places.stats;
   const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };
   // two levels: the tier's own mesh near (RANGE[tier]) and the lite one past it out to the far range (a phone's lite serves both)
   const levels = [{ tier, range, mesh: null, vbuf: null, ibuf: null }];
@@ -624,18 +737,20 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   const scratch = { V: new ArrayBuffer(DYN_CAP.verts * STRIDE), I: new Uint32Array(DYN_CAP.idx) };
   const inView = (box, vp) => (frustumPlanes(vp, planes), boxInFrustum(planes, box[0], box[1], box[2], box[3], box[4], box[5]));
   return {
-    stats, range, farRange, load,
+    stats, range, farRange, load, places,
     // a capture: the plan and the levels the eye needs before the first frame
-    async prime(eye = null) { if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
+    async prime(eye = null) { if (eye) await places.prime(eye); if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
     get near() { return near; }, get mesh() { return mesh; }, get level() { return drawn?.tier ?? null; },
     // the first view's check (engine/firstView.js): every level this eye needs is built and its pipelines serve (out of range, or a
     // failed load: nothing to wait for)
     settled(eye) {
+      if (!places.settled(eye)) return false;
       if (failed || !nearHarbour(eye, null, farRange)) return true;
       return !!plan && ready() && !levels.some((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK));
     },
     // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
     update(eye, viewProj, o = {}) {
+      places.update(eye, viewProj, o.t ?? 0);
       if (!loadP && nearHarbour(eye, null, farRange)) load();
       // a level is built once the eye comes within its range (one a frame: the near one first)
       if (plan) { const L = levels.find((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK)); if (L) build(L); }   // the near level a little ahead of its range; the far one at it
@@ -655,6 +770,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       stats.draws = 1 + (dynCount ? 1 : 0) + (drawn.shadeN && near ? 1 : 0);
     },
     draw(pass, c) {
+      places.draw(pass, c);
       if (!drawn) return;
       const M = drawn.mesh;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
@@ -665,8 +781,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     },
     // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices of the drawn level)
     shadowCaster: { draw(pass, c) {
-      const L = drawn; if (!L || !L.mesh.shadowCount || !ready()) return;
       frustumPlanes(shadow.matrix.vp, shPlanes);
+      places.shadowDraw(pass, c, shPlanes);
+      const L = drawn; if (!L || !L.mesh.shadowCount || !ready()) return;
       if (!boxInFrustum(shPlanes, L.mesh.box[0], L.mesh.box[1], L.mesh.box[2], L.mesh.box[3], L.mesh.box[4], L.mesh.box[5])) return;
       pass.setBindGroup(1, shBG); pass.setPipeline(reg.get('harbour-shadow'));
       pass.setVertexBuffer(0, L.vbuf); pass.setIndexBuffer(L.ibuf, 'uint32'); pass.drawIndexed(L.mesh.shadowCount); c.calls++;

@@ -31,7 +31,7 @@ export const KIND_DIMS = Object.freeze({
 // the palettes (sRGB): the gelcoats (three off-whites, never a toy white; then navy, charcoal, maroon, teal), the stripes and the
 // covers in muted colours (navy, maroon, teal, tan, charcoal, slate)
 export const PALETTE = Object.freeze({
-  hull: Object.freeze(['#e4e1d8', '#dedbd1', '#e8e4d9', '#22303f', '#35383b', '#5a2e2a', '#2f5652']),
+  hull: Object.freeze(['#e4e1d8', '#dedbd1', '#e8e4d9', '#22303f', '#35383b', '#5a2e2a', '#2f5652', '#a8946f', '#6f8494', '#7d3a33']),   // (from the eighth: a marina's older hulls, tan, a faded blue-grey, an oxblood red)
   stripe: Object.freeze(['#1d3557', '#6e2a2a', '#2f6b66', '#9a8462', '#35383b', '#4a6178']),
   cover: Object.freeze(['#23324a', '#a8987a', '#5e6264', '#2e5652', '#5b2b2b']),
 });
@@ -39,6 +39,7 @@ export const MOORED = Object.freeze({
   // the mixes (shares; the rest of each list falls to its last kind)
   slipMix: Object.freeze([['bowrider', 0.38], ['covered', 0.17], ['wake', 0.2], ['pontoon', 0.17], ['cruiser', 0.08]]),
   buoyMix: Object.freeze([['bowrider', 0.3], ['covered', 0.2], ['wake', 0.13], ['pontoon', 0.1], ['cruiser', 0.07], ['sloop', 0.2]]),
+  marinaMix: Object.freeze([['bowrider', 0.26], ['covered', 0.32], ['wake', 0.2], ['pontoon', 0.14], ['cruiser', 0.08]]), marinaWhiteShare: 0.48,   // another marina's slips (`slips`): more boats under their covers, more coloured hulls
   whiteShare: 0.78, wakeWhiteShare: 0.5,   // the off-white gelcoats' share (a wake boat more often dark)
   buoyFill: 0.68,                          // a July afternoon's share of the boat buoys taken (TRPA's peak count about 63 %)
   slipFill: 0.9,                           // of the slips deep enough
@@ -46,6 +47,7 @@ export const MOORED = Object.freeze({
   skiRun: Object.freeze({ box: Object.freeze([12180, 12260, 280, 445]), pitchM: 3.4, pierHalfM: 0.63, gapM: 0.55, minLenM: 4, minDepthM: 1.0 }),
   // Lakeside Marina's wall rows: the plan's slips off the crib (dock −1) deep enough for a boat; the crib's half width (its crest)
   lakeside: Object.freeze({ cribHalfM: 1.2, gapM: 0.6 }),
+  slipBowM: 0.45, slipGearM: 0.75,   // a slip boat's bow off the dock ahead; the room her outboard takes astern of her transom
   buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45, startM: 45 }),   // startM: a buoy this near a start is left out (her first seconds under way)   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
   // the swing (v2/sim/anchoredBoats.js's rule): toward downwind with tauS, a sheer either side over its own period
   tauS: 22, sheerDeg: 14, sheerS: Object.freeze([46, 72]),
@@ -55,6 +57,7 @@ export const MOORED = Object.freeze({
 
 // a deterministic hash in [0, 1)
 export const hashM = (a, b = 0) => { let h = Math.imul((a + 1) * 73856093 ^ (b + 7) * 19349663, 0x27d4eb2d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+const OUTBOARD_KINDS = ['bowrider', 'covered', 'pontoon'];
 const pick = (mix, u) => { let a = 0; for (const [k, s] of mix) { a += s; if (u < a) return k; } return mix[mix.length - 1][0]; };
 const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
 
@@ -126,11 +129,22 @@ export function planFleet({ harbour = null, piers = null, moorings = [], heightA
   for (const sl of slips) {
     const i = k++;
     if (hashM(i, 1) > MOORED.slipFill) continue;
-    let kind = pick(MOORED.slipMix, hashM(i, 2)); if (KIND_DIMS[kind].L * KIND_DIMS[kind].scale[0] > sl.maxL) kind = 'bowrider';
-    const D = KIND_DIMS[kind], d = dress(i, kind, 'slip'); if (D.L * d.scale > sl.maxL) d.scale = +Math.max(D.scale[0], sl.maxL / D.L).toFixed(3);
+    let kind = pick(MOORED.marinaMix, hashM(i, 2)); if (KIND_DIMS[kind].L * KIND_DIMS[kind].scale[0] > sl.maxL) kind = 'bowrider';
+    const D = KIND_DIMS[kind], d = dress(i, kind, 'slip');
+    d.hull = hashM(i, 3) < MOORED.marinaWhiteShare ? Math.floor(hashM(i, 4) * 3) : 3 + Math.floor(hashM(i, 5) * (PALETTE.hull.length - 3)); if (D.L * d.scale > sl.maxL) d.scale = +Math.max(D.scale[0], sl.maxL / D.L).toFixed(3);
     if (!clearOf(sl.x, sl.z, D.B * d.scale / 2 + 0.2)) continue;
-    placed.push([sl.x, sl.z, D.B * d.scale / 2]);
-    out.push({ x: sl.x, z: sl.z, heading: sl.heading, ...d });
+    let x = sl.x, z = sl.z;
+    if (sl.bowM != null) {
+      // the slip's clear water ahead of and astern of its middle (to the walkway, the next dock): she lies wholly in it, her bow
+      // a fender off the dock, her stern's gear (an outboard) clear too: made shorter to fit, moved along her slip, or left out
+      const gear = OUTBOARD_KINDS.includes(kind) ? MOORED.slipGearM : 0.15, fwd = sl.bowM - MOORED.slipBowM, aft = sl.sternM - MOORED.slipBowM - gear;
+      if (D.L * d.scale > fwd + aft) d.scale = +Math.max(D.scale[0], (fwd + aft) / D.L - 0.002).toFixed(3);
+      const h = D.L * d.scale / 2; if (2 * h > fwd + aft) continue;
+      const sh = Math.max(h - aft, Math.min(fwd - h, 0)), hd = sl.heading * DEG;
+      x = +(sl.x + Math.sin(hd) * sh).toFixed(2); z = +(sl.z - Math.cos(hd) * sh).toFixed(2);
+    }
+    placed.push([x, z, D.B * d.scale / 2]);
+    out.push({ x, z, heading: sl.heading, ...d });
   }
   return out;
 }

@@ -27,7 +27,8 @@ import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker } from '../for
 import { scatterWgsl } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
-import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL, DATA_EXTRA } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
+import { ASPEN_DATA } from '../forest/variety.js';
+import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL, DATA_EXTRA, PLACE_ASPEN_BOXES } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
 import { TOWNS_BIND, TOWNS_READ } from '../towns/wgsl.js';   // 10a: no tree on a ski run, Hwy 89 or its cut (v1's keepOut)
 import { SWAY, SWAY_WGSL } from '../forest/sway.js';   // the trees sway in the one wind (v1's main bending)
 import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTex.js), the water's own texture
@@ -66,11 +67,15 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   variant('redfir-old', 'redfir', { cb: 0.10, rho: 0.22, R: 0.3 }),
   // the aspen (forest/trees.js buildAspen): pale gold-green leaves (summer aspen, about 2.2 × the pine's needles, less yellow than a lawn), a white stem
   { id: 'aspen', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.068, 0.096, 0.042], bark: [0.50, 0.50, 0.45] },
+  // the aspens inside the two places' boxes: grey-green leaves (a summer aspen at midday, about 0.95 x the pine's needles: a greyer crown among the
+  // pines, never a lime ball), a white stem; forest/trees.js's lobed crown
+  { id: 'aspen-place', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.029, 0.039, 0.027], bark: [0.42, 0.42, 0.38] },
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
 export const ATLAS_LAYERS = SHAPES.length;
 export const ASPEN_LAYER = SHAPES.findIndex((s) => s.id === 'aspen');
+export const ASPEN_PLACE_LAYER = SHAPES.findIndex((s) => s.id === 'aspen-place');   // the aspen's lobed crown inside PLACE_ASPEN_BOXES (treeOf)
 // the instance buffer: the lidar's trees, its shrubs, then the region's slots (fixed offsets: the tile picker's)
 export const CAP = Object.freeze({ trees: 131072, shrubs: 655360, yard: 32768 });   // yard: the trees beside the buildings (setYard)
 export const LIDAR_MIN_Y = 1.0;   // v1's LIDAR_LAND.minY: a crown under this (m above the lake) is no tree
@@ -236,7 +241,7 @@ fn treeSurf(bp: vec3f, n0: vec3f, Ng: vec3f, mat: vec4f, tx: vec4f, layer: u32, 
     let pl = vn3(pq); let fis = smoothstep(0.08, 0.2, abs(pl - 0.5) * (1.0 + vn3(pq * 2.3)));
     tone = saturate((0.25 + 0.75 * fis) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
     if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }   // a dead bough: weathered dark wood, no live bark's colour
-    if (layer == ${ASPEN_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen: smooth white bark, dark eyes and scars
+    if (layer == ${ASPEN_LAYER}u || layer == ${ASPEN_PLACE_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen: smooth white bark, dark eyes and scars
   }
   return TreeSurf(cut, fc, N, tone, select(0.0, 1.0, bark));
 }`;
@@ -402,7 +407,8 @@ const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
 const TREE_OF_WGSL = `const CROWN = ${CROWN_K};
 // T1: which of its species' trees a tree is (forest/trees.js pickVariant, the same rule): the lidar's crown width over its
 // height q between the species' q0 and q1, spread by the tree's own hash u, in thirds (young, the species', old)
-fn treeOf(l: u32, q: f32, u: f32) -> u32 {
+fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
+  if (l == ${ASPEN_DATA}u && (${PLACE_ASPEN_BOXES.map((b) => `(x > ${f(b[0])} && x < ${f(b[2])} && z > ${f(b[1])} && z < ${f(b[3])})`).join(' || ')})) { return ${ASPEN_PLACE_LAYER}u; }   // the aspens at the two places: their own crown
   var t = vec3u(l); var qr = vec2f(0.0, 1.0);
   ${VARIANTS.map((v, k) => `${k ? 'else ' : ''}if (l == ${v.layer}u) { t = vec3u(${v.trees.map((x) => `${x}u`).join(', ')}); qr = vec2f(${f(v.q0)}, ${f(v.q1)}); }`).join('\n  ')}
   ${DATA_EXTRA.map((e) => `else if (l == ${e.data}u) { return ${e.layer}u; }`).join('\n  ')}
@@ -452,7 +458,7 @@ fn nearJoin(rec: vec4f, slot: u32) -> vec4f {
   if (h * U.lod2.y <= U.sway.y * d) { return rec; }
   let k = atomicAdd(&near.n, 1u);
   if (k >= ${NEAR_CAP_MAX}u) { return rec; }
-  let layer = treeOf((p >> 18u) & 15u, CROWN * r / max(h, 0.1), hash01(treeSeed(rec.x, rec.y) ^ ${VARIANT_SALT}u));
+  let layer = treeOf((p >> 18u) & 15u, CROWN * r / max(h, 0.1), hash01(treeSeed(rec.x, rec.y) ^ ${VARIANT_SALT}u), rec.x, rec.y);
   near.keys[k] = (layer << ${LAYER_SHIFT}u) | (min(u32(log2(max(d, 1.0)) * ${DIST_Q}.0), ${(1 << (LAYER_SHIFT - SLOT_BITS)) - 1}u) << ${SLOT_BITS}u) | slot;   // nearest first within a layer: the depth test turns the trees behind away before their cut
   return vec4f(rec.xyz, bitcast<f32>(p & ~(1u << 23u)));
 }
@@ -656,7 +662,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let dl = (p >> 18u) & 15u;
   let widen = 1.0 + f32(p >> 24u) / 255.0;
   let seed = treeSeed(rec.x, rec.y);
-  let layer = treeOf(dl, CROWN * r / max(h, 0.1), hash01(seed ^ ${VARIANT_SALT}u));   // T1: the atlas layer (a variant of the species)
+  let layer = treeOf(dl, CROWN * r / max(h, 0.1), hash01(seed ^ ${VARIANT_SALT}u), rec.x, rec.y);   // T1: the atlas layer (a variant of the species)
   let S = SH[layer];
   let yaw = hash01(seed) * 6.2831853; let cy = cos(yaw); let sy = sin(yaw);
   // the lidar crown's radius (a shrub: as wide as tall). T1: up to 2.2 × the height (was 1.6: the clamp held most crowns,
@@ -960,7 +966,7 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
     let p0 = vn3(pq); let fis0 = smoothstep(0.08, 0.2, abs(p0 - 0.5) * (1.0 + vn3(pq * 2.3)));
     tone = saturate((0.25 + 0.75 * fis0) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
     if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }
-    if (layer == ${ASPEN_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen's smooth white bark (treeSurf's rule)
+    if (layer == ${ASPEN_LAYER}u || layer == ${ASPEN_PLACE_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen's smooth white bark (treeSurf's rule)
     else if (sd < -0.5 && sd > -1.5) {
       let e = 0.06;
       let g = vec3f(vn3(pq + vec3f(e, 0.0, 0.0)) - p0, vn3(pq + vec3f(0.0, e, 0.0)) - p0, vn3(pq + vec3f(0.0, 0.0, e)) - p0) / e;
