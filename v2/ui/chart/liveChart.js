@@ -228,13 +228,16 @@ export function chartActions(services, mode = () => 'play') {
   };
 }
 
-// a name drawn once into a sprite in the engraved manner: small caps (each word's first letter full height, the rest at 0.78), letter-
-// spaced 0.14 em, italic on the water; the sprite carries full ink over its outline (halo at GROUND_INK.haloA), the frame draws it at
-// the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after (r) the name, on its spot (pistes.js peakW, peakDx).
+// a name drawn once into a sprite, quiet so the map stays the picture: plain upright small caps (each word's first letter full height,
+// the rest at 0.78), letter-spaced 0.08 em, one ink with only a faint 1 px rim of the other ink (NAME_HALO_A, no shadow) so it reads
+// over the relief; strong: the chosen start's name, a heavier weight in the same ink. The frame draws the sprite at the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after (r) the name, on its spot (pistes.js peakW, peakDx).
 // mark: a start's activity logo after its name ('Sail': the sloop's, 'Tessie': hers). lake: the lake's own name, set apart from every
 // point's: light upright capitals, widely spaced, no small caps (a chart's water name, never read as a label to press)
-function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '', lake = false }) {
-  const sc = lake ? 1 : 0.78, track = (lake ? 0.5 : 0.14) * fs, font = (s) => `${italic && !lake ? 'italic ' : ''}${lake ? 300 : 400} ${s}px ${FONT}`;
+const NAME_HALO_A = 0.45, NAME_HALO_W = 2;   // the names' rim: alpha, and its stroke width in css px (1 px past the glyph's edge)
+const NAME_FIRM_A = 0.7, NAME_FIRM_W = 2;   // the rim of a name that straddles land and deep water (its ink must read on both)
+function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '', lake = false, strong = false, firm = false }) {
+  const HA = firm ? NAME_FIRM_A : NAME_HALO_A, HW = firm ? NAME_FIRM_W : NAME_HALO_W;
+  const sc = lake ? 1 : 0.78, track = (lake ? 0.5 : 0.08) * fs, font = (s) => `${italic && !lake ? 'italic ' : ''}${lake ? 300 : strong ? 600 : 400} ${s}px ${FONT}`;
   const meas = canvas2d(1, 1).getContext('2d');
   const glyphs = [];
   let w = 0;
@@ -257,14 +260,12 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain 
   const h = Math.ceil(fs * 1.4), cv = canvas2d(Math.ceil((w + 4) * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
   g.scale(dpr, dpr); g.textBaseline = 'alphabetic'; g.fillStyle = rgba(ink, 1);
   if (halo && lake) { g.shadowColor = rgba(halo, 0.6); g.shadowBlur = Math.max(3, fs * 0.3); }   // the lake's name: a soft shadow, no rim
-  else if (halo) {   // the outline: a rim of the other ink under every glyph (and a soft edge to it), so the name reads on any ground
-    g.shadowColor = rgba(halo, GROUND_INK.haloA); g.shadowBlur = Math.max(2, fs * 0.2);
-    g.strokeStyle = rgba(halo, GROUND_INK.haloA); g.lineWidth = Math.max(3, fs * 0.26); g.lineJoin = 'round';
+  else if (halo) {   // a faint 1 px rim of the other ink under every glyph, no shadow: enough to lift the name off the relief
+    g.strokeStyle = rgba(halo, HA); g.lineWidth = HW; g.lineJoin = 'round';
     for (const q of glyphs) { g.font = font(q.s); g.strokeText(q.c, 2 + tx + q.x, fs * 1.05); }
-    g.shadowBlur = 0;
   }
-  for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + tx + q.x, fs * 1.05); } if (peak) drawPeak(g, 2 + pk.px, h / 2, fs, rgba(ink, 1), halo ? rgba(halo, GROUND_INK.haloA) : null);
-  if (mark && halo) drawMark(g, 2 + gx, fs * 1.05, gh, rgba(halo, GROUND_INK.haloA), 3.6);   // its outline, as the letters'
+  for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + tx + q.x, fs * 1.05); } if (peak) drawPeak(g, 2 + pk.px, h / 2, fs, rgba(ink, 1), halo && !lake ? rgba(halo, HA) : null, HW);
+  if (mark && halo) drawMark(g, 2 + gx, fs * 1.05, gh, rgba(halo, HA), 1 + HW);   // its rim, as the letters'
   if (mark) drawMark(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.95));
   return { cv, w: w + 4, h };
 }
@@ -467,6 +468,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     stats.inkSamples += pts.length; inkWhole = k === pts.length;
     return k ? inkFor(s / k) : INK_DARK;
   }
+  // a name's ink over its sample points: the median ground's (most of the name sits on it); firm when the name straddles the split
+  // (part on land, part on deep water), so its rim is drawn firm there and stays faint everywhere else
+  const NAME_INK = new Map();
+  function nameInkOver(pts, v) {
+    const ls = [];
+    for (const [px, py] of pts) { const [x, z] = v.toWorld(px, py); const L = lumAtWorld(x, z); if (L != null) ls.push(L); }
+    stats.inkSamples += pts.length; inkWhole = ls.length === pts.length;
+    if (!ls.length) return INK_DARK;
+    ls.sort((a, b) => a - b);
+    const k = inkFor(ls[ls.length >> 1]), firm = ls[0] <= GROUND_INK.split && ls.at(-1) > GROUND_INK.split, key = `${k.ink === NAVY ? 'n' : 'c'}${firm ? 'f' : ''}`;
+    if (!NAME_INK.has(key)) NAME_INK.set(key, Object.freeze({ ...k, firm }));
+    return NAME_INK.get(key);
+  }
   // a name's box (its anchor L.x, L.y; its width and height; its alignment and angle): 5 × 3 points over it. Kept per name, zoom and
   // place beside its point (a pan or the boat's follow moves the name and its point together: the same water under it, no new reads)
   const boxInk = new Map(), BP = [0, 0];
@@ -475,7 +489,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = boxInk.get(key); if (k) return k; }
     const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
-    const k = inkOver(pts, v);
+    const k = nameInkOver(pts, v);
     if (key && inkWhole) { if (boxInk.size > 600) boxInk.clear(); boxInk.set(key, k); }
     return k;
   }
@@ -587,14 +601,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let touchNow = false, touchAt = -Infinity;
   function fontSize(n) {
     const t = touchNow;
-    if (n.id === 'n-bay') return t ? 19 : 17;
-    if (n.lake) return t ? 20 : 22;
-    return n.cls === 'A' ? (t ? 17 : 15) : n.cls === 'B' ? (t ? 15 : 13) : (t ? 15 : 12);
+    if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
+    if (n.id === 'n-bay') return t ? 13 : 12;
+    return n.cls === 'A' ? (t ? 13 : 12) : n.cls === 'B' ? (t ? 12 : 11) : (t ? 12 : 10.5);   // a real chart's land names: small, the map is the picture
   }
-  function spriteOf(n, ink, halo = CREAM) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}`;
+  function spriteOf(n, ink, halo = CREAM, strong = false, firm = false) {
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}|${strong ? 1 : 0}|${firm ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water' || !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, firm }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -893,9 +907,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = lit ? { ink: amber, halo: NAVY } : n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, !!k.firm), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
-      row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
+      row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0; row.firm = !!k.firm;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
       const al = L.align ?? n.align; g.drawImage(s.cv, al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2, -s.h / 2, s.w, s.h);
@@ -906,7 +920,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
       const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
-      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo);
+      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo, false, !!k.firm);
       g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12, py - s.h / 2, s.w, s.h); g.globalAlpha = 1;
       out.push({ id: n.id, shown: true, alpha: 1 });
     }

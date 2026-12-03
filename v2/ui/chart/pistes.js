@@ -107,10 +107,10 @@ export function peakFit(peak, fs, w) {
   return peak === 'l' ? { tx: pw + gap, px: 0, w: w + pw + gap } : { tx: 0, px: w + gap, w: w + pw + gap };
 }
 // the tick: a small filled triangle at x on the name's middle line cy, outlined as the letters (halo: the outline's colour, or null)
-export function drawPeak(g, x, cy, fs, ink, halo = null) {
+export function drawPeak(g, x, cy, fs, ink, halo = null, haloW = Math.max(2.5, fs * 0.2)) {
   const pw = peakW(fs), ph = Math.round(fs * 0.62);
   g.beginPath(); g.moveTo(x, cy + ph / 2); g.lineTo(x + pw / 2, cy - ph / 2); g.lineTo(x + pw, cy + ph / 2); g.closePath();
-  if (halo) { g.strokeStyle = halo; g.lineWidth = Math.max(2.5, fs * 0.2); g.lineJoin = 'round'; g.stroke(); }
+  if (halo) { g.strokeStyle = halo; g.lineWidth = haloW; g.lineJoin = 'round'; g.stroke(); }
   g.fillStyle = ink; g.fill();
 }
 export const fullGround = (B, fadeM) => ({ x0: B.x0 + fadeM, x1: B.x1 - fadeM, z0: B.z0, z1: B.z1 });
