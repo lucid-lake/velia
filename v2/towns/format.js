@@ -40,8 +40,8 @@ export const KEEP = Object.freeze({ ski: 0.6, road: 0.3, cut: 0.3, thinA: 0.3, t
 // canopy is not handed to them by distance. edge: the soft rim (m, warped by warp m of noise); share: the stand's forest share;
 // tone: the canopy's colour there (a closed stand, darker than the open blanket); crown: its crowns' grain near the eye.
 export const SKI_FOREST = Object.freeze({
-  boxes: Object.freeze([Object.freeze([-9600, -16400, -3600, -11000]), Object.freeze([13400, -35700, 18700, -30900])]),
-  edge: 900, warp: 350, share: 0.95, tone: 0.7, crown: 0.8,
+  boxes: Object.freeze([Object.freeze([-10000, -16800, -2600, -10600]), Object.freeze([12800, -36200, 19200, -30600])]),
+  edge: 1400, warp: 350, share: 0.95, tone: 0.7, crown: 0.8,
 });
 // the runs' July meadow: its paint's colour scaled by this (linear rgb) to the grass's shaded, tan-green read from the lake
 export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.4, 0.46, 0.33]) });

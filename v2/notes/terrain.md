@@ -106,7 +106,7 @@ the region's id, or `bay`):
 - **Homewood's and Diamond Peak's stand** (`towns/format.js SKI_FOREST`, `skiForest` in `towns/wgsl.js`): both stand outside
   every forest box, where the far canopy is the blanket from the cover's forest share, and the 30 m land cover and the 32 m photo
   read their mixed fir and pine as brush, so the runs showed as stripes on bare hills. Inside two boxes (to the lake at Homewood,
-  a 900 m warped rim) the share is raised to 0.95 before the runs' paint cuts it, the canopy keeps the ground the cards' distance
+  a 1.4 km warped rim) the share is raised to 0.95 before the runs' paint cuts it, the canopy keeps the ground the cards' distance
   curve would take (no cards stand there), its colour × 0.7 with a 7 m crown grain near the eye; the runs there are meadow, not
   bare rock (no granite lift), and their paint × `SKI_RUN.shade` (a dull tan-green). Shader-only: no buffer, both variants;
   Heavenly and every start are outside the boxes (`v2/tests/towns.test.mjs`).
