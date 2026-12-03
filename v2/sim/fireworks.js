@@ -92,6 +92,10 @@ export function siteShow(show, k, sites) {
 // disc), lights neither the flash bank (its 8 slots are the near show's light on the land, the boat and the smoke) nor any
 // smoke. Decided per shell when it is written (0.5 s before its launch), so a boat sailing in sees whole shells from then on.
 export const FAR = Object.freeze({ m: 5000, stars: 36 });
+// The cull: a shell bursting more than CULL.m from the eye is not written at all (no stars, no smoke, no flash: the GPU does
+// no work for a show out of sight). The lake's shows are 10 km or more apart, so at any eye one show is near (whole, within FAR.m),
+// at most another is a thin far show (FAR.m to CULL.m), and the rest cost nothing: never more than the one show's worth.
+export const CULL = Object.freeze({ m: 15000 });
 
 // The show clock of a v2 page (v1's evening runs the game's clock at 4 game s a show s from 21:44; v2's clock has a fixed
 // rate, so a page that opens inside the show's window plays it in real time from the hour it opened at): ?fwt pins it.
@@ -158,7 +162,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
   const staging = new Float32Array(N * STAR_FLOATS);
   for (let j = 0; j < N; j++) staging[j * STAR_FLOATS + 3] = 1e9;   // every slot dead (born far in the future)
   const useSmoke = T.smoke > 0, useFlash = T.flash;
-  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, overflow: 0, peak: 0, live: 0, far: 0 };
+  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, culled: 0, overflow: 0, peak: 0, live: 0, far: 0 };
   const burstCache = new Map();
   const span = createDrawSpan();
   const puffs = [];
@@ -166,6 +170,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
   let windNow = [0, 0, 0], eyeNow = null;
   const farOf = (e) => { if (!eyeNow) return false; const b = bargeOf(e); return Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2]) > FAR.m; };   // the far show's cheap draw (FAR)
   const bargeOf = (e) => barges[e.barge % barges.length];
+  const culledOf = (e) => { if (!eyeNow) return false; const b = bargeOf(e); return Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2]) > CULL.m; };   // out of sight (CULL)
   const mortarOf = (e) => {
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
     return [b.x + (ax[0] * e.jitter[0] - ax[1] * e.jitter[1]) * scale, waterY + DECK_Y, b.z + (ax[1] * e.jitter[0] + ax[0] * e.jitter[1]) * scale];
@@ -203,6 +208,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
     return starEnd(s, born);
   }
   function spawn(e) {
+    if (culledOf(e)) { S.culled++; return; }
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
     const shell = buildShell(e.type, { inches: e.inches, colour: e.colour, colour2: e.colour2, seed: e.seed, tier, plane: [ax[0], 0, ax[1]], spread: e.spread ?? 1 });
     const bo = burstOf(e), m = mortarOf(e), far = farOf(e);
@@ -301,7 +307,7 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
         for (const { q, seed } of cand.slice(0, T.draw)) { puffData.set([q.pos[0], q.pos[1], q.pos[2], q.radius, q.alpha, seed, 0, 0], puffCount * PUFF_FLOATS); puffCount++; }
       }
     },
-    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, far: S.far, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
+    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, culled: S.culled, far: S.far, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
   };
 }
 

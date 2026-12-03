@@ -13,6 +13,7 @@
 //   facingShow(site, x, z) → the heading (deg) from (x, z) to the show's middle
 //   showStartHeading(site, x, z, windFromDeg) → the heading the fireworks scene gives the boat (facing the show, SHOW_VIEW.offsetDeg off)
 import { SHOW_START_HOUR, SHOW_LENGTH } from '../../src/fireworks/show.js';
+const SHOW_GAME_RATE = 4;   // show s a game s (sim/fireworks.js SHOW_GAME_RATE; not imported: this module stays free of the show's code)
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { CHANNEL } from '../terrain/channel.js';
 import { lonLatToWorld } from '../../src/sim/geo.js';
@@ -110,29 +111,38 @@ export function southSite({ S = SOUTH, from = MARINA_ROUTE.entrance } = {}) {
 export const MOUTH_CROWD = null;   // the mouth's: sound.js CHEER.pos (the state park's beach), filled by the plug-in
 export const SOUTH_CROWD = Object.freeze([12990, 2, -1350]);   // Lakeside Beach by Stateline
 
-// The north shore's July 4th shows (2026-12-02), as data and placement, each on its own barge off its own beach. Public sources
+// The north shore's July 4th shows, as data and placement, each on its own barge off its own beach. Public sources
 // name the beach but no coordinates and no barge count beyond "a barge", so each barge is put at the nearest water at least 200 m
 // off the beach (the lake file's grids; the 12" shell's distance from a crowd is 256 m), in 5 m of water or more off Tahoe City's
 // shallow shelf and 10 m or more elsewhere:
 //   Tahoe City     the Tahoe City Downtown Association's show off Commons Beach, 21:30 (held 2026; a 2022 drone show was grounded
 //                  by wind); watched from Commons Beach, the Lakeside Trail and the state recreation area
-//   Kings Beach    the North Tahoe show off the state recreation area's beach (listed "no event" for 2026; held before 2022)
 //   Incline        the Incline Village show off Incline and Ski beaches (the 2025 barge sank the night before; 2026 unconfirmed)
-// The game runs all of them on the same evening, each a few show s after the mouth's start (one Fireworks pick shows the nearest
-// within seconds); start is the real clock time, kept as data. A north show plays only where the map holds it (siteInMap: a region
+// The game runs all of them on the same evening, each at its real start on the day clock (start: startOffsetS turns it into show s,
+// negative before the clock's own 21:44). A north show plays only where the map holds it (siteInMap: a region
 // of the region table covers its barges), or with ?fwnorth=1 (forced: the tests and the evidence); ?fwnorth=0 never.
 export const NORTH_SHOWS = Object.freeze([
-  Object.freeze({ id: 'tahoe-city', name: 'Tahoe City', lat: 39.1642, lon: -120.1386, crowd: Object.freeze([-3572, 2, -23796]), start: '21:30', status: 'held', offsetS: 5, seedOffset: 60000 }),
-  Object.freeze({ id: 'kings-beach', name: 'Kings Beach', lat: 39.2341, lon: -120.0268, crowd: Object.freeze([6404, 2, -31337]), start: '21:30', status: 'past', offsetS: 25, seedOffset: 70000 }),
-  Object.freeze({ id: 'incline', name: 'Incline Village', lat: 39.2377, lon: -119.9491, crowd: Object.freeze([13207, 2, -31689]), start: '21:30', status: 'unconfirmed', offsetS: 35, seedOffset: 80000 }),
+  Object.freeze({ id: 'tahoe-city', name: 'Tahoe City', lat: 39.1642, lon: -120.1386, crowd: Object.freeze([-3572, 2, -23796]), start: '21:30', status: 'held', seedOffset: 60000 }),
+  Object.freeze({ id: 'incline', name: 'Incline Village', lat: 39.2377, lon: -119.9491, crowd: Object.freeze([13207, 2, -31689]), start: '21:30', status: 'unconfirmed', seedOffset: 80000 }),
 ]);
+// Kings Beach (listed "no event" for 2026) is not a current show, so it is not here
+// a show's own clock: its real start on the day clock as show s from the show clock's 21:44 (4 game s a show s: SHOW_GAME_RATE), so
+// 21:45 is 15 and 21:30 is -210: a show that starts before the clock's own plays out in the clock's pre-window
+export function startOffsetS(start) {
+  const [h, m] = String(start).split(':').map(Number);
+  return Math.round(((h + m / 60 - SHOW_START_HOUR) * 3600) / SHOW_GAME_RATE);
+}
+// a show's start as the day clock's words ("21:45")
+export const startWords = (site) => site.start ?? '21:44';
+// The fireworks' places on the chart: one per show, at its barges' middle, with the note's words (the real start time)
+export const showPlaces = (sites) => sites.map((s) => ({ id: s.id, x: s.centre[0], z: s.centre[1], text: `Fireworks \u00b7 4 Jul, ${startWords(s)}` }));
 // one barge, its long axis square to the line from its beach (the crowd), the patrol boats on the beach's side
 export function northSite(row) {
   const [x, z] = lonLatToWorld(row.lon, row.lat), from = [row.crowd[0], row.crowd[2]];
   const dx = x - from[0], dz = z - from[1], bearing = ((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360, a = bearing * Math.PI / 180;
   const axis = [Math.cos(a), Math.sin(a)], toward = from;
   return { id: row.id, name: row.name, d: Math.hypot(dx, dz), bearing, barges: [{ x, z, axis, bearing, d: Math.hypot(dx, dz), toward }], centre: [x, z], toward,
-    offsetS: row.offsetS, seedOffset: row.seedOffset, crowd: row.crowd, start: row.start, status: row.status, north: true };
+    offsetS: startOffsetS(row.start), seedOffset: row.seedOffset, crowd: row.crowd, start: row.start, status: row.status, north: true };
 }
 // the map holds a point when a region of the region table (src/waters/<id>.json regions: the traffic's circle, centre and radiusM)
 // covers it: the birthplace regions are the playable world
@@ -148,9 +158,9 @@ export function northSites(flags = {}, waters = CURRENT_WATERS) {
   return mode === 'force' ? all : all.filter((s) => siteInMap(s, waters));
 }
 export function fireworksSites(flags = {}, { waters = CURRENT_WATERS } = {}) {
-  const mouth = { ...fireworksSite(flags), offsetS: 0, seedOffset: 0, crowd: MOUTH_CROWD };
+  const mouth = { ...fireworksSite(flags), offsetS: 0, seedOffset: 0, crowd: MOUTH_CROWD, start: '21:44' };
   for (const b of mouth.barges) b.toward ??= mouth.toward;
-  const south = flags.fwsouth === false ? [] : [{ ...southSite(), crowd: SOUTH_CROWD }];
+  const south = flags.fwsouth === false ? [] : [{ ...southSite(), crowd: SOUTH_CROWD, start: '21:45' }];
   return [mouth, ...south, ...northSites(flags, waters)];
 }
 // the nearest show to (x, z): the Fireworks pick's facing, Cruise's aim

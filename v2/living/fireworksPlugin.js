@@ -19,7 +19,7 @@ import { createFireworksAudio } from '../audio/fireworks.js';
 import { showNeed, createLazy } from '../sim/lazyShow.js';   // the show's script off the boot path (perf/v2-phone-load)
 import { createOccluder } from '../sim/fireworksOcclude.js';   // the bursts' light behind the land (owner, 2026-11-18)
 import { createSolids } from '../sim/solids.js';   // L3: v1's solid props (src/fireworks/solids.js, copied three-free): the barges, tugs and patrol boats stop our boat
-import { fireworksSites, inShowScene, showStartHeading, showStartPose, nearestSite, paddleHold, paddleCruiseOn } from '../sim/fireworksSite.js';   // the north shore's shows only where the map holds them (?fwnorth)
+import { fireworksSites, inShowScene, showStartHeading, showStartPose, showPlaces, nearestSite, paddleHold, paddleCruiseOn } from '../sim/fireworksSite.js';   // the north shore's shows only where the map holds them (?fwnorth)
 import { viewerLamps, viewerBoats, anchorLights } from '../sim/fireworksViewers.js';   // South Lake's show night on its shore (?fwviewers=0 off)   // the launch sites: past the mouth (?fwsited m) and off Stateline (?fwsouth=0 off)
 import { CHEER } from '../../src/fireworks/sound.js';
 import { isHighlightDay } from '../../src/sim/day.js';
@@ -52,6 +52,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   // frame seeks again when this differs from the seek's (a live page decides per shell as it is written)
   const farKey = (e) => (e ? barges.map((b) => (Math.hypot(b.x - e[0], b.z - e[2]) > FAR.m ? 1 : 0)).join('') : '');
   let seekKey = '';
+  const lead = Math.min(0, ...sites.map((q) => q.offsetS ?? 0)) - 30;   // a seek replays from here: a show that starts before the clock's own (Tahoe City, 21:30) has shells in the pre-window
   const nearest = (x, z) => nearestSite(sites, x, z);   // the Fireworks pick's facing, Cruise's aim, the mirror's reach: the nearest show
   // the show's script off the boot path (v2/sim/lazyShow.js): made at once when the show clock runs, in an idle slice when
   // the evening is near, else never; until then the state holds an empty script (nothing is spawned outside the window)
@@ -129,7 +130,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
       seekKey = farKey(eye);
       const t = clockOf(simT, P.hour);
       if (t != null) lazy.get();
-      if (t != null && t > -30 && gpu.ready()) gpu.seek(t, windAt(simT)); else if (t != null) gpu.clear(t);
+      if (t != null && t > lead && gpu.ready()) gpu.seek(t, windAt(simT)); else if (t != null) gpu.clear(t);
       primed = gpu.ready();
     },
     // the show left by any route (fix 2026-11-18, owner: "If I switch to Fireworks first, then switch to another time, say
@@ -167,13 +168,13 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
       if (need === 'now') lazy.get(); else if (need === 'soon' && !loading) lazy.soon();   // loading: the first view not open yet (the card waits): no idle build on the boot path
       if (t != null && !gpu.ready()) { state.setTime(t); primed = false; }   // the group not built yet (a pick in the first seconds): seek once it is
       else if (t != null) {
-        if (!primed) { if (t > -30) gpu.seek(t, w); else gpu.clear(t); primed = true; seekKey = fk; }
+        if (!primed) { if (t > lead) gpu.seek(t, w); else gpu.clear(t); primed = true; seekKey = fk; }
         else if (P.headless) fixed = Math.max(0, Math.floor((t - state.t) / STEP + 1e-6));   // v1's capture step: whole 1/60 s steps
         else {
           const d = t - state.t;
           // a jump of the show clock (a cut: Fireworks picked again, the clock set): the old bursts and their sound go at once, the
           // GPU replays the new time (a seek) or holds before the show (a clear)
-          if (d > 0.3 || d < -0.05) { snd?.leave(); if (t > -30) gpu.seek(t, w); else gpu.clear(t); } else step = Math.min(Math.max(d, 0), 1 / 20);
+          if (d > 0.3 || d < -0.05) { snd?.leave(); if (t > lead) gpu.seek(t, w); else gpu.clear(t); } else step = Math.min(Math.max(d, 0), 1 / 20);
         }
       }
       const night = nightOf(sunElevDeg);
@@ -193,6 +194,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
     drawSolid: (pass, c) => { if (drawOn) gpu.drawSolid(pass, c); },
     drawLight: (pass, c) => { if (drawOn) gpu.drawLight(pass, c); },
     solids, bumps,
+    places: () => showPlaces(sites),   // the chart's notes and marks: one per show, its real start time (v2/sim/fireworksSite.js showPlaces)
     stats: () => ({ salute: { on: salT != null, t: salT == null ? null : +salT.toFixed(2), n: salutes }, leaves: leaves.slice(), showBuilt: lazy.built, solid: solidOn, contacts: solids.stats.contacts, showT: showT == null ? null : +showT.toFixed(3), tier, ...state.stats(), gpu: gpu.stats, audio: snd?.audio?.state ?? null, showFrame: +showFrame.weight.toFixed(4), showYield: showFrame.yielded, sites: sites.map((q) => q.id), viewers: viewers ? { lamps: viewers.lamps.length, boats: viewers.boats.length, out: propsNow } : null }),
   };
   return self;

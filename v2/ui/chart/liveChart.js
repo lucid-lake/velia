@@ -62,7 +62,7 @@ import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomA
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
-import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
+import { LENSES, lensRows, sightingNotes, showNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
@@ -472,8 +472,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // Tessie's sightings: notes written on the chart, never a point (no ring, no hover, no card, no hit: a tap there is the map's);
     // her lens only, hidden while another chip shows its kind alone
     notes = lens.id === 'tessie' && (!uxApi || uxApi.notesOn?.() !== false) ? sightingNotes(src('seen', [])) : [];
+    // the fireworks' places (Sail and Cruise: the sail lens): a quiet starburst at each launch spot, its note ("Fireworks · 4 Jul, 21:45")
+    // on a zoom-in (chartLenses.js showNotes); the symbol alone at the whole lake
+    if (lens === LENSES.sail) notes = !uxApi || uxApi.notesOn?.() !== false ? showNotes(src('fireworks', [])) : [];
   }
   let notes = [];
+  let uxApi = null;   // the layers' api (mapUx.js), made below; the rows read it from the first refresh
   const depthMemo = new Map();
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && lens.routes && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
@@ -518,7 +522,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const rn = namesNear(resortLabels(PISTE_BAKE, vv.mpp, { box: wideOf() && wideBake?.box ? fullGround(wideBake.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM) : EXTENT.box, fs: fontSize({ cls: 'A' }) }), vv, W, H);   // a tick on each spot
     if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
-    for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
+    for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: t.cls ?? 'A', pri: -1, kind: 'water', note: true, sym: !!t.sym, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
     return out;
   }
   const alphas = new Map();   // name id → its alpha now (the 0.2 s fades)
@@ -720,6 +724,17 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (key !== sndKey) { sndKey = key; sndList = [...GROUND_BAKE.soundings, ...lazy.flatMap((S) => SHEET_BAKE[S.id]?.soundings ?? [])].map(([x, z, d]) => [x, z, String(d)]); }
     return sndList;
   }
+  // a fireworks mark: a small engraved starburst (eight rays, long and short, a dot at the heart) in the chart's ink on its outline;
+  // on the water the cream on navy, as a name on the water
+  function drawBurst(g, v, x, z) {
+    v.toPx(x, z, P);
+    const cx = P[0], cy = P[1], rays = (r0, r1, r2) => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, r = i % 2 ? r2 : r1; g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } };
+    g.save(); g.globalAlpha = NOTE_INK + 0.1; g.lineCap = 'round';
+    rays(1.8, 6, 3.6); g.strokeStyle = rgba(NAVY, 0.6); g.lineWidth = 3; g.stroke();
+    rays(1.8, 6, 3.6); g.strokeStyle = rgba(CREAM, 0.95); g.lineWidth = 1.1; g.stroke();
+    g.beginPath(); g.arc(cx, cy, 1.1, 0, Math.PI * 2); g.fillStyle = rgba(CREAM, 0.95); g.fill();
+    g.restore();
+  }
   // a note's hairline: a fine dashed line from its spot (a small cross, not a ring) to the note's near edge, in the note's ink on its outline
   function drawNoteLeader(g, v, n, L, k, a) {
     v.toPx(n.x, n.z, P);
@@ -728,7 +743,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     g.save(); g.globalAlpha = a * NOTE_INK; g.lineCap = 'round';
     g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx + (ex > sx ? 4 : -4), sy + (ey > sy ? 4 : -4)); g.lineTo(ex, ey);
     g.strokeStyle = rgba(k.halo, 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
-    g.setLineDash([]); path(); g.strokeStyle = rgba(k.halo, 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke();
+    g.setLineDash([]); if (!n.sym) { path(); g.strokeStyle = rgba(k.halo, 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke(); }
     g.restore();
   }
   let lastT = now();
@@ -808,8 +823,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
+    for (const t of notes) if (t.sym && inView(t.x, t.z, 12)) drawBurst(g, v, t.x, t.z);   // the fireworks' starbursts, at any zoom (the note's words come with the room)
     firstPoiDraw = false;
-    for (const t of notes) if (inView(t.x, t.z, 0)) keep.push([P[0] - 4, P[1] - 4, P[0] + 4, P[1] + 4]);   // a note's spot (its small cross)
+    for (const t of notes) if (inView(t.x, t.z, 0)) { const r = t.sym ? 8 : 4; keep.push([P[0] - r, P[1] - r, P[0] + r, P[1] + r]); }   // a note's spot (its small cross)
     // the boat reserves no room: names, pins and anchorages keep their own spots; she and her words are drawn light over them
     const b = who(), pl = player();
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
@@ -1298,7 +1314,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls
-  let uxApi = null, uxTimer = 0;
+  let uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, ctl, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,

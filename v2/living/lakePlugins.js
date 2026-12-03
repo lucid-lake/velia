@@ -68,6 +68,7 @@ export const ORDER = {
   'camera.sail': ['heli'],
   'race.salute': ['fireworks'],
   'show.t': ['fireworks'],
+  'show.places': ['fireworks'],
   'sim.show': ['fireworks'],
   'post.bloom': ['fireworks'],
   'prime.terrain': ['birds'],

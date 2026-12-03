@@ -8,12 +8,13 @@ import { lakeShow, lakeBarges, siteShow, createShowState, FAR, SHOW_LENGTH } fro
 import { parseV2Flags } from '../engine/flags.js';
 import { bakedDepth } from '../../tools/birthplace-check.mjs';
 
-test('by default the north shows play only where the map holds them (none today); ?fwnorth=1 forces all three, =0 none', () => {
+test('the region table holds Tahoe City and Incline, so their shows play by default; ?fwnorth=1 forces them, =0 none; Kings Beach (no event) is not a show', () => {
   const ids = (q) => fireworksSites(parseV2Flags(q)).map((s) => s.id);
-  assert.deepEqual(ids(''), ['mouth', 'south'], 'the region table holds no north region: no show outside the map');
-  assert.deepEqual(ids('?fwnorth=1'), ['mouth', 'south', 'tahoe-city', 'kings-beach', 'incline']);
+  assert.deepEqual(ids(''), ['mouth', 'south', 'tahoe-city', 'incline']);
+  assert.deepEqual(ids('?fwnorth=1'), ['mouth', 'south', 'tahoe-city', 'incline']);
   assert.deepEqual(ids('?fwnorth=0'), ['mouth', 'south']);
-  assert.deepEqual(ids('?fwnorth=1&fwsouth=0'), ['mouth', 'tahoe-city', 'kings-beach', 'incline']);
+  assert.deepEqual(ids('?fwnorth=1&fwsouth=0'), ['mouth', 'tahoe-city', 'incline']);
+  assert.ok(!NORTH_SHOWS.some((r) => r.id === 'kings-beach'));
 });
 
 test('a map that holds a north region turns its show on by itself (the full-lake map)', () => {
@@ -39,7 +40,7 @@ test('each north barge is on the water off its own beach: 200 m or more out, dee
 
 test('one script for every show: each north show its own seed and barge, a few show s after the mouth\'s, within the clock\'s window', () => {
   const sites = fireworksSites({ fwnorth: '1' }), show = lakeShow(1, { sites }), B = lakeBarges(sites);
-  assert.equal(B.length, 2 + 2 + 3);
+  assert.equal(B.length, 2 + 2 + 2);
   for (let k = 2; k < sites.length; k++) {
     const ev = show.events.filter((e) => e.site === k);
     assert.ok(ev.length > 100, `${sites[k].id}: ${ev.length} shells`);
@@ -57,5 +58,5 @@ test('the Fireworks pick faces the nearest show; from the south the north shows 
   const show = lakeShow(1, { sites }), S = createShowState({ show, barges: lakeBarges(sites), tier: 'desktop' });
   S.setEye([12000, 2, -1000]);
   const far = lakeBarges(sites).map((b) => Math.hypot(b.x - 12000, b.z + 1000) > FAR.m);
-  assert.deepEqual(far, [true, true, false, false, true, true, true]);
+  assert.deepEqual(far, [true, true, false, false, true, true]);
 });

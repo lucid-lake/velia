@@ -87,6 +87,14 @@ export function sightingNotes(list = []) {
     .map((t, i) => ({ id: `note-${i}`, x: t.x, z: t.z, text: t.text ?? (t.when ? `Tessie seen here · ${t.when}` : 'Tessie seen here') }));
 }
 
+// The fireworks' places as notes with a starburst (Sail and Cruise): [{ id, x, z, text }] → notes; the words are the show's
+// ("Fireworks · 4 Jul, 21:45", its real start), a class B note (the words come in at 6 m a pixel or closer, as a place's) while the
+// starburst shows at any zoom (liveChart.js drawBurst)
+export function showNotes(list = []) {
+  return (list ?? []).filter((t) => Number.isFinite(t?.x) && Number.isFinite(t?.z) && t.text)
+    .map((t) => ({ id: `fw-${t.id}`, x: t.x, z: t.z, text: t.text, cls: 'B', sym: true }));
+}
+
 // the legend's rows: what the chart draws now (the kinds of its shown points, the player's mark, the boat), in a fixed order
 export const LEGEND = Object.freeze([
   ['you-sloop', 'You'], ['you-tessie', 'You, as Tessie'], ['second', 'The boat'],

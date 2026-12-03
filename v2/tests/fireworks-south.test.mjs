@@ -48,16 +48,16 @@ test('South Lake\'s barges and their props: deep enough water, clear of the mari
 });
 
 test('the sites: the mouth\'s first (its start and facing), South Lake\'s second; ?fwsouth=0 leaves the mouth\'s alone', () => {
-  const two = fireworksSites(parseV2Flags('')), one = fireworksSites(parseV2Flags('?fwsouth=0'));
+  const two = fireworksSites(parseV2Flags('?fwnorth=0')), one = fireworksSites(parseV2Flags('?fwsouth=0&fwnorth=0'));
   assert.deepEqual(two.map((s) => s.id), ['mouth', 'south']);
   assert.deepEqual(one.map((s) => s.id), ['mouth']);
-  assert.deepEqual(two[0].centre, fireworksSite(parseV2Flags('')).centre);
+  assert.deepEqual(two[0].centre, fireworksSite(parseV2Flags('?fwnorth=0')).centre);
   const B = lakeBarges(two);
   assert.equal(B.length, 4); assert.deepEqual(B.map((b) => b.site), [0, 0, 1, 1]);
 });
 
 test('timing: the same evening and 21:44 start; South Lake\'s shells 15 show s later (21:45 on the day clock), its finale after the mouth\'s', () => {
-  const sites = fireworksSites(parseV2Flags('')), show = lakeShow(1, { sites });
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), show = lakeShow(1, { sites });
   const by = (k) => show.events.filter((e) => e.site === k);
   const first = (k) => Math.min(...by(k).map((e) => e.t)), last = (k) => Math.max(...by(k).map((e) => e.burst));
   assert.ok(Math.abs(first(1) - first(0) - SOUTH.offsetS) < 1e-6, 'South Lake\'s first shell offsetS after the mouth\'s');
@@ -72,7 +72,7 @@ test('timing: the same evening and 21:44 start; South Lake\'s shells 15 show s l
 });
 
 test('seed independence: South Lake\'s show is its own script, not the mouth\'s shifted; deterministic', () => {
-  const sites = fireworksSites(parseV2Flags('')), show = lakeShow(1, { sites });
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), show = lakeShow(1, { sites });
   const a = siteShow(show, 0, sites).events, b = siteShow(show, 1, sites).events;
   const shifted = a.map((e) => `${(e.t + SOUTH.offsetS).toFixed(3)}|${e.type}|${e.colour}`), own = new Set(b.map((e) => `${e.t.toFixed(3)}|${e.type}|${e.colour}`));
   const same = shifted.filter((k) => own.has(k)).length;
@@ -83,15 +83,15 @@ test('seed independence: South Lake\'s show is its own script, not the mouth\'s 
 });
 
 test('the mouth\'s show alone is gameShow\'s own script (one site: nothing changes for it)', () => {
-  const [mouth] = fireworksSites(parseV2Flags('?fwsouth=0'));
+  const [mouth] = fireworksSites(parseV2Flags('?fwsouth=0&fwnorth=0'));
   assert.deepEqual(lakeShow(1, { sites: [mouth] }), gameShow(1, { barges: mouth.barges }));
-  const sites = fireworksSites(parseV2Flags('')), split = siteShow(lakeShow(1, { sites }), 0, sites).events;
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), split = siteShow(lakeShow(1, { sites }), 0, sites).events;
   const own = gameShow(1, { barges: mouth.barges }).events;
   assert.deepEqual(split.map((e) => [e.t, e.type, e.seed, e.barge]), own.map((e) => [e.t, e.type, e.seed, e.barge]), 'the joined script keeps the mouth\'s shells as they were');
 });
 
 test('the far show\'s cheap draw: from the marina the mouth\'s shells keep FAR.stars stars and no flash; South Lake\'s whole', () => {
-  const sites = fireworksSites(parseV2Flags('')), barges = lakeBarges(sites), show = lakeShow(1, { sites });
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), barges = lakeBarges(sites), show = lakeShow(1, { sites });
   const M = MARINA_ROUTE.entrance;
   const run = (eye) => {
     const st = createShowState({ show, barges, scale: 2.2 });
@@ -115,7 +115,7 @@ test('the far show\'s cheap draw: from the marina the mouth\'s shells keep FAR.s
 });
 
 test('sound: each show heard from its own barges, the far one late by its distance', () => {
-  const sites = fireworksSites(parseV2Flags('')), show = lakeShow(1, { sites }), M = MARINA_ROUTE.entrance;
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), show = lakeShow(1, { sites }), M = MARINA_ROUTE.entrance;
   const L = { x: M[0], y: 2, z: M[1] - 50 };
   const bang = (k) => {
     const sub = siteShow(show, k, sites), e = sub.events.find((q) => !q.ground && q.burst > 60);
@@ -130,7 +130,7 @@ test('sound: each show heard from its own barges, the far one late by its distan
 });
 
 test('solids: each barge\'s patrol boats on its own viewer\'s side', () => {
-  const sites = fireworksSites(parseV2Flags('')), barges = lakeBarges(sites);
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), barges = lakeBarges(sites);
   const S = createSolids({ barges, toward: sites[0].toward, wet: null, sailboats: [] });
   const M = MARINA_ROUTE.entrance;
   const patrols = S.bodies.filter((b) => b.kind === 'patrol' && b.barge >= 2);
@@ -141,7 +141,7 @@ test('solids: each barge\'s patrol boats on its own viewer\'s side', () => {
 // (the plug-in's facing is showStartHeading on the nearer site's middle; the plug-in needs a GPU, so the sites are checked here)
 test('the nearer show: from the marina South Lake\'s, from the mouth\'s own start the mouth\'s', async () => {
   const { showStartHeading, facingShow, SHOW_START } = await import('../sim/fireworksSite.js');
-  const sites = fireworksSites(parseV2Flags('')), M = MARINA_ROUTE.entrance;
+  const sites = fireworksSites(parseV2Flags('?fwnorth=0')), M = MARINA_ROUTE.entrance;
   const near = (x, z) => sites.reduce((m, s) => (Math.hypot(s.centre[0] - x, s.centre[1] - z) < Math.hypot(m.centre[0] - x, m.centre[1] - z) ? s : m));
   assert.equal(near(M[0], M[1] - 100).id, 'south');
   assert.equal(near(SHOW_START.x, SHOW_START.z).id, 'mouth');
