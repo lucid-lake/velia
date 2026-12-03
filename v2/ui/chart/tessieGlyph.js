@@ -9,9 +9,9 @@ export const TESSIE_GLYPH = Object.freeze({
   d: 'M7 10 C6.4 6.6 6.8 4.2 5.7 3.1 C4.6 2.2 3 2.5 2.3 3.7 L3.7 4.3 M9.6 10 C9.9 6.5 13.3 6.5 13.6 10 M15.2 10 C15.5 7.5 18.1 7.5 18.4 10 M1 11.7 q1.9 -1.5 3.8 0 t3.8 0 t3.8 0 t3.8 0 t3.8 0 t3.8 0',
 });
 // the DOM mark: an inline svg 11 px tall in the text's ink, titled and labelled for assistive tech
-export const tessieGlyphSvg = (cls = 'tg', hPx = 11) => {
+export const tessieGlyphSvg = (cls = 'tg', hPx = 11, sw = 1.25) => {
   const G = TESSIE_GLYPH;
-  return `<svg class="${cls}" viewBox="0 0 ${G.w} ${G.h}" width="${+(hPx * G.w / G.h).toFixed(1)}" height="${hPx}" role="img" aria-label="${G.title}" focusable="false"><title>${G.title}</title><path d="${G.d}" fill="none" stroke="currentColor" stroke-width="${G.stroke}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 ${G.w} ${G.h}" width="${+(hPx * G.w / G.h).toFixed(1)}" height="${hPx}" role="img" aria-label="${G.title}" focusable="false"><title>${G.title}</title><path d="${G.d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 };
 // the canvas mark: drawn at (x, y) = the glyph's left and baseline-bottom, hPx tall, in the context's current stroke style; returns its
 // width. lwPx: the stroke's width in px (a wider one under it: the name's outline)

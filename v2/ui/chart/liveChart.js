@@ -57,7 +57,8 @@ import { drawSailorIcon } from './sailorGlyphs.js';   // Depth and Marks: contou
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
-import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
+import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg } from './tessieGlyph.js';
+import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
@@ -68,6 +69,7 @@ import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js'
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
+import { CSS } from './chartCss.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
 // the sheets past the bay (ground.js SHEETS), drawn under the bay's ground: the lake's at once, the south's when sheetWanted says
@@ -111,69 +113,6 @@ const NOTE_INK = 0.8;   // a sighting's note: quieter than a name (0.92), a penc
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
 export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
 
-const CSS = `
-.lkc{position:relative;overflow:hidden;background:rgb(228 218 198);touch-action:none;user-select:none;-webkit-user-select:none;outline:none;-webkit-tap-highlight-color:transparent}
-.lkc>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-/* the chart's own controls and cards in the menu card's colours, by day and by night (the night's red inks are not the chart's): the
-   paper (#E4DAC6) with a navy hairline and navy ink for a control, the amber fill with navy ink for what is primary or chosen */
-.lkc,:root[data-lk-theme=night] .lkc{--lk-cream:28 35 64;--lk-brand-navy:228 218 198;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);
-  --lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);--lk-glass:rgb(228 218 198 / .92);--lk-glass-dense:rgb(228 218 198 / .96);
-  --lk-glass-edge:rgb(28 35 64 / .4);--lk-shade:60 48 28}
-.lkc .lkc-card .go.go,.lkc .lkc-card .go.go:hover,.lkc .lkc-card .go.go:focus-visible{color:#1c2340;background:rgb(247 192 96);border-color:rgb(28 35 64 / .55)}
-.lkc .lkc-card .go.go:hover{background:rgb(236 174 66)}
-.lkc .lkc-card .go.go:focus-visible{outline:2px solid #1c2340;outline-offset:2px}
-.lkc .lkc-card .say.say{color:#6f4800}   /* a refusal: the amber's dark brown on the paper (5.8:1) */
-.lkc .lkp-boat{--lk-cream:239 230 210;--lk-brand-navy:28 35 64}   /* the boat drawn on the water keeps her cream on a navy rim */
-.lkc[data-glass]{background:transparent}
-.lkc:focus-visible{box-shadow:inset 0 0 0 2px rgb(var(--lk-cream) / .42)}
-.lkc .lkc-card{position:absolute;z-index:2;box-sizing:border-box;width:220px;display:flex;flex-direction:column;gap:7px;padding:12px 14px 14px;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:var(--lk-line,1px) solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 6px 24px rgb(var(--lk-shade) / .5)}
-.lkc .lkc-card[hidden]{display:none}
-.lkc .lkc-card[data-first=startNear]{width:256px}
-.lkc .lkc-card .t{font:500 15px/1.2 var(--lk-font);letter-spacing:.02em}
-.lkc .lkc-card .w{font:400 15px/1.3 var(--lk-ui);color:var(--lk-ink-soft)}
-.lkc .lkc-card .w:empty{display:none}
-.lkc .lkc-card .go{appearance:none;align-self:flex-start;min-height:32px;font:500 15px/1 var(--lk-ui);color:rgb(var(--lk-amber));background:none;
-  border:1px solid rgb(var(--lk-amber) / .95);border-radius:999px;padding:0 1em;cursor:pointer;letter-spacing:.01em}
-.lkc .lkc-card .go[hidden]{display:none}
-.lkc .lkc-card .go:hover,.lkc .lkc-card .go:focus-visible{background:rgb(var(--lk-amber) / .14);outline:none}
-.lkc .lkc-card .say{font:italic 400 15px/1.3 var(--lk-ui);color:rgb(var(--lk-amber))}
-.lkc .lkc-card .say:empty{display:none}
-.lkc[data-touch] .lkc-card .go{min-height:44px}
-.lkc .lkc-card .more{display:flex;flex-wrap:wrap;gap:2px 14px}
-.lkc .lkc-card .more:empty{display:none}
-.lkc .lkc-card .more button{appearance:none;background:none;border:0;padding:0;min-height:28px;cursor:pointer;font:500 15px/1 var(--lk-ui);color:var(--lk-ink-soft);
-  text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgb(var(--lk-cream) / .35)}
-.lkc .lkc-card .more button:hover,.lkc .lkc-card .more button:focus-visible{color:var(--lk-ink);outline:none;text-decoration-color:rgb(var(--lk-cream) / .8)}
-.lkc[data-touch] .lkc-card .more button{min-height:44px}
-.lkc>canvas{cursor:crosshair}
-.lkc[data-drag]>canvas{cursor:grabbing}
-.lkc .lkc-ctl{position:absolute;z-index:1;right:16px;bottom:52px;display:flex;flex-direction:column;align-items:center;gap:8px}
-.lkc .lkc-zb{width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;font:400 20px/1 var(--lk-ui);
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
-.lkc .lkc-zb:hover,.lkc .lkc-zb:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
-.lkc[data-touch] .lkc-zb{width:44px;height:44px;font-size:24px}
-.lkc .lkc-hint{position:absolute;z-index:1;right:64px;bottom:40px;white-space:nowrap;pointer-events:none;font:italic 400 15px/1 var(--lk-font);letter-spacing:.03em;
-  color:rgb(28 35 64);text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8);opacity:0;transition:opacity .6s var(--lk-ease)}
-.lkc .lkc-hint[data-on]{opacity:1}
-.lkc[data-touch] .lkc-hint{bottom:18px}
-.lkc .lkc-rc{position:static;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
-.lkc .lkc-rc[hidden]{display:none}
-.lkc .lkc-rc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
-.lkc .lkc-rc:hover,.lkc .lkc-rc:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
-.lkc[data-touch] .lkc-rc{width:44px;height:44px}
-/* the controls (the layers switch, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water,
-   the chart's sand and navy over the land and the paper past the chart's edge (tintCtl: a depth read under each, a few a second) */
-.lkc .lkc-ctl>[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
-.lkc .lkc-ctl>button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
-.lkc .lkc-ctl>[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
-.lkc .lkc-ctl>button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
-.lkc .lkc-ctl>*{transition:color .25s,background-color .25s,border-color .25s}
-/* the lit choice: the thumb takes the ink (cream on navy, navy on sand), its icon the ground's colour */
-.lkc .lkc-ctl>.lkc-lsw[data-under=water] button[aria-checked=true]{color:#1c2340}
-.lkc .lkc-ctl>.lkc-lsw[data-under=land] button[aria-checked=true]{color:rgb(239 230 210)}
-`;
 const RC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
@@ -263,7 +202,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
   const cv = document.createElement('canvas'); el.appendChild(cv);
   const card = document.createElement('div'); card.className = 'lkc-card'; card.hidden = true; card.setAttribute('role', 'dialog');
-  card.innerHTML = '<b class="t"></b><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';
+  card.innerHTML = '<span class="hd"><b class="t"></b><span class="lg"></span></span><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';
   el.appendChild(card);
   const rc = document.createElement('button'); rc.type = 'button'; rc.className = 'lkc-rc'; rc.hidden = true; rc.innerHTML = RC_SVG;
   rc.title = 'Back to the boat (Home)'; rc.setAttribute('aria-label', 'Back to the boat');
@@ -271,7 +210,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const zin = zb('+', 'Zoom in'), zout = zb('\u2212', 'Zoom out');
   const ctl = document.createElement('div'); ctl.className = 'lkc-ctl'; ctl.append(zin, zout, rc); el.appendChild(ctl);   // + and − stacked over the recentre chip (bottom right)
   const hintEl = document.createElement('p'); hintEl.className = 'lkc-hint'; hintEl.setAttribute('role', 'status'); el.appendChild(hintEl);
-  const cardT = card.querySelector('.t'), cardW = card.querySelector('.w'), cardGo = card.querySelector('.go'), cardSay = card.querySelector('.say'), cardMore = card.querySelector('.more');
+  const cardT = card.querySelector('.t'), cardW = card.querySelector('.w'), cardLg = card.querySelector('.lg'), cardGo = card.querySelector('.go'), cardSay = card.querySelector('.say'), cardMore = card.querySelector('.more');
 
   let S = SIZES[size] ?? SIZES.play, curMode = mode, ins = { left: 0, right: 0, top: 0, bottom: 0, ...insets };
   const freeIns = () => (size === 'play' ? null : ins);   // the menu's and the entrance's clamp hold the free part (past the panel) inside the extent
@@ -493,9 +432,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // its name off its own mark: 5 px past it to the side, a line's half height and the layout's pad past it above and below (her dive
       // spot's ring and the harbour's are wider)
       if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 5 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
-        // closer in, its own name with its activity's logo after it: Tessie's on her water (Off Fannette), else the sloop's; her
-        // lens's pins carry her logo in their ring
-        out.push({ id: `n-${r.id}`, text: r.name, mark: lens.id === 'tessie' ? '' : r.mark ? 'Tessie' : 'Sail', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'land', must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
+        // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
+        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'land', must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
@@ -541,9 +479,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   const isStart = (n) => !!n.must, weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
+    const key = `${n.id}|${n.text}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -925,7 +863,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
     if (curMode === 'entrance' && r.kind !== 'birthplace') pendingDest = (r.action ?? r.actions?.[0]) === 'startNear' ? destOf(r) : null;
-    cardT.textContent = r.name; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
+    cardT.textContent = r.name; cardLg.innerHTML = r.kind === 'birthplace' ? `${sailGlyphSvg('sg', 17)}${r.mark ? tessieGlyphSvg('tg', 17, 1.5) : ''}` : ''; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
     const first = r.action ?? r.actions?.[0] ?? null;
     cardGo.hidden = !first; cardGo.textContent = first ? WORDS[first] : ''; cardGo.dataset.act = first ?? ''; card.dataset.first = first ?? '';   // the entrance's Start nearby and sail here: a wider card, the button on one line
     cardMore.replaceChildren(...(r.actions ?? []).slice(1).map((a) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.act = a; b.textContent = WORDS[a]; return b; }));
