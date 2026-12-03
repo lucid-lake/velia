@@ -12,6 +12,8 @@ Builds into .cache/terrain/far/ (git-ignored; the bake reads them):
 The grid is the world frame's (the game's transverse Mercator, x east, z south), sampled per texel centre: heights bilinear,
 cover nearest. Unlike the game's grids nothing is clamped: land under the lake's surface (Carson Valley, Truckee) keeps its height.
   .venv/bin/python -I tools/terrain/build_far.py [--fetch-only] [--mpp 48]
+With --patches: the ski resorts' sharp ground (v2/ui/chart/pistesData.js PISTE_BAKE boxes plus PATCH_MARGIN, 3DEP at 10 m in UTM
+tiles, sampled to PATCH_MPP on the world grid, the cover from the far fetch's NLCD) into .cache/terrain/far/patch-<id>-{h.f32,c.u8,.json}.
 """
 import argparse, glob, json, os, subprocess, sys
 import numpy as np
@@ -106,13 +108,51 @@ def build(raw, out, box, w, h, mpp, sources):
           ', '.join(f'{n} {np.mean(cls == i):.0%}' for i, n in enumerate(names) if np.mean(cls == i) > 0.005))
 
 
+PATCH_MPP, PATCH_MARGIN = 12, 700
+
+
+def patches(raw, out):
+    import re
+    text = open(os.path.join(REPO, 'v2', 'ui', 'chart', 'pistesData.js')).read()
+    bake = json.loads(re.search(r'PISTE_BAKE = (\{.*\});', text).group(1))
+    nl = rasterio.open(os.path.join(raw, 'nlcd_far_land_cover.tif'))
+    lut = np.zeros(256, np.uint8)
+    for k, v in NLCD_MAP.items():
+        lut[k] = v
+    for r in bake['resorts']:
+        B, m = r['box'], PATCH_MARGIN
+        x0, z0 = (B['x0'] - m) // PATCH_MPP * PATCH_MPP, (B['z0'] - m) // PATCH_MPP * PATCH_MPP
+        w, h = int(-(-(B['x1'] + m - x0) // PATCH_MPP)), int(-(-(B['z1'] + m - z0) // PATCH_MPP))
+        box = {'x0': x0, 'z0': z0, 'x1': x0 + w * PATCH_MPP, 'z1': z0 + h * PATCH_MPP}
+        e0, n0, e1, n1 = corners(box, 300, 'EPSG:26910')
+        e0, n0, e1, n1 = int(e0 // 10 * 10), int(n0 // 10 * 10), int(-(-e1 // 10) * 10), int(-(-n1 // 10) * 10)
+        tif = os.path.join(raw, f'dem10m_patch_{r["id"]}.tif')
+        curl(f'{SVC}?bbox={e0},{n0},{e1},{n1}&bboxSR=26910&imageSR=26910&size={(e1 - e0) // 10},{(n1 - n0) // 10}&format=tiff&pixelType=F32'
+             f'&noData=-9999&interpolation=RSP_BilinearInterpolation&f=image', tif)
+        src = rasterio.open(tif); dem = src.read(1).astype(np.float64); T = src.transform
+        xs = box['x0'] + (np.arange(w) + 0.5) * PATCH_MPP; zs = box['z0'] + (np.arange(h) + 0.5) * PATCH_MPP
+        X, Z = np.meshgrid(xs, zs)
+        E, N = Transformer.from_crs(PROJ, 'EPSG:26910', always_xy=True).transform(X, -Z)
+        hgt = ndimage.map_coordinates(dem, [(N - T.f) / T.e - 0.5, (E - T.c) / T.a - 0.5], order=1, mode='nearest') - Y0
+        A, Bn = Transformer.from_crs(PROJ, nl.crs, always_xy=True).transform(X, -Z)
+        band, Tn = nl.read(1), nl.transform
+        cls = lut[band[np.clip(((Bn - Tn.f) / Tn.e).astype(int), 0, band.shape[0] - 1), np.clip(((A - Tn.c) / Tn.a).astype(int), 0, band.shape[1] - 1)]]
+        hgt.astype('<f4').tofile(os.path.join(out, f'patch-{r["id"]}-h.f32')); cls.astype(np.uint8).tofile(os.path.join(out, f'patch-{r["id"]}-c.u8'))
+        json.dump({'id': r['id'], 'box': box, 'mpp': PATCH_MPP, 'w': w, 'h': h, 'dem': f'{SVC} (UTM 10N, 10 m, bbox {e0},{n0},{e1},{n1})'},
+                  open(os.path.join(out, f'patch-{r["id"]}.json'), 'w'))
+        print(f'patch {r["id"]}: {w}x{h} @ {PATCH_MPP} m, h {hgt.min():.0f}..{hgt.max():.0f} m')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--raw', default=os.path.join(REPO, '.cache', 'terrain', 'raw', 'far'))
     ap.add_argument('--out', default=os.path.join(REPO, '.cache', 'terrain', 'far'))
     ap.add_argument('--mpp', type=float, default=48)
     ap.add_argument('--fetch-only', action='store_true')
+    ap.add_argument('--patches', action='store_true', help='the ski resorts\' sharp ground only')
     a = ap.parse_args()
+    if a.patches:
+        return patches(a.raw, a.out)
     box, w, h = box_of(a.mpp)
     sources = fetch(a.raw, box)
     if not a.fetch_only:

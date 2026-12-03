@@ -10,10 +10,11 @@ import { FAR, EXTENT } from '../ui/chart/ground.js';
 
 const FILE = new URL('../assets/chart/pistes.json', import.meta.url);
 
-test('the resorts: Heavenly, Homewood, Diamond Peak, Palisades Tahoe and Alpine Meadows, each inside the chart\'s range; Mt Rose is not', () => {
+test('the resorts: Heavenly, Homewood, Diamond Peak, Palisades Tahoe, Alpine Meadows and Northstar, each inside the chart\'s range; Mt Rose and Sugar Bowl are not', () => {
   const ids = PISTE_BAKE.resorts.map((r) => r.id);
-  assert.deepEqual(ids, ['heavenly', 'homewood', 'diamond-peak', 'palisades', 'alpine']);
+  assert.deepEqual(ids, ['heavenly', 'homewood', 'diamond-peak', 'palisades', 'alpine', 'northstar']);
   assert.ok(!ids.includes('mt-rose'), 'Mt Rose lies north of the far ground (its centre z -40.5 km, the range ends at -36 km)');
+  assert.ok(!ids.includes('sugar-bowl'), 'Sugar Bowl\'s area ends 1 km north of the range');
   const F = FAR.box;
   for (const r of PISTE_BAKE.resorts) {
     assert.ok(r.x > F.x0 && r.x < F.x1 && r.z > EXTENT.box.z0 && r.z < EXTENT.box.z1, `${r.name}: its name inside the drawn range`);
@@ -51,7 +52,7 @@ test('the culling: fetched only close over a resort; names at the overview and c
   assert.equal(pistesWanted({ cx: H.x, cz: H.z, mpp: 8 }, 1280, 720, PISTE_BAKE), true, 'close over Heavenly');
   assert.equal(pistesWanted({ cx: H.x, cz: H.z, mpp: 30 }, 1280, 720, PISTE_BAKE), false, 'the whole lake: no fetch');
   assert.equal(pistesWanted({ cx: 6000, cz: -18000, mpp: 8 }, 1280, 720, PISTE_BAKE), false, 'close, mid-lake: no resort in view');
-  assert.equal(resortNames(PISTE_BAKE, 29.4).length, 5, 'the whole lake at 3440 x 1440: the names');
+  assert.equal(resortNames(PISTE_BAKE, 29.4).length, 6, 'the whole lake at 3440 x 1440: the names');
   assert.equal(resortNames(PISTE_BAKE, 58.75).length, 0, 'the whole lake at 1280 x 720: too small to read');
   for (const n of resortNames(PISTE_BAKE, 10)) assert.ok(n.pri > 0 && n.kind === 'land', 'after the lake\'s names and the pins');
   assert.ok(PISTE.runMpp < PISTE.nameMpp && PISTE.loadMpp <= PISTE.runMpp);
@@ -60,13 +61,42 @@ test('the culling: fetched only close over a resort; names at the overview and c
 test('drawPistes: draws the resort in view and skips the ones out of it (a canvas stub counts the lines)', () => {
   const R = decodePistes(JSON.parse(readFileSync(FILE, 'utf8')));
   let segs = 0;
-  const g = { save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() { segs++; }, stroke() {}, setLineDash() {} };
+  const g = { save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() { segs++; }, stroke() {}, fill() {}, closePath() {}, setLineDash() {} };
   const H = PISTE_BAKE.resorts.find((r) => r.id === 'heavenly');
   const view = (cx, cz, mpp) => ({ cx, cz, mpp, toPx: (x, z, o) => { o[0] = 640 + (x - cx) / mpp; o[1] = 360 + (z - cz) / mpp; return o; } });
   const boxes = Object.fromEntries(PISTE_BAKE.resorts.map((r) => [r.id, r.box]));
   const n = drawPistes(g, view(H.x, H.z, 8), R, { w: 1280, h: 720, boxes });
   assert.equal(n, H.runs + H.lifts, 'Heavenly\'s runs and lifts, the others skipped');
   assert.ok(segs > 300);
+  const A = PISTE_BAKE.resorts.find((r) => r.id === 'alpine');
+  assert.equal(drawPistes(g, view(A.x, A.z, 8), R, { w: 1280, h: 720, boxes }) >= A.runs, true, 'Alpine Meadows: its area runs filled, its off-piste dashed');
+});
+
+// a run's code: no closed boundary drawn as a line; off-piste and area runs flagged
+test('the run codes: areas (any closed run) are fills, off-piste runs are flagged, no other run is closed', () => {
+  const R = decodePistes(JSON.parse(readFileSync(FILE, 'utf8')));
+  let areas = 0, off = 0;
+  for (const r of R) for (const run of r.runs) {
+    const p = run.pts, closed = p[0] === p[p.length - 2] && p[1] === p[p.length - 1];
+    if (run.area) { areas++; assert.ok(closed, 'an area is a closed ring'); } else if (closed) assert.fail(`${r.id}: a closed run drawn as a line`);
+    if (run.off) off++;
+  }
+  assert.ok(areas > 0 && off > 0, `${areas} areas, ${off} off-piste`);
+});
+
+// the resorts' sharp ground and the seam's bands: baked, small, lazy
+test('the patches and the seam: a 12 m patch a resort over its runs; two seam bands at the extent\'s edges; tens of kB at most', async () => {
+  const { PATCH_BAKE, SEAM_BAKE } = await import('../ui/chart/sheetData.js');
+  const { statSync } = await import('node:fs');
+  for (const r of PISTE_BAKE.resorts) {
+    const p = PATCH_BAKE[r.id];
+    assert.ok(p, `${r.name}: a patch`); assert.equal(p.mpp, 12);
+    assert.ok(p.box.x0 <= r.box.x0 && p.box.x1 >= r.box.x1 && p.box.z0 <= r.box.z0 && p.box.z1 >= r.box.z1, `${r.name}: the patch covers its runs`);
+    assert.ok(p.bytes < 60000, `${r.name}: ${p.bytes} B`);
+    assert.equal(statSync(new URL(`../assets/chart/patch-${r.id}-sunlit.webp`, import.meta.url)).size, p.bytes);
+  }
+  assert.equal(SEAM_BAKE.e.box.x1, EXTENT.box.x1); assert.equal(SEAM_BAKE.w.box.x0, EXTENT.box.x0);
+  for (const s of ['e', 'w']) assert.ok(SEAM_BAKE[s].bytes < 10000);
 });
 
 // the view may pan over the resorts (past the extent) at the zooms that show their runs; the zoom range and the overview do not change

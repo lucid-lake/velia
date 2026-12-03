@@ -49,7 +49,7 @@
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
-import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE } from './sheetData.js';
+import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortNames } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
@@ -80,7 +80,22 @@ const WIDE_URLS = Object.freeze({
   mid: new URL('../../assets/chart/far-tablet-sunlit.webp', import.meta.url).href,
   lite: new URL('../../assets/chart/wide-phone-sunlit.webp', import.meta.url).href,
 });
-const PISTES_URL = new URL('../../assets/chart/pistes.json', import.meta.url).href;   // the runs and lifts (pistes.js), fetched near a resort
+const PISTES_URL = new URL('../../assets/chart/pistes.json', import.meta.url).href;
+// the seam bands (ground.js SEAM: the far ground fading over the sheets at the extent's west and east edges), fetched with the far ground
+const SEAM_URLS = Object.freeze({
+  e: new URL('../../assets/chart/far-seam-e-sunlit.webp', import.meta.url).href,
+  w: new URL('../../assets/chart/far-seam-w-sunlit.webp', import.meta.url).href,
+});
+// each resort's sharp ground (12 m: ground.js finishPatch), fetched once the view rests near that resort at the runs' zoom
+const PATCH_URLS = Object.freeze({
+  heavenly: new URL('../../assets/chart/patch-heavenly-sunlit.webp', import.meta.url).href,
+  homewood: new URL('../../assets/chart/patch-homewood-sunlit.webp', import.meta.url).href,
+  'diamond-peak': new URL('../../assets/chart/patch-diamond-peak-sunlit.webp', import.meta.url).href,
+  palisades: new URL('../../assets/chart/patch-palisades-sunlit.webp', import.meta.url).href,
+  alpine: new URL('../../assets/chart/patch-alpine-sunlit.webp', import.meta.url).href,
+  northstar: new URL('../../assets/chart/patch-northstar-sunlit.webp', import.meta.url).href,
+});
+const PATCH_MPP = 24;   // the patches drawn at this zoom or closer (twice their 12 m)   // the runs and lifts (pistes.js), fetched near a resort
 const FAR_INK = 0.72;   // the far ground's names: quieter than the lake's own
 const WIDE_REST_MS = 600;   // the far ground's fetch waits for the view to rest past the extent this long
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
@@ -381,11 +396,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the resorts' runs and lifts: fetched once the view has rested near a resort at PISTE.loadMpp (WIDE_REST_MS, as the far ground);
   // never on a phone (about 13 kB compressed: the resorts' names alone there)
   let pistes = null, pistesAsked = false, pistesSince = -1, pistesDrawn = 0;
+  const imgOf = (im) => (im?.complete && im.naturalWidth ? im : null);
+  const newImg = (url) => { const im = new Image(); im.decoding = 'async'; im.src = url; im.onload = () => { dirty = true; }; return im; };
+  const seamImgs = {}, patchImgs = {};
   const pistesOn = wideTier !== 'lite', pisteBoxes = Object.fromEntries((PISTE_BAKE?.resorts ?? []).map((r) => [r.id, r.box]));
   // the pan's box: on a device with the far ground the view may pan over every resort's runs (Heavenly's and Diamond Peak's Nevada
   // sides, Palisades and Alpine Meadows west of the extent) at the zooms that show them; the zoom range stays the extent's; a phone
   // keeps the extent
-  const PAN = pistesOn ? Object.values(pisteBoxes).reduce((b, B) => ({ x0: Math.min(b.x0, B.x0 - 600), z0: Math.min(b.z0, B.z0 - 600), x1: Math.max(b.x1, B.x1 + 600), z1: Math.max(b.z1, B.z1 + 600) }), { ...EXTENT.box }) : null;
+  // (east and west only: north and south the far ground ends with the extent's strip, so the pan keeps the extent's)
+  const PAN = pistesOn ? Object.values(pisteBoxes).reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - 600), x1: Math.max(b.x1, B.x1 + 600) }), { ...EXTENT.box }) : null;
   const farNamesOn = () => wideTier !== 'lite' && !!wideOf() && view.mpp >= FAR_NAME_MPP;
   function wantSheets() {
     const v = { ...view }, lit = litAt();
@@ -401,9 +420,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         fetch(PISTES_URL).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) { pistes = decodePistes(j); dirty = true; } }).catch(() => {});
       }
     }
+    // a resort's patch: once its runs are asked for and the view rests over it at their zoom
+    if (pistesAsked && !anim && v.mpp <= PISTE.loadMpp && PATCH_BAKE) {
+      const hw = (W / 2) * v.mpp, hh = (H / 2) * v.mpp;
+      for (const [id, P2] of Object.entries(PATCH_BAKE)) {
+        if (patchImgs[id] || !PATCH_URLS[id]) continue;
+        const B = P2.box;
+        if (B.x1 > v.cx - hw && B.x0 < v.cx + hw && B.z1 > v.cz - hh && B.z0 < v.cz + hh) patchImgs[id] = newImg(PATCH_URLS[id]);
+      }
+    }
     if (!wideImg && wideSince >= 0 && now() - wideSince >= WIDE_REST_MS) {
       wideAt = { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H, t: Math.round(now()) };
       wideImg = new Image(); wideImg.decoding = 'async'; wideImg.src = WIDE_URLS[wideTier]; wideImg.onload = () => { dirty = true; };
+      if (wideTier !== 'lite' && SEAM_BAKE) for (const s of ['e', 'w']) seamImgs[s] = newImg(SEAM_URLS[s]);
     }
     for (const S of Object.values(SHEETS)) {
       if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
@@ -582,7 +611,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     for (const S of Object.values(SHEETS)) { const im = sheetOf(S.id); if (im && raster(im, S.box, S.mpp)) sheets.push(S.id); }
     const gd = groundOf();
     if (gd) { kind = gd.kind; raster(gd.src, GROUND.box, gd.mpp); }
+    // the seam: the far ground fading in over the sheets' last SEAM.m at the extent's west and east edges (no step at any zoom)
+    let seams = 0;
+    if (drawn.wide) for (const s of ['e', 'w']) { const im = imgOf(seamImgs[s]), b = SEAM_BAKE?.[s]; if (im && b && raster(im, b.box, b.mpp)) seams++; }
     g.restore();
+    drawn.seams = seams;
+    // the resorts' sharp ground over everything below (its edges and Tahoe's water clear), close enough to show it
+    let patches = 0;
+    if (v.mpp <= PATCH_MPP) for (const [id, b] of Object.entries(PATCH_BAKE ?? {})) { const im = imgOf(patchImgs[id]); if (im && raster(im, b.box, b.mpp)) patches++; }
+    drawn.patches = patches;
     drawn.sheets = sheets;
     // the resorts' runs and lifts (close enough to read), under the state line, the names and the pins
     pistesDrawn = pistes && v.mpp <= PISTE.runMpp ? drawPistes(g, v, pistes, { w, h, glass, boxes: pisteBoxes }) : 0;
@@ -606,7 +643,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let groundLayer = null, groundView = null, groundKey = '';
   const LT = [0, 0];
   function paintGround(g, v) {
-    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (wideOf() ? 'w' : '') + (pistes ? 'p' : '') + (groundOf()?.kind ?? '-');
+    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (wideOf() ? 'w' : '') + (pistes ? 'p' : '') + Object.values(seamImgs).filter(imgOf).length + Object.keys(patchImgs).filter((k) => imgOf(patchImgs[k])).join('') + (groundOf()?.kind ?? '-');
     const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
     const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
     let ox = 0, oy = 0;
@@ -1359,7 +1396,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', notes: drawn.notes.some((t) => t.shown) }).map((r) => r.word) : null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: !!wideImg, at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn }, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: !!wideImg, at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {

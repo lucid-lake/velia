@@ -1,7 +1,7 @@
 // The chart's ski runs and lifts (the wide map's resorts, 2026-12-02): OpenStreetMap's downhill pistes and aerialways round the
 // resorts inside the chart's drawn range (tools/v2-chart-pistes.py → v2/assets/chart/pistes.json; pistesData.js PISTE_BAKE), in a trail
 // map's language printed quietly: runs as fine lines in muted difficulty tones (green, blue, black; double black a little heavier),
-// lifts as thin navy lines with small end ticks. Drawn into the chart's kept ground layer (liveChart.js drawGround: no per-frame cost),
+// lifts as thin navy lines with small end ticks; off-piste runs (backcountry, freeride) dashed; a run mapped as an area a faint fill. Drawn into the chart's kept ground layer (liveChart.js drawGround: no per-frame cost),
 // under the names and the pins; the resorts' names are place names (resortNames), on the overview and closer. Plain JS: no DOM.
 //   PISTE                                   the zoom rules and the look
 //   pistesWanted(v, w, h, bake)             the geometry's fetch: the view at PISTE.loadMpp or closer over a resort's box
@@ -13,7 +13,7 @@ export const PISTE = Object.freeze({
   loadMpp: 12,     // the geometry fetched once the view rests this close over a resort (where the runs would draw)
   nameMpp: 45,     // the resorts' names at this zoom or closer (the whole lake on a 1920 or wider window; not at 1280's 58 m a pixel)
   colours: Object.freeze([[86, 132, 92], [60, 96, 148], [38, 42, 54], [38, 42, 54], [118, 110, 96]]),   // easy, intermediate, advanced, expert, unrated
-  runA: 0.82, liftA: 0.78, lift: Object.freeze([28, 35, 64]), tickPx: 3,
+  runA: 0.82, liftA: 0.78, areaA: 0.12, dash: Object.freeze([4, 3]), lift: Object.freeze([28, 35, 64]), tickPx: 3,
 });
 
 const overlaps = (B, x0, z0, x1, z1, m = 0) => B.x1 + m > x0 && B.x0 - m < x1 && B.z1 + m > z0 && B.z0 - m < z1;
@@ -31,8 +31,9 @@ const unflat = (f, o) => {
   for (let k = 1; k < n; k++) { x += f[o + 2 * k]; z += f[o + 2 * k + 1]; pts[2 * k] = x; pts[2 * k + 1] = z; }
   return pts;
 };
+// a run's code: its difficulty (0 easy … 3 expert, 4 unrated) + 8 off-piste + 16 an area
 export function decodePistes(json) {
-  return (json?.resorts ?? []).map((r) => ({ id: r.id, runs: r.runs.map((f) => ({ d: f[0], pts: unflat(f, 1) })), lifts: r.lifts.map((f) => unflat(f, 0)) }));
+  return (json?.resorts ?? []).map((r) => ({ id: r.id, runs: r.runs.map((f) => ({ d: f[0] & 7, off: !!(f[0] & 8), area: !!(f[0] & 16), pts: unflat(f, 1) })), lifts: r.lifts.map((f) => unflat(f, 0)) }));
 }
 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -43,17 +44,26 @@ export function drawPistes(g, v, resorts, { w, h, glass = 1, boxes = null } = {}
   for (const r of resorts) {
     const B = boxes?.[r.id];
     if (B && !overlaps(B, b.x0, b.z0, b.x1, b.z1, 200)) continue;
-    // the runs by difficulty, the unrated and the easiest first (the harder ones cross over them)
-    for (const d of [4, 0, 1, 2, 3]) {
-      g.beginPath();
-      for (const run of r.runs) {
-        if (run.d !== d) continue;
-        const p = run.pts;
-        for (let k = 0; k < p.length; k += 2) { v.toPx(p[k], p[k + 1], P); if (k) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); }
-        n++;
-      }
-      g.strokeStyle = rgba(PISTE.colours[d], PISTE.runA * glass); g.lineWidth = d === 3 ? lw * 1.6 : lw; g.stroke();
+    const path = (p, close) => { for (let k = 0; k < p.length; k += 2) { v.toPx(p[k], p[k + 1], P); if (k) g.lineTo(P[0], P[1]); else g.moveTo(P[0], P[1]); } if (close) g.closePath(); };
+    // the runs mapped as areas (a bowl, a glade): a faint fill in their difficulty's tone, no outline
+    for (const run of r.runs) {
+      if (!run.area) continue;
+      g.beginPath(); path(run.pts, true); g.fillStyle = rgba(PISTE.colours[run.d], PISTE.areaA * glass); g.fill(); n++;
     }
+    // the runs by difficulty, the unrated and the easiest first (the harder ones cross over them); off-piste dashed
+    for (const off of [false, true]) {
+      g.setLineDash(off ? PISTE.dash : []);
+      for (const d of [4, 0, 1, 2, 3]) {
+        g.beginPath();
+        let any = false;
+        for (const run of r.runs) {
+          if (run.area || run.d !== d || run.off !== off) continue;
+          path(run.pts, false); n++; any = true;
+        }
+        if (any) { g.strokeStyle = rgba(PISTE.colours[d], PISTE.runA * glass); g.lineWidth = off ? lw * 0.8 : lw; g.stroke(); }
+      }
+    }
+    g.setLineDash([]);
     // the lifts: a thin navy line, a small tick across each end
     g.beginPath();
     for (const p of r.lifts) {

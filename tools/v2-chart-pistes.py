@@ -9,7 +9,8 @@ Fetches (Overpass API, OpenStreetMap data, ODbL; cached in .cache/osm/, refetche
   v2/ui/chart/pistesData.js     PISTE_BAKE: each resort's id, name, label spot, box, counts; the file's sha-256 and bytes
   .venv/bin/python -I tools/v2-chart-pistes.py [--fetch]      (--check: exit 1 if the committed files differ from a rebuild)
 Difficulty: novice, easy -> 0 (green); intermediate -> 1 (blue); advanced -> 2 (black); expert, freeride, extreme -> 3 (double black);
-none -> 4 (a plain run). Lifts: every aerialway but a station or a zip line.
+none -> 4 (a plain run); + 8 off-piste (piste:grooming=backcountry, or freeride / extreme: drawn dashed); + 16 a run's area (any closed
+way: drawn as a faint fill, never an outline). Lifts: every aerialway but a station or a zip line.
 """
 import argparse, hashlib, json, math, os, subprocess, sys, time
 from pyproj import Transformer
@@ -31,6 +32,7 @@ RESORTS = [
     ('diamond-peak', 'Diamond Peak', 'way/467831000', (16095, -33382), 2500),
     ('palisades', 'Palisades Tahoe', 'relation/13336421', (-13094, -26483), 3500),
     ('alpine', 'Alpine Meadows', 'relation/6704136', (-11856, -21967), 3000),
+    ('northstar', 'Northstar', 'relation/7095958', (-3685, -33688), 3000),
 ]
 DIFF = {'novice': 0, 'easy': 0, 'intermediate': 1, 'advanced': 2, 'expert': 3, 'freeride': 3, 'extreme': 3}
 NO_LIFT = {'station', 'zip_line', 'goods', 'pylon'}
@@ -105,7 +107,12 @@ def build(force):
         rid = min(near)[1]
         pts = simplify(pts, TOL)
         if t.get('piste:type') == 'downhill':
-            own[rid]['runs'].append([DIFF.get(t.get('piste:difficulty', ''), 4)] + flat(pts))
+            code = DIFF.get(t.get('piste:difficulty', ''), 4)
+            if t.get('piste:grooming') == 'backcountry' or t.get('piste:difficulty') in ('freeride', 'extreme'):
+                code |= 8
+            if g[0] == g[-1]:   # a closed run is an area (a bowl, a learning area), with or without area=yes
+                code |= 16
+            own[rid]['runs'].append([code] + flat(pts))
         elif t.get('aerialway') and t['aerialway'] not in NO_LIFT:
             own[rid]['lifts'].append(flat(pts))
     resorts, bake = [], []
