@@ -65,6 +65,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The towns (10a, trimmed by the owner 2026-11-13: render/towns.js, towns/format.js, towns/wgsl.js) | `terrain.md` |
 | The buildings (Phase B of the South Lake birthplace: render/buildings.js, towns/buildings.js) | `terrain.md` |
 | The harbour in detail (docking phase 1, Lakeside Marina: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json) | `terrain.md` |
+| The other places in detail (Zephyr Cove, Tahoe City: render/places.js, render/placeMesh.js, assets/towns/place-*.json) | `terrain.md` |
 | the opening text (milestones M0 to M5e) | `overview.md` |
 | Run (commands, tools table, URL rows) | `run-and-tools.md` |
 | Architecture (the file tree) | `folder-tree.md` |

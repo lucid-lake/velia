@@ -16,14 +16,19 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { createPlaces } from './places.js';   // the other starts' places in the same pipeline (Zephyr Cove, Tahoe City)
 import { CRAFT } from './rentalCraft.js';
 // the rental craft's colours (sRGB): sun-faded yellow, orange, red, teal, olive, an old white, near-black (shafts, handles), tan
+// the beach fabrics (sRGB; the cloth part's colour index): solution-dyed acrylic and cotton as they are after a few summers, none
+// saturated, none white: navy, natural canvas, brick, forest, teal, ochre, a washed blue, terracotta, charcoal, sage, tan, a pop-up's
+// grey-white top, a faded royal blue, plum, light grey, burgundy
+export const CLOTH_HEX = Object.freeze([0x2f4059, 0xc4baa2, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0xab997a, 0xb3afa3, 0x40598a, 0x655063, 0x9d9e9a, 0x673037]);
 export const CRAFT_HEX = Object.freeze([0xc29b38, 0xb35a2c, 0x8e2f26, 0x2c6669, 0x55623a, 0xc9c5b8, 0x1f2022, 0xa8916c]);
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
 // draw); the look's numbers (a lit window's radiance, a lamp's, when the night's lights come on: the sun's elevation as sin)
 export const RANGE = Object.freeze({ full: 3000, lite: 1500, far: 25000, farPhone: 12000, buildK: 1.05 });   // far: the old towns' harbour ranges (render/towns.js RANGE)
-export const LOOK = Object.freeze({ berthRad: 0.05, winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
+export const LOOK = Object.freeze({ clothPass: 0.5, berthRad: 0.05, winRad: 0.065, lampRad: 0.08, headRad: 3.0, nightSin: [0.12, -0.04], litShare: 0.7, nightAmb: 0.25, skyNeutral: 0.6 });
 export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina's box middle (world m): the range tests
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
@@ -423,7 +428,61 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a *= 1.0 - 0.45 * step(0.9, nz(gu * vec2f(0.4, 2.2) + vec2f(p.x * 5.0, 0.0)));
         m.rough = 0.92; m.spec = 0.45; break;
       }
+      if (code == 4u) {   // a public pier's deck planks (0.19 m boards across the walk): sun-bleached grey-brown, each plank its own tone, the grain along
+                          // it, the walked middle paler and smoother, dark gaps, a nail line over each joist, a few newer replaced planks
+        let b = floor(uv.x / 0.19);
+        let g = nz(vec2f(uv.x * 28.0, uv.y * 1.6 + b * 3.7));
+        m.a = hexLin(0x7b6f60u) * (0.74 + 0.3 * hh(vec2f(b, 5.0))) * (0.82 + 0.26 * g);
+        m.a = mix(m.a, hexLin(0x8f7556u) * (0.85 + 0.2 * g), step(0.93, hh(vec2f(b, 17.0))) * 0.8);   // a plank replaced last season
+        m.a = mix(m.a, m.a * 1.14 + vec3f(0.006), (1.0 - smoothstep(0.3, 1.2, abs(uv.y))) * 0.5);   // the walked middle
+        m.a *= 1.0 - 0.8 * seam(uv.x, 0.19, 0.014);
+        m.a *= 1.0 - 0.35 * (1.0 - smoothstep(0.012, 0.03, abs(fract(uv.y / 0.6 + 0.5) - 0.5) * 0.6)) * step(abs(fract(uv.x / 0.19) - 0.5), 0.3) * (1.0 - smoothstep(0.1, 0.4, fwidth(uv.y / 0.6)));
+        m.rough = 0.93; m.spec = 0.4; break;
+      }
+      if (code == 5u) {   // a pier's framing under the deck (stringers, caps, braces): dark treated timber, the grain along it, checks
+        let g = nz(vec2f(uv.x * 1.3, uv.y * 30.0 + p.y * 9.0));
+        m.a = hexLin(0x3f352cu) * (0.75 + 0.35 * g) * (0.9 + 0.15 * hh(floor(vec2f(p.x + p.z, p.y) * 0.9)));
+        m.a = mix(m.a, m.a * 0.5, wet);
+        m.rough = 0.9; m.spec = 0.4; break;
+      }
       m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6;
+    }
+    case ${P.cloth}u: {   // beach fabric (render/placeMesh.js): code bits 0-3 the colour, bit 4 every other panel in natural canvas (uv.x: the panel's
+                          // index), bit 5 a towel (terry, woven bands along it; uv in m); uv.y on a canopy: 0 at the hub, 1 at the rim.
+                          // Solution-dyed acrylic and cotton after a few summers: faded most where the sun lands, the weave, soft folds between
+                          // the ribs, grime and damp along the rim
+      var pal = array<u32, 16>(${CLOTH_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
+      var c = hexLin(pal[code & 15u]);
+      let towel = (code & 32u) != 0u;
+      if ((code & 16u) != 0u && (u32(floor(uv.x)) & 1u) == 1u) { c = hexLin(pal[1]); }
+      if (towel) {
+        let band = smoothstep(0.42, 0.5, abs(fract(uv.x / 0.32 + hh(vec2f(f32(code), 3.0))) - 0.5)) * (1.0 - smoothstep(0.3, 0.9, fwidth(uv.x / 0.32)));
+        c = mix(c, mix(hexLin(pal[1]), c * 0.55, step(0.5, hh(vec2f(f32(code & 15u), 9.0)))), band * 0.85 * step(hh(vec2f(f32(code & 15u), 5.0)), 0.7));
+        c *= 0.86 + 0.2 * nz(uv * 7.0) ;
+        *n = normalize(*n + vec3f(nz(uv * 3.1) - 0.5, 0.0, nz(uv * 3.1 + vec2f(9.0)) - 0.5) * 0.5);   // the rumples it lies in
+        m.a = mix(c, hexLin(0xa49479u), smoothstep(0.62, 0.9, nz(uv * 5.0 + vec2f(4.0))) * 0.35);   // sand kicked over it
+        m.rough = 0.97; m.spec = 0.15;
+      } else {
+        let top = smoothstep(-0.1, 0.35, (*n).y);
+        c = mix(c, desat(c, 0.5) * 1.12 + vec3f(0.012), top * (0.3 + 0.25 * nz(p.xz * 1.3)));   // the sun's fading, uneven
+        c *= 0.9 + 0.12 * nz(p.xz * 3.0 + vec2f(p.y * 2.0));
+        c *= 1.0 - 0.07 * seam(p.x * 2.0 + p.z * 2.0 + p.y, 0.012, 0.004);   // the weave
+        c = mix(c, c * vec3f(0.74, 0.72, 0.66), smoothstep(0.8, 1.0, uv.y) * (0.35 + 0.4 * nz(vec2f(uv.x * 5.0, 1.0))));   // grime along the rim
+        let fr = fract(uv.x);
+        let t = normalize(cross(vec3f(0.0, 1.0, 0.0), *n) + vec3f(1e-5));
+        *n = normalize(*n + t * sin(fr * 6.2832) * 0.16 * smoothstep(0.15, 1.0, uv.y));   // the cloth bellies between two ribs
+        c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.035, min(fr, 1.0 - fr))) * (1.0 - smoothstep(0.02, 0.2, fwidth(uv.x)));   // the seam over each rib
+        m.a = c; m.rough = 0.94; m.spec = 0.2;
+      }
+    }
+    case ${P.tube}u: {   // a pole or a frame: code 0 anodised aluminium gone dull, 1 an ash pole (varnish weathered off), 2 powder-coated steel in a
+                         // chalked grey-white (a pop-up's legs), 3 dark steel, 4 a chair's or a cooler's moulded plastic (a chalked grey)
+      let v = vec2f(p.x * 5.0 + p.z * 5.0, p.y * 3.0);
+      m.a = hexLin(0x8f9193u) * (0.85 + 0.2 * nz(v)); m.rough = 0.42; m.metal = 0.55; m.spec = 0.9;
+      if (code == 1u) { m.a = hexLin(0x86694au) * (0.8 + 0.3 * nz(vec2f(v.x * 6.0, v.y * 0.5))); m.rough = 0.8; m.metal = 0.0; m.spec = 0.5; }
+      else if (code == 2u) { m.a = hexLin(0xa9a8a1u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.0; m.spec = 0.6; }
+      else if (code == 3u) { m.a = hexLin(0x2d2e2fu) * (0.85 + 0.25 * nz(v * 2.0)); m.rough = 0.6; m.metal = 0.3; m.spec = 0.7; }
+      else if (code == 4u) { m.a = hexLin(0x8b8a84u) * (0.86 + 0.16 * nz(v * 2.0)); m.rough = 0.7; m.metal = 0.0; m.spec = 0.4; }
     }
     default: {}
   }
@@ -501,6 +560,10 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
     let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
     let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
     col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
+    if (v.part == ${P.cloth}u && (v.code & 32u) == 0u) {   // a canopy's cloth passes a share of the sun: its shaded side glows in its own colour
+      let back = max(dot(-n, s), 0.0);
+      if (back > 0.001) { col += m.a * sunAt(p.y, s) * back * shadowAt(p + n * 0.3, back) * ${LOOK.clothPass.toFixed(2)} / PI; }
+    }
   }
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
@@ -584,6 +647,8 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
   drawBG = device.createBindGroup({ label: 'harbour', layout: drawBGL, entries: [{ binding: 0, resource: shadow.view }, { binding: 1, resource: shadow.sampler }, { binding: 2, resource: { buffer: shadow.buffer } }, { binding: 3, resource: { buffer: ubuf } }, { binding: 4, resource: { buffer: shadeU } }] });
   shBG = device.createBindGroup({ label: 'harbour-shadow', layout: shBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }, { binding: 1, resource: { buffer: ubuf } }] });
+  const places = createPlaces({ device, reg, frameBGL, frameStruct, sky, shadow, drawBGL, shBGL, hdrTarget, msaa, depthFormat, tier, ready, errors });
+  stats.places = places.stats;
   const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };
   // two levels: the tier's own mesh near (RANGE[tier]) and the lite one past it out to the far range (a phone's lite serves both)
   const levels = [{ tier, range, mesh: null, vbuf: null, ibuf: null }];
@@ -624,18 +689,20 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   const scratch = { V: new ArrayBuffer(DYN_CAP.verts * STRIDE), I: new Uint32Array(DYN_CAP.idx) };
   const inView = (box, vp) => (frustumPlanes(vp, planes), boxInFrustum(planes, box[0], box[1], box[2], box[3], box[4], box[5]));
   return {
-    stats, range, farRange, load,
+    stats, range, farRange, load, places,
     // a capture: the plan and the levels the eye needs before the first frame
-    async prime(eye = null) { if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
+    async prime(eye = null) { if (eye) await places.prime(eye); if (eye && !nearHarbour(eye, null, farRange)) return; await load(); for (const L of levels) if (plan && !L.mesh && (!eye || nearHarbour(eye, null, L.range))) build(L); },
     get near() { return near; }, get mesh() { return mesh; }, get level() { return drawn?.tier ?? null; },
     // the first view's check (engine/firstView.js): every level this eye needs is built and its pipelines serve (out of range, or a
     // failed load: nothing to wait for)
     settled(eye) {
+      if (!places.settled(eye)) return false;
       if (failed || !nearHarbour(eye, null, farRange)) return true;
       return !!plan && ready() && !levels.some((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK));
     },
     // eye: [x, y, z]; o: { t (s), dyn: { pose, lines, toWorld, mark } | null } (mark: the berth's outline, harbourMesh.js dynamicHarbour)
     update(eye, viewProj, o = {}) {
+      places.update(eye, viewProj, o.t ?? 0);
       if (!loadP && nearHarbour(eye, null, farRange)) load();
       // a level is built once the eye comes within its range (one a frame: the near one first)
       if (plan) { const L = levels.find((q) => !q.mesh && nearHarbour(eye, null, q.range === farRange ? q.range : q.range * RANGE.buildK)); if (L) build(L); }   // the near level a little ahead of its range; the far one at it
@@ -655,6 +722,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
       stats.draws = 1 + (dynCount ? 1 : 0) + (drawn.shadeN && near ? 1 : 0);
     },
     draw(pass, c) {
+      places.draw(pass, c);
       if (!drawn) return;
       const M = drawn.mesh;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
@@ -665,8 +733,9 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     },
     // the buildings and the canopy into the terrain's sun shadow map (the first shadowCount indices of the drawn level)
     shadowCaster: { draw(pass, c) {
-      const L = drawn; if (!L || !L.mesh.shadowCount || !ready()) return;
       frustumPlanes(shadow.matrix.vp, shPlanes);
+      places.shadowDraw(pass, c, shPlanes);
+      const L = drawn; if (!L || !L.mesh.shadowCount || !ready()) return;
       if (!boxInFrustum(shPlanes, L.mesh.box[0], L.mesh.box[1], L.mesh.box[2], L.mesh.box[3], L.mesh.box[4], L.mesh.box[5])) return;
       pass.setBindGroup(1, shBG); pass.setPipeline(reg.get('harbour-shadow'));
       pass.setVertexBuffer(0, L.vbuf); pass.setIndexBuffer(L.ibuf, 'uint32'); pass.drawIndexed(L.mesh.shadowCount); c.calls++;

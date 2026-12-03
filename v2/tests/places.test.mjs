@@ -1,0 +1,82 @@
+// The other starts' places in the harbour's detail (render/placeMesh.js, render/places.js; tools/v2-places-bake.mjs): the plans match
+// their bake; each mesh builds with its parts in the order the draw needs; the beach gear has real sizes and no toy colours.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildPlace, earClip, PLACE, CLOTH } from '../render/placeMesh.js';
+import { PLACES, PLACE_RANGE, PLACE_CAST_WGSL } from '../render/places.js';
+import { PART, STRIDE } from '../render/harbourMesh.js';
+import { CLOTH_HEX, HARBOUR_WGSL } from '../render/harbour.js';
+import { bakePlaces, PLACE_FILES } from '../../tools/v2-places-bake.mjs';
+
+const plan = (id) => JSON.parse(readFileSync(PLACE_FILES[id], 'utf8'));
+const Z = plan('zephyr'), T = plan('tahoecity');
+
+test('the shipped plans are the bake\'s', async () => {
+  const fresh = await bakePlaces();
+  for (const id of Object.keys(PLACE_FILES)) assert.equal(readFileSync(PLACE_FILES[id], 'utf8'), fresh[id], `place-${id}.json`);
+});
+
+test('each place builds: what casts first, then what is seen from far, then the beach gear; inside its box', () => {
+  for (const [P, row] of [[Z, PLACES[0]], [T, PLACES[1]]]) {
+    assert.equal(P.id, row.id);
+    const M = buildPlace(P, { tier: 'full' }), L = buildPlace(P, { tier: 'lite' });
+    assert.equal(M.V.byteLength, M.verts * STRIDE);
+    assert.ok(M.shadowCount > 0 && M.shadowCount % 3 === 0 && M.shadowCount <= M.farCount && M.farCount % 3 === 0 && M.farCount < M.I.length, `${M.shadowCount} ≤ ${M.farCount} < ${M.I.length}`);
+    assert.ok(M.I.every((i) => i < M.verts), 'every index a vertex');
+    assert.ok(M.I.length / 3 < 110000 && L.I.length < M.I.length * 0.75, `${M.I.length / 3} triangles (lite ${L.I.length / 3})`);
+    const [x0, z0, x1, z1] = row.box;
+    assert.ok(M.box[0] >= x0 - 20 && M.box[3] <= x1 + 20 && M.box[2] >= z0 - 20 && M.box[5] <= z1 + 20, `the mesh ${M.box.map(Math.round)} inside the place's box`);
+    assert.ok(M.cast.count % 3 === 0 && M.cast.count > 60 && M.cast.V.length === M.cast.count * 6, 'the cast shadows\' outlines');
+    // a cast vertex: its height over its plane is real (under a canopy's peak), its plane's slope a beach's
+    for (let i = 0; i < M.cast.count; i++) { const h = M.cast.V[i * 6 + 1], gx = M.cast.V[i * 6 + 4], gz = M.cast.V[i * 6 + 5]; assert.ok(h >= 0 && h < 3.2 && Math.hypot(gx, gz) < 0.2); }
+    // the beach gear lies past farCount: no cloth before it
+    const part = new Uint8Array(M.V), far = new Set(); for (let k = 0; k < M.farCount; k++) far.add(part[M.I[k] * STRIDE + 16]);
+    assert.ok(!far.has(PART.cloth) || P.shore, 'no beach cloth in the far draw');   // (Zephyr's store has patio umbrellas: canopy parts, not cloth)
+    assert.ok(!far.has(PART.cloth));
+    const all = new Set(); for (let k = 0; k < M.verts; k++) all.add(part[k * STRIDE + 16]);
+    for (const k of ['cloth', 'tube', 'deck', 'pile', 'wall', 'roof']) assert.ok(all.has(PART[k]), `${P.id} has ${k}`);
+  }
+});
+
+test('Zephyr Cove: the pier on its bents with its head, shed, float and gangway; the store and the shack; the rental craft; a few real groups', () => {
+  const M = buildPlace(Z, { tier: 'full' }), c = M.counts;
+  assert.equal(c.buildings, 3, 'the store, the shack, the head\'s shed');
+  assert.ok(c.piles >= Z.pier.bents.length * 2 + 20, `${c.piles} log piles`);
+  assert.equal(c.gangways, 1); assert.ok(c.lamps >= 3 && c.kayaks >= 10 && c.pedalBoats === 4);
+  assert.equal(c.umbrellas + c.canopies, Z.groups.filter((g) => g[5] < 2).length);
+  assert.ok(c.umbrellas >= 15 && c.umbrellas <= 40 && c.canopies >= 5 && c.canopies <= 20, `${c.umbrellas} umbrellas, ${c.canopies} canopies: fewer than a carpet`);
+  assert.ok(c.chairs >= c.umbrellas && c.towels >= 60);
+  assert.ok(M.shade && M.shade.count > 10, 'the rental craft\'s contact shade');
+  // the deck's top at 2 m; nothing of the mesh under the bed's reach or over a lamp post
+  assert.ok(M.box[1] > -9 && M.box[4] < 12);
+});
+
+test('Tahoe City: OSM\'s dock outlines filled as decks, the breakwater, the fuel dock\'s kiosk, guide piles, Commons Beach\'s groups', () => {
+  const M = buildPlace(T, { tier: 'full' }), c = M.counts;
+  assert.ok(c.docks >= T.docks.length + T.walks.length + 1); assert.equal(c.fingers, T.fingers.length); assert.ok(c.fingers > 150, `${c.fingers} fingers`); assert.equal(c.piles, T.piles.length); assert.equal(c.buildings, 2, 'the kiosk, the pier\'s shed');
+  assert.ok(T.groups.length >= 6 && T.groups.length <= 20 && c.umbrellas >= 2);
+  // every outline is covered by its triangles (ear clipping: n − 2 a ring, the same area)
+  for (const ring of T.docks) {
+    const tris = earClip(ring), area = (q) => { let a = 0; for (let i = 0; i < q.length; i++) { const p = q[i], r = q[(i + 1) % q.length]; a += p[0] * r[1] - r[0] * p[1]; } return Math.abs(a) / 2; };
+    const sum = tris.reduce((s, [a, b, c2]) => s + area([ring[a], ring[b], ring[c2]]), 0);
+    // (an outline that crosses itself at a finger's root is covered twice there: no upper bound)
+    assert.ok(sum > 0.9 * area(ring) && tris.length >= 0.8 * (ring.length - 2), `a dock of ${ring.length} corners: ${tris.length} triangles, ${sum.toFixed(1)} of ${area(ring).toFixed(1)} m²`);
+  }
+});
+
+test('real sizes and no toy colours: a 2 m umbrella, a 3 m canopy; every cloth muted, none white, none saturated', () => {
+  assert.ok(PLACE.umbrella.R[0] >= 0.85 && PLACE.umbrella.R[1] <= 1.3 && PLACE.umbrella.H[1] <= 2.3 && PLACE.canopy.half === 1.5 && PLACE.chair.w < 0.65);
+  assert.equal(CLOTH_HEX.length, 16);
+  for (const h of CLOTH_HEX) {
+    const [r, g, b] = [(h >> 16) & 255, (h >> 8) & 255, h & 255], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    assert.ok(mx <= 200, `#${h.toString(16)}: no white, no bright cloth`);
+    assert.ok((mx - mn) / mx <= 0.65, `#${h.toString(16)}: not saturated`);
+  }
+  assert.ok((CLOTH.striped & 15) === 0 && (CLOTH.towel & 31) === 0);
+  assert.ok(PLACE_RANGE.draw > PLACE.propsM && PLACE_RANGE.load >= PLACE_RANGE.draw);
+  // the shaders name the new parts and the cast draw's plane
+  const w = HARBOUR_WGSL('struct Frame { x: f32 }');
+  assert.ok(w.includes(`case ${PART.cloth}u`) && w.includes(`case ${PART.tube}u`));
+  assert.ok(PLACE_CAST_WGSL('').includes('fn vs(@location(0) p: vec3f, @location(1) g: vec3f)'));
+});

@@ -29,6 +29,7 @@ export const PART = Object.freeze({
   rail: 13, terrace: 14, pole: 15, canopy: 17, pump: 18, rock: 19, lamp: 20, gangway: 21, concrete: 22, sheet: 23,
   timber: 24, door: 25, soffit: 26, core: 27,
   car: 28, tyre: 29, gravel: 30, path: 31, hull: 32, berth: 33,
+  cloth: 34, tube: 35,   // the other places' beach gear (render/placeMesh.js): a canopy's or a towel's fabric, a pole's or a frame's tube
 });
 // the codes the shore's parts carry (their colours: render/harbour.js): a roof's and a wall's finish, a car's paint, a craft's hull
 export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2 });
@@ -792,17 +793,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   }
 
   // ---- pack ----
-  const nv = S.P.length / 3, buf = new ArrayBuffer(nv * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let k = 0; k < nv; k++) {
-    const o = k * STRIDE;
-    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
-    const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
-    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = Math.max(-127, Math.min(127, Math.round(S.G[2 * k + 1] * TAG.eaveK)));
-    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = Math.max(0, Math.min(255, Math.round(S.G[2 * k] * TAG.groundK)));
-    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
-    for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
-  }
+  const { V: buf, verts: nv, box: bx } = packSink(S, ox, oz), lo = bx.slice(0, 3), hi = bx.slice(3);
   // the rental craft's contact shade (render/harbour.js): the ground grid under them (from the origin) and one record per craft
   let shade = null;
   if (craft?.grid && craft.shade.length) {
@@ -814,6 +805,23 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   }
   return { origin: [ox, oz], V: buf, I: new Uint32Array(S.I), verts: nv, shadowCount, box: [...lo, ...hi], counts, parts: S.A.filter((_, i) => i % 3 === 0), shade };
 }
+// a sink's vertices packed for the GPU (STRIDE bytes each) and their world box: { V, verts, box: [x0, y0, z0, x1, y1, z1] }
+export function packSink(S, ox, oz) {
+  const nv = S.P.length / 3, buf = new ArrayBuffer(nv * STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf), i8 = new Int8Array(buf);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < nv; k++) {
+    const o = k * STRIDE;
+    f[o / 4] = S.P[3 * k]; f[o / 4 + 1] = S.P[3 * k + 1]; f[o / 4 + 2] = S.P[3 * k + 2];
+    const n = norm3([S.N[3 * k], S.N[3 * k + 1], S.N[3 * k + 2]]);
+    i8[o + 12] = Math.round(n[0] * 127); i8[o + 13] = Math.round(n[1] * 127); i8[o + 14] = Math.round(n[2] * 127); i8[o + 15] = Math.max(-127, Math.min(127, Math.round(S.G[2 * k + 1] * TAG.eaveK)));
+    b[o + 16] = S.A[3 * k]; b[o + 17] = Math.round(Math.max(0, Math.min(1, S.A[3 * k + 1])) * 255); b[o + 18] = S.A[3 * k + 2] & 255; b[o + 19] = Math.max(0, Math.min(255, Math.round(S.G[2 * k] * TAG.groundK)));
+    f[o / 4 + 5] = S.U[2 * k]; f[o / 4 + 6] = S.U[2 * k + 1];
+    for (let c = 0; c < 3; c++) { const w = S.P[3 * k + c] + (c === 0 ? ox : c === 2 ? oz : 0); lo[c] = Math.min(lo[c], w); hi[c] = Math.max(hi[c], w); }
+  }
+  return { V: buf, verts: nv, box: [...lo, ...hi] };
+}
+// the builders the other places' meshes share (render/placeMesh.js: Zephyr Cove's beach and pier, Tahoe City's marina)
+export const KIT = Object.freeze({ makeSink, box, boxAB, cyl, logPile, tube, sagLine, floatingDock, gangway, cleat, pedestal, house, railingTimber, railing, strip, car, patioSet, fuelPump, dressGround, hash, norm3, cross, sub });
 // the ramp's slab as a sloped quad (part concrete; uv in metres)
 function gangwaySlab(S, r) {
   const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], hw = r.width / 2;
