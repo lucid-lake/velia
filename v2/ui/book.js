@@ -79,6 +79,9 @@ export const timeOf = (hour) => (Number.isFinite(hour) ? shipClock({ hour }).tim
 export function summaryLine(v) {
   if (!v) return '';
   const parts = [];
+  // the time on the ship's clock, as the rows read it (the game's day clock), else the voyage's own seconds
+  const dur = Number.isFinite(v.start) && Number.isFinite(v.h1) && v.h1 !== v.start ? ((((v.h1 - v.start) % 24) + 24) % 24) * 3600 : v.dur;
+  v = { ...v, dur };
   if (v.dur > 0) parts.push(v.dur >= 3600 ? `${Math.floor(v.dur / 3600)} h ${Math.round((v.dur % 3600) / 60)} min` : `${Math.max(1, Math.round(v.dur / 60))} min`);
   parts.push(`${((v.dist ?? 0) / NM).toFixed(1)} nm`);
   if (v.best > 0) parts.push(`best ${(v.best / KN).toFixed(1)} kn`);
@@ -88,7 +91,8 @@ const trackDist = (pts) => { let d = 0; for (let j = 1; j < pts.length; j++) d +
 
 // ---- the chart sketch: the bay's shore in ink, the lines in blue, a few names (pure: a string of SVG) ----
 const VB_W = 400, VB_H = 250;
-export function sketchSvg({ chart = null, lines = [], names = [], places = null, found = () => false, boat = null, w = VB_W, h = VB_H } = {}) {
+// fit 'line': the frame around the line (at least minSpan m across), the shore and the names inside it; else the bay and every line
+export function sketchSvg({ chart = null, lines = [], names = [], places = null, found = () => false, boat = null, w = VB_W, h = VB_H, fit = 'bay', minSpan = 1600 } = {}) {
   const B = chart?.bounds ?? { x0: -1150, x1: 1150, z0: -2000, z1: 2050 };
   const pts = lines.flatMap((l) => l.pts ?? []);
   let x0 = B.x0, x1 = B.x1, z0 = B.z0, z1 = B.z1;
@@ -96,7 +100,8 @@ export function sketchSvg({ chart = null, lines = [], names = [], places = null,
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
     for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
     const inBay = a > B.x0 - 2500 && b < B.x1 + 2500 && c > B.z0 - 2500 && d < B.z1 + 2500;
-    if (inBay) { x0 = Math.min(x0, a); x1 = Math.max(x1, b); z0 = Math.min(z0, c); z1 = Math.max(z1, d); }
+    if (fit === 'line') { const span = Math.max(minSpan, b - a, (d - c) * w / h) / 2, cx = (a + b) / 2, cz = (c + d) / 2; x0 = cx - span; x1 = cx + span; z0 = cz - span * h / w; z1 = cz + span * h / w; }
+    else if (inBay) { x0 = Math.min(x0, a); x1 = Math.max(x1, b); z0 = Math.min(z0, c); z1 = Math.max(z1, d); }
     else { const span = Math.max(1500, b - a, d - c) * 0.6, cx = (a + b) / 2, cz = (c + d) / 2; x0 = cx - span; x1 = cx + span; z0 = cz - span; z1 = cz + span; }
   }
   const pad = 0.06 * Math.max(x1 - x0, z1 - z0); x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
@@ -223,7 +228,7 @@ export function createLogBook({
       const lines = [];
       if (v.today) { const lt = lastTrack(); if (lt?.length > 1) lines.push({ pts: lt.map(([x, z]) => [x, z]), cls: 'old' }); }
       lines.push({ pts: v.track ?? [] });
-      const svg = sketchSvg({ chart, lines, names, places: chart?.places, found: (id) => allEntries().some((e) => e.id === id && e.foundAt), boat: v.live || v.today ? position() : null });
+      const svg = sketchSvg({ chart, lines: v.today ? lines : lines.filter((l) => l.cls !== 'old'), names, places: chart?.places, found: (id) => allEntries().some((e) => e.id === id && e.foundAt), boat: v.live || v.today ? position() : null, fit: (v.track?.length ?? 0) > 1 ? 'line' : 'bay' });
       const finds = v.finds ?? (v.today ? today : []);
       pages.push({ head: head('the bay', v.today || v.live ? `today, ${esc(vday)}` : esc(vday)),
         body: `<div class="lb-sketch" style="height:${Math.round(C.sketchH)}px">${svg}</div>${note ? `<div class="lb-note"><div class="lb-hand">${esc(note)}</div><div class="lb-sig">${esc(SIGN)}</div></div>` : ''}${v.live || v.today ? movedHtml() : ''}`,
@@ -354,10 +359,9 @@ export function createLogBook({
   }
   // the tabs take their short names when the long ones do not fit the fore-edge (a short window)
   function fitTabs() {
-    el.dataset.tabs = 'long';
-    const kids = [...tabsEl.children], gap = 4 * lay.s * Math.max(0, kids.length - 1);
-    const need = kids.reduce((n, c) => n + (c.classList.contains('lb-tab') ? c.scrollHeight : c.offsetHeight), 0) + gap;
-    if (need > tabsEl.clientHeight + 1) el.dataset.tabs = 'short';
+    const fits = () => { const kids = [...tabsEl.children], gap = parseFloat(getComputedStyle(tabsEl).rowGap) || 0;
+      return kids.reduce((n, c) => n + (c.classList.contains('lb-tab') ? c.scrollHeight : c.offsetHeight), 0) + gap * Math.max(0, kids.length - 1) <= tabsEl.clientHeight + 1; };
+    for (const k of ['long', 'short', 'tight']) { el.dataset.tabs = k; if (fits()) break; }
   }
   // a leaf turns from the spine: forward, the old right page over to the left showing the new left page on its back
   function turnLeaf(dir, prev) {

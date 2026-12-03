@@ -79,7 +79,7 @@ export function createVoyageLog({
     if (keepVoyage(v, K.minS)) { saved.list.push(strip(v)); saved.list = capList(saved.list, K); } else saved.next = Math.max(1, saved.next - 1);
     persist();
   }
-  const strip = (v) => ({ n: v.n, date: v.date, start: v.start, rows: v.rows, track: v.track, dist: Math.round(v.dist), best: +v.best.toFixed(2), dur: Math.round(v.dur), finds: v.finds });
+  const strip = (v) => ({ n: v.n, date: v.date, start: v.start, h1: v.h1 ?? v.start, rows: v.rows, track: v.track, dist: Math.round(v.dist), best: +v.best.toFixed(2), dur: Math.round(v.dur), finds: v.finds });
 
   function update() {
     const s = state?.(), t = simT();
@@ -93,7 +93,7 @@ export function createVoyageLog({
     // a jump of the boat (a new start, Tessie's water and back): this voyage ends where it was
     const last = cur.track.at(-1);
     if (Math.hypot(s.x - last[0], s.z - last[1]) > K.jumpM + (t - cur.lastTrackT) * 12) { end(); begin(s, t); return; }
-    cur.t1 = t; cur.dur = t - cur.t0;
+    cur.t1 = t; cur.dur = t - cur.t0; { const h = hour(); if (Number.isFinite(h)) cur.h1 = +h.toFixed(4); }
     ema += (Math.min(1, dt / 3)) * ((s.sog ?? 0) - ema); cur.best = Math.max(cur.best, ema);
     if (t - cur.lastTrackT >= K.trackS) { cur.dist += Math.hypot(s.x - last[0], s.z - last[1]); cur.track.push([Math.round(s.x), Math.round(s.z)]); cur.lastTrackT = t; if (cur.track.length > K.maxTrack * 2) cur.track = thin(cur.track, K.maxTrack); }
     // a new named place, held a few seconds (no flicker at a border)

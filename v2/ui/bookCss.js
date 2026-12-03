@@ -33,7 +33,7 @@ export const BOOK_CSS = `
 .lb-page.one{box-shadow:inset calc(12px*var(--s)) 0 calc(14px*var(--s)) calc(-10px*var(--s)) var(--lb-gutter)}
 .lb-page::after{content:'';position:absolute;top:0;bottom:0;left:calc(18px*var(--s));width:1px;background:var(--lb-margin);pointer-events:none}
 .lb-page.blank{background-image:repeating-linear-gradient(to bottom,transparent 0 calc(25px*var(--s)),var(--lb-rule) calc(25px*var(--s)) calc(26px*var(--s)));background-position:0 calc(60px*var(--s))}
-.lb-ph{flex:none;display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(30px*var(--s));margin-bottom:calc(8px*var(--s));padding-right:calc(22px*var(--s))}
+.lb-ph{flex:none;display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(30px*var(--s));margin-bottom:calc(8px*var(--s));padding-right:max(34px,calc(36px*var(--s)))}
 .lb-script{font:400 calc(28px*var(--s))/1 'Velia Script','Snell Roundhand',Georgia,serif;letter-spacing:0;white-space:nowrap}
 .lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}
 .lb-h{margin:0;font:500 calc(19px*var(--s))/1.2 'Velia Sub A',Georgia,serif;letter-spacing:.005em;white-space:nowrap}
@@ -59,7 +59,7 @@ table.lb-log th{white-space:nowrap;font:600 max(12.5px,calc(12.5px*var(--s)))/1 
 table.lb-log td{height:calc(30px*var(--s));padding:0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 table.lb-log td+td,table.lb-log th+th{border-left:1px solid var(--lb-col)}
 table.lb-log td.rm{font:italic 400 max(13px,calc(13px*var(--s)))/1 'Velia Hand',Georgia,serif}
-table.lb-log col.c-t{width:calc(46px*var(--s))}table.lb-log col.c-p{width:30%}table.lb-log col.c-w{width:calc(62px*var(--s))}table.lb-log col.c-c{width:calc(44px*var(--s))}
+table.lb-log col.c-t{width:max(50px,calc(46px*var(--s)))}table.lb-log col.c-p{width:30%}table.lb-log col.c-w{width:max(64px,calc(62px*var(--s)))}table.lb-log col.c-c{width:max(46px,calc(44px*var(--s)))}.lb[data-pw=wide] table.lb-log col.c-c{width:max(62px,calc(60px*var(--s)))}
 table.lb-log th .u{font:400 max(12px,calc(11px*var(--s))) 'Jost',sans-serif;letter-spacing:.02em;text-transform:none}
 table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1.15;padding-top:calc(3px*var(--s));padding-bottom:calc(3px*var(--s));overflow-wrap:anywhere}
 .lb-none{color:var(--lb-soft);padding-top:calc(10px*var(--s))}
@@ -146,9 +146,10 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-tab:hover{width:calc(38px*var(--s))}
 .lb-tab[aria-selected=true]{background:#F7C060;color:#1C2340;box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),2px 2px 4px rgb(0 0 0/.2);width:calc(40px*var(--s))}
 .lb-tab .sh{display:none}
-.lb[data-tabs=short] .lb-tab .lg{display:none}.lb[data-tabs=short] .lb-tab .sh{display:inline}
+.lb:is([data-tabs=short],[data-tabs=tight]) .lb-tab .lg{display:none}.lb:is([data-tabs=short],[data-tabs=tight]) .lb-tab .sh{display:inline}
 table.lb-log th .sh{display:none}.lb[data-pw=narrow] table.lb-log th .lg{display:none}.lb[data-pw=narrow] table.lb-log th .sh{display:inline}
 .lb-tabgap{flex:0 0 calc(10px*var(--s))}
+.lb[data-tabs=tight] .lb-tabs{top:6px;bottom:6px;gap:2px}.lb[data-tabs=tight] .lb-tab{padding:5px 0 5px 6px;font-size:11px;letter-spacing:.02em}.lb[data-tabs=tight] .lb-tabgap{flex-basis:5px}
 :root[data-hand=touch] .lb-tab{min-width:36px}
 /* the page turn: a leaf from the spine between sections, a cross-fade inside one; reduced motion: the fade */
 .lb-leaf{position:absolute;top:0;bottom:0;width:50%;transform-style:preserve-3d;z-index:5;pointer-events:none;transition:transform .45s cubic-bezier(.45,.05,.35,1)}
@@ -159,6 +160,9 @@ table.lb-log th .sh{display:none}.lb[data-pw=narrow] table.lb-log th .lg{display
 .lb-under{position:absolute;top:0;bottom:0;width:50%;z-index:4;pointer-events:none}
 .lb-spread.fade > .lb-page{animation:lb-fade .2s ease}
 @keyframes lb-fade{from{opacity:.25}to{opacity:1}}
+/* the top bar keeps stepping aside while the book is open, in every activity (as Tessie it otherwise stays) */
+html:has(.lk-log.lb[data-state=open]) .lk-view.lk-view,html:has(.lk-log.lb[data-state=opening]) .lk-view.lk-view{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+html:has(.lk-log.lb[data-state=open]) .lk-view.lk-view *,html:has(.lk-log.lb[data-state=opening]) .lk-view.lk-view *{pointer-events:none!important}
 .lb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.lk-log.lb{--lb-t:0s}.lb-book{transition:opacity .2s linear;transform:none}.lb-leaf{display:none}}
 `;
