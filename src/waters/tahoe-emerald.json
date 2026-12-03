@@ -195,8 +195,20 @@
         { "id": "n-tahoe-vista", "text": "Tahoe Vista", "x": 4270, "z": -31734, "cls": "B", "kind": "land" }
       ],
       "level": { "dir": "tahoecity", "full": "tahoecity.json", "phone": "tahoecity-phone.json", "photo": "photo/manifest.json" },
+      "kayaks": [
+        { "id": "kayak-tc-town", "lane": [[-2950, -23900], [-2880, -23930], [-2830, -23870], [-2900, -23830]], "colour": "red", "pfd": "yellow", "mate": { "colour": "yellow", "pfd": "red" } },
+        { "id": "kayak-tc-shelf", "lane": [[-2640, -23450], [-2560, -23400], [-2500, -23460], [-2580, -23500]], "colour": "orange", "pfd": "blue", "mate": { "colour": "green", "pfd": "orange" } }
+      ],
+      "sups": [
+        { "id": "sup-commons-beach", "lane": [[-3480, -23900], [-3500, -23840], [-3470, -23810], [-3450, -23870]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" } }
+      ],
+      "traffic": [
+        { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
+        { "id": "tc-runabout-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#8e2a1e", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },
+        { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2600, -23620], [-2720, -23950], [-2500, -24080], [-2450, -23760]] }
+      ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2400, "z": -23500, "look": [-3600, -23900], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2150, "z": -23850, "look": [-3350, -23750], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
       ]
     },
     {

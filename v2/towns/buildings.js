@@ -84,6 +84,8 @@ export const SETS = Object.freeze({
   // towers: the Stateline casino towers' massing (their glass bays, fins, balconies, crown boxes: tools/v2-buildings-pack.mjs
   // towerParts), always loaded and last, so the other sets' records keep their indices (their hashed colours and yards)
   towers: Object.freeze({ id: 'towers', file: 'buildings-towers.vbd.gz', always: true }),
+  // tahoecity: Tahoe City's boats (its buoy fields' moored boats and its marina's), loaded only for a start or a move inside its box
+  tahoecity: Object.freeze({ id: 'tahoecity', file: 'buildings-tahoecity.vbd.gz', box: Object.freeze([-7000, 1500, -27500, -20500]) }),
 });
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
