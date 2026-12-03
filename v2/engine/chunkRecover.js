@@ -24,3 +24,24 @@ export function chunkRecoverOk(env = globalThis) { try { env.sessionStorage.remo
 export function watchPreloadErrors(env = globalThis) {   // Vite fires this when a chunk's preload fails
   env.addEventListener?.('vite:preloadError', (ev) => { if (recoverFromChunkError(ev.payload ?? ev)) ev.preventDefault?.(); });
 }
+
+// A load that cannot go on (the engine's chunk or the card's UI chunk failed, and the one reload is spent or not a chunk error): the
+// page's first paint is already the menu card (tools/loading_shell.py), so it stands on its own (data-load-failed: the film and the bar
+// away, its controls dimmed) with one line and a Reload button, never a half-built card. Returns true when it showed it.
+export const FAILED_LINE = 'Couldn’t load Velia.';
+export function showLoadFailed(env = globalThis) {
+  try {
+    const doc = env.document, root = doc?.getElementById?.('lk-load');
+    if (!root || root.hasAttribute('data-load-failed')) return !!root;
+    const p = root.querySelector('p.lk-failed[hidden]') ?? root.querySelector('.lk-status')?.appendChild(doc.createElement('p'));
+    if (p) {
+      p.className = 'lk-failed'; p.hidden = false; p.setAttribute('role', 'alert'); p.textContent = `${FAILED_LINE} `;
+      const b = doc.createElement('button'); b.type = 'button'; b.textContent = 'Reload';
+      b.addEventListener('click', () => { try { env.sessionStorage?.removeItem(KEY); } catch { /* no store */ } env.location.reload(); });
+      p.appendChild(b);
+    }
+    root.setAttribute('data-load-failed', '');
+    root.removeAttribute('aria-busy');
+    return true;
+  } catch { return false; }
+}

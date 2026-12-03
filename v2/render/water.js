@@ -49,7 +49,7 @@ import { createFoamMap, FOAM_MAP_READ_WGSL, FOAM_MAP } from './web-ocean/foamMap
 
 export const C = LENGTHS.length, NN = N * N, LOOP = 300, LOG_N = 8;   // 4 cascades: 600 / 85 / 12 / 2.1 m
 // the gust look over the shallows (fsMain): its share k at the waterline, full past depth[1] m of water
-export const SHALLOW_GUST = Object.freeze({ k: 0.3, depth: Object.freeze([2, 12]) });
+export const SHALLOW_GUST = Object.freeze({ k: 0.1, depth: Object.freeze([3, 18]) });
 export const GRID = Object.freeze({ K: 160, a: 2.71, b: 0.06 });   // (2K+1)² vertices; o(i) = a(e^{b|i|} − 1): 0.167 m first cell, 40.0 km at i = K
 const SIDE = 2 * GRID.K + 1;
 export const DEEP_M = [40, -TREE.floorCut];   // m: the bed's share fades to the water's own body between these depths
