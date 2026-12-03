@@ -15,7 +15,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const LAYERS = ['pine', 'lodgepole', 'whitefir', 'redfir', 'cedar', 'snag', 'shrub', 'pine-young', 'pine-old', 'whitefir-young', 'whitefir-old', 'redfir-young', 'redfir-old'];   // T1: + the variants
+const LAYERS = ['pine', 'lodgepole', 'whitefir', 'redfir', 'cedar', 'snag', 'shrub', 'pine-young', 'pine-old', 'whitefir-young', 'whitefir-old', 'redfir-young', 'redfir-old', 'aspen'];   // T1: + the variants; the aspen (forest/variety.js)
 async function atlas(hour) {
   const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));

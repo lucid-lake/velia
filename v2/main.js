@@ -14,6 +14,7 @@ import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, gue
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
+import { withVarietyFlag } from './forest/variety.js';
 import { NEAR, nearAt } from './forest/near.js';   // the near trees' band and cap, per quality level   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
@@ -487,7 +488,7 @@ async function boot() {
   hook.setCaustics = (on) => { caustics?.setLook({ on: !!on }); terrain.setLook({ caustics: on ? 1 : 0 }); };   // the in-page A/B (tools/v2-caustics.mjs ab): the splat and the bed's tap off and on
   const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
     near: feature('nearTrees').tier === 'mesh' && pickVariant(flags) !== 'phone' ? NEAR.desktop : null,   // the near trees (LOD0): real meshes for the trees big on the screen (src/core/features.js nearTrees)
-    region: forestRegion(levelKey, pickVariant(flags)),   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
+    region: withVarietyFlag(forestRegion(levelKey, pickVariant(flags)), flags.treevariety == null ? null : String(flags.treevariety)),   // ?treevariety= (forest/variety.js): the A/B   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
     reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
