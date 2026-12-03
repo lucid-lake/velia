@@ -397,7 +397,6 @@ const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
   if (rec.w != 0.0 && (twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
   inst[SC.base + i] = rec;
 }`;
-export const SCATTER_PASS_WGSL = scatterPassWgsl(REGION);
 
 // which of its species' trees a tree is (the card's draw, the near trees and the cull's near list: one rule)
 const TREE_OF_WGSL = `const CROWN = ${CROWN_K};

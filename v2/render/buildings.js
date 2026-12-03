@@ -166,11 +166,7 @@ export function unitMesh() {
 const hexLin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(5)).join(', ')})`;
 const INST_STRUCT = 'struct Inst { a: vec4f, b: vec4f, c: vec4f, d: vec4u }';
-// the WGSL's pcg and hr on the CPU, bit for bit (u32): the yard's trees stand where the draw puts the yard
-export const pcgJS = (v) => { const st = (Math.imul(v >>> 0, 747796405) + 2891336453) >>> 0; const w = Math.imul((st >>> ((st >>> 28) + 4)) ^ st, 277803737) >>> 0; return ((w >>> 22) ^ w) >>> 0; };
-export const hrJS = (i, k) => (pcgJS((Math.imul(i, 16) + k) >>> 0) >>> 8) / 16777216;
 const isHouseKind = (k) => k === KIND.house || k === KIND.lodge || k === KIND.boathouse;
-export const yardMJS = (rid, kind) => (isHouseKind(kind) ? HOUSE.yardM[0] + (HOUSE.yardM[1] - HOUSE.yardM[0]) * hrJS(rid, 15) : kind < KIND.hull ? HOUSE.lotM : 0);
 // the yard's trees: the south shore's houses stand under tall pines (Lakeside Park: cabins tucked under Jeffrey pines that tower
 // over the roofs and hide them from above; Jeffrey pine 24–43 m): three to six trees round every house (HOUSE.treeN), one or two
 // at a big lot's edge, 20–35 m, 1.5 to 6 m out from the walls so their crowns reach over the eaves; Jeffrey pines mostly, white
