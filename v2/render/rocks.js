@@ -192,7 +192,7 @@ ${emerge ? '  return o;\n}' : `  let dep = -h;
   if (dep <= 0.0 || dep > BB_D1) { return o; }${inland > 0 ? `
   if (dep < 2.5 && inlandFlat(vec2f(x, z))) { return o; }   // the south level (SHORE_INLAND): no 3D stone in the wash of a sand beach (the 1:6 shelf is the build's, not a rocky shore)` : ''}
   let rocky = max(mix(BB_FLATS, 1.0, smoothstep(BB_R0, BB_R1, steep)), bedMoraine(bc.c) * BB_MOR);   // the mouth's moraine (the paint's rule)
-  let dk = rocky * (bedPatchy(bc.c) * BB_PATCHY + 1.0 - BB_PATCHY) * bigDepthK(dep);
+  let dk = rocky * (bedPatchy(bc.c) * BB_PATCHY + 1.0 - BB_PATCHY) * bigDepthK(dep) * bedSand(vec2f(x, z));   // (a region's sand shelf keeps few: terrain/rocks-rules.js SAND_BED)
   if (bc.hx >= BL_DENS[li] * dk * mix(bc.keep, shelfShallow(bc.keep, dep), bc.zone) || inZone(x, z)) { return o; }
   let sink = bc.r * BB_SINKS * min(steep, 1.0) + 0.05;
   var cy = h - sink;

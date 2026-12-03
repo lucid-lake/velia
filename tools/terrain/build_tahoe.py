@@ -82,6 +82,13 @@ REGIONS = {
                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
     'incline': dict(name='incline', step=4.0, x0=10998.0, z0=-32998.0, w=900, h=650, src='dem1m_incline', smooth=1.6,
                     flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
+    # zephyr: Zephyr Cove on the east shore (Nevada), world x 11,000 to 16,600, z -8,400 to -4,400 (the cove's beach and pier,
+    # the resort under the pines, the forested ridge behind the cove that the start looks at, Zephyr Point and Marla Bay to the
+    # south, the drop off the cove); 4 m, the same rules
+    'zephyr': dict(name='zephyr', step=4.0, x0=10998.0, z0=-8398.0, w=1400, h=1000, src='dem1m_zephyr', smooth=1.6,
+                   flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf_run=40.0),
+    # (shelf_run: the cove is a gap in the survey; the aerial photo (NAIP 2022, 0.6 m) shows its sand shelf pale teal out to the
+    # buoys, about 300 m, where the survey's edge is 9-10 m: a 1:40 shelf (6 m at 220 m), not the default 1:6 that reached 9.4 m in 54 m)
 }
 
 def world_grid(L, k=1):
@@ -301,7 +308,7 @@ def seamless_bed(L, water, bs, keep_survey=False):
     dLand = ndimage.distance_transform_edt(water) * step
     srv = bs - BATHY_SURFACE
     known = water & np.isfinite(srv)
-    shelf = -np.minimum(0.4 + dLand / 6.0, 30.0)
+    shelf = -np.minimum(0.4 + dLand / L.get('shelf_run', 6.0), 30.0)   # shelf_run: a level option, metres out per metre down
     # a gap: the survey's edge depths carried smoothly across it (the harmonic surface, level into the shore), never
     # deeper than the 1:6 shelf off the shore (the first build's rule, so a cove the survey missed still shoals to its
     # beach as before); the shallower of the two by a soft maximum (no crease where they meet)

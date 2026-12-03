@@ -40,7 +40,7 @@ test('the shipped files are the pack tool\'s output (v1\'s layouts, deterministi
     const d = townsDiff(f, gunzipSync(p.files[f]), file(f));   // the decoded content (tools/v2-towns-pack.mjs townsDiff)
     assert.equal(d, null, `${f}: ${d}: re-run node tools/v2-towns-pack.mjs`);
   }
-  assert.ok(p.counts.piers >= 30 && p.counts.boathouses >= 8 && p.counts.breakwaters > 100 && p.counts.decks > 2000, JSON.stringify(p.counts));
+  assert.ok(p.counts.piers >= 30 && p.counts.boathouses >= 8 && p.counts.breakwaters > 100 && p.counts.decks > 1500, JSON.stringify(p.counts));   // (Tahoe City Marina's docks are the tahoecity buildings set's since 2026-12-02)
   // the bytes on the wire (after the first frame) and the GPU's
   const wire = readFileSync(resolve(ROOT, 'v2/assets/towns/shore.vsh.gz')).length + readFileSync(resolve(ROOT, 'v2/assets/towns/mask.vtm.gz')).length;
   assert.ok(wire < 450e3, `${wire} B on the wire`);
@@ -77,7 +77,7 @@ test('placement on the terrain: decks over the water or the shore and above it, 
     let low = Infinity; for (const u of [-0.5, 0, 0.5]) low = Math.min(low, H(O[0] + X[0] * u, O[2] + X[2] * u), H(O[0] + Z[0] * u, O[2] + Z[2] * u));
     if (low >= 8) inland++;
   }
-  assert.ok(decks > 2500, `${decks} decks (the south area's are in shore-south.vsh)`);
+  assert.ok(decks > 1600, `${decks} decks (the south area's are in shore-south.vsh; Tahoe City Marina's in the tahoecity buildings set)`);
   // OSM tags a few boardwalks inland as piers (v1 floats a deck 1.2 m over the hillside): the pack leaves them out
   assert.ok(inland / decks < 0.02, `${inland} of ${decks} decks stand more than 8 m up`);
   for (const i of range(MESH.pile)) {
@@ -162,7 +162,7 @@ test('#41b: v1\'s materials ride the instances (roughness, metalness) and the to
   assert.equal(walls.length, S.meshes[MESH.roof].count);
   for (const w of walls) assert.deepEqual(w.m, { rough: 0.85, metal: 0 });
   for (const d of decks) assert.deepEqual(d.m, { rough: 0.9, metal: 0 });
-  assert.ok(boxes.filter((b) => b.m.metal === 0.1 && b.m.rough === 0.75).length > 2500, 'the towns\' decks and breakwaters: v1\'s propMat (0.75, metalness 0.1)');
+  assert.ok(boxes.filter((b) => b.m.metal === 0.1 && b.m.rough === 0.75).length > 1800, 'the towns\' decks and breakwaters: v1\'s propMat (0.75, metalness 0.1)');
   assert.deepEqual(matOf(matByte(0.62, 0.1)), { rough: 0.62, metal: 0.1 });
   const t = S.meshes[MESH.tower], a = new Set(); for (let v = 0; v < t.verts; v++) a.add(t.col[4 * v + 3]);
   assert.deepEqual([...a].sort((x, y) => x - y), [0.6, 0.7, 0.8, 0.95, 1].map((r) => Math.round(255 * Math.fround(r))), 'the tower\'s five parts at v1\'s roughness');

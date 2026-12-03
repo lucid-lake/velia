@@ -45,7 +45,7 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
 
@@ -57,8 +57,9 @@ export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) 
 
 // other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour; an old saved or flagged
 // 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was; an old 'vikingsholm', a start
-// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest)
-export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette' });
+// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest; an old 'incline',
+// Off Incline Village until Zephyr Cove took its place (Incline keeps its scenery and its round): Zephyr Cove)
+export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette', incline: 'zephyr-cove' });
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {

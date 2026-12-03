@@ -83,7 +83,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(lg.length === 3 && /^Sail/.test(lg[0]) && lg[1] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[2]), `desk: the float plan's rows (owner, 2026-11-20): activity (2026-12-02: no waters row while there is one lake), start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
   const wl = await page.evaluate(() => !!document.querySelector('#lk-load .lk-ledger [data-lr=waters]'));
   check(!wl, 'desk: no waters row while there is one lake (2026-12-02: the header names the lake)');
-  const pins = s.pois.filter((p) => p.kind === 'birthplace');   // every birthplace of the region table: the bay's three, Open lake and Off Ski Run, on the paper
+  const pins = s.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace of the region table: the bay's three, Open lake and Off Ski Run, on the paper (Zephyr Cove, past the framed five, may show at the edge)
   check(pins.length === 5 && pins.every((p) => NEAR.includes(p.id)) && pins.every((p) => p.px >= panel.w && p.px <= 1280 && p.py >= 0 && p.py <= 720), `desk: the five near starts (the bay's two, Rubicon Point, Off Ski Run and Lakeside Marina) are the pins on the map, in what the panel leaves (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
   check(s.sheets.includes('lake') && s.labels.some((l) => l.id === 'n-bp-ski-run' && l.shown), `desk: the first view is on the drawn paper (the lake's sheet under the bay's), Off Ski Run named on it (${s.sheets.join(', ')})`);
 
@@ -240,7 +240,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   // the start row: a pick selects its pin like a click (the entrance picks it); no start
   await page.click('#lk-load .lk-ledger [data-lr=place]'); await page.waitForTimeout(300);
   const ps = await plate();
-  check(ps.kind === 'start' && ps.cells.length === 7 && ps.cells.includes('Off Ski Run') && ps.cells.includes('Lakeside Marina') && ps.cells.some((c) => /^Off Fannette\b.*\*$/.test(c) && /Tessie's water/.test(c)) && !ps.cells.includes('Surprise me'), `plates: the Start plate lists the birthplaces, no Surprise me (${ps.cells.join('|')})`);
+  check(ps.kind === 'start' && ps.cells.length === 8 && ps.cells.includes('Zephyr Cove') && ps.cells.includes('Off Ski Run') && ps.cells.includes('Lakeside Marina') && ps.cells.some((c) => /^Off Fannette\b.*\*$/.test(c) && /Tessie's water/.test(c)) && !ps.cells.includes('Surprise me'), `plates: the Start plate lists the birthplaces, no Surprise me (${ps.cells.join('|')})`);
   await page.click('#lk-load .lk-cond [data-pc="start:fannette"]'); await page.waitForTimeout(900);
   const afterPick = await page.evaluate(() => ({ sel: window.__velia.m4.ui.services.get('liveChart').state.selected, chosen: window.__velia.m4.ui.services.get('birthplace').chosen, st: document.getElementById('lk-load').dataset.state }));
   check(afterPick.sel === 'bp-fannette' && afterPick.chosen === 'fannette' && afterPick.st === 'home' && !(await plate()).shown, `plates: a Start pick selects and lights its pin, closes the plate and does not start (${JSON.stringify(afterPick)})`);
@@ -420,7 +420,7 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   const pf = await page.evaluate(() => { const f = document.querySelector('#lk-load .lk-card > .lkc-fact'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), b = f?.getBoundingClientRect();
     return f && { l: b.left, t: b.top, r: b.right, b: b.bottom, shown: !f.hidden && f.getClientRects().length > 0, one: f.scrollWidth <= f.clientWidth + 1, text: f.textContent, cb: c.bottom }; });
   check(pf && pf.shown && pf.one && pf.t >= box.b && pf.b <= pf.cb && Math.abs(pf.l - box.l) <= 2 && pf.r <= sail.l, `${w}×${h}: the lake fact is the map's caption, under it on one line (${JSON.stringify(pf)})`);
-  const pins = s.pois.filter((p) => p.kind === 'birthplace');   // every birthplace, Off Ski Run clear of the box's right column (layers, + and −)
+  const pins = s.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace, Off Ski Run clear of the box's right column (layers, + and −); Zephyr Cove past the framed five
   check(pins.length === 5 && pins.every((p) => NEAR.includes(p.id)) && pins.every((p) => p.px >= 0 && p.px <= box.w - 56 && p.py >= 0 && p.py <= box.h), `${w}×${h}: the five near pins are in the box, clear of its buttons (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
   // a pin then Sail (two taps); the first visit's one tap is checked on desktop and below
   const at = await pinAt(page, 'narrows');

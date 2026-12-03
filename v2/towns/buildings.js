@@ -78,30 +78,41 @@ export const RANGE = Object.freeze({ [CLASS.far]: 16000, [CLASS.near]: 4000 });
 export const BIG_M2 = 600;
 export const SETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', file: 'buildings-lake.vbd.gz', always: true }),
-  south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]) }),
+  // (also: more boxes that load it without moving a record: Zephyr Cove's start, whose resort and lodge stand in the south box)
+  south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]), also: Object.freeze([Object.freeze([10000, 15600, -8400, -4400])]) }),
   // north: the north shore's other buildings (Tahoe City to Incline Village and Sand Harbor), loaded only for a start or a move inside its box
   north: Object.freeze({ id: 'north', file: 'buildings-north.vbd.gz', box: Object.freeze([-8000, 18000, -36000, -17000]) }),
   // towers: the Stateline casino towers' massing (their glass bays, fins, balconies, crown boxes: tools/v2-buildings-pack.mjs
   // towerParts), always loaded and last, so the other sets' records keep their indices (their hashed colours and yards)
   towers: Object.freeze({ id: 'towers', file: 'buildings-towers.vbd.gz', always: true }),
+  // tahoecity: Tahoe City's boats (its buoy fields' moored boats and its marina's), loaded only for a start or a move inside its box
+  tahoecity: Object.freeze({ id: 'tahoecity', file: 'buildings-tahoecity.vbd.gz', box: Object.freeze([-7000, 1500, -27500, -20500]) }),
+  // zephyr: Zephyr Cove Resort's buildings OpenStreetMap leaves out (its cabins under the pines, the marina's store by the pier, the
+  // rental shack on the beach), placed from the 2022 aerial photo (tools/v2-buildings-pack.mjs ZEPHYR_EXTRA), loaded only for a start or
+  // a move inside its box; last in the table (after tahoecity), so every other set keeps its place in the page's list (and its hashed colours)
+  zephyr: Object.freeze({ id: 'zephyr', file: 'buildings-zephyr.vbd.gz', box: Object.freeze([10000, 15600, -8400, -4400]) }),
 });
+// Tahoe City Marina's water (world x0, x1, z0, z1): its docks and boats are the tahoecity set's; the shared shore pack leaves it
+export const TC_MARINA_BOX = Object.freeze([-3330, -3020, -24260, -24030]);
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
 export function setsFor(x, z) {
-  return Object.values(SETS).filter((s) => s.always || (s.box && Number.isFinite(x) && Number.isFinite(z) && inBox(s.box, x, z))).map((s) => s.id);
+  return Object.values(SETS).filter((s) => s.always || (s.box && Number.isFinite(x) && Number.isFinite(z) && (inBox(s.box, x, z) || (s.also ?? []).some((b) => inBox(b, x, z))))).map((s) => s.id);
 }
 
 // the palettes (sRGB): the walls in the TRPA's approved colours only (Colors of the Lake Tahoe Landscape, 2013: every chip an
 // olive, ochre, brown, rust or dark green; no white, cream or grey on the chart), the roofs dark and matte, the
 // high-rises' four facades, and the parts' colours (steel, a white hull, the cable, the cabins, the boats' topsides, a deck)
 // walls: olive, dark ochre, brown, rust, umber, dark olive, ochre, forest green, rust brown
-export const WALLS = Object.freeze([0x5a5236, 0x6b5434, 0x4c3a28, 0x5c3e2c, 0x5a4330, 0x4a4c30, 0x6e5836, 0x34432f, 0x553b2b]);   // (the rusts and the ochre a step darker and browner: in a low sun they read salmon, 2026-12-02)
-export const ROOFS = Object.freeze([0x2e2a27, 0x3a2f27, 0x2f3a2f, 0x403f3d, 0x4a3426, 0x262b2c, 0x37403a]);
+export const WALLS = Object.freeze([0x5a5236, 0x6b5434, 0x4c3a28, 0x5c3e2c, 0x5a4330, 0x4a4c30, 0x6e5836, 0x34432f, 0x553b2b,
+  0x7b5b3f, 0x5e6a58, 0x6a4a32]);   // 9-11: Tahoe City's waterfront boards (weathered cedar, grey-green board, warm brown stain; only its records pick them)   // (the rusts and the ochre a step darker and browner: in a low sun they read salmon, 2026-12-02)
+export const ROOFS = Object.freeze([0x2e2a27, 0x3a2f27, 0x2f3a2f, 0x403f3d, 0x4a3426, 0x262b2c, 0x37403a,
+  0x7d7a74, 0x837663, 0x3f6248, 0x77392b]);   // 7-10: Tahoe City's roofs (light grey and tan composite, standing-seam green and rust-red metal; only its records pick them)
 export const BIG = Object.freeze([0x6e5c42, 0x63503c, 0x5a563e, 0x5f4634, 0x544836]);   // the big blocks: the same chart, a step lighter
 export const BIG_ROOF = 0x45433f;
 export const FACADE = Object.freeze([0, 0x46524f, 0x3b3a35, 0x7a604a, 0xb3a994]);
-export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4]);
-export const PART_ID = Object.freeze({ steel: 0, white: 1, cable: 2, cabin: 3, navy: 4, green: 5, maroon: 6, teak: 7, canvas: 8 });
+export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4, 0xa8a195, 0x5b5348]);   // 9, 10: a floating dock's weathered deck and its dark skirt
+export const PART_ID = Object.freeze({ steel: 0, white: 1, cable: 2, cabin: 3, navy: 4, green: 5, maroon: 6, teak: 7, canvas: 8, dock: 9, skirt: 10 });
 const isBig = (k) => k === KIND.low || k === KIND.high || k === KIND.mid;
 
 // v1's index hash (classic towns-layout: the same mix), 0–1
@@ -119,7 +130,8 @@ export function coloursOf(r, i) {
   if (r.kind === KIND.hull || r.kind === KIND.part) return { wall: pick(PART[wi % PART.length], 5), roof: pick(PART[ri % PART.length], 6) };
   const sig = sigOf(r);
   const wall = sig && TOWER_LOOK[sig] ? TOWER_LOOK[sig].wall : isTowerFacade(r.facade) ? FACADE[r.facade & 15] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
-  return { wall: sig ? pick(wall, -1) : pick(wall, 5), roof: pick(isBig(r.kind) ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
+  // (a big block's roof is BIG_ROOF unless its roof nibble names one of the appended pale roofs, 7 and on: Tahoe City's flat commercial roofs)
+  return { wall: sig ? pick(wall, -1) : pick(wall, 5), roof: pick(isBig(r.kind) && ri < 7 ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
 }
 
 // ---- the file ----

@@ -17,7 +17,8 @@ import { checkRows, bakedDepth, regionDepths } from '../../tools/birthplace-chec
 
 const terrain = new URL('../../terrain/', import.meta.url);
 const readJson = (f) => JSON.parse(readFileSync(new URL(f, terrain), 'utf8'));
-const NORTH = { 'tahoe-city': 'tahoe-city', incline: 'incline-village' };
+// Off Incline Village gave its start to Zephyr Cove (the east shore): Incline Village keeps its row, its level, its scenery and its chart sheet
+const NORTH = { 'tahoe-city': 'tahoe-city' };
 
 test('the north starts: their rows, regions and levels; the checks pass; two starts a region at most', async () => {
   const rows = birthplaceRows(W), by = Object.fromEntries(rows.map((r) => [r.id, r]));
@@ -55,10 +56,10 @@ test('the north starts\' life: breakers, rocks and a rule forest round each; the
     assert.notEqual(rocksFor(region).key, 'bay', `${region}: rocks over its box`);
     const F = forestRegion(region);
     assert.notEqual(F, REGION, `${region}: a forest round it`);
-    assert.equal(regionSlots(F), regionSlots(REGION), 'the bay\'s slot count (the same buffers)');
+    assert.ok(regionSlots(F) === regionSlots(REGION) || regionSlots(F) <= regionSlots(forestRegion('south-lake')), 'the bay\'s slot count, or the south\'s finer cells at most (Tahoe City\'s town under tall pines)');
     const b = birthplaceRows(W).find((q) => q.region === region);
     assert.ok(b.x > F.x0 && b.x < F.x0 + F.tw * F.tile && b.z > F.z0 && b.z < F.z0 + F.th * F.tile, `${region}: the start inside its forest`);
-    assert.deepEqual(setsFor(b.x, b.z), ['lake', 'north', 'towers'], `${region}: the north buildings with the lake's (and the towers' small set)`);
+    assert.deepEqual(setsFor(b.x, b.z).slice(0, 3), ['lake', 'north', 'towers'], `${region}: the north buildings with the lake's (and the towers' small set)`);
   }
   for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
 });
@@ -73,7 +74,8 @@ test('the chart\'s north: the north sheet covers the lake past the overview\'s, 
   assert.equal(sheetWanted(N, { cx: 5000, cz: -1000, mpp: 17 }, { w: 1280, h: 720, lit: { x: 210, z: 50 } }), false, 'not for the south\'s first view');
   assert.equal(sheetWanted(N, { cx: 5000, cz: -1000, mpp: 17 }, { w: 1280, h: 720, lit: { x: -2400, z: -23500 } }), true, 'a north start');
   assert.equal(sheetWanted(N, { cx: 4000, cz: -13650, mpp: 60 }, { w: 1280, h: 720 }), true, 'a zoom out to the whole lake');
-  for (const [id, b] of [['tahoecity', 'tahoe-city'], ['incline', 'incline']]) {
+  assert.ok(SHEETS.incline?.lazy, 'Incline Village\'s detail sheet kept');
+  for (const [id, b] of [['tahoecity', 'tahoe-city']]) {
     const S = SHEETS[id], r = birthplaceRows(W).find((q) => q.id === b);
     assert.ok(S.lazy && S.mpp === 6.25 && r.x > S.box.x0 && r.x < S.box.x1 && r.z > S.box.z0 && r.z < S.box.z1, `${id}: the start's detail sheet`);
     assert.ok(SHEET_BAKE[id].soundings.length > 20, `${id}: its soundings`);
