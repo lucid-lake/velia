@@ -33,6 +33,43 @@ export const CHUNK = 1000;   // m: the loader's culling cells
 // v1's keep-out thresholds (src/towns-layout.js makeQueries keepOut) and the ski runs' thinning (treeDensity)
 // reach: v2's own (its cards draw a crown 1.35 × the lidar's radius): the road and the cut are tested out to 1.1 × r
 export const KEEP = Object.freeze({ ski: 0.6, road: 0.3, cut: 0.3, thinA: 0.3, thinB: 0.6, thinShare: 0.55, reach: 1.1 });
+// The ski areas the boat sees past the forest's card boxes (Homewood on the west shore, Diamond Peak over Incline Village):
+// world boxes round their runs, to the lake at Homewood. Inside, the terrain's far canopy takes a dense conifer stand (the land
+// cover's 30 m cells and the 32 m photo read the mixed fir and pine slopes as brush, so the blanket there was thin and the runs
+// read as paint on bare hills), the runs cut out of it by the mask; no cards stand there, so the canopy is not handed to them by
+// distance. A box row: x0, z0, x1, z1 (m), then out (m: how far past the box the stand's tone and share still fade in, so its
+// edge melts into paler hills) and toneK (the share of the tone and share it reaches inside: a box among pale hills keeps less).
+// edge: the soft rim (m, warped by warp m of noise); share: the stand's forest share; tone: the canopy's colour there (a closed
+// stand, darker than the open blanket); clump: the canopy's breaks (crowns at 8 m, clumps at 30 m,
+// stands and glades at 130 m), each faded out by the pixel's footprint (fade: m, from, to) before it can shimmer; rock: granite outcrops on
+// the ridges (the bake's cavity over ridge, the share of the ridge that breaks through); floor: the ground between the crowns
+// (linear albedo: duff and understory in the stand's shade).
+export const SKI_FOREST = Object.freeze({
+  boxes: Object.freeze([Object.freeze([-10000, -16800, -2600, -10600, 0, 1]), Object.freeze([12800, -36200, 19200, -30600, 2400, 0.5])]),
+  edge: 1400, warp: 350, share: 0.95, tone: 0.7,
+  clump: Object.freeze({ base: 1.04, crown: 0.32, clump: 0.32, stand: 0.3, gully: 0.12, steep: 0.12 }),
+  fade: Object.freeze({ crown: Object.freeze([6, 14]), clump: Object.freeze([16, 36]), stand: Object.freeze([80, 200]) }),
+  rock: Object.freeze({ ridge: 0.3, share: 0.55 }),
+  floor: Object.freeze([0.034, 0.042, 0.028]),
+});
+// the runs' July grass: its paint's colour scaled by this (linear rgb) to the grass's shaded green-tan read from the lake, a
+// step lighter than the stand; edge: the mark's share over which a run's edge goes from forest to grass (the 25 m mask, sharper)
+export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.13, 0.17, 0.075]), edge: Object.freeze([0.3, 0.6]) });
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// the box's signed distance at (x, z) (m, inside > 0), warped; n: the warp's noise in [-1, 1] (the WGSL's twN)
+const skiD = ([x0, z0, x1, z1], x, z, n) => Math.min(x - x0, x1 - x, z - z0, z1 - z) + n * SKI_FOREST.warp;
+// the stand's weight at (x, z): 1 inside, 0 outside, smooth over the rim (the runs' paint and the cards read this)
+export function skiForestW(x, z, n = 0) {
+  let w = 0;
+  for (const b of SKI_FOREST.boxes) w = Math.max(w, sstep(0, SKI_FOREST.edge, skiD(b, x, z, n)));
+  return w;
+}
+// the stand's tone and share weight: the same rim, faded in from `out` past it and capped at the box's toneK
+export function skiToneW(x, z, n = 0) {
+  let w = 0;
+  for (const b of SKI_FOREST.boxes) w = Math.max(w, b[5] * sstep(-b[4], SKI_FOREST.edge, skiD(b, x, z, n)));
+  return w;
+}
 
 const pad4 = (n) => (n + 3) & ~3;
 
