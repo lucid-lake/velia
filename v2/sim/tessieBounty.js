@@ -20,7 +20,7 @@
 //                store, or one that throws, every holder of it shares one save in memory; a save of an unknown (newer) _v is never written
 //   T.score({ kind, depthM, seen, hidden, skill, sinceS, splash, repeat, marked }, { day }) → { xp, base, mult, first, set, levels, repeat, marked, state } or null
 //   T.spend(id) → { ok, why, state };  T.trial(id) → { ok, why, left, first, last, state };  T.can(id) → null | why;  T.state() → the save with its derived level, points, toNext
-//   T.legend() → { level, k (share inside this level, 0…1), xp, at, next }
+//   T.legend() → { level, k (share inside this level, 0…1), xp, at, next, points }
 // Phase 6a: the boats at anchor ('still', from a hit's 'anchored'), the paddle-wheeler (splashed) and a Regatta rival score; their rows were in
 // the save since phase 1, so its shape (and _v) is unchanged; setProgress(s, set) for the Logbook's set rows
 export const BOUNTY = Object.freeze({
@@ -181,10 +181,10 @@ export function trialInto(s, id) {
   s.trials[id] = n - 1;
   return { ok: true, why: null, left: n - 1, first: n === BOUNTY.trials, last: n === 1 };
 }
-// the level's share for the legend's fill: { level, k, xp, at (this level's start), next (the next level's start; null at 20) }
+// the level's share for the XP bar: { level, k, xp, at (this level's start), next (the next level's start; null at 20), points (to spend) }
 export function legendOf(s) {
   const L = levelOf(s.xp), at = xpAt(L), next = L < BOUNTY.maxLevel ? xpAt(L + 1) : null;
-  return { level: L, xp: s.xp, at, next, k: next == null ? 1 : Math.min(1, Math.max(0, (s.xp - at) / (next - at))) };
+  return { level: L, xp: s.xp, at, next, k: next == null ? 1 : Math.min(1, Math.max(0, (s.xp - at) / (next - at))), points: Math.max(0, s.points ?? 0) };
 }
 
 // the save's skill ranks, read-only (never written, never migrated in the store): null when this device has no bounty save

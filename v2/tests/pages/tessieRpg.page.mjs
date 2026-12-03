@@ -3,7 +3,7 @@
 //   the Logbook's Tessie page: a fifth tab after corners; her mark and "Level N · x / y XP · k points to spend"; the bounty rows by
 //     boat type (from a seeded save); the five skill rows with their rank pips; a press on a skill row that can take a point spends
 //     it (the save, the pips, the line), a press on a locked one does nothing
-//   her legend's first line "Tessie · Lv N" with its 2 px fill at the share of XP inside the level
+//   her level badge and XP bar over the skills row: the level, the points waiting, the fill at the share of XP inside the level
 //   the door: a click on her sonar, then on her depth dial, opens the Logbook on its Tessie page
 //   a real knockdown (a busy-lake sailboat laid ahead, W and Space once locked) is scored into the save and the legend
 //   no flag (the RPG's default, the last block): the Tessie tab, her level line, the five slots; ?tessierpg=0: no Tessie tab, no level line, no door; today's four slots ("Lv 1" on the dash, three empty)
@@ -75,7 +75,10 @@ const tessieView = (page) => page.evaluate(() => {
     rows: [...v.querySelectorAll('.w')].map((r) => ({ id: r.dataset.row, t: r.querySelector('.t').textContent.trim(), g: r.querySelector('.g').textContent.trim(), press: r.hasAttribute('data-press'), pips: r.querySelectorAll('.pip.on').length, of: r.querySelectorAll('.pip').length })) } : null;
 });
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.tessie.bounty.v1') ?? 'null'));
-const legend = (page) => page.evaluate(() => { const r = document.querySelector('#lk-tplay .tp-keys .kl'); const b = r?.querySelector('.xp b'), x = r?.querySelector('.xp'); return { first: r?.dataset.id, text: r?.querySelector('.w')?.textContent, fill: b && x ? +(b.getBoundingClientRect().width / x.getBoundingClientRect().width).toFixed(3) : null, h: x ? Math.round(x.getBoundingClientRect().height) : null, shown: !document.querySelector('#lk-tplay .tp-keys')?.hidden }; });
+const xpbar = (page) => page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-lv'), b = g?.querySelector('.fl'), x = g?.querySelector('.bar'), bd = g?.querySelector('.bd'), s0 = document.querySelector('#lk-tplay .tp-slot[data-skill=dash]'), s4 = document.querySelector('#lk-tplay .tp-slot[data-skill=breach]');
+  if (!g) return {}; const X = x.getBoundingClientRect(), B = bd.getBoundingClientRect(), S0 = s0.getBoundingClientRect(), S4 = s4.getBoundingClientRect();
+  return { level: g.querySelector('.ln').textContent, k: +g.dataset.k, fill: +(b.getBoundingClientRect().width / X.width).toFixed(3), h: Math.round(X.height), points: g.querySelector('.pt').textContent, nx: g.querySelector('.nx').textContent, label: g.getAttribute('aria-label'), shown: !g.hidden && getComputedStyle(g).display !== 'none',
+    badgeLeft: B.right <= S0.left, barAbove: X.bottom <= S0.top, barEnds: Math.abs(X.right - S4.right) < 1.5, throughBadge: Math.abs((X.top + X.bottom) / 2 - (B.top + B.bottom) / 2) <= 1.5 }; });
 const closeLog = async (page) => { await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'closed', null, { timeout: 4000 }).catch(() => {}); };
 try {
   {
@@ -117,13 +120,16 @@ try {
     check(s2.ranks.dash === 3 && s2.points === 0 && k.rows.every((r) => !r.press) && !/to spend/.test(k.lead), `Dash grows to rank 3; no point left, no row to press (${JSON.stringify({ ranks: s2.ranks, points: s2.points })})`);
     await closeLog(page);
 
-    // ---- as Tessie: the legend's level line, the door ----
+    // ---- as Tessie: the level badge and XP bar, the door ----
     const went = await page.evaluate(() => window.__velia.tessiePlay.become('menu'));
     const inT = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).then(() => true, () => false);
     check(inT, `you are her (${JSON.stringify(went)})`);
     await page.waitForTimeout(800);
-    const lg = await legend(page);
-    check(lg.first === 'level' && lg.text === 'Tessie · Lv 4' && lg.h === 2 && Math.abs(lg.fill - 7 / 25) < 0.02 && lg.shown, `her legend's first line "Tessie · Lv 4", a 2 px fill at 7 / 25 of the level (${JSON.stringify(lg)})`);
+    const lg = await xpbar(page);
+    check(lg.level === '4' && lg.h === 6 && Math.abs(lg.fill - 7 / 25) < 0.02 && lg.points === '' && lg.nx === '7 / 25 XP' && lg.label === 'Level 4, 7 / 25 XP' && lg.shown, `her level badge "4", no count (the Logbook spent both points above), a 6 px XP bar at 7 / 25 of the level (${JSON.stringify(lg)})`);
+    check(lg.badgeLeft && lg.barAbove && lg.barEnds && lg.throughBadge, `the badge left of the slots, the bar over them to the row's end, through the badge's middle (${JSON.stringify(lg)})`);
+    const keyRows = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].map((k) => k.dataset.id));
+    check(!keyRows.includes('level'), `the key legend has no level line (the bar carries it) (${keyRows.join()})`);
     const door = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, pe: getComputedStyle(document.querySelector(s)).pointerEvents }; }, sel);
     const so = await door('#lk-tplay .tp-sonar');
     await page.mouse.click(so.x, so.y); await page.waitForTimeout(700);
@@ -150,10 +156,10 @@ try {
     await page.keyboard.press('Space');
     const hit = await page.waitForFunction(() => window.__velia.tessiePlay.stats().log.bounty.length > 0, null, { timeout: 12000 }).then(() => true, () => false);
     await page.keyboard.up('KeyW');
-    const st = await page.evaluate(() => window.__velia.tessiePlay.stats().log), s3 = await saved(page), lg2 = await legend(page);
+    const st = await page.evaluate(() => window.__velia.tessiePlay.stats().log), s3 = await saved(page), lg2 = await xpbar(page);
     check(!!laid && hit && s3.byType.sail.wrecked === w0 + 1 && s3.xp === xp0 + st.bounty[0].xp && st.bounty[0].kind === 'sail' && st.bounty[0].xp >= 3,
       `a knockdown scores into the bounty: sail ${w0} → ${s3.byType.sail.wrecked}, +${st.bounty[0]?.xp} XP (${JSON.stringify(st.bounty)}; ${JSON.stringify(st.lastContact)})`);
-    check(lg2.text === `Tessie · Lv ${s3.level}` && lg2.fill > lg.fill - 0.001, `the legend follows (${JSON.stringify(lg2)})`);
+    check(lg2.level === String(s3.level) && (s3.level > 4 || lg2.k > lg.k), `the XP bar follows the save (${JSON.stringify(lg2)})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
@@ -185,7 +191,7 @@ try {
     const gb = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-grow[data-grow=lure]'), s = document.querySelector('#lk-tplay .tp-slot[data-skill=lure]'), a = getComputedStyle(g, '::after'), r = g.getBoundingClientRect(), t = s.getBoundingClientRect(); return { label: g.getAttribute('aria-label'), w: r.width + 2 * Math.abs(parseFloat(a.top)), above: r.bottom <= t.top, mid: Math.abs(r.x + r.width / 2 - (t.x + t.width / 2)) < 2 }; });
     check(c00.join() === 'dash,lure' && gb.label === 'Grow Lure' && gb.above && gb.mid, `a ▲ above Dash and Lure only, labelled "Grow Lure", centred above its slot (${JSON.stringify({ c00, gb })})`);
     const lines0 = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].filter((k) => getComputedStyle(k).display !== 'none').map((k) => k.dataset.id));
-    check(lines0.join() === 'level,swim,dash,lure,breach,bite,updown,view,boat', `the legend: a line for each skill with trials left, none for Sonar and Surge (${lines0.join()})`);
+    check(lines0.join() === 'swim,dash,lure,breach,bite,updown,view,boat', `the legend: a line for each skill with trials left, none for Sonar and Surge (${lines0.join()})`);
     // a press with no behaviour yet (Breach until its phase): nothing happens, no trial spent
     const open0 = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.open);
     await page.keyboard.press('Digit5'); await page.waitForTimeout(250);
@@ -236,6 +242,8 @@ try {
     // the ▲ above Lure spends a point on it
     await page.click('#lk-tplay .tp-grow[data-grow=lure]'); await page.waitForTimeout(500);
     sv = await saved(page); sl = await slots();
+    const pts1 = (await xpbar(page)).points;
+    check(pts1 === '1', `the badge's count follows the spent point: 2 → ${pts1}`);
     const lureLine = await page.evaluate(() => { const k = document.querySelector('#lk-tplay .tp-keys .kl[data-id=lure]'); return k ? getComputedStyle(k).display !== 'none' && k.textContent : null; });
     const c1 = (await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count));
     check(sv.ranks.lure === 1 && sv.points === 1 && !sl[1].locked && sl[1].on === 1 && sl[1].pips === 4 && /Lure/.test(lureLine || '') && c1 === pr,
@@ -543,7 +551,7 @@ try {
     await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(600);
     const off = await page.evaluate(() => ({ level: !!document.querySelector('#lk-tplay .tp-lv'), doors: document.querySelectorAll('#lk-tplay [data-door]').length, pe: getComputedStyle(document.querySelector('#lk-tplay .tp-sonar')).pointerEvents, bounty: window.__velia.tessiePlay.bounty }));
-    check(!off.level && off.doors === 0 && off.pe === 'none' && off.bounty === null, `flag off: no level line, no door, no bounty (${JSON.stringify(off)})`);
+    check(!off.level && off.doors === 0 && off.pe === 'none' && off.bounty === null, `flag off: no level badge, no door, no bounty (${JSON.stringify(off)})`);
     const four = await page.evaluate(() => ({ slots: [...document.querySelectorAll('#lk-tplay .tp-skills .tp-slot')].map((s) => s.dataset.skill ?? `empty${s.dataset.slot}`), lv: document.querySelector('#lk-tplay .tp-slot[data-skill=dash] .lv')?.textContent, pips: document.querySelectorAll('#lk-tplay .tp-slot .pp').length, halo: document.querySelectorAll('#lk-tplay [data-halo]').length, lines: document.querySelectorAll('#lk-tplay .tp-keys .kl').length }));
     check(four.slots.join() === 'dash,empty2,empty3,empty4' && four.lv === 'Lv 1' && four.pips === 0 && four.halo === 0 && four.lines === 6, `flag off: today's four slots, "Lv 1" on the dash, six legend lines (${JSON.stringify(four)})`);
     await page.keyboard.press('Digit2'); await page.keyboard.press('Digit3'); await page.keyboard.press('Digit4'); await page.waitForTimeout(1500);
@@ -561,7 +569,7 @@ try {
     await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(600);
     const on = await page.evaluate(() => ({ level: !!document.querySelector('#lk-tplay .tp-lv'), slots: [...document.querySelectorAll('#lk-tplay .tp-skills .tp-slot')].map((s) => s.dataset.skill ?? 'empty'), bounty: !!window.__velia.tessiePlay.bounty }));
-    check(on.level && on.bounty && on.slots.join() === 'dash,lure,sonar,surge,breach', `no flag: her level line, the bounty, five slots (${JSON.stringify(on)})`);
+    check(on.level && on.bounty && on.slots.join() === 'dash,lure,sonar,surge,breach', `no flag: her level badge, the bounty, five slots (${JSON.stringify(on)})`);
     check(errors.length === 0, `no flag: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

@@ -316,7 +316,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const cheatOn = { v: !!rpg && !!cheat, said: false }, cheatCode = createCheatCode();
   const bounty = rpg ? cheatBounty(createTessieBounty({ storage }), { on: () => cheatOn.v, storage }) : null;   // the cheat reads a memory copy
   const levelUp = bounty ? createLevelUp({ bounty, touch }) : null;   // phase 2: the level-up moment on the skipper's line and the slots
-  let rpgReadT = 0, rpgRanks = null, rpgHalo = '';
+  let rpgReadT = 0, rpgRanks = null, rpgHalo = '', rpgPoints = null;
   let rpgLevel = bounty ? bounty.state().level : 1;   // phase 6: her level as last read (the wary band)
   const wary = () => (bounty ? waryOf(rpgLevel) : WARY[0]);   // flag off: today's rules
   // each skill's behaviour, (rank) → true when it really ran (a press that did something: a locked skill's trial is spent only then);
@@ -651,6 +651,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const s = bounty.state(); rpgLevel = s.level; C.grow(growthOf(s.level));   // her body grows with her level
     const key = SKILL_ORDER.map((id) => `${s.ranks[id]}.${s.trials?.[id] ?? ''}`).join();
     if (key !== rpgRanks) { rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials); }
+    if (s.points !== rpgPoints) { rpgPoints = s.points; hud?.level(bounty.legend()); }   // a point spent or earned: the badge's count
     const halo = levelUp.halo().join();
     if (halo !== rpgHalo) { rpgHalo = halo; hud?.halo(levelUp.halo()); hud?.grow(levelUp.halo()); }
   }
@@ -986,6 +987,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     get active() { return W.as === 'tessie'; }, get as() { return W.as; }, get pill() { return W.pill; }, beLine, ctl: C, hits: H, swap: W, cam,
     get knocks() { return knockTotal; },
     get bounty() { return bounty; },   // the RPG's (null without ?tessierpg=1)
+    get hud() { return hud; },   // her HUD (v2/ui/tessieHud.js mountHud), for the page tests and stills
     get levelUp() { return levelUp; },   // the RPG's level-up moment (null without ?tessierpg=1)
     pressSlot: (id) => (bounty ? pressSlot(id) : null),
     growSkill: (id) => (bounty ? growSkill(id) : null),
@@ -1230,7 +1232,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     return true;
   }
   // the HUD's boxes cut out of the marks' mask, read twice a second while a mark shows (a few rects; the HUD moves only on a resize)
-  const HUD_BOXES = '#lk-tplay .tp-keys:not([hidden]) .kl, #lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, .lk-view, .lk-hint .row.in';
+  const HUD_BOXES = '#lk-tplay .tp-keys:not([hidden]) .kl, #lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, #lk-tplay .tp-lv:not([hidden]) .bd, #lk-tplay .tp-lv:not([hidden]) .bar, .lk-view, .lk-hint .row.in';
   function cutHud() {
     if (clock - world.cutT < 0.5 && world.cutT >= 0) return;
     world.cutT = clock;

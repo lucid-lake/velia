@@ -13,7 +13,7 @@ test('the XP curve: 5L + 5 to the next level; level 2 at 10, 5 at 70, 10 at 270,
   for (let L = 1; L < 20; L++) assert.equal(xpAt(L + 1) - xpAt(L), xpToNext(L));
   const l = legendOf({ ...blankSave(), xp: 340 });
   assert.equal(l.level, 11); assert.equal(l.at, 325); assert.equal(l.next, 385); assert.ok(l.k > 0 && l.k < 1);
-  assert.deepEqual(legendOf({ ...blankSave(), xp: 2000 }), { level: 20, xp: 2000, at: 1045, next: null, k: 1 });
+  assert.deepEqual(legendOf({ ...blankSave(), xp: 2000 }), { level: 20, xp: 2000, at: 1045, next: null, k: 1, points: 0 });
 });
 
 test('XP per wreck: the table, × 1.5 from HIDDEN, × 1.5 seen, × 3 the first of a type, + 25 a set', () => {
