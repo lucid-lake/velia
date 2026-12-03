@@ -167,7 +167,7 @@ const KINDS = Object.freeze({
   birthplace: { cls: 'A' }, anchorage: { cls: 'B' },   // anchorage: from the middle zoom up, fading in (owner 2026-12-01, replacing every zoom: the wide view keeps only the big things); the Anchorages chip shows them all at any zoom
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
-  seen: { cls: 'A' }, hub: { cls: 'A' }, second: { cls: 'A' },   // Tessie's lens: a sighting, the boat as her quiet second mark; the overview's activity discs
+  hub: { cls: 'A' }, second: { cls: 'A' },   // Tessie's lens: the boat as her quiet second mark; the overview's activity discs
 });
 // the one action each kind offers, by where the chart is open: 'entrance' (the first card: no lake yet), 'play' (Sail, Cruise), 'hub'
 // (Regatta's hub). At the entrance (no boat yet) an anchorage or a place offers one action, Start nearby and sail here (the nearest start,
@@ -207,8 +207,6 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   for (const m of src.racePins ?? []) add({ id: `rp-${m.id}`, ref: m.id, kind: 'racePin', x: m.x, z: m.z, name: m.name, no: m.no ?? null, line: m.line ?? '' });
   for (const m of src.raceMarks ?? []) add({ id: `rm-${m.id}`, ref: m.id, kind: 'raceMark', x: m.x, z: m.z, name: m.name ?? 'Mark', line: m.line ?? '' });
   for (const c of src.corners ?? []) add({ id: `cn-${c.id}`, ref: c.id, kind: 'corner', x: c.x, z: c.z, name: c.name, line: c.line ?? '', found: !!c.found, hunt: c.hunt ?? null });
-  // seen: Tessie's sightings ({ x, z, name, line }: a pin), drawn only in her lens (liveChart.js passes them there)
-  for (const [i, t] of (src.seen ?? []).entries()) add({ id: `sn-${i}`, kind: 'seen', x: t.x, z: t.z, name: t.name ?? 'Tessie seen here', line: t.line ?? '' });
   return rows;
 }
 // the place races' pins from places.js listCups(): one per available race, at its start line's middle, numbered in its cup; the card's
