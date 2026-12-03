@@ -72,9 +72,9 @@ test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pie
   assert.ok(len > 18000 && len < 26000, `${len.toFixed(0)} m: the real cruise's run (about 45 min each way at 8 kn)`);
 });
 
-test('the buoy field: 51 balls off the beach in 3.6-10.5 m, clear of the pier, the paddle-wheeler\'s run and the start; boats on nine of them', async () => {
+test('the buoy field: 71 balls off the beach in 3.6-10.5 m, clear of the pier, the paddle-wheeler\'s run and the start; the fleet\'s sloops on 20 of them', async () => {
   const balls = resolveMoorings(MOOR).filter((b) => b.field === 'zephyr-cove');
-  assert.equal(balls.length, 51);
+  assert.equal(balls.length, 71);
   const R = await regionDepth(levelOfBirth(W, 'zephyr-cove'));
   const route = paddleRoute(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove')).map((p) => p.at);
   for (const b of balls) {
@@ -85,9 +85,9 @@ test('the buoy field: 51 balls off the beach in 3.6-10.5 m, clear of the pier, t
       assert.ok(segD([b.x, b.z], route[i], route[i + 1]) >= 40, `${b.id} off her run`);
   }
   const rows = ANCHORED_BOATS.filter((r) => r.anchorage === 'Zephyr Cove moorings');
-  assert.equal(rows.length, 9);
+  assert.equal(rows.length, 20);
   const AB = createAnchoredBoats(rows, { depthAt: () => 9, balls: createMarkBodies(balls).bodies });
-  assert.equal(AB.boats.length, 9, 'each on its ball');
+  assert.equal(AB.boats.length, 20, 'each on its ball');
 });
 
 test('the cove\'s shore file: the pier on pilings with the landing\'s head, the beach\'s umbrellas, canopies, towels and kayaks on the sand', () => {

@@ -61,9 +61,11 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
   // Zephyr Cove's buoy field (v2/sim/moorings.json 'zephyr-cove'): boats on a share of the balls, both sides of the pier, as on a
-  // July afternoon (the field's balls are design placements; these take nine of the ones 140-300 m off the beach)
-  ...[[1, '#e9e4d8', 0.07], [8, '#f1efe8', 0.33], [12, '#1d3557', 0.58], [17, '#e4e1d6', 0.81], [24, '#efece4', 0.19], [28, '#2f5d50', 0.44],
-    [31, '#ebe8df', 0.69], [38, '#7a1f1f', 0.92], [47, '#f3f1ea', 0.27]]
+  // July afternoon (the field's balls are design placements; these take 20 of the ones 150-340 m off the beach; the power boats take the rest (v2/towns/buildings.js SETS.zephyr))
+  ...[[1, '#e9e4d8', 0.0], [4, '#f1efe8', 0.37], [6, '#1d3557', 0.74], [10, '#e4e1d6', 0.11], [14, '#efece4', 0.48], [17, '#2f5d50', 0.85],
+    [19, '#ebe8df', 0.22], [23, '#7a1f1f', 0.59], [25, '#f3f1ea', 0.96], [29, '#e9e4d8', 0.33], [32, '#e9e4d8', 0.7], [37, '#f1efe8', 0.07],
+    [41, '#1d3557', 0.44], [43, '#e4e1d6', 0.81], [45, '#efece4', 0.18], [49, '#2f5d50', 0.55], [51, '#ebe8df', 0.92], [54, '#7a1f1f', 0.29],
+    [57, '#f3f1ea', 0.66], [64, '#e9e4d8', 0.03]]
     .map(([n, tint, phase]) => Object.freeze({ id: `anc-zephyr-${n}`, anchorage: 'Zephyr Cove moorings', ball: `zephyr-cove-${n}`, tint, phase })),
   // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
   // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
