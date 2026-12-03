@@ -107,7 +107,7 @@ import { DEFAULT_DIMS } from '../src/sim/boat/dims.js';
 import { createLineKeeper } from './ui/seamanship.js';   // a pilot's one line kept until the skipper's row shows it
 import { createM4 } from './ui/m4.js';   // M4: the views, Sail's UI and the cockpit (v2/ui/m4.js)
 import { createCockpit } from './render/cockpit.js';
-import { createPluginList, fetchChunks } from './engine/plugins.js';
+import { createPluginList, fetchChunks, guardFrames } from './engine/plugins.js';
 import { createActivitySwitch } from './engine/activitySwitch.js';
 import { homeActivity, activityRow } from './engine/activities.js';
 import { createActivityWheel, mountActivityButton } from './ui/activityWheel.js';   // held T's activity wheel   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
@@ -225,7 +225,7 @@ async function boot() {
   const diag = createDiag({ on: flags.diag != null && flags.diag !== '0', errors, info: () => ({ stage: diagStage, crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio, css: [canvas.clientWidth, canvas.clientHeight] }) });   // perf(v2) phone: no level, backing or cap until they exist (was "Lundefined", the canvas's default 300×150, "cap undefined")
   hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
-  const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); } });   // the phone pass: a device lost before the first frame shows the card
+  const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else { track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`); } } });   // the phone pass: a device lost before the first frame shows the card; after it, the loop stops on the 'failed' card (frames below)
   if (!gpu) { diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // the plain card is up (v2's own: it links the WebGL Velia); the loading card steps aside
   gpuRef = gpu;
   lmEnd('device'); lmFact('gpu', gpu.info);
@@ -2206,16 +2206,17 @@ async function boot() {
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } }) : null;
   hook.perfHud = perfHud;
   idleStop = true; probe.setIdle(idleBudget(idleDts));   // perf(v2) phone round 2: the refresh as measured during the load
+  let frames = null;   // the frame loop's guard (below); the device's onLost stops it
   let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
-  const tick = (ts) => {
-    if (pacer && !pacer.due(ts ?? performance.now())) { requestAnimationFrame(tick); return; }   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames)
+  const frame = (ts) => {
+    if (pacer && !pacer.due(ts ?? performance.now())) return;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames)
     const now = performance.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)
     simFrame(n, dt); sailClock.tick(dt);
     graph.setTag(sweep?.running ? sweep.next(now) : 0);   // perf(v2) phone round 2: the sweep's case and state ride this frame's timestamps
-    if (document.documentElement.hasAttribute('data-lake-paused')) { requestAnimationFrame(tick); return; }   // a phone's menu map is opaque over the lake: the lake sleeps under it, the sim runs on (ui/chart/mapScreen.js)
+    if (document.documentElement.hasAttribute('data-lake-paused')) return;   // a phone's menu map is opaque over the lake: the lake sleeps under it, the sim runs on (ui/chart/mapScreen.js)
     drawFrame();
     perfHud?.tick(now, dtMs);   // ui/perfHud.js: the meter each frame, the text at 3 Hz while it shows
     busyProbe?.sample();   // #32: no GPU timer: submit → the queue's work done (one in flight)
@@ -2227,7 +2228,7 @@ async function boot() {
     const cost = g ? work : dt * 1000;
     let pixMs = null; if (g?.own) { pixMs = 0; for (const i of pixPasses) pixMs += g.own[i] ?? 0; }   // the pixel-bound part (the scene, the composite)
     if (flags.diag === '2' && !sweep && now - t0 > 10000 && ladder.phase !== 'warm' && ladder.phase !== 'settling') { sweep = makeSweep(); sweep.start(now); }
-    if (sweep?.running) { if (g && g.seq !== sweepSeq) { sweepSeq = g.seq; sweep.feed(g.tag, cost); } requestAnimationFrame(tick); return; }   // perf(v2) phone: the governor and the ladder wait
+    if (sweep?.running) { if (g && g.seq !== sweepSeq) { sweepSeq = g.seq; sweep.feed(g.tag, cost); } return; }   // perf(v2) phone: the governor and the ladder wait
     // fix(v2) governor + #32: without a GPU timer the governor's cost is the work-done probe's span (an upper bound on the GPU's
     // busy time), never over the frame's interval, and the interval until the probe has its samples; the ladder keeps the
     // interval as its cost and reads the probe for its step ups
@@ -2258,9 +2259,27 @@ async function boot() {
     const st = qHold == null ? ladder.feed(lcost, now, canvas.width * canvas.height, gov.atFloor, { dt: dtMs, pixMs, busyMs: busy }) : null;   // the phone pass: the level (Setup's pin holds it)
     if (st) applyLevel(st.level, `${Q.startWhy} · ${st.why}`, st.store, now, st.measured);
     if (!MS.prebuilt && ladder.phase === 'settled' && !pipesSlow && !buildFirst) msaaPrebuild();   // #31: the other count's scene pipelines, in the background, once the settle has its numbers
-    requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  // the loop's end (the device lost after the first frame, or frames that keep throwing: engine/plugins.js guardFrames): the sound
+  // muted, the pick, mode and hour saved through the start's reload keys (PICK_KEY, ENTER_KEY), then the 'failed' card; a reload
+  // comes back at the same pick (or in the same mode) and hour
+  const saveResume = () => {
+    const mode = modes.current, hour = clock?.hour ?? null;
+    if (mode === CRUISE.id || isRace(mode)) { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour })); return; }
+    const pick = birthplaces?.current;
+    if (typeof pick !== 'string') return;
+    let weather = null, wind = null;
+    try { weather = wx?.current?.() ?? null; } catch { /* none */ }
+    try { wind = windField.level ?? null; } catch { /* none */ }
+    sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go: null, hour, weather, wind, as: null }));
+  };
+  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why) => {
+    try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
+    try { saveResume(); } catch { /* no session storage: the reload starts fresh */ }
+    showNoGpu(why, 'failed');
+    window.__veliaLoading?.dispose?.();
+  } });
+  requestAnimationFrame(frames.tick);
 }
 
 function showError(msg) {
