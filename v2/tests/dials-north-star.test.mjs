@@ -43,16 +43,16 @@ test('the nearest place: the beacon\'s target first, else the nearest birthplace
   assert.equal(m.kind, 'race'); assert.equal(Math.round(m.brgDeg), 90, 'a far race mark east still wins');
   assert.equal(nearestPoi(b, [{ kind: 'mark', name: '', x: 0, z: 900 }, ...list]).kind, 'mark');
   assert.equal(nearestPoi(b, []), null);
-  assert.equal(nmText(315), '.17'); assert.equal(nmText(3000), '1.6');
+  assert.equal(nmText(315), '0.17'); assert.equal(nmText(3000), '1.6');
 });
 
 test('the Chart\'s row: a short birthplace name or the kind; PRO adds the bearing (and shortens the kind)', () => {
   const a = poiRow({ kind: 'anchorage', name: '', dM: 315, brgDeg: 273.4 }, false);
-  assert.equal(a.label, 'Anchorage'); assert.equal(a.dText, '.17'); assert.equal(a.bText, '');
+  assert.equal(a.label, 'Anchorage'); assert.equal(a.dText, '0.17'); assert.equal(a.bText, '');
   const p = poiRow({ kind: 'anchorage', name: '', dM: 315, brgDeg: 273.4 }, true);
   assert.equal(p.label, 'Anch'); assert.equal(p.bText, ' 273°');
   const f = poiRow({ kind: 'birthplace', name: 'Fannette', dM: 1111, brgDeg: 42 }, true);
-  assert.equal(f.label, 'Fannette'); assert.equal(f.dText, '.60'); assert.equal(f.bText, ' 042°');
+  assert.equal(f.label, 'Fannette'); assert.equal(f.dText, '0.60'); assert.equal(f.bText, ' 042°');
   assert.equal(poiRow(null), null);
 });
 

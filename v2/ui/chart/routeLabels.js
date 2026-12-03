@@ -2,7 +2,7 @@
 // merged into one badge. Pure: no DOM; liveChart.js measures, draws and keeps the state from frame to frame.
 //   legs      routeLegs(rt, boat) → the legs still to sail: from the boat (when known) to the first stop ahead, then stop to stop; each
 //             with its length (m) and true bearing, and a key that survives a stop added or removed elsewhere on the route
-//   text      legText(leg) → { full: '0.75 nm · 045°', short: '0.75 nm' }
+//   text      legText(leg) → { full: '0.75 nm · 045°T', short: '0.75 nm' } (true bearing; a leg under 0.2 nm: the distance alone)
 //   labels    layoutLegLabels(legs, opts) → one label a leg: along the leg (the full words, else the short ones), else beside its
 //             middle, else none. Fit is the leg's own length on screen at this zoom; the labels keep one screen size. The next leg to
 //             sail is laid out first and always keeps a label (beside it, if it must); then the longer legs before the shorter.
@@ -30,8 +30,9 @@ const near = (p, x, z, m = 60) => Math.hypot(p[0] - x, p[1] - z) <= m;
 const rk = (p) => `${Math.round(p.x)},${Math.round(p.z)}`;
 
 export function nmText(m) { const n = m / 1852; return n.toFixed(n < 10 ? 2 : 1); }
-export const brgText = (deg) => `${String(Math.round(deg) % 360).padStart(3, '0')}°`;
-export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: `${d} · ${brgText(leg.brg)}`, short: d }; }
+export const brgText = (deg) => `${String(Math.round(deg) % 360).padStart(3, '0')}°T`;   // true, as the dial's heading is
+const BRG_MIN_M = 370;   // 0.2 nm: a shorter leg's label is its distance alone
+export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: leg.m >= BRG_MIN_M ? `${d} · ${brgText(leg.brg)}` : d, short: d }; }
 
 export function routeLegs(rt, boat = null) {
   const pts = rt?.pts ?? [], from = rt?.active ? Math.max(0, rt.leg ?? 0) : 0, paths = rt?.paths ?? [], out = [];
@@ -121,6 +122,7 @@ function clip(A, B, x0, y0, x1, y1) {   // Liang-Barsky: the part of A-B inside 
   }
   return [[A[0] + dx * t0, A[1] + dy * t0], [A[0] + dx * t1, A[1] + dy * t1]];
 }
+const SLIDES = Object.freeze([0, 0.2, -0.2, 0.4, -0.4]);   // a label's slide along its leg, as a part of the leg's run
 const STRAIGHT_RAD = 0.15;   // about 9°
 export function legRun(leg, toPx, box = null) {
   const q = [0, 0], P = leg.path.map(([x, z]) => { toPx(x, z, q); return [q[0], q[1]]; });
@@ -168,9 +170,14 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
     const mf = measure(t.full), ms = measure(t.short);
     // along: turned with the leg, set just off its line (the dash never strikes the words), above it first, else on the side it had
     const s0 = was?.kind === 'full' || was?.kind === 'short' ? was.side : -1;
+    // slid along its own leg (up to 40 % of the leg's run each way, while it still fits between the pins) when the middle is taken
+    const ux = run.ny, uy = -run.nx;
     for (const [k, txt, m] of [['full', t.full, mf], ['short', t.short, ms]]) {
-      if (!fits(m.w + 2 * U.pad, k)) continue;
-      for (const sd of [s0, -s0]) { const o = (m.h / 2) * sd; cands.push({ kind: k, text: txt, m, x: run.x + run.nx * o, y: run.y + run.ny * o, angle: run.angle, side: sd }); }
+      if (k === 'full' && t.full === t.short) continue;
+      for (const f of SLIDES) {
+        if (!fits(m.w + 2 * U.pad + 2 * Math.abs(f) * run.len, k)) continue;
+        for (const sd of [s0, -s0]) { const o = (m.h / 2) * sd, sl = f * run.len; cands.push({ kind: k, text: txt, m, x: run.x + run.nx * o + ux * sl, y: run.y + run.ny * o + uy * sl, angle: run.angle, side: sd }); }
+      }
     }
     const besideOk = l.next || run.total >= U.besideMinPx + (was && was.kind !== 'none' ? -U.hysPx : U.hysPx);
     if (besideOk) {

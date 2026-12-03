@@ -52,7 +52,7 @@ export function nearestPoi(boat, list = []) {
   return { ...best, dM: Math.hypot(dx, dz), brgDeg: ((Math.atan2(dx, -dz) / DEG) % 360 + 360) % 360 };
 }
 // nm for the chart's foot: under 1 nm to two places, else one
-export const nmText = (m) => { const nm = m / 1852; return nm < 1 ? nm.toFixed(2).replace(/^0/, '') : nm.toFixed(1); };
+export const nmText = (m) => { const nm = m / 1852; return nm < 1 ? nm.toFixed(2) : nm.toFixed(1); };
 
 // ---- the dials' layout: both at 1.0 x --lk-d (the words and the mini map need the room); a phone's compact Coach keeps the boat, the
 // sails' colours and SPEED, and its tap-to-enlarge brings the words and the rows back ----
@@ -122,7 +122,7 @@ export function shoreArcs(heightAt, x, z, { n = 24, reach = DIALS_V2.shoreReachM
 // A route under way (n.leg: the leg's number): "Leg 3", the distance and the bearing to its stop, PRO or not
 export function poiRow(n, pro = false) {
   if (!n) return null;
-  if (n.leg) return { ...n, name: '', label: `Leg ${n.leg}`, dText: nmText(n.dM), bText: ` ${String(Math.round(n.brgDeg) % 360).padStart(3, '0')}°` };
+  if (n.leg) return { ...n, name: '', label: `Leg ${n.leg}`, dText: nmText(n.dM), bText: ` ${String(Math.round(n.brgDeg) % 360).padStart(3, '0')}°T` };
   const named = n.kind === 'birthplace' && n.name && n.name.length <= 14;
   const nm = named ? n.name : DIALS_V2.poiKinds[n.kind];
   return { ...n, name: named ? '' : n.name, label: pro && !named ? (DIALS_V2.poiShort[n.kind] ?? nm) : nm, dText: nmText(n.dM),
