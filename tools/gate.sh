@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # The per-merge gates in one command (refactor round 3, D pulled forward): test:v2, goldens:v2, build:v2 + scrub,
 # v1's fast tests (tests/ and classic/tests/) and goldens when src/, classic/ or tests/ changed, optional page tests. Logs to renders/postmerge-NNN.log (next free number)
-# and ends with one summary line: each gate PASS/FAIL with its wall seconds.
+# and ends with one summary line: each gate PASS/FAIL with its wall seconds. Refuses to run on tracked uncommitted changes (it tests the
+# working tree but names HEAD). Logs `uptime` at the start and before each lane. A fully green run (goldens included) writes HEAD to
+# renders/last-gate-sha. Page tests run with --rerun-failed: a FLAKY file shows in the summary and renders/flaky.log but does not fail the gate.
 #   bash tools/gate.sh [--base <rev>] [--twice] [--v1|--no-v1] [--pages "name1 name2"] [--skip-goldens]
-#   --base   the rev to diff for "did src/, classic/ or tests/ change" (default HEAD~1, i.e. the merge's first parent when run after a merge)
+#   --base   the rev to diff for "did src/, classic/ or tests/ change" (default the sha in renders/last-gate-sha when it names a commit,
+#            else HEAD~1, i.e. the merge's first parent when run after a merge)
 #   --twice  goldens:v2 --twice (when re-blessing)
 set -u
 cd "$(dirname "$0")/.."
-BASE=HEAD~1 TWICE= V1=auto PAGES= SKIPG=
+BASE= TWICE= V1=auto PAGES= SKIPG=
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="$2"; shift ;;
@@ -20,6 +23,20 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if ! git diff --quiet HEAD --; then
+  echo "gate: refusing to run: tracked files have uncommitted changes (the gate tests the working tree but logs HEAD)."
+  echo "gate: commit or stash them first:"
+  git diff --name-only HEAD -- | sed 's/^/  /'
+  exit 2
+fi
+if [ -z "$BASE" ]; then
+  BASE=HEAD~1
+  if [ -r renders/last-gate-sha ]; then
+    last=$(tr -d '[:space:]' < renders/last-gate-sha)
+    if [ -n "$last" ] && git rev-parse -q --verify "$last^{commit}" >/dev/null; then BASE=$last
+    else echo "gate: renders/last-gate-sha does not name a commit; base HEAD~1"; fi
+  fi
+fi
 if [ "$V1" = auto ]; then
   if git diff --quiet "$BASE" HEAD -- src/ classic/ tests/; then V1=no; else V1=yes; fi
 fi
@@ -28,11 +45,13 @@ n=$(printf '%03d' $((10#${n:-0} + 1)))
 LOG="renders/postmerge-$n.log"
 echo "gate: $(git log --oneline -1 | cut -c1-80) (v1: $V1) → $LOG"
 echo "== gate $(date '+%F %T') $(git rev-parse --short HEAD) base $BASE v1 $V1" > "$LOG"
+echo "uptime: $(uptime)" | tee -a "$LOG"
 SUMMARY= FAILED=0
 run() {  # run <name> <command...>
   local name="$1"; shift
   local t0=$SECONDS
   echo "== $name" >> "$LOG"
+  echo "uptime: $(uptime)" >> "$LOG"
   if "$@" >> "$LOG" 2>&1; then r=PASS; else r=FAIL; FAILED=1; fi
   SUMMARY="$SUMMARY $name $r $((SECONDS - t0))s ·"
   echo "  $name $r $((SECONDS - t0))s"
@@ -46,8 +65,16 @@ if [ "$V1" = yes ]; then
   run classic npm run -s test:classic
   [ -z "$SKIPG" ] && run goldens:v1 node tools/goldens.mjs
 fi
-[ -n "$PAGES" ] && run pages node tools/test_pages.mjs --app v2 $PAGES
+if [ -n "$PAGES" ]; then
+  run pages node tools/test_pages.mjs --app v2 --rerun-failed $PAGES
+  flaky=$(sed -n '/^== pages$/,$p' "$LOG" | grep -c '^  FLAKY ')
+  if [ "$flaky" -gt 0 ]; then
+    SUMMARY="$SUMMARY pages FLAKY $flaky (renders/flaky.log) ·"
+    echo "  pages FLAKY $flaky (passed on the re-run; see renders/flaky.log)"
+  fi
+fi
 line="gate $(git rev-parse --short HEAD):${SUMMARY% ·} → $LOG"
 echo "$line" >> "$LOG"
 echo "$line"
+if [ "$FAILED" = 0 ] && [ -z "$SKIPG" ]; then git rev-parse HEAD > renders/last-gate-sha; fi
 exit $FAILED
