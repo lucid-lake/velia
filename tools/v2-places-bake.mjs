@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shorePlan } from './v2-harbour-bake.mjs';
+import { houseRing } from '../v2/render/harbourMesh.js';
 import { GRANITE } from '../v2/terrain/rocks-rules.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,6 +37,8 @@ export const ZEPHYR = Object.freeze({
     lane: Object.freeze({ a: [13216, -5936], b: [13146, -5896], width: 2.4 }),   // the walk from the store down to the pier's foot
     rows: Object.freeze([]), paths: Object.freeze([]), trees: Object.freeze([]),
   }),
+  // painted signs on two posts (no words): by the boardwalk under the store, and at the rental corner ([x, z, the board's long axis, its colour])
+  signs: Object.freeze([[13196, -5925.5, 0.42, 0.91, 2], [13141.5, -5921, 0.25, 0.97, 4]]),
   // the beach's groups: one every stepM along the crescent on average, thicker by the pier; each a family's spot (placeMesh.js lays
   // it out): an umbrella with chairs and towels, a pop-up canopy over chairs and a cooler, or towels alone
   beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 12, apartM: 4.2, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.52], ['canopy', 0.14], ['towels', 0.34]] }),
@@ -121,7 +124,8 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
   const nearWalk = (x, z) => walk.pts.some((q) => Math.hypot(x - q[0], z - q[1]) < 4);
   const groups = beachGroups(g, B, { pier: P, discs: GRANITE.discs['zephyr-cove'] ?? [], keep: (x, z) => !inRent(x, z) && !nearB(x, z) && !nearWalk(x, z), seed: 9100 });
   return { v: 1, id: 'zephyr', note: 'Zephyr Cove: the pier (OSM), the store and the shack (USGS NAIP 2022, public domain), the beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, pier, shore: { worn: true, pedalColours: sh.pedalColours, buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, walk, lots: [], cars: [], paths: [], trees: [] }, groups };
+    frame: { origin: K.origin }, pier, shore: { worn: true, pedalColours: sh.pedalColours, buildings: sh.buildings, racks: sh.racks, sand: sh.sand, pedal: sh.pedal, pedalDir: sh.pedalDir, rentGround: sh.rentGround, walk, lots: [], cars: [], paths: [], trees: [] }, groups,
+    signs: K.signs.map(([x, z, dx, dz, code]) => { const d = unit(dx, dz); return [x, z, r2(g(x, z)), r3(d[0]), r3(d[1]), code]; }) };
 }
 
 // Tahoe City (world m): the marina's docks are OSM's own outlines (each closed way a dock with its fingers, filled as it is drawn;
@@ -190,7 +194,38 @@ export function lodgeWings(g, B, k) {
   }
   // one floor for the whole building: just over its highest ground, never more than 1.6 m over its lowest (a stone foot takes the rest)
   const lo = Math.min(...wings.map((w) => w.lo)), hi = Math.max(...wings.map((w) => w.hi)), y = r2(Math.min(hi, lo + 1.6) + 0.15);
-  return wings.map(({ lo: l, hi: _h, ...w }) => ({ ...w, y, base: r2(Math.min(l, y - 0.8)) }));
+  // each housed wing's drip bed stands on its own ground (the ring round its walls: render/harbourMesh.js houseRing)
+  return wings.map(({ lo: l, hi: _h, ...w }) => ({ ...w, y, base: r2(Math.min(l, y - 0.8)), ...(w.storeys > 0 ? { ring: houseRing(w).world.map(([x, z]) => r2(g(x, z))) } : {}) }));
+}
+
+// the ground a waterfront building stands in (no bare dirt to its walls): the terrain's heights on a grid round its footprint (the
+// building's frame: e along it, ez toward the lake), a mown lawn toward the lake and a gravel yard behind as loose patches (each
+// [x, z, radius, seed]; none on the beach, in the water or on a bank), and a painted sign on two posts by the lawn's lake edge
+// ([x, z, ground, the board's long axis, its colour]; no words: the shader paints letter-like marks)
+export const YARD = Object.freeze({ step: 5, side: 8, back: 11, front: 15, lawnR: [4.2, 6.8], gravelR: [4.2, 6.6], minY: 0.9, maxSlope: 0.22, signs: Object.freeze({ barn: 0, row: 3, court: 1 }) });
+export function yardOf(g, B, k, wings, Y = YARD) {
+  const e0 = [Math.cos(B.yaw), -Math.sin(B.yaw)], z0 = [-e0[1], e0[0]], LK = TAHOE_CITY.lakeDir, out = z0[0] * LK[0] + z0[1] * LK[1] > 0 ? 1 : -1;
+  const e = out > 0 ? e0 : [-e0[0], -e0[1]], ez = [-e[1], e[0]], hl = B.len / 2, hw = B.wid / 2;
+  const P = (u, v) => [B.at[0] + e[0] * u + ez[0] * v, B.at[1] + e[1] * u + ez[1] * v];
+  const u0 = -hl - Y.side, v0 = -hw - Y.back, nu = Math.ceil((B.len + 2 * Y.side) / Y.step) + 1, nv = Math.ceil((B.wid + Y.back + Y.front) / Y.step) + 1, h = [];
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) h.push(r2(g(...P(u0 + i * Y.step, v0 + j * Y.step))));
+  const ok = (x, z, r) => { const y = g(x, z); if (y < Y.minY) return false; for (let a = 0; a < 6; a++) { const q = g(x + Math.cos(a) * r, z + Math.sin(a) * r); if (q < Y.minY - 0.3 || Math.abs(q - y) / r > Y.maxSlope) return false; } return true; };
+  const inWing = (x, z) => wings.some((w) => { if (!(w.storeys > 0)) return false; const dx = x - w.x, dz = z - w.z, a = dx * w.dir[0] + dz * w.dir[1], b = -dx * w.dir[1] + dz * w.dir[0]; return Math.abs(a) < w.w / 2 - 1 && Math.abs(b) < w.d / 2 - 1; });
+  const lawn = [], gravel = [], H = (q) => hash(9800 + k, q);
+  for (let row = 0; row < 3; row++) for (let u = -hl - 3, i = 0; u <= hl + 3; u += 5.2 + 2.6 * H(100 * row + i), i++) {
+    const r = Y.lawnR[0] + (Y.lawnR[1] - Y.lawnR[0]) * H(300 + 100 * row + i), [x, z] = P(u, hw - 2 + row * 4.6 + 3 * H(600 + 100 * row + i));
+    if (H(900 + 100 * row + i) < 0.12 * row || inWing(x, z) || !ok(x, z, r)) continue;
+    lawn.push([r2(x), r2(z), r2(r), Math.floor(H(1200 + 100 * row + i) * 997)]);
+  }
+  for (let row = 0; row < 2; row++) for (let u = -hl - 2, i = 0; u <= hl + 2; u += 5 + 2.5 * H(1500 + 100 * row + i), i++) {
+    const r = Y.gravelR[0] + (Y.gravelR[1] - Y.gravelR[0]) * H(1800 + 100 * row + i), [x, z] = P(u, -hw - 1.5 - row * 4.5 - 2 * H(2100 + 100 * row + i));
+    if (inWing(x, z) || !ok(x, z, r)) continue;
+    gravel.push([r2(x), r2(z), r2(r), Math.floor(H(2400 + 100 * row + i) * 997)]);
+  }
+  let sign = null;
+  if (B.style in Y.signs) for (let t = 0; t < 8 && !sign; t++) { const [x, z] = P((H(2700 + t) - 0.5) * B.len * 0.7, hw + 6.5 + 2.5 * H(2800 + t)); if (ok(x, z, 2) && !inWing(x, z)) sign = [r2(x), r2(z), r2(g(x, z)), r3(e[0]), r3(e[1]), Y.signs[B.style]]; }
+  const o = P(u0, v0);
+  return { o: [r2(o[0]), r2(o[1])], e: [r3(e[0]), r3(e[1])], step: Y.step, nu, nv, h, lawn, gravel, sign };
 }
 
 export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
@@ -267,7 +302,7 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
   }
   return { v: 1, id: 'tahoecity', note: 'Tahoe City: the marina\'s docks (OpenStreetMap, ODbL), its fuel dock (USGS NAIP 2022, public domain), Commons Beach\'s groups; tools/v2-places-bake.mjs',
     frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups, picnic,
-    buildings: K.buildings.map((B, k) => ({ style: B.style, wings: lodgeWings(g, B, k) })) };
+    buildings: K.buildings.map((B, k) => { const wings = lodgeWings(g, B, k); return { style: B.style, wings, yard: yardOf(g, B, k, wings) }; }) };
 }
 
 export async function bakePlaces() {

@@ -70,7 +70,7 @@ test('the plan is a fresh bake measured from NAIP (2022-08-13) in the map frame:
 
 test('every part is in the mesh: decks, rub rails, floats, piles and caps, horn cleats on every finger, pedestals, bumpers, gangways, the sheet-pile walls, two entrance lights, the old pilings, the kiosk, its canopy and pumps, the pavilion, the office, the restrooms, the grill, cars, gravel, paths, the rental craft', () => {
   const have = new Set(FULL.parts);
-  const shoreOnly = new Set([PART.rock, PART.core, PART.rail, PART.berth, PART.cloth, PART.tube]);   // riprap: none here (sheet pile all round); railings are timber (trim) now; the berth's outline is the dynamic draw's; beach cloth and tubes are the other places' (placeMesh.js)
+  const shoreOnly = new Set([PART.rock, PART.core, PART.rail, PART.berth, PART.cloth, PART.tube, PART.sign]);   // riprap: none here (sheet pile all round); railings are timber (trim) now; the berth's outline is the dynamic draw's; beach cloth and tubes are the other places' (placeMesh.js)
   for (const [k, id] of Object.entries(PART)) if (!shoreOnly.has(id)) assert.ok(have.has(id), `the full tier has ${k}`);
   const c = FULL.counts;
   assert.equal(c.piles, H.piles.length); assert.equal(c.gangways, 2); assert.equal(c.lights, 2); assert.equal(c.buildings, 5, 'the kiosk, the pavilion, the office, the restrooms, the grill'); assert.equal(c.oldPiles, H.oldPiles.length);

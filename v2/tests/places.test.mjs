@@ -24,7 +24,7 @@ test('each place builds: what casts first, then what is seen from far, then the 
     assert.equal(M.V.byteLength, M.verts * STRIDE);
     assert.ok(M.shadowCount > 0 && M.shadowCount % 3 === 0 && M.shadowCount <= M.farCount && M.farCount % 3 === 0 && M.farCount < M.I.length, `${M.shadowCount} ≤ ${M.farCount} < ${M.I.length}`);
     assert.ok(M.I.every((i) => i < M.verts), 'every index a vertex');
-    assert.ok(M.I.length / 3 < 110000 && L.I.length < M.I.length * 0.75, `${M.I.length / 3} triangles (lite ${L.I.length / 3})`);
+    assert.ok(M.I.length / 3 < 116000 && L.I.length < M.I.length * 0.75, `${M.I.length / 3} triangles (lite ${L.I.length / 3})`);
     const [x0, z0, x1, z1] = row.box;
     assert.ok(M.box[0] >= x0 - 20 && M.box[3] <= x1 + 20 && M.box[2] >= z0 - 20 && M.box[5] <= z1 + 20, `the mesh ${M.box.map(Math.round)} inside the place's box`);
     assert.ok(M.cast.count % 3 === 0 && M.cast.count > 60 && M.cast.V.length === M.cast.count * CAST_FLOATS, 'the cast shadows\' outlines');

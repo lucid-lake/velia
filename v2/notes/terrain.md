@@ -1020,8 +1020,8 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
 - **The beach gear** replaces the instanced prisms on sticks (a gable prism over a pile read as a toy): a family's spot is an
   umbrella with chairs, towels and a cooler, a 3 m pop-up canopy over chairs, or towels alone. The umbrella: a two-part pole with its
   tilt joint, eight ribs, the cloth domed over them and pulled in between, a valance, its underside; it leans toward the afternoon
-  sun. The chair: an aluminium frame, hardwood arms, a sling. Towels lie on the sand with a hem, rumpled; a tote or a cooler beside
-  them. Spots sit in bunches of one to five at varied depths up the beach, then open sand (Zephyr: about 100 along 800 m, thicker
+  sun. The chair: an aluminium frame, hardwood arms, a sling. Towels lie on the sand as they were dropped: 2 cm of terry with a ridge across it, a corner folded back on some, a third
+  kicked into a heap at one end, turned any way within 40 degrees; a tote or a cooler beside them. Spots sit in bunches of one to five at varied depths up the beach, then open sand (Zephyr: about 100 along 800 m, thicker
   by the pier, was 360 prisms on a grid); each stands on its own baked patch of the sand (nine heights on a 3 m grid).
 - **Cloth** (part `cloth`, `harbour.js` `CLOTH_HEX`): sixteen sun-faded colours, none white, none saturated; every other panel in
   canvas on a striped one; faded most where the sun lands, the weave, the belly between two ribs, a seam over each rib, grime at
@@ -1067,9 +1067,24 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
   mesh about its clamp with a charcoal or grey cowl. Tahoe City's slips take more boats under covers and more coloured hulls
   (tan, a faded blue-grey, oxblood), and each lies wholly in her slip's clear water (bow to the walkway, 0.45 m off it; her
   outboard clear astern; shortened, moved along the slip, or left out). Elsewhere the wear is 0 and nothing changes.
-- **The aspens** (only Tahoe City's rules grow them): grey-green leaves about 1.1 x the pine's needles, not a lime ball.
-- **Cost** (the triangles of the full tier): Zephyr about 77k (15k in the far range), Tahoe City about 103k (46k far); the plans
-  12 kB and 34 kB before gzip. In-page ABBA at 2560 x 1600 on the M5 Pro Mac (headless Chrome, the places' draws off and on in
+- **The aspens** (only Tahoe City's rules grow them): grey-green leaves about 1.1 x the pine's needles; the crown is six loose
+  masses of leaves up the stem, each on its own side of it, the stem and the sky between them, the top a narrow spire (one oval
+  of leaves on a stem read as a lollipop).
+- **The worn boat's shapes and shade** (`mooredCraft.js`, only where the wear is over 0): the outboard's cowl is drawn in toward a
+  taller crown tipped forward (a moulded hood, satin paint, a decal band, the split line; the mid section painted, not chromed);
+  a cover bellies between its screen, its pole and its rails, with sewn seams, a hem with snaps and a dried puddle's ring in each
+  belly; the gelcoat keeps an uneven sheen (chalked matte to a soft gloss); what lies under the sheer in the well takes less sky
+  (`WELL_TOP`); the vinyl pleated and yellowed, the screen crazed.
+- **A waterfront building's ground** (the plan's `yard`, `tools/v2-places-bake.mjs` `yardOf`): the terrain's heights on a 5 m grid
+  round the footprint; loose overlapping patches of mown lawn toward the lake (part path, code 3) and of gravel behind, laid a
+  hand over those heights; a drip bed round each wing (its `ring`); a painted sign on two posts by three of the lawns and two at
+  Zephyr (part `sign`: a routed border and two lines of letter-like marks, no words or names).
+- **The lots' cars** at both places: dark, dusty colours (a white or a blue box in a row glowed through the pines); Zephyr's lots
+  0.55 full.
+- **The paddle-wheeler's white** is her own everywhere; seen from within about 2 km of Zephyr's pier (the camera's distance, fading
+  out to 2.6 km) her whites are 0.86 of it (`paddleWheeler.js` `ZEPHYR_PIER`).
+- **Cost** (the triangles of the full tier): Zephyr about 84k (15k in the far range), Tahoe City about 113k (53k far); the plans
+  12 kB and 51 kB before gzip. In-page ABBA at 2560 x 1600 on the M5 Pro Mac (headless Chrome, the places' draws off and on in
   place, 6 rounds of 120 frames, the load average 11 to 36 with other work on the GPU): +0.11 ms at Zephyr's start, +0.86 ms and
   -1.28 ms at two Tahoe City poses, each inside its rounds' spread (about 2 to 6 ms): within the noise.
 

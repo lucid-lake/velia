@@ -278,6 +278,14 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a = hexLin(0x3a2c20u) * (0.7 + 0.45 * nz(p.xz * 4.0)) * (0.8 + 0.35 * hh(floor(p.xz * 14.0)));
         m.a = mix(m.a, hexLin(0x8a8378u) * (0.8 + 0.3 * hh(floor(p.xz * 5.0))), step(0.93, hh(floor(p.xz * 5.0) + vec2f(3.0))) * 0.8);
         m.rough = 0.95; m.spec = 0.25;
+      } else if (code == 3u) {   // a mown lawn in July: watered green with straw-dry patches where the sprinklers miss, the mower's
+                                 // faint stripes, clover-dark flecks, trodden to earth in places
+        let dry = smoothstep(0.42, 0.75, nz(p.xz * 0.23) * 0.7 + 0.3 * nz(p.xz * 1.1)) ;
+        let stripe = 0.5 + 0.5 * sin((p.x * 0.8 + p.z * 0.6) * 3.6);
+        var g = mix(hexLin(0x4c5f2cu), hexLin(0x8b8450u), dry * 0.85) * (0.86 + 0.1 * stripe) * (0.8 + 0.3 * nz(p.xz * 7.0)) * (0.88 + 0.2 * hh(floor(p.xz * 23.0)));
+        let worn = smoothstep(0.62, 0.8, nz(p.xz * 0.5 + vec2f(40.0)));   // (a world field, so overlapping patches agree)
+        m.a = mix(g, hexLin(0x7d6a4cu) * (0.8 + 0.3 * nz(p.xz * 3.0)), worn * 0.7);
+        m.rough = 0.95; m.spec = 0.2;
       } else { m.a = hexLin(0x9b917fu) * (0.85 + 0.2 * nz(p.xz * 2.5)); m.rough = 0.9; m.spec = 0.4; }   // a packed decomposed-granite path
     }
     case ${P.hull}u: {   // the rental craft's rotomoulded polyethylene (code: bits 0-2 the colour, bit 3 a kayak's deck, bit 4 a pedal boat;
@@ -455,6 +463,33 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.9; m.spec = 0.4; break;
       }
       m.a = hexLin(0x8a7962u) * (0.8 + 0.25 * hh(vec2f(floor(uv.x / 0.15), 5.0))); m.a *= 1.0 - 0.6 * seam(uv.x, 0.15, 0.012); m.rough = 0.9; m.spec = 0.6;
+    }
+    case ${P.sign}u: {   // a painted sign board (render/placeMesh.js postSign; uv in metres from its middle and its foot; code: its colour): a
+                         // routed border, two lines of letter-like marks (no words, no names: each mark a hashed 3 by 5 block letter,
+                         // gaps between "words"), the paint chalked and checked by the sun, grime up from its foot
+      var bgs = array<u32, 6>(0x25402fu, 0x4f211du, 0x22324au, 0x3a2e24u, 0x2c4a52u, 0x5b4a2au);
+      let bg = hexLin(bgs[min(code, 5u)]); let ink = hexLin(0xc9bf9fu);
+      let Hb = 0.9; let hwB = 1.2; let fw = max(fwidth(uv.x), fwidth(uv.y));
+      let edge = min(hwB - abs(uv.x), min(uv.y, Hb - uv.y));
+      let border = (1.0 - smoothstep(0.012, 0.018 + fw, abs(edge - 0.06))) * (1.0 - smoothstep(0.03, 0.09, fw));
+      var mark = 0.0;
+      for (var line = 0; line < 2; line++) {
+        let y0 = select(0.4, 0.17, line == 1); let hL = select(0.3, 0.12, line == 1); let cw = hL * 0.72;
+        let half = select(0.95, 0.7, line == 1);
+        let cx = floor((uv.x + half) / cw); let gx = fract((uv.x + half) / cw); let gy = (uv.y - y0) / hL;
+        if (abs(uv.x) < half && gy > 0.0 && gy < 1.0) {
+          let word = step(0.16, hh(vec2f(cx + f32(code) * 17.0, 3.0 + f32(line))));
+          let bx = floor(gx * 4.0); let by = floor(gy * 5.0);
+          let on = step(0.38, hh(vec2f(cx * 5.0 + min(bx, 2.0) + f32(code) * 31.0, by + f32(line) * 9.0))) * step(bx, 2.5);
+          let stem = step(bx, 0.5) * step(0.25, hh(vec2f(cx, 7.0 + f32(code))));
+          mark = max(mark, word * max(on, stem) * (1.0 - smoothstep(0.012, 0.05, fw)) + word * 0.45 * smoothstep(0.012, 0.05, fw) * step(gx, 0.75));
+        }
+      }
+      var c = mix(bg, ink, max(border * 0.8, mark));
+      c = mix(c, desat(c, 0.5) * 1.1 + vec3f(0.01), 0.3 + 0.25 * nz(uv * 3.0));   // chalked
+      c *= 0.9 + 0.12 * nz(uv * vec2f(40.0, 6.0));
+      c = mix(c, hexLin(0x4a3f30u), (1.0 - smoothstep(0.0, 0.2 + 0.1 * nz(vec2f(uv.x * 6.0, 1.0)), uv.y)) * 0.35);
+      m.a = c; m.rough = 0.7; m.spec = 0.4;
     }
     case ${P.cloth}u: {   // beach fabric (render/placeMesh.js): code bits 0-3 the colour, bit 4 every other panel in natural canvas (uv.x: the panel's
                           // index), bit 5 a towel (terry, woven bands along it; uv in m); uv.y on a canopy: 0 at the hub, 1 at the rim.

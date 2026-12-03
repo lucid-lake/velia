@@ -409,16 +409,26 @@ function buildAspen(layer, S, shape) {
     tube(pts, rads, b);
     for (let k = 0; k < 4; k++) { const t = 0.45 + 0.55 * rnd(); clusters.push([pts[0][0] + (pts[3][0] - pts[0][0]) * t, pts[0][1] + (pts[3][1] - pts[0][1]) * t, pts[0][2] + (pts[3][2] - pts[0][2]) * t]); }
   }
-  // the leaf sheets: on and in the oval crown (most near its surface), pointed out from the crown's centre, round clusters
-  const NL = 150;
+  // the leaf sheets: an aspen's crown is no ball on a stick: five to seven loose masses of leaves up the stem, each on its own side of
+  // it and its own size, the lowest ragged and thin, the stem and the sky showing between them, the top a narrow spire; a few
+  // sheets ride the limbs' ends
+  const lobes = [], NLB = 6;
+  for (let l = 0; l < NLB; l++) {
+    const t = (l + 0.15 + 0.7 * rnd()) / NLB, y = S.y0 - 0.05 + (0.93 - S.y0 + 0.05) * t, a = l * 2.39996 + rnd() * 1.2;
+    const wide = Math.sin(Math.PI * Math.min(1, 0.18 + 0.82 * t) ** 0.8) ** 0.7, off = S.rx * (0.28 + 0.4 * rnd()) * wide, ax = axis(y);
+    lobes.push({ c: [ax[0] + Math.cos(a) * off, y, ax[1] + Math.sin(a) * off], rx: S.rx * (0.5 + 0.38 * rnd()) * (0.45 + 0.75 * wide), ry: S.ry * (0.24 + 0.16 * rnd()), thin: l === 0 ? 0.55 : 0 });
+  }
+  const NL = 170;
   for (let i = 0; i < NL; i++) {
-    const a = i * 2.39996 + rnd() * 0.5, ph = Math.acos(1 - 2 * (i + 0.5) / NL), deep = 0.5 + 0.62 * Math.sqrt(rnd()) * (0.8 + 0.4 * rnd());   // (a ragged outline: some clusters stand out)
+    const Lb = lobes[i % NLB];
+    if (rnd() < Lb.thin) { rnd(); rnd(); rnd(); rnd(); continue; }
+    const a = i * 2.39996 + rnd() * 0.5, ph = Math.acos(1 - 2 * ((i * 7) % NL + 0.5) / NL), deep = 0.45 + 0.6 * Math.sqrt(rnd()) * (0.8 + 0.4 * rnd());   // (a ragged outline: some clusters stand out)
     const dir = [Math.cos(a) * Math.sin(ph), Math.cos(ph), Math.sin(a) * Math.sin(ph)];
-    const ax = axis(S.cy);
-    let c = [ax[0] + dir[0] * S.rx * deep, S.cy + dir[1] * S.ry * deep, ax[1] + dir[2] * S.rx * deep];
-    if (i % 2 === 0 && clusters.length) { const q = clusters[(i * 7) % clusters.length]; c = [0.3 * c[0] + 0.7 * q[0], 0.3 * c[1] + 0.7 * q[1], 0.3 * c[2] + 0.7 * q[2]]; }   // half on the limbs' ends: lumpy clusters, never a ball
+    let c = [Lb.c[0] + dir[0] * Lb.rx * deep, Lb.c[1] + dir[1] * Lb.ry * deep, Lb.c[2] + dir[2] * Lb.rx * deep];
+    if (i % 5 === 0 && clusters.length) { const q = clusters[(i * 7) % clusters.length]; c = [0.3 * c[0] + 0.7 * q[0], 0.3 * c[1] + 0.7 * q[1], 0.3 * c[2] + 0.7 * q[2]]; }
+    { const rr = Math.hypot(c[0], c[2]), lim = shape.R - 0.05; if (rr > lim) { c[0] *= lim / rr; c[2] *= lim / rr; } }   // (inside the card's frame)
     const size = 0.034 + 0.018 * rnd();
-    c[1] = Math.min(c[1], 0.975 - 1.3 * size);   // (inside the frame's top)
+    c[1] = Math.max(0.33 + 1.3 * size, Math.min(c[1], 0.975 - 1.3 * size));   // (inside the frame's top; a clear stem under the crown)
     const n = norm([dir[0] / S.rx, dir[1] / S.ry * 0.6 + 0.3, dir[2] / S.rx]);
     let u = norm([n[2], 0, -n[0]]); if (Math.hypot(n[0], n[2]) < 1e-3) u = [1, 0, 0];
     const w = norm([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);

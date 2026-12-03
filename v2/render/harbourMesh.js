@@ -29,7 +29,7 @@ export const PART = Object.freeze({
   rail: 13, terrace: 14, pole: 15, canopy: 17, pump: 18, rock: 19, lamp: 20, gangway: 21, concrete: 22, sheet: 23,
   timber: 24, door: 25, soffit: 26, core: 27,
   car: 28, tyre: 29, gravel: 30, path: 31, hull: 32, berth: 33,
-  cloth: 34, tube: 35,   // the other places' beach gear (render/placeMesh.js): a canopy's or a towel's fabric, a pole's or a frame's tube
+  cloth: 34, tube: 35, sign: 36,   // the other places' beach gear (render/placeMesh.js): a canopy's or a towel's fabric, a pole's or a frame's tube, a painted sign board
 });
 // the codes the shore's parts carry (their colours: render/harbour.js): a roof's and a wall's finish, a car's paint, a craft's hull
 export const ROOF = Object.freeze({ charcoal: 0, brown: 1, grey: 2, green: 3 });

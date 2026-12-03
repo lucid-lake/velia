@@ -144,20 +144,34 @@ function chair(S, C, x, z, f, code, full) {
   cloth(S, [P(low[0], -sw, low[1]), P(low[0], sw, low[1]), P(backTop[0], sw, backTop[1]), P(backTop[0], -sw, backTop[1])], code, uv(0.5), P(-2, 0, 0.5));
   C.quad(P(front[0], -hw, front[1]), P(front[0], hw, front[1]), P(backTop[0], hw, backTop[1]), P(backTop[0], -hw, backTop[1]));
 }
-// a towel lying on the sand's slope, rumpled a little: centre (x, z), its length along d
-function towel(S, C, x, z, d, L, W, code, seed) {
-  const r = [-d[1], d[0]], nu = 4, nv = 2, k = [];
+// a towel lying on the sand's slope as it was dropped: 2 cm of terry with a soft ridge or two across it where it was shaken out, one
+// corner folded back over itself on some, a third of them kicked into a loose heap at one end; centre (x, z), its length along d.
+// Its normals are the rumple's own (a flat normal reads as a painted tile).
+function towel(S, C, x, z, d, L, W, code, seed, full = true) {
+  const r = [-d[1], d[0]], nu = full ? 6 : 4, nv = full ? 3 : 2, k = [], hs = (q) => hash(seed, q, 31);
+  const ra = (hs(1) - 0.5) * 1.8, rc = Math.cos(ra), rs = Math.sin(ra), ro = (hs(2) - 0.5) * L * 0.5, rh = 0.03 + 0.05 * hs(3);
+  const fold = hs(4) < 0.45 ? 0.2 + 0.22 * hs(5) : 0, fu = hs(6) < 0.5 ? -1 : 1, fv = hs(7) < 0.5 ? -1 : 1;   // the folded corner's reach along its diagonal
+  const heap = hs(8) < 0.3 ? 0.35 + 0.25 * hs(9) : 0;   // the share of its length bunched up at the far end
+  const at = (i, j) => {
+    let u = (i / nu - 0.5) * L, v = (j / nv - 0.5) * W, y = 0.02;
+    const t = u * rc + v * rs - ro; y += rh * Math.exp(-t * t / 0.018) + 0.016 * Math.sin(u * 7.3 + seed) * Math.sin(v * 9.1 + seed * 1.7);
+    if (heap) { const q = Math.max(0, (u / L + 0.5 - (1 - heap)) / heap); u -= q * q * heap * L * 0.55; y += 0.11 * Math.sin(Math.min(1, q) * Math.PI) * (0.6 + 0.4 * Math.sin(v * 11 + seed)) + 0.05 * q; }
+    if (fold) { const cu = fu * L / 2, cv = fv * W / 2, e = [-fu * Math.SQRT1_2, -fv * Math.SQRT1_2], dist = (u - cu) * e[0] + (v - cv) * e[1]; if (dist < fold) { const over = 2 * (fold - dist); u += e[0] * over; v += e[1] * over; y += 0.022 + 0.03 * Math.min(1, over / 0.1); } }
+    const px = x + d[0] * u + r[0] * v, pz = z + d[1] * u + r[1] * v;
+    return [px, C.y(px, pz) + y, pz];
+  };
+  const P = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(at(i, j));
+  const Q = (i, j) => P[Math.max(0, Math.min(nv, j)) * (nu + 1) + Math.max(0, Math.min(nu, i))];
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-    const u = (i / nu - 0.5) * L, v = (j / nv - 0.5) * W, px = x + d[0] * u + r[0] * v, pz = z + d[1] * u + r[1] * v;
-    const edge = i === 0 || i === nu || j === 0 || j === nv ? 0.3 : 1;
-    k.push(S.vert([px, C.y(px, pz) + 0.014 + 0.05 * hash(seed, i, j) * edge, pz], [0, 1, 0], PART.cloth, 1, code | CLOTH.towel, u + L / 2, v + W / 2));
+    const a = Q(i - 1, j), b = Q(i + 1, j), c = Q(i, j - 1), e = Q(i, j + 1); let n = cross([e[0] - c[0], e[1] - c[1], e[2] - c[2]], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); if (n[1] < 0) n = mul(n, -1);
+    const edge = i === 0 || i === nu || j === 0 || j === nv ? 0.82 : 1, p = Q(i, j);
+    k.push(S.vert(p, norm3(n), PART.cloth, edge * (0.8 + 0.2 * Math.min(1, (p[1] - C.y(p[0], p[2])) / 0.06)), code | CLOTH.towel, (i / nu) * L, (j / nv) * W));
   }
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; S.tri(k[a], k[a + nu + 1], k[a + nu + 2], [0, 1, 0]); S.tri(k[a], k[a + nu + 2], k[a + 1], [0, 1, 0]); }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, n = [0, 1, 0]; S.tri(k[a], k[a + nu + 1], k[a + nu + 2], n); S.tri(k[a], k[a + nu + 2], k[a + 1], n); }
   // its hem: the edge turned down to the sand (the towel has a thickness, and a dark line where it meets the ground)
-  const P = (i, j) => { const u = (i / nu - 0.5) * L, v = (j / nv - 0.5) * W, px = x + d[0] * u + r[0] * v, pz = z + d[1] * u + r[1] * v; return [px, C.y(px, pz) + 0.014 + 0.05 * hash(seed, i, j) * 0.3, pz]; };
   const hem = (a, b, n) => { const q = [[a[0], C.y(a[0], a[2]) - 0.01, a[2]], [b[0], C.y(b[0], b[2]) - 0.01, b[2]], b, a]; S.quad(q, n, PART.cloth, [[0, 0], [0.3, 0], [0.3, 0.02], [0, 0.02]], [0.35, 0.35, 0.8, 0.8], code | CLOTH.towel); };
-  for (let i = 0; i < nu; i++) { hem(P(i, 0), P(i + 1, 0), [-r[0], 0.3, -r[1]]); hem(P(i + 1, nv), P(i, nv), [r[0], 0.3, r[1]]); }
-  for (let j = 0; j < nv; j++) { hem(P(0, j + 1), P(0, j), [-d[0], 0.3, -d[1]]); hem(P(nu, j), P(nu, j + 1), [d[0], 0.3, d[1]]); }
+  for (let i = 0; i < nu; i++) { hem(Q(i, 0), Q(i + 1, 0), [-r[0], 0.3, -r[1]]); hem(Q(i + 1, nv), Q(i, nv), [r[0], 0.3, r[1]]); }
+  for (let j = 0; j < nv; j++) { hem(Q(0, j + 1), Q(0, j), [-d[0], 0.3, -d[1]]); hem(Q(nu, j), Q(nu, j + 1), [d[0], 0.3, d[1]]); }
 }
 // a cooler on the sand: a moulded body, a paler lid, its handles' recess a dark band
 function cooler(S, C, x, z, d, colour) {
@@ -187,7 +201,7 @@ function group(S, C, G, full, counts) {
   const turn = (d, a) => [d[0] * Math.cos(a) - d[1] * Math.sin(a), d[1] * Math.cos(a) + d[0] * Math.sin(a)];
   const pick = (L, k) => L[Math.floor(h(k) * L.length) % L.length];
   const chairs = (n, a0, spread, k0) => { for (let i = 0; i < n; i++) { const o = i - (n - 1) / 2, [cx, cz] = at(a0 - 0.22 * o * o + 0.7 * (h(k0 + i) - 0.5), o * spread * (1 + 0.5 * h(k0 + 3)) + 0.35 * (h(k0 + 5 + i) - 0.5)); chair(S, C, cx, cz, turn(f, -o * 0.28 + (h(k0 + 9 + i) - 0.5) * 0.9), pick(CHAIR_COLOURS, k0 + 13 + i) | (h(k0 + 17 + i) < 0.4 ? CLOTH.striped : 0), full); counts.chairs++; } };
-  const towels = (n, a0, b0, k0) => { for (let i = 0; i < n; i++) { const T = PLACE.towel, [tx, tz] = at(a0 + 0.5 * (h(k0 + i) - 0.5), b0 + i * 1.25 * Math.sign(b0 || 1) + 0.3 * (h(k0 + 4 + i) - 0.5)); towel(S, C, tx, tz, turn(f, (h(k0 + 8 + i) - 0.5) * 0.5), T.L[0] + (T.L[1] - T.L[0]) * h(k0 + 12 + i), T.W[0] + (T.W[1] - T.W[0]) * h(k0 + 16 + i), pick(TOWEL_COLOURS, k0 + 20 + i), seed + i); counts.towels++; } };
+  const towels = (n, a0, b0, k0) => { for (let i = 0; i < n; i++) { const T = PLACE.towel, [tx, tz] = at(a0 + 1.5 * (h(k0 + i) - 0.5), b0 + i * 1.35 * Math.sign(b0 || 1) + 0.6 * (h(k0 + 4 + i) - 0.5)); towel(S, C, tx, tz, turn(f, (h(k0 + 8 + i) - 0.5) * 1.4), T.L[0] + (T.L[1] - T.L[0]) * h(k0 + 12 + i), T.W[0] + (T.W[1] - T.W[0]) * h(k0 + 16 + i), pick(TOWEL_COLOURS, k0 + 20 + i), seed + i, full); counts.towels++; } };
   if (kind === 0) {
     const U = PLACE.umbrella, az = (U.sunAz[0] + (U.sunAz[1] - U.sunAz[0]) * h(1)) * Math.PI / 180;
     umbrella(S, C, [x, g, z], { R: U.R[0] + (U.R[1] - U.R[0]) * h(2), H: U.H[0] + (U.H[1] - U.H[0]) * h(3), az: Math.atan2(-Math.cos(az), Math.sin(az)), tilt: U.tilt[0] + (U.tilt[1] - U.tilt[0]) * h(4),
@@ -381,6 +395,39 @@ function dockPoly(S, ring, y) {
     }
   };
 }
+// a painted sign on two posts at (x, z) on ground y, its board along d (2.4 by 0.9 m, its foot 1 m up): 14 cm posts with chamfered
+// caps, the board both sides (part sign: uv in metres from its middle and its foot; code: its colour), a top rail over it
+function postSign(S, [x, z, y, dx, dz, code]) {
+  const d = [dx, dz], r = [-d[1], d[0]], W = 2.4, Hb = 0.9, y0 = y + 1.0, P = (a, b, h) => [x + d[0] * a + r[0] * b, h, z + d[1] * a + r[1] * b];
+  for (const sa of [-1, 1]) { const c = P(sa * (W / 2 + 0.1), 0, 0); box(S, c[0], c[2], y - 0.3, y + 2.15, d, 0.07, 0.07, { top: PART.timber, side: PART.timber, end: PART.timber }, { code: 5, ao: { bottom: 0.7, top: 1 } }); }
+  { const c = P(0, 0, 0); box(S, c[0], c[2], y0 + Hb + 0.02, y0 + Hb + 0.1, d, W / 2 + 0.25, 0.09, { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.soffit }, { code: 5 }); }
+  for (const sb of [-1, 1]) {
+    const q = [P(-sb * W / 2, sb * 0.03, y0), P(sb * W / 2, sb * 0.03, y0), P(sb * W / 2, sb * 0.03, y0 + Hb), P(-sb * W / 2, sb * 0.03, y0 + Hb)];
+    S.quad(q, [r[0] * sb, 0, r[1] * sb], PART.sign, [[-W / 2, 0], [W / 2, 0], [W / 2, Hb], [-W / 2, Hb]], undefined, code);
+  }
+  for (const [a0, a1, h0, h1] of [[-W / 2, W / 2, y0, y0], [-W / 2, W / 2, y0 + Hb, y0 + Hb]]) S.quad([P(a0, -0.03, h0), P(a1, -0.03, h1), P(a1, 0.03, h1), P(a0, 0.03, h0)], [0, h0 > y0 ? 1 : -1, 0], PART.timber, [[0, 0], [W, 0], [W, 0.06], [0, 0.06]], undefined, 5);
+}
+// a building's yard (the plan's `yard`, tools/v2-places-bake.mjs yardOf): loose patches of mown lawn toward the lake and of gravel
+// behind, each a ragged disc laid on the terrain's own heights (the yard's grid, bilinear) a hand over it; patches overlap into
+// one lawn with an uneven edge (the shader's pattern is the world's, so two patches over the same ground agree).
+function yard(S, Y, full) {
+  if (!Y) return;
+  const e = Y.e, ez = [-e[1], e[0]];
+  const Hy = (x, z) => {
+    const dx = x - Y.o[0], dz = z - Y.o[1], fu = Math.max(0, Math.min(Y.nu - 1.001, (dx * e[0] + dz * e[1]) / Y.step)), fv = Math.max(0, Math.min(Y.nv - 1.001, (dx * ez[0] + dz * ez[1]) / Y.step));
+    const i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j, k = j * Y.nu + i;
+    return (Y.h[k] * (1 - a) + Y.h[k + 1] * a) * (1 - b) + (Y.h[k + Y.nu] * (1 - a) + Y.h[k + Y.nu + 1] * a) * b;
+  };
+  const patch = ([x, z, r, seed], part, code, lift) => {
+    const n = full ? 10 : 6, rings = [0.55, 1], lawn = part === PART.path;
+    const vert = (px, pz, t) => S.vert([px, Hy(px, pz) + lift, pz], [0, 1, 0], part, 1, code, lawn ? t : px, lawn ? 0 : 5 + pz);
+    const c = vert(x, z, 1), k = rings.map((f, ri) => Array.from({ length: n }, (_, j) => { const a = (j + 0.5 * ri) / n * Math.PI * 2, rr = r * f * (1 + (ri ? 0.34 : 0.12) * (hash(seed, j, ri) - 0.5) * 2); return vert(x + Math.cos(a) * rr, z + Math.sin(a) * rr, 1 - f); }));
+    for (let j = 0; j < n; j++) { const j1 = (j + 1) % n; S.tri(c, k[0][j1], k[0][j], [0, 1, 0]); S.tri(k[0][j], k[0][j1], k[1][j], [0, 1, 0]); S.tri(k[0][j1], k[1][j1], k[1][j], [0, 1, 0]); }
+  };
+  for (const g of Y.gravel) patch(g, PART.gravel, 0, 0.07);
+  for (const l of Y.lawn) patch(l, PART.path, 3, 0.1);
+  if (Y.sign) postSign(S, Y.sign);
+}
 // the waterfront's buildings (the plan's wings, tools/v2-places-bake.mjs lodgeWings): each wing a detailed house on a stone foot (the
 // glass's frames are the shader's: no casings at this size), its deck toward the lake on posts with a railing and tables
 function lodges(S, list, T, counts, later) {
@@ -388,6 +435,7 @@ function lodges(S, list, T, counts, later) {
   for (const B of list ?? []) {
     for (const w of B.wings) {
       const e = w.dir, ez = [-e[1], e[0]], at = (u, v) => [w.x + e[0] * u + ez[0] * v, w.z + e[1] * u + ez[1] * v];
+      if (w.storeys > 0 && w.ring) later.push(() => dressGround(S, w, T));   // the drip bed round its walls
       if (w.storeys > 0) house(S, w.x, w.z, w.y, e, w.w, w.d, w.h, { detail: true, cases: false, frameT: 0, storeys: w.storeys, base: w.base, pitch: w.pitch, ohE: 0.8, ohR: 0.55, roofCode: w.roof, wallCode: w.wall, win: w.win, bigEnd: w.bigEnd, door: w.door, chimney: w.chimney });
       if (w.balcony) {   // a first-floor balcony along the lake wall: boards on joists, posts to the ground, a railing
         const u0 = -w.w / 2 * w.balcony, u1 = w.w / 2 * w.balcony, v0 = w.d / 2, dep = 1.9, yB = w.y + w.h / w.storeys - 0.1, c = at(0, v0 + dep / 2);
@@ -408,6 +456,7 @@ function lodges(S, list, T, counts, later) {
         if (full) for (let i = 0; i < D.tables; i++) { const t = (i + 0.5) / D.tables, row = D.dep > 7 ? (i % 2 ? 0.3 : 0.7) : 0.5, p = at(u0 + 1.6 + (D.w - 3.2) * t + 0.5 * (hash(i, 61) - 0.5), v0 + 1.3 + (D.dep - 2.6) * row); patioSet(S, p[0], yD, p[1], hash(i, 63) < 0.5 ? e : ez, 2 + Math.floor(hash(i, 67) * 4)); }
       });
     }
+    later.push(() => yard(S, B.yard, full));
     counts.buildings++;
   }
 }
@@ -539,6 +588,7 @@ export function buildPlace(plan, { tier = 'full' } = {}) {
   for (const f of far) f();
   for (const f of dressing) f();
   if (plan.shore?.walk) boardwalk(S, plan.shore.walk);
+  for (const sg of plan.signs ?? []) postSign(S, sg);
   let craft = null;
   const farCount = S.I.length;
   // ---- the beach gear and the rental craft (near only) ----

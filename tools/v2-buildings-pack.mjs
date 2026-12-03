@@ -414,11 +414,11 @@ export function tahoeCityRecords(I) {
   // (the marina's docks, its fuel dock and the Commons pier's shed are the place mesh's: v2/render/placeMesh.js from
   // v2/assets/towns/place-tahoecity.json, tools/v2-places-bake.mjs)
   // the town's parking lots: cars in double rows along each lot's longest edge, nose to nose across a 0.6 m gap, an aisle between
-  // the pairs; inside the ring by edgeM; on gentle ground; muted colours (white, silver-grey, black, navy, maroon, a tan)
+  // the pairs; inside the ring by edgeM; on gentle ground; dark, dusty colours (charcoal, graphite, a brown, a maroon, a dusty grey)
   const C = M.cars, TB = M.townBox, inT = (x, z) => x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3];
   const segDist = (px, pz, r) => { let d = Infinity; for (let j = 0; j + 1 < r.length; j++) d = Math.min(d, segD(px, pz, r[j][0], r[j][1], r[j + 1][0], r[j + 1][1])); return d; };
   const inPoly = (px, pz, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
-  const COL = [PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.navy, PART_ID.maroon, PART_ID.canvas];
+  const COL = [PART_ID.steel, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.cable, PART_ID.skirt, PART_ID.skirt, PART_ID.maroon, PART_ID.teak, PART_ID.dock];   // dark and dusty: a white or a blue box in a row glows through the pines
   let cars = 0, ck = 0;
   for (const l of I.data.land) {
     if (l.k !== 4) continue;
@@ -557,14 +557,16 @@ export const ZEPHYR_EXTRA = Object.freeze([
   [13206, -5664, 8, 6, 6, 1], [13175, -5600, 10, 7, 0, 1], [13290, -5650, 9, 7, 3, 1],
 ].map(Object.freeze));   // (the marina's store by the pier's foot and the rental shack on the beach are the place mesh's: v2/render/placeMesh.js)
 // the resort's parking lots (OSM's landuse parking inside the cove's box): cars in double rows along each lot's longest edge, an aisle
-// between the pairs, a July afternoon's share of the stalls taken; muted colours (Tahoe City's lots' rule, feat/bp-tahoe-city)
-export const ZEPHYR_CARS = Object.freeze({ box: Object.freeze([12950, 13450, -6500, -5450]), stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.78,
+// between the pairs, a July afternoon's share of the stalls taken; dark, dusty colours
+export const ZEPHYR_CARS = Object.freeze({ box: Object.freeze([12950, 13450, -6500, -5450]), stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.55,
   size: Object.freeze([4.6, 1.85, 1.45]), edgeM: 2.0, maxSlope: 0.12 });
 const segDz = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
 export function zephyrCars(I) {
   const C = ZEPHYR_CARS, B = C.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3], recs = [];
   const inPoly = (px, pz, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
-  const COL = [PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.navy, PART_ID.maroon, PART_ID.canvas];
+  // under the pines behind the beach a lot reads as dark shapes in shade: charcoal, graphite, a dusty grey, a brown, a maroon (a white
+  // or a blue box in a row there reads as a bright strip from the water)
+  const COL = [PART_ID.steel, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.cable, PART_ID.skirt, PART_ID.skirt, PART_ID.maroon, PART_ID.teak];
   let ck = 0;
   for (const l of I.data.land) {
     if (l.k !== 4) continue;
