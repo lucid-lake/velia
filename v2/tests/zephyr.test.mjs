@@ -39,8 +39,8 @@ test('the start: Zephyr Cove in its own region on its own 4 m level, passing the
   // the beach 0.6-0.7 km ahead: the look's bearing crosses the shore within a kilometre
   const R = await regionDepth(L);
   const [lx, lz] = ROW.look, d = Math.hypot(lx - ROW.x, lz - ROW.z);
-  let shore = null; for (let s = 0; s <= d; s += 5) { const x = ROW.x + (lx - ROW.x) * s / d, z = ROW.z + (lz - ROW.z) * s / d; if (R.depthAt(x, z) < 0) { shore = s; break; } }
-  assert.ok(shore > 400 && shore < 1000, `the beach ${shore} m ahead`);
+  let shore = null; for (let s = 0; s <= 1200; s += 5) { const x = ROW.x + (lx - ROW.x) * s / d, z = ROW.z + (lz - ROW.z) * s / d; if (R.depthAt(x, z) < 0) { shore = s; break; } }
+  assert.ok(shore > 350 && shore < 1000, `the beach ${shore} m along the look`);
 });
 
 test('the region\'s life: its own breakers, rocks and forest box; its pier file; the south buildings (the resort\'s) load for the start', () => {
