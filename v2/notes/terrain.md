@@ -145,6 +145,30 @@ none on cliffs (the terrain's granite ramp), snow (the season's line), beaches, 
 treeline; heights from the lidar's spread (median ≈ 13 m), species by elevation (v1's bands). Re-run at every height or
 cover swap. `scatterSlot()` is its JS twin for the tests.
 
+**Variety (2026-12-03, `forest/variety.js`):** the slopes read as one cloned stand (every rule tree the same few models on an
+even grain). Public sources on the Tahoe Basin's forest (USFS Tahoe NF plants page; NRCS ecological site F022AE025CA; Taylor
+2004, USFS Treesearch 25888): Jeffrey pine with white fir low and dry, red fir higher, lodgepole dense on wet meadow edges,
+aspen along creeks and meadows (riparian, clonal groves), granite breaking the canopy, openings and snags. So, after the
+scatter's own pick (a separate step, so a region's own stand rules merge cleanly):
+- the rules' trees only: **openings** (a 520 m + 130 m noise; `gaps` 0.55 of the stand out in the open patches) and the
+  stand's **grain** (45 m, `clump` 0.25); **granite** on slopes 0.42–0.85 m/m where a 90 m outcrop noise says so (`rock`
+  0.75); **lodgepole on the wet shore** (`lodgeShore` 0.35 under `shoreM` 25 m above the lake); **aspen** in groves on wet
+  ground (wetland and meadow cover, the low shore band under `aspenM` 60 m, a gentle slope; `aspen` 0: off unless a region
+  asks); `snagExtra` (0) past the 3 % every stand has; **stand age** (`hStand` ± 22 % heights by a 300 m noise). Openings and
+  granite thin only dense stands (× smoothstep of the slot's keep share: a slope already sparse keeps its trees); 86 % of
+  the old slots stay trees (the bay's region: 1,999 of 2,321 sampled).
+- every tree (lidar and rules, card and near mesh alike): a **lean** (up to 0.05 m/m, cubed: most stems straight) and the
+  **crown's width** ± 14 %.
+- the **stand's tone** (`TONE`: a 380 m and a 95 m noise, hue ± 7 % olive ↔ blue-green, value ± 12 %) on the cards, the near
+  meshes and the far canopy alike (one rule through the hand-off); past the canopy grid the blanket loses the same granite
+  breaks (`canopyRock`).
+- **The aspen** (`forest/trees.js buildAspen`, atlas layer 13, data layer 7: `ASPEN_DATA`): a white stem with dark eyes, a
+  narrow oval crown of 150 leaf clusters on 11 rising limbs, leaves 2.8 × the pine's albedo (a pale gold-green). The atlas
+  bakes one more layer (14).
+- **A region's knobs:** `REGIONS[key].variety = { aspen: 0.4, rock: 1, gaps: 0.3, ... }` (forest/lod.js) merges over
+  `VARIETY` (`varietyOf`); the scatter and the draw read the start's region. The stand's tone is shared (not per region).
+- **Rubicon Point** (`REGIONS['tahoe-west']`: the bay's box and rules) sets `hStand: 0, lean: 0.02`: its near slope keeps its heights.
+
 **The cards (T5, 2026-11-13: Cold Smoke's trees in summer):** 7 trees (Jeffrey pine, lodgepole, white
 fir, red fir, incense cedar, a snag, a manzanita) built as meshes on the CPU at load (`forest/trees.js`, ported from Cold
 Smoke's `14_trees.js`, MIT): a tree is put together, not carved: a leaning stem and its boughs in tiers (the red fir 115,
