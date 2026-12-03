@@ -43,6 +43,8 @@ function segBox(A, B, b) {   // does the segment A-B touch the box b (Liang-Bars
 }
 const NAVY_REF = [28, 35, 64], CREAM_REF = [239, 230, 210];   // the measure's inks (any pair: the size is the same)
 
+// a leg label's sprite key: the ink pair (a cream label on water has no rim: halo null)
+export const legKey = (text, dpr, ink, halo) => `leg|${text}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : '-'}`;
 export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, inkForBox, ctlKeep, reduced, onPill }) {
   // the pill (bottom middle, while a route exists): the totals, Sail route while planned, Clear
   const pillEl = document.createElement('div'); pillEl.className = 'lkc-rt'; pillEl.hidden = true; pillEl.setAttribute('role', 'group'); pillEl.setAttribute('aria-label', 'Route');
@@ -63,7 +65,7 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
   let prev = new Map(), lay = [], groups = [], pillBox = null, pillText = '', pillFull = '', pillW = 0, pillAt = '', pillTouch = null, pillSpot = 0, pillPlace = 'foot';
   const last = new Map(), alpha = new Map(), links = new Set();
   function sprite(text, ink, halo) {
-    const key = `leg|${text}|${dpr()}|${ink.join(',')}|${halo.join(',')}`;
+    const key = legKey(text, dpr(), ink, halo);
     let s = sprites.get(key);
     if (!s) { s = nameSprite(text, { fs: ROUTE_UI.fs, ink, dpr: dpr(), halo }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
