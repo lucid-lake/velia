@@ -209,32 +209,32 @@ V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game
        the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL, a chosen
        part) an amber fill with navy ink; secondary the paper with a navy hairline and navy ink. A navy hairline and soft shadow where the
        paper meets the map; the art inked navy, faint */
-    html:not([data-card=parchment]) #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
+    html:root #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
       --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card::before,html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part: lit amber, navy ink */
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
-    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:not([data-card=parchment])[data-map-card=panel] #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-route .rb button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55);color:#1c2340}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:rgb(236 174 66)}
-    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::before,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part: lit amber, navy ink */
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
+    html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55);color:#1c2340}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:rgb(236 174 66)}
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
     /* the idle attract (45 s untouched: the world plays Cruise behind the card): the card stays and is the regular card, with its go button, so one tap starts; a press wakes the card (src/ui/home.js) */
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load[data-state=attract]:not([data-pg]) .lk-card{pointer-events:auto}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load[data-state=attract]:not([data-pg]) .lk-card .lk-link.lk-go{opacity:1;visibility:visible;pointer-events:auto}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load[data-state=attract] .lk-invite{display:none}
-    html:not([data-card=parchment])[data-map-card=panel] #lk-load[data-state=attract] .lk-status{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0)}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card{pointer-events:auto}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card .lk-link.lk-go{opacity:1;visibility:visible;pointer-events:auto}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-invite{display:none}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-status{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0)}
     /* the panel's conditions plate (time, weather, wind) beside it: the same paper and rule */
-    html:not([data-card=parchment]) #lk-load .lk-cond{--lk-cream:28 35 64;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
+    html:root #lk-load .lk-cond{--lk-cream:28 35 64;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:rgb(228 218 198 / .97);-webkit-backdrop-filter:none;backdrop-filter:none;color:#1c2340}
-    html:not([data-card=parchment]) #lk-load .lk-cond :is(.seg button,.cells button,.grid button)[aria-checked=true]{background:rgb(247 192 96);color:#1c2340;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)}
-    html:not([data-card=parchment]) #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
-    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
-    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}"""
+    html:root #lk-load .lk-cond :is(.seg button,.cells button,.grid button)[aria-checked=true]{background:rgb(247 192 96);color:#1c2340;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)}
+    html:root #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
+    html:root[data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}
@@ -250,9 +250,7 @@ V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-row.lk-sum:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
     __D__ .lk-row.plan{order:5;flex:none;margin-top:.5em}
     __D__ .lk-status,__D__ .lk-fail{order:9}
-    /* the art: the compass rose kept, smaller, in the header's corner; the chart below it is the real one */
-    :root:not([data-f-phone-card=on]):not([data-card=parchment]) #lk-load:not([data-pg]) .lk-card > .lk-art-n{transform-origin:100% 0;transform:scale(.5);-webkit-mask-image:radial-gradient(circle at 80% 19%,#000 0 38%,transparent 72%);mask-image:radial-gradient(circle at 80% 19%,#000 0 38%,transparent 72%)}
-    /* the mode row, the primary: one segmented control, tall cells, the lit cell filled (cream, navy text) */
+        /* the mode row, the primary: one segmented control, tall cells, the lit cell filled (cream, navy text) */
     __D__ .lk-row .v.picks{border:1px solid rgb(var(--ink3) / .72);border-radius:999px;background:rgb(var(--pan) / .97)}
     __D__ .lk-card .lk-pick{height:46px;min-height:46px;font-size:max(1.08em,16px);letter-spacing:.06em}
     __D__ .lk-card .lk-pick + .lk-sep + .lk-pick{border-left:1px solid rgb(var(--ink3) / .38)}
@@ -356,6 +354,117 @@ V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies an
 """
 
 
+# v2's first paint is the sand panel card itself (the card the page's modules leave on screen), so a page whose modules are late,
+# blocked or broken never shows an older card. The panel's rules and the ledger's rows come from their modules (one source each):
+# v2/ui/chart/panelCss.js (PANEL_CSS, BOX_CSS), v2/ui/chart/panelPlan.js (PLAN_CSS, ledgerHtml), v2/ui/chart/panelPlates.js (PLATES_CSS);
+# the start's name from the birthplace table (v2/sim/birthplace.js BIRTH.first). The modules skip their own <style> when the page has it.
+V2_CARD_JS = """
+const [cs, pp, pl, { BIRTH }, { birthplaceRows }, { CURRENT_WATERS }] = await Promise.all(['./v2/ui/chart/panelCss.js', './v2/ui/chart/panelPlan.js',
+  './v2/ui/chart/panelPlates.js', './v2/sim/birthplace.js', './v2/sim/regions.js', './src/sim/waters/current.js'].map((f) => import(f)));
+const place = birthplaceRows(CURRENT_WATERS).find((r) => r.id === BIRTH.first)?.name ?? '';
+process.stdout.write(JSON.stringify({ map: cs.PANEL_CSS + '\\n' + cs.BOX_CSS, plan: pp.PLAN_CSS + '\\n' + pl.PLATES_CSS, ledger: pp.ledgerHtml({ place, cond: V2_COND }), go: 'Set sail' }));
+"""
+V2_COND = "Time · weather · wind"   # the conditions row's words until the page reads the hour, the sky and the wind (panelPlan.js paint)
+
+
+def v2_card():
+    import subprocess
+    out = subprocess.run(["node", "--input-type=module", "-e", V2_CARD_JS.replace("V2_COND", json.dumps(V2_COND))], cwd=ROOT, capture_output=True, text=True)
+    if out.returncode:
+        sys.exit("loading_shell: the panel's modules did not load in node:\n" + out.stderr)
+    return json.loads(out.stdout)
+
+
+# a page that cannot run the game's modules: JavaScript off (<noscript>), or a code chunk that failed to load (v2/engine/chunkRecover.js
+# showLoadFailed sets data-load-failed). Either way the card stands on its own, the film and the bar away, its controls dimmed (they need
+# the modules), and one line says what to do. __F__: the root's selector, specific enough to beat the company state's hidden card.
+V2_FAILED_CSS = """    #lk-load .lk-failed{display:none;margin:4px 0 0;font:400 15px/1.35 var(--lk-ui,var(--lk-font));color:var(--navy);pointer-events:auto}
+    #lk-load .lk-failed button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:36px;margin-left:.5em;padding:0 .9em;border:1px solid rgb(28 35 64 / .55);border-radius:999px;background:rgb(247 192 96);color:#1c2340;font:500 15px/1 var(--lk-ui,var(--lk-font));letter-spacing:.04em}
+    #lk-load .lk-failed button:focus-visible{outline:2px solid #1c2340;outline-offset:2px}
+"""
+V2_STANDALONE_CSS = """    __F__ :is(.lk-film,.lk-prog,.lk-company,.lk-corner,.lk-tab,.lk-strip,.lk-veil,.lk-plabel,.lk-invite){display:none!important}
+    __F__ :is(.lk-card,.lk-sheet > *,.lk-links,.lk-plan,.lk-status){opacity:1!important;animation:none!important;visibility:visible!important}
+    __F__ .lk-card{transform:none!important;pointer-events:auto!important}
+    __F__ :is(.lk-ledger > *,.lk-row.plan,.lk-links > .lk-link){opacity:.5!important;pointer-events:none!important}   /* the ledger itself is display:contents: its rows dim */
+    __F__ .lk-card .lk-links .lk-link.lk-go{visibility:visible!important;opacity:.5!important}   /* above the panel's own go rule */
+    __F__ .lk-failed:not([hidden]){display:block}
+    __F__ .lk-foot{--xg:14px}   /* the dividers mid-gap (panelPlan.js fitArt measures it on a live page) */"""
+
+
+def v2_first_paint(head, body):
+    """v2's shell: the old card's art, sketched chart and parchment fallback out; the panel's rules, its ledger and its words in."""
+    c = v2_card()
+    # the markup: no engraved art (the parchment and the navy N3), no sketched course chart, no light; the ledger before the mode pill;
+    # the pill as the panel reads it (Just sail first; panelPlan.js PILL_WORDS); the go button's word
+    for pat in (r'      <img class="lk-art-n"[^\n]*\n', r'      <img class="lk-art"[^\n]*\n', r'      <svg class="lk-map".*?</svg>\n', r'      <i class="lk-light"></i>\n'):
+        body, n = re.subn(pat, "", body, count=1, flags=re.S)
+        if n != 1:
+            sys.exit(f"loading_shell: v2 first paint: no match for {pat!r}")
+    picks = ('<button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i>'
+             '<button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Sail</button><i class="lk-sep" aria-hidden="true">·</i>')
+    if picks not in body:
+        sys.exit("loading_shell: v2 first paint: the mode picks moved")
+    body = body.replace(picks, '<button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Just sail</button>'
+                        '<button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i><i class="lk-sep" aria-hidden="true">·</i>', 1)
+    body = body.replace('          <div class="lk-row plan">', '          ' + c["ledger"] + '\n          <div class="lk-row plan">', 1)
+    body = body.replace('<button class="lk-link lk-go" type="button" title="enter the mode picked"><span class="pq">ENTER</span></button>',
+                        f'<button class="lk-link lk-go" type="button" aria-label="{c["go"]}"><span class="pq">{c["go"]}</span></button>', 1)
+    # the foot's short version (v0.9; the desktop card's ::after reads data-short, as birthplaceCard.js sets it)
+    m = re.search(r'<button class="lk-ver" type="button" data-go="news" data-from="home">Version ([\d.]+)', body)
+    if not m:
+        sys.exit("loading_shell: v2 first paint: no version button")
+    body = body.replace(m.group(0), f'<button class="lk-ver" type="button" data-go="news" data-from="home" data-short="v{m.group(1)}" aria-label="What\u2019s new in v{m.group(1)}">Version {m.group(1)}', 1)
+    body = body.replace('          <p class="lk-invite"', '          <p class="lk-failed" hidden></p>\n          <noscript><p class="lk-failed">Velia needs JavaScript. Turn it on, then reload.</p></noscript>\n          <p class="lk-invite"', 1)
+    # the head: no ?card=parchment; the card's base without the old art's blurred placeholder; the old card's rules out
+    head = re.sub(r"      if \(/\[\?&\]card=parchment\\b/\.test\(q\)\)[^\n]*\n", "", head, count=1)
+    head = re.sub(r'background:var\(--paper\) url\("data:image/webp;base64,[^"]*"\) 0 0/cover;[^\n]*\n', "background:var(--paper);\n", head, count=1)
+    head = strip_old_card_css(head)
+    head = head.replace("  <!-- lk-load:head:end -->",
+                        f'  <style id="lk-mapscreen-css">\n{c["map"]}\n  </style>\n  <style id="lk-panelplan-css">\n{c["plan"]}\n  </style>\n'
+                        '  <style>\n' + V2_FAILED_CSS + V2_STANDALONE_CSS.replace("__F__", ":root:not(.lk-nol) #lk-load[data-load-failed]") + '\n  </style>\n'
+                        '  <noscript><style>\n' + V2_STANDALONE_CSS.replace("__F__", ":root:not(.lk-nol) #lk-load[data-state]") + '\n  </style></noscript>\n'
+                        "  <!-- lk-load:head:end -->", 1)
+    return head, body
+
+
+OLD_CARD = re.compile(r"\.lk-(?:art|art-n|light|map|course|course-g|wake|wk|dep|wp|wp2|bearing|sloop|rose)(?![\w-])")
+
+
+def strip_old_card_css(head):
+    """The shared shell's rules for the old card's parts, out of v2's copy: a one-line rule loses each selector that names one of them
+    (the rule goes when none is left), and html:not([data-card=parchment]) reads html:root (the same specificity, no fallback)."""
+    head = head.replace("html:not([data-card=parchment])", "html:root")
+    out = []
+    for line in head.split("\n"):
+        m = re.match(r"^(\s*)([^{}@/\s][^{}]*)\{([^{}]*)\}(\s*(?:/\*.*\*/)?\s*)$", line)
+        if m and OLD_CARD.search(m.group(2)):
+            sels = [x for x in split_sel(m.group(2)) if not OLD_CARD.search(x)]
+            if not sels:
+                continue
+            line = f"{m.group(1)}{','.join(sels)}{{{m.group(3)}}}{m.group(4)}"
+        elif OLD_CARD.search(line) and not line.lstrip().startswith("/*"):
+            if re.match(r"^\s*\.lk-(?:map|rose|sloop) [^{]*\{[^}]*\}", line):
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def split_sel(sel):
+    """a selector list split at its top-level commas (not those inside :is(), :not() or attribute values)"""
+    parts, depth, cur = [], 0, ""
+    for ch in sel:
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append(cur); cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    return [x for x in (y.strip() for y in parts) if x]
+
+
 def render(auto, v2=False):
     head, body = SRC.read_text().split("<!-- ==== body ==== -->\n")
     sub = {
@@ -404,6 +513,8 @@ def render(auto, v2=False):
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
     for k, v in sub.items():
         head, body = head.replace(k, v), body.replace(k, v)
+    if v2:
+        head, body = v2_first_paint(head, body)
     return head.rstrip("\n"), body.rstrip("\n").replace(" >\n", ">\n")
 
 

@@ -26,7 +26,8 @@
 // services: 'conditions' (v2/ui/sail.js: { hour(), date(), wind(), level(), setLevel(n), levels, weather: { current(), pick(id), rows },
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
-import { plateHtml, KIND_OF, PLATES_CSS } from './panelPlates.js';
+import { plateHtml, KIND_OF } from './panelPlates.js';
+import { PANEL_ON } from './panelCss.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -52,9 +53,10 @@ export const MARKS = {
   sky: ic('<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>'),
 };
 
-const P = 'html[data-map-card=panel] #lk-load:not([data-pg])';
+const P = `${PANEL_ON} #lk-load:not([data-pg])`;
 const F = `${P} .lk-card .lk-links .lk-foot`;   // the foot: specific enough to beat the front door's own rules (v2/index.html)
-const PLAN_CSS = `#lk-load .lk-ledger{display:none}
+// the panel's rules (with panelPlates.js PLATES_CSS): written into v2/index.html's first paint by tools/loading_shell.py, never injected
+export const PLAN_CSS = `#lk-load .lk-ledger{display:none}
 ${P} .lk-row.lk-sum{display:none!important}
 ${P} .lk-ledger{order:3;display:flex;flex-direction:column;margin:20px 0 0}
 ${P} .lk-sheet .lk-row.plan{margin-top:20px!important}
@@ -133,7 +135,7 @@ html[data-hand=touch] ${P} .lk-card .lk-links .lk-link:not(.lk-go){min-height:44
 ${P} .lk-card .lk-links .lk-foot{order:9;contain:inline-size}
 ${P} .lk-card .lk-links .lk-link.lk-go{contain:inline-size}   /* the spanning go button and foot add no width to the four columns */
 ${P} .lk-card .lk-links .lk-link:not(.lk-go){justify-self:start}
-html[data-map-card=panel][data-lk-theme=night] #lk-load:not([data-pg])[data-state=menu] .lk-card{filter:brightness(.86)!important}
+${PANEL_ON}[data-lk-theme=night] #lk-load:not([data-pg])[data-state=menu] .lk-card{filter:brightness(.86)!important}
 ${P} .lk-card .lk-links .lk-link.lk-go{display:inline-flex!important;grid-column:1 / -1;order:-1;height:48px;min-height:48px;margin:0 0 20px!important;padding:0 1em!important;border:0!important;border-radius:999px!important;background:var(--navy)!important;color:var(--paper)!important;opacity:1!important;
   font:500 max(1.05em,16px)/1 var(--lk-ui)!important;letter-spacing:.2em!important;text-transform:uppercase;text-shadow:none}
 ${P} .lk-card .lk-links .lk-link.lk-go::before{content:none!important}
@@ -225,9 +227,20 @@ ${P} .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}`;
 
+// the ledger's markup, one source for the page's first paint (tools/loading_shell.py) and the mount: the activity row (Sail lit, its tab
+// stop), the phone's plain boat label (hidden), the start and the conditions. place and cond: the rows' first words (paint() sets the live ones)
+export function ledgerHtml({ place = '', cond = '' } = {}) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"';
+  const row = (id, label, v = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${POP}${v ? '' : ' hidden'}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v">${esc(v)}</span><i class="ch" aria-hidden="true">›</i></button>`;
+  // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
+  const vb = (id, name, sub, on) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${name}, ${sub}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span class="nm"><b>${name}</b><small>${sub}</small></span></button>`;
+  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop', true)}${vb('tessie', 'Tessie', 'the lake monster', false)}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
+  return `<div class="lk-ledger" role="group" aria-label="Voyage">${WATERS_OPENS ? row('waters', 'Waters') : ''}${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
+}
+
 export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, onLens = null, deepAt = null, route = null, boatAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
   if (!root) return null;
-  if (!doc.getElementById('lk-panelplan-css')) { const s = doc.createElement('style'); s.id = 'lk-panelplan-css'; s.textContent = PLAN_CSS + '\n' + PLATES_CSS; doc.head.appendChild(s); }
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
   if (!card || !plan) return null;
   const cond = () => services?.get?.('conditions') ?? null;
@@ -235,15 +248,15 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const win = doc.defaultView ?? globalThis;
 
   // the ledger, before the mode row (the voyage line stays in the DOM for v1's page code and the phone, hidden on the panel)
-  const led = doc.createElement('div'); led.className = 'lk-ledger'; led.setAttribute('role', 'group'); led.setAttribute('aria-label', 'Voyage');
-  const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"', IDS = WATERS_OPENS ? ['waters', 'place', 'cond'] : ['place', 'cond'];
-  const row = (id, label, extra = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${extra}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v"></span><i class="ch" aria-hidden="true">›</i></button>`;
-  // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
-  const vb = (id, name, sub = '') => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${sub ? `${name}, ${sub}` : name}" aria-checked="false" tabindex="-1">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span class="nm"><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop')}${vb('tessie', 'Tessie', 'the lake monster')}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
-  led.innerHTML = (WATERS_OPENS ? row('waters', 'Waters', POP) : '') + vessel + row('place', 'Where she starts', POP) + row('cond', 'Conditions', POP);
+  // the page's first paint carries the ledger already (tools/loading_shell.py writes ledgerHtml into v2/index.html): it is taken as it is
+  const IDS = WATERS_OPENS ? ['waters', 'place', 'cond'] : ['place', 'cond'];
   const pill = plan.querySelector('.lk-row.plan');
-  plan.insertBefore(led, pill);
+  let led = plan.querySelector(':scope > .lk-ledger');
+  const own = !led;   // drawn here (a page without the first paint's ledger): dispose() takes it away again
+  if (own) {
+    const box = doc.createElement('div'); box.innerHTML = ledgerHtml(); led = box.firstElementChild;
+    plan.insertBefore(led, pill);
+  }
   const R = (id) => led.querySelector(`[data-lr=${id}]`);
   // the DOM in the drawn order (2026-12-02), so Tab and the arrows walk what the eye reads: the activity row, the sub-mode pill (Just sail
   // first), the start, the conditions; the links row Setup · Keys · Tutorial · Logbook. dispose() puts the shared shell's order back.
@@ -477,6 +490,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); else rte.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }
