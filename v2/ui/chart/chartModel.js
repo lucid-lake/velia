@@ -14,7 +14,9 @@
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
-//   buildPois(src, { mode })                   → [{ id, kind, x, z, name, line, zoomClass, action }]
+//   buildPois(src, { mode })                   → [{ id, kind, x, z, name, place, line, zoomClass, action }]
+//   placeLabels(rows, mpp, kr)                 the whole lake's pin names: one per place, off its pins (liveChart.js names, past OVERVIEW_MPP)
+//   LAKE_NAME                                  the lake's own name: its middle, its own style
 //   actionFor(kind, mode)                      → 'sail' | 'target' | 'startNear' | 'anchor' | 'race' | null
 //   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
 //   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
@@ -25,7 +27,7 @@
 import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
-import { regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
+import { regionsOf, regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
 
 // metres per pixel of each zoom class's threshold: a name of class B shows at mpp ≤ 6, class C at mpp ≤ 2.5
 export const ZOOM_CLASS = Object.freeze({ A: Infinity, B: 6, C: 2.5 });
@@ -50,7 +52,7 @@ export const BOOKMARKS = Object.freeze([6.5, 3, 1.4]);
 export const INK = Object.freeze({ water: 0.92, land: 0.92, lifted: 1, sounding: 0.82, soundingHalo: 0.6 });
 export const HIT_PX = Object.freeze({ mouse: 16, touch: 24, anchorage: Object.freeze({ mouse: 9, touch: 16 }) });   // anchorage: about its glyph, fixed on screen (a click near but off it is the water's)
 export const ACTION_WORDS = Object.freeze({ sail: 'Start here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here',
-  swim: 'Dive in here', backToBoat: 'Back to the boat', chooseSail: 'Choose Sail', chooseTessie: 'Choose Tessie' });   // beTessie: her water's card in play; swim and backToBoat: Tessie's lens (chartLenses.js); choose*: an overview disc
+  swim: 'Dive in here', backToBoat: 'Back to the boat' });   // beTessie: her water's card in play; swim and backToBoat: Tessie's lens (chartLenses.js)
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 
@@ -160,9 +162,16 @@ export function fadeTo(a, target, dt, T = FADE_S) {
 
 // ---- the names set into the land and the water: world m, the class, water (italic) or land (upright); angle: the
 // text's turn in degrees (the bay's name along its axis) ----
+// The lake's own name: at the lake's visual middle (its water spans x -5400 to 15000, z -32600 to 2800), else at the spot on its water
+// nearest the free chart's middle (nearest: a closer view of the south shows it in the south basin or off the bay's mouth), wholly on
+// the water (pistes.js onLand's clear). lake: its own
+// style, light white capitals widely spaced (liveChart.js nameSprite), so it never reads as a point's label
+export const LAKE_NAME = Object.freeze({ id: 'n-tahoe', x: 4800, z: -15400, lake: true, nearest: true,
+  alt: Object.freeze([[4800, -18500], [4800, -21500], [5000, -24500], [5500, -27500], [4800, -12500], [4800, -9500], [5500, -6500], [7000, -3500], [9000, -3000],
+    [3600, -5000], [3050, -2250], [2900, -1700]].map((p) => Object.freeze(p))) });
 // the regions' own names first: each region row's label in the lake profile's region table (v2/sim/regions.js; refactor round 3 C5)
 export const NAMES = Object.freeze([
-  ...regionLabelsOf(CURRENT_WATERS),
+  ...regionLabelsOf(CURRENT_WATERS).map((n) => (n.id === LAKE_NAME.id ? Object.freeze({ ...n, ...LAKE_NAME }) : n)),
   ...regionNamesOf(CURRENT_WATERS),   // the regions' towns and marinas (South Lake's: Ski Run, Tahoe Keys, Camp Richardson)
   { id: 'n-fannette', text: 'Fannette Island', x: 0, z: 110, cls: 'A', kind: 'land', pri: -1, alt: [[0, -85], [-250, -110], [-40, 135], [40, -105], [-260, 120], [0, -175]] },   // the last, well north: the whole bay (6.5 m/px) with the boat at the Off Fannette start, where her box and the two pins cover the nearer spots
   { id: 'n-vikingsholm', text: 'Vikingsholm', x: -640, z: 330, cls: 'B', kind: 'land' },
@@ -199,7 +208,28 @@ export const FAR_NAMES = Object.freeze([
 export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, -27297], [8691, -16195], [8703, -5094], [12465, -1801], [16228, 1492],
   [19990, 4785], [23753, 8078], [27515, 11372]].map((p) => Object.freeze(p)));
 
+// a start's place: its region's name (Off Fannette and The narrows: Emerald Bay; Off Ski Run and Lakeside Marina: South Lake Tahoe), the
+// name the whole-lake view gives its pin (liveChart.js names)
+const PLACES = new Map(regionsOf(CURRENT_WATERS).map((r) => [r.id, r.name]));
+export const placeOf = (b) => (b?.region && PLACES.get(b.region)) || b?.name || '';
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
+// The whole lake's pin names (the overview, past OVERVIEW_MPP m a pixel): each start named by its place (row.place: Tahoe City, Sand Harbor,
+// Zephyr Cove; one name for a place's starts: Emerald Bay, South Lake Tahoe), set off past the place's pins' own marks (kr(row): a mark's
+// radius px, the harbour's ring the widest), before every other name (pri -2.5, the lit start's place -3, in amber); a three-word place
+// may fall back to its first two words (South Lake) where the whole name fits no spot. pois: the pins it names (a hover on one lifts it)
+export function placeLabels(rows, mpp, kr = () => 8) {
+  const groups = new Map();
+  for (const r of rows) if (r.kind === 'birthplace') { const k = r.place || r.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const out = [];
+  for (const [text, rs] of groups) {
+    const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
+    const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
+    const words = text.split(' ');
+    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'water', lit, pois: rs.map((r) => r.id),
+      dx: o, dy: 0, align: 'left', altPx: [[0, oy, 'center'], [0, -oy, 'center'], [o, oy, 'left'], [o, -oy, 'left'], [-o, 0, 'right'], [-o, oy, 'right'], [-o, -oy, 'right']] });
+  }
+  return out;
+}
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
 
 // ---- the points of interest: one list from what the page has ----
@@ -208,7 +238,7 @@ const KINDS = Object.freeze({
   birthplace: { cls: 'A' }, anchorage: { cls: 'B' },   // anchorage: from the middle zoom up, fading in (owner 2026-12-01, replacing every zoom: the wide view keeps only the big things); the Anchorages chip shows them all at any zoom
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
-  hub: { cls: 'A' }, second: { cls: 'A' },   // Tessie's lens: the boat as her quiet second mark; the overview's activity discs
+  second: { cls: 'A' },   // Tessie's lens: the boat as her quiet second mark
 });
 // the one action each kind offers, by where the chart is open: 'entrance' (the first card: no lake yet), 'play' (Sail, Cruise), 'hub'
 // (Regatta's hub). At the entrance (no boat yet) an anchorage or a place offers one action, Start nearby and sail here (the nearest start,
@@ -223,7 +253,7 @@ export function actionFor(kind, mode = 'play') {
     default: return null;   // a buoy: a card only
   }
 }
-// src: { birthplaces: [{ id, name, x, z, why, berth? }] (berth: the harbour's slip, its pin drawn as the harbour symbol: row.harbour), current, anchorages: [{ x, z, name, depth }], places: [{ id, name, x, z, line }],
+// src: { birthplaces: [{ id, name, x, z, why, region?, berth? }] (region: its place's name, row.place; berth: the harbour's slip, its pin drawn as the harbour symbol: row.harbour), current, anchorages: [{ x, z, name, depth }], places: [{ id, name, x, z, line }],
 // beTessie: true where she can be played (desktop and tablet, never in a race): the flagged pin's card (Off Fannette) adds "Be Tessie" in play
 // areas: [{ id, name, x, z, r, line }], aids: [{ id, x, z, number, lightText, colour }], channel: { pts, line } | null,
 // barges: [{ x, z, line, at: { x, z } }], raceMarks: [{ id, x, z, line }], racePins: [{ id, name, x, z, no, line }],
@@ -233,7 +263,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
   // a birthplace past the chart's paper (a region its sheets do not cover yet; South Lake's is on the paper) stands at the paper's edge
   // toward it, its name with the continuation mark; a tap picks it as any pin (the service moves her to the real place)
-  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, EXTENT.box); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
+  for (const b of src.birthplaces ?? []) { const e = edgePoint(b.x, b.z, EXTENT.box); add({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace', x: e.x, z: e.z, name: e.far ? farName(b.name) : b.name, place: placeOf(b), line: e.far ? farLine(b.why, e) : b.why ?? '', ...(b.mark ? { mark: b.mark } : {}), ...(b.berth ? { harbour: true } : {}), ...(b.mark && src.beTessie && mode === 'play' ? { actions: [actionFor('birthplace', mode), 'beTessie'] } : {}), lit: b.id === src.current, ...(e.far ? { far: true, at: [b.x, b.z] } : {}) }); }
   for (const a of src.anchorages ?? []) add({ id: `an-${Math.round(a.x)}-${Math.round(a.z)}`, kind: 'anchorage', x: a.x, z: a.z, name: a.name,
     line: a.depth != null ? `${Math.round(a.depth)} m deep. A good spot to anchor.` : 'A good spot to anchor.', lit: !!a.lit });   // lit: the boat is inside it (the anchorage cue)
   for (const p of src.places ?? []) add({ id: `pl-${p.id}`, ref: p.id, kind: 'place', x: p.x, z: p.z, name: p.name, line: p.line ?? '', zoomClass: p.zoomClass });
@@ -303,8 +333,9 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 
 // the names' layout: each shown class's names in class order, then nearest the view's centre first, at their own spot, or at their
 // alternative spots in order (alt: [[x, z], …]: an island's name under it, else over it; pri: first within its class); a name that overlaps a placed one, a kept box
-// (a pin, the boat) or the edge at every spot waits. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line);
-// clear(name, box) → false: that spot is not the name's (a resort's name over the lake's water)
+// (a pin, the boat) or the edge at every spot waits; nearest: its spots tried nearest the free chart's middle first. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line);
+// clear(name, box) → false: that spot is not the name's (a resort's name over the lake's water); short: the name's shorter words, laid
+// out at every spot when the whole name fits none (the result's text then)
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null } = {}) {
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
@@ -313,28 +344,37 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   for (const l of cand) {
     const far = [[l.x, l.z], ...(l.alt ?? [])].every(([x, z]) => { toPx(x, z, q); return q[0] < left - FAR || q[0] > w + FAR || q[1] < -FAR || q[1] > h + FAR; });
     if (far) { out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false }); continue; }   // the whole lake's far names: no sprite, no spot search
-    const m = measure(l), a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
-    let placed = null, first = null;
-    // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];
-    for (const [x, z, ddx, ddy, align] of spots) {
-      toPx(x, z, q);
-      q[0] += ddx; q[1] += ddy;   // a pin's name: set off its mark by (dx, dy) px, its left edge there (align 'left')
-      first ??= [q[0], q[1]];
-      const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
-      const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
-      if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
-      if (clear && !clear(l, b)) continue;
-      const np = Math.max(1, Math.ceil(m.w / m.h));
-      const parts = a ? Array.from({ length: np }, (_, i) => {
-        const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
-        return [px - r, py - r, px + r, py + r];
-      }) : [b];
-      if (parts.some((p) => boxes.some((o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1]))) continue;
-      boxes.push(...parts); placed = [q[0], q[1], align]; break;
+    let placed = null, first = null, text = l.text, m = null;
+    for (const t of l.short ? [l.text, l.short] : [l.text]) {   // short: its shorter words, tried at every spot when the full name fits none
+      text = t; m = measure(t === l.text ? l : { ...l, text: t });
+      const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
+      // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
+      const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];
+      if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
+        const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
+        spots.sort((a2, b2) => d(a2) - d(b2));
+      }
+      for (const [x, z, ddx, ddy, align] of spots) {
+        toPx(x, z, q);
+        q[0] += ddx; q[1] += ddy;   // a pin's name: set off its mark by (dx, dy) px, its left edge there (align 'left')
+        first ??= [q[0], q[1]];
+        const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
+        const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
+        if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
+        if (clear && !clear(l, b)) continue;
+        const np = Math.max(1, Math.ceil(m.w / m.h));
+        const parts = a ? Array.from({ length: np }, (_, i) => {
+          const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
+          return [px - r, py - r, px + r, py + r];
+        }) : [b];
+        if (parts.some((p) => boxes.some((o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1]))) continue;
+        boxes.push(...parts); placed = [q[0], q[1], align]; break;
+      }
+      if (placed) break;
     }
+    if (!placed) { text = l.text; m = measure(l); }
     const at = placed ?? first;
-    out.push({ id: l.id, x: at[0], y: at[1], w: m.w, h: m.h, shown: !!placed, align: placed ? placed[2] : l.align });
+    out.push({ id: l.id, x: at[0], y: at[1], w: m.w, h: m.h, shown: !!placed, align: placed ? placed[2] : l.align, ...(text !== l.text ? { text } : {}) });
   }
   const seen = new Set(out.map((o) => o.id));
   for (const l of labels) if (!seen.has(l.id)) out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false });

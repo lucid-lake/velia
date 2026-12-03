@@ -69,9 +69,6 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   };
   const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); the Layers button over + and − on desktop and phone alike
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()), player: () => (entrance ? null : rawPlayer()), depth: deepAt, deepM: () => DEEP_M } });
-  // the overview's discs: one per listed activity (Sail, and Tessie where she is playable); a phone's box has Sail alone (no discs)
-  const listed = () => (!box && showTessie() ? [LENSES.sail, LENSES.tessie] : []);
-  chart.setHubs(listed());
   host.hidden = true;
   // a start on another level reloads the page (main.js reloadForPick): the map's pending destination rides across it (main.js DEST_KEY)
   try { const ss = win.sessionStorage, v = JSON.parse(ss?.getItem(DEST_KEY) ?? 'null'); ss?.removeItem(DEST_KEY); if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) chart.carryDest?.({ x: v.x, z: v.z, name: String(v.name ?? '') }); } catch { /* blocked */ }
@@ -101,7 +98,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     const L = lensOf(activity);
     if (!entrance) { chart.setLens(L); lensId = L.id; return; }   // in play the lens is the panel's pick: who you are, or who the card makes you as it closes (its cards never offer a Sail verb once Tessie is picked)
     if (L.id === lensId) return;
-    lensId = L.id; chart.setLens(L); chart.setHubs(listed());
+    lensId = L.id; chart.setLens(L);
     if (quiet || host.hidden || st() !== 'home') return;
     const v = frameOf(L); if (v) chart.setView({ ...v, animate: true, duration: LENS_S });
   }
@@ -112,7 +109,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function toEntrance() {
     entrance = true;
     chart.setMode('entrance'); chart.setSize(box ? 'card' : 'menu'); chart.setGlass(1);
-    { const b = plan?.boat ?? 'halcyon', L = box ? LENSES.sail : lensOf(b); lensId = L.id; chart.setLens(L); chart.setHubs(listed()); }
+    { const b = plan?.boat ?? 'halcyon', L = box ? LENSES.sail : lensOf(b); lensId = L.id; chart.setLens(L); }
     syncInsets(); host.hidden = false; chart.show(true); fact?.show(true);
     const v = frameOf(); if (v) chart.setView({ ...v, animate: false });
     lake(false);
@@ -121,7 +118,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function toMenu() {
     entrance = false;
     chart.setMode('play'); chart.setSize(box ? 'card' : 'menu'); chart.setGlass(glass ? 0.9 : 1);
-    { const L = !box && rawPlayer() ? LENSES.tessie : LENSES.sail; lensId = L.id; chart.setLens(L); chart.setHubs(listed()); }   // in play the lens is who you are: Tessie's while she is played
+    { const L = !box && rawPlayer() ? LENSES.tessie : LENSES.sail; lensId = L.id; chart.setLens(L); }   // in play the lens is who you are: Tessie's while she is played
     syncInsets(); host.hidden = false; chart.show(true); fact?.show(false);
     centreOnBoat(false);
     lake(!glass);

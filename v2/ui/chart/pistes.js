@@ -131,9 +131,11 @@ export function resortLabels(bake, mpp, { box = null, fs = 15 } = {}) {
   });
 }
 // the layout's clear test for a resort's name: 6 x 3 points over its glyphs (the box less the layout's 4 px pad) on land (the terrain's
-// height 0 or over, or unknown); any other name passes
+// height 0 or over, or unknown); the lake's own name (n.lake) the other way, every point on its water (under 0, or unknown); any other
+// name passes
 export function onLand(heightAt, view, pad = 4) {
   return (n, bx) => {
+    if (n.lake) return onWater(heightAt, view, bx, pad);
     if (!n.resort) return true;
     const x0 = bx[0] + pad, x1 = bx[2] - pad, y0 = bx[1] + pad, y1 = bx[3] - pad;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
@@ -143,4 +145,13 @@ export function onLand(heightAt, view, pad = 4) {
     }
     return true;
   };
+}
+function onWater(heightAt, view, bx, pad) {
+  const x0 = bx[0] + pad, x1 = bx[2] - pad, y0 = bx[1] + pad, y1 = bx[3] - pad;
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
+    const [x, z] = view.toWorld(x0 + ((x1 - x0) * i) / 5, y0 + ((y1 - y0) * j) / 2);
+    let h; try { h = heightAt(x, z); } catch { h = NaN; }
+    if (h >= 0) return false;
+  }
+  return true;
 }

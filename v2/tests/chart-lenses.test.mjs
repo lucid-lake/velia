@@ -1,8 +1,8 @@
 // The chart's lenses (v2/ui/chart/chartLenses.js): each activity a lens on the one chart, with its frame, its two pills, its pins and
-// its one card verb; the overview's discs; the legend lists only what the chart draws. Behaviour only: the module's output.
+// its one card verb; the legend lists only what the chart draws. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, frameBox, hubRows, legendRows, sightingNotes, OVERVIEW_MPP } from '../ui/chart/chartLenses.js';
+import { LENSES, lensOf, lensRows, frameBox, legendRows, sightingNotes } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf, LAYERS } from '../ui/chart/mapUx.js';
 
@@ -71,14 +71,6 @@ test('frameBox: Emerald Bay fills what the panel leaves, about 3 m a pixel at 12
   assert.ok(Math.abs(freeCx - 400) < 1, 'the bay is centred in the free part');
   const B = LENSES.tessie.frame, halfW = ((1280 - 300 - 48) / 2) * v.mpp;
   assert.ok(B.x1 - B.x0 <= 2 * halfW + 1, 'the whole bay is in view');
-});
-
-test('the overview: one disc per listed activity, each choosing its activity', () => {
-  const hubs = hubRows([LENSES.sail, LENSES.tessie], { births, current: 'fannette', count: { tessie: 2 } });
-  assert.deepEqual(hubs.map((h) => [h.ref, h.action]), [['boat', 'chooseSail'], ['tessie', 'chooseTessie']]);
-  assert.equal(hubs[1].line, 'Emerald Bay · 2 dive spots');
-  assert.ok(Math.hypot(hubs[0].x - hubs[1].x, hubs[0].z - hubs[1].z) > 40 * OVERVIEW_MPP, 'the two discs stand apart at the overview');
-  assert.equal(ACTION_WORDS.chooseTessie, 'Choose Tessie');
 });
 
 test('the legend lists only what is drawn, in the lens\'s words', () => {
