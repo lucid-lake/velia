@@ -208,7 +208,7 @@
         { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2600, -23620], [-2720, -23950], [-2500, -24080], [-2450, -23760]] }
       ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2150, "z": -23850, "look": [-3350, -23750], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2150, "z": -23850, "look": [-3500, -23250], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
       ]
     },
     {
