@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { REGIONS } from '../living/busyLake.js';
 import { LAUNCH_SPOTS } from '../living/kayakLaunch.js';
 import { CUPS, cupAt, listCups } from '../sim/racePlaces.js';
-import { NAMES } from '../ui/chart/chartModel.js';
+import { NAMES, LAKE_NAME } from '../ui/chart/chartModel.js';
 import { listBirthplaces } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
@@ -45,7 +45,11 @@ test('region table: the chart names are the old ones (the regions\' names first)
   const byId = (a) => [...a].sort((p, q) => p.id.localeCompare(q.id));
   // the island's name gained a last spot (175 m north, when every other spot is taken: live-chart.test.mjs); the rest digit for digit
   const lastAlt = (n) => (n.id !== 'n-fannette' ? n : { ...n, alt: n.alt.filter(([x, z]) => !(x === 0 && z === -175)) });
-  assert.deepEqual(byId(plain(NAMES).filter((n) => !ADDED.names.includes(n.id)).map(lastAlt)), byId(BEFORE.NAMES));
+  // the lake's name moved to the lake's middle with its own style (chartModel.js LAKE_NAME); its words, class and kind the old ones
+  const was = BEFORE.NAMES.find((n) => n.id === 'n-tahoe');
+  assert.deepEqual(plain(NAMES.find((n) => n.id === 'n-tahoe')), plain({ ...was, ...LAKE_NAME }));
+  const lakeName = (n) => (n.id !== 'n-tahoe' ? n : was);
+  assert.deepEqual(byId(plain(NAMES).filter((n) => !ADDED.names.includes(n.id)).map(lastAlt).map(lakeName)), byId(BEFORE.NAMES));
   const { x0, z0, step, rows, nan } = BEFORE.cupAt;
   rows.forEach((row, j) => { let s = ''; for (let i = 0; i < row.length; i++) { const c = cupAt(x0 + i * step, z0 + j * step); s += c === 'the-mouth' ? 'm' : c === 'emerald-bay' ? 'e' : '?'; } assert.equal(s, row, `z ${z0 + j * step}`); });
   assert.equal(cupAt(NaN, 0), nan);

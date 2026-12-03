@@ -1,5 +1,5 @@
 // The far ground's and the resorts' names join the chart's layout only near the view (chartModel.js namesNear, NEAR_PX) and only at
-// the zooms that show them (FAR_NAME_MPP; pistes.js PISTE.nameMpp): outside, a name never shows and would only cost the sort each frame.
+// the zooms that show them (FAR_NAME_MPP; the resorts' at every zoom): outside, a name never shows and would only cost the sort each frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { namesNear, NEAR_PX, FAR_NAMES, FAR_NAME_MPP, layoutLabels } from '../ui/chart/chartModel.js';
@@ -16,7 +16,7 @@ test('namesNear: a close view of the bay keeps none of the far names and none of
 
 test('namesNear: the whole lake at 3440 x 1440 keeps every far name and every resort it can show', () => {
   const v = view(193.75, -14050, 29.375);
-  assert.ok(v.mpp >= FAR_NAME_MPP && v.mpp <= PISTE.nameMpp);
+  assert.ok(v.mpp >= FAR_NAME_MPP && v.mpp >= PISTE.farMpp);
   assert.equal(namesNear(FAR_NAMES, v, 3440, 1440).length, FAR_NAMES.length);
   assert.equal(namesNear(resortNames(PISTE_BAKE, v.mpp), v, 3440, 1440).length, PISTE_BAKE.resorts.length);
 });
