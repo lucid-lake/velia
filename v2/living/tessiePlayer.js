@@ -1090,7 +1090,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const s = B.state, place = entry === 'swap' ? null : at ?? spotBy(s);
       const go = () => {
         W.become(entry);
-        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift); }
+        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift, { up: true }); }   // at the surface: the view starts on her there (never under her, rising)
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
         if (!B.driven) { flee ??= createFlee({ B, depthAt, her: () => { const n = nose(); return n ? { x: n.x, z: n.z } : null; }, lure: () => (halcyonLure && clock >= halcyonLure.from ? halcyonLure : null) }); B.drive(flee.drive); fleeOn = true; }

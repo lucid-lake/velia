@@ -69,6 +69,19 @@ test('the HUD asks for Sail\'s chart under the sonar at the sonar\'s own scale a
   assert.ok(+so.querySelector('.tp1').getAttribute('width') > 0, 'on a dark plate');
 });
 
+test('a ping from HIDDEN over the map: N FOUND drops under the HIDDEN word, its plate clear of it', async () => {
+  const h = await hud({ map: (cv, q) => echo(q) });
+  const so = h.el.sonar, her = { x: 10, z: 20, psi: 0 };
+  h.paint({ t: 1, her, boats: [], hidden: true, ping: { rangeM: 300, at: 0.9, until: 9, has: () => false, found: 12, marks: [] } });
+  assert.equal(so.querySelector('.sw').textContent, 'HIDDEN');
+  const tp = so.querySelector('.tp1'), top = +tp.getAttribute('y');
+  const wordBottom = 132 * (0.125 + 0.07 * 1.0);   // .sw: top 12.5 %, 7cqw tall (cqw on the dial's own width)
+  assert.ok(top >= wordBottom, `the plate starts under the word (${top.toFixed(1)} vs ${wordBottom.toFixed(1)} in the 132 box)`);
+  assert.ok(+so.querySelector('.fd').getAttribute('y') < 50, 'still in the dial\'s top part');
+  h.paint({ t: 1.2, her, boats: [], hidden: false, ping: { rangeM: 300, at: 0.9, until: 9, has: () => false, found: 12, marks: [] } });
+  assert.ok(+so.querySelector('.fd').getAttribute('y') < 30, 'not hidden: N FOUND at the top as before');
+});
+
 test('no chart (or a map that cannot draw): the plain glass, as before', async () => {
   const a = await hud();
   a.paint({ t: 1, her: { x: 0, z: 0, psi: 0 }, boats: [] });

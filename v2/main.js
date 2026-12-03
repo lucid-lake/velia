@@ -569,13 +569,14 @@ async function boot() {
   const player = createPlayer({ boat: () => B?.state ?? null });
   // the activity switch (engine/activitySwitch.js, engine/activities.js): T; Tessie's player chunk is fetched on her first pick. The
   // menu card up (#lk-load's states, as the played things read it), a race, typing: T does nothing
+  let carriedAs = pendingPick?.go && pendingPick.as === 'tessie' ? 'tessie' : null;   // Dive in on another level's pin: the reload enters her there (the panel's pick is not kept across it)
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
   let actButton = null;   // the top bar's activity button (made with the hooks below)
   const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
-    pick: () => { const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail)
+    pick: () => { if (carriedAs) { const a = carriedAs; carriedAs = null; return a; } const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity, once
     used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
     wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
@@ -1316,7 +1317,8 @@ async function boot() {
   function reloadForPick(pick, go) {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
-    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
+    let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie's Dive in on a far pin rides across the reload)
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
@@ -1432,7 +1434,7 @@ async function boot() {
   // a start's reload: the pressed mode entered at once at the pin (queued while the world loads, as a loading-time tap; no card, no
   // selection). Only where this load did start at that pin: else the card stays (never a second reload: farPick is this load's own)
   hook.pickCarried = pendingPick;   // the start's reload, as this load read it (null: none)
-  if (pendingPick?.go && !pendingEnter && birthplaces && !P.headless && birthplaces.current === pendingPick.pick) m4.frontReady.then((f) => f?.home?.enter?.(pendingPick.go)).catch(() => {});
+  if (pendingPick?.go && !pendingEnter && birthplaces && !P.headless && birthplaces.current === pendingPick.pick) m4.frontReady.then((f) => f?.home?.enter?.(pendingPick.go)).catch(() => {});   // Tessie picked before it (pendingPick.as): the card's close enters her there (carriedAs, the activity switch's pick)
   if (B && !P.headless) { lmSpan('controls', m4.uiReady); markCardLive(Promise.all([m4.frontReady, m4.uiReady])); }   // the load report: Sail's controls in, the home card live
   // fix(v2) governor (the owner's iPhone, 2026-11-14: 60 fps held at scale 0.60 and L3, the busy span 22.5 ms with 11.7 ms
   // idle in it): with the GPU timer the cost is the GPU's work (the passes' own shares), the frames' interval says whether
