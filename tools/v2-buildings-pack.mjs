@@ -405,7 +405,7 @@ export function tahoeCityRecords(I) {
     const finger = isFinger(sg, M), w = sg.line.wide ? M.breakW : finger ? M.fingerW : M.spineW;
     recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: Math.atan2(-(bz - az), bx - ax), kind: KIND.part,
       x: (ax + bx) / 2, z: (az + bz) / 2, len: Lg + (finger ? 0 : w * 0.6), wid: w, h: sg.line.wide ? M.deckH + 0.25 : M.deckH, y: M.deckY - (sg.line.wide ? 0.25 : 0),
-      tint: (sg.line.wide ? PART_ID.steel : PART_ID.canvas) | (PART_ID.canvas << 4) });   // walls, then the deck's top (the roof nibble): pale concrete
+      tint: PART_ID.skirt | (PART_ID.dock << 4) });   // the skirt, then the deck's top (the roof nibble): weathered pale boards and concrete
     docks++;
   }
   // the town's parking lots: cars in double rows along each lot's longest edge, nose to nose across a 0.6 m gap, an aisle between
@@ -445,7 +445,7 @@ export function tahoeCityRecords(I) {
   // the marina's fuel dock at its north-east corner (the 2022 aerial: a pale platform off the corner of the outer docks, OSM has no way
   // for it): a deck and its kiosk under a pale roof
   { const F = M.fuel, ya = Math.atan2(-F.dir[1], F.dir[0]);
-    recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: ya, kind: KIND.part, x: F.at[0], z: F.at[1], len: F.len, wid: F.wid, h: M.deckH, y: M.deckY, tint: PART_ID.canvas | (PART_ID.canvas << 4) });
+    recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: ya, kind: KIND.part, x: F.at[0], z: F.at[1], len: F.len, wid: F.wid, h: M.deckH, y: M.deckY, tint: PART_ID.skirt | (PART_ID.dock << 4) });
     recs.push({ shear: 0, roof: 1.2, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: ya, kind: KIND.house, x: F.at[0] + F.dir[0] * 6, z: F.at[1] + F.dir[1] * 6, len: 7, wid: 5, h: 2.6, y: M.deckY + M.deckH, tint: 10 | (7 << 4) }); }
   for (const h of M.huts) recs.push({ shear: 0, roof: h.roof, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: h.yaw, kind: KIND.house, x: h.at[0], z: h.at[1], len: h.len, wid: h.wid, h: h.h, y: h.y, tint: 9 | (10 << 4) });
   return { records: recs, docks, cars, huts: M.huts.length };

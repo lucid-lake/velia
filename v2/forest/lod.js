@@ -46,7 +46,8 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
     rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]),
       // the town's open ground along N Lake Blvd (the 2022 aerial: shops, lots and parking with a few pines between, from the
       // dam to the Boatworks building and on past the marina): a band each side of the highway's line keeps a quarter of the stand
-      open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35])]) }),
+      // above 6 m over the lake (the bank and the strand below keep their shore pines and aspens, as the aerial's tree line does)
+      open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25, 6]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25, 6]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35, 6])]) }),
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
     variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),

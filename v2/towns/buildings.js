@@ -106,8 +106,8 @@ export const ROOFS = Object.freeze([0x2e2a27, 0x3a2f27, 0x2f3a2f, 0x403f3d, 0x4a
 export const BIG = Object.freeze([0x6e5c42, 0x63503c, 0x5a563e, 0x5f4634, 0x544836]);   // the big blocks: the same chart, a step lighter
 export const BIG_ROOF = 0x45433f;
 export const FACADE = Object.freeze([0, 0x46524f, 0x3b3a35, 0x7a604a, 0xb3a994]);
-export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4]);
-export const PART_ID = Object.freeze({ steel: 0, white: 1, cable: 2, cabin: 3, navy: 4, green: 5, maroon: 6, teak: 7, canvas: 8 });
+export const PART = Object.freeze([0x3b3e40, 0xe8e6df, 0x1e2022, 0x9a3b30, 0x1d3557, 0x2f5d50, 0x7a1f1f, 0x8a7458, 0xd8d2c4, 0xa8a195, 0x5b5348]);   // 9, 10: a floating dock's weathered deck and its dark skirt
+export const PART_ID = Object.freeze({ steel: 0, white: 1, cable: 2, cabin: 3, navy: 4, green: 5, maroon: 6, teak: 7, canvas: 8, dock: 9, skirt: 10 });
 const isBig = (k) => k === KIND.low || k === KIND.high || k === KIND.mid;
 
 // v1's index hash (classic towns-layout: the same mix), 0–1

@@ -19,10 +19,12 @@ export const RULES = Object.freeze({
 // a region's own stand (lod.js REGIONS[key].rules): keep, h, stand and dev (the urban and open-developed cover's forest weights,
 // for a town under tall pines) over RULES; a region without rules is the bay's to the character (its WGSL unchanged)
 // a region's open ground (rules.open: [[ax, az, bx, bz, halfW, keep]]: a band along a line, where the stand keeps only `keep`): a town's
-// lots and parking among its pines (Tahoe City's strip along N Lake Blvd); 1 elsewhere
-export function openAt(R, x, z) {
+// lots and parking among its pines (Tahoe City's strip along N Lake Blvd); 1 elsewhere. A band's seventh number (lowM) leaves the
+// ground under that height over the lake its whole stand: the bank and the strand under the town keep their shore pines
+export function openAt(R, x, z, y = Infinity) {
   let k = 1;
-  for (const [ax, az, bx, bz, hw, keep] of R?.rules?.open ?? []) {
+  for (const [ax, az, bx, bz, hw, keep, lowM = -Infinity] of R?.rules?.open ?? []) {
+    if (y < lowM) continue;
     const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
     if (Math.hypot(x - ax - vx * t, z - az - vz * t) < hw) k *= keep;
   }
@@ -75,7 +77,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   if (elev > tl) return no('treeline');
   const thin = Math.min(1, Math.max(0, (tl - elev) / RULES.thinM));
   const grove = 0.55 * vnoise(x / 420, z / 420, 11) + 0.30 * vnoise(x / 60, z / 60, 12) + 0.15 * vnoise(x / 18, z / 18, 14);
-  const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z);
+  const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z, y);
   if (cellHash(ci, cj, 3) >= p) return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
   let h = (RR.h[0] + RR.h[1] * cellHash(ci, cj, 5) ** RR.h[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
@@ -128,7 +130,7 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let thin = clamp((tl - elev) / ${RULES.thinM.toFixed(1)}, 0.0, 1.0);
   let grove = 0.55 * lnoise(x / 420.0, z / 420.0, 11) + 0.30 * lnoise(x / 60.0, z / 60.0, 12) + 0.15 * lnoise(x / 18.0, z / 18.0, 14);
   ${R.rules?.open?.length ? 'var' : 'let'} p = (forest * (${RR.keep[0]} + ${RR.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RR.shrubKeep}) * min(1.0, thin * thin + 0.04);
-${(R.rules?.open ?? []).map(([ax, az, bx, bz, hw, keep]) => `  { let va = vec2f(${(bx - ax).toFixed(1)}, ${(bz - az).toFixed(1)}); let pa = vec2f(x - (${ax.toFixed(1)}), z - (${az.toFixed(1)})); let tt = clamp(dot(pa, va) / dot(va, va), 0.0, 1.0); if (length(pa - va * tt) < ${hw.toFixed(1)}) { p = p * ${keep.toFixed(3)}; } }`).join('\n')}
+${(R.rules?.open ?? []).map(([ax, az, bx, bz, hw, keep, lowM]) => `  { let va = vec2f(${(bx - ax).toFixed(1)}, ${(bz - az).toFixed(1)}); let pa = vec2f(x - (${ax.toFixed(1)}), z - (${az.toFixed(1)})); let tt = clamp(dot(pa, va) / dot(va, va), 0.0, 1.0); if (length(pa - va * tt) < ${hw.toFixed(1)}${lowM == null ? '' : ` && y >= ${lowM.toFixed(1)}`}) { p = p * ${keep.toFixed(3)}; } }`).join('\n')}
   if (cellHash(ci, cj, 3) >= p) { return none; }
   var h = (${RR.h[0]} + ${RR.h[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${RR.h[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);

@@ -622,8 +622,19 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     col = bedRadiance(p, A, n, E, s, V, fp, F.cam.w);
   } else {
     // M5c: the photo above the water's edge (its colour; the class steers the detail), then the detail's grain and normal
-    let ph = photoAt(p.xz, fp);
+    var ph = photoAt(p.xz, fp);
     let steep = length(n.xz) / max(n.y, 1e-4);
+    // Tahoe City's bank: the 2022 photo was flown at a low lake, and its bared lake bed (a pale olive-tan flat) lies on the game's dry
+    // shore, where it read as a smeared pale lawn down to the water. The real bank: a strand of sand and cobble at the lake's edge,
+    // dry earth and needles up to the town; a true lawn (the photo's strong green) stays
+    { let inTc = step(${TC_TOWN[0].toFixed(1)}, p.x) * step(p.x, ${TC_TOWN[1].toFixed(1)}) * step(${TC_TOWN[2].toFixed(1)}, p.z) * step(p.z, ${TC_TOWN[3].toFixed(1)});
+      if (inTc > 0.5 && h < 10.0) {
+        let lawn = smoothstep(1.2, 1.4, ph.rgb.g / max(0.5 * (ph.rgb.r + ph.rgb.b), 1e-4)) * smoothstep(1.2, 2.2, h);
+        let cob = 0.72 + 0.3 * vnoise(p.xz / 0.7) + 0.22 * vnoise(p.xz / 3.5);
+        let strand = vec3f(0.30, 0.255, 0.19) * cob;
+        let earth = vec3f(0.125, 0.098, 0.064) * (0.8 + 0.4 * vnoise(p.xz / 4.0));
+        ph.rgb = mix(ph.rgb, mix(strand, earth, smoothstep(0.7, 1.9, h)), (1.0 - smoothstep(6.0, 10.0, h)) * (1.0 - lawn));
+      } }
     let elev = h + TU.season2.w;
     // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
     // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
