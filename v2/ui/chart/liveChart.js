@@ -49,13 +49,13 @@
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
-import { SHEET_BAKE } from './sheetData.js';
+import { SHEET_BAKE, WIDE_BAKE } from './sheetData.js';
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, hubRows, legendRows, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -71,6 +71,12 @@ const SHEET_URLS = Object.freeze({
   tahoecity: new URL('../../assets/chart/tahoecity-sunlit.webp', import.meta.url).href,
   incline: new URL('../../assets/chart/incline-sunlit.webp', import.meta.url).href,
 });
+// the far ground past the extent (ground.js WIDE): a phone's 128 m raster or the 32 m one (src/core/features.js chartFarGround)
+const WIDE_URLS = Object.freeze({
+  full: new URL('../../assets/chart/wide-sunlit.webp', import.meta.url).href,
+  lite: new URL('../../assets/chart/wide-phone-sunlit.webp', import.meta.url).href,
+});
+const WIDE_REST_MS = 600;   // the far ground's fetch waits for the view to rest past the extent this long
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
@@ -357,8 +363,21 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the whole lake (src/core/features.js lakeHalf): a phone frees a detail sheet the view has left (its image dropped; the browser's
   // cache keeps the file for a later return); a tablet or a desktop keeps every sheet it fetched
   const oneHalf = feature('lakeHalf').tier === 'one';
+  // the far ground: fetched once, when the view has rested past the extent for WIDE_REST_MS (no glide): the mount's view and the
+  // entrance's zoom-in start at the whole extent, and must not fetch it in the first paint
+  let wideImg = null, wideSince = -1, wideAt = null;
+  const wideTier = feature('chartFarGround').tier === 'lite' ? 'lite' : 'full', wideBake = WIDE_BAKE?.[wideTier === 'lite' ? 'phone' : 'desk'];
+  const wideOf = () => (wideImg?.complete && wideImg.naturalWidth ? wideImg : null);
   function wantSheets() {
     const v = { ...view }, lit = litAt();
+    if (!wideImg && wideBake && typeof Image !== 'undefined') {
+      if (anim || !pastExtent(v, W, H, freeIns())) wideSince = -1;
+      else if (wideSince < 0) wideSince = now();
+    }
+    if (!wideImg && wideSince >= 0 && now() - wideSince >= WIDE_REST_MS) {
+      wideAt = { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H, t: Math.round(now()) };
+      wideImg = new Image(); wideImg.decoding = 'async'; wideImg.src = WIDE_URLS[wideTier]; wideImg.onload = () => { dirty = true; };
+    }
     for (const S of Object.values(SHEETS)) {
       if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
       else if (oneHalf && S.lazy && sheetImgs[S.id]) { sheetImgs[S.id] = null; dirty = true; }
@@ -475,7 +494,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
-  const drawn = { pois: [], labels: [], ground: 'none', sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
+  const drawn = { pois: [], labels: [], ground: 'none', wide: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
   // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
@@ -515,7 +534,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       return true;
     };
-    // past the extent's rectangle the paper stays plain navy: every raster (the bay's ground, the sheets) is cropped to it
+    // past the extent: the far ground, muted and faded into the paper (baked so), under everything and outside the extent's clip
+    const wi = wideOf();
+    drawn.wide = !!(wi && raster(wi, wideBake.box, wideBake.mpp));
+    // every other raster (the bay's ground, the sheets) is cropped to the extent's rectangle
     g.save(); g.beginPath();
     { const E = EXTENT.box; v.toPx(E.x0, E.z0, P); const ex = P[0], ez = P[1]; v.toPx(E.x1, E.z1, P); g.rect(ex, ez, P[0] - ex, P[1] - ez); }
     g.clip();
@@ -538,7 +560,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let groundLayer = null, groundView = null, groundKey = '';
   const LT = [0, 0];
   function paintGround(g, v) {
-    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (groundOf()?.kind ?? '-');
+    const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (wideOf() ? 'w' : '') + (groundOf()?.kind ?? '-');
     const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
     const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
     let ox = 0, oy = 0;
@@ -1276,7 +1298,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play' }).map((r) => r.word) : null, pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+        ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: !!wideImg, at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0 }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {

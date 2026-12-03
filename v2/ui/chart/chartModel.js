@@ -9,6 +9,7 @@
 //                                              (where the chart draws it) within FRAME.nearM of near (the start's) inside what the insets
 //                                              leave, with a margin
 //   sheetWanted(sheet, v, { w, h, lit })      a lazy sheet's fetch: the view on it at its loadMpp or closer, or the start on it
+//   pastExtent(v, w, h)                        the view shows ground past the extent (the far ground's fetch)
 //   classVisible(cls, mpp, maxClass)           A always, B at mpp ≤ 6, C at mpp ≤ 2.5 (the size's maxClass caps it)
 //   poiShown(row, mpp, maxClass)               its class shows at this zoom, or it is lit (the chosen pin) or picked (its chip)
 //   fadeTo(a, target, dt)                      a name's alpha one step toward its target (0.2 s for the whole way)
@@ -135,6 +136,15 @@ export function sheetWanted(sheet, v, { w = 0, h = 0, lit = null } = {}) {
   if (!v || !(v.mpp <= (sheet.loadMpp ?? Infinity))) return false;
   const hw = (w / 2) * v.mpp, hh = (h / 2) * v.mpp;
   return v.cx + hw > B.x0 && v.cx - hw < B.x1 && v.cz + hh > B.z0 && v.cz - hh < B.z1;
+}
+
+// the far ground (ground.js WIDE) is fetched when the view's free part (w × h px less the insets: the panel) shows ground past the
+// extent's rectangle on any side (the ground under the panel does not count: the first view reaches past the extent there)
+export function pastExtent(v, w, h, ins = null, E = EXTENT.box) {
+  if (!v || !(w > 0) || !(h > 0)) return false;
+  const l = ins?.left ?? 0, r = ins?.right ?? 0, t = ins?.top ?? 0, b = ins?.bottom ?? 0, m = v.mpp;
+  const x0 = v.cx + (l - w / 2) * m, x1 = v.cx + (w / 2 - r) * m, z0 = v.cz + (t - h / 2) * m, z1 = v.cz + (h / 2 - b) * m;
+  return x0 < E.x0 - m || x1 > E.x1 + m || z0 < E.z0 - m || z1 > E.z1 + m;
 }
 
 export const classVisible = (cls, mpp, maxClass = 'C') => RANK[cls] <= RANK[maxClass] && mpp <= ZOOM_CLASS[cls];

@@ -7,6 +7,9 @@
 //   v2/assets/chart/<sheet>-sunlit.webp                             the sheets past the bay (ground.js SHEETS: lake, south), over the
 //                                                                   lake-wide grids with South Lake's own level (terrain/south) in them
 //   v2/ui/chart/sheetData.js                                        SHEET_BAKE: each sheet's box, size, shas and bytes (the south's soundings)
+//   v2/assets/chart/wide-sunlit.webp, wide-phone-sunlit.webp        the far ground past the extent (ground.js WIDE): muted and faded into
+//                                                                   the paper; the phone's the same box-filtered to WIDE.phoneMpp
+//                                                                   (WIDE_BAKE in sheetData.js)
 // The bay's ground is baked from the game's terrain as before (its pixels and WebPs unchanged); the sheets from a sampler with the
 // south level added (it lies east of the bay's box, so the bay's heights are the same either way).
 // Deterministic: the same terrain and code give the same pixels (the raw sha); the WebP is cwebp's encoding of them.
@@ -17,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GROUND, SHEETS, PALETTE, bakeGround, groundSize, soundings } from '../v2/ui/chart/ground.js';
+import { GROUND, SHEETS, WIDE, EXTENT, PALETTE, bakeGround, groundSize, soundings, muteFar, shrink } from '../v2/ui/chart/ground.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = resolve(ROOT, 'v2/ui/chart/groundData.js');
@@ -57,7 +60,20 @@ export async function bakeSheetsRaw() {
     out[S.id] = { soundings: S.lazy && S.soundings !== false ? soundings(heightAt, { box: S.box }) : [] };
     for (const p of PALETTES) { const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box }); out[S.id][p] = { ...g, sha: sha(g.data) }; }
   }
+  out.wide = wideRaw(heightAt);
   return out;
+}
+// the far ground: the desktop's raster (muted, faded) and the phone's (the same, box-filtered)
+const WIDE_IDS = Object.freeze({ desk: 'wide', phone: 'wide-phone' });
+// Lake Tahoe lies inside the extent; past it a height at or under the lake's surface is low land the grid clamped to 0.05 m (Carson
+// Valley, Truckee), not water: it is printed as flat land 3 m up (a buff between the palette's sand and sage, no coast line round it; no water mask in phase 1)
+export function wideRaw(heightAt0) {
+  const E = EXTENT.box, heightAt = (x, z) => { const h = heightAt0(x, z); return x < E.x0 || x > E.x1 || z < E.z0 || z > E.z1 ? (h <= 0.1 ? 3 : h) : h; };
+  const g = bakeGround({ heightAt, mpp: WIDE.mpp, palette: PALETTE, box: WIDE.box });
+  muteFar(g.data, g.w, g.h);
+  const n = Math.round(WIDE.phoneMpp / WIDE.mpp), s = shrink(g.data, g.w, g.h, n);
+  const pbox = { x0: WIDE.box.x0, z0: WIDE.box.z0, x1: WIDE.box.x0 + s.w * WIDE.phoneMpp, z1: WIDE.box.z0 + s.h * WIDE.phoneMpp };
+  return { desk: { ...g, box: WIDE.box, sha: sha(g.data) }, phone: { ...s, mpp: WIDE.phoneMpp, box: pbox, sha: sha(s.data) } };
 }
 export function sheetText(raw, webps) {
   const B = {};
@@ -69,8 +85,12 @@ export function sheetText(raw, webps) {
 // level). Do not edit by hand. Per sheet: box (world m), w × h px at mpp m a pixel, each palette's raw-pixel sha-256, its WebP's sha-256
 // and bytes (v2/assets/chart/<sheet>-<palette>.webp); soundings: [x, z, depth m] for the closest zoom (a lazy sheet's, drawn once it is in).
 export const SHEET_BAKE = ${JSON.stringify(B)};
+// The far ground past the extent (ground.js WIDE): desk and phone, each its box, size, raw-pixel sha-256, WebP sha-256 and bytes
+// (v2/assets/chart/wide-sunlit.webp, wide-phone-sunlit.webp).
+export const WIDE_BAKE = ${JSON.stringify(wideText(raw.wide, webps.wide))};
 `;
 }
+const wideText = (r, wp) => Object.fromEntries(Object.keys(WIDE_IDS).map((k) => [k, { box: r[k].box, w: r[k].w, h: r[k].h, mpp: r[k].mpp, sha: r[k].sha, webp: wp[k].sha, bytes: wp[k].bytes }]));
 export async function staleSheets(raw = null) {
   const r = raw ?? await bakeSheetsRaw();
   if (!existsSync(SHEET_DATA)) return ['sheets'];
@@ -87,6 +107,15 @@ export async function staleSheets(raw = null) {
     const { w, h } = groundSize(S.mpp, S.box);
     if (b.w !== w || b.h !== h || b.mpp !== S.mpp || JSON.stringify(b.box) !== JSON.stringify(S.box)) bad.push(`${S.id} size`);
     if (JSON.stringify(b.soundings) !== JSON.stringify(r[S.id].soundings)) bad.push(`${S.id} soundings`);
+  }
+  const { WIDE_BAKE: Wb } = await import(`${SHEET_DATA}?t=${Date.now()}`);
+  for (const [k, id] of Object.entries(WIDE_IDS)) {
+    const b = Wb?.[k], q = r.wide[k];
+    if (!b) { bad.push(`${id} sheet`); continue; }
+    if (b.sha !== q.sha) bad.push(`${id} pixels`);
+    const f = WEBP(PALETTE, id);
+    if (!existsSync(f) || sha(readFileSync(f)) !== b.webp) bad.push(`${id} webp`);
+    if (b.w !== q.w || b.h !== q.h || b.mpp !== q.mpp || JSON.stringify(b.box) !== JSON.stringify(q.box)) bad.push(`${id} size`);
   }
   return bad;
 }
@@ -161,7 +190,19 @@ async function main() {
       console.log(`${S.id} ${p}: ${g.w} × ${g.h}, ${(b.length / 1024).toFixed(1)} kB`);
     }
   }
-  rmSync(tmp, { recursive: true, force: true });
+  // the far ground, desk and phone
+  swebps.wide = {};
+  for (const [k, id] of Object.entries(WIDE_IDS)) {
+    const g = sraw.wide[k], png = new PNG({ width: g.w, height: g.h });
+    png.data = Buffer.from(g.data.buffer, g.data.byteOffset, g.data.byteLength);
+    const src = resolve(tmp, `${id}.png`);
+    writeFileSync(src, PNG.sync.write(png));
+    execFileSync('cwebp', ['-quiet', '-q', String(QUALITY), '-m', '6', '-metadata', 'none', src, '-o', WEBP(PALETTE, id)]);
+    const b = readFileSync(WEBP(PALETTE, id));
+    swebps.wide[k] = { sha: sha(b), bytes: b.length };
+    console.log(`${id}: ${g.w} × ${g.h}, ${(b.length / 1024).toFixed(1)} kB`);
+  }
+  if (process.argv.includes('--keep-png')) console.log(`PNGs kept in ${tmp}`); else rmSync(tmp, { recursive: true, force: true });
   writeFileSync(SHEET_DATA, sheetText(sraw, swebps));
   console.log(`wrote ${SHEET_DATA}: ${Object.keys(sraw).join(', ')}`);
 }

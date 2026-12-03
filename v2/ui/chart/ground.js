@@ -57,6 +57,46 @@ export const SHEETS = Object.freeze({
 // past the chart: edge.js)
 export const PAPER = Object.freeze(Object.values(SHEETS).reduce((b, S) => ({ x0: Math.min(b.x0, S.box.x0), z0: Math.min(b.z0, S.box.z0), x1: Math.max(b.x1, S.box.x1), z1: Math.max(b.z1, S.box.z1) }), { ...EXTENT.box }));
 
+// The far ground (the wide map, phase 1, 2026-12-02): on a window wider than the lake's portrait sheet the chart's paper does not end
+// in a line. Past the extent lies the ground the game already holds (the lake grid, terrain/lake-h.lsh, 32 m: 41 km wide), printed in
+// the same palette and light, mixed toward the paper's sand as it leaves the extent (0 % at its edge, 36 % by 7 km out, then on toward
+// 52 % by 60 km), and faded into the paper over its last fadeM on the west and east (on the north and south over the strip past the
+// extent). Drawn under every sheet and outside the extent's clip; fetched only when the view shows ground past the extent
+// (chartModel.js pastExtent). A phone (src/core/features.js chartFarGround) takes the same raster box-filtered to phoneMpp: a few kB.
+// The grid clamps land below the lake's surface to 0.05 m (Carson Valley's floor, Truckee): it reads as flat sand, inside the fade.
+export const WIDE = Object.freeze({
+  id: 'wide', box: Object.freeze({ x0: -13984, z0: -36000, x1: 26976, z1: 8000 }), mpp: 32, phoneMpp: 128,
+  mute: Object.freeze({ nearM: 7000, near: 0.36, farM: 60000, far: 0.52 }), fadeM: 4000,
+});
+// the far ground's sand share at a distance d (m) past the extent
+export const wideMute = (d, M = WIDE.mute) => (d <= 0 ? 0 : M.near * smooth(0, M.nearM, d) + (M.far - M.near) * clamp((d - M.nearM) / (M.farM - M.nearM), 0, 1));
+// mute and fade a baked far raster in place (RGBA w × h over box at mpp m a pixel) toward the paper
+export function muteFar(data, w, h, { box = WIDE.box, mpp = WIDE.mpp, extent = EXTENT.box, paper = GROUND_PALETTES[PALETTE].sand, fadeM = WIDE.fadeM } = {}) {
+  const fN = extent.z0 - box.z0, fS = box.z1 - extent.z1;
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0);
+    const fz = smooth(0, fN, z - box.z0) * smooth(0, fS, box.z1 - z);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0);
+      const k = 1 - (1 - wideMute(Math.hypot(dx, dz))) * smooth(0, fadeM, wx - box.x0) * smooth(0, fadeM, box.x1 - wx) * fz;
+      if (k <= 0) continue;
+      const o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) data[o + c] = Math.round(data[o + c] + (paper[c] - data[o + c]) * k);
+    }
+  }
+  return data;
+}
+// a raster box-filtered n× down (the phone's far ground): RGBA w × h → { w, h, data }
+export function shrink(data, w, h, n) {
+  const W = Math.floor(w / n), H = Math.floor(h / n), out = new Uint8ClampedArray(W * H * 4), nn = n * n;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const s = [0, 0, 0, 0];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = ((y * n + j) * w + x * n + i) * 4; s[0] += data[o]; s[1] += data[o + 1]; s[2] += data[o + 2]; s[3] += data[o + 3]; }
+    const o = (y * W + x) * 4; for (let c = 0; c < 4; c++) out[o + c] = Math.round(s[c] / nn);
+  }
+  return { w: W, h: H, data: out };
+}
+
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
