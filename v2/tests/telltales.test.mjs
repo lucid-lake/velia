@@ -117,11 +117,12 @@ test('bigger on screen: far off the yarns and the vane grow to their floor in CS
       assert.ok(px >= Math.min(SC.yarnPx * vs, TELL.leech.L * SC.cap * ppm, room) * 0.97, `a yarn ${px.toFixed(1)} px long at ${ppm} px/m (floor ${(SC.yarnPx * vs).toFixed(1)})`);
       assert.ok(w >= SC.minWPx * 0.99, `and at least ${SC.minWPx} px wide (${w.toFixed(1)})`);
     }
-    assert.ok((TELL.vane.head + TELL.vane.tail) * d.grow.vane * ppm >= Math.min(SC.vanePx * vs, 0.78 * SC.cap * ppm) * 0.99, 'the vane meets its floor');
+    assert.equal(d.grow.vane, 1, 'the vane never grows: a Windex 15 at its real size');
   }
   d.update(B.pose, 20, S, { ppm: 1, viewH: 720 });   // very far: capped
   assert.ok(Object.values(d.grow).every((g) => g <= SC.capW), 'never past the cap');
-  assert.ok(d.grow.yarn <= SC.cap && d.grow.vane <= SC.cap);
+  assert.ok(d.grow.yarn <= SC.cap && d.grow.vane === 1);
+  assert.ok(Math.abs(TELL.vane.head + TELL.vane.tail - 0.38) < 0.005, 'a Windex 15 is about 0.38 m long');
 });
 
 test('attached under heel and turn, at any size: each yarn starts at its spot on the cloth, a jib yarn ends on its jib; the vane on its stick', () => {
