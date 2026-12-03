@@ -15,10 +15,9 @@ ${P} .lk-card{--btn:48px;--pill:24px;left:max(env(safe-area-inset-left,0px),10px
   width:auto;height:auto;min-height:0;transform:none!important;font-size:15px;border-radius:16px}
 ${P}[data-state=home] .lk-card{animation:lk-pcin .4s cubic-bezier(.2,0,0,1) both}
 @keyframes lk-pcin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
-${P} .lk-card .lk-map{height:100%}
 ${P} .lk-sheet,${P} .lk-plan{display:contents}
 ${P}[data-state=home] .lk-plabel{display:none}   /* the loading still's place name stays on a phone (the wait is where it is read) */
-${P} .lk-card .lk-sub,${P} .lk-card .lk-hero,${P} .lk-card .lk-by,${P} .lk-card .lk-what,${P} .lk-card .lk-rose,${P} .lk-card .lk-voyage .lk-stage{display:none}
+${P} .lk-card .lk-sub,${P} .lk-card .lk-hero,${P} .lk-card .lk-by,${P} .lk-card .lk-what,${P} .lk-card .lk-voyage .lk-stage{display:none}
 ${P} .lk-card .lk-word{position:absolute;left:20px;top:12px;margin:0;font-size:26px;letter-spacing:.3em}
 ${P} .lk-card .lk-row.lk-sum{position:absolute;left:16px;top:50px;width:auto;max-width:calc(100% - var(--lk-rc) - 40px);flex-wrap:wrap;font-size:16px;min-height:44px;align-items:center}
 ${P} .lk-card .lk-sum .dot{display:inline}
@@ -41,7 +40,6 @@ ${P} .lk-card .lk-pick:active{filter:brightness(.92)}
    mounts, before the map's module loads) the card is plain navy: the N3 engraving (its coast, the rose's rays, the fleur-de-lis), the card's light and
    its neatlines stay off from the first frame, so no engraved coast shows first and then goes under the map; ?livechart=0 keeps them */
 ${P}[data-pc-live] .lk-card{background:rgb(var(--pan))}
-${P}[data-pc-live] .lk-card > :is(.lk-art-n,.lk-art),${P}[data-pc-live] .lk-light{display:none!important}
 ${P}[data-pc-live] .lk-card::before,${P}[data-pc-live] .lk-card::after{display:none}
 /* until the live map's module is in, the mini chart's box is the map's empty frame (same place, same hairline), so the map fills it */
 ${P}[data-pc-live] .lk-card .lk-bp{bottom:12px!important;border:1px solid rgb(var(--lk-cream) / .28);border-radius:12px;box-sizing:border-box}
@@ -116,6 +114,9 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   if (!card || card.querySelector('.lk-pmore')) return null;
   if (!doc.getElementById('lk-phonecard-css')) { const s = doc.createElement('style'); s.id = 'lk-phonecard-css'; s.textContent = PHONE_CSS; doc.head.appendChild(s); }
   card.classList.add('pc');
+  // the page's first paint is the desktop panel's card (tools/loading_shell.py): its pill reads Just sail; the phone's thumb pill says Sail
+  const sail = card.querySelector('.lk-pick[data-mode=sail]'), sailWord = sail?.textContent ?? null;
+  if (sail && sailWord !== 'Sail') sail.textContent = 'Sail';
   doc.defaultView?.document?.fonts?.load?.("23px 'Velia Script'", 'The real Lake Tahoe, in your browser.')?.catch?.(() => {});
   const onKey = () => root.setAttribute('data-kbd', ''), onPtr = () => root.removeAttribute('data-kbd');   // the focus ring is for a keyboard player (as on the desktop panel)
   doc.addEventListener('keydown', onKey, true); doc.addEventListener('pointerdown', onPtr, true);
@@ -130,5 +131,5 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   root.addEventListener('click', onClick, true);
   const mo = doc.defaultView?.MutationObserver ? new doc.defaultView.MutationObserver(() => { if (root.dataset.state !== 'home' && root.dataset.state !== 'menu') set(false); }) : null;
   mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-pg'] });
-  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); } };
+  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); if (sail && sailWord != null) sail.textContent = sailWord; } };
 }

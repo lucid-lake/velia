@@ -347,11 +347,11 @@ for (const how of ['button', 'dblclick', 'keyboard']) {
   await ctx.close();
 }
 
-// ---------------- ?livechart=0: today's card ----------------
+// ---------------- ?livechart=0: the panel card with no live chart behind it ----------------
 {
   const { ctx, page, errors } = await open(DESK, '?mode=sail&hour=15&seed=1&attract=0&livechart=0', { live: false });
   const r = await page.evaluate(() => ({ host: !!document.querySelector('.lk-livechart'), mini: !!document.querySelector('#lk-load .lk-bp .lk-bp-plate'), attr: document.documentElement.dataset.mapCard ?? null, w: document.querySelector('#lk-load .lk-card').getBoundingClientRect().width }));
-  check(!r.host && r.mini && r.attr === null && r.w > 400, `?livechart=0: today's card with its mini chart, no live chart (${JSON.stringify(r)})`);
+  check(!r.host && r.attr === null && r.w > 280 && r.w <= 320, `?livechart=0: the panel card (the page's first paint, 2026-12-02: no older wide card), no live chart (${JSON.stringify(r)})`);
   const mk = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-bp-pin svg.tg')].map((e) => `${e.closest('.lk-bp-pin').dataset.id}:${e.getAttribute('aria-label')}`));
   check(mk.join() === "fannette:Tessie's water", `?livechart=0: the card's chart carries Tessie's tiny logo on the Off Fannette pin alone (${mk.join()})`);
   check(errors.length === 0, `?livechart=0: no page errors (${errors.slice(0, 2).join(' | ')})`);

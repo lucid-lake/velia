@@ -64,7 +64,7 @@ export const FLAG_DOCS = Object.freeze({
   "waters": "the lake (src/waters/index.json)",
   "day": "the map's day: highlight (default; Tahoe 2026-07-04), normal (Tahoe 2026-06-15) or YYYY-MM-DD (src/day.js)",
   "vessel": "the boat (src/vessels/index.json)",
-  "card": "parchment: the earlier home card (read inline by src/ui/loading-shell.html)",
+  "card": "parchment: v1's (/classic/) earlier home card (read inline by src/ui/loading-shell.html on v1's page; v2's first paint has no fallback card)",
   "wind": "the wind level 1–4 (Sail default 3)",
   "winddir": "deg: a fixed wind direction (no day wind)",
   "windspeed": "m/s: a fixed wind speed (no day wind)",
