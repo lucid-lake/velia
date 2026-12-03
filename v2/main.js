@@ -225,6 +225,7 @@ async function boot() {
   const diag = createDiag({ on: flags.diag != null && flags.diag !== '0', errors, info: () => ({ stage: diagStage, crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio, css: [canvas.clientWidth, canvas.clientHeight] }) });   // perf(v2) phone: no level, backing or cap until they exist (was "Lundefined", the canvas's default 300×150, "cap undefined")
   hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
+  let frames = null;   // the frame loop's guard (set at the end of start); the device's onLost stops it, so it is declared before the device
   const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else { track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`); } } });   // the phone pass: a device lost before the first frame shows the card; after it, the loop stops on the 'failed' card (frames below)
   if (!gpu) { diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // the plain card is up (v2's own: it links the WebGL Velia); the loading card steps aside
   gpuRef = gpu;
@@ -2206,10 +2207,9 @@ async function boot() {
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } }) : null;
   hook.perfHud = perfHud;
   idleStop = true; probe.setIdle(idleBudget(idleDts));   // perf(v2) phone round 2: the refresh as measured during the load
-  let frames = null;   // the frame loop's guard (below); the device's onLost stops it
   let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
   const frame = (ts) => {
-    if (pacer && !pacer.due(ts ?? performance.now())) return;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames)
+    if (pacer && !pacer.due(ts ?? performance.now())) return false;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames); false: a skipped callback, neutral to the guard's count
     const now = performance.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }

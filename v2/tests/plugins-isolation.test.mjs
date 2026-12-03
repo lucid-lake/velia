@@ -93,6 +93,18 @@ test('the guard: FRAME_FAIL_LIMIT throwing frames in a row end the loop on onFai
   assert.equal(raf.size, 0, 'no frame after the end');
 });
 
+test('the guard: skipped callbacks (frame returns false, the 30 fps pacer) between throwing frames do not reset the count', () => {
+  const raf = fakeRaf(), errors = [], fails = [];
+  let k = 0, drawn = 0;
+  const g = guardFrames({ frame: () => { if (k++ % 2 === 0) return false; drawn++; throw new Error('odd'); }, schedule: raf.schedule, errors, onFail: (w) => fails.push(w) });
+  raf.schedule(g.tick);
+  let n = 0; while (n < 4 * FRAME_FAIL_LIMIT && raf.step()) n++;   // bounded: a guard that resets on a skip would never stop
+  assert.equal(drawn, FRAME_FAIL_LIMIT, 'every drawn frame threw: the limit counts drawn frames only');
+  assert.equal(n, 2 * FRAME_FAIL_LIMIT);
+  assert.deepEqual(fails, ['frame error: odd']);
+  assert.equal(raf.size, 0);
+});
+
 test('the guard: a device lost after the first frame stops the loop on the failed path; destroyed does not', async () => {
   // main.js's onLost after ready: reason 'destroyed' (the page's own destroy) leaves the loop; any other loss stops it
   const wire = (reason) => {

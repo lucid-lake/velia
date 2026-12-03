@@ -120,6 +120,8 @@ export function createPluginList(defs, order, ctx) {
 // next frame is always scheduled; each distinct throw is logged once to errors (never hidden: the page tests assert the list is
 // empty); FRAME_FAIL_LIMIT throwing frames in a row, or stop(why) (the device lost after the first frame), end the loop and call
 // onFail(why) once (main.js: the 'failed' card). GPU validation errors are not exceptions: they still reach errors on their own.
+// A frame that returns false skipped its work (the phone's 30 fps pacer): it neither resets the count nor adds to it, so
+// throwing drawn frames with skipped callbacks between them still reach the limit.
 export const FRAME_FAIL_LIMIT = 30;
 export function guardFrames({ frame, schedule, errors = [], onFail = null, limit = FRAME_FAIL_LIMIT }) {
   let stopped = false, bad = 0;
@@ -132,7 +134,7 @@ export function guardFrames({ frame, schedule, errors = [], onFail = null, limit
   };
   const tick = (ts) => {
     if (stopped) return;
-    try { frame(ts); bad = 0; } catch (e) {
+    try { if (frame(ts) !== false) bad = 0; } catch (e) {
       const msg = String(e?.message ?? e);
       if (seen.size < 20 && !seen.has(msg)) { seen.add(msg); errors.push(`frame: ${e?.stack ?? msg}`); }
       if (++bad >= limit) stop(`frame error: ${msg}`);
