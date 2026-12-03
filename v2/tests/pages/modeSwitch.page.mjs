@@ -150,18 +150,19 @@ try {
   await hold(page, 'd', 500); await page.waitForTimeout(1500);
   const wake = async (p) => { await p.mouse.move(600, 400); await p.mouse.move(620, 410); await p.waitForTimeout(400); };   // the bar rests while the player is quiet
   const txt = async (p) => { await wake(p); return (await barBtn(p).first().innerText()).trim(); };
-  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1, `Sail: the button reads Cruise (${await barBtn(page).count()} visible)`);
+  const lit = (p) => barBtn(p).first().evaluate((b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true');
+  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1 && !(await lit(page)), `Sail: the button reads Cruise, not lit (${await barBtn(page).count()} visible)`);
   check(await page.locator('.lk-view:not(.off) .xt[data-x=chart]').filter({ visible: true }).count() === 0, 'Sail: no Chart button on the bar');
   const sw1 = await SWITCH(page, 'click'); same(sw1, 'Sail → Cruise by the button');
   await page.waitForTimeout(600);
   check(sw1.b.mode === 'cruise' && (await S(page)).cruiseOn && (await S(page)).driven, 'Cruise: the autopilot has the boat');
-  check((await txt(page)) === 'Sail' && await barBtn(page).count() === 1, `Cruise: the button reads Sail (${await txt(page)})`);
+  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1 && await lit(page), `Cruise: the button keeps its name and is lit (a toggle) (${await txt(page)})`);
   await page.waitForTimeout(1500);
   const sw2 = await SWITCH(page, 'click'); same(sw2, 'Cruise → Sail by the button');
   await page.waitForTimeout(600);
   const e1 = await S(page);
   check(e1.mode === 'sail' && !e1.cruiseOn && !e1.driven && e1.handed, `Sail again: the player has the helm (${JSON.stringify({ mode: e1.mode, cruise: e1.cruiseOn, driven: e1.driven })})`);
-  check((await txt(page)) === 'Cruise', `Sail again: the button reads Cruise (${await txt(page)})`);
+  check((await txt(page)) === 'Cruise' && !(await lit(page)), `Sail again: the button reads Cruise, not lit (${await txt(page)})`);
   await page.keyboard.press('Backquote'); await page.waitForTimeout(800);
   check((await S(page)).mode === 'sail', 'the ` key does nothing in Sail');
   await page.evaluate(() => window.__velia.mode.go('regatta'));

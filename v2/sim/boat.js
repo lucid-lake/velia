@@ -256,7 +256,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     else if (B.sea?.held) { ctl.rudder += (0 - ctl.rudder) * Math.min(1, dt / 0.6); holdHeading = null; }   // #8: on the anchor or the lines the helm goes amidships and she swings (controllers/sail.js)
     else if (shoal?.engaged) { holdHeading = shoal.heading; ctl.rudder = pilot.toHeading(s, shoal.heading, dt); }   // v1: the assist bears away from the shoal
     else if (co.helm != null) { ctl.rudder += (co.helm - ctl.rudder) * Math.min(1, dt / HELM.tau); holdHeading = null; }   // the tack let go mid-turn: kept through
-    else if (fly.any) { ctl.rudder += (0 - ctl.rudder) * Math.min(1, dt / 0.4); holdHeading = null; }   // a sheet let fly: the helm let go, she rounds up and stops
+    else if (fly.any && !(B.parked && assists.pilot && holdHeading != null)) { ctl.rudder += (0 - ctl.rudder) * Math.min(1, dt / 0.4); holdHeading = null; }   // a sheet let fly: the helm let go, she rounds up and stops (hove to: the pilot keeps her across the wind)
     else if (assists.pilot) {   // steady hands (ui/steadyHands.js; AUTO's hold too): the heading she had when the hand let go
       if (holdHeading == null) { const h = pro ? s.heading : s.heading + clamp((s.yawRate ?? 0) * STEADY_LEAD_S, -STEADY_LEAD_MAX, STEADY_LEAD_MAX); holdHeading = pro ? h : pilotHeading(h, (s.trueWind?.angle ?? 0) - (h - s.heading), s.trueWind?.speed ?? 0); pilot.i = 0; }   // where her swing would settle: the heading she had, not an overshoot back to it
       const want = pilot.toHeading(s, holdHeading, dt), w = Math.min(1, sinceHand / STEADY_RAMP_S);   // its grip eases in over STEADY_RAMP_S after a hand let go
@@ -412,6 +412,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // strip's steer and the wheel held (a rudder command, null when not held)
     get handInput() { return { steer: input.steer, helm: station.helm }; },
     get handCount() { return handN; },   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
+    parked: false,   // hove to (ui/sailPoints.js): both sheets let fly and the pilot still holds her angle across the wind, so she drifts, never bears away
     pilotHolds: false,   // the harbour pilot has her (sim/sailOut.js): the shallow-water assist stands down, the pilot's own route is the water's
     // the island's ellipse for the bottom's rock (ENG-2): the same one v1's terrain fits ({ x, z, a, b, rotDeg })
     setIsland(I) { terrainIn.islandR = I ? islandRFor(I) : null; return B; },
