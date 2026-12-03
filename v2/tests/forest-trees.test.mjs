@@ -32,6 +32,7 @@ test('Cold Smoke\'s build: about ninety boughs on a fir, tiers with sky between,
     for (const k of kinds) assert.ok(Object.values(KIND).includes(k), `${m.id}: kind ${k}`);
     if (m.id === 'snag') assert.deepEqual([...kinds], [KIND.bark], 'a snag is bark only');
     else if (m.id === 'shrub') assert.ok(kinds.has(KIND.leaf));
+    else if (m.id === 'aspen') assert.ok(kinds.has(KIND.bark) && kinds.has(KIND.leaf), 'the aspen: a white stem and leaf clusters');
     else assert.ok(kinds.has(KIND.bark) && (kinds.has(KIND.spray) || kinds.has(KIND.tuft)), `${m.id}: a stem and foliage`);
   }
   // the pines' crowns start high on a bare stem (v1's crown base), the firs' near the ground
@@ -39,6 +40,7 @@ test('Cold Smoke\'s build: about ninety boughs on a fir, tiers with sky between,
   assert.ok(lowestFoliage(by.pine) > 0.3 && lowestFoliage(by.lodgepole) > 0.35, 'pines: a clear lower trunk');
   assert.ok(lowestFoliage(by.redfir) < 0.1, 'red fir: skirts to the ground');
   assert.ok(lowestFoliage(by['pine-old']) > lowestFoliage(by['pine-young']), 'the old pine: a longer clear trunk than the young one');
+  assert.ok(lowestFoliage(by.aspen) > 0.3, 'the aspen: a clear white stem under its crown');
 });
 
 test('every tree fits its card\'s frame (the bake would cut it), and stays light (a one-off bake: ≤ 16 k triangles a tree)', () => {

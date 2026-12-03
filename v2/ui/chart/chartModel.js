@@ -290,6 +290,16 @@ export function nearestStart(list, p) {
 export const walkOrder = (rows, cx, cz, mpp, maxClass = 'C') => rows.filter((r) => poiShown(r, mpp, maxClass))
   .map((r) => [r, Math.hypot(r.x - cx, r.z - cz)]).sort((a, b) => a[1] - b[1] || (a[0].id < b[0].id ? -1 : 1)).map((e) => e[0]);
 
+// px past the view's edges inside which a name can still be laid out (no name is wider): layoutLabels' far skip; namesNear's cull
+export const NEAR_PX = 600;
+// the names of a list whose spot lies inside the view (w × h px at v.mpp about v.cx, v.cz) plus margin px: the far ground's and the
+// resorts' names join the layout only then (a name outside never shows; it would only cost the sort and the far skip each frame)
+export function namesNear(list, v, w, h, margin = NEAR_PX) {
+  if (!v || !list?.length) return [];
+  const hx = (w / 2 + margin) * v.mpp, hz = (h / 2 + margin) * v.mpp;
+  return list.filter((n) => Math.abs(n.x - v.cx) <= hx && Math.abs(n.z - v.cz) <= hz);
+}
+
 // the names' layout: each shown class's names in class order, then nearest the view's centre first, at their own spot, or at their
 // alternative spots in order (alt: [[x, z], …]: an island's name under it, else over it; pri: first within its class); a name that overlaps a placed one, a kept box
 // (a pin, the boat) or the edge at every spot waits. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line)
@@ -297,7 +307,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
-  const FAR = 600;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
+  const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
   for (const l of cand) {
     const far = [[l.x, l.z], ...(l.alt ?? [])].every(([x, z]) => { toPx(x, z, q); return q[0] < left - FAR || q[0] > w + FAR || q[1] < -FAR || q[1] > h + FAR; });
     if (far) { out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false }); continue; }   // the whole lake's far names: no sprite, no spot search
