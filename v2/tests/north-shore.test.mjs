@@ -61,7 +61,8 @@ test('the north starts\' life: breakers, rocks and a rule forest round each; the
     assert.ok(b.x > F.x0 && b.x < F.x0 + F.tw * F.tile && b.z > F.z0 && b.z < F.z0 + F.th * F.tile, `${region}: the start inside its forest`);
     assert.deepEqual(setsFor(b.x, b.z).slice(0, 3), ['lake', 'north', 'towers'], `${region}: the north buildings with the lake's (and the towers' small set)`);
   }
-  for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
+  // (Sand Harbor's start, on the east shore inside the north set's box, loads them too: v2/tests/sand-harbor.test.mjs)
+  for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id] && q.id !== 'sand-harbor')) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
 });
 
 test('the chart\'s north: the north sheet covers the lake past the overview\'s, fetched only when the view reaches it or a start is there; the two detail sheets', async () => {

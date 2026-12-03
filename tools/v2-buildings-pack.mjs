@@ -131,9 +131,12 @@ export function lakeward(heightAt, x, z) {
   return null;
 }
 
+const FESTIVAL = [14469, -27041];   // the Sand Harbor festival building's OSM centre (world m)
+
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
-  const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
+  // (a region with its own detail level counts as one with a birthplace: Rubicon's west shore keeps its buildings after its start moved)
+  const regions = (waters.regions ?? []).filter((r) => (r.birthplaces?.length || r.level) && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const TC = RULES.tahoeCity, inTown = (x, z) => x > TC.townBox[0] && x < TC.townBox[1] && z > TC.townBox[2] && z < TC.townBox[3];
@@ -160,6 +163,10 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       const t = { type: 'condo', levels: 0 };
       Object.assign(shape, typeShape(t, k, wid)); style = STYLE.condo; stats.tcCondo = (stats.tcCondo ?? 0) + 1;
     }
+    // the Sand Harbor festival's building beside the stage on the spit (OSM's 24 x 15 m footprint matches the roof on the aerial): the
+    // park's own build in public photos, a low brown timber house over stone under a dark pitched roof, not OSM's grey arts box
+    const festival = Math.hypot(x - FESTIVAL[0], z - FESTIVAL[1]) < 12;
+    if (festival) Object.assign(shape, { wall: 4.2, roof: 2.6 });
     const lodge = inTown(x, z) ? TC.lodges.find((q) => Math.hypot(q.at[0] - x, q.at[1] - z) < 10) : null;
     const FB = TC.frontBox, front = !lodge && !style && kind === KIND.low && x > FB[0] && x < FB[1] && z > FB[2] && z < FB[3] && len <= 70 && (() => {
       for (let d = 10; d <= TC.frontM; d += 10) for (let b = 0; b < 16; b++) { const a = b / 16 * 2 * Math.PI; if (heightAt(x + Math.cos(a) * d, z + Math.sin(a) * d) < -0.3) return true; }
@@ -175,6 +182,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }
+    if (festival) { r.kind = KIND.house; r.facade = 0; r.lit = 0; r.tint = 6 | (1 << 4); stats.festival = 1; }   // the chart's ochre timber chip, a brown roof
     if (flatBig && wall > 9) {   // a three-storey block (it read as a hospital in the grey box's window grid): wood board, three storeys under a gable
       const ts = typeShape({ type: 'condo', levels: 3 }, k, Math.min(wid, 24));
       Object.assign(r, { h: ts.wall, roof: ts.roof, kind: KIND.house, facade: STYLE.condo, lit: 0, cls: CLASS.near, tint: 10 | (8 << 4) }); stats.tcTall = (stats.tcTall ?? 0) + 1;

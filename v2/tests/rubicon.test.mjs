@@ -1,8 +1,8 @@
-// Rubicon Point (the big lake's start, moved from the open water outside Emerald Bay's mouth): the tahoe-west row's birthplace (id
-// `lake` kept: a saved pick still starts there), its own 4 m level and photo (terrain/rubicon: tools/terrain/build_tahoe.py --region
+// Rubicon Point (the big lake's start until Sand Harbor took its place on the east shore; a saved `lake` now starts at Sand Harbor:
+// v2/tests/sand-harbor.test.mjs): the tahoe-west row keeps its scenery, its own 4 m level and photo (terrain/rubicon: tools/terrain/build_tahoe.py --region
 // rubicon, tools/ground/build_naip.py --levels rubicon, tools/v2-photo-tiles.mjs --region rubicon), loaded only for that start
-// (v2/terrain/region.js), its look layers by the level's key (the rocks' box, the shore-break bake), the light on the cliff
-// (render/lighthouse.js), and the chart (the pin in the first view, the lazy detail sheet). Behaviour, not source text.
+// (v2/terrain/region.js; no start loads it now), its look layers by the level's key (the rocks' box, the shore-break bake), the light
+// on the cliff (render/lighthouse.js), the chart's detail sheet and its life round the mouth. Behaviour, not source text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
@@ -34,62 +34,11 @@ const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const lake = { full: json(T('tahoe.json')), phone: json(T('tahoe-phone.json')) };
 const full = json(T('rubicon', 'rubicon.json')), phone = json(T('rubicon', 'rubicon-phone.json'));
 const ROW = regionsOf(W).find((r) => r.id === 'tahoe-west');
-const PIN = birthplaceRows(W).find((b) => b.id === 'lake');
+const PIN = Object.freeze({ x: 680, z: -4900 });   // the old start, off the point (its region's life and boats still round it)
 const LV = levelOfRegion(W, 'tahoe-west');
 const R = await regionDepth(LV);   // the desktop grids the page starts it on (the plan chart's grid outside the box)
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 const bearing = (x0, z0, x1, z1) => ((Math.atan2(x1 - x0, -(z1 - z0)) * 180) / Math.PI + 360) % 360;
-
-test('the row: Rubicon Point at the drop-off off the point, the id `lake` kept, its hero the light, its region\'s level', () => {
-  assert.equal(PIN.name, 'Rubicon Point'); assert.equal(PIN.region, 'tahoe-west');
-  assert.deepEqual([PIN.x, PIN.z], [680, -4900]);
-  assert.deepEqual(PIN.look, [LIGHTHOUSE.x, LIGHTHOUSE.z], 'the hero: the light on the cliff');
-  assert.match(PIN.why, /drop-off/);
-  // the point (OpenStreetMap's Rubicon Point, 38.99931 N, 120.09621 W) is 150-400 m off the pin, the light about 300 m
-  const [px, pz] = lonLatToWorld(-120.0962065, 38.9993148);
-  const d = Math.hypot(PIN.x - px, PIN.z - pz);
-  assert.ok(d >= 150 && d <= 400, `${d.toFixed(0)} m off the point`);
-  assert.ok(Math.hypot(PIN.x - LIGHTHOUSE.x, PIN.z - LIGHTHOUSE.z) < 320, 'the light about 300 m off');
-  // the public light (38.99583 N, 120.09472 W) within 50 m of where ours stands on the cliff's edge
-  const [lx, lz] = lonLatToWorld(-120.09472, 38.99583);
-  assert.ok(Math.hypot(LIGHTHOUSE.x - lx, LIGHTHOUSE.z - lz) < 50);
-  assert.deepEqual({ ...ROW.level }, { dir: 'rubicon', full: 'rubicon.json', phone: 'rubicon-phone.json', photo: 'photo/manifest.json', life: 'always' });
-  assert.ok(Math.hypot(PIN.x - ROW.centre[0], PIN.z - ROW.centre[1]) < ROW.radiusM, 'inside its region\'s circle (the busy lake)');
-});
-
-test('a saved `lake` (the old Open lake) and ?birth=lake start at Rubicon Point', () => {
-  const settings = { get: (k) => (k === 'birthplace' ? 'lake' : null) };
-  assert.deepEqual(resolveStart({ waters: W, settings }), { id: 'lake', pick: 'lake', source: 'saved' });
-  assert.equal(resolveStart({ waters: W, flags: parseV2Flags('?birth=lake') }).id, 'lake');
-  assert.equal(listBirthplaces(W).find((b) => b.id === 'lake').name, 'Rubicon Point');
-});
-
-test('the start: deep water over the drop-off, clear of the shore on every bearing; the depth check passes', () => {
-  const depth = R.depthAt(PIN.x, PIN.z), shore = -R.shoreAt(PIN.x, PIN.z);
-  assert.ok(depth > 150, `${depth.toFixed(1)} m under her`);
-  assert.ok(shore >= 200 && shore <= 320, `${shore.toFixed(0)} m off the shore`);
-  const row = checkRows(W, bakedDepth(), { 'tahoe-west': R }).find((r) => r.id === 'lake');
-  assert.equal(row.ok, true, row.fail.join('; '));
-  assert.equal(row.ground, 'tahoe-west');
-  assert.ok(row.minClear >= 150, `clear ${row.minClear} m`);
-});
-
-test('the opening view faces the cliffs: in the day\'s winds she reaches off the shore, never at it, and the camera turns to the light', () => {
-  const toLight = bearing(PIN.x, PIN.z, LIGHTHOUSE.x, LIGHTHOUSE.z);
-  for (const hour of [7, 10, 13, 16, 19.5]) {
-    const Wd = dayWind(hour, { seed: 1 }).dirDeg, p = birthPose(PIN, { windDeg: Wd, depthAt: R.depthAt });
-    assert.equal(p.blocked, false, `${hour} h`);
-    // her reach: 400 m of open water ahead (the land probe): out to the deep in the morning, past the point's tip (71 m off it, 16 m
-    // deep) into Rubicon Bay in the afternoon, the cliffs beside her, never ahead
-    for (let d = 20; d <= BIRTH.probeM; d += 20) {
-      const h = p.headingDeg * Math.PI / 180, x = PIN.x + Math.sin(h) * d, z = PIN.z - Math.cos(h) * d;
-      assert.ok(R.depthAt(x, z) > 10 && -R.shoreAt(x, z) > 60, `${hour} h: ${R.depthAt(x, z).toFixed(1)} m deep, ${(-R.shoreAt(x, z)).toFixed(0)} m off the shore ${d} m ahead`);
-    }
-    // the follow camera starts turned toward the light: the light within 10 degrees of the view's centre
-    const cam = p.headingDeg + p.camYawDeg;
-    assert.ok(Math.abs(wrap180(cam - toLight)) <= 10, `${hour} h: heading ${p.headingDeg.toFixed(0)}, camera ${cam.toFixed(0)}, the light at ${toLight.toFixed(0)}`);
-  }
-});
 
 test('the level: the lake-wide frame and codes, its box round the point, the files inside a small budget', async () => {
   for (const M of [full, phone]) {
@@ -124,10 +73,9 @@ test('the seams: the 4 m heights meet the shipped 10 m level along the box\'s ed
   assert.ok(med < 2, `the edges' median step ${med.toFixed(2)} m`);
 });
 
-test('region loading: only the Rubicon start loads its level and its look; the bay\'s starts load nothing new', () => {
-  assert.equal(levelKeyOfBirth(W, 'lake'), 'tahoe-west');
-  assert.deepEqual(startRegionLevel({ waters: W, birth: { id: 'lake', source: 'saved' } }), LV);
-  assert.equal(startRegionLevel({ waters: W, birth: { id: 'lake', source: 'saved' }, race: true }), null, 'Regatta: its own start in the bay');
+test('region loading: no start loads the Rubicon level now; the bay\'s starts load nothing new; its look layers stay keyed to it', () => {
+  assert.ok(!birthplaceRows(W).some((b) => b.region === 'tahoe-west'), 'no start of its own');
+  assert.ok(LV && LV.dir === 'rubicon', 'the level stays in its row');
   for (const id of ['tessie', 'fannette', 'vikingsholm', 'narrows'].filter((i) => birthplaceRows(W).some((b) => b.id === i))) {
     const key = levelKeyOfBirth(W, id);
     assert.equal(key, 'bay', id);
@@ -161,24 +109,6 @@ test('the light: modest and cheap, seated on the cliff\'s edge, only for its lev
     assert.ok(p.idx.every((i) => i < p.pos.length / 3));
     for (let k = 0; k < p.pos.length; k += 3) assert.ok(Math.hypot(p.pos[k] - LIGHTHOUSE.x, p.pos[k + 2] - LIGHTHOUSE.z) < 2.5 && p.pos[k + 1] >= LIGHTHOUSE.seat.foot - 1e-6 && p.pos[k + 1] <= lighthouseTop() + 1e-6);
   }
-});
-
-test('the chart: the pin is a normal pin on the paper, framed in the first view; the detail sheet loads only near it; its name', () => {
-  const e = edgePoint(PIN.x, PIN.z, PAPER);
-  assert.equal(e.far, false, 'on the paper');
-  const pin = buildPois({ birthplaces: listBirthplaces(W) }).find((r) => r.ref === 'lake');
-  assert.ok(pin && !pin.far && pin.name === 'Rubicon Point' && pin.x === PIN.x && pin.z === PIN.z, JSON.stringify(pin));
-  const f = frameBirthplaces(listBirthplaces(W), { w: 1280, h: 720 });
-  const hw = 640 * f.mpp, hh = 360 * f.mpp;
-  assert.ok(Math.abs(PIN.x - f.center.x) < hw && Math.abs(PIN.z - f.center.z) < hh, 'in the first view');
-  const S = SHEETS.rubicon, B = S.box;
-  assert.ok(S.lazy && PIN.x > B.x0 && PIN.x < B.x1 && PIN.z > B.z0 && PIN.z < B.z1 && LIGHTHOUSE.z > B.z0 && LIGHTHOUSE.z < B.z1, 'the sheet holds the pin and the light');
-  assert.ok(SHEET_BAKE.rubicon && SHEET_BAKE.rubicon.mpp === 6.25, 'baked at the bay\'s scale');
-  assert.equal(sheetWanted(S, { cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: 1280, h: 720, lit: { x: 460, z: -50 } }), false, 'not for the first view');
-  assert.equal(sheetWanted(S, { cx: 400, cz: -200, mpp: 3 }, { w: 1280, h: 720, lit: { x: 460, z: -50 } }), false, 'a bay start in the bay');
-  assert.equal(sheetWanted(S, { cx: 550, cz: -5000, mpp: 4 }, { w: 1280, h: 720 }), true, 'close up on the point');
-  assert.equal(sheetWanted(S, { cx: 400, cz: -200, mpp: 30 }, { w: 1280, h: 720, lit: { x: PIN.x, z: PIN.z } }), true, 'a start at Rubicon Point');
-  assert.ok(NAMES.some((n) => n.text === 'Rubicon Point'), 'the point\'s name on the chart');
 });
 
 test('life: the tahoe-west row\'s kayakers, put-ins and boats live on every start (its mouth lanes on the bay\'s ground), as before its level', async () => {

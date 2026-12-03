@@ -60,6 +60,10 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-viking-2', anchorage: 'Anchorage off Vikingsholm', at: Object.freeze([-452, 122]), tint: '#e9e4d8', phase: 0.61 }),
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
+  // Sand Harbor's summer boats (the park lets boats anchor off its beaches in open hours, outside the buoyed swim areas): one off the
+  // rocky finger north of Divers Cove, one in the north bay toward the islet
+  Object.freeze({ id: 'anc-sand-1', anchorage: 'Off Sand Harbor', at: Object.freeze([14400, -27420]), tint: '#f1efe8', phase: 0.29 }),
+  Object.freeze({ id: 'anc-sand-2', anchorage: 'Off Sand Harbor', at: Object.freeze([14560, -27560]), tint: '#1d3557', phase: 0.73 }),
   // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
   // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
   // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of

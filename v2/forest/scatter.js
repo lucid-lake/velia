@@ -66,10 +66,13 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   const c = cover(x, z);
   let known = 0; for (let i = 0; i < 11; i++) known += c[i];
   let forest = dev ? c[5] + dev[0] * c[2] + dev[1] * c[3] : c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3], shrub = c[6] + 0.5 * c[8];
+  if (R.forestFloor != null) forest = Math.max(forest, R.forestFloor * (1 - c[1]));   // forestFloor: a region's pines where its 30 m cover reads park or water's edge (lod.js REGIONS)
+  if (R.open) for (const [ox, oz, or, keep] of R.open) forest *= keep + (1 - keep) * smoothstep(0.6 * or, or, Math.hypot(x - ox, z - oz));   // open: a region's clearings (a sparse stand over a boulder pile)
   const elev = y + y0;
   if (known < 0.5) { const t = smoothstep(treeline - 250, treeline, elev); forest = 0.7 * (1 - t); shrub = 0.3 * (1 - t); }
   const cliff = smoothstep(RULES.cliff[0], RULES.cliff[1], steep);
   forest *= 1 - cliff; shrub *= 1 - cliff;
+  if (R.slopeThin) forest *= 1 - R.slopeThin[2] * smoothstep(R.slopeThin[0], R.slopeThin[1], steep);   // slopeThin: a region's open stand on its granite slopes (lod.js REGIONS)
   const north = -nz / Math.max(nh, 1e-6), line = S.snowLine - S.aspectM * north * Math.min(1, steep * 3);
   const snow = smoothstep(line, line + S.fullM, elev) * (1 - smoothstep(S.maxSlope * 0.8, S.maxSlope * 1.2, steep));
   if (snow > RULES.snowCut) return no('snow');
@@ -77,13 +80,13 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   if (elev > tl) return no('treeline');
   const thin = Math.min(1, Math.max(0, (tl - elev) / RULES.thinM));
   const grove = 0.55 * vnoise(x / 420, z / 420, 11) + 0.30 * vnoise(x / 60, z / 60, 12) + 0.15 * vnoise(x / 18, z / 18, 14);
-  const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z, y);
+  const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z, y) * (R.keepK ?? 1);   // keepK: a region's own stand (lod.js REGIONS)
   if (cellHash(ci, cj, 3) >= p) return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
   const H = R.h ?? RR.h;   // a region's own height spread (lod.js REGIONS: Zephyr Cove's tall Jeffrey pines), else its rules' (the lidar's)
   let h = (H[0] + H[1] * cellHash(ci, cj, 5) ** H[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
   const r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * RR.stand;
-  const w = layerWeights(y); let tot = 0; for (const v of w) tot += v;
+  const w = layerWeights(y).map((v, k) => v * (R.species?.[k] ?? 1)); let tot = 0; for (const v of w) tot += v;   // species: a region's own mix (lod.js REGIONS)
   let layer = 0;
   if (tot > 0) { let pick = cellHash(ci, cj, 4) * tot; for (let k = 0; k < w.length; k++) { pick -= w[k]; if (pick <= 0) { layer = k; break; } layer = k; } }
   if (cellHash(ci, cj, 7) < 0.03) { layer = 5; h *= 0.8; }
@@ -118,11 +121,14 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let steep = length(vec2f(gx, gz)); let nl = length(vec3f(gx, 1.0, gz)); let nz = -gz / nl; let nh = steep / nl;
   let c = coverAt(x, z);
   var known = 0.0; for (var i = 0u; i < 11u; i++) { known += c[i]; }
-  var forest = ${dev ? `c[5] + ${dev[0].toFixed(3)} * c[2] + ${dev[1].toFixed(3)} * c[3]` : 'c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]'}; var shrub = c[6] + 0.5 * c[8];
+  var forest = ${dev ? `c[5] + ${dev[0].toFixed(3)} * c[2] + ${dev[1].toFixed(3)} * c[3]` : 'c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]'}; var shrub = c[6] + 0.5 * c[8];${R.forestFloor != null ? `
+  forest = max(forest, ${R.forestFloor.toFixed(3)} * (1.0 - c[1]));` : ''}${(R.open ?? []).map(([ox, oz, or, keep]) => `
+  forest *= ${keep.toFixed(3)} + ${(1 - keep).toFixed(3)} * smoothstep(${(0.6 * or).toFixed(1)}, ${or.toFixed(1)}, length(vec2f(x - ${ox.toFixed(1)}, z - ${oz.toFixed(1)})));`).join('')}
   let elev = y + TU.season2.w; let treeline = TU.season2.z;
   if (known < 0.5) { let t = smoothstep(treeline - 250.0, treeline, elev); forest = 0.7 * (1.0 - t); shrub = 0.3 * (1.0 - t); }
   let cliff = smoothstep(${RULES.cliff[0]}, ${RULES.cliff[1]}, steep);
-  forest *= 1.0 - cliff; shrub *= 1.0 - cliff;
+  forest *= 1.0 - cliff; shrub *= 1.0 - cliff;${R.slopeThin ? `
+  forest *= 1.0 - ${R.slopeThin[2].toFixed(3)} * smoothstep(${R.slopeThin[0].toFixed(3)}, ${R.slopeThin[1].toFixed(3)}, steep);` : ''}
   let north = -nz / max(nh, 1e-6); let line = TU.season.x - TU.season.z * north * min(1.0, steep * 3.0);
   let snow = smoothstep(line, line + TU.season.y, elev) * (1.0 - smoothstep(TU.season.w * 0.8, TU.season.w * 1.2, steep));
   if (snow > ${RULES.snowCut}) { return none; }
@@ -130,13 +136,14 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   if (elev > tl) { return none; }
   let thin = clamp((tl - elev) / ${RULES.thinM.toFixed(1)}, 0.0, 1.0);
   let grove = 0.55 * lnoise(x / 420.0, z / 420.0, 11) + 0.30 * lnoise(x / 60.0, z / 60.0, 12) + 0.15 * lnoise(x / 18.0, z / 18.0, 14);
-  ${R.rules?.open?.length ? 'var' : 'let'} p = (forest * (${RR.keep[0]} + ${RR.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RR.shrubKeep}) * min(1.0, thin * thin + 0.04);
+  ${R.rules?.open?.length ? 'var' : 'let'} p = (forest * (${RR.keep[0]} + ${RR.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RR.shrubKeep}) * min(1.0, thin * thin + 0.04)${R.keepK != null ? ` * ${R.keepK.toFixed(3)}` : ''};
 ${(R.rules?.open ?? []).map(([ax, az, bx, bz, hw, keep, lowM]) => `  { let va = vec2f(${(bx - ax).toFixed(1)}, ${(bz - az).toFixed(1)}); let pa = vec2f(x - (${ax.toFixed(1)}), z - (${az.toFixed(1)})); let tt = clamp(dot(pa, va) / dot(va, va), 0.0, 1.0); if (length(pa - va * tt) < ${hw.toFixed(1)}${lowM == null ? '' : ` && y >= ${lowM.toFixed(1)}`}) { p = p * ${keep.toFixed(3)}; } }`).join('\n')}
   if (cellHash(ci, cj, 3) >= p) { return none; }
   var h = (${(R.h ?? RR.h)[0]} + ${(R.h ?? RR.h)[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${(R.h ?? RR.h)[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);
   let r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * ${RR.stand};
-  let w = array<f32, 5>(1.0 * bandW(y, 0.0, 450.0) + 0.35 * bandW(y, 0.0, 420.0), 0.5 * bandW(y, 0.0, 900.0), 0.9 * bandW(y, 0.0, 500.0), 0.9 * bandW(y, 380.0, 1100.0) + 0.6 * bandW(y, 700.0, 1300.0), 0.45 * bandW(y, 0.0, 400.0));
+  ${R.species ? 'var' : 'let'} w = array<f32, 5>(1.0 * bandW(y, 0.0, 450.0) + 0.35 * bandW(y, 0.0, 420.0), 0.5 * bandW(y, 0.0, 900.0), 0.9 * bandW(y, 0.0, 500.0), 0.9 * bandW(y, 380.0, 1100.0) + 0.6 * bandW(y, 700.0, 1300.0), 0.45 * bandW(y, 0.0, 400.0));${R.species ? `
+  let sk = array<f32, 5>(${R.species.map((v) => v.toFixed(3)).join(', ')}); for (var k = 0u; k < 5u; k++) { w[k] *= sk[k]; }` : ''}
   var tot = 0.0; for (var k = 0u; k < 5u; k++) { tot += w[k]; }
   var layer = 0u;
   if (tot > 0.0) { var pick = cellHash(ci, cj, 4) * tot; for (var k = 0u; k < 5u; k++) { pick -= w[k]; layer = k; if (pick <= 0.0) { break; } } }

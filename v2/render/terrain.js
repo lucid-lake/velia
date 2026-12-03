@@ -28,7 +28,10 @@ import { bedWgsl } from './bed.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: the bed from under the water
 import { underPipe } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
+import { ROCK_BOXES } from '../terrain/rocks-rules.js';   // Sand Harbor's level box
 const SOUTH_BOX = SETS.south.box;
+// Sand Harbor's ground grade: its level's box (terrain/sandharbor) and the ridge east of it up to its forest box's edge (v2/forest/lod.js)
+const SH_BOX = Object.freeze({ ...ROCK_BOXES['sand-harbor'], x1: 18432, z0: -28800 });
 // Zephyr Cove's beach (its sand under the resort, the aerial's 30-110 m of open tan sand): a box round the cove's shore
 const ZC_BEACH = Object.freeze({ x0: 12900, x1: 13400, z0: -6450, z1: -5500 });
 // Tahoe City's town under its pines (x0, x1, z0, z1): the same reading of the photo's dark green on the low shore as the south's
@@ -752,6 +755,17 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // shows the island's granite as a pale, cool lichen grey where v2's ACES fit left the same photo texels darker,
     // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else
     A *= mix(vec3f(1.0), ROCK_LOOK, rockW * top);
+    // Sand Harbor's ground (its level's box only): decomposed granite between the Jeffrey pines, a warm tan-grey under the photo's
+    // light and dark, never the cool lichen lift above (on its open slopes, read 200 m to 2 km off, that lift read as snow)
+    let shBox = step(${SH_BOX.x0.toFixed(1)}, p.x) * step(p.x, ${SH_BOX.x1.toFixed(1)}) * step(${SH_BOX.z0.toFixed(1)}, p.z) * step(p.z, ${SH_BOX.z1.toFixed(1)});
+    if (shBox > 0.5) {
+      let lumG = dot(A, vec3f(0.2126, 0.7152, 0.0722));
+      let duff = vec3f(lumG) * vec3f(1.16, 0.98, 0.74) * 0.62;   // needle duff under the pines, a darker warm brown
+      A = mix(A, mix(vec3f(lumG) * vec3f(1.14, 1.0, 0.78) * 0.72, duff, smoothstep(0.3, 0.7, fshare) * 0.75), (1.0 - lowFlat) * (1.0 - snow) * top * 0.9);
+      // its beaches: coarse pale-gold granite sand (the park's photos), not the shore's grey-tan; under the pines the duff
+      let sandGold = max(vec3f(lumG), vec3f(0.2)) * vec3f(1.52, 1.38, 1.08);   // (near white in the sun: a floor under the photo's tree shade)
+      A = mix(A, mix(sandGold, duff, smoothstep(0.45, 0.85, fshare) * 0.6), lowFlat * (1.0 - snow) * top * 0.85);
+    }
     // Zephyr Cove's beach (ZC_BEACH): the photo's bright flat ground under 7 m over the lake is the cove's coarse warm-tan granite sand
     // (the public photos from the pier), not the grey the de-lit photo leaves; the photo's own light and dark kept
     if (p.x > ${ZC_BEACH.x0.toFixed(1)} && p.x < ${ZC_BEACH.x1.toFixed(1)} && p.z > ${ZC_BEACH.z0.toFixed(1)} && p.z < ${ZC_BEACH.z1.toFixed(1)}) {

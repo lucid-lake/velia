@@ -101,7 +101,9 @@ export function hash01(seed, k) {
 const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
 // the regions with a birthplace (live: the set of region ids the waters' birthplaces name)
-export const regionsWithBirthplaces = (regions, birthplaces) => { const live = new Set((birthplaces ?? []).map((b) => b.region).filter(Boolean)); return regions.filter((r) => live.has(r.id)); };
+// (a region whose level lives always counts as one with a birthplace: the tahoe-west row keeps its mouth lanes, put-ins and boats
+// round Emerald Bay's mouth after its Rubicon Point start moved to Sand Harbor)
+export const regionsWithBirthplaces = (regions, birthplaces) => { const live = new Set((birthplaces ?? []).map((b) => b.region).filter(Boolean)); return regions.filter((r) => live.has(r.id) || r.level?.life === 'always'); };
 // the live regions at (x, z): the one she is in (the nearest centre within its radius) and its neighbours, of those with a birthplace
 export function activeRegions(regions, x, z) {
   let best = null, bd = Infinity;

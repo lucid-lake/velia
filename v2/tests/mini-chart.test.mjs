@@ -44,7 +44,7 @@ test("Fannette Island is land at the summit (0, 0), a small closed loop of its o
 
 test('every birthplace pin near the first start is on water inside the window, with room for its name; the north shore\'s at its edge', async () => {
   const [x0, z0, w, h] = MINI_BOX, near = miniRows(BIRTHPLACES).map((b) => b.id);
-  assert.deepEqual(near, ['fannette', 'narrows', 'lake', 'ski-run', 'harbour']);
+  assert.deepEqual(near, ['fannette', 'narrows', 'ski-run', 'harbour']);
   const { edgePoint } = await import('../ui/chart/edge.js');
   for (const b of BIRTHPLACES) {
     const e = edgePoint(b.x, b.z, { x0, z0, x1: x0 + w, z1: z0 + h }, 0.06 * w), r = { ...b, x: e.x, z: e.z };
@@ -59,7 +59,8 @@ test('the pins keep their real places: Off Fannette east of the island (Vikingsh
   const by = Object.fromEntries(BIRTHPLACES.map((r) => [r.id, r]));
   assert.ok(by.fannette.x > 0, 'east of the island');
   assert.ok(!by.vikingsholm, 'Vikingsholm is no longer a start');
-  assert.ok(by.narrows.z < by.fannette.z && by.lake.z < by.narrows.z, 'north is up: the narrows, then the open lake, out toward the mouth');
+  assert.ok(by.narrows.z < by.fannette.z, 'north is up: the narrows north of the island, out toward the mouth');
+  assert.ok(!by.lake && by['sand-harbor'], 'Rubicon Point is no longer a start; Sand Harbor (the east shore) is');
 });
 
 test('the window frames every birthplace of any region table: a region added (a north-shore pin) widens it', async () => {

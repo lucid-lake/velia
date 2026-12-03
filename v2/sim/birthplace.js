@@ -8,7 +8,10 @@
 // own pose (x, z, headingDeg: bow in, port side to the finger), no way on, whatever the wind; the seamanship ties her up there
 // (v2/sim/seamanship.js berth) and the first throttle touch casts off. Its pin carries the harbour symbol on the chart.
 // Pure: no DOM, no GPU, no Math.random, no wall clock.
-//   listBirthplaces(waters, { unlocked, all })  → [{ id, name, x, z, look: [x, z], region, unlock, why, mark, berth, locked }]   (mark: the flag that the pin carries Tessie's tiny logo, Off Fannette; camOffDeg: a row's own glance threshold)
+//   listBirthplaces(waters, { unlocked, all })  → [{ id, name, x, z, look: [x, z], region, unlock, why, mark, berth, locked }]   (mark: the flag that the pin carries Tessie's tiny logo, Off Fannette; camOffDeg: a row's own glance threshold; camHoldS: its own glance
+//                                                hold, s: Sand Harbor's start looks across the sand flats at Sand Point while she reaches toward the beach; camShot
+//                                                { at: [x, y, z], back, side, up }: during that hold the camera frames `at` with her to one side, `back` m
+//                                                behind her on the line to it and `side` m left of it, `up` m over the water, `fov` degrees)
 //   chooseBirthplace(rows, pick)              → a row: the id's, else the first
 //   birthPose(row, { windDeg, depthAt, showDeg, speed }) → { id, x, z, headingDeg, speed, tack, offWindDeg, blocked, camYawDeg, rule }
 //                                                  (a berth row: rule 'berth', speed 0, the berth's heading, and `berth` itself)
@@ -45,7 +48,7 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.minDepthM != null ? { minDepthM: r.minDepthM } : {}), ...(r.minClearM != null ? { minClearM: r.minClearM } : {}), ...(r.camShot ? { camShot: { ...r.camShot, at: [...r.camShot.at] } } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
 
@@ -57,9 +60,10 @@ export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) 
 
 // other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour; an old saved or flagged
 // 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was; an old 'vikingsholm', a start
-// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest; an old 'incline',
-// Off Incline Village until Zephyr Cove took its place (Incline keeps its scenery and its round): Zephyr Cove)
-export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette', incline: 'zephyr-cove' });
+// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest; an old 'lake',
+// Rubicon Point's start until Sand Harbor took its place on the east shore (Rubicon keeps its scenery and its round): Sand Harbor; an old
+// 'incline', Off Incline Village until Zephyr Cove took its place (Incline keeps its scenery and its round): Zephyr Cove)
+export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette', lake: 'sand-harbor', incline: 'zephyr-cove' });
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {
@@ -112,7 +116,7 @@ export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed =
   }
   let camYawDeg = 0;
   if (toLook != null) { const d = wrap180(toLook - headingDeg); if (Math.abs(d) > (bp.camOffDeg ?? S.camOffDeg)) camYawDeg = Math.max(-S.camMaxDeg, Math.min(S.camMaxDeg, d)); }
-  return { id: bp.id, x: bp.x, z: bp.z, headingDeg, speed, tack, offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked, camYawDeg, rule };
+  return { id: bp.id, x: bp.x, z: bp.z, headingDeg, speed, tack, offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked, camYawDeg, rule, ...(bp.camHoldS != null ? { camHoldS: bp.camHoldS } : {}), ...(bp.camShot ? { camShot: bp.camShot } : {}) };
 }
 
 // a first card's start on another detail level reloads the page (v2/main.js reloadForPick). The pick rides in session storage; where
