@@ -14,11 +14,17 @@
 //   const S = createPaddleWheeler({ route, hour, seed, tauS, birth, depthAt, piers, onBump })   routed (route: paddleRoute(row))
 //   S.post(dt, player)               the boat's tick: routed, her run or stop, the yield to the player (his physics state), the bump
 //   S.boat                           { x, z, heading (rad, 0 north, + clockwise), v (m/s), wheel (rad), wheelRate (rad/s), stopped,
-//                                      mode ('run' | 'stop' | 'straight'), yielding, splashT }
+//                                      mode ('run' | 'stop' | 'straight'), yielding, splashT, heel (rad, + starboard down), heelV,
+//                                      react (null | { t0, side (her bend, + starboard), roll, stopUntil, fleeUntil }: a hit's reaction), hornT }
 //   S.trail                          her wake's record (render/vesselWake.js): newest first every TRAIL_DT s
 //   S.emitters()                     her as a wake emitter (render/vesselWake.js): the wheel's wash, the V, the stem's foam
 //   S.lights(out, o, { sunElevDeg, eye, heightAt })   her nav lights as glow records (0 by day)
-//   S.targets() / S.hit(id, rule)     Tessie's view of her (kind 'paddle': splashed only, never knocked down: v2/sim/tessieHits.js)
+//   S.targets() / S.hit(id, rule, side)   Tessie's view of her (kind 'paddle': splashed only, never knocked down: v2/sim/tessieHits.js);
+//                                    the hit box runs from her stem to the back of her wheel (PADDLE_HIT.fore, .aft), not about her middle;
+//                                    a hit starts her reaction (PADDLE_HIT): she rolls a few degrees away from the blow and rocks back
+//                                    (a damped spring: boat.heel, rad, + starboard down), her wheel stops for wheelStopS and starts again,
+//                                    then she runs off at fleeKn with her course bent away from the blow (the yield's bend: her own
+//                                    accel and turn rate, never a jump), and her horn blasts (boat.hornT, the sound's cue)
 // Frames: x east, z south (world); her own frame x starboard, y up from the waterline, z aft (the bow at −z), as every boat's.
 import { GLOW_FLOATS, NAV_GLOW, navLevel, navSector } from './night.js';
 import { routeLoop, pointAt, cruiseAt, tourPhase, tourTimetable, placeAt, yieldTo } from './tourBoat.js';
@@ -37,6 +43,17 @@ export const PADDLE = Object.freeze({
   cruiseKn: 8,
   accelS: 45,                                 // s: the speed's time constant (a 300 t hull on one wheel)
   shoalM: 3.2, lookM: 80,                     // she eases to a stop where the water ahead (lookM) is shallower than shoalM
+});
+// a hit by Tessie (splashed, never knocked down: a 300 t hull): the reaction the player must see
+export const PADDLE_HIT = Object.freeze({
+  fore: 21.5, aft: 24.5,                      // m: the hit box from her middle to the stem, and to the back of the wheel (wheel.z + r)
+  heelDeg: 4,                                 // the first roll's peak, degrees (away from the blow)
+  rollS: 6.5, zeta: 0.16,                     // s: her natural roll period; the damping ratio (she rocks back two or three times)
+  wheelStopS: 3,                              // s: the wheel stops (the engineer's reflex), then turns again
+  wheelEaseS: 0.5,                            // s: the wheel's rate eases to a stop and back up (a wheel never jumps)
+  fleeS: 25, fleeKn: 10,                      // s after the restart she runs at up to fleeKn (her accel limits it)
+  bendM: 45,                                  // m: her course bent away from the blow (the yield's lateral bend)
+  turnDeg: 25,                                // review row (straight): she turns this far away from the blow
 });
 export const TRAIL_DT = 0.5;                  // s between wake samples (render/vesselWake.js VESSEL.dt)
 const TRAIL_KEEP = 40;                        // s of trail kept (the wash's life)
@@ -116,7 +133,7 @@ export const pierDistance = (piers, x, z, reach = 400) => { let d = Infinity; fo
 export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.cruiseKn, depthAt = null, settled = true, route = null, hour = 13, seed = 1, tauS = null, birth = null, piers = [], onBump = null, K = PADDLE_RUN } = {}) {
   const target = kn * KN;
   // settled: she is already at her speed (a review pose and a capture see her under way at once; a real start eases up)
-  const boat = { x, z, heading: headingDeg * DEG, v: settled ? target : 0, wheel: 0, wheelRate: 0, stopped: false, target, mode: 'straight', yielding: false, splashT: -1e9 };
+  const boat = { x, z, heading: headingDeg * DEG, v: settled ? target : 0, wheel: 0, wheelRate: 0, stopped: false, target, mode: 'straight', yielding: false, splashT: -1e9, heel: 0, heelV: 0, react: null, hornT: -1e9, turned: 0 };
   const trail = [];
   let trailT = 0, t = 0;
   const stats = { shoal: false, steps: 0, yields: 0, stops: 0, splashes: 0, tau: null };
@@ -157,13 +174,17 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     if (boat.yielding) { if (!boat.clearT) boat.latSide = -y.side; boat.clearT = Y.clearS; boat.yieldT += dt; } else { boat.clearT = Math.max(0, boat.clearT - dt); if (!boat.clearT) boat.yieldT = 0; }
     let slow = y.slow;
     if (boat.yielding && y.off > Y.creepDeg && (y.d ?? 999) > Y.stopM) slow = Math.max(slow, Y.creep);
+    // a hit's reaction: the wheel stopped (she coasts on her own decel), then she runs off faster, bent away from the blow
+    const R = boat.react, stopped = R && t < R.stopUntil, fleeing = R && !stopped && t < R.fleeUntil;
+    if (fleeing && !boat.yielding) { boat.latSide = R.side; boat.clearT = Math.max(boat.clearT, Y.clearS); }
     const brake = Math.max(dStop > K.arriveM ? 0.3 : 0, Math.sqrt(2 * K.decel * Math.max(0, toStop - K.arriveM * 0.5)));
     const errStop = dStop < 60 ? Math.abs(wrapPi(Math.atan2(nx.at[0] - boat.x, -(nx.at[1] - boat.z)) - boat.heading)) : 0;
-    const want = Math.min(cruiseAt(loop, boat.s, K) * slow, brake * Math.max(0.2, Math.cos(Math.min(errStop, Math.PI / 2))));
+    const cruise = fleeing ? Math.max(cruiseAt(loop, boat.s, K), PADDLE_HIT.fleeKn * KN) : cruiseAt(loop, boat.s, K);
+    const want = stopped ? 0 : Math.min(cruise * slow, brake * Math.max(0.2, Math.cos(Math.min(errStop, Math.PI / 2))));
     boat.v += Math.max(-K.decel * dt * (slow < 0.5 ? K.hardDecel : 1), Math.min(K.accel * dt, want - boat.v));
     boat.v = Math.max(0, boat.v);
     // her course bent away from the player while she yields (wider the longer she waits), back after; never into shoal water or a pier
-    const latM = Y.latM + (Y.latMax - Y.latM) * Math.min(1, boat.yieldT / Y.longS);
+    const latM = fleeing && !boat.yielding ? PADDLE_HIT.bendM : Y.latM + (Y.latMax - Y.latM) * Math.min(1, boat.yieldT / Y.longS);
     const latWant = boat.clearT > 0 ? boat.latSide * latM : 0;
     boat.lat += Math.max(-Y.latRate * dt, Math.min(Y.latRate * dt, latWant - boat.lat));
     const tp = pointAt(loop, boat.s + K.look);
@@ -188,21 +209,34 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       for (let i = 0; i < circles.length; i++) { const nx = boat.x + hx * circles[i].f, nz = boat.z + hz * circles[i].f; if (stats.steps === 1 || !S) { bs[i].x = nx; bs[i].z = nz; bs[i].vx = 0; bs[i].vz = 0; } bs[i].x0 = nx; bs[i].z0 = nz; }
       if (S) bodies.post(S, dt, t);
     } else {
+      const R = boat.react, stopped = R && t < R.stopUntil, fleeing = R && !stopped && t < R.fleeUntil;
+      // her turn away from the blow once her wheel turns again (the routed run's turn rate)
+      if (R && !stopped && boat.turned < PADDLE_HIT.turnDeg * DEG && boat.v > 0.3) { const dh = Math.min(PADDLE_HIT.turnDeg * DEG - boat.turned, K.yawRate * DEG * dt); boat.heading = wrapPi(boat.heading + R.side * dh); boat.turned += dh; }
       const fx = Math.sin(boat.heading), fz = -Math.cos(boat.heading);
       // shoal water ahead: the target falls to 0 (she stops short, as a skipper would)
       let want = boat.target;
+      if (stopped) want = 0; else if (fleeing) want = Math.max(want, PADDLE_HIT.fleeKn * KN);
       if (depthAt) {
         let shoal = false;
         for (let d = 10; d <= PADDLE.lookM; d += 10) if (!(depthAt(boat.x + fx * (PADDLE.length / 2 + d), boat.z + fz * (PADDLE.length / 2 + d)) > PADDLE.shoalM)) { shoal = true; break; }
         stats.shoal = shoal;
         if (shoal) want = 0;
       }
-      boat.v += (want - boat.v) * (1 - Math.exp(-dt / PADDLE.accelS * (want < boat.v ? 3 : 1)));   // a stop (the wheel backed) is quicker than a start
+      boat.v += (want - boat.v) * (1 - Math.exp(-dt / PADDLE.accelS * (want < boat.v && !stopped ? 3 : 1)));   // a stop (the wheel backed) is quicker than a start; a stopped wheel only coasts
       if (boat.v < 0.02 && want === 0) boat.v = 0;
       boat.x += fx * boat.v * dt; boat.z += fz * boat.v * dt;
     }
     boat.stopped = boat.v === 0;
-    boat.wheelRate = wheelRate(boat.v);
+    // the wheel: its rate for her speed, eased to a stop while a hit's reaction holds it (and back up after)
+    const wheelWant = boat.react && t < boat.react.stopUntil ? 0 : wheelRate(boat.v);
+    boat.wheelRate = boat.react ? boat.wheelRate + (wheelWant - boat.wheelRate) * (1 - Math.exp(-dt / PADDLE_HIT.wheelEaseS)) : wheelWant;
+    // her roll after a hit: a damped spring (her natural period, a light damping), substepped so a long frame stays stable
+    if (boat.heel !== 0 || boat.heelV !== 0) {
+      const w = 2 * Math.PI / PADDLE_HIT.rollS, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;
+      for (let i = 0; i < n; i++) { boat.heelV += (-w * w * boat.heel - 2 * PADDLE_HIT.zeta * w * boat.heelV) * h; boat.heel += boat.heelV * h; }
+      if (Math.abs(boat.heel) < 1e-5 && Math.abs(boat.heelV) < 1e-5) { boat.heel = 0; boat.heelV = 0; }
+    }
+    if (boat.react && t >= boat.react.fleeUntil) boat.react = null;
     boat.wheel = (boat.wheel + boat.wheelRate * dt) % (Math.PI * 2);
     // the trail (her wake's record): every TRAIL_DT s, aged by dt
     const fx = Math.sin(boat.heading), fz = -Math.cos(boat.heading);
@@ -246,8 +280,25 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     timetable: () => (loop ? tourTimetable(loop, K) : null),
     // Tessie's view (v2/sim/tessieHits.js kind 'paddle'): a 46 m hull is never knocked down; a hit splashes her (the spray at the jaw,
     // the passengers' shout is the RPG's later); the hit is counted
-    targets(id = 'paddle') { return [{ id, kind: 'paddle', x: boat.x, z: boat.z, heading: boat.heading, u: boat.v, L: PADDLE.length - 4, B: PADDLE.beam }]; },
-    hit(id, rule = 'splash') { if (rule !== 'splash') return false; boat.splashT = t; stats.splashes++; return true; },
+    // her hit box: the stem to the back of the wheel (the box's middle 1.5 m aft of hers), her guards' beam
+    targets(id = 'paddle') {
+      const H = PADDLE_HIT, c = (H.aft - H.fore) / 2;
+      return [{ id, kind: 'paddle', x: boat.x - Math.sin(boat.heading) * c, z: boat.z + Math.cos(boat.heading) * c, heading: boat.heading, u: boat.v, L: H.fore + H.aft, B: PADDLE.beam }];
+    },
+    // a hit (side: +1 she rolls to starboard, away from a blow on her port side): the splash's count, the roll's kick, the wheel's stop,
+    // the run after, the horn; a second hit while she reacts kicks the roll again and starts the stop over
+    // (flee: the side she bends her course to, + starboard: away from Tessie, who may be on the side she rolls toward)
+    hit(id, rule = 'splash', side = 1, { flee = side } = {}) {
+      if (rule !== 'splash') return false;
+      const H = PADDLE_HIT, sg = side >= 0 ? 1 : -1, w = 2 * Math.PI / H.rollS, wd = w * Math.sqrt(1 - H.zeta * H.zeta);
+      // the kick that peaks at heelDeg from rest: x(t) = v0/wd · e^(−ζωt) · sin(wd t), its first peak at wd t = atan(wd / ζω)
+      const tp = Math.atan2(wd, H.zeta * w) / wd, v0 = H.heelDeg * DEG * wd / (Math.exp(-H.zeta * w * tp) * Math.sin(wd * tp));
+      boat.heelV += sg * v0;
+      boat.splashT = t; boat.hornT = t; stats.splashes++;
+      boat.react = { t0: t, side: flee >= 0 ? 1 : -1, roll: sg, stopUntil: t + H.wheelStopS, fleeUntil: t + H.wheelStopS + H.fleeS };
+      boat.turned = 0;
+      return true;
+    },
     // her as a wake emitter (render/vesselWake.js): the wheel's wash (7 m wide, white for seconds, the longest-lived), a stronger V
     // than the glass boat's (a 46 m displacement hull), the V's arms breaking white off her guards, the stem's foam
     emitters() {

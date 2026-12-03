@@ -10,7 +10,9 @@
 //     (grace(id) → true: a boat knocked down within the last 45 s, sim/tessieHits.js grace: it only heels, never goes over again;
 //     bodyD(b) → m from the boat to the nearest part of her body: the knock radius counts from her whole 19 m body, not only its middle,
 //     so a boat beside her nose is in it; absent, the distance from the ring's centre)
+//     hullD(b) → m from her body to the boat's hull (a 46 m paddle-wheeler's middle is far from the rail she slaps; absent: bodyD)
 //     → { heels: [{ id, kind, d, lean, heelDeg, side, atS }], knock: { id, kind, d, lean, side, atS } | null, kayaks: [ids], seen: [ids], light,
+//         splashes: [{ id, kind, d, side, atS }] (the paddle-wheeler soaked: SURGE.splashKinds within the knock radius of its hull, never in its grace),
 //         upright (a boat inside the knock radius stayed up: too upright and not close enough; the reason the player is told) }
 //       (lean: its heel when the slap lands, deg)
 //       (side: +1 starboard down; a heel goes away from her, the knock over the way the boat already leans; atS: s after the slap
@@ -31,6 +33,7 @@ export const SURGE = Object.freeze({
   kayakM: 20,          // m: the kayaks within this are splashed (scored)
   heelKinds: Object.freeze(['sail', 'halcyon', 'glass']),   // what the wave heels (the powerboats and the paddle-wheeler: not by a ring wave)
   knockKinds: Object.freeze(['sail', 'halcyon']),           // what may go over (they heel under sail; the glass boat never goes over)
+  splashKinds: Object.freeze(['paddle']),                   // what the slap soaks (a hit, scored): the paddle-wheeler, its hull within the knock radius
 });
 // her ranks: ring 40 → 48 → 56 → 64 m, knock radius 12 → 14 → 16 → 18 m, heel 35 → 38 → 41 → 45°; every 30 s from the press (the slot's
 // ring: amber over the wind-up and the wave, then dim)
@@ -50,8 +53,8 @@ export function awaySide(b, at) {
   return dot > 0 ? -1 : 1;
 }
 
-export function surgeResolve(at, list = [], row, { grace = null, bodyD = null } = {}) {
-  const out = { heels: [], knock: null, kayaks: [], seen: [], light: false, upright: false };
+export function surgeResolve(at, list = [], row, { grace = null, bodyD = null, hullD = null } = {}) {
+  const out = { heels: [], knock: null, kayaks: [], seen: [], light: false, upright: false, splashes: [] };
   if (!at || !row) return out;
   const speed = row.ringM / SURGE.waveS;
   let best = null;
@@ -60,6 +63,11 @@ export function surgeResolve(at, list = [], row, { grace = null, bodyD = null } 
     if (b.kind === 'kayak') { if (d <= SURGE.kayakM) out.kayaks.push(b.id); continue; }
     if (b.kind === 'sup' || !(d <= row.ringM)) continue;
     out.seen.push(b.id);
+    if (SURGE.splashKinds.includes(b.kind)) {
+      const near = Math.min(d, hullD?.(b) ?? bodyD?.(b) ?? Infinity);
+      if (near <= row.knockM && !grace?.(b.id)) out.splashes.push({ id: b.id, kind: b.kind, d, side: awaySide(b, at), atS: Math.min(d, near + 4) / speed });
+      continue;
+    }
     if (!SURGE.heelKinds.includes(b.kind)) continue;
     const lean = Number.isFinite(b.heelDeg) ? b.heelDeg : 0;
     const near = Math.min(d, bodyD?.(b) ?? Infinity);

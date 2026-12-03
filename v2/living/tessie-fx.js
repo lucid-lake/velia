@@ -11,6 +11,14 @@
 //     'crest'  { x, z, r, speed, n }             the Surge's swell: spume thrown off its top at r m from (x, z) as it runs out
 //     'hull'   { x, z, fx, fz, s }               a wave reaching a boat: spray up its side facing the wave's source (fx, fz)
 //     'column' { x, z, s }                       the Breach's landing: a tall column of water and its crown
+//     'sheet'  { x, z, nx, nz, len, vx, vz, edges, railY, s }   a big hull struck (the paddle-wheeler): a thin curved sheet of water thrown up
+//                                                its side along len m about (x, z) (on the waterline at its skin) and arching in over its
+//                                                rail (nx, nz: across the hull, inboard), carried with the hull's way (vx, vz). Its leading
+//                                                edge tears into droplets and streaks that fall back; for a second after, water runs off the
+//                                                deck edges (edges: [m over the water]) and from the scuppers. railY: the rail's height: the
+//                                                sheet climbs the side 0.5 m off its skin until it clears it, then arches in. No mist
+//   fx.sheets [{ … }] the live sheets;  fx.sheetMesh(out) → vertices written (SHEET.floats each: x y z integrity, nx ny nz white),
+//                     a triangle list of each sheet's grid (render/tessie.js drawMist: translucent water, white only where it breaks)
 //
 // The drops: the sheets that run off her back as it rises out of the water (from both flanks, falling off), the drips off
 // every part above the water while she is wet (fewer as she dries), the splashes of the break (a ring of drops thrown up),
@@ -22,10 +30,15 @@ import { mulberry32 } from '../../src/sim/core/rng.js';
 import { radiusAt } from '../sim/tessie.js';
 
 const TFX = Object.freeze({ maxDrops: 900, maxMists: 24, g: 9.81, shadowDepth: 14, shadowK: 0.55 });
+// the struck hull's sheet: its grid (along × from the leading edge to the root), its launch (the root throws water for launchS), its
+// speeds (up at the middle, in over the deck, spreading along), its life; the torn edge's droplets and the run-off after
+export const SHEET = Object.freeze({ ns: 28, nq: 14, floats: 8, max: 2, launchS: 0.35, up: 10.5, upEdge: 0.5, inb: 5.0, inbMid: 1.6, spread: 1.4,
+  lifeS: 1.6, edgeRate: 380, flareV: 3.0, runS: Object.freeze([0.9, 2.2]), runRate: 220, scupperM: 2.2, scupperY: 0.9 });
+const sheetVerts = () => (SHEET.ns - 1) * (SHEET.nq - 1) * 6;
 
 export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK = 1 } = {}) {
   const r = mulberry32((Math.imul(seed | 0, 131) + 7) >>> 0);
-  const drops = [], mists = [];
+  const drops = [], mists = [], sheets = [];
   const shadow = new Float32Array(32 * 8);
   let nShadow = 0, dripAcc = 0, sheetAcc = 0;
   const sprayAcc = [], puffAcc = [];
@@ -44,8 +57,81 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
   // a crown: a sheet thrown out low and wide round a big splash (the streaks fan out and fall back as a ring)
   function crown(x, z, n, up, out, ring) { for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, k = 0.6 + 0.4 * r(), u = r(); drop(x + Math.cos(a) * ring, 0.1, z + Math.sin(a) * ring, Math.cos(a) * out * k, up * (0.6 + 0.6 * r()), Math.sin(a) * out * k, 0.01 + 0.05 * u * u, 1.4); } }
   const frameAt = (sp, i) => { const o = i * 8, a = Math.max(0, i - 1) * 8, b = Math.min(63, i + 1) * 8; let tx = sp[b] - sp[a], tz = sp[b + 2] - sp[a + 2]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; return { x: sp[o], y: sp[o + 1], z: sp[o + 2], lx: -tz, lz: tx }; };
+  // a sheet's column jitter (seeded per sheet: no Math.random)
+  const jit = (h, k) => { const v = Math.sin(h.seed * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const nzs = (h, s, a) => { const k = (s + 1) * 4.5, i = Math.floor(k), f = k - i, u = f * f * (3 - 2 * f); return (jit(h, i + Math.floor(a * 3) * 17) * (1 - u) + jit(h, i + 1 + Math.floor(a * 3) * 17) * u); };
+  // the sheet at its age a: the point (s along −1…1, q from the leading edge 0 to the root 1) and its velocity
+  function sheetAt(h, s, q, out) {
+    const a = h.age, tau = q * Math.min(a, SHEET.launchS), f = Math.max(0, a - tau), mid = Math.cos(s * Math.PI / 2);
+    const U = SHEET.up * (SHEET.upEdge + (1 - SHEET.upEdge) * mid) * (0.92 + 0.16 * jit(h, Math.round((s + 1) * 7))), I = SHEET.inb + SHEET.inbMid * mid, A = s * SHEET.spread;
+    // up the hull's side (a little outboard of its skin: off) until it clears the rail (railY), then in over the deck; a column too
+    // weak to clear it falls back outboard
+    const disc = U * U - 2 * TFX.g * Math.max(0, h.railY - 0.15), fr = h.railY > 0 ? (disc > 0 ? (U - Math.sqrt(disc)) / TFX.g : Infinity) : 0, over = Math.max(0, f - fr);
+    // (it flares out off the skin as it climbs, flareV, then curls back in over the rail: a curved sheet, never a flat wall)
+    const below = Math.min(f, fr), al = s * h.len / 2 + A * f, inn = -h.off - h.flare * below * (1 - 0.5 * below / Math.max(fr, 1e-3)) + I * over;
+    out.x = h.x + h.vx * a + h.tx * al + h.nx * inn; out.z = h.z + h.vz * a + h.tz * al + h.nz * inn;
+    out.y = 0.15 + U * f - 0.5 * TFX.g * f * f;
+    const vi = over > 0 ? I : -h.flare * (1 - Math.min(f, fr) / Math.max(fr, 1e-3));
+    out.vx = h.vx + h.tx * A + h.nx * vi; out.vz = h.vz + h.tz * A + h.nz * vi; out.vy = U - TFX.g * f;
+    // its integrity: torn from the leading edge inward (unevenly along it), thinning with age, faded at its two ends
+    const thr = 0.03 + 0.5 * Math.min(1, Math.max(0, (a - 0.4) / 1.0)) * (0.5 + 0.8 * nzs(h, s, 0)), end = 1 - Math.min(1, Math.max(0, (Math.abs(s) - 0.84 - 0.1 * nzs(h, s, 1)) / 0.14));
+    const tear = Math.min(1, Math.max(0, (q - thr) / 0.16)), life = 1 - Math.min(1, Math.max(0, (a - 0.95) / (SHEET.lifeS - 0.95)));
+    out.k = tear * end * life * (out.y > 0 ? 1 : 0);
+    out.white = Math.min(1, Math.max(0, 1 - (q - thr) / 0.22)) * 0.8 + 0.35 * Math.min(1, Math.max(0, (a - 0.7) / 0.8)) + (q > 0.9 && a < SHEET.launchS + 0.1 ? 0.5 : 0);
+    out.thr = thr;
+    return out;
+  }
+  const SP = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, k: 0, white: 0, thr: 0 };
+  function stepSheets(dt) {
+    for (const h of sheets) {
+      h.age += dt;
+      // the leading edge tears into droplets and streaks (the water it carries, flung on and falling back)
+      if (h.age > 0.12 && h.age < 1.25) {
+        h.edgeAcc += dt * SHEET.edgeRate * skillK * h.s;
+        while (h.edgeAcc >= 1) {
+          h.edgeAcc -= 1;
+          const sv = (r() * 2 - 1) * 0.9; sheetAt(h, sv, SP.thr || 0.05, SP);
+          const q = Math.min(1, sheetAt(h, sv, 0.05, SP).thr + 0.02 * r()); sheetAt(h, sv, q, SP);
+          if (SP.y < 0.3) continue;
+          const u = r(); drop(SP.x, SP.y, SP.z, SP.vx + (r() - 0.5) * 1.6, SP.vy + (r() - 0.5) * 1.6, SP.vz + (r() - 0.5) * 1.6, 0.035 + 0.12 * u * u, 2.0);
+        }
+      }
+      // then the water runs off: sheets off the deck edges and streams from the scuppers, carried with the hull
+      const [r0, r1] = SHEET.runS;
+      if (h.age > r0 && h.age < r1 && h.edges.length) {
+        h.runAcc += dt * SHEET.runRate * skillK * h.s * (1 - (h.age - r0) / (r1 - r0));
+        while (h.runAcc >= 1) {
+          h.runAcc -= 1;
+          const scup = r() < 0.35, off = scup ? (Math.round(((r() - 0.5) * h.len) / SHEET.scupperM) * SHEET.scupperM) : (r() - 0.5) * h.len * 0.9;
+          const y = scup ? SHEET.scupperY : h.edges[Math.floor(r() * h.edges.length)], out = scup ? 0.9 + 0.5 * r() : 0.25 + 0.35 * r();
+          const px = h.x + h.vx * h.age + h.tx * off - h.nx * 0.15, pz = h.z + h.vz * h.age + h.tz * off - h.nz * 0.15, u = r();
+          drop(px, y, pz, h.vx - h.nx * out, -0.2 - 0.4 * r(), h.vz - h.nz * out, 0.02 + 0.04 * u * u, 1.6);
+        }
+      }
+    }
+    for (let i = sheets.length - 1; i >= 0; i--) if (sheets[i].age >= SHEET.lifeS) sheets.splice(i, 1);
+  }
+  // the sheets' triangles: per grid point its place, integrity and white, the normal from its neighbours
+  const G = new Float32Array(SHEET.ns * SHEET.nq * 6);
+  function sheetMesh(out) {
+    const { ns, nq, floats } = SHEET, cap = Math.floor(out.length / floats);
+    let n = 0;
+    for (const h of sheets) {
+      if (n + sheetVerts() > cap) break;
+      for (let j = 0; j < nq; j++) for (let i = 0; i < ns; i++) { sheetAt(h, -1 + 2 * i / (ns - 1), j / (nq - 1), SP); const o = (j * ns + i) * 6; G[o] = SP.x; G[o + 1] = Math.max(0, SP.y); G[o + 2] = SP.z; G[o + 3] = SP.k; G[o + 4] = Math.min(1, SP.white); }
+      const P = (i, j) => (Math.min(nq - 1, Math.max(0, j)) * ns + Math.min(ns - 1, Math.max(0, i))) * 6;
+      const put = (i, j) => {
+        const o = P(i, j), a = P(i + 1, j), b = P(i - 1, j), c = P(i, j + 1), d = P(i, j - 1);
+        const ux = G[a] - G[b], uy = G[a + 1] - G[b + 1], uz = G[a + 2] - G[b + 2], vx = G[c] - G[d], vy = G[c + 1] - G[d + 1], vz = G[c + 2] - G[d + 2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+        const w = n * floats; out[w] = G[o]; out[w + 1] = G[o + 1]; out[w + 2] = G[o + 2]; out[w + 3] = G[o + 3]; out[w + 4] = nx / l; out[w + 5] = ny / l; out[w + 6] = nz / l; out[w + 7] = G[o + 4]; n++;
+      };
+      for (let j = 0; j < nq - 1; j++) for (let i = 0; i < ns - 1; i++) { put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1); }
+    }
+    return n;
+  }
   const self = {
-    drops, mists, shadow, stats, get nShadow() { return nShadow; },
+    drops, mists, sheets, shadow, stats, sheetMesh, get nShadow() { return nShadow; },
     skill(type, o = {}) {
       if (!(skillK > 0)) return 0;
       const n0 = stats.spawned, { x = 0, z = 0 } = o, s = o.s ?? 1;
@@ -89,6 +175,13 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
         const dx = x - (o.fx ?? x), dz = z - (o.fz ?? z), l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
         for (let i = 0, n = nOf(70 * s); i < n; i++) { const off = (r() - 0.5) * 6, k = r(); drop(x - ux * 1.4 + -uz * off, 0.2, z - uz * 1.4 + ux * off, ux * (1.0 + 2.0 * k) + (r() - 0.5), 3.0 + 3.5 * r(), uz * (1.0 + 2.0 * k) + (r() - 0.5), 0.015 + 0.05 * r() * r(), 1.6); }
         if (skillK >= 1) mist(x - ux * 1.2, 1.0, z - uz * 1.2, 3.0, 0.3, 1.8, 0.5, ux * 1.5, uz * 1.5);
+      } else if (type === 'sheet') {
+        // a thin curved sheet up the hull's side and over its rail (sheetAt: each column a stream of water launched from the waterline
+        // over launchS); the white water only where it meets the hull: a low burst at its root
+        const nx = o.nx ?? 0, nz = o.nz ?? 1, h = { x, z, nx, nz, tx: -nz, tz: nx, len: o.len ?? 14, vx: o.vx ?? 0, vz: o.vz ?? 0, edges: o.edges ?? [], railY: o.railY ?? 0, off: o.railY ? 0.4 : 0, flare: o.railY ? SHEET.flareV : 0, age: 0, seed: r() * 100, edgeAcc: 0, runAcc: 0, s };
+        if (sheets.length >= SHEET.max) sheets.shift();
+        sheets.push(h);
+        for (let i = 0, n = nOf(220 * s); i < n; i++) { const off = (r() - 0.5) * h.len, u = r(); drop(x + h.tx * off - nx * 0.3, 0.1, z + h.tz * off - nz * 0.3, h.vx - nx * (0.8 + 2.2 * r()) + h.tx * (r() - 0.5), 2.0 + 3.5 * r(), h.vz - nz * (0.8 + 2.2 * r()) + h.tz * (r() - 0.5), 0.03 + 0.08 * u * u, 1.2); }
       } else if (type === 'column') {
         // her landing: a tall white column (thrown nearly straight up), its crown low and wide, and a high mist
         for (let i = 0, n = nOf(260 * s); i < n; i++) { const a = r() * Math.PI * 2, rr = 2.4 * Math.sqrt(r()), k = r(); drop(x + Math.cos(a) * rr, 0.2, z + Math.sin(a) * rr, Math.cos(a) * (0.6 + 1.4 * k), 4.5 + 5 * r() * r(), Math.sin(a) * (0.6 + 1.4 * k), 0.03 + 0.08 * r() * r(), 3); }
@@ -160,6 +253,7 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
         }
         if (up.length === 0) dripAcc = 0;
       }
+      stepSheets(dt);
       // fly: ballistic, gone back through the water
       for (const d of drops) { d.vy -= TFX.g * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.life -= dt; }
       for (let i = drops.length - 1; i >= 0; i--) if (drops[i].life <= 0 || (drops[i].y < 0 && drops[i].vy < 0)) drops.splice(i, 1);

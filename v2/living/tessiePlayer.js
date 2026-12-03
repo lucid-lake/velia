@@ -56,7 +56,8 @@
 // at anchor, 'anchored' → the bounty's 'still'), a Regatta rival is one whenever a race's source lists it (rivals(): entries with knock(side); none yet),
 // the paddle-wheeler's splash scores; a set completed says its legend line once on the skipper's line
 import { createTessiePlay, LINES as PLAY_LINES, PLAY } from '../sim/tessiePlay.js';
-import { hitRule, createTessieHits } from '../sim/tessieHits.js';
+import { hitRule, createTessieHits, hullDist } from '../sim/tessieHits.js';
+import { PADDLE } from '../sim/paddleWheeler.js';
 import { createSwap } from '../sim/tessieSwap.js';
 import { isRace } from '../engine/modes.js';   // a race: the mode table's race rows
 import { createFlee } from '../sim/tessieFlee.js';
@@ -130,6 +131,12 @@ export const FIRST_LINES = Object.freeze({ sail: 'First sailboat over.', halcyon
   kayak: 'First kayak pair. Just wet.', rival: 'First Regatta rival.', still: 'First boat at anchor.', paddle: 'First paddle-wheeler. Soaked decks.',
   runabout: 'First runabout.', jetski: 'First jet ski. He ducked.' });
 export const firstKind = (type) => `tip.tessie.first.${type}`;
+// the paddle-wheeler soaked (every hit: she never goes over, so the line is how the player knows it counted): its kind is the
+// answer to the player's own strike (v2/ui/leanSkipper.js 'tessie.paddle'); xp: the bounty's (null: no RPG, no number)
+export const PADDLE_LINE = Object.freeze({ kind: 'tessie.paddle', text: (xp) => (xp != null ? `Paddle-wheeler soaked. +${xp} XP` : 'Paddle-wheeler soaked.') });
+// her leader kept out of the paddle-wheeler's hull (m beyond its box; only while her nose is shallower than underM: deeper she passes under)
+export const PADDLE_HOLD = Object.freeze({ marginM: 0.5, underM: 2.5 });
+const PADDLE_DECKS = Object.freeze(PADDLE.decks.slice(0, 2));   // m: the main and second deck edges the soak runs off
 export const MARKED_LINE = Object.freeze({ kind: 'tip.tessie.marked', text: 'Sonar or Lure first: that boat pays half again.' });
 const HALCYON = { L: 8.5, B: 3.0 }, BUSY_HULL = { L: 8.5, B: 3.0 }, GLASS = { L: 12.2, B: 3.8 };
 export const PLAYER = Object.freeze({ offM: 150, veilOut: 0.22, veilIn: 0.4, reachDelayS: 2, reachM: [100, 90, 115, 80, 125], reachConeDeg: 20, nextDelayS: 6, nextNearM: 220, nextM: Object.freeze([170, 150, 190, 130, 210]), holdNearM: 30, dialM: 20, arrowV: 0.2, lookUpM: 6, fastS: 3, chevV: Object.freeze([1.5, 6.5, 15]), dashLineS: 2 });   // nextDelayS, nextNearM, nextM: the RPG's next boat after a wreck (6 s on, none upright and fresh within 220 m: one laid 130–210 m ahead)   // dashLineS: a boat in her corners out of reach this long, once ever: the dash's line   //: the fast line after 3 s swimming at the surface; the speed chevrons lit past 1.5, 6.5 and 15 m/s   // phase 2a: the dial's 0–20 m, its ▲/▼ past 0.2 m/s, the first dive's line, the first time past 6 m
@@ -350,7 +357,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let ping = null, lureFx = null, halcyonLure = null, rimT = -1;   // ping { rangeM, until, tail, at, d (id → m) }; lureFx { x, z, t0, n, w, ids }; halcyonLure { x, z, until }
   // the skills' looks (SKILL_FX): the spray (her plug-in's skillFx at its tier), the waves on her water, a record of each kind laid
   const fxTier = plugin.skillTier ?? 'full', fxOn = fxTier !== 'none';
-  const fxLog = { dash: [], lure: [], sonar: [], pounce: [] };
+  const fxLog = { dash: [], lure: [], sonar: [], pounce: [], paddle: [] };   // paddle: the paddle-wheeler's soak (paddleSoak)
   log.fx = fxLog;   // the kinds each skill laid (the tests read them)
   const fxNote = (skill, kind) => { const a = fxLog[skill]; if (a && !a.includes(kind)) a.push(kind); };
   const spray = (skill, type, o) => { if (!fxOn) return 0; fxNote(skill, type); return plugin.skillFx?.(type, o) ?? 0; };
@@ -619,15 +626,45 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     else if (b.kind === 'kayak' && b.bite) ok = !!kayaks()?.bite?.(b.id.slice(2), e ? { x: e.x, z: e.z } : {});   // round B: over, a swim, righted, away
     else if (b.kind === 'anchored') ok = !!anchored()?.knock?.(b.id, away);   // the RPG, phase 6: knocked down at anchor
     else if (b.kind === 'rival') ok = !!b.knock?.(away);   // a Regatta rival (its race's own knockdown)
-    else if (b.sim) ok = !!b.sim.hit(b.id, hitRule(b.kind), away);   // South Lake: a runabout knocked down; the jet ski's rider and the paddle-wheeler splashed only
-    if (ok) H.mark(b.id, clock);   // every knockdown starts its 45 s grace (a bite's and a fall's already have: the slap's and the beside-wave's here)
-    if (ok) scoreWreck(b, ctx);
+    else if (b.sim) ok = !!b.sim.hit(b.id, hitRule(b.kind), away, { flee: r.flee ?? -r.side });   // South Lake: a runabout knocked down; the jet ski's rider and the paddle-wheeler splashed only (she runs off away from her)
+    if (ok) H.mark(b.id, clock, b.kind);   // every knockdown starts its 45 s grace (a bite's and a fall's already have: the slap's and the beside-wave's here)
+    const scored = ok ? scoreWreck(b, ctx) : null;
+    if (ok && b.kind === 'paddle') paddleSoak(b, e ?? r.at ?? nose(), scored);
     if (ok && bounty) nextAt = clock + PLAYER.nextDelayS;   // the RPG: the next boat, if none is near (stageReach)
     if (ok) { focus.start(b, clock, [...held]); pullShare = frameK(b); }   // the wreck look: her head and the eye turn to it (input ends it at once)
     if (ok) { pullUntil = clock + 5; knockTotal++; try { storage?.setItem(COUNT_KEY, String(knockTotal)); } catch { /* */ } log.knocks.push({ id: b.id, kind: b.kind, side: r.side, at: +clock.toFixed(1), d: r.d }); }
     return ok;
   }
 
+  // the paddle-wheeler soaked: a sheet of water up her side at the strike and in over her deck, the hull's spray, the white water
+  // at the rail, and the skipper's line that names her (every hit; the sim rolls her, stops her wheel, sounds her horn: sim/paddleWheeler.js)
+  function paddleSoak(b, at, scored) {
+    const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), rx = -fz, rz = fx, px = (at?.x ?? b.x) - b.x, pz = (at?.z ?? b.z) - b.z;
+    // the sheet's middle on her hull proper (from the transom to the bow, PADDLE_HIT's box less the wheel), half its length in from each end
+    const half = (b.L ?? 46) / 2, aft = -half + PADDLE.wheel.z + PADDLE.wheel.r - PADDLE.transomZ, along = Math.max(aft + 8, Math.min(half - 8, px * fx + pz * fz)), sd = px * rx + pz * rz >= 0 ? 1 : -1;
+    const cx = b.x + fx * along + rx * sd * (b.B ?? 10) / 2, cz = b.z + fz * along + rz * sd * (b.B ?? 10) / 2, u = b.u ?? 0;
+    spray('paddle', 'sheet', { x: cx, z: cz, nx: -rx * sd, nz: -rz * sd, len: 16, vx: fx * u, vz: fz * u, edges: PADDLE_DECKS, railY: PADDLE.decks[0] + 1.05, s: 1 });
+    // the foam on the water at her side: the churn where the sheet left it, rings spreading off the hull along the strike
+    wave('paddle', 'churn', cx + rx * sd * 1.5, cz + rz * sd * 1.5, SKILL_FX.leap.churn, SKILL_FX.leap.churnS);
+    for (const k of [-6, 0, 6]) { if (fxOn) sim.ring?.(cx + fx * k + rx * sd * 1.2, cz + fz * k + rz * sd * 1.2, 0.9); }
+    hintSvc()?.note?.(capLine(PADDLE_LINE.text(scored ? scored.xp : null)), '', null, { kind: PADDLE_LINE.kind });
+    log.paddle = { at: +clock.toFixed(1), x: +cx.toFixed(1), z: +cz.toFixed(1), side: sd, xp: scored?.xp ?? null, line: PADDLE_LINE.text(scored ? scored.xp : null) };
+  }
+  // her leader out of the paddle-wheeler's hull (a 46 m box the spine's hold alone cannot keep her nose out of): pushed to its nearer
+  // side or end while she swims near the surface (deeper she passes under; a strike carries her itself and its hold sets her head)
+  function holdLeader(list) {
+    const n = nose(); if (!n || !sim.nudge || C.state.lunge || C.state.bite || (C.state.nose ?? 0) > PADDLE_HOLD.underM) return 0;
+    let most = 0;
+    for (const b of list) {
+      if (b.kind !== 'paddle') continue;
+      const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), dx = n.x - b.x, dz = n.z - b.z, a = dx * fx + dz * fz, c = dx * -fz + dz * fx;
+      const A = (b.L ?? 46) / 2 + PADDLE_HOLD.marginM, Cc = (b.B ?? 10) / 2 + PADDLE_HOLD.marginM, oa = A - Math.abs(a), oc = Cc - Math.abs(c);
+      if (oa <= 0 || oc <= 0) continue;
+      const [ex, ez] = oa < oc ? [fx * Math.sign(a || 1) * oa, fz * Math.sign(a || 1) * oa] : [-fz * Math.sign(c || 1) * oc, fx * Math.sign(c || 1) * oc];
+      sim.nudge(ex, ez); most = Math.max(most, Math.hypot(ex, ez));
+    }
+    return most;
+  }
   const graced = (id) => H.grace(id, clock);   // knocked down within the last 45 s: no target, never over again
   // the wreck where it lies now (the focus): a capsized boat is no target, so the lake's sailboats are read from the busy lake itself
   function wreckPos(id, list) {
@@ -863,6 +900,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     return true;
   }
   // m from a boat's middle to the nearest frame of her spine (the Tail Surge's knock radius counts from her whole body)
+  // m from the nearest frame of her spine to a boat's hull (the slap's reach on the paddle-wheeler's rail, not its far middle)
+  function hullD(b) { const sp = sim.state.spine; if (!sp) return Infinity; let d = Infinity; for (let i = 0; i < sp.length; i += 16) d = Math.min(d, hullDist(sp[i], sp[i + 2], b)); return Math.max(0, d); }
   function bodyD(b) { const sp = sim.state.spine; if (!sp) return Infinity; let d = Infinity; for (let i = 0; i < sp.length; i += 16) d = Math.min(d, Math.hypot(sp[i] - b.x, sp[i + 2] - b.z)); return d; }
   // her tail's tip and her body's middle on the water
   function tailAt() { const sp = sim.state.spine, o = (sp.length / 8 - 1) * 8; return { x: sp[o], z: sp[o + 2] }; }
@@ -884,10 +923,10 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     wave('pounce', 'swell', c[0], c[1], { speed, maxR: fx.row.ringM, amp: K.amp, width: K.width }, SURGE.waveS + 0.8);
     wave('pounce', 'churn', tl.x, tl.z, K.churn, K.churnS);
     fx.crestT = -1;
-    const list = surgeList(), plan = surgeResolve({ x: c[0], z: c[1] }, list, fx.row, { grace: graced, bodyD }), by = new Map(list.map((b) => [b.id, b]));
+    const list = surgeList(), plan = surgeResolve({ x: c[0], z: c[1] }, list, fx.row, { grace: graced, bodyD, hullD }), by = new Map(list.map((b) => [b.id, b]));
     const seen = new Set(); for (const [id, t] of sawAt) if (clock - t <= RPG.seenS) seen.add(id);
     fx.ctx = { depthM: Math.max(0, C.state.nose ?? 0), hidden: false, seen, skill: 'pounce' };   // the slap shows her: never an unseen wreck
-    fx.due = [...plan.heels.map((h) => ({ ...h, b: by.get(h.id) })), ...(plan.knock ? [{ ...plan.knock, knock: true, b: by.get(plan.knock.id) }] : [])].sort((a, b) => a.atS - b.atS);
+    fx.due = [...plan.heels.map((h) => ({ ...h, b: by.get(h.id) })), ...(plan.knock ? [{ ...plan.knock, knock: true, b: by.get(plan.knock.id) }] : []), ...plan.splashes.map((h) => ({ ...h, splash: true, b: by.get(h.id) }))].sort((a, b) => a.atS - b.atS);
     // the kayakers within SURGE.kayakM: splashed (scored once, as a breach's) and spooked
     const near = list.filter((b) => b.kind === 'kayak' || b.kind === 'sup');
     const kay = plan.kayaks.length ? scoreSplash(c[0], c[1], near) : null;
@@ -903,7 +942,10 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const b = h.b; if (!b) return;
     if (b.kind !== 'kayak' && b.kind !== 'sup') spray('pounce', 'hull', { x: b.x, z: b.z, fx: fx.x, fz: fx.z, s: b.kind === 'glass' ? 1.3 : 1 });   // the wave meets the hull: a sheet up its side
     if (h.knock && graced(b.id)) h = { ...h, knock: false, heelDeg: fx.row.heelDeg, side: surgeAway(b, fx) };   // knocked down since the slap (a bite): it only heels
-    if (h.knock) {
+    if (h.splash) {   // the paddle-wheeler soaked by the swell: a hit (scored), never knocked down; she rolls and runs away from the slap
+      const tl = tailAt(), ok = !graced(b.id) && knock({ hit: b, side: h.side, flee: h.side, d: h.d, at: tl }, 1, null, fx.ctx);
+      if (ok) { soundKnocks.push({ hit: true, boat: b.kind, x: b.x, z: b.z, where: 'rail', mult: 1 }); log.slap.slap.over.push(b.id); }
+    } else if (h.knock) {
       const ok = knock({ hit: b, side: h.side, d: h.d }, 1, null, fx.ctx);
       if (ok) { soundKnocks.push({ hit: true, boat: b.kind, x: b.x, z: b.z, where: 'rail', mult: 1 }); log.slap.slap.over.push(b.id); }
     } else {
@@ -1242,6 +1284,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       // (round B: not the kayak she is biting: her jaw meets its hull, not the water beside it)
       const biting = C.state.bite?.target?.id ?? C.state.lunge?.target?.id ?? null;
       H.holdOff(sim.state.spine, sim.L, biting ? list.filter((b) => b.id !== biting || b.kind !== 'kayak') : list, (s) => reachAt(s, sim.L));
+      holdLeader(list);
       if (!reachDone && clock - entryT > PLAYER.reachDelayS) reachDone = stageReach() || clock - entryT > 10;
       if (nextAt != null && clock >= nextAt) { nextAt = null; stageReach(PLAYER.nextM, PLAYER.nextNearM); }   // the RPG: a fresh boat after a wreck
       // the sound and the beds under the surface

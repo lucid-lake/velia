@@ -739,6 +739,7 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
     },
     // a sound moment at her nose or her tail now (the strike's deep breath; the give-up's slap)
     // 2c: rings on the surface at a point (the strike from below's warning): real rings in her water map, as her own surfacing's
+    nudge(dx, dz) { if (!S || !Number.isFinite(dx) || !Number.isFinite(dz)) return false; S.nose.x += dx; S.nose.z += dz; return true; },   // her leader moved (play as Tessie: kept out of a big hull)
     ring(x, z, amp = 0.7) { if (!S) return false; rings.push({ x, z, t0: playT, amp }); return true; },
     emit(type, at = 'nose', s = 1) { if (!S) return false; const o = at === 'tail' ? (N - 1) * 8 : 0; post(type, spine[o], type === 'breath' ? Math.max(0.3, spine[o + 1] + 0.3) : 0, spine[o + 2], s); return true; },
     // a splash at a point on the water (the RPG's skills: the Dash's boil, a hull's spray, the Breach's column)
