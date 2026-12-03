@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG } from '../towns/buildings.js';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG, TOWER_LOOK, sigOf, coloursOf, SIGN_LAKE } from '../towns/buildings.js';
 import { packBuildings, inputs, sameContent, southLights, RULES, lakeward } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
@@ -156,6 +156,31 @@ test('the landmarks: the Stateline high-rises at their sources\' heights, the go
   const hulls = S.filter((r) => r.kind === KIND.hull);
   assert.equal(hulls.length, 0, `${hulls.length} boats (Lakeside Marina's are the harbour's)`);
   for (const b of hulls) { assert.ok(I.heightAt(b.x, b.z) < -1.1, 'afloat'); assert.ok(b.y < 0 && b.y + b.h > 0.5, 'her freeboard over the water'); }
+});
+
+test('the Stateline towers: four looks, each on one tower, its walls the look\'s colour, a set-back penthouse, no words', () => {
+  const lake = decodeBuildings(shipped(SETS.lake.file));
+  const L = Array.from({ length: lake.count }, (_, i) => ({ ...lake.rec(i), i }));
+  const towers = L.filter((r) => sigOf(r));
+  assert.ok(towers.every((r) => r.kind === KIND.high && r.cls === CLASS.far));
+  assert.deepEqual(towers.map(sigOf).sort(), [1, 2, 3, 4], 'one tower a look');
+  // the two tallest (19 and 18 floors) are the glass tower and the concrete one
+  const byH = towers.slice().sort((a, b) => b.h - a.h);
+  assert.equal(TOWER_LOOK[sigOf(byH[0])].curtain, 1, 'the tallest is the glass curtain wall');
+  assert.equal(TOWER_LOOK[sigOf(byH[1])].curtain, 0);
+  for (const t of towers) {
+    const look = TOWER_LOOK[sigOf(t)], hex = look.wall;
+    assert.deepEqual(coloursOf(t, t.i).wall, [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]);
+    // the penthouse (the draw's): set back inside the roof, 3.5 to 5 m over it, the tower under 70 m with it
+    assert.ok(look.pent[0] < 0.5 && look.pent[1] < 0.6 && look.pent[2] >= 3.5 && look.pent[2] <= 5 && t.h + look.pent[2] < 70);
+  }
+  // the looks carry numbers only (no name, word or mark), each a sign panel and a night light
+  for (const look of TOWER_LOOK.slice(1)) {
+    for (const v of Object.values(look)) assert.ok(typeof v === 'number' || Array.isArray(v), 'numbers only');
+    assert.equal(look.sign.length, 3); assert.ok(look.sign[0] >= 10 && look.sign[1] >= 4, 'a sign panel of a real one\'s size');
+    assert.ok(look.signGain > 0 && Math.max(...look.signN) > 0, 'lit at night');
+  }
+  assert.ok(Math.abs(Math.hypot(...SIGN_LAKE.dir) - 1) < 0.01 && SIGN_LAKE.dir[0] < 0, 'the signs face west, to the lake');
 });
 
 test('the south\'s night lights: the towers\' facades and the docks, a few hundred glows; none on the bay', () => {

@@ -188,6 +188,8 @@ GNIS / Wikipedia coordinates (facts, not copied works). Reference photos (Wikime
 
 The Stateline high-rises' floor counts (15–19) and the other heights the data lacks are estimates from public sources.
 
+The four Stateline casino towers' looks (v2/towns/buildings.js `TOWER_LOOK`: walls, glass, crown bands, night lights, sign panels) follow public facts, read 2026-12-02: the towers' floors, years and materials from Wikipedia ([Harrah's Lake Tahoe](https://en.wikipedia.org/wiki/Harrah's_Lake_Tahoe), [Harveys Lake Tahoe](https://en.wikipedia.org/wiki/Harveys_Lake_Tahoe), [MontBleu](https://en.wikipedia.org/wiki/MontBleu), [Golden Nugget Lake Tahoe](https://en.wikipedia.org/wiki/Golden_Nugget_Lake_Tahoe)) and [SkyscraperPage](https://skyscraperpage.com/b67239); the 2025–26 renamings and remodels from local news. Facts only: no photo, drawing or text is copied. No brand name, logo or mark is drawn: each tower's sign is a blank panel of about the real one's size and light.
+
 ## Ground textures (`terrain/ground/`, read by `src/ground.js`)
 
 ambientCG PBR sets, CC0 1.0 (https://docs.ambientcg.com/license, read 2026-10-29), fetched 2026-10-29 as the 1K JPEG packs
