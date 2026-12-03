@@ -55,7 +55,7 @@ export const RULES = Object.freeze({
   // decks to the lake) inside condoBox take the condo type
   tahoeCity: Object.freeze({ townBox: Object.freeze([-4300, -1900, -25600, -22000]), condoBox: Object.freeze([-3910, -3320, -23600, -22660]), condoMinM2: 150,
     box: Object.freeze([-3330, -3020, -24260, -24030]), windFromDeg: 205, sheerDeg: 28, fill: 0.84,
-    len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.75, ballM: 0.5,
+    len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.95, ballM: 0.5,
     finger: [3.5, 11], slipFill: 0.86, alongLen: [8, 12.5], alongGapM: 1.6 }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
@@ -361,9 +361,9 @@ function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
     recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.05, z: cz - fz * len * 0.05, len: len * 0.34, wid: beam * 0.62, h: 0.55, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
     recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.1, z: cz + fz * len * 0.1, len: 0.13, wid: 0.13, h: len * 1.35, y: M.freeM, tint: PART_ID.white | (PART_ID.white << 4) });
   } else if (hash(k, 45) < 0.55) {   // a bowrider's windscreen and console amidships
-    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.02, z: cz + fz * len * 0.02, len: len * 0.16, wid: beam * 0.8, h: 0.45, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
+    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.02, z: cz + fz * len * 0.02, len: len * 0.16, wid: beam * 0.8, h: 0.6, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
   } else {   // a bimini or a cuddy's canvas over the cockpit
-    recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.12, z: cz - fz * len * 0.12, len: len * 0.3, wid: beam * 0.86, h: 0.12, y: M.freeM + 0.95, tint: (hash(k, 46) < 0.6 ? PART_ID.navy : PART_ID.canvas) | (PART_ID.canvas << 4) });
+    recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.12, z: cz - fz * len * 0.12, len: len * 0.3, wid: beam * 0.86, h: 0.14, y: M.freeM + 1.05, tint: (hash(k, 46) < 0.6 ? PART_ID.navy : PART_ID.canvas) | (PART_ID.canvas << 4) });
   }
 }
 export function tahoeCityRecords({ data, toW, heightAt, moorings = [] }) {
