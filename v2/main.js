@@ -798,12 +798,19 @@ async function boot() {
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
   const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPE_ORDER, { lanes: pipeLanes });   // four groups released at once where four compile at once
+  // ?compileOnly=1 (tools/ci/compile-wgsl.mjs): the build's result and every module's text on the hook
+  const compiled = (ok) => {
+    hook.compile = { ok, failure: reg.failure, late: reg.late, built: reg.built, declared: reg.names().length, errors: errors.slice() };
+    hook.wgsl = () => reg.modules();
+  };
   try { await reg.buildAll({ onBuilt: (built, n) => window.__veliaLoading?.tell?.('pipes', { built, n }) }); } catch (e) {   // the phone pass: never a black screen: the card, and the failing pipeline's name and message in the diag panel
     console.error(e); const f = reg.failure;
+    if (flags.compileOnly) compiled(false);   // ?compileOnly=1: the CI shader check reads the failure
     diag.setInfo(() => ({ why: f ? `pipeline "${f.name}" failed` : 'the pipelines failed', pipeline: f, mem: memNow(), crash: crash?.line(), ua: navigator.userAgent, adapter: gpu.info, dpr: devicePixelRatio, level: Q.level, levelName: LEVELS[Q.level].name }));
     crash?.beat(true);
     showError(f ? `pipeline "${f.name}": ${f.message}` : String(e.message ?? e)); return;
   }
+  if (flags.compileOnly) { compiled(!reg.failure && reg.late === 0); return; }   // ?compileOnly=1: the CI shader check stops here, before the first frame
   loadStage('pipelines');
   lmEnd('pipelines');
   const pipelineBuildMs = performance.now() - tBuild0;
