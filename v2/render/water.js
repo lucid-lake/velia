@@ -48,6 +48,8 @@ import { UNDER_STATE } from './underState.js';
 import { createFoamMap, FOAM_MAP_READ_WGSL, FOAM_MAP } from './web-ocean/foamMap.js';   // waterDetail, fix 2: the persistent foam (web-ocean, MIT)
 
 export const C = LENGTHS.length, NN = N * N, LOOP = 300, LOG_N = 8;   // 4 cascades: 600 / 85 / 12 / 2.1 m
+// the gust look over the shallows (fsMain): its share k at the waterline, full past depth[1] m of water
+export const SHALLOW_GUST = Object.freeze({ k: 0.3, depth: Object.freeze([2, 12]) });
 export const GRID = Object.freeze({ K: 160, a: 2.71, b: 0.06 });   // (2K+1)² vertices; o(i) = a(e^{b|i|} − 1): 0.167 m first cell, 40.0 km at i = K
 const SIDE = 2 * GRID.K + 1;
 export const DEEP_M = [40, -TREE.floorCut];   // m: the bed's share fades to the water's own body between these depths
@@ -633,6 +635,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
   }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
+  // 2026-12-02: over the clear shallows a gust's dark patch (it mirrors less) let the dim grazing bed through as a round dark disc on
+  // the sand; there the patch keeps SHALLOW_GUST.k of its look, full again past the shelf (the gust still reads where a keel sails)
+  gustW *= mix(${SHALLOW_GUST.k.toFixed(2)}, 1.0, smoothstep(${SHALLOW_GUST.depth[0].toFixed(1)}, ${SHALLOW_GUST.depth[1].toFixed(1)}, v.world.y - gP));
   let laneRip = 1.0 + lane * ${LANE.rip};
   let rr = select(1.0, ripRel(localU), wfxOn(${BITS.gust}u));   // the short cascades follow the local wind
   var sl = vec2f(0.0); var slC = vec2f(0.0); var vr = vec2f(0.0); var jac = 1.0;

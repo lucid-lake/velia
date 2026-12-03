@@ -25,9 +25,11 @@ untouched by day).
 - **The wake:** v1's lanes over a bias drew a solid white slab behind the stern. The churned water's foam is now the whitecaps'
   pattern (a sheet with holes and bubbles) torn by the lanes, eroded as the strip weakens (`WAKE_FOAM.thr`: about a third covered
   at the transom, a sixth by 0.8, nothing under 0.45), thin foam partly see-through. The Kelvin ripples and the slick are unchanged.
+- **Gusts over the shallows:** a gust's dark patch (it mirrors less) let the dim grazing bed through, a round dark disc on the
+  sand; over water under 2 m it keeps 30 % of its look, full again past 12 m (`SHALLOW_GUST`).
 - **The far ridges:** `LAND_HAZE` (sky.js landHaze, in aerialLand): a share of the horizon sky as drawn (its low sun's band and glow
-  too) by the distance past 1.5 km (e-folding 14 km), thinner with the land's height (scale height 1.5 km), × (1 + 0.8 duskW) at
-  the golden hour and × (1 + 1.2 lobe) toward a low sun, at most 0.7; none nearer than 1.5 km, none under the storm.
+  too) by the distance past 1.5 km (e-folding 14 km), thinner with the land's height (scale height 1.5 km), × (1 + 0.3 duskW) at
+  the golden hour and × (1 + 1.0 lobe) toward a low sun, at most 0.55; none nearer than 1.5 km, none under the storm.
 - **The golden hour's water:** two causes. The mirror showed the sky without the low sun's band and glow (the sky draw lays DUSK on;
   `skyRadianceMirror` did not), and the mirrored forest was lit by the slope's cosine alone, so a sunlit ridge stood black in the
   water under its own gold. The mirror's sky now takes `duskGlow`, and the mirrored forest's crowns catch a low sun face-on
