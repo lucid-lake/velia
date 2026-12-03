@@ -47,7 +47,8 @@ export const HITS = Object.freeze({
   kayakR: Object.freeze([2.4, 1.1]), supR: Object.freeze([2.1, 0.8]), glassR: Object.freeze([6.6, 2.4]),   // m: her clearance ellipses' half-axes (the hull plus her margin)
   powerR: Object.freeze([4.0, 1.9]), jetskiR: Object.freeze([2.2, 1.2]), paddleR: Object.freeze([24.5, 6.0]),   // the South Lake traffic's
   anchoredR: Object.freeze([4.6, 1.9]),   // a boat at anchor as a target (the RPG, phase 6): she never swims through one
-  underY: Object.freeze({ kayak: -1.2, sup: -1.0, glass: -1.6, power: -1.0, jetski: -0.6, paddle: -1.9, anchored: -1.6 }),   // m: frames deeper than this pass under them
+  underY: Object.freeze({ kayak: -1.2, sup: -1.0, glass: -1.6, power: -1.0, jetski: -0.6, paddle: -1.9, anchored: -1.6, still: -1.3 }),   // m: frames deeper than this pass under them
+  stillPad: 0.5,   // m round a moored hull ('still': its own length and beam): she never swims through one near the surface
   //, 2026-11-20, the numbers approved): the corners' hysteresis and the lock-on
   keep: Object.freeze({ m: 70, deg: 30, s: 0.5 }),
   lock: Object.freeze({ surfaceM: 10, underM: 13, aboveM: 15, tabletM: 2, touchM: 2.0, hitM: 3.0, footM: 3.5, coneDeg: 35, breakDeg: 50, breakSurfaceM: 16, breakUnderM: 19,
@@ -190,7 +191,7 @@ export function createTessieHits({ K = HITS } = {}) {
       const N = spine.length / 8, ds = L / (N - 1);
       let most = 0;
       for (const b of list) {
-        const R = b.kind === 'kayak' ? K.kayakR : b.kind === 'sup' ? K.supR : b.kind === 'glass' ? K.glassR : b.kind === 'power' ? K.powerR : b.kind === 'jetski' ? K.jetskiR : b.kind === 'paddle' ? K.paddleR : b.kind === 'anchored' ? K.anchoredR : null; if (!R) continue;
+        const R = b.kind === 'kayak' ? K.kayakR : b.kind === 'sup' ? K.supR : b.kind === 'glass' ? K.glassR : b.kind === 'power' ? K.powerR : b.kind === 'jetski' ? K.jetskiR : b.kind === 'paddle' ? K.paddleR : b.kind === 'anchored' ? K.anchoredR : b.kind === 'still' && b.L ? [b.L / 2 + K.stillPad, (b.B ?? 2.5) / 2 + K.stillPad] : null; if (!R) continue;
         const under = K.underY[b.kind], fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0);
         for (let i = 0; i < N; i++) {
           const o = i * 8, r = reach(i * ds);

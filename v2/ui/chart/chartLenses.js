@@ -40,16 +40,16 @@ export const LENSES = Object.freeze({
     id: 'tessie', name: 'Tessie', frame: Object.freeze({ x0: -900, x1: 1700, z0: -1300, z1: 500 }),   // Emerald Bay, about 3.3 m a pixel beside the panel
     pills: Object.freeze([
       Object.freeze({ id: 'dive', word: 'Dive spots', kinds: Object.freeze(['birthplace']) }),
-      Object.freeze({ id: 'seen', word: 'Sightings', kinds: Object.freeze(['seen']) }),
+      Object.freeze({ id: 'seen', word: 'Sightings', kinds: Object.freeze([]) }),   // her sightings are notes on the chart, not points: the chip shows them alone
     ]),
-    kinds: Object.freeze(['birthplace', 'place', 'seen', 'second']),
+    kinds: Object.freeze(['birthplace', 'place', 'second']),
     glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true, hub: Object.freeze({ x: -2600, z: -300 }),   // her disc west of the bay, clear of its starts' pins at the overview
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back
     actions: (kind, mode, row, env) => {
       if (mode === 'hub') return null;
       if (kind === 'birthplace') return deepEnough(row, env) ? 'swim' : null;
       if (kind === 'second') return mode === 'play' ? 'backToBoat' : null;
-      return null;   // a place, a sighting: a card only (the point form of her way in waits on her own code)
+      return null;   // a place: a card only (the point form of her way in waits on her own code)
     },
   }),
 });
@@ -96,13 +96,20 @@ export function hubRows(lenses, { births = [], current = null, nearM = 18000, co
   });
 }
 
+// Tessie's sightings as notes written on the chart (no point, no card, no hit): [{ x, z, text? }] → [{ id, x, z, text }]; the words
+// "Tessie seen here · today" for a sighting this session (when: 'today'), else as given ("Tessie often seen here")
+export function sightingNotes(list = []) {
+  return (list ?? []).filter((t) => Number.isFinite(t?.x) && Number.isFinite(t?.z))
+    .map((t, i) => ({ id: `note-${i}`, x: t.x, z: t.z, text: t.text ?? (t.when ? `Tessie seen here · ${t.when}` : 'Tessie seen here') }));
+}
+
 // the legend's rows: what the chart draws now (the kinds of its shown points, the player's mark, the boat), in a fixed order
 export const LEGEND = Object.freeze([
   ['you-sloop', 'You'], ['you-tessie', 'You, as Tessie'], ['second', 'The boat'], ['hub', 'An activity'],
   ['birthplace', 'A start'], ['dive', 'A dive spot, 10 m or deeper'], ['seen', 'Tessie seen here'],
   ['anchorage', 'An anchorage'], ['racePin', 'A race'], ['place', 'A place'], ['buoy', 'A buoy'], ['corner', 'A hunt\'s corner'],
 ]);
-export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false } = {}) {
+export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false, notes = false } = {}) {
   const have = new Set();
   for (const k of kinds) {
     if (k === 'birthplace') have.add(lens.id === 'tessie' ? 'dive' : 'birthplace');
@@ -111,5 +118,6 @@ export function legendRows({ kinds = [], lens = LENSES.sail, player = false, sec
   }
   if (player) have.add(lens.glyph === 'tessie' ? 'you-tessie' : 'you-sloop');
   if (second) have.add('second');
+  if (notes) have.add('seen');
   return LEGEND.filter(([id]) => have.has(id)).map(([id, word]) => ({ id, word }));
 }

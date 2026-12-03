@@ -12,7 +12,7 @@ export const FOAM_MAP = Object.freeze({
   res: 512,                // texels a side, each level
   size: [128, 1024],       // m a side: level 0 (0.25 m texels) and level 1 (2 m texels)
   fade: [0.30, 0.45],      // each level fades out between these shares of its size (Chebyshev distance from its centre)
-  decay: 0.22,             // 1/s: web-ocean's
+  decay: 0.4,              // 1/s (web-ocean's 0.22; 2026-12-02: a lake's whitecaps are short-lived, a half-life of 1.7 s, not 3 s)
   growth: 1.0,             // a held fold keeps adding (web-ocean's)
   freshDecay: 1.6,         // 1/s: the freshness (a dense core while young)
   drift: 0.03,             // m/s per m/s of wind: the foam's drift downwind (web-ocean's)

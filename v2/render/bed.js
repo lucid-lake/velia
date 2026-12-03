@@ -40,11 +40,28 @@ export const ENTER = Object.freeze([0.032, 0.54, 1.04]);   // the horizon-blue b
 // and turns to v2's navy over a shorter band (9-16 m: the photos' sharp drop-off); the navy past 16 m is untouched
 export const PHOTO_LOOK = Object.freeze({
   green: 1.12,       // the shelf tint's green over v1's (its blue and red kept)
-  shelfM: 9,         // m: the teal holds to here (v1's WATER_LOOK.shelfM 6), then eases to 1 by deepM (16 m, unchanged)
-  // the bed's boulders: granite under a mossy periphyton film, dark green-teal tops (the photos' boulder tops read 0.6-0.8 of
-  // the sand between them, greener), about one in six a paler, cleaner grey granite; linear albedo
-  moss: [0.20, 0.30, 0.17], mossDark: [0.10, 0.17, 0.10], pale: [0.50, 0.49, 0.42],
+  // m: the teal holds to shelfM (v1's WATER_LOOK.shelfM 6), then eases to 1 (v2's navy) by deepM. 2026-12-02 (the clear-water
+  // round): 9 → 11 and 16 → 19, Tahoe's ~20 m Secchi depth: turquoise over sand at 1-5 m, emerald-teal to about 12 m, the
+  // navy by 20 m; the water past 19 m is untouched
+  shelfM: 11, deepM: 19,
+  // the bed's boulders: Tahoe's granite, mostly bare and wet (a grey to buff, each stone its own, iron-stained on some), a thin
+  // olive periphyton film in patches on the tops of a share of them, a rare darker stone; linear albedo. The round
+  // dark green-teal tops (every stone filmed) read as painted discs through the shallows
+  moss: [0.24, 0.26, 0.17], mossDark: [0.11, 0.13, 0.10], pale: [0.50, 0.49, 0.42],
+  granite: [0.85, 1.12],  // the bare stones' share of pale: each stone its own between these (near the sand's level: the stones read by their shading)
+  film: [0.06, 0.6],      // tone under film[0]: a darker stone (rare: one in seven read as dark discs on the pale bed); under film[1]: a patchy film on its top; over it: bare
+  dark: 0.6,              // how far a dark stone goes toward mossDark
 });
+// a granite stone's albedo (the painted bed's and the 3D stones' alike): tone the stone's own 0-1 hash, ny its surface's up
+// component (the film sits on the tops), film 0-1 a smooth patch noise over the stone
+export const GRANITE_WGSL = `
+fn graniteAlbedo(tone: f32, ny: f32, film: f32) -> vec3f {
+  let g = PL_PALE * mix(${PHOTO_LOOK.granite[0].toFixed(3)}, ${PHOTO_LOOK.granite[1].toFixed(3)}, fract(tone * 7.31));
+  var a = mix(g, g * vec3f(1.06, 0.98, 0.84), step(0.55, fract(tone * 3.71)));   // about half the stones buff, iron-stained
+  let filmK = (1.0 - smoothstep(${(PHOTO_LOOK.film[1] - 0.04).toFixed(3)}, ${PHOTO_LOOK.film[1].toFixed(3)}, tone)) * smoothstep(0.35, 0.8, ny) * smoothstep(0.3, 0.7, film);
+  a = mix(a, PL_MOSS, filmK * 0.85);
+  return mix(a, PL_MOSSD, (1.0 - smoothstep(${(PHOTO_LOOK.film[0] - 0.02).toFixed(3)}, ${PHOTO_LOOK.film[0].toFixed(3)}, tone)) * ${PHOTO_LOOK.dark.toFixed(2)});
+}`;
 export const TINT_SHELF = WATER_LOOK.shelf.map((c, i) => c / WATER_LOOK.deep[i] * ENTER[i] * (i === 1 ? PHOTO_LOOK.green : 1));
 // BIG (the big-boulder bed's numbers) lives in sim/bedBoulders.js beside the 3D stones that share it (refactor round 3 C6)
 export { BIG };
@@ -61,15 +78,20 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 // the moraine zones' weight at (x, z) (the WGSL bedMoraine's twin)
 export const bedMoraine = (x, z) => Math.max(0, ...BIG.moraine.zones.map(([cx, cz, r]) => 1 - sm(r * (1 - BIG.moraine.edge), r, Math.hypot(x - cx, z - cz))));
 export const bigDepthK = (dep) => (1 + (BIG.deepShare - 1) * sm(BIG.depthPack, BIG.depthFull, dep)) * (1 - sm(BIG.depthFull, BIG.depthNone, dep));
-export const ROCK_MEAN = PHOTO_LOOK.moss.map((c, i) => c * 0.55 + PHOTO_LOOK.mossDark[i] * 0.45);
+// the stones' mean (the far bed's): the dark share, the filmed share (about a third of its tops filmed), the bare granite's mean
+export const ROCK_MEAN = (() => {
+  const [f0, f1] = PHOTO_LOOK.film, gm = (PHOTO_LOOK.granite[0] + PHOTO_LOOK.granite[1]) / 2, kFilm = (f1 - f0) * 0.3;
+  const kd = PHOTO_LOOK.dark;
+  return PHOTO_LOOK.pale.map((c, i) => (PHOTO_LOOK.mossDark[i] * kd + c * gm * (1 - kd)) * f0 + PHOTO_LOOK.moss[i] * kFilm + c * gm * (1 - f0 - kFilm));
+})();
 export function bedMean(dep, { rocky = 1, big = true } = {}) {
   const k = big ? BIG.cover * rocky * bigDepthK(dep) : BIG.coverLite * (1 - sm(BED.boulders.depthFull, BED.boulders.depthNone, dep));
   return BED.mean.map((c, i) => c * (1 - k) + ROCK_MEAN[i] * k);
 }
 // the plain column's bed albedo at a depth (the shader's aPlain); o: bedMean's (none given: the bare sand, no boulders)
 export const plainAlbedo = (dep, o = null) => { const k = sm(SILT.band[0], SILT.band[1], dep); const m = o ? bedMean(dep, o) : BED.mean; return m.map((c, i) => c * (1 - k) + SILT.albedo[i] * k); };
-export function bodyTint(dep, L = WATER_LOOK) {
-  const k = sm(PHOTO_LOOK.shelfM, L.deepM, dep);
+export function bodyTint(dep) {
+  const k = sm(PHOTO_LOOK.shelfM, PHOTO_LOOK.deepM, dep);
   return TINT_SHELF.map((c) => c * (1 - k) + k);
 }
 // the pixel's share of the bed's detail (the shader's wNear): 1 when its footprint plus the surface's blur resolves the
@@ -123,7 +145,8 @@ const BG_D0 = ${BIG.depthFull}.0; const BG_D1 = ${BIG.depthNone}.0; const BG_DP 
 const BG_BLUR = ${BIG.blur}; const BG_BLUR2 = ${BIG.blur2}; const BG_BLUR3 = ${BIG.blur3};
 const BG_CELL4 = ${BIG.layers[3].cell}; const BG_R04 = ${BIG.layers[3].rMin}; const BG_R14 = ${BIG.layers[3].rMax}; const BG_FLAT4 = ${BIG.layers[3].flat}; const BG_DENS4 = ${BIG.layers[3].density}; const BG_SALT4 = ${BIG.layers[3].salt};
 const BG_CELL3 = ${BIG.layers[2].cell}; const BG_R03 = ${BIG.layers[2].rMin}; const BG_R13 = ${BIG.layers[2].rMax}; const BG_FLAT3 = ${BIG.layers[2].flat}; const BG_DENS3 = ${BIG.layers[2].density}; const BG_SALT3 = ${BIG.layers[2].salt}; const BG_LUMP = ${BIG.lump}; const BG_COVER = ${(big ? BIG.cover : BIG.coverLite).toFixed(3)};
-const PL_MOSS = ${v3(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3(PHOTO_LOOK.pale)};
+const PL_MOSS = ${v3(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3(PHOTO_LOOK.pale)}; const ROCK_MEAN = ${v3(ROCK_MEAN)};
+${GRANITE_WGSL}
 const WOBBLE = ${WOBBLE}; const NEAR_BLUR = ${NEAR_BLUR};
 const ISCAT = ${IMAGE_SCATTER}; const DSHARE = ${DIRECT_SHARE};
 const BSAND = ${v3(BED.sand)}; const BMEAN = ${v3(BED.mean)}; const BGRAN = ${v3(BED.granite)}; const BGRAND = ${v3(BED.graniteDark)};
@@ -132,7 +155,7 @@ const BLICH = ${v3(BED.lichen)}; const BFILM = ${v3(BED.film)};
 const BO_CELL = ${BED.boulders.cell}; const BO_R0 = ${BED.boulders.rMin}; const BO_R1 = ${BED.boulders.rMax}; const BO_FLAT = ${BED.boulders.flat}; const BO_DENS = ${BED.boulders.density}; const BO_D0 = ${BED.boulders.depthFull}.0; const BO_D1 = ${BED.boulders.depthNone}.0;
 const CO_CELL = ${BED.cobbles.cell}; const CO_R0 = ${BED.cobbles.rMin}; const CO_R1 = ${BED.cobbles.rMax}; const CO_FLAT = ${BED.cobbles.flat}; const CO_D0 = ${BED.cobbles.depthFull}; const CO_D1 = ${BED.cobbles.depthNone}.0;
 const RP_L0 = ${BED.ripples.lambda[0]}; const RP_L1 = ${BED.ripples.lambda[1]}; const RP_TURN = ${BED.ripples.turn}; const RP_WARP = ${BED.ripples.warp}; const RP_WS = ${BED.ripples.warpScale};
-const TINT_SHELF = ${v3(TINT_SHELF)}; const TINT_M0 = ${PHOTO_LOOK.shelfM}.0; const TINT_M1 = ${WATER_LOOK.deepM}.0;
+const TINT_SHELF = ${v3(TINT_SHELF)}; const TINT_M0 = ${PHOTO_LOOK.shelfM}.0; const TINT_M1 = ${PHOTO_LOOK.deepM}.0;
 const RP_D0 = ${BED.ripples.depthFull}.0; const RP_D1 = ${BED.ripples.depthNone}.0; const RP_TILT = ${BED.ripples.tilt}; const RP_ALB = ${BED.ripples.albedo};
 ${WARP_WGSL}
 ${CAUSTIC_WGSL}
@@ -159,7 +182,11 @@ fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, sa
   let q1 = vec2f(q0.x * st, q0.y / st);
   let q = q1 + vec2f(sin(q1.y / r * 2.3 + h1.x * 40.0), sin(q1.x / r * 1.9 + h2.x * 40.0)) * (r * 0.16 * lump)
              + vec2f(sin(q1.y / r * 5.1 + h2.y * 30.0), sin(q1.x / r * 4.7 + h1.y * 30.0)) * (r * 0.07 * lump);
-  let rho2 = dot(q, q) / (r * r);
+  // granite splits: a third of the outline from three planes at the stone's own angle (rounded corners, never a circle)
+  let fa = h1.x * 9.42; let e1 = vec2f(cos(fa), sin(fa)); let e2 = vec2f(cos(fa + 2.09), sin(fa + 2.09)); let e3 = vec2f(cos(fa + 4.19), sin(fa + 4.19));
+  let facet = max(max(abs(dot(q, e1)), abs(dot(q, e2))), abs(dot(q, e3))) * 1.12;
+  let rq = mix(length(q), facet, 0.35);
+  let rho2 = rq * rq / (r * r);
   let inn = clamp(1.0 - rho2, 0.0, 1.0); let sq = sqrt(inn);
   let m = (1.0 - smoothstep(1.0 - max(0.1, soft / r), 1.0, rho2)) * pres;   // soft: the edge widens with the pixel's footprint (m), so a far stone never shimmers
   let n = normalize(vec3f(q.x, r * sq / flat + 1e-3, q.y));
@@ -173,15 +200,14 @@ fn bedLayer(p: vec2f, cell: f32, rMin: f32, rMax: f32, flat: f32, even: bool, sa
 fn rockAlbedo(p: vec2f, L: BL, blur: f32, dep: f32) -> vec3f {
   let speck = sin(p.x * 7.3 + L.tone * 20.0) * sin(p.y * 6.1 - L.tone * 13.0) * (0.12 * (1.0 - smoothstep(0.03, 0.1, blur))) + 1.0;
   let blotch = (sin(p.x * 1.7 + L.tone * 31.0) * sin(p.y * 1.3 - L.tone * 17.0) + sin((p.x + p.y) * 3.3 + L.tone * 9.0) * 0.5) * 0.12 * (1.0 - smoothstep(0.3, 1.0, blur)) + 1.0;
-  let moss = mix(PL_MOSS, PL_MOSSD, smoothstep(0.0, 0.8, L.tone));
-  let flank = mix(PL_PALE * 0.7, moss, smoothstep(0.25, 0.7, L.n.y));   // the steep flanks show more of the bare grey granite
-  return mix(flank, PL_PALE, smoothstep(0.82, 0.86, L.tone)) * blotch * speck;
+  let film = mix(0.5, 0.5 + 0.5 * sin(p.x * 0.9 + L.tone * 21.0) * sin(p.y * 1.1 - L.tone * 13.0), 1.0 - smoothstep(0.4, 1.2, blur));
+  return graniteAlbedo(L.tone, L.n.y, film) * blotch * speck;
 }
 // the far mean of the bed under the column: the sand with the boulders' share in their mean tone (a rocky shore's green band)
 // the packed field's density with depth (bigDepthK in JS)
 fn bigDepthK(dep: f32) -> f32 { return mix(1.0, BG_DS, smoothstep(BG_DP, BG_D0, dep)) * (1.0 - smoothstep(BG_D0, BG_D1, dep)); }
 fn bedMeanAlbedo(dep: f32, rocky: f32) -> vec3f {
-  let rockMean = mix(PL_MOSS, PL_MOSSD, 0.45);
+  let rockMean = ROCK_MEAN;
   var k = BG_COVER * (1.0 - smoothstep(BO_D0, BO_D1, dep));
   if (BED_BIG) { k = BG_COVER * rocky * bigDepthK(dep); }
   return mix(BMEAN, rockMean, k);

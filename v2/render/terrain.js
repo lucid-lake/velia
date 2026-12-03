@@ -986,7 +986,8 @@ fn at(i: i32, j: i32) -> f32 { return f32(textureLoad(src, vec2i(clamp(i, 0, i32
 // forest under the treeline, granite above and on cliffs, the season's snow; the sun and the sky; a haze toward the
 // horizon's sky), a its cover (0: sky). Re-made every frame in the aerial pass (≈ 0.03 ms); the water reads it at its
 // reflected ray and mixes it over the sky.
-export const REFLECT = Object.freeze({ az: 256, bins: 16, maxDeg: 35, steps: 192, t0: 12, grow: 1.047 });
+// crown: the upright crowns' sun gain at a low sun (forest only; lowDeg: the sun's heights over which it fades out)
+export const REFLECT = Object.freeze({ az: 256, bins: 16, maxDeg: 35, steps: 192, t0: 12, grow: 1.047, crown: 4.0, lowDeg: Object.freeze([6, 22]) });
 export const REFLECT_READ = `
 fn reflectedLand(R: vec3f) -> vec4f {
   let e = asin(clamp(R.y, 0.0, 1.0));
@@ -1060,7 +1061,16 @@ var<workgroup> first: array<atomic<u32>, ${REFLECT.bins}>;
     let snow = snowCover(elev, n, 0.0, xz, TU.season.x);   // the summer snow (v2/terrain/snow.js), as the land's
     var A = mix(${v3(ALBEDO.forest)} * 1.3, ${v3(ALBEDO.rock)}, rockW);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
-    var col = A * (sunE * max(dot(n, s), 0.0) + eSky * (0.5 + 0.5 * n.y)) / PI;
+    // the forest's crowns stand upright: at a low sun behind the eye they catch it face-on whatever the slope under them, and the
+    // drawn crowns (render/forest.js: the needles' wrapped sun, their sunlit side lifted) read several times the canopy's flat
+    // albedo then. The slope's cosine alone left a sunlit ridge black in the water at golden hour (the drawn ridge gold above
+    // it). The lit share of a crown seen from the mirror point is (1 + cos phase) / 2, × REFLECT.crown by the low sun
+    // (lowDeg); never below the slope's own term, so a high sun and a backlit ridge mirror as before
+    let lowS = 1.0 - smoothstep(${Math.sin(REFLECT.lowDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(REFLECT.lowDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
+    let sH = normalize(vec2f(s.x, s.z) + vec2f(1e-5, 0.0));
+    let crown = sqrt(max(1.0 - s.y * s.y, 0.0)) * (0.5 - 0.5 * dot(dir, sH)) * ${REFLECT.crown.toFixed(2)} * lowS * step(0.0, s.y);
+    let sunK = mix(max(dot(n, s), 0.0), max(max(dot(n, s), 0.0), crown), (1.0 - rockW) * (1.0 - snow));
+    var col = A * (sunE * sunK + eSky * (0.5 + 0.5 * n.y)) / PI;
     // the air over the mirrored path: the same medium as the terrain's aerial perspective (v2's extinction at the
     // lake's altitude, the horizon sky in that azimuth as the in-scattered light), then v1's mirror haze (src/water-
     // reflect.js hazeM 9 km): the reflected land fades toward the sky it stands under, so a far shore mirrors soft and
