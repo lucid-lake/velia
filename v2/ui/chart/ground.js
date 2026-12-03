@@ -110,13 +110,45 @@ export const FAR = Object.freeze({
   reliefM: Object.freeze([2000, 10000]),   // m past the extent: the sheets' sharp relief to the far ground's soft one
   buff: Object.freeze([218, 207, 182]), urban: Object.freeze([208, 200, 188]), still: Object.freeze([164, 214, 228]),
 });
+// The seam (the far ground against the lake's sheets at the extent's west and east edges): a band SEAM.m wide inside each edge, the
+// far ground with its alpha 1 at the edge to 0 inward (0 on water: the sheets' own lake shows), drawn over the sheets, so the sheets'
+// relief passes into the far ground's with no step at any zoom
+export const SEAM = Object.freeze({ m: 1500 });
+// a seam band from a muted far raster (RGBA w × h over box at mpp) and its cover: side 'e' or 'w' → { w, h, box, mpp, data }
+export function seamBand(data, cls, w, h, side, { box = FAR.box, mpp = FAR.mpp, extent = EXTENT.box, m = SEAM.m } = {}) {
+  const ex = side === 'e' ? extent.x1 : extent.x0, bx0 = side === 'e' ? ex - m : ex, i0 = Math.round((bx0 - box.x0) / mpp), bw = Math.round(m / mpp);
+  const out = new Uint8ClampedArray(bw * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < bw; x++) {
+    const s = (y * w + i0 + x) * 4, o = (y * bw + x) * 4, wx = box.x0 + (i0 + x + 0.5) * mpp;
+    out[o] = data[s]; out[o + 1] = data[s + 1]; out[o + 2] = data[s + 2];
+    const k = smooth(0, 1, 1 - Math.abs(wx - ex) / m);
+    out[o + 3] = cls[y * w + i0 + x] === 1 ? 0 : Math.round(255 * k);
+  }
+  return { w: bw, h, mpp, box: { x0: box.x0 + i0 * mpp, z0: box.z0, x1: box.x0 + (i0 + bw) * mpp, z1: box.z0 + h * mpp }, data: out };
+}
+// a resort's sharp ground patch (12 m, painted by bakeFar): muted as the far ground by its distance past the extent, its alpha 0 at
+// its own edges (edgeM) and on Tahoe's water inside the extent (the lake's sheet shows its depths), so it melts into what lies under it
+export function finishPatch(data, cls, w, h, { box, mpp, extent = EXTENT.box, paper = GROUND_PALETTES[PALETTE].sand, edgeM = 400 }) {
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0), ez = Math.min(z - box.z0, box.z1 - z);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0), o = (y * w + x) * 4;
+      const k = wideMute(Math.hypot(dx, dz));
+      for (let c = 0; c < 3; c++) data[o + c] = Math.round(data[o + c] + (paper[c] - data[o + c]) * k);
+      const inside = dx === 0 && dz === 0, a = smooth(0, edgeM, Math.min(ez, wx - box.x0, box.x1 - wx));
+      data[o + 3] = inside && cls[y * w + x] === 1 ? 0 : Math.round(255 * a);
+    }
+  }
+  return data;
+}
 // one far raster: heights hgt (m over the lake, true), cover cls (build_tahoe.py's classes: 1 water, 2 urban, 3 open, 4 rock,
 // 5 forest, 6 shrub, 7 grass, 8 wet, 9 snow), w × h over box at mpp → RGBA (opaque), not yet muted
-export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette = PALETTE, G = GROUND, extent = EXTENT.box, F = FAR }) {
+// nearSoftM: the near relief's slope distance (the sheets' 48 m; a resort's patch a finer 24 m: its edges fade, it need not match them)
+export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette = PALETTE, G = GROUND, extent = EXTENT.box, F = FAR, nearSoftM = null }) {
   // the relief: near the extent its slope over the sheets' own ground distance (their soft pixels at the lake sheet's 16 m: ±48 m), so
   // its light matches theirs at the extent's edge (no seam); from F.reliefM out the palette's soft pixels at this scale (softer: distance)
   const pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette, L = pal.lightDir;
-  const Rn = Math.max(1, Math.round(((pal.soft ?? 1) * SHEETS.lake.mpp) / mpp)), Rf = Math.max(1, pal.soft ?? 1);
+  const Rn = Math.max(1, Math.round((nearSoftM ?? (pal.soft ?? 1) * SHEETS.lake.mpp) / mpp)), Rf = Math.max(1, pal.soft ?? 1);
   const out = new Uint8ClampedArray(w * h * 4), inv2 = 1 / (2 * mpp);
   const H = (x, y) => hgt[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
   const W = (x, y) => cls[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)] === 1;
