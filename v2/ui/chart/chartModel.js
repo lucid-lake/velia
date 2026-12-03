@@ -255,7 +255,10 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
+  const FAR = 600;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
   for (const l of cand) {
+    const far = [[l.x, l.z], ...(l.alt ?? [])].every(([x, z]) => { toPx(x, z, q); return q[0] < left - FAR || q[0] > w + FAR || q[1] < -FAR || q[1] > h + FAR; });
+    if (far) { out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false }); continue; }   // the whole lake's far names: no sprite, no spot search
     const m = measure(l), a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
     let placed = null, first = null;
     // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
@@ -278,7 +281,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     const at = placed ?? first;
     out.push({ id: l.id, x: at[0], y: at[1], w: m.w, h: m.h, shown: !!placed, align: placed ? placed[2] : l.align });
   }
-  for (const l of labels) if (!out.some((o) => o.id === l.id)) out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false });
+  const seen = new Set(out.map((o) => o.id));
+  for (const l of labels) if (!seen.has(l.id)) out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false });
   return out;
 }
 
