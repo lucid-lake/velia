@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { steadyWind } from '../../src/sim/boat.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { createTessie } from '../sim/tessie.js';
-import { createTessiePlayer, REPEAT_LINE, SKILL_LINES, PLAYER } from '../living/tessiePlayer.js';
+import { createTessiePlayer, REPEAT_LINE, SKILL_LINES, PASSIVE_LINE, PLAYER } from '../living/tessiePlayer.js';
 import { createBusyLake } from '../living/busyLake.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { BOUNTY } from '../sim/tessieBounty.js';
@@ -64,7 +64,7 @@ function lakeRig() {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
   const sim = createTessie({ seed: 1, depthAt: deep });
   const plugin = { sim, render: { ready: true }, playing: false, revenge: null, boatFor: null, playDip: 1 };
-  const storage = memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp: 600, ranks: { dash: 1, lure: 1, sonar: 1, surge: 1 } }) });
+  const storage = memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp: 600, ranks: { dash: 1, sonar: 1, lure: 1, nimble: 1, pounce: 1 } }) });
   const P = createTessiePlayer({ plugin, B, depthAt: deep, headless: true, veil: () => {}, storage, rpg: true, busy: () => L, day: () => '2026-07-04' });
   const at = { x: 2000, z: 2000 }, bb = { x: B.state.x, z: B.state.z, heading: 0, speed: 0 }, view = { x: at.x, z: at.z + 40, yaw: 0, hHalf: 0.6 };
   sim.ambush(at.x, at.z, 0, 0.2); sim.hunt(false);
@@ -74,8 +74,8 @@ function lakeRig() {
   assert.ok(P.become('swap').ok);
   const step = (secs) => { for (let k = 0; k < Math.round(secs / DT); k++) { const th = P.threat(); L.post(S, DT, t, { hour: 13, others: th ? [th] : [] }); t += DT; sim.step(DT, { playing: true, boat: bb, view }); P.step(DT); } };
   const place = (b, d, a) => { const c = sim.state.centre, q = b.phys.state; q.x = c[0] + Math.sin(a) * d; q.z = c[1] - Math.cos(a) * d; };
-  // a Tail Surge knocks the first boat (laid upright 5 m off her side): a real wreck
-  const wreck = (b) => { assert.equal(P.pressSlot('surge'), 'fire'); step(1.0); place(b, 6.5, Math.PI / 2); b.phys.state.heel = 0; b.phys.p = 0; step(1.5); assert.ok(b.knock, 'knocked down'); };
+  // Pounce's slap knocks the first boat (laid upright 4 m off her side, by her back half): a real wreck
+  const wreck = (b) => { place(b, 4, Math.PI / 2 + 0.4); b.phys.state.heel = 0; b.phys.p = 0; step(0.1); assert.equal(P.stats().log.pounce?.move, 'slap', `the slap fires (${JSON.stringify(P.stats().log.pounce)})`); step(2.4); assert.ok(b.knock, 'knocked down'); };
   return { P, L, sim, step, place, wreck };
 }
 
@@ -98,12 +98,14 @@ test('the next boat: 6 s after a wreck with no fresh boat within 220 m, one is l
   assert.equal(q.P.stats().log.reach?.next, undefined, 'a boat 100 m off: no cheat');
 });
 
-test('a slot press that does nothing says why once: Breach with no boat ahead, a locked skill out of free tries', () => {
-  const { P, step } = halcyonRig();   // the Halcyon 180 m off: nothing within the Breach's 60 m
+test('a slot press that does nothing says why once: a passive (4 or 5) once ever, a locked skill out of free tries', () => {
+  const { P, step } = halcyonRig();
   step(1);
-  assert.equal(P.pressSlot('breach'), 'idle', 'nothing to run at');
-  assert.equal(P.bounty.state().trials.breach, 5, 'no free try spent');
-  assert.ok(P.stats().tipsWant.includes(SKILL_LINES.breachNone.kind), 'the reason asked of the skipper\'s line');
+  assert.equal(P.pressSlot('pounce'), 'idle', 'a passive: the press does nothing');
+  assert.equal(P.pressSlot('nimble'), 'idle');
+  assert.equal(P.bounty.state().trials.pounce, 5, 'no free try spent');
+  assert.ok(P.stats().tipsWant.includes(PASSIVE_LINE.kind), 'one line asked of the skipper\'s line');
+  assert.equal(P.stats().log.passive, 2);
   for (let i = 0; i < 5; i++) P.bounty.trial('lure');
   assert.equal(P.pressSlot('lure'), 'idle', 'no free try left: locked');
   assert.ok(P.stats().tipsWant.includes(SKILL_LINES.locked.kind));

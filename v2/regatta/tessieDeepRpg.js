@@ -3,8 +3,10 @@
 // Regatta's chunk, which a phone loads, carries none of the RPG's code (v2/tests/regatta-no-rpg.test.mjs walks its static imports).
 //   actsOf(ranks) → null | [{ kind: 'dash' } | { kind: 'surge', row, waveS, heel, side } | { kind: 'breach', waveS, heel, side }]
 //     (heel(d, row) → the wave's heel at d m, deg; side(b, at) → the side it heels the boat to: v2/sim/tessieSurge.js)
+//     skills v2: Pounce rank 1+ gives the slap act (the Tail Surge's wave at Pounce's ring), rank 3+ the breach act
 //   actsFrom(storage) → actsOf(the bounty save's ranks), read-only (v2/sim/tessieBounty.js readRanks)
-import { SURGE, SURGE_RANKS, surgeHeel, awaySide } from '../sim/tessieSurge.js';
+import { SURGE, surgeHeel, awaySide } from '../sim/tessieSurge.js';
+import { POUNCE_RANKS } from '../sim/tessiePounce.js';
 import { readRanks } from '../sim/tessieBounty.js';
 import { DEACT } from './tessieDeep.js';
 
@@ -12,8 +14,9 @@ export function actsOf(ranks) {
   if (!ranks) return null;
   const out = [];
   if ((ranks.dash ?? 0) >= DEACT.dashRank) out.push({ kind: 'dash' });
-  if ((ranks.surge ?? 0) >= 1) out.push({ kind: 'surge', row: SURGE_RANKS[Math.min(4, ranks.surge)], waveS: SURGE.waveS, heel: surgeHeel, side: awaySide });
-  if ((ranks.breach ?? 0) >= 1) out.push({ kind: 'breach', waveS: DEACT.waveRiseS, heel: surgeHeel, side: awaySide });
+  const p = Math.min(4, ranks.pounce ?? 0);
+  if (p >= 1) out.push({ kind: 'surge', row: POUNCE_RANKS[p], waveS: SURGE.waveS, heel: surgeHeel, side: awaySide });
+  if (p >= 3) out.push({ kind: 'breach', waveS: DEACT.waveRiseS, heel: surgeHeel, side: awaySide });
   return out.length ? out : null;
 }
 

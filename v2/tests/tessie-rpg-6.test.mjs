@@ -27,7 +27,7 @@ const WATERS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.j
 const BIRTHPLACES = birthplaceRows(WATERS);
 const DEG = Math.PI / 180, DT = 1 / 30, deep = () => 40, WIND_FROM = 225;
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), map: m }; };
-const atXp = (xp) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, lure: 4 } }) });   // lure 4: every level here has the points
+const atXp = (xp) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, sonar: 1, lure: 4 } }) });   // lure 4: every level here has the points
 
 function lake() {
   const L = createBusyLake({ seed: 1, birthplaces: BIRTHPLACES, depthAt: deep, windAt: steadyWind(6, WIND_FROM), tier: 'full', starts: [] });
@@ -249,7 +249,7 @@ test('a set completed: + 25 XP once, its legend line asked once on the skipper\'
 });
 
 test('the save: a phase 1–3 save (no anchored, rival or paddle rows) reads whole; no point lost; the shape is unchanged', () => {
-  const old = { _v: 2, xp: 340, ranks: { dash: 2, lure: 1 }, trials: { lure: 5, sonar: 3, surge: 5, breach: 5 }, sets: [],
+  const old = { _v: 3, xp: 340, ranks: { dash: 2, sonar: 1 }, trials: { sonar: 3, lure: 5, pounce: 5 }, sets: [],
     byType: { sail: { wrecked: 9, splashed: 0, first: '2026-11-24', deepestM: 9.4, unseen: 2, fastestS: null }, kayak: { wrecked: 0, splashed: 3 } } };
   const { save, migrated } = migrate(JSON.stringify(old), null);
   assert.equal(migrated, false, 'the same _v: no migration needed');

@@ -25,7 +25,7 @@ test('the XP bar\'s reading from the bounty: the share inside the level, "have /
 });
 
 test('a wreck scored moves the bar: more XP inside the level, then a new level starts the bar again with a point waiting', () => {
-  const T = createTessieBounty({ storage: memStore({ [BOUNTY.key]: JSON.stringify({ _v: 2, xp: 66, ranks: { dash: 1, lure: 1, sonar: 1, surge: 1 } }) }) });
+  const T = createTessieBounty({ storage: memStore({ [BOUNTY.key]: JSON.stringify({ _v: 3, xp: 66, ranks: { dash: 1, sonar: 1, lure: 1, nimble: 1 } }) }) });
   const a = xpBar(T.legend()); assert.equal(a.level, 4); assert.equal(a.points, 0); assert.equal(a.have, 21);
   const r = T.score({ kind: 'glass', depthM: 2 }, { day: '2026-07-04' });
   assert.ok(r && r.levels.length >= 1, 'a first glass boat wreck crosses level 5');

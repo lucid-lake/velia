@@ -56,35 +56,36 @@ test('levels and points: one point a level, reported as the levels crossed; the 
   scoreInto(s, { kind: 'sail' }); assert.equal(s.level, 20, 'never past 20'); assert.equal(s.points, 19);
 });
 
-test('the unlock order (Lure → Sonar → Surge → Breach), the cap at rank 4, an unlock costs a point, Dash rank 1 free: 19 ranks to buy', () => {
-  const s = normalise({ _v: 1, xp: xpAt(20) });
+test('the unlock order (Dash → Sonar → Lure → Nimble → Pounce), the cap at rank 4, an unlock costs a point, Dash rank 1 free: 19 ranks to buy', () => {
+  assert.deepEqual(SKILL_ORDER, ['dash', 'sonar', 'lure', 'nimble', 'pounce']);
+  const s = normalise({ _v: 3, xp: xpAt(20) });
   assert.equal(s.points, 19); assert.equal(s.ranks.dash, 1);
-  assert.equal(canSpend(s, 'sonar'), 'order'); assert.equal(canSpend(s, 'breach'), 'order');
-  assert.equal(spendInto(s, 'sonar').ok, false);
-  assert.equal(spendInto(s, 'lure').ok, true); assert.equal(s.points, 18);
-  assert.equal(canSpend(s, 'sonar'), null);
-  for (const id of ['sonar', 'surge', 'breach']) assert.ok(spendInto(s, id).ok, id);
+  assert.equal(canSpend(s, 'lure'), 'order'); assert.equal(canSpend(s, 'pounce'), 'order');
+  assert.equal(spendInto(s, 'lure').ok, false);
+  assert.equal(spendInto(s, 'sonar').ok, true); assert.equal(s.points, 18);
+  assert.equal(canSpend(s, 'lure'), null);
+  for (const id of ['lure', 'nimble', 'pounce']) assert.ok(spendInto(s, id).ok, id);
   assert.equal(s.points, 15);
   let bought = 4;
   for (const id of SKILL_ORDER) while (spendInto(s, id).ok) bought++;
   assert.equal(bought, 19); assert.equal(s.points, 0);
   for (const id of SKILL_ORDER) { assert.equal(s.ranks[id], 4); assert.equal(canSpend(s, id), 'max'); }
-  const t = normalise({ _v: 1, xp: 0 }); assert.equal(canSpend(t, 'lure'), 'points'); assert.equal(canSpend(t, 'dash'), 'points'); assert.equal(canSpend(t, 'nope'), 'unknown');
+  const t = normalise({ _v: 3, xp: 0 }); assert.equal(canSpend(t, 'sonar'), 'points'); assert.equal(canSpend(t, 'dash'), 'points'); assert.equal(canSpend(t, 'nope'), 'unknown');
 });
 
 test('a point is never lost: points are earned − spent on every read, whatever the save says', () => {
   const s = normalise({ _v: 1, xp: xpAt(6), points: 0, ranks: { dash: 2 } });   // a save that wrote points 0 by mistake
   assert.equal(s.level, 6); assert.equal(s.points, 4, 'level 6: 5 earned, 1 spent on Dash');
-  const t = normalise({ _v: 1, xp: xpAt(3), ranks: { dash: 4, lure: 4, sonar: 4 } });   // more ranks than levels (hand-edited): refunded from the top
+  const t = normalise({ _v: 3, xp: xpAt(3), ranks: { dash: 4, sonar: 4, lure: 4 } });   // more ranks than levels (hand-edited): refunded from the top
   assert.equal(t.points, 0); assert.ok(t.points >= 0); assert.equal(t.level - 1, Object.values(t.ranks).reduce((a, b) => a + b, 0) - 1);
-  const u = normalise({ _v: 1, xp: xpAt(10), ranks: { dash: 1, lure: 0, sonar: 3 } });   // a rank past a locked slot: refunded
-  assert.equal(u.ranks.sonar, 0); assert.equal(u.points, 9);
+  const u = normalise({ _v: 3, xp: xpAt(10), ranks: { dash: 1, sonar: 0, lure: 3 } });   // a rank past a locked slot: refunded
+  assert.equal(u.ranks.lure, 0); assert.equal(u.points, 9);
   const v = normalise({ _v: 1, xp: -5, ranks: { dash: 0 } }); assert.equal(v.xp, 0); assert.equal(v.ranks.dash, 1); assert.equal(v.points, 0);
   // through the store: score, spend, read again: earned − spent each time
   const st = memStore(), T = createTessieBounty({ storage: st });
   for (let i = 0; i < 12; i++) T.score({ kind: 'sail', depthM: 3 }, { day: '2026-11-26' });
   const a = T.state(); assert.equal(a.points, a.level - 1);
-  assert.ok(T.spend('lure').ok); const b = T.state(); assert.equal(b.points, a.points - 1); assert.equal(b.ranks.lure, 1);
+  assert.ok(T.spend('sonar').ok); const b = T.state(); assert.equal(b.points, a.points - 1); assert.equal(b.ranks.sonar, 1);
   const j = JSON.parse(st.map.get(BOUNTY.key)); j.points = 0; st.setItem(BOUNTY.key, JSON.stringify(j));   // a stale writer
   assert.equal(T.state().points, b.points, 'a stale points field is repaired on the next read');
 });
@@ -109,8 +110,9 @@ test('the save round trip: _v, every field kept, a fresh holder reads the same; 
   T.score({ kind: 'kayak', splash: true }, { day: '2026-11-27' });
   T.spend('dash');
   const raw = JSON.parse(st.map.get(BOUNTY.key));
-  assert.equal(raw._v, 2, '_v 2 since the free trials');
-  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'points', 'ranks', 'sets', 'trials', 'xp']);
+  assert.equal(raw._v, 3, '_v 3 since skills v2');
+  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'sets', 'trials', 'xp']);
+  assert.deepEqual(Object.keys(raw.ranks), ['dash', 'sonar', 'lure', 'nimble', 'pounce']); assert.deepEqual(Object.keys(raw.trials), ['sonar', 'lure', 'pounce'], 'Nimble has no free tries');
   assert.deepEqual(raw.byType.glass, { wrecked: 1, splashed: 0, first: '2026-11-26', deepestM: 9.6, unseen: 1, fastestS: 4.2 });
   assert.equal(raw.byType.kayak.first, '2026-11-27');
   const U = createTessieBounty({ storage: st });
@@ -138,10 +140,29 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.equal(b.rows[4].t, '◇ The set · 2 of 4'); assert.equal(b.rows[4].got, false);
   assert.match(b.label, /^Emerald Bay<i>2 of 4<\/i>$/);
   assert.match(b.lead, /Level 2 · 17 \/ 25 XP · 1 point to spend/);
-  assert.deepEqual(k.rows.map((r) => [r.id, r.press]), [['dash', true], ['lure', true], ['sonar', false], ['surge', false], ['breach', false]]);
-  assert.match(k.rows[2].g, /after Lure/);
-  assert.equal(P.press('sonar'), false, 'out of order: nothing spent');
-  assert.equal(P.press('lure'), true); assert.equal(P.press('lure'), false, 'no point left');
+  assert.deepEqual(k.rows.map((r) => [r.id, r.press]), [['dash', true], ['sonar', true], ['lure', false], ['nimble', false], ['pounce', false]]);
+  assert.match(k.rows[2].g, /after Sonar/);
+  assert.equal(P.press('lure'), false, 'out of order: nothing spent');
+  assert.equal(P.press('sonar'), true); assert.equal(P.press('sonar'), false, 'no point left');
   [, , k] = P.views();
-  assert.equal(T.state().ranks.lure, 1); assert.equal((k.rows[1].t.match(/pip on/g) ?? []).length, 1); assert.equal(k.rows.every((r) => !r.press), true);
+  assert.equal(T.state().ranks.sonar, 1); assert.equal((k.rows[1].t.match(/pip on/g) ?? []).length, 1); assert.equal(k.rows.every((r) => !r.press), true);
+});
+
+test('skills v2 migration: a _v 2 save keeps its bounty, XP, level, sets and Dash ranks; every other rank comes back as a point, said once', () => {
+  const old = { _v: 2, xp: xpAt(8), byType: { sail: { wrecked: 6, splashed: 0, first: '2026-11-26', deepestM: 9, unseen: 2, fastestS: 3 } }, ranks: { dash: 2, lure: 3, sonar: 2, surge: 0, breach: 0 }, trials: { lure: 0, sonar: 1, surge: 2, breach: 5 }, sets: ['emerald'] };
+  const m = migrate(JSON.stringify(old), null);
+  assert.equal(m.migrated, true); assert.equal(m.save._v, 3);
+  assert.equal(m.save.xp, old.xp); assert.equal(m.save.level, 8); assert.deepEqual(m.save.sets, ['emerald']); assert.equal(m.save.byType.sail.wrecked, 6);
+  assert.deepEqual(m.save.ranks, { dash: 2, sonar: 0, lure: 0, nimble: 0, pounce: 0 });
+  assert.equal(m.save.points, 6, 'level 8: 7 earned, 1 spent on Dash rank 2');
+  assert.equal(m.save.moved, 5, 'Lure 3 + Sonar 2 came back');
+  assert.deepEqual(m.save.trials, { sonar: 5, lure: 5, pounce: 5 });
+  // through the store: written once as _v 3, the line's count cleared once said
+  const st = memStore({ [BOUNTY.key]: JSON.stringify(old) }), T = createTessieBounty({ storage: st });
+  assert.equal(T.state().moved, 5); assert.equal(JSON.parse(st.map.get(BOUNTY.key))._v, 3);
+  assert.equal(T.clearMoved(), true); assert.equal(T.state().moved, 0); assert.equal(T.clearMoved(), false);
+  // a _v 1 save and a save with no _v migrate the same way; a newer one is frozen
+  assert.equal(migrate(JSON.stringify({ ...old, _v: 1 }), null).save.moved, 5);
+  assert.equal(migrate(JSON.stringify({ xp: 40, ranks: { dash: 1, lure: 1 } }), null).save.moved, 1);
+  assert.equal(migrate(JSON.stringify({ ...old, _v: 4 }), null).frozen, true);
 });

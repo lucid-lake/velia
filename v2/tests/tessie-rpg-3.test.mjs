@@ -27,7 +27,7 @@ const BIRTHPLACES = birthplaceRows(WATERS);
 const DEG = Math.PI / 180, DT = 1 / 30, deep = () => 40, WIND_FROM = 225;
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 // level 5 by default (4 points): today's sight rules (phase 6: the lake grows wary from level 6)
-const save = (ranks, trials = null, xp = 70) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, ...ranks }, ...(trials ? { trials } : {}) }) });
+const save = (ranks, trials = null, xp = 70) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, sonar: 1, ...ranks }, ...(trials ? { trials } : {}) }) });
 const offTo = (b, p) => Math.abs(wrap(Math.atan2(p.x - b.x, -(p.z - b.z)) - b.heading));
 
 // the busy lake with its boats out (the first tick spawns them), the Halcyon's state far away
@@ -70,9 +70,9 @@ function rig({ storage, at, heading = 0, traffic = () => [], tour = () => null, 
   return { P, sim, world, step, her: () => sim.state.nose };
 }
 
-test('the rank tables: Lure 120/150/180/210 m, curious 12/15/18/21 s, every 20 s; Sonar 300/360/420/480 m, marks 8/10/12/14 s, every 25 s (rank 4: 15 s)', () => {
-  assert.deepEqual(LURE_RANKS.slice(1).map((r) => [r.rangeM, r.curiousS, r.everyS, r.halcyon]), [[120, 12, 20, false], [150, 15, 20, false], [180, 18, 20, false], [210, 21, 20, true]]);
-  assert.deepEqual(SONAR_RANKS.slice(1).map((r) => [r.rangeM, r.markS, r.everyS, r.tail]), [[300, 8, 25, false], [360, 10, 25, false], [420, 12, 25, true], [480, 14, 15, true]]);
+test('the rank tables: Lure 120/150/180/210 m, 2/3/4/6 boats, look 60/45/35/25 m for 15/20/25/30 s, every 20 s; Sonar 300/360/420/480 m, marks 8/10/12/14 s, every 25 s (rank 4: 15 s)', () => {
+  assert.deepEqual(LURE_RANKS.slice(1).map((r) => [r.rangeM, r.boats, r.lookM, r.curiousS, r.everyS, r.tack, r.halcyon]), [[120, 2, 60, 15, 20, false, false], [150, 3, 45, 20, 20, false, false], [180, 4, 35, 25, 20, true, false], [210, 6, 25, 30, 20, true, true]]);
+  assert.deepEqual(SONAR_RANKS.slice(1).map((r) => [r.rangeM, r.markS, r.everyS, r.seen, r.tail]), [[300, 8, 25, false, false], [360, 10, 25, true, false], [420, 12, 25, true, true], [480, 14, 15, true, true]]);
   for (const r of [...LURE_RANKS.slice(1), ...SONAR_RANKS.slice(1)]) assert.ok(Math.abs(r.activeS + r.cooldownS - r.everyS) < 1e-9, 'the slot ring: amber then dim, from the press to ready = everyS');
   // the slot rings: a press fires once, then nothing until everyS has passed
   const S = createSkills(RPG_SKILLS_TABLE);
@@ -153,7 +153,7 @@ test('a boat that saw her is not lured (fleeing); a boat out of range is not; th
   L.lay(b2.id, { x: at.x + 110, z: at.z, heading: 0 }); step(0.1);
   assert.equal(P.pressSlot('lure'), 'fire');
   const log = P.stats().log.lure;
-  assert.equal(log.rangeM, 120); assert.equal(log.curiousS, 12);
+  assert.equal(log.rangeM, 120); assert.equal(log.curiousS, 15);
   assert.ok(log.ids.includes(b1.id), 'the boat that has not seen her is lured');
   assert.ok(!log.ids.includes(b2.id), 'the boat that saw her 0.4 s ago is not');
   assert.equal(b2.curious, null);
@@ -168,9 +168,9 @@ test('a boat that saw her is not lured (fleeing); a boat out of range is not; th
   const t0 = world4.t;
   r3.P.pressSlot('lure');
   const l3 = r3.P.stats().log.lure;
-  assert.equal(l3.rangeM, 180); assert.equal(l3.curiousS, 18);
+  assert.equal(l3.rangeM, 180); assert.equal(l3.curiousS, 25);
   assert.ok(l3.ids.includes(c4.id), 'rank 3: 170 m is inside its 180 m');
-  assert.ok(Math.abs(c4.curious.until - t0 - 18) < 0.1, `curious for 18 s (${(c4.curious.until - t0).toFixed(2)})`);
+  assert.ok(Math.abs(c4.curious.until - t0 - 25) < 0.1, `curious for 25 s (${(c4.curious.until - t0).toFixed(2)})`);
 });
 
 test('the kayakers turn toward a lure and stop near it; a spooked one does not', () => {
@@ -269,10 +269,10 @@ test('rank 4 also lures the Halcyon: her skipper turns toward the ring instead o
   const r1 = rig({ storage: save({ lure: 3 }), at, world });
   r1.step(0.1); r1.P.pressSlot('lure');
   assert.ok(!r1.P.stats().log.lure.ids.includes('halcyon'), 'rank 3: the skipper keeps fleeing');
-  const r4 = rig({ storage: save({ lure: 4 }), at, world: lake() });
+  const r4 = rig({ storage: save({ lure: 4 }, null, 270), at, world: lake() });
   r4.step(0.1); r4.P.pressSlot('lure');
   assert.ok(r4.P.stats().log.lure.ids.includes('halcyon'), `rank 4: the Halcyon is lured (${JSON.stringify(r4.P.stats().log.lure)})`);
   assert.equal(r4.P.stats().rpg.halcyonLure, true);
-  r4.step(21.2);
-  assert.equal(r4.P.stats().rpg.halcyonLure, false, 'curious 21 s, then the flee again');
+  r4.step(30.2);
+  assert.equal(r4.P.stats().rpg.halcyonLure, false, 'curious 30 s, then the flee again');
 });

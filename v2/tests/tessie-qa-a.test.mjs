@@ -1,5 +1,5 @@
-// The Tessie RPG's QA round A (?tessierpg=1): a boat is wrecked once per grace, whatever the path (the bite, the fall, the Tail Surge's
-// slap, the Breach's beside-wave); the Breach never runs at a boat in its grace; one bounty for the page in a private window; the
+// The Tessie RPG's QA round A (?tessierpg=1): a boat is wrecked once per grace, whatever the path (the bite, the fall, Pounce's slap
+// and its leap's beside-wave); Pounce never leaps at a boat in its grace; one bounty for the page in a private window; the
 // fastest record from a ping or a lure; a newer save is never written over; a free trial is spent only when the skill touched a boat;
 // "Tessie's up." jumps the 20 s gap; a swap back mid-skill clears it. Behaviour only, on the real sims. Run: npm run test:v2
 import test from 'node:test';
@@ -21,7 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BIRTHPLACES = birthplaceRows(JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')));
 const DT = 1 / 30, DEG = Math.PI / 180, KN = 0.514444, deep = () => 40;
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { map: m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const save = (ranks, trials = null, xp = 1045) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, lure: 1, sonar: 1, surge: 1, ...ranks }, ...(trials ? { trials } : {}) }) });
+const save = (ranks, trials = null, xp = 1045) => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp, ranks: { dash: 1, sonar: 1, lure: 1, nimble: 1, ...ranks }, ...(trials ? { trials } : {}) }) });
 
 function lake(ms = 6) {
   const L = createBusyLake({ seed: 1, birthplaces: BIRTHPLACES, depthAt: deep, windAt: steadyWind(ms, 225), tier: 'full', starts: [] });
@@ -62,14 +62,14 @@ function alone(world, keep) { for (const b of world.L.liveBoats) if (b !== keep)
 const entry = (b) => { const q = b.phys.state; return { id: b.id, kind: 'sail', x: q.x, z: q.z, heading: q.heading, L: 8.5, B: 3 }; };
 
 // ---- finding 1: one wreck per grace ----
-test('the Halcyon bitten, then a Tail Surge within 1 s (wind 7 m/s): wrecked once, not twice; the slap only heels her', () => {
+test('the Halcyon bitten, then beside her tail within 1 s (wind 7 m/s): wrecked once, not twice; Pounce never slaps a boat in its grace', () => {
   for (const delay of [0, 0.4, 1.0]) {
     const wind = { pattern: null, base: { dirDeg: 200, speedMs: 7 }, setLevel() { return 1; }, sample(x, z, t) { const v = steadyWind(7, 200)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
     const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
     for (let i = 0; i < 300; i++) B.step?.(DT);
     const sim = createTessie({ seed: 1, depthAt: deep });
     const plugin = { sim, render: { ready: true }, playing: false, revenge: null, boatFor: null, playDip: 1 };
-    const P = createTessiePlayer({ plugin, B, depthAt: deep, headless: true, veil: () => {}, storage: save({ surge: 1 }), rpg: true, day: () => '2026-07-04' });
+    const P = createTessiePlayer({ plugin, B, depthAt: deep, headless: true, veil: () => {}, storage: save({ pounce: 1 }), rpg: true, day: () => '2026-07-04' });
     const at = { x: B.state.x + 30, z: B.state.z + 30 };
     const b0 = () => ({ x: B.state.x, z: B.state.z, heading: B.state.heading, speed: B.state.u ?? 0 });
     sim.ambush(at.x, at.z, -Math.PI * 0.75, 0.2); sim.hunt(false);
@@ -81,13 +81,11 @@ test('the Halcyon bitten, then a Tail Surge within 1 s (wind 7 m/s): wrecked onc
     P.pin({ nose: 0, chase: 'halcyon' });
     let t = 0; while (t < 30 && !P.stats().log.knocks.length) { step(DT); t += DT; }
     assert.equal(P.bounty.state().byType.halcyon.wrecked, 1, `bitten (${t.toFixed(1)} s)`);
-    P.pin(null); step(delay);
-    assert.equal(P.pressSlot('surge'), 'fire');
-    step(4);
+    P.pin(null); step(delay + 4);
     const L = P.stats().log;
-    assert.equal(L.knocks.filter((k) => k.id === 'halcyon').length, 1, `+${delay} s: one knockdown (slap ${JSON.stringify(L.surge?.slap?.knock)})`);
+    assert.equal(L.knocks.filter((k) => k.id === 'halcyon').length, 1, `+${delay} s: one knockdown (slap ${JSON.stringify(L.slap?.slap?.knock)})`);
     assert.equal(P.bounty.state().byType.halcyon.wrecked, 1, `+${delay} s: wrecked once`);
-    assert.equal(L.surge.slap.knock, null, 'the slap never picks a boat in its grace');
+    assert.ok(L.slap?.target !== 'halcyon' && !L.slap?.slap?.knock, 'Pounce never picks a boat in its grace');
   }
 });
 
@@ -105,37 +103,39 @@ test('the pure rules: a boat in its grace never goes over (the slap\'s pick, the
   assert.equal(gb.heelDeg, 35);
 });
 
-test('a Tail Surge knockdown starts the 45 s grace (the corners and the bite skip it after)', () => {
+test('a Pounce slap knockdown starts the 45 s grace (the corners and the bite skip it after)', () => {
   const world = lake(24 * KN);
-  const { P, sim, step } = rig({ storage: save({ surge: 1 }), world });
+  const { P, sim, step } = rig({ storage: save({ pounce: 1 }), world });
   step(0.1);
   const boat = world.L.liveBoats.find((b) => Math.abs(b.phys.state.heel ?? 0) > 14 * DEG) ?? world.L.liveBoats[0];
   alone(world, boat);
-  const c = sim.state.centre, q = boat.phys.state; q.x = c[0] + 8; q.z = c[1];
-  assert.equal(P.pressSlot('surge'), 'fire');
+  const c = sim.state.centre, q = boat.phys.state; q.x = c[0] + 6; q.z = c[1];
   step(3);
-  assert.deepEqual(P.stats().log.surge.slap.over, [boat.id], `over (${JSON.stringify(P.stats().log.surge.slap)})`);
+  assert.equal(P.stats().log.pounce?.move, 'slap', 'it fired itself');
+  assert.deepEqual(P.stats().log.slap.slap.over, [boat.id], `over (${JSON.stringify(P.stats().log.slap.slap)})`);
   assert.equal(P.hits.grace(boat.id, 10), true, 'in its grace after the slap');
   assert.equal(P.hits.grace(boat.id, 60), false, 'out of it 45 s on');
 });
 
-// ---- finding 2: the Breach never runs at a boat in its grace ----
-test('the Breach: breachTarget skips a boat in its grace; a press with only graced boats in reach is a quiet no-op (no trial spent)', () => {
+// ---- finding 2: Pounce never leaps at a boat in its grace ----
+test('the Breach engine skips a boat in its grace; a Dash at a graced boat never leaps (no Pounce free try spent)', () => {
   const her = { x: 0, z: 0, psi: 0 }, a = { id: 'a', kind: 'sail', x: 0, z: -30, heading: 0, L: 8.5, B: 3 }, b = { id: 'b', kind: 'sail', x: 0, z: -50, heading: 0, L: 8.5, B: 3 };
   assert.equal(breachTarget(her, [a, b]).id, 'a');
   assert.equal(breachTarget(her, [a, b], { grace: (id) => id === 'a' }).id, 'b', 'the graced one skipped');
   assert.equal(breachTarget(her, [a, b], { lockId: 'a', grace: (id) => id === 'a' }).id, 'b', 'even when locked');
   assert.equal(breachTarget(her, [a], { grace: () => true }), null);
   const world = lake();
-  const { P, sim, step } = rig({ storage: save({ breach: 0 }, { lure: 5, sonar: 5, surge: 5, breach: 5 }), world });
+  const { P, sim, step } = rig({ storage: save({ pounce: 0 }, { sonar: 5, lure: 5, pounce: 5 }), world });
   step(0.5);
-  const boat = world.L.liveBoats[0]; alone(world, boat); place(boat, sim, 40);
+  const boat = world.L.liveBoats[0]; alone(world, boat); place(boat, sim, 30); boat.phys.state.heading = sim.state.nose.psi + Math.PI / 2;
   step(DT);
   const e = entry(boat);
   assert.ok(P.hits.contact({ x: e.x + 1.5, z: e.z, y: 0 }, [e], 0).hit, 'knocked (its grace from t 0 to 45 s)');
-  assert.equal(P.pressSlot('breach'), 'idle', 'only a graced boat in reach: nothing to run at');
-  assert.equal(P.bounty.state().trials.breach, 5, 'no free trial spent');
-  assert.equal(P.stats().rpg.breachFx, null);
+  assert.equal(P.pressSlot('dash'), 'fire');
+  step(3);
+  assert.equal(P.stats().log.leap, undefined, 'only a graced boat ahead: no leap');
+  assert.equal(P.bounty.state().trials.pounce, 5, 'no free try spent');
+  assert.equal(P.stats().rpg.leapFx, null);
 });
 
 // ---- finding 3: one bounty for the page when the store cannot hold it ----
@@ -151,8 +151,8 @@ test('a private window: the player\'s and the Logbook\'s bounties are one (no st
     assert.ok(play.state().xp > xp0);
     assert.equal(book.state().level, play.state().level, `${name}: the same level`);
     assert.ok(book.state().points >= 1, `${name}: a point to spend`);
-    assert.equal(book.spend('lure').ok, true, `${name}: spending works from the Logbook`);
-    assert.equal(play.state().ranks.lure, 1, `${name}: and the play sees the rank`);
+    assert.equal(book.spend('sonar').ok, true, `${name}: spending works from the Logbook`);
+    assert.equal(play.state().ranks.sonar, 1, `${name}: and the play sees the rank`);
   }
   // the player made the way the page makes it (living/lakePlugins.js: no storage passed, globalThis.localStorage absent)
   const P = createTessiePlayer({ plugin: { sim: createTessie({ seed: 1, depthAt: deep }), render: { ready: true }, playDip: 1 }, B: createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: { pattern: null, base: { dirDeg: 0, speedMs: 5 }, setLevel() { return 1; }, sample: () => ({ vx: 0, vz: 0 }) }, headless: true }), headless: true, rpg: true, storage: null });
@@ -164,10 +164,10 @@ test('a private window: the player\'s and the Logbook\'s bounties are one (no st
 // ---- finding 5: a save of an unknown _v is never written over ----
 test('a save of a newer _v is kept untouched in the store (read in memory, play kept for the session); no _v with XP migrates, XP kept', async () => {
   const { createTessieBounty, migrate } = await import('../sim/tessieBounty.js');
-  const raw = JSON.stringify({ _v: 3, xp: 500, ranks: { dash: 2, lure: 2 }, future: { x: 1 } });
+  const raw = JSON.stringify({ _v: BOUNTY.v + 1, xp: 500, ranks: { dash: 2, sonar: 2 }, future: { x: 1 } });
   const st = memStore({ [BOUNTY.key]: raw }), T = createTessieBounty({ storage: st });
   assert.equal(T.state().xp, 500, 'read as well as it can be');
-  assert.equal(T.state().ranks.lure, 2);
+  assert.equal(T.state().ranks.sonar, 2);
   assert.equal(st.map.get(BOUNTY.key), raw, 'not written on the first read');
   T.score({ kind: 'sail', depthM: 0 });
   assert.ok(T.state().xp > 500, 'the session\'s play kept in memory');
@@ -203,10 +203,10 @@ test('the fastest record: a boat wrecked after a Sonar ping marked it scores fas
 });
 
 // ---- finding 6: a free trial is spent only when the skill touched a boat or a kayak ----
-test('free trials: a Lure, a Sonar ping or a Tail Surge with nothing in range fires and cools but spends no trial; with a boat in range it does', () => {
-  for (const id of ['lure', 'sonar', 'surge']) {
+test('free trials: a Lure or a Sonar ping with nothing in range fires and cools but spends no trial; with a boat in range it does', () => {
+  for (const id of ['lure', 'sonar']) {
     const world = lake();
-    const { P, sim, step } = rig({ storage: save({ lure: 0, sonar: 0, surge: 0 }, { lure: 5, sonar: 5, surge: 5, breach: 5 }, 0), world });
+    const { P, sim, step } = rig({ storage: save({ sonar: 0, lure: 0, nimble: 0 }, { sonar: 5, lure: 5, pounce: 5 }, 0), world });
     step(0.2); alone(world, null);
     assert.equal(P.pressSlot(id), 'fire', `${id}: it fires on nothing`);
     assert.equal(P.bounty.state().trials[id], 5, `${id}: no trial spent on an empty press`);
@@ -218,83 +218,65 @@ test('free trials: a Lure, a Sonar ping or a Tail Surge with nothing in range fi
     assert.equal(P.bounty.state().trials[id], 4, `${id}: a boat in range: one spent`);
   }
   // a ranked (unlocked) skill is unaffected: it fires on nothing, nothing to spend
-  const { P, step } = rig({ storage: save({ lure: 1 }) }); step(0.2);
+  const { P, step } = rig({ storage: save({ lure: 1, nimble: 0 }) }); step(0.2);
   assert.equal(P.pressSlot('lure'), 'fire');
 });
 
-// ---- 8: the swap back mid-skill; the level-up pick on the Breach slot ----
-test('swapped back mid-Breach run: the run and the slow clock end, nothing launches; the cooldown waits and resumes on her return', () => {
+// ---- 8: the swap back mid-Pounce; the level-up pick on Pounce's slot ----
+test('swapped back mid-leap: the arc and the slow clock end, nothing lands; the cooldown waits and resumes on her return', () => {
   const world = lake();
-  const { P, sim, step, plugin } = rig({ storage: save({ breach: 1 }), world });
+  const { P, sim, step, plugin } = rig({ storage: save({ pounce: 1 }), world });
   step(0.3);
-  const boat = world.L.liveBoats[0]; alone(world, boat); place(boat, sim, 55);
-  assert.equal(P.pressSlot('breach'), 'fire');
-  step(1.5);
-  assert.equal(P.stats().ctl.lunge?.phase, 'run', 'mid-run');
-  const t0 = P.stats().rpg.breach.t;
+  const boat = world.L.liveBoats[0]; alone(world, boat); place(boat, sim, 18.5); boat.phys.state.heading = sim.state.nose.psi + Math.PI / 2;
+  assert.equal(P.pressSlot('dash'), 'fire');
+  step(0.6, () => !!P.stats().rpg.leapFx);
+  assert.ok(P.stats().rpg.leapFx, `mid-leap (${JSON.stringify(P.stats().log.pounce)})`);
+  const t0 = P.stats().rpg.pounce.t;
   assert.equal(P.back({ cut: true }), true);
-  assert.equal(P.stats().rpg.breachFx, null, 'the run cleared');
+  assert.equal(P.stats().rpg.leapFx, null, 'the leap cleared');
   assert.equal(P.stats().ctl.lunge, null, 'her lunge ended');
   assert.equal(plugin.playK, 1, 'her clock at 1x');
-  assert.equal(P.releaseSlot('breach'), false, 'a key-up after the swap launches nothing');
   for (let i = 0; i < 10 / DT; i++) P.step(DT);
-  assert.ok(Math.abs(P.stats().rpg.breach.t - t0) < 1e-6, 'the slot\'s clock waits while she is not played');
+  assert.ok(Math.abs(P.stats().rpg.pounce.t - t0) < 1e-6, 'the slot\'s clock waits while she is not played');
   P.swap.step(DT, { on: true, shown: true, distM: 50 });
   assert.ok(P.become('swap').ok);
   step(0.5);
-  assert.equal(P.stats().log.breach.fall, null, 'no fall from the old run');
-  assert.equal(P.stats().ctl.lunge, null, 'no run resumed');
-  assert.equal(P.pressSlot('breach'), 'idle', 'still cooling on her return');
-  const left = BREACH_RANKS[1].everyS - P.stats().rpg.breach.t - (P.stats().rpg.breach.phase === 'cool' ? BREACH_RANKS[1].activeS : 0);
-  step(BREACH_RANKS[1].everyS - t0 - 0.5 - 0.6);
-  assert.notEqual(P.stats().rpg.breach.phase, 'ready', `the cooldown resumed where it was (${left.toFixed(1)} s left at the return)`);
-  step(1.0);
-  assert.equal(P.stats().rpg.breach.phase, 'ready', 'ready once the rest of it ran in play');
+  assert.equal(P.stats().log.leap.fall, null, 'no fall from the old leap');
+  assert.equal(P.stats().ctl.lunge, null, 'no leap resumed');
+  assert.notEqual(P.stats().rpg.pounce.phase, 'ready', 'still cooling on her return');
 });
 
-test('swapped back mid-Surge wind-up: no slap ever lands, no boat heels; the cooldown waits and resumes on her return', () => {
+test('swapped back mid-lift: no slap ever lands, no boat heels; the cooldown waits', () => {
   const world = lake(24 * KN);
-  const { P, sim, step } = rig({ storage: save({ surge: 1 }), world });
+  const { P, sim, step } = rig({ storage: save({ pounce: 1 }), world });
   step(0.1);
   const boat = world.L.liveBoats[0]; alone(world, boat);
-  const c = sim.state.centre, q = boat.phys.state; q.x = c[0] + 9; q.z = c[1];
-  assert.equal(P.pressSlot('surge'), 'fire');
-  step(0.6);
-  assert.equal(P.stats().rpg.surgeFx?.phase, 'windup');
-  const t0 = P.stats().rpg.surge.t;
+  const c = sim.state.centre, q = boat.phys.state; q.x = c[0] + 7; q.z = c[1];
+  step(0.3);
+  assert.equal(P.stats().rpg.slapFx?.phase, 'lift');
+  const t0 = P.stats().rpg.pounce.t;
   P.back({ cut: true });
-  assert.equal(P.stats().rpg.surgeFx, null, 'the wind-up cleared');
+  assert.equal(P.stats().rpg.slapFx, null, 'the lift cleared');
   for (let i = 0; i < 3 / DT; i++) { world.L.post(world.S, DT, world.t, { hour: 13 }); world.t += DT; P.step(DT); }
-  assert.equal(P.stats().log.surge.slap, null, 'no slap while she is not played');
+  assert.equal(P.stats().log.slap.slap, null, 'no slap while she is not played');
   assert.equal(P.stats().log.knocks.length, 0, 'nothing knocked');
-  assert.ok(Math.abs(P.stats().rpg.surge.t - t0) < 1e-6, 'the slot\'s clock waits');
-  P.swap.step(DT, { on: true, shown: true, distM: 50 });
-  assert.ok(P.become('swap').ok);
-  step(2);
-  assert.equal(P.stats().log.surge.slap, null, 'nor after her return');
-  assert.equal(P.pressSlot('surge'), 'idle', 'still cooling');
-  step(30 - t0 - 2 - 0.4);
-  assert.equal(P.pressSlot('surge'), 'idle', 'the cooldown resumed where it was');
-  step(0.6);
-  assert.equal(P.pressSlot('surge'), 'fire', 'ready once the rest of it ran in play');
+  assert.ok(Math.abs(P.stats().rpg.pounce.t - t0) < 1e-6, 'the slot\'s clock waits');
 });
 
-test('the grow button spends a point on Breach; its key-up launches nothing', () => {
+test('the grow button spends a point on Pounce; growing fires nothing', () => {
   const hint = { current: 'note', notes: [], note(text, k, sp, o) { this.notes.push(o?.kind); return true; }, drop() {} };
   const services = () => ({ get: (k) => (k === 'hint' ? hint : null), provide() {} });
   const world = lake();
-  const { P, sim, step } = rig({ storage: save({ breach: 0 }, { lure: 5, sonar: 5, surge: 5, breach: 5 }, 100), world, services });
+  const { P, step } = rig({ storage: save({ pounce: 0 }, { sonar: 5, lure: 5, pounce: 5 }, 100), world, services });
   step(0.3);
-  const boat = world.L.liveBoats[0]; alone(world, boat); place(boat, sim, 40);
+  alone(world, null);
   P.levelUp.levelUp(); step(0.2);
   assert.ok(P.levelUp.open, `the line is up (${JSON.stringify(hint.notes)})`);
-  assert.ok(P.levelUp.halo().includes('breach'), 'Breach glows');
-  assert.equal(P.growSkill('breach').ok, true);
-  assert.equal(P.bounty.state().ranks.breach, 1, 'the point spent on Breach');
-  assert.equal(P.bounty.state().trials.breach, 5, 'no trial spent');
-  assert.equal(P.releaseSlot('breach'), false, 'the key-up: nothing to launch');
+  assert.ok(P.levelUp.halo().includes('pounce'), 'Pounce glows');
+  assert.equal(P.growSkill('pounce').ok, true);
+  assert.equal(P.bounty.state().ranks.pounce, 1, 'the point spent on Pounce');
+  assert.equal(P.bounty.state().trials.pounce, 5, 'no trial spent');
   step(1);
-  assert.equal(P.stats().rpg.breachFx, null, 'no run');
-  assert.equal(P.stats().ctl.lunge, null);
-  assert.equal(P.stats().rpg.breach.phase, 'ready', 'the slot never fired');
+  assert.equal(P.stats().rpg.leapFx, null, 'no leap'); assert.equal(P.stats().rpg.slapFx, null, 'no slap');
+  assert.equal(P.stats().rpg.pounce.phase, 'ready', 'the slot never fired');
 });

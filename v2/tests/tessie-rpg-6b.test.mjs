@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTessieDeep, actPlan, DEEP, DEACT } from '../regatta/tessieDeep.js';
 import { actsOf } from '../regatta/tessieDeepRpg.js';
-import { SURGE_RANKS } from '../sim/tessieSurge.js';
+import { POUNCE_RANKS } from '../sim/tessiePounce.js';
 import { readRanks, BOUNTY, SETS, blankSave, scoreInto } from '../sim/tessieBounty.js';
 import { areaOf } from '../stage/areas.js';
 import { createRegatta } from '../regatta/index.js';
@@ -36,21 +36,22 @@ function sail(acts, { hd = 0, turnDeg = 0, turnAt = 1, seed = 3, stepS = 0.25 } 
 }
 const of = (r, type) => r.events.filter(([, e]) => e.type === type);
 
-test('her acts from your ranks: Dash rank 2, Tail Surge unlocked (its rank\'s ring), Breach unlocked; none: null', () => {
+test('her acts from your ranks: Dash rank 2, Pounce rank 1+ the slap (its rank\'s ring), rank 3+ the breach; none: null', () => {
   assert.equal(actsOf(null), null);
   assert.equal(actsOf(blankSave().ranks), null, 'a new save (Dash rank 1): today\'s race');
   assert.deepEqual(actsOf({ dash: 2 }).map((a) => a.kind), ['dash']);
-  assert.deepEqual(actsOf({ dash: 1, lure: 1, sonar: 1, surge: 3, breach: 1 }).map((a) => a.kind), ['surge', 'breach']);
-  assert.equal(actsOf({ surge: 3 })[0].row, SURGE_RANKS[3]);
-  assert.deepEqual(actsOf({ dash: 4, surge: 1, breach: 2 }).map((a) => a.kind), ['dash', 'surge', 'breach']);
+  assert.deepEqual(actsOf({ dash: 1, sonar: 1, lure: 1, nimble: 1, pounce: 3 }).map((a) => a.kind), ['surge', 'breach']);
+  assert.deepEqual(actsOf({ pounce: 2 }).map((a) => a.kind), ['surge'], 'rank 2: the slap only');
+  assert.equal(actsOf({ pounce: 3 })[0].row, POUNCE_RANKS[3]);
+  assert.deepEqual(actsOf({ dash: 4, pounce: 4 }).map((a) => a.kind), ['dash', 'surge', 'breach']);
 });
 
 test('readRanks: the save\'s ranks, read-only (no write, not even a migration); no save: null', () => {
   assert.equal(readRanks(mem()), null);
   assert.equal(readRanks(null), null);
   assert.equal(readRanks({ getItem() { throw new Error('private window'); } }), null);
-  const s = mem({ [BOUNTY.key]: saveWith({ dash: 2, lure: 1, sonar: 1, surge: 1 }) });
-  assert.deepEqual(readRanks(s), { dash: 2, lure: 1, sonar: 1, surge: 1, breach: 0 });
+  const s = mem({ [BOUNTY.key]: saveWith({ dash: 2, sonar: 1, lure: 1, nimble: 1 }) });
+  assert.deepEqual(readRanks(s), { dash: 2, sonar: 1, lure: 1, nimble: 1, pounce: 0 });
   const old = mem({ [BOUNTY.key]: JSON.stringify({ _v: 1, xp: 300, ranks: { dash: 2 } }) });
   assert.equal(readRanks(old).dash, 2);
   assert.equal(s.writes + old.writes, 0, 'never written');
@@ -84,7 +85,7 @@ test('Dash rank 2: warned for the race\'s warning, she runs across the bow from 
 
 test('Tail Surge: she surfaces off the bow at 0.65 × her ring; the wave heels a boat that holds on (capped, away from her, never caught); a bear-away escapes', () => {
   for (const rank of [1, 4]) {
-    const acts = actsOf({ dash: 1, lure: 1, sonar: 1, surge: rank }), row = SURGE_RANKS[rank];
+    const acts = actsOf({ dash: 1, pounce: rank }).filter((a) => a.kind === 'surge'), row = POUNCE_RANKS[rank];
     const hold = sail(acts, { hd: 30 });
     assert.equal(hold.warn.act, 'surge'); assert.equal(hold.warn.ringM, row.ringM);
     const strike = of(hold, 'strike')[0];
@@ -106,7 +107,7 @@ test('Tail Surge: she surfaces off the bow at 0.65 × her ring; the wave heels a
 });
 
 test('Breach: beside the course (never on it); the wave heels a boat that holds on; a turn away escapes; nothing is caught', () => {
-  const acts = actsOf({ dash: 1, lure: 1, sonar: 1, surge: 1, breach: 1 }).filter((a) => a.kind === 'breach');
+  const acts = actsOf({ dash: 1, pounce: 3 }).filter((a) => a.kind === 'breach');
   const hold = sail(acts, { hd: -40 });
   assert.equal(hold.warn.act, 'breach');
   const hd = -40 * DEG, me0 = { x: area.x, z: area.z + 60 }, lead = 3 * DEEP.warnS * pace;
@@ -123,7 +124,7 @@ test('Breach: beside the course (never on it); the wave heels a boat that holds 
 });
 
 test('her attacks alternate: an act, today\'s strike, the next act, today\'s strike; an act waits for you (out of her reach: a strike on a rival)', () => {
-  const D = createTessieDeep({ area, pace, seed: 2, acts: actsOf({ dash: 2, lure: 1, sonar: 1, surge: 2, breach: 1 }) });
+  const D = createTessieDeep({ area, pace, seed: 2, acts: actsOf({ dash: 2, pounce: 3 }) });
   const acts = [];
   for (let t = 0; t < 900; t += 0.25) {
     const far = t > 600;   // after 600 s the player sails far off her water
@@ -142,7 +143,7 @@ test('one act: act, strike, act, strike; acts set after create (their module loa
   const run = (D) => { const out = []; for (let t = 0; t < 400; t += 0.25) for (const e of D.step(t, { boats: [boat('me', 280, -100, 10, { progress: 200 })] })) if (e.type === 'warn') out.push(e.act); return out; };
   const one = run(createTessieDeep({ area, pace, seed: 2, acts: actsOf({ dash: 2 }) }));
   assert.deepEqual(one.slice(0, 4), ['dash', 'strike', 'dash', 'strike']);
-  const acts = actsOf({ dash: 2, surge: 1, breach: 1 }), late = createTessieDeep({ area, pace, seed: 2 });
+  const acts = actsOf({ dash: 2, pounce: 3 }), late = createTessieDeep({ area, pace, seed: 2 });
   late.setActs(acts);
   assert.deepEqual(run(late), run(createTessieDeep({ area, pace, seed: 2, acts })));
 });
@@ -189,7 +190,7 @@ test('engine: no flag, or no save: today\'s Tessie\'s Deep; ?tessierpg=1 with a 
 });
 
 test('engine: Tail Surge in the race: the wave heels the player through the boat\'s own wave roll, the race never knocks her down for it', async () => {
-  const { R, B, waves } = engine({ flags: { tessierpg: true }, store: mem({ [BOUNTY.key]: saveWith({ dash: 1, lure: 1, sonar: 1, surge: 4 }) }) });
+  const { R, B, waves } = engine({ flags: { tessierpg: true }, store: mem({ [BOUNTY.key]: saveWith({ dash: 1, sonar: 1, lure: 1, nimble: 1, pounce: 4 }) }) });
   await R.enter({ hub: true, deal: true }); R.racePlace('tessies-deep'); await R.deepReady;
   assert.ok(sailTo(R, () => R.deep.state.phase === 'warn' && R.deep.state.act === 'surge', 600), `a surge (${JSON.stringify(R.stats.attacks)})`);
   // hold the player on her slap's spot's edge: the wave reaches her
@@ -204,7 +205,7 @@ test('engine: Tail Surge in the race: the wave heels the player through the boat
 });
 
 test('engine: a race wave heels a rival too, through its own physics (the same cap), never a knockdown', async () => {
-  const { R } = engine({ flags: { tessierpg: true }, store: mem({ [BOUNTY.key]: saveWith({ dash: 1, lure: 1, sonar: 1, surge: 4 }) }) });
+  const { R } = engine({ flags: { tessierpg: true }, store: mem({ [BOUNTY.key]: saveWith({ dash: 1, sonar: 1, lure: 1, nimble: 1, pounce: 4 }) }) });
   await R.enter({ hub: true, deal: true }); R.racePlace('tessies-deep'); await R.deepReady;
   assert.ok(sailTo(R, () => R.deep.state.phase === 'warn' && R.deep.state.act === 'surge', 600), `a surge (${JSON.stringify(R.stats.attacks)})`);
   // a rival on her slap's ring, inside the knock radius: the wave reaches it at once
