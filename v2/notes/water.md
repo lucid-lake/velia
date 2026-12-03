@@ -28,8 +28,8 @@ untouched by day).
 - **Gusts over the shallows:** a gust's dark patch (it mirrors less) let the dim grazing bed through, a round dark disc on the
   sand; over water under 2 m it keeps 30 % of its look, full again past 12 m (`SHALLOW_GUST`).
 - **The far ridges:** `LAND_HAZE` (sky.js landHaze, in aerialLand): a share of the horizon sky as drawn (its low sun's band and glow
-  too) by the distance past 1.5 km (e-folding 14 km), thinner with the land's height (scale height 1.5 km), × (1 + 0.3 duskW) at
-  the golden hour and × (1 + 1.0 lobe) toward a low sun, at most 0.55; none nearer than 1.5 km, none under the storm.
+  too) by the distance past 1.5 km (e-folding 18 km), thinner with the land's height (scale height 1.5 km), × (1 + 1.0 lobe)
+  toward a low sun (a golden-hour gain on the whole sky, tried at 0.3 and 0.8, greyed the sunlit ridges opposite it), at most 0.55; none nearer than 1.5 km, none under the storm.
 - **The golden hour's water:** two causes. The mirror showed the sky without the low sun's band and glow (the sky draw lays DUSK on;
   `skyRadianceMirror` did not), and the mirrored forest was lit by the slope's cosine alone, so a sunlit ridge stood black in the
   water under its own gold. The mirror's sky now takes `duskGlow`, and the mirrored forest's crowns catch a low sun face-on

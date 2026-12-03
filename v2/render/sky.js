@@ -100,7 +100,7 @@ export const LAND_LOOK = Object.freeze({
 // the far ridges' haze (landHaze): near m with none, L m its e-folding past near, H m the air's scale height (the ray's mean height
 // is half the land's), dusk the golden hour's gain (× duskW), sun the low sun's gain toward its bearing (lobe the power; lowDeg the
 // sun's heights over which it comes in), max its share at most, up the sine of the horizon sky it takes
-export const LAND_HAZE = Object.freeze({ near: 1500, L: 14000, H: 1500, dusk: 0.3, sun: 1.0, lobe: 4, lowDeg: [4, 25], max: 0.55, up: 0.04 });
+export const LAND_HAZE = Object.freeze({ near: 1500, L: 18000, H: 1500, dusk: 0.0, sun: 1.0, lobe: 4, lowDeg: [4, 25], max: 0.55, up: 0.04 });
 export const SUN = Object.freeze({ illuminance: 18, discDeg: 0.2665, discCos: Math.cos(0.2665 * Math.PI / 180), lakeAltKm: 1.897 });
 
 // --- the JS mirrors of the LUT parametrisations (the WGSL below is the same text in WGSL) ---
