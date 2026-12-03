@@ -305,7 +305,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       ...(dialsV2 ? { glance: chartGlance(), mapGlance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, bezelOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
-        if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
+        const rc = !world.raceOn?.() ? plan?.course : null, rw = rc?.active ? rc.route?.[Math.max(0, rc.leg ?? 0)] : null;
+        if (rw) list.push({ kind: 'mark', name: '', leg: Math.max(0, rc.leg ?? 0) + 1, x: rw.x, z: rw.z });   // a route under way: the next leg alone, its distance and bearing
+        else if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
         else if (mk) list.push({ kind: 'mark', name: '', x: mk.x, z: mk.z });
         if (!world.raceOn?.()) {
           for (const r of services.get('birthplace')?.list?.() ?? []) list.push({ kind: 'birthplace', name: r.name, x: r.x, z: r.z });

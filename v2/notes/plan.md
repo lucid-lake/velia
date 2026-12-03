@@ -84,3 +84,28 @@ history (56b5105) if ever asked for.
 Tests: `v2/tests/sail-here.test.mjs` (the card's action through the services, no Plan row, the boat's size and its
 one drawing), `v2/tests/pages/sailHere.page.mjs` (one tap sails; Sail here engages NAV and she closes on the target under the open
 map; the Coach's boat on the map; the panel stays open; the double-click; Esc keeps NAV; no Plan element exists).
+
+## The route on the map (2026-12-03: ui/chart/routeLabels.js, ui/chart/routeMap.js, ui/chart/liveChart.js, ui/dialsV2.js)
+
+The route lives on the map, not in the menu card. Each stop is a numbered pin; stops whose pins would overlap at this zoom merge into
+one badge ("3–5"; under 15 px apart they merge, past 21 px they split, between the two the last frame's answer holds), and a tap on the
+badge zooms in until they split. Each leg carries one label in the chart's quiet name style (small caps, one ink by the ground, a faint
+rim): the full "0.75 nm · 045°" turned with the leg and set just off its line, else the short "0.75 nm", else level beside the leg's
+middle, else none. The fit is the leg's own straight run on screen (the planner's bends split it; a run off the map's edge counts only
+what shows), so the labels keep one size at every zoom. The next leg to sail is laid out before the chart's names and always keeps a
+label; the other legs go longest first after the names, never over a start's name, a major name, a pin, the pill or the controls, and
+off the other legs' dashed lines where they have another spot; a minor name under one gives way. Stops whose pins would overlap merge
+even when apart in route order (a route that comes back past a stop: "2,5"). A label shows once its leg has 8 px more room than it needs and goes once it has 8 px less, keeps its
+side, and fades over 0.15 s, so a pinch never flickers. A slim pill at the bottom middle of the map, only while a route exists, holds
+the totals ("4 stops · 1.85 nm"), Sail route (while planned) and Clear; on a narrow map it moves left of the scale. On touch it is
+compact: "4 · 1.85 nm" and two 44 px icon buttons (their words kept as accessible names). Where the bottom middle would cover the boat
+(her glyph and words), the next leg's line, a pin, the wind or the scale, it takes the spot along the foot or the top that covers least.
+Keys on its buttons are theirs: the map's row walk and row cards answer keys on the map alone. A tap on a stop's
+pin opens its card (its leg in, Remove stop); a tap on a leg or its label opens the leg's card. While a route is sailed, the Chart dial's
+foot row is the next leg alone: "Leg 3", its distance and bearing.
+
+Tests: `v2/tests/route-labels.test.mjs` (full, short, beside and none by screen length; the next leg always; no overlaps; minor names
+covered; the hysteresis band; merge and split by zoom; the pill's totals; the dial's row), `v2/tests/pages/mapUx.page.mjs` (no route
+list in the card; the pill; Space on its focused Sail route; the labels clear of names, pins, the pill and the controls; the badge far out, its tap splits it; Remove
+stop from a pin; Clear).
+
