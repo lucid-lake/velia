@@ -81,12 +81,14 @@ export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) 
   const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
-export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null } = {}) {
-  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max);
+// pan: a wider box the view may pan over at closer zooms (the resorts past the extent on a device with the far ground: liveChart.js);
+// the zoom range and the whole-extent centring stay the extent's
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null } = {}) {
+  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max), P = pan ?? box;
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
   const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
-  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, box.x0 + hw, box.x1 - hw);
-  const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, box.z0 + hh, box.z1 - hh);
+  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, Math.min(box.x0, P.x0) + hw, Math.max(box.x1, P.x1) - hw);
+  const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, Math.min(box.z0, P.z0) + hh, Math.max(box.z1, P.z1) - hh);
   return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)
