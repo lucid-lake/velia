@@ -33,14 +33,17 @@ SATURATION = 1.2   # NAIP's high-sun frame is greyer than the ground seen from t
 TARGET = dict(forest=0.0105, brush=0.0185, bare=0.040, sand=0.30)
 PLAN = {'bay': dict(texel=1, tiers=[1, 2, 4]), 'region': dict(texel=16, tiers=[16, 32, 64]),
         'south': dict(texel=4, tiers=[4, 8]), 'rubicon': dict(texel=4, tiers=[4, 8], cliffs=(32.0, 42.0)),
-        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.024))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
+        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.017, brush=0.015), sand=dict(h=(6.5, 4.5), nearM=(90.0, 60.0)))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
 # nir (a region level's option, zephyr's): the near-infrared band (fully brush at the first, fully forest at the second) that splits
 # the conifer crowns from brush; 148-118 by default. Zephyr Cove's flight (2022-06-14) reads brighter in the near infrared: its
 # vegetation's NIR median is 164 (5-95 %: 113-196) and 148-118 called 2 % of its land forest under a pine forest NLCD calls 67 %
 # target (a region level's option, zephyr's): class albedo targets that replace TARGET's. Zephyr Cove's slopes are open Jeffrey pine
 # over decomposed granite: seen from above the ground between the crowns is bright, seen from the lake the trunks and crowns hide it
 # and the slope reads as a dark forest (the public photos from the water); the rule forest stands thinner than the real one, so its
-# bare ground is drawn at the shaded duff's albedo (0.024) rather than open granite sand's 0.040
+# bare ground and brush are drawn at the shaded duff's albedo (0.017, 0.015) rather than open granite sand's 0.040 and 0.0185
+# sand (a region level's option, zephyr's): the beach's sand also on the flat backshore up to h (a smoothstep, m over the lake) within
+# nearM of the water (a smoothstep, m): Zephyr Cove's beach climbs to a 4-5 m sand terrace (the lidar; the aerial photo shows sand
+# 30-60 m deep), which the default 3.5 m line left out of the sand class (0.5 % of the land sand; 0.8 % with it)
 # cliffs (a region level's option, rubicon's): from the first slope to the second (degrees, on the level's own DEM, a smoothstep) the
 # photo fades to granite: the terrain's granite colour (GRANITE) at the brightness of the level's own bare rock, and the bare class
 # in alpha. Rubicon's ramp is 32-42 deg: its 4 m DEM reads the granite faces at a median 39 deg (10-90 %: 22-55), so
@@ -77,7 +80,7 @@ def cast_shadow(dem, texel, maxd=2500.0):
         d *= 1.25
     return shade
 
-def process(level, texel, raw, work, lv, cliffs=None, nirBand=(148.0, 118.0), target=None):
+def process(level, texel, raw, work, lv, cliffs=None, nirBand=(148.0, 118.0), target=None, sandOpt=None):
     TG = {**TARGET, **(target or {})}
     L = LEVELS[level]
     cache = os.path.join(work, f'rgbn_{level}_{texel:g}m.npy')
@@ -113,6 +116,9 @@ def process(level, texel, raw, work, lv, cliffs=None, nirBand=(148.0, 118.0), ta
     brush = veg * (1 - forest)
     bare = np.clip(1 - veg, 0, 1)
     shoreH = smooth(3.5, 1.0, dem) * smooth(0.0, 0.5, dem)
+    if sandOpt:   # the backshore's sand near the water (a level option)
+        near = smooth(sandOpt['nearM'][0], sandOpt['nearM'][1], ndimage.distance_transform_edt(water < 0.5) * texel)
+        shoreH = np.maximum(shoreH, smooth(sandOpt['h'][0], sandOpt['h'][1], dem) * smooth(0.0, 0.5, dem) * near)
     Lb = lum(rgb)
     sand = bare * shoreH * smooth(0.10, 0.25, Lb)                                  # bright flat ground at the water's edge
     bare = bare - sand
@@ -173,7 +179,7 @@ if __name__ == '__main__':
     for name in a.levels.split(','):
         P = PLAN[name]
         man, lv = lsh.load(os.path.join(REPO, 'terrain'), (name,) if name in REGION_LEVELS else ())
-        rgb, W, dem, info = process(name, P['texel'], a.raw, a.work, lv, P.get('cliffs'), P.get('nir', (148.0, 118.0)), P.get('target'))
+        rgb, W, dem, info = process(name, P['texel'], a.raw, a.work, lv, P.get('cliffs'), P.get('nir', (148.0, 118.0)), P.get('target'), P.get('sand'))
         info['files'] = {}
         for k in P['tiers']:
             f = k // P['texel']

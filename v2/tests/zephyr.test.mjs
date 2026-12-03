@@ -9,7 +9,7 @@ import { CURRENT_WATERS as W } from '../../src/sim/waters/current.js';
 import { birthplaceRows, trafficOf } from '../sim/regions.js';
 import { levelOfBirth, levelKeyOfBirth, levelFiles } from '../terrain/region.js';
 import { chooseBirthplace, listBirthplaces } from '../sim/birthplace.js';
-import { paddleRowFor, paddleRoute } from '../sim/paddleWheeler.js';
+import { paddleRowFor, paddleRoute, paddleRunFor, createPaddleWheeler } from '../sim/paddleWheeler.js';
 import { resolveMoorings } from '../sim/moorings.js';
 import { ANCHORED_BOATS, createAnchoredBoats } from '../sim/anchoredBoats.js';
 import { createMarkBodies } from '../sim/channelMarks.js';
@@ -112,4 +112,16 @@ test('the power boats on the buoys: a set of their own (last in the table), on t
     const b = balls.filter((q) => !taken.has(q.id)).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
     const d = Math.hypot(b.x - h.x, b.z - h.z); assert.ok(d > 5 && d < 9, `a hull ${d.toFixed(1)} m from its ball`);
   }
+});
+
+test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts off within her 5 minute stop and runs her route', () => {
+  const row = paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove');
+  const S = createPaddleWheeler({ route: paddleRoute(row), hour: 13, seed: 1, birth: { x: ROW.x, z: ROW.z, headingDeg: 95, look: ROW.look }, birthAt: row.birthAt, K: paddleRunFor(row), depthAt: () => 20 });
+  assert.equal(S.boat.mode, 'stop'); assert.ok(segD([S.boat.x, S.boat.z], ...PIER) < 45, 'at the pier head');
+  assert.ok(S.boat.stopLeft > 200 && S.boat.stopLeft <= 300, `${S.boat.stopLeft} s left at the pier`);
+  for (let i = 0; i < 400 * 10; i++) S.post(0.1, null);
+  assert.equal(S.boat.mode, 'run'); assert.ok(S.boat.v > 1, 'under way');
+  // every other start: South Lake's row and its birth rule, unchanged
+  const south = paddleRowFor(trafficOf(W, 'paddle'), 'south-lake');
+  assert.equal(south.birthAt, undefined); assert.equal(paddleRunFor(south).stopS.pier, 90);
 });

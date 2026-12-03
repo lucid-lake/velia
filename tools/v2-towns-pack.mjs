@@ -53,7 +53,7 @@ export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]
 // (the Zephyr level's ground 0.3-2.6 m over the lake, from 5 m past the waterline to 45 m), deterministic.
 export const ZEPHYR_BEACH = Object.freeze({ z: Object.freeze([-6420, -5560]), x: Object.freeze([12930, 13260]), cell: 3, pierM: 12,
   band: Object.freeze([5, 45]), towelM: 26, ground: Object.freeze([0.3, 2.6]),
-  share: Object.freeze({ umbrella: 0.075, canopy: 0.03, towel: 0.16 }), nearPier: Object.freeze([90, 1.8]),
+  share: Object.freeze({ umbrella: 0.11, canopy: 0.045, towel: 0.2 }), nearPier: Object.freeze([90, 1.8]),
   kayaks: Object.freeze({ z: Object.freeze([-5878, -5846]), rows: 3, per: 6, at: 9, gap: 1.0, len: 4.0, beam: 0.72, h: 0.38 }),
   cloth: Object.freeze([0x24406b, 0x9c3d33, 0xd8d1be, 0x2f6f73, 0xb8933f, 0xe0dcd2, 0x3d5a3f, 0x6b4d6e]),
   hullsX: Object.freeze([0xc9a227, 0xb5402f, 0xcf7a2b, 0x2d5d8a, 0x3c7a5a, 0xd8d2c4]) });
