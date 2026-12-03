@@ -37,7 +37,8 @@ export const CREDITS = [
   { topic: 'code', what: 'The terrain\'s small download', who: 'LZMA, by Igor Pavlov', note: 'The range coder that packs the heights and the land cover. Public domain.', section: 'Terrain packing' },
   { topic: 'fonts', what: 'Type', who: 'Jost, by Owen Earl (indestructible type*); Atkinson Hyperlegible Next, by the Braille Institute', note: 'SIL Open Font License 1.1.', section: 'Fonts' },
   { topic: 'fonts', what: 'Subtitle type', who: 'Fraunces, by Undercase Type (Phaedra Charles, Flavia Zimbardi); also Cormorant Garamond (Christian Thalmann), Newsreader (Production Type), Spectral (Production Type) and Figtree (Erik Kennedy), kept for the type study', note: 'SIL Open Font License 1.1.', section: 'Fonts' },
-  { topic: 'fonts', what: 'The panel’s slogan', who: 'Pinyon Script, by Eduardo Tunni (Sorkin Type); Cormorant SC, by Christian Thalmann (Catharsis Fonts)', note: 'SIL Open Font License 1.1.', section: 'Fonts' },
+  { topic: 'fonts', what: 'The panel’s slogan, the Logbook’s titles', who: 'Pinyon Script, by Eduardo Tunni (Sorkin Type); Cormorant SC, by Christian Thalmann (Catharsis Fonts)', note: 'SIL Open Font License 1.1.', section: 'Fonts' },
+  { topic: 'fonts', what: 'The Logbook’s remarks', who: 'Libre Baskerville Italic, by the Libre Baskerville Project Authors (Impallari Type)', note: 'SIL Open Font License 1.1.', section: 'Fonts' },
   { topic: 'ai', what: 'Made with AI', who: 'MusicAPI and Gemini', note: 'The music is AI-generated. The Lucid Lake foil image is AI-made (Gemini) from our own mark; the home card’s engraved chart and the wind dial’s brushed-glass grain are AI-made (Gemini) from our briefs. The menu icons were drawn by hand after a Gemini reference sheet.', section: 'AI-generated' },
 ];
 // the sections of ATTRIBUTION.md each line covers (the Boat sound, Control sounds and Bark sections are under Sounds and textures; the KTX2 tools and transcoder are tools for the ground textures)

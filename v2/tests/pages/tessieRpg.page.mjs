@@ -68,11 +68,15 @@ async function open(q, save) {
   await page.waitForTimeout(600);
   return { ctx, page, errors };
 }
-const logState = (page) => page.evaluate(() => { const l = document.querySelector('.lk-log'); return { state: l?.dataset.state, page: l?.dataset.page }; });
+const logState = (page) => page.evaluate(() => { const l = document.querySelector('.lk-log'); return { state: l?.dataset.state, book: l?.dataset.book, page: l?.dataset.section }; });
+// her book (v2/ui/book.js): the open spread's sets (a sub-head and its rows each) and the lead line
 const tessieView = (page) => page.evaluate(() => {
-  const v = document.querySelector('.lk-log .view.tessie.on');
-  return v ? { id: v.dataset.view, lead: v.querySelector('.lead')?.textContent.trim(), mark: !!v.querySelector('.lead svg'), label: document.querySelector('.lk-log .plabel')?.textContent,
-    rows: [...v.querySelectorAll('.w')].map((r) => ({ id: r.dataset.row, t: r.querySelector('.t').textContent.trim(), g: r.querySelector('.g').textContent.trim(), press: r.hasAttribute('data-press'), pips: r.querySelectorAll('.pip.on').length, of: r.querySelectorAll('.pip').length })) } : null;
+  const l = document.querySelector('.lk-log'); if (!l || l.dataset.book !== 'tessie') return null;
+  const rowsOf = (root) => [...root.querySelectorAll('.lb-r')].map((r) => ({ id: r.dataset.row, t: r.querySelector('.t').textContent.trim(), g: r.querySelector('.g').textContent.trim(), press: r.hasAttribute('data-press'), pips: r.querySelectorAll('.pip.on').length, of: r.querySelectorAll('.pip').length }));
+  const pages = [...l.querySelectorAll('.lb-spread > .lb-page')];
+  return { section: l.dataset.section, lead: l.querySelector('.lb-lead')?.textContent.trim(), mark: !!l.querySelector('.lb-lead svg'), head: l.querySelector('.lb-h')?.textContent,
+    sets: pages.map((p) => ({ label: p.querySelector('.lb-sub')?.textContent.replace(/\s+/g, ' ').trim(), rows: rowsOf(p) })).filter((x) => x.rows.length), rows: rowsOf(l),
+    fits: pages.every((p) => { const b = p.querySelector('.lb-body'); return !b || b.scrollHeight <= b.clientHeight + 1; }) };
 });
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.tessie.bounty.v1') ?? 'null'));
 const xpbar = (page) => page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-lv'), b = g?.querySelector('.fl'), x = g?.querySelector('.bar'), bd = g?.querySelector('.bd'), s0 = document.querySelector('#lk-tplay .tp-slot[data-skill=dash]'), s4 = document.querySelector('#lk-tplay .tp-slot[data-skill=breach]');
@@ -83,38 +87,36 @@ const closeLog = async (page) => { await page.keyboard.press('Escape'); await pa
 try {
   {
     const { ctx, page, errors } = await open(`${Q}&tessierpg=1`, SAVE);
-    // ---- the Logbook's Tessie page ----
+    // ---- the Logbook: the Sail book has no Tessie pages; her book (her door, or as Tessie) has her bounty and skills ----
     await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('logbook'));
     await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'open', null, { timeout: 8000 }).catch(() => {});
-    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log .title [data-tab]')].map((t) => t.dataset.tab));
-    check(tabs.join() === 'log,sea,words,corners,tessie', `the tab row: Logbook · seamanship · sailor's words · corners · Tessie (${tabs.join()})`);
-    await page.click('.lk-log .title [data-tab=tessie]'); await page.waitForTimeout(500);
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
+    check(tabs.join() === 'voyages,moments,seamanship,words,places,corners,lake', `sailing: the Sail book, no Tessie tab (${tabs.join()})`);
+    await closeLog(page);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.show('tessie')); await page.waitForTimeout(700);
+    const tabsT = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
+    check(tabsT.join() === 'bounty,skills,places,corners,lake', `her book: Bounty · Skills, then the common sections (${tabsT.join()})`);
     const b = await tessieView(page);
-    check(b?.id === 'tessie-emerald' && b.mark && b.lead === 'Level 4 · 52 / 70 XP · 2 points to spend', `the page: her mark and "Level 4 · 52 / 70 XP · 2 points to spend" (${JSON.stringify(b?.lead)})`);
-    check(b && b.rows.map((r) => r.id).join() === 'halcyon,sail,glass,kayak,set' && /9 wrecked · deepest from 9\.4 m · 2 unseen · first 2026-11-24/.test(b.rows[1].g) && b.rows[0].g === 'not yet' && /^3 splashed/.test(b.rows[3].g)
-      && b.rows[4].t === '◇ The set · 3 of 4' && /^Emerald Bay\s*3 of 4$/.test(b.label ?? ''),
-      `phase 6: the bounty by set, Emerald Bay's rows and its set row (${JSON.stringify([b?.label, b?.rows.map((r) => `${r.t}: ${r.g}`)])})`);
-    const fitB = await page.evaluate(() => { const c = document.querySelector('.lk-log .card').getBoundingClientRect(), x = document.querySelector('.lk-log .close').getBoundingClientRect(), t = document.querySelector('.lk-log .title').getBoundingClientRect(), v = document.querySelector('.lk-log .view.tessie.on'), last = v?.querySelector('.w:last-child')?.getBoundingClientRect(); return { title: t.right <= x.left && x.right <= c.right - 4, rows: !!last && last.bottom <= c.bottom + 0.5 }; });
-    check(fitB.title && fitB.rows, `the tab row, its close and the rows fit in the card (${JSON.stringify(fitB)})`);
-    if (process.env.TESSIE_RPG_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.TESSIE_RPG_SHOT }); }   // the bounty view, as drawn
-    await page.click('.lk-log .pv[data-step="1"]'); await page.waitForTimeout(500);
-    const sv = await tessieView(page);
-    check(sv?.id === 'tessie-south' && sv.rows.map((r) => r.id).join() === 'paddle,still,kayak,runabout,jetski,set' && sv.rows[5].t === '◇ The set · 1 of 5',
-      `South Lake's rows and its set row (${JSON.stringify(sv?.rows.map((r) => `${r.t}: ${r.g}`))})`);
-    const fitS = await page.evaluate(() => { const c = document.querySelector('.lk-log .card').getBoundingClientRect(), last = document.querySelector('.lk-log .view.tessie.on .w:last-child')?.getBoundingClientRect(); return !!last && last.bottom <= c.bottom + 0.5; });
-    check(fitS, 'South Lake\'s rows fit in the card');
-    await page.click('.lk-log .pv[data-step="1"]'); await page.waitForTimeout(500);
+    check(b?.section === 'bounty' && b.mark && b.lead === 'Level 4 · 52 / 70 XP · 2 points to spend', `the page: her mark and "Level 4 · 52 / 70 XP · 2 points to spend" (${JSON.stringify(b?.lead)})`);
+    const em = b?.sets[0], sl = b?.sets[1];
+    check(em && em.rows.map((r) => r.id).join() === 'halcyon,sail,glass,kayak,set' && /9 wrecked · deepest from 9\.4 m · 2 unseen · first 2026-11-24/.test(em.rows[1].g) && em.rows[0].g === 'not yet' && /^3 splashed/.test(em.rows[3].g)
+      && em.rows[4].t === '◇ The set · 3 of 4' && /^Emerald Bay\s*3 of 4$/.test(em.label ?? ''),
+      `phase 6: the bounty by set, Emerald Bay's rows and its set row (${JSON.stringify([em?.label, em?.rows.map((r) => `${r.t}: ${r.g}`)])})`);
+    check(sl && sl.rows.map((r) => r.id).join() === 'paddle,still,kayak,runabout,jetski,set' && sl.rows[5].t === '◇ The set · 1 of 5', `South Lake's rows and its set row, on the facing page (${JSON.stringify(sl?.rows.map((r) => `${r.t}: ${r.g}`))})`);
+    check(b?.fits, 'the rows fit their pages');
+    if (process.env.TESSIE_RPG_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.TESSIE_RPG_SHOT }); }   // the bounty spread, as drawn
+    await page.click('.lk-log [role=tab][data-tab=skills]'); await page.waitForTimeout(600);
     let k = await tessieView(page);
-    check(k?.id === 'tessie-skills' && k.rows.map((r) => `${r.id}:${r.pips}/${r.of}:${r.press}`).join() === 'dash:2/4:true,lure:0/4:true,sonar:0/4:false,surge:0/4:false,breach:0/4:false',
+    check(k?.section === 'skills' && k.rows.map((r) => `${r.id}:${r.pips}/${r.of}:${r.press}`).join() === 'dash:2/4:true,lure:0/4:true,sonar:0/4:false,surge:0/4:false,breach:0/4:false',
       `the skill rows: five, four pips each, Dash at rank 2; Dash and Lure take a point, the rest wait their turn (${JSON.stringify(k?.rows.map((r) => `${r.id} ${r.pips} ${r.g}`))})`);
-    await page.click('.lk-log .tessie .w[data-row=sonar]'); await page.waitForTimeout(300);
+    await page.click('.lk-log .lb-r[data-row=sonar]'); await page.waitForTimeout(300);
     check((await saved(page)).ranks.sonar === 0, 'a press on a locked skill (Sonar before Lure) spends nothing');
-    await page.click('.lk-log .tessie .w[data-row=lure]'); await page.waitForTimeout(400);
+    await page.click('.lk-log .lb-r[data-row=lure]'); await page.waitForTimeout(400);
     k = await tessieView(page);
     const s1 = await saved(page);
     check(s1.ranks.lure === 1 && s1.points === 1 && k.rows[1].pips === 1 && /1 point to spend/.test(k.lead) && k.rows[2].press, `a press on Lure unlocks it: a pip, one point left, Sonar next in line (${JSON.stringify({ ranks: s1.ranks, points: s1.points, lead: k.lead })})`);
     check((await logState(page)).state === 'open', 'the Logbook stays open after the press');
-    await page.click('.lk-log .tessie .w[data-row=dash]'); await page.waitForTimeout(400);
+    await page.click('.lk-log .lb-r[data-row=dash]'); await page.waitForTimeout(400);
     k = await tessieView(page);
     const s2 = await saved(page);
     check(s2.ranks.dash === 3 && s2.points === 0 && k.rows.every((r) => !r.press) && !/to spend/.test(k.lead), `Dash grows to rank 3; no point left, no row to press (${JSON.stringify({ ranks: s2.ranks, points: s2.points })})`);
@@ -141,13 +143,13 @@ try {
     const so = await door('#lk-tplay .tp-sonar');
     await page.mouse.click(so.x, so.y); await page.waitForTimeout(700);
     const l1 = await logState(page);
-    check(so.pe === 'auto' && l1.state === 'open' && l1.page === 'tessie', `a click on her sonar opens the Logbook on its Tessie page (${JSON.stringify({ ...l1, pe: so.pe })})`);
+    check(so.pe === 'auto' && l1.state === 'open' && l1.book === 'tessie' && l1.page === 'bounty', `a click on her sonar opens her book on its bounty (${JSON.stringify({ ...l1, pe: so.pe })})`);
     await closeLog(page);
     await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.page = 'log');   // the next open must not inherit the page
     const de = await door('#lk-tplay .tp-dial');
     await page.mouse.click(de.x, de.y); await page.waitForTimeout(700);
     const l2 = await logState(page);
-    check(l2.state === 'open' && l2.page === 'tessie', `a click on her depth dial does the same (${JSON.stringify(l2)})`);
+    check(l2.state === 'open' && l2.book === 'tessie' && l2.page === 'bounty', `a click on her depth dial does the same (${JSON.stringify(l2)})`);
     await closeLog(page);
     await page.waitForTimeout(600);
 
@@ -552,8 +554,10 @@ try {
   // ---- the flag off: nothing of it ----
   {
     const { ctx, page, errors } = await open(`${Q}&tessierpg=0`, SAVE);
-    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log .title [data-tab]')].map((t) => t.dataset.tab));
-    check(!tabs.includes('tessie'), `flag off: no Tessie tab (${tabs.join()})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.show('tessie')); await page.waitForTimeout(500);
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
+    check(!tabs.includes('bounty') && !tabs.includes('skills'), `flag off: no Tessie book (${tabs.join()})`);
+    await closeLog(page);
     await page.evaluate(() => window.__velia.tessiePlay.become('menu'));
     await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(600);
@@ -570,8 +574,10 @@ try {
   // ---- no flag: the RPG is on by default where she is playable ----
   {
     const { ctx, page, errors } = await open(Q, SAVE);
-    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log .title [data-tab]')].map((t) => t.dataset.tab));
-    check(tabs.includes('tessie'), `no flag: the Logbook's Tessie tab (${tabs.join()})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.show('tessie')); await page.waitForTimeout(500);
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
+    check(tabs.includes('bounty'), `no flag: her book in the Logbook (${tabs.join()})`);
+    await closeLog(page);
     await page.evaluate(() => window.__velia.tessiePlay.become('menu'));
     await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'tessie' && !document.querySelector('#lk-tplay .tp-sonar')?.hidden, null, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(600);

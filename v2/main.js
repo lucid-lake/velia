@@ -1221,7 +1221,6 @@ async function boot() {
     const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };   // the find's day (the Logbook's date), not the scene's clock
     hunts = createHunts({ store: ls, day });
     hunts.onChange((found) => { for (const c of found) m4.ui?.hint?.flash?.(`${c.name}: a corner for your logbook`, { secs: 4, kind: 'hunt.found' }); });
-    m4.uiReady.then((u) => u?.services?.provide?.('hunts', hunts)).catch(() => {});
   }
   const huntQ = { x: 0, z: 0, heading: 0, sog: 0, twaDeg: 0, windLevel: 0, depth: 0, sunElevDeg: 90, bino: null, moored: false, engine: false, tessie: null, glass: null }, huntTess = { x: 0, z: 0 }, huntGlass = { x: 0, z: 0, fast: false };
   function huntStep(dt) {
@@ -1401,6 +1400,7 @@ async function boot() {
    race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), sailOut: () => sailOut, sailHome: () => sailHome, sailHomeStart: () => sailHomeStart(), kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
     music, quality: { pin: (k) => hook.quality?.pin?.(k), state: () => hook.quality?.state ?? null },   // music: the bar's Music, the skipper's voice; Setup's rows (v2/ui/setup.js)
     day: { fireworks: plugins.runs('show.t'), show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '', moon: moonPick } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)
+  if (hunts) m4.uiReady.then((u) => u?.services?.provide?.('hunts', hunts)).catch(() => {});   // the cups' hunts as the UI's 'hunts' service (the Logbook's corners, the live chart's ◇): once m4.attach has made the UI's promise
   if (birthplaces && !P.headless) m4.uiReady.then((u) => { u?.services?.provide?.('birthplace', bpUi); }).catch(() => {});   // the UI's 'birthplace' service (m4's promises are the live ones here, not the early placeholders)
   if (birthplaces && !P.headless) m4.frontReady.then((f) => f?.mountBirthplaces?.(bpUi)).catch((e) => { errors.push(`birthplace card: ${e?.stack ?? e}`); console.error(e); });   // the card's pins and the voyage line's place (v2/ui/birthplaceCard.js)
   if (pendingEnter && !P.headless) m4.frontReady.then((f) => f?.home?.enter?.(pendingEnter.mode)).catch(() => {});   // the reload's mode: entered once the card is live

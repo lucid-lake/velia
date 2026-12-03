@@ -690,8 +690,11 @@ export function createLogbook({
 
   function dispose() { removeEventListener('keydown', onKey); offOutside(); removeEventListener('resize', onResize); removeEventListener('pagehide', endSession); cancelAnimationFrame(raf); el.remove(); }
 
-  return { open, close, toggle, show, record, note, get lines() { return [...lines]; }, setTrack, endSession, play, pin, dispose, el, refreshSeamanship, refreshWords, refreshTessie,
+  // a caller's own record kept in the same save (v2's voyage log): read back as stored; set persists the whole save
+  const data = (k) => save.data?.[k] ?? null;
+  function setData(k, v) { save.data = { ...(save.data ?? {}), [k]: v }; persist(); }
+  return { open, close, toggle, show, record, note, data, setData, get lines() { return [...lines]; }, setTrack, endSession, play, pin, dispose, el, refreshSeamanship, refreshWords, refreshTessie,
     get page() { return pageNow; }, set page(p) { setPage(p); },
     get isOpen() { return state === 'open' || state === 'opening'; }, get state() { return state; },
-    found: (id) => found(id), get entries() { return entries.map((e) => ({ ...e, ...(save.entries[e.id] ?? { foundAt: null, image: null }) })); }, get memoryOnly() { return memoryOnly; } };
+    found: (id) => found(id), get entries() { return entries.map((e) => ({ ...e, ...(save.entries[e.id] ?? { foundAt: null, image: null }) })); }, get memoryOnly() { return memoryOnly; }, get lastTrack() { return save.lastTrack ?? null; } };
 }

@@ -68,7 +68,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'open', null, { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(900);
     check(await page.evaluate(() => !!window.__velia.m4.ui.services.get('logbook')?.logbook?.isOpen), `${vn}: the Logbook is open`);
-    verify('the Logbook', await read('.lk-log .card', '.lk-log .title'));
+    verify('the Logbook', await read('.lk-log .lb-page', '.lk-log .lb-book'));   // its navy skin over the lake at night
     await shot('logbook');
     await page.keyboard.press('Escape'); await page.waitForTimeout(700);
     await page.mouse.move(600, 300); await page.mouse.move(620, 310); await page.waitForTimeout(300);
