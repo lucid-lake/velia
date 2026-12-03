@@ -18,6 +18,9 @@
 import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits } from '../../src/waters/clarity-optics.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { BIG } from '../sim/bedBoulders.js';
+// Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones) and the share of the packed boulder
+// layers it keeps (the shader's zcBed); the granite north point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
+const ZC_BED = Object.freeze({ x0: 12300, z0: -6700, x1: 13300, z1: -5400, k: 0.2 });
 
 export { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits };
 export const WOBBLE = 0.06;        // how much of the surface's slope the bed's detail is read through (v1)
@@ -302,7 +305,9 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // dark blotches metres across through the shallows, read as round dark patches on the sand)
   let shade = clamp(A0 / mix(${v3([0.46, 0.43, 0.36])}, ${v3([0.20, 0.19, 0.16])}, smoothstep(4.0, 25.0, dep)), vec3f(${(1 - BED_SHADE).toFixed(3)}), vec3f(${(1 + BED_SHADE).toFixed(3)}));
   // the bed's slope says where the shore is rocky (the boulders pack there) and where it is a sand flat (the head)
-  let rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  var rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  // Zephyr Cove's sand shelf (ZC_BED's box): pale sand with a few stones, so the 1-6 m band reads turquoise; 1 everywhere else
+  rocky = rocky * select(1.0, ${ZC_BED.k.toFixed(2)}, pb.x > ${ZC_BED.x0.toFixed(1)} && pb.x < ${ZC_BED.x1.toFixed(1)} && pb.y > ${ZC_BED.z0.toFixed(1)} && pb.y < ${ZC_BED.z1.toFixed(1)});
   let aMean = bedMeanAlbedo(depOpt, rocky);
   // the big stones resolve farther than the sand's small detail (BG_BLUR: a 3 m stone is still a few pixels); a phone: wNear
   var wDet = wNear;
