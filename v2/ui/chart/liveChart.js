@@ -47,7 +47,7 @@
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
-import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor, NAME_EVEN_C } from './ground.js';
+import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { createNameGround, createCtlKeep } from './nameRoom.js';   // a name's ground (its ink, an even spot) and the controls' room
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
@@ -506,7 +506,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 5 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
         // closer in, its own name with its activity's logo after it: Tessie's on her water (Off Fannette), else the sloop's; her
         // lens's pins carry her logo in their ring
-        out.push({ id: `n-${r.id}`, text: r.name, mark: lens.id === 'tessie' ? '' : r.mark ? 'Tessie' : 'Sail', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'water', must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
+        out.push({ id: `n-${r.id}`, text: r.name, mark: lens.id === 'tessie' ? '' : r.mark ? 'Tessie' : 'Sail', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'land', must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
@@ -529,7 +529,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
-  const { inkForBox, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
+  const { inkForBox, inkForName } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
     let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
@@ -545,16 +545,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the names' sizes, sprite keys, classes and the boat use that one answer
   let touchNow = false, touchAt = -Infinity;
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
-  function fontSize(n) {
-    const t = touchNow;
-    if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
-    if (n.id === 'n-bay') return t ? 13 : 12;
-    return n.cls === 'A' ? (t ? 13 : 12) : n.cls === 'B' ? (t ? 12 : 11) : (t ? 12 : 10.5);   // a real chart's land names: small, the map is the picture
+  function fontSize(n, t = touchNow) {
+    if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
+    if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
+    return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
-  function spriteOf(n, ink, halo = CREAM, strong = false) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
+  const isStart = (n) => !!n.must, weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
+  function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -820,9 +820,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
-    // left: past the panel; clear: a resort's name on land; even: a pin's name where one ink reads on all the ground under it
+    // left: past the panel; clear: a land name on land, a water name on water
     const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz,
-      clear: heightAt && onLand(heightAt, v), even: heightAt && ((n, b, p) => evenSpot(n, b, p, v)), evenMin: NAME_EVEN_C });
+      clear: heightAt && onLand(heightAt, v) });
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
     // the soundings, the closest zoom only: italic numerals in their depth's ink on a soft outline, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, 2026-11-18)
@@ -850,12 +850,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = n.lake ? LAKE_INK : inkForName(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
-      const al = L.align ?? n.align; g.drawImage(s.cv, al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2, -s.h / 2, s.w, s.h);
+      const al = L.align ?? n.align; g.drawImage(s.cv, (al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2) - s.pad, -s.h / 2 - s.pad, s.dw, s.dh);
       g.restore();
     }
     // a lifted point with no name of its own on the chart (a buoy, the channel, a race mark): its name beside it at 94 % while lifted
@@ -863,8 +863,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
       const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
-      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo);
-      g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12, py - s.h / 2, s.w, s.h); g.globalAlpha = 1;
+      const s0 = spriteOf(n, NAVY), k = inkForName({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo, false, k.glow ?? 0);
+      g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12 - s.pad, py - s.h / 2 - s.pad, s.dw, s.dh); g.globalAlpha = 1;
       out.push({ id: n.id, shown: true, alpha: 1 });
     }
     if (route.draw(g, v, dt)) fading = true;   // the legs' labels, over the names
