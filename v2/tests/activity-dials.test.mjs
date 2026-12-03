@@ -4,17 +4,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIVITY_DIALS, dialSpots, dialSpotCss, dialSpotsPx } from '../ui/activityDials.js';
 import { DIALS_SKY, dialsSkyCss } from '../ui/dialsSky.js';
-import { DIVE, diveAt, diveArc, diveReading, diveDialSvg } from '../ui/tessieHud.js';
+import { DIVE, diveAt, diveArc, diveReading, diveDialSvg, HUD_SPOTS } from '../ui/tessieHud.js';
 
 test('one pair of spots: Sail\'s dials are the shared ones (the same numbers, the same CSS values)', () => {
   assert.equal(DIALS_SKY, ACTIVITY_DIALS);
   assert.deepEqual({ k: ACTIVITY_DIALS.k, edge: ACTIVITY_DIALS.edge, gap: ACTIVITY_DIALS.gap }, { k: 0.8, edge: 16, gap: 12 });
   const P = dialSpots('--lk-skd'), css = dialsSkyCss();
   for (const v of [P.size, P.top, P.left, P.rightLeft, P.stackTop]) assert.ok(css.includes(v), `Sail's sky dials use ${v}`);
-  const T = dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', right: '.tp-sonar.tp-rd', sizeVar: '--tp-dd', tablet: ':root.lk-tablet #lk-tplay' }), Q = dialSpots('--tp-dd');
-  assert.ok(T.includes(`#lk-tplay .tp-dial.tp-rd{left:${Q.left};top:${Q.top};`), 'her left dial at the left spot');
-  assert.ok(T.includes(`#lk-tplay .tp-sonar.tp-rd{left:${Q.rightLeft};top:${Q.top};`), 'her right dial at the right spot');
-  assert.ok(T.includes(`:root.lk-tablet #lk-tplay .tp-sonar.tp-rd{left:${Q.left};top:${Q.stackTop}}`), 'a tablet stacks it under the left one, as Sail\'s');
+  assert.deepEqual({ ...HUD_SPOTS }, { left: '.tp-sonar.tp-rd', right: '.tp-dial.tp-rd' }, 'swapped (2026-12-02): the sonar left, the dive dial right');
+  const T = dialSpotCss({ scope: '#lk-tplay', left: HUD_SPOTS.left, right: HUD_SPOTS.right, sizeVar: '--tp-dd', tablet: ':root.lk-tablet #lk-tplay' }), Q = dialSpots('--tp-dd');
+  assert.ok(T.includes(`#lk-tplay .tp-sonar.tp-rd{left:${Q.left};top:${Q.top};`), 'her sonar at the left spot');
+  assert.ok(T.includes(`#lk-tplay .tp-dial.tp-rd{left:${Q.rightLeft};top:${Q.top};`), 'her dive dial at the right spot');
+  assert.ok(T.includes(`:root.lk-tablet #lk-tplay .tp-dial.tp-rd{left:${Q.left};top:${Q.stackTop}}`), 'a tablet stacks it under the left one, as Sail\'s');
   assert.equal(Q.left, P.left); assert.equal(Q.top, P.top);
 });
 

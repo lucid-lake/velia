@@ -352,10 +352,11 @@ try {
       const lab = [...so.querySelectorAll('.pr text')].map((t) => t.textContent), prShown = getComputedStyle(so.querySelector('.pr')).display !== 'none';
       return { log: V.tessiePlay.stats().log.sonar, pinged: +(so.dataset.pinged ?? 0), rim: +(so.dataset.rim ?? 0), blips: so.querySelectorAll('.pbs path').length, ticks: so.querySelectorAll('.pbs line').length, lit: +(so.dataset.lit ?? 0), off, lab, prShown, hmShown, gap: +gap.toFixed(1), plain: so.querySelectorAll('.bls > *').length,
         word: so.querySelector('.sw').textContent, marks: +(w.dataset.marks ?? 0), edge: +(w.dataset.edge ?? 0), shown: [...document.querySelectorAll('#lk-tplay .tp-sm')].filter((e) => !e.hidden).length, arrows: [...document.querySelectorAll('#lk-tplay .tp-se')].filter((e) => !e.hidden).length,
-        pins: [...document.querySelectorAll('#lk-tplay .tp-sm:not([hidden]) b span')].map((e) => e.textContent), found: so.querySelector('.pr .fd')?.textContent, line: [...document.querySelectorAll('.lk-hint .row.in')].map((r) => r.textContent.trim()).join(' | ') };
+        pins: [...document.querySelectorAll('#lk-tplay .tp-sm:not([hidden]) b span')].map((e) => e.textContent), found: so.querySelector('.pr .fd')?.textContent, map: so.hasAttribute('data-map') ? so.dataset.mapM : null, line: [...document.querySelectorAll('.lk-hint .row.in')].map((r) => r.textContent.trim()).join(' | ') };
     });
     if (process.env.TESSIE_RPG3_SHOT) await page.screenshot({ path: `${process.env.TESSIE_RPG3_SHOT}-sonar.png` });
     const n3 = p1.log?.ids.length ?? 0;
+    check(p1.map === String(p1.log?.rangeM), `the ping rescales the sonar's chart ground with its blips (${p1.map} m)`);
     check(n3 >= 1 && p1.log.rangeM === 300 && p1.log.markS === 8, `3 pings: ${n3} boats within 300 m marked for 8 s (${JSON.stringify(p1.log)})`);
     check(p1.blips + p1.ticks === Math.min(n3, 16) && p1.pinged === p1.blips && p1.rim === p1.ticks && p1.lit === p1.blips + p1.ticks && p1.plain === 0,
       `the SONAR dial shows the ping: a blip per marked boat, all lit 1 s on, the 160 m blips gone (${p1.blips} blips + ${p1.ticks} rim ticks of ${n3})`);
