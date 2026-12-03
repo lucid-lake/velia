@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, SIG_SHIFT, TOWER_ROLE, TOWER_LOOK, SIGN_LAKE, groundBox, hash, inBox } from '../v2/towns/buildings.js';
+import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, SIG_SHIFT, TOWER_ROLE, TOWER_LOOK, SIGN_LAKE, groundBox, hash, inBox, TC_MARINA_BOX } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'v2/assets/towns');
@@ -54,7 +54,9 @@ export const RULES = Object.freeze({
   // water) inside townBox; the condo groups of Tahoe Tavern and Tavern Shores (OSM landuse=residential, 2-3 storeys, dark wood,
   // decks to the lake) inside condoBox take the condo type
   tahoeCity: Object.freeze({ townBox: Object.freeze([-4300, -1900, -25600, -22000]), condoBox: Object.freeze([-3910, -3320, -23600, -22660]), condoMinM2: 150,
-    box: Object.freeze([-3330, -3020, -24260, -24030]), windFromDeg: 205, sheerDeg: 28, fill: 0.84,
+    // the marina's wood lodge under green metal gables (the Boatworks building, OSM building=retail, material wood; ref photos of the marina)
+    lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 2 })]),
+    box: TC_MARINA_BOX, deckH: 0.45, deckY: 0.12, spineW: 2.2, fingerW: 0.9, breakW: 3.2, windFromDeg: 205, sheerDeg: 28, fill: 0.84,
     len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.95, ballM: 0.5,
     finger: [3.5, 11], slipFill: 0.86, alongLen: [8, 12.5], alongGapM: 1.6 }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
@@ -151,10 +153,13 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       const t = { type: 'condo', levels: 0 };
       Object.assign(shape, typeShape(t, k, wid)); style = STYLE.condo; stats.tcCondo = (stats.tcCondo ?? 0) + 1;
     }
+    const lodge = inTown(x, z) ? TC.lodges.find((q) => Math.hypot(q.at[0] - x, q.at[1] - z) < 10) : null;
+    if (lodge) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcLodge = (stats.tcLodge ?? 0) + 1; }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
-    if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
+    if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }
+    if (lodge) r.tint = (r.tint & 15) | (lodge.roof << 4);   // its green metal roof   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
     // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
     if (r.kind === KIND.house && !style && styled(x, z)) {
       const lk = lakeward(heightAt, x, z);
@@ -372,7 +377,7 @@ function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
 export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDepth = null }) {
   const heightAt = tcDepth ? (x, z) => -tcDepth.depthAt(x, z) : h1;
   const M = RULES.tahoeCity, recs = [], B = M.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3];
-  let moored = 0, balls = 0, slips = 0, along = 0, k = 0;
+  let moored = 0, balls = 0, slips = 0, along = 0, docks = 0, k = 0;
   // the buoy fields: bow to the wind (the hull's +x: heading fx = cos yaw, fz = −sin yaw), sheered by the hash; the hull's middle
   // lies the pennant and half her length downwind of the ball
   const w = M.windFromDeg * DEG, wx = Math.sin(w), wz = -Math.cos(w);
@@ -396,6 +401,17 @@ export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDep
     if (q.some(([x, z]) => inB(x, z))) lines.push({ q, wide: p.k === 1 });
   }
   const segs = []; for (const l of lines) for (let j = 0; j + 1 < l.q.length; j++) segs.push({ a: l.q[j], b: l.q[j + 1], line: l });
+  // the docks themselves: thin floating decks on OSM's lines (a finger 0.9 m, a spine 2.2 m, the breakwater 3.2 m), low on the water
+  for (const sg of segs) {
+    const [ax, az] = sg.a, [bx, bz] = sg.b, Lg = Math.hypot(bx - ax, bz - az);
+    if (Lg < 0.5) continue;
+    const finger = !sg.line.wide && sg.line.q.length >= 6 && Lg >= M.finger[0] && Lg <= M.finger[1];
+    const w = sg.line.wide ? M.breakW : finger ? M.fingerW : M.spineW;
+    recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: Math.atan2(-(bz - az), bx - ax), kind: KIND.part,
+      x: (ax + bx) / 2, z: (az + bz) / 2, len: Lg + (finger ? 0 : w * 0.6), wid: w, h: sg.line.wide ? M.deckH + 0.25 : M.deckH, y: M.deckY - (sg.line.wide ? 0.25 : 0),
+      tint: (sg.line.wide ? PART_ID.steel : PART_ID.canvas) | (PART_ID.canvas << 4) });   // walls, then the deck's top (the roof nibble): pale concrete
+    docks++;
+  }
   const placed = [], clearOf = (cx, cz, r, own) => segs.every((s) => s === own || segD(cx, cz, s.a[0], s.a[1], s.b[0], s.b[1]) > r) && placed.every((b) => Math.hypot(b[0] - cx, b[1] - cz) > r + b[2]);
   for (const s of segs) {
     const [ax, az] = s.a, [bx, bz] = s.b, Lf = Math.hypot(bx - ax, bz - az);
@@ -429,7 +445,7 @@ export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDep
       boatRecs(recs, i, cx, cz, Math.atan2(-uz, ux), L, hash(i, 42) < 0.35, M); along++;
     }
   }
-  return { records: recs, moored, balls, slips, along };
+  return { records: recs, moored, balls, slips, along, docks };
 }
 
 // --- the night's extra lights for the south (tools/v2-lights-pack.mjs → v2/assets/night/lights-south.bin): the high-rises'
@@ -486,7 +502,7 @@ export async function packBuildings(I = null) {
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
     files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt), [SETS.tahoecity.file]: encodeBuildings(Tc.records, I.heightAt) },
-    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { moored: Tc.moored, balls: Tc.balls, slips: Tc.slips, along: Tc.along, records: Tc.records.length } },
+    stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { moored: Tc.moored, balls: Tc.balls, slips: Tc.slips, along: Tc.along, docks: Tc.docks, records: Tc.records.length } },
   };
 }
 

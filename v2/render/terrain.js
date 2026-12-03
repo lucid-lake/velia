@@ -29,6 +29,8 @@ import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: th
 import { underPipe } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
 const SOUTH_BOX = SETS.south.box;
+// Tahoe City's town under its pines (x0, x1, z0, z1): the same reading of the photo's dark green on the low shore as the south's
+const TC_TOWN = Object.freeze([-4300, -1900, -25600, -22000]);
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { MIRROR_HAZE_M } from './water-aa.js';   // M5d: v1's mirror haze on the reflected land
 import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
@@ -653,7 +655,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the town's ground under the pines (render/buildings.js yards, the canopy rule below): the forest floor's own detail, needles and
     // cones and grit, not a flat brown (the photo's dark green on the south shore's low ground)
     let ph0 = ph.rgb; let phGr = smoothstep(1.1, 1.18, ph0.g / max(0.5 * (ph0.r + ph0.b), 1e-4)); let phG = phGr * (1.0 - smoothstep(0.06, 0.12, phL));
-    let canopy0 = phG * lowFlat * step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}) * top;
+    let tcTown = step(${TC_TOWN[0].toFixed(1)}, p.x) * step(p.x, ${TC_TOWN[1].toFixed(1)}) * step(${TC_TOWN[2].toFixed(1)}, p.z) * step(p.z, ${TC_TOWN[3].toFixed(1)});
+    let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
     var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
     A *= pow(det.grain, vec3f(det.w));
@@ -671,7 +674,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // a dark green in the photo on the low shore is the pines' canopy seen from above (Lakeside Park's cabins stand under Jeffrey
     // pines: NAIP 2022 shows lawns only as bright, smooth patches), not a lawn: the ground under it is needle duff, sand and grit
     // (the south shore's built ground only, the buildings' south box: elsewhere the low shore keeps its approved look)
-    let southBox = step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)});
+    let southBox = max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown);   // (and Tahoe City's)
     let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox;
     shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
     // the lawns (the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's

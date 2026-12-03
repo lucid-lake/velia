@@ -87,6 +87,8 @@ export const SETS = Object.freeze({
   // tahoecity: Tahoe City's boats (its buoy fields' moored boats and its marina's), loaded only for a start or a move inside its box
   tahoecity: Object.freeze({ id: 'tahoecity', file: 'buildings-tahoecity.vbd.gz', box: Object.freeze([-7000, 1500, -27500, -20500]) }),
 });
+// Tahoe City Marina's water (world x0, x1, z0, z1): its docks and boats are the tahoecity set's; the shared shore pack leaves it
+export const TC_MARINA_BOX = Object.freeze([-3330, -3020, -24260, -24030]);
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
 export function setsFor(x, z) {
