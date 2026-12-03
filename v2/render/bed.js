@@ -18,6 +18,9 @@
 import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits } from '../../src/waters/clarity-optics.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { BIG } from '../sim/bedBoulders.js';
+// Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones) and the share of the packed boulder
+// layers it keeps (the shader's zcBed); the granite north point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
+const ZC_BED = Object.freeze({ x0: 12300, z0: -6700, x1: 13300, z1: -5400, k: 0.06, pale: 1.45, edge: 250 });
 
 export { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits };
 export const WOBBLE = 0.06;        // how much of the surface's slope the bed's detail is read through (v1)
@@ -306,7 +309,11 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // dark blotches metres across through the shallows, read as round dark patches on the sand)
   let shade = clamp(A0 / mix(${v3([0.46, 0.43, 0.36])}, ${v3([0.20, 0.19, 0.16])}, smoothstep(4.0, 25.0, dep)), vec3f(${(1 - BED_SHADE).toFixed(3)}), vec3f(${(1 + BED_SHADE).toFixed(3)}));
   // the bed's slope says where the shore is rocky (the boulders pack there) and where it is a sand flat (the head)
-  let rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  var rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  // Zephyr Cove's sand shelf (ZC_BED's box): pale sand with a few stones, so the 1-6 m band reads turquoise; 1 everywhere else
+  // (zcK: 1 inside the box, easing to exactly 0 over ZC_BED.edge m outside it, so no straight line shows in the water)
+  let zcK = (1.0 - smoothstep(0.0, ${ZC_BED.edge.toFixed(1)}, max(max(${ZC_BED.x0.toFixed(1)} - pb.x, pb.x - ${ZC_BED.x1.toFixed(1)}), max(${ZC_BED.z0.toFixed(1)} - pb.y, pb.y - ${ZC_BED.z1.toFixed(1)}))));
+  rocky = rocky * mix(1.0, ${ZC_BED.k.toFixed(2)}, zcK);
   // Tahoe City's shelf (its region's box): not the white granite sand of the east and west shores but darker silt, cobbles and
   // weed (the 2022 aerial and the photos from the water: olive-brown with darker weed patches and paler cobble, darker with depth),
   // so its shallows read blue-teal near the boat and Tahoe blue beyond; other shores keep the sand (tc is 0 there)
@@ -366,7 +373,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     var sandA = BSAND; var nSand = vec3f(0.0, 1.0, 0.0);
     var co = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0);
     if (wNear > 0.0) {
-      let dC = 0.5 * (patchy * 0.6 + 0.4) * (1.0 - smoothstep(CO_D0, CO_D1, dep)) * (1.0 - bo.m) * (1.0 - smoothstep(0.04, 0.12, blur));
+      let dC = 0.5 * (patchy * 0.6 + 0.4) * (1.0 - smoothstep(CO_D0, CO_D1, dep)) * (1.0 - bo.m) * (1.0 - smoothstep(0.04, 0.12, blur)) * mix(1.0, ${ZC_BED.k.toFixed(2)}, zcK);   // (the cove's sand: few cobbles at the waterline)
       if (blur < 0.12 && M.bed2.x > 0.5) { co = bedLayer(pd, CO_CELL, CO_R0, CO_R1, CO_FLAT, false, 11.9, dC, sunU, 0.0, 1.0); }   // the cobbles only where the pixel can show them (dC is 0 past this blur anyway)
       // sand: a tonal drift and small wave ripples in patches in the wave-washed shallows (two sets on a domain warp)
       let dn = vnoise(pd * 0.3 + vec2f(7.7, 3.1)) * 2.0 - 1.0;
@@ -406,6 +413,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     amb = mix(1.0, (1.0 - contact * 0.45) * mix(1.0, nn.y * 0.65 + 0.35, rm), fadeBig);
     dEff = max(depOpt - hB * fade, 0.05);
   }
+  albedo *= mix(1.0, ${ZC_BED.pale.toFixed(2)}, zcK);   // the cove's pale decomposed-granite sand (ZC_BED.pale); 1 everywhere else
   // v1's column (src/water.js L1 / clarity-optics bodyRadiance): the path down the refracted sun and up the refracted
   // view, Beer–Lambert per channel, the bed's light × T plus the water's own backscatter R∞ × (1 − T)
   // v1 blends the detailed bed into the plain column by wNear (clarity.js: mix(legacy, nearCol, wNear)); without that

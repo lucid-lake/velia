@@ -52,6 +52,16 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
     variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
+  // Zephyr Cove on the east shore: the same tile count, Stateline to past Cave Rock; the south's finer cells (28 a tile): the pine
+  // wall behind the cove's beach is the start's hero view at 0.6-1 km, where the bay's 12.8 m cells read as a thin stand. h: its
+  // own height spread (forest/scatter.js: a + b u^c m): the cove's old Jeffrey and sugar pines stand 30-45 m among younger ones (the
+  // public photos from the pier): 4 to 48 m nearly evenly, median about 25 m, against the lidar's 13 m round the bay (a wide spread, so
+  // the stand never reads as one cloned height)
+  // variety (forest/variety.js): an open, grainy Jeffrey pine stand on dry decomposed granite (the public photos from the pier: big
+  // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, more granite on
+  // gentler faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen
+  'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]),   // x 6,656 to 17,152, z -12,032 to 0
+    variety: Object.freeze({ gaps: 0.62, clump: 0.38, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.2 }) }),
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {

@@ -29,6 +29,8 @@ import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: th
 import { underPipe } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
 const SOUTH_BOX = SETS.south.box;
+// Zephyr Cove's beach (its sand under the resort, the aerial's 30-110 m of open tan sand): a box round the cove's shore
+const ZC_BEACH = Object.freeze({ x0: 12900, x1: 13400, z0: -6450, z1: -5500 });
 // Tahoe City's town under its pines (x0, x1, z0, z1): the same reading of the photo's dark green on the low shore as the south's
 const TC_TOWN = Object.freeze([-4300, -1900, -25600, -22000]);
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
@@ -750,6 +752,17 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // shows the island's granite as a pale, cool lichen grey where v2's ACES fit left the same photo texels darker,
     // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else
     A *= mix(vec3f(1.0), ROCK_LOOK, rockW * top);
+    // Zephyr Cove's beach (ZC_BEACH): the photo's bright flat ground under 7 m over the lake is the cove's coarse warm-tan granite sand
+    // (the public photos from the pier), not the grey the de-lit photo leaves; the photo's own light and dark kept
+    if (p.x > ${ZC_BEACH.x0.toFixed(1)} && p.x < ${ZC_BEACH.x1.toFixed(1)} && p.z > ${ZC_BEACH.z0.toFixed(1)} && p.z < ${ZC_BEACH.z1.toFixed(1)}) {
+      let lumZ = dot(A, vec3f(0.2126, 0.7152, 0.0722));
+      // the beach face itself (under 5 m over the lake) is open sand: the photo's tree shadows baked there (grey smears from the water)
+      // and its washed-out patches are held to the sand's own value; the game's trees throw their own
+      let face = 1.0 - smoothstep(4.6, 6.2, h);
+      let lumS = mix(lumZ, clamp(lumZ, 0.2, 0.29), face);
+      let sandW = max(smoothstep(0.06, 0.14, lumZ), face) * (1.0 - smoothstep(5.5, 7.5, h)) * (1.0 - smoothstep(mix(0.12, 0.3, face), mix(0.25, 0.5, face), steep)) * (1.0 - snow) * top;
+      A = mix(A, vec3f(lumS) * vec3f(1.28, 1.06, 0.72) * 1.12, sandW * 0.9);
+    }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
     isleGranite(p, steep, dist, fp, snow, &A, &n);
     // feat/v2-look-ponlai: the close rock (render/rockDetail.js): steep faces and bare rock inside 40 m, half on the green (the brush

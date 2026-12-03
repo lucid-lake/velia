@@ -30,7 +30,7 @@ export const TOWN_FILES = Object.freeze({ shore: new URL('../assets/towns/shore.
 // the phone's set (far: false; the registry's farTowns row): the bay's instances, Hwy 89 without the ski runs
 export const TOWN_FILES_BAY = Object.freeze({ shore: new URL('../assets/towns/shore-phone.vsh.gz', import.meta.url), mask: new URL('../assets/towns/mask-phone.vtm.gz', import.meta.url) });
 // the extra shore files (towns/format.js SHORE_SETS), each fetched only for a start or a move inside its box (T.loadSets)
-export const SHORE_FILES = Object.freeze({ south: new URL('../assets/towns/shore-south.vsh.gz', import.meta.url) });
+export const SHORE_FILES = Object.freeze({ south: new URL('../assets/towns/shore-south.vsh.gz', import.meta.url), zephyr: new URL('../assets/towns/shore-zephyr.vsh.gz', import.meta.url) });
 // how far each mesh draws (m): the desktop set, the phone set
 export const RANGE = Object.freeze({
   desktop: { [MESH.box]: 16000, [MESH.pile]: 1500, [MESH.roof]: 9000, [MESH.tower]: 9000, [MESH.harbour]: 25000, [MESH.rock]: 5000 },

@@ -186,6 +186,20 @@
       ]
     },
     {
+      "id": "zephyr-cove", "name": "Zephyr Cove", "centre": [12700, -6000], "radiusM": 2000, "neighbours": ["south-lake"],
+      "level": { "dir": "zephyr", "full": "zephyr.json", "phone": "zephyr-phone.json", "photo": "photo/manifest.json" },
+      "traffic": [
+        { "id": "paddle-zephyr", "kind": "paddle", "birthAt": "pier", "stopS": { "pier": 300 }, "route": [{ "at": [12990, -5932], "stop": "pier", "name": "off Zephyr Cove's pier", "slow": true }, { "at": [12700, -5880], "slow": true }, [12150, -5650], [9000, -4300], [5600, -2400], { "at": [3900, -1700], "slow": true }, { "at": [3250, -2050], "slow": true }, { "at": [3050, -2400], "slow": true }, [3450, -2650], [4400, -2900], [6500, -3800], [9500, -5300], [11900, -5600], { "at": [12600, -5830], "slow": true }] },
+        { "id": "runabout-zephyr", "kind": "power", "prio": 1, "hull": "#f2f0e9", "stripe": "#14344f", "kn": [16, 24], "route": [{ "at": [12200, -6420], "slow": true }, [11300, -7400], [10400, -6800], [10600, -5600], [11400, -6100]] },
+        { "id": "runabout-zephyr-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#5b1f1a", "kn": [17, 25], "route": [[11600, -6900], [10000, -8200], [8600, -7000], [9600, -5000], [11000, -5200]] },
+        { "id": "jetski-zephyr", "kind": "jetski", "prio": 0, "hull": "#e8e6e0", "stripe": "#1f6f8b", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[12000, -6500], [11500, -7000], [11000, -6400], [11500, -5800]] }
+      ],
+      "birthplaces": [
+        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12860, "z": -6000, "look": [13100, -6025], "camOffDeg": 15, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." },
+        { "id": "zephyr-deep", "name": "Off Zephyr Cove", "x": 12450, "z": -6050, "look": [13170, -5950], "why": "Off Zephyr Cove where the sand shelf drops away, 13 m down: the cove, its pier and its boats ahead; deep enough for Tessie to dive in." }
+      ]
+    },
+    {
       "id": "tahoe-city", "name": "Tahoe City", "centre": [-2900, -23700], "radiusM": 2000, "neighbours": [],
       "label": { "id": "n-tahoe-city", "text": "Tahoe City", "x": -3676, "z": -23852, "cls": "A", "kind": "land" },
       "names": [
@@ -228,9 +242,7 @@
         { "id": "n-glenbrook", "text": "Glenbrook", "x": 13970, "z": -14871, "cls": "B", "kind": "land" }
       ],
       "level": { "dir": "incline", "full": "incline.json", "phone": "incline-phone.json", "photo": "photo/manifest.json" },
-      "birthplaces": [
-        { "id": "incline", "name": "Off Incline Village", "x": 12500, "z": -31100, "look": [15232, -33302], "why": "Off Incline Village on the north-east shore, where the bed drops past 90 m. Diamond Peak's runs above the town, Crystal Bay to the west." }
-      ]
+      "birthplaces": []
     }
   ],
   "firstGust": { "aheadM": 195, "offsetM": 0, "gain": 0.35, "edgeM": 10 },
@@ -270,6 +282,13 @@
         { "key": "zephyr", "at": [12300, -4300], "look": [13300, 30, -5200], "name": "toward Zephyr Cove" },
         { "key": "openSouth", "at": [10600, -2600], "look": [127, 1063, 5346], "name": "the open lake" },
         { "key": "alTahoe", "at": [10500, -500], "look": [10200, 10, 600], "name": "off Al Tahoe" }] },
+    "zephyr": { "name": "Zephyr Cove and the east shore", "births": ["zephyr-cove", "zephyr-deep"],
+      "stops": [
+        { "key": "zephyrCove", "at": [12860, -6000], "look": [13050, 20, -5960], "name": "off Zephyr Cove" },
+        { "key": "zephyrPier", "at": [12750, -5800], "look": [13080, 5, -5903], "name": "the paddle-wheeler's pier" },
+        { "key": "marlaBay", "at": [12000, -5000], "look": [12404, 20, -5403], "name": "off Zephyr Point" },
+        { "key": "openEast", "at": [11200, -6400], "look": [13600, 300, 1200], "name": "the open lake, Heavenly to the south" },
+        { "key": "caveRock", "at": [12400, -8800], "look": [13167, 40, -10242], "name": "toward Cave Rock" }] },
     "tahoeCity": { "name": "Tahoe City and the west shore", "births": ["tahoe-city"],
       "stops": [
         { "key": "tahoeCity", "at": [-2400, -23300], "look": [-3676, 5, -23852], "name": "off Tahoe City" },
@@ -277,7 +296,7 @@
         { "key": "sunnyside", "at": [-3600, -20700], "look": [-4542, 10, -20189], "name": "off Sunnyside" },
         { "key": "openNorthWest", "at": [-1000, -21000], "look": [13420, 200, -32855], "name": "the open lake" },
         { "key": "dollarPoint", "at": [500, -23500], "look": [-392, 20, -25627], "name": "toward Dollar Point" }] },
-    "incline": { "name": "Incline Village and Crystal Bay", "births": ["incline"],
+    "incline": { "name": "Incline Village and Crystal Bay", "births": [],
       "stops": [
         { "key": "incline", "at": [12500, -31100], "look": [15232, 300, -33302], "name": "off Incline Village" },
         { "key": "crystalBay", "at": [9300, -31600], "look": [8416, 30, -30184], "name": "Crystal Bay" },

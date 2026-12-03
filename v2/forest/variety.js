@@ -14,6 +14,8 @@
 //     lodgeShore  the share of trees on the low wet shore (under shoreM above the lake, gentle) that are lodgepole
 //     aspen     the share of trees in a wet spot (wetland or meadow cover, the low shore band, a gentle slope) that are aspen,
 //               in clonal groves (a 70 m noise); 0 (the default) none: a region opts in
+//     pine      the share of the firs and cedars the species bands picked that stand as Jeffrey pine instead (a dry, sandy
+//               east-shore stand is nearly all pine: bare cinnamon trunks under high crowns); 0 (the default) none
 //     snagExtra snags past the 3 % every stand has (a beetle-killed patch's share)
 //     hStand    stand age: heights × 1 ± this by a 300 m noise (young stands and old ones)
 //   every tree (lidar and rules, the cards and the near meshes):
@@ -26,15 +28,20 @@
 export const VARIETY = Object.freeze({
   gaps: 0.55, clump: 0.25, rock: 0.75, rockSlope: Object.freeze([0.42, 0.85]),
   lodgeShore: 0.35, shoreM: 25,
-  aspen: 0, aspenM: 60,
+  aspen: 0, aspenM: 60, pine: 0,
   snagExtra: 0, hStand: 0.22,
   lean: 0.05, crownJit: 0.14,
 });
 export const TONE = Object.freeze({ value: 0.12, hue: 0.07, scale: 380 });
+// a stand's own sunlit colour inside a box (world m, a soft edge of edge m): × k on the needles, exactly 1 outside it, in the
+// same rule the cards, the near trees and the far canopy read. Zephyr Cove's open Jeffrey pine stand on pale decomposed granite
+// reads a warm yellow-green in the public photos from its pier, against the west shore's dark blue-green firs.
+export const WARM = Object.freeze({ x0: 12500, x1: 15400, z0: -7600, z1: -4500, edge: 500, k: Object.freeze([1.5, 1.36, 0.82]) });
+export const warmAt = (x, z) => sstep(WARM.x0 - WARM.edge, WARM.x0, x) * (1 - sstep(WARM.x1, WARM.x1 + WARM.edge, x)) * sstep(WARM.z0 - WARM.edge, WARM.z0, z) * (1 - sstep(WARM.z1, WARM.z1 + WARM.edge, z));
 // the aspen's data layer (forest/format.js keeps 0–6 for v1's species) and its atlas layer (render/forest.js SHAPES' last)
 export const ASPEN_DATA = 7;
 // the URL's A/B (engine/flags.js treevariety): '0' every knob off (the stand tone too: TONE_OFF), 'aspen' aspens on the wet ground
-export const VARIETY_OFF = Object.freeze({ gaps: 0, clump: 0, rock: 0, lodgeShore: 0, aspen: 0, snagExtra: 0, hStand: 0, lean: 0, crownJit: 0, tone: false });
+export const VARIETY_OFF = Object.freeze({ gaps: 0, clump: 0, rock: 0, lodgeShore: 0, aspen: 0, pine: 0, snagExtra: 0, hStand: 0, lean: 0, crownJit: 0, tone: false });
 export const withVarietyFlag = (R, flag) => (flag === '0' ? Object.freeze({ ...R, variety: VARIETY_OFF }) : flag === 'aspen' ? Object.freeze({ ...R, variety: { ...(R.variety ?? {}), aspen: 0.5 } }) : R);
 export const varietyOf = (R) => (R?.variety ? Object.freeze({ ...VARIETY, ...R.variety }) : VARIETY);
 
@@ -68,6 +75,7 @@ export function vary({ x, z, y, steep, c, h, r, layer, u, p = 1 }, V = VARIETY) 
   if (u(21) < openAt(x, z, V) * sstep(0.35, 0.75, p)) return { why: 'open' };   // (a stand already sparse keeps what it has)
   if (u(22) < rockAt(x, z, steep, V) * sstep(0.15, 0.55, p)) return { why: 'rock' };
   let L = layer, H = h * standH(x, z, V);
+  if (L >= 2 && L <= 4 && u(27) < V.pine) L = 0;
   if (L !== 5) {
     const wet = wetAt(c, y, steep, V);
     if (V.aspen > 0 && u(23) < V.aspen * wet * sstep(0.42, 0.62, vnoise(x / 70, z / 70, 25))) { L = ASPEN_DATA; H = Math.min(H, 7 + 13 * u(25)); }
@@ -95,6 +103,7 @@ fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) ->
   var L = (p >> 18u) & 15u;
   var H = f32(p & 1023u) * 0.1 * (1.0 + ${V.hStand.toFixed(4)} * (2.0 * lnoise(x / 300.0, z / 300.0, 24) - 1.0));
   let r = f32((p >> 10u) & 255u) * 0.1;
+  if (L >= 2u && L <= 4u && cellHash(ci, cj, 27) < ${V.pine.toFixed(4)}) { L = 0u; }
   if (L != 5u) {
     let wet = vWet(c, y, steep);
     if (${V.aspen.toFixed(4)} > 0.0 && cellHash(ci, cj, 23) < ${V.aspen.toFixed(4)} * wet * smoothstep(0.42, 0.62, lnoise(x / 70.0, z / 70.0, 25))) { L = ${ASPEN_DATA}u; H = min(H, 7.0 + 13.0 * cellHash(ci, cj, 25)); }
@@ -119,7 +128,8 @@ export function standTone(x, z) {
   const s = TONE.scale, a = 0.65 * vnoise(x / s, z / s, 31) + 0.35 * vnoise(x / (s / 4), z / (s / 4), 32), b = vnoise(x / (s * 0.7), z / (s * 0.7), 33);
   const hk = 2 * a - 1, vk = 2 * b - 1;
   const v = 1 + TONE.value * vk;
-  return [(1 + TONE.hue * hk * 0.6) * v, (1 + TONE.hue * hk * 0.15) * v, (1 - TONE.hue * hk) * v];
+  const m = warmAt(x, z), w = (i) => 1 + (WARM.k[i] - 1) * m;
+  return [(1 + TONE.hue * hk * 0.6) * v * w(0), (1 + TONE.hue * hk * 0.15) * v * w(1), (1 - TONE.hue * hk) * v * w(2)];
 }
 // the WGSL (self-contained: its own hash, so the terrain can take it too)
 export const STAND_TONE_WGSL = `
@@ -134,12 +144,17 @@ fn stNoise(x: f32, z: f32, s: i32) -> f32 {
   let a = stHash(i, j, s); let b = stHash(i + 1, j, s); let c = stHash(i, j + 1, s); let d = stHash(i + 1, j + 1, s);
   return a + (b - a) * uu + (c - a) * vv + (a - b - c + d) * uu * vv;
 }
+fn standWarm(xz: vec2f) -> vec3f {
+  let m = smoothstep(${(WARM.x0 - WARM.edge).toFixed(1)}, ${WARM.x0.toFixed(1)}, xz.x) * (1.0 - smoothstep(${WARM.x1.toFixed(1)}, ${(WARM.x1 + WARM.edge).toFixed(1)}, xz.x))
+    * smoothstep(${(WARM.z0 - WARM.edge).toFixed(1)}, ${WARM.z0.toFixed(1)}, xz.y) * (1.0 - smoothstep(${WARM.z1.toFixed(1)}, ${(WARM.z1 + WARM.edge).toFixed(1)}, xz.y));
+  return vec3f(1.0) + (vec3f(${WARM.k.map((q) => q.toFixed(3)).join(', ')}) - vec3f(1.0)) * m;
+}
 fn standTone(xz: vec2f) -> vec3f {
   let s = ${TONE.scale.toFixed(1)};
   let a = 0.65 * stNoise(xz.x / s, xz.y / s, 31) + 0.35 * stNoise(xz.x / (s * 0.25), xz.y / (s * 0.25), 32);
   let b = stNoise(xz.x / (s * 0.7), xz.y / (s * 0.7), 33);
   let hk = 2.0 * a - 1.0; let v = 1.0 + ${TONE.value.toFixed(4)} * (2.0 * b - 1.0);
-  return vec3f(1.0 + ${TONE.hue.toFixed(4)} * hk * 0.6, 1.0 + ${TONE.hue.toFixed(4)} * hk * 0.15, 1.0 - ${TONE.hue.toFixed(4)} * hk) * v;
+  return vec3f(1.0 + ${TONE.hue.toFixed(4)} * hk * 0.6, 1.0 + ${TONE.hue.toFixed(4)} * hk * 0.15, 1.0 - ${TONE.hue.toFixed(4)} * hk) * v * standWarm(xz);
 }
 // the far canopy past the grid: granite breaking it on the steeper faces (the scatter's rock rule, its default knobs)
 fn canopyRock(xz: vec2f, steep: f32) -> f32 { return ${VARIETY.rock.toFixed(4)} * smoothstep(${VARIETY.rockSlope[0].toFixed(4)}, ${VARIETY.rockSlope[1].toFixed(4)}, steep) * smoothstep(0.38, 0.62, stNoise(xz.x / 90.0, xz.y / 90.0, 23)); }`;

@@ -78,7 +78,8 @@ export const RANGE = Object.freeze({ [CLASS.far]: 16000, [CLASS.near]: 4000 });
 export const BIG_M2 = 600;
 export const SETS = Object.freeze({
   lake: Object.freeze({ id: 'lake', file: 'buildings-lake.vbd.gz', always: true }),
-  south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]) }),
+  // (also: more boxes that load it without moving a record: Zephyr Cove's start, whose resort and lodge stand in the south box)
+  south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]), also: Object.freeze([Object.freeze([10000, 15600, -8400, -4400])]) }),
   // north: the north shore's other buildings (Tahoe City to Incline Village and Sand Harbor), loaded only for a start or a move inside its box
   north: Object.freeze({ id: 'north', file: 'buildings-north.vbd.gz', box: Object.freeze([-8000, 18000, -36000, -17000]) }),
   // towers: the Stateline casino towers' massing (their glass bays, fins, balconies, crown boxes: tools/v2-buildings-pack.mjs
@@ -86,13 +87,17 @@ export const SETS = Object.freeze({
   towers: Object.freeze({ id: 'towers', file: 'buildings-towers.vbd.gz', always: true }),
   // tahoecity: Tahoe City's boats (its buoy fields' moored boats and its marina's), loaded only for a start or a move inside its box
   tahoecity: Object.freeze({ id: 'tahoecity', file: 'buildings-tahoecity.vbd.gz', box: Object.freeze([-7000, 1500, -27500, -20500]) }),
+  // zephyr: Zephyr Cove Resort's buildings OpenStreetMap leaves out (its cabins under the pines, the marina's store by the pier, the
+  // rental shack on the beach), placed from the 2022 aerial photo (tools/v2-buildings-pack.mjs ZEPHYR_EXTRA), loaded only for a start or
+  // a move inside its box; last in the table (after tahoecity), so every other set keeps its place in the page's list (and its hashed colours)
+  zephyr: Object.freeze({ id: 'zephyr', file: 'buildings-zephyr.vbd.gz', box: Object.freeze([10000, 15600, -8400, -4400]) }),
 });
 // Tahoe City Marina's water (world x0, x1, z0, z1): its docks and boats are the tahoecity set's; the shared shore pack leaves it
 export const TC_MARINA_BOX = Object.freeze([-3330, -3020, -24260, -24030]);
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
 export function setsFor(x, z) {
-  return Object.values(SETS).filter((s) => s.always || (s.box && Number.isFinite(x) && Number.isFinite(z) && inBox(s.box, x, z))).map((s) => s.id);
+  return Object.values(SETS).filter((s) => s.always || (s.box && Number.isFinite(x) && Number.isFinite(z) && (inBox(s.box, x, z) || (s.also ?? []).some((b) => inBox(b, x, z))))).map((s) => s.id);
 }
 
 // the palettes (sRGB): the walls in the TRPA's approved colours only (Colors of the Lake Tahoe Landscape, 2013: every chip an

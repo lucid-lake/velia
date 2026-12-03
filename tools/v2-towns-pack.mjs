@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { encodeMask, encodeShore, decodeShore, filterShore, filterMask, RASTER, MESH, CHUNK, matByte, SHORE_SETS, inArea } from '../v2/towns/format.js';
 import { inflate, unpredict, metres } from '../v2/terrain/decode.js';
+import { GRANITE } from '../v2/terrain/rocks-rules.js';
 import { TC_MARINA_BOX as TC_MARINA } from '../v2/towns/buildings.js';
 import { nearDiff } from './near.mjs';
 
@@ -29,9 +30,9 @@ const OUT = resolve(ROOT, 'v2/assets/towns');
 
 // the south level's heights (terrain/south: metres over the lake, 0 = the surface), bilinear as the sampler's: the 4 m level
 // (a desktop) and the 8 m level (a phone); a south pier's feet reach the lower of the two beds, its deck clears the higher
-async function southHeights() {
+async function levelHeights(folder, full, phone) {
   const load = async (name) => {
-    const dir = resolve(ROOT, 'terrain/south'), M = JSON.parse(readFileSync(resolve(dir, name), 'utf8')), L = M.levels[0];
+    const dir = resolve(ROOT, 'terrain', folder), M = JSON.parse(readFileSync(resolve(dir, name), 'utf8')), L = M.levels[0];
     const q = unpredict(await inflate(readFileSync(resolve(dir, L.height))), L.w, L.h), m = new Float32Array(q.length);
     for (let i = 0; i < q.length; i++) m[i] = metres(q[i], M.height);
     return (x, z) => {
@@ -40,8 +41,61 @@ async function southHeights() {
       return (m[k] * (1 - u) + m[k + 1] * u) * (1 - v) + (m[k + L.w] * (1 - u) + m[k + L.w + 1] * u) * v;
     };
   };
-  const a = await load('south.json'), b = await load('south-phone.json');
+  const a = await load(full), b = await load(phone);
   return { bed: (x, z) => Math.min(a(x, z), b(x, z)), top: (x, z) => Math.max(a(x, z), b(x, z)), a, b };
+}
+const southHeights = () => levelHeights('south', 'south.json', 'south-phone.json');
+// Zephyr Cove's pier (OSM's one way from the beach to the paddle-wheeler's landing): wider than OSM's default 2.5 m, with the
+// landing's head at its outer end, where the paddle-wheeler lies alongside (no published plan: sized from public photos)
+export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]), nearM: 6, wid: 3.6, head: Object.freeze([24, 9]), deckY: 2.0 });   // deckY: the deck 2 m over the lake on its dark pilings (the public photos), the cove's piers' (Marla Bay's) too
+// Zephyr Cove's beach on a July afternoon (the public photos from the pier and the water): sun umbrellas and pop-up shade canopies
+// with towels under and between them along the resort's sand, thickest either side of the pier, and the rental kayaks lying in rows
+// on the sand south of the pier. Static cloth and hulls (nobody is drawn: a figure would read as a box at the range the boat can
+// come to). Cloth colours are sun-faded acrylic and cotton, no bright toy colours. Placed by a hash on a 3 m grid over the beach band
+// (the Zephyr level's ground 0.3-2.6 m over the lake, from 5 m past the waterline to 45 m), deterministic.
+export const ZEPHYR_BEACH = Object.freeze({ z: Object.freeze([-6420, -5560]), x: Object.freeze([12930, 13260]), cell: 3, pierM: 12,
+  band: Object.freeze([5, 45]), towelM: 26, ground: Object.freeze([0.3, 2.6]),
+  share: Object.freeze({ umbrella: 0.21, canopy: 0.075, towel: 0.3 }), nearPier: Object.freeze([90, 1.8]),
+  kayaks: Object.freeze({ z: Object.freeze([-5880, -5836]), rows: 4, per: 9, at: 9, gap: 1.0, len: 4.0, beam: 0.72, h: 0.38 }),
+  cloth: Object.freeze([0x24406b, 0xa8392f, 0xd8d1be, 0x2c7377, 0xc29a3c, 0xe0dcd2, 0x2f5a8e, 0x6b4d6e, 0xb24a3a, 0x3b7d6a]),
+  hullsX: Object.freeze([0xc9a227, 0xb5402f, 0xcf7a2b, 0x2d5d8a, 0x3c7a5a, 0xd8d2c4]) });
+const bh = (i, j, k) => { let h = Math.imul(i | 0, 73856093) ^ Math.imul(j | 0, 19349663) ^ Math.imul(k | 0, 83492791); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function zephyrBeach(put, SG, MAT, B = ZEPHYR_BEACH) {
+  const n = { umbrella: 0, canopy: 0, towel: 0, kayak: 0 }, cloth = matByte(0.92), hull = matByte(0.55), pole = matByte(0.6);
+  const pier = ZEPHYR_PIER, px0 = 13132.3, pz0 = -5890.6;
+  const nearPier = (x, z) => { const vx = pier.end[0] - px0, vz = pier.end[1] - pz0, L2 = vx * vx + vz * vz, t = Math.max(0, Math.min(1, ((x - px0) * vx + (z - pz0) * vz) / L2)); return Math.hypot(x - px0 - vx * t, z - pz0 - vz * t); };
+  for (let j = 0, z = B.z[0]; z <= B.z[1]; j++, z += B.cell) {
+    let xw = null;   // the waterline along this row (the first ground above the lake, from the lake's side)
+    for (let x = B.x[0]; x <= B.x[1]; x += 1) if (SG.top(x, z) > 0) { xw = x; break; }
+    if (xw == null || xw === B.x[0]) continue;   // no water at the row's lake end: not the cove's beach
+    for (let i = 0, x = xw + B.band[0]; x <= xw + B.band[1]; i++, x += B.cell) {
+      const cx = x + (bh(i, j, 1) - 0.5) * B.cell * 0.8, cz = z + (bh(i, j, 2) - 0.5) * B.cell * 0.8, g = SG.top(cx, cz);
+      if (g < B.ground[0] || g > B.ground[1] || nearPier(cx, cz) < B.pierM) continue;
+      if ((GRANITE.discs['zephyr-cove'] ?? []).some(([gx, gz, gr]) => Math.hypot(cx - gx, cz - gz) < gr + 10)) continue;   // the granite point: rock, not beach
+      if (cz > B.kayaks.z[0] - 4 && cz < B.kayaks.z[1] + 4 && x - xw < B.kayaks.at + B.kayaks.rows * (B.kayaks.beam + B.kayaks.gap) + 4) continue;   // the kayaks' place
+      const busy = 1 + (B.nearPier[1] - 1) * Math.max(0, 1 - Math.abs(cz - pz0) / (B.nearPier[0] * 3)), u = bh(i, j, 3), yaw = bh(i, j, 4) * Math.PI, col = B.cloth[Math.floor(bh(i, j, 5) * B.cloth.length)];
+      if (u < B.share.umbrella * busy) {   // a sun umbrella: a pole and a low canopy (2.1 m across, its top 2.3 m up)
+        put(MESH.pile, cx, g + 1.1, cz, 0, 0, 0.28, 2.3, 0.28, 0x8a8478, pole);
+        put(MESH.roof, cx, g + 1.95, cz, yaw, 0, 2.1, 0.42, 2.1, col, cloth); n.umbrella++;
+        if (bh(i, j, 6) < 0.8) { put(MESH.box, cx + 0.9, g + 0.02, cz + 0.4, yaw, 0, 1.8, 0.03, 0.9, B.cloth[Math.floor(bh(i, j, 7) * B.cloth.length)], cloth); n.towel++; }
+      } else if (u < (B.share.umbrella + B.share.canopy) * busy) {   // a pop-up shade canopy: 3 m square, four legs, its roof 2.4 m up
+        for (const [a, b] of [[-1.45, -1.45], [1.45, -1.45], [-1.45, 1.45], [1.45, 1.45]]) { const c = Math.cos(yaw), s = Math.sin(yaw); put(MESH.pile, cx + a * c + b * s, g + 1.15, cz - a * s + b * c, 0, 0, 0.22, 2.3, 0.22, 0x9a958b, pole); }
+        put(MESH.roof, cx, g + 2.3, cz, yaw, 0, 3.0, 0.55, 3.0, col === 0xb8933f ? 0xe0dcd2 : col, cloth); n.canopy++;
+      } else if (u < (B.share.umbrella + B.share.canopy + B.share.towel) * busy && x - xw < B.towelM) {   // a towel or a blanket on the sand
+        put(MESH.box, cx, g + 0.02, cz, yaw, 0, 1.8, 0.03, bh(i, j, 8) < 0.3 ? 1.4 : 0.9, col, cloth); n.towel++;
+      }
+    }
+  }
+  // the rental kayaks: rows on the sand south of the pier, bow to the lake
+  const K = B.kayaks;
+  for (let r = 0; r < K.rows; r++) for (let k = 0; k < K.per; k++) {
+    const z = K.z[0] + (k + 0.5) * (K.z[1] - K.z[0]) / K.per;
+    let xw = null; for (let x = B.x[0]; x <= B.x[1]; x += 1) if (SG.top(x, z) > 0) { xw = x; break; }
+    if (xw == null) continue;
+    const x = xw + K.at + r * (K.len + K.gap), g = SG.top(x, z);
+    put(MESH.box, x, g + K.h / 2, z, 0, 0, K.len, K.h, K.beam, B.hullsX[(r * 7 + k * 3) % B.hullsX.length], hull); n.kayak++;
+  }
+  return n;
 }
 // the south shore's piers (the shoreline's pier look: a 0.3 m deck at 1.4 m over the lake on pilings every 3 m both sides, from
 // the bed to the deck; here the deck rises with the ground where the pier meets the beach)
@@ -115,12 +169,13 @@ export async function packTowns() {
   // (v1's floats 0.9 m over the water; seen through Tahoe's clear water from the boat it read as a hovering slab)
   const SR = SHORE_REGION, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const D = L.piers.data;
-  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, tcSkipped = 0;
-  const SOUTH = SHORE_SETS.south;
+  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, tcSkipped = 0, zephyrSkipped = 0;
+  const SOUTH = SHORE_SETS.south, ZEPHYR = SHORE_SETS.zephyr;
   for (let k = 0; k < L.piers.count; k++) {
     const o = k * 7, x = D[o], y = D[o + 1], z = D[o + 2], len = D[o + 3], wid = D[o + 4], yaw = D[o + 5], kind = D[o + 6];
     if (!kind && inShore(x, z)) continue;
     if (inArea(SOUTH.area, x, z)) { southSkipped++; continue; }   // the south pack holds it (below)
+    if (inArea(ZEPHYR.area, x, z)) { zephyrSkipped++; continue; }   // Zephyr Cove's pack holds it (below)
     // Tahoe City Marina: its floating docks, fingers and breakwater are the tahoecity buildings set's (tools/v2-buildings-pack.mjs
     // tahoeCityRecords: thin decks from OSM's lines, the boats in their slips); v1's wide decks there covered the slips
     { const TB = TC_MARINA; if (x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3]) { tcSkipped++; continue; } }
@@ -161,57 +216,73 @@ export async function packTowns() {
   // --- the south shore's piers: every OSM pier segment (and breakwater) whose middle is in the south area, on the south level's
   // own ground: the same segments v1's layout makes (src/towns-layout.js: ≥ 0.5 m, a non-area one's length + half its width) ---
   const { fromUTM } = await import('../src/sim/geo/utm.js');
-  const SG = await southHeights();
-  const sIn = [[], []];   // MESH.box, MESH.pile
-  const sPut = (mesh, x, y, z, yaw, pitch, sx, sy, sz, hex, mat) => {
-    Q.setFromEuler(EU.set(0, yaw, pitch, 'YXZ')); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)); sIn[mesh].push({ m: mat12(M), tint: hexS(hex), flags: mat });
+  const pierSet = (SET, SG, MB, skipped, head = null, extra = null, SP = head?.deckY ? { ...SOUTH_PIER, deckY: head.deckY } : SOUTH_PIER) => {
+    const sIn = [[], [], []];   // MESH.box, MESH.pile, MESH.roof (the roof only for a set with extra: its beach)
+    const sPut = (mesh, x, y, z, yaw, pitch, sx, sy, sz, hex, mat) => {
+      Q.setFromEuler(EU.set(0, yaw, pitch, 'YXZ')); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)); sIn[mesh].push({ m: mat12(M), tint: hexS(hex), flags: mat });
+    };
+    const south = { segments: 0, inland: 0, decks: 0, breakwaters: 0, piles: 0, lenM: 0, ways: 0 };
+    const [E0, N0] = TD.origin;
+    TD.piers.forEach((p) => {
+      const pts = []; for (let k = 0; k < p.p.length; k += 2) { const g = fromUTM(p.p[k] + E0, p.p[k + 1] + N0); pts.push(geo.lonLatToWorld(g.lon, g.lat)); }
+      let any = false;
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [ax, az] = pts[k], [bx, bz] = pts[k + 1], Lg = Math.hypot(bx - ax, bz - az);
+        if (Lg < 0.5) continue;
+        if (!inArea(SET.area, (ax + bx) / 2, (az + bz) / 2)) continue;
+        south.segments++; any = true;
+        // Lakeside Marina's own docks and walls stand inside its box (render/harbour.js, v2/assets/towns/harbour.json): OSM's there give way
+        { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (MB && mx > MB.x0 && mx < MB.x1 && mz > MB.z0 && mz < MB.z1) { south.marina = (south.marina ?? 0) + 1; continue; } }
+        const dx = (bx - ax) / Lg, dz = (bz - az) / Lg, yaw = Math.atan2(-(bz - az), bx - ax), hd = head && Math.hypot(bx - head.end[0], bz - head.end[1]) < head.nearM ? head : null, wid = hd ? hd.wid : p.w;
+        // the ground along the segment (the higher of the two south levels, every 2 m)
+        const n = Math.max(2, Math.ceil(Lg / 2)); let low = Infinity, bedMin = Infinity;
+        for (let i = 0; i <= n; i++) { const t = i / n, x = ax + dx * Lg * t, z = az + dz * Lg * t; low = Math.min(low, SG.top(x, z)); bedMin = Math.min(bedMin, SG.bed(x, z)); }
+        if (low > SP.inland) { south.inland++; continue; }   // an inland boardwalk OSM tags as a pier: left out, as the shared pack's
+        south.lenM += Lg;
+        if (p.k) {   // a breakwater: v1's slab (2.1 m over its base), its toe to the bed
+          const gm = SG.top((ax + bx) / 2, (az + bz) / 2), y = Math.max(1.5, gm + 1.5), top = y + 1.5, base = Math.min(0, bedMin) - 0.5;
+          sPut(MESH.box, (ax + bx) / 2, (base + top) / 2, (az + bz) / 2, yaw, 0, Lg + (p.a ? 0 : wid * 0.5), top - base, wid, 0x77736a, MAT.townDeck); south.breakwaters++;
+          continue;
+        }
+        // the deck's ends: 1.4 m over the lake, or 0.4 m over the beach (the higher ground of the two levels under the end)
+        const yEnd = (x, z) => Math.max(SP.deckY, SG.top(x, z) + SP.clearOver);
+        let ya = yEnd(ax, az), yb = yEnd(bx, bz);
+        { // a bump between the ends lifts the whole deck: its underside stays over the ground along the segment
+          let lift = 0;
+          for (let i = 0; i <= n; i++) { const t = i / n; lift = Math.max(lift, SG.top(ax + dx * Lg * t, az + dz * Lg * t) + SP.deck / 2 + SP.clear - (ya + (yb - ya) * t)); }
+          ya += lift; yb += lift; }
+        const pitch = Math.atan2(yb - ya, Lg), ext = Lg + (p.a ? 0 : wid * 0.5);
+        sPut(MESH.box, (ax + bx) / 2, (ya + yb) / 2, (az + bz) / 2, yaw, pitch, ext / Math.cos(pitch), SP.deck, wid, 0x6b5a48, MAT.deck); south.decks++;
+        if (hd) {   // the landing's head: a wider deck across the pier's end, on its own pilings every pile step
+          const [hl, hw] = hd.head, cx = bx - dx * hw / 2, cz = bz - dz * hw / 2, hy = yb;
+          sPut(MESH.box, cx, hy, cz, yaw, 0, hw, SP.deck, hl, 0x6b5a48, MAT.deck); south.decks++;
+          for (let u = -hl / 2 + 0.6; u <= hl / 2 - 0.6 + 1e-6; u += SP.pile) for (const v of [-hw / 2 + 0.3, 0, hw / 2 - 0.3]) {
+            const x = cx + dx * v + dz * u, z = cz + dz * v - dx * u, t = hy - SP.deck / 2, b = SG.bed(x, z) - SP.bedBelow;
+            if (t - b < 0.3) continue;
+            sPut(MESH.pile, x, (b + t) / 2, z, 0, 0, 1, t - b, 1, 0x3d342c, MAT.piling); south.piles++;
+          }
+        }
+        for (let a = SP.pile / 2; a < Lg; a += SP.pile) for (const side of [-1, 1]) {
+          const x = ax + dx * a + dz * side * (wid / 2 - 0.15), z = az + dz * a - dx * side * (wid / 2 - 0.15);
+          const t = ya + (yb - ya) * a / Lg - SP.deck / 2, b = SG.bed(x, z) - SP.bedBelow;
+          if (t - b < 0.3) continue;   // the deck sits on the ground there: no piling
+          sPut(MESH.pile, x, (b + t) / 2, z, 0, 0, 1, t - b, 1, 0x3d342c, MAT.piling); south.piles++;
+        }
+      }
+      if (any) south.ways++;
+    });
+    if (south.segments !== skipped) throw new Error(`${SET.id} piers: ${south.segments} segments here, ${skipped} left out of the shared pack`);
+    { const key = (it) => Math.floor(it.m[11] / CHUNK) * 100000 + Math.floor(it.m[9] / CHUNK);
+      for (const l of sIn) { l.forEach((it, i) => { it.i = i; }); l.sort((a, b) => key(a) - key(b) || a.i - b.i); } }
+    if (extra) south.beach = extra(sPut, SG);
+    { const key = (it) => Math.floor(it.m[11] / CHUNK) * 100000 + Math.floor(it.m[9] / CHUNK);
+      for (const l of sIn) { l.forEach((it, i) => { it.i = i; }); l.sort((a, b) => key(a) - key(b) || a.i - b.i); } }
+    return { bytes: encodeShore(extra ? [meshes[MESH.box], meshes[MESH.pile], meshes[MESH.roof]] : [meshes[MESH.box], meshes[MESH.pile]], extra ? sIn : sIn.slice(0, 2)), stats: south };
   };
-  const { LAKESIDE } = await import('./v2-harbour-bake.mjs'), { MARINA_BOX } = await import('./v2-tackle-bake.mjs'), MB = MARINA_BOX(LAKESIDE);
-  const SP = SOUTH_PIER, south = { segments: 0, inland: 0, decks: 0, breakwaters: 0, piles: 0, lenM: 0, ways: 0 };
-  const [E0, N0] = TD.origin;
-  TD.piers.forEach((p) => {
-    const pts = []; for (let k = 0; k < p.p.length; k += 2) { const g = fromUTM(p.p[k] + E0, p.p[k + 1] + N0); pts.push(geo.lonLatToWorld(g.lon, g.lat)); }
-    let any = false;
-    for (let k = 0; k + 1 < pts.length; k++) {
-      const [ax, az] = pts[k], [bx, bz] = pts[k + 1], Lg = Math.hypot(bx - ax, bz - az);
-      if (Lg < 0.5) continue;
-      if (!inArea(SOUTH.area, (ax + bx) / 2, (az + bz) / 2)) continue;
-      south.segments++; any = true;
-      // Lakeside Marina's own docks and walls stand inside its box (render/harbour.js, v2/assets/towns/harbour.json): OSM's there give way
-      { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (mx > MB.x0 && mx < MB.x1 && mz > MB.z0 && mz < MB.z1) { south.marina = (south.marina ?? 0) + 1; continue; } }
-      const dx = (bx - ax) / Lg, dz = (bz - az) / Lg, yaw = Math.atan2(-(bz - az), bx - ax), wid = p.w;
-      // the ground along the segment (the higher of the two south levels, every 2 m)
-      const n = Math.max(2, Math.ceil(Lg / 2)); let low = Infinity, bedMin = Infinity;
-      for (let i = 0; i <= n; i++) { const t = i / n, x = ax + dx * Lg * t, z = az + dz * Lg * t; low = Math.min(low, SG.top(x, z)); bedMin = Math.min(bedMin, SG.bed(x, z)); }
-      if (low > SP.inland) { south.inland++; continue; }   // an inland boardwalk OSM tags as a pier: left out, as the shared pack's
-      south.lenM += Lg;
-      if (p.k) {   // a breakwater: v1's slab (2.1 m over its base), its toe to the bed
-        const gm = SG.top((ax + bx) / 2, (az + bz) / 2), y = Math.max(1.5, gm + 1.5), top = y + 1.5, base = Math.min(0, bedMin) - 0.5;
-        sPut(MESH.box, (ax + bx) / 2, (base + top) / 2, (az + bz) / 2, yaw, 0, Lg + (p.a ? 0 : wid * 0.5), top - base, wid, 0x77736a, MAT.townDeck); south.breakwaters++;
-        continue;
-      }
-      // the deck's ends: 1.4 m over the lake, or 0.4 m over the beach (the higher ground of the two levels under the end)
-      const yEnd = (x, z) => Math.max(SP.deckY, SG.top(x, z) + SP.clearOver);
-      let ya = yEnd(ax, az), yb = yEnd(bx, bz);
-      { // a bump between the ends lifts the whole deck: its underside stays over the ground along the segment
-        let lift = 0;
-        for (let i = 0; i <= n; i++) { const t = i / n; lift = Math.max(lift, SG.top(ax + dx * Lg * t, az + dz * Lg * t) + SP.deck / 2 + SP.clear - (ya + (yb - ya) * t)); }
-        ya += lift; yb += lift; }
-      const pitch = Math.atan2(yb - ya, Lg), ext = Lg + (p.a ? 0 : wid * 0.5);
-      sPut(MESH.box, (ax + bx) / 2, (ya + yb) / 2, (az + bz) / 2, yaw, pitch, ext / Math.cos(pitch), SP.deck, wid, 0x6b5a48, MAT.deck); south.decks++;
-      for (let a = SP.pile / 2; a < Lg; a += SP.pile) for (const side of [-1, 1]) {
-        const x = ax + dx * a + dz * side * (wid / 2 - 0.15), z = az + dz * a - dx * side * (wid / 2 - 0.15);
-        const t = ya + (yb - ya) * a / Lg - SP.deck / 2, b = SG.bed(x, z) - SP.bedBelow;
-        if (t - b < 0.3) continue;   // the deck sits on the ground there: no piling
-        sPut(MESH.pile, x, (b + t) / 2, z, 0, 0, 1, t - b, 1, 0x3d342c, MAT.piling); south.piles++;
-      }
-    }
-    if (any) south.ways++;
-  });
-  if (south.segments !== southSkipped) throw new Error(`south piers: ${south.segments} segments here, ${southSkipped} left out of the shared pack`);
-  { const key = (it) => Math.floor(it.m[11] / CHUNK) * 100000 + Math.floor(it.m[9] / CHUNK);
-    for (const l of sIn) { l.forEach((it, i) => { it.i = i; }); l.sort((a, b) => key(a) - key(b) || a.i - b.i); } }
-  const southShore = encodeShore([meshes[MESH.box], meshes[MESH.pile]], sIn);
+  const { LAKESIDE } = await import('./v2-harbour-bake.mjs'), { MARINA_BOX } = await import('./v2-tackle-bake.mjs');
+  const SOUTH_SET = pierSet(SOUTH, await southHeights(), MARINA_BOX(LAKESIDE), southSkipped), southShore = SOUTH_SET.bytes, south = SOUTH_SET.stats;
+  // Zephyr Cove's piers: the same rules on the Zephyr level's ground, the landing's head on the paddle-wheeler's pier
+  const ZEPHYR_SET = pierSet(ZEPHYR, await levelHeights('zephyr', 'zephyr.json', 'zephyr-phone.json'), null, zephyrSkipped, ZEPHYR_PIER, (put, SG) => zephyrBeach(put, SG, MAT)), zephyrShore = ZEPHYR_SET.bytes;
   put(MESH.tower, T.x, T.y, T.z, T.facing, 1, 1, 1, 0xffffff);
   // v1's invented harbour by Camp Richardson has no instance here (the real place has a long pier and a buoy field): the game's
   // harbour is Lakeside Marina, drawn by render/harbour.js at every range. Its meshes stay in the file (the format's slots), empty
@@ -231,8 +302,8 @@ export async function packTowns() {
   };
   const mask = encodeMask([crop(L.fine, [0, 1], RASTER.FINE), crop(L.mask, [1], RASTER.SKI)]);
   const files = { 'shore.vsh.gz': gzipSync(shore, { level: 9 }), 'mask.vtm.gz': gzipSync(mask, { level: 9 }),
-    'shore-phone.vsh.gz': gzipSync(filterShore(shore), { level: 9 }), [SOUTH.file]: gzipSync(southShore, { level: 9 }), 'mask-phone.vtm.gz': gzipSync(filterMask(mask, [RASTER.FINE]), { level: 9 }) };
-  const counts = { south, southBytes: southShore.length, decks, breakwaters, inland, piers: SH.piers.length, piles, boathouses: bhs, marina: south.marina ?? 0, instances: insts.reduce((s, l) => s + l.length, 0) };
+    'shore-phone.vsh.gz': gzipSync(filterShore(shore), { level: 9 }), [SOUTH.file]: gzipSync(southShore, { level: 9 }), [ZEPHYR.file]: gzipSync(zephyrShore, { level: 9 }), 'mask-phone.vtm.gz': gzipSync(filterMask(mask, [RASTER.FINE]), { level: 9 }) };
+  const counts = { south, southBytes: southShore.length, zephyr: ZEPHYR_SET.stats, zephyrBytes: zephyrShore.length, decks, breakwaters, inland, piers: SH.piers.length, piles, boathouses: bhs, marina: south.marina ?? 0, instances: insts.reduce((s, l) => s + l.length, 0) };
   return { files, raw: { shore: shore.length, mask: mask.length }, counts, layout: L, shoreline: SH };
 }
 

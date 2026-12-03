@@ -76,6 +76,7 @@ export const PADDLE_RUN = Object.freeze({
   accel: 0.055, decel: 0.05, hardDecel: 3,    // m/s²: a 300 t hull on one wheel (8 kn in ≈ 75 s); × hardDecel with the wheel backed (a yield)
   slowAheadM: 600,                            // m: she eases down ahead of a slow leg (cruiseAt)
   stopS: Object.freeze({ pier: 90 }),         // s off the pier head (time compressed: the real boarding is half an hour)
+  leaveM: 200,                                // m she must run from a stop before she may stop again (a one-stop route)
   yawRate: 2.6,                               // °/s at the slow legs' speed and up (a turn of ≈ 45 m radius at 4 kn, ≈ 90 m at 8 kn)
   look: 60, arriveM: 6,                       // m: the pure-pursuit point ahead; at the stop within this
   // the yield (the glass boat's, v2/sim/tourBoat.js yieldTo, scaled to a 46 m hull: the box from her middle)
@@ -88,6 +89,8 @@ export const PADDLE_RUN = Object.freeze({
   birth: Object.freeze({ withinS: 120, nearM: 400, minM: 300, closeM: 100, aheadDeg: 75, viewDeg: 35, viewS: 20, viewM: 1200, speeds: Object.freeze([2, 3.25, 4.5]), stepS: 10, probeS: 10 }),
 });
 
+// which paddle row runs on a page: the start's region's own (Zephyr Cove's: her home pier there), else the first (South Lake's)
+export const paddleRowFor = (rows, region) => rows.find((r) => r.region === region) ?? rows[0] ?? null;
 // her route from the region row's traffic entry: [x, z] or { at: [x, z], stop, slow } → the timetable's rows ({ at, stop, fast })
 export function paddleRoute(row) {
   return Object.freeze((row?.route ?? []).map((e) => { const at = Array.isArray(e) ? e : e.at; return Object.freeze({ at: Object.freeze([at[0], at[1]]), ...(e.stop ? { stop: e.stop, name: e.name ?? e.stop } : {}), fast: !e.slow }); }));
@@ -126,11 +129,18 @@ export function paddleBirthTau(birth, { seed = 1, loop, K = PADDLE_RUN } = {}) {
   return pool.length ? pool[Math.min(pool.length - 1, Math.floor(h01(seed, 5151) * pool.length))].tau : best;
 }
 
+// a row's first birth at her home pier (row.birthAt 'pier': Zephyr Cove, her home): the second of her timetable a little after she
+// comes alongside her pier stop, so the start sees her lying at the pier and casting off within its stop (cheat on when, not on motion)
+export const PIER_BIRTH_S = 20;
+export function pierBirthTau({ loop, K = PADDLE_RUN } = {}) { const r = tourTimetable(loop, K).rows.find((q) => q.stop === 'pier'); return r ? r.t0 + PIER_BIRTH_S : 0; }
+// a row's own run numbers (row.stopS: its stops' times, s): PADDLE_RUN with them, or PADDLE_RUN
+export const paddleRunFor = (row) => (row?.stopS ? Object.freeze({ ...PADDLE_RUN, stopS: Object.freeze({ ...PADDLE_RUN.stopS, ...row.stopS }) }) : PADDLE_RUN);
+
 // the distance from a point to a pier segment [x0, z0, x1, z1, …]
 const segDist = (px, pz, a) => { const dx = a[2] - a[0], dz = a[3] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / L2)); return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t); };
 export const pierDistance = (piers, x, z, reach = 400) => { let d = Infinity; for (const p of piers) { if (Math.abs(p[0] - x) > reach || Math.abs(p[1] - z) > reach) continue; d = Math.min(d, segDist(x, z, p)); } return d; };
 
-export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.cruiseKn, depthAt = null, settled = true, route = null, hour = 13, seed = 1, tauS = null, birth = null, piers = [], onBump = null, K = PADDLE_RUN } = {}) {
+export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.cruiseKn, depthAt = null, settled = true, route = null, hour = 13, seed = 1, tauS = null, birth = null, birthAt = null, piers = [], onBump = null, K = PADDLE_RUN } = {}) {
   const target = kn * KN;
   // settled: she is already at her speed (a review pose and a capture see her under way at once; a real start eases up)
   const boat = { x, z, heading: headingDeg * DEG, v: settled ? target : 0, wheel: 0, wheelRate: 0, stopped: false, target, mode: 'straight', yielding: false, splashT: -1e9, heel: 0, heelV: 0, react: null, hornT: -1e9, turned: 0 };
@@ -143,7 +153,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
   const pierNear = (list) => (loop ? list.filter((p) => loop.seg.some((g) => segDist(p[0], p[1], [g.a[0], g.a[1], g.b[0], g.b[1]]) < 600)) : []);
   let nearPiers = pierNear(piers);
   if (loop) {
-    const tau = birth ? paddleBirthTau(birth, { seed, loop, K }) : tauS;
+    const tau = birth ? (birthAt === 'pier' ? pierBirthTau({ loop, K }) : paddleBirthTau(birth, { seed, loop, K })) : tauS;
     stats.tau = tau;
     const ph = tourPhase(hour, seed, loop, K, tau), stIdx = loop.stops.findIndex((q) => q.id === ph.row.stop);
     const pAt = pointAt(loop, ph.mode === 'stop' ? ph.s - 1 : ph.s), here = ph.mode === 'stop' ? { x: ph.row.at[0], z: ph.row.at[1] } : pAt;
@@ -162,12 +172,13 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     if (boat.mode === 'stop') {
       boat.v = Math.max(0, boat.v - K.decel * dt);
       boat.stopLeft -= dt;
-      if (boat.stopLeft <= 0) { boat.mode = 'run'; boat.s = (loop.stops[boat.stopIdxAt].s + 0.5) % loop.length; boat.stop = null; }
+      if (boat.stopLeft <= 0) { boat.mode = 'run'; boat.s = (loop.stops[boat.stopIdxAt].s + 0.5) % loop.length; boat.stop = null; boat.away = 0; }
       return;
     }
     const nx = loop.stops[boat.stopIdx], dStop = Math.hypot(nx.at[0] - boat.x, nx.at[1] - boat.z);
     let toStop = ((nx.s - boat.s) % loop.length + loop.length) % loop.length;
     if (toStop > loop.length - 60 || dStop < 40) toStop = Math.min(toStop > loop.length - 60 ? dStop : toStop, dStop);
+    if ((boat.away ?? Infinity) < K.leaveM) toStop = loop.length;   // leaving the stop she just left (a one-stop route): no brake for it
     const y = yieldTo(boat, S, K), Y = K.yield, wasY = boat.yielding;
     boat.yielding = y.slow < 1; boat.slow = y.slow;
     if (boat.yielding && !wasY) stats.yields++;
@@ -195,7 +206,8 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     boat.heading = wrapPi(boat.heading + Math.max(-rate * dt, Math.min(rate * dt, wrapPi(wantH - boat.heading))));
     boat.x += Math.sin(boat.heading) * boat.v * dt; boat.z -= Math.cos(boat.heading) * boat.v * dt;
     boat.s = project(boat.x, boat.z, boat.s);
-    if (dStop < K.arriveM * 2 && boat.v < 0.4) {
+    boat.away = (boat.away ?? Infinity) + boat.v * dt;   // m run since she left her last stop (a one-stop route's next stop is the one she just left)
+    if (dStop < K.arriveM * 2 && boat.v < 0.4 && boat.away > K.leaveM) {
       boat.mode = 'stop'; boat.stop = nx.id; boat.stopLeft = K.stopS[nx.id] ?? 90; boat.stopIdxAt = boat.stopIdx; boat.stopIdx = (boat.stopIdx + 1) % loop.stops.length; stats.stops++;
     }
   }

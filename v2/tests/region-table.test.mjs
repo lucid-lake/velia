@@ -17,7 +17,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // docking phase 1: birthplace.test.mjs), taken out so the
 // old rows still read digit for digit; the added rows have their own test (region-level.test.mjs)
 // the whole lake (2026-12-02): the north shore's two rows (Tahoe City, Incline Village), their pins and names, the west and east shores' names
-const ADDED = { regions: ['south-lake', 'tahoe-city', 'incline-village'], birthplaces: ['ski-run', 'harbour', 'tahoe-city', 'incline'],
+const ADDED = { regions: ['south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village'], birthplaces: ['ski-run', 'harbour', 'zephyr-cove', 'zephyr-deep', 'tahoe-city', 'incline'],
   names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon', 'n-meeks-bay', 'n-sugar-pine', 'n-tahoma', 'n-homewood', 'n-sunnyside',
     'n-zephyr-cove', 'n-cave-rock', 'n-tahoe-city', 'n-lake-forest', 'n-dollar-point', 'n-carnelian-bay', 'n-tahoe-vista', 'n-incline', 'n-kings-beach',
     'n-crystal-bay', 'n-diamond-peak', 'n-sand-harbor', 'n-glenbrook'] };
@@ -36,7 +36,7 @@ test('region table: the busy lake, the launch spots, the cups and the birthplace
   assert.deepEqual(plain(CUPS), BEFORE.CUPS);
   const keep = (b) => !ADDED.birthplaces.includes(b.id) && !MOVED.birthplaces.includes(b.id) && !REMOVED.birthplaces.includes(b.id);
   assert.deepEqual(plain(listBirthplaces(CURRENT_WATERS, { all: true })).filter(keep), BEFORE.birthplaces.filter(keep));
-  assert.deepEqual(REGIONS.map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake', 'tahoe-city', 'incline-village']);
+  assert.deepEqual(REGIONS.map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village']);
   assert.deepEqual(listCups().map((c) => c.hunt.name), ['Chart the Bay', 'Chart the Mouth']);
 });
 

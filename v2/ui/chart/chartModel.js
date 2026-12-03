@@ -113,7 +113,7 @@ export function boatMark(b, box = EXTENT.box) {
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
 // With the whole lake (2026-12-02) the frame holds the starts near the chosen one (near: { x, z }, within FRAME.nearM, 18 km): Off Fannette's
 // view is the south half's six as before; a north start frames the north's; a zoom out shows the rest. No near: every start
-export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 18000 });
+export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 13000 });   // nearM: the starts a first view frames (13 km: the bay's two, Rubicon Point, Off Ski Run and Lakeside Marina round Off Fannette; Zephyr Cove, 13.9 km, as the north's, past it)
 export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null } = {}) {
   const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
   const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;

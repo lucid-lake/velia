@@ -548,12 +548,64 @@ export function southLights(I, towns = buildingRecords(I)) {
   return { count: L.length / 8, data: Float32Array.from(L) };
 }
 
+// --- Zephyr Cove Resort's buildings missing from OpenStreetMap, from the 2022 NAIP aerial photo (0.6 m; public domain): its one-storey
+// log cabins under the pines south-east of the parking lot, the marina's store at the pier's foot, the rental shack on the beach.
+// [x, z, len, wid, yaw (deg), storeys] world m; the south shore's house rules (dark wood walls, dark roofs, steep gables) ---
+export const ZEPHYR_EXTRA = Object.freeze([
+  [13148, -5631, 10, 7, 4, 1], [13234, -5613, 9, 7, 8, 1], [13264, -5615, 11, 8, 2, 1], [13120, -5617, 9, 6, 10, 1],
+  [13206, -5664, 8, 6, 6, 1], [13175, -5600, 10, 7, 0, 1], [13290, -5650, 9, 7, 3, 1],
+  [13228, -5943, 14, 9, 13, 1],   // the marina's store and office by the pier's foot
+  [13140, -5913, 6, 4.5, 13, 1],  // the rental shack on the beach
+].map(Object.freeze));
+// the resort's parking lots (OSM's landuse parking inside the cove's box): cars in double rows along each lot's longest edge, an aisle
+// between the pairs, a July afternoon's share of the stalls taken; muted colours (Tahoe City's lots' rule, feat/bp-tahoe-city)
+export const ZEPHYR_CARS = Object.freeze({ box: Object.freeze([12950, 13450, -6500, -5450]), stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.78,
+  size: Object.freeze([4.6, 1.85, 1.45]), edgeM: 2.0, maxSlope: 0.12 });
+const segDz = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
+export function zephyrCars(I) {
+  const C = ZEPHYR_CARS, B = C.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3], recs = [];
+  const inPoly = (px, pz, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const COL = [PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.steel, PART_ID.steel, PART_ID.cable, PART_ID.navy, PART_ID.maroon, PART_ID.canvas];
+  let ck = 0;
+  for (const l of I.data.land) {
+    if (l.k !== 4) continue;
+    const ring = []; for (let j = 0; j < l.r.length; j += 2) ring.push(I.toW(l.r[j], l.r[j + 1]));
+    if (!ring.every(([x, z]) => inB(x, z))) continue;
+    let best = 0, ux = 1, uz = 0;
+    for (let j = 0; j + 1 < ring.length; j++) { const dx = ring[j + 1][0] - ring[j][0], dz = ring[j + 1][1] - ring[j][1], L = Math.hypot(dx, dz); if (L > best) { best = L; ux = dx / L; uz = dz / L; } }
+    const nx = -uz, nz = ux, cx0 = ring.reduce((a, q) => a + q[0], 0) / ring.length, cz0 = ring.reduce((a, q) => a + q[1], 0) / ring.length, yaw = Math.atan2(-nz, nx);
+    const pitchN = 2 * C.stallL + 0.6 + C.aisleM, edge = (x, z) => { let d = Infinity; for (let j = 0; j + 1 < ring.length; j++) d = Math.min(d, segDz(x, z, ...ring[j], ...ring[j + 1])); return d; };
+    for (let v = -300; v <= 300; v += pitchN) for (const side of [0, 1]) {
+      const off = v + side * (C.stallL + 0.6) + C.stallL / 2;
+      for (let u = -300; u <= 300; u += C.stallW) {
+        const x = cx0 + ux * u + nx * off, z = cz0 + uz * u + nz * off;
+        if (!inPoly(x, z, ring) || edge(x, z) < C.edgeM + C.size[0] / 2) continue;
+        const i = ck++;
+        if (hash(800000 + i, 71) > C.fill) continue;
+        const g = I.heightAt(x, z), gs = Math.hypot(I.heightAt(x + 3, z) - g, I.heightAt(x, z + 3) - g) / 3;
+        if (g < 0.5 || gs > C.maxSlope) continue;
+        const col = COL[Math.floor(hash(800000 + i, 72) * COL.length)];
+        recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.ground, yaw: yaw + (hash(800000 + i, 73) - 0.5) * 0.06 + (hash(800000 + i, 74) < 0.5 ? 0 : Math.PI), kind: KIND.part,
+          x, z, len: C.size[0], wid: C.size[1], h: C.size[2], y: 0, tint: col | (col << 4) });
+      }
+    }
+  }
+  return recs;
+}
+export function zephyrRecords(I = null) {
+  return [...ZEPHYR_EXTRA.map(([x, z, len, wid, yawDeg, st], i) => {
+    const s = Math.floor(hash(700000 + i, 7) * 1e6);
+    return { x, z, len, wid, h: st > 1 ? 6.1 : 3.0, y: 0, shear: 0, yaw: yawDeg * Math.PI / 180, roof: Math.min(wid / 2 * (10 / 12), 3.6), kind: KIND.house, mode: MODE.ground,
+      tint: [2, 4, 8, 2][s % 4] | ((s >> 3) % 2 ? 0 : 1) << 4, facade: 0, lit: 0.3, cls: CLASS.near };
+  }), ...(I ? zephyrCars(I) : [])];
+}
+
 export async function packBuildings(I = null) {
   I ??= await inputs();
   const B = buildingRecords(I), Gd = gondolaRecords(I), Mr = marinaRecords(I), Tc = tahoeCityRecords(I);
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
-    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt), [SETS.tahoecity.file]: encodeBuildings(Tc.records, I.heightAt) },
+    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt), [SETS.tahoecity.file]: encodeBuildings(Tc.records, I.heightAt), [SETS.zephyr.file]: encodeBuildings(zephyrRecords(I), I.heightAt) },
     stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks }, tahoeCity: { docks: Tc.docks, cars: Tc.cars, records: Tc.records.length } },
   };
 }
