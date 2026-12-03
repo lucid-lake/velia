@@ -107,13 +107,17 @@ export function shrink(data, w, h, n) {
 export const FAR = Object.freeze({
   id: 'far', box: Object.freeze({ x0: -80000, z0: -36000, x1: 79984, z1: 8016 }), mpp: 48, tabletMpp: 96, fadeM: 9000,
   coverM: Object.freeze([1000, 6000]),   // m past the extent: the chart's own rule to the cover's tones
+  reliefM: Object.freeze([2000, 10000]),   // m past the extent: the sheets' sharp relief to the far ground's soft one
   buff: Object.freeze([218, 207, 182]), urban: Object.freeze([208, 200, 188]), still: Object.freeze([164, 214, 228]),
 });
 // one far raster: heights hgt (m over the lake, true), cover cls (build_tahoe.py's classes: 1 water, 2 urban, 3 open, 4 rock,
 // 5 forest, 6 shrub, 7 grass, 8 wet, 9 snow), w × h over box at mpp → RGBA (opaque), not yet muted
 export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette = PALETTE, G = GROUND, extent = EXTENT.box, F = FAR }) {
-  const pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette, R = Math.max(1, pal.soft ?? 1), L = pal.lightDir;
-  const out = new Uint8ClampedArray(w * h * 4), invR = 1 / (2 * R * mpp), inv2 = 1 / (2 * mpp);
+  // the relief: near the extent its slope over the sheets' own ground distance (their soft pixels at the lake sheet's 16 m: ±48 m), so
+  // its light matches theirs at the extent's edge (no seam); from F.reliefM out the palette's soft pixels at this scale (softer: distance)
+  const pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette, L = pal.lightDir;
+  const Rn = Math.max(1, Math.round(((pal.soft ?? 1) * SHEETS.lake.mpp) / mpp)), Rf = Math.max(1, pal.soft ?? 1);
+  const out = new Uint8ClampedArray(w * h * 4), inv2 = 1 / (2 * mpp);
   const H = (x, y) => hgt[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
   const W = (x, y) => cls[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)] === 1;
   for (let y = 0; y < h; y++) {
@@ -126,7 +130,10 @@ export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette 
         c = [...F.still];
         if (!W(x - 1, y) || !W(x + 1, y) || !W(x, y - 1) || !W(x, y + 1)) c = mix(c, pal.shore, pal.shoreA);   // the coast: the water's edge texel
       } else {
-        const sx = (H(x + R, y) - H(x - R, y)) * invR, sz = (H(x, y + R) - H(x, y - R)) * invR;
+        const kf = smooth(F.reliefM[0], F.reliefM[1], Math.hypot(dx, dz));
+        const sl = (r) => [(H(x + r, y) - H(x - r, y)) / (2 * r * mpp), (H(x, y + r) - H(x, y - r)) / (2 * r * mpp)];
+        const [nx, nz] = sl(Rn), [fx, fz] = Rn === Rf ? [nx, nz] : sl(Rf);
+        const sx = nx + (fx - nx) * kf, sz = nz + (fz - nz) * kf;
         const ex = sx * G.relief, ez = sz * G.relief, n = 1 / Math.hypot(ex, 1, ez);
         const lit = (-ex * L[0] + L[1] - ez * L[2]) * n - L[1], gs = Math.hypot(sx, sz);
         const rock = hv > G.treelineM ? pal.alpine : pal.granite;
