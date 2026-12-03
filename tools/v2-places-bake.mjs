@@ -37,7 +37,7 @@ export const ZEPHYR = Object.freeze({
   }),
   // the beach's groups: one every stepM along the crescent on average, thicker by the pier; each a family's spot (placeMesh.js lays
   // it out): an umbrella with chairs and towels, a pop-up canopy over chairs and a cooler, or towels alone
-  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 15, apartM: 4.4, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.52], ['canopy', 0.14], ['towels', 0.34]] }),
+  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 12, apartM: 4.2, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.52], ['canopy', 0.14], ['towels', 0.34]] }),
 });
 
 // a spot's ground: its height and its slope over ±2 m (the props and their shadows lie on that plane)
@@ -115,10 +115,10 @@ export function zephyrPlan(depthAt, K = ZEPHYR) {
 // an open way a walkway or the floating breakwater); the fuel dock at the outer corner (the aerial); Commons Beach's sand
 export const TAHOE_CITY = Object.freeze({
   origin: Object.freeze([-3170, -24140]),
-  deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 0.9, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 26,   // a finger's two edges: 3 to 12 m, under 44° apart
+  deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 0.9, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 34, tipPiles: 3,   // a finger's two edges: 3 to 12 m, under 44° apart
   fuel: Object.freeze({ at: [-3058, -24210], dir: [0.715, 0.699], len: 30, wid: 12 }),
   hut: Object.freeze({ at: [-3490, -23719], dir: unit(-3479 + 3612, -23714 + 23765), w: 6, d: 4.5, h: 2.6, y: 1.2 }),   // the Commons pier's shed at its lake end
-  beach: Object.freeze({ lake: 'east', z: [-24120, -23880], x: [-3660, -3380], stepM: 26, apartM: 4.4, back: [5, 18], ground: [0.45, 2.6], kinds: [['umbrella', 0.5], ['canopy', 0.1], ['towels', 0.4]] }),
+  beach: Object.freeze({ lake: 'east', z: [-24120, -23880], x: [-3660, -3380], stepM: 15, apartM: 4.2, back: [5, 18], ground: [0.45, 2.6], kinds: [['umbrella', 0.5], ['canopy', 0.1], ['towels', 0.4]] }),
 });
 
 export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
@@ -140,7 +140,7 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     const finger = (a, b, p) => {
       const root = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = unit(p[0] - root[0], p[1] - root[1]);
       fingers.push([r2(root[0] - d[0] * 0.5), r2(root[1] - d[1] * 0.5), r2(p[0]), r2(p[1])]);
-      if (fingers.length % 2 === 0) pile(p[0] + d[0] * 0.3, p[1] + d[1] * 0.3, 1.9);   // a guide pile off every other finger's end
+      if (fingers.length % K.tipPiles === 0) pile(p[0] + d[0] * 0.3, p[1] + d[1] * 0.3, 1.9);   // a guide pile off every third finger's end
     };
     ring.forEach((p, i) => { if (tip[i]) finger(ring[(i + n - 1) % n], ring[(i + 1) % n], p); });
     // a finger drawn with a square end: a short edge between two long ones that run back the same way
@@ -174,8 +174,17 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
   for (const su of [-1, 1]) for (const sv of [-1, 1]) pile(F.at[0] + fd[0] * su * (F.len / 2 - 1.5) - fd[1] * sv * (F.wid / 2 + 0.3), F.at[1] + fd[1] * su * (F.len / 2 - 1.5) + fd[0] * sv * (F.wid / 2 + 0.3), 2.6);
   const H = K.hut, hut = { x: H.at[0], z: H.at[1], dir: [r3(H.dir[0]), r3(H.dir[1])], w: H.w, d: H.d, h: H.h, y: H.y };
   const groups = beachGroups(g, K.beach, { seed: 9500 });
+  // Commons Beach's picnic tables under market umbrellas: behind the sand, on gentle ground, one every 30 m or so
+  const picnic = [];
+  for (let z = K.beach.z[0] + 12, k = 0; z < K.beach.z[1]; z += 24 + 14 * hash(9700 + k, 1), k++) {
+    let xw = null; for (let x = K.beach.x[1]; x >= K.beach.x[0]; x -= 0.5) if (g(x, z) > 0.05) { xw = x; break; }
+    if (xw == null || xw === K.beach.x[1]) continue;
+    const x = xw - 26 - 10 * hash(9700 + k, 2), gy = g(x, z), sl = Math.hypot(g(x + 2, z) - g(x - 2, z), g(x, z + 2) - g(x, z - 2)) / 4, a = hash(9700 + k, 3) * Math.PI;
+    if (gy < 1.2 || gy > 6 || sl > 0.07 || groups.some((q) => Math.hypot(q[0] - x, q[1] - z) < 6)) continue;
+    picnic.push([r2(x), r2(z), r2(gy), r3(Math.cos(a)), r3(Math.sin(a)), 2 + (k % 4)]);
+  }
   return { v: 1, id: 'tahoecity', note: 'Tahoe City: the marina\'s docks (OpenStreetMap, ODbL), its fuel dock (USGS NAIP 2022, public domain), Commons Beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups };
+    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups, picnic };
 }
 
 export async function bakePlaces() {

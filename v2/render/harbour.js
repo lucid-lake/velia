@@ -452,7 +452,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
                           // Solution-dyed acrylic and cotton after a few summers: faded most where the sun lands, the weave, soft folds between
                           // the ribs, grime and damp along the rim
       var pal = array<u32, 16>(${CLOTH_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
-      var c = hexLin(pal[code & 15u]);
+      var c = desat(hexLin(pal[code & 15u]), 0.14);
       let towel = (code & 32u) != 0u;
       if ((code & 16u) != 0u && (u32(floor(uv.x)) & 1u) == 1u) { c = hexLin(pal[1]); }
       if (towel) {   // terry: two or three broad woven bands of a second tone with soft edges, the pile's fine mottle, the dips it lies in,

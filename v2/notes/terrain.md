@@ -1020,19 +1020,22 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
 - **The beach gear** replaces the instanced prisms on sticks (a gable prism over a pile read as a toy): a family's spot is an
   umbrella with chairs, towels and a cooler, a 3 m pop-up canopy over chairs, or towels alone. The umbrella: a two-part pole with its
   tilt joint, eight ribs, the cloth domed over them and pulled in between, a valance, its underside; it leans toward the afternoon
-  sun. The chair: an aluminium frame, hardwood arms, a sling. Towels lie on the sand's own slope, rumpled. Fewer than before (Zephyr:
-  about 60 spots along 800 m, thicker by the pier, was 360 prisms), none on a grid, none nearer than 6.5 m to the next.
+  sun. The chair: an aluminium frame, hardwood arms, a sling. Towels lie on the sand with a hem, rumpled; a tote or a cooler beside
+  them. Spots sit in bunches of one to five at varied depths up the beach, then open sand (Zephyr: about 100 along 800 m, thicker
+  by the pier, was 360 prisms on a grid); each stands on its own baked patch of the sand (nine heights on a 3 m grid).
 - **Cloth** (part `cloth`, `harbour.js` `CLOTH_HEX`): sixteen sun-faded colours, none white, none saturated; every other panel in
   canvas on a striped one; faded most where the sun lands, the weave, the belly between two ribs, a seam over each rib, grime at
   the rim. A canopy's shaded side glows in its own colour (the sun through the cloth, `LOOK.clothPass`).
 - **Cast shadows** (`places.js` `place-cast`): the terrain's sun map (2.4 m a texel) cannot hold a 2 m umbrella. Each prop leaves
   its outline with every vertex's height over its group's ground plane; the vertex stage slides it down the sun's way onto that
-  plane (0.08 m over it); the fragment multiplies the sand by 0.4 of the sun's share (the terrain's shadow and the overcast take
-  it away). The draw writes depth, so two outlines over the same sand darken it once.
-- **Zephyr Cove's pier** (OSM's way, 106 m): planks across the walk on three stringers, a cap across each bent of two log piles
-  every 3 m (the bed from the level), a cross brace in deeper water, bull rails on blocks, every fourth bent a pair of mooring
-  posts, lamp posts, a plank ramp down to the sand; the head (24 by 9 m) on its own piles with a timber railing, a ticket shed,
-  benches, a flagpole; a floating dock off the south side down a gangway. The towns pack leaves that pier out
+  plane (0.08 m over it); the fragment takes up to 0.66 of the sun's share off the sand by the vertex's weight (cloth stops 0.8 of
+  it and feathers to nothing over 0.1 m at its rim; the terrain's shadow and the overcast take the sun away first). The draw
+  writes depth, so two outlines over the same sand darken it once.
+- **Zephyr Cove's pier** (OSM's way, 106 m): planks across the walk on five stringers with deep rim joists, a cap across each bent
+  of two 0.4 m log piles every 3 m (the bed from the level, each a little off its line), a cross brace in deeper water, a timber
+  railing down the north side and bull rails on blocks, every fourth bent a pair of mooring posts, lamp posts, a plank ramp down
+  to the sand; the head (24 by 9 m) on its own piles with a railing, a ticket shed with its counter and awning, benches; a
+  floating dock off the south side down a gangway. A plank boardwalk joins the store, the shack and the pier's ramp. The towns pack leaves that pier out
   (`ZEPHYR_PIER`); the cove's other piers keep the pack's look.
 - **Zephyr's buildings** (the 2022 aerial's roofs): the marina's store (brown lap siding, a 9/12 shingle roof, a glazed lake gable
   onto a railed deck with two tables) and the rental shack (board and batten, an order window under an awning), with the harbour's
@@ -1041,10 +1044,13 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
 - **Tahoe City Marina**: OSM draws each dock as one outline with every finger a wedge or a spike off it. The bake turns each wedge
   (two edges of 3 to 12 m under 44 degrees apart, or a square end under 1.8 m) into a 0.9 m finger along its middle line and fills
   what is left as the walkway (ear clipping); floating decks with a rub rail and the float's body, a capped guide pile off every
-  other finger and every 26 m along a walkway, the breakwater as a concrete attenuator with kerbs, the fuel dock with its kiosk,
-  canopy and two pumps, the Commons pier's shed. The buildings set held these as pale slabs; it keeps the parked cars only.
-- **Cost** (the triangles of the full tier): Zephyr about 51k (14k in the far range), Tahoe City about 60k; the plans 6 kB and
-  30 kB before gzip.
+  third finger and every 34 m along a walkway (their heights and girths varied), cleats and bumpers at the fingers' ends, power
+  pedestals and dock boxes on the walkways, the breakwater as a concrete attenuator with kerbs, a timber waler and bollards,
+  the fuel dock with its railed back edge, its cedar kiosk (a counter and an awning), a hip-roofed canopy over two pumps, the
+  Commons pier's shed; Commons Beach's groups and two picnic tables under market umbrellas. The buildings set held these as pale slabs; it keeps the parked cars only.
+- **Cost** (the triangles of the full tier): Zephyr about 84k (15k in the far range), Tahoe City about 97k (41k far); the plans
+  13 kB and 29 kB before gzip. In-page ABBA at 2560 x 1600 on the M5 Pro Mac (headless Chrome, the places' draws off and on in
+  place): within the noise at both starts.
 
 ## The low shore's ground (render/terrain.js, the whole lake)
 

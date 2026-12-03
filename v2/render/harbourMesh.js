@@ -281,7 +281,7 @@ function pedestal(S, x, y, z, e) {
 }
 // a house: footprint centre (x, z), floor y, the long axis e (w along it, d across), walls to h, a gable roof (ridge along e) with
 // eaves (ohE) and rakes (ohR), pitch (rise / run), fascia; windows: { front: band | spaced, back, ends }; front is +ez
-function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true, hip = false, bigEnd = null } = {}) {
+function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat = false, win = {}, door = null, roofPart = PART.roof, roofCode = 0, wallCode = 0, storeys = 1, base = null, detail = false, chimney = null, frameT = 1, cases = true, hip = false, bigEnd = null, stone = true } = {}) {   // stone: false: a detailed house on a deck (no foundation under it)
   const ex = [e[0], 0, e[1]], ez = [-e[1], 0, e[0]], hw = w / 2, hd = d / 2;
   const P = (u, yy, v) => [x + ex[0] * u + ez[0] * v, yy, z + ex[2] * u + ez[2] * v];
   // the tag: the ground (the walls' foot) and the eave line (the walls' top) on every vertex of the house; the end walls and the
@@ -291,11 +291,11 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
   S.tag = [y - 0.6, y + h];
   const v0 = S.P.length / 3;
   // the walls (down to the ground's lowest corner: a plinth on a slope), a stone base band under the floor
-  box(S, x, z, y - 0.6, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
+  box(S, x, z, stone ? y - 0.6 : y - 0.05, y + h, e, hw, hd, { top: null, side: PART.wall, end: PART.wall }, { ao: { bottom: detail ? 0.62 : 0.7, top: 0.85 }, code: wallCode });
   if (detail) {
     // a fieldstone foundation (concrete code 1: the shader's stones), 8 cm proud, from the ground's lowest corner to 0.35 m over the
     // floor, dark where it meets the ground; corner boards (trim) up every corner
-    box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
+    if (stone) box(S, x, z, Math.min(base ?? y - 0.8, y - 0.8), y + 0.35, e, hw + 0.08, hd + 0.08, { top: PART.concrete, side: PART.concrete, end: PART.concrete }, { ao: { bottom: 0.45, top: 0.9 }, code: 1 });
     for (const su of [-1, 1]) for (const sv of [-1, 1]) { const c = P(su * (hw - 0.04), 0, sv * (hd - 0.04)); box(S, c[0], c[2], y + 0.35, y + h, e, 0.07, 0.07, { top: null, side: PART.trim, end: PART.trim }); }   // corner boards (thin: a wide pale board read as an outline)
   } else if (base != null && base < y - 0.6) box(S, x, z, base, y - 0.55, e, hw + 0.04, hd + 0.04, { top: null, side: PART.concrete, end: PART.concrete });
   const top = y + h;
@@ -393,7 +393,7 @@ function house(S, x, z, y, e, w, d, h, { pitch = 0.3, ohE = 0.8, ohR = 0.5, flat
     S.quad([P(door.u - door.w / 2, y, v), P(door.u + door.w / 2, y, v), P(door.u + door.w / 2, y + door.h, v), P(door.u - door.w / 2, y + door.h, v)], n, PART.door, [[0, 0], [door.w, 0], [door.w, door.h], [0, door.h]]);
     if (detail) {
       const ft = frameT; frameT = 0; casing(door.u - door.w / 2, door.u + door.w / 2, y + 0.08, y + door.h, (a, o) => P(a, 0, sg * (hd + o)), e, sg); frameT = ft;
-      const c = P(door.u, 0, sg * (hd + 0.7)); box(S, c[0], c[2], y - 0.6, y + 0.05, e, door.w / 2 + 0.5, 0.7, { top: PART.concrete, side: PART.concrete }, { code: 1 });   // the stoop
+      if (stone) { const c = P(door.u, 0, sg * (hd + 0.7)); box(S, c[0], c[2], y - 0.6, y + 0.05, e, door.w / 2 + 0.5, 0.7, { top: PART.concrete, side: PART.concrete }, { code: 1 }); }   // the stoop
     }
   }
   if (chimney) {

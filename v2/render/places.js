@@ -9,7 +9,7 @@
 //   PL.update(eye, viewProj, t); PL.draw(pass, c); PL.shadowDraw(pass, c, shPlanes); await PL.prime(eye); PL.settled(eye)
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { buildPlace, PLACE } from './placeMesh.js';
+import { buildPlace, PLACE, CAST_FLOATS } from './placeMesh.js';
 import { STRIDE } from './harbourMesh.js';
 import { CRAFT } from './rentalCraft.js';
 
@@ -18,7 +18,7 @@ export const PLACES = Object.freeze([
   Object.freeze({ id: 'zephyr', box: Object.freeze([12960, -6400, 13240, -5560]), plan: () => import('../assets/towns/place-zephyr.json') }),
   Object.freeze({ id: 'tahoecity', box: Object.freeze([-3660, -24260, -3020, -23700]), plan: () => import('../assets/towns/place-tahoecity.json') }),
 ]);
-export const PLACE_RANGE = Object.freeze({ draw: 6000, load: 6500, lift: 0.08, slideMax: 12, dark: 0.6 });
+export const PLACE_RANGE = Object.freeze({ draw: 6000, load: 6500, lift: 0.08, slideMax: 12, dark: 0.66 });
 
 export const PLACE_CAST_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -30,20 +30,20 @@ ${SHADOW_STRUCT}
 struct HarbourU { t: vec4f, origin: vec4f }
 @group(2) @binding(3) var<uniform> HU: HarbourU;
 ${SHADOW_READ('tShadowT', 'sShadowT')}
-struct CVO { @builtin(position) pos: vec4f, @location(0) world: vec3f }
-// p: (x, the height over the plane, z) from the origin; g: the plane a + gx x + gz z
-@vertex fn vs(@location(0) p: vec3f, @location(1) g: vec3f) -> CVO {
+struct CVO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) w: f32 }
+// p: (x, the height over the plane, z) from the origin; g: the plane a + gx x + gz z; w: the share of the sun this vertex stops
+@vertex fn vs(@location(0) p: vec3f, @location(1) g: vec3f, @location(2) w: f32) -> CVO {
   let s = normalize(F.sun.xyz);
   let t = min(p.y / max(s.y - g.y * s.x - g.z * s.z, 0.12), ${PLACE_RANGE.slideMax.toFixed(1)});
   let x = p.x - s.x * t; let z = p.z - s.z * t;
-  var o: CVO; o.world = vec3f(x, g.x + g.y * x + g.z * z + ${PLACE_RANGE.lift.toFixed(3)}, z) + HU.origin.xyz;
+  var o: CVO; o.w = w; o.world = vec3f(x, g.x + g.y * x + g.z * z + ${PLACE_RANGE.lift.toFixed(3)}, z) + HU.origin.xyz;
   o.pos = F.viewProj * vec4f(o.world, 1.0); return o;
 }
 @fragment fn fs(v: CVO) -> @location(0) vec4f {
   let s = normalize(F.sun.xyz);
   var sunK = smoothstep(0.02, 0.1, s.y) * clamp(F.storm.y, 0.0, 1.0);
   if (sunK > 0.001) { sunK *= shadowAt(v.world, max(s.y, 0.05)); }
-  return vec4f(vec3f(1.0 - ${PLACE_RANGE.dark.toFixed(2)} * sunK), 1.0);
+  return vec4f(vec3f(1.0 - ${PLACE_RANGE.dark.toFixed(2)} * sunK * smoothstep(0.0, 1.0, v.w)), 1.0);
 }`;
 
 const near = (eye, b, r) => Math.hypot(Math.max(b[0] - eye[0], 0, eye[0] - b[2]), Math.max(b[1] - eye[2], 0, eye[2] - b[3])) < r;
@@ -52,7 +52,7 @@ export function createPlaces({ device, reg, frameBGL, frameStruct, sky, shadow, 
   const stats = { places: {}, draws: 0 };
   const mod = reg.shader('place-cast', PLACE_CAST_WGSL(frameStruct));
   reg.add('place-cast', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, drawBGL] }),
-    vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }] },
+    vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: CAST_FLOATS * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] }] },
     fragment: { module: mod, entryPoint: 'fs', targets: [{ format: hdrTarget.format, blend: { color: { operation: 'add', srcFactor: 'zero', dstFactor: 'src' }, alpha: { operation: 'add', srcFactor: 'zero', dstFactor: 'one' } } }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const mk = (a, usage, label) => { const bytes = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength); const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, bytes); return b; };

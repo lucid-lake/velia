@@ -36,7 +36,7 @@ test('Tahoe City\'s boats: the moored fleet on TRPA\'s Tahoe City and Lake Fores
   const P = JSON.parse(readFileSync(new URL('v2/assets/towns/place-tahoecity.json', ROOT), 'utf8'));
   assert.ok(P.docks.length >= 10 && P.fingers.length >= 150, `${P.docks.length} dock outlines, ${P.fingers.length} fingers`);
   for (const d of P.docks) for (const [x, z] of d) assert.ok(x > B[0] - 5 && x < B[1] + 5 && z > B[2] - 5 && z < B[3] + 5, 'a dock inside the marina\'s box');
-  assert.ok(P.piles.length >= 150 && P.piles.every((q) => q[3] < -0.6), `${P.piles.length} guide piles, each in water`);
+  assert.ok(P.piles.length >= 100 && P.piles.every((q) => q[3] < -0.6), `${P.piles.length} guide piles, each in water`);
   assert.ok(Math.hypot(P.fuel.x + 3058, P.fuel.z + 24210) < 1 && P.fuel.wid > 3.5, 'one platform: the fuel dock (the aerial)');
   assert.ok(setsFor(START.x, START.z).includes('tahoecity'), 'the start loads the set');
   for (const b of birthplaceRows(W).filter((q) => q.region !== 'tahoe-city')) assert.ok(!setsFor(b.x, b.z).includes('tahoecity'), `${b.id}: not loaded`);
