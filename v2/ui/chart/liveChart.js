@@ -645,9 +645,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   // the scale bar's length in nautical miles (the nearest of ¼, ½, 1 … to 110 px) and its place, with north beside it, bottom-right
   function scaleGeo(mpp) {
-    const nmM = 1852, opts = [0.1, 0.25, 0.5, 1], target = 110 * mpp, nm = opts.reduce((a, o) => (Math.abs(o * nmM - target) < Math.abs(a * nmM - target) ? o : a), opts[0]);
-    const bar = (nm * nmM) / mpp, x1 = W - ins.right - 18, x0 = x1 - bar, y = H - ins.bottom - 20;
-    return { nm, x0, x1, y, nx: x0 - 70 };
+    const nmM = 1852, opts = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20], target = 110 * mpp, nm = opts.reduce((a, o) => (Math.abs(o * nmM - target) < Math.abs(a * nmM - target) ? o : a), opts[0]);   // a bar of 80 to 160 px at the whole lake too
+    const bar = (nm * nmM) / mpp, x1 = W - ins.right - 18, x0 = x1 - bar, y = H - ins.bottom - 24;
+    return { nm, x0, x1, y, nx: x0 - 22 };
   }
   // the soundings to set: the bay's, then each loaded detail sheet's (the numerals as strings), rebuilt only when a sheet comes in
   let sndKey = null, sndList = [];
@@ -751,7 +751,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const b = who(), pl = player();
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
     const sc = scaleGeo(mpp);
-    keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
+    keep.push([sc.nx - 12, sc.y - 34, sc.x1 + 14, sc.y + 20]);
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
@@ -825,12 +825,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
       const line = () => { g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.2; g.stroke(); };
       const text = (t, x, ty) => { g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(t, x, ty); g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, x, ty); };
-      g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); line();
-      g.font = `500 12px ${UI}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-      text(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x0 - 8, y + 1);
-      const ny = y;
-      g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx, ny - 14); g.moveTo(nx - 3.5, ny - 9); g.lineTo(nx, ny - 14); g.lineTo(nx + 3.5, ny - 9); line();
-      g.textAlign = 'center'; text('N', nx, ny - 18);
+      // the bar with ticks at 0, half and the end; '0' under its left end, the length under its right (11 px)
+      g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); g.moveTo((x0 + x1) / 2, y); g.lineTo((x0 + x1) / 2, y - 3); line();
+      g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      text('0', x0, y + 13); g.textAlign = 'right'; text(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x1 + 6, y + 13); g.textAlign = 'center';
+      // north: a half-filled arrow (the compass rose's hand), the N above it
+      const ny = y + 2, tip = [nx, ny - 14], bl = [nx - 4.5, ny], br = [nx + 4.5, ny], nt = [nx, ny - 4.5];
+      g.beginPath(); g.moveTo(...tip); g.lineTo(...bl); g.lineTo(...nt); g.lineTo(...br); g.closePath(); line();
+      g.beginPath(); g.moveTo(...tip); g.lineTo(...bl); g.lineTo(...nt); g.closePath(); g.fillStyle = rgba(k.ink, 0.92); g.fill();
+      text('N', nx, ny - 17);
     }
     const ms = now() - t0;
     stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
