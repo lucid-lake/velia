@@ -503,7 +503,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
         const pace = () => {
           const dx = sx - n.x, dz = sz - n.z, ahead = dx * Math.sin(n.psi) - dz * Math.cos(n.psi);
           if (ahead < 2.5) { toward(L.target.x, L.target.z); goV = Math.max(2, L.target.u ?? 0); }   // the spot under her (or behind): hold here at the boat's way, facing it
-          else { toward(sx, sz); goV = clamp(Math.hypot(dx, dz) / Math.max(0.4, tLeft), 2, L.skill ? Math.max(BREACH.runV, n.speed) : top); }   // the Breach: never faster than her run (a release far off lands short)
+          else { toward(sx, sz); goV = clamp(Math.hypot(dx, dz) / Math.max(0.4, tLeft), 2, L.skill && !L.leap ? Math.max(BREACH.runV, n.speed) : top); }   // the Breach: never faster than her run (a release far off lands short)
         };
         if (L.phase === 'run') {
           // the Breach's run: at the spot at her run pace, BREACH.runNose down; the climb on the release, at the spot, after runM or maxRunS

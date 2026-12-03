@@ -118,6 +118,17 @@ test('as her: a Dash at a boat ahead leaps by itself and lands across it within 
   r.step(1.5); assert.equal(r.P.stats().rpg.pounce.phase, 'ready', `ready ${POUNCE_RANKS[1].everyS} s after it fired`);
 });
 
+test('the leap reaches its rank: rank 4 lands across a boat 30 m ahead (from the surface and from 6 m down)', () => {
+  for (const nose of [0, 6]) {
+    const r = rig({ storage: save(ALL(4)) });
+    if (nose) r.P.pin({ nose }); r.step(nose ? 4 : 0.5); r.P.pin(null); park(r.P, r.L, r.sim);
+    const b = r.boats()[0]; ahead(b, r.sim, 32); b.phys.state.u = 0;
+    r.P.pressSlot('dash'); r.step(6);
+    const lp = r.P.stats().log.leap;
+    assert.ok(lp && lp.d > 28 && lp.fall?.ok, `from ${nose} m: the leap from ${lp?.d} m lands across it (${JSON.stringify(lp?.fall)})`);
+  }
+});
+
 test('as her (10 kn): a boat upright 4 m off her back half is slapped over; one 6.5 m off only heels and the line says why; the slap\'s tail lifts 0.6 s', () => {
   const near = rig();
   near.step(0.5); park(near.P, near.L, near.sim);
