@@ -47,15 +47,16 @@ test('decode: every run a difficulty 0-4 and a line of points; lifts lines; the 
   for (const d of [0, 1, 2]) assert.ok(all.includes(d), `difficulty ${d} present`);
 });
 
-test('the culling: fetched only close over a resort; names at the overview and closer; runs drawn only at runMpp or closer', () => {
+test('the culling: fetched only close over a resort; names at every zoom; runs drawn only at runMpp or closer', () => {
   const H = PISTE_BAKE.resorts.find((r) => r.id === 'heavenly');
   assert.equal(pistesWanted({ cx: H.x, cz: H.z, mpp: 8 }, 1280, 720, PISTE_BAKE), true, 'close over Heavenly');
   assert.equal(pistesWanted({ cx: H.x, cz: H.z, mpp: 30 }, 1280, 720, PISTE_BAKE), false, 'the whole lake: no fetch');
   assert.equal(pistesWanted({ cx: 6000, cz: -18000, mpp: 8 }, 1280, 720, PISTE_BAKE), false, 'close, mid-lake: no resort in view');
   assert.equal(resortNames(PISTE_BAKE, 29.4).length, 6, 'the whole lake at 3440 x 1440: the names');
-  assert.equal(resortNames(PISTE_BAKE, 58.75).length, 0, 'the whole lake at 1280 x 720: too small to read');
-  for (const n of resortNames(PISTE_BAKE, 10)) assert.ok(n.pri > 0 && n.kind === 'land', 'after the lake\'s names and the pins');
-  assert.ok(PISTE.runMpp < PISTE.nameMpp && PISTE.loadMpp <= PISTE.runMpp);
+  assert.equal(resortNames(PISTE_BAKE, 58.75).length, 6, 'the whole lake at 1280 x 720: the names too (every zoom)');
+  for (const n of resortNames(PISTE_BAKE, 10)) assert.ok(n.pri > 0 && n.kind === 'land', 'closer: after the lake\'s names and the pins');
+  for (const n of resortNames(PISTE_BAKE, 58.75)) assert.ok(n.pri < 0 && n.pri > -1, 'the whole lake: before the towns, after the pins');
+  assert.ok(PISTE.runMpp < PISTE.farMpp && PISTE.loadMpp <= PISTE.runMpp);
 });
 
 test('drawPistes: draws the resort in view and skips the ones out of it (a canvas stub counts the lines)', () => {

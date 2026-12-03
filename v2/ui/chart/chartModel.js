@@ -19,7 +19,8 @@
 //   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
 //   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
-//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel)
+//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
+//                                              o.clear(label, box): a spot's own test (a resort's name only on land)
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
 import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
@@ -302,8 +303,9 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 
 // the names' layout: each shown class's names in class order, then nearest the view's centre first, at their own spot, or at their
 // alternative spots in order (alt: [[x, z], …]: an island's name under it, else over it; pri: first within its class); a name that overlaps a placed one, a kept box
-// (a pin, the boat) or the edge at every spot waits. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line)
-export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4 } = {}) {
+// (a pin, the boat) or the edge at every spot waits. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line);
+// clear(name, box) → false: that spot is not the name's (a resort's name over the lake's water)
+export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null } = {}) {
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
@@ -322,6 +324,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
+      if (clear && !clear(l, b)) continue;
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
         const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;

@@ -47,11 +47,11 @@
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
-import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
+import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
-import { PISTE, pistesWanted, decodePistes, drawPistes, resortNames } from './pistes.js';   // the resorts' runs and lifts, their names
+import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, peakFit, drawPeak, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
@@ -231,8 +231,8 @@ export function chartActions(services, mode = () => 'play') {
 
 // a name drawn once into a sprite in the engraved manner: small caps (each word's first letter full height, the rest at 0.78), letter-
 // spaced 0.14 em, italic on the water; the sprite carries full ink over its outline (halo at GROUND_INK.haloA), the frame draws it at
-// the name's alpha
-function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false }) {
+// the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after (r) the name, on its spot (pistes.js peakW, peakDx)
+function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '' }) {
   const sc = 0.78, track = 0.14 * fs, font = (s) => `${italic ? 'italic ' : ''}400 ${s}px ${FONT}`;
   const meas = canvas2d(1, 1).getContext('2d');
   const glyphs = [];
@@ -250,17 +250,17 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain 
   }
   w = Math.max(1, w - track);
   // a pin that carries Tessie's flag: her tiny logo after the name, about 0.8 of the name's size tall (11 to 14 px), a gap before it
-  const gh = Math.round(fs * 0.8), gx = mark ? w + fs * 0.5 : 0;
-  if (mark) w = gx + tessieGlyphWidth(gh);
+  const gh = Math.round(fs * 0.8), gx = mark ? w + fs * 0.5 : 0; if (mark) w = gx + tessieGlyphWidth(gh);
+  const pk = peakFit(peak, fs, w), tx = pk.tx; w = pk.w;   // a resort's peak tick: the letters move past it (l), or it follows them (r); drawn last
   const h = Math.ceil(fs * 1.4), cv = canvas2d(Math.ceil((w + 4) * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
   g.scale(dpr, dpr); g.textBaseline = 'alphabetic'; g.fillStyle = rgba(ink, 1);
   if (halo) {   // the outline: a rim of the other ink under every glyph (and a soft edge to it), so the name reads on any ground
     g.shadowColor = rgba(halo, GROUND_INK.haloA); g.shadowBlur = Math.max(2, fs * 0.2);
     g.strokeStyle = rgba(halo, GROUND_INK.haloA); g.lineWidth = Math.max(3, fs * 0.26); g.lineJoin = 'round';
-    for (const q of glyphs) { g.font = font(q.s); g.strokeText(q.c, 2 + q.x, fs * 1.05); }
+    for (const q of glyphs) { g.font = font(q.s); g.strokeText(q.c, 2 + tx + q.x, fs * 1.05); }
     g.shadowBlur = 0;
   }
-  for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + q.x, fs * 1.05); }
+  for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + tx + q.x, fs * 1.05); } if (peak) drawPeak(g, 2 + pk.px, h / 2, fs, rgba(ink, 1), halo ? rgba(halo, GROUND_INK.haloA) : null);
   if (mark && halo) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(halo, GROUND_INK.haloA), 3.6);   // its outline, as the letters'
   if (mark) drawTessieGlyph(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.95));
   return { cv, w: w + 4, h };
@@ -558,7 +558,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // stands where it shows)
     const vv = visView();
     if (farNamesOn()) for (const n of namesNear(FAR_NAMES, vv, W, H)) out.push({ ...n });
-    const rn = namesNear(resortNames(PISTE_BAKE, vv.mpp), vv, W, H);
+    const rn = namesNear(resortLabels(PISTE_BAKE, vv.mpp, { box: wideOf() && wideBake?.box ? fullGround(wideBake.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM) : EXTENT.box, fs: fontSize({ cls: 'A' }) }), vv, W, H);   // a tick on each spot
     if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
     for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
@@ -584,9 +584,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     return n.cls === 'A' ? (t ? 17 : 15) : n.cls === 'B' ? (t ? 15 : 13) : (t ? 15 : 12);
   }
   function spriteOf(n, ink, halo = CREAM) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}`;
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water' || !!n.note, ink, dpr, halo, plain: !!n.note }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: n.kind === 'water' || !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '' }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -864,7 +864,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
-    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz });   // left: past the panel
+    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz, clear: heightAt && onLand(heightAt, v) });   // left: past the panel; a resort's name on land
     // the soundings, the closest zoom only: italic numerals in their depth's ink on a soft outline, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, 2026-11-18)
     if (classVisible('C', mpp, mc) && !touchNow) {
@@ -893,7 +893,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = lit ? { ink: amber, halo: NAVY } : inkForBox(L, n, v), s = spriteOf(n, k.ink, k.halo), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = lit ? { ink: amber, halo: NAVY } : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;

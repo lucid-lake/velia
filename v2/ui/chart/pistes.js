@@ -2,16 +2,23 @@
 // resorts inside the chart's drawn range (tools/v2-chart-pistes.py → v2/assets/chart/pistes.json; pistesData.js PISTE_BAKE), in a trail
 // map's language printed quietly: runs as fine lines in muted difficulty tones (green, blue, black; double black a little heavier),
 // lifts as thin navy lines with small end ticks; off-piste runs (backcountry, freeride) dashed; a run mapped as an area a faint fill. Drawn into the chart's kept ground layer (liveChart.js drawGround: no per-frame cost),
-// under the names and the pins; the resorts' names are place names (resortNames), on the overview and closer. Plain JS: no DOM.
+// under the names and the pins; the resorts' names are place names (resortNames) at every zoom, the whole lake too (most people know
+// Tahoe by its ski resorts). Plain JS: no DOM.
 //   PISTE                                   the zoom rules and the look
 //   pistesWanted(v, w, h, bake)             the geometry's fetch: the view at PISTE.loadMpp or closer over a resort's box
 //   decodePistes(json)                      → [{ id, runs: [{ d, pts: Float64Array }], lifts: [Float64Array] }] (world m)
 //   drawPistes(g, v, resorts, { w, h, glass }) the runs and lifts in view (v.toPx; the caller checks PISTE.runMpp)
-//   resortNames(bake, mpp)                  → the resorts' name rows for the chart's names (empty past PISTE.nameMpp)
+//   resortNames(bake, mpp, box)             → the resorts' name rows for the chart's names (those whose spot lies in box, the drawn ground)
+//   resortLabels(bake, mpp, { box, fs })    → the same rows laid out as the chart sets them: the peak tick on the spot, the name's sides and fallbacks
+//   onLand(heightAt, view)                  → the layout's clear test: a resort's name only where no point of its glyphs lies on the lake
+//   fullGround(box, fadeM)                  the far ground's box less its fade into the paper (where a resort's name may stand)
+//   peakW(fs), peakDx(fs, side)             the peak tick's width and the name's anchor off its spot (px)
+//   peakFit(peak, fs, w), drawPeak(…)       the tick in a name's sprite: the letters' shift and the tick's x; the tick drawn (liveChart nameSprite)
 export const PISTE = Object.freeze({
   runMpp: 12,      // m a pixel: the runs and lifts drawn at this zoom or closer (Heavenly about 700 px across)
   loadMpp: 12,     // the geometry fetched once the view rests this close over a resort (where the runs would draw)
-  nameMpp: 45,     // the resorts' names at this zoom or closer (the whole lake on a 1920 or wider window; not at 1280's 58 m a pixel)
+  farMpp: 14,      // at this zoom or wider (the whole-lake zooms) a resort's name goes before the towns' in the layout; closer, after the lake's own
+  lakeX: 4600,     // m east: the lake's middle; a resort west of it sets its name west of its peak, an east one east (away from the water)
   colours: Object.freeze([[86, 132, 92], [60, 96, 148], [38, 42, 54], [38, 42, 54], [118, 110, 96]]),   // easy, intermediate, advanced, expert, unrated
   runA: 0.82, liftA: 0.78, areaA: 0.12, dash: Object.freeze([4, 3]), lift: Object.freeze([28, 35, 64]), tickPx: 3,
 });
@@ -80,8 +87,60 @@ export function drawPistes(g, v, resorts, { w, h, glass = 1, boxes = null } = {}
   return n;
 }
 
-// the resorts' names: place names (upright), after the lake's own and the pins in the layout (pri 2), at the overview and closer
-export function resortNames(bake, mpp) {
-  if (!bake?.resorts || !(mpp <= PISTE.nameMpp)) return [];
-  return bake.resorts.map((r) => ({ id: `ski-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: 2, kind: 'land', resort: true }));
+// the resorts' names: place names (upright, class A), each with a small peak tick on its spot and the name set off it on the side away
+// from the lake (else the other side); at the whole-lake zooms (farMpp or wider) before the towns' names in the layout (pri -0.5: after
+// the pins), closer after the lake's own (pri 2). box: the drawn ground (a resort whose spot lies past it is skipped)
+export function resortNames(bake, mpp, box = null) {
+  if (!bake?.resorts || !(mpp > 0)) return [];
+  const pri = mpp >= PISTE.farMpp ? -0.5 : 2;
+  return bake.resorts.filter((r) => !box || (r.x >= box.x0 && r.x <= box.x1 && r.z >= box.z0 && r.z <= box.z1))
+    .map((r) => ({ id: `ski-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri, kind: 'land', resort: true, side: r.x < PISTE.lakeX ? 'w' : 'e', box: r.box }));
+}
+
+// the peak tick (nameSprite's, liveChart.js): its width at a font size, and the name's anchor off its spot so the tick is centred on it
+export const peakW = (fs) => Math.round(fs * 0.72);
+export const peakDx = (fs, side) => (side === 'r' ? 1 : -1) * (2 + peakW(fs) / 2);
+// a name w px wide with its tick: the letters' x (tx), the tick's x (px) and the new width; peak '' leaves the name as it is
+export function peakFit(peak, fs, w) {
+  if (!peak) return { tx: 0, px: 0, w };
+  const pw = peakW(fs), gap = Math.round(fs * 0.4);
+  return peak === 'l' ? { tx: pw + gap, px: 0, w: w + pw + gap } : { tx: 0, px: w + gap, w: w + pw + gap };
+}
+// the tick: a small filled triangle at x on the name's middle line cy, outlined as the letters (halo: the outline's colour, or null)
+export function drawPeak(g, x, cy, fs, ink, halo = null) {
+  const pw = peakW(fs), ph = Math.round(fs * 0.62);
+  g.beginPath(); g.moveTo(x, cy + ph / 2); g.lineTo(x + pw / 2, cy - ph / 2); g.lineTo(x + pw, cy + ph / 2); g.closePath();
+  if (halo) { g.strokeStyle = halo; g.lineWidth = Math.max(2.5, fs * 0.2); g.lineJoin = 'round'; g.stroke(); }
+  g.fillStyle = ink; g.fill();
+}
+export const fullGround = (B, fadeM) => ({ x0: B.x0 + fadeM, x1: B.x1 - fadeM, z0: B.z0, z1: B.z1 });
+// px offsets the tick may move to when no side of its spot fits (a phone's small whole lake: the tick alone reaches the shore): up to 12 px
+// away from the lake, or 10 px north or south, never more than SLACK_M past the resort's own runs (its box)
+const SHIFTS = Object.freeze([[0, 0], [6, 0], [12, 0], [0, -10], [0, 10], [6, -10], [6, 10]]), SLACK_M = 500;
+export function resortLabels(bake, mpp, { box = null, fs = 15 } = {}) {
+  return resortNames(bake, mpp, box).map((n) => {
+    const e = n.side === 'e', out = e ? 1 : -1, B = n.box, spots = [];
+    for (const [ox, oy] of SHIFTS) {
+      const x = n.x + out * ox * mpp, z = n.z + oy * mpp;
+      if (B && (x < B.x0 - SLACK_M || x > B.x1 + SLACK_M || z < B.z0 - SLACK_M || z > B.z1 + SLACK_M)) continue;
+      spots.push([out * ox, oy]);
+    }
+    const at = (side, align) => spots.map(([ox, oy]) => [ox + peakDx(fs, side), oy, align]);
+    const near = at(e ? 'l' : 'r', e ? 'left' : 'right'), far = at(e ? 'r' : 'l', e ? 'right' : 'left');
+    return { ...n, peak: e ? 'l' : 'r', dx: near[0][0], dy: near[0][1], align: near[0][2], altPx: [...near.slice(1), ...far] };
+  });
+}
+// the layout's clear test for a resort's name: 6 x 3 points over its glyphs (the box less the layout's 4 px pad) on land (the terrain's
+// height 0 or over, or unknown); any other name passes
+export function onLand(heightAt, view, pad = 4) {
+  return (n, bx) => {
+    if (!n.resort) return true;
+    const x0 = bx[0] + pad, x1 = bx[2] - pad, y0 = bx[1] + pad, y1 = bx[3] - pad;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
+      const [x, z] = view.toWorld(x0 + ((x1 - x0) * i) / 5, y0 + ((y1 - y0) * j) / 2);
+      let h; try { h = heightAt(x, z); } catch { h = NaN; }
+      if (h < 0) return false;
+    }
+    return true;
+  };
 }
