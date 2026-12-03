@@ -244,7 +244,7 @@ test('the south\'s lamps merged for the streaks: fewer, each m lamps, the total 
   for (let i = 0; i < L.count; i++) { const k = i * LIGHT_FLOATS; e0 += L.data[k + 6] ** 2; wOn0 += L.data[k + 7]; }
   for (let i = 0; i < S.count; i++) {
     const k = i * GLOW_FLOATS, m = lum(S.data, k + 4);
-    assert.ok(Math.abs(m - Math.round(m)) < 1e-4 && m >= 1, `a whole number of lamps: ${m}`);
+    assert.ok(Math.abs(m - Math.round(m)) < 1e-4 && m >= 1 - 1e-4, `a whole number of lamps: ${m}`);   // (a saturated lamp, the red sign, sums to 1 within float32)
     total += m; e1 += m * S.data[k + 3] ** 2; wOn1 += m * S.data[k + 7];
   }
   assert.ok(Math.abs(total - L.count) < 1e-2, `every lamp counted once: ${total}`);

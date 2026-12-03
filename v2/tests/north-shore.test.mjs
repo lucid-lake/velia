@@ -58,7 +58,7 @@ test('the north starts\' life: breakers, rocks and a rule forest round each; the
     assert.equal(regionSlots(F), regionSlots(REGION), 'the bay\'s slot count (the same buffers)');
     const b = birthplaceRows(W).find((q) => q.region === region);
     assert.ok(b.x > F.x0 && b.x < F.x0 + F.tw * F.tile && b.z > F.z0 && b.z < F.z0 + F.th * F.tile, `${region}: the start inside its forest`);
-    assert.deepEqual(setsFor(b.x, b.z), ['lake', 'north'], `${region}: the north buildings with the lake's`);
+    assert.deepEqual(setsFor(b.x, b.z), ['lake', 'north', 'towers'], `${region}: the north buildings with the lake's (and the towers' small set)`);
   }
   for (const b of birthplaceRows(W).filter((q) => !NORTH[q.id])) assert.ok(!setsFor(b.x, b.z).includes('north'), `${b.id}: no north buildings`);
 });
