@@ -49,9 +49,9 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // the stand never reads as one cloned height)
   // variety (forest/variety.js): an open, grainy Jeffrey pine stand on dry decomposed granite (the public photos from the pier: big
   // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, more granite on
-  // gentler faces, few lodgepoles on the dry sand shore, wider crowns' spread, no aspen
+  // gentler faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen
   'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]),   // x 6,656 to 17,152, z -12,032 to 0
-    variety: Object.freeze({ gaps: 0.62, clump: 0.38, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, hStand: 0.25, lean: 0.04, crownJit: 0.2 }) }),
+    variety: Object.freeze({ gaps: 0.62, clump: 0.38, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.2 }) }),
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {

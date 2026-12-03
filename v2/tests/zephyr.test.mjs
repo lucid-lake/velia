@@ -107,3 +107,40 @@ test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts 
   assert.equal(south.birthAt, undefined); assert.equal(paddleRunFor(south).stopS.pier, 90);
 });
 
+
+test('the cove\'s look: a warm Jeffrey pine stand in its box only, a sand shelf with few stones but off the granite point, proud boulders on the point', async () => {
+  const { standTone, warmAt, WARM, vary, varietyOf, VARIETY } = await import('../forest/variety.js');
+  const { REGIONS } = await import('../forest/lod.js');
+  const { bedSand, SAND_BED, GRANITE, SHORE_INLAND, rockSlot, ROCKS } = await import('../terrain/rocks-rules.js');
+  // the stand's warm tone: full at the beach, exactly none at the approved places (the bay, the marina, Ski Run) and past the soft edge
+  assert.equal(warmAt(13150, -5950), 1);
+  for (const [x, z] of [[0, 0], [820, -1100], [10600, 1400], [9000, 2000], [WARM.x0 - WARM.edge, -6000], [13000, WARM.z1 + WARM.edge]]) assert.equal(warmAt(x, z), 0, `${x},${z}`);
+  const t = standTone(13150, -5950), far = standTone(13150 - 40000, -5950);
+  assert.ok(t[0] / t[2] > 1.4 && t[1] > t[0] * 0.8, `a yellow-green: ${t}`);
+  assert.ok(far.every((v) => v > 0.8 && v < 1.2), `the shared tone elsewhere: ${far}`);
+  // four in five firs and cedars stand as pines there; none change by default
+  const V = varietyOf(REGIONS['zephyr-cove']);
+  assert.equal(VARIETY.pine, 0); assert.equal(V.pine, 0.8);
+  const run = (Vx, layer) => { let pines = 0; for (let i = 0; i < 400; i++) { const o = vary({ x: 13200 + i, z: -5900, y: 30, steep: 0.05, c: new Array(11).fill(0), h: 20, r: 2, layer, p: 0, u: (k) => ((i * 0.6180339887 + k * 0.137) % 1) }, Vx); if (!o.why && o.layer === 0) pines++; } return pines; };
+  assert.equal(run({ ...VARIETY, lodgeShore: 0 }, 2), 0);
+  const n = run({ ...V, lodgeShore: 0 }, 2); assert.ok(n > 260 && n < 380, `pines of 400 firs: ${n}`);
+  // the sand shelf's 3D stones: a few on the sand, all of them in the ring off the north point, untouched outside the box and on other levels
+  const B = SAND_BED['zephyr-cove'], [gx, gz, gr] = GRANITE.discs['zephyr-cove'][0];
+  assert.equal(bedSand(12900, -6000, 'zephyr-cove'), B.keep);
+  assert.equal(bedSand(gx + gr + 1, gz + 30, 'zephyr-cove') > 0.9, true, 'the ring off the point keeps its stones');
+  assert.ok(Math.abs(bedSand(gx + 10, gz, 'zephyr-cove') - (B.keep + (1 - B.keep) * B.core)) < 1e-9, 'few flat-topped stones among the headland\'s boulders');
+  assert.equal(bedSand(B.x0 - 1, -6000, 'zephyr-cove'), 1); assert.equal(bedSand(12900, -6000, 'south-lake'), 1); assert.equal(bedSand(12900, -6000), 1);
+  assert.match(rocksFor('zephyr-cove').wgsl, /fn bedSand[\s\S]*var near/); assert.match(rocksFor('bay').wgsl, /fn bedSand\(p: vec2f\) -> f32 \{ return 1\.0; \}/);
+  // the sand beach takes no shore rocks unless the land behind climbs steeply; the point's boulders are big and sit proud
+  assert.ok(SHORE_INLAND['zephyr-cove'] > SHORE_INLAND['south-lake']);
+  const flat = { field: { height: (x) => (x - gx) * 0.02 }, cover: () => new Array(11).fill(0), S: { snowLine: 9999, aspectM: 0, fullM: 1, maxSlope: 1 }, y0: 1897 };
+  const R = rocksFor('zephyr-cove'); let n2 = 0, big = 0;
+  for (let cj = 0; cj < 40; cj++) for (let ci = 0; ci < 40; ci++) {
+    const o = rockSlot(Math.floor((gx - R.box.x0) / ROCKS.cell) - 20 + ci, Math.floor((gz - R.box.z0) / ROCKS.cell) - 20 + cj, flat, R.box, R.inland, R.granite);
+    if (!o.valid) continue;
+    assert.ok(R.granite.some(([x0, z0, r0]) => Math.hypot(o.x - x0, o.z - z0) < r0), 'a rock on the gentle sand only inside a granite disc');
+    n2++; if (o.r > 2) big++;
+    assert.ok(flat.field.height(o.x) - o.y < o.r * 0.2, 'proud of the ground');
+  }
+  assert.ok(n2 > 30 && big > n2 * 0.3, `${n2} boulders, ${big} over 2 m`);
+});

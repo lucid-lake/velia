@@ -739,8 +739,12 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // (the public photos from the pier), not the grey the de-lit photo leaves; the photo's own light and dark kept
     if (p.x > ${ZC_BEACH.x0.toFixed(1)} && p.x < ${ZC_BEACH.x1.toFixed(1)} && p.z > ${ZC_BEACH.z0.toFixed(1)} && p.z < ${ZC_BEACH.z1.toFixed(1)}) {
       let lumZ = dot(A, vec3f(0.2126, 0.7152, 0.0722));
-      let sandW = smoothstep(0.06, 0.14, lumZ) * (1.0 - smoothstep(5.5, 7.5, h)) * (1.0 - smoothstep(0.12, 0.25, steep)) * (1.0 - snow) * top;
-      A = mix(A, vec3f(lumZ) * vec3f(1.28, 1.06, 0.72) * 1.12, sandW * 0.9);
+      // the beach face itself (under 5 m over the lake) is open sand: the photo's tree shadows baked there (grey smears from the water)
+      // and its washed-out patches are held to the sand's own value; the game's trees throw their own
+      let face = 1.0 - smoothstep(4.6, 6.2, h);
+      let lumS = mix(lumZ, clamp(lumZ, 0.2, 0.29), face);
+      let sandW = max(smoothstep(0.06, 0.14, lumZ), face) * (1.0 - smoothstep(5.5, 7.5, h)) * (1.0 - smoothstep(mix(0.12, 0.3, face), mix(0.25, 0.5, face), steep)) * (1.0 - snow) * top;
+      A = mix(A, vec3f(lumS) * vec3f(1.28, 1.06, 0.72) * 1.12, sandW * 0.9);
     }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
     isleGranite(p, steep, dist, fp, snow, &A, &n);
