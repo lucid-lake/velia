@@ -1,0 +1,3 @@
+// The sailor layers' data file (tools/v2-chart-sailor-bake.mjs → v2/assets/chart/sailor.bin; format: sailorCodec.js). Do not edit by hand.
+// sha: the file's sha-256; bytes: its size; gzip: its gzipped size; counts: what it holds.
+export const SAILOR_BAKE = {"sha":"5cdfa603ed0941b0d57eb245ab2f37abe7477a8eacdeca33f55fbe709fdd13ae","bytes":100956,"gzip":69402,"counts":{"contours":{"2":{"lines":48,"pts":4197},"5":{"lines":11,"pts":3678},"10":{"lines":53,"pts":4166},"30":{"lines":4,"pts":2561},"100":{"lines":2,"pts":2538}},"mph":{"lines":1,"pts":1638},"soundings":9573,"marks":40,"moorings":1062,"hazards":{"bed:0":59,"boulder:1":45,"boulder:0":5,"osm-wreck:2":1}}};

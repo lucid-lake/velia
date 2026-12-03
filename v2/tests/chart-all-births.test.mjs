@@ -116,7 +116,7 @@ test('the sheets cover Emerald Bay to South Lake: every birthplace, x 14,500 and
 test('the bay\'s art: its box, size, pixels and WebP (the sunlit palette; tools/v2-chart-bake.mjs)', () => {
   assert.deepEqual(GROUND.box, { x0: -2400, z0: -3000, x1: 4000, z1: 1400 });
   assert.equal(GROUND_BAKE.w, 1024); assert.equal(GROUND_BAKE.h, 704); assert.equal(GROUND_BAKE.mpp, 6.25);
-  assert.equal(GROUND_BAKE.sunlit.sha, 'dd0f23cd0312fd9a3e019cbaafa734b229faa1fbbf9b51bca46e5a1dd3f11a57', 'sunlit pixels');
+  assert.equal(GROUND_BAKE.sunlit.sha, '14dbc1d0d82905505af9f7e31d95808baf5b14de7ea2678ab31ef0f853d51b82', 'sunlit pixels');
   assert.equal(sha('v2/assets/chart/emerald-bay-sunlit.webp'), GROUND_BAKE.sunlit.webp, 'sunlit WebP');
   assert.ok(!GROUND_BAKE.day && !GROUND_BAKE.night, 'one palette');
   assert.equal(statSync(resolve(ROOT, 'v2/assets/chart/emerald-bay-sunlit.webp')).size, GROUND_BAKE.sunlit.bytes, 'sunlit WebP bytes');

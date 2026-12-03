@@ -1,0 +1,172 @@
+// The chart's sailor layers (v2/ui/chart/sailor.js, sailorCodec.js; tools/v2-chart-sailor-bake.mjs): the data file decodes, its lines
+// lie where the lake bed says, the 5 mph line stands 600 ft off the shore, soundings are the shallowest point and clear of contours, the
+// zoom table, the drawing's work counts, and the rows' remembered state. Behaviour: the modules are called and their output read.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { encodeSailor, decodeSailor } from '../ui/chart/sailorCodec.js';
+import { prepare, drawSailorDial, sailorWanted, drawSailorGround, soundingsIn, soundingParts, markBoxes, SAILOR as Z } from '../ui/chart/sailor.js';
+import { SAILOR_BAKE } from '../ui/chart/sailorData.js';
+import { readSailorRows, SAILOR_KEY } from '../ui/chart/mapUx.js';
+import { chartView } from '../ui/chart/chartModel.js';
+import { sheetHeightAt } from '../../tools/v2-chart-bake.mjs';
+import { STARTS, SAILOR as BAKE, MOUTH } from '../../tools/v2-chart-sailor-bake.mjs';
+
+const bin = readFileSync(new URL('../assets/chart/sailor.bin', import.meta.url));
+const raw = decodeSailor(new Uint8Array(bin)), S = prepare(decodeSailor(new Uint8Array(bin)));
+const heightAt = await sheetHeightAt();
+const near = (pts, x, z, r) => { for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - x, pts[i + 1] - z) <= r) return true; return false; };
+
+test('the file: round trip, its sha and size in the bake record, at most 80 KB gzipped', () => {
+  const again = decodeSailor(encodeSailor(raw));
+  assert.deepEqual([...again.contours.keys()], [2, 5, 10, 30, 100]);
+  for (const [lvl, lines] of raw.contours) assert.deepEqual(again.contours.get(lvl).map((l) => [...l.pts]), lines.map((l) => [...l.pts]), `level ${lvl}`);
+  assert.deepEqual(again.soundings, raw.soundings); assert.deepEqual(again.marks, raw.marks); assert.deepEqual(again.moorings, raw.moorings); assert.deepEqual(again.hazards, raw.hazards);
+  assert.equal(createHash('sha256').update(bin).digest('hex'), SAILOR_BAKE.sha);
+  assert.ok(gzipSync(bin, { level: 9 }).length <= 80 * 1024, `gzip ${gzipSync(bin, { level: 9 }).length} B`);
+  assert.throws(() => decodeSailor(new Uint8Array([1, 2, 3, 4, 5])));
+});
+
+test('each contour level lies at its depth, in every ring tier the lake has it; the 2 m line is never on land', () => {
+  for (const [lvl, lines] of raw.contours) {
+    let n = 0, bad = 0;
+    for (const L of lines) for (let i = 0; i < L.pts.length; i += 2) { n++; const d = -heightAt(L.pts[i], L.pts[i + 1]); if (Math.abs(d - lvl) > Math.max(1.5, lvl * 0.35)) bad++; }
+    assert.ok(n > 100 && bad / n < 0.03, `${lvl} m: ${bad}/${n} points off its depth`);
+  }
+  for (const L of raw.contours.get(2)) for (let i = 0; i < L.pts.length; i += 2) assert.ok(heightAt(L.pts[i], L.pts[i + 1]) < 0.6, '2 m line on land');
+  for (const [sx, sz] of STARTS) for (const lvl of [2, 5, 10]) {
+    assert.ok(raw.contours.get(lvl).some((L) => near(L.pts, sx, sz, 2000)), `${lvl} m within 2 km of the start at ${sx}, ${sz}`);
+  }
+});
+
+test('the 5 mph line stands 600 ft off the shore and closes Emerald Bay at the mouth', () => {
+  const dist = (x, z) => { for (let r = 2; r <= 260; r += 2) for (let a = 0; a < 48; a++) if (heightAt(x + r * Math.cos((a * Math.PI) / 24), z + r * Math.sin((a * Math.PI) / 24)) >= 0) return r; return Infinity; };
+  const pts = []; for (const L of raw.mph) for (let i = 0; i < L.pts.length; i += 2) pts.push([L.pts[i], L.pts[i + 1]]);
+  assert.ok(pts.length > 500);
+  let checked = 0, off = 0;
+  for (let k = 0; k < pts.length; k += Math.floor(pts.length / 200)) {
+    const [x, z] = pts[k], onMouth = Math.hypot(x - 1540, z + 1265) < 330;
+    if (onMouth) continue;
+    checked++; const d = dist(x, z); if (Math.abs(d - 182.9) > 12) off++;
+  }
+  assert.ok(checked >= 150 && off / checked < 0.05, `${off}/${checked} samples off 182.9 m by more than 12 m`);
+  const segAt = (x, z) => { let m = Infinity; for (const L of raw.mph) for (let i = 2; i < L.pts.length; i += 2) {
+    const ax = L.pts[i - 2], az = L.pts[i - 1], dx = L.pts[i] - ax, dz = L.pts[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
+  // the bar's shoals keep the mouth inside the 600 ft zone, so the line closes just outside it; no line runs inside the bay
+  assert.ok(segAt(1640, -1372) < 30, 'the line closes the mouth');
+  assert.ok(!pts.some(([x, z]) => x > -2400 && x < 1750 && z > -1150 && z < 1400), 'a 5 mph line inside Emerald Bay');
+  assert.ok(MOUTH.length === 2);
+});
+
+test('soundings: one a cell at their depth, off every contour, none in the Tahoe Keys, the sill forced', () => {
+  assert.ok(raw.soundings.length > 3000 && raw.soundings.length < 14000);
+  const K = BAKE.keys, forced = raw.soundings.filter((s) => s.must);
+  assert.equal(forced.length, 1);
+  assert.ok(Math.hypot(forced[0].x - 1583, forced[0].z + 1242) < 30 && forced[0].dm >= 30 && forced[0].dm <= 50, 'the sill: the channel floor, about 4 m');
+  const cells = new Map();
+  for (const s of raw.soundings) {
+    if (s.must) continue;
+    assert.ok(!(s.x > K.x0 && s.x < K.x1 && s.z > K.z0 && s.z < K.z1), 'a sounding inside the Keys');
+    const d = -heightAt(s.x, s.z);
+    assert.ok(Math.abs(d * 10 - s.dm) <= (s.dm < 100 ? 5 : 30) + 6, `depth ${d} vs ${s.dm / 10}`);
+    for (const L of BAKE.levels) {   // the gradient's distance to a level
+      const g = Math.max(Math.hypot(-heightAt(s.x + 8, s.z) + heightAt(s.x - 8, s.z), -heightAt(s.x, s.z + 8) + heightAt(s.x, s.z - 8)) / 16, 1e-4);
+      assert.ok(Math.abs(d - L) / g >= 20, `a sounding ${Math.round(Math.abs(d - L) / g)} m from the ${L} m line`);
+    }
+    const key = `${s.tier}|${Math.floor((s.x - BAKE.box.x0) / BAKE.cells[['ring', 'near', 'far'][s.tier]])},${Math.floor((s.z - BAKE.box.z0) / BAKE.cells[['ring', 'near', 'far'][s.tier]])}`;
+    assert.ok(!cells.has(key), 'two soundings in one cell'); cells.set(key, s);
+  }
+});
+
+test('marks, moorings and hazards: counts, sources and the rules behind each hazard', () => {
+  assert.ok(raw.marks.length >= 30 && raw.marks.every((m) => ['buoy', 'beacon', 'special'].includes(m.kind)));
+  assert.ok(raw.marks.some((m) => m.kind === 'beacon') && raw.marks.some((m) => m.kind === 'buoy' && m.green) && raw.marks.some((m) => m.kind === 'buoy' && !m.green));
+  assert.ok(raw.moorings.length >= 1040 + 22, `${raw.moorings.length} moorings`);
+  assert.equal(raw.hazards.filter((h) => h.kind === 2).length, 1, 'one wreck');
+  // Sand Harbor's boulders come from its own finer level: not read against this bed
+  for (const h of raw.hazards.filter((x) => x.kind !== 2 && !(x.x > 14000 && x.z < -26500))) assert.ok(-heightAt(h.x, h.z) > -0.5 && -heightAt(h.x, h.z) < 3.5, 'a rock where the bed is shallow');
+});
+
+test('the zoom table: Depth and Marks by m per pixel, a finger, and rows off', () => {
+  const on = { depth: true, marks: true };
+  assert.deepEqual(sailorWanted(40, on).levels, [10, 100]);
+  assert.deepEqual(sailorWanted(12, on).levels, [10, 30, 100]);
+  assert.deepEqual(sailorWanted(4, on).levels, [2, 5, 10, 30, 100]);
+  assert.ok(sailorWanted(12, on).mph && !sailorWanted(40, on).mph && !sailorWanted(12, on).laterals);
+  const b = sailorWanted(4, on), c = sailorWanted(2, on);
+  assert.ok(b.laterals && b.hazards && !b.warning && c.warning && b.moorings === 'dot' && c.moorings === 'ring');
+  assert.equal(b.soundings, 'ring300'); assert.equal(c.soundings, 'all'); assert.equal(sailorWanted(12, on).soundings, 'none');
+  assert.equal(sailorWanted(4, on, true).soundings, 'ring600'); assert.equal(sailorWanted(4, on, true).moorings, 'none');
+  const off = sailorWanted(2, { depth: false, marks: false });
+  assert.deepEqual(off.levels, []); assert.equal(off.soundings, 'none'); assert.ok(!off.mph && !off.laterals && !off.hazards && off.moorings === 'none');
+  assert.deepEqual(sailorWanted(2, { depth: true, marks: false }).levels, [2, 5, 10, 30, 100]);
+  assert.ok(!sailorWanted(2, { depth: true, marks: false }).hazards);
+});
+
+test('soundings in view: a z-sorted range, the coarse cells at B, whole metres with a small decimal under 10 m', () => {
+  const v = chartView({ cx: 1000, cz: -900, mpp: 2, w: 900, h: 600 });
+  const all = soundingsIn(S, v, 900, 600, 'all'), c300 = soundingsIn(S, v, 900, 600, 'ring300'), c600 = soundingsIn(S, v, 900, 600, 'ring600');
+  assert.ok(all.length > 30 && c300.length < all.length && c600.length <= c300.length);
+  const [x0, z0] = v.toWorld(-12, -12), [x1, z1] = v.toWorld(912, 612);
+  for (const s of all) assert.ok(s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1);
+  assert.deepEqual(soundingParts(34), { whole: '3', frac: '4' }); assert.deepEqual(soundingParts(120), { whole: '12', frac: '' }); assert.deepEqual(soundingParts(2340), { whole: '234', frac: '' });
+  assert.deepEqual(soundingsIn(S, v, 900, 600, 'none'), []);
+});
+
+// a recording context: counts strokes and marks
+const rec = () => {
+  const log = { strokes: 0, paths: 0, dashes: [], moves: 0, lines: 0, fills: 0, texts: 0 };
+  const g = new Proxy({}, { get: (t, k) => {
+    if (k === 'stroke') return () => { log.strokes++; };
+    if (k === 'moveTo') return () => { log.moves++; };
+    if (k === 'lineTo') return () => { log.lines++; };
+    if (k === 'fill') return () => { log.fills++; };
+    if (k === 'strokeText' || k === 'fillText') return () => { log.texts++; };
+    if (k === 'setLineDash') return (d) => { log.dashes.push(d.join(',')); };
+    if (k in t) return t[k];
+    return () => {};
+  }, set: (t, k, val) => { t[k] = val; return true; } });
+  return { g, log };
+};
+test('drawing: a zoom sweep stays inside the work budget; layers off draw nothing; the 2 m line is dotted', () => {
+  const sweep = [160, 100, 60, 40, 24, 12, 6, 4, 2.5, 1.6, 1.2];
+  for (const [cx, cz] of [[1000, -900], [7900, 1300], [12900, -600], [-2650, -24075]]) {
+    for (const mpp of sweep) {
+      const { g, log } = rec(), v = chartView({ cx, cz, mpp, w: 1376, h: 816 });
+      const work = drawSailorGround(g, v, 1376, 816, S, sailorWanted(mpp, { depth: true, marks: true }), {});
+      assert.ok(work.segments <= 20000, `${cx} ${mpp}: ${work.segments} segments`);
+      assert.ok(work.stamps <= 1500, `${cx} ${mpp}: ${work.stamps} stamps`);
+      assert.ok(log.fills <= 1600);
+    }
+  }
+  const { g, log } = rec(), v = chartView({ cx: 1000, cz: -900, mpp: 3, w: 900, h: 600 });
+  const w0 = drawSailorGround(g, v, 900, 600, S, sailorWanted(3, { depth: false, marks: false }), {});
+  assert.deepEqual([w0.segments, w0.stamps, log.strokes], [0, 0, 0]);
+  const r2 = rec(); drawSailorGround(r2.g, v, 900, 600, S, sailorWanted(3, { depth: true, marks: false }), {});
+  assert.ok(r2.log.strokes >= 5 && r2.log.dashes.includes('1,2.5') && !r2.log.dashes.includes('4,4'), 'a stroke each level, the 2 m dotted, no 5 mph line with Marks off');
+  assert.equal(drawSailorGround(rec().g, v, 900, 600, null, sailorWanted(3), {}).segments, 0);
+  assert.ok(markBoxes(S, chartView({ cx: 7800, cz: 1300, mpp: 3, w: 900, h: 600 }), 900, 600, sailorWanted(3)).length > 5, 'the Keys\' buoys keep names off');
+  assert.equal(markBoxes(S, v, 900, 600, sailorWanted(3, { depth: true, marks: false })).length, 0);
+});
+
+test('the rows remember: defaults, a stored choice, rubbish and a throwing storage', () => {
+  assert.deepEqual(readSailorRows(null), { depth: true, marks: true });
+  assert.deepEqual(readSailorRows({ getItem: () => JSON.stringify({ depth: false, marks: true }) }), { depth: false, marks: true });
+  assert.deepEqual(readSailorRows({ getItem: () => '{not json' }), { depth: true, marks: true });
+  assert.deepEqual(readSailorRows({ getItem: () => { throw new Error('blocked'); } }), { depth: true, marks: true });
+  assert.equal(SAILOR_KEY, 'lakeshore.chartLayers');
+  assert.ok(Z.maxSoundings <= 300);
+});
+
+test('the dial: the keel line, the 5 m line, rocks and the 5 mph line within its radius, none without data', () => {
+  const view = { toPx: (x, z, o = [0, 0]) => { o[0] = 110 + (x - 1000) / 4; o[1] = 110 + (z + 900) / 4; return o; } };
+  const { g, log } = rec();
+  const n = drawSailorDial(g, view, S, { wc: [1000, -900], rWorld: 440, ink: [28, 35, 64], halo: [228, 218, 198], mpp: 4 });
+  assert.ok(n > 20 && n < 3000, `${n} traced`);
+  assert.ok(log.dashes.includes('1,2.5') && log.dashes.includes('4,4'), 'the keel line dotted, the 5 mph line dashed');
+  assert.equal(drawSailorDial(rec().g, view, null, { wc: [1000, -900], rWorld: 440, ink: [0, 0, 0], halo: [0, 0, 0], mpp: 4 }), 0);
+  const far = rec(); drawSailorDial(far.g, view, S, { wc: [1000, -900], rWorld: 440, ink: [0, 0, 0], halo: [0, 0, 0], mpp: 20 });
+  assert.ok(!far.log.dashes.includes('1,2.5'), 'the keel line only close in');
+});

@@ -52,6 +52,7 @@ import { createNameGround, createCtlKeep } from './nameRoom.js';   // a name's g
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
+import { sharedSailor, SAILOR_URL, sailorWanted, wantKey, drawSailorGround, soundingsIn, soundingSprite, markBoxes, SAILOR } from './sailor.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
@@ -440,6 +441,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     s = { cv, w, h }; soundSprites.set(key, s); if (soundSprites.size > 400) soundSprites.delete(soundSprites.keys().next().value);
     return s;
   }
+  const sailSprites = new Map();
+  function sailSprite(dm) {
+    const key = `${dm}|${dpr}|${touchNow ? 1 : 0}`;
+    let s = sailSprites.get(key);
+    if (!s) { s = soundingSprite(dm, { dpr, canvas2d, touch: touchNow, alpha: INK.sounding, haloA: INK.soundingHalo }); sailSprites.set(key, s); if (sailSprites.size > 600) sailSprites.delete(sailSprites.keys().next().value); }
+    return s;
+  }
   // a point's ink, kept per point (its ground does not move)
   const poiInk = new Map();
   function inkForPoi(r, x, y, v) {
@@ -526,7 +534,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
+  const stats = { draws: 0, groundDraws: 0, groundMs: [], sailorMs: [], numMs: [], sailorWork: null, soundStamps: 0, soundStampsMax: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
   const { inkForBox, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
@@ -592,6 +600,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (v.mpp <= PATCH_MPP) for (const [id, b] of Object.entries(PATCH_BAKE ?? {})) { const im = imgOf(patchImgs[id]); if (im && raster(im, b.box, b.mpp)) patches++; }
     drawn.patches = patches;
     drawn.sheets = sheets;
+    // the sailor layers: contours, the 5 mph line, moorings, rocks and marks, over the ground and under the runs, names and pins
+    { const sw = sailorWant(v.mpp), t = now(); drawn.sailor = sw ? drawSailorGround(g, v, w, h, sailorStore.data, sw, { glass, touch: touchNow }) : null; if (sw) { stats.sailorMs.push(now() - t); if (stats.sailorMs.length > 60) stats.sailorMs.shift(); stats.sailorWork = drawn.sailor; } }
     // the resorts' runs and lifts (close enough to read), under the state line, the names and the pins
     pistesDrawn = pistes && v.mpp <= PISTE.runMpp ? drawPistes(g, v, pistes, { w, h, glass, boxes: pisteBoxes }) : 0;
     // the California-Nevada line over the whole overview: a fine dashed navy line, quiet (under the names and the pins)
@@ -610,12 +620,24 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // drawn again only when the zoom, the size, the glass, the loaded images or the glide's filtering change, or the view leaves the
   // margin. The 'high' filtered crop of a zoomed-in sheet cost the GPU about 55 ms a
   // redraw at 3456 x 2000: the menu and the first card, redrawn for her mark, ran at 13-15 fps and clicks waited on it
+  // the sailor layers (sailor.js): the Depth and Marks rows of the layer switch (mapUx.js); a bare chart (no ux) draws none. The file
+  // is fetched once, after the first paint
+  const sailorStore = sharedSailor(SAILOR_URL);
+  sailorStore.watch(() => { dirty = true; });
+  const sailorLayers = () => uxApi?.sailor ?? null;
+  let swMemo = { mpp: -1, touch: null, depth: null, marks: null, out: null };   // the table's answer kept while its inputs stand (a draw asks several times)
+  const sailorWant = (mpp = view.mpp) => {
+    const L = sailorLayers();
+    if (!L || !sailorStore.data) return null;
+    if (swMemo.mpp !== mpp || swMemo.touch !== touchNow || swMemo.depth !== L.depth || swMemo.marks !== L.marks) { const out = sailorWanted(mpp, L, touchNow); out.key = wantKey(out); swMemo = { mpp, touch: touchNow, depth: L.depth, marks: L.marks, out }; }
+    return swMemo.out;
+  };
   const GROUND_MARGIN = 96;
   let groundLayer = null, groundView = null, groundKey = '';
   const LT = [0, 0];
   function paintGround(g, v) {
     const ready = Object.values(SHEETS).map((S) => (sheetOf(S.id) ? 1 : 0)).join('') + (wideOf() ? 'w' : '') + (pistes ? 'p' : '') + Object.values(seamImgs).filter(imgOf).length + Object.keys(patchImgs).filter((k) => imgOf(patchImgs[k])).join('') + (groundOf()?.kind ?? '-');
-    const key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}`;
+    const sw = sailorWant(v.mpp), key = `${v.mpp}|${W}|${H}|${dpr}|${glass}|${anim?.smoothing ?? ''}|${ready}|${sw ? `${sw.key}${sailorStore.version}` : ''}`;
     const m = GROUND_MARGIN, lw = Math.round((W + 2 * m) * dpr), lh = Math.round((H + 2 * m) * dpr);
     let ox = 0, oy = 0;
     if (groundView) { v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr); }
@@ -626,8 +648,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       groundView = chartView({ cx: v.cx, cz: v.cz, mpp: v.mpp, w: lw / dpr, h: lh / dpr });
       const lg = groundLayer.getContext('2d');
       lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, lw, lh); lg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const gt = now();
       drawGround(lg, groundView, lw / dpr, lh / dpr);
-      groundKey = key; stats.groundDraws++;
+      groundKey = key; stats.groundDraws++; stats.groundMs.push(now() - gt); if (stats.groundMs.length > 60) stats.groundMs.shift();
       v.toPx(...groundView.toWorld(0, 0, LT), LT); ox = Math.round(LT[0] * dpr); oy = Math.round(LT[1] * dpr);
     }
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(groundLayer, ox, oy); g.restore();
@@ -731,6 +754,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const I = (a) => rgba(ink, Math.min(1, a)), A = (a) => rgba(amber, a);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintGround(g, v);
+    if (stats.draws >= 1 && sailorLayers()) sailorStore.ask();
     const mpp = v.mpp, mc = maxClass(touchNow), inView = (x, z, pad = 40) => { v.toPx(x, z, P); return P[0] > -pad && P[0] < W + pad && P[1] > -pad && P[1] < H + pad; };
 
     // your wake (with ux): every water sailed on this device, a faint broad band under today's track
@@ -812,6 +836,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
+    const tn0 = now();
+    { const sw = sailorWant(mpp); if (sw) keep.push(...markBoxes(sailorStore.data, v, W, H, sw)); }   // a mark's box: no name over it
+    let numMs = now() - tn0;
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
@@ -820,7 +847,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       clear: heightAt && onLand(heightAt, v), even: heightAt && ((n, b, p) => evenSpot(n, b, p, v)), evenMin: NAME_EVEN_C });
     // the soundings, the closest zoom only: italic numerals in their depth's ink on a soft outline, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, 2026-11-18)
-    if (classVisible('C', mpp, mc) && !touchNow) {
+    const sailorSnd = !!(sailorWant(mpp) && sailorLayers()?.depth);   // the sailor soundings replace the bake's once their file is in
+    if (!sailorSnd && classVisible('C', mpp, mc) && !touchNow) {
       const boxes = keep.slice();
       for (const L of lay) {
         if (!L.shown || !Number.isFinite(L.x)) continue;
@@ -835,6 +863,30 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         const s = soundSprite(d); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h);
       }
     }
+    // the sailor soundings (Depth on): the shallowest point of each cell, whole metres, a small decimal under 10 m; the ring tier at B too
+    const tn1 = now();
+    { const sw = sailorWant(mpp), L = sailorLayers(); stats.soundStamps = 0;
+      if (sw && L?.depth && !(sw.soundings === 'all' && !classVisible('C', mpp, mc))) {
+        const boxes = keep.slice();
+        for (const L2 of lay) {
+          if (!L2.shown || !Number.isFinite(L2.x)) continue;
+          const n = nById.get(L2.id), al = L2.align ?? n?.align, x0 = al === 'left' ? 0 : al === 'right' ? -L2.w : -L2.w / 2;
+          boxes.push([L2.x + x0 - 6, L2.y - L2.h / 2 - 4, L2.x + x0 + L2.w + 6, L2.y + L2.h / 2 + 4]);
+        }
+        const cand = soundingsIn(sailorStore.data, v, W, H, sw.soundings).sort((p, q) => (q.must - p.must) || p.dm - q.dm), placed = [];   // the forced one first, then the shallowest
+        for (const sd of cand) {
+          if (stats.soundStamps >= SAILOR.maxSoundings) break;
+          v.toPx(sd.x, sd.z, P);
+          const sx = P[0], sy = P[1];
+          if (!sd.must && boxes.some((bx) => sx + 8 > bx[0] && sx - 8 < bx[2] && sy + 6 > bx[1] && sy - 6 < bx[3])) continue;
+          if (placed.some((q) => Math.abs(q[0] - sx) < 26 && Math.abs(q[1] - sy) < 13)) continue;   // two numerals never touch
+          placed.push([sx, sy]);
+          const s = sailSprite(sd.dm); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h); stats.soundStamps++;
+        }
+        stats.soundStampsMax = Math.max(stats.soundStampsMax, stats.soundStamps);
+      }
+    }
+    numMs += now() - tn1; stats.numMs.push(numMs); if (stats.numMs.length > 300) stats.numMs.shift();   // the sailor numerals and boxes: stats().numMs*
     let fading = false;
     const out = [];
     for (const L of lay) {
@@ -1322,6 +1374,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.beginPath(); g.moveTo(x - 7.6, y + 2.4); g.lineTo(x - 2.4, y + 7.6); g.moveTo(x - 2.4, y + 2.4); g.lineTo(x - 7.6, y + 7.6); g.stroke();
       g.setLineDash([2, 2.5]); g.beginPath(); g.moveTo(x - 1, y + 1); g.lineTo(x + 8, y - 8); g.stroke(); g.setLineDash([]);
     }
+    else if (id === 'depth') {   // Depth: a contour's bends, the keel line dotted over a solid one
+      g.lineCap = 'round'; g.lineWidth = 1.3; g.strokeStyle = rgba(NAVY, 0.9);
+      g.beginPath(); g.moveTo(x - 9, y + 5); g.bezierCurveTo(x - 5, y - 1, x + 1, y + 7, x + 9, y + 1); g.stroke();
+      g.setLineDash([0.1, 3]); g.lineWidth = 1.8; g.beginPath(); g.moveTo(x - 9, y - 2); g.bezierCurveTo(x - 5, y - 8, x + 1, y, x + 9, y - 6); g.stroke(); g.setLineDash([]);
+    }
+    else if (id === 'marks') {   // Marks: the lateral buoy's leaning body on its ring
+      g.fillStyle = rgba(NAVY, 0.95); g.beginPath(); g.moveTo(x - 2, y + 7); g.lineTo(x + 3, y - 8); g.lineTo(x + 6.5, y - 6.6); g.lineTo(x + 1.6, y + 7.4); g.closePath(); g.fill();
+      g.strokeStyle = rgba(NAVY, 0.95); g.lineWidth = 1.4; g.beginPath(); g.arc(x - 3, y + 7.5, 2.6, 0, Math.PI * 2); g.stroke();
+    }
     else {
       const kind = id === 'dive' ? 'birthplace' : id, was = lens;
       if (id === 'dive') lens = LENSES.tessie; else if (id === 'birthplace') lens = LENSES.sail;
@@ -1402,7 +1463,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
       return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
-        inkSamples: stats.inkSamples, bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
+        inkSamples: stats.inkSamples, groundMsMax: +Math.max(0, ...stats.groundMs).toFixed(2), groundMsLast: +(stats.groundMs.at(-1) ?? 0).toFixed(2), numMsMean: +(stats.numMs.reduce((s, x) => s + x, 0) / Math.max(1, stats.numMs.length)).toFixed(3), numMsMax: +Math.max(0, ...stats.numMs).toFixed(3), sailorMsMax: +Math.max(0, ...stats.sailorMs).toFixed(2), sailorMsLast: +(stats.sailorMs.at(-1) ?? 0).toFixed(2), sailor: { asked: sailorStore.asked, loaded: !!sailorStore.data, bytes: sailorStore.bytes, layers: sailorLayers(), work: stats.sailorWork, soundStamps: stats.soundStamps, soundStampsMax: stats.soundStampsMax }, bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
       destroyed = true; show(false);

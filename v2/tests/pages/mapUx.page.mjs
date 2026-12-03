@@ -92,6 +92,26 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
         under: [...document.querySelectorAll('.lk-livechart .lkc-ctl > :not([hidden])')].map((x) => x.dataset.under) }; });
     check(g.lw === g.zw && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.n === 2 && g.stacked && g.icons && g.names.join() === 'radio:Starts:Starts,radio:Anchorages:Anchorages' && g.under.every((u) => u === 'water' || u === 'land'), `layers: one vertical switch, the + button's width, Starts over Anchorages as marks named by their words, just over +; every control tinted (${JSON.stringify(g)})`);
   }
+  {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
+    const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
+    const r0 = await rows();
+    check(r0.names.join() === 'Depth:true,Marks:true' && r0.shown, `sailor rows: Depth and Marks, both on, in the same vertical switch (${JSON.stringify(r0)})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
+    await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
+    await wait(page, 600);
+    const work = () => page.evaluate(() => { const s = window.__velia.m4.ui.services.get('liveChart').stats(); return { w: s.sailor.work, layers: s.sailor.layers, gd: s.groundDraws }; });
+    const a = await work();
+    check(a.w && a.w.segments > 500 && a.w.stamps > 5 && a.layers.depth && a.layers.marks, `sailor rows: both layers drew into the ground (${JSON.stringify(a)})`);
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
+    const b = await work(), rb = await rows();
+    check(rb.names.join() === 'Depth:true,Marks:false' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await wait(page, 500);
+    const c = await work();
+    check(c.w.segments === 0 && c.w.stamps === 0 && c.layers.depth === false, `sailor rows: both off draw nothing (${JSON.stringify(c)})`);
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
+    const d = await work();
+    check(d.w.segments > 500 && d.w.stamps > 5, 'sailor rows: both back on');
+  }
   {   // the keys: a radiogroup, one tab stop; the arrows move, Enter picks, Esc clears (the start screen stays)
     await page.focus('.lk-livechart .lkc-lsw button[data-layer=birthplaces]');
     await page.keyboard.press('ArrowDown'); await wait(page, 100);
