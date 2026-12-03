@@ -167,6 +167,7 @@ scatter's own pick (a separate step, so a region's own stand rules merge cleanly
   bakes one more layer (14).
 - **A region's knobs:** `REGIONS[key].variety = { aspen: 0.4, rock: 1, gaps: 0.3, ... }` (forest/lod.js) merges over
   `VARIETY` (`varietyOf`); the scatter and the draw read the start's region. The stand's tone is shared (not per region).
+- **Rubicon Point** (`REGIONS['tahoe-west']`: the bay's box and rules) sets `hStand: 0, lean: 0.02`: its near slope keeps its heights.
 
 **The cards (T5, 2026-11-13: Cold Smoke's trees in summer):** 7 trees (Jeffrey pine, lodgepole, white
 fir, red fir, incense cedar, a snag, a manzanita) built as meshes on the CPU at load (`forest/trees.js`, ported from Cold
