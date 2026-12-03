@@ -2,6 +2,38 @@
 
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
+## The clear-water round (2026-12-02: render/bed.js, rocks.js, water.js, water-surface.js, wake.js, web-ocean/foamMap.js, sky.js, terrain.js)
+
+Six shared looks, each changed in place (the FFT water, the column optics, the mirror and the foam stay; the deep water past 19 m is
+untouched by day).
+
+- **The shallows:** the bed through the column already carried Tahoe's absorption (K = 0.33, 0.089, 0.032 /m). The teal band was
+  short: it held to 9 m and turned navy by 16 m. It now holds to 11 m and turns by 19 m (`PHOTO_LOOK.shelfM`, `deepM`), Tahoe's
+  ~20 m Secchi depth: turquoise over sand at 1–5 m, emerald-teal to about 12 m, navy by 20 m. Where a shelf is steep (a 1:6
+  fill drops to 10 m within 60 m of the beach) the band stays narrow: that is the level's bed, not the optics.
+- **The bed's stones:** every painted stone wore the same dark green-teal periphyton film, so through the shallows the packed
+  boulders read as round dark discs. `graniteAlbedo` (shared by the painted bed and the 3D stones): bare wet granite near the
+  sand's level, grey to buff, a patchy olive film on the tops of about a third, one in seven dark; the far mean (`ROCK_MEAN`)
+  follows. The painted outline takes a third of its radius from three planes at the stone's own angle (rounded corners, never a
+  circle). Packing and depths are unchanged.
+- **The whitecaps:** past a few tens of metres the drawn pattern fades to its mean, so the cover became a function of the density
+  alone, which rises over a narrow band of the fold: hard-edged white slabs. `CAP_BREAK`: the density × (0.1 + 1.8 × a streak
+  field along the wind; mean 1, so the area holds), the streaks 3.2 m along, 0.55 m across, on fixed directions 10° apart
+  cross-faded by the wind (no swing about the origin), faded to their mean once a pixel spans their width; where the pattern has
+  faded the cover takes its expected share at that density (a soft ramp) in place of the mean's threshold (`capCoverSoft`). The
+  remembered foam's decay 0.22 → 0.4 /s (half-life 1.7 s): short-lived caps.
+- **The wake:** v1's lanes over a bias drew a solid white slab behind the stern. The churned water's foam is now the whitecaps'
+  pattern (a sheet with holes and bubbles) torn by the lanes, eroded as the strip weakens (`WAKE_FOAM.thr`: about a third covered
+  at the transom, a sixth by 0.8, nothing under 0.45), thin foam partly see-through. The Kelvin ripples and the slick are unchanged.
+- **The far ridges:** `LAND_HAZE` (sky.js landHaze, in aerialLand): a share of the horizon sky as drawn (its low sun's band and glow
+  too) by the distance past 1.5 km (e-folding 14 km), thinner with the land's height (scale height 1.5 km), × (1 + 0.8 duskW) at
+  the golden hour and × (1 + 1.2 lobe) toward a low sun, at most 0.7; none nearer than 1.5 km, none under the storm.
+- **The golden hour's water:** two causes. The mirror showed the sky without the low sun's band and glow (the sky draw lays DUSK on;
+  `skyRadianceMirror` did not), and the mirrored forest was lit by the slope's cosine alone, so a sunlit ridge stood black in the
+  water under its own gold. The mirror's sky now takes `duskGlow`, and the mirrored forest's crowns catch a low sun face-on
+  (`REFLECT.crown`: the lit share (1 + cos phase) / 2 × 4 under the sun's 6–22°, never under the slope's term). Deep water facing a
+  dark forested shore stays dark by physics: the body's light falls with the sun's height.
+
 ## The caustics on the bed (ultra M2, BACKLOG-v2 #56, 2026-11-14: render/caustics.js, bed.js, terrain.js; tools/v2-caustics.mjs)
 
 The second of the four Ultra-Water milestones: the sun's caustics, ported from Ultra-Water's
