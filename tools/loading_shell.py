@@ -202,6 +202,34 @@ V2_BRAND_CSS = """    .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(1
       opacity:0;transform:translateY(8px);animation:lk-filmin .9s var(--lk-ease) .85s both}   /* in the block's stagger: after VELIA, before the hero */
     @media (prefers-reduced-motion:reduce){.lk-bsim{transform:none;animation-name:lk-in}}
     .lk-bword{animation-delay:.6s}.lk-bslogan{animation-delay:1.1s}.lk-bby{animation-delay:1.5s}   /* v2: the block starts at 0.6 s (was 2.4 s), so the hero line is read before the menu card arrives (about 2.6 s on a desk); the hero is whole at 2.0 s */"""
+# v2 only: the menu card on the sunlit chart's paper (sand), its controls by one rule: primary amber, secondary the paper with a navy hairline
+V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game bar and its menus keep the navy): the chart's warm neutral as paper
+       (#E4DAC6), navy ink (#1C2340), the binnacle amber (#F7C060) for what is primary or chosen. The card's own inks are variables, so
+       they are reset on the card: the text, its lines, the panel, the ink on a filled button; the brand cream and amber are reset inside
+       the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL, a chosen
+       part) an amber fill with navy ink; secondary the paper with a navy hairline and navy ink. A navy hairline and soft shadow where the
+       paper meets the map; the art inked navy, faint */
+    html:not([data-card=parchment]) #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
+      --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
+      --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card::before,html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part: lit amber, navy ink */
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
+    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:not([data-card=parchment])[data-map-card=panel][data-kbd] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-route .rb button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55);color:#1c2340}
+    html:not([data-card=parchment])[data-map-card=panel] #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:rgb(236 174 66)}
+    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
+    /* the panel's conditions plate (time, weather, wind) beside it: the same paper and rule */
+    html:not([data-card=parchment]) #lk-load .lk-cond{--lk-cream:28 35 64;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
+      --lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:rgb(228 218 198 / .97);-webkit-backdrop-filter:none;backdrop-filter:none;color:#1c2340}
+    html:not([data-card=parchment]) #lk-load .lk-cond :is(.seg button,.cells button,.grid button)[aria-checked=true]{background:rgb(247 192 96);color:#1c2340;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)}
+    html:not([data-card=parchment]) #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
+    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
+    html:not([data-card=parchment])[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}
@@ -366,7 +394,7 @@ def render(auto, v2=False):
         head = head.replace("      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, 1)
         head = re.sub(r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", head, count=1)
         body = re.sub(r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, body, count=1)
-    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" if v2 else "")
+    head = head.replace("__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" + V2_SAND_CSS + "\n" if v2 else "")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line
     for k, v in sub.items():

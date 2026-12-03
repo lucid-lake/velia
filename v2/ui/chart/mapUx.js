@@ -143,9 +143,10 @@ const CSS = `
 .lkc .lkc-layers{position:absolute;z-index:2;top:14px;left:calc(var(--lkc-in,0px) + (100% - var(--lkc-in,0px)) / 2);transform:translateX(-50%);display:flex;gap:2px;padding:3px 6px;
   background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:999px;white-space:nowrap}
 .lkc .lkc-layers button{appearance:none;background:none;border:0;cursor:pointer;min-height:32px;padding:0 .75em;font:500 15px/1 var(--lk-ui);letter-spacing:.06em;
-  color:rgb(var(--lk-cream) / .58);border-radius:999px;transition:color .12s,background .12s}
-.lkc .lkc-layers button[aria-pressed=true]{color:var(--lk-ink);background:rgb(var(--lk-cream) / .13)}
-.lkc .lkc-layers button:hover,.lkc .lkc-layers button:focus-visible{color:var(--lk-ink);outline:none}
+  color:rgb(var(--lk-cream) / .82);border-radius:999px;transition:color .12s,background .12s}
+.lkc .lkc-layers button[aria-pressed=true]{color:#1c2340;background:rgb(var(--lk-amber))}
+.lkc .lkc-layers button:hover{color:var(--lk-ink)}
+.lkc .lkc-layers button:focus-visible{color:var(--lk-ink);outline:2px solid rgb(var(--lk-cream));outline-offset:-2px}
 .lkc .lkc-layers .sep{width:1px;margin:7px 4px;background:var(--lk-glass-edge)}
 .lkc .lkc-lyb{position:absolute;z-index:2;top:8px;right:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
   color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
