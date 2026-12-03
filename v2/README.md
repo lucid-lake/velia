@@ -2,7 +2,7 @@
 
 Velia on our own raw-WebGPU engine, no three.js. This file is the map; the detail lives in `v2/notes/` (one file per subsystem, moved verbatim from the old 4,834-line README on 2026-11-23, refactor round 3 D1). The section list is `v2/notes/INDEX.md`: an old "README § Title" points there.
 
-Milestone history (M0 to M5e): `v2/notes/overview.md`. How to work in this repo: and `CONTRIBUTING.md`.
+Milestone history (M0 to M5e): `v2/notes/overview.md`. How to work in this repo: `CLAUDE.md` and `CONTRIBUTING.md`.
 
 ## Run
 
@@ -32,7 +32,7 @@ URL rows (`?hour=&cam=&seed=&exposure=&headless=1` and the rest): `v2/engine/fla
 | `audio/` | beds, music, engine, fireworks sound |
 | `ui/` | HUD, cockpit, front door, plan, logbook, touch and flat controls |
 | `cruise/`, `regatta/`, `stage/`, `living/` | the modes' chunks, the stage venues, the living lake (kayaks, Tessie, plug-ins) |
-| `tests/`, `golden/`, `assets/` | tests (fast, `slow/`, `pages/`), golden frames, baked assets |
+| `tests/`, `golden/`, `assets/` | tests (fast, `tests/slow/`, `tests/pages/`), golden frames, baked assets |
 
 Shared with v1: `src/` (read-only from v2; `v2/notes/engine.md` § Shared modules). The file-by-file tree: `v2/notes/folder-tree.md`.
 
@@ -55,7 +55,7 @@ word (`kind: 'sail'`, a kayak's `'cruise'` gait). `tests/mode-table.test.mjs` li
 and fails on any new mode-name literal outside the mode's folder (raise its allow-list count only for a one-mode behaviour).
 
 A new mode (School) in 4 steps, 3 files before its first line (the audit counted about 8):
-1. `src/modes/rows.js`: its row (School has one; give it an `order` to put it on the home card,'s pill).
+1. `src/modes/rows.js`: its row (School has one; give it an `order` to put it on the home card's mode pill).
 2. `v2/school/plan.js`: its pure facts and `SCHOOL_SWITCH` ({ enter, leave }, as `cruise/plan.js`); `v2/school/index.js` its chunk.
 3. `engine/modes.js`: one row in ROWS (chunk, the hooks, clock, pro, pipes, knockdown).
 4. `main.js`: its loader with the page's parts in `createModeSwitch({ chunks })` (as `cruiseLoad`). Keys, stats and Setup rows
@@ -181,20 +181,23 @@ v1's 198 private files live in `classic/src/` (same subpaths: `classic/src/main.
 and no `src/` file may import from `classic/`: `tests/import-direction.test.mjs` fails on one, except the 13 parity tests in its
 `CLASSIC_PARITY` list (v2's copy against v1's original, or v1's lake-wide ground as the reference: birds, captain, cockpit-rig,
 day-clock, frame-look, front-door, plan, sea-parity, shuffle, storm, terrain-shadow, vhf-set, world-audit). The bakes in
-`tools/v2-*` read v1's layouts from `classic/src/`. Recount with `node tools/classic-reach.mjs`.
+`tools/v2-*` read v1's layouts from `classic/src/`.
 
 ## Tools
 
-The full table (about 60 commands: captures, A/B budgets, films, packs, probes) is `v2/notes/run-and-tools.md`. The ones used most:
+The ones used most (all in `tools/`):
 
 | Command | What |
 |---|---|
-| `node tools/v2-perf.mjs --v base=<url> --v new=<url> --pose …` | the speed profile: GPU and CPU frame per pose, alternated rounds |
-| `node tools/v2-perf-diff.mjs --a <url> --b <url> --pose …` | the look check: the share of pixels that differ between two servers |
-| `node tools/v2-flicker.mjs --app v2 --query "…"` | the water's flicker metric |
-| `node tools/v2-hitch.mjs --url <url>` | hitches on a live page: ENTER, the cockpit fold, the view change |
-| `node tools/v2-ab-m5e.mjs --url <url> --what night\|storm` | an in-page A/B budget for one feature |
-| `node tools/classic-reach.mjs` | recounts what v2 and `src/` reach of `classic/` |
+| `node tools/capture.mjs --app v2 --name <n> --hour <h> --cam A` | a headless WebGPU capture: a PNG and a stats JSON |
+| `node tools/diff.mjs --a <png> --b <png>` | the share of pixels that differ between two captures |
+| `npm run goldens:v2` (`tools/goldens.mjs`) | the golden frames: capture each, diff it, a contact sheet of failures |
+| `npm run test:pages:v2` (`tools/test_pages.mjs`) | the page tests on a private Vite (`-- --strict` makes the budgets fail too) |
+| `bash tools/gate.sh` | the local gate set in one command, one line of result |
+| `node tools/chunk_report.mjs` | the built page's chunk graph and the first paint's bytes |
+
+`v2/notes/run-and-tools.md` holds the longer table (bakes, packs, probes, films). Some probes it names (the perf, flicker, hitch and A/B
+budget tools, the films) are not in this repo; their measured numbers stay in the notes as the record.
 
 ## Budgets (summary)
 
@@ -209,7 +212,7 @@ The frame budget is 30 fps, picture quality first (`engine/governor.js` `frameBu
 | `v2/notes/living.md` | kayaks |
 | `v2/notes/phone.md` | the phone passes (the quality ladder, the 30 fps limiter) |
 
-The phone Regatta is measured at 31.5 ms (estimate) against the 27.3 ms line:.
+The phone Regatta is measured at 31.5 ms (estimate) against the 27.3 ms line where the governor cuts work (`v2/notes/phone.md`).
 
 ## Subsystem notes
 

@@ -15,7 +15,7 @@
 // look. v2's own (ui/binoAim.js): the wheel (a pinch) zooms 2× … 12×; a left click (a tap) sails to the point under the reticle, a
 // stop on a route; a right click removes the stop or mark under it; the rangefinder's line and the name of what it rests on. O asks the weather channel now (a second press turns back to 16). The radio is on by default
 // (the settings key 'vhf', saved): the forecast by itself 20 s into a sail, the harbour master and the harbour's chatter, the voices
-// only once the player has used the radio (O, or the VHF turned on;: the sprite loads on first use); the
+// only once the player has used the radio (O, or the VHF turned on: the sprite loads on first use); the
 // Pro panel's VHF (the recess's dome, or the trim panel's push-button) turns it off and on.
 // The sound: v2's page AudioContext (engine/audio.js, made in the first gesture), the radio on its own gain node (a bus that
 // eases in, and eases out before a stop: no click), into the page's master. The clips (audio/vhf/forecast.opus + .json, or the

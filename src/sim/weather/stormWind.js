@@ -1,4 +1,4 @@
-// The storm's driver on the one wind field (wow/storm;: wind is one module, every effect reads it). Plain JS.
+// The storm's driver on the one wind field (wind is one module, every effect reads it). Plain JS.
 // The outflow is one of the field's modifiers (src/wind-modifiers.js stormOutflow): src/wind.js runs it in sample() and
 // toTexture() when a storm is set (field.storm, plain data: the worker gets it with the field's state,
 // src/wind-texture.js), so the boat, the water's roughness and gust look, the flags and the sails all feel the same
