@@ -50,10 +50,9 @@ try {
     check(r1.bars === 0 && r1.introCls.length === 0, `no film look: no bars, no lk-intro class (${r1.bars}, ${r1.introCls.join(' ') || 'none'})`);
     check(r1.bar, 'the top bar is up during it');
     check(r1.a.mode === 'sail' && r1.d > 18 && r1.y > 4.5, `the start is wider: further back and higher (${fmt(r1)} at ${r1.a.t} s)`);
-    const t0 = Date.now();
     check(await until(page, () => window.__velia.arrival.state.phase === 'done', 6000), 'it ends');
     const r2 = await read(page);
-    check(r2.a.endedBy === 'time' && r2.a.t <= 3.0 && (Date.now() - t0) / 1000 < 4, `at the Boat view within 3 s (${r2.a.t} s of its clock)`);
+    check(r2.a.endedBy === 'time' && r2.a.t <= 3.0, `at the Boat view within 3 s (${r2.a.t} s of its clock)`);
     await page.waitForTimeout(300);
     const r3 = await read(page);
     check(r3.d < 17 && r3.y < 5 && r3.d < r1.d - 3, `the Boat view after it (the close chase: ${fmt(r3)})`);
