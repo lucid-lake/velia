@@ -187,7 +187,7 @@ ${P} .lk-hero .hs2{display:block;margin:0;font-size:calc(var(--lk-panel) * .039)
   background:var(--lk-glass-dense);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 8px 28px rgb(var(--lk-shade) / .45);
   color:var(--lk-ink);pointer-events:auto;font:400 15px/1 var(--lk-ui);animation:lk-condin .24s cubic-bezier(.2,0,0,1) both}
 #lk-load .lk-cond[hidden]{display:none}
-#lk-load[data-pg] .lk-livechart .lkc-layers,#lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Tutorial, About): the map is its backdrop; its chips and fact line sat over the wide pages' edge and the scale (2026-12-02) */
+#lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Tutorial, About): the map is its backdrop; its fact line sat over the wide pages' edge and the scale (2026-12-02) */
 @keyframes lk-condin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #lk-load .lk-cond .seg{display:flex;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;overflow:hidden}
 #lk-load .lk-cond .seg button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 4px;cursor:pointer;font:400 15px/1 var(--lk-ui);color:var(--lk-ink);white-space:nowrap}

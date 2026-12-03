@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, SIG_SHIFT, hash, inBox } from '../v2/towns/buildings.js';
+import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, SIG_SHIFT, TOWER_ROLE, TOWER_LOOK, SIGN_LAKE, groundBox, hash, inBox } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'v2/assets/towns');
@@ -112,7 +112,7 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
   const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
-  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
+  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [], towers: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
   for (let k = 0; k < D.length / F; k++) {
     const o = k * F, len = D[o + 2] / 2, wid = D[o + 3] / 2, ang = D[o + 4] / 10 * DEG;
     const [x, z] = toW(D[o], D[o + 1]), [x2, z2] = toW(D[o] + Math.cos(ang) * 10, D[o + 1] + Math.sin(ang) * 10);
@@ -147,9 +147,17 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     }
     const tw = kind === KIND.high ? towerAt(D[o], D[o + 1]) : null;
     if (tw) {
-      // a Stateline tower: its look in the facade's high nibble (its penthouse is the draw's, TOWER_LOOK.pent: no new record, so
-      // every other record keeps its index and its hashed colours and yard)
+      // a Stateline tower: its look in the facade's high nibble; its massing (towerParts) in the towers set, which loads last,
+      // so every other record keeps its index and its hashed colours and yard. The tower and its parts stand on one floor
+      // level (the CPU's grounding of the OSM box): each a foot-grounded box with an absolute top, so their roofs line up
       r.facade = (r.facade & 15) | (tw.sig << SIG_SHIFT);
+      const floor = groundBox(heightAt, r)[1] - wall, M = towerParts(tw.sig, len, wid, wall);
+      Object.assign(r, { len: M.core.len, wid: M.core.wid, mode: MODE.foot, y: floor + M.core.top, h: M.core.top });   // (h: the top over the floor, which the draw's floors count from)
+      for (const q of M.parts) {
+        const lx = q.x, lz = q.z;
+        out.towers.push({ x: x + lx * ca + lz * sa, z: z - lx * sa + lz * ca, len: q.len, wid: q.wid, h: q.top, y: floor + q.top, shear: 0,
+          yaw: yaw + (q.yaw ?? 0), roof: 0, kind: KIND.mid, mode: MODE.foot, tint: 0, facade: q.role | (tw.sig << SIG_SHIFT), lit: q.role === TOWER_ROLE.windows ? r.lit : 0, cls: CLASS.far });
+      }
       stats.towers = (stats.towers ?? 0) + 1;
     }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
@@ -158,6 +166,48 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     else stats.dropped++;
   }
   return { ...out, stats };
+}
+
+// a Stateline tower's massing from its OSM box (len × wid, its roof at h; m): the core box (its length, width and top over the
+// floor) and its parts, each a box in the tower's frame (x along its length, z across, yaw a turn about +y; top over the floor)
+// with a role (TOWER_ROLE: windows, a plain solid, the crown and sign box, a balcony stack). From the public photos
+// (a survey of public photos, 2026-12-02): 1 the lake tower's walls in glass bays turned 45° (a sawtooth in plan), a taller block
+// at one end under the crown box; 2 a slab whose end walls carry deep vertical fins, a sign box on the roof; 3 a slab with stacked
+// balconies at its ends and a tall crown box over its middle; 4 a long slab stepped up to a taller middle block, a crown box on it
+export function towerParts(sig, L, W, H) {
+  const P = [], R = TOWER_ROLE;
+  const box = (x, z, len, wid, top, role = R.windows, yaw = 0) => P.push({ x, z, len, wid, top, role, yaw });
+  if (sig === 1) {
+    const d = 3.0, pitch = 2 * d, cl = L - 2 * d, cw = W - 2 * d, side = pitch / Math.SQRT2;
+    // the sawtooth: a square glass bay turned 45° on every pitch of the core's four walls, standing out d (its corner)
+    for (const sz of [-1, 1]) for (let u = -cl / 2 + d; u <= cl / 2 - d + 1e-6; u += pitch) box(u, sz * cw / 2, side, side, H - 0.4, R.windows, Math.PI / 4);
+    for (const sx of [-1, 1]) for (let u = -cw / 2 + d; u <= cw / 2 - d + 1e-6; u += pitch) box(sx * cl / 2, u, side, side, H - 0.4, R.windows, Math.PI / 4);
+    box(cl / 2 - 18, 0, 34, cw - 4, H + 6);                     // the taller block at the east end
+    box(cl / 2 - 18, 0, 26, cw - 10, H + 11.5, R.crown);        // its crown and sign box
+    box(-cl / 4, 0, 16, 12, H + 3.2, R.solid);                  // rooftop plant
+    return { core: { len: cl, wid: cw, top: H }, parts: P };
+  }
+  if (sig === 2) {
+    // deep vertical fins on the two end walls (0.7 m thick, standing 1.8 m out, every 3 m)
+    for (const sx of [-1, 1]) for (let u = -W / 2 + 1.5; u <= W / 2 - 1.5 + 1e-6; u += 3.0) box(sx * (L / 2 + 0.7), u, 2.4, 0.7, H - 0.3, R.solid);
+    box(0, 0, 36, 20, H + 7.5, R.crown);                         // the sign box on the roof
+    for (const sx of [-1, 1]) box(sx * 30, 0, 10, 14, H + 3.0, R.solid);   // rooftop plant
+    return { core: { len: L, wid: W, top: H }, parts: P };
+  }
+  if (sig === 3) {
+    // the balcony stacks: four, two on each long wall near the ends, full height
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(sx * (L / 2 - 13), sz * (W / 2 + 1.1), 9, 2.4, H - 1.6, R.balcony);
+    box(0, 0, 22, 18, H + 9, R.crown);                           // the tall crown box over the middle
+    return { core: { len: L, wid: W, top: H }, parts: P };
+  }
+  if (sig === 4) {
+    // the wings lower; the middle block standing out 1.2 m on both long walls, up to the full height
+    box(0, 0, 40, W + 2.4, H);
+    box(0, 0, 30, W - 12, H + 5, R.crown);                        // the crown box on the middle block
+    for (const sx of [-1, 1]) box(sx * 38, 0, 9, 12, H - 7 + 3, R.solid);   // the wings' plant
+    return { core: { len: L, wid: W, top: H - 7 }, parts: P };
+  }
+  return { core: { len: L, wid: W, top: H }, parts: P };
 }
 
 // the Stateline tower (RULES.towers) whose OSM box is centred at (e, n), or null
@@ -286,13 +336,15 @@ export function marinaRecords(I) {
 // --- the night's extra lights for the south (tools/v2-lights-pack.mjs → v2/assets/night/lights-south.bin): the high-rises'
 // facades (a grid of lit windows on each face, warm and cool) and a lamp every 10 m along the marina's docks; v1's light layout
 // ({ count, data: x, y, z, r, g, b, size m, on deg }) ---
-export const SOUTH_LIGHTS = Object.freeze({ facadeColM: 7, facadeRowM: 6.4, facadeShare: 0.55, facadeSize: 1.6, facadeOn: 3, dockEveryM: 10, dockY: 1.3, dockSize: 1.0, dockOn: 2 });
+export const SOUTH_LIGHTS = Object.freeze({ facadeColM: 7, facadeRowM: 6.4, facadeShare: 0.55, facadeSize: 1.6, facadeOn: 3, crownEveryM: 4, crownSize: 2.2, crownOn: 4, signEveryM: 3, signSize: 3.2, dockEveryM: 10, dockY: 1.3, dockSize: 1.0, dockOn: 2 });
 export function southLights(I, towns = buildingRecords(I)) {
-  const L = [], K = SOUTH_LIGHTS, WARM = [1.0, 0.7, 0.42], COOL = [0.9, 0.93, 1.0], LED = [1.0, 0.82, 0.62];
+  const L = [], L2 = [], K = SOUTH_LIGHTS, WARM = [1.0, 0.7, 0.42], COOL = [0.9, 0.93, 1.0], LED = [1.0, 0.82, 0.62];
   let id = 0;
-  for (const r of towns.lake) {
-    if (r.kind !== KIND.high || !inBox(SETS.south.box, r.x, r.z) || r.h < 30) continue;
-    const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), g = I.heightAt(r.x, r.z);
+  // (a Stateline tower's boxes with windows too: its glass bays and blocks; a foot box's floor is its top less its height)
+  const facades = [...towns.lake.filter((r) => r.kind === KIND.high), ...(towns.towers ?? []).filter((r) => (r.facade & 15) === TOWER_ROLE.windows)];
+  for (const r of facades) {
+    if (!inBox(SETS.south.box, r.x, r.z) || r.h < 30) continue;
+    const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), g = r.mode === MODE.foot ? r.y - r.h : I.heightAt(r.x, r.z);
     for (const [ax, w, nrm] of [[0, r.len, r.wid / 2], [0, r.len, -r.wid / 2], [1, r.wid, r.len / 2], [1, r.wid, -r.len / 2]]) {
       for (let u = -w / 2 + K.facadeColM / 2; u < w / 2; u += K.facadeColM) for (let v = 8; v < r.h - 2; v += K.facadeRowM) {
         const k = id++;
@@ -302,6 +354,24 @@ export function southLights(I, towns = buildingRecords(I)) {
       }
     }
   }
+  // the Stateline towers' crowns and sign panels as lamps too (their glow and their streaks on the water): along each crown
+  // box's top band in its crown light, over its sign panel on the walls toward the lake in the sign's light (no word: a panel)
+  for (const r of towns.towers ?? []) {
+    const sig = (r.facade >> SIG_SHIFT) & 15, TL = TOWER_LOOK[sig];
+    if (!TL || (r.facade & 15) !== TOWER_ROLE.crown) continue;
+    const ca = Math.cos(r.yaw), sa = Math.sin(r.yaw);
+    for (const [ax, w, nrm] of [[0, r.len, r.wid / 2], [0, r.len, -r.wid / 2], [1, r.wid, r.len / 2], [1, r.wid, -r.len / 2]]) {
+      const nx = ax ? Math.sign(nrm) * ca : Math.sign(nrm) * sa, nz = ax ? -Math.sign(nrm) * sa : Math.sign(nrm) * ca;   // the wall's outward normal (world)
+      const at = (u, v, off) => { const lu = ax ? nrm + Math.sign(nrm) * off : u, lv = ax ? u : nrm + Math.sign(nrm) * off; return [r.x + lu * ca + lv * sa, v, r.z - lu * sa + lv * ca]; };
+      const lit = (c) => c;   // (the lamp at its colour: the night draw gives it its energy)
+      if (TL.crownGain > 0) for (let u = -w / 2 + 2; u <= w / 2 - 2 + 1e-6; u += K.crownEveryM) L2.push(...at(u, r.y - TL.crownM / 2, 0.5), ...lit(TL.crownN, TL.crownGain), K.crownSize, K.crownOn);
+      if (nx * SIGN_LAKE.dir[0] + nz * SIGN_LAKE.dir[1] > SIGN_LAKE.min) {
+        const sw = Math.min(TL.sign[0], 0.9 * w) / 2;
+        for (let u = -sw + 1.5; u <= sw - 1.5 + 1e-6; u += K.signEveryM) for (let v = TL.sign[2] + 1.2; v <= TL.sign[2] + TL.sign[1] - 1.2 + 1e-6; v += K.signEveryM) L2.push(...at(u, r.y - v, 0.6), ...lit(TL.signN, TL.signGain), K.signSize, K.crownOn);
+      }
+    }
+  }
+  L.push(...L2);
   for (const d of marinaDocks(I)) {
     for (let i = 0; i + 1 < d.pts.length; i++) {
       const [ax, az] = d.pts[i], [bx, bz] = d.pts[i + 1], Lg = Math.hypot(bx - ax, bz - az);
@@ -316,7 +386,7 @@ export async function packBuildings(I = null) {
   const B = buildingRecords(I), Gd = gondolaRecords(I), Mr = marinaRecords(I);
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
-    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt) },
+    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt) },
     stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks } },
   };
 }

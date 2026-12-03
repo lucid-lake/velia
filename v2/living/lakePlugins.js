@@ -217,6 +217,23 @@ const HELI = {
   hook: (h) => ({ heli: h }),
 };
 
+// the moored fleet's hulls near the eye (v2/sim/mooredBodies.js near): the traffic keeps clear of them as of a boat at anchor; read
+// twice a second (they barely move), the same list for every tick between
+export const MOORED_KEEP = Object.freeze({ rangeM: 1500, everyS: 0.5, hullM: 14, ballM: 6 });
+const mooredSeen = (c, side, t) => {
+  const MB = c.mooredBodies, eye = c.eye;
+  if (!MB || !eye) return side.moored ?? (side.moored = []);
+  if (!side.moored || t - (side.mooredT ?? -1e9) > MOORED_KEEP.everyS || t < side.mooredT) { side.mooredT = t; side.moored = MB.near(eye[0], eye[2], MOORED_KEEP.rangeM, []).map((e) => ({ x: e.x, z: e.z, heading: e.heading, m: e.kind === 'ball' ? MOORED_KEEP.ballM : MOORED_KEEP.hullM })); }
+  return side.moored;
+};
+// the moored fleet as Tessie sees it (v2/sim/tessieHits.js 'still': never a target, held off near the surface, passed under when deep)
+const MOORED_TESS = new WeakMap();
+const mooredTess = (c) => {
+  const MB = c.mooredBodies; if (!MB) return null;
+  let T = MOORED_TESS.get(MB);
+  if (!T) { const list = []; T = { targets: () => { const e = c.eye; if (!e) return []; MB.near(e[0], e[2], 400, list); return list.map((q) => ({ id: `m:${q.i}`, kind: 'still', x: q.x, z: q.z, heading: q.heading, L: q.L, B: q.B, u: 0 })); } }; MOORED_TESS.set(MB, T); }
+  return T;
+};
 // South Lake's power traffic (phase C; living/powerBoats.js, living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski
 // off Ski Run on the busy lake's rules, made only for a start in their region (the region's level loaded: a bay start makes nothing);
 // one pipeline, an instanced draw per kind and LOD; their wakes in the paddle-wheeler's vessels' map (their own when she has none);
@@ -242,6 +259,7 @@ const POWER_BOATS = {
         const L = c.plugins.get('busy'); if (L?.active) for (const b of L.liveBoats) { const q = b.phys.state; put(q.x, q.z, q.heading, Math.max(0, q.u ?? 0), A.boatM); }
         const K = c.plugins.get('kayaks'); if (K?.fleet && (t - side.kayT > 0.5 || !side.kay)) { side.kayT = t; side.kay = K.fleet.marks(); }
         if (side.kay) for (const k of side.kay) put(k.x, k.z, k.heading ?? 0, 1.2, A.kayakM);
+        for (const q of mooredSeen(c, side, t)) put(q.x, q.z, q.heading, 0, q.m);   // the moored fleet: kept clear
         p.post(st, dt, t, { hour: c.clock.hour, race: !!c.regatta?.on, others });
       });
     },
@@ -439,6 +457,7 @@ const BUSY_LAKE = {
         const K = c.plugins.get('kayaks'); if (K?.fleet && (t - s.kayT > 0.5 || !s.kay)) { s.kayT = t; s.kay = K.fleet.marks(); }   // the kayakers (the regions' and v1's), read twice a second
         if (s.kay) for (const k of s.kay) otherAt(nO++, k.x, k.z, k.heading ?? 0, 1.2, BUSY.avoid.kayakM);
         if (K?.sup) for (const m of K.sup.marks()) otherAt(nO++, m.x, m.z, m.heading, 0.85, BUSY.avoid.kayakM);   // the paddleboarders: kept clear as the kayakers are
+        for (const q of mooredSeen(c, s, t)) otherAt(nO++, q.x, q.z, q.heading, 0, q.m);   // the moored fleet: kept clear as a boat at anchor
         { const th = c.player.threat(); if (th) otherAt(nO++, th.x, th.z, th.heading, th.u, th.m, th.seeM); }   // the played thing (Tessie): the boats bear away from it once they see it
         busy.post(st, dt, t, bc);
         if (T?.setOthers) { states.length = 0; if (busy.active) for (const b of busy.boats) if (b.live) states.push(b.phys.state); if (PW?.routed) states.push(PW.boat); T.setOthers(states); }   // the glass boat yields to the paddle-wheeler too
@@ -473,6 +492,7 @@ function playedTessie(P, t) {
   let seen = null, clock = 0;   // the last sighting the sailor saw (session only, never stored)
   return {
     get active() { return P.active; },
+    raw: P,   // her player itself (the page hooks: tessiePlay)
     dives: true,   // the eye goes under with her (feature('tessieUnder'))
     swap: (entry, at) => P.become(entry, at),
     back: (o) => P.back(o),
@@ -526,11 +546,14 @@ export const TESSIE = {
         storm: () => { const storm = c.storm; if (!storm?.running || !storm.frame?.ran) return null; const s = storm.frame.s; return { s, strikes: storm.strikesFrom(s, 6) }; } });
       // play as Tessie (owner, 2026-11-20; living/tessiePlayer.js): the swap, her keys, her camera, the hits; only
       // where feature('playTessie') is on (a desktop or a tablet at L0-L2: never a phone)
-      if (!c.feature('playTessie').on) return;
+      // Her player is its own chunk (living/tessiePlay.js, engine/activities.js): made by the activity switch on her first pick, never
+      // at boot; here only the recipe it is made by
+      if (!c.feature('playTessie').on || !c.activities?.maker) return;
       const side = TESSIE_SIDE.get(t), { canvas, terrain, water, plugins } = c;
-      side.play = side.mod.createTessiePlayer({ plugin: t, B, depthAt: (x, z) => -terrain.field.height(x, z),
+      c.activities.maker('tessie', (mod) => {
+      side.play = mod.createTessiePlayer({ plugin: t, B, depthAt: (x, z) => -terrain.field.height(x, z),
         busy: () => plugins.get('busy'), tour: () => plugins.get('tour')?.sim ?? null, kayaks: () => plugins.get('kayaks')?.fleet ?? null, sups: () => plugins.get('kayaks')?.sup ?? null,
-        traffic: () => [plugins.get('paddle')?.sim ?? null, plugins.get('power')?.sim ?? null].filter(Boolean),   // South Lake: the paddle-wheeler, the runabouts, the jet ski
+        traffic: () => [plugins.get('paddle')?.sim ?? null, plugins.get('power')?.sim ?? null, mooredTess(c)].filter(Boolean),   // + the moored fleet: 'still' hulls (never a target; she never swims through one near the surface)   // South Lake: the paddle-wheeler, the runabouts, the jet ski
         anchored: () => plugins.get('anchored') ?? null, chatter: () => c.flags?.chatter !== false,   // the RPG, phase 6: the boats at anchor as targets; the lookout's lines under ?chatter
         birthplaces: { moveTo: (id) => c.birthplaces?.moveTo(id) ?? Promise.resolve({ ok: false, why: 'unknown' }) },
         veil: (op, secs) => c.sea?.hooks?.veil?.(op, secs), canvas, mode: () => c.modeNow(), race: () => !!c.regatta?.on, knocked: () => !!c.kdGame && c.kdGame.state !== 'sailing',
@@ -540,7 +563,8 @@ export const TESSIE = {
         focal: () => 0.5 * (canvas.clientHeight || canvas.height) / Math.tan(0.5 * c.fovDeg * DEG),
         project: (x, y, z, out = null) => { const m = c.viewProj, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (!(w > 1e-3)) return null; const cx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, cy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
           const o = out ?? [0, 0, 0]; o[0] = (cx * 0.5 + 0.5) * (canvas.clientWidth || canvas.width); o[1] = (0.5 - cy * 0.5) * (canvas.clientHeight || canvas.height); o[2] = w; return o; } });   // out: the caller's array (no allocation: the RPG's world marks)
-      c.player.add('tessie', playedTessie(side.play, t));
+      return playedTessie(side.play, t);   // the switch adds it to the played seam as 'tessie'
+      });
     },
     audio: (t, c, audio) => t.setAudio(audio, pageSettings()),   // her synthesised breath, water and splashes (living/tessie-sound.js)
     'sim.tessie': (t, c, dt) => t.step(dt, c.kView(), c.Q.level),
@@ -551,9 +575,12 @@ export const TESSIE = {
   // tools/v2-perf.mjs's underwater poses, the evidence): you become her at a fixed spot (x, z, heading; else 150 m abeam of the boat),
   // her nose held at `nose` m and the look at `lookDeg` (+ down), swimming on (swim) or at a drift, `settle` s of frames stepped (a
   // capture's clock: deterministic); flee false leaves the Halcyon where she lies. → the eye's state after it
+  // tessiePlay: her player once made (null before her first pick); tessiePlayLoad(): fetch and make it (the page tests, the evidence)
   hook: (t, c) => {
-    const tp = t ? TESSIE_SIDE.get(t).play : null;
-    return { tessie: t, tessiePlay: tp, tessiePose: async ({ x = null, z = null, heading = 0, nose = 0.75, lookDeg = 0, settle = 8, flee = true, swim = false, sprint = false, chase = false, yawDeg = null } = {}) => {
+    const side = t ? TESSIE_SIDE.get(t) : null;
+    const load = async () => { if (!side) return null; if (!side.play) await c.activities?.load?.('tessie'); return side.play ?? null; };
+    return { tessie: t, tessiePlay: side?.play ?? null, tessiePlayLoad: load, tessiePose: async ({ x = null, z = null, heading = 0, nose = 0.75, lookDeg = 0, settle = 8, flee = true, swim = false, sprint = false, chase = false, yawDeg = null } = {}) => {
+      const tp = await load();
       if (!tp) return { ok: false, why: 'no tessie' };
       if (!tp.active) { const r = tp.become('menu', x != null && z != null ? { x, z, heading: heading * DEG } : null); if (!r.ok) return r; }
       if (!flee && c.B.driven) c.B.drive(null);

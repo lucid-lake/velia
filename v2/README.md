@@ -117,6 +117,12 @@ A second played creature or craft in 3 steps: 1. its plug-in row (as `living/lak
 `ORDER`) whose attach calls `c.player.add('<id>', thing)`; 2. its thing (the members above; its camera passes `c` through when it
 is not played); 3. only if it needs them: a vessel row in the menu's Boat plate, its keys tab, its tutorial chapter.
 
+### The activity table (2026-12-02: engine/activities.js, engine/activitySwitch.js)
+
+One row per thing the player can be on the lake, built like the mode table: Sail (no chunk, every device; its sub-modes are the mode-table rows) and Tessie, the lake monster (`feature: 'playTessie'`, her player as its own lazy chunk, `living/tessiePlay.js`). A row carries its id, label, the policy that lists it (`listed(feature)`: a phone lists Sail alone), its chunk, its played-seam id, its own number keys 1–5, its two top-corner dials (`ui/activityDials.js`) and its chart lens (`lensOf(id)`).
+
+The switch owns T and nothing else may bind it (`tests/activity-switch.test.mjs`): a tap goes back and forth between the last two activities; held, the list shows on the skipper's line and 1–5 pick by place. Without T, 1–5 are the activity's own (Sail: the points of sail, `ui/sailPoints.js`; Tessie: her skills). An activity's chunk is fetched on its first pick (T, the menu's pick, the chart's Be Tessie) and its played thing made from the recipe its plug-in registered (`activities.maker`). Refused in a race. `node tools/chunk_report.mjs --mark lk-tplay` checks that her player stays out of the first paint.
+
 ### The region table (refactor round 3 C5, 2026-11-23: sim/regions.js, src/waters/tahoe-emerald.json `regions`)
 
 One row per region of the lake, in the lake profile (`CURRENT_WATERS.regions`), holds everything keyed by region: `id`, `name`,

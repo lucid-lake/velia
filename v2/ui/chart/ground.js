@@ -57,6 +57,140 @@ export const SHEETS = Object.freeze({
 // past the chart: edge.js)
 export const PAPER = Object.freeze(Object.values(SHEETS).reduce((b, S) => ({ x0: Math.min(b.x0, S.box.x0), z0: Math.min(b.z0, S.box.z0), x1: Math.max(b.x1, S.box.x1), z1: Math.max(b.z1, S.box.z1) }), { ...EXTENT.box }));
 
+// The far ground (the wide map, phase 1, 2026-12-02): on a window wider than the lake's portrait sheet the chart's paper does not end
+// in a line. Past the extent lies the ground the game already holds (the lake grid, terrain/lake-h.lsh, 32 m: 41 km wide), printed in
+// the same palette and light, mixed toward the paper's sand as it leaves the extent (0 % at its edge, 36 % by 7 km out, then on toward
+// 52 % by 60 km), and faded into the paper over its last fadeM on the west and east (on the north and south over the strip past the
+// extent). Drawn under every sheet and outside the extent's clip; fetched only when the view shows ground past the extent
+// (chartModel.js pastExtent). A phone (src/core/features.js chartFarGround) takes the same raster box-filtered to phoneMpp: a few kB.
+// The grid clamps land below the lake's surface to 0.05 m (Carson Valley's floor, Truckee): it reads as flat sand, inside the fade.
+export const WIDE = Object.freeze({
+  id: 'wide', box: Object.freeze({ x0: -13984, z0: -36000, x1: 26976, z1: 8000 }), mpp: 32, phoneMpp: 128,
+  mute: Object.freeze({ nearM: 7000, near: 0.36, farM: 60000, far: 0.52 }), fadeM: 4000,
+});
+// the far ground's sand share at a distance d (m) past the extent
+export const wideMute = (d, M = WIDE.mute) => (d <= 0 ? 0 : M.near * smooth(0, M.nearM, d) + (M.far - M.near) * clamp((d - M.nearM) / (M.farM - M.nearM), 0, 1));
+// mute and fade a baked far raster in place (RGBA w × h over box at mpp m a pixel) toward the paper
+export function muteFar(data, w, h, { box = WIDE.box, mpp = WIDE.mpp, extent = EXTENT.box, paper = GROUND_PALETTES[PALETTE].sand, fadeM = WIDE.fadeM } = {}) {
+  const fN = extent.z0 - box.z0, fS = box.z1 - extent.z1;
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0);
+    const fz = smooth(0, fN, z - box.z0) * smooth(0, fS, box.z1 - z);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0);
+      const k = 1 - (1 - wideMute(Math.hypot(dx, dz))) * smooth(0, fadeM, wx - box.x0) * smooth(0, fadeM, box.x1 - wx) * fz;
+      if (k <= 0) continue;
+      const o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) data[o + c] = Math.round(data[o + c] + (paper[c] - data[o + c]) * k);
+    }
+  }
+  return data;
+}
+// a raster box-filtered n× down (the phone's far ground): RGBA w × h → { w, h, data }
+export function shrink(data, w, h, n) {
+  const W = Math.floor(w / n), H = Math.floor(h / n), out = new Uint8ClampedArray(W * H * 4), nn = n * n;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const s = [0, 0, 0, 0];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = ((y * n + j) * w + x * n + i) * 4; s[0] += data[o]; s[1] += data[o + 1]; s[2] += data[o + 2]; s[3] += data[o + 3]; }
+    const o = (y * W + x) * 4; for (let c = 0; c < 4; c++) out[o + c] = Math.round(s[c] / nn);
+  }
+  return { w: W, h: H, data: out };
+}
+
+// The far ground (the wide map, phase 2, 2026-12-02): the country round the lake to a 32:9 window's edge, 160 km wide, from its own
+// public-domain fetch (tools/terrain/build_far.py: USGS 3DEP at 50 m, NLCD 2021 cover) with true heights (Carson Valley and Truckee
+// keep theirs, far under the lake's surface) and NLCD's water as the water mask (a height under 0 is not water here). Painted by
+// bakeFar in the chart's palette and light; near the extent by the chart's own rule (forest to granite by height), from 1 to 6 km out
+// by the cover (forest sage, the Nevada valleys' shrub and grass a dry buff, towns a warm grey); still water one pale blue with the
+// navy coast line. Then muted and faded as WIDE (muteFar), over fadeM at its west and east ends. It replaces WIDE's 32 m sheet on a
+// desktop (mpp) and a tablet (tabletMpp, the same box-filtered: src/core/features.js chartFarGround); a phone keeps WIDE's small copy.
+export const FAR = Object.freeze({
+  id: 'far', box: Object.freeze({ x0: -80000, z0: -36000, x1: 79984, z1: 8016 }), mpp: 48, tabletMpp: 96, fadeM: 9000,
+  coverM: Object.freeze([1000, 6000]),   // m past the extent: the chart's own rule to the cover's tones
+  reliefM: Object.freeze([2000, 10000]),   // m past the extent: the sheets' sharp relief to the far ground's soft one
+  buff: Object.freeze([218, 207, 182]), urban: Object.freeze([208, 200, 188]), still: Object.freeze([164, 214, 228]),
+});
+// The seam (the far ground against the lake's sheets at the extent's west and east edges): a band SEAM.m wide inside each edge, the
+// far ground with its alpha 1 at the edge to 0 inward (0 on water: the sheets' own lake shows), drawn over the sheets, so the sheets'
+// relief passes into the far ground's with no step at any zoom
+export const SEAM = Object.freeze({ m: 1500 });
+// a seam band from a muted far raster (RGBA w × h over box at mpp) and its cover: side 'e' or 'w' → { w, h, box, mpp, data }
+export function seamBand(data, cls, w, h, side, { box = FAR.box, mpp = FAR.mpp, extent = EXTENT.box, m = SEAM.m } = {}) {
+  const ex = side === 'e' ? extent.x1 : extent.x0, bx0 = side === 'e' ? ex - m : ex, i0 = Math.round((bx0 - box.x0) / mpp), bw = Math.round(m / mpp);
+  const out = new Uint8ClampedArray(bw * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < bw; x++) {
+    const s = (y * w + i0 + x) * 4, o = (y * bw + x) * 4, wx = box.x0 + (i0 + x + 0.5) * mpp;
+    out[o] = data[s]; out[o + 1] = data[s + 1]; out[o + 2] = data[s + 2];
+    const k = smooth(0, 1, 1 - Math.abs(wx - ex) / m);
+    out[o + 3] = cls[y * w + i0 + x] === 1 ? 0 : Math.round(255 * k);
+  }
+  return { w: bw, h, mpp, box: { x0: box.x0 + i0 * mpp, z0: box.z0, x1: box.x0 + (i0 + bw) * mpp, z1: box.z0 + h * mpp }, data: out };
+}
+// a resort's sharp ground patch (12 m, painted by bakeFar): muted as the far ground by its distance past the extent, its alpha 0 at
+// its own edges (edgeM) and on Tahoe's water inside the extent (the lake's sheet shows its depths), so it melts into what lies under it
+export function finishPatch(data, cls, w, h, { box, mpp, extent = EXTENT.box, paper = GROUND_PALETTES[PALETTE].sand, edgeM = 400 }) {
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0), ez = Math.min(z - box.z0, box.z1 - z);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0), o = (y * w + x) * 4;
+      const k = wideMute(Math.hypot(dx, dz));
+      for (let c = 0; c < 3; c++) data[o + c] = Math.round(data[o + c] + (paper[c] - data[o + c]) * k);
+      const inside = dx === 0 && dz === 0, a = smooth(0, edgeM, Math.min(ez, wx - box.x0, box.x1 - wx));
+      data[o + 3] = inside && cls[y * w + x] === 1 ? 0 : Math.round(255 * a);
+    }
+  }
+  return data;
+}
+// one far raster: heights hgt (m over the lake, true), cover cls (build_tahoe.py's classes: 1 water, 2 urban, 3 open, 4 rock,
+// 5 forest, 6 shrub, 7 grass, 8 wet, 9 snow), w × h over box at mpp → RGBA (opaque), not yet muted
+// nearSoftM: the near relief's slope distance (the sheets' 48 m; a resort's patch a finer 24 m: its edges fade, it need not match them)
+export function bakeFar({ hgt, cls, w, h, mpp = FAR.mpp, box = FAR.box, palette = PALETTE, G = GROUND, extent = EXTENT.box, F = FAR, nearSoftM = null }) {
+  // the relief: near the extent its slope over the sheets' own ground distance (their soft pixels at the lake sheet's 16 m: ±48 m), so
+  // its light matches theirs at the extent's edge (no seam); from F.reliefM out the palette's soft pixels at this scale (softer: distance)
+  const pal = typeof palette === 'string' ? GROUND_PALETTES[palette] : palette, L = pal.lightDir;
+  const Rn = Math.max(1, Math.round((nearSoftM ?? (pal.soft ?? 1) * SHEETS.lake.mpp) / mpp)), Rf = Math.max(1, pal.soft ?? 1);
+  const out = new Uint8ClampedArray(w * h * 4), inv2 = 1 / (2 * mpp);
+  const H = (x, y) => hgt[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+  const W = (x, y) => cls[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)] === 1;
+  for (let y = 0; y < h; y++) {
+    const z = box.z0 + (y + 0.5) * mpp, dz = Math.max(extent.z0 - z, z - extent.z1, 0);
+    for (let x = 0; x < w; x++) {
+      const wx = box.x0 + (x + 0.5) * mpp, dx = Math.max(extent.x0 - wx, wx - extent.x1, 0);
+      const hv = H(x, y), k = cls[y * w + x];
+      let c;
+      if (k === 1) {
+        c = [...F.still];
+        if (!W(x - 1, y) || !W(x + 1, y) || !W(x, y - 1) || !W(x, y + 1)) c = mix(c, pal.shore, pal.shoreA);   // the coast: the water's edge texel
+      } else {
+        const kf = smooth(F.reliefM[0], F.reliefM[1], Math.hypot(dx, dz));
+        const sl = (r) => [(H(x + r, y) - H(x - r, y)) / (2 * r * mpp), (H(x, y + r) - H(x, y - r)) / (2 * r * mpp)];
+        const [nx, nz] = sl(Rn), [fx, fz] = Rn === Rf ? [nx, nz] : sl(Rf);
+        const sx = nx + (fx - nx) * kf, sz = nz + (fz - nz) * kf;
+        const ex = sx * G.relief, ez = sz * G.relief, n = 1 / Math.hypot(ex, 1, ez);
+        const lit = (-ex * L[0] + L[1] - ez * L[2]) * n - L[1], gs = Math.hypot(sx, sz);
+        const rock = hv > G.treelineM ? pal.alpine : pal.granite;
+        const gr = Math.max(smooth(0.5, 0.9, gs), smooth(G.treelineM - 80, G.treelineM + 80, hv));
+        // the chart's own rule (the sheets' look at the extent's edge): forest to granite, pale sand on low flat land by the lake only
+        const sand = (1 - smooth(1.5, 4.5, hv)) * smooth(-1, 0, hv) * (1 - smooth(0.1, 0.28, gs));
+        const own = mix(mix(pal.forest, rock, gr), pal.sand, sand);
+        // the cover's tones
+        const base = k === 5 || k === 8 ? pal.forest : k === 2 || k === 3 ? F.urban : k === 9 ? pal.alpine : F.buff;
+        const cov = mix(base, rock, gr * (k === 5 || k === 8 ? 1 : 0.6));
+        c = mix(own, cov, smooth(F.coverM[0], F.coverM[1], Math.hypot(dx, dz)));
+        const rk = pal.relief * (lit < 0 ? 0.8 : 1);
+        c = [c[0] * (1 + lit * rk) + lit * pal.reliefAdd, c[1] * (1 + lit * rk) + lit * pal.reliefAdd, c[2] * (1 + lit * rk) + lit * pal.reliefAdd * 0.9];
+        const hx = (H(x + 1, y) - H(x - 1, y)) * inv2, hz = (H(x, y + 1) - H(x, y - 1)) * inv2, g = Math.hypot(hx, hz);
+        const m = ((hv % G.landContourM) + G.landContourM) % G.landContourM, f = Math.min(m, G.landContourM - m);
+        const a = lineA(f, g, mpp, 0.55) * pal.landContourA;
+        if (a > 0) c = mix(c, pal.landContour, a);
+      }
+      const o = (y * w + x) * 4;
+      out[o] = clamp(Math.round(c[0]), 0, 255); out[o + 1] = clamp(Math.round(c[1]), 0, 255); out[o + 2] = clamp(Math.round(c[2]), 0, 255); out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { smooth } from '../../../src/sim/core/math.js';
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

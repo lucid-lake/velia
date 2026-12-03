@@ -27,6 +27,7 @@
 //     hidden: () => bool });
 //   cp.update(dt)        // each frame (real time)
 //   cp.setPro(on); cp.setWaypoint({ x, z } | null); cp.dispose();
+//   cp.drawMap(canvas, { x, z, heading, size, rimM, up, at })   // the small round chart for another dial (v2: Tessie's sonar), no boat layer
 // Cruise (owner, 2026-10-30): onPick({ x, z, name }) is told of a click on the enlarged chart (name: the named place
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
@@ -213,7 +214,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -680,7 +681,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     }
   }
 
-  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null }) {
+  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null, bare = false }) {
     const night = nightOf(sunElevDeg()), pal = night > 0.5 ? PALETTES.night : PALETTES.day;
     const ink = lerp3(PALETTES.day.ink, PALETTES.night.ink, night), bg = lerp3(PALETTES.day.bg, PALETTES.night.bg, night);
     const I = (a) => rgba(ink, a * (1 - 0.18 * night));
@@ -898,6 +899,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       if (shoal && near(shoal.x, shoal.z)) { view.toPx(shoal.x, shoal.z, P); put(`shoal ${shoal.d.toFixed(1)} m`, P[0], P[1], CHART_TEXT_ALPHA.label); }
     }
 
+    if (bare) return undefined;   // drawMap: the chart itself (the ground, the marks, the anchorages, the landmarks, the areas), no boat layer
     // today's track: a hairline, brighter where the boat was fast (the logbook's line)
     const tr = track();
     if (tr && tr.length > 1) {
@@ -1180,6 +1182,40 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     stats.redraws++; stats.drawMs.push(ms); if (stats.drawMs.length > 300) stats.drawMs.shift(); stats.maxDrawMs = Math.max(stats.maxDrawMs, ms);
   }
 
+  // the night's base and the lake's, once the bay's day base is built (each in slices, one at a time)
+  function moreBases() {
+    if (bases.day && nightOf(sunElevDeg()) > 0.02) build('night');
+    if (far && bases.day) { build('day', far); if (bases.night && far.bases.day && nightOf(sunElevDeg()) > 0.02) build('night', far); }
+  }
+  // another dial's map (v2: Tessie's sonar, v2/ui/tessieHud.js): the small round chart exactly as its glance draws it (the scale, north-up,
+  // the ground, the marks, the anchorages, the landmarks), for a pose { x, z, heading } and a dial size px square, into cv at the
+  // device's ratio, with no boat layer (no own-ship, track, route, card or foot: the caller draws its own mark at ox, oy). The scale is
+  // mapGlance's (a glance of its own, so Sail's own zoom steps are never disturbed), else glance's; rimM overrides it, up ('north' | 'head')
+  // the turn, at the pose's height (× size). The bases build
+  // on demand. → { rimM, up, ox, oy, size, place, depthM } (ox, oy: the pose's px; place: the glance's place line; depthM: the chart's
+  // depth under the pose), or null
+  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, up = null, at = null, size = 0 } = {}) {
+    if (disposed || !cv || !(size > 0)) return null;
+    build('day'); moreBases();
+    dpr = Math.min(3, globalThis.devicePixelRatio || 1);
+    const n = Math.round(size * dpr);
+    if (cv.width !== n) cv.width = n;
+    if (cv.height !== n) cv.height = n;
+    const g = cv.getContext?.('2d'); if (!g) return null;
+    const gf = mapGlance ?? glance, gl = gf ? gf({ x, z, heading }) : null, rim = rimM ?? gl?.rimM ?? PLOT.smallR, nUp = (up ?? gl?.up) === 'north';
+    const ox = size / 2, oy = size * (at ?? (gl ? GLANCE_BOAT_AT : PLOT.boatAt));
+    const view = makeView({ cx: x, cz: z, mPerPx: rim / (size / 2), rot: nUp ? 0 : heading, ox, oy });
+    const wc = view.toWorld(size / 2, size / 2), inside = (px, pz, pad = 0) => Math.hypot(px - wc[0], pz - wc[1]) < rim + pad;
+    const keep = { ...drawn };
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
+    drawChart(g, size, view, { isBig: false, rWorld: rim, wc, inside, gl, bare: true });
+    g.restore();
+    for (const k of Object.keys(drawn)) if (!(k in keep)) delete drawn[k];
+    Object.assign(drawn, keep);   // Sail's own dial's record stays its own
+    stats.maps = (stats.maps ?? 0) + 1;
+    return { rimM: rim, up: nUp ? 'north' : 'head', ox, oy, size, place: gl?.place ?? '', depthM: Math.max(0, -gridOrTerrain(x, z)) };
+  }
+
   let shownS = false, shownB = false;
   function update(dt = 1 / 60) {
     if (disposed) return;
@@ -1189,8 +1225,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     const st0 = tog.update(now()), hide = hidden();
     const st = { shown: st0.shown && !hide, big: st0.big && !hide };
     if (t > startAfterS || st.shown || st.big) build('day');
-    if (bases.day && nightOf(sunElevDeg()) > 0.02) build('night');
-    if (far && bases.day) { build('day', far); if (bases.night && far.bases.day && nightOf(sunElevDeg()) > 0.02) build('night', far); }
+    moreBases();
     const wantS = st.shown && !st.big, wantB = st.big;
     if (wantS !== shownS) { small.classList.toggle('in', wantS); readEl.classList.toggle('in', wantS); shownS = wantS; dirty = true; }
     if (wantB !== shownB) { big.classList.toggle('in', wantB); shownB = wantB; dirty = true; if (pins) { big.tabIndex = wantB ? 0 : -1; if (!wantB) { closePinCard(); hoverPin = null; focusPin = null; } } }
@@ -1211,7 +1246,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   }
   const pct = (a, p) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
   return {
-    update, dispose, setPro, setWaypoint, setDestination, setRoute, el, toggle: tog,
+    update, dispose, setPro, setWaypoint, setDestination, setRoute, drawMap, el, toggle: tog,
     get route() { return route.map((p) => ({ ...p })); }, get routeActive() { return routeActive; },
     // the enlarged chart's pixel (page coordinates) for a world point, or null when it is not up (probes, tests)
     toClient(x, z) { if (!lastBig || !big.classList.contains('in')) return null; const r = cvB.getBoundingClientRect(), q = lastBig.toPx(x, z); return { x: r.left + q[0], y: r.top + q[1] }; },
@@ -1219,7 +1254,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     // the enlarged chart's zoom step (0 nearest; probes and tests: the wheel and the pinch step it)
     setZoom(z) { zoom = clamp(z | 0, 0, bigRs.length - 1); dirty = true; return zoom; },
     get plan() { return plan; }, get pro() { return isPro; },
-    stats: () => ({ redraws: stats.redraws, drawMsMean: +(stats.drawMs.reduce((a, b) => a + b, 0) / Math.max(1, stats.drawMs.length)).toFixed(3),
+    stats: () => ({ redraws: stats.redraws, maps: stats.maps ?? 0, drawMsMean: +(stats.drawMs.reduce((a, b) => a + b, 0) / Math.max(1, stats.drawMs.length)).toFixed(3),
       drawMsP95: +pct(stats.drawMs, 0.95).toFixed(3), drawMsMax: +stats.maxDrawMs.toFixed(3),
       updateMsMean: +(stats.updateMs.reduce((a, b) => a + b, 0) / Math.max(1, stats.updateMs.length)).toFixed(4), updateMsP99: +pct(stats.updateMs, 0.99).toFixed(3),
       build: Object.fromEntries(Object.entries(buildMs).map(([k, v]) => [k, +v.toFixed(2)])), base: [BW, BH], grid: [grid.w, grid.h],
