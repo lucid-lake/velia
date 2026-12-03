@@ -25,9 +25,9 @@
 //   T.trail: her wake's record (render/vesselWake.js emitters): newest first every TRAIL.dt s, { age, x, z, fx, fz, v, churn }; churn: the
 //   props' wash (by her speed; a swirl of reverse thrust as she slows into a stop; 0 at rest). T.emitters(): her and her kayaks as emitters
 //   T.lights(out, o, { sunElevDeg, eye, heightAt }) → n glow records (her nav lights: all-round white, red, green; 0 by day)
-//   T.lure(x, z, s)                      play as Tessie's Lure (the RPG): underway she turns off her route toward (x, z) at the bay's speed
-//                                         for s seconds and stops closing LURE.arriveM from it (a stop holds her; her free paddlers within
-//                                         `r` paddle over instead) → true when she or a paddler turned
+//   T.lure(x, z, s, r, { lookM, wait })  play as Tessie's Lure (skills v2): underway, after wait s, she leaves her route (at most 100 m)
+//                                         to pass (x, z) at lookM m for s seconds, slowing to 2 kn (a stop holds her; her free paddlers
+//                                         within `r` paddle over instead) → true when she or a paddler turned
 //   T.active = false: a race (Glass Boat Chase keeps her on);  T.chase({ stop, holdS }) her start in that race: at the stop, held, then away
 import { createMarkBodies } from './channelMarks.js';
 import { CHANNEL } from '../terrain/channel.js';
@@ -35,7 +35,7 @@ import { GLOW_FLOATS, NAV_GLOW, navLevel, navSector } from './night.js';
 import { steerTo, stepHull, HULL, GAIT } from '../../src/sim/kayaks/agent.js';
 import { createStroke, strokeStep, meanForce } from './kayak-stroke.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
-import { CURIOUS as LURE } from './curious.js';   // play as Tessie's Lure (not her code: a phone loads this)
+import { CURIOUS as LURE, lookCourse, lookSide } from './curious.js';   // play as Tessie's Lure (not her code: a phone loads this)
 
 const DEG = Math.PI / 180, KN = 0.514444;
 import { wrap as wrapPi } from '../../src/sim/core/math.js';
@@ -384,16 +384,21 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     let tx = tp.x - tp.dz * boat.lat, tz = tp.z + tp.dx * boat.lat;   // starboard of the route: (−dz, dx)
     if (toStop < K.look * 1.2 && Math.abs(boat.lat) < 0.5) { tx = nx.at[0]; tz = nx.at[1]; }   // into the stop: aim at its spot
     if (depthAt(tx, tz) < K.clear.depthM + 0.5) { boat.lat *= 0.9; tx = tp.x; tz = tp.z; }
-    // curious (Tessie's Lure): off her route toward the ring at the bay's speed, slowing to a stop LURE.arriveM from it; the yield still slows her
-    if (curious) {
+    // curious (Tessie's Lure, skills v2): once her skipper notices (curious.wait), off her route on a course that passes the boil at the
+    // look distance and round it (sim/curious.js lookCourse), slowing to LURE.glassKn, never leaving her route by more than
+    // LURE.glassOffM; the yield still slows her
+    if (curious && curious.wait > 0) curious.wait -= dt;
+    else if (curious) {
       curious.left -= dt;
-      const dc = Math.hypot(curious.x - boat.x, curious.z - boat.z), ahead = boat.x + (curious.x - boat.x) * Math.min(1, 30 / Math.max(1, dc)), aheadZ = boat.z + (curious.z - boat.z) * Math.min(1, 30 / Math.max(1, dc));
-      if (curious.left <= 0 || depthAt(ahead, aheadZ) < K.clear.depthM + 0.5) curious = null;
+      curious.side ??= lookSide(boat, curious);
+      const lc = lookCourse(boat, curious, boat.heading + Math.PI, 0), h = lc.heading ?? boat.heading;   // no wind to sail by: any course
+      const ahead = boat.x + Math.sin(h) * 30, aheadZ = boat.z - Math.cos(h) * 30;
+      const rp = pointAt(loop, boat.s);
+      if (curious.left <= 0 || depthAt(ahead, aheadZ) < K.clear.depthM + 0.5 || Math.hypot(rp.x - boat.x, rp.z - boat.z) > LURE.glassOffM) curious = null;
       else {
-        tx = curious.x; tz = curious.z;
-        const vWant = dc > LURE.arriveM ? Math.min(K.speedKn * KN, Math.sqrt(2 * K.decel * Math.max(0, dc - LURE.arriveM))) * slow : 0;
+        tx = ahead; tz = aheadZ;
+        const vWant = Math.min(K.speedKn, lc.look ? LURE.glassKn : 2.5 * LURE.glassKn) * KN * slow;   // slows to 2 kn as she passes it
         if (boat.v > vWant) boat.v = Math.max(vWant, boat.v - K.decel * dt * 2);
-        if (dc <= LURE.arriveM) { tx = boat.x + Math.sin(boat.heading); tz = boat.z - Math.cos(boat.heading); }   // there: she holds her heading, drifting to a stop
       }
     }
     const wantH = Math.atan2(tx - boat.x, -(tz - boat.z)), rate = K.yawRate * DEG * Math.max(0.25, Math.min(1, boat.v / vc));
@@ -549,10 +554,10 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     // Tessie's weight on her rail: she heels to `side` (+1 starboard) and rights in K.knock.rightS (a scripted hull); peakDeg: her Tail
     // Surge's wave heels her less (null: the knock's K.knock.peakDeg)
     knock(side = 1, peakDeg = null) { knockS = { side: side >= 0 ? 1 : -1, t: 0, peakDeg: Number.isFinite(peakDeg) ? peakDeg : null }; return true; },
-    // Tessie's Lure: underway she turns curious toward (x, z) for s seconds; her free paddlers within r paddle over
-    lure(x, z, s = 12, r = 120) {
+    // Tessie's Lure: underway, after wait s, she turns curious and passes (x, z) at lookM for s seconds; her free paddlers within r paddle over
+    lure(x, z, s = 12, r = 120, { lookM = 60, wait = 0 } = {}) {
       let n = 0;
-      if (active && boat.mode === 'run' && holdLeft <= 0 && !knockS) { curious = { x, z, left: s }; n++; }
+      if (active && boat.mode === 'run' && holdLeft <= 0 && !knockS) { curious = { x, z, left: s, lookM, wait }; n++; }
       for (const k of kayaks) if (k.free && k.crew && Math.hypot(k.x - x, k.z - z) <= r && boat.stopLeft >= P.backS) { k.goal = [x + (k.x - x) * 0.25, z + (k.z - z) * 0.25]; k.restLeft = 0; n++; }   // a paddle's length short of the ring
       return n > 0;
     },

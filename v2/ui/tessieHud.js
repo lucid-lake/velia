@@ -21,7 +21,10 @@
 //          ("LV" over the number) at its left with the bar through its middle (xpLayout); the points waiting an amber count on the badge;
 //          "7 / 25 XP" under the badge on hover, on a tap, and for 2.5 s after a gain (the fill flashing amber then); a new level pulses
 //          the badge once (hud.level(bounty.legend()))
-//   THE RPG, phase 2 (rpg): five slots (Dash, Lure, Sonar, Tail Surge, Breach: v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
+//   SKILLS v2 (rpg): Dash, Sonar, Lure (actives: rounded squares with their key) then Nimble, Pounce (passives: round tiles, an AUTO tag in
+//          the key's place, no key action) after a 22 px gap (slotBox); a slot not yet yours carries a padlock and a dashed frame; a
+//          passive at work (states.nimble.on) brightens its inner light and ring
+//   THE RPG, phase 2 (rpg): five slots (v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
 //          rank pips at its foot (filled cream 90 % to its rank, empty outlined 28 %) in place of the "Lv 1" tag; a locked skill keeps the
 //          empty slot's look (its glyph at 25 %, no pips, its number key); the slots a point can go to carry a soft steady amber halo and a small amber up-chevron button above it (hud.grow(ids), onGrow(id))
 //          (hud.halo(ids)); the legend keeps its five lines (hud.ranks(ranks, trials)). The free trials: a locked skill
@@ -47,10 +50,11 @@ import { CAP_RULE, capFace, ensureLegendStyle } from '../../src/ui/keyLegend.js'
 export { CAP_RULE };
 export const HUD = Object.freeze({
   margin: 22, dial: 132, slot: 64, gap: 12, slots: 4, legendGap: 22,   // legendGap: the legend's foot this far over the sonar's top
+  groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
-  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, stickShare: 0.4, buttonsW: 236, d: 200 }),   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
+  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
   sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
-  ping: Object.freeze({ waveS: 0.9, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
+  ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
   storeKey: 'lakeshore.tessie.keys.v1',
@@ -64,12 +68,13 @@ export const LEGEND = Object.freeze([
   Object.freeze({ id: 'view', word: 'View', caps: Object.freeze(['C']), codes: Object.freeze(['KeyC']) }),
   Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']) }),   // back to your boat: its name, as the top bar's switch
 ]);
-// the RPG's skills after the dash, in their slots' order: one legend line each, shown once the skill is unlocked
+// the RPG's skills after the dash, in their slots' order (skills v2): the actives Sonar and Lure (keys 2, 3), then the passives Nimble
+// and Pounce (round tiles marked AUTO, no key)
 export const RPG_SKILLS = Object.freeze([
-  Object.freeze({ id: 'lure', name: 'Lure', short: 'LURE', word: 'Lure', caps: Object.freeze(['2']), codes: Object.freeze(['Digit2']), slot: 2 }),
-  Object.freeze({ id: 'sonar', name: 'Sonar', short: 'SONAR', word: 'Sonar', caps: Object.freeze(['3']), codes: Object.freeze(['Digit3']), slot: 3 }),
-  Object.freeze({ id: 'surge', name: 'Tail Surge', short: 'SURGE', word: 'Tail Surge', caps: Object.freeze(['4']), codes: Object.freeze(['Digit4']), slot: 4 }),
-  Object.freeze({ id: 'breach', name: 'Breach', short: 'BREACH', word: 'Breach', caps: Object.freeze(['5']), codes: Object.freeze(['Digit5']), slot: 5 }),
+  Object.freeze({ id: 'sonar', name: 'Sonar', short: 'SONAR', word: 'Sonar', caps: Object.freeze(['2']), codes: Object.freeze(['Digit2']), slot: 2 }),
+  Object.freeze({ id: 'lure', name: 'Lure', short: 'LURE', word: 'Lure', caps: Object.freeze(['3']), codes: Object.freeze(['Digit3']), slot: 3 }),
+  Object.freeze({ id: 'nimble', name: 'Nimble', short: 'NIMBLE', word: 'Nimble', caps: Object.freeze([]), codes: Object.freeze([]), slot: 4, passive: true }),
+  Object.freeze({ id: 'pounce', name: 'Pounce', short: 'POUNCE', word: 'Pounce', caps: Object.freeze([]), codes: Object.freeze([]), slot: 5, passive: true }),
 ]);
 // the RPG's legend: the same lines (each skill's number key is on its slot)
 export const RPG_LEGEND = LEGEND;
@@ -87,19 +92,26 @@ export const capLine = (text) => String(text ?? '').replace(/\[([^\]]{1,5})\]/g,
 // where each instrument stands (px, CSS from the frame's edges): w, h the viewport; tablet: a touch layout; barB: the top bar's foot
 export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots = HUD.slots } = {}) {
   const H = HUD;
+  const split = slots > H.split + 1 ? H.split : null, extra = split ? H.groupGap - H.gap : 0;   // skills v2: the passives after a wider gap
   if (tablet) {
-    const T = H.tablet, n = slots, row = n * T.slot + (n - 1) * H.gap;
+    const T = H.tablet, n = slots, pslot = split ? T.pslot : T.slot, row = (split ?? n) * T.slot + (n - (split ?? n)) * pslot + (n - 1) * H.gap + extra;
     const free0 = w * T.stickShare, free1 = w - T.buttonsW, cx = (free0 + free1) / 2;   // the free band between the stick's zone and the buttons
-    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
+    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, pslot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
     return { tablet: true, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
       skills, xp: xpLayout(skills, H.xp.tablet), legend: { show: false } };
   }
-  const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap;
-  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, capTop: barB });
+  const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap + extra;
+  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, pslot: slot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, capTop: barB });
   return { tablet: false, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
     skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin } };   // the edge foot (--lk-edge-foot); the sonar is up in its top corner
 }
 
+// a slot's left edge and width in the row (pure; i from 0): the passives after the wider gap, each its own size (a tablet's smaller)
+export function slotBox(skills, i) {
+  const sp = skills.split, passive = sp != null && i >= sp, n0 = passive ? sp : i;
+  const left = skills.left + n0 * (skills.slot + skills.gap) + (passive ? (i - sp) * ((skills.pslot ?? skills.slot) + skills.gap) + skills.extra : 0);
+  return { left, size: passive ? skills.pslot ?? skills.slot : skills.slot, passive };
+}
 // the RPG's level badge and XP bar over the skills row (pure; the action-bar pattern): the bar a thin strip just over the slots, as wide
 // as the row and tucked under the badge, the badge (a round bezel, "LV" over the number) at the row's left with the bar through its
 // middle; growBottom: the chevrons' foot, clear above the bar
@@ -354,11 +366,30 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-sonar[data-ping]:not([data-hidden]) .sw{visibility:hidden}   /* the rim's own label says the range */
 #lk-tplay .tp-sonar .pr circle{fill:none;stroke:rgb(var(--lk-cream) / .3);stroke-width:1;stroke-dasharray:2 3}
 #lk-tplay .tp-sonar .pr text{font:700 10px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .85);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke;text-anchor:middle}
-#lk-tplay .tp-sonar .pb{fill:rgb(var(--lk-cream) / .97);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
-#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(var(--lk-cream) / .97);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
-#lk-tplay .tp-sonar .pw{fill:rgb(var(--lk-cream) / .05);stroke:rgb(var(--lk-cream) / .9);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping .9s cubic-bezier(.25,.6,.35,1) forwards}
+#lk-tplay .tp-sonar .pb{fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
+#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(104 228 240);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#lk-tplay .tp-sonar .pq{font:800 8px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:2.4;paint-order:stroke;text-anchor:middle}
+#lk-tplay .tp-sonar .pr text.fd{font:800 8.6px/1 var(--lk-ui,system-ui);letter-spacing:.12em;fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke}
+#lk-tplay .tp-sonar .pr text.l1{font-size:7px;text-anchor:start;fill:rgb(var(--lk-cream) / .6)}
+#lk-tplay .tp-sonar .rm{stroke:rgb(104 228 240)}
+#lk-tplay .tp-sonar .pw{fill:rgb(104 228 240 / .06);stroke:rgb(104 228 240);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping 1.6s cubic-bezier(.35,.4,.55,1) forwards}
 #lk-tplay .tp-sonar .pw.e{stroke-width:1;animation-delay:.22s}
 @keyframes tp-ping{0%{transform:scale(.04);opacity:1}80%{opacity:.75}100%{transform:scale(1);opacity:0}}
+#lk-tplay .tp-slot.passive{border-radius:50%;cursor:default}
+#lk-tplay .tp-slot.passive.sk{cursor:default}
+#lk-tplay .tp-slot.passive .in{opacity:.45;transition:opacity .25s ease}
+#lk-tplay .tp-slot.passive[data-on] .in{opacity:1}
+#lk-tplay .tp-slot.passive[data-on] .rg{stroke-opacity:1;stroke-width:3.6}
+#lk-tplay .tp-slot.passive[data-on]:not([data-halo]){box-shadow:0 0 12px 3px rgb(var(--lk-cream) / .38)}
+#lk-tplay .tp-slot.passive.locked .in{display:none}
+#lk-tplay .tp-slot .au{position:absolute;left:50%;top:-7px;transform:translateX(-50%);padding:1px 4px 0;border-radius:6px;background:rgb(var(--lk-brand-navy) / .9);border:1px solid rgb(var(--lk-cream) / .5);font:700 8.5px/1.25 var(--lk-ui,system-ui);letter-spacing:.12em;color:rgb(var(--lk-cream) / .92);pointer-events:none}
+#lk-tplay .tp-slot.passive.locked .au{opacity:.55}
+#lk-tplay .tp-slot .pl{display:none;position:absolute;right:-5px;top:-5px;width:17px;height:17px;box-sizing:border-box;border-radius:50%;background:rgb(var(--lk-brand-navy) / .95);border:1px solid rgb(var(--lk-cream) / .55);color:rgb(var(--lk-cream) / .9);align-items:center;justify-content:center;pointer-events:none}
+#lk-tplay .tp-slot .pl svg{width:9px;height:10.5px}
+#lk-tplay .tp-slot.locked .pl{display:flex}
+#lk-tplay .tp-slot.passive .pl{right:-3px;top:-3px}
+#lk-tplay .tp-slot.locked:not(.trial) .base{stroke:rgb(var(--lk-cream) / .32)}
+#lk-tplay .tp-slot.locked.trial .base{stroke:rgb(var(--lk-cream) / .5);stroke-dasharray:5 3}
 @media (prefers-reduced-motion:reduce){#lk-tplay .tp-slot[data-grew],#lk-tplay .tp-lv[data-up] .bd{animation:none}#lk-tplay .tp-lv .fl{transition:none}#lk-tplay .tp-slot .rg{transition:none}#lk-tplay .tp-sonar .pw{display:none}}`;
 
 // the five icons (the RTS pass: one bold silhouette each, a distinct shape language, cream on the lit navy tile, a navy outline):
@@ -368,36 +399,47 @@ export const ICONS = Object.freeze({
   // her head and neck stretched forward, lunging right, three speed streaks trailing: horizontal, forward ("Tessie dashes")
   dash: '<rect class="f" x="10" y="25.4" width="12" height="4.2" rx="2.1"/><rect class="f" x="6" y="30.8" width="16" height="4.2" rx="2.1"/><rect class="f" x="11" y="36.2" width="10" height="4.2" rx="2.1"/>'
     + '<path class="f" d="M24 36C30 32 36 28.5 42 26.6C46 25.4 50.5 25.4 53.6 27.4C56.2 29 56.2 32.2 53.6 33.8C50.6 35.6 46.4 35.4 42.4 35C36.2 34.6 30.4 36.6 25.2 40.4Z"/><circle class="d" cx="50" cy="29" r="1.6"/><path class="d" d="M47.5 32.6h6" style="stroke:rgb(var(--lk-brand-navy));stroke-width:1;stroke-linecap:round"/>',
+  // a radar scope: the ring, a sweep wedge from its centre and two blips (a scope, not a broadcast): radial
+  sonar: '<circle class="so" cx="32" cy="29" r="17" style="stroke-width:7"/><circle class="s" cx="32" cy="29" r="17" style="stroke-width:3.6"/>'
+    + '<path class="f" d="M32 29L32 14.5A14.5 14.5 0 0 1 44.56 21.75Z"/><circle class="f" cx="32" cy="29" r="2.6"/><circle class="f" cx="23.5" cy="35" r="2.8"/><circle class="f" cx="39.5" cy="37" r="2.3"/>',
   // a hook with its eye and barb, a glint by it: the bait (a vertical curl)
   lure: '<path class="so" d="M38 14.5V35a8 8 0 0 1-16 0v-4.5M22 30.5l4.6 4.4"/><circle class="so" cx="38" cy="11" r="3.4"/>'
     + '<path class="s" d="M38 14.5V35a8 8 0 0 1-16 0v-4.5M22 30.5l4.6 4.4"/><circle class="s" cx="38" cy="11" r="3.4" style="stroke-width:3.2"/>'
     + '<path class="f" d="M20 10l1.8 4.9L26.7 16.7l-4.9 1.8L20 23.4l-1.8-4.9L13.3 16.7l4.9-1.8Z"/>',
-  // a radar scope: the ring, a sweep wedge from its centre and two blips (a scope, not a broadcast): radial
-  sonar: '<circle class="so" cx="32" cy="29" r="17" style="stroke-width:7"/><circle class="s" cx="32" cy="29" r="17" style="stroke-width:3.6"/>'
-    + '<path class="f" d="M32 29L32 14.5A14.5 14.5 0 0 1 44.56 21.75Z"/><circle class="f" cx="32" cy="29" r="2.6"/><circle class="f" cx="23.5" cy="35" r="2.8"/><circle class="f" cx="39.5" cy="37" r="2.3"/>',
-  // a breaking wave, its crest curling over, spray off it: low and heavy
-  surge: '<rect class="f" x="8" y="42.5" width="48" height="4.4" rx="2.2"/><path class="f" d="M9 45C11 31 21 18 36 17C47 16.5 55 23 55 31C55 37 50 40.5 45.5 39.5C41 38.5 39.5 34 42 31.5C44 29.5 47 30.5 47.5 32.5C48.5 26 43 22.5 37 23.5C28 25 24 35 28 45Z"/>'
-    + '<circle class="f" cx="50" cy="13" r="2.3"/><circle class="f" cx="55" cy="18.5" r="1.7"/>',
-  // her neck rising out of the water, a splash either side, drops flying: vertical, up
-  breach: '<rect class="f" x="9" y="42.5" width="46" height="4.4" rx="2.2"/><path class="f" d="M11.5 43C13.5 39 16 36 19.5 34C18.5 38 18.8 40.5 20.5 43Z"/><path class="f" d="M52.5 43C50.5 39 48 36 44.5 34C45.5 38 45.2 40.5 43.5 43Z"/>'
-    + '<path class="f" d="M24 44.5C23.5 31 27 19.5 34 12.5C36.2 10.3 40.2 9.6 42.4 11.8C44 13.4 43.5 16 41.3 17.2C37.3 19.6 35.2 28.5 36.5 44.5Z"/><circle class="d" cx="39.3" cy="13.6" r="1.4"/>'
-    + '<circle class="f" cx="15" cy="28" r="2.1"/><circle class="f" cx="49.5" cy="27" r="2.1"/>',
+  // a tight turn: a thick U-turn arrow curling back on itself (round: a passive), a speed streak by it ("she turns tighter")
+  nimble: '<path class="so" d="M21 48V30a11 11 0 0 1 22 0v5"/><path class="s" d="M21 48V30a11 11 0 0 1 22 0v5"/>'
+    + '<path class="f" d="M34.6 33.5H51.4L43 45Z"/><rect class="f" x="9" y="22" width="7" height="3.6" rx="1.8"/><rect class="f" x="7" y="28.5" width="9" height="3.6" rx="1.8"/>',
+  // her neck arched in a leap, her head coming down at the water, a splash where she left it ("she pounces")
+  pounce: '<rect class="f" x="8" y="44" width="48" height="4.2" rx="2.1"/><path class="f" d="M12 45C13.5 31 22 19.5 34 15.5C40.5 13.4 48 14.2 51.6 18.6C54 21.6 52.6 25.4 49 25.6C46.4 25.8 44.8 24 42.6 22.6C36.6 19.2 27.4 27 25.4 45Z"/>'
+    + '<circle class="d" cx="47.2" cy="18.6" r="1.5"/><circle class="f" cx="9.5" cy="37" r="2"/><circle class="f" cx="29.5" cy="38.5" r="1.7"/><path class="f" d="M52 44.5C51.2 40.8 52.6 37.4 55.4 35.6C55 38.6 55.6 41.6 57 44.5Z"/>',
 });
-// the tile's frame: a rounded square from twelve o'clock, clockwise (the state ring runs along it: pathLength 100)
+// the tile's frame: a rounded square from twelve o'clock, clockwise (the state ring runs along it: pathLength 100); a passive's a circle
 const FRAME = 'M32 2H50A12 12 0 0 1 62 14V50A12 12 0 0 1 50 62H14A12 12 0 0 1 2 50V14A12 12 0 0 1 14 2Z';
+const RING_FRAME = 'M32 2A30 30 0 1 1 32 62A30 30 0 1 1 32 2Z';
+// the padlock on a slot not yet yours (skills v2: active or passive, locked or on free tries)
+export const PADLOCK = '<svg viewBox="0 0 12 14" aria-hidden="true"><path d="M3.3 6.4V4.4a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="1.4" y="6.2" width="9.2" height="7" rx="1.7" fill="currentColor"/></svg>';
 const CREAM = (a) => `stop-color:rgb(var(--lk-cream));stop-opacity:${a}`;
 // one tile: the lit ground, the figure, the cooldown wipe, the bevel, the frame and its state ring
-export const tileSvg = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
+export const tileSvg = (id, round = false) => (round ? roundTile(id) : `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
   + `<linearGradient id="tpv-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="${CREAM(0.55)}"/><stop offset=".45" style="${CREAM(0.06)}"/><stop offset="1" style="stop-color:#000;stop-opacity:.5"/></linearGradient>`
   + `<clipPath id="tpc-${id}"><rect x="3" y="3" width="58" height="58" rx="11"/></clipPath></defs>`
   + `<rect class="bg" x="3" y="3" width="58" height="58" rx="11"/><rect class="lt" x="3" y="3" width="58" height="58" rx="11" fill="url(#tpl-${id})"/>`
   + `<g class="gl">${ICONS[id] ?? ''}</g><path class="cd" clip-path="url(#tpc-${id})" d=""/><line class="ch" clip-path="url(#tpc-${id})" x1="32" y1="32" x2="32" y2="32"/>`
   + `<rect class="bv" x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="url(#tpv-${id})" stroke-width="1.4"/>`
-  + `<path class="base" d="${FRAME}"/><path class="rg" d="${FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`;
+  + `<path class="base" d="${FRAME}"/><path class="rg" d="${FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`);
+// a passive's tile: the same family, round (the shape says "it works on its own"), a soft inner light (.in) that brightens while it works
+const roundTile = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
+  + `<radialGradient id="tpi-${id}" cx=".5" cy=".5" r=".5"><stop offset=".55" style="${CREAM(0)}"/><stop offset="1" style="${CREAM(0.3)}"/></radialGradient>`
+  + `<linearGradient id="tpv-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="${CREAM(0.55)}"/><stop offset=".45" style="${CREAM(0.06)}"/><stop offset="1" style="stop-color:#000;stop-opacity:.5"/></linearGradient>`
+  + `<clipPath id="tpc-${id}"><circle cx="32" cy="32" r="29"/></clipPath></defs>`
+  + `<circle class="bg" cx="32" cy="32" r="29"/><circle class="lt" cx="32" cy="32" r="29" fill="url(#tpl-${id})"/><circle class="in" cx="32" cy="32" r="29" fill="url(#tpi-${id})"/>`
+  + `<g class="gl">${ICONS[id] ?? ''}</g><path class="cd" clip-path="url(#tpc-${id})" d=""/><line class="ch" clip-path="url(#tpc-${id})" x1="32" y1="32" x2="32" y2="32"/>`
+  + `<circle class="bv" cx="32" cy="32" r="27" fill="none" stroke="url(#tpv-${id})" stroke-width="1.4"/>`
+  + `<path class="base" d="${RING_FRAME}"/><path class="rg" d="${RING_FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`;
 const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><path class="bow" d="${BOW}"/>
 <circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
 <path class="cone" d="M66 66L${(66 + 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}A54 54 0 0 0 ${(66 - 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}Z" style="fill:rgb(var(--lk-cream) / .06)"/>
-<g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="66" y="96"></text><text class="l2" x="66" y="123.5"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
+<g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="99" y="69"></text><text class="l2" x="66" y="123.5"></text><text class="fd" x="66" y="88"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
 
 // ---- her dive dial (the left dial: where she is, as Sail's Chart is the boat's): a depth gauge in the activities' frame ----
 // A capsule depth gauge's face (a 270° scale, 0 m at the lower left, 20 m at the lower right, through the top), on her compass bezel:
@@ -464,7 +506,11 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     ? `<button type="button" class="tp-slot sk" data-skill="${sk.id}" aria-label="${sk.name}, key ${slotLabel(sk.slot ?? 1)}" tabindex="-1">${tileSvg(sk.id)}<i class="lv">Lv ${sk.level}</i><i class="kn">${slotLabel(sk.slot ?? 1)}</i><b class="nm">${sk.name.toUpperCase()}</b></button>`
     : `<i class="tp-slot empty" data-slot="${n}" aria-hidden="true"><i class="kn">${n}</i></i>`;
   // the RPG: every slot is a skill, locked until a point opens it (hud.ranks); the pips in place of the level tag
-  const rpgSlot = (sk) => `<button type="button" class="tp-slot sk${sk.id === 'dash' ? '' : ' locked'}" data-skill="${sk.id}" data-rank="${sk.id === 'dash' ? 1 : 0}" aria-label="${sk.name}, key ${slotLabel(sk.slot)}" tabindex="-1">${tileSvg(sk.id)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="kn">${slotLabel(sk.slot)}</i><b class="nm">${sk.short}</b></button>`;
+  // skills v2: a passive is a round tile with an AUTO tag in the key's place (no key; a press does nothing), the first one after the
+  // wider gap; a slot not yet yours (locked, or on free tries) carries a padlock and a dashed frame
+  const rpgSlot = (sk) => sk.passive
+    ? `<button type="button" class="tp-slot sk passive locked" data-skill="${sk.id}" data-rank="0" aria-label="${sk.name}, works on its own" tabindex="-1">${tileSvg(sk.id, true)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="au">AUTO</i><i class="pl">${PADLOCK}</i><b class="nm">${sk.short}</b></button>`
+    : `<button type="button" class="tp-slot sk${sk.id === 'dash' ? '' : ' locked'}" data-skill="${sk.id}" data-rank="${sk.id === 'dash' ? 1 : 0}" aria-label="${sk.name}, key ${slotLabel(sk.slot)}" tabindex="-1">${tileSvg(sk.id)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="kn">${slotLabel(sk.slot)}</i><i class="pl">${PADLOCK}</i><b class="nm">${sk.short}</b></button>`;
   // a skill sits in its own slot (its `slot`, else the next free one); the rest are reserved
   const bySlot = {}; skills.forEach((sk, i) => { bySlot[sk.slot ?? i + 1] = sk; });
   const dashRow = bySlot[1] ?? { id: 'dash', name: 'Dash', slot: 1 };
@@ -515,8 +561,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       for (const e of [depthEl, sonar]) if (e) for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) e.style[k] = '';
       row.style.left = px(L.skills.left); row.style.bottom = px(L.skills.bottom); row.style.gap = px(L.skills.gap);
       row.toggleAttribute('data-tablet', !!L.tablet);
-      Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28; g.style.left = `${Math.round(L.skills.left + i * (L.skills.slot + L.skills.gap) + (L.skills.slot - w) / 2)}px`; g.style.bottom = `${Math.round(L.xp && xpEl ? L.xp.growBottom : L.skills.bottom + L.skills.slot + 6)}px`; });
-      for (const s of row.querySelectorAll('.tp-slot')) { s.style.width = px(L.skills.slot); s.style.height = px(L.skills.slot); }
+      Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28, bx = slotBox(L.skills, i); g.style.left = `${Math.round(bx.left + (bx.size - w) / 2)}px`; g.style.bottom = `${Math.round(L.xp && xpEl ? L.xp.growBottom : L.skills.bottom + L.skills.slot + 6)}px`; });
+      [...row.querySelectorAll('.tp-slot')].forEach((s, i) => { const bx = slotBox(L.skills, i); s.style.width = px(bx.size); s.style.height = px(bx.size); s.style.marginLeft = L.skills.split != null && i === L.skills.split ? px(L.skills.extra) : ''; s.style.marginTop = bx.size < L.skills.slot ? px(L.skills.slot - bx.size) : ''; });
       if (xpEl && L.xp) {
         const X = L.xp, right = X.bar.left + X.bar.width, bar = xpEl.querySelector('.bar');
         Object.assign(xpEl.style, { left: px(X.badge.left), bottom: px(X.badge.bottom), width: px(right - X.badge.left), height: px(X.badge.size) });
@@ -530,11 +576,12 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     // each frame: t (s), skill states by id, the sonar's input (her, the boats, the corners' and the locked ids, seen(b, d)), hidden
     // ping (the RPG's Sonar, while its marks last): { rangeM, marks: [{ a }] (a: rad clockwise from her heading), at, until (s, her
     // clock), has(id) (the boat is marked) }: the dial rescales to its range and draws the marked boats (pingBlips)
-    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null } = {}) {
+    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null, curious = () => false } = {}) {
       for (const s of row.querySelectorAll('.tp-slot.sk')) {
         // the RPG: a locked slot keeps the empty slot's look (its glyph at 25 %); an unlocked skill with no state yet reads ready;
         // a free trial running or cooling shows its ring as an unlocked one would
         const st = states[s.dataset.skill], trial = s.classList.contains('trial'), busy = trial && !!st && st.phase !== 'ready';
+        const on = !!st?.on && !s.classList.contains('locked'); if (s.hasAttribute('data-on') !== on) s.toggleAttribute('data-on', on);   // a passive at work (Nimble turning tighter than her base)
         if (s.hasAttribute('data-busy') !== busy) s.toggleAttribute('data-busy', busy);
         const look = s.classList.contains('locked') ? (busy ? slotLook(st) : trial ? TRIAL_LOOK : LOCKED_LOOK) : slotLook(st ?? (rpg ? READY : null));
         if (s.dataset.ink !== look.ink) s.dataset.ink = look.ink;
@@ -557,7 +604,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         const shape = `<path class="bl${G.hollow ? ' o' : ''}"${tg} data-shape="${G.shape}" d="${blipPath(G.shape)}" transform="${at} scale(${G.s})"/>`;
         const tick = b.seen ? `<path d="M0 7v3" stroke-width="1.2" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})" style="stroke:rgb(var(--lk-cream) / .8)"/>` : '';
         const ring = b.lock ? `<circle class="lk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${G.shape === 'ring' ? 11 : 7}"/>` : '';
-        return `<g data-id="${b.id}" data-kind="${b.kind}">${shape}${tick}${ring}</g>`;
+        const q = curious(b.id) ? `<text class="pq" x="${(x + 7).toFixed(1)}" y="${(y - 5).toFixed(1)}">?</text>` : '';   // skills v2's Lure: a curious boat's "?"
+        return `<g data-id="${b.id}" data-kind="${b.kind}"${q ? ' data-curious=""' : ''}>${shape}${tick}${ring}${q}</g>`;
       }).join('');
       sonar.dataset.blips = String(g.childElementCount);
       // the ping on the dial: the rings and their labels at its range, the wave once per ping, a blip per marked boat (type-coded,
@@ -566,12 +614,13 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       let rimTicks = '', P = [];
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
+        { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }
         P = pingBlips(her, boats, ping, t, { reduced: rm });
         pb.innerHTML = P.map((b) => (b.out
           ? `<line class="rm" data-id="${b.id}" x1="${(66 + (b.x - 66) * 55 / R).toFixed(1)}" y1="${(66 + (b.y - 66) * 55 / R).toFixed(1)}" x2="${(66 + (b.x - 66) * 62 / R).toFixed(1)}" y2="${(66 + (b.y - 66) * 62 / R).toFixed(1)}" style="opacity:${b.on ? b.op : 0}"/>`
-          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>`)).join('');
+          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>${curious(b.id) ? `<text class="pq" x="${(b.x + 7).toFixed(1)}" y="${(b.y - 5).toFixed(1)}">?</text>` : ''}`)).join('');
         sonar.dataset.pinged = String(P.filter((b) => !b.out).length);
         sonar.dataset.lit = String(P.filter((b) => b.on).length);
         rimTicks = String(P.filter((b) => b.out).length);

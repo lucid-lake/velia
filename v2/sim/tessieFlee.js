@@ -7,7 +7,7 @@
 //                                        the skipper turns curious toward it while it lasts (out of the no-go cone, clear water), then flees again;  B.drive(F.drive) ... B.drive(null);  F.state { heading, n }
 import { Helm } from '../../src/sim/boat.js';
 import { clearLook } from './clearLook.js';
-import { curiousHeading } from './curious.js';
+import { curiousHeading, lookCourse, lookSide } from './curious.js';
 
 export const FLEE = Object.freeze({ twaDeg: 130, everyS: 10, lookS: 30, tries: 14, stepDeg: 12 });
 const DEG = Math.PI / 180;
@@ -35,8 +35,10 @@ export function createFlee({ B, depthAt = () => 30, her = () => null, lure = () 
     drive(t, dt) {
       const s = B.phys.state, ctl = B.ctl;
       const lu = lure();
-      if (lu) {
-        const w = s.trueWind, h = curiousHeading(s, lu, wrap(s.heading + (w?.angle ?? 0)));
+      if (lu) {   // skills v2: he sails over to pass the boil at its look distance (sim/curious.js lookCourse), never pulled
+        const w = s.trueWind, windFrom = wrap(s.heading + (w?.angle ?? 0));
+        lu.side ??= lookSide(s, lu);
+        const lc = lu.lookM ? lookCourse(s, lu, windFrom) : { heading: curiousHeading(s, lu, windFrom) }, h = lc.heading ?? s.heading;
         if (look(h, K.lookS, s)) { st.curious = true; ctl.rudder = helm.toHeading(s, h, dt); ctl.sheet = null; ctl.throttle = null; return; }
       }
       if (st.curious) { st.curious = false; st.nextT = -Infinity; }   // the lure over: a fresh flee heading at once

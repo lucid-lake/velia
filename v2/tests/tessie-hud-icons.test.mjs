@@ -15,7 +15,13 @@ test('five icons, one per skill, each a different figure; every tile has the fam
     assert.doesNotMatch(svg, /<image|href="http|\.png|\.jpg/, `${id}: inline vector only`);
     assert.ok(svg.includes(`url(#tpc-${id})`), `${id}: its own clip`);
   }
-  assert.deepEqual(RPG_SKILLS.map((s) => s.short), ['LURE', 'SONAR', 'SURGE', 'BREACH'], 'the names under the slots after DASH');
+  assert.deepEqual(RPG_SKILLS.map((s) => s.short), ['SONAR', 'LURE', 'NIMBLE', 'POUNCE'], 'the names under the slots after DASH');
+  assert.deepEqual(RPG_SKILLS.map((s) => !!s.passive), [false, false, true, true], 'Nimble and Pounce are passives');
+  for (const id of ['nimble', 'pounce']) {   // a passive's tile: round (a circle frame), the soft inner light
+    const svg = tileSvg(id, true);
+    for (const part of ['class="bg"', 'class="in"', 'class="gl"', 'class="cd"', 'class="base"', 'class="rg"', 'pathLength="100"', `url(#tpc-${id})`]) assert.ok(svg.includes(part), `${id}: ${part}`);
+    assert.match(svg, /<circle class="bg"/); assert.match(svg, /class="rg" d="M32 2A30 30/);
+  }
 });
 
 test('the cooldown wipe: nothing at 0, the whole tile at 1, a quarter wedge from nine to twelve at 0.25', () => {
