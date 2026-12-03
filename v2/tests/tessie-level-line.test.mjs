@@ -10,15 +10,15 @@ import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { BOUNTY } from '../sim/tessieBounty.js';
 import { LEVEL_UP } from '../sim/tessieLevelUp.js';
-import { createTessiePlayer, SKILL_LINES } from '../living/tessiePlayer.js';
+import { createTessiePlayer, PASSIVE_LINE } from '../living/tessiePlayer.js';
 import { createLeanSkipper, LEAN, LEAN_CLASS } from '../ui/leanSkipper.js';
 
 const DT = 1 / 30;
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const WHY = SKILL_LINES.breachNone.kind;
+const WHY = PASSIVE_LINE.kind;   // a passive's slot pressed: its one line
 
-// her at the surface on open water with a level 4 save, 2 points waiting and one free Breach; only her first tip, the Breach's
-// why-line and the level line may ask (every other teaching line marked seen); notes: the skipper's line as it shows, in order
+// her at the surface on open water with a level 4 save, 2 points waiting; only her first tip, a passive's
+// line and the level line may ask (every other teaching line marked seen); notes: the skipper's line as it shows, in order
 function rig({ notes = [] } = {}) {
   const wind = { pattern: null, base: { dirDeg: 200, speedMs: 6 }, setLevel() { return 1; }, sample(x, z, t) { const v = steadyWind(6, 200)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
@@ -27,7 +27,7 @@ function rig({ notes = [] } = {}) {
   const quiet = Object.keys(LEAN_CLASS).filter((k) => k.startsWith('tip.tessie.') && ![LEVEL_UP.kind, WHY, 'tip.tessie.swim'].includes(k));
   const lean = createLeanSkipper({ storage: memStore({ [LEAN.storeKey]: JSON.stringify(quiet) }), busy: () => false });
   const hint = { phoneQuiet: lean, current: 'note', note: (text, a, b, o) => { if (lean.allow(o?.kind)) notes.push({ kind: o?.kind ?? null, text, t: +lean.state.t.toFixed(2) }); }, drop() {} };
-  const storage = memStore({ [BOUNTY.key]: JSON.stringify({ _v: 2, xp: 52, level: 4, points: 2, ranks: { dash: 2, lure: 0, sonar: 0, surge: 0, breach: 0 }, trials: { lure: 5, sonar: 0, surge: 0, breach: 1 } }) });
+  const storage = memStore({ [BOUNTY.key]: JSON.stringify({ _v: 3, xp: 52, level: 4, points: 2, ranks: { dash: 2, sonar: 0, lure: 0, nimble: 0, pounce: 0 }, trials: { sonar: 0, lure: 5, pounce: 1 } }) });
   const P = createTessiePlayer({ plugin: { sim, render: { ready: true }, playing: false, revenge: null, boatFor: null, playDip: 1 }, B, depthAt: () => 40, headless: true, veil: () => {}, storage, rpg: true, traffic: () => [], services: () => ({ get: (k) => (k === 'hint' ? hint : null) }), day: () => '2026-07-04' });
   const bb = { x: B.state.x, z: B.state.z, heading: 0, speed: 0 }, view = { x: at.x, z: at.z + 40, yaw: 0, hHalf: 0.6 };
   sim.ambush(at.x, at.z, 0, 0.2); sim.hunt(false);
@@ -40,12 +40,12 @@ function rig({ notes = [] } = {}) {
 }
 const kinds = (notes) => notes.map((n) => n.kind);
 
-test('a Breach pressed with no boat just after her first tip: the level line still comes first, well inside the 20 s gap', () => {
+test('a passive\'s slot (5) pressed just after her first tip: the level line still comes first, well inside the 20 s gap', () => {
   // the Breach's press lands at several moments after her first tip (the race between the two lines' 1 s asking clocks)
   for (const pressAt of [1.5, 2.6, 3.6, 4.7, 6.2]) {
     const R = rig(); R.step(pressAt);
     assert.equal(R.P.stats().rpg.open, false, `${pressAt} s: no level line up yet when 5 is pressed`);
-    R.P.pressSlot('breach');
+    R.P.pressSlot('pounce');
     R.step(45 - pressAt);
     const k = kinds(R.notes);
     assert.equal(k[0], 'tip.tessie.swim', `${pressAt} s: her first tip first (${k})`);
@@ -62,7 +62,7 @@ test('a Breach pressed with no boat just after her first tip: the level line sti
 test('a why-line already up: a fresh level\'s line jumps the 20 s gap (after 7 s)', () => {
   const R = rig(); R.step(25);   // her first tip and the reminder level line have shown; a point still waits
   const n0 = R.notes.length;
-  R.P.pressSlot('breach');   // the window is shut: the skill's own press, with no boat → the why-line
+  R.P.pressSlot('pounce');   // a passive's slot: nothing happens but its one line
   for (let i = 0; i < 30 && !R.notes.slice(n0).some((n) => n.kind === WHY); i++) R.step(1);
   const why = R.notes.slice(n0).find((n) => n.kind === WHY);
   assert.ok(why, `the why-line shows (${JSON.stringify(R.notes)})`);
@@ -79,10 +79,10 @@ test('a slot press never spends a point (it fires the skill); the ▲ spends and
   assert.notEqual(R.P.pressSlot('lure'), 'pick');
   assert.equal(R.P.bounty.state().points, pts, 'the press spent nothing');
   assert.equal(R.P.bounty.state().ranks.lure, 0);
-  const g = R.P.growSkill('lure');
+  const g = R.P.growSkill('sonar');
   assert.equal(g.ok, true); assert.equal(g.rank, 1);
   assert.equal(R.P.bounty.state().points, pts - 1);
   assert.equal(R.P.stats().rpg.dash.count, dash0, 'growing fired no skill');
-  assert.equal(R.P.growSkill('sonar').ok, true, 'a second point');
-  assert.equal(R.P.growSkill('breach'), null, 'no points left: nothing');
+  assert.equal(R.P.growSkill('lure').ok, true, 'a second point');
+  assert.equal(R.P.growSkill('nimble'), null, 'no points left: nothing');
 });

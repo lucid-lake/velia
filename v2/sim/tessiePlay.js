@@ -221,6 +221,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
   let easing = false;    // the burst has ended and she is still above her cruise: back to it at dashEase
   let sinceDash = Infinity;   // s since the dash's burst ended (the dash bite's window)
   let growK = 1;   // the RPG: her cruise × this (her level's growth, tessieSkills.js growthOf); 1 flag off
+  let turnK = 1, accK = 1;   // skills v2's Nimble: her turn rates, the turn's ramp and the medium's turn cap × turnK, her acceleration × accK
   const events = [];
   let lungeWas = false, shiftWas = false, wasUnder = false, moveKey = null, refYaw = 0, psiWas = null;
   const ev = (type, o = {}) => events.push({ type, ...o });
@@ -277,6 +278,13 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
     // the RPG: her body's growth by level, × her cruise (tessieSkills.js growthOf; 1: none)
     grow(k) { growK = Number.isFinite(k) && k > 0 ? k : 1; return growK; },
     get growK() { return growK; },
+    // skills v2's Nimble (a passive; tessieSkills.js NIMBLE_RANKS): { turnK, accK } (null: none)
+    nimble(row = null) { turnK = row && row.turnK > 0 ? row.turnK : 1; accK = row && row.accK > 0 ? row.accK : 1; return { turnK, accK }; },
+    get nimbleK() { return { turnK, accK }; },
+    get sinceDash() { return sinceDash; },   // s since the Dash's burst ended (Pounce's leap window)
+    // skills v2's Pounce leap (tessiePounce.js): the Breach's arc from where she is, at once (no run): the climb from her depth, then the
+    // 1.6 s arc onto the strike spot off `tgt`'s near rail; false while a strike is under way
+    leap(tgt, o = {}) { if (!self.skillBreach(tgt, o)) return false; st.lunge.release = true; st.lunge.leap = true; return true; },
     begin(at = null) {
       if (!sim.state.visible || !sim.state.nose) {
         const a = at ?? { x: 0, z: 0, heading: 0 };
@@ -332,6 +340,9 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
       // the RPG: her cruise grows with her level (grow()), the Dash's burst with its rank (tessieSkills.js GROWTH, DASH_RANKS speedK); × 1 flag off
       const dk = S.state('dash')?.speedK ?? 1, top = K.top * Math.max(1, dk);
       if (growK !== 1) M.cruise *= growK;
+      const baseTurn = turnRate(M, n.speed, K);   // her turn without Nimble (the tile brightens while she turns tighter than this)
+      if (turnK !== 1) { M.turnSlow *= turnK; M.turnFast *= turnK; M.turnDash *= turnK; M.turnMax *= turnK; M.slew *= turnK; }
+      if (accK !== 1) { M.acc *= accK; M.dashAcc *= accK; }
       if (dk !== 1) M.dash *= dk;
       st.u = M.u; st.cruise = M.cruise;
       // the lock: its blend, and the boat while it holds
@@ -344,6 +355,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
       sim.contact(!!locked || !!st.bite?.target || !!st.lunge || faceOn || idle);   // by her wreck, or idle at a drift, she stays up beside a hull (no reflex duck under it; the hold keeps her outside)
       // her turn as it happened (the nose's own heading since the last step): the bank reads it
       st.yawRate = psiWas == null ? 0 : wrap(n.psi - psiWas) / dt; psiWas = n.psi;
+      st.tight = turnK > 1 && Math.abs(st.yawRate) > baseTurn * 1.02 && n.speed > K.drift + 0.5;   // Nimble at work
       // the way she should swim: the hands' direction about the camera's yaw, the yaw read when the hands change (held while they are
       // held, so the camera swinging in behind her never moves it) and turned by the player's own drag
       const mx = clamp(move[0] ?? 0, -1, 1), my = clamp(move[1] ?? 0, -1, 1), moving = Math.hypot(mx, my) > 0.2;
@@ -491,7 +503,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
         const pace = () => {
           const dx = sx - n.x, dz = sz - n.z, ahead = dx * Math.sin(n.psi) - dz * Math.cos(n.psi);
           if (ahead < 2.5) { toward(L.target.x, L.target.z); goV = Math.max(2, L.target.u ?? 0); }   // the spot under her (or behind): hold here at the boat's way, facing it
-          else { toward(sx, sz); goV = clamp(Math.hypot(dx, dz) / Math.max(0.4, tLeft), 2, L.skill ? Math.max(BREACH.runV, n.speed) : top); }   // the Breach: never faster than her run (a release far off lands short)
+          else { toward(sx, sz); goV = clamp(Math.hypot(dx, dz) / Math.max(0.4, tLeft), 2, L.skill && !L.leap ? Math.max(BREACH.runV, n.speed) : top); }   // the Breach: never faster than her run (a release far off lands short)
         };
         if (L.phase === 'run') {
           // the Breach's run: at the spot at her run pace, BREACH.runNose down; the climb on the release, at the spot, after runM or maxRunS

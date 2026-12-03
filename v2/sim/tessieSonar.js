@@ -1,8 +1,12 @@
 // Play as Tessie, the Sonar, the "super radar" (the Tessie RPG, phase 3; behind ?tessierpg=1). Pure: no DOM, no clock, no Math.random.
-// One ping: every boat within the rank's range is marked for the rank's mark time: a faint cream ring on the water under each hull
-// (living/tessiePlayer.js draws it into the world), and on her SONAR dial, rescaled to the ping's range while the marks last, a
-// blip per marked boat at its bearing and range (v2/ui/tessieHud.js pingBlips; rimMarks still gives each one's bearing). The boats
-// within SONAR.hearM hear it (the seen tick) unless she pings from HIDDEN.
+// One ping (skills v2, made obvious): one bright cyan ring sweeps out over the water from her to the rank's range in SONAR.pulseS
+// (r ∝ t^SONAR.pulseK); each boat it reaches is found for the rank's mark time: cyan corner brackets round it, a cyan glow at its
+// waterline and a pin with its type glyph and range ("70 m"); a boat off screen an arrow at the screen's edge with its glyph and range
+// (living/tessiePlayer.js draws them; rank 2 adds an eye on a boat that has seen her, rank 3 heading dots; they fade over their last
+// SONAR.fadeS). Her SONAR dial rescales to the ping's range: a cyan glyph per found boat, each lit as the dial's ring passes, "N FOUND"
+// in its middle (v2/ui/tessieHud.js pingBlips). One deep ping, then a soft tick as the ring reaches each boat (at most SONAR.ticks, by
+// distance; higher for a small boat). Cyan is Sonar's alone. The boats within SONAR.hearM hear it (the seen tick) unless she pings
+// from HIDDEN.
 //   sonarPing(her { x, z }, list [{ id, kind, x, z }], { rangeM, max }) → [{ id, kind, d }] nearest first, at most max
 //   rimMarks(her { x, z, psi }, list, has(id) → bool, out) → out: [{ id, a }] (a: rad clockwise from her heading, up = ahead)
 //   markRing(L) → the ring's radius under a hull of length L (m)
@@ -11,12 +15,21 @@ export const SONAR = Object.freeze({
   hearM: 60,          // m: the boats this near hear the ping (they have seen her) unless she is HIDDEN
   ringK: 0.75,        // the ring's radius as a share of the hull's length
   ringMinM: 2.5,      // m: the smallest ring (a kayak's)
-  tailK: 1.6,         // rank 3+: the heading tail's length as a share of the ring's radius
-  pulseK: 1.8,        // the pulse's ease-in (its radius ∝ u^pulseK)
-  pulseS: 0.9,        // s: the ping's pulse runs out to the range (one thin ring on the water, the only ring a skill draws)
-  arcDeg: 110,        // the pulse's bright front: this wide about her heading (the sweep), the rest of the ring fainter
-  flashS: 0.4,        // s: a boat's mark flashes as the pulse reaches it (its ring grows in from 1.8 ×, thick, then settles)
+  tailK: 1.6,         // rank 3+: the heading dots' run as a share of the hull's length
+  pulseK: 1.4,        // the ring's ease (its radius ∝ u^pulseK)
+  pulseS: 1.6,        // s: the ring sweeps out to the range (one bright cyan ring over the water, a soft band behind it)
+  flashS: 0.4,        // s: a boat's brackets close in as the ring reaches it
+  fadeS: 2,           // s: the markers fade over the marks' last 2 s
+  ticks: 8,           // the soft ticks at most (the nearest boats)
+  edgeMax: 6,         // the arrows at the screen's edge at most (the nearest boats off screen)
+  smallM: 5,          // m: a hull shorter than this ticks higher (a kayak, a jet ski)
 });
+// the boats' heights for their brackets (m over the water: the mast's top, a cabin's), by kind
+export const MARK_H = Object.freeze({ sail: 11.5, halcyon: 12.5, rival: 11.5, anchored: 11.5, glass: 3.6, paddle: 9, power: 2.2, jetski: 1.4, kayak: 1.1, sup: 1.9 });
+// the ping's line on the skipper's line: "Sonar: 6 boats found for 8 s." (its kind 'tessie.sonar': the answer to the player's own key)
+export const sonarLine = (n, markS) => (n ? `Sonar: ${n} boat${n === 1 ? '' : 's'} found for ${Math.round(markS)} s.` : 'Sonar: no boats in range.');
+// the soft ticks (pure): the found boats [{ d, L }] → [{ at (s after the ping), small }] for the nearest SONAR.ticks, as the ring reaches each
+export const sonarTicks = (found = [], rangeM = 300) => found.slice(0, SONAR.ticks).map((m) => ({ at: +(SONAR.pulseS * pulseU(rangeM, m.d)).toFixed(3), small: (m.L ?? 8.5) < SONAR.smallM }));
 
 export function sonarPing(her, list = [], { rangeM = 300, max = SONAR.max } = {}) {
   if (!her) return [];
@@ -24,7 +37,7 @@ export function sonarPing(her, list = [], { rangeM = 300, max = SONAR.max } = {}
   for (const b of list) {
     if (b.kind === 'sup') continue;
     const d = Math.hypot(b.x - her.x, b.z - her.z);
-    if (d <= rangeM) out.push({ id: b.id, kind: b.kind, d });
+    if (d <= rangeM) out.push({ id: b.id, kind: b.kind, d, L: b.L ?? 8.5 });
   }
   out.sort((a, b) => a.d - b.d);
   if (out.length > max) out.length = max;

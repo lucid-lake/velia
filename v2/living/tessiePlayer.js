@@ -32,34 +32,29 @@
 //                 a point can go to glow and carry a small ▲ chevron above them that spends the point (or Alt/Ctrl + the slot's number) (v2/sim/tessieLevelUp.js); a slot press
 //                 is always the skill's own (phases 3–5); the Dash's
 //                 rank sets its burst, cooldown and bite (v2/sim/tessieSkills.js DASH_RANKS)
-// Phase 3 (the RPG): Lure (slot 2) and Sonar (slot 3) by rank (v2/sim/tessieSkills.js LURE_RANKS, SONAR_RANKS; their rings on
-// the slots, keys 2 and 3, a click or tap). Lure: her tail flicks the surface (creature-map rings, a fish-splash sound, a faint cream ring
-// on the water expanding to LURE.ringM), the boats within range that have not seen her turn curious toward it (v2/sim/tessieLure.js:
-// the busy lake's sailboats, the kayakers, the glass boat and her paddlers; rank 4 the Halcyon's skipper too); a boat that sees her
-// forgets it. Sonar: one ping marks every boat within range for the mark time: a faint cream ring on the water under each hull
-// (rank 3: a heading tail), ticks on the SONAR dial's rim, its word the range (v2/sim/tessieSonar.js); the boats within SONAR.hearM
-// hear it unless she is HIDDEN. A free trial is spent only when the skill really fires (ready, not cooling)
-// Phase 4 (the RPG): Tail Surge (slot 4, key 4, a click or tap; v2/sim/tessieSurge.js, SURGE_RANKS). A 1.2 s wind-up (her tail lifts:
-// a flick, rings on her water), then the slap (her 'slap' splash, the creature map's ring at full amplitude, a cream ring on the water
-// running out to the rank's ring radius over 2 s). The boats inside heel away from her as it reaches them (the busy lake's sailboats and
-// the Halcyon by sim/waveRoll.js, the glass boat by her scripted roll); one boat within the knock radius already heeled past 20° goes
-// over (her knockdown, scored as wrecked; never in Light wind); the kayakers within 20 m are splashed (scored, as a breach's); the slap
-// reveals her to the boats inside. Every 30 s
+// Phase 3 (the RPG): Sonar (slot 2) and Lure (slot 3) by rank (v2/sim/tessieSkills.js SONAR_RANKS, LURE_RANKS; their rings on
+// the slots, keys 2 and 3, a click or tap). Lure (skills v2: curiosity, never a pull): her tail flick leaves a boil of jumping fish off
+// her side; the rank's nearest boats that have not seen her notice it after 1.5–4 s and come over by themselves to look from the rank's
+// look distance (v2/sim/tessieLure.js, sim/curious.js: the busy lake's sailboats, the glass boat, rank 4 the Halcyon's skipper; the
+// kayakers paddle in and drift); a crew member stands and points on the two nearest lured sailboats (render/lureCrew.js); no line on
+// the screen, a "?" on their blips in the dial; a boat that sees her forgets it. Sonar (skills v2, made obvious): one bright cyan ring sweeps out over the water in 1.6 s; each boat it reaches gets cyan
+// corner brackets, a cyan glow at its waterline and a pin with its type glyph and range (an arrow at the screen's edge when off screen;
+// rank 2 an eye on a boat that has seen her, rank 3 heading dots), "N FOUND" on the dial, the line "Sonar: N boats found for 8 s."
+// (v2/sim/tessieSonar.js); the boats within SONAR.hearM hear it unless she is HIDDEN. A free trial is spent only when the skill really fires (ready, not cooling)
+// Skills v2 (the RPG): three actives you press, Dash (1), Sonar (2), Lure (3), and two passives that work on their own, Nimble (4)
+// and Pounce (5): round tiles marked AUTO; pressing 4 or 5 does nothing (the first press ever says one line, PASSIVE_LINE); Alt + 4 or
+// 5 still spends a point. Nimble: her turn rates, the turn's ramp and her acceleration by rank (sim/tessiePlay.js nimble(); the tile
+// brightens while she turns tighter than her base). Pounce (v2/sim/tessiePounce.js): the leap when a Dash ends at a boat 10 m to the
+// rank's reach ahead (the Breach's arc and landing from where she is: sim/tessiePlay.js leap(), v2/sim/tessieBreach.js), the slap
+// when a hull is within the rank's reach of her back half (her tail lifts 0.6 s, then the Tail Surge's swell: v2/sim/tessieSurge.js);
+// one at a time, then its cooldown; never on a kayak, a boat in its grace, or in a race. A leap lined up turns the corners amber with a
+// small arc. A Pounce free try is spent only when it fires on a boat
 // Phase 6a (the RPG): the lake grows wary by her level (v2/sim/tessieWary.js): the boats' sight at the surface 60 m (levels 1–5) → 90 m
 // (6+: the threat's seeM, read by the busy lake's evade and her HUD's seen marks); the kayak pairs keep 100 m off her water (6+: the
 // fleet's berth); two chatter lines once each on the skipper's line when a boat first sees her (6+, not under ?chatter=0: chatter());
 // 13+: the Halcyon's skipper is never lured (he flees at the first ring). The boats at anchor are targets (anchored(): knocked down
 // at anchor, 'anchored' → the bounty's 'still'), a Regatta rival is one whenever a race's source lists it (rivals(): entries with knock(side); none yet),
 // the paddle-wheeler's splash scores; a set completed says its legend line once on the skipper's line
-// Phase 5 (the RPG): Breach (slot 5: hold key 5 or a press on the slot, let go; v2/sim/tessieBreach.js, BREACH_RANKS). The hold picks the
-// target (the locked boat, else the nearest within 60 m in ±35° of her heading; from HIDDEN never one over water under 20 m) and starts
-// her run at 6 m (sim/tessiePlay.js skillBreach); the release (or 60 m of run, or the boat close enough) launches the 1.6 s arc with her
-// roll in the air. Her fall within the rank's landing window of the hull knocks it down (scored, skill 'breach'); beside it (within
-// BREACH.besideM) it is a wave heeling the boat to 35° (rank 4: one already heeled past SURGE.overDeg goes over); a kayak: she lands 4 m
-// off it, a splash only; rank 3+ spooks the kayakers within 30 m of the splash. The run-up shows (BREACH.seeM, the threat's warn): a crew
-// that sees it bears away and she is no longer told where it went (she lands behind). The third-person eye pulls back and up from the
-// launch (the knockdown ease) and her play clock runs at 0.5x for 0.8 s about the apex (plugin.playK: a dt scale on her step only;
-// never in a race; ?slowbreach=0 off). Cooldown 60 / 52 / 45 / 40 s
 import { createTessiePlay, LINES as PLAY_LINES, PLAY } from '../sim/tessiePlay.js';
 import { hitRule, createTessieHits } from '../sim/tessieHits.js';
 import { createSwap } from '../sim/tessieSwap.js';
@@ -69,13 +64,16 @@ import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
 import { tessieSettings } from '../ui/tessieSettings.js';   // phase 2a: Invert up/down, Camera follows her
 import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
-import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
+import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
+import { POUNCE, POUNCE_RANKS, pounceLeap, pounceSlap, leapLined } from '../sim/tessiePounce.js';   // skills v2: Pounce, a passive
 import { LURE, lureTargets, lureHops } from '../sim/tessieLure.js';
-import { SONAR, sonarPing, rimMarks, markRing, pulseR, pulseU } from '../sim/tessieSonar.js';   // the dash's keys: the slot's 1 and Shift
-import { SURGE, SURGE_RANKS, surgeResolve, awaySide as surgeAway } from '../sim/tessieSurge.js';
-import { BREACH, BREACH_RANKS, breachTarget, breachSlowK, breachLanding, breachBeside } from '../sim/tessieBreach.js';   // phase 5: the Breach
+import { CURIOUS } from '../sim/curious.js';
+import { SONAR, MARK_H, sonarPing, sonarLine, sonarTicks, rimMarks, markRing, pulseR, pulseU } from '../sim/tessieSonar.js';
+import { blipGlyph, blipPath } from '../ui/tessieHud.js';   // skills v2's Sonar: each found boat's pin carries its type glyph
+import { SURGE, surgeResolve, awaySide as surgeAway } from '../sim/tessieSurge.js';   // Pounce's slap: the Tail Surge's swell
+import { BREACH, breachSlowK, breachLanding, breachBeside } from '../sim/tessieBreach.js';   // Pounce's leap: the Breach's arc and landing
 import { Press } from '../../src/ui/pointer.js';
-import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, splashType } from '../sim/tessieBounty.js';
+import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, splashType, isPassive } from '../sim/tessieBounty.js';
 import { waryOf, WARY, chatterLine } from '../sim/tessieWary.js';   // phase 6: the lake grows wary by her level
 import { createLevelUp, LEVEL_UP } from '../sim/tessieLevelUp.js';
 import { frameK } from '../sim/tessieFit.js';   // the camera's pull-back for the struck boat's size
@@ -92,35 +90,37 @@ const DEG = Math.PI / 180;
 //           boats' short dashed lines toward her (the only marks drawn for it)
 //   sonar   one thin, quick pulse running out to the range, its front bright about her heading (the sweep); each boat's mark flashes as
 //           the pulse reaches it (the only ring a skill draws)
-//   surge   the wind-up's churn at her tail; the slap's spray, a raised swell rolling out to the ring radius with spume off its crest and
-//           foam on its top, a sheet of spray up each boat's side as it reaches it
-//   breach  the run-up's V on the water over her (from below); the landing's tall column, its crown, a short heavy landing wave, the foam
+//   slap    (Pounce) the tail's lift churning the water; the slap's spray, a raised swell rolling out to the ring radius with spume off
+//           its crest and foam on its top, a sheet of spray up each boat's side as it reaches it
+//   leap    (Pounce) the climb's V on the water over her (from below); the landing's tall column, its crown, a short heavy landing wave
 export const SKILL_FX = Object.freeze({
   dash: Object.freeze({ boilNose: 4, bowNose: 1.3, wakeK: 1.8, trailEveryS: 0.35, trailS: 1.5, trail: Object.freeze({ r: 1.3, amp: 0.85, grow: 0.9 }), boilS: 1.6, boil: Object.freeze({ r: 2.6, amp: 1, grow: 1.8 }) }),
   lure: Object.freeze({ amp: 0.09, width: 2.2, plop: 0.18, shimmerS: 2.6 }),
-  surge: Object.freeze({ stirS: 1.4, stir: Object.freeze({ r: 2.2, amp: 0.7, grow: 1.0 }), amp: 1.3, width: 3.0, churnS: 2.4, churn: Object.freeze({ r: 3, amp: 1, grow: 2.2 }), crestEveryS: 0.06, crestN: 22 }),
-  breach: Object.freeze({ swellS: 3.4, swell: Object.freeze({ speed: 9, maxR: 24, amp: 0.8, width: 2.0 }), churnS: 3.6, churn: Object.freeze({ r: 4, amp: 1, grow: 1.5 }) }),
+  slap: Object.freeze({ stirS: 1.4, stir: Object.freeze({ r: 2.2, amp: 0.7, grow: 1.0 }), amp: 1.3, width: 3.0, churnS: 2.4, churn: Object.freeze({ r: 3, amp: 1, grow: 2.2 }), crestEveryS: 0.06, crestN: 22 }),
+  leap: Object.freeze({ swellS: 3.4, swell: Object.freeze({ speed: 9, maxR: 24, amp: 0.8, width: 2.0 }), churnS: 3.6, churn: Object.freeze({ r: 4, amp: 1, grow: 1.5 }) }),
 });
-const LURE_LINES = 8;   // the lured boats' lines drawn at once
+const LURE_LINES = 0;   // skills v2: no lines from the lured boats (the world tells it)
 export const TESSIE_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyT', 'KeyC', 'KeyE', 'KeyQ', 'Digit1']);   // phase 2a: E rises, Q sinks
 // the boat's keys: nothing while you are her (F: the bite's old second key, owner 2026-11-24: Space and the click are enough; R, Q, E, Z, X, Y, K, G, I, J, U, + and −; B, ` and 0 too)
-const INERT = new Set(['KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyY', 'KeyK', 'KeyG', 'KeyI', 'KeyJ', 'KeyU', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyB', 'Backquote', 'Digit2', 'Digit3', 'Digit4']);   // Digit2 … 4: the skills row's reserved slots do nothing yet (owner, 2026-11-21)
+const INERT = new Set(['KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyY', 'KeyK', 'KeyG', 'KeyI', 'KeyJ', 'KeyU', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyB', 'Backquote', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);   // Digit2 … 5: the skills row's slots (flag off: reserved, they do nothing)
 const COUNT_KEY = 'lakeshore.tessie.knocks.v1';   // her lines' once-ever marks are the lean skipper's store now (v2/ui/leanSkipper.js 'tip.tessie.*')
 export const RPG = Object.freeze({ seenS: 45, splashS: 45, kinds: BOUNTY_KIND,   // a hit's kind → its bounty type (the rest come with their boats)
-  slotCodes: Object.freeze({ Digit1: 'dash', Digit2: 'lure', Digit3: 'sonar', Digit4: 'surge', Digit5: 'breach' }),   // phase 2: the five slots' number keys
+  slotCodes: Object.freeze({ Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' }),   // the five slots' number keys (4 and 5: passives, a press does nothing)
   stillV: 0.3, readS: 0.25 });   // m/s over her drift: still (the waiting line's 2 s); s between two reads of the save (the halo, the ranks)
-// the Tail Surge's reasons when its slap tipped nothing (the RPG; once ever each on the skipper's line, v2/ui/leanSkipper.js)
+// Pounce's slap's reasons when it tipped nothing (the Tail Surge's lines; once ever each on the skipper's line, v2/ui/leanSkipper.js)
 export const SURGE_LINES = Object.freeze({
   upright: Object.freeze({ kind: 'tip.tessie.surge.upright', text: 'It only heeled. Slap closer, or a boat leaning in the wind.' }),
   light: Object.freeze({ kind: 'tip.tessie.surge.light', text: 'Light wind: the wave only heels them.' }),
 });
-// a slot press that did nothing, and why (the RPG; once ever each): Breach with no boat to run at, a Breach that missed a crew that saw
-// it coming, a locked skill with no free try left
+// a slot press that did nothing, and why (the RPG; once ever): a locked skill with no free try left
 export const SKILL_LINES = Object.freeze({
-  breachNone: Object.freeze({ kind: 'tip.tessie.breach.none', text: 'Breach needs a boat ahead, within 60 m.' }),
-  breachSeen: Object.freeze({ kind: 'tip.tessie.breach.seen', text: 'They saw you coming. Start the Breach deeper.' }),   // a miss on a crew that saw the run
   locked: Object.freeze({ kind: 'tip.tessie.locked', text: (name) => `${name} is locked. Level up to pick it.` }),
 });
+// skills v2: the first press ever of a passive's slot (one line, once ever, whichever is pressed first); the first Pounce; an older save's
+// ranks refunded as points (the bounty's moved)
+export const PASSIVE_LINE = Object.freeze({ kind: 'tip.tessie.passive', nimble: 'Nimble is always on: she turns tighter.', pounce: 'Pounce is always on: Dash at a boat and she pounces.' });
+export const POUNCE_LINE = Object.freeze({ kind: 'tip.tessie.pounce', text: 'Dash at a boat and she pounces.' });
+export const MOVED_LINE = Object.freeze({ kind: 'tip.tessie.skills.v3', text: (n) => `Tessie's skills changed: your ${n} point${n === 1 ? ' is' : 's are'} back.` });
 // the first wreck of a boat wrecked within BOUNTY.repeatS before (the RPG; once ever): why the bounty paid less
 export const REPEAT_LINE = Object.freeze({ kind: 'tip.tessie.repeat', text: 'Same boat again: half the bounty. Find a fresh one.' });
 // the first wreck of a boat Sonar marked or Lure called (BOUNTY.marked, within BOUNTY.markedS; once ever): why it paid more
@@ -153,6 +153,7 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 #lk-tplay .tp-aim b{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);font:500 13px/1 var(--lk-ui,system-ui);font-variant-numeric:tabular-nums;text-shadow:0 0 4px rgb(var(--lk-brand-navy) / .8)}
 #lk-tplay .tp-aim[data-reach] i{border-color:rgb(var(--lk-amber,240 172 64))}
 #lk-tplay .tp-aim[data-reach] b{color:rgb(var(--lk-amber,240 172 64))}
+#lk-tplay .tp-aim[data-pounce]::before{content:'';position:absolute;left:50%;top:-20px;width:44px;height:22px;margin-left:-22px;box-sizing:border-box;border:2.5px solid rgb(var(--lk-amber,240 172 64));border-bottom:0;border-radius:44px 44px 0 0}   /* Pounce: a leap lined up, a small arc over the corners */
 #lk-tplay .tp-ghost{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #lk-tplay .tp-ghost path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 #lk-tplay .tp-zone{position:absolute;left:0;top:70px;bottom:0;width:40%;pointer-events:auto;touch-action:none}
@@ -175,8 +176,32 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 #lk-tplay .tp-world line{stroke:rgb(var(--lk-cream) / .62);stroke-width:1.5;stroke-linecap:round}
 #lk-tplay .tp-world[hidden]{display:none}
 #lk-tplay .tp-world .lu{stroke:rgb(var(--lk-cream) / .85);stroke-width:1.8;stroke-dasharray:4 8}
-#lk-tplay .tp-world .sp{fill:none;stroke:rgb(var(--lk-cream) / .38);stroke-width:1;stroke-linejoin:round}
-#lk-tplay .tp-world .sa{fill:none;stroke:rgb(var(--lk-cream) / .92);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#lk-tplay{--tp-cyan:104 228 240}
+#lk-tplay .tp-world .sp{fill:none;stroke:rgb(var(--tp-cyan) / .22);stroke-width:12;stroke-linejoin:round;stroke-linecap:round}
+#lk-tplay .tp-world .sa{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgb(var(--tp-cyan) / .8))}
+#lk-tplay .tp-world ellipse.mk{fill:url(#tp-glow);stroke:none}
+#lk-tplay .tp-world line.tl{stroke:rgb(var(--tp-cyan));stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 8}
+#lk-tplay .tp-sml{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#lk-tplay .tp-sm{position:absolute;left:0;top:0;width:0;height:0;--o:1;opacity:var(--o)}
+#lk-tplay .tp-sm i{position:absolute;width:12px;height:12px;border:0 solid rgb(var(--tp-cyan));filter:drop-shadow(0 0 2px rgb(var(--lk-brand-navy) / .9))}
+#lk-tplay .tp-sm i:nth-child(1){left:0;top:0;border-left-width:2.5px;border-top-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(2){right:0;top:0;border-right-width:2.5px;border-top-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(3){left:0;bottom:0;border-left-width:2.5px;border-bottom-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(4){right:0;bottom:0;border-right-width:2.5px;border-bottom-width:2.5px}
+#lk-tplay .tp-sm b,#lk-tplay .tp-se b{position:absolute;left:50%;bottom:calc(100% + 6px + var(--lift,0px));transform:translateX(calc(-50% + var(--dx,0px)));display:flex;align-items:center;gap:4px;padding:2px 7px 2px 5px;border-radius:9px;background:rgb(var(--lk-brand-navy) / .82);border:1.5px solid rgb(var(--tp-cyan) / .9);color:rgb(var(--tp-cyan));font:700 12px/1 var(--lk-ui,system-ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+#lk-tplay .tp-sm svg,#lk-tplay .tp-se svg{width:13px;height:13px;overflow:visible}
+#lk-tplay .tp-sm svg path,#lk-tplay .tp-se svg path{fill:rgb(var(--tp-cyan))}
+#lk-tplay .tp-sm svg path.o,#lk-tplay .tp-se svg path.o{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:1.6;vector-effect:non-scaling-stroke}
+#lk-tplay .tp-sm em{display:none;font-style:normal}
+#lk-tplay .tp-sm[data-quiet] b{display:none}
+#lk-tplay .tp-sm[data-seen] em{display:inline-flex}
+#lk-tplay .tp-sm em svg path{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:1.6}
+#lk-tplay .tp-se{position:absolute;left:0;top:0;width:0;height:0;--o:1;opacity:var(--o)}
+#lk-tplay .tp-se .ar{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border:0;filter:none}
+#lk-tplay .tp-se .ar::before{content:'';position:absolute;inset:0;background:rgb(var(--tp-cyan));clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
+#lk-tplay .tp-se b{left:0;bottom:auto;top:16px}
+#lk-tplay .tp-se[data-side=r] b{left:auto;right:-14px;transform:none}
+#lk-tplay .tp-se[data-side=l] b{left:-14px;transform:none}
 #lk-tplay .tp-lunge:active,#lk-tplay .tp-lunge[aria-pressed=true]{background:rgb(var(--lk-amber,240 172 64) / .25)}
 html[data-tessie-play].lk-calm-bar .lk-view{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off{opacity:1!important;transform:none!important;pointer-events:auto!important}
@@ -308,12 +333,12 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const cheatOn = { v: !!rpg && !!cheat, said: false }, cheatCode = createCheatCode();
   const bounty = rpg ? cheatBounty(createTessieBounty({ storage }), { on: () => cheatOn.v, storage }) : null;   // the cheat reads a memory copy
   const levelUp = bounty ? createLevelUp({ bounty, touch }) : null;   // phase 2: the level-up moment on the skipper's line and the slots
-  let rpgReadT = 0, rpgRanks = null, rpgHalo = '', rpgPoints = null;
+  let rpgReadT = -Infinity, rpgRanks = null, rpgHalo = '', rpgPoints = null;
   let rpgLevel = bounty ? bounty.state().level : 1;   // phase 6: her level as last read (the wary band)
   const wary = () => (bounty ? waryOf(rpgLevel) : WARY[0]);   // flag off: today's rules
   // each skill's behaviour, (rank) → true when it really ran (a press that did something: a locked skill's trial is spent only then);
   // SKILL_EMPTY when it fired with no boat or kayak in range (it cools as any use, but a trial is not spent).
-  // Lure, Sonar, Tail Surge and Breach register theirs here (phases 3–5); a skill with none answers false (a quiet no-op)
+  // Sonar and Lure register theirs here; a skill with none answers false (a quiet no-op); the passives have none (Pounce fires itself)
   const SKILL_RUN = {};
   // phase 3: Lure's and Sonar's rings (their own skills table; the Dash keeps C.skills), the lure under way, the ping's marks
   const R = bounty ? createSkills(RPG_SKILLS_TABLE) : null;
@@ -325,23 +350,22 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let ping = null, lureFx = null, halcyonLure = null, rimT = -1;   // ping { rangeM, until, tail, at, d (id → m) }; lureFx { x, z, t0, n, w, ids }; halcyonLure { x, z, until }
   // the skills' looks (SKILL_FX): the spray (her plug-in's skillFx at its tier), the waves on her water, a record of each kind laid
   const fxTier = plugin.skillTier ?? 'full', fxOn = fxTier !== 'none';
-  const fxLog = { dash: [], lure: [], sonar: [], surge: [], breach: [] };
+  const fxLog = { dash: [], lure: [], sonar: [], pounce: [] };
   log.fx = fxLog;   // the kinds each skill laid (the tests read them)
   const fxNote = (skill, kind) => { const a = fxLog[skill]; if (a && !a.includes(kind)) a.push(kind); };
   const spray = (skill, type, o) => { if (!fxOn) return 0; fxNote(skill, type); return plugin.skillFx?.(type, o) ?? 0; };
   const wave = (skill, kind, x, z, p, life) => { if (!fxOn) return false; fxNote(skill, kind); return sim.wave?.(kind, x, z, p, life) ?? false; };
   let dashFx = null, ghostOn = false;   // dashFx { trailT }: the dash under way at the surface
-  const casts = [], splashPts = [], rimOut = [], pingArg = { rangeM: 0, marks: rimOut, at: 0, until: 0, has: (id) => marks.has(id) }, hudStates = { dash: null };
+  const casts = [], splashPts = [], rimOut = [], pingArg = { rangeM: 0, marks: rimOut, at: 0, until: 0, has: (id) => marks.has(id) }, hudStates = { dash: null }, nimbleState = { phase: 'ready', k: 1, on: false };
   const seenRecently = (id) => clock - (sawAt.get(id) ?? -Infinity) <= LURE.seenS;
-  SKILL_RUN.lure = (rank) => runLure(rank);
   SKILL_RUN.sonar = (rank) => runSonar(rank);
-  SKILL_RUN.surge = (rank) => runSurge(rank);
-  SKILL_RUN.breach = (rank) => runBreach(rank);
-  // phase 5: the Breach under way { rank, row, t0, targetId, kind, seen (the target saw the run: no longer tracked), launch, fall }
+  SKILL_RUN.lure = (rank) => runLure(rank);
+  // Pounce's leap under way (the Breach's arc) { rank, row, t0, targetId, kind, seen, launch, fall }
   let breachFx = null, slowK = 1;
-  // phase 4: the Tail Surge under way { rank, row, t0, slapAt (null: the wind-up), x, z (the ring's centre), due: [the boats the wave has yet
-  // to reach], ctx (the strike's record for the bounty), stir (the wind-up's rings laid) }
+  // Pounce's slap under way (the Tail Surge's swell) { rank, row, t0, liftS, slapAt (null: the lift), x, z (the ring's centre), due: [the
+  // boats the wave has yet to reach], ctx (the strike's record for the bounty), stir (the lift's rings laid) }
   let surgeFx = null;
+  let pounceRank = 0, nimbleRank = 0, pounceCue = null, passiveSaid = false, movedAsked = false;   // Pounce's rank (a free try: 1), Nimble's, the leap lined up
   const firstWait = [];   // the RPG: first-of-a-type lines held until a pending level-up line has been taken
   const wreckAt = new Map();   // the RPG: each boat's wrecks within BOUNTY.repeatS (s, her clock): the same boat again pays less
   const sawAt = new Map(), splashAt = new Map();   // the RPG: when each boat last saw her; when each kayak was last splashed (s, her clock)
@@ -368,8 +392,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (bounty) {   // phase 3: the world's marks (the ping's rings under the hulls, their tails, the lure's ring), projected onto the water
       // the marks are world: they sit beneath every HUD piece (the legend, the slots, the dials, the top bar, the skipper's line), whose
       // boxes are cut out of the layer's mask (the legend has no plate, so a ring would show between its letters)
-      el.insertAdjacentHTML('afterbegin', `<svg class="tp-world" hidden aria-hidden="true"><defs><mask id="tp-wm" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><g class="cut"></g></mask></defs><g mask="url(#tp-wm)">${'<ellipse class="mk" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="tl" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="lu" visibility="hidden"/>'.repeat(LURE_LINES)}<path class="sp" visibility="hidden"/><path class="sa" visibility="hidden"/></g></svg>`);
+      // skills v2's Sonar: each found boat's brackets and pin, or an arrow at the screen's edge (pooled HTML over the world's svg)
+      const glyph = '<svg viewBox="-9 -9 18 18"><path d=""/></svg>', eye = '<svg viewBox="0 0 16 10"><path d="M1 5C4 0.5 12 0.5 15 5C12 9.5 4 9.5 1 5Z M8 7.2A2.2 2.2 0 1 0 8 2.8A2.2 2.2 0 1 0 8 7.2Z"/></svg>';
+      el.insertAdjacentHTML('afterbegin', `<div class="tp-sml" aria-hidden="true">${`<div class="tp-sm" hidden><i></i><i></i><i></i><i></i><b>${glyph}<span></span><em>${eye}</em></b></div>`.repeat(SONAR.max)}${`<div class="tp-se" hidden><i class="ar"></i><b>${glyph}<span></span></b></div>`.repeat(SONAR.max)}</div>`);
+      el.insertAdjacentHTML('afterbegin', `<svg class="tp-world" hidden aria-hidden="true"><defs><radialGradient id="tp-glow"><stop offset="0" stop-color="rgb(104 228 240)" stop-opacity=".55"/><stop offset=".55" stop-color="rgb(104 228 240)" stop-opacity=".22"/><stop offset="1" stop-color="rgb(104 228 240)" stop-opacity="0"/></radialGradient><mask id="tp-wm" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><g class="cut"></g></mask></defs><g mask="url(#tp-wm)">${'<ellipse class="mk" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="tl" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="lu" visibility="hidden"/>'.repeat(LURE_LINES)}<path class="sp" visibility="hidden"/><path class="sa" visibility="hidden"/></g></svg>`);
       const w = el.querySelector('.tp-world');
+      const sml = el.querySelector('.tp-sml');
+      sonarEls = { layer: sml, sm: [...sml.querySelectorAll('.tp-sm')], se: [...sml.querySelectorAll('.tp-se')], on: new Uint8Array(SONAR.max * 2), key: new Array(SONAR.max * 2).fill('') };
       world = { el: w, mk: [...w.querySelectorAll('.mk')], tl: [...w.querySelectorAll('.tl')], lu: [...w.querySelectorAll('.lu')], sp: w.querySelector('.sp'), sa: w.querySelector('.sa'), cut: w.querySelector('.cut'), cutT: -1, on: new Uint8Array(SONAR.max * 2 + LURE_LINES + 2) };
     }
     doc.body.appendChild(el);
@@ -415,7 +444,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   }
   // her lines are the skipper's line (createTipQueue below; the UI audit, owner 2026-11-21)
   const hintSvc = () => svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint ?? null;
-  const tips = createTipQueue({ hint: hintSvc, active: () => W.as === 'tessie', onShown: (kind) => log.tips.push(kind) });
+  const tips = createTipQueue({ hint: hintSvc, active: () => W.as === 'tessie', onShown: (kind) => { log.tips.push(kind); if (kind === MOVED_LINE.kind) bounty?.clearMoved?.(); } });
   const tip = (kind, text) => tips.want(kind, text), stepTips = (dt) => tips.step(dt);
   const tipSeen = (kind) => tips.waiting.includes(kind) || !!hintSvc()?.phoneQuiet?.state?.seen?.includes?.(kind);   // phase 6: asked already, or shown (the lean store)
   // she shows herself: the skipper's line says so, with the way in (a tablet: the line is the tap target)
@@ -452,7 +481,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       else if (e.code === 'KeyC') view = view === 'first' ? 'third' : 'first';   //: C toggles her eyes and the view behind her; kept for the visit
     } else if (INERT.has(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
-  const onKeyUp = (e) => { held.delete(e.code); if (bounty && W.as === 'tessie' && RPG.slotCodes[e.code] === 'breach') releaseSlot('breach'); };   // phase 5: the Breach launches on the release
+  const onKeyUp = (e) => { held.delete(e.code); };
   // the left click on the water bites, as Space (owner, 2026-11-24; desktop only: a tablet has its Bite button); the same pulse, so
   // the same buffer, cooldown, lunge, events and sound
   const clickBite = createClickBite({ on: () => W.as === 'tessie' && !touch() && !cardUp(), bite: () => { pulse = true; hud?.count('Space'); } });   // the legend's Bite line learns
@@ -633,7 +662,12 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     rpgReadT = clock;
     const s = bounty.state(); rpgLevel = s.level; C.grow(growthOf(s.level));   // her body grows with her level
     const key = SKILL_ORDER.map((id) => `${s.ranks[id]}.${s.trials?.[id] ?? ''}`).join();
-    if (key !== rpgRanks) { rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials); }
+    if (key !== rpgRanks) {
+      rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials);
+      nimbleRank = s.ranks.nimble ?? 0; C.nimble(NIMBLE_RANKS[nimbleRank] ?? null);   // skills v2's Nimble
+      pounceRank = (s.ranks.pounce ?? 0) > 0 ? s.ranks.pounce : (s.trials?.pounce ?? 0) > 0 ? 1 : 0; if (pounceRank) R.rank('pounce', pounceRank);   // a free try acts as rank 1
+    }
+    if (s.moved > 0 && W.as === 'tessie' && !movedAsked) { movedAsked = true; tip(MOVED_LINE.kind, MOVED_LINE.text(s.moved)); }   // an older save's ranks came back as points: said once
     if (s.points !== rpgPoints) { rpgPoints = s.points; hud?.level(bounty.legend()); }   // a point spent or earned: the badge's count
     const halo = levelUp.halo().join();
     if (halo !== rpgHalo) { rpgHalo = halo; hud?.halo(levelUp.halo()); hud?.grow(levelUp.halo()); }
@@ -659,6 +693,11 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   // a slot pressed (its number key, a click, a tap): always the skill itself
   function pressSlot(id) {
     if (id === 'dash') { dashPulse = true; return 'fire'; }
+    if (isPassive(id)) {   // skills v2: a passive's slot does nothing (no sound, no error); the first press ever says one line
+      log.passive = (log.passive ?? 0) + 1;
+      if (!passiveSaid) { passiveSaid = true; tip(PASSIVE_LINE.kind, PASSIVE_LINE[id]); }
+      return 'idle';
+    }
     // the other skills: their behaviour at the rank (a locked one with free trials left: rank 1); a trial is spent only by a real use
     const u = useSkill({ bounty, id, run: (sid, rank) => SKILL_RUN[sid]?.(rank) ?? false });
     if (u.line) tip(u.line.kind, u.line.text);   // the first trial's line, the last one's (once ever each: the lean skipper)
@@ -667,12 +706,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (u.why === 'locked') tip(SKILL_LINES.locked.kind, SKILL_LINES.locked.text(SKILL_NAMES[id]));   // no free try left: why (once ever)
     return u.used ? 'fire' : 'idle';
   }
-  // a slot let go (its key up, the press on it lifted): the Breach launches (its run ends; a quick tap breaches where she is)
-  function releaseSlot(id) {
-    if (id !== 'breach' || !breachFx) return false;
-    const ok = C.releaseBreach(); if (ok) breachFx.released = +clock.toFixed(2);
-    return ok;
-  }
+  // a slot let go (its key up, the press on it lifted): nothing holds a slot since skills v2 (the Breach's hold is gone)
+  function releaseSlot() { return false; }
   // each step while she is played: the level-up line (asked through the lean skipper), the halo, the ranks
   function rpgStep(dt) {
     if (!levelUp) return;
@@ -714,7 +749,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const fresh = (bt && bt !== biteWas) || (ln && ln !== lungeWas);
     if (fresh) {
       const seen = new Set(); for (const [id, t] of sawAt) if (clock - t <= RPG.seenS) seen.add(id);
-      strike = { at: clock, depthM: nose0, hidden: hidden0, seen, skill: bt && bt !== biteWas ? (bt.kind === 'dash' ? 'dash' : null) : ln?.kind === 'skill' ? 'breach' : 'rise' };
+      strike = { at: clock, depthM: nose0, hidden: hidden0, seen, skill: bt && bt !== biteWas ? (bt.kind === 'dash' ? 'dash' : null) : ln?.kind === 'skill' ? 'pounce' : 'rise' };
     }
     biteWas = bt; lungeWas = ln;
   }
@@ -729,47 +764,103 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     }
   }
   // ---- the RPG, phase 3: Lure and Sonar (each true when it really fired: a free trial is spent only then) ----
+  // skills v2's Lure (curiosity, never a pull): her tail flicks a boil of jumping fish LURE.boilM off her side; the rank's nearest
+  // boats that have not seen her each notice it after 1.5–4 s (seeded by their id: lureNotice) and come over by themselves to look from
+  // the rank's look distance for its look time (the busy lake's sailboats sail a passing course: sim/curious.js lookCourse; the glass
+  // boat slows to 2 kn; the Halcyon's skipper at rank 4; rank 3+ tack once from upwind); the kayakers within range paddle in to the
+  // rank's kayak distance and drift, looking. The boil lasts while any of them looks (at most LURE.boilS). No line on the screen: the
+  // only cue is a "?" on their blips in the sonar dial
   function runLure(rank) {
-    const row = LURE_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie') return false;
+    const row = LURE_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie' || !sim.state.spine) return false;
     R.rank('lure', rank); if (!R.press('lure')) return false;
-    const her = { x: n.x, z: n.z }, s = row.curiousS, ids = [];
-    for (const t of lureTargets(her, targets(), { rangeM: row.rangeM, seen: seenRecently, halcyon: row.halcyon && !wary().halcyonFlees })) {   // 13+: he flees at the first ring
-      if (t.kind === 'kayak') continue;   // (the fleet below)
-      if (t.kind === 'glass') { if (tour()?.lure?.(her.x, her.z, s, row.rangeM)) ids.push(t.id); }
-      else if (t.kind === 'halcyon') { halcyonLure = { x: her.x, z: her.z, until: clock + s }; ids.push(t.id); }
-      else if (busy()?.lure?.(t.id, { x: her.x, z: her.z, s })) ids.push(t.id);   // the busy lake's sailboats
+    const s = row.curiousS, ids = [], noticed = new Map(), list = targets();
+    const picks = lureTargets({ x: n.x, z: n.z }, list, { rangeM: row.rangeM, seen: seenRecently, halcyon: row.halcyon && !wary().halcyonFlees }).filter((t) => t.kind !== 'kayak').slice(0, row.boats);   // 13+: he flees at the first ring
+    // the boil: LURE.boilM off her middle, on the side of the nearest boat it calls (so the boats come by in front of her eye)
+    const c = sim.state.centre ?? [n.x, n.z], rx = Math.cos(n.psi), rz = Math.sin(n.psi), first = picks.length ? list.find((o) => o.id === picks[0].id) : null;
+    const sd = first && (first.x - c[0]) * rx + (first.z - c[1]) * rz < 0 ? -1 : 1, boil = { x: c[0] + rx * sd * LURE.boilM, z: c[1] + rz * sd * LURE.boilM };
+    for (const t of picks) {
+      const wait = lureNotice(t.id), o = { x: boil.x, z: boil.z, s, notice: wait, lookM: row.lookM, tack: row.tack };
+      let ok = false;
+      if (t.kind === 'glass') ok = !!tour()?.lure?.(boil.x, boil.z, s, row.rangeM, { lookM: row.lookM, wait });
+      else if (t.kind === 'halcyon') { halcyonLure = { x: boil.x, z: boil.z, from: clock + wait, until: clock + wait + s, lookM: row.lookM, side: null }; ok = true; }
+      else ok = !!busy()?.lure?.(t.id, o);   // the busy lake's sailboats
+      if (ok) { ids.push(t.id); noticed.set(t.id, { from: clock + wait, until: clock + wait + (t.kind !== 'glass' && t.kind !== 'halcyon' ? CURIOUS.approachS : 0) + s }); }   // a sailboat's look time runs from her first pass
     }
-    for (const id of kayaks()?.lure?.(her.x, her.z, row.rangeM, s) ?? []) ids.push(`k:${id}`);   // the kayakers judge their own sighting (the watch, the wariness)
-    for (const id of ids) skillAt.set(id, { t: clock, until: clock + s });
-    lureFx = { x: her.x, z: her.z, t0: clock, n: 0, w: 0, ids: ids.slice() };
+    for (const id of kayaks()?.lure?.(boil.x, boil.z, row.rangeM, s, { arriveM: row.kayakM, wait: (kid) => lureNotice(`k:${kid}`) }) ?? []) {   // the kayakers judge their own sighting (the watch, the wariness)
+      const k = `k:${id}`, wait = lureNotice(k); ids.push(k); noticed.set(k, { from: clock + wait, until: clock + wait + s });
+    }
+    for (const [id, w] of noticed) skillAt.set(id, { t: clock, until: w.until });
+    const lastUntil = Math.max(clock + LURE.ringS, ...[...noticed.values()].map((w) => w.until));
+    lureFx = { x: boil.x, z: boil.z, t0: clock, n: 0, w: 0, ids: ids.slice(), noticed, until: Math.min(clock + LURE.boilS, lastUntil), hopT: clock };
     sim.emit?.('flick', 'tail'); fxNote('lure', 'flick');
-    casts.push({ type: 'lure', x: her.x, z: her.z });
-    log.lure = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, curiousS: s, ids };
+    casts.push({ type: 'lure', x: boil.x, z: boil.z });
+    log.lure = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, curiousS: s, lookM: row.lookM, boats: row.boats, boil: { x: +boil.x.toFixed(1), z: +boil.z.toFixed(1) }, ids, notice: Object.fromEntries([...noticed].map(([k, w]) => [k, +(w.from - clock).toFixed(2)])) };
     return ids.length ? true : SKILL_EMPTY;   // nothing turned toward it: no free trial spent
   }
+  // a boat's crew notices the boil after 1.5–4 s, seeded by its id (no Math.random)
+  function lureNotice(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return LURE.noticeS[0] + (LURE.noticeS[1] - LURE.noticeS[0]) * ((h >>> 0) % 1000) / 999; }
+  // a lured boat is looking now (it noticed, its look time not over, it has not seen her since): its blip's "?" on the sonar dial
+  const lureLooking = (id) => {
+    const w = lureFx?.noticed?.get(id); if (!w || clock < w.from || clock > w.until || clock - (sawAt.get(id) ?? -Infinity) <= 1) return false;
+    const b = busy()?.boats?.find?.((o) => o.id === id); return b ? !!b.curious : true;   // a sailboat: while her own curiosity lasts
+  };
   function runSonar(rank) {
     const row = SONAR_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie') return false;
     R.rank('sonar', rank); if (!R.press('sonar')) return false;
     const found = sonarPing({ x: n.x, z: n.z }, targets(), { rangeM: row.rangeM });
     marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS }); }
-    ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])) };
+    ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, seen: row.seen, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])), n: found.length };
+    pingArg.found = found.length;
     fxNote('sonar', 'pulse');
     rimT = -1;
     const heard = C.state.hidden ? [] : found.filter((m) => m.d <= SONAR.hearM && m.kind !== 'kayak').map((m) => m.id);   // a ping from HIDDEN keeps her hidden
     for (const id of heard) sawAt.set(id, clock);
-    casts.push({ type: 'ping', echoes: found.slice(0, 6).map((m) => m.d) });
-    log.sonar = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, markS: row.markS, ids: found.map((m) => m.id), heard };
+    casts.push({ type: 'ping', echoes: found.slice(0, 6).map((m) => m.d), ticks: sonarTicks(found, row.rangeM), rangeM: row.rangeM });   // one deep ping, a tick as the ring reaches each boat
+    hintSvc()?.note?.(capLine(sonarLine(found.length, row.markS)), '', null, { kind: 'tessie.sonar' });   // "Sonar: 6 boats found for 8 s."
+    log.sonar = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, markS: row.markS, ids: found.map((m) => m.id), heard, line: sonarLine(found.length, row.markS) };
     return found.length ? true : SKILL_EMPTY;   // nothing marked: no free trial spent
   }
-  function runSurge(rank) {
-    const row = SURGE_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie' || !sim.state.spine) return false;
-    R.rank('surge', rank); if (!R.press('surge')) return false;
+  // ---- skills v2: Pounce (a passive: it fires itself) ----
+  // her back half on the water (her middle to her tail's tip), sampled every other frame
+  const backPts = [];
+  function backHalf() {
+    const sp = sim.state.spine; backPts.length = 0; if (!sp) return backPts;
+    const N = sp.length / 8; for (let i = Math.floor(N / 2); i < N; i += 2) backPts.push([sp[i * 8], sp[i * 8 + 2]]);
+    return backPts;
+  }
+  // each step while she is played: the leap or the slap when their rules hold, one at a time, then the cooldown
+  function pounceStep(list, n) {
+    pounceCue = null;
+    if (!R || !pounceRank || !n || race() || isRace(mode())) return;
+    const row = POUNCE_RANKS[pounceRank], st = C.state, ready = R.state('pounce')?.phase === 'ready';
+    const busyNow = !!surgeFx || !!breachFx || !!st.lunge || (!!st.bite && st.phase !== 'recover');
+    const water = depthAt(n.x, n.z), her = { x: n.x, z: n.z, psi: n.psi, speed: n.speed };
+    const solid = list.filter((b) => b.kind !== 'kayak' && b.kind !== 'sup');
+    if (ready && !busyNow) {
+      const lined = leapLined(her, solid, row, { nose: st.nose, water, grace: graced });
+      if (lined && (st.dash || C.skills.state('dash')?.phase === 'ready')) pounceCue = lined.b;   // the corners amber, a small arc
+    }
+    if (!ready || busyNow) return;
+    const leap = pounceLeap(her, solid, row, { dashing: !!st.dash, sinceDash: st.dash ? 0 : C.sinceDash ?? Infinity, nose: st.nose, water, grace: graced });
+    const slap = leap ? null : pounceSlap(backHalf(), solid, row, { nose: st.nose, her, grace: graced });
+    const pick = leap ? { move: 'leap', b: leap.b } : slap ? { move: 'slap', b: slap.b } : null;
+    if (!pick) return;
+    const u = useSkill({ bounty, id: 'pounce', run: (sid, rank) => (pick.move === 'leap' ? startLeap(rank, pick.b) : startSlap(rank, pick.b)) });
+    if (!u.used) return;
+    if (u.line) tip(u.line.kind, u.line.text);
+    if (u.trial && u.spent) { log.trials = [...(log.trials ?? []), { id: 'pounce', left: u.left, at: +clock.toFixed(1) }].slice(-8); rpgSync(true); }
+    tip(POUNCE_LINE.kind, POUNCE_LINE.text);   // the first time it fires (once ever)
+    log.pounce = { move: pick.move, target: pick.b.id, rank: u.rank, at: +clock.toFixed(1) };
+  }
+  // the slap: her tail lifts POUNCE.liftS (rings on her water), then the Tail Surge's swell at Pounce's rank
+  function startSlap(rank, b) {
+    const row = POUNCE_RANKS[rank]; if (!row || !sim.state.spine) return false;
+    R.rank('pounce', rank); if (!R.press('pounce')) return false;
     const tl = tailAt();
-    surgeFx = { rank, row, t0: clock, slapAt: null, x: tl.x, z: tl.z, due: [], ctx: null, stir: 0 };
-    sim.emit?.('flick', 'tail'); fxNote('surge', 'flick');   // her tail lifts: its drops and its sound
-    log.surge = { at: +clock.toFixed(1), rank, ringM: row.ringM, knockM: row.knockM, heelDeg: row.heelDeg, slap: null };
-    const c = sim.state.centre ?? [tl.x, tl.z], reach = surgeResolve({ x: c[0], z: c[1] }, surgeList(), row, { bodyD });
-    return reach.seen.length || reach.kayaks.length ? true : SKILL_EMPTY;   // no boat in its ring, no kayak in reach: no free trial spent
+    surgeFx = { rank, row, t0: clock, liftS: POUNCE.liftS, slapAt: null, x: tl.x, z: tl.z, due: [], ctx: null, stir: 0, target: b.id };
+    sim.emit?.('flick', 'tail'); fxNote('pounce', 'flick');   // her tail lifts: its drops and its sound
+    log.slap = { at: +clock.toFixed(1), rank, target: b.id, ringM: row.ringM, knockM: row.knockM, heelDeg: row.heelDeg, slap: null };
+    return true;
   }
   // m from a boat's middle to the nearest frame of her spine (the Tail Surge's knock radius counts from her whole body)
   function bodyD(b) { const sp = sim.state.spine; if (!sp) return Infinity; let d = Infinity; for (let i = 0; i < sp.length; i += 16) d = Math.min(d, Math.hypot(sp[i] - b.x, sp[i + 2] - b.z)); return d; }
@@ -787,34 +878,34 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   function surgeSlap(fx) {
     const c = sim.state.centre ?? [fx.x, fx.z], tl = tailAt();
     fx.slapAt = clock; fx.x = c[0]; fx.z = c[1];
-    sim.emit?.('slap', 'tail', 1.6); fxNote('surge', 'slap');
+    sim.emit?.('slap', 'tail', 1.6); fxNote('pounce', 'slap');
     // the swell: one raised crest rolling out from her middle to the ring radius on the wave's clock; the slap's white water at her tail
-    const K = SKILL_FX.surge, speed = fx.row.ringM / SURGE.waveS;
-    wave('surge', 'swell', c[0], c[1], { speed, maxR: fx.row.ringM, amp: K.amp, width: K.width }, SURGE.waveS + 0.8);
-    wave('surge', 'churn', tl.x, tl.z, K.churn, K.churnS);
+    const K = SKILL_FX.slap, speed = fx.row.ringM / SURGE.waveS;
+    wave('pounce', 'swell', c[0], c[1], { speed, maxR: fx.row.ringM, amp: K.amp, width: K.width }, SURGE.waveS + 0.8);
+    wave('pounce', 'churn', tl.x, tl.z, K.churn, K.churnS);
     fx.crestT = -1;
     const list = surgeList(), plan = surgeResolve({ x: c[0], z: c[1] }, list, fx.row, { grace: graced, bodyD }), by = new Map(list.map((b) => [b.id, b]));
     const seen = new Set(); for (const [id, t] of sawAt) if (clock - t <= RPG.seenS) seen.add(id);
-    fx.ctx = { depthM: Math.max(0, C.state.nose ?? 0), hidden: false, seen, skill: 'surge' };   // the slap shows her: never an unseen wreck
+    fx.ctx = { depthM: Math.max(0, C.state.nose ?? 0), hidden: false, seen, skill: 'pounce' };   // the slap shows her: never an unseen wreck
     fx.due = [...plan.heels.map((h) => ({ ...h, b: by.get(h.id) })), ...(plan.knock ? [{ ...plan.knock, knock: true, b: by.get(plan.knock.id) }] : [])].sort((a, b) => a.atS - b.atS);
     // the kayakers within SURGE.kayakM: splashed (scored once, as a breach's) and spooked
     const near = list.filter((b) => b.kind === 'kayak' || b.kind === 'sup');
     const kay = plan.kayaks.length ? scoreSplash(c[0], c[1], near) : null;
     spookAt(c[0], c[1], SURGE.kayakM);
-    casts.push({ type: 'surge', x: c[0], z: c[1] });
+    casts.push({ type: 'surge', x: c[0], z: c[1] });   // its sound: the Tail Surge's hiss
     if (!plan.knock && plan.light) tip(SURGE_LINES.light.kind, SURGE_LINES.light.text);   // why nothing went over (once ever each)
     else if (!plan.knock && plan.upright) tip(SURGE_LINES.upright.kind, SURGE_LINES.upright.text);
-    log.surge.slap = { at: +clock.toFixed(1), x: +c[0].toFixed(1), z: +c[1].toFixed(1), heels: plan.heels.map((h) => ({ id: h.id, d: +h.d.toFixed(1), lean: +h.lean.toFixed(1), heelDeg: +h.heelDeg.toFixed(1), side: h.side })),
+    log.slap.slap = { at: +clock.toFixed(1), x: +c[0].toFixed(1), z: +c[1].toFixed(1), heels: plan.heels.map((h) => ({ id: h.id, d: +h.d.toFixed(1), lean: +h.lean.toFixed(1), heelDeg: +h.heelDeg.toFixed(1), side: h.side })),
       knock: plan.knock ? { id: plan.knock.id, d: +plan.knock.d.toFixed(1), lean: +plan.knock.lean.toFixed(1), side: plan.knock.side } : null, light: plan.light, upright: plan.upright, kayaks: plan.kayaks, splashXp: kay?.xp ?? 0, seen: plan.seen, over: [] };
   }
   // the wave reaching a boat: its heel (or the one boat's knockdown), and she is seen
   function surgeReach(fx, h) {
     const b = h.b; if (!b) return;
-    if (b.kind !== 'kayak' && b.kind !== 'sup') spray('surge', 'hull', { x: b.x, z: b.z, fx: fx.x, fz: fx.z, s: b.kind === 'glass' ? 1.3 : 1 });   // the wave meets the hull: a sheet up its side
+    if (b.kind !== 'kayak' && b.kind !== 'sup') spray('pounce', 'hull', { x: b.x, z: b.z, fx: fx.x, fz: fx.z, s: b.kind === 'glass' ? 1.3 : 1 });   // the wave meets the hull: a sheet up its side
     if (h.knock && graced(b.id)) h = { ...h, knock: false, heelDeg: fx.row.heelDeg, side: surgeAway(b, fx) };   // knocked down since the slap (a bite): it only heels
     if (h.knock) {
       const ok = knock({ hit: b, side: h.side, d: h.d }, 1, null, fx.ctx);
-      if (ok) { soundKnocks.push({ hit: true, boat: b.kind, x: b.x, z: b.z, where: 'rail', mult: 1 }); log.surge.slap.over.push(b.id); }
+      if (ok) { soundKnocks.push({ hit: true, boat: b.kind, x: b.x, z: b.z, where: 'rail', mult: 1 }); log.slap.slap.over.push(b.id); }
     } else {
       const heel = h.side * h.heelDeg * DEG;
       if (b.kind === 'sail') busy()?.wave?.(b.id, { heel });
@@ -827,27 +918,25 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const fx = surgeFx; if (!fx) return;
     const u = clock - fx.t0;
     if (fx.slapAt == null) {
-      if (fx.stir === 0 && u >= SURGE.windupS * 0.5) { fx.stir = 1; const t = tailAt(); wave('surge', 'churn', t.x, t.z, SKILL_FX.surge.stir, SKILL_FX.surge.stirS); }   // the water churns at her tail as she coils
-      if (u >= SURGE.windupS) surgeSlap(fx);
+      if (fx.stir === 0 && u >= fx.liftS * 0.5) { fx.stir = 1; const t = tailAt(); wave('pounce', 'churn', t.x, t.z, SKILL_FX.slap.stir, SKILL_FX.slap.stirS); }   // the water churns at her tail as it lifts
+      if (u >= fx.liftS) surgeSlap(fx);
       return;
     }
     const v = clock - fx.slapAt;
     // the spume off the swell's crest as it runs (stopped once it has reached the ring radius)
     const rr = fx.row.ringM * v / SURGE.waveS;
-    if (rr < fx.row.ringM && rr > 1.5 && (fx.crestT < 0 || v - fx.crestT >= SKILL_FX.surge.crestEveryS)) { fx.crestT = v; spray('surge', 'crest', { x: fx.x, z: fx.z, r: rr, speed: fx.row.ringM / SURGE.waveS, n: Math.round(SKILL_FX.surge.crestN * Math.min(1.6, 0.5 + rr / 30)) }); }
+    if (rr < fx.row.ringM && rr > 1.5 && (fx.crestT < 0 || v - fx.crestT >= SKILL_FX.slap.crestEveryS)) { fx.crestT = v; spray('pounce', 'crest', { x: fx.x, z: fx.z, r: rr, speed: fx.row.ringM / SURGE.waveS, n: Math.round(SKILL_FX.slap.crestN * Math.min(1.6, 0.5 + rr / 30)) }); }
     while (fx.due.length && v >= fx.due[0].atS) surgeReach(fx, fx.due.shift());
     if (v > SURGE.waveS + SURGE.fadeS && !fx.due.length) surgeFx = null;
   }
-  // ---- the RPG, phase 5: the Breach ----
-  function runBreach(rank) {
-    const row = BREACH_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie' || !sim.state.spine) return false;
-    R.rank('breach', rank); if (R.state('breach')?.phase !== 'ready') return false;
-    const hidden = !!C.state.hidden, tg = breachTarget(n, targets(), { lockId: lastLock?.id ?? null, hidden, depthAt, grace: graced });
-    if (!tg) { log.breach = { at: +clock.toFixed(1), rank, none: true, hidden }; tip(SKILL_LINES.breachNone.kind, SKILL_LINES.breachNone.text); return false; }   // nothing to run at: nothing spent; the line says why (once ever)
-    const offM = tg.kind === 'kayak' ? (tg.B ?? 0.85) / 2 + BREACH.kayakOffM + 2.3 : PLAY.strikeOffM;   // a kayak: the spot off it, her front's reach past her nose kept clear
-    if (!C.skillBreach(tg, { offM }) || !R.press('breach')) return false;
-    breachFx = { rank, row, t0: clock, targetId: tg.id, kind: tg.kind, seen: null, launch: null, fall: null, released: null };
-    log.breach = { at: +clock.toFixed(1), rank, windowM: row.windowM, target: tg.id, kind: tg.kind, d: +Math.hypot(tg.x - n.x, tg.z - n.z).toFixed(1), hidden, launch: null, fall: null };
+  // ---- Pounce's leap: the Breach's arc and landing ----
+  // the leap at b from where she is (no run, no hold): her climb, then the 1.6 s arc onto the strike spot off its near rail
+  function startLeap(rank, b) {
+    const row = POUNCE_RANKS[rank], n = nose(); if (!row || !n || !sim.state.spine) return false;
+    R.rank('pounce', rank); if (R.state('pounce')?.phase !== 'ready') return false;
+    if (!C.leap(b, { offM: PLAY.strikeOffM }) || !R.press('pounce')) return false;
+    breachFx = { rank, row, t0: clock, targetId: b.id, kind: b.kind, seen: null, launch: null, fall: null, released: null };
+    log.leap = { at: +clock.toFixed(1), rank, windowM: row.windowM, target: b.id, kind: b.kind, d: +Math.hypot(b.x - n.x, b.z - n.z).toFixed(1), hidden: !!C.state.hidden, launch: null, fall: null };
     return true;
   }
   // the target as she is told of it this step: its entry; once its crew has seen the run (before the launch: the V) she is told no more,
@@ -857,13 +946,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const b = list.find((o) => o.id === fx.targetId) ?? null;
     if (!fx.seen && C.state.lunge?.phase === 'run' && (sawAt.get(fx.targetId) ?? -Infinity) > fx.t0) fx.sawT ??= clock;   // the crew sees the V ...
     if (!fx.seen && fx.sawT != null && C.state.lunge?.phase === 'run' && clock - fx.sawT >= BREACH.reactS) {   // ... and bears away BREACH.reactS later
-      fx.seen = b ? { ...b, u: 0 } : true; if (log.breach) { log.breach.seen = +clock.toFixed(1); if (b) log.breach.seenAt = { x: +b.x.toFixed(1), z: +b.z.toFixed(1) }; }
+      fx.seen = b ? { ...b, u: 0 } : true; if (log.leap) { log.leap.seen = +clock.toFixed(1); if (b) log.leap.seenAt = { x: +b.x.toFixed(1), z: +b.z.toFixed(1) }; }
     }
     return fx.seen ? (fx.seen === true ? null : fx.seen) : b;
   }
   // her front lands: on the rail within the window (a knockdown), beside it (the wave), by a kayak (4 m off it, a splash only)
   function breachFall(e, list) {
-    const fx = breachFx, row = fx?.row ?? BREACH_RANKS[1];
+    const fx = breachFx, row = fx?.row ?? POUNCE_RANKS[1];
     const land = breachLanding(e, list);
     const r = H.fall(land, list.filter((b) => b.kind !== 'kayak' && b.kind !== 'sup'), clock, { hitM: row.windowM });
     let ok = r.hit ? knock(r) : false, beside = null;
@@ -882,15 +971,30 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (ok) { log.hits++; soundKnocks.push({ hit: true, boat: (r.hit ?? list.find((o) => o.id === beside?.id))?.kind, x: land.x, z: land.z, where: 'rail', mult: 1 }); }
     spookAt(land.x, land.z, row.spookM); scoreSplash(land.x, land.z, list, row.spookM);
     // her landing's look: a tall column and its crown, a short heavy landing wave, the white water (the Surge's swell is long and low)
-    spray('breach', 'column', { x: land.x, z: land.z, s: 1 });
-    wave('breach', 'swell', land.x, land.z, SKILL_FX.breach.swell, SKILL_FX.breach.swellS);
-    wave('breach', 'churn', land.x, land.z, SKILL_FX.breach.churn, SKILL_FX.breach.churnS);
+    spray('pounce', 'column', { x: land.x, z: land.z, s: 1 });
+    wave('pounce', 'swell', land.x, land.z, SKILL_FX.leap.swell, SKILL_FX.leap.swellS);
+    wave('pounce', 'churn', land.x, land.z, SKILL_FX.leap.churn, SKILL_FX.leap.churnS);
     const fl = { x: +land.x.toFixed(1), z: +land.z.toFixed(1), moved: +land.moved.toFixed(2), hit: r.hit?.id ?? null, d: r.d ?? null, beside: beside ? { id: beside.id, d: +beside.d.toFixed(1), heelDeg: beside.heelDeg, side: beside.side, knock: beside.knock, lean: +beside.lean.toFixed(1) } : null, ok, at: +clock.toFixed(1) };
     if (fx) { fx.fall = fl; fx.launch = 'done'; }
-    if (!ok && fx?.seen) tip(SKILL_LINES.breachSeen.kind, SKILL_LINES.breachSeen.text);   // why it missed: the crew saw the V and bore away (from 9 m down every run of 9 landed; from the surface 5 of 9)
-    if (log.breach) log.breach.fall = fl;
+    if (log.leap) log.leap.fall = fl;
     log.lastFall = { x: fl.x, z: fl.z, hit: fl.hit, d: fl.d, at: fl.at };
     C.result(ok);
+  }
+  // the two nearest lured sailboats looking now: a crew member stands in each cockpit and points at the boil (render/lureCrew.js)
+  const crewOut = [];
+  function lureCrewList() {
+    crewOut.length = 0;
+    const L = busy(), eye = W.as === 'tessie' ? lastPose?.pos : lastBoatPose?.pos;
+    if (lureFx && L?.active && eye) {
+      for (const b of L.liveBoats) {
+        if (b.knock || !b.curious || !lureLooking(b.id)) continue;
+        const q = b.phys.state, f = b.float ?? {};
+        crewOut.push({ id: b.id, x: q.x, z: q.z, heading: q.heading, heel: (q.heel ?? 0) + (f.roll ?? 0), pitch: f.pitch ?? 0, heave: f.heave ?? 0, at: { x: lureFx.x, z: lureFx.z }, d: Math.hypot(q.x - eye[0], q.z - eye[2]) });
+      }
+      crewOut.sort((p, q) => p.d - q.d); crewOut.length = Math.min(crewOut.length, 2);
+    }
+    plugin.lureCrew = crewOut.length ? crewOut : null;
+    log.lureCrew = crewOut.map((c) => c.id);
   }
   // each step while she is played: the two rings' clocks, the lure's splashes, the marks running out
   function skillsStep(dt) {
@@ -899,13 +1003,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     surgeStep();
     if (lureFx) {
       const u = clock - lureFx.t0, k = u / LURE_CAST_S;
-      // the call: ripples closing in on her (LURE.ripples trains, LURE.rippleEveryS apart), never an outward ring
+      // the flick: ripples closing in on the boil (LURE.ripples trains), never an outward ring
       while (lureFx.w < LURE.ripples && u >= lureFx.w * LURE.rippleEveryS) {
         wave('lure', 'inward', lureFx.x, lureFx.z, { r0: LURE.rippleR0, speed: LURE.rippleV, amp: SKILL_FX.lure.amp, width: SKILL_FX.lure.width }, LURE.rippleR0 / LURE.rippleV);
         lureFx.w++;
       }
       if (u < SKILL_FX.lure.shimmerS) spray('lure', 'shimmer', { x: lureFx.x, z: lureFx.z, r0: 4, r1: 16, dt });
-      // the school: small fish flicking out of the water toward her over the cast, each a glint and a plop
+      // the school: fish flicking out of the water at the boil over the cast, then one every LURE.boilEveryS while anyone looks
       while (lureFx.n < LURE.hops && k >= lureFx.n / LURE.hops) {
         if (lureFx.n === 0) lureHops(lureFx.x, lureFx.z, LURE.hops, splashPts);
         const p = splashPts[lureFx.n];
@@ -914,8 +1018,15 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         if (lureFx.n === Math.floor(LURE.hops / 2)) sim.emit?.('flick', 'tail');
         lureFx.n++;
       }
-      if (u > Math.max(LURE.ringS, LURE.lineS)) lureFx = null;
+      if (lureFx.n >= LURE.hops && clock - lureFx.hopT >= LURE.boilEveryS && clock < lureFx.until) {
+        lureFx.hopT = clock; lureFx.b = (lureFx.b ?? 0) + 1;
+        const a = lureFx.b * 2.39996, r = 1.5 + (lureFx.b * 7 % 5), px = lureFx.x + Math.sin(a) * r, pz = lureFx.z - Math.cos(a) * r;
+        spray('lure', 'hop', { x: px, z: pz, tx: lureFx.x + Math.sin(a + 1) * 3, tz: lureFx.z - Math.cos(a + 1) * 3 }); fxNote('lure', 'boil');
+        if (fxOn) sim.ring?.(px, pz, SKILL_FX.lure.plop);
+      }
+      if (clock > lureFx.until && u > LURE.ringS) lureFx = null;
     }
+    lureCrewList();
     if (halcyonLure && clock > halcyonLure.until) halcyonLure = null;
     if (ping && clock > ping.until) { ping = null; marks.clear(); rimT = -1; }
   }
@@ -938,7 +1049,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       }
     }
     const ghost = st.lunge?.kind === 'skill' && (st.lunge.phase === 'run' || st.lunge.phase === 'climb');
-    if (ghost !== ghostOn) { ghostOn = ghost; sim.ghostWake?.(ghost ? 1 : 0); if (ghost) fxNote('breach', 'runV'); }
+    if (ghost !== ghostOn) { ghostOn = ghost; sim.ghostWake?.(ghost ? 1 : 0); if (ghost) fxNote('pounce', 'runV'); }
   }
   // where her neck cuts the water (the first spine frame from her nose whose back is under the surface): the bow's spray comes off it
   function bowAt() {
@@ -999,7 +1110,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift); }
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
-        if (!B.driven) { flee ??= createFlee({ B, depthAt, her: () => { const n = nose(); return n ? { x: n.x, z: n.z } : null; }, lure: () => halcyonLure }); B.drive(flee.drive); fleeOn = true; }
+        if (!B.driven) { flee ??= createFlee({ B, depthAt, her: () => { const n = nose(); return n ? { x: n.x, z: n.z } : null; }, lure: () => (halcyonLure && clock >= halcyonLure.from ? halcyonLure : null) }); B.drive(flee.drive); fleeOn = true; }
         cam.reset(); entryT = clock; reachDone = entry === 'swap';
         apply(true);
         holdTip = 0.8;   // her first tip asks the skipper's line after 0.8 s (once ever: the lean store)
@@ -1076,6 +1187,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         if (nz > PLAYER.lookUpM) tip('tip.tessie.look', PLAY_LINES.look);
       }
       if (bounty) { const F = kayaks(), m = W.as === 'tessie' ? wary().kayakBerthM : 0; if (F?.berth && F.berthM !== m) F.berth(m); }   // phase 6: the kayaks' berth, only while she is played
+      if (bounty && W.as !== 'tessie') lureCrewList();   // the lured boats look on (their crews standing) after you swap back
       if (W.as !== 'tessie' || !sim.state.visible) return;
       const list = targets(), n = nose();
       // the corners (kept with hysteresis) and the lock-on: amber means locked, at the surface and under the water
@@ -1107,7 +1219,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
           if (ok) soundKnocks.push({ hit: true, boat: r.hit.kind, x: e.x, z: e.z, where: e.where, mult: km });   // the knock's sound (v2/audio/tessieMix.js): the hull's material, the creak, the sails
           C.result(ok);
         } else if (e.type === 'launch') {   // phase 5: the Breach launches: the eye eases back and up (the knockdown's)
-          pullUntil = clock + 5; if (breachFx) breachFx.launch = e.why; if (log.breach) log.breach.launch = { why: e.why, at: +clock.toFixed(1) };
+          pullUntil = clock + 5; if (breachFx) breachFx.launch = e.why; if (log.leap) log.leap.launch = { why: e.why, at: +clock.toFixed(1) };
         } else if (e.type === 'fall' && e.skill) {
           log.falls++; breachFall(e, list);
         } else if (e.type === 'fall') {
@@ -1121,8 +1233,10 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       }
       for (const e of sim.state.events) if (e.type === 'breach' || e.type === 'break') { spookAt(e.x, e.z, H.K.spookM); scoreSplash(e.x, e.z, list); }
       if (bounty && !C.state.bite && !C.state.lunge) strike = null;
+      if (breachFx && C.state.lunge?.kind !== 'skill') breachFx = null;   // the leap over (its landing judged)
       rpgStep(dt);
       skillsStep(dt);
+      if (bounty) pounceStep(list, n);
       fxStep(dt);
       // the kayaks and the glass boat are solid to her (the sailboats: the sim's own hold)
       // (round B: not the kayak she is biting: her jaw meets its hull, not the water beside it)
@@ -1138,9 +1252,9 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         cam: pp && pt ? { x: pp[0], z: pp[2], yaw: Math.atan2(pt[0] - pp[0], -(pt[2] - pp[2])) } : { x: n.x, z: n.z, yaw: n.psi }, events: C.events, knocks: soundKnocks, skill: C.skills.state('dash'), phase: C.state.phase, bite: C.state.bite, lunge: C.state.lunge, lockId: lastLock?.id ?? null, casts });
       soundKnocks.length = 0; casts.length = 0;
       plugin.playDip = (eyeUnder != null ? eyeUnder > 0.3 : C.state.nose >= 2) ? 0.55 : 1;
-      // phase 5: through the Breach's run the corners sit on its target, amber once a release now lands the arc on it
-      const L5 = C.state.lunge, bt = breachFx && L5?.kind === 'skill' && L5.phase === 'run' ? list.find((b) => b.id === breachFx.targetId) : null;
-      paint(bt ? { id: bt.id, x: bt.x, z: bt.z, d: Math.max(0, Math.hypot(bt.x - n.x, bt.z - n.z) - (bt.L ?? 8.5) / 2), locked: !!L5.near } : tg, list, dt);
+      // a leap lined up (Pounce ready, a boat 10 m to its reach in ±20° ahead): the corners sit on it, amber, with a small arc
+      const pc = pounceCue && list.find((b) => b.id === pounceCue.id);
+      paint(pc ? { id: pc.id, x: pc.x, z: pc.z, d: Math.max(0, Math.hypot(pc.x - n.x, pc.z - n.z) - (pc.L ?? 8.5) / 2), locked: true, pounce: true } : tg, list, dt);
     },
     camera(dt, c, orbit = null) {
       // the boat's own camera, tracked in place (no per-frame allocation) in both modes: the swap-back judges the veil against where the boat is NOW
@@ -1167,16 +1281,17 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     stats() {
       return { as: W.as, entry: W.entry, pill: W.pill, view, viewK: cam.state.viewK, fleeOn, knocks: knockTotal, under: lastUnder ? { ...lastUnder } : null, look: +cam.look.toFixed(4), eye: lastPose?.pos ? lastPose.pos.map((v) => +v.toFixed(2)) : null, ctl: { ...C.state, lunge: C.state.lunge ? { phase: C.state.lunge.phase, kind: C.state.lunge.kind, t: +C.state.lunge.t.toFixed(2), target: C.state.lunge.target?.id ?? null } : null, bite: C.state.bite ? { kind: C.state.bite.kind, t: +C.state.bite.t.toFixed(2), target: C.state.bite.target?.id ?? null, locked: C.state.bite.locked, hit: C.state.bite.hit } : null, strike: C.state.strike }, lock: lastLock ? { ...lastLock, k: +lastLock.k.toFixed(2) } : null, bite: sim.biteState ? { kind: sim.biteState.kind, phase: sim.biteState.phase, t: +sim.biteState.t.toFixed(2), gape: +(sim.state.gape ?? 0).toFixed(3) } : null,
         focus: focus.stats(), log: { ...log, knocks: log.knocks.slice(-8), swaps: log.swaps.slice(-8) }, tipsWant: tips.waiting, beLine: { waiting: beLine.waiting, shown: beLine.shown }, glide: glide.active, aim: lastAim,
-        rpg: levelUp ? { ...levelUp.state, halo: levelUp.halo(), level: rpgLevel, cheat: cheatOn.v, wary: { ...wary() }, waiting: tips.waiting, dash: C.skills.state('dash'), lure: R.state('lure'), sonar: R.state('sonar'), surge: R.state('surge'), breach: R.state('breach'), slowK,
-          breachFx: breachFx ? { rank: breachFx.rank, phase: C.state.lunge?.kind === 'skill' ? C.state.lunge.phase : 'done', t: +(clock - breachFx.t0).toFixed(2), target: breachFx.targetId, seen: !!breachFx.seen, near: !!C.state.lunge?.near, launch: breachFx.launch, windowM: breachFx.row.windowM } : null,
-          surgeFx: surgeFx ? { phase: surgeFx.slapAt == null ? 'windup' : 'wave', t: +(clock - surgeFx.t0).toFixed(2), ringM: surgeFx.row.ringM, due: surgeFx.due.length } : null,
-          marks: [...marks.keys()], ping: ping ? { rangeM: ping.rangeM, left: +(ping.until - clock).toFixed(2), tail: ping.tail } : null, lureRing: !!lureFx, halcyonLure: !!halcyonLure } : null };
+        rpg: levelUp ? { ...levelUp.state, halo: levelUp.halo(), level: rpgLevel, cheat: cheatOn.v, wary: { ...wary() }, waiting: tips.waiting, dash: C.skills.state('dash'), sonar: R.state('sonar'), lure: R.state('lure'), pounce: R.state('pounce'), slowK,
+          leapFx: breachFx ? { rank: breachFx.rank, phase: C.state.lunge?.kind === 'skill' ? C.state.lunge.phase : 'done', t: +(clock - breachFx.t0).toFixed(2), target: breachFx.targetId, launch: breachFx.launch, windowM: breachFx.row.windowM } : null,
+          slapFx: surgeFx ? { phase: surgeFx.slapAt == null ? 'lift' : 'wave', t: +(clock - surgeFx.t0).toFixed(2), ringM: surgeFx.row.ringM, due: surgeFx.due.length, target: surgeFx.target } : null,
+          pounceRank, nimbleRank, nimble: { ...C.nimbleK, tight: !!C.state.tight }, cue: pounceCue?.id ?? null,
+          marks: [...marks.keys()], ping: ping ? { rangeM: ping.rangeM, left: +(ping.until - clock).toFixed(2), tail: ping.tail } : null, lureRing: !!lureFx, boil: lureFx ? { x: +lureFx.x.toFixed(1), z: +lureFx.z.toFixed(1), left: +(lureFx.until - clock).toFixed(1) } : null, looking: lureFx ? lureFx.ids.filter(lureLooking) : [], halcyonLure: !!halcyonLure } : null };
     },
   };
   let lastLock = null, lastTg = null, lockWas = null, lockAt = -Infinity;   //: the lock this step, the corners' close-in clock
   const soundKnocks = [];   // this frame's contacts that hit, for her sound
   let nextAt = null;   // the RPG: when to look for the next boat after a wreck (stageReach's near rule)
-  let pendingChart = false, holdTip = 0, lastAim = null, pendingEntry = null, pullUntil = -1, lastUnder = null, hud = null, layoutKey = '', outT = 0, world = null;
+  let pendingChart = false, holdTip = 0, lastAim = null, pendingEntry = null, pullUntil = -1, lastUnder = null, hud = null, layoutKey = '', outT = 0, world = null, sonarEls = null;
   let pullShare = 1;   // the knockdown ease's pull-back share for the struck boat (tessieFit.js frameK)
   const focus = createWreckFocus();
   // the HUD's places for this window: a desktop's bottom corners and row, a tablet's top corners
@@ -1224,74 +1339,109 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (world.cut.innerHTML !== h) world.cut.innerHTML = h;
     world.el.dataset.cuts = String(world.cut.childElementCount);
   }
+  // a boat's box on the screen (its hull at the water to its mast's top, projected): { on (inside the frame), x0, y0, x1, y1, cx, cy, behind }
+  const HB = [0, 0, 0];
+  function hullBox(b, vw, vh) {
+    const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), L2 = (b.L ?? 8.5) / 2, B2 = (b.B ?? 3) / 2, H = MARK_H[b.kind] ?? 4;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = false;
+    for (const [a, c, y] of [[L2, 0, 0], [-L2, 0, 0], [0, B2, 0], [0, -B2, 0], [0, 0, H], [L2 * 0.3, 0, H * 0.5]]) {
+      const p = project(b.x + fx * a - fz * c, y, b.z + fz * a + fx * c, HB);
+      if (!p || !(p[2] > 0.5)) { behind = true; continue; }
+      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+    }
+    const c = project(b.x, H * 0.4, b.z, HB), cx = c ? c[0] : vw / 2, cy = c ? c[1] : vh / 2;
+    if (c && !(c[2] > 0.5)) behind = true;
+    const on = !behind && x1 > 8 && x0 < vw - 8 && y1 > 70 && y0 < vh - 8;
+    return { on, x0, y0, x1, y1, cx, cy, behind };
+  }
+  // a marker's pin: its type glyph and range (written only when they change)
+  function setPin(k, e, G, range, kind) {
+    const key = `${kind}|${range}`; if (sonarEls.key[k] === key) return; sonarEls.key[k] = key;
+    const p = e.querySelector('b svg path'); p.setAttribute('d', blipPath(G.shape)); p.setAttribute('transform', `scale(${G.s})`); p.setAttribute('class', G.hollow ? 'o' : '');
+    e.querySelector('b span').textContent = range;
+  }
+  const showSm = (k, on) => { if (sonarEls.on[k] === (on ? 1 : 0)) return; sonarEls.on[k] = on ? 1 : 0; (k < SONAR.max ? sonarEls.sm[k] : sonarEls.se[k - SONAR.max]).hidden = !on; };
   function paintWorld(list) {
     if (!world || !project) return;
     const pu = ping ? (clock - ping.at) / SONAR.pulseS : 2;   // the ping's pulse: 0 … 1 while it runs
-    if (ping || lureFx) cutHud(); else world.cutT = -1;
-    let i = 0;
-    // the marks under the hulls: each shown once the pulse has reached it, flashing as it does (grown in from 1.8 ×, thick, then settled)
-    const pr = ping ? pulseR(ping.rangeM, pu) : 0;
-    if (ping) for (const b of list) {
-      if (i >= SONAR.max) break;
+    if (ping) cutHud(); else world.cutT = -1;
+    let i = 0, ne = 0;
+    // skills v2's Sonar: each boat the ring has reached gets cyan corner brackets round it, a cyan glow at its waterline and a pin with
+    // its type glyph and range; a boat off screen an arrow at the screen's edge (its glyph and range); rank 2 an eye on a boat that has
+    // seen her, rank 3 heading dots; all fade over the marks' last SONAR.fadeS
+    const pr = ping ? pulseR(ping.rangeM, pu) : 0, n0 = nose();
+    const vw = globalThis.innerWidth ?? 1280, vh = globalThis.innerHeight ?? 720;
+    const found = [];
+    if (ping && n0) for (const b of list) {
       if (!marks.has(b.id)) continue;
-      const dAt = ping.d.get(b.id) ?? 0; if (dAt > pr) continue;   // the pulse has not reached it yet
-      const since = clock - ping.at - SONAR.pulseS * pulseU(ping.rangeM, dAt);   // s since the pulse reached it
-      const fl = Math.max(0, 1 - since / SONAR.flashS), r0 = markRing(b.L), r = r0 * (1 + 0.8 * fl * fl), on = ringAt(world.mk[i], b.x, b.z, r);
-      if (on) { const k = fl > 0 ? 1 : 0; if (world.mk[i].dataset.fl !== String(k)) world.mk[i].dataset.fl = String(k); world.mk[i].style.strokeWidth = fl > 0 ? (1.5 + 2 * fl).toFixed(2) : ''; world.mk[i].style.stroke = fl > 0 ? `rgb(var(--lk-cream) / ${(0.62 + 0.38 * fl).toFixed(2)})` : ''; }
-      let tail = false;
-      if (on && ping.tail) {   // rank 3+: a short tail along its heading, from the ring's edge
-        const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), a = project(b.x + fx * r0, 0, b.z + fz * r0, pA), c = a && project(b.x + fx * r0 * (1 + SONAR.tailK), 0, b.z + fz * r0 * (1 + SONAR.tailK), pB);
-        if (a && c && a[2] > 0.5 && c[2] > 0.5) { const t = world.tl[i]; t.setAttribute('x1', a[0].toFixed(1)); t.setAttribute('y1', a[1].toFixed(1)); t.setAttribute('x2', c[0].toFixed(1)); t.setAttribute('y2', c[1].toFixed(1)); tail = true; }
+      const dAt = ping.d.get(b.id) ?? 0; if (dAt > pr) continue;   // the ring has not reached it yet
+      found.push({ b, dAt, d: Math.hypot(b.x - n0.x, b.z - n0.z) });
+    }
+    found.sort((p, q) => p.d - q.d);
+    const pins = [], edges = [];
+    for (const f of found) {
+      const b = f.b, since = clock - ping.at - SONAR.pulseS * pulseU(ping.rangeM, f.dAt);   // s since the ring reached it
+      const op = Math.max(0, Math.min(1, (ping.until - clock) / SONAR.fadeS, since / 0.15));
+      const range = `${Math.round(f.d)} m`, G = blipGlyph(b.kind), box = hullBox(b, vw, vh);
+      if (box.on && i < SONAR.max) {
+        const close = 1 + 0.6 * Math.max(0, 1 - since / SONAR.flashS), pad = 6 * close, e = sonarEls.sm[i];
+        const w = Math.max(18, box.x1 - box.x0) + 2 * pad, h = Math.max(14, box.y1 - box.y0) + 2 * pad, x = box.x0 - pad, y = box.y0 - pad;
+        e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; e.style.width = `${w.toFixed(0)}px`; e.style.height = `${h.toFixed(0)}px`; e.style.setProperty('--o', op.toFixed(2));
+        // its pin above the brackets, lifted clear of a nearer boat's pin (the nearer one keeps its place)
+        const pw = 30 + 7 * range.length, cx = x + w / 2; let lift = 0;
+        // a small craft beside a nearer found boat (the glass boat's paddlers): its brackets only, no pin of its own
+        const quiet = (b.kind === 'kayak' || b.kind === 'sup') && pins.some((q) => Math.abs(q.cx - cx) < q.w / 2 + 30 && Math.abs(q.top - y) < 90);
+        if (!quiet) {
+          for (let k = 0; k < 6; k++) { const top = y - 6 - 20 - lift; if (!pins.some((q) => Math.abs(q.cx - cx) < (q.w + pw) / 2 + 4 && Math.abs(q.top - top) < 22)) break; lift += 22; }
+          pins.push({ cx, w: pw, top: y - 26 - lift });
+        }
+        e.toggleAttribute('data-quiet', quiet);
+        const dx = Math.min(0, vw - 8 - (cx + pw / 2)) + Math.max(0, 8 - (cx - pw / 2));   // the pin kept inside the frame
+        e.style.setProperty('--lift', `${lift}px`); e.style.setProperty('--dx', `${dx.toFixed(0)}px`);
+        setPin(i, e, G, range, b.kind);
+        e.toggleAttribute('data-seen', !!ping.seen && seenRecently(b.id));
+        const glow = ringAt(world.mk[i], b.x, b.z, markRing(b.L) * 1.25);
+        if (glow) world.mk[i].style.opacity = op.toFixed(2);
+        let tail = false;
+        if (glow && ping.tail) {   // rank 3+: heading dots ahead of its bow
+          const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), r0 = (b.L ?? 8.5) / 2 + 2, a = project(b.x + fx * r0, 0, b.z + fz * r0, pA), c = a && project(b.x + fx * r0 * (1 + SONAR.tailK), 0, b.z + fz * r0 * (1 + SONAR.tailK), pB);
+          if (a && c && a[2] > 0.5 && c[2] > 0.5) { const t = world.tl[i]; t.setAttribute('x1', a[0].toFixed(1)); t.setAttribute('y1', a[1].toFixed(1)); t.setAttribute('x2', c[0].toFixed(1)); t.setAttribute('y2', c[1].toFixed(1)); t.style.opacity = op.toFixed(2); tail = true; }
+        }
+        showSm(i, true); vis(i, world.mk[i], !!glow); vis(SONAR.max + i, world.tl[i], tail);
+        i++;
+      } else if (!box.on && edges.length < SONAR.edgeMax) {   // off screen: an arrow at the edge, toward it (the nearest few)
+        const m = 44, top = 96, bot = 180;
+        let dx = box.cx - vw / 2, dy = box.cy - vh / 2; if (box.behind) { dx = -dx; dy = -dy; }
+        if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1e-3) dy = 1;
+        const kx = dx > 0 ? (vw - m - vw / 2) / dx : dx < 0 ? (m - vw / 2) / dx : Infinity, ky = dy > 0 ? (vh - bot - vh / 2) / dy : dy < 0 ? (top - vh / 2) / dy : Infinity, k = Math.min(kx, ky);
+        edges.push({ b, G, range, op, x: vw / 2 + dx * k, y: vh / 2 + dy * k, ang: Math.atan2(dx, -dy), side: kx <= ky ? (dx > 0 ? 'r' : 'l') : dy > 0 ? 'b' : 't' });
       }
-      vis(i, world.mk[i], on); vis(SONAR.max + i, world.tl[i], tail);
-      if (on) i++;
     }
-    for (let j = i; j < SONAR.max; j++) { vis(j, world.mk[j], false); vis(SONAR.max + j, world.tl[j], false); }
-    world.el.dataset.marks = String(i);
-    // the ping's pulse: one thin ring running out to the range in SONAR.pulseS, fading as it goes; its front about her heading bright (the sweep)
-    const pon = !!ping && pu < 1 && pr > 2 && circleAt(world.sp, ping.x, ping.z, pr, 96, 2);
-    let aon = false;
-    if (pon) {
-      const op = Math.max(0, 1 - pu * pu).toFixed(2); world.sp.setAttribute('stroke-opacity', op);
-      aon = arcAt(world.sa, ping.x, ping.z, pr, ping.psi, SONAR.arcDeg * DEG, 40, 2); if (aon) world.sa.setAttribute('stroke-opacity', op);
+    // the edge arrows spread along their edge (never on top of each other), then drawn
+    for (const sd of ['l', 'r', 't', 'b']) {
+      const g = edges.filter((e) => e.side === sd), ax = sd === 'l' || sd === 'r' ? 'y' : 'x', gap = ax === 'y' ? 46 : 96;
+      g.sort((p, q) => p[ax] - q[ax]);
+      for (let k = 1; k < g.length; k++) if (g[k][ax] - g[k - 1][ax] < gap) g[k][ax] = g[k - 1][ax] + gap;
     }
-    vis(SONAR.max * 2 + LURE_LINES, world.sp, pon); vis(SONAR.max * 2 + LURE_LINES + 1, world.sa, aon);
+    for (const ed of edges) {
+      const e = sonarEls.se[ne];
+      e.style.transform = `translate(${ed.x.toFixed(1)}px,${ed.y.toFixed(1)}px)`; e.style.setProperty('--o', ed.op.toFixed(2));
+      e.querySelector('.ar').style.transform = `rotate(${(ed.ang / DEG).toFixed(0)}deg)`;
+      e.dataset.side = ed.side;
+      setPin(SONAR.max + ne, e, ed.G, ed.range, ed.b.kind);
+      showSm(SONAR.max + ne, true); ne++;
+    }
+    for (let j = i; j < SONAR.max; j++) { vis(j, world.mk[j], false); vis(SONAR.max + j, world.tl[j], false); showSm(j, false); }
+    for (let j = ne; j < SONAR.max; j++) showSm(SONAR.max + j, false);
+    world.el.dataset.marks = String(i); world.el.dataset.edge = String(ne);
+    // the ping: one bright cyan ring sweeping out over the water to the range in SONAR.pulseS, a soft band behind it, fading at the end
+    const pon = !!ping && pu < 1 && pr > 2 && circleAt(world.sa, ping.x, ping.z, pr, 120, 2);
+    if (pon) { const op = Math.min(1, 1.6 * (1 - pu)).toFixed(2); world.sa.setAttribute('stroke-opacity', op); circleAt(world.sp, ping.x, ping.z, Math.max(1, pr - 4), 120, 2); world.sp.setAttribute('stroke-opacity', op); }
+    vis(SONAR.max * 2 + LURE_LINES, world.sp, pon); vis(SONAR.max * 2 + LURE_LINES + 1, world.sa, pon);
     world.el.dataset.pulse = pon ? String(Math.round(pr)) : '';
-    // the lured boats: a dashed line from each toward her on the screen (a third of the way, at most LURE.linePx), its dashes flowing in
-    // toward her (drawn in); gone after LURE.lineS
-    const L = lureFx, u = L ? clock - L.t0 : 0;
-    let nl = 0;
-    const me = L && u < LURE.lineS && L.ids.length ? project(L.x, 0, L.z, pB) : null;
-    if (me && me[2] > 0.5) {
-      const op = Math.max(0, Math.min(1, (LURE.lineS - u) / 1.5, u / 0.4)).toFixed(2), flow = (-u * 24).toFixed(1);
-      for (const b of list) {
-        if (nl >= LURE_LINES) break;
-        if (!L.ids.includes(b.id)) continue;
-        const a = project(b.x, 0, b.z, pA); if (!a || !(a[2] > 0.5)) continue;
-        const dx = me[0] - a[0], dy = me[1] - a[1], d = Math.hypot(dx, dy); if (!(d > 24)) continue;
-        const len = Math.min(LURE.linePx, d / 3), o = 8;
-        const e = world.lu[nl]; e.setAttribute('x1', (a[0] + dx / d * o).toFixed(1)); e.setAttribute('y1', (a[1] + dy / d * o).toFixed(1)); e.setAttribute('x2', (a[0] + dx / d * (o + len)).toFixed(1)); e.setAttribute('y2', (a[1] + dy / d * (o + len)).toFixed(1));
-        e.setAttribute('stroke-opacity', op); e.setAttribute('stroke-dashoffset', flow);
-        vis(SONAR.max * 2 + nl, e, true); nl++;
-      }
-    }
-    for (let j = nl; j < LURE_LINES; j++) vis(SONAR.max * 2 + j, world.lu[j], false);
-    world.el.dataset.lured = String(nl);
     // the Tail Surge's swell runs on the water itself (her map); its radius on the wave's clock for the tests
     const F = surgeFx, v = F?.slapAt != null ? clock - F.slapAt : -1;
     world.el.dataset.surge = v >= 0 && v <= SURGE.waveS + SURGE.fadeS ? String(Math.round(F.row.ringM * Math.min(1, v / SURGE.waveS))) : '';
-  }
-  // an arc of the circle of radius r round (x, z) on the water, `span` rad wide about heading psi (the ping's bright front)
-  function arcAt(e, x, z, r, psi, span, segs = 40, near = 0.5) {
-    let d = '', pen = false;
-    for (let k = 0; k <= segs; k++) {
-      const a = psi - span / 2 + span * k / segs, p = project(x + Math.sin(a) * r, 0, z - Math.cos(a) * r, pA);
-      if (!p || !(p[2] > near)) { pen = false; continue; }
-      d += `${pen ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`; pen = true;
-    }
-    if (!d) return false;
-    e.setAttribute('d', d);
-    return true;
   }
   function paint(tg, list = [], dt = 0) {
     if (!el) return;
@@ -1301,10 +1451,10 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     placeHud();
     const th = self.threat(), n0 = nose();
     hudStates.dash = C.skills.state('dash');
-    if (R) { hudStates.lure = R.state('lure'); hudStates.sonar = R.state('sonar'); hudStates.surge = R.state('surge'); hudStates.breach = R.state('breach'); }
+    if (R) { hudStates.sonar = R.state('sonar'); hudStates.lure = R.state('lure'); hudStates.pounce = R.state('pounce'); hudStates.nimble = nimbleState; nimbleState.on = !!st.tight && nimbleRank > 0; }
     // the ping's rim (10 Hz: the dial's own rate): a tick at each marked boat's bearing
     if (ping && n0 && (rimT < 0 || clock - rimT >= 0.1)) { rimT = clock; rimMarks(n0, list, (id) => marks.has(id), rimOut); pingArg.rangeM = ping.rangeM; pingArg.at = ping.at; pingArg.until = ping.until; }
-    hud?.paint({ t: clock, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null });
+    hud?.paint({ t: clock, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
     paintWorld(list);
     outT = tg && !tg.locked ? outT + dt : 0;
     if (outT > PLAYER.dashLineS && holdTip <= 0) tip('tip.tessie.dash', touch() ? PLAY_LINES.dashTouch : PLAY_LINES.dash);
@@ -1325,14 +1475,14 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     } else gh.toggleAttribute('hidden', true);
     // the corners: four quiet cream corners round the boat ahead, amber inside the lunge's reach, its distance
     const aim = q('.tp-aim');
-    lastAim = tg ? { id: tg.id, d: +tg.d.toFixed(1), reach: !!tg.locked, locked: !!tg.locked } : null;
+    lastAim = tg ? { id: tg.id, d: +tg.d.toFixed(1), reach: !!tg.locked, locked: !!tg.locked, ...(tg.pounce ? { pounce: true } : {}) } : null;
     if (!tg || !project) { aim.hidden = true; return; }
     const p = project(tg.x, underOn && lastUnder?.medium === 'water' ? -0.5 : 1.4, tg.z);   // phase 2a: under the water the corners sit on her hull's underbody
     if (!p || !(p[2] > 0)) { aim.hidden = true; return; }
     // the lock: the corners turn amber and close in once (1.15 → 1.0 over 0.25 s)
     const close = tg.locked ? 1 + 0.15 * (1 - Math.min(1, Math.max(0, (clock - lockAt) / 0.25))) : 1;
     const size = Math.max(44, Math.min(280, 11 * focal() / p[2])) * close;
-    aim.hidden = false; aim.toggleAttribute('data-reach', !!tg.locked);
+    aim.hidden = false; aim.toggleAttribute('data-reach', !!tg.locked); aim.toggleAttribute('data-pounce', !!tg.pounce);
     aim.style.left = `${(p[0] - size / 2).toFixed(1)}px`; aim.style.top = `${(p[1] - size * 0.55).toFixed(1)}px`; aim.style.width = `${size.toFixed(0)}px`; aim.style.height = `${(size * 0.8).toFixed(0)}px`;
     aim.querySelector('b').textContent = `${Math.round(tg.d)} m`;
   }

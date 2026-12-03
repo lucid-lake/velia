@@ -62,5 +62,6 @@ export function cheatBounty(real, { on = () => false, storage = null } = {}) {
     spend: (id) => { const s = read(); return s ? { ok: false, why: 'max', state: s } : real.spend(id); },
     trial: (id) => { const s = read(); return s ? { ok: false, why: 'unlocked', left: s.trials[id] ?? 0, state: s } : real.trial(id); },
     trialsLeft: (id) => (read() ? 0 : real.trialsLeft(id)),
+    clearMoved: () => (read() ? false : real.clearMoved?.() ?? false),
   };
 }

@@ -24,12 +24,15 @@ import { NOTES } from '../../src/ui/skipper.js';   // the revenge's two spoken l
 import { createBehave } from '../sim/tessieBehave.js';   // M3: alongside and under the hull
 import { createCamCut } from '../sim/tessieCamCut.js';   // M3: Cruise's camera cut
 import { pickMoment, momentFlag, neckReady, glowShare, NECK } from '../stage/tessieMoments.js';   // M3: the rare moments' staging
-export { createTessiePlayer } from './tessiePlayer.js';   // play as Tessie: the page's swap, her keys, camera and HUD (her chunk)
+export { createTessiePlayer } from './tessiePlayer.js';
+import { createLureCrewRender } from '../render/lureCrew.js';   // skills v2's Lure: the lured boats' standing crew   // play as Tessie: the page's swap, her keys, camera and HUD (her chunk)
 
 const TESSIE_URL = new URL('../assets/tessie/tessie.glb', import.meta.url);
 
-export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, wake, errors = [], flags, P, depthAt, under = false, skillFx = 'full' }) {   // under: phase 2a (src/core/features.js tessieUnder); skillFx: the RPG skills' effects (tessieSkillFx)
+export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, wake, errors = [], flags, P, depthAt, under = false, skillFx = 'full', kayaks = null }) {   // under: phase 2a (src/core/features.js tessieUnder); skillFx: the RPG skills' effects (tessieSkillFx)
   const R = createTessieRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, wake, errors, under });
+  // skills v2's Lure: a standing crew member on the two nearest lured sailboats (the kayaks' figure; none without the kayaks' plug-in)
+  const LC = kayaks?.render ? createLureCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render }) : null;
   const F = tessieFlag(flags.tessie);
   const area = areaOf('tessieWaters');   // her water (v2/stage/areas.js): near it each sighting is placed in it (how often: the stage's tessie act)
   const sim = createTessie({ seed: P.seed, depthAt, area });
@@ -238,6 +241,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
       // M3: her night wake's glow (owner 2026-11-18): from the sun 2° under the horizon to 7° (?tessiem=glow: at any hour, captures)
       R.update(sim.state, on, eye, focalPx, on && sim.state.visible && c ? depthAt(c[0], c[1]) : 30, glowShare(sunOf()[1], force === 'glow'));   // the water under her: the column behind her (render/tessie.js)
       R.updateFx(on ? { shadowPts: fx.shadow, nShadow: fx.nShadow, drops: fx.drops, mists: fx.mists, focalPx } : {});
+      LC?.update(ok ? self.lureCrew : null, { eye: eye ?? [0, 0, 0], focal: focalPx });   // the lured boats' standing crew (the player's list; they look on after you swap back)
       // TK: the gloom round the boat while the revenge runs (0 under reduced motion: the revenge's own rule)
       const g = revenge?.state.gloom ?? 0, s = B?.state;
       R.updateGloom(ok && self.on && g > 0 && s ? { x: s.x, z: s.z, heading: s.heading ?? 0, a: g * REVENGE.gloom } : null);
@@ -245,7 +249,9 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     drawFx(pass, c) { R.drawFx(pass, c); },
     drawMist(pass, c) { R.drawMist(pass, c); },
     runWater(pass, c) { R.runWater(pass, c); },
-    draw(pass, c) { R.draw(pass, c); },
+    draw(pass, c) { R.draw(pass, c); LC?.draw(pass, c); },
+    lureCrew: null,   // skills v2's Lure: the player's list of lured sailboats to crew (living/tessiePlayer.js)
+    get lureCrewStats() { return LC?.stats ?? null; },
     drawMirror(pass, c) { R.drawMirror(pass, c); },
     stats() { return { ...sim.stats(), m3: { kind: sim.kind, pending: pending ? { kind: pending.kind, t: +pending.t.toFixed(1) } : null, done: { ...done }, force, behave: { ...behave.state, active: behave.active }, camCut: { ...camCut.state, last: cutLast }, nextStrikeS: nextIn == null ? null : +nextIn.toFixed(2) }, revenge: revenge ? { ...revenge.state, active: revenge.active } : null, render: R.stats, fx: { drops: fx.drops.length, mists: fx.mists.length, shadow: fx.nShadow, events: { ...fx.stats.events } }, sound: sound?.stats ?? null, ms: t, level, draws: tessieDraws(level) }; },
   };

@@ -68,8 +68,11 @@ export const LEAN_CLASS = Object.freeze({
   'tip.tessie.legend.emerald': TIP, 'tip.tessie.legend.south': TIP, 'tip.tessie.chatter.fannette': TIP, 'tip.tessie.chatter.lake': TIP,
   // the free trials (v2/sim/tessieTrials.js): "Free try: 5 Sonars. …" on a skill's first trial, "That was your last free Sonar." after its
   // last; once ever each
-  'tip.tessie.try.lure': TIP, 'tip.tessie.try.sonar': TIP, 'tip.tessie.try.surge': TIP, 'tip.tessie.try.breach': TIP,
-  'tip.tessie.tried.lure': TIP, 'tip.tessie.tried.sonar': TIP, 'tip.tessie.tried.surge': TIP, 'tip.tessie.tried.breach': TIP,
+  'tip.tessie.try.sonar': TIP, 'tip.tessie.try.lure': TIP, 'tip.tessie.try.pounce': TIP,
+  'tip.tessie.tried.sonar': TIP, 'tip.tessie.tried.lure': TIP, 'tip.tessie.tried.pounce': TIP,
+  // skills v2 (v2/living/tessiePlayer.js PASSIVE_LINE, POUNCE_LINE, MOVED_LINE): the first press of a passive's slot, the first Pounce, the
+  // older save's refunded points; once ever each
+  'tip.tessie.passive': TIP, 'tip.tessie.pounce': TIP, 'tip.tessie.skills.v3': TIP,
   // the RPG's reasons for a skill that did nothing (v2/living/tessiePlayer.js SURGE_LINES, SKILL_LINES), once ever each
   'tip.tessie.surge.upright': TIP, 'tip.tessie.surge.light': TIP,
   'tip.tessie.repeat': TIP,
@@ -77,10 +80,11 @@ export const LEAN_CLASS = Object.freeze({
   'tip.tessie.first.still': TIP, 'tip.tessie.first.paddle': TIP, 'tip.tessie.first.runabout': TIP, 'tip.tessie.first.jetski': TIP,
   'tip.helm.halcyon': TIP,   // the two-boats cue (owner, 2026-11-27): "That's her ahead — the Halcyon. You're at her helm." once ever, after the first sail's intro (firstDue holds it), from v2/ui/sail.js HELM_LINE
   'tip.tessie.marked': TIP,   // a boat Sonar marked or Lure called pays half again (v2/sim/tessieBounty.js marked), once ever
-  'tip.tessie.breach.none': TIP, 'tip.tessie.breach.seen': TIP, 'tip.tessie.locked': TIP,   // the same boat wrecked again within 2 min pays half (v2/sim/tessieBounty.js repeatS)
+  'tip.tessie.locked': TIP,   // the same boat wrecked again within 2 min pays half (v2/sim/tessieBounty.js repeatS)
   // a press or a tap refused, with the way out (the planner, the double-tap mark, the pilot)
   'mark.set': MUST,   // "Mark set. Click NAV to sail there.": the answer to a double-click; said at once
-  'tessie.cheat': MUST,   // Tessie's cheat mode on or off (v2/sim/tessieCheat.js): the answer to the code the player typed
+  'tessie.cheat': MUST,
+  'tessie.sonar': MUST,   // skills v2's Sonar: "Sonar: 6 boats found for 8 s." (v2/sim/tessieSonar.js sonarLine), the answer to the player's own key   // Tessie's cheat mode on or off (v2/sim/tessieCheat.js): the answer to the code the player typed
   'refuse.plan': MUST, 'refuse.mark': MUST, 'refuse.pilot': MUST, 'refuse.dest': MUST, 'refuse.course': MUST,
   // NAV's own beat (ui/autopilot.js tip 'beat', once per device by sail.js): it says why the boat tacks by itself, so it shows at once
   'nav.beat': MUST,

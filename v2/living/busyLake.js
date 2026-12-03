@@ -33,9 +33,12 @@
 //   L.wave(id, { heel, t })     play as Tessie's Tail Surge (the RPG): her ring wave rolls the boat to heel (rad, signed: + starboard down)
 //                                and lets her go (sim/waveRoll.js); no crew letting fly, never a capsize hold (her knock does that)
 //   others may carry seeM: a threat she keeps clear of only while it is within seeM (Tessie seen)
-//   L.lure(id, { x, z, s }) | L.lure(id, null)   play as Tessie's Lure (the RPG): the `curious` threat kind, the opposite sign of the
-//                                evade: she turns toward (x, z) for s seconds (never into the no-go cone, never at shoal water), eases her
-//                                sheets inside LURE.slowM and stops closing at LURE.arriveM; an evade (Tessie seen) or a knock wins; null forgets it
+//   L.lure(id, { x, z, s, notice, lookM, tack }) | L.lure(id, null)   play as Tessie's Lure (skills v2: curiosity, never a pull): after
+//                                `notice` s she bears off by herself (at most 6°/s) onto a course passing the boil (x, z) at lookM m
+//                                (at most LURE.approachS to get there), round it at that distance for s seconds from her first pass,
+//                                her sheets eased to about half her speed (never under
+//                                1.5 m/s); upwind of it she watches from her course, or tacks once (tack); never at shoal water; an evade
+//                                (Tessie seen) or a knock wins; null forgets it
 //   activeRegions(regions, live, x, z) → Set of region ids     spawnOf(boat, seed, ctx) → { x, z, heading, leg, speed, side }
 import { CONTROLS, DT, KN } from '../../src/sim/boat.js';
 import { craftOf } from '../../src/sim/craft/index.js';
@@ -47,7 +50,7 @@ import { createChannelHelm, CHANNEL_HELM } from '../sim/channelHelm.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { busyRegionsOf } from '../sim/regions.js';   // the region table (refactor round 3 C5)
 import { clearLook, CLEAR } from '../sim/clearLook.js';
-import { CURIOUS as LURE, curiousHeading } from '../sim/curious.js';
+import { CURIOUS as LURE, lookCourse, lookSide } from '../sim/curious.js';
 import { waveRollStep } from '../sim/waveRoll.js';   // play as Tessie's Tail Surge: a passing wave's roll (not her code)   // play as Tessie's Lure: the curious kind (not her code: a phone loads this)   // the clear look (moved to sim/, refactor round 3 C6: Tessie's flee reads it too)
 
 const DEG = Math.PI / 180, TAU = 2 * Math.PI;
@@ -265,8 +268,8 @@ export function createBusyLake({ seed = 1, birthplaces = [], regions = REGIONS, 
     }
     if (!threats.length) return null;
     const close = player && Math.hypot(player.x - s.x, player.z - s.z) < A.tackClearM;
-    const w0 = b.sk.rep?.heading, cu = b.curious, cuOn = !!cu && t <= cu.until && Math.hypot(cu.x - s.x, cu.z - s.z) > LURE.arriveM;
-    const want = cuOn ? curiousHeading(s, cu, windFrom, A.noGoDeg) : close || !Number.isFinite(w0) || Math.abs(wrap(w0 - s.heading)) > 60 * DEG ? s.heading : w0;   // curious: the evasion bends the course to the ring, not her old one   // the player close, or her skipper's course far round (the other board): from the course she is on (an evasion is never a tack)
+    const w0 = b.sk.rep?.heading, cu = b.curious, cuOn = !!cu && t >= cu.from && t <= cu.until && cu.h != null;
+    const want = cuOn ? cu.h : close || !Number.isFinite(w0) || Math.abs(wrap(w0 - s.heading)) > 60 * DEG ? s.heading : w0;   // curious: the evasion bends the course to the ring, not her old one   // the player close, or her skipper's course far round (the other board): from the course she is on (an evasion is never a tack)
     return evadeHeading(s, Number.isFinite(want) ? want : s.heading, threats, windFrom, b.clear, A);
   }
 
@@ -338,14 +341,30 @@ export function createBusyLake({ seed = 1, birthplaces = [], regions = REGIONS, 
       if (!boatNear) for (const o of othersNow) if (closingTo(o, K.avoid.boatClearM)) { boatNear = true; break; }
       if (closing && b.holdH == null) b.holdH = s.heading; else if (!closing) b.holdH = null;
       if (closing && b.sk.man && b.evade == null && b.sk.man.type !== 'around') { b.sk.man = null; b.sk.helm.i = 0; }   // no tack or gybe across the player's bow
-      // curious (Tessie's Lure): toward the ring while it lasts, under the channel and an evasion (she has seen Tessie: the evade wins)
+      // curious (Tessie's Lure, skills v2: curiosity, never a pull): after the crew notices (cu.from) she bears off by herself onto a
+      // course that passes the fish boil at the look distance (sim/curious.js lookCourse), turning at most LURE.turnDegS; close by she
+      // eases her sheets to about half her speed, never under LURE.minMs (she keeps steering, never flogs); upwind of it she holds her
+      // course and slows to watch (ranks 1–2) or tacks once toward it (ranks 3–4); the look time over, her own course again. Under the
+      // channel and an evasion (she has seen Tessie: the evade wins)
       let curH = null, curEase = false;
       const cu = b.curious;
-      if (cu) {
-        const dc = Math.hypot(cu.x - s.x, cu.z - s.z);
-        if (t > cu.until) b.curious = null;
-        else if (dc > LURE.arriveM) { const h = curiousHeading(s, cu, windFrom, K.avoid.noGoDeg); if (b.clear(h, 20, s)) { curH = h; curEase = dc < LURE.slowM; } else b.curious = null; }
-        else { curH = s.heading; curEase = true; }   // there: she luffs and drifts, looking
+      if (cu && t > cu.until) b.curious = null;
+      else if (cu && t >= cu.from) {
+        if (cu.h == null) { cu.h = s.heading; cu.side = lookSide(s, cu); cu.u0 = Math.max(s.u ?? 0, LURE.minMs); }   // she notices: from her own course
+        const lc = lookCourse(s, cu, windFrom, K.avoid.noGoDeg);
+        if (lc.tack && !cu.tacked && !b.sk.man) {   // one tack toward it (v1's skipper's own manoeuvre; off a beat she bears round onto the new board instead)
+          const toWind = wrap(windFrom - s.heading); b.sk.side = toWind > 0 ? 1 : -1; b.sk.startMan(s, t, { mode: 'beat', side: lc.tack, forced: true });
+          if (b.sk.man) { cu.tacked = true; cu.tacking = true; stats.tacks++; }
+        }
+        if (cu.tacking && !b.sk.man) { cu.tacking = false; cu.h = s.heading; }   // the tack done: her course from the new board
+        if (lc.heading != null && !b.clear(lc.heading, 20, s)) b.curious = null;   // shoal water that way: she sails on
+        else {
+          const goal = lc.heading ?? s.heading, step = LURE.turnDegS * DEG * dt;
+          cu.h = wrap(cu.h + Math.max(-step, Math.min(step, wrap(goal - cu.h))));
+          curH = lc.heading == null || cu.tacking ? null : cu.h; curEase = (lc.look || lc.upwind) && !cu.tacking;   // (her skipper tacks unadvised)
+          if ((lc.look || lc.upwind) && cu.lookAt == null) { cu.lookAt = t; cu.until = Math.min(cu.until, t + cu.lookS); }   // the look time runs from her first pass (or her first look from upwind)
+          cu.look = lc.look; cu.upwind = lc.upwind;
+        }
       }
       let advice = chH != null ? { evade: true, heading: chH, mode: 'reach' } : b.evade != null ? { evade: true, heading: b.evade, mode: 'reach' } : curH != null ? { evade: true, heading: curH, mode: 'reach' } : b.holdH != null ? { evade: true, heading: b.holdH, mode: 'reach' } : null;
       // in irons (stalled head to wind, an evasion or a shore turn left her there): v1's skipper's own way out (the jib backed, the helm
@@ -363,7 +382,14 @@ export function createBusyLake({ seed = 1, birthplaces = [], regions = REGIONS, 
         if (sideNow !== sideWant && Math.sign(d) === Math.sign(toWind) && Math.abs(toWind) < Math.abs(d)) { b.sk.side = sideNow; b.sk.startMan(s, t, { mode: 'beat', side: sideWant, forced: true }); if (b.sk.man) stats.tacks++; }
       }
       b.sk.update(dt, s, ctl, { t, advice });
-      if (curEase && chH == null && b.evade == null && !b.motoring) ctl.sheet = LURE.easeDeg * DEG;   // curious: the sheets eased, she slows to look (the skipper trims again next tick)
+      // curious and close: the sheets eased by a little more while she is faster than half her speed, a little less once slower (the
+      // skipper trims again next tick); never past LURE.easeMaxDeg and never under LURE.minMs, so she keeps way and steers
+      if (b.curious) {
+        const cz = b.curious, vT = Math.max(LURE.minMs, 0.5 * (cz.u0 ?? 3)), slow = curEase && chH == null && b.evade == null && !b.motoring;
+        cz.ease = Math.max(0, Math.min(LURE.easeMaxDeg * DEG, (cz.ease ?? 0) + (slow && (s.u ?? 0) > vT ? 1 : -1.5) * LURE.easeRateDeg * DEG * dt));
+        if (slow && (s.u ?? 0) < LURE.minMs + 0.1) cz.ease = Math.max(0, cz.ease - 2 * LURE.easeRateDeg * DEG * dt);
+        if (cz.ease > 0) { const tr = ctl.sheet ?? Math.abs(s.boomAngle ?? 0.5); ctl.sheet = Math.min(LURE.easeDeg * DEG, tr + cz.ease); }
+      }
       // a tack or gybe her skipper starts with another boat closing within boatClearM waits (unless her own course runs into shoal water)
       if (boatNear && b.sk.man && b.sk.man.t0 === t && b.sk.man.type !== 'around' && b.clear(s.heading, 20, s)) { b.sk.man = null; b.sk.helm.i = 0; b.sk.lastManT = t - 1e3; stats.held++; }
       if (chH != null && motor) {
@@ -426,12 +452,14 @@ export function createBusyLake({ seed = 1, birthplaces = [], regions = REGIONS, 
       b.phys = craftOf(vessel).createPhysics({ x, z, heading, speed, ...(vessel ? { vessel } : {}) }); b.ctl = { ...CONTROLS }; b.evade = null; b.holdH = null; b.knock = null; b.curious = null;
       return true;
     },
-    // play as Tessie's Lure: a live, upright boat turns curious toward (x, z) for s seconds (null: forgets it); false: no such boat
+    // play as Tessie's Lure (skills v2): a live, upright boat's crew notices the fish boil at (x, z) after `notice` s and sails over
+    // by herself to look from lookM m for s seconds (tack: one tack toward it from upwind); null: forgets it; false: no such boat
     lure(id, at = null) {
       const b = boats.find((o) => o.id === id && o.live); if (!b) return false;
       if (!at) { b.curious = null; return true; }
       if (b.knock) return false;
-      b.curious = { x: at.x, z: at.z, until: now + (at.s ?? 12) };
+      const from = now + (at.notice ?? 0), lookS = at.s ?? 15;
+      b.curious = { x: at.x, z: at.z, from, until: from + LURE.approachS + lookS, lookS, lookAt: null, lookM: at.lookM ?? 60, tack: !!at.tack, tacked: false, h: null, side: 1, u0: null, ease: 0, look: false, upwind: false };
       return true;
     },
     get active() { return active; }, set active(v) { active = !!v; },
