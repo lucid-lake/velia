@@ -58,6 +58,7 @@ import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomA
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, boatMark } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
+import { LENSES, lensRows, hubRows, legendRows, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal   // the map moves while a mouse rests at its edge
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -161,6 +162,12 @@ export function chartActions(services, mode = () => 'play') {
     target(row, aim) { const t = get('chartTarget'); return t?.set ? (t.set({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
     anchor(row, aim) { const t = get('chartTarget'); return t?.anchor ? (t.anchor({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
     async raceHere(row) { const f = get('raceHere'); return f ? ((await f(row.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // a place race's pin: the page's raceHere(id) → R.racePlace(id)
+    // Tessie's lens: "Dive in here" on a deep start (her way in from the chart, at that start); the boat's card goes back to the boat;
+    // an overview disc picks its activity (the panel's own pick: vesselPick, then the chart glides to its frame)
+    async swim(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
+    backToBoat() { const t = get('tessiePlay'); if (!t?.back) return { ok: false, why: 'unknown' }; t.back(); return { ok: true }; },
+    chooseSail() { const v = get('vesselPick'); if (!v?.set) return { ok: false, why: 'unknown' }; v.set('halcyon'); return { ok: true }; },
+    chooseTessie() { const v = get('vesselPick'); if (!v?.set) return { ok: false, why: 'unknown' }; v.set('tessie'); return { ok: true }; },
     async beTessie(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // play as Tessie: the veil, the boat moved to the flagged pin's water, then you are her there
     race() { const c = get('chart')?.course; if (!c?.lay) return { ok: false, why: 'unknown' }; c.lay('windward-leeward'); return { ok: true }; },
     // the open water's card (sail.js's chartTarget: the checks and their plain refusals are its own)
@@ -219,6 +226,23 @@ function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '' }) {
   return { cv, w: w + 4, h };
 }
 
+// the sloop's outline about (0, 0), bow up, k px a unit (the player's mark and, at 0.7, the quiet second mark)
+function sloopPath(g, k) {
+  g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
+}
+// Tessie from above about (0, 0), head up: a head dot and three humps trailing behind it on her spine, about the sloop's length, amber
+// over the same dark under-stroke (a top view that turns with her heading; no ring, no notch)
+export function drawTessieTop(g, k, bg, A) {
+  const spine = () => { g.beginPath(); g.moveTo(0, -6.5 * k); g.quadraticCurveTo(0.9 * k, -1 * k, 0, 7.5 * k); };
+  const humps = [[-1.6, 1.9, 1.25], [2.3, 1.7, 1.1], [5.6, 1.35, 0.95]];
+  spine(); g.lineCap = 'round'; g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.4; g.stroke();
+  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke(); }
+  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke();
+  spine(); g.strokeStyle = A(0.95); g.lineWidth = 1.2; g.stroke();
+  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.fillStyle = A(0.35); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.4; g.stroke(); }
+  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.fillStyle = A(1); g.fill();
+}
+
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
   touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false } = {}) {
   if (!el) throw new Error('createChart: an el is needed');
@@ -250,6 +274,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const WORDS = { ...ACTION_WORDS, ...WATER_WORDS };
   const src = (k, d) => { try { return sources[k]?.() ?? d; } catch { return d; } };
   const boat = () => boatMark(src('boat', null));   // past the paper: at its edge toward her (chartModel.js boatMark)
+  // the lens (chartLenses.js): which pins, pills, mark and verb this activity's chart has; Sail's is the chart as it was
+  let lens = LENSES.sail, hubsOn = [];   // hubsOn: the listed lenses' overview discs (the map screen's; none on a phone, one activity)
+  // the player's mark: the played thing ({ x, z, heading, depth }) while the lens draws it (Tessie's), else the boat; the boat then a quiet second mark
+  const player = () => { if (lens.glyph === 'sloop') return null; const p = src('player', null); return p && Number.isFinite(p.x) ? boatMark(p) : null; };
+  const who = () => player() ?? boat();
+  const secondOn = () => !!lens.second && !!player();
   const maxClass = (t = touch()) => (t && S.maxClass === 'C' ? 'B' : S.maxClass);
 
   // ---- the size and the view ----
@@ -287,7 +317,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     dirty = true;
     return true;
   }
-  const followTarget = (mpp = view.mpp) => { const b = boat(); return b ? { ...centreFor(b.x, b.z, mpp, ins), mpp } : null; };
+  const followTarget = (mpp = view.mpp) => { const b = who(); return b ? { ...centreFor(b.x, b.z, mpp, ins), mpp } : null; };
 
   // ---- the ground: the shipped WebP at once; a desktop's live bake swaps in when its slices finish ----
   let img = null, live = null;
@@ -392,9 +422,24 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
       areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : src('corners', []) }, { mode: curMode });   // the hunts' corners in play and the hub, not at the entrance (no lake yet)
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
-    if (uxApi) rows = rows.filter((r) => r.lit || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
+    if (lens !== LENSES.sail) {
+      const depth = sources.depth ? (x, z) => { const k = `${Math.round(x)}|${Math.round(z)}`; let d = depthMemo.get(k); if (d === undefined) { try { d = sources.depth(x, z); } catch { d = null; } if (depthMemo.size > 400) depthMemo.clear(); depthMemo.set(k, d); } return d; } : null;
+      const env = { depth, deepM: src('deepM', 10) };
+      rows = lensRows(rows.concat(lens.id === 'tessie' ? buildPois({ seen: src('seen', []) }, { mode: curMode }) : []), lens, env, curMode)
+        .map((r) => (r.kind === 'birthplace' ? { ...r, mark: '', line: depth ? `${Math.round(depth(r.at ? r.at[0] : r.x, r.at ? r.at[1] : r.z))} m of water.` : r.line } : r));
+      const b = secondOn() ? boat() : null;
+      if (b) rows.push({ id: 'second', kind: 'second', x: b.x, z: b.z, heading: b.heading ?? 0, name: 'The boat', line: '', zoomClass: 'A', action: lens.actions('second', curMode) ?? null });
+    }
+    // the overview (past OVERVIEW_MPP, two or more activities listed): one disc per activity and the names; nothing else (the chosen one amber)
+    if (hubsOn.length > 1 && size !== 'play' && (anim?.to?.mpp ?? view.mpp) > OVERVIEW_MPP) {
+      const bp2 = services?.get?.('birthplace'), births = bp2 ? bp2.list() : [], env = sources.depth ? { depth: (x, z) => sources.depth(x, z) } : null;
+      const deepN = env ? births.filter((b) => !b.locked && Math.hypot(b.x - 400, b.z + 400) < 4000 && sources.depth(b.x, b.z) >= src('deepM', 10)).length : 0;
+      rows = hubRows(hubsOn, { births, current: bp2?.current ?? bp2?.chosen ?? null, count: { tessie: deepN } }).map((h) => (h.ref === lens.id ? { ...h, chosen: true } : h));
+    }
+    if (uxApi) rows = rows.filter((r) => r.lit || r.kind === 'hub' || r.kind === 'second' || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
   }
-  const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
+  const depthMemo = new Map();
+  const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && lens.routes && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
   // the entrance's one pending destination ({ id, x, z, name }): an anchorage's or a place's card opened before the boat exists; a start
   // picked after it carries it into play (takeDest); another such card replaces it, closing its own card drops it
@@ -411,10 +456,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (LABEL_OF[r.id]) continue;
       // a pin's name: class A at the entrance (the pins are what the first view is for: every birthplace, so the far zoom keeps them), the
       // lit one first; in play and the hub class B but the lit one
-      if (r.kind === 'birthplace') out.push({ id: `n-${r.id}`, text: r.name, mark: r.mark ?? '', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'water', dx: 13, dy: 0, align: 'left', poi: r.id, altPx: [[0, 19, 'center'], [0, -19, 'center'], [13, 19, 'left'], [13, -19, 'left'], [-13, 0, 'right']] });   // a pin's name: right, else below, above, left before it yields (hover or focus always shows it)
+      if (r.kind === 'birthplace') { const o = lens.id === 'tessie' ? 16 : 13, oy = lens.id === 'tessie' ? 23 : 19;   // her dive spot's ring is wider: its name stands off it
+        out.push({ id: `n-${r.id}`, text: r.name, mark: r.mark ?? '', x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'water', dx: o, dy: 0, align: 'left', poi: r.id, altPx: [[0, oy, 'center'], [0, -oy, 'center'], [o, oy, 'left'], [o, -oy, 'left'], [-o, 0, 'right']] }); }   // a pin's name: right, else below, above, left before it yields (hover or focus always shows it)   // a pin's name: right, else below, above, left before it yields (hover or focus always shows it)
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
+      else if (r.kind === 'hub') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -3, kind: 'land', dx: 21, dy: 0, align: 'left', poi: r.id, altPx: [[0, 27, 'center'], [0, -27, 'center'], [-21, 0, 'right']] });
+      else if (r.kind === 'seen') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -1, kind: 'water', dx: r.form === 'area' ? 0 : 14, dy: 0, align: r.form === 'area' ? 'center' : 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
     }
     return out;
   }
@@ -515,6 +563,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       case 'birthplace': {   // a small compass-point mark; the chosen one brass with a filled heart
         const c = r.lit ? A : I;
         if (r.harbour) { drawHarbourGlyph(g, x, y, HARBOUR_PX, c(0.95), rgba(bg, 0.55)); break; }   // the harbour (a berth start): the cleat in its ring
+        if (lens.id === 'tessie') {   // her dive spot: her small logo in a ring (the chosen one amber)
+          g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.62); g.fill(); g.lineWidth = 1.3; g.strokeStyle = c(0.95); g.stroke();
+          drawTessieGlyph(g, x - tessieGlyphWidth(7.5) / 2, y + 3.9, 7.5, c(0.98), 1.2);
+          break;
+        }
         g.beginPath(); g.arc(x, y, 6.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.55); g.fill();
         g.lineWidth = 1.3; g.strokeStyle = c(0.95); g.beginPath(); g.arc(x, y, 4.6, 0, Math.PI * 2); g.stroke();
         g.beginPath(); for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(x + dx * 4.6, y + dy * 4.6); g.lineTo(x + dx * 8, y + dy * 8); } g.lineWidth = 1; g.stroke();
@@ -553,12 +606,40 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         g.fillStyle = r.found ? rgba(br, 0.95) : rgba(bg, 0.6); g.fill(); g.strokeStyle = rgba(br, r.found ? 1 : 0.9); g.lineWidth = 1.2; g.stroke();
         break;
       }
+      case 'seen': {   // Tessie seen here: the pin (her logo in a quiet ring) or the area (a soft wash with a dashed rim): one form, ?sightings=
+        if (r.form === 'area') {
+          const R = Math.max(14, (r.r || 200) / visView().mpp);
+          const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, rgba(TOKENS.amber, lifted ? 0.42 : 0.34)); gr.addColorStop(1, rgba(TOKENS.amber, lifted ? 0.16 : 0.1));
+          g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
+          g.setLineDash([4, 5]); cased(lifted ? 0.85 : 0.6, 1.1); g.setLineDash([]);
+          return;
+        }
+        g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.lineWidth = 1; g.strokeStyle = I(0.32); g.stroke();
+        g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.5); g.fill(); g.lineWidth = 1.1; g.strokeStyle = I(0.7); g.stroke();
+        drawTessieGlyph(g, x - tessieGlyphWidth(7.5) / 2, y + 3.9, 7.5, I(0.85), 1.1);
+        break;
+      }
+      case 'hub': {   // the overview's activity disc: its mark in a ring (the chosen activity's amber)
+        const c = r.chosen ? A : I;
+        g.beginPath(); g.arc(x, y, 13, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.86); g.fill(); g.lineWidth = 1.6; g.strokeStyle = c(0.95); g.stroke();
+        if (r.ref === 'tessie') drawTessieGlyph(g, x - tessieGlyphWidth(9.5) / 2, y + 5, 9.5, c(1), 1.3);
+        else { g.beginPath(); g.moveTo(x - 0.5, y - 7); g.lineTo(x - 0.5, y + 4); g.moveTo(x + 0.8, y - 6); g.lineTo(x + 5.5, y + 2.6); g.lineTo(x + 0.8, y + 2.6); g.closePath(); g.moveTo(x - 1.8, y - 4); g.lineTo(x - 5.2, y + 2.6); g.lineTo(x - 1.8, y + 2.6); g.closePath();
+          g.moveTo(x - 6.5, y + 4.8); g.lineTo(x + 6.5, y + 4.8); g.lineWidth = 1.3; g.strokeStyle = c(1); g.stroke(); }
+        break;
+      }
+      case 'second': {   // the boat while you are Tessie: the sloop's outline at 0.7 size, quiet ink, no vector
+        g.save(); g.translate(x, y); g.rotate(r.heading ?? 0);
+        sloopPath(g, (touchNow ? 1.5 : 1.3) * 0.7);
+        g.strokeStyle = rgba(bg, 0.5); g.lineWidth = 3; g.stroke(); g.strokeStyle = I(0.55); g.lineWidth = 1.3; g.stroke();
+        g.restore();
+        break;
+      }
       case 'raceMark': { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = rgba([255, 106, 26], 0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke(); break; }
       case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.setLineDash([3, 4]); cased(0.6, 1); g.setLineDash([]); return;
       case 'channel': if (!lifted) return; break;
       default: { g.beginPath(); g.rect(x - 1.6, y - 1.6, 3.2, 3.2); cased(0.85, 1); }
     }
-    if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : 11.5) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
+    if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : lens.id === 'tessie' ? 13 : 11.5) : r.kind === 'racePin' ? 13 : r.kind === 'hub' ? 17 : r.kind === 'seen' ? 17 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
   }
   // the scale bar's length in nautical miles (the nearest of ¼, ½, 1 … to 110 px) and its place, with north beside it, bottom-right
   function scaleGeo(mpp) {
@@ -648,18 +729,18 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (pa <= 0 || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
-      const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
+      const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1, hub: 1, second: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
       drawPoi(g, r, x, y, I, A, bg, hot(r.id), K);
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
-      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5 }[r.kind];   // a point's own mark, kept clear of names
+      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : r.kind === 'seen' && r.form === 'area' ? 0 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 5, hub: 14, seen: 10, second: 8 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
     firstPoiDraw = false;
     // the boat reserves no room: names, pins and anchorages keep their own spots; she and her words are drawn light over them
-    const b = boat();
+    const b = who(), pl = player();
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
@@ -715,16 +796,17 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (b) {
       v.toPx(b.x, b.z, P);
       const hd = b.heading ?? 0, [hx, hy] = v.dirPx(hd), [cx, cy] = v.dirPx(b.cog ?? hd), vv = ((b.sog ?? 0) * 60) / mpp;
-      if (vv > 3 && ownBoat) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
-      if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
+      if (vv > 3 && ownBoat && lens.vector && !pl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
+      if (pl) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy)); drawTessieTop(g, touchNow ? 1.5 : 1.3, bg, A); g.restore(); }   // Tessie from above, turning with her heading
+      else if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
       const k = touchNow ? 1.5 : 1.3;
-      g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
+      sloopPath(g, k);
       g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.6; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.6; g.stroke();
       g.restore(); }   // ownBoat false: the map's boat layer (mapBoat.js) draws her, her heading and her wake instead
       if (b.far) { g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = P[1] < H / 2 ? P[1] + 26 : P[1] - 26; g.lineWidth = 3; g.strokeStyle = rgba(bg, 0.85); g.strokeText(`${b.km} km ${b.dir} ›`, P[0], ty); g.fillStyle = A(0.95); g.fillText(`${b.km} km ${b.dir} ›`, P[0], ty); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }   // past the chart's edge: how far, which way
     }
     // the wind: one quiet arrow in the top-left corner (past the owner's inset), the knots beside it in tabular numerals at 60 %
-    const tw = b?.trueWind, wind = src('wind', null) ?? (tw ? { fromRad: (b.heading ?? 0) + tw.angle, kn: tw.speed / 0.514444 } : null);
+    const tw = lens.wind ? b?.trueWind : null, wind = lens.wind ? (src('wind', null) ?? (tw ? { fromRad: (b.heading ?? 0) + tw.angle, kn: tw.speed / 0.514444 } : null)) : null;
     if (wind) {
       const ax = ins.left + 30, ay = ins.top + 30, [ux, uy] = v.dirPx(wind.fromRad), L2 = 18;
       const bx = ax + ux * L2 / 2, by = ay + uy * L2 / 2, hx = ax - ux * L2 / 2, hy = ay - uy * L2 / 2, px = -uy, py = ux;
@@ -759,7 +841,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const r = rowById(selId);
     if (!r) { closeCard(); return; }
     const v = visView(); v.toPx(r.x, r.z, P);
-    const cw = card.offsetWidth || 220, ch = card.offsetHeight || 110, b = boat();
+    const cw = card.offsetWidth || 220, ch = card.offsetHeight || 110, b = who();
     let x = P[0] + 14, y = clamp(P[1] - 20, 8, Math.max(8, H - ch - 8));
     const covers = (xx) => { if (!b) return false; const q = v.toPx(b.x, b.z, [0, 0]); return q[0] > xx - 12 && q[0] < xx + cw + 12 && q[1] > y - 12 && q[1] < y + ch + 12; };
     if (x + cw > W - ins.right - 8 || covers(x)) x = P[0] - 14 - cw;
@@ -797,7 +879,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function whereTo(kinds, n = 0, sailFirst = true) {
     if (!kinds) { closeCard(); return false; }
     refreshRows();
-    const b = boat(), at = litAt(), ref = b ? { x: b.x, z: b.z } : at ?? { x: view.cx, z: view.cz };
+    const b = who(), at = litAt(), ref = b ? { x: b.x, z: b.z } : at ?? { x: view.cx, z: view.cz };
     const r = nearestOf(rows, kinds, ref, n, n > 0 ? selId : null);   // a later tap never reopens the card open now
     if (!r) { closeCard(); return false; }
     const q = visView().toPx(r.x, r.z, [0, 0]);
@@ -872,9 +954,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const land = Number.isFinite(d) && d <= 0, shoal = Number.isFinite(d) && d > 0 && d < 2;
     // Cruise: its navigator's one mark (no route). Sail (owner, 2026-12-01, Google-Maps-like): no route, Sail here · Plan route;
     // a planned route, Add stop · Make this the destination; sailing (a route under way or the Sail-here mark), Add stop · New destination
-    const acts = sailHereOn() ? routeActs() : ['waterTarget'];   // Cruise: its navigator's one mark (no route)
+    const acts = sailHereOn() ? routeActs() : lens.routes ? ['waterTarget'] : [];   // Cruise: its navigator's one mark (no route); Tessie: the depth only
+    const thin = !lens.routes && Number.isFinite(d) && d > 0 && d < src('deepM', 10) ? ' Too shallow for her.' : '';
     waterRow = { id: 'water', kind: 'water', x, z, name: land ? 'The shore' : shoal ? 'Shallows' : 'Open water',
-      line: !Number.isFinite(d) ? '' : land ? 'Dry land.' : `${d < 10 ? d.toFixed(1) : Math.round(d)} m of water.`, actions: acts };
+      line: !Number.isFinite(d) ? '' : land ? 'Dry land.' : `${d < 10 ? d.toFixed(1) : Math.round(d)} m of water.${thin}`, actions: acts };
     openCard(waterRow);
     return true;
   }
@@ -886,7 +969,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hitR = () => (touch() ? HIT_PX.touch : uxApi ? UX.snapPx : HIT_PX.mouse);   // with ux: a click takes the point the reading snapped to
   const local = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // the boat on the play map: a press on her resumes sailing from where she is (the page's close, as Esc); a pointer cursor over her
-  const boatHit = (px, py) => { const b = curMode === 'play' ? boat() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
+  const boatHit = (px, py) => { const b = curMode === 'play' ? who() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
   const rowHitR = (row) => (row.kind === 'anchorage' ? HIT_PX.anchorage[touch() ? 'touch' : 'mouse'] : null);   // the anchorage: about its glyph, the same px at every zoom
   const hitAt = (px, py) => hitTest(rows, (x, z, o) => visView().toPx(x, z, o), px, py, hitR(), view.mpp, maxClass(), rowHitR);
   function setHover(r) { const id = r?.id ?? null; if (id === hover) return; hover = id; cv.style.cursor = id ? 'pointer' : ''; dirty = true; emit('hover', r ?? null); }
@@ -1061,9 +1144,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     stepEdge(dt);
     stepKeys(dt);
     if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns() }); dirty = true; } }
-    const rcWant = !following && !!boat();
+    const rcWant = !following && !!who();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
-    if (dirty || animating || fadingNow || (boat() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
+    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); if (uxApi?.legendOpen) uxApi.paintLegend(); }   // the frame's whole cost (the points, the draw) in stats()
     raf = requestAnimationFrame(frame);
   }
   let fadingNow = false;
@@ -1109,11 +1192,31 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let uxApi = null, uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
-      ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo }, ux);
+      ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
+      // the legend: the kinds the chart draws now (its shown points), the player's mark and the quiet boat; each row's mark drawn as the chart draws it
+      legend: () => legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', seenForm: src('seenForm', 'pin') }),
+      legendMark }, ux);
+    uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
   refreshRows();
+
+  // a legend row's mark at (x, y) on a small canvas, in the chart's own drawing (navy disc, cream ink, amber for you)
+  function legendMark(g, id, x, y) {
+    const I = (a) => rgba(NAVY, a), A = (a) => rgba([196, 128, 20], a), bg = SAND, row = { id: 'lg', x: 0, z: 0 };   // on the legend's paper: navy ink, the amber darkened to read on it
+    g.save();
+    if (id === 'you-sloop') { g.translate(x, y); sloopPath(g, 1.15); g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 3.4; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.5; g.stroke(); }
+    else if (id === 'you-tessie') { g.translate(x, y); drawTessieTop(g, 1.15, NAVY, (a) => rgba(TOKENS.amber, a)); }
+    else {
+      const kind = { dive: 'birthplace', seenArea: 'seen' }[id] ?? id, was = lens;
+      if (id === 'dive') lens = LENSES.tessie; else if (id === 'birthplace') lens = LENSES.sail;
+      if (id !== 'seenArea') drawPoi(g, { ...row, kind, form: 'pin', r: 0, ref: 'boat', heading: 0, colour: 'green', no: 1 }, x, y, I, A, bg, false);
+      else { g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fillStyle = rgba(TOKENS.amber, 0.18); g.fill(); g.setLineDash([3, 3]); g.strokeStyle = rgba(bg, 0.8); g.lineWidth = 1.2; g.stroke(); g.setLineDash([]); }
+      lens = was;
+    }
+    g.restore();
+  }
 
   const api = {
     el,
@@ -1135,6 +1238,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (animate) glide(to, duration ?? CHART_TIMING.zoomS, smoothing); else setViewNow(to);
     },
     setOwnBoat(on) { ownBoat = !!on; dirty = true; },
+    // the activity's lens (chartLenses.js): its pins, pills, mark and verb; the map screen glides to its frame
+    setLens(l) {
+      const next = l ?? LENSES.sail; if (next === lens) return;
+      lens = next; closeCard(); uxApi?.setPills?.(lens.pills); refreshRows(); dirty = true;
+      rc.title = lens.glyph === 'tessie' ? 'Back to Tessie (Home)' : 'Back to the boat (Home)'; rc.setAttribute('aria-label', lens.glyph === 'tessie' ? 'Back to Tessie' : 'Back to the boat');
+    },
+    get lens() { return lens; },
+    setHubs(list) { hubsOn = Array.isArray(list) ? list : []; refreshRows(); dirty = true; },   // the listed lenses: their overview discs
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
     recentre,
@@ -1171,7 +1282,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+      return { lens: lens.id, overview: rows.some((r) => r.kind === 'hub'), legend: uxApi?.legendOpen ? legendRows({ kinds: [...new Set(drawn.pois.map((p) => p.kind))], lens, player: !!who() && curMode === 'play', second: secondOn() && curMode === 'play', seenForm: src('seenForm', 'pin') }).map((r) => r.word) : null, pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
         ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },

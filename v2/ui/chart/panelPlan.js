@@ -225,7 +225,7 @@ ${P} .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}`;
 
-export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, deepAt = null, route = null, boatAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, onLens = null, deepAt = null, route = null, boatAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
   if (!root) return null;
   if (!doc.getElementById('lk-panelplan-css')) { const s = doc.createElement('style'); s.id = 'lk-panelplan-css'; s.textContent = PLAN_CSS + '\n' + PLATES_CSS; doc.head.appendChild(s); }
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
@@ -384,6 +384,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     }
     paint();
     services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in)
+    onLens?.(boat, { quiet });   // the chart's lens follows the activity (mapScreen.js: the glide to its frame)
   }
   services?.provide?.('vesselPick', { get: () => boat, set: (id, o) => setBoat(id, o) });
   // Dive in at the entrance: Sail is the mode under her (selected first, then the go button's own press starts it)

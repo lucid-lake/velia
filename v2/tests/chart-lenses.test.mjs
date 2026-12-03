@@ -1,0 +1,96 @@
+// The chart's lenses (v2/ui/chart/chartLenses.js): each activity a lens on the one chart, with its frame, its two pills, its pins and
+// its one card verb; the overview's discs; the legend lists only what the chart draws. Behaviour only: the module's output.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LENSES, lensOf, lensRows, frameBox, hubRows, legendRows, OVERVIEW_MPP } from '../ui/chart/chartLenses.js';
+import { buildPois, ACTION_WORDS } from '../ui/chart/chartModel.js';
+import { barLayers, layerOf, LAYERS } from '../ui/chart/mapUx.js';
+
+const births = [
+  { id: 'fannette', name: 'Off Fannette', x: 210, z: 50, mark: 'tessie' },
+  { id: 'narrows', name: 'The narrows', x: 800, z: -910 },
+  { id: 'harbour', name: 'Lakeside Marina', x: 12897, z: -553, berth: true },
+];
+const depthOf = { '210|50': 59, '800|-910': 31, '12897|-553': 3 };
+const env = (deepM = 10) => ({ depth: (x, z) => depthOf[`${Math.round(x)}|${Math.round(z)}`] ?? 40, deepM });
+const src = { birthplaces: births, current: 'fannette', anchorages: [{ x: 500, z: -300, name: 'North cove', depth: 8 }], places: [{ id: 'vikingsholm', name: 'Vikingsholm', x: -549, z: 217 }], aids: [{ id: 'g1', x: 900, z: -800, number: '1', colour: 'green' }] };
+
+test('lensOf: the panel\'s activity ids map to a lens; Sail is the default', () => {
+  assert.equal(lensOf('halcyon'), LENSES.sail);
+  assert.equal(lensOf('boat'), LENSES.sail);
+  assert.equal(lensOf('tessie'), LENSES.tessie);
+  assert.equal(lensOf(undefined), LENSES.sail);
+  for (const L of Object.values(LENSES)) assert.equal(L.pills.length, 2, `${L.id} has two pills`);
+  assert.deepEqual(LENSES.tessie.pills.map((p) => p.word), ['Dive spots', 'Sightings']);
+  assert.deepEqual(LENSES.sail.pills.map((p) => p.word), ['Starts', 'Anchorages']);
+});
+
+test('the Sail lens leaves the chart\'s rows as they were', () => {
+  const rows = buildPois(src, { mode: 'play' });
+  assert.equal(lensRows(rows, LENSES.sail, env()), rows);
+});
+
+test('the Tessie lens: deep starts only, each with "Dive in here"; no anchorage, buoy or Sail verb', () => {
+  for (const mode of ['entrance', 'play']) {
+    const rows = lensRows(buildPois(src, { mode }), LENSES.tessie, env(), mode);
+    const bps = rows.filter((r) => r.kind === 'birthplace');
+    assert.deepEqual(bps.map((r) => r.ref).sort(), ['fannette', 'narrows'], `${mode}: the 3 m marina is not hers`);
+    for (const r of bps) { assert.equal(r.action, 'swim'); assert.equal(r.actions, undefined, 'one verb (no Be Tessie, no Sail from here)'); }
+    assert.equal(ACTION_WORDS.swim, 'Dive in here');
+    assert.ok(!rows.some((r) => r.kind === 'anchorage' || r.kind === 'buoy'), `${mode}: no Sail marks`);
+    assert.ok(!rows.some((r) => ['sail', 'target', 'anchor', 'race', 'startNear'].includes(r.action)), `${mode}: no Sail action`);
+    assert.ok(rows.some((r) => r.kind === 'place' && r.action === null), 'a place keeps its card, with no action');
+  }
+});
+
+test('the depth threshold is read from deepM, not a second literal', () => {
+  const rows = buildPois(src, { mode: 'play' });
+  assert.deepEqual(lensRows(rows, LENSES.tessie, env(40)).filter((r) => r.kind === 'birthplace').map((r) => r.ref), ['fannette']);
+  assert.equal(lensRows(rows, LENSES.tessie, env(60)).filter((r) => r.kind === 'birthplace').length, 0);
+});
+
+test('the boat as her quiet second mark: "Back to the boat" in play, a card only at the entrance', () => {
+  assert.equal(LENSES.tessie.actions('second', 'play'), 'backToBoat');
+  assert.equal(LENSES.tessie.actions('second', 'entrance'), null);
+  assert.equal(ACTION_WORDS.backToBoat, 'Back to the boat');
+});
+
+test('Sightings: a seen row in either form, a card with no Sail verb', () => {
+  for (const form of ['pin', 'area']) {
+    const rows = lensRows(buildPois({ seen: [{ x: 300, z: -130, r: 200, form, name: 'Seen here' }] }), LENSES.tessie, env());
+    assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'seen'); assert.equal(rows[0].form, form); assert.equal(rows[0].action, null);
+  }
+});
+
+test('frameBox: Emerald Bay fills what the panel leaves, about 3 m a pixel at 1280 x 720', () => {
+  const v = frameBox(LENSES.tessie.frame, { w: 1280, h: 720, insets: { left: 300 }, range: { min: 1.2, max: 160 } });
+  assert.ok(v.mpp > 2 && v.mpp < 4, `mpp ${v.mpp}`);
+  const freeCx = v.center.x + ((300 + 24 - 24) / 2) * v.mpp;   // the free part's centre: the panel pushes it east
+  assert.ok(Math.abs(freeCx - 400) < 1, 'the bay is centred in the free part');
+  const B = LENSES.tessie.frame, halfW = ((1280 - 300 - 48) / 2) * v.mpp;
+  assert.ok(B.x1 - B.x0 <= 2 * halfW + 1, 'the whole bay is in view');
+});
+
+test('the overview: one disc per listed activity, each choosing its activity', () => {
+  const hubs = hubRows([LENSES.sail, LENSES.tessie], { births, current: 'fannette', count: { tessie: 2 } });
+  assert.deepEqual(hubs.map((h) => [h.ref, h.action]), [['boat', 'chooseSail'], ['tessie', 'chooseTessie']]);
+  assert.equal(hubs[1].line, 'Emerald Bay · 2 dive spots');
+  assert.ok(Math.hypot(hubs[0].x - hubs[1].x, hubs[0].z - hubs[1].z) > 40 * OVERVIEW_MPP, 'the two discs stand apart at the overview');
+  assert.equal(ACTION_WORDS.chooseTessie, 'Choose Tessie');
+});
+
+test('the legend lists only what is drawn, in the lens\'s words', () => {
+  assert.deepEqual(legendRows({ kinds: ['birthplace', 'anchorage'], lens: LENSES.sail }).map((r) => r.id), ['birthplace', 'anchorage']);
+  assert.deepEqual(legendRows({ kinds: ['birthplace', 'seen', 'second'], lens: LENSES.tessie, player: true, second: true }).map((r) => r.id), ['you-tessie', 'second', 'dive', 'seen']);
+  assert.deepEqual(legendRows({ kinds: ['seen'], lens: LENSES.tessie, seenForm: 'area' }).map((r) => r.id), ['seenArea']);
+  assert.deepEqual(legendRows({ kinds: [], lens: LENSES.sail }), []);
+});
+
+test('the bar\'s chips follow the lens; Races joins only Sail\'s', () => {
+  assert.deepEqual(barLayers(true).map((l) => l.id), ['birthplaces', 'anchorages', 'races']);
+  assert.deepEqual(barLayers(true, LENSES.tessie.pills).map((l) => l.id), ['dive', 'seen']);
+  assert.equal(barLayers(false, LAYERS).length, 2);
+  assert.equal(layerOf('seen', LENSES.tessie.pills), 'seen');
+  assert.equal(layerOf('anchorage', LENSES.tessie.pills), null);
+  assert.equal(layerOf('anchorage'), 'anchorages');
+});

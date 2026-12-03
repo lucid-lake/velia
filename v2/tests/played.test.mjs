@@ -91,7 +91,7 @@ test('Tessie\'s row adds her to the seam (play as Tessie on): swap, camera, pose
   assert.equal(player.bubbles(0.1), null);
   assert.deepEqual(player.swap('tessie', 'menu'), { ok: true, entry: 'menu' });
   assert.equal(player.as, 'tessie'); assert.equal(player.played, true);
-  assert.deepEqual(player.pose(), { x: 5, z: 6 });   // her head (the spine's first frame)
+  { const q = player.pose(); assert.deepEqual({ x: q.x, z: q.z }, { x: 5, z: 6 }); assert.ok(Number.isFinite(q.heading) && Number.isFinite(q.depth)); }   // her head (the spine's first frame), with her heading and depth for the chart's mark
   assert.deepEqual(player.camera(1 / 60, cam, [0.1, 0]).pos, [5, -1, 6]);
   assert.equal(player.bubbles(0.1).N, 2);
   assert.deepEqual(player.threat(), { x: 5, z: 6 });
