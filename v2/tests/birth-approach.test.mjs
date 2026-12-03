@@ -1,63 +1,101 @@
 // A start's approach (the shore starts: Off Tahoe City, Zephyr Cove, Sand Harbor): with the shallow-water assist on she is born
-// heading in toward the row's scene on a sailing angle (a heading whose bear-away is clean), keeps it until the assist (or the
-// opening's own guard) bears her away, and the opening watches her course after the turn; with the assist off she starts on the
-// reach rule, watched the same way. The opening yields at once to any input. Behaviour: the real boat sim on each start's own level.
-// The sweep over every wind, speed and assist setting: birth-approach-sweep-*.test.mjs (one file a start, run side by side).
+// heading in toward the row's scene, on a heading whose straight run in and whose bear-away (the assist's own, replayed) are clear
+// in the boat's worst case; the assist alone bears her away. No heading passes, or the assist off: the reach rule, exactly main's.
+// The opening yields its camera to any input at once. The sweep over every wind and speed: birth-approach-sweep-*.test.mjs; the
+// worst-case table against the physics: birth-approach-turns.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { birthPose, createBirthplaces, BIRTH } from '../sim/birthplace.js';
-import { bearAwayHeading, sweptTurn, assistOn } from '../sim/birthApproach.js';
+import { approachClear, assistOn, createOpening, worstCase, TURNS } from '../sim/birthApproach.js';
 import { createBirthCam } from '../sim/birthCam.js';
-import { W, ROWS, SHORE, base, depthOf, bearing, wrap180, WINDS, roomAhead, sail, poseFor } from './helpers/birthSweep.mjs';
+import { W, ROWS, SHORE, base, depthOf, bearing, wrap180, poseFor, sail, stubCam } from './helpers/birthSweep.mjs';
 
-test('the three shore starts carry `approach`; the other starts keep the reach rule, unchanged', () => {
+const MAIN = JSON.parse(readFileSync(new URL('./fixtures/birth-reach-main.json', import.meta.url), 'utf8')).poses;
+const KEYS = new Set(['id', 'x', 'z', 'headingDeg', 'speed', 'tack', 'offWindDeg', 'blocked', 'camYawDeg', 'rule', 'camHoldS', 'camShot']);
+
+test('the three shore starts carry `approach`; no other start ever heads in', () => {
   for (const r of ROWS) assert.equal(!!r.approach, SHORE.includes(r.id), r.id);
-  for (const r of ROWS.filter((x) => !SHORE.includes(x.id) && !x.berth)) for (const w of WINDS) assert.notEqual(birthPose(r, { windDeg: w, depthAt: base.depthAt }).rule, 'approach', r.id);
+  for (const r of ROWS.filter((x) => !SHORE.includes(x.id) && !x.berth)) for (let w = 0; w < 360; w += 5) assert.notEqual(birthPose(r, { windDeg: w, depthAt: base.depthAt, approachOk: () => true }).rule, 'approach', r.id);
 });
 
-test('at birth she heads in toward the scene, on a sailing angle, with keel-safe water ahead', () => {
-  for (const id of SHORE) for (const w of WINDS) {
-    const row = ROWS.find((r) => r.id === id), p = birthPose(row, { windDeg: w, depthAt: depthOf[id] });
+test('the assist off: every start\'s pose is main\'s reach rule, every wind (5° steps)', () => {
+  for (const r of ROWS.filter((q) => !q.berth)) {
+    const depthAt = SHORE.includes(r.id) ? depthOf[r.id] : base.depthAt;
+    for (let i = 0, w = 0; w < 360; w += 5, i++) {
+      const p = SHORE.includes(r.id) ? poseFor(r.id, w, false) : birthPose(r, { windDeg: w, depthAt });
+      assert.deepEqual([p.headingDeg, p.tack, p.camYawDeg, p.blocked, p.rule], MAIN[r.id][i], `${r.id} in ${w}°`);
+      for (const k of Object.keys(p)) assert.ok(KEYS.has(k), `${r.id} in ${w}°: a new field ${k}`);
+    }
+  }
+  // the service with the assist off (main.js: approachOk → null) gives the same pose
+  const bp = createBirthplaces({ waters: W, windAt: () => 200, depthAt: depthOf['sand-harbor'], place: () => {}, approachOk: () => null });
+  assert.equal(bp.pose('sand-harbor').headingDeg, MAIN['sand-harbor'][200 / 5][0]);
+});
+
+test('an approach heads toward the scene: within 40° of its bearing, 60 to 150° off the wind, its run vetted clear', () => {
+  let n = 0;
+  for (const id of SHORE) for (const ws of [3, 6, 12]) for (let w = 0; w < 360; w += 5) {
+    const row = ROWS.find((r) => r.id === id), p = poseFor(id, w, true, ws);
+    if (p.rule !== 'approach') { assert.deepEqual([p.headingDeg, p.rule], [MAIN[id][w / 5][0], MAIN[id][w / 5][4]], `${id} ${w}°: no approach, main's reach`); continue; }
+    n++;
     const toLook = bearing(row.x, row.z, row.look[0], row.look[1]);
-    assert.equal(p.rule, 'approach', `${id} ${w}°`);
-    assert.ok(Math.abs(wrap180(p.headingDeg - toLook)) <= 20, `${id} ${w}°: heading ${p.headingDeg.toFixed(0)}, the scene at ${toLook.toFixed(0)}`);
-    assert.ok(p.offWindDeg >= BIRTH.approach.minOffDeg && p.offWindDeg <= BIRTH.approach.maxOffDeg, `${id} ${w}°: ${p.offWindDeg.toFixed(0)}° off the wind`);
-    assert.ok(roomAhead(depthOf[id], p.x, p.z, p.headingDeg) >= BIRTH.approach.roomM, `${id} ${w}°: room ahead`);
-    assert.ok(Number.isFinite(p.awayDeg), `${id} ${w}°: the reach rule's clear heading kept for the guard`);
+    assert.ok(Math.abs(wrap180(p.headingDeg - toLook)) <= BIRTH.approach.maxTurnDeg + 1e-6, `${id} ${w}°: heading ${p.headingDeg.toFixed(0)}, the scene at ${toLook.toFixed(0)}`);
+    assert.ok(p.offWindDeg >= BIRTH.approach.minOffDeg - 1e-6 && p.offWindDeg <= BIRTH.approach.maxOffDeg + 1e-6, `${id} ${w}°: ${p.offWindDeg.toFixed(0)}° off`);
   }
+  assert.ok(n > 0, 'some wind gives an approach');
 });
 
-test('she keeps heading in, then the shallow-water assist (or the guard) bears her away in keel-safe water (simulated, both winds)', () => {
-  for (const id of SHORE) for (const w of WINDS) {
-    const r = sail(id, w);
+test('the vet: a clear run in passes; a mark on the line, a mark where she turns, the shore too near, light air or a heading she cannot turn from fail', () => {
+  // a straight shore 400 m east (2 m of water past it, 30 m short of it), the wind from 30° west of north: heading east is 120° off
+  const depthAt = (x) => (x > 400 ? 2 : 30), at = { x: 0, z: 0, headingDeg: 90, windFrom: -30, windMs: 6, depthAt };
+  assert.equal(approachClear({ ...at, marks: [] }), true, 'clear');
+  assert.equal(approachClear({ ...at, marks: [[150, 10]] }), false, 'a ball 10 m off her line');
+  assert.equal(approachClear({ ...at, marks: [[150, 30]] }), true, 'a ball 30 m off her line, far from where she turns');
+  assert.equal(approachClear({ ...at, marks: [[340, 40]] }), false, 'a boat 40 m off where the assist turns her');
+  assert.equal(approachClear({ ...at, depthAt: (x) => (x > 50 ? 2 : 30), marks: [] }), false, 'the shore inside the assist\'s reach and her turning circle');
+  assert.equal(approachClear({ ...at, windMs: 1, marks: [] }), false, 'too light for the assist\'s look');
+  assert.equal(worstCase(105).turnM, null);
+  assert.equal(approachClear({ ...at, windFrom: -15, marks: [] }), false, '105° off: in a blow she cannot finish the turn (TURNS)');
+  assert.equal(approachClear({ ...at, windFrom: 0, marks: [] }), false, '90° off: her turn\'s 9 s lag in a blow carries her onto the steep shore');
+});
+
+test('the worst-case table: every row in the approach\'s range and the assist\'s new headings, top speed and turning circle from the physics', () => {
+  assert.deepEqual(TURNS.rows.map((r) => r[0]), Array.from({ length: 25 }, (_, i) => 60 + i * 5));
+  for (const r of TURNS.rows) { assert.ok(r[1] > 0); if (r[2] != null) assert.ok(r[2] > 0 && r[3] > 0 && r[4] > 0, `${r[0]}°`); }
+  assert.equal(Math.max(...TURNS.winds), 12, 'up to 12 m/s');
+});
+
+test('each shore start heads in and the assist bears her away in keel-safe water (simulated, a wind that gives an approach)', () => {
+  for (const id of ['zephyr-cove', 'sand-harbor']) {
+    const w = Array.from({ length: 72 }, (_, i) => i * 5).find((x) => poseFor(id, x, true, 6).rule === 'approach');
+    const r = sail(id, w, { ws: 6 });
     assert.equal(r.pose.rule, 'approach', `${id} ${w}°`);
-    assert.equal(r.aground, false, `${id} ${w}°: aground`);
-    assert.ok(r.minDepth >= BIRTH.keelM, `${id} ${w}°: least depth ${r.minDepth.toFixed(1)} m`);
-    assert.ok(r.endWhy === 'assist' || r.endWhy === 'guard', `${id} ${w}°: ended by ${r.endWhy}`);
-    assert.ok(r.endAt >= 2, `${id} ${w}°: held the approach ${r.endAt?.toFixed(1)} s before the bear-away`);
-    console.log(`# ${id} wind ${w}°: heading ${r.pose.headingDeg.toFixed(0)}°, borne away (${r.endWhy}) after ${r.endAt.toFixed(1)} s and ${r.endDist.toFixed(0)} m, watched to ${r.freeAt?.toFixed(0)} s, least depth ${r.minDepth.toFixed(1)} m, nearest moored boat or ball ${r.minMark.toFixed(0)} m, nearest boulder ${r.minRock.toFixed(0)} m`);
+    assert.equal(r.endWhy, 'assist', `${id} ${w}°: ended by ${r.endWhy}`);
+    assert.ok(r.endAt >= 2, `${id} ${w}°: held the approach ${r.endAt?.toFixed(1)} s`);
+    assert.ok(!r.aground && r.minDepth >= BIRTH.keelM, `${id} ${w}°: least depth ${r.minDepth.toFixed(1)} m`);
+    assert.equal(r.O.stale(), true, 'borne away: a bear-away under the home card is stale (the entry puts her back)');
+    console.log(`# ${id} wind ${w}° at 6 m/s: heading ${r.pose.headingDeg.toFixed(0)}°, borne away after ${r.endAt.toFixed(1)} s and ${r.endDist.toFixed(0)} m, least depth ${r.minDepth.toFixed(1)} m, nearest moored boat or ball ${r.minMark.toFixed(0)} m, boulder ${r.minRock < 1e4 ? r.minRock.toFixed(0) + ' m' : '-'}`);
   }
 });
 
-test('the swept turn: a heading whose arc crosses a moored boat loses to one whose arc is clear', () => {
-  // heading east (90°) at a shoal 40 m ahead, the wind from the north: the shortest clean bear-away turns right (south, then west);
-  // a boat 20 m off her starboard bow sits on that arc, so she turns left instead
-  const depthAt = (x) => (x > 40 ? 1 : 30), wind = 0, boat = [[25, 20]];
-  assert.equal(sweptTurn(0, 0, 90, 210, { depthAt, marks: boat }), null, 'the right turn sweeps the boat');
-  assert.ok(sweptTurn(0, 0, 90, 300, { depthAt, marks: boat }), 'the left turn is clear');
-  const free = bearAwayHeading({ x: 0, z: 0, headingDeg: 90, windFrom: wind, depthAt, marks: [] });
-  const kept = bearAwayHeading({ x: 0, z: 0, headingDeg: 90, windFrom: wind, depthAt, marks: boat });
-  assert.ok(wrap180(free - 90) > 0, `with nothing abeam she turns right (${free}°)`);
-  assert.ok(wrap180(kept - 90) < 0, `with the boat on her starboard bow she turns left (${kept}°)`);
-});
-
-test('a steep shore ahead: the near-straight heading does not win on its short arc; she turns away', () => {
-  // water under the floor 22 m ahead: every big turn's 30 m arc reaches it, and so does the straight line within the guard's 30 m
-  const depthAt = (x) => (x > 22 ? 1 : 30);
-  const h = bearAwayHeading({ x: 0, z: 0, headingDeg: 90, windFrom: 0, depthAt, marks: [] });
-  assert.ok(Math.abs(wrap180(h - 90)) >= 90, `she turns away from the shore (${h}°)`);
+test('input yields at once: a hand ends the approach and yields the camera; a drag yields the camera and leaves the approach', () => {
+  const id = 'sand-harbor', w = Array.from({ length: 72 }, (_, i) => i * 5).find((x) => poseFor(id, x, true, 4).rule === 'approach');
+  const r = sail(id, w, { steerAt: 0.5, secs: 3 });
+  assert.equal(r.endWhy, 'hand');
+  assert.ok(r.endAt <= 0.5 + 1.5 / 60, `ended at ${r.endAt.toFixed(2)} s`);
+  assert.ok(r.cam.yields >= 1, 'the camera yielded');
+  assert.equal(r.O.stale(), false, 'a hand: she is the player\'s, never put back');
+  const pose = poseFor(id, w, true, 4);
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind: { sample: (x, z, t) => steadyWind(4, w)(x, z, t) }, start: pose });
+  const cam = stubCam(), O = createOpening({ B, cam }); O.set(pose);
+  assert.equal(O.step({ orbit: [0.2, 0] }), null);
+  assert.equal(cam.yields, 1, 'a drag yields the camera');
+  assert.equal(O.approaching, true, 'the approach goes on');
+  const cam2 = stubCam(), O2 = createOpening({ B, cam: cam2, viewK: () => 1 }); O2.set(pose); O2.step({});
+  assert.equal(cam2.yields, 1, 'another view yields the camera');
 });
 
 test('the page\'s own re-place of a start is silent: its moved event says so (main.js leaves the logbook alone)', async () => {
@@ -79,13 +117,6 @@ test('the assist\'s state for the start rule: Sail\'s switch once mounted, else 
   assert.equal(assistOn(null, { shoal: '1' }, set(false)), true);
   assert.equal(assistOn({ on: false }, { shoal: '1' }, set(true)), false);
   assert.equal(assistOn({ on: true }, { shoal: '0' }, set(false)), true);
-  for (const id of SHORE) assert.notEqual(poseFor(id, 15, false).rule, 'approach', `${id}: the assist off keeps the reach rule`);
-});
-
-test('a hand on the helm during the approach ends it at once: she is the player\'s', () => {
-  const r = sail('sand-harbor', 15, { steerAt: 0.5, secs: 3 });
-  assert.equal(r.endWhy, 'hand');
-  assert.ok(r.endAt <= 0.6, `ended at ${r.endAt.toFixed(2)} s`);
 });
 
 test('the opening camera yields to input at once: the follow chase on, a framed shot handed over within 0.35 s', () => {
@@ -102,7 +133,6 @@ test('the opening camera yields to input at once: the follow chase on, a framed 
   for (let i = 0; i < 22; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); cam.step(null); }
   assert.equal(cam.active, false, 'the shot gone within 0.37 s');
   assert.deepEqual(cam.frame(c), c, 'the follow view untouched');
-  // a glance without a shot: gone on the input's frame
   const B2 = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind: { sample: (x, z, t) => steadyWind(4, 15)(x, z, t) }, start: pose });
   const cam2 = createBirthCam({ B: B2, holdS: 30, headless: true });
   cam2.set({ ...pose, camShot: undefined, camYawDeg: 40, camHoldS: 30 });

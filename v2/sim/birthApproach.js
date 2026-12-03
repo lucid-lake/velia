@@ -1,216 +1,150 @@
-// A start's approach (a row's `approach`: sim/birthplace.js rule 'approach'): she is born heading in toward the shore's scene and
-// keeps that heading until something bears her away. It runs only with the shallow-water assist on (birthPose approach), and only on
-// a heading whose bear-away is clean (approachClear, at birth). The assist bears her away in play (src/sail/grounding.js); this
-// guard is the floor under it, for a page where the assist is not mounted (a capture) or is switched off on the way in, and on a
-// gentle shelf the assist reads late: water under turnM within guardM ahead (at least guardS of her speed), a mark (a moored boat, a
-// ball, a boulder with its radius) within markClearM of her line out to markProbeM (at least markProbeS of her speed), or the assist
-// off, and nothing has turned her: the pilot takes the sailing heading (minOffDeg to maxOffDeg off the wind) scored on the swept
-// turn (an arc of turnR from where she is: a mark or water under floorM on the arc loses to any clear arc), then the line beyond it
-// (open water to deepM, then open to openM, then the least depth along it, then the smallest turn; pose.awayDeg, the reach rule's
-// heading from the start, breaks a tie). With the pilot off it leaves her to the assist.
-// After the bear-away (the assist's or the guard's) the opening keeps watching her course, once a turn has settled, every recheckS:
-// water under floorM or a mark ahead turns her again. watchS after her last turn (the assist's turns count) with her line open to
-// openM she is clear; with it not open a better line is taken, and with none better she is left on hers at maxWatchS. A shore row's
-// reach start (no clean approach heading, or the assist off) holds its heading the same way until something is ahead, then is
-// watched. maxS ends it all. Any hand on the helm, a sheet or a winch (or a driver: NAV, the pilots) ends it at once: from then she
-// is the player's as ever.
-//   const A = createBirthApproach({ B, depthAt, marks, assistOn })   marks: [[x, z] or [x, z, r] …] (the moored fleet's rows, the
-//                                        balls, Sand Harbor's boulders with their radius); assistOn() → the shallow-water assist is on
-//   A.set(pose)                          a new start's pose (rule 'approach' arms it; a shore row's reach pose arms the watch; any
-//                                        other pose disarms it)
-//   A.step({ hand, shoal })              each sim step: hand (a hand on her this step), shoal (the assist is turning her)
-//                                        → null, or the step's event: 'assist' | 'guard' (the bear-away), 'hand' | 'clear' | 'timeout'
-//                                        (the end)
-//   A.active, A.ended, A.turned          armed now (heading in or watching); why the last one ended ('off': the assist switched off
-//                                        with the pilot off too); what bore her away (or null)
-//   A.phase, A.approaching               'in' | 'watch' | null; heading in on an approach (not a reach start)
+// A start's approach (a row's `approach`: sim/birthplace.js rule 'approach'): with the shallow-water assist on she is born heading
+// in toward the shore's scene, and the assist alone bears her away before the shore (src/sim/boat/shoalAssist.js). Nothing here
+// steers her. At birth a heading in is taken only when a straight run along it is safe in the boat's worst case (approachClear):
+// her top speed in winds up to 12 m/s and her turning circle there, from the physics (TURNS: v2/tests/helpers/birthTurns.mjs
+// measures them on the real boat sim; v2/tests/birth-approach.test.mjs holds the table to it). No heading passes: the reach rule.
+//   shoreMarks(rows, boulders)           the marks she keeps off: the moored boats and the balls ({ x, z }), Sand Harbor's boulders
+//                                        whose tops reach the keel, with their radius → [[x, z] or [x, z, r] …]
+//   assistOn(grounding, flags, settings) the shallow-water assist on: Sail's switch once mounted, else ?shoal=, else Setup's row
+//   approachClear({ x, z, headingDeg, windFrom, windMs, depthAt, marks }) → true when the run in is safe (below)
+//   approachVet({ depthAt, marks, windMsAt })(row) → birthPose's approachOk for that row
+//   createOpening({ B, cam, viewK })     the opening as main.js runs it (below)
 // Pure: no DOM, no GPU, no Math.random, no wall clock.
-import { landAhead, BIRTH } from './birthplace.js';
+import { BIRTH } from './birthplace.js';
+import { ASSIST, ShoalAssist } from '../../src/sim/boat/shoalAssist.js';
+import { predict } from '../../src/sim/boat/ground.js';
 
-// the opening's marks: rows ({ x, z }: the moored fleet, the balls) and boulders ([x, y, z, r, …]: Sand Harbor's, render/places/
-// sandHarborBoulders.js) whose tops reach the keel (y + r over −keelM), with their radius → [[x, z] or [x, z, r] …]
 export const shoreMarks = (rows = [], boulders = [], keelM = BIRTH.keelM) => [...rows.map((r) => [r.x, r.z]), ...boulders.filter((b) => b[1] + b[3] > -keelM).map((b) => [b[0], b[2], b[3]])];
-// the shallow-water assist on: Sail's own switch once mounted (src/sail/grounding.js), else the URL's ?shoal=, else Setup's row
 export const assistOn = (grounding, flags = {}, settings = null) => (grounding ? !!grounding.on : flags.shoal != null ? String(flags.shoal) !== '0' : settings?.get?.('shoalAssist') !== false);
 
-export const APPROACH = Object.freeze({ guardM: 30, guardS: 10, turnM: 4.2, floorM: 3.2, markClearM: 20, markProbeM: 60, markProbeS: 15,
-  markNearM: 1000, openM: 300, deepM: 150, stepDeg: 10, minOffDeg: 60, maxOffDeg: 150, turnR: 30, arcStepDeg: 5, maxS: 300, watchS: 20,
-  maxWatchS: 60, recheckS: 1, settleDeg: 12, minTurnDeg: 5, planM: 1500, planSog: Object.freeze([2, 4]) });
+// the boat's worst case, measured (v2/tests/helpers/birthTurns.mjs): per angle off the wind (degrees), her top speed (m/s) and her
+// turning circle (m) over winds `winds` (m/s), null where in some wind she cannot hold that angle or finish the turn (no run in on
+// it); the least wind (m/s) in which she keeps way enough for the assist's look (ASSIST.minSog with half again to spare); and the
+// turn's lag (s: from the new heading until she is 10° on her way to it; in a blow she may round up first)
+export const TURNS = Object.freeze({
+  winds: Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+  rows: Object.freeze([
+    [60, 3.4, null, null, null], [65, 3.5, null, null, null], [70, 3.6, null, null, null], [75, 3.6, null, null, null], [80, 3.7, null, null, null],
+    [85, 3.8, 58.6, 1.5, 12.3], [90, 3.8, 49.2, 1.5, 9.1], [95, 3.9, 29, 1.5, 3], [100, 3.9, 25.2, 1.5, 3], [105, 4.2, null, null, null],
+    [110, 4.2, 29.8, 2, 3.1], [115, 4.3, 24.5, 2, 3.1], [120, 4.3, 22, 2, 3.1], [125, 4.2, 21.3, 3, 3.1], [130, 4.1, 21.4, 3, 3.2],
+    [135, 4.1, 21.5, 3, 3.2], [140, 4, 21.8, 3, 3.2], [145, 4, 22.9, 3, 3.3], [150, 4, 22.9, 3, 3.3], [155, 4.1, 22.8, 4, 3.3],
+    [160, 4.1, 22.8, 4, 3.4], [165, 4.1, 22.8, 4, 3.4], [170, 4, 22.7, 4, 3.4], [175, 4, 22.6, 4, 3.4], [180, 4, 22.5, 4, 3.4],
+  ].map((r) => Object.freeze(r))),
+});
+// clearM: m kept off every mark (plus its radius); planM: how far along the line it reads; stepM: its step; keelHitM: the water the
+// assist's look counts as a hit under the keel (src/sim/boat/ground.js predict: the keel's 1.6 m and ASSIST.margin); the bear-away
+// replayed (assistRun) every dtS, until afterS past the assist letting go (a bear-away begun inside maxS has finishS more to end), at
+// her top speed and down to slowSog m/s
+export const APPROACH = Object.freeze({ clearM: 20, planM: 1500, stepM: 5, keelHitM: 1.6 + ASSIST.margin, dtS: 0.1, afterS: 5, finishS: 60, maxS: 300, slowSog: 1.5 * ASSIST.minSog });
 
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
-const norm360 = (d) => ((d % 360) + 360) % 360;
 const fwd = (deg) => { const r = deg * Math.PI / 180; return [Math.sin(r), -Math.cos(r)]; };
 
-// the first mark within clearM (plus its radius) of the line from (x, z) along headingDeg, out to probeM: its distance along, or Infinity
-export function markAhead(x, z, headingDeg, marks, probeM, clearM) {
-  const [fx, fz] = fwd(headingDeg);
-  let best = Infinity;
+// the worst case for an angle off the wind: the worse of the two rows round it → { v, turnM, minWindMs, lagS } (turnM null: no
+// turning circle in one of them), or null outside the table
+export function worstCase(offDeg, T = TURNS) {
+  const rs = T.rows, lo = [...rs].reverse().find((r) => r[0] <= offDeg + 1e-6), hi = rs.find((r) => r[0] >= offDeg - 1e-6);
+  if (!lo || !hi) return null;
+  if (lo[2] == null || hi[2] == null) return { v: Math.max(lo[1], hi[1]), turnM: null, minWindMs: null, lagS: null };
+  const max = (k) => Math.max(lo[k], hi[k]);
+  return { v: max(1), turnM: max(2), minWindMs: Math.max(lo[3], hi[3]), lagS: max(4) };
+}
+// the assist's reach at v m/s: how far short of a hit it turns her (its look: engageS of her way, or the engage distance, whichever
+// is more), and one tick of its look late → m
+export const assistReachM = (v, A = ASSIST) => Math.max(A.engageS * v, Math.max(A.engageMin, A.engageM + A.engageMPerMs * v)) + A.tickS * v;
+
+// the run in along headingDeg from (x, z), windMs the wind there now, in the worst case: at top speed the assist needs assistReachM
+// to see the shore and her turning circle to turn; the line has keel-safe water (no hit to the assist's look) for both. The wind
+// keeps her way up for the assist's look (minWindMs). Along the whole line to the hit every mark (a moored boat, a ball, a boulder
+// with its radius) is clearM off it; where the assist may turn her (between its reach at the slowest and at top speed, short of
+// the hit) every mark is clearM and her turning circle off. Then the assist's own bear-away, replayed (assistRun) from her top
+// speed down to her slowest: keelHitM of water and clearM off every mark the whole way, until she is on her new heading. → true when
+// it is safe
+export function approachClear({ x, z, headingDeg, windFrom, windMs, depthAt, marks = [], K = APPROACH, T = TURNS }) {
+  const w = worstCase(Math.abs(wrap180(headingDeg - windFrom)), T);
+  if (!w || w.turnM == null || !depthAt || !(windMs >= w.minWindMs)) return false;
+  const [fx, fz] = fwd(headingDeg), runM = assistReachM(w.v) + w.turnM;
+  let hitM = null;
+  for (let d = 0; d <= K.planM; d += K.stepM) if (!(depthAt(x + fx * d, z + fz * d) >= K.keelHitM)) { hitM = d; break; }
+  if (hitM != null && hitM < runM) return false;
+  const endM = hitM ?? K.planM;
+  // where the assist may turn her: from its reach at the slowest way it sees (ASSIST.minSog) to its reach at top speed, short of the hit
+  let reachLo = Infinity, reachHi = 0;
+  for (let v = ASSIST.minSog; v <= w.v + 1e-6; v += 0.1) { const r = assistReachM(v); reachLo = Math.min(reachLo, r); reachHi = Math.max(reachHi, r); }
+  const t0 = hitM == null ? null : Math.max(0, hitM - reachHi), t1 = hitM == null ? null : hitM - reachLo;
   for (const m of marks) {
-    const dx = m[0] - x, dz = m[1] - z, along = dx * fx + dz * fz, c = clearM + (m[2] ?? 0);
-    if (along <= 0 || along > probeM) continue;
-    if (Math.abs(dx * fz - dz * fx) < c && along < best) best = along;
-  }
-  return best;
-}
-
-// the swept turn from (x, z, h0) to h1: an arc of radius R, sampled every arcStepDeg. → { x, z } where it ends, or null when a
-// mark (within clearM) or water under floorM lies on it
-export function sweptTurn(x, z, h0, h1, { depthAt, marks = [], K = APPROACH, clearM = K.markClearM }) {
-  const d = wrap180(h1 - h0), n = Math.max(1, Math.ceil(Math.abs(d) / K.arcStepDeg)), dh = d / n, ds = K.turnR * Math.abs(dh) * Math.PI / 180;
-  let px = x, pz = z;
-  for (let i = 1; i <= n; i++) {
-    const [fx, fz] = fwd(h0 + dh * (i - 0.5));
-    px += fx * ds; pz += fz * ds;
-    if (depthAt && !(depthAt(px, pz) >= K.floorM)) return null;
-    for (const m of marks) if (Math.hypot(m[0] - px, m[1] - pz) < clearM + (m[2] ?? 0)) return null;
-  }
-  return { x: px, z: pz };
-}
-
-// where the swept turn ends, whatever lies on it
-const arcEnd = (x, z, h0, h1, K) => sweptTurn(x, z, h0, h1, { depthAt: null, marks: [], K });
-// the open water along h from (x, z): m, to openM (a mark within markClearM of the line, or water under floorM, stops it)
-function roomAlong(x, z, h, depthAt, marks, K) {
-  const [fx, fz] = fwd(h), m = markAhead(x, z, h, marks, K.openM, K.markClearM);
-  for (let d = 10; d <= K.openM; d += 10) if (d >= m || (depthAt && !(depthAt(x + fx * d, z + fz * d) >= K.floorM))) return d;
-  return K.openM;
-}
-// the least water along h's first deepM from (x, z), m (to 20, in half metres): on a wide shelf every line is open, the deepening one wins
-function leastDepth(x, z, h, depthAt, K) {
-  if (!depthAt) return 0;
-  const [fx, fz] = fwd(h); let m = 20;
-  for (let d = 10; d <= K.deepM; d += 10) m = Math.min(m, depthAt(x + fx * d, z + fz * d));
-  return Math.floor(m * 2) / 2;
-}
-
-// the bear-away heading from (x, z): degrees. windFrom: the true wind's FROM, degrees; headingDeg: hers now
-export function bearAwayHeading({ x, z, headingDeg, windFrom, awayDeg = null, depthAt, marks = [], K = APPROACH }) {
-  // the swept turn first (a heading whose turn crosses a mark or shoal loses to any whose turn is clear), then the line beyond its
-  // end: its open water (to deepM: past it, every open line is as good), then a line open all the way to openM, then its least
-  // depth, then the smallest turn
-  const score = (h) => {
-    const e = sweptTurn(x, z, headingDeg, h, { depthAt, marks, K }), q = e ?? arcEnd(x, z, headingDeg, h, K);
-    const r = roomAlong(q.x, q.z, h, depthAt, marks, K);   // a clear arc counts only with guardM open past it (a near-straight arc is short)
-    return [e && r > K.guardM ? 1 : 0, Math.min(K.deepM, r), r >= K.openM ? 1 : 0, leastDepth(q.x, q.z, h, depthAt, K)];
-  };
-  const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
-  let best = null;
-  for (let off = K.minOffDeg; off <= K.maxOffDeg; off += K.stepDeg) for (const sg of [1, -1]) {
-    const h = norm360(windFrom + sg * off);
-    const turn = Math.abs(wrap180(h - headingDeg)) + (awayDeg != null ? Math.abs(wrap180(h - awayDeg)) * 0.01 : 0), k = [...score(h), -turn];
-    if (!best || better(k, best.k)) best = { h, k };
-  }
-  return best ? best.h : norm360(awayDeg ?? headingDeg + 90);
-}
-
-// the approach vetted at birth (birthPose's approachOk): she sails headingDeg from (x, z) to where the guard would turn her (water
-// under turnM within its probe, or a mark within the mark probe, at planSog m/s each), and the bear-away there must be clean: its
-// swept turn clear and its line open to openM. → true when it is (or nothing stops her within planM)
-export function approachClear({ x, z, headingDeg, windFrom, depthAt, marks = [], K = APPROACH }) {
-  const [fx, fz] = fwd(headingDeg), near = marks.filter((m) => Math.hypot(m[0] - x, m[1] - z) <= K.markNearM);
-  for (const sog of K.planSog) {
-    const probe = Math.max(K.guardM, K.guardS * sog), mp = Math.max(K.markProbeM, K.markProbeS * sog);
-    for (let d = 0; d <= K.planM; d += 5) {
-      const px = x + fx * d, pz = z + fz * d;
-      if (depthAt && !(depthAt(px, pz) >= K.floorM)) return false;
-      if (!(depthAt && landAhead(px, pz, headingDeg, depthAt, { probeM: probe, stepM: 5, keelM: K.turnM })) && markAhead(px, pz, headingDeg, near, mp, K.markClearM) === Infinity) continue;
-      const h = bearAwayHeading({ x: px, z: pz, headingDeg, windFrom, depthAt, marks: near, K }), e = sweptTurn(px, pz, headingDeg, h, { depthAt, marks: near, K });
-      if (!e || roomAlong(e.x, e.z, h, depthAt, near, K) < K.openM) return false;
-      break;
+    const dx = m[0] - x, dz = m[1] - z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx), r = m[2] ?? 0;
+    if (along >= -K.clearM && along <= endM && side < K.clearM + r) return false;
+    if (t0 != null) {
+      const a = Math.max(t0, Math.min(t1, along)), gap = Math.hypot(along - a, side);
+      if (gap < K.clearM + r + w.turnM) return false;
     }
   }
-  return true;
+  // then the bear-away itself, as the assist will steer it, at her top speed, three quarters and half of it, and her slowest (her way
+  // sets where the assist turns her and what it picks)
+  const near = marks.filter((m) => Math.hypot(m[0] - x, m[1] - z) <= endM + 400);
+  return [w.v, w.v * 0.75, w.v * 0.5, K.slowSog].every((v) => assistRun({ x, z, headingDeg, windFrom, v, lagS: w.lagS, depthAt, marks: near, K, T }).ok);
 }
 
-// birthPose's approachOk for a row (createBirthplaces' approachOk): approachVet({ depthAt, marks })(row) → (headingDeg, windFrom) → bool
-export const approachVet = ({ depthAt, marks = [], K = APPROACH }) => (row) => (h, w) => approachClear({ x: row.x, z: row.z, headingDeg: h, windFrom: w, depthAt, marks, K });
+// birthPose's approachOk for a row: approachVet({ depthAt, marks, windMsAt })(row) → (headingDeg, windFrom) → bool (windMsAt(x, z):
+// the wind's speed there now, m/s)
+// the existing shallow-water assist's bear-away, replayed: its own code (ShoalAssist, its look and its choice) on a boat that keeps
+// v m/s, holds on lagS after each new heading (the turn's lag, TURNS), then turns at the assist's own rate. From (x, z) on headingDeg, the wind FROM windFrom, until afterS past the assist letting go (at most maxS) → { ok, minDepth,
+// minMark, engagedS, releasedS, upwind }; ok: every point in keelHitM of water and clearM (plus a radius) off every mark, let go
+// in time (or never needed in maxS: the opening's own end), and every heading the assist takes one she can hold and turn from in any wind (TURNS: a turning circle at that angle;
+// closer to the wind, in a blow she rounds up, slows, and the assist's hold drags on into whatever is there: Zephyr Cove at 12 m/s)
+export function assistRun({ x, z, headingDeg, windFrom, v, lagS = 0, depthAt, marks = [], K = APPROACH, T = TURNS }) {
+  const DEG = Math.PI / 180, A = new ShoalAssist({ depthAt, predict }), dt = K.dtS;
+  const s = { x, z, heading: headingDeg * DEG, u: v, v: 0, sog: v, cog: headingDeg * DEG }, rate = Math.min(ASSIST.turnMax, ASSIST.turnPerMs * v);
+  let minDepth = Infinity, minMark = Infinity, engagedS = null, releasedS = null, target = null, upwind = false, turnAt = 0;
+  for (let i = 0, n = Math.round((K.maxS + K.finishS) / dt); i < n; i++) {
+    const t = i * dt;
+    if (t >= K.maxS && engagedS == null) break;   // nothing in maxS: the opening's own end
+    const out = A.update(s, dt, { enabled: true, steering: false, windFrom: windFrom * DEG });
+    if (out.engaged) {
+      if (out.heading !== target && worstCase(Math.abs(wrap180(out.heading / DEG - windFrom)), T)?.turnM == null) { upwind = true; break; }
+      if (out.heading !== target) turnAt = t + lagS;
+      target = out.heading; engagedS ??= t;
+    } else if (engagedS != null && releasedS == null) { releasedS = t; target = null; }
+    if (releasedS != null && t > releasedS + K.afterS) break;
+    if (target != null && t >= turnAt) { const d = Math.atan2(Math.sin(target - s.heading), Math.cos(target - s.heading)); s.heading += Math.max(-rate * dt, Math.min(rate * dt, d)); s.cog = s.heading; }
+    s.x += Math.sin(s.heading) * v * dt; s.z -= Math.cos(s.heading) * v * dt;
+    minDepth = Math.min(minDepth, depthAt(s.x, s.z));
+    for (const m of marks) { const g = Math.hypot(m[0] - s.x, m[1] - s.z) - (m[2] ?? 0); if (g < minMark) minMark = g; }
+    if (minDepth < K.keelHitM || minMark < K.clearM) break;
+  }
+  return { ok: !upwind && minDepth >= K.keelHitM && minMark >= K.clearM && (releasedS != null || engagedS == null), minDepth, minMark, engagedS, releasedS, upwind };
+}
 
-export function createBirthApproach({ B, depthAt, marks = [], assistOn = () => true, K = APPROACH } = {}) {
-  let near = [], phase = null, reach = false, away = null, t0 = 0, ended = null, turned = null, lastTurn = 0, lastCheck = -Infinity;
-  const end = (why) => { phase = null; ended = why; return why; };
-  // something ahead of her line now: water under keelM within the guard's probe, or a mark within the mark probe
-  const blockedAhead = (s, deg, keelM) => {
-    const sog = s.sog ?? 0, probe = Math.max(K.guardM, K.guardS * sog), mp = Math.max(K.markProbeM, K.markProbeS * sog);
-    return (depthAt && landAhead(s.x, s.z, deg, depthAt, { probeM: probe, stepM: 5, keelM: Math.max(BIRTH.keelM, keelM) })) || markAhead(s.x, s.z, deg, near, mp, K.markClearM) < Infinity;
-  };
-  // → true when it set a new heading (minTurnDeg or more from her own; open: only one whose swept turn is clear and whose line is
-  // open to openM)
-  const turn = (s, deg, open = false) => {
-    const windFrom = deg + (s.trueWind?.angle ?? 0) * 180 / Math.PI;
-    const h = bearAwayHeading({ x: s.x, z: s.z, headingDeg: deg, windFrom, awayDeg: away, depthAt, marks: near, K });
-    lastCheck = B.t;
-    if (Math.abs(wrap180(h - deg)) < K.minTurnDeg) return false;
-    if (open) { const e = sweptTurn(s.x, s.z, deg, h, { depthAt, marks: near, K }); if (!e || roomAlong(e.x, e.z, h, depthAt, near, K) < K.openM) return false; }
-    B.holdCourse(h * Math.PI / 180); lastTurn = B.t;
-    return true;
-  };
+export const approachVet = ({ depthAt, marks = [], windMsAt, K = APPROACH }) => (row) => { const windMs = windMsAt(row.x, row.z); return (h, w) => approachClear({ x: row.x, z: row.z, headingDeg: h, windFrom: w, windMs, depthAt, marks, K }); };
+
+// The opening as main.js runs it: the start's camera (sim/birthCam.js) and the approach, and the player's input over both. Any input
+// (a drag, a zoom, another view, a hand on her: the helm, a sheet, a winch, a driver such as NAV or the pilots) yields the camera at
+// once; a hand ends the approach. The assist's bear-away ends it too, and eases the opening shot out while she turns.
+// The sim runs under the home card: an approach borne away there (before anyone saw it) is stale, and the page's entry puts her back
+// on the start, silently (main.js 'lakeshore:entered'), so the player's first look is the approach.
+//   const O = createOpening({ B, cam, viewK })   O.set(pose)   O.step(hands) → null | 'hand' | 'assist' | 'timeout'
+//   O.approaching (heading in now), O.ended (why the last one ended), O.stale() → bool
+export function createOpening({ B, cam, viewK = () => 0, maxS = 300 } = {}) {
+  let on = false, t0 = 0, ended = null, seen = B?.handCount ?? 0;
+  const end = (why) => { on = false; ended = why; return why; };
   return {
-    get active() { return phase != null; },
+    get approaching() { return on; },
     get ended() { return ended; },
-    get turned() { return turned; },
-    get phase() { return phase; },
-    get approaching() { return phase === 'in' && !reach; },   // heading in on the approach (not a shore row's reach start)
-    set(pose) {
-      const arm = !!B && (pose?.rule === 'approach' ? Number.isFinite(pose.awayDeg) : pose?.rule === 'reach' && !!pose.shore);
-      phase = arm ? 'in' : null; reach = arm && pose.rule === 'reach';
-      away = arm ? (pose.awayDeg ?? pose.headingDeg) : null; t0 = B?.t ?? 0; lastTurn = t0; lastCheck = -Infinity; ended = null; turned = null;
-      near = arm ? marks.filter((m) => Math.hypot(m[0] - pose.x, m[1] - pose.z) <= K.markNearM) : [];
-    },
-    step({ hand = false, shoal = false } = {}) {
-      if (!phase) return null;
-      if (hand) return end('hand');
-      if (B.t - t0 > K.maxS) return end('timeout');
-      const s = B.phys.state, deg = (s.heading ?? 0) * 180 / Math.PI, pilot = !!B.assists?.pilot;
-      if (phase === 'in') {
-        if (shoal) { phase = 'watch'; turned = 'assist'; lastTurn = B.t; return 'assist'; }
-        const off = !reach && !assistOn();   // the assist switched off on the way in: nothing else bears her away
-        if (!off && !blockedAhead(s, deg, K.turnM)) return null;
-        if (!pilot) return off ? end('off') : null;   // the pilot off (Setup): the guard cannot steer; the assist, or a hand, turns her
-        turn(s, deg); lastTurn = B.t; phase = 'watch'; turned = 'guard';
-        return 'guard';
-      }
-      // watching her course: the assist's own turn is the assist's; then the held heading's line
-      if (shoal) { lastTurn = B.t; return null; }
-      if (B.t - lastCheck < K.recheckS) return null;
-      lastCheck = B.t;
-      const held = B.holding != null ? B.holding * 180 / Math.PI : deg;
-      if (Math.abs(wrap180(held - deg)) > K.settleDeg) return null;   // still turning: read her line once it has settled
-      if (blockedAhead(s, deg, K.floorM) && pilot) turn(s, deg);
-      // watchS after her last turn: her line open to openM, she is clear; else an open line (bearAwayHeading's, its turn clear and
-      // open to openM) is taken, and with none she is left on hers at maxWatchS
-      const quiet = B.t - lastTurn;
-      if (quiet < K.watchS) return null;
-      if (roomAlong(s.x, s.z, deg, depthAt, near, K) >= K.openM) return end('clear');
-      if (pilot && turn(s, deg, true)) return null;
-      return quiet >= K.maxWatchS ? end('clear') : null;
-    },
-  };
-}
-
-// The opening as main.js runs it: the start's camera (sim/birthCam.js) and its approach, and the player's input over both. Any input
-// (a drag, a zoom, another view, a hand on her) yields the camera at once; a hand (or a driver: NAV, the pilots) ends the approach;
-// the approach's bear-away (the assist's or the guard's) eases the opening shot out.
-// The sim runs under the home card: an approach that ended there (borne away before anyone saw it) is stale, and the page's entry puts
-// her back on the start (main.js 'lakeshore:entered'), so the player's first look is the approach.
-//   const O = createOpening({ B, cam, depthAt, marks, viewK, assistOn })   O.set(pose)   O.step(hands)   O.stale() → bool
-//   O.state → { cam, approach, ended, chase }
-export function createOpening({ B, cam, depthAt, marks = [], viewK = () => 0, assistOn = () => true } = {}) {
-  const approach = createBirthApproach({ B, depthAt, marks, assistOn });
-  let seen = B?.handCount ?? 0;
-  return {
-    approach,
-    set(pose) { approach.set(pose); },
+    set(pose) { on = !!B && pose?.rule === 'approach'; t0 = B?.t ?? 0; ended = null; },
     step(h = {}) {
-      if (!B) return;
+      if (!B) return null;
       const n = B.handCount, moved = n !== seen; seen = n;
-      if (!cam.active && !approach.active) return;
+      if (!cam.active && !on) return null;
       const hand = moved || !!B.driven || !!h.steer || !!h.pull || !!(h.trim && Object.values(h.trim).some(Boolean));
       const look = !!(h.orbit && (h.orbit[0] || h.orbit[1])) || (!!h.zoom && h.zoom !== 1) || viewK() > 0;
       if (hand || look) cam.yieldTo();   // the camera is the player's now
-      const end = approach.step({ hand, shoal: B.shoalEngaged });
-      if (end === 'assist' || end === 'guard') cam.done();   // borne away: the opening shot eases out while she turns
+      if (!on) return null;
+      if (hand) return end('hand');
+      if (B.shoalEngaged) { cam.done(); return end('assist'); }   // borne away: the opening shot eases out while she turns
+      if (B.t - t0 > maxS) return end('timeout');
+      return null;
     },
-    stale: () => approach.ended !== 'hand' && (approach.turned != null || approach.ended === 'timeout'),
-    get state() { return { cam: cam.active, approach: approach.active, ended: approach.ended, chase: !!B?.follow?.chase }; },
+    stale: () => ended === 'assist' || ended === 'timeout',
   };
 }
