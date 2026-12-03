@@ -1199,18 +1199,31 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     let d = null; try { d = sources.depth?.(x, z); } catch { d = null; }
     return Number.isFinite(d) && d <= 0 ? 'land' : 'water';
   }
+  // each round button's centre in the chart's px: read from the layout only when the size or the column's buttons change (no layout
+  // read on the other ticks)
+  let ctlPts = [], ctlPosKey = '';
+  function ctlCentres() {
+    const bs = [...ctl.children].filter((b) => b.tagName === 'BUTTON');
+    const key = `${W}|${H}|${bs.map((b) => (b.hidden ? 0 : 1)).join('')}`;
+    if (key !== ctlPosKey) {
+      ctlPosKey = key;
+      ctlPts = bs.filter((b) => !b.hidden).map((b) => ({ b, x: ctl.offsetLeft + b.offsetLeft + b.offsetWidth / 2, y: ctl.offsetTop + b.offsetTop + b.offsetHeight / 2 }));
+    }
+    return ctlPts;
+  }
   function tintCtl(t = now(), force = false) {
     tintAt = t;
-    const bs = [...ctl.children].filter((b) => b.tagName === 'BUTTON' && !b.hidden);
-    const key = `${view.cx.toFixed(1)}|${view.cz.toFixed(1)}|${view.mpp.toFixed(3)}|${W}|${H}|${bs.length}|${ctl.offsetTop}`;
+    const pts = ctlCentres();
+    const key = `${view.cx.toFixed(1)}|${view.cz.toFixed(1)}|${view.mpp.toFixed(3)}|${ctlPosKey}`;
     if (!force && key === tintKey) return;
     tintKey = key;
-    const v = visView();
-    for (const b of bs) {
-      const u = underAt(...v.toWorld(ctl.offsetLeft + b.offsetLeft + b.offsetWidth / 2, ctl.offsetTop + b.offsetTop + b.offsetHeight / 2));
-      if (b.dataset.under !== u) b.dataset.under = u;
+    const v = visView(), P = [0, 0];
+    for (const p of pts) {
+      const u = underAt(...v.toWorld(p.x, p.y, P));
+      if (p.b.dataset.under !== u) p.b.dataset.under = u;
     }
   }
+
   let fadingNow = false;
   function show(on) {
     on = !!on;
@@ -1220,7 +1233,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (on) {
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
       if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns() }); }
-      dirty = true; tintAt = -Infinity; tintKey = ''; raf = requestAnimationFrame(frame); showHint();
+      dirty = true; tintAt = -Infinity; tintKey = ''; ctlPosKey = ''; raf = requestAnimationFrame(frame); showHint();
     } else { hideHint(); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
 
