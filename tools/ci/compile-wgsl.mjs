@@ -43,7 +43,8 @@ if (!BASE) {
     server = await vite.preview({ root: resolve(ROOT, 'v2'), configFile, logLevel: 'error', preview: { host: '127.0.0.1', port, strictPort: true } });
   } else {
     cache = resolve(ROOT, 'renders', `.vite-compile-wgsl-${process.pid}`);   // git-ignored, fresh per run
-    server = await vite.createServer({ root: resolve(ROOT, 'v2'), configFile, cacheDir: cache, clearScreen: false, logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
+    server = await vite.createServer({ root: resolve(ROOT, 'v2'), configFile, cacheDir: cache, clearScreen: false, logLevel: 'error',
+      server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
     await server.listen();
   }
   BASE = `http://127.0.0.1:${port}`;
@@ -89,7 +90,8 @@ try {
       for (const m of r.mods) if (!seen.has(m.code)) seen.set(m.code, m.label);
       if (r.c) {
         check(r.c.ok && r.c.built > 20, `${name}: ${r.c.built} pipelines built of ${r.c.declared} declared, late ${r.c.late}, ${r.mods.length} modules (${s} s)`);
-        if (r.c.failure) console.log(`      pipeline "${r.c.failure.name}": ${r.c.failure.message}${r.c.failure.info ? '\n' + String(r.c.failure.info).split('\n').map((l) => '      ' + l).join('\n') : ''}`);
+        const f = r.c.failure, info = f?.info ? '\n' + String(f.info).split('\n').map((l) => '      ' + l).join('\n') : '';
+        if (f) console.log(`      pipeline "${f.name}": ${f.message}${info}`);
       } else check(false, `${name}: the page never reached the build (${s} s)${r.card ? `: ${r.card}` : ''}`);
       for (const e of [...pageErrors, ...(r.c ? [] : r.errors)].slice(0, 12)) console.log(`      ${String(e).split('\n').slice(0, 6).join('\n      ')}`);
       await page.close();
