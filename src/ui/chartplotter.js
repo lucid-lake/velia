@@ -27,7 +27,7 @@
 //     hidden: () => bool });
 //   cp.update(dt)        // each frame (real time)
 //   cp.setPro(on); cp.setWaypoint({ x, z } | null); cp.dispose();
-//   cp.drawMap(canvas, { x, z, rot, rimM, rimPx, size })   // the small chart's ground for another dial (v2: Tessie's sonar)
+//   cp.drawMap(canvas, { x, z, heading, size })   // the small round chart for another dial (v2: Tessie's sonar), no boat layer
 // Cruise (owner, 2026-10-30): onPick({ x, z, name }) is told of a click on the enlarged chart (name: the named place
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
@@ -214,7 +214,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -681,7 +681,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     }
   }
 
-  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null }) {
+  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null, bare = false }) {
     const night = nightOf(sunElevDeg()), pal = night > 0.5 ? PALETTES.night : PALETTES.day;
     const ink = lerp3(PALETTES.day.ink, PALETTES.night.ink, night), bg = lerp3(PALETTES.day.bg, PALETTES.night.bg, night);
     const I = (a) => rgba(ink, a * (1 - 0.18 * night));
@@ -899,6 +899,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       if (shoal && near(shoal.x, shoal.z)) { view.toPx(shoal.x, shoal.z, P); put(`shoal ${shoal.d.toFixed(1)} m`, P[0], P[1], CHART_TEXT_ALPHA.label); }
     }
 
+    if (bare) return undefined;   // drawMap: the chart itself (the ground, the marks, the anchorages, the landmarks, the areas), no boat layer
     // today's track: a hairline, brighter where the boat was fast (the logbook's line)
     const tr = track();
     if (tr && tr.length > 1) {
@@ -1186,23 +1187,32 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     if (bases.day && nightOf(sunElevDeg()) > 0.02) build('night');
     if (far && bases.day) { build('day', far); if (bases.night && far.bases.day && nightOf(sunElevDeg()) > 0.02) build('night', far); }
   }
-  // another dial's map (v2: Tessie's sonar, v2/ui/tessieHud.js): the small chart's own ground (the depth bands, the contours, the
-  // shore, the dusk palette) centred on (x, z), turned so the bearing rot (rad) is up, rimM metres at rimPx CSS px from the centre,
-  // into cv (size CSS px square, at the device's ratio). The bases build on demand. → true once a base is drawn
-  function drawMap(cv, { x = 0, z = 0, rot = 0, rimM = PLOT.smallR, rimPx = null, size = 0 } = {}) {
-    if (disposed || !cv || !(size > 0) || !(rimM > 0)) return false;
+  // another dial's map (v2: Tessie's sonar, v2/ui/tessieHud.js): the small round chart exactly as its glance draws it (the scale, north-up,
+  // the ground, the marks, the anchorages, the landmarks), for a pose { x, z, heading } and a dial size px square, into cv at the
+  // device's ratio, with no boat layer (no own-ship, track, route, card or foot: the caller draws its own mark at ox, oy). The scale is
+  // mapGlance's (a glance of its own, so Sail's own zoom steps are never disturbed), else glance's; rimM overrides it. The bases build
+  // on demand. → { rimM, up, ox, oy, size, place, depthM } (ox, oy: the pose's px; place: the glance's place line; depthM: the chart's
+  // depth under the pose), or null
+  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, size = 0 } = {}) {
+    if (disposed || !cv || !(size > 0)) return null;
     build('day'); moreBases();
-    const r = Math.min(3, globalThis.devicePixelRatio || 1), n = Math.round(size * r);
+    dpr = Math.min(3, globalThis.devicePixelRatio || 1);
+    const n = Math.round(size * dpr);
     if (cv.width !== n) cv.width = n;
     if (cv.height !== n) cv.height = n;
-    const g = cv.getContext?.('2d'); if (!g) return false;
-    const night = nightOf(sunElevDeg()), bg = lerp3(PALETTES.day.bg, PALETTES.night.bg, night), mpp = rimM / (rimPx ?? size / 2);
-    const view = makeView({ cx: x, cz: z, mPerPx: mpp, rot, ox: size / 2, oy: size / 2 });
-    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, size, size); g.fillStyle = rgba(bg, 1); g.fillRect(0, 0, size, size);
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'medium';
-    drawBase(g, view, mpp * size / 2, [x, z], night, mpp >= 20);
+    const g = cv.getContext?.('2d'); if (!g) return null;
+    const gf = mapGlance ?? glance, gl = gf ? gf({ x, z, heading }) : null, rim = rimM ?? gl?.rimM ?? PLOT.smallR, nUp = gl?.up === 'north';
+    const ox = size / 2, oy = size * (gl ? GLANCE_BOAT_AT : PLOT.boatAt);
+    const view = makeView({ cx: x, cz: z, mPerPx: rim / (size / 2), rot: nUp ? 0 : heading, ox, oy });
+    const wc = view.toWorld(size / 2, size / 2), inside = (px, pz, pad = 0) => Math.hypot(px - wc[0], pz - wc[1]) < rim + pad;
+    const keep = { ...drawn };
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
+    drawChart(g, size, view, { isBig: false, rWorld: rim, wc, inside, gl, bare: true });
+    g.restore();
+    for (const k of Object.keys(drawn)) if (!(k in keep)) delete drawn[k];
+    Object.assign(drawn, keep);   // Sail's own dial's record stays its own
     stats.maps = (stats.maps ?? 0) + 1;
-    return !!(bases.day || far?.bases.day);
+    return { rimM: rim, up: nUp ? 'north' : 'head', ox, oy, size, place: gl?.place ?? '', depthM: Math.max(0, -gridOrTerrain(x, z)) };
   }
 
   let shownS = false, shownB = false;
