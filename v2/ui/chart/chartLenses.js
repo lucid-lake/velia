@@ -43,7 +43,7 @@ export const LENSES = Object.freeze({
       Object.freeze({ id: 'seen', word: 'Sightings', kinds: Object.freeze(['seen']) }),
     ]),
     kinds: Object.freeze(['birthplace', 'place', 'seen', 'second']),
-    glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true, hub: Object.freeze({ x: 400, z: -400 }),
+    glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true, hub: Object.freeze({ x: -2600, z: -300 }),   // her disc west of the bay, clear of its starts' pins at the overview
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back
     actions: (kind, mode, row, env) => {
       if (mode === 'hub') return null;

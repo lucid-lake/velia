@@ -430,11 +430,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const b = secondOn() ? boat() : null;
       if (b) rows.push({ id: 'second', kind: 'second', x: b.x, z: b.z, heading: b.heading ?? 0, name: 'The boat', line: '', zoomClass: 'A', action: lens.actions('second', curMode) ?? null });
     }
-    // the overview (past OVERVIEW_MPP, two or more activities listed): one disc per activity and the names; nothing else (the chosen one amber)
+    // the overview (past OVERVIEW_MPP, two or more activities listed): one disc per activity over the starts (the widest zoom keeps every
+    // start and no anchorage, as before); the chosen activity's disc amber
     if (hubsOn.length > 1 && size !== 'play' && (anim?.to?.mpp ?? view.mpp) > OVERVIEW_MPP) {
       const bp2 = services?.get?.('birthplace'), births = bp2 ? bp2.list() : [], env = sources.depth ? { depth: (x, z) => sources.depth(x, z) } : null;
       const deepN = env ? births.filter((b) => !b.locked && Math.hypot(b.x - 400, b.z + 400) < 4000 && sources.depth(b.x, b.z) >= src('deepM', 10)).length : 0;
-      rows = hubRows(hubsOn, { births, current: bp2?.current ?? bp2?.chosen ?? null, count: { tessie: deepN } }).map((h) => (h.ref === lens.id ? { ...h, chosen: true } : h));
+      rows = rows.filter((r) => r.kind === 'birthplace' || r.lit).concat(hubRows(hubsOn, { births, current: bp2?.current ?? bp2?.chosen ?? null, count: { tessie: deepN } }).map((h) => (h.ref === lens.id ? { ...h, chosen: true } : h)));
     }
     if (uxApi) rows = rows.filter((r) => r.lit || r.kind === 'hub' || r.kind === 'second' || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
   }

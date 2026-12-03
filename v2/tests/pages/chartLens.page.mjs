@@ -3,7 +3,7 @@
 //   pick      Tessie pressed: the chart glides (0.9 s) to Emerald Bay, pills Dive spots · Sightings, her deep starts only, a sighting;
 //             Sail pressed: back to the starts' frame
 //   card      her dive spot's card: one action, "Dive in here", and no Sail word
-//   overview  zoomed past 30 m a pixel: one disc per activity; a disc's card chooses its activity (the lens and the panel follow)
+//   overview  zoomed past 30 m a pixel: one disc per activity over the starts; a disc's card chooses its activity (the lens and the panel follow)
 //   legend    the key at the bar's end lists only what the chart draws
 //   play      as Tessie in play: her mark, the boat a quiet second mark whose card reads "Back to the boat"; the map's boat layer off
 //   cost      the dynamic layer's p95 under 1.5 ms a frame with her lens
@@ -55,7 +55,7 @@ await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null));
 await lc(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 4000, z: -12000 }, mpp: 70, animate: false })); await page.waitForTimeout(500);
 s = await st();
 const hubs = s.pois.filter((p) => p.kind === 'hub').map((p) => p.id).sort();
-check(s.overview && hubs.join() === 'hub-boat,hub-tessie' && s.pois.every((p) => p.kind === 'hub'), `overview: one disc per activity and nothing else (${s.pois.map((p) => p.id).join(', ')})`);
+check(s.overview && hubs.join() === 'hub-boat,hub-tessie' && s.pois.every((p) => p.kind === 'hub' || p.kind === 'birthplace'), `overview: one disc per activity over the starts, no anchorage (${s.pois.map((p) => p.id).join(', ')})`);
 await lc(() => window.__velia.m4.ui.services.get('liveChart').select('hub-boat')); await page.waitForTimeout(250);
 check((await st()).card?.action === 'Choose Sail', 'overview: the Sail disc\'s card reads "Choose Sail"');
 await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('hub-boat')); await page.waitForTimeout(1300);
