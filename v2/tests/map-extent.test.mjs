@@ -1,5 +1,5 @@
-// The chart's extent (v2/ui/chart/ground.js EXTENT: the south half of the lake, a tight shore band and Heavenly's corridor), the clamp
-// that holds the free view inside it, and the keys that move the map (v2/ui/chart/edgePan.js createKeyPan, keyPanHandlers).
+// The chart's extent (v2/ui/chart/ground.js EXTENT: the whole lake, its shore towns, Heavenly and the airport), the clamp that holds the
+// free view inside it, and the keys that move the map (v2/ui/chart/edgePan.js createKeyPan, keyPanHandlers).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXTENT, SHEETS, PAPER } from '../ui/chart/ground.js';
@@ -8,14 +8,16 @@ import { EDGE, createKeyPan, keyPanHandlers } from '../ui/chart/edgePan.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
-test('the extent: the owner\'s rectangle round the south lake and its towns, inside the whole sheets (kept as they are)', () => {
+test('the extent: the whole lake round its shore towns, Heavenly and the airport; the paper holds it and every sheet', () => {
   const B = EXTENT.box, inBox = (x, z) => x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1;
-  assert.deepEqual({ ...B }, { x0: -2860, z0: -9600, x1: 14800, z1: 6280 });
-  assert.ok(B.x0 >= PAPER.x0 && B.x1 <= PAPER.x1 && B.z0 >= PAPER.z0 && B.z1 <= PAPER.z1, 'inside the paper (the lake sheet, whole)');
-  assert.deepEqual({ ...SHEETS.lake.box }, { x0: -9600, z0: -9600, x1: 16000, z1: 8000 }, 'the overview sheet is not cropped');
-  const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Tahoe Keys': [8100, 2100], 'Ski Run': [12211, 520], 'Stateline': [13300, 600] };
+  assert.deepEqual({ ...B }, { x0: -6800, z0: -35200, x1: 16000, z1: 7100 });
+  assert.ok(B.x0 >= PAPER.x0 && B.x1 <= PAPER.x1 && B.z0 >= PAPER.z0 && B.z1 <= PAPER.z1, 'inside the paper');
+  for (const S of Object.values(SHEETS)) assert.ok(S.box.x0 >= PAPER.x0 && S.box.x1 <= PAPER.x1 && S.box.z0 >= PAPER.z0 && S.box.z1 <= PAPER.z1, `${S.id} on the paper`);
+  const inside = { 'Eagle Falls': [-960, 250], 'Rubicon Point': [250, -4880], 'Camp Richardson': [5300, 1900], 'Ski Run': [12211, 520], 'Stateline': [13300, 600],
+    'Heavenly, Monument Peak': [15800, 2100], 'Lake Tahoe Airport': [9104, 6663], 'Tahoe City': [-3676, -23852], 'Homewood': [-5151, -14527],
+    'Kings Beach': [6343, -31514], 'Incline Village': [13420, -32855], 'Diamond Peak': [15232, -33302], 'Sand Harbor': [14812, -27196] };
   for (const [n, [x, z]] of Object.entries(inside)) assert.ok(inBox(x, z), `${n} inside`);
-  const outside = { 'the forest far west of the bay': [-5000, 0], 'Heavenly, Monument Peak': [16800, 2100], 'the mountains far south': [6000, 7000], 'the north shore (Diamond Peak)': [14000, -26000] };
+  const outside = { 'the forest far west of the bay': [-9000, 0], 'the mountains far south': [6000, 9000], 'Mount Rose': [15729, -43295] };
   for (const [n, [x, z]] of Object.entries(outside)) assert.ok(!inBox(x, z), `${n} outside`);
   for (const b of birthplaceRows(CURRENT_WATERS)) assert.ok(inBox(b.x, b.z), `${b.id} inside`);
 });

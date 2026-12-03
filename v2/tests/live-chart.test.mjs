@@ -43,7 +43,8 @@ test('the projection: Fannette Island and every pin sit at their world places on
   const { edgePoint } = await import('../ui/chart/edge.js');
   for (const p0 of pins) {
     const e = edgePoint(p0.x, p0.z, B), p = { ...p0, x: e.x, z: e.z };
-    assert.equal(e.far, p0.id === 'ski-run' || p0.id === 'lake' || p0.id === 'harbour', `${p0.id}: past the bay's ground only South Lake's (Off Ski Run, Lakeside Marina) and Rubicon Point's pins`);
+    assert.equal(e.far, p0.id !== 'fannette' && p0.id !== 'narrows', `${p0.id}: past the bay's ground only the pins outside the bay (South Lake's, Rubicon Point's, the north shore's)`);
+    if (e.far) { assert.ok(depthAt(p0.x, p0.z) > 2.6, `${p0.id} on navigable water at its own place (its own sheet)`); continue; }   // a far pin's edge point may be on the land
     assert.ok(isWater(px(p.x, p.z)), `${p.id} (${p.x}, ${p.z}) on water on the ground (${px(p.x, p.z)})`);
     assert.ok(depthAt(p.x, p.z) > 2.6, `${p.id} on navigable water`);
     assert.ok(p.x > B.x0 && p.x < B.x1 && p.z > B.z0 && p.z < B.z1, `${p.id} inside the ground's box`);
@@ -163,14 +164,14 @@ test('the actions call the right services: Start here (pick at the entrance, mov
   }[n] ?? null) };
   let mode = 'entrance';
   const A = chartActions(services, () => mode), rows = buildPois(SRC, { mode: 'play' }), by = (id) => rows.find((r) => r.id === id);
-  assert.deepEqual(await A.sail(by('bp-vikingsholm')), { ok: true, picked: 'vikingsholm' });
+  assert.deepEqual(await A.sail(by('bp-fannette')), { ok: true, picked: 'fannette' });
   mode = 'play';
   assert.deepEqual(await A.sail(by('bp-narrows')), { ok: true, id: 'narrows' });
   assert.deepEqual(await A.sail(by('bp-lake')), { ok: false, why: 'race' }, 'a refusal comes back with its reason');
   assert.deepEqual(A.target(by('pl-fannette'), { x: 0, z: 0 }), { ok: true });
   assert.deepEqual(A.anchor(by('an--400-0'), { x: -400, z: 0 }), { ok: true });
   assert.deepEqual(A.race(by('rm-windward')), { ok: true });
-  assert.deepEqual(calls, [['pick', 'vikingsholm'], ['moveTo', 'narrows'], ['moveTo', 'lake'], ['set', { x: 0, z: 0, name: 'Fannette Island' }],
+  assert.deepEqual(calls, [['pick', 'fannette'], ['moveTo', 'narrows'], ['moveTo', 'lake'], ['set', { x: 0, z: 0, name: 'Fannette Island' }],
     ['anchor', { x: -400, z: 0, name: 'Anchorage off Vikingsholm' }], ['lay', 'windward-leeward']]);
   const none = chartActions({ get: () => null });
   assert.deepEqual(await none.sail(by('bp-fannette')), { ok: false, why: 'unknown' }, 'no service: a plain refusal, never a throw');
@@ -192,10 +193,11 @@ test('the whole bay keeps "Fannette Island": the island\'s name before the pins\
   }
 });
 
-test('one name a place: a place that is also a birthplace (Vikingsholm) keeps the pin\'s label only', async () => {
+test('one name a place: a place that is also a birthplace keeps the pin\'s label only; Vikingsholm (no longer a start) keeps its name', async () => {
   const { namesFor } = await import('../ui/chart/chartModel.js');
-  const ids = namesFor(pins).map((n) => n.id);
-  assert.ok(!ids.includes('n-vikingsholm'), 'the land label gives way to the pin');
+  assert.ok(namesFor(pins).some((n) => n.id === 'n-vikingsholm'), 'Vikingsholm is a name on the chart, not a pin');
+  const ids = namesFor([...pins, { id: 'x', name: 'Vikingsholm', x: -220, z: 220 }]).map((n) => n.id);
+  assert.ok(!ids.includes('n-vikingsholm'), 'the land label gives way to a pin of the same name');
   assert.ok(ids.includes('n-fannette') && ids.includes('n-falls'), 'the others stay');
   assert.ok(namesFor([]).some((n) => n.id === 'n-vikingsholm'), 'with no pins (a hub) the place keeps its name');
 });

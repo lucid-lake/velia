@@ -75,6 +75,13 @@ REGIONS = {
     # tahoe-west region's birthplace) sits 250 m north-east of the point's tip, over the drop-off
     'rubicon': dict(name='rubicon', step=4.0, x0=-898.0, z0=-6298.0, w=650, h=650, src='dem1m_rubicon', smooth=1.6,
                     flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
+    # the north shore (the whole-lake map): Tahoe City on the north-west shore, world x -4,600 to -1,400, z -25,000 to -22,400
+    # (the town, its marina, the Truckee's outlet and the sandy shelf off it), and Incline Village on the north-east, world x 11,000
+    # to 14,600, z -33,000 to -30,400 (the town's shore, the deep drop off it, Crystal Bay's east side); 4 m, the same rules
+    'tahoecity': dict(name='tahoecity', step=4.0, x0=-4598.0, z0=-24998.0, w=800, h=650, src='dem1m_tahoecity', smooth=1.6,
+                      flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
+    'incline': dict(name='incline', step=4.0, x0=10998.0, z0=-32998.0, w=900, h=650, src='dem1m_incline', smooth=1.6,
+                    flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
 }
 
 def world_grid(L, k=1):

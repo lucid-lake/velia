@@ -91,7 +91,6 @@
       "label": { "id": "n-bay", "text": "Emerald Bay", "x": 560, "z": -360, "cls": "A", "kind": "water", "angle": -33.5, "alt": [[740, -560], [380, -170]] },
       "birthplaces": [
         { "id": "fannette", "name": "Off Fannette", "x": 210, "z": 50, "look": [2, 0], "mark": "Tessie", "camOffDeg": 10, "why": "The tea house on Fannette Island, 200 m ahead, over 60 m of Tessie's deep water. Vikingsholm and the falls beyond." },
-        { "id": "vikingsholm", "name": "Vikingsholm", "x": -220, "z": 220, "look": [-549, 217], "why": "Near a quiet spot to anchor. The castle, the beach and the falls ahead." },
         { "id": "narrows", "name": "The narrows", "x": 800, "z": -910, "look": [1495, -1281], "why": "Where Emerald Bay narrows. The channel buoys and the open lake ahead." }
       ],
       "kayaks": [
@@ -120,7 +119,12 @@
       "id": "tahoe-west", "name": "Lake Tahoe", "centre": [1700, -2700], "radiusM": 3000, "area": [[1100, null, null, null], [null, null, null, -1000]], "neighbours": ["emerald-bay", "south-lake"],
       "label": { "id": "n-tahoe", "text": "Lake Tahoe", "x": 3050, "z": -2250, "cls": "A", "kind": "water", "alt": [[2900, -1700]] },
       "names": [
-        { "id": "n-rubicon", "text": "Rubicon Point", "x": 250, "z": -4880, "cls": "B", "kind": "land" }
+        { "id": "n-rubicon", "text": "Rubicon Point", "x": 250, "z": -4880, "cls": "B", "kind": "land" },
+        { "id": "n-meeks-bay", "text": "Meeks Bay", "x": -1865, "z": -9086, "cls": "B", "kind": "land" },
+        { "id": "n-sugar-pine", "text": "Sugar Pine Point", "x": -1258, "z": -10973, "cls": "B", "kind": "land" },
+        { "id": "n-tahoma", "text": "Tahoma", "x": -2556, "z": -12528, "cls": "B", "kind": "land" },
+        { "id": "n-homewood", "text": "Homewood", "x": -5151, "z": -14527, "cls": "B", "kind": "land" },
+        { "id": "n-sunnyside", "text": "Sunnyside", "x": -4542, "z": -20189, "cls": "B", "kind": "land" }
       ],
       "level": { "dir": "rubicon", "full": "rubicon.json", "phone": "rubicon-phone.json", "photo": "photo/manifest.json", "life": "always" },
       "birthplaces": [
@@ -150,7 +154,9 @@
       "names": [
         { "id": "n-ski-run", "text": "Ski Run", "x": 12211, "z": 520, "cls": "B", "kind": "land" },
         { "id": "n-tahoe-keys", "text": "Tahoe Keys", "x": 8100, "z": 2100, "cls": "B", "kind": "land" },
-        { "id": "n-camp-richardson", "text": "Camp Richardson", "x": 5300, "z": 1900, "cls": "B", "kind": "land" }
+        { "id": "n-camp-richardson", "text": "Camp Richardson", "x": 5300, "z": 1900, "cls": "B", "kind": "land" },
+        { "id": "n-zephyr-cove", "text": "Zephyr Cove", "x": 13293, "z": -5544, "cls": "B", "kind": "land" },
+        { "id": "n-cave-rock", "text": "Cave Rock", "x": 13199, "z": -10096, "cls": "B", "kind": "land" }
       ],
       "kayaks": [
         { "id": "kayak-ski-run-timber", "lane": [[12130, 225], [11980, 335], [11840, 445], [11745, 545], [11700, 590], [11650, 560], [11700, 500], [11800, 410], [11930, 300], [12060, 190]], "colour": "yellow", "pfd": "red", "mate": { "colour": "red", "pfd": "blue" }},
@@ -178,6 +184,35 @@
         { "id": "harbour", "name": "Lakeside Marina", "x": 12897.2, "z": -552.8, "look": [12930, -470], "why": "Tied up at the north dock of Lakeside Marina, by Ski Run. A pilot takes her out to open water; take the helm any time.",
           "berth": { "x": 12897.15, "z": -552.81, "headingDeg": 118.22, "basin": [[12871.4, -542.4], [12884.1, -575.8], [12889.3, -560.4], [12928.8, -539.2], [12924.3, -525.7], [12902.4, -479.9], [12862.2, -496.7]] } }
       ]
+    },
+    {
+      "id": "tahoe-city", "name": "Tahoe City", "centre": [-2900, -23700], "radiusM": 2000, "neighbours": [],
+      "label": { "id": "n-tahoe-city", "text": "Tahoe City", "x": -3676, "z": -23852, "cls": "A", "kind": "land" },
+      "names": [
+        { "id": "n-lake-forest", "text": "Lake Forest", "x": -1515, "z": -25516, "cls": "B", "kind": "land" },
+        { "id": "n-dollar-point", "text": "Dollar Point", "x": -392, "z": -25627, "cls": "B", "kind": "land" },
+        { "id": "n-carnelian-bay", "text": "Carnelian Bay", "x": 1853, "z": -30290, "cls": "B", "kind": "land" },
+        { "id": "n-tahoe-vista", "text": "Tahoe Vista", "x": 4270, "z": -31734, "cls": "B", "kind": "land" }
+      ],
+      "level": { "dir": "tahoecity", "full": "tahoecity.json", "phone": "tahoecity-phone.json", "photo": "photo/manifest.json" },
+      "birthplaces": [
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2400, "z": -23500, "look": [-3600, -23900], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
+      ]
+    },
+    {
+      "id": "incline-village", "name": "Incline Village", "centre": [12800, -31600], "radiusM": 2200, "neighbours": [],
+      "label": { "id": "n-incline", "text": "Incline Village", "x": 13420, "z": -32855, "cls": "A", "kind": "land" },
+      "names": [
+        { "id": "n-kings-beach", "text": "Kings Beach", "x": 6343, "z": -31514, "cls": "A", "kind": "land" },
+        { "id": "n-crystal-bay", "text": "Crystal Bay", "x": 8416, "z": -30184, "cls": "B", "kind": "land" },
+        { "id": "n-diamond-peak", "text": "Diamond Peak", "x": 15232, "z": -33302, "cls": "B", "kind": "land" },
+        { "id": "n-sand-harbor", "text": "Sand Harbor", "x": 14812, "z": -27196, "cls": "B", "kind": "land" },
+        { "id": "n-glenbrook", "text": "Glenbrook", "x": 13970, "z": -14871, "cls": "B", "kind": "land" }
+      ],
+      "level": { "dir": "incline", "full": "incline.json", "phone": "incline-phone.json", "photo": "photo/manifest.json" },
+      "birthplaces": [
+        { "id": "incline", "name": "Off Incline Village", "x": 12500, "z": -31100, "look": [15232, -33302], "why": "Off Incline Village on the north-east shore, where the bed drops past 90 m. Diamond Peak's runs above the town, Crystal Bay to the west." }
+      ]
     }
   ],
   "firstGust": { "aheadM": 195, "offsetM": 0, "gain": 0.35, "edgeM": 10 },
@@ -198,7 +233,7 @@
   "loop": ["island", "bayHead", "falls", "north", "narrows", "east", "tallac"],
   "night": { "centre": [200, 200], "radius": 260 },
   "rounds": {
-    "emerald": { "name": "Emerald Bay and the Rubicon cliffs", "births": ["fannette", "vikingsholm", "narrows"],
+    "emerald": { "name": "Emerald Bay and the Rubicon cliffs", "births": ["fannette", "narrows"],
       "stops": ["island", "bayHead", "falls", "north", "narrows",
         { "key": "cliffs", "at": [1000, -3600], "look": [530, 40, -4640], "name": "the Rubicon cliffs" },
         { "key": "mouth", "at": [1900, -1500], "look": [0, 25, 0], "name": "off the bay's mouth" },
@@ -216,7 +251,21 @@
         { "key": "stateline", "at": [12500, -2200], "look": [13600, 30, -1200], "name": "the Stateline shore" },
         { "key": "zephyr", "at": [12300, -4300], "look": [13300, 30, -5200], "name": "toward Zephyr Cove" },
         { "key": "openSouth", "at": [10600, -2600], "look": [127, 1063, 5346], "name": "the open lake" },
-        { "key": "alTahoe", "at": [10500, -500], "look": [10200, 10, 600], "name": "off Al Tahoe" }] }
+        { "key": "alTahoe", "at": [10500, -500], "look": [10200, 10, 600], "name": "off Al Tahoe" }] },
+    "tahoeCity": { "name": "Tahoe City and the west shore", "births": ["tahoe-city"],
+      "stops": [
+        { "key": "tahoeCity", "at": [-2400, -23300], "look": [-3676, 5, -23852], "name": "off Tahoe City" },
+        { "key": "tcShelf", "at": [-1000, -22300], "look": [-3676, 5, -23852], "name": "the Tahoe City shelf" },
+        { "key": "sunnyside", "at": [-3600, -20700], "look": [-4542, 10, -20189], "name": "off Sunnyside" },
+        { "key": "openNorthWest", "at": [-1000, -21000], "look": [13420, 200, -32855], "name": "the open lake" },
+        { "key": "dollarPoint", "at": [500, -23500], "look": [-392, 20, -25627], "name": "toward Dollar Point" }] },
+    "incline": { "name": "Incline Village and Crystal Bay", "births": ["incline"],
+      "stops": [
+        { "key": "incline", "at": [12500, -31100], "look": [15232, 300, -33302], "name": "off Incline Village" },
+        { "key": "crystalBay", "at": [9300, -31600], "look": [8416, 30, -30184], "name": "Crystal Bay" },
+        { "key": "openNorthEast", "at": [11000, -28500], "look": [6343, 10, -31514], "name": "the open lake" },
+        { "key": "sandHarbor", "at": [14000, -27500], "look": [14812, 10, -27196], "name": "toward Sand Harbor" },
+        { "key": "inclineShore", "at": [13300, -30400], "look": [13420, 40, -32855], "name": "the Incline shore" }] }
   },
   "charts": {
     "logbook": { "x0": -1250, "x1": 6000, "z0": -2400, "z1": 2400 },

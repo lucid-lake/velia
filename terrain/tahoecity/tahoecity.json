@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "region": "tahoecity",
+ "proj": "+proj=tmerc +lat_0=38.954159 +lon_0=-120.100464 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs",
+ "origin": {
+  "lat": 38.954159,
+  "lon": -120.100464
+ },
+ "y0": 1897.89,
+ "height": {
+  "offset": -600.0,
+  "step": 0.05
+ },
+ "distance": {
+  "step": 0.5
+ },
+ "box": {
+  "x0": -4600.0,
+  "z0": -25000.0,
+  "x1": -1400.0,
+  "z1": -22400.0
+ },
+ "sources": [
+  "USGS 3DEP Bare Earth DEM (1 m lidar), public domain",
+  "USGS DDS-55 Lake Tahoe bathymetry 1998 (Gardner, Mayer, Hughes Clarke), public domain",
+  "USGS/MRLC NLCD 2021 land cover, public domain"
+ ],
+ "levels": [
+  {
+   "name": "tahoecity",
+   "step": 4.0,
+   "x0": -4598.0,
+   "z0": -24998.0,
+   "w": 800,
+   "h": 650,
+   "height": "tahoecity-h.lsh",
+   "distance": "tahoecity-d.lsh",
+   "dk": 1,
+   "dw": 800,
+   "dh": 650,
+   "cover": "tahoecity-c.lsh",
+   "ck": 2,
+   "cw": 400,
+   "ch": 325
+  }
+ ],
+ "bytes": 342713
+}

@@ -1,5 +1,5 @@
-// The boat on the chart past the paper: the lake runs some 20 km north of the chart's sheets, so a boat up there (sailed, or moved by
-// a pin) is drawn at the paper's edge toward her, never off the canvas; the view that follows her keeps her in frame.
+// The boat on the chart past the paper: the chart holds the whole lake, so only a boat past its shores (a test pose, a far ?start=) is
+// drawn at the paper's edge toward her, never off the canvas; the view that follows her keeps her in frame. A north-shore boat is on it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boatMark, clampView, centreFor, chartView, zoomRange } from '../ui/chart/chartModel.js';
@@ -21,8 +21,9 @@ test('a boat on the paper is drawn where she is', () => {
   assert.ok(inFrame(m));
 });
 
-test('a boat north of the paper is drawn at its edge, toward her, in frame', () => {
-  for (const [x, z] of [[11000, -19000], [3000, -30000], [20000, 0], [-15000, 5000]]) {
+test('a boat on the north lake is on the paper; one past the paper is drawn at its edge, toward her, in frame', () => {
+  for (const [x, z] of [[11000, -19000], [3000, -30000], [-2400, -23500]]) assert.equal(boatMark({ x, z }, PAPER).far, false, `${x},${z} on the paper`);
+  for (const [x, z] of [[11000, -40000], [3000, -38000], [20000, 0], [-15000, 5000]]) {
     const m = boatMark({ x, z, heading: 0.5, sog: 2 }, PAPER);
     assert.equal(m.far, true, `${x},${z} far`);
     assert.ok(m.x >= PAPER.x0 && m.x <= PAPER.x1 && m.z >= PAPER.z0 && m.z <= PAPER.z1, `${x},${z} on the paper`);
@@ -30,6 +31,6 @@ test('a boat north of the paper is drawn at its edge, toward her, in frame', () 
     assert.deepEqual([m.trueX, m.trueZ, m.heading, m.sog], [x, z, 0.5, 2]);
     assert.ok(inFrame(m), `${x},${z}: the followed view shows her mark`);
   }
-  assert.match(boatMark({ x: 11000, z: -19000 }, PAPER).dir, /^north/);
+  assert.match(boatMark({ x: 11000, z: -40000 }, PAPER).dir, /^north/);
   assert.equal(boatMark(null, PAPER), null);
 });

@@ -75,10 +75,10 @@ try {
   }
   // ---------------- a saved pick wins over the show's start ----------------
   {
-    const p = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, { ...SEEN, birthplace: 'vikingsholm' });
+    const p = await open(`mode=sail&hour=${hourAt(60).toFixed(5)}&fireworks=1`, { ...SEEN, birthplace: 'narrows' });
     await p.page.waitForFunction(() => window.__velia?.ready === true && window.__atReady != null, null, { timeout: 240000, polling: 200 });
     const a = await p.page.evaluate(() => window.__atReady);
-    check(a.fw && startedAt(a, -220, 220), `Sail in the show with a saved pick (Vikingsholm): she starts at her pick, not the show's spot (${JSON.stringify(a)})`);
+    check(a.fw && startedAt(a, 800, -910), `Sail in the show with a saved pick (The narrows): she starts at her pick, not the show's spot (${JSON.stringify(a)})`);
     check(p.errors.length === 0, `saved pick: no page errors (${p.errors.slice(0, 2).join(' | ')})`);
     await p.page.close();
   }

@@ -125,9 +125,10 @@ side; `null` = the rest of the lake), `neighbours`, `keepOut`, `label` (the char
 `launchSpots`, `boats` (its cruising sailboats: the count is their number), `traffic` (its power-driven boats: the paddle-wheeler, runabouts, a jet ski; `living/powerTraffic.js`), `cup` (`id`, `name`, `line`, `races`, `hunt`, `huntName`),
 `names` (more chart names: its towns and marinas) and `level` (its own detail level: `{ dir, full, phone, photo }`, the folder
 under `terrain/` and its manifests; `terrain/region.js`).
-Today: `emerald-bay` (4 birthplaces, 5 lanes, 4 put-ins, 5 boats, the Emerald Bay cup), `tahoe-west` (named Lake Tahoe: 1
+Today: `emerald-bay` (2 birthplaces, 5 lanes, 4 put-ins, 5 boats, the Emerald Bay cup), `tahoe-west` (named Lake Tahoe: 1
 birthplace, 3 lanes, 3 put-ins, 3 boats, The Mouth) and `south-lake` (South Lake Tahoe: 1 birthplace, Off Ski Run; its level
-`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: the paddle-wheeler, two runabouts and a jet ski).
+`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: the paddle-wheeler, two runabouts and a jet ski), and the north
+shore's `tahoe-city` (Off Tahoe City) and `incline-village` (Off Incline Village), each with its own 4 m level, no traffic yet.
 
 **A region's detail loads only on selection (owner, 2026-11-24).** A region's `level` is fetched only when the page starts at
 one of its birthplaces (`?birth=`, the saved pick, a pin on the home card: a pick on another level reloads the page). It fills

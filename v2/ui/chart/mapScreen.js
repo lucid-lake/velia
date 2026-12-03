@@ -132,10 +132,10 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const insets = () => ({ left: panelPx(), right: 0, top: 0, bottom: 0 });
   const syncInsets = () => { const l = panelPx(); host.style.setProperty('--lk-panel-in', `${l}px`); chart.setInsets({ left: l }); return l; };
 
-  // every birthplace inside what the panel leaves (the entrance's first view): the region table's, a pin past the paper at its edge
+  // the starts near the chosen one inside what the panel leaves (the entrance's first view; chartModel.js FRAME.nearM): the region table's
   function fitPins() {
-    const { w, h, size } = chart.state;
-    return frameBirthplaces(bp()?.list?.() ?? [], { w, h, insets: insets(), size, card: box });
+    const { w, h, size } = chart.state, list = bp()?.list?.() ?? [], cur = list.find((r) => r.id === bp()?.current) ?? list.find((r) => r.id === bp()?.chosen) ?? null;
+    return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur });
   }
   function toEntrance() {
     entrance = true;

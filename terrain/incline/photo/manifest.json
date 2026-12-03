@@ -1,0 +1,97 @@
+{
+ "source": "USDA FSA NAIP 2022 (public domain), de-lit and graded by tools/ground/build_naip.py --levels incline; cut by tools/v2-photo-tiles.mjs --region incline",
+ "region": "incline",
+ "flights": null,
+ "sun": {
+  "az": 144,
+  "el": 68,
+  "date": "2022-07-21",
+  "note": "azimuth fitted from the image; elevation from the NOAA formula at that azimuth; flight time not published"
+ },
+ "grade": {
+  "median_before": {
+   "forest": 0.05456840246915817,
+   "brush": 0.1093742772936821,
+   "bare": 0.21051937341690063,
+   "sand": 0.4752487540245056
+  },
+  "gain_class": {
+   "forest": 0.1924190470104848,
+   "brush": 0.1691439747786899,
+   "bare": 0.19000626569786652,
+   "sand": 0.6312483672172465
+  },
+  "share": {
+   "forest": 0.16659346222877502,
+   "brush": 0.38759851455688477,
+   "bare": 0.4453531503677368,
+   "sand": 0.014748893678188324
+  }
+ },
+ "tile": 256,
+ "quality": 0.84,
+ "sets": {
+  "full": {
+   "levels": {
+    "incline": {
+     "file": "albedo-incline-4m.webp",
+     "texel": 4,
+     "w": 900,
+     "h": 650,
+     "x0": 10996,
+     "z0": -33000,
+     "cols": 4,
+     "rows": 3,
+     "tiles": 12,
+     "bytes": 244748,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 37374,
+      "1-0": 51354,
+      "2-0": 49802,
+      "3-0": 28726,
+      "0-1": 1572,
+      "1-1": 6588,
+      "2-1": 30594,
+      "3-1": 28090,
+      "0-2": 964,
+      "1-2": 1214,
+      "2-2": 2174,
+      "3-2": 6296
+     }
+    }
+   },
+   "bytes": 244748
+  },
+  "phone": {
+   "levels": {
+    "incline": {
+     "file": "albedo-incline-8m.webp",
+     "texel": 8,
+     "w": 450,
+     "h": 325,
+     "x0": 10996,
+     "z0": -33000,
+     "cols": 2,
+     "rows": 2,
+     "tiles": 4,
+     "bytes": 76828,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 30048,
+      "1-0": 42850,
+      "0-1": 940,
+      "1-1": 2990
+     }
+    }
+   },
+   "bytes": 76828
+  }
+ }
+}

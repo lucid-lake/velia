@@ -50,6 +50,7 @@ import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE } from './sheetData.js';
+import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
@@ -65,6 +66,9 @@ const SHEET_URLS = Object.freeze({
   lake: new URL('../../assets/chart/lake-sunlit.webp', import.meta.url).href,
   south: new URL('../../assets/chart/south-sunlit.webp', import.meta.url).href,
   rubicon: new URL('../../assets/chart/rubicon-sunlit.webp', import.meta.url).href,
+  north: new URL('../../assets/chart/north-sunlit.webp', import.meta.url).href,
+  tahoecity: new URL('../../assets/chart/tahoecity-sunlit.webp', import.meta.url).href,
+  incline: new URL('../../assets/chart/incline-sunlit.webp', import.meta.url).href,
 });
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
@@ -320,9 +324,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   const sheetOf = (id) => { const im = sheetImgs[id]; return im?.complete && im.naturalWidth ? im : null; };
   const litAt = () => { const r = rows.find((q) => q.kind === 'birthplace' && q.lit); return r ? (r.at ? { x: r.at[0], z: r.at[1] } : { x: r.x, z: r.z }) : null; };
+  // the whole lake (src/core/features.js lakeHalf): a phone frees a detail sheet the view has left (its image dropped; the browser's
+  // cache keeps the file for a later return); a tablet or a desktop keeps every sheet it fetched
+  const oneHalf = feature('lakeHalf').tier === 'one';
   function wantSheets() {
     const v = { ...view }, lit = litAt();
-    for (const S of Object.values(SHEETS)) if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
+    for (const S of Object.values(SHEETS)) {
+      if (sheetWanted(S, v, { w: W, h: H, lit })) loadSheet(S.id);
+      else if (oneHalf && S.lazy && sheetImgs[S.id]) { sheetImgs[S.id] = null; dirty = true; }
+    }
   }
   const groundOf = () => (live ? { src: live, mpp: GROUND.liveMpp, kind: 'live' } : img?.complete && img.naturalWidth ? { src: img, mpp: GROUND_BAKE.mpp, kind: 'webp' } : null);
 

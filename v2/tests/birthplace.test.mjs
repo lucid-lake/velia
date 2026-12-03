@@ -20,8 +20,8 @@ const off = (h, w) => Math.abs(((h - w + 540) % 360) - 180);
 const store = (init = {}) => { const v = { ...init }; return { get: (k) => v[k], set: (k, x) => { v[k] = x; }, v }; };
 const { depthAt } = bakedDepth();
 
-test('the rows: 4 in the bay, Open lake, Off Ski Run (South Lake, on its own level) and Lakeside Marina, all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
-  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'vikingsholm', 'narrows', 'lake', 'ski-run', 'harbour']);
+test('the rows: two in the bay, Rubicon Point, Off Ski Run and Lakeside Marina (South Lake, on its own level), Off Tahoe City and Off Incline Village (the north shore, each on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
+  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'narrows', 'lake', 'ski-run', 'harbour', 'tahoe-city', 'incline']);
   for (const r of ROWS) { assert.ok(r.name && r.why && r.look && r.region, `${r.id}: name, why, look, region`); assert.equal(r.locked, false); }
   assert.equal(W.start.x, 1200); assert.equal(W.start.headingDeg, 251, 'the waters file\'s start is untouched (v1, ?start=)');
   const rows = checkRows(W, bakedDepth(), await regionDepths());
@@ -132,12 +132,14 @@ test('the first visit: open water Off Fannette, under way on the reach; a picked
     const p = birthPose(t, { windDeg, depthAt });
     assert.equal(p.rule, 'berth'); assert.equal(p.speed, 0); assert.ok(Math.abs(p.headingDeg - t.berth.headingDeg) < 1e-9, `heading ${p.headingDeg}`); assert.equal(p.x, t.berth.x); assert.equal(p.z, t.berth.z);
   }
-  assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'vikingsholm' }) }).id, 'vikingsholm');
+  assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'narrows' }) }).id, 'narrows');
+  assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'vikingsholm' }) }).id, 'fannette', 'a saved Vikingsholm (a start until the whole lake) starts Off Fannette');
+  assert.equal(resolveStart({ waters: W, flags: parseV2Flags('?birth=vikingsholm') }).id, 'fannette');
   assert.deepEqual(resolveStart({ waters: W, settings: store({ birthplace: 'fannette' }) }), { id: 'fannette', pick: 'fannette', source: 'saved' }, 'a saved Off Fannette stays Off Fannette');
   assert.equal(resolveStart({ waters: W, settings: store({ birthplace: 'gone' }) }).id, 'fannette', 'an unknown saved id: the first row');
-  const s = store({ birthplace: 'vikingsholm' });
+  const s = store({ birthplace: 'narrows' });
   assert.equal(resolveStart({ waters: W, settings: s, flags: parseV2Flags('?birth=lake') }).id, 'lake');
-  assert.equal(s.v.birthplace, 'vikingsholm', '?birth= is never saved');
+  assert.equal(s.v.birthplace, 'narrows', '?birth= is never saved');
   assert.equal(resolveStart({ waters: W, settings: s, flags: parseV2Flags('?start=1200,-1050&heading=251') }), null);
   assert.equal(resolveStart({ waters: W, settings: s, flags: parseV2Flags('?heading=251') }), null);
   assert.equal(resolveStart({ waters: W, settings: s, flags: parseV2Flags('?birth=narrows&heading=200') }).id, 'narrows', '?birth= with a heading: the row (the page pins the heading)');
@@ -168,19 +170,19 @@ function service(o = {}) {
 
 test('moveTo: the veil out, the place at 0.40 s, one frame dark, the veil in; remembered; the moved event; one move at a time', async () => {
   const { bp, placed, veils, moved, settings } = service();
-  assert.equal(bp.list().length, 6); assert.equal(bp.current, 'fannette');
-  const p = bp.moveTo('vikingsholm');
+  assert.equal(bp.list().length, 7); assert.equal(bp.current, 'fannette');
+  const p = bp.moveTo('narrows');
   assert.deepEqual(veils, [[1, 0.35]]); assert.equal(placed.length, 0); assert.equal(bp.moving, true);
   assert.deepEqual(await bp.moveTo('lake'), { ok: false, why: 'moving' });
   bp.step(0.2); assert.equal(placed.length, 0);
   bp.step(0.21); assert.equal(placed.length, 1, 'placed after out + hold');
-  assert.equal(placed[0].id, 'vikingsholm'); assert.equal(off(placed[0].headingDeg, 200), 105);
+  assert.equal(placed[0].id, 'narrows'); assert.equal(off(placed[0].headingDeg, 200), 105);
   bp.step(1 / 60); assert.deepEqual(veils.at(-1), [0, 0.45]);
   bp.step(0.5); assert.equal(bp.moving, false);
   const r = await p;
-  assert.equal(r.ok, true); assert.equal(r.id, 'vikingsholm'); assert.equal(bp.current, 'vikingsholm');
-  assert.equal(moved.length, 1); assert.equal(moved[0].from, 'fannette'); assert.equal(moved[0].name, 'Vikingsholm');
-  assert.equal(settings.v.birthplace, 'vikingsholm', 'the last pick is remembered');
+  assert.equal(r.ok, true); assert.equal(r.id, 'narrows'); assert.equal(bp.current, 'narrows');
+  assert.equal(moved.length, 1); assert.equal(moved[0].from, 'fannette'); assert.equal(moved[0].name, 'The narrows');
+  assert.equal(settings.v.birthplace, 'narrows', 'the last pick is remembered');
 });
 
 test('moveTo: at once with no veil or reduced motion; refused in a race and in a knockdown; unknown ids; pick() saves only', async () => {
