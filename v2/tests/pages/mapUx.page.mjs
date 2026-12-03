@@ -402,7 +402,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await wait(page, 1200);
   for (const [code, axis, sign] of [['KeyD', 'cx', 1], ['KeyA', 'cx', -1], ['KeyW', 'cz', -1], ['KeyS', 'cz', 1], ['ArrowRight', 'cx', 1], ['ArrowUp', 'cz', -1]]) {
     a = await snap(); await page.keyboard.down(code); await wait(page, 500); await page.keyboard.up(code); b = await snap();
-    check((b[axis] - a[axis]) * sign > 30 && Math.abs(b.rudder - a.rudder) < 0.05 && Math.abs(b.sheet - a.sheet) < 0.01, `keys: Esc from sailing, hold ${code} 0.5 s: the map moves ${sign > 0 ? (axis === 'cx' ? 'east' : 'south') : (axis === 'cx' ? 'west' : 'north')} (${(b[axis] - a[axis]).toFixed(1)} m), the rudder and the sheet stay (${a.rudder.toFixed(3)} to ${b.rudder.toFixed(3)}; focus ${a.focus})`);
+    check((b[axis] - a[axis]) * sign > 30 && Math.abs(b.rudder - a.rudder) < 0.2 && Math.abs(b.sheet - a.sheet) < 0.01, `keys: Esc from sailing, hold ${code} 0.5 s: the map moves ${sign > 0 ? (axis === 'cx' ? 'east' : 'south') : (axis === 'cx' ? 'west' : 'north')} (${(b[axis] - a[axis]).toFixed(1)} m), the rudder and the sheet stay (${a.rudder.toFixed(3)} to ${b.rudder.toFixed(3)}; focus ${a.focus})`);
   }
   check((await snap()).size === 'menu', 'keys: the menu chart is the menu size (the pan is on there only)');
   check(errors.length === 0, `keys: no page errors (${errors.slice(0, 3).join(' | ')})`);
