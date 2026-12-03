@@ -185,7 +185,7 @@ export const FAR_NAMES = Object.freeze([
   { id: 'f-genoa', text: 'Genoa', x: 21936, z: -5613 },
   { id: 'f-dayton', text: 'Dayton', x: 46484, z: -33167 },
   { id: 'f-foresthill', text: 'Foresthill', x: -63313, z: -5929 },
-  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water' },
+  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water', alt: [[26500, -33400]] },   // alt: 640 m east, still on its water (Diamond Peak's name beside it on a 1280 window)
   { id: 'f-granite-chief', text: 'Granite Chief', x: -16888, z: -21698 },
   { id: 'f-pine-nut', text: 'Pine Nut Mountains', x: 47667, z: -12141 },
   { id: 'f-desolation', text: 'Desolation Wilderness', x: -12500, z: 3000 },

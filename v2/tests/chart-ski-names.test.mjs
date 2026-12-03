@@ -4,7 +4,7 @@
 // town's, closer the lake's own names go first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutLabels, namesFor, chartView, zoomRange, clampView } from '../ui/chart/chartModel.js';
+import { layoutLabels, namesFor, chartView, zoomRange, clampView, FAR_NAMES } from '../ui/chart/chartModel.js';
 import { resortNames, resortLabels, onLand, peakDx, PISTE } from '../ui/chart/pistes.js';
 import { PISTE_BAKE } from '../ui/chart/pistesData.js';
 import { WIDE, FAR } from '../ui/chart/ground.js';
@@ -19,13 +19,13 @@ const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
 // the chart's whole-lake layout at w x h with the panel's left inset: the lake's names, the resorts', the pins' marks kept clear
 const FULL = { x0: FAR.box.x0 + FAR.fadeM, x1: FAR.box.x1 - FAR.fadeM, z0: FAR.box.z0, z1: FAR.box.z1 };   // a desktop's far ground (liveChart.js resortBox)
-function wholeLake(w, h, left, { mpp: mpp0 = null, ground = FULL, fs = FS } = {}) {
+function wholeLake(w, h, left, { mpp: mpp0 = null, ground = FULL, fs = FS, far = false, meas = measure } = {}) {
   const ins = { left, right: 0, top: 0, bottom: 0 };
   const mpp = mpp0 ?? zoomRange(w, h, 'menu', undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size: 'menu', insets: ins });
   const v = chartView({ ...c, w, h }), q = [0, 0];
   const keep = pins.map((p) => { v.toPx(p.x, p.z, q); return [q[0] - 8, q[1] - 8, q[0] + 8, q[1] + 8]; });
-  const names = [...namesFor(pins), ...resortLabels(PISTE_BAKE, mpp, { box: ground, fs })];
-  const lay = layoutLabels(names, (x, z, o) => v.toPx(x, z, o), measure, { w, h, left, mpp, keep, cx: c.cx, cz: c.cz, clear: onLand(heightAt, v) });
+  const names = [...namesFor(pins), ...resortLabels(PISTE_BAKE, mpp, { box: ground, fs }), ...(far ? FAR_NAMES : [])];
+  const lay = layoutLabels(names, (x, z, o) => v.toPx(x, z, o), meas, { w, h, left, mpp, keep, cx: c.cx, cz: c.cz, clear: onLand(heightAt, v) });
   return { v, mpp, keep, names, lay, shown: lay.filter((L) => L.shown) };
 }
 function checkClear(r, what) {
@@ -62,6 +62,24 @@ test('the whole lake on a 1280 x 800 window: all six resorts named, on land, cle
 test('the whole lake on a 1920 x 1080 window: all six', () => {
   const r = wholeLake(1920, 1080, 300);
   assert.equal(checkClear(r, '1920').length, 6);
+});
+
+// the live chart's sprite widths at 15 px (the names that meet on the north-east shore), else the rough measure
+const LIVE_W = { 'Incline Village': 129, 'Kings Beach': 104, 'Diamond Peak': 134, 'Washoe Lake': 108, 'Northstar': 105, 'Carson City': 104 };
+const liveMeasure = (n) => (LIVE_W[n.text] ? { w: LIVE_W[n.text], h: Math.ceil(FS * 1.4) } : measure(n));
+test('the whole lake on a 1280 and a 1920 window, the far ground\'s names too: Incline Village and Washoe Lake keep their names beside all six resorts', () => {
+  for (const [w, h] of [[1280, 800], [1920, 1080]]) {
+    const r = wholeLake(w, h, 300, { far: true, meas: liveMeasure }), ids = r.shown.map((L) => L.id);
+    assert.equal(checkClear(r, `${w}`).length, 6, `${w}: all six resorts`);
+    for (const id of ['n-incline', 'n-kings-beach', 'f-washoe']) assert.ok(ids.includes(id), `${w}: ${id} shown (${ids})`);
+    const inc = r.shown.find((L) => L.id === 'n-incline'), b = box(inc);
+    for (const k of r.keep) assert.ok(!hit(b, k), `${w}: Incline Village clear of every pin`);
+    for (const o of r.shown) if (o !== inc) assert.ok(!hit(b, box(o)), `${w}: Incline Village clear of ${o.id}`);
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= 8; i++) {
+      const [x, z] = r.v.toWorld(b[0] + ((b[2] - b[0]) * i) / 8, b[1] + ((b[3] - b[1]) * j) / 2);
+      assert.ok(!(heightAt(x, z) < 0), `${w}: Incline Village on land at (${Math.round(x)}, ${Math.round(z)})`);
+    }
+  }
 });
 
 test('a phone\'s whole lake (611 x 228 at 160 m a pixel, its far ground): the resorts that fit, Homewood and Heavenly, on land', () => {
