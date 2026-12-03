@@ -38,11 +38,11 @@ const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 test('the row: Sand Harbor off the main bay, its own region and level; an old saved or flagged `lake` (Rubicon Point) starts here', () => {
   assert.equal(PIN.name, 'Sand Harbor'); assert.equal(PIN.region, 'sand-harbor');
   // on the main bay's sand flat (a keel-safe start, its own minDepthM), 200-400 m from the main beach's middle (OpenStreetMap 39.19557 N, 119.93036 W); its look between the
-  // spit (the Shakespeare stage, 39.19761 N, 119.93297 W) and that beach: the point's piles and pines, the flat, the beach
+  // spit (the Shakespeare stage, 39.19761 N, 119.93297 W): the point's piles and pines over the flat
   const [bx, bz] = lonLatToWorld(-119.93036, 39.19557), [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
   const d = Math.hypot(PIN.x - bx, PIN.z - bz);
   assert.ok(d >= 200 && d <= 400, `${d.toFixed(0)} m off the main beach`);
-  assert.ok(Math.hypot(PIN.look[0] - sx, PIN.look[1] - sz) < 250 && Math.hypot(PIN.look[0] - bx, PIN.look[1] - bz) < 250, 'the hero: between the point and the beach');
+  assert.ok(Math.hypot(PIN.look[0] - sx, PIN.look[1] - sz) < 200, 'the hero: Sand Point (its piles and pines, the spit behind)');
   assert.ok(PIN.camHoldS >= 20, 'the opening glance held while she reaches toward the beach');
   assert.ok(Math.hypot(PIN.x - ROW.centre[0], PIN.z - ROW.centre[1]) < ROW.radiusM, 'inside its region\'s circle');
   assert.deepEqual({ ...ROW.level }, { dir: 'sandharbor', full: 'sandharbor.json', phone: 'sandharbor-phone.json', photo: 'photo/manifest.json' });
@@ -55,6 +55,7 @@ test('the start: open water off the main bay\'s flat, clear of the shore; the de
   assert.equal(row.ok, true, row.fail.join('; '));
   assert.equal(row.ground, 'sand-harbor');
   assert.ok(PIN.minDepthM >= 4 && row.depth >= PIN.minDepthM, `${row.depth} m (its keel-safe floor ${PIN.minDepthM} m; never under 4)`);
+  assert.ok(PIN.minClearM >= 40 && row.minClear >= PIN.minClearM, `clear ${row.minClear} m (its own floor ${PIN.minClearM} m; never under 40: the postcard's start over the flat, off Sand Point's piles)`);
   const toLook = bearing(PIN.x, PIN.z, PIN.look[0], PIN.look[1]);
   for (const hour of [13, 16]) {
     const p = birthPose(PIN, { windDeg: dayWind(hour, { seed: 1 }).dirDeg, depthAt: R.depthAt });

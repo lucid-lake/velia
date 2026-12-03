@@ -519,6 +519,12 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       let ok = true; for (let k = 10; k <= 50 && ok; k += 10) ok = depthAt(x + Math.sin(s.heading) * k, z - Math.cos(s.heading) * k) >= 8;
       if (ok) return { x, z, heading: s.heading };
     }
+    // a start over a shallow flat (Sand Harbor's: a keel-safe 4.5 m) has no deep water abeam: the nearest 12 m water on any bearing
+    // out to 500 m, swimming the boat's way (her dives keep their depth; the start no longer has to)
+    for (const R of [260, 320, 400, 500]) for (let b = 0; b < 360; b += 30) {
+      const a = s.heading + b * Math.PI / 180, x = s.x + Math.sin(a) * R, z = s.z - Math.cos(a) * R;
+      if (depthAt(x, z) >= 12 && depthAt(x + Math.sin(s.heading) * 30, z - Math.cos(s.heading) * 30) >= 8) return { x, z, heading: s.heading };
+    }
     return { x: s.x + Math.sin(s.heading + Math.PI / 2) * 60, z: s.z - Math.cos(s.heading + Math.PI / 2) * 60, heading: s.heading };
   }
   // the reach: within 10 s of a menu or chart entry, one of the lake's sailboats 80–125 m ahead of her in a 40° cone. After a wreck

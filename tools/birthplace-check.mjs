@@ -79,7 +79,8 @@ export function checkRows(waters = CURRENT_WATERS, baked = bakedDepth(), regions
     if (sweep.length) fail.push(`both tacks blocked in a day's wind from ${sweep.join(', ')}°`);
     const minD = Math.max(4, bp.minDepthM ?? 8);   // a start's own keel-safe floor (its row's minDepthM; never under 4 m): Tessie's dives keep their own spots
     if (depth < minD) fail.push(`depth ${depth.toFixed(1)} m < ${minD}`);
-    if (Math.min(...clear) < 150) fail.push(`shore ${Math.min(...clear)} m < 150 on a bearing`);
+    const minC = Math.max(40, bp.minClearM ?? 150);   // a start's own clear water round it (its row's minClearM; never under 40 m: a reach in open water)
+    if (Math.min(...clear) < minC) fail.push(`shore ${Math.min(...clear)} m < ${minC} on a bearing`);
     for (const h of hours) if (h.blocked) fail.push(`both tacks blocked at ${h.hour} h`);
     out.push({ id: bp.id, ground: levelOfBirth(waters, bp.id)?.id ?? 'plan', x: bp.x, z: bp.z, depth: +depth.toFixed(1), shore: +shore.toFixed(0), minClear: Math.min(...clear), clear, hours, blockedAny: any, ok: !fail.length, fail });
   }
