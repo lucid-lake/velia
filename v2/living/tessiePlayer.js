@@ -68,7 +68,7 @@ import { createFlee } from '../sim/tessieFlee.js';
 import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
 import { tessieSettings } from '../ui/tessieSettings.js';   // phase 2a: Invert up/down, Camera follows her
-import { mountHud, hudLayout, capLine, HUD } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
+import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
 import { LURE, lureTargets, lureHops } from '../sim/tessieLure.js';
 import { SONAR, sonarPing, rimMarks, markRing, pulseR, pulseU } from '../sim/tessieSonar.js';   // the dash's keys: the slot's 1 and Shift
@@ -144,10 +144,6 @@ const BOAT_HUD = Object.freeze(['#hands', '.lk-nav', '.lk-chart', '.lk-cv', '.lk
   '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill:not(.lk-tsw)', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
 const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:none;font:400 15px/1.2 var(--lk-ui,system-ui);color:var(--lk-ink,#f3ecdc)}
 #lk-tplay [hidden]{display:none!important}
-#lk-tplay .tp-dial{position:absolute;left:22px;bottom:22px;width:132px;height:132px}
-#lk-tplay .tp-dial svg{width:100%;height:100%;overflow:visible}
-#lk-tplay .tp-dial .w{position:absolute;left:0;right:0;top:56px;text-align:center;font:600 12px/1 var(--lk-ui,system-ui);letter-spacing:.16em}
-#lk-tplay .tp-dial .m{position:absolute;left:0;right:0;top:74px;text-align:center;font:400 13px/1 var(--lk-ui,system-ui);font-variant-numeric:tabular-nums;opacity:.8;font-style:normal}
 #lk-tplay .tp-aim{position:absolute;left:0;top:0;width:0;height:0}
 #lk-tplay .tp-aim i{position:absolute;width:16px;height:16px;border:0 solid rgb(var(--lk-cream) / .85)}
 #lk-tplay .tp-aim i:nth-child(1){left:0;top:0;border-left-width:2px;border-top-width:2px}
@@ -173,10 +169,6 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 #lk-tplay .tp-dn{right:148px;bottom:24px}
 #lk-tplay .tp-ud[data-dim]{opacity:.45}
 #lk-tplay .tp-ud:active,#lk-tplay .tp-ud[aria-pressed=true]{background:rgb(var(--lk-amber,240 172 64) / .25)}
-#lk-tplay .tp-dial .chev path{stroke:rgb(var(--lk-cream) / .92);opacity:.18;transition:opacity .4s ease,stroke .4s ease}
-#lk-tplay .tp-dial .chev path[data-on]{opacity:1}
-#lk-tplay .tp-dial .chev[data-dash] path[data-on]{stroke:rgb(var(--lk-amber,240 172 64))}
-#lk-tplay .tp-dial .ar{position:absolute;left:0;right:0;top:92px;text-align:center;font:600 12px/1 var(--lk-ui,system-ui);opacity:.85}
 #lk-tplay [data-door]{pointer-events:auto;cursor:pointer}
 #lk-tplay .tp-world{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #lk-tplay .tp-world ellipse{fill:none;stroke:rgb(var(--lk-cream) / .62);stroke-width:1.5}
@@ -316,7 +308,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const cheatOn = { v: !!rpg && !!cheat, said: false }, cheatCode = createCheatCode();
   const bounty = rpg ? cheatBounty(createTessieBounty({ storage }), { on: () => cheatOn.v, storage }) : null;   // the cheat reads a memory copy
   const levelUp = bounty ? createLevelUp({ bounty, touch }) : null;   // phase 2: the level-up moment on the skipper's line and the slots
-  let rpgReadT = 0, rpgRanks = null, rpgHalo = '';
+  let rpgReadT = 0, rpgRanks = null, rpgHalo = '', rpgPoints = null;
   let rpgLevel = bounty ? bounty.state().level : 1;   // phase 6: her level as last read (the wary band)
   const wary = () => (bounty ? waryOf(rpgLevel) : WARY[0]);   // flag off: today's rules
   // each skill's behaviour, (rank) → true when it really ran (a press that did something: a locked skill's trial is spent only then);
@@ -369,8 +361,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (el || !doc?.body) return el;
     if (!doc.getElementById('lk-tplay-css')) { const st = doc.createElement('style'); st.id = 'lk-tplay-css'; st.textContent = PLAYER_CSS; doc.head.appendChild(st); }
     el = doc.createElement('div'); el.id = 'lk-tplay';
-    el.innerHTML = `<div class="tp-dial" hidden aria-hidden="true"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="58" stroke-width="2" style="fill:rgb(var(--lk-brand-navy) / .72);stroke:rgb(var(--lk-cream) / .7)"/>
-<path class="tk" d="" fill="none" stroke-width="7" stroke-linecap="round" style="stroke:rgb(var(--lk-cream) / .3)"/><path class="fl" d="" fill="none" stroke-width="7" stroke-linecap="round" style="stroke:rgb(var(--lk-cream) / .92)"/><g class="chev" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M53 104l5 5-5 5"/><path d="M63 104l5 5-5 5"/><path d="M73 104l5 5-5 5"/></g></svg><b class="w">SURFACE</b><i class="m">0 m</i><i class="ar"></i></div>
+    el.innerHTML = `<div class="tp-dial tp-rd" hidden aria-hidden="true">${diveDialSvg()}</div>
 <svg class="tp-ghost" hidden aria-hidden="true"><defs><mask id="tp-gm" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><path class="o" d="" stroke="#fff"/><path class="i" d="" stroke="#000"/></mask></defs><rect width="100%" height="100%" mask="url(#tp-gm)" style="fill:rgb(var(--lk-cream) / .5)"/></svg>
 <div class="tp-aim" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
 <div class="tp-touch" hidden><div class="tp-look"></div><div class="tp-zone"></div><div class="tp-stick" hidden><i class="knob"></i></div><button class="tp-lunge" type="button" aria-pressed="false">Bite</button><button class="tp-ud tp-up" type="button" aria-pressed="false" aria-label="Up">▲ Up</button><button class="tp-ud tp-dn" type="button" aria-pressed="false" aria-label="Down">▼ Down</button></div>`;
@@ -396,8 +387,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         d.addEventListener('click', (e) => { e.stopPropagation(); self.openLog(); });
       }
     }
-    // the dial's track: 0 to 20 m over a 270° sweep from lower left
-    q('.tk').setAttribute('d', arc(0, 1));
     // the tablet: the floating stick in the left 40 %, a drag elsewhere looks, the Bite button
     const zone = q('.tp-zone'), stick = q('.tp-stick'), knob = q('.knob');
     zone.addEventListener('pointerdown', (e) => { if (touchIn.id != null) return; touchIn.id = e.pointerId; touchIn.ox = e.clientX; touchIn.oy = e.clientY; stick.hidden = false; stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`; zone.setPointerCapture?.(e.pointerId); e.preventDefault(); });
@@ -423,12 +412,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     pill.parentNode.insertBefore(sw, pill);
     sw.addEventListener('click', (e) => { const b = e.target.closest?.('[data-tw]'); e.stopPropagation(); if (b?.dataset.tw === 'halcyon') self.back(); });
     return sw;
-  }
-  // the dial's arc: 0 … 20 m as a share of a 270° sweep (from 135° to 405°, clockwise)
-  function arc(a, b) {
-    const r = 48, cx = 66, cy = 66, p = (u) => { const t = (135 + 270 * u) * DEG; return [cx + Math.cos(t) * r, cy + Math.sin(t) * r]; };
-    const [x0, y0] = p(a), [x1, y1] = p(Math.max(a + 1e-3, b)), large = (b - a) * 270 > 180 ? 1 : 0;
-    return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
   }
   // her lines are the skipper's line (createTipQueue below; the UI audit, owner 2026-11-21)
   const hintSvc = () => svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint ?? null;
@@ -651,6 +634,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const s = bounty.state(); rpgLevel = s.level; C.grow(growthOf(s.level));   // her body grows with her level
     const key = SKILL_ORDER.map((id) => `${s.ranks[id]}.${s.trials?.[id] ?? ''}`).join();
     if (key !== rpgRanks) { rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials); }
+    if (s.points !== rpgPoints) { rpgPoints = s.points; hud?.level(bounty.legend()); }   // a point spent or earned: the badge's count
     const halo = levelUp.halo().join();
     if (halo !== rpgHalo) { rpgHalo = halo; hud?.halo(levelUp.halo()); hud?.grow(levelUp.halo()); }
   }
@@ -986,6 +970,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     get active() { return W.as === 'tessie'; }, get as() { return W.as; }, get pill() { return W.pill; }, beLine, ctl: C, hits: H, swap: W, cam,
     get knocks() { return knockTotal; },
     get bounty() { return bounty; },   // the RPG's (null without ?tessierpg=1)
+    get hud() { return hud; },   // her HUD (v2/ui/tessieHud.js mountHud), for the page tests and stills
     get levelUp() { return levelUp; },   // the RPG's level-up moment (null without ?tessierpg=1)
     pressSlot: (id) => (bounty ? pressSlot(id) : null),
     growSkill: (id) => (bounty ? growSkill(id) : null),
@@ -1230,7 +1215,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     return true;
   }
   // the HUD's boxes cut out of the marks' mask, read twice a second while a mark shows (a few rects; the HUD moves only on a resize)
-  const HUD_BOXES = '#lk-tplay .tp-keys:not([hidden]) .kl, #lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, .lk-view, .lk-hint .row.in';
+  const HUD_BOXES = '#lk-tplay .tp-keys:not([hidden]) .kl, #lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, #lk-tplay .tp-lv:not([hidden]) .bd, #lk-tplay .tp-lv:not([hidden]) .bar, .lk-view, .lk-hint .row.in';
   function cutHud() {
     if (clock - world.cutT < 0.5 && world.cutT >= 0) return;
     world.cutT = clock;
@@ -1325,14 +1310,11 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (outT > PLAYER.dashLineS && holdTip <= 0) tip('tip.tessie.dash', touch() ? PLAY_LINES.dashTouch : PLAY_LINES.dash);
     // the dial (HIDDEN deeper than 8 m: the boats cannot see her; owner, 2026-11-20: "hide herself"): her nose's depth on the 0–20 m arc, her word, the speed chevrons (the breath ring went with the stamina run); a ▲ or ▼ while she climbs or
     // sinks faster than 0.2 m/s (the player sees a look is steering her)
-    const k = Math.min(1, st.nose / PLAYER.dialM);
-    const ar = q('.ar'); if (ar) ar.textContent = st.climb < -PLAYER.arrowV ? '▲' : st.climb > PLAYER.arrowV ? '▼' : '';
+    const dial = q('.tp-dial'), floorM = n0 ? depthAt(n0.x, n0.z) : null;
+    paintDive(dial, diveReading({ nose: st.nose, floor: floorM, hidden: st.hidden, word: st.word, psi: n0?.psi ?? 0, climb: st.climb, arrowV: PLAYER.arrowV }), { on: PLAYER.chevV.map((v) => st.speed > v), dash: !!st.dash });
     q('.tp-up')?.toggleAttribute('data-dim', st.nose < 1.0);
     q('.tp-dn')?.toggleAttribute('data-dim', st.lim <= 0 || st.nose >= st.lim - 0.3);
-    q('.fl').setAttribute('d', arc(0, Math.max(0.004, k)));
-    q('.w').textContent = st.hidden ? 'HIDDEN' : st.word; q('.m').textContent = `${st.nose.toFixed(st.nose < 10 ? 1 : 0)} m`;
     // the speed chevrons in the dial's foot: one lit swimming, two past 6.5 m/s (under the water), three past 15 m/s, amber on the dash
-    const ch = q('.chev'); if (ch) { ch.toggleAttribute('data-dash', !!st.dash); ch.querySelectorAll('path').forEach((p, i) => p.toggleAttribute('data-on', st.speed > PLAYER.chevV[i])); }
     q('.tp-lunge')?.toggleAttribute('data-rest', st.rest > 0 || !!st.lunge || (!!st.bite && st.phase !== 'recover'));
     // the outline aid: while the water hides her (a dive), a faint cream line of her own body, 25 % (no other mark)
     const gh = q('.tp-ghost');

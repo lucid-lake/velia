@@ -78,14 +78,14 @@ async function boot(label, opts) {
 
 // the fill's length on one frame (screen px, sub-pixel): the card sits turned a little (-0.6°), so each column of the line's box
 // takes its most fill-like pixel, scored as its colour's share between the track's colour and the fill's (sampled before the
-// block: the brightest pixel of the box's first and last columns)
+// block: the darkest pixel of the box's first and last columns)
 function fillLen(png, r, cssW, ref) {
   const img = PNG.sync.read(Buffer.from(png, 'base64'));
   const k = img.width / cssW;
   const x0 = Math.round(r.x * k) + 1, x1 = Math.round((r.x + r.w) * k) - 2, y0 = Math.floor(r.y * k) - 1, y1 = Math.ceil((r.y + r.h) * k) + 1;
   const px = (x, y) => { const i = (y * img.width + x) * 4; return [img.data[i], img.data[i + 1], img.data[i + 2]]; };
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  const brightest = (x) => { let b = null; for (let y = y0; y <= y1; y++) { const c = px(x, y); if (!b || lum(c) > lum(b)) b = c; } return b; };
+  const brightest = (x) => { let b = null; for (let y = y0; y <= y1; y++) { const c = px(x, y); if (!b || lum(c) < lum(b)) b = c; } return b; };   // the sand card's line is navy on paper: the fill and the track are each column's darkest pixel
   if (!ref) return { fill: brightest(x0), track: brightest(x1) };
   const d = ref.fill.map((c, i) => c - ref.track[i]), dd = d.reduce((s, c) => s + c * c, 0) || 1;
   let sum = 0;

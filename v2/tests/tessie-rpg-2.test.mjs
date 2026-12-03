@@ -157,13 +157,14 @@ test('South Lake: a runabout knocked down 3 XP, the jet ski rider splashed 2 XP,
   r = scoreInto(s, { kind: 'jetski', splash: true }); assert.equal(r.set, null, 'the set waits for the paddle-wheeler and an anchored boat');
 });
 
-test('five slots fit between the dials: 1280, 1180 and 1100 px wide, and a tablet; flag off keeps four', () => {
+test('five slots fit at the foot under the top-corner dials: 1280, 1180 and 1100 px wide, and a tablet; flag off keeps four', () => {
   assert.equal(SLOT_COUNT, 4); assert.equal(RPG_SLOT_COUNT, 5); assert.equal(HUD.slots, 4);
   for (const w of [1280, 1180, 1100, 1000]) {
     const L = hudLayout({ w, h: 720, slots: 5 }), r = L.skills, right = r.left + r.width;
     assert.equal(r.width, 5 * r.slot + 4 * r.gap);
-    assert.ok(r.left >= L.depth.left + L.depth.size + 24, `${w}: clear of DEPTH (${r.left})`);
-    assert.ok(right <= w - L.sonar.right - L.sonar.size - 24, `${w}: clear of SONAR (${right})`);
+    assert.ok(r.left >= 24 && right <= w - 24, `${w}: inside the frame (${r.left}, ${right})`);
+    const rowTop = 720 - L.xp.growBottom - 22;   // the chevrons' top over the bar and the slots
+    assert.ok(L.depth.top + L.depth.size < rowTop && L.sonar.top + L.sonar.size < rowTop, `${w}: the dials up in their top corners, above the row (${L.depth.top + L.depth.size} < ${rowTop})`);
   }
   assert.equal(hudLayout({ w: 1280, slots: 5 }).skills.width, 368);
   const T = hudLayout({ w: 1180, h: 820, tablet: true, slots: 5 }).skills;
@@ -171,13 +172,12 @@ test('five slots fit between the dials: 1280, 1180 and 1100 px wide, and a table
   assert.equal(hudLayout({ w: 1280 }).skills.width, 4 * 64 + 3 * 12, 'four slots by default');
 });
 
-test('the pips: four by rank, none on a locked skill; the legend gains a line per skill, keyed 2 to 5', () => {
+test('the pips: four by rank, none on a locked skill; the legend has no skill lines (their keys are on the slots)', () => {
   assert.deepEqual(pipsOf(0), []); assert.deepEqual(pipsOf(1), [true, false, false, false]); assert.deepEqual(pipsOf(4), [true, true, true, true]);
-  assert.deepEqual(RPG_LEGEND.map((l) => l.id), ['swim', 'dash', 'lure', 'sonar', 'surge', 'breach', 'bite', 'updown', 'view', 'boat']);
-  assert.equal(legendLineOf('Digit3', RPG_LEGEND), 'sonar'); assert.equal(legendLineOf('Digit5', RPG_LEGEND), 'breach');
-  assert.equal(legendLineOf('Digit3'), null, 'flag off: no such line');
-  assert.equal(legendLevels({ lure: 3 }, RPG_LEGEND).find((l) => l.id === 'lure').level, 'learned');
-  assert.equal(LEGEND.length, 6);
+  assert.deepEqual(RPG_LEGEND.map((l) => l.id), ['swim', 'bite', 'updown', 'view', 'boat'], 'no skill lines: each number key is on its slot');
+  assert.equal(legendLineOf('Digit3', RPG_LEGEND), null); assert.equal(legendLineOf('Digit1', RPG_LEGEND), null);
+  assert.equal(legendLevels({ view: 3 }, RPG_LEGEND).find((l) => l.id === 'view').level, 'learned');
+  assert.equal(LEGEND.length, 5);
 });
 
 // ---- the free trials (v2/sim/tessieTrials.js, the bounty's trials) ----
