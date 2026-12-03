@@ -129,16 +129,24 @@ fn lensUv(p: vec2f, dim: vec2f, k: f32) -> vec2f {
   let c = dim * 0.5; let d = p - c; let r2 = dot(d, d) / dot(c, c);
   return c + d * (1.0 + k * r2) / (1.0 + k);
 }
+// a bilinear read of the scene (it is unfilterable): the Action lens magnifies the middle about 3x, and a nearest read there is blocks
+fn bil(p: vec2f, dim: vec2f) -> vec3f {
+  let f = p - 0.5; let i = vec2i(floor(f)); let t = fract(f); let hi = vec2i(dim) - vec2i(1);
+  let a = textureLoad(hdr, clamp(i, vec2i(0), hi), 0).rgb; let b = textureLoad(hdr, clamp(i + vec2i(1, 0), vec2i(0), hi), 0).rgb;
+  let c = textureLoad(hdr, clamp(i + vec2i(0, 1), vec2i(0), hi), 0).rgb; let d = textureLoad(hdr, clamp(i + vec2i(1, 1), vec2i(0), hi), 0).rgb;
+  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let dim = vec2f(textureDimensions(hdr));
   let lp = lensUv(v.pos.xy, dim, PO.c.x);
   let px = clamp(vec2i(lp), vec2i(0), vec2i(dim) - vec2i(1));
   var c = textureLoad(hdr, px, 0).rgb;
+  if (PO.c.x > 0.0) { c = bil(lp, dim); }
   let ks = PO.c.y;   // the Action camera's share (0: none; PO.c.x its fisheye): its fringe, vignette and grade, all behind this one uniform branch
   let rr = dot(lp - dim * 0.5, lp - dim * 0.5) / dot(dim * 0.5, dim * 0.5);   // the fisheye's own r^2: 1 at the frame's corner
   if (ks > 0.0) {   // the faint chromatic fringe: red and blue pulled apart along the radius, more toward the edge
-    let o = (lp - dim * 0.5) * (${ACTION_CAM.fx.fringe.toFixed(5)} * rr * ks); let hi = vec2i(dim) - vec2i(1);
-    c = vec3f(textureLoad(hdr, clamp(vec2i(lp + o), vec2i(0), hi), 0).r, c.g, textureLoad(hdr, clamp(vec2i(lp - o), vec2i(0), hi), 0).b);
+    let o = (lp - dim * 0.5) * (${ACTION_CAM.fx.fringe.toFixed(5)} * rr * ks); 
+    c = vec3f(bil(lp + o, dim).r, c.g, bil(lp - o, dim).b);
   }
   ${mode === 'plain' && !spray ? '' : `if (WL.l0.x > 0.001) {   // rain on the lens (render/weatherLook.js): the drop's image from a displaced place, its glint and dark rim
     let lr = lensRain(v.pos.xy, dim);

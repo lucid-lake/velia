@@ -20,9 +20,9 @@ const DEG = Math.PI / 180;
 export const PULPIT_PORT = Object.freeze([-1.318, 0.88, 4.03]);   // models/boat/hull.json fit_stern_pulpit_P (hull frame)
 export const ACTION_CAM = Object.freeze({
   pulpit: PULPIT_PORT, out: 0.5, up: 0.8,            // m outboard of the rail (to port), m above the deck at the pulpit's foot
-  yawDeg: 9, pitchDeg: 5,                            // the fixed look: forward along the hull, 9 deg toward the centreline, 5 deg up (the sail fills the top)
-  fov: 72, near: 0.12,
-  lens: 0.34,                                        // the fisheye (render/shaders.js: r (1 + k r^2) / (1 + k)); 0.13 before
+  yawDeg: 9, pitchDeg: 9,                            // the fixed look: forward along the hull, 9 deg toward the centreline, 5 deg up (the sail fills the top)
+  fov: 118, near: 0.12,        // a very wide field: the render is 118 deg tall (over 150 deg across the diagonal); the lens pulls the middle in
+  lens: 2.4,                                         // the fisheye (render/shaders.js: r (1 + k r^2) / (1 + k)): a strong barrel, the middle natural
   fx: Object.freeze({ vignette: 0.3, fringe: 0.0014, contrast: 0.26, sat: 0.2, lift: 0.012 }),   // corner darkening at the very corner; edge colour offset (share of the radius, at r^2 = 1); the S-curve; the saturation; the shadows' lift
   spray: Object.freeze({ reachM: 1.3, fullN: 5, wetS: 0.25, dryS: 2.2, minAlpha: 0.05 }),   // a droplet within reachM ahead of the lens counts; fullN of them wet it fully
 });

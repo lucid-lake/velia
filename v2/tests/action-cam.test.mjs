@@ -90,7 +90,7 @@ test('the mount: ONE camera on the port stern pulpit, about 0.5 m outboard of th
   assert.deepEqual([...ACTION_CAM.pulpit], pulpit, 'the pulpit is the hull model\'s own port stern pulpit');
   assert.ok(Math.abs(eye[0] - (pulpit[0] - 0.5)) < 1e-9 && Math.abs(eye[1] - (pulpit[1] + 0.8)) < 1e-9 && Math.abs(eye[2] - pulpit[2]) < 0.01, `0.5 m outboard, 0.8 m up (${eye})`);
   assert.ok(eye[0] < 0 && A.side === -1, 'port (left)');
-  assert.ok(dir[2] < -0.9 && Math.abs(dir[0]) < 0.25 && dir[1] > 0 && dir[1] < 0.2, `forward along the hull, a little up (${dir.map((v) => v.toFixed(2))})`);
+  assert.ok(dir[2] < -0.9 && Math.abs(dir[0]) < 0.25 && dir[1] > 0 && dir[1] < 0.3, `forward along the hull, a little up (${dir.map((v) => v.toFixed(2))})`);
 });
 
 test('it is rigid: exactly her heel, pitch, roll and heave (no smoothing), the same side on every tack, never a swing', () => {
@@ -163,7 +163,12 @@ test('it never clips the boom (its whole sweep on a tack and a gybe), the mainsh
 
 test('the lens: a GoPro-style fisheye (stronger than before, still comfortable), a slight vignette, a faint fringe, a punchy lifted grade; none under the binoculars', () => {
   const [w, h, k] = [1280, 720, ACTION_CAM.lens];
-  assert.ok(k >= 0.25 && k <= 0.45, `a stronger fisheye than the old 0.13, short of a sick-making one (${k})`);
+  assert.ok(k >= 1.2 && k <= 2.8, `a strong action-cam barrel (${k})`);
+  assert.ok(ACTION_CAM.fov >= 100 && ACTION_CAM.fov <= 125, 'a very wide field');
+  const mid = fisheyeAt(w / 2 + 10, h / 2, w, h, k)[0] - w / 2;   // the middle stays natural: no more than 3.6x magnified
+  assert.ok(mid > 10 / 3.6 && mid < 10, `a natural middle (${(10 / mid).toFixed(2)}x)`);
+  const hz = fisheyeAt(w / 2 + 300, 100, w, h, k)[1];
+  assert.ok(hz > 100 + 20 || hz < 100 - 20 || Math.abs(hz - 100) > 20, `an off-centre horizontal line bows visibly (${hz.toFixed(1)} vs 100)`);
   const F = ACTION_CAM.fx;
   assert.ok(F.vignette > 0 && F.vignette <= 0.4, `slight vignette (${F.vignette})`);
   assert.ok(F.fringe > 0 && F.fringe * 0.5 * w <= 1.5, `faint fringe: at most ${(F.fringe * 0.5 * w).toFixed(2)} px per colour at the corner of a 1280 px frame`);
