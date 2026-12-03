@@ -344,6 +344,17 @@ the spray and the sound (they were lost before).
   over the marks' last 2 s. The dial: cyan glyphs, lit as its own ring passes, "N FOUND" in its middle. Sound: one deep ping, then a soft
   tick as the ring reaches each boat (at most 8; a small hull ticks higher). The line: "Sonar: 6 boats found for 8 s." (`tessie.sonar`,
   a MUST: the answer to the player's key). Cyan is Sonar's alone.
+- **Lure, made natural** (sim/tessieLure.js, sim/curious.js `lookCourse`): curiosity, never a pull. Her tail flick leaves a boil of
+  jumping fish 15 m off her middle (on the side of the nearest boat it calls), a fish every 0.9 s while anyone looks (at most 60 s).
+  The rank's nearest boats (2/3/4/6) within range (120/150/180/210 m) that have not seen her each notice it after 1.5–4 s (seeded by
+  id) and come over by themselves: a busy-lake sailboat bears off at most 6°/s onto the tangent of a circle of the look distance
+  (60/45/35/25 m) round the boil (at most 60 s to get there), then round it for the look time (15/20/25/30 s from her first pass),
+  her sheets eased (at most 50° past her trim, never past 70°) toward half her speed and never under 1.5 m/s; then her own course.
+  Upwind of it: ranks 1–2 hold their course and slow to watch; ranks 3–4 tack once toward it (v1's skipper's manoeuvre). The glass
+  boat leaves her route by at most 100 m and slows to 2 kn as she passes; the Halcyon's skipper at rank 4 (never from level 13); the
+  kayakers paddle in to 20/16/12/10 m and drift, looking. A crew member stands in the cockpit of the two nearest lured sailboats and
+  points at the boil (render/lureCrew.js: the kayaks' figure, 2 draws; they look on after you swap back). No line on the screen; the
+  only cue is a "?" on their blips in the sonar dial. A boat that sees her forgets it.
 - The two sections below describe the engines the passives reuse (the pressed Tail Surge and the held Breach are retired).
 
 ## Tessie's Tail Surge (`?tessierpg=1`; sim/tessieSurge.js, sim/waveRoll.js, living/tessiePlayer.js)

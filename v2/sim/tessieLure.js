@@ -1,25 +1,29 @@
-// Play as Tessie, the Lure (the Tessie RPG, phase 3; behind ?tessierpg=1). Pure: no DOM, no clock, no Math.random.
-// Her tail flicks the surface and her sound pretends to be a school of fish: the boats within the rank's range that have NOT seen her
-// get curious (the busy lake's `curious` threat kind, the opposite sign of its evade): they turn toward the ring and slow for the
-// rank's curious time. The kayakers and the glass boat turn too (the tourists); a boat that saw her within LURE.seenS ignores it, and
-// one that sees her while curious forgets the lure (her threat's evade wins). Rank 4 also lures the Halcyon's skipper.
+// Play as Tessie, the Lure (skills v2: curiosity, never a pull; behind ?tessierpg=1). Pure: no DOM, no clock, no Math.random.
+// Her tail flick leaves a boil of jumping fish LURE.boilM off her side. The rank's nearest boats within its range that have NOT seen
+// her each notice it after LURE.noticeS (seeded by their id) and come over by themselves to look: a course that passes the boil at the
+// rank's look distance, a slow pass and round again while the look time lasts, then their own course (sim/curious.js lookCourse; the
+// busy lake's sailboats never under 1.5 m/s, rank 3+ tack once from upwind; the glass boat slows to 2 kn; rank 4 the Halcyon's skipper
+// too). The kayakers within range paddle in to the rank's kayak distance and drift, looking. A boat that saw her within LURE.seenS
+// ignores it, and one that sees her while curious forgets it (her threat's evade wins). No line on the screen: a "?" on their blips.
 //   lureTargets(her { x, z }, list [{ id, kind, x, z }], { rangeM, seen(id) → bool, halcyon }) → the ids lured, nearest first
 //   curiousHeading(s { x, z, heading }, at { x, z }, windFrom, noGoDeg) → the heading toward the point, never inside the no-go cone
 //   lureSplashes(x, z, n) → n points (seeded by index: the golden angle) for the small splashes round her, within LURE.splashM
 //   lureHops(x, z, n) → n points (the golden angle) for the fish that flick out of the water toward her, LURE.hopM[0]–[1] m out
-// Its look (no outward ring): ripples closing in on her from LURE.rippleR0 m (the creature map's inward train, sim/tessieWaves.js), small
-// fish flicking out of the water toward her, her tail's flick; each lured boat gets a short dashed cream line toward her, its dashes flowing in
+// Its look (no outward ring): ripples closing in on the boil from LURE.rippleR0 m (the creature map's inward train, sim/tessieWaves.js),
+// small fish flicking out of the water there, her tail's flick; then a fish every LURE.boilEveryS while anyone looks (at most LURE.boilS)
 import { CURIOUS, curiousHeading } from './curious.js';
 export { curiousHeading };
 export const LURE = Object.freeze({
   seenS: 45,          // s: a boat that saw her this recently ignores the lure (the RPG's seen window)
   ringM: 30,          // m: the call's reach on her water (the inward ripples start just inside it)
-  ringGrowS: 1.5, ringS: 4,   // s: the call's look lasts ringS (the ripples, the fish, the lured boats' lines)
+  ringGrowS: 1.5, ringS: 4,   // s: the flick's look lasts ringS (the ripples, the fish)
   ripples: 3, rippleR0: 21, rippleV: 7, rippleEveryS: 0.6,   // the inward trains: how many, from m out, at m/s, s apart
   hops: 10, hopM: Object.freeze([5, 18]),   // the fish flicking toward her over the cast, m out
-  linePx: 110, lineS: 5,   // the lured boats' lines on the screen: px long at most (a third of the way to her), shown s (the last 1.5 s fading)
   splashM: 9,         // m: the small splashes lie within this of her (a school's shimmer)
   splashes: 6,        // the creature-map rings over the cast (LURE_CAST_S)
+  boilM: 15,          // m: the boil lies this far off her middle, on the side of the nearest boat it calls (10–20 m from her)
+  boilS: 60, boilEveryS: 0.9,   // s: the boil lasts while anyone looks, at most this; a fish jumps there this often
+  noticeS: Object.freeze([1.5, 4]),   // s: a boat's crew notices it after this long (seeded by its id)
   ...CURIOUS,         // arriveM, kayakArriveM, slowM, easeDeg, noGoDeg (sim/curious.js)
   kinds: Object.freeze(['sail', 'glass', 'kayak', 'halcyon']),   // what turns (the paddleboards and South Lake's traffic: not yet)
 });

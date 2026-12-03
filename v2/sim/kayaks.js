@@ -35,7 +35,7 @@
 //                         climbs back in and paddles away from her (v2/sim/kayak-roll.js's swim, held)
 //   fleet.berth(m)        play as Tessie's lookout (the RPG, phase 6): within m of her parts at the surface (past backM) each kayaker
 //                         paddles away from her (the 'away' reaction) instead of stopping to watch; 0 (the default) is off
-//   fleet.lure(x, z, r, s)  play as Tessie's Lure (the RPG): each kayaker within r m who has not seen her (no watch, back strokes,
+//   fleet.lure(x, z, r, s, { arriveM, wait })  play as Tessie's Lure (the RPG; skills v2: they notice after wait(id) s, paddle in to arriveM): each kayaker within r m who has not seen her (no watch, back strokes,
 //                         paddling away or wariness) turns and paddles toward (x, z) at the cruise for s seconds, and stops paddling
 //                         within LURE.kayakArriveM; she at the surface within watchM wins (the watch) → the ids lured
 import { planFleet, kayakCount, KAYAK_DAY } from '../../src/sim/kayaks/plan.js';
@@ -274,10 +274,12 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
     }
     const toHer = Math.atan2(z.x - a.x, -(z.z - a.z)), off = Math.atan2(Math.sin(toHer - a.heading), Math.cos(toHer - a.heading)), aoff = Math.abs(off) / RDEG;
     if (z.mode === 'curious') {
-      // the Lure: toward the ring at the cruise, the head on it; there, the paddle stops (a back stroke or two to check the glide)
+      // the Lure (skills v2): they notice first (z.wait), then paddle toward the boil at the cruise, the head on it; at the rank's
+      // distance the paddle stops (a back stroke or two to check the glide) and they drift, looking
+      if (z.wait > 0) { z.wait -= dt; return null; }
       const toIt = Math.atan2(z.x - a.x, -(z.z - a.z)), offIt = Math.atan2(Math.sin(toIt - a.heading), Math.cos(toIt - a.heading));
       a.look = Math.max(-K.lookMax, Math.min(K.lookMax, offIt / RDEG));
-      if (Math.hypot(z.x - a.x, z.z - a.z) > LURE.kayakArriveM) return steerTo(a, toIt, 0.5);
+      if (Math.hypot(z.x - a.x, z.z - a.z) > (z.arriveM ?? LURE.kayakArriveM)) return steerTo(a, toIt, 0.5);
       return (a.intent = { throttle: a.v > 0.3 ? -0.6 : 0, turn: 0 });
     }
     if (z.mode === 'away') {
@@ -504,13 +506,15 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
     // the RPG's lookout (level 6+, v2/sim/tessieWary.js): within m of her at the surface each kayaker paddles away (0: off, the watch as before)
     berth(m = 0) { berthM = Number.isFinite(+m) && +m > 0 ? +m : 0; return berthM; },
     get berthM() { return berthM; },
-    // play as Tessie's Lure: the kayakers within r who have not seen her turn curious toward (x, z) for s seconds
-    lure(x, z, r = 120, s = 12) {
+    // play as Tessie's Lure: the kayakers within r who have not seen her notice (x, z) after wait(id) s, paddle in to arriveM m and
+    // look for s seconds
+    lure(x, z, r = 120, s = 12, { arriveM = LURE.kayakArriveM, wait = () => 0 } = {}) {
       const ids = [];
       for (const it of live.values()) {
         const a = it.a; if (it.R.busy || it.bitten || it.wary > 0 || (it.tz && it.tz.mode !== 'curious')) continue;
         if (Math.hypot(a.x - x, a.z - z) > r) continue;
-        it.tz = { mode: 'curious', t: s, x, z }; ids.push(it.slot.id);
+        const w = Math.max(0, +wait(it.slot.id) || 0);
+        it.tz = { mode: 'curious', t: s + w, wait: w, x, z, arriveM }; ids.push(it.slot.id);
       }
       return ids;
     },

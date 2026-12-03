@@ -41,12 +41,13 @@ export const growthOf = (level = 1, G = GROWTH) => 1 + Math.min(G.cruiseMax, G.c
 // Sonar's and Lure's four ranks (skills v2; v2/sim/tessieSonar.js, tessieLure.js): everyS is the cooldown from the press (the slot's
 // ring: activeS amber, then cooldownS dim, the two summing to everyS). Sonar: range 300 → 360 → 420 → 480 m, marks 8 → 10 → 12 → 14 s
 // (amber while they last), every 25 s (rank 4: 15 s); rank 2 shows which boats have seen her, rank 3 adds heading dots. Lure: range
-// 120 → 150 → 180 → 210 m, 2 → 3 → 4 → 6 boats, the look distance 60 → 45 → 35 → 25 m, the look time 15 → 20 → 25 → 30 s, every 20 s;
+// 120 → 150 → 180 → 210 m, 2 → 3 → 4 → 6 boats, the look distance 60 → 45 → 35 → 25 m, the look time 15 → 20 → 25 → 30 s, the
+// kayakers in to 20 → 16 → 12 → 10 m, every 20 s;
 // rank 3 tacks once toward it from upwind, rank 4 lures the Halcyon's skipper too
 export const LURE_CAST_S = 2;   // s: the tail's flicks (the slot amber while she casts)
-const lureRank = (rangeM, boats, lookM, curiousS, tack = false, halcyon = false) => Object.freeze({ rangeM, boats, lookM, curiousS, tack, halcyon, everyS: 20, activeS: LURE_CAST_S, cooldownS: 20 - LURE_CAST_S });
+const lureRank = (rangeM, boats, lookM, curiousS, kayakM, tack = false, halcyon = false) => Object.freeze({ rangeM, boats, lookM, curiousS, kayakM, tack, halcyon, everyS: 20, activeS: LURE_CAST_S, cooldownS: 20 - LURE_CAST_S });
 const sonarRank = (rangeM, markS, everyS, seen = false, tail = false) => Object.freeze({ rangeM, markS, everyS, seen, tail, activeS: markS, cooldownS: everyS - markS, refire: true });   // refire: the cheat's re-ping
-export const LURE_RANKS = Object.freeze([null, lureRank(120, 2, 60, 15), lureRank(150, 3, 45, 20), lureRank(180, 4, 35, 25, true), lureRank(210, 6, 25, 30, true, true)]);
+export const LURE_RANKS = Object.freeze([null, lureRank(120, 2, 60, 15, 20), lureRank(150, 3, 45, 20, 16), lureRank(180, 4, 35, 25, 12, true), lureRank(210, 6, 25, 30, 10, true, true)]);
 export const SONAR_RANKS = Object.freeze([null, sonarRank(300, 8, 25), sonarRank(360, 10, 25, true), sonarRank(420, 12, 25, true, true), sonarRank(480, 14, 15, true, true)]);
 // Nimble's four ranks (skills v2, a passive): her turn rate and its ramp × turnK, her acceleration × accK (sim/tessiePlay.js nimble());
 // under the water at cruise her turning circle's radius 12.6 → 11.0 → 9.7 → 8.7 → 7.9 m
