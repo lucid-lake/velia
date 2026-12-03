@@ -401,8 +401,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.waitForFunction(() => window.__veliaLoading.state === 'menu', null, { timeout: 15000 });
   await wait(page, 1200);
   for (const [code, axis, sign] of [['KeyD', 'cx', 1], ['KeyA', 'cx', -1], ['KeyW', 'cz', -1], ['KeyS', 'cz', 1], ['ArrowRight', 'cx', 1], ['ArrowUp', 'cz', -1]]) {
-    a = await snap(); await page.keyboard.down(code); await wait(page, 500); await page.keyboard.up(code); b = await snap();
-    check((b[axis] - a[axis]) * sign > 30 && Math.abs(b.rudder - a.rudder) < 0.2 && Math.abs(b.sheet - a.sheet) < 0.01, `keys: Esc from sailing, hold ${code} 0.5 s: the map moves ${sign > 0 ? (axis === 'cx' ? 'east' : 'south') : (axis === 'cx' ? 'west' : 'north')} (${(b[axis] - a[axis]).toFixed(1)} m), the rudder and the sheet stay (${a.rudder.toFixed(3)} to ${b.rudder.toFixed(3)}; focus ${a.focus})`);
+    await page.evaluate(() => { window.__heard = 0; if (!window.__hl) { window.__hl = (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code)) window.__heard++; }; addEventListener('keydown', window.__hl); } });   // the helm's own phase (bubble, after the chart's capture handler)
+    a = await snap(); await page.keyboard.down(code); await wait(page, 500); await page.keyboard.up(code); b = await snap(); const heard = await page.evaluate(() => window.__heard);
+    check((b[axis] - a[axis]) * sign > 30 && Math.abs(b.rudder - a.rudder) < 0.2 && heard === 0, `keys: Esc from sailing, hold ${code} 0.5 s: the map moves ${sign > 0 ? (axis === 'cx' ? 'east' : 'south') : (axis === 'cx' ? 'west' : 'north')} (${(b[axis] - a[axis]).toFixed(1)} m), the helm hears no key (heard ${heard}) and the rudder stays (rudder ${a.rudder.toFixed(3)} to ${b.rudder.toFixed(3)};  focus ${a.focus})`);
   }
   check((await snap()).size === 'menu', 'keys: the menu chart is the menu size (the pan is on there only)');
   check(errors.length === 0, `keys: no page errors (${errors.slice(0, 3).join(' | ')})`);
