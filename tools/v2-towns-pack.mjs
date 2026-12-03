@@ -53,8 +53,8 @@ export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]
 // (the Zephyr level's ground 0.3-2.6 m over the lake, from 5 m past the waterline to 45 m), deterministic.
 export const ZEPHYR_BEACH = Object.freeze({ z: Object.freeze([-6420, -5560]), x: Object.freeze([12930, 13260]), cell: 3, pierM: 12,
   band: Object.freeze([5, 45]), towelM: 26, ground: Object.freeze([0.3, 2.6]),
-  share: Object.freeze({ umbrella: 0.16, canopy: 0.06, towel: 0.25 }), nearPier: Object.freeze([90, 1.8]),
-  kayaks: Object.freeze({ z: Object.freeze([-5878, -5846]), rows: 3, per: 6, at: 9, gap: 1.0, len: 4.0, beam: 0.72, h: 0.38 }),
+  share: Object.freeze({ umbrella: 0.21, canopy: 0.075, towel: 0.3 }), nearPier: Object.freeze([90, 1.8]),
+  kayaks: Object.freeze({ z: Object.freeze([-5880, -5836]), rows: 4, per: 9, at: 9, gap: 1.0, len: 4.0, beam: 0.72, h: 0.38 }),
   cloth: Object.freeze([0x24406b, 0xa8392f, 0xd8d1be, 0x2c7377, 0xc29a3c, 0xe0dcd2, 0x2f5a8e, 0x6b4d6e, 0xb24a3a, 0x3b7d6a]),
   hullsX: Object.freeze([0xc9a227, 0xb5402f, 0xcf7a2b, 0x2d5d8a, 0x3c7a5a, 0xd8d2c4]) });
 const bh = (i, j, k) => { let h = Math.imul(i | 0, 73856093) ^ Math.imul(j | 0, 19349663) ^ Math.imul(k | 0, 83492791); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
