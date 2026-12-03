@@ -578,7 +578,8 @@ async function boot() {
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
-    pick: () => { if (carriedAs) { const a = carriedAs; carriedAs = null; return a; } const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity, once
+    pick: () => { if (carriedAs && (activities.current === carriedAs || activities.stats().last === carriedAs)) carriedAs = null; if (carriedAs) return carriedAs; const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity
+    picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; },   // carriedAs kept only while her chunk could not be made (the next close tries again), until she is played
     used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
     wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
