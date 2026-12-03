@@ -77,7 +77,7 @@ export { BIG };
 // Tahoe City's shelf bed (world x0, x1, z0, z1; linear albedo): silt and fine gravel, weed patches, paler cobble, darker with depth
 // (the 2022 aerial: the shelf off the town olive-brown and mottled, not the white decomposed-granite sand of the east shore)
 export const TC_BED = Object.freeze({ box: Object.freeze([-4600, -800, -26200, -21600]), silt: Object.freeze([0.16, 0.15, 0.11]), weed: Object.freeze([0.07, 0.085, 0.05]),
-  cobble: Object.freeze([0.24, 0.22, 0.18]), weedShare: 0.7, cobbleShare: 0.5, deepK: 0.6, deep: Object.freeze([3, 12]) });
+  cobble: Object.freeze([0.24, 0.22, 0.18]), weedShare: 0.7, cobbleShare: 0.5, deepK: 0.6, deep: Object.freeze([3, 12]), sand: Object.freeze([1.6, 3.6]) });
 export const SILT = Object.freeze({ albedo: [0.20, 0.19, 0.16], band: [12, 25] });
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // the bed's far mean (the shader's bedMeanAlbedo): the sand with the boulders' share in their mean tone; rocky 0-1 (the
@@ -319,7 +319,8 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     tA = mix(tA, ${v3(TC_BED.cobble)}, cb * (1.0 - wv) * ${TC_BED.cobbleShare.toFixed(2)});
     tA *= mix(1.0, ${TC_BED.deepK.toFixed(2)}, smoothstep(${TC_BED.deep[0].toFixed(1)}, ${TC_BED.deep[1].toFixed(1)}, depOpt));
   }
-  let aMean = mix(bedMeanAlbedo(depOpt, rocky), tA, tc);   // (Tahoe City's darker bed: the plain column and the detail alike)
+  let tcK = tc * smoothstep(${TC_BED.sand[0].toFixed(1)}, ${TC_BED.sand[1].toFixed(1)}, depOpt);   // the sand band along the shore keeps its turquoise (the aerial's bright 100-200 m strip off Commons and the marina)
+  let aMean = mix(bedMeanAlbedo(depOpt, rocky), tA, tcK);   // (Tahoe City's darker bed: the plain column and the detail alike)
   // the big stones resolve farther than the sand's small detail (BG_BLUR: a 3 m stone is still a few pixels); a phone: wNear
   var wDet = wNear;
   if (BED_BIG && M.bed.x > 0.5) { wDet = max(wNear, (1.0 - smoothstep(BG_BLUR * 0.35, BG_BLUR, blur)) * (1.0 - smoothstep(BG_D1 - 1.0, BG_D1 + 2.0, dep)) * M.bed.w); }
@@ -399,7 +400,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     rockM = rm;
     // the baked bed's own tone (sand to silt with depth, its noise) carries the sand's colour: the bed's mean x the bake's shade
     albedo = mix(aMean * shade, a * shade, mix(fade, fadeBig, rm));
-    if (tc > 0.0) { albedo = mix(albedo, mix(aMean * shade, a * (tA / BMEAN) * shade, mix(fade, fadeBig, rm)), tc); }   // Tahoe City: the near detail in its darker bed's tone too
+    if (tcK > 0.0) { albedo = mix(albedo, mix(aMean * shade, a * (tA / BMEAN) * shade, mix(fade, fadeBig, rm)), tcK); }   // Tahoe City: the near detail in its darker bed's tone too
     let nn = normalize(nB); let lambert = max(dot(nn, sunU), 0.0) / sunDownY;
     dirF = mix(1.0, lambert * (1.0 - shadeC * 0.85), fadeBig);
     amb = mix(1.0, (1.0 - contact * 0.45) * mix(1.0, nn.y * 0.65 + 0.35, rm), fadeBig);

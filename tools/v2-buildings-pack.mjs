@@ -57,6 +57,7 @@ export const RULES = Object.freeze({
     // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
     frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90, flatM2: 1100,
     // the town's parking lots (OSM's landuse parking inside the town): cars in rows, a July afternoon's share of the stalls taken
+    fuel: Object.freeze({ at: Object.freeze([-3058, -24210]), dir: Object.freeze([0.715, 0.699]), len: 30, wid: 12 }),   // dir: along the E dock (unit, world x and z)
     huts: Object.freeze([Object.freeze({ at: Object.freeze([-3490, -23719]), yaw: Math.atan2(-(-23714 + 23765), -3479 + 3612), len: 6, wid: 4.5, h: 2.6, roof: 1.6, y: 1.2 })]),
     cars: Object.freeze({ stallW: 2.7, stallL: 5.4, aisleM: 7.0, fill: 0.62, size: Object.freeze([4.6, 1.85, 1.45]), edgeM: 2.0, maxSlope: 0.12 }),
     lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3232, -24175]), roof: 9 }), Object.freeze({ at: Object.freeze([-3275, -24155]), roof: 9 })]),   // the marina's lodge (L-shaped) and the long building beside it, both under green metal in the 2022 aerial
@@ -441,6 +442,11 @@ export function tahoeCityRecords(I) {
   }
   // the Commons pier's hut at its lake end (the reference photo: a small brown shed on the pier's head; OSM's pier line): a cabin on
   // the deck, cedar under a rust-red metal roof
+  // the marina's fuel dock at its north-east corner (the 2022 aerial: a pale platform off the corner of the outer docks, OSM has no way
+  // for it): a deck and its kiosk under a pale roof
+  { const F = M.fuel, ya = Math.atan2(-F.dir[1], F.dir[0]);
+    recs.push({ shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: ya, kind: KIND.part, x: F.at[0], z: F.at[1], len: F.len, wid: F.wid, h: M.deckH, y: M.deckY, tint: PART_ID.canvas | (PART_ID.canvas << 4) });
+    recs.push({ shear: 0, roof: 1.2, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: ya, kind: KIND.house, x: F.at[0] + F.dir[0] * 6, z: F.at[1] + F.dir[1] * 6, len: 7, wid: 5, h: 2.6, y: M.deckY + M.deckH, tint: 10 | (7 << 4) }); }
   for (const h of M.huts) recs.push({ shear: 0, roof: h.roof, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw: h.yaw, kind: KIND.house, x: h.at[0], z: h.at[1], len: h.len, wid: h.wid, h: h.h, y: h.y, tint: 9 | (10 << 4) });
   return { records: recs, docks, cars, huts: M.huts.length };
 }
@@ -450,7 +456,8 @@ export function tahoeCityRecords(I) {
 export function tahoeCitySlips(I) {
   const M = RULES.tahoeCity, B = M.box, segs = tcMarinaSegs(I), out = [];
   const heightAt = I.tcDepth ? (x, z) => -I.tcDepth.depthAt(x, z) : I.heightAt;
-  const placed = [], clearOf = (cx, cz, r, own) => segs.every((s) => s === own || segD(cx, cz, s.a[0], s.a[1], s.b[0], s.b[1]) > r) && placed.every((b) => Math.hypot(b[0] - cx, b[1] - cz) > r + b[2]);
+  const offFuel = (x, z) => Math.hypot(x - M.fuel.at[0], z - M.fuel.at[1]) > M.fuel.len / 2 + 3;   // the fuel dock's platform
+  const placed = [], clearOf = (cx, cz, r, own) => offFuel(cx, cz) && segs.every((s) => s === own || segD(cx, cz, s.a[0], s.a[1], s.b[0], s.b[1]) > r) && placed.every((b) => Math.hypot(b[0] - cx, b[1] - cz) > r + b[2]);
   const compass = (ux, uz) => ((Math.atan2(ux, -uz) / DEG) + 360) % 360;
   let k = 0;
   for (const s of segs) {
