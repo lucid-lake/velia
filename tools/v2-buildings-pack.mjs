@@ -375,10 +375,10 @@ function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
   if (sloop) {
     recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.05, z: cz - fz * len * 0.05, len: len * 0.34, wid: beam * 0.62, h: 0.55, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
     recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.1, z: cz + fz * len * 0.1, len: 0.13, wid: 0.13, h: len * 1.35, y: M.freeM, tint: PART_ID.white | (PART_ID.white << 4) });
-  } else if (hash(k, 45) < 0.55) {   // a bowrider's windscreen and console amidships
+  } else if (hash(k, 45) < 0.7) {   // a bowrider's windscreen and console amidships
     recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.02, z: cz + fz * len * 0.02, len: len * 0.16, wid: beam * 0.8, h: 0.6, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
-  } else {   // a bimini or a cuddy's canvas over the cockpit
-    recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.12, z: cz - fz * len * 0.12, len: len * 0.3, wid: beam * 0.86, h: 0.14, y: M.freeM + 1.05, tint: (hash(k, 46) < 0.6 ? PART_ID.navy : PART_ID.canvas) | (PART_ID.canvas << 4) });
+  } else {   // a cuddy's low cabin forward (its canvas stowed: a raised bimini read as a floating plate from the water)
+    recs.push({ ...base, kind: KIND.part, x: cx + fx * len * 0.12, z: cz + fz * len * 0.12, len: len * 0.32, wid: beam * 0.7, h: 0.5, y: M.freeM - 0.05, tint: PART_ID.white | (PART_ID.white << 4) });
   }
 }
 export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDepth = null }) {
