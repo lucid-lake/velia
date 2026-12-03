@@ -767,3 +767,11 @@ corners stay, the middle 13 % larger), none under the binoculars. A move into or
 screen; Action counts as no helm view (the cockpit stays as on Chase). The crew's on-board cut is 4 m under it (10 m otherwise:
 `render/boat/crew.js CREW_NEAR`); knocked down past 45° it cuts to Chase, as Helm does; the drag looks round (60°, back after 3 s).
 Tests: `v2/tests/action-cam.test.mjs`, `v2/tests/pages/topBar.page.mjs`.
+
+## Cruise's five cameras and Photo on the bar (cruise/cameras.js, cruise/voyage.js, ui/topBar.js)
+
+Cruise's camera drop-down lists Auto · Cinematic · Chase · Helm · Action, nothing else (no Glasses, no Photo, no Above). Auto is
+the director's cut among Chase, Cinematic and Action (Action only by its breeze and heel thresholds), never Helm; Cinematic is the
+director's shots alone; Chase, Helm and Action hold. C and Shift+C loop the five. Photo sits on the top bar right after Full, in
+Full's style (an icon and the word), on a phone too (after Menu there, where Full is hidden); the activity button follows it.
+Tests: `v2/tests/cruise.test.mjs`, `v2/tests/top-bar.test.mjs`, `v2/tests/pages/topBar.page.mjs`, `v2/tests/pages/cruise.page.mjs`.

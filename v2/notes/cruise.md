@@ -45,15 +45,19 @@ Boat turn. Inside a Boat turn Auto may cut to Sail's **Action** camera (`sim/act
 for 6–10 s, only in a good breeze (`cameras.js actionOk`: at least 4.6 m/s true at her, 2.3 m/s over the ground, 8° of heel, held
 4 s), never in light air, never within 15 s of a tack or the turn's start, at most once in 50 s and only with 22 s of the turn left;
 its move in and out is 1.8 s, eased from the pose on screen, and the Boat turn's clock runs on under it, so the Boat and Cinematic
-pacing is unchanged (`v2/tests/action-cam.test.mjs`). The rig stays on its Boat view under the shot. **Above** (V: north-up / course-up) and **Helm** stop Auto; picking Auto resumes it on the Boat view. Island left the
-list (2026-12-02); the rig keeps it for v1. `?cruisecam=` still opens on astern, cinematic, above, helm or stars (captures; deck
-→ above), island or none → Auto. C and Shift+C, the bar's menu, the pad's Y and d-pad step the three; a manual switch is v1's
-1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).
+pacing is unchanged (`v2/tests/action-cam.test.mjs`). The rig stays on its Boat view under the shot. Auto never cuts to Helm.
 
-**The UI:** one bar, v1's `viewSwitch` with Cruise's slots: Menu | Boat ▾ (the camera on screen) · Take the helm | Locker ▾ (Chart ·
-Glasses · VHF · Logbook │ Photo, lit rows) | Music Full Setup | Wind Weather | clock (the same Wind, Weather and clock menus as
-Sail's); nothing at rest (the Calm HUD's fade). The quiet line (`src/modes/chill/quietLine.js`) at the edge gap: the first
-gesture's "look round · C the camera · A D to take the helm", the mark's lines, the arrivals, the night. Keys: C, V, N, B, O, L,
+**The five cameras** (`cameras.js CAMERAS`): Auto (the cut above), Cinematic (the director's shots alone), and Sail's three, fixed:
+Chase (the Boat view, with no look at her bow), Helm and Action (the pole held, eased in over 1.8 s). Picking any but Auto stops
+Auto; picking Auto resumes it on Chase. Above, Stars and Island left the list, and so did the Glasses and Photo rows (B keeps the
+binoculars; Photo is on the top bar after Full); V does nothing in Cruise. `?cruisecam=` opens on any of the five (astern and boat
+→ chase); anything else (above, deck, stars, island, none) → Auto. C and Shift+C, the bar's menu, the pad's Y and d-pad step the
+five; a manual switch is v1's 1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).
+
+**The UI:** one bar, v1's `viewSwitch` with Cruise's slots, laid out by `v2/ui/topBar.js`: Menu · Full · Photo │ Sail │ Cruise │
+Auto ▾ (the camera on screen; its menu the five cameras) │ Conditions; Take the helm and the Locker parked; nothing at rest (the
+Calm HUD's fade). The quiet line (`src/modes/chill/quietLine.js`) at the edge gap: the first
+gesture's "look round · C the camera · A D to take the helm", the mark's lines, the arrivals, the night. Keys: C, N, B, O, L,
 P, `]`, `[`. A double-click (a double-tap) on the water sets your mark through the chart's checks ("Aye. Setting a course for your
 mark."), the amber ring on its spot, a double-tap on the ring clears it; the nav column shows MARK · DTW · TTG with the bar.
 

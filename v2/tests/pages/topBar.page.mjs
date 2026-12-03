@@ -3,10 +3,12 @@
 //            Wind / Weather / clock buttons; Full right after Menu; the mode button reads where it goes (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
 //            changes the world as the old buttons did (a time cut, the wind's level, the weather, the music's pause and next);
 //            Escape closes the sheet; the music's ] key still skips
-//   Cruise   Menu · Full │ Sail ⇄ │ Boat ▾ │ Conditions: no Take the helm, no Locker; Glasses and Photo in the View menu; no VHF
-//            switch in the sheet (since 2026-11-27 the radio speaks by itself)
-//   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, the mode button, the view and Conditions; no dev label
-//            and no key hints; no Glasses in Cruise's View menu; nothing with words or an icon drawn over or under the bar's box, with a 47 px notch too
+//   Cruise   Menu · Full · Photo │ Sail ⇄ │ Auto ▾ │ Conditions: no Take the helm, no Locker; the camera menu lists Auto · Cinematic ·
+//            Chase · Helm · Action only (no Glasses, no Photo) and picks; C loops the five; Photo (Full's style) takes a clean frame;
+//            no VHF switch in the sheet (the radio speaks by itself)
+//   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, (Cruise: Photo,) the mode button, the view and
+//            Conditions; no dev label and no key hints; Cruise's camera menu the five cameras; nothing with words or an icon drawn over or
+//            under the bar's box, with a 47 px notch too
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
 //            while music plays; no caret, aria-expanded kept) and in the sheet (Time · Weather · Wind · Sound); one segmented bar for
 //            the hours (Dawn · Midday · Golden · Night) and for the weather; every header shows its value; no mute button; no scroll at
@@ -73,7 +75,7 @@ const sheetRead = (page) => page.evaluate(() => {
   const s = document.querySelector('.lk-cond:not([hidden])'); if (!s) return null;
   const r = s.getBoundingClientRect();
   return { sections: [...s.querySelectorAll('section')].map((x) => x.dataset.s), heads: [...s.querySelectorAll('h3 b')].map((b) => b.textContent.trim()),
-    hours: [...s.querySelectorAll('[data-s=time] .seg button')].map((b) => b.textContent.trim()), wx: [...s.querySelectorAll('[data-s=weather] .seg button')].map((b) => b.textContent.trim()),
+    hours: [...s.querySelectorAll('[data-s=time] .seg[aria-label="Time of day"] button')].map((b) => b.textContent.trim()), moon: [...s.querySelectorAll('[data-s=time] .seg[aria-label=Moon] button')].map((b) => b.textContent.trim()), wx: [...s.querySelectorAll('[data-s=weather] .seg button')].map((b) => b.textContent.trim()),
     snd: [...s.querySelectorAll('[data-s=sound] .snd > *')].map((n) => n.classList.contains('mt') ? 'sound' : n.classList.contains('pp') ? 'play' : n.classList.contains('nx') ? 'next' : n.type === 'range' ? 'volume' : n.classList.contains('vhf') ? 'vhf' : n.tagName.toLowerCase()),
     mute: !!s.querySelector('.mu'), fw: s.querySelector('.fw')?.textContent.trim() ?? null, scroll: s.scrollHeight - s.clientHeight, bottom: r.bottom, vh: innerHeight, right: r.right, vw: innerWidth };
 });
@@ -129,7 +131,7 @@ try {
     {
       const r = await sheetRead(page);
       check(JSON.stringify(r.sections) === JSON.stringify(['time', 'weather', 'wind', 'sound']), `the sheet: Time · Weather · Wind · Sound (${r.sections.join(' · ')})`);
-      check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm', `one segmented bar each: ${r.hours.join(' · ')} | ${r.wx.join(' · ')}`);
+      check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm' && (!r.moon.length || r.moon.join('|') === "Tonight's moon|Full moon"), `one segmented bar each: ${r.hours.join(' · ')} | ${r.moon.join(' · ')} | ${r.wx.join(' · ')}`);
       check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:[12]\d$/.test(r.heads[0]) && r.heads[1] === 'Clear' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
       check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume; no VHF switch (${r.snd.join(' · ')})`);
       check(r.fw === 'Fireworks 21:44', `the fireworks marker on the strip ("${r.fw}")`);
@@ -194,16 +196,34 @@ try {
     const { page, errors } = await open('', 'cruise');
     await wake(page);
     const b = await bar(page);
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · the activity (Sail) · Cruise (lit) · the view · Conditions (${b?.items.join(' · ')})`);
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · Photo · the activity (Sail) · Cruise (lit) · the view · Conditions (${b?.items.join(' · ')})`);
+    {   // Photo: Full's style (the same class, an icon and its word), right after Full
+      const ph = await page.evaluate(() => { const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()); const f = v?.querySelector('.xt[data-x=fullscreen]'), p = v?.querySelector('.xt[data-x=photo]'); if (!f || !p) return null;
+        const cs = (n) => { const c = getComputedStyle(n); return `${c.height}|${c.fontSize}|${c.fontWeight}|${c.color}|${c.borderRadius}`; };
+        return { next: f.nextElementSibling === p, cls: p.className === f.className, icon: !!p.querySelector('svg'), word: p.querySelector('.w')?.textContent.trim(), same: cs(p) === cs(f), fr: f.getBoundingClientRect().right, pl: p.getBoundingClientRect().left }; });
+      check(ph?.next && ph.cls && ph.icon && ph.word === 'Photo' && ph.same && ph.pl >= ph.fr - 1, `Cruise: Photo right after Full, in Full's style (an icon and its word) (${JSON.stringify(ph)})`);
+      const shot = await page.evaluate(async () => { const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()); const H = document.documentElement; let hid = false;
+        const mo = new MutationObserver(() => { if (H.classList.contains('lk-photo')) hid = true; }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
+        const a = HTMLAnchorElement.prototype.click; let saved = null; HTMLAnchorElement.prototype.click = function () { saved = this.download || 'x'; };
+        v.querySelector('.xt[data-x=photo]').click(); await new Promise((ok) => setTimeout(ok, 1500)); HTMLAnchorElement.prototype.click = a; mo.disconnect(); return { hid, saved }; });
+      check(shot.hid && /\.png$/.test(shot.saved ?? ''), `Cruise: Photo takes a clean frame (the UI hidden, a PNG) (${JSON.stringify(shot)})`);
+    }
     check(b.words.filter((w) => w === 'Sail').length === 1 && b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: one Sail (the activity), Cruise lit as a toggle (${b.words.join(' · ')})`);
     check(await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).some((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true')), 'Cruise: the Cruise button lit (pressed)');
-    check(b.words.includes('Boat') && !b.words.includes('Cinematic'), `Cruise: the view button reads Boat at the start (owner, 2026-11-15: Cinematic last) (${b.words.join(' · ')})`);
+    check(b.words.includes('Auto') && !b.words.includes('Boat'), `Cruise: the camera button reads Auto at the start (${b.words.join(' · ')})`);
     check(!b.words.includes('Take the helm') && !b.items.includes('take') && !b.items.includes('locker'), `Cruise: no Take the helm, no Locker (${b.words.join(' · ')})`);
     await click(page, '.xt[data-x=views]');
-    const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => x.textContent.trim())));
-    check(rows.includes('Glasses') && rows.includes('Photo') && rows.includes('Cinematic'), `Cruise: the View menu holds the cameras, Glasses and Photo (${rows.join(' | ')})`);
-    check(rows[0] === 'Boat' && rows.indexOf('Cinematic') === 4, `Cruise: Boat first, Cinematic last of the five cameras (${rows.join(' | ')})`);
-    await click(page, '.xt[data-x=views]');   // closed by its own button
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => ({ w: x.textContent.trim(), on: x.getAttribute('aria-checked') === 'true' }))));
+    check(rows.map((r) => r.w).join('|') === 'Auto|Cinematic|Chase|Helm|Action' && rows.filter((r) => r.on).map((r) => r.w).join() === 'Auto', `Cruise: the camera menu: Auto · Cinematic · Chase · Helm · Action, Auto lit; no Glasses, no Photo (${JSON.stringify(rows)})`);
+    await page.locator('.lk-timepick:not([hidden]) button[data-id=action]').click(); await page.waitForTimeout(1200);
+    const cv = () => page.evaluate(() => { const c = window.__velia.cruise.c.voyage; const b = [...document.querySelectorAll('.lk-view .xt[data-x=views]')].find((x) => x.checkVisibility()); return { cam: c.choice, view: c.rig.view, act: c.acting, word: b?.querySelector('.w')?.textContent.trim() }; });
+    const pk = await cv();
+    check(pk.cam === 'action' && pk.act && pk.word === 'Action', `Cruise: a pick: Action on screen, the button reads Action (${JSON.stringify(pk)})`);
+    const loop = [];
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(400); const c = await cv(); loop.push(`${c.word}/${c.cam}/${c.view}`); }
+    check(loop.join(' ') === 'Auto/auto/astern Cinematic/cinematic/cinematic Chase/chase/astern Helm/helm/helm Action/action/astern', `Cruise: C loops the five: ${loop.join(' → ')}`);
+    await page.keyboard.press('KeyC'); await page.waitForTimeout(400);
+    check((await cv()).cam === 'auto', 'Cruise: C from Action: Auto again');
     await click(page, '.xt[data-x=cond]');
     const radio = await page.evaluate(() => ({ vhf: !!document.querySelector('.lk-cond:not([hidden]) .vhf'), on: window.__velia.m4.captain?.on ?? null }));
     check(!radio.vhf && radio.on === true, `Cruise: no VHF switch in the sheet, the radio stays on by itself (${JSON.stringify(radio)})`);
@@ -228,7 +248,8 @@ try {
     await page.evaluate(() => dispatchEvent(new Event('resize'))); await page.waitForTimeout(600);
     const b = await bar(page), view = 'views';
     const at = `${mode} ${w}×${h}${sat ? `, a ${sat} px notch` : ''}`;
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'mode', view, 'cond']), `${at}: Menu · Cruise/Sail · the view · Conditions only (${b?.items.join(' · ')})`);
+    const want = mode === 'cruise' ? ['menu', 'photo', 'mode', view, 'cond'] : ['menu', 'mode', view, 'cond'];
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(want), `${at}: Menu · ${mode === 'cruise' ? 'Photo · ' : ''}Cruise/Sail · the view · Conditions only (${b?.items.join(' · ')})`);
     check(b.items.includes('mode') && b.words.concat(b.items).length > 0, `${at}: the mode switch is on the phone's top bar, not in the ⋯ menu`);
     const label = await page.evaluate(() => { const l = document.getElementById('label'); return !!l && l.checkVisibility(); });
     const keys = await page.evaluate(() => /\b[AWSD]\/[AWSD]\b|\bW\/S\b|\bA\/D\b/.test(document.body.innerText));
@@ -242,10 +263,10 @@ try {
       await page.locator('.lk-timepick:not([hidden]) button[data-id=helm]').tap(); await page.waitForTimeout(400);
       check(await page.evaluate(() => window.__velia.m4.views?.view) === 'helm', `${at}: a tap on Helm picks it`);
     }
-    if (mode === 'cruise' && !sat) {   // owner 2026-11-15: no binoculars on phones (the View menu keeps the cameras and Photo)
+    if (mode === 'cruise' && !sat) {   // the phone: the same five cameras, Photo on the bar
       await page.locator('.lk-view:not(.off) .xt[data-x=views]').filter({ visible: true }).first().tap(); await page.waitForTimeout(300);
       const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => x.textContent.trim())));
-      check(!rows.includes('Glasses') && rows.includes('Photo'), `${at}: the View menu has no Glasses (${rows.join(' | ')})`);
+      check(rows.join('|') === 'Auto|Cinematic|Chase|Helm|Action', `${at}: the camera menu lists the five cameras (${rows.join(' | ')})`);
     }
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();

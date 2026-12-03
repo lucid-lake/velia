@@ -1,40 +1,38 @@
 // Cruise's cameras on v2. v1's cameras (src/modes/chill/cameras.js) stay as they are (v1 is frozen); v2 keeps its own list.
-// The player picks one of three: Auto (the default: the Boat view and Cinematic in turn, on their own), Above and Helm. Island
-// is gone from the list. Auto alternates the Boat view (Sail's close chase with its slow look at her bow, ./frontSwing.js) and
-// main's Cinematic director (src/modes/chill/director.js), both unchanged; it only sequences them. Picking Above or Helm stops
-// it; picking Auto again resumes it from the Boat view.
-//   CAMERAS            the player's three, in the order the menu, C, Shift+C and the gamepad step them
-//   NIGHT_CAMERAS      the three plus 'stars' (a night-only manual view, after Helm; C steps to it only with { night: true })
+// The player picks one of five: Auto (the default: the director's cut among Chase, Cinematic and Action, on its own), Cinematic (the
+// director's scenic shots alone), and Sail's three fixed cameras, Chase, Helm and Action. Auto never takes Helm. Auto alternates
+// Chase (Sail's close chase with its slow look at her bow, ./frontSwing.js) and main's Cinematic director
+// (src/modes/chill/director.js), both unchanged, and takes Action only in a good breeze; it only sequences them. Picking another
+// camera stops it; picking Auto again resumes it from Chase.
+//   CAMERAS            the player's five, in the order the menu, C, Shift+C and the gamepad step them
+//   RIG_VIEW           each choice's rig view under it (Chase and Action ride the rig's 'astern'; Action draws the pole's camera over it)
 //   START_CAMERA       the choice Cruise opens with ('auto')
-//   URL_VIEWS          the rig's views a ?cruisecam= link may still open on, manually (captures): astern, cinematic, above, helm, stars
-//   startChoice(flags) ?cruisecam= → 'auto' or one of URL_VIEWS (deck → above; island, auto, none or unknown → auto)
-//   nextCamera(cur, dir, { night })   C (dir 1) and Shift+C (dir −1); a manual astern or cinematic (a link) steps as Auto
+//   startChoice(flags) ?cruisecam= → one of CAMERAS (astern and boat → chase; anything else, old Above, Stars, Island and Deck links
+//                      included, → auto)
+//   nextCamera(cur, dir)   C (dir 1) and Shift+C (dir −1) round the five; an unknown choice steps to Auto
 //   AUTO               the sequencing's numbers (seconds, metres per second)
 //   createAutoCams({ seed }) → the pure sequencer (no DOM, no wall clock, no Math.random): v2/tests/cruise-route.test.mjs drives it
 //     a.step(dt, { swingIdle, drag, shotAge, shotLeft }) → null, or the rig view to switch to now ('astern' | 'cinematic')
 //     a.moveS(metres) the eased move's length for a switch over that distance; a.stop(), a.resume(), a.on, a.shown, a.sinceS, a.leftS
-//   The Action shot (Sail's Action camera, sim/actionCam.js): inside a Boat turn, only while she is fast and heeled in a good breeze
+//   The Action shot (Sail's Action camera, sim/actionCam.js): inside a Chase turn, only while she is fast and heeled in a good breeze
 //   (actionOk: AUTO.action's tws, sog and heel, held holdS), never in light air, never near a tack or a swing, at most once per gapS,
 //   and only with room left in the turn: step(dt, { breeze: { tws, sog, heelDeg }, busy }) returns 'action', then 'astern' after its
-//   6–10 s (seeded). The Boat turn's clock runs on under it, so the pacing of Boat and Cinematic is as before. a.acting, a.actionS
+//   6–10 s (seeded). The Chase turn's clock runs on under it, so the pacing of Chase and Cinematic is as before. a.acting, a.actionS
 import { hash01 } from '../../src/sim/modes/chill/navigator.js';
 
-export const CAMERAS = Object.freeze(['auto', 'above', 'helm']);
-export const NIGHT_CAMERAS = Object.freeze(['auto', 'above', 'helm', 'stars']);
+export const CAMERAS = Object.freeze(['auto', 'cinematic', 'chase', 'helm', 'action']);
+export const RIG_VIEW = Object.freeze({ auto: 'astern', cinematic: 'cinematic', chase: 'astern', helm: 'helm', action: 'astern' });
 export const START_CAMERA = 'auto';
-export const URL_VIEWS = Object.freeze(['astern', 'cinematic', 'above', 'helm', 'stars']);
+const LINK = Object.freeze({ astern: 'chase', boat: 'chase' });   // the old Boat view's links: Chase
 
 export function startChoice(flags = {}) {
-  const c = flags.cruisecam === 'deck' ? 'above' : flags.cruisecam;
-  return URL_VIEWS.includes(c) ? c : START_CAMERA;
+  const c = LINK[flags.cruisecam] ?? flags.cruisecam;
+  return CAMERAS.includes(c) ? c : START_CAMERA;
 }
 
-export function nextCamera(cur, dir = 1, { night = false } = {}) {
-  const back = dir < 0;
-  const c = cur === 'astern' || cur === 'cinematic' ? 'auto' : cur;
-  if (!night && c === 'stars') return back ? 'helm' : 'auto';   // the night ended on the stars camera: on to its neighbour
-  const L = night ? NIGHT_CAMERAS : CAMERAS, i = L.indexOf(c), n = L.length;
-  return i < 0 ? L[0] : L[(i + (back ? -1 : 1) + n) % n];
+export function nextCamera(cur, dir = 1) {
+  const c = LINK[cur] ?? cur, i = CAMERAS.indexOf(c), n = CAMERAS.length;
+  return i < 0 ? START_CAMERA : CAMERAS[(i + (dir < 0 ? -1 : 1) + n) % n];
 }
 
 // boatS, cineS: each turn's dwell (seeded within the range). moveS, mps: a switch is one eased move over the distance between

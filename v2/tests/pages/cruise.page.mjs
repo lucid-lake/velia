@@ -1,7 +1,7 @@
 // Cruise on a live v2 page (BACKLOG-v2 #11: v2/cruise; v1's src/modes/chill/ and tests/pages/cruiseHelm.page.mjs):
 //   ?mode=cruise    she sails herself: the autopilot ticks, the boat moves at Cruise's 1 ×, the clock runs at Cruise's pace;
-//                   one bar (the new bar, the default since 2026-11-15: Menu · Full │ Chart │ Boat ▾ │ Conditions), Sail's bar,
-//                   cockpit, hints and key legend away; C steps the cameras; the old Locker's Glasses and Photo in the View menu,
+//                   one bar (Menu · Full · Photo │ Sail │ Cruise │ Auto ▾ │ Conditions), Sail's bar, cockpit, hints and key legend
+//                   away; C steps the five cameras (Auto · Cinematic · Chase · Helm · Action, the camera menu's only rows), V does nothing,
 //                   no VHF switch in the Conditions sheet; a double-tap on the water
 //                   sets your mark (the navigator makes for it, the quiet line says so), a double-tap on its ring clears it
 //   the hand-over   a steering key (A) takes the helm (no Take the helm button on the new bar): Sail's bar and cockpit, the boat in
@@ -59,24 +59,27 @@ try {
       && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the mode button) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
     check(!a.station, 'no cockpit station in Cruise (v1: Sail\'s station comes with the hand-over)');
     check(a.music?.mode === 'cruise' && a.music.playlist && a.music.player, `music: Cruise's playlist from the start, the bar's Music drives it (${JSON.stringify(a.music)})`);
-    // Cruise opens on Auto (the Boat view first, Cinematic in turn), the bar's view button says so
+    // Cruise opens on Auto (Chase first, Cinematic in turn), the bar's camera button says so
     const vw = await page.evaluate(() => document.querySelector('.lk-view.cruisecam [data-x=views]')?.textContent.trim() ?? '');
     check(a.c.cam === 'auto' && a.c.view === 'astern' && /^Auto/.test(vw), `Cruise opens on Auto in the Boat view, the bar reads "${vw}" (cam ${a.c.cam}, view ${a.c.view})`);
-    // C steps the three: Auto → Above → Helm → Auto
+    // C steps the five: Auto → Cinematic → Chase → …; V does nothing (the Above camera went)
     await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
     const c1 = (await S(page)).c; await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
     const c2 = (await S(page)).c;
-    check(c1.cam === 'above' && c1.view === 'above' && c2.cam === 'helm' && c2.view === 'helm', `C steps the cameras (auto → ${c1.cam} → ${c2.cam})`);
+    check(c1.cam === 'cinematic' && c1.view === 'cinematic' && c2.cam === 'chase' && c2.view === 'astern', `C steps the cameras (auto → ${c1.cam} → ${c2.cam})`);
     check((await S(page)).mode === 'cruise', 'C is the passenger\'s: she still sails herself');
+    await page.keyboard.press('KeyV'); await page.waitForTimeout(300);
+    const cv = (await S(page)).c;
+    check(cv.cam === 'chase' && cv.view === 'astern' && (await S(page)).mode === 'cruise', `V does nothing in Cruise (${cv.cam}/${cv.view})`);
     await page.keyboard.press('Shift+KeyC'); await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(1300);
     const c3 = (await S(page)).c;
-    check(c3.cam === 'auto' && c3.view === 'astern', `Shift+C steps back (helm → above → auto, the Boat view; ${c3.cam}/${c3.view})`);
-    // the old Locker's rows: Glasses and Photo in the View menu, the VHF speaks by itself (no switch in the Conditions sheet) (Chart is on the bar, Logbook on the Menu card)
+    check(c3.cam === 'auto' && c3.view === 'astern', `Shift+C steps back (chase → cinematic → auto, on Chase; ${c3.cam}/${c3.view})`);
+    // the camera menu: the five cameras only (no Glasses, no Photo: Photo is on the bar); the VHF speaks by itself (no switch in the Conditions sheet)
     await wake(page);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(250);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((b) => b.textContent.trim())));
-    check(rows.includes('Glasses') && rows.includes('Photo'), `the View menu holds Glasses and Photo: ${JSON.stringify(rows)}`);
-    check(JSON.stringify(rows.slice(0, 3)) === JSON.stringify(['Auto', 'Above', 'Helm']) && !rows.includes('Island') && !rows.includes('Cinematic'), `the View menu: Auto, Above, Helm; no Island (${JSON.stringify(rows)})`);
+    check(JSON.stringify(rows) === JSON.stringify(['Auto', 'Cinematic', 'Chase', 'Helm', 'Action']), `the camera menu: Auto, Cinematic, Chase, Helm, Action only (${JSON.stringify(rows)})`);
+    check(await page.evaluate(() => !!document.querySelector('.lk-view.cruisecam .xt[data-x=photo]')?.checkVisibility()), 'Photo is on the bar');
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(200);
     await page.click('.lk-view.cruisecam [data-x=cond]'); await page.waitForTimeout(250);
     check(await page.evaluate(() => !!document.querySelector('.lk-cond:not([hidden])') && !document.querySelector('.lk-cond .vhf')), 'the Conditions sheet opens, with no VHF switch (the radio speaks by itself)');

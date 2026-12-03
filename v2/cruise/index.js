@@ -12,7 +12,6 @@
 //   C.takeHelm(o) / C.handBack()         the hand-over and back (v1's handover.js), C.speed() the sim seconds a live second runs
 // Live pages mount the passenger's UI once Sail's UI is up (its services: the Calm HUD, the menu, the chart, the logbook, the
 // captain's tools); a capture has none (C.settle(): v1's settleCapture).
-import { feature } from '../../src/core/features.js';   // the binoculars' one rule (owner 2026-11-15: none for a finger-only device)
 import { createCruiseVoyage, NO_TRAFFIC } from './voyage.js';
 import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: no look at her bow
 import { lakeOf, loadTops } from './world.js';
@@ -24,8 +23,9 @@ import { createViewSwitch, VIEW_ICONS, barClock } from '../../src/ui/viewSwitch.
 import { mountTopBar } from '../ui/topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { createToolDock, ICONS, lockerMenu } from '../../src/ui/toolDock.js';
-import { CAMERA_WORDS, MOVE_S, easePose } from '../../src/modes/chill/cameras.js';
-import { CAMERAS, nextCamera } from './cameras.js';   // v2's list: Auto (the Boat view and Cinematic in turn), Above, Helm
+import { MOVE_S, easePose } from '../../src/modes/chill/cameras.js';
+import { CAMERAS, nextCamera } from './cameras.js';   // v2's list: Auto (the director's cut), Cinematic, Chase, Helm, Action
+import { VIEW_WORDS, ACTION_ICON } from '../ui/views.js';   // Sail's camera words and the Action camera's icon
 import { keyClass, padIntent } from '../../src/modes/chill/intent.js';
 import { PadCam } from '../../src/modes/chill/padCam.js';
 import { DoubleTap, createMarkRings, markScreen } from '../../src/modes/chill/markTap.js';
@@ -47,9 +47,12 @@ import { pickVariant } from '../terrain/levels.js';
 import { keeps } from '../../src/ui/phoneQuiet.js';   // a phone's Cruise shows no coaching or scenery lines (owner 2026-11-16)
 
 const DEG = Math.PI / 180;
-// the view menu's rows: Auto wears the film frame (it plays itself), the others their own icons
-const CAM_ROW = { auto: [VIEW_ICONS.cinematic, 'Auto'], above: [VIEW_ICONS.above, CAMERA_WORDS.above], helm: [VIEW_ICONS.helm, CAMERA_WORDS.helm] };
-const shownChoice = (c) => (c === 'astern' || c === 'cinematic' ? 'auto' : c);   // a ?cruisecam= link's Boat or Cinematic reads as Auto's row
+// the camera menu's rows: Auto (a film frame with an A: it cuts by itself), Cinematic (the film frame), then Sail's three with
+// Sail's own icons and words
+const AUTO_ICON = '<rect x="2.6" y="5.6" width="18.8" height="12.8" rx="1.6"/><path d="M8.8 15.4 12 8.6l3.2 6.8M10 13h4"/>';
+const CAM_ROW = { auto: [AUTO_ICON, 'Auto'], cinematic: [VIEW_ICONS.cinematic, 'Cinematic'], chase: [VIEW_ICONS.boat, VIEW_WORDS.follow],
+  helm: [VIEW_ICONS.helm, VIEW_WORDS.helm], action: [ACTION_ICON, VIEW_WORDS.action] };
+const shownChoice = (c) => (CAM_ROW[c] ? c : 'auto');
 const HANDOVER = { fadeS: 0.6, easeS: 1.0, easeSameS: 0.35 };   // v1's handover.js
 const eased = (f) => f * f * (3 - 2 * f);
 const CSS = `html.v2-cruise .lk-hint,html.v2-cruise .lk-view:not(.cruisecam),html.v2-cruise .lk-cv,html.v2-cruise .lk-chart .small,html.v2-cruise #hands .btn{display:none!important}
@@ -177,17 +180,15 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     dock.register({ id: 'logbook', key: '', name: 'logbook', icon: ICONS.logbook, order: 20, visible: () => !!log(), action: () => { const l = log()?.logbook; if (l) (l.isOpen ? l.close?.() : l.open?.()); } });
     dock.register({ id: 'binoculars', key: 'B', name: 'binoculars', icon: ICONS.binoculars ?? ICONS.pro, order: 40, visible: () => !!tools(), action: () => { const T = tools(); T?.setLatch(!T.latched); } });
     // no 'radio' tool: the VHF speaks by itself (owner, 2026-11-27)
-    // the Locker (owner, 2026-11-11): the chart, the glasses, the radio and the logbook, then Photo
+    // the Locker (parked: its rows live on the bar and the Menu card): the chart, the glasses, the radio and the logbook
     const markName = () => (V.nav.dest ? `Chart · ${V.nav.dest.name === 'your mark' ? 'your mark' : V.nav.dest.name}` : 'Chart');
-    const locker = lockerMenu({ dock, lit: { chart: () => !!V.nav.dest, binoculars: () => !!tools()?.latched, radio: () => !!tools()?.on }, name: { chart: markName },
-      extra: [{ id: 'photo', name: 'Photo', icon: ICONS.photo, go: () => photo() }] });
+    const locker = lockerMenu({ dock, lit: { chart: () => !!V.nav.dest, binoculars: () => !!tools()?.latched, radio: () => !!tools()?.on }, name: { chart: markName } });
     const windApi = { level: () => windField.level ?? 3, set: (n) => windField.setLevel?.(n, { t: B.t, at: { x: B.state.x, z: B.state.z }, overS: LEVEL_BLOW.overS * cruiseSpeed(flags) }) };
     view0 = createViewSwitch({
       services: u.services, view: () => shownChoice(V.choice), set: (v) => V.choose(v), moveS: MOVE_S, once: false, nudge: false, label: 'app',
       subtitle: (text, o) => sayAs(o?.kind ?? 'status', text, Math.round((o?.secs ?? 2.4) * 1000)),   // a status goes to Cruise's one quiet line (the lean skipper: never)
       segments: [], extras: ['wind', 'weather', 'sound', 'fullscreen', 'settings'], clock: barClock({ get sun() { return { hour: clock.hour }; } }),
-      views: { cameras: [...CAMERAS.map((id) => [id, ...CAM_ROW[id]]), ...(feature('binoculars').on ? [['glasses', ICONS.binoculars, 'Glasses']] : []), ['photo', ICONS.photo, 'Photo']],
-        get: () => shownChoice(V.choice), set: (v) => (v === 'glasses' ? dock.run('binoculars') : v === 'photo' ? photo() : V.choose(v)) },   // the new bar: the Locker's Glasses and Photo join the View menu
+      views: { cameras: CAMERAS.map((id) => [id, ...CAM_ROW[id]]), get: () => shownChoice(V.choice), set: (v) => V.choose(v) },   // the camera menu: the five cameras only
       primary: { word: 'Take the helm', icon: VIEW_ICONS.take, label: 'Take the helm (A D)', go: () => takeHelm({ button: true }) },
       windPick: windApi, locker, weatherMenu: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
       hidden: () => !on || loadingUp() || pageUp(),
@@ -196,7 +197,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     view0.el.classList.add('cruisecam');
     // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked
     mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
-      music: () => music.player(), radio: null,   // the weather channel now, again back to 16 (what O did; O went)
+      music: () => music.player(), radio: null, photo: { go: () => photo() },   // Photo on the bar, after Full   // the weather channel now, again back to 16 (what O did; O went)
       sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => pageMusic.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
       swap: { to: () => 'sail', go: () => takeHelm({}), show: () => true },   // Sail ⇄ Cruise (owner, 2026-11-18): the hand-over, in place
       wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
@@ -231,10 +232,6 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       if (!e.ctrlKey && !e.metaKey && !e.altKey) u.services.get('calm')?.wake?.('bar');
       if (k !== 'passenger') return;
       if (e.code === 'KeyC' && !e.repeat) V.choose(nextCamera(V.choice, e.shiftKey ? -1 : 1));
-      else if (e.code === 'KeyV' && !e.repeat) {
-        if (V.rig.view !== 'above') { V.choose('above'); sayAs('cruise.above', cruiseLine(V.rig.above.northUp ? 'aboveNorth' : 'aboveCourse', { touch: fingers() }), 3500); }
-        else sayAs('cruise.above', V.rig.above.toggle() ? 'North up' : 'Course up', 2500);
-      }
       else if (e.code === 'KeyP' && !e.repeat) photo();
       else if (e.code === 'BracketRight' && !e.repeat) music.next();
       else if (e.code === 'BracketLeft' && !e.repeat) music.toggle();
@@ -247,7 +244,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     if (begun) return;
     begun = true;
     line?.hide();
-    setTimeout(() => { if (on && keeps('cruise.look')) sayAs('cruise.look', cruiseLine('look', { touch: fingers(), camera: CAM_ROW[shownChoice(V.choice)]?.[1] ?? CAMERA_WORDS[V.rig.view] }), 8000); }, 2500);
+    setTimeout(() => { if (on && keeps('cruise.look')) sayAs('cruise.look', cruiseLine('look', { touch: fingers(), camera: CAM_ROW[shownChoice(V.choice)][1] }), 8000); }, 2500);
   }
 
   // ---- the hand-over (v1's handover.js): Sail's hands on the same boat, clock and camera, with the skipper's trim ----

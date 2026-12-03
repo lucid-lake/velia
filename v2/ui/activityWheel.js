@@ -139,7 +139,7 @@ export function mountActivityButton({ doc = globalThis.document ?? null, current
       const row = current(), many = listed().length > 1;
       for (const bar of doc.querySelectorAll('.lk-view.nb .lay.full')) {
         if (made.has(bar)) continue;
-        const fs = bar.querySelector('.xt[data-x=fullscreen]') ?? bar.querySelector('.mn'); if (!fs || !row) continue;
+        const fs = bar.querySelector('.xt[data-x=photo]') ?? bar.querySelector('.xt[data-x=fullscreen]') ?? bar.querySelector('.mn'); if (!fs || !row) continue;   // after Full (Cruise: after Photo)
         made.add(bar);
         const t = doc.createElement('span'); t.innerHTML = `<span class="dv act"></span>${activityButtonHtml(row)}`;
         const [dvEl, btn] = [...t.children];

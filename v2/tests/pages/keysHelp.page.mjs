@@ -81,7 +81,7 @@ try {
   check(k.over <= 1 && k.footIn, `Keys: no scroll at 1280 × 720, the foot inside the card (${JSON.stringify({ over: k.over, footIn: k.footIn })})`);
   await page.click('#lk-load .pg.on [data-tab=cruise]'); await page.waitForTimeout(200);
   const cr = (await fit('cruise')).rows;
-  check(cr.includes('c-above') && cr.includes('c-cam') && !cr.includes('c-photo'), `Keys › Cruise: its keys, no P (${cr.join(' ')})`);
+  check(cr.includes('c-cam') && !cr.includes('c-above') && !cr.includes('c-photo'), `Keys › Cruise: its keys, no V (the Above camera went), no P (${cr.join(' ')})`);
   await page.click('#lk-load .pg.on [data-tab=tessie]'); await page.waitForTimeout(200);
   const ts = await fit('tessie');
   check(['t-swim', 't-dash', 't-bite', 't-updown', 't-view'].every((r) => ts.rows.includes(r)) && !ts.rows.includes('t-swap') && ts.over <= 1, `Keys › Tessie: her keys (T is the switch's, on the Sail tab), no scroll (${ts.rows.join(' ')}, over ${ts.over})`);

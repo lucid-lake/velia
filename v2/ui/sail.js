@@ -59,7 +59,7 @@ import { createProRecess, demoAllowed, DEMO } from '../../src/stations/sloop/pro
 import { createTrimPanel, STEP as TP_STEP } from '../../src/stations/sloop/trimPanel.js';
 import { LEVEL_BLOW } from '../../src/sim/wind.js';
 import { createStation } from './station.js';
-import { createViews, VIEWS, VIEW_WORDS } from './views.js';
+import { createViews, VIEWS, VIEW_WORDS, ACTION_ICON } from './views.js';
 import { keyAction } from './keys.js';
 import { createTheme } from '../../src/ui/theme.js';   // M5e: the instruments' night palette after sunset (auto: −1° / +1° hysteresis)
 import { GAME_SPEED, parseV2Flags, liveChartOn as liveChartFlag } from '../engine/flags.js';
@@ -95,8 +95,7 @@ import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest p
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
 // the camera menu's icons: Chase the boat from astern, Helm the wheel, Action a sports camera (a box, its lens, a pole under it)
-const CAM_ICONS = Object.freeze({ follow: VIEW_ICONS.boat, helm: VIEW_ICONS.helm,
-  action: '<rect x="4.2" y="5.4" width="15.6" height="10.2" rx="2"/><circle cx="12" cy="10.5" r="3.1"/><path d="M12 15.6v5.8M8.6 21.4h6.8"/><path d="M6.8 7.8h1.6"/>' });
+const CAM_ICONS = Object.freeze({ follow: VIEW_ICONS.boat, helm: VIEW_ICONS.helm, action: ACTION_ICON });
 export function createSailUi({ B, windField, clock, cockpit = null, terrain, canvas, views: viewsIn = null, exposure = () => 1, settings = null, sun = () => 20, weather = null, day = {}, music = null, world = {} }) {   // world also: race() (Regatta's view and plates), takeHelm() (Cruise's hand-over): the phone's flat controls   // world: the page's pieces the chart and the marks read (main.js): { props (render/raceProps.js), water, raceOn(), kayakMarks() }   // music: the page's (v2/audio/music.js): the bar's Music, the voice's bus   // day: the day clock's page facts ({ fireworks, show, stars, cue }: main.js, v2/ui/dayClock.js)   // settings: the page's store (settingsStore.js; the Calm HUD's preset); M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (src/sim/weather/weatherMenu.js)
   const flags = FLAGS;
   const GAME_SPEED_NOW = Number.isFinite(parseFloat(flags.speed)) ? Math.min(8, Math.max(0.1, parseFloat(flags.speed))) : GAME_SPEED;   // engine/flags.js sceneParams' speed

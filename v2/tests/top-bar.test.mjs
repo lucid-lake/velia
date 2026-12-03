@@ -27,8 +27,8 @@ test('the sun strip: up between rise and set, highest at the middle of the day, 
 });
 
 test('the order and the parked buttons', () => {
-  assert.deepEqual(BAR_ORDER.sail, ['menu', 'fullscreen', 'mode', 'view', 'cond']);
-  assert.deepEqual(BAR_ORDER.cruise, ['menu', 'fullscreen', 'mode', 'views', 'cond']);
+  assert.deepEqual(BAR_ORDER.sail, ['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']);
+  assert.deepEqual(BAR_ORDER.cruise, ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], 'Cruise: Photo right after Full');
   for (const p of ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker']) assert.ok(PARKED.includes(p), p);
 });
 

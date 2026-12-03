@@ -2,7 +2,7 @@
 // they are: the chart (src/sim/modes/chill/navigator.js buildChart, on v1's lake terrain over v2's heights: v2/sim/lake.js), the
 // start (chooseStart), the navigator and the scenic round (Navigator, scenicRoute), the AI skipper at skill 1 (CruisePilot), the
 // director's shots (src/modes/chill/director.js) and the cameras (src/modes/chill/rig.js; v2's list: ./cameras.js,
-// Auto first: the Boat view and Cinematic in turn, then Above and Helm). The navigator and the skipper sail v2's boat (v2/sim/boat.js) through its autopilot hook: B.drive(fn) runs fn
+// Auto first: the director's cut among Chase, Cinematic and Action, then Cinematic, Chase, Helm and Action). The navigator and the skipper sail v2's boat (v2/sim/boat.js) through its autopilot hook: B.drive(fn) runs fn
 // before every 1/60 s physics tick, as v1's helm.js before-hook runs on the same 'start' clock, so the same inputs give v1's
 // controls tick for tick. Pure (no DOM, no GPU): node drives it (v2/tests/cruise.test.mjs) on v1's own terrain too.
 //   const V = createCruiseVoyage({ B, lake, wind, seed, flags, chartIn, traffic, sun, t0 })
@@ -18,7 +18,7 @@ import { CruisePilot } from '../../src/sim/modes/chill/pilot.js';
 import { CHILL } from '../../src/sim/modes/chill/params.js';
 import { Director, SHOTS } from '../../src/modes/chill/director.js';
 import { createCameraRig } from '../../src/modes/chill/rig.js';
-import { startChoice, createAutoCams, URL_VIEWS, relPose, orbitEase, AUTO } from './cameras.js';
+import { startChoice, createAutoCams, CAMERAS, RIG_VIEW, relPose, orbitEase, AUTO } from './cameras.js';
 import { createActionCam } from '../sim/actionCam.js';   // Auto's Action shot: Sail's Action camera, in a good breeze (./cameras.js actionOk)
 import { sightClear } from '../../src/forest/crowns.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
@@ -31,8 +31,8 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 const DEG = Math.PI / 180;
 export const NO_TRAFFIC = Object.freeze({ agents: () => [] });   // v1's createTraffic(): none, as the game's (src/traffic.js)
 
-// the rig's view Cruise opens on: Auto opens on the Boat view; a ?cruisecam= link on its own view (./cameras.js startChoice)
-export const startCamera = (flags = {}) => { const c = startChoice(flags); return c === 'auto' ? 'astern' : c; };
+// the rig's view Cruise opens on: Auto, Chase and Action on 'astern' (Chase), a ?cruisecam= link's Cinematic or Helm on its own (./cameras.js)
+export const startCamera = (flags = {}) => RIG_VIEW[startChoice(flags)];
 
 // lake: v1's terrain object (heightAt, shoreDistance, islandR, lake …); wind: the WindField the boat feels (B's); chartIn: the
 // shoreline and harbour buildChart reads ({ shoreline, harbour }: v2/cruise/chartWorld.json on a page, a node world's in tests);
@@ -46,12 +46,12 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
   const pilot = new CruisePilot({ nav, skill: 1, seed, windAt: (x, z, t) => B.env(t).windAt(x, z, t), vessel: B.phys.vessel });
   const only = flags.shot && SHOTS[flags.shot] ? flags.shot : null;   // ?shot=wide|follow|low|orbit|drone (v2's close-shot names are not the director's)
   const director = new Director({ heightAt: lake.heightAt, seed, only });
-  let choice = startChoice(flags);   // the player's camera: 'auto' (the Boat view and Cinematic in turn), 'above', 'helm', or a link's view
+  let choice = startChoice(flags);   // the player's camera: one of ./cameras.js CAMERAS ('auto' the director's cut; the others fixed)
   const auto = createAutoCams({ seed }); if (choice !== 'auto') auto.stop();
   // Auto's move under way: { from (relative to her centre), t, dur, shot (the director's shot it eases toward) }; shown: the pose on screen
   let amove = null, shown = null;
   // Auto's Action shot: the pole's camera while on (the rig stays on its Boat view under it); actK its share of the picture (the lens)
-  const actionCam = createActionCam({ vessel: B.phys.vessel }); let actOn = false, actK = 0;
+  const actionCam = createActionCam({ vessel: B.phys.vessel }); let actOn = choice === 'action', actK = 0;   // the fixed Action camera: on from the start
   const rig = createCameraRig({ terrain: lake, follow: B.follow, view: startCamera(flags), solid, sky: () => null, helm: sloopCameras(B.phys.vessel).helm });
   if (flags.coursecam) rig.above.toggle();
   if (solid) director.solid = solid.at;
@@ -93,7 +93,7 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     actK = actOn ? 1 : 0;
     if (amove) {
       amove.t += dt;
-      if (amove.t >= amove.dur || choice !== 'auto') amove = null;
+      if (amove.t >= amove.dur || (choice !== 'auto' && !amove.pick)) amove = null;   // pick: the move into the fixed Action camera
       else {
         const e = smooth(amove.t / amove.dur);
         if (amove.action) actK = amove.action > 0 ? e : 1 - e;
@@ -107,16 +107,21 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
 
   const V = {
     chart, nav, pilot, director, rig, traffic, auto,
-    // the player's camera (the view menu, C, the gamepad): 'auto' resumes the alternation from the Boat view (restart: even when
-    // Auto is already on, as the hand-back does); another view stops it. Returns the choice now
+    // the player's camera (the view menu, C, the gamepad): 'auto' resumes the director's cut from Chase (restart: even when Auto
+    // is already on, as the hand-back does); Cinematic, Chase, Helm and Action stop it and hold. Action is the pole's camera over
+    // the rig's Chase, eased in from the pose on screen. Returns the choice now
     get choice() { return choice; },
     choose(c, { instant = false, restart = false } = {}) {
-      if (c === 'auto') {
-        if (choice === 'auto' && !restart) return choice;
-        choice = 'auto'; auto.resume(); rig.set('astern', { instant });
-      } else if (URL_VIEWS.includes(c)) { choice = c; auto.stop(); rig.set(c, { instant }); }
-      if ((amove || actOn) && !instant && shown) rig.move.begin(shown, 1);   // picked mid-move or on the Action shot: the rig's move starts from the pose on screen
-      amove = null; actOn = false;
+      if (!CAMERAS.includes(c) || (c === choice && !restart)) return choice;
+      const wasAct = actOn, mid = !!amove || actOn;
+      choice = c;
+      if (c === 'auto') auto.resume(); else auto.stop();
+      rig.set(RIG_VIEW[c], { instant });
+      amove = null; actOn = c === 'action';
+      if (actOn) {
+        actionCam.reset(); rig.move.begin(null);
+        if (!wasAct && !instant && shown) amove = { from: relPose(shown, centre()), t: 0, dur: AUTO.action.moveS, shot: null, action: 1, pick: true };
+      } else if (mid && !instant && shown) rig.move.begin(shown, 1);   // picked mid-move or off the Action camera: the rig's move starts from the pose on screen
       return choice;
     },
     get attached() { return attached; }, get ticks() { return ticks; },
@@ -161,13 +166,13 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
     camera(dt, { look = null, zoom = 1, aspect = 16 / 9, sunDir = null } = {}) {
       const s = B.state, rp = B.pose;
       let fp = rig.followStep(dt, s, { look, zoom });
-      const busy = B.t - nav.lastTackT < BUSY_S || !!nav.recover || rig.view !== 'astern' || auto.swingWaits();
+      const busy = choice !== 'auto' || B.t - nav.lastTackT < BUSY_S || !!nav.recover || rig.view !== 'astern' || auto.swingWaits();   // the look at her bow is Auto's: a fixed Chase holds astern
       const sw = swing.step(dt, { busy, drag: !!look, reduced: !!reduced(), side: Math.sign(s.trueWind?.angle ?? 1) || 1 });
       if (sw.fold && B.follow) B.follow.yaw += sw.fold;
       if (sw.yaw && B.follow?.c) fp = rotatePose(fp, B.follow.c, sw.yaw);
       const dp = director.update(dt, { t: B.t, boat: { x: s.x, z: s.z, heading: s.heading, sog: s.sog }, sun: sunDir ?? { x: 0, y: 1, z: 0 }, look: nav.target.look, follow: fp, windSpeed: s.trueWind.speed, aspect });
       if (choice === 'auto') sequence(dt, fp, dp, look);
-      if (actOn && choice !== 'auto') actOn = false;
+      if (choice !== 'auto') actOn = choice === 'action';
       const rp0 = rig.pose(dt, { ride: rp, state: s, fp, dp, look, zoom });
       return present(actOn ? actionCam.update(dt, rp, { look, zoom, twa: s.trueWind?.angle ?? null }) : rp0, dt);
     },

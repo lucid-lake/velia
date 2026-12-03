@@ -20,6 +20,8 @@ import { createActionCam } from '../sim/actionCam.js';
 export const VIEWS = Object.freeze(['follow', 'helm', 'action']);
 // the player's words for them (the top bar's camera menu, the status line, the keys)
 export const VIEW_WORDS = Object.freeze({ follow: 'Chase', helm: 'Helm', action: 'Action' });
+// the Action camera's icon (a sports camera on its pole): the top bar's camera menu in Sail and Cruise
+export const ACTION_ICON = '<rect x="4.2" y="5.4" width="15.6" height="10.2" rx="2"/><circle cx="12" cy="10.5" r="3.1"/><path d="M12 15.6v5.8M8.6 21.4h6.8"/><path d="M6.8 7.8h1.6"/>';
 export const ACTION_MOVE = Object.freeze({ durS: 1.1 });
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const mix = (a, b, e) => a + (b - a) * e;
