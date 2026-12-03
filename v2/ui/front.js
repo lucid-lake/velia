@@ -117,13 +117,16 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       esc() { if (!H.hasAttribute('data-log-over')) return false; const l = book(); if (l?.isOpen) l.close(); clear(); return true; },
     };
   })();
+  // the Logbook open over the card turns its own pages: Tab, the arrows, Enter and Space reach it (Esc stays the card's: back to it)
+  const BOOK_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Space']);
+  const bookKeys = (e) => document.documentElement.hasAttribute('data-log-over') && !!ui?.services.get('logbook')?.logbook?.isOpen && BOOK_KEYS.has(e.code);
   const home = createHome({
     current: modes?.current ?? 'sail',
     voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
     onMode: (id) => { if (!isPlayed(id)) return false; enterLandscape(); return modes?.go?.(id) ?? true; },   // a phone: full screen and the landscape lock on the tap (ui/landscape.js; refused: the CSS turn stands)   // Sail | Cruise: the page switches (it tells the card when it lands: home.setMode)
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
-    mapKeys: (e) => { const ms = ui?.services.get('mapScreen'); return !!ms?.insideHost(e.target) && !ms.plan?.contains(e.target); },   // the map's own keys (Tab, Enter, arrows, + −) reach it; the panel's conditions plate keeps the card's
+    mapKeys: (e) => { const ms = ui?.services.get('mapScreen'); return (!!ms?.insideHost(e.target) && !ms.plan?.contains(e.target)) || bookKeys(e); },   // the map's own keys (Tab, Enter, arrows, + −) reach it; the panel's conditions plate keeps the card's
     menuGo: { logbook: logOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu
     menuEsc: () => logOver.esc() || !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged

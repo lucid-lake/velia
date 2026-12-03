@@ -103,9 +103,9 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const lines = await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.lines);
   check(lines.includes('Moved to The narrows'), `logbook: the line "Moved to The narrows" (${JSON.stringify(lines)})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('logbook')); await page.waitForTimeout(700);   // the Logbook button (the key L went)
-  await page.evaluate(() => { window.__velia.m4.ui.services.get('logbook').logbook.page = 'log'; });
-  const shown = await page.evaluate(() => { const n = document.querySelector('.lk-log .legend .note'); return n && !n.hidden ? n.textContent : null; });
-  check(/Moved to The narrows/.test(shown ?? ''), `logbook: the chart page's key shows it (${shown})`);
+  await page.evaluate(() => { window.__velia.m4.ui.services.get('logbook').logbook.page = 'voyages'; });
+  const shown = await page.evaluate(() => document.querySelector('.lk-log .lb-moved')?.textContent ?? null);
+  check(/Moved to The narrows/.test(shown ?? ''), `logbook: today's chart page shows it (${shown})`);
   check(errors.length === 0, `desk: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }

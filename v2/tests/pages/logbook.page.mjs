@@ -1,8 +1,9 @@
-// LOG on the real v2 page (fix(v2): LOG, owner 2026-11-13: "click Log button nothing happen"): v1's logbook (src/sail/logbook.js
-// through v2/ui/logbook.js) as Sail's 'logbook' service. LOG on the home card is lit (no "in Sail"); a click closes the card and
-// opens the logbook card over the live lake; Esc closes it and the Menu card stays down; LOG on the in-play Menu card opens it;
-// L toggles it; the cockpit's wind dial opens it; N opens the live map over it and L the logbook back, one page at a time (owner 2026-11-17); the bar and the cockpit (its 3D draw too) step aside under it and under the Menu card; a short sail records today's line and v1's save key; the frame's
-// picture grab runs in the render's task (no page errors). The node half: v2/tests/logbook.test.mjs, logbook-card.test.mjs.
+// LOG on the real v2 page (the bound book since 2026-12-02: v2/ui/book.js): v1's logbook records (src/sail/logbook.js
+// through v2/ui/logbook.js) as Sail's 'logbook' service, drawn as the bound book. LOG on the home card is lit; a click opens the
+// book over the menu in its sand skin with the boat's sections then the common ones; Tab turns to the next section; Esc closes it
+// back to the menu; the same from the in-play Menu card; in play it opens navy and the bar steps aside; The lake draws today's line;
+// a resize to 800 x 600 shows one page inside the window and back; a short sail records today's line and v1's save key; no page
+// errors. The node half: v2/tests/book.test.mjs, logbook.test.mjs, logbook-card.test.mjs.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/logbook.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -27,16 +28,22 @@ try {
   check(btn.dis === 'false' && btn.title === '' && btn.italic === '', `LOG on the card is lit, no "in Sail" (${JSON.stringify(btn)})`);
   check(await page.evaluate(() => !!window.__velia.m4.ui.services.get('logbook')), 'the logbook is Sail\'s \'logbook\' service');
 
-  // LOG from the home card (owner, 2026-12-02: the logbook opens as a page over the menu, as Setup does; Esc returns to the menu)
+  // LOG from the home card (the logbook opens as a page over the menu, as Setup does; Esc returns to the menu):
+  // the book, in its sand skin over the card, the Sail book's tabs (never Tessie's own)
   await page.click('#lk-load .lk-link[data-go=logbook]');
   await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'open', null, { timeout: 8000 }).catch(() => {});
-  const o = await page.evaluate(() => { const c = document.querySelector('.lk-log .card'), r = c?.getBoundingClientRect(), hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + 20) : null; return { state: document.querySelector('.lk-log')?.dataset.state, load: window.__veliaLoading.state, w: r?.width, h: r?.height, top: !!hit && c.contains(hit), title: document.querySelector('.lk-log .title')?.textContent }; });
-  check(o.state === 'open' && o.load === 'home' && o.w > 300 && o.h > 250 && o.top, `a click on LOG: the logbook opens over the menu, the menu stays (${JSON.stringify(o)})`);
-  check(/Logbook/.test(o.title ?? '') && /seamanship/.test(o.title ?? '') && /sailor/.test(o.title ?? ''), `its three pages: Logbook · seamanship · sailor's words (${o.title})`);
+  const o = await page.evaluate(() => { const b = document.querySelector('.lk-log .lb-book'), r = b?.getBoundingClientRect(), hit = r ? document.elementFromPoint(r.left + r.width * 0.75, r.top + 40) : null;
+    return { state: document.querySelector('.lk-log')?.dataset.state, skin: document.querySelector('.lk-log')?.dataset.skin, load: window.__veliaLoading.state, w: r?.width, h: r?.height, top: !!hit && b.contains(hit),
+      tabs: [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab), title: b?.getAttribute('aria-label') }; });
+  check(o.state === 'open' && o.load === 'home' && o.w > 500 && o.h > 300 && o.top, `a click on LOG: the book opens over the menu, the menu stays (${JSON.stringify(o)})`);
+  check(o.skin === 'sand', `over the menu: the sand skin (${o.skin})`);
+  check(/The Log of Halcyon/.test(o.title ?? '') && o.tabs.join() === 'voyages,moments,seamanship,words,places,corners,lake', `the Sail book: its own sections, then the common ones (${o.tabs.join()})`);
+  await page.keyboard.press('Tab'); await page.waitForTimeout(500);
+  check(await page.evaluate(() => document.querySelector('.lk-log').dataset.section) === 'moments', 'Tab over the menu turns to the next section');
   await page.screenshot({ path: process.env.LOGBOOK_SHOT ?? '/dev/null' }).catch(() => {});
   await page.keyboard.press('Escape'); await page.waitForTimeout(600);
   const e1 = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, load: window.__veliaLoading.state }));
-  check(e1.state !== 'open' && e1.load === 'home', `Esc: the logbook closes, the menu stays (${JSON.stringify(e1)})`);
+  check(e1.state !== 'open' && e1.load === 'home', `Esc: the book closes, the menu stays (${JSON.stringify(e1)})`);
 
   // the same from the Menu card in play
   await page.click('#lk-load .lk-links .lk-go'); await page.waitForTimeout(2500);
@@ -44,26 +51,40 @@ try {
   check(await page.evaluate(() => window.__velia.m4.front.home.isOpen), 'Esc in play: the Menu card');
   await page.click('#lk-load .lk-link[data-go=logbook]');
   await page.waitForTimeout(900);
-  const m = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, menu: window.__velia.m4.front.home.isOpen }));
-  check(m.state === 'open' && m.menu, `LOG on the Menu card: the logbook opens over it, the Menu stays (${JSON.stringify(m)})`);
+  const m = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, skin: document.querySelector('.lk-log').dataset.skin, menu: window.__velia.m4.front.home.isOpen }));
+  check(m.state === 'open' && m.menu && m.skin === 'sand', `LOG on the Menu card: the book opens over it in sand, the Menu stays (${JSON.stringify(m)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(600);
   const m2 = await page.evaluate(() => ({ state: document.querySelector('.lk-log').dataset.state, menu: window.__velia.m4.front.home.isOpen }));
   check(m2.state !== 'open' && m2.menu, `Esc: back to the Menu card (${JSON.stringify(m2)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(700);   // and Esc again: back to the lake
 
-  // a short sail: today's line grows (1.5 s of sim time a point); the chart page's foot says today's distance
+  // a short sail: today's line grows (1.5 s of sim time a point); in play the book is navy, the bar steps aside; The lake draws the line
   await page.waitForTimeout(6000);
   const s = await page.evaluate(() => { const L = window.__velia.m4.logbook; return { n: L.track.length, t: window.__velia.boat.sim.t }; });
   check(s.n >= 3, `today's line: ${s.n} points after ${s.t.toFixed(1)} s of sim time`);
-  await toggleLog(page); await page.waitForTimeout(400);
-  await page.evaluate(() => { window.__velia.m4.logbook.logbook.page = 'log'; for (let i = 0; i < 3 && document.querySelector('.lk-log').dataset.view !== 'chart'; i++) document.querySelector('.lk-log [data-step="1"]').click(); });
-  await page.waitForTimeout(600);
-  const foot = await page.evaluate(() => ({ view: document.querySelector('.lk-log').dataset.view, foot: document.querySelector('.lk-log .foot')?.textContent }));
-  check(foot.view === 'chart' && /^today/.test(foot.foot ?? ''), `the chart page: today's line and its distance (${JSON.stringify(foot)})`);
+  await toggleLog(page); await page.waitForTimeout(1400);
+  const p = await page.evaluate(() => { const bar = document.querySelector('.lk-view'), cs = bar && getComputedStyle(bar); return { skin: document.querySelector('.lk-log').dataset.skin, bar: cs ? `${cs.visibility} ${(+cs.opacity).toFixed(2)}` : 'none', focus: !!document.activeElement?.closest?.('.lk-log') }; });
+  const [vis, op] = p.bar.split(' ');
+  check(p.skin === 'navy' && (p.bar === 'none' || vis === 'hidden' || +op < 0.05), `in play: the navy skin, the bar steps aside (${JSON.stringify(p)})`);
+  // the voyage log: the voyage under way, written by itself (cast off with the place and the wind), on the open voyage's table
+  const vy = await page.evaluate(() => { const v = window.__velia.m4.logbook.voyages.list().at(-1); return { live: !!v?.live, first: v?.rows?.[0] ?? null, section: document.querySelector('.lk-log').dataset.section,
+    td: [...document.querySelectorAll('.lk-log table.lb-log tbody td.rm')].map((t) => t.textContent).filter(Boolean)[0] ?? null, foot: document.querySelector('.lk-log .lb-page.left .lb-foot span')?.textContent }; });
+  check(vy.live && vy.first?.rm === 'Cast off.' && vy.first.place && Number.isFinite(vy.first.kn) && vy.section === 'voyages' && vy.td === 'Cast off.' && /nm/.test(vy.foot ?? ''),
+    `the voyage log: cast off written, on the open table, the summary in the foot (${JSON.stringify(vy)})`);
+  await page.evaluate(() => window.__velia.m4.logbook.logbook.show('lake')); await page.waitForTimeout(600);
+  const lake = await page.evaluate(() => ({ section: document.querySelector('.lk-log').dataset.section, trk: document.querySelectorAll('.lk-log .lb-sketch path.trk').length }));
+  check(lake.section === 'lake' && lake.trk >= 1, `The lake: your lines on the chart (${JSON.stringify(lake)})`);
+  // a window resized: the book reflows (one page when narrow), never a page scroll
+  await page.setViewportSize({ width: 800, height: 600 }); await page.waitForTimeout(500);
+  const rz = await page.evaluate(() => { const r = document.querySelector('.lk-log .lb-book').getBoundingClientRect(); return { form: document.querySelector('.lk-log').dataset.form, r: [r.left, r.top, r.right, r.bottom].map(Math.round), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight }; });
+  check(rz.form === 'one' && rz.r[0] >= 0 && rz.r[2] <= 800 && rz.r[3] <= 600 && rz.sw <= 800 && rz.sh <= 600, `resized to 800 × 600: one page, inside the window (${JSON.stringify(rz)})`);
+  await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(500);
+  check(await page.evaluate(() => document.querySelector('.lk-log').dataset.form) === 'spread', 'back to 1280 × 720: the spread');
   await toggleLog(page); await page.waitForTimeout(600);
   // pagehide keeps the line in v1's key (the faint "last sail" next visit)
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.logbook.v1') ?? 'null'));
+  check(save?.data?.voyages?.v === 1 && save.data.voyages.list.length >= 1 && save.data.voyages.list.at(-1).rows[0].rm === 'Cast off.', `the voyage kept in the same save, versioned (${JSON.stringify(save?.data?.voyages?.list?.map((v) => v.rows.length))})`);
   check(save?.v === 1 && Array.isArray(save.lastTrack) && save.lastTrack.length >= 3, `v1's save, 'lakeshore.logbook.v1', with the last sail (${save ? `${save.lastTrack?.length} points, entries ${Object.keys(save.entries)}` : 'none'})`);
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
   await page.close();

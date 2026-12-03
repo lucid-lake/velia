@@ -88,6 +88,14 @@ try {
     const m = await look();
     check(m.state === 'menu' && m.open && m.classic === 0 && m.go === !touch && m.x && m.xCorner, `${vn}: the Menu card: no classic row, ${touch ? 'no Resume' : 'Resume'}, a × at its top-right (${JSON.stringify(m)})`);
     if (!touch) check(/^resume$/i.test(await page.evaluate(() => document.querySelector('#lk-load .lk-go .pq')?.textContent.trim())), `${vn}: in play the go button reads Resume`);
+    if (!touch) {
+      // the sand rule: the go word is amber with navy ink in play, also under the keyboard's focus (data-kbd sits on #lk-load; its focus fill was navy with navy ink)
+      const goInk = () => page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#lk-load .lk-go')); return `${cs.backgroundColor}|${cs.color}`; });
+      check(await goInk() === 'rgb(247, 192, 96)|rgb(28, 35, 64)', `${vn}: Resume is amber with navy ink (${await goInk()})`);
+      await page.evaluate(() => { document.getElementById('lk-load').setAttribute('data-kbd', ''); document.querySelector('#lk-load .lk-go').focus(); }); await page.waitForTimeout(250);
+      check(await goInk() === 'rgb(236, 174, 66)|rgb(28, 35, 64)', `${vn}: Resume under keyboard focus stays amber, not navy (${await goInk()})`);
+      await page.evaluate(() => document.getElementById('lk-load').removeAttribute('data-kbd'));
+    }
     if (!touch) { await press('#lk-load .lk-go'); check(await closed() && (await look()).mode === 'sail', `${vn}: Resume closes the card, still Sail`); await openMenu(); }
 
     // the current mode closes it, mode unchanged
@@ -138,6 +146,29 @@ try {
       check(c2 && (await look()).mode === 'sail', `${vn}: Enter on Sail enters it and closes the card`);
     }
     check(errors.length === 0, `${vn}: no page errors (${errors.slice(0, 3).join(' | ')})`);
+    await ctx.close();
+  }
+  // the idle attract (45 s untouched; ?attractS=3 here): the world plays Cruise behind the card, which stays the regular card with its go
+  // button (Set sail, amber), so a player who waited can start in one tap (it had no go button and a "Pick a mode." line)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+    await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=1&attractS=3`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'attract', null, { timeout: 240000 });
+    await page.waitForTimeout(3000);   // the card's slide-aside transition would have ended
+    const a = await page.evaluate(() => {
+      const R = document.getElementById('lk-load'), g = R.querySelector('.lk-go'), cs = getComputedStyle(g), r = g.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2), inv = R.querySelector('.lk-invite');
+      return { state: R.dataset.state, mode: window.__velia.mode.now(), vis: cs.visibility, op: cs.opacity, bg: cs.backgroundColor, ink: cs.color, word: g.textContent.trim(), hit: !!top?.closest('.lk-go'), line: !!inv && inv.getClientRects().length > 0 && /pick a mode/i.test(inv.textContent) };
+    });
+    check(a.state === 'attract' && a.mode === 'cruise', `idle: the attract is on and the world plays Cruise (${a.state}, ${a.mode})`);
+    check(a.vis === 'visible' && +a.op === 1 && a.hit && /^set sail$/i.test(a.word), `idle: the card has its go button, Set sail, shown and reachable (${JSON.stringify(a)})`);
+    check(a.bg === 'rgb(247, 192, 96)' && a.ink === 'rgb(28, 35, 64)' && !a.line, `idle: the go button is amber with navy ink, and no "Pick a mode." limbo line is shown`);
+    await page.click('#lk-load .lk-go');
+    const entered = await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 20000 }).then(() => true, () => false);
+    check(entered && await page.evaluate(() => window.__velia.mode.now()) === 'sail', `idle: one tap on Set sail starts Sail (the picked mode, not the attract's Cruise)`);
+    check(errors.length === 0, `idle: no page errors (${errors.slice(0, 3).join(' | ')})`);
     await ctx.close();
   }
 } finally { await browser.close(); }

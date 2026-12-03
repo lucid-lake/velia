@@ -22,6 +22,13 @@ import { attachLogbook } from '../../src/sail/logbook.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
 import WORLD from './logbookWorld.json' with { type: 'json' };
+import { createLogBook } from './book.js';
+import { createVoyageLog } from './voyageLog.js';
+import { SKILLS } from '../../src/sail/skills.js';
+import { CHALLENGES } from '../../src/sail/challenges.js';
+import { PLACE } from '../../src/sim/place.js';
+import { FACTS } from './loadFacts.js';
+import { NAMES } from './chart/chartModel.js';
 
 export { WORLD };
 
@@ -49,25 +56,6 @@ export function groundWatch(ground) {
     tick() { const m = ground?.state?.mode ?? 'afloat'; if (m === 'aground' && was !== 'aground') pending = true; was = m; },
     consumeAground() { const v = pending; pending = false; return v; },
   };
-}
-
-// The logbook on the right, the chart page's mirror (owner, 2026-11-17: "The log page should appear on the right, the same size and
-// location, symmetric to the chart page"): v1's card (src/ui/logbook.js) keeps its navy board and cream ink, moved from the lower
-// left corner to the chart page's box mirrored: inset from the right as the enlarged chart is from the left (clamp(28px, 6vw,
-// 96px)), centred upright, --bz square (chartplotter.js's formula); its type scales with the box (--s = --bz / 430, v1's card
-// width), the body takes the height left. v2 only (a phone, data-screen narrow, keeps v1's bottom card; /classic/ v1's corner card). sail.js keeps it and the chart page one at a time.
-export const LOG_SIDE_CSS = `
-:root:not([data-screen~=narrow]) .lk-log{--sz:min(clamp(140px,30.6vh,340px),40vw);--bz:min(calc(var(--sz) * 2.5),80vh,92vw);--s:calc(var(--bz) / 430)}
-:root:not([data-screen~=narrow]) .lk-log .card{left:auto;right:clamp(28px,6vw,96px);bottom:auto;top:50%;width:var(--bz);height:var(--bz);display:flex;flex-direction:column;
-  transform:translateY(calc(-50% + var(--lk-rise)))}
-:root:not([data-screen~=narrow]) .lk-log[data-state=open] .card,:root:not([data-screen~=narrow]) .lk-log[data-state=opening] .card{transform:translateY(-50%)}
-:root:not([data-screen~=narrow]) .lk-log .card > .body{flex:1 1 auto;height:auto;min-height:calc(256*var(--s))}
-:root:not([data-screen~=narrow]) .lk-log .grid{height:100%;grid-template-rows:repeat(4,minmax(calc(58*var(--s)),1fr));align-content:space-between}
-@media (prefers-reduced-motion:reduce){:root:not([data-screen~=narrow]) .lk-log .card{transform:translateY(-50%)}}
-`;
-function sideCss(doc = globalThis.document) {
-  if (!doc || doc.getElementById('v2-log-side')) return;
-  const st = doc.createElement('style'); st.id = 'v2-log-side'; st.textContent = LOG_SIDE_CSS; doc.head.appendChild(st);
 }
 
 // ui: Sail's UI (sail.js: services, hint, skills, words); B: the boat (v2/sim/boat.js); view(): the camera now { pos, target, fov,
@@ -104,12 +92,72 @@ export function createV2Logbook({ ui, B, terrain, clock, windField = null, view 
     tessie,
   };
   const att = attachLogbook(core, { phys: B.phys, sfx: null }, controls, { key: false });   // no L key on v2: Menu › Logbook, the wind dial
-  sideCss();   // after v1's own CSS (its card rules), so the side card's win at the same weight
   const api = ui.services.get('logbook');
+  // the voyage log: written as the boat sails (the boat played, no card over the lake), kept in the logbook's save
+  const S = ui.services, records = api.logbook;
+  const voyages = createVoyageLog({ store: records, state: () => B.phys.state, simT: () => B.t, hour: () => clock.hour, date: () => PLACE.date,
+    active: () => (S.get('played')?.as ?? 'boat') === 'boat', paused: () => cardUp(S), names: NAMES.filter((n) => n.cls !== 'C'), entries: () => records.entries,
+    corners: () => S.get('hunts')?.pages?.() ?? [], anchored: () => !!S.get('seamanship')?.anchoredNow });
+  const book = mountBook({ ui, B, api, tessie, voyages });
   return {
-    get logbook() { return api.logbook; }, get api() { return api; }, get track() { return att.track; }, core,
-    update() { ground.tick(); att.update(); },
+    get logbook() { return api.logbook; }, get api() { return api; }, get track() { return att.track; }, core, book, voyages,
+    update() { ground.tick(); att.update(); voyages.update(); book.update(); },
     afterFrame(canvas) { if (!frames.length) return; for (const fn of frames.splice(0)) fn(canvas); },
-    dispose() { att.dispose(); },
+    dispose() { book.dispose(); voyages.dispose(); att.dispose(); },
   };
+}
+
+// ---- the book (ui/book.js) over v1's records ----
+// The card v1 draws (src/ui/logbook.js) keeps the records (the finds, the save, the line) and leaves the page: the book draws them.
+// The service's logbook becomes the book's face with the records' calls behind it, so every opener (the Menu, the dock, the wind
+// dial, Tessie's door) opens the book.
+// the Menu card is up (the home card or the in-play Menu), or the book was opened over it
+export function cardUp(services, doc = globalThis.document) {
+  const H = doc?.documentElement, ld = doc?.getElementById?.('lk-load');
+  if (H?.hasAttribute?.('data-log-over') || H?.hasAttribute?.('data-setup-scene')) return true;
+  if (services?.get?.('menu')?.isOpen) return true;
+  return !!ld && !ld.hasAttribute('data-off') && ld.dataset.state !== 'gone';   // the loading card, the home card, the in-play Menu (closing: data-off)
+}
+// the skin: sand over the Menu card or the chart, navy over the live lake
+export function skinFor(services, chart = null, doc = globalThis.document) {
+  return cardUp(services, doc) || !!chart?.toggle?.pinned || !!chart?.toggle?.big ? 'sand' : 'navy';
+}
+// the activity: the card's pick while it is up, else the one played
+export function activityFor(services, doc = globalThis.document) {
+  const pick = services?.get?.('vesselPick')?.get?.();
+  if (cardUp(services, doc) && pick != null) return pick === 'tessie' ? 'tessie' : 'boat';
+  return services?.get?.('played')?.as === 'tessie' ? 'tessie' : 'boat';
+}
+function menuRightOf(services, doc = globalThis.document) {
+  if (!cardUp(services, doc)) return null;
+  const c = doc.querySelector('#lk-load .lk-card');
+  const r = c?.getBoundingClientRect?.();
+  return r && r.width > 0 && r.right < (doc.defaultView?.innerWidth ?? 1280) * 0.5 ? r.right : null;
+}
+export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
+  const L = api.logbook, S = ui.services;
+  const bests = () => Object.fromEntries(Object.entries(api.challenges?.bests ?? {}).map(([k, v]) => [k, v?.label ?? v]));
+  const view = createLogBook({
+    entries: () => L.entries, chart: api.chart, track: () => api.track, lastTrack: () => L.lastTrack,
+    position: () => ({ x: B.phys.state.x, z: B.phys.state.z, heading: B.phys.state.heading }),
+    seamanship: { skills: SKILLS, challenges: CHALLENGES, state: () => ({ mastered: ui.skills?.masteredAll ?? {}, bests: bests() }) },
+    words: ui.words ?? null, corners: () => S.get('hunts')?.pages?.() ?? [], tessie, voyages,
+    facts: FACTS, names: NAMES.filter((n) => n.cls !== 'C' && !(n.cls === 'A' && n.kind === 'water')), notes: () => L.lines,
+    activity: () => activityFor(S), skin: () => skinFor(S, ui.chart?.chart ?? null), menuRight: () => menuRightOf(S),
+    date: () => PLACE.date,
+    onOpen: () => api.opened?.(), onClose: () => api.closed?.(),
+  });
+  L.el?.remove();   // v1's card stays as the records' keeper, off the page
+  api.logbook = {
+    open: () => view.open(), close: () => view.close(), toggle: () => view.toggle(), show: (p) => view.show(p),
+    get isOpen() { return view.isOpen; }, get state() { return view.state; }, get el() { return view.el; },
+    get page() { return view.page; }, set page(p) { view.page = p; },
+    refreshSeamanship: () => view.refresh(), refreshWords: () => view.refresh(), refreshTessie: () => view.refresh(),
+    pin(what) { if (what === 'sea' || what === 'words' || what === 'tessie') view.show(what); else view.open(); },
+    record: (...a) => L.record(...a), note: (t) => L.note(t), get lines() { return L.lines; }, setTrack: (p) => L.setTrack(p), endSession: () => L.endSession(),
+    found: (id) => L.found(id), get entries() { return L.entries; }, get memoryOnly() { return L.memoryOnly; }, get lastTrack() { return L.lastTrack; },
+    data: (k) => L.data(k), setData: (k, v) => L.setData(k, v), play: () => {}, dispose: () => view.dispose(),
+    records: L, book: view,
+  };
+  return view;
 }
