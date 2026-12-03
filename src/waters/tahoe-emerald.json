@@ -195,7 +195,7 @@
         { "id": "jetski-zephyr", "kind": "jetski", "prio": 0, "hull": "#e8e6e0", "stripe": "#1f6f8b", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[12000, -6500], [11500, -7000], [11000, -6400], [11500, -5800]] }
       ],
       "birthplaces": [
-        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12740, "z": -6350, "look": [13000, -6200], "camOffDeg": 15, "minDepthM": 4, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." },
+        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12860, "z": -6000, "look": [13100, -5990], "minDepthM": 4, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." },
         { "id": "zephyr-deep", "name": "Off Zephyr Cove", "x": 12450, "z": -6050, "look": [13170, -5950], "why": "Off Zephyr Cove where the sand shelf drops away, 13 m down: the cove, its pier and its boats ahead; deep enough for Tessie to dive in." }
       ]
     },
@@ -266,7 +266,7 @@
         { "key": "alTahoe", "at": [10500, -500], "look": [10200, 10, 600], "name": "off Al Tahoe" }] },
     "zephyr": { "name": "Zephyr Cove and the east shore", "births": ["zephyr-cove", "zephyr-deep"],
       "stops": [
-        { "key": "zephyrCove", "at": [12740, -6350], "look": [13050, 20, -5960], "name": "off Zephyr Cove" },
+        { "key": "zephyrCove", "at": [12860, -6000], "look": [13050, 20, -5960], "name": "off Zephyr Cove" },
         { "key": "zephyrPier", "at": [12750, -5800], "look": [13080, 5, -5903], "name": "the paddle-wheeler's pier" },
         { "key": "marlaBay", "at": [12000, -5000], "look": [12404, 20, -5403], "name": "off Zephyr Point" },
         { "key": "openEast", "at": [11200, -6400], "look": [13600, 300, 1200], "name": "the open lake, Heavenly to the south" },

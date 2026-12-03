@@ -46,7 +46,7 @@ export const MOORED = Object.freeze({
   skiRun: Object.freeze({ box: Object.freeze([12180, 12260, 280, 445]), pitchM: 3.4, pierHalfM: 0.63, gapM: 0.55, minLenM: 4, minDepthM: 1.0 }),
   // Lakeside Marina's wall rows: the plan's slips off the crib (dock −1) deep enough for a boat; the crib's half width (its crest)
   lakeside: Object.freeze({ cribHalfM: 1.2, gapM: 0.6 }),
-  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45 }),   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
+  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45, startM: 45 }),   // startM: a buoy this near a start is left out (her first seconds under way)   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
   // the swing (v2/sim/anchoredBoats.js's rule): toward downwind with tauS, a sheer either side over its own period
   tauS: 22, sheerDeg: 14, sheerS: Object.freeze([46, 72]),
   // the ride on the drawn water: the share of its slope she follows (a heavy hull averages the short waves)

@@ -79,7 +79,7 @@ export function checkRows(waters = CURRENT_WATERS, baked = bakedDepth(), regions
     if (sweep.length) fail.push(`both tacks blocked in a day's wind from ${sweep.join(', ')}°`);
     const minD = bp.minDepthM ?? BIRTH.depthM;   // a row's keel-safe minDepthM (never under 4 m) or the default 8 m (the owner, 2026-12-03: a Sail start need not be Tessie-deep)
     if (depth < minD) fail.push(`depth ${depth.toFixed(1)} m < ${minD}`);
-    if (Math.min(...clear) < 150) fail.push(`shore ${Math.min(...clear)} m < 150 on a bearing`);
+    if (Math.min(...clear) < BIRTH.clearM) fail.push(`shore ${Math.min(...clear)} m < ${BIRTH.clearM} on a bearing`);
     for (const h of hours) if (h.blocked) fail.push(`both tacks blocked at ${h.hour} h`);
     out.push({ id: bp.id, ground: levelOfBirth(waters, bp.id)?.id ?? 'plan', x: bp.x, z: bp.z, depth: +depth.toFixed(1), shore: +shore.toFixed(0), minClear: Math.min(...clear), clear, hours, blockedAny: any, ok: !fail.length, fail });
   }

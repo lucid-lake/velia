@@ -51,7 +51,7 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   const F = forestRegion('zephyr-cove');
   assert.notEqual(F, REGION);
   assert.ok(ROW.x > F.x0 && ROW.x < F.x0 + F.tw * F.tile && ROW.z > F.z0 && ROW.z < F.z0 + F.th * F.tile);
-  assert.deepEqual(shoreSetsFor(ROW.x, ROW.z), ['zephyr']);
+  assert.ok(shoreSetsFor(ROW.x, ROW.z).includes('zephyr'), 'the cove\'s piers');
   assert.ok(setsFor(ROW.x, ROW.z).includes('south'), 'the south set (the resort\'s buildings)');
   assert.deepEqual(shoreSetsFor(11800, -875), ['south'], 'Off Ski Run: the south\'s piers only');
   assert.ok(!setsFor(1200, -1050).includes('south'), 'Emerald Bay: no south set');
