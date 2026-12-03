@@ -50,7 +50,7 @@ test('the HUD asks for Sail\'s chart under the sonar at 10 Hz and fits the sonar
   h.paint({ t: 1, her, boats: [{ id: 'a', kind: 'sail', x: 90, z: 20, heading: 0 }] });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].cv, so.querySelector('canvas.mp'), 'its own canvas, under the sonar\'s svg');
-  assert.deepEqual(calls[0].q, { x: 10, z: 20, heading: Math.PI / 2, size: 174 });
+  assert.deepEqual(calls[0].q, { x: 10, z: 20, heading: Math.PI / 2, size: 174, rimM: HUD.sonar.mapRimM }, 'the sonar\'s own zoom: Sail\'s map drawing, closer in');
   assert.ok(so.hasAttribute('data-map')); assert.equal(so.dataset.mapM, '1600'); assert.equal(so.dataset.up, 'north');
   assert.equal(so.querySelector('.place').textContent, 'Off Fannette'); assert.equal(so.querySelector('.dep').textContent, '61');
   const f = sonarFrame(CHART, 160, her.psi);
@@ -65,7 +65,7 @@ test('the HUD asks for Sail\'s chart under the sonar at 10 Hz and fits the sonar
   const fd = so.querySelector('.fd'), l2 = so.querySelector('.l2');
   assert.equal(fd.textContent, '4 FOUND'); assert.ok(+fd.getAttribute('y') < 40, 'N FOUND at the top inside the rim');
   const f3 = sonarFrame(CHART, 300, her.psi);
-  assert.ok(Math.abs(+l2.getAttribute('x') - (f3.cx + f3.k * 54 + 4)) < 0.02, 'the range beside its ring');
+  assert.ok(Math.abs(+l2.getAttribute('x') - (f3.cx + f3.k * 54 + 2)) < 0.02 && Math.abs(+l2.getAttribute('y') - (f3.cy + 3.5)) < 0.02 && l2.style.textAnchor === 'end', 'the range on its ring\'s east edge');
   assert.ok(+so.querySelector('.tp1').getAttribute('width') > 0, 'on a dark plate');
 });
 
@@ -90,11 +90,12 @@ test('the chartplotter\'s drawMap: the glance\'s scale and north-up, her spot wh
     glance: () => ({ rimM: 3200, up: 'north', place: 'Sail' }), mapGlance: (p) => { glances.push(p); return { rimM: 1600, up: 'north', place: 'Off Fannette', ringNm: 0.5, label: '½ nm' }; } });
   const cv = document.createElement('canvas');
   assert.equal(cp.drawMap(cv, { size: 0 }), null, 'no size: nothing');
+  assert.equal(cp.drawMap(cv, { x: 5, z: 6, heading: 0.5, size: 174, rimM: 430 }).rimM, 430, 'a zoom past the glance\'s smallest when asked (the sonar\'s)');
   const r = cp.drawMap(cv, { x: 5, z: 6, heading: 0.5, size: 174 });
   assert.equal(cv.width, 348); assert.equal(cv.height, 348);
   assert.deepEqual(glances.at(-1), { x: 5, z: 6, heading: 0.5 }, 'its own glance (Sail\'s zoom untouched)');
   assert.equal(r.rimM, 1600); assert.equal(r.up, 'north'); assert.equal(r.place, 'Off Fannette'); assert.equal(r.ox, 87); assert.ok(r.oy > 75 && r.oy < 87, 'her spot a little above the centre, as Sail\'s boat');
   assert.equal(r.depthM, 20, 'the chart\'s depth under her');
-  assert.equal(cp.stats().maps, 1);
+  assert.equal(cp.stats().maps, 2);
   cp.dispose(); delete globalThis.devicePixelRatio;
 });

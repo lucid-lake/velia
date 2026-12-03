@@ -4,10 +4,10 @@
 // no pulse; the only motion a ping's one wave on the SONAR dial and a cooling slot's wipe (THE ICONS, THE PING below). The pure parts (the layout, the sonar's blips, the legend's levels, the ring) are exported for the tests; the DOM
 // is built by mountHud into the play's own layer (#lk-tplay, living/tessiePlayer.js) and painted each frame.
 //   DEPTH  (kept: living/tessiePlayer.js .tp-dial) the top-right spot (a tablet: stacked under the sonar)
-//   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart dial itself (the chartplotter's drawMap: the glance's
-//          scale, north-up, the same map; her mark where Sail's boat mark is; the place line and DPT in its foot, as Sail's); the sonar
+//   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart dial itself (the chartplotter's drawMap: Sail's map
+//          drawing at the sonar's own zoom, HUD.sonar.mapRimM, north-up; her mark where Sail's boat mark is; the place line and DPT in its foot, as Sail's); the sonar
 //          fits that map (sonarFrame): its rings, cone, ping and glyphs at their true radii and bearings, N FOUND on a plate at the
-//          top, the range beside its ring; without a chart, the plain glass: boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
+//          top, the range on its ring; without a chart, the plain glass: boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
 //          lock cone a faint wedge; each boat a glyph by its type (SONAR_GLYPH: a sailboat a hull triangle along its heading, a runabout
 //          an arrowhead, a jet ski an open chevron, a kayak or a board a slim dash, the glass boat a long bar, the paddle-wheeler a block,
 //          your Halcyon an outlined triangle in a ring; shape and size, never colour), the corners' boat at full ink (the others at 60 %),
@@ -56,7 +56,7 @@ export const HUD = Object.freeze({
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
   tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
-  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
+  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, mapRimM: 430 }),   // mapRimM: the sonar's own chart zoom (m to the rim): a ping's 300 m ring at 70 % of the radius, the 160 m ring at 37 %
   ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
@@ -500,7 +500,7 @@ const roundTile = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tp
 const SONAR_SVG = (cone) => `<canvas class="mp"></canvas><i class="scw"><i class="sc t"></i><i class="sc b"></i></i><svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><g class="nn" transform="translate(66 7.4)"><circle r="5.2"/><text y="2.7">N</text></g><path class="bow" d="${BOW}"/>
 <g class="ov"><circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
 <path class="cone" d="M66 66L${(66 + 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}A54 54 0 0 0 ${(66 - 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}Z" style="fill:rgb(var(--lk-cream) / .06)"/>
-<circle class="rr" cx="66" cy="66" r="54"/><circle class="prc" cx="66" cy="66" r="27"/><g class="pwg"></g></g><g class="pr"><rect class="tp tp1" rx="3"/><rect class="tp tp2" rx="3"/><text class="l1" x="99" y="69"></text><text class="l2" x="66" y="123.5"></text><text class="fd" x="66" y="88"></text></g><g class="mk"><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g></svg><b class="sw">SONAR</b><div class="inr"><div class="rw pl"><b class="place"></b></div><div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div></div><div class="sk"></div>`;
+<circle class="rr" cx="66" cy="66" r="54"/><circle class="prc" cx="66" cy="66" r="27"/><g class="pwg"></g></g><g class="mk"><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><g class="pr"><rect class="tp tp1" rx="3"/><rect class="tp tp2" rx="3"/><text class="l1" x="99" y="69"></text><text class="l2" x="66" y="123.5"></text><text class="fd" x="66" y="88"></text></g></svg><b class="sw">SONAR</b><div class="inr"><div class="rw pl"><b class="place"></b></div><div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div></div><div class="sk"></div>`;
 
 // ---- her dive dial (the right dial, 2026-12-02): a professional depth instrument in the activities' frame ----
 // A bourdon depth gauge's face (its references: the Tessie HUD note, § Her dive dial) on her compass bezel. The bezel's ticks
@@ -638,7 +638,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   function paintMap(her, rangeM) {
     let m = null;
     const size = sonar.clientWidth;
-    if (map && her && size > 0) { try { m = map(mapCv, { x: her.x, z: her.z, heading: her.psi, size }) || null; } catch { m = null; } }
+    if (map && her && size > 0) { try { m = map(mapCv, { x: her.x, z: her.z, heading: her.psi, size, rimM: HUD.sonar.mapRimM }) || null; } catch { m = null; } }
     const ok = !!m && m.rimM > 0;
     if (sonar.hasAttribute('data-map') !== ok) sonar.toggleAttribute('data-map', ok);
     mf = ok ? sonarFrame(m, rangeM, her.psi) : null;
@@ -658,7 +658,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   }
   // a label on a small dark plate (the ping's words over the map)
   function plate(rect, text, x, y, anchor, fs) {
-    const w = text.textContent.length * fs * 0.68 + 6, h = fs + 4, x0 = anchor === 'start' ? x - 3 : x - w / 2;
+    const w = text.textContent.length * fs * 0.68 + 6, h = fs + 4, x0 = anchor === 'start' ? x - 3 : anchor === 'end' ? x - w + 3 : x - w / 2;
     text.setAttribute('x', f1(x)); text.setAttribute('y', f1(y)); text.style.textAnchor = anchor;
     rect.setAttribute('x', f1(x0)); rect.setAttribute('y', f1(y - fs * 0.86)); rect.setAttribute('width', f1(w)); rect.setAttribute('height', f1(h));
   }
@@ -729,8 +729,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
         { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
-        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim, the range beside its ring, each on a plate
-          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx + mf.k * R + 4, mf.cy + 3.5, 'start', 10); }
+        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim, the range on its ring's east edge (clear of N FOUND, the foot and the rim), each on a plate
+          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx + mf.k * R + 2, mf.cy + 3.5, 'end', 10); }
           else { fd.setAttribute('x', '66'); fd.setAttribute('y', '88'); fd.style.textAnchor = ''; l2.setAttribute('x', '66'); l2.setAttribute('y', '123.5'); l2.style.textAnchor = ''; } }
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }
