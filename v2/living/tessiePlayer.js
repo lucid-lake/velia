@@ -365,7 +365,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     }
     doc.body.appendChild(el);
     //: the sonar, the skills row (a tablet taps DASH to dash), her keys on the right edge
-    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); } });
+    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); },
+      map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? false });   // the sonar's ground: Sail's chart (src/ui/chartplotter.js drawMap)
     hud?.show(false);
     if (bounty) {
       hud?.level(bounty.legend());

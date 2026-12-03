@@ -40,7 +40,9 @@ Hovering the sonar shows a small key of the glyphs on the dial now; in the RPG e
 
 ## Every activity's two dials (v2/ui/activityDials.js)
 
-One pair of spots for every activity, read by Sail (`ui/dialsSky.js`, its Chart and Coach) and Tessie (`ui/tessieHud.js`): under the top bar, 0.8 x `--lk-d` each (176 px at 1280 x 720, 264 at 1920 x 1080), 16 px from the edges and the safe areas; a tablet stacks the right dial under the left one. The left dial says where you are (Sail's Chart; her dive dial with her heading), the right one what is round you (Sail's Coach; her sonar). Both of hers wear Sail's frame: the dense navy glass, the hairline edge, the glass texture, the cream ring and 10° ticks, the bow ▲ at the top. A new activity places its pair with `dialSpotCss({ scope, left, right })`; `dialSpotsPx` gives the same spots in px for layout checks. Sail's CSS is byte for byte what it was.
+One pair of spots for every activity, read by Sail (`ui/dialsSky.js`, its Chart and Coach) and Tessie (`ui/tessieHud.js`): under the top bar, 0.8 x `--lk-d` each (176 px at 1280 x 720, 264 at 1920 x 1080), 16 px from the edges and the safe areas; a tablet stacks the right dial under the left one. The left dial is Sail's Chart and her sonar, the right one Sail's Coach and her dive dial with her heading (swapped 2026-12-02: the sonar went left so it sits where the chart sits). Both of hers wear Sail's frame: the dense navy glass, the hairline edge, the glass texture, the cream ring and 10° ticks, the bow ▲ at the top.
+
+The sonar over Sail's chart (2026-12-02): the chartplotter's `drawMap(canvas, { x, z, heading, size, rimM, up, at })` draws the small round chart as Sail's dial does (the ground, the contours, the shore, the marks, the anchorages, the landmarks; the place line from a glance of its own, `mapGlance`, so Sail's zoom steps are untouched) with no boat layer. The sonar keeps its own scale and turn: the map is drawn under it with the sonar's range at its 54 px ring (160 m, a ping's 300 m while it lasts), her heading up, centred on her, so every glyph sits on its own water and the sonar behaves as it always did (`sonarFrame` and `framePt` place the sonar on a map of any other scale or turn; here they are the identity). Sail's light top and bottom scrims, no heavy vignette; an amber N rides the rim. The foot reads as Sail's chart dial: the place line ("Off Fannette") over DPT. SONAR or HIDDEN sits at the top; a ping's N FOUND takes the top on a small dark plate and its range sits on the ring's west edge (the half range's label stays on the east). A trial at Sail's own 1.6 km scale, then at 430 m, crowded the boats; the original zoom stays (2026-12-02). Without a chart (tests, a page with no Sail) the sonar is the plain glass.
 
 ## Her dive dial: how depth gauges show depth
 
@@ -54,10 +56,29 @@ Surveyed 2026-12-02.
 
 Sources (accessed 2026-12-02): https://www.scuba.com/collections/scuba-gauges-compasses/products/scubapro-2-gauge-console-pressure-and-depth-gauge-imperial, https://www.scuba.com/products/seac-console-2-pressure-depth-gauge, https://www.subsim.com/radioroom/showthread.php?p=2378556, https://subnautica.fandom.com/wiki/Depth_Levels, https://www.nexusmods.com/subnautica/mods/78/
 
+### The professional pass (2026-12-02)
+
+Surveyed again, for a dial that reads like a real dive instrument rather than a game widget.
+
+| Source | What it shows | Cue taken |
+|---|---|---|
+| Shearwater Teric (manual, Big layout) | Depth large in the top row with the ascent rate beside it; MAX and AVG depth of the dive; "Big" layout trades data for large characters (sourced: Teric operating manual excerpt, divernet review) | Depth in large tabular digits, the ascent rate next to it, the dive's MAX kept |
+| Garmin Descent (Mk2 and later manuals) | A gauge screen with the dive stopwatch and the rate of ascent or descent; ascent colour-coded under 7.9 m/min, 7.9 to 10.1, over 10.1; a dive compass with a set heading (sourced: Garmin manuals) | A three-step rate bar, the last step lit as a warning; heading on the same instrument |
+| Bourdon and capillary depth gauges | A bourdon tube turns a needle over a round scale; a capillary gauge reads finest in the shallows; analogue gauges often carry a drag (max) pointer (sourced: Wikipedia "Depth gauge", scuba-info) | A sweeping needle over a fine 0 to 20 m scale, a max index |
+| Atlantic 41 (submarine game, devlog) | Moved from a digital depth in tens of metres to a gauge close to the real one, at some cost in readability (sourced: devlog "First Blood") | A real gauge face, kept readable by a digital window |
+| Subnautica | Depth always on the HUD, apart from the oxygen meter; colour changes at depth thresholds (sourced: Subnautica wiki, mod docs) | The hidden-depth band as the one coloured threshold |
+
+Not verified for this pass (no first-hand source found today): Silent Hunter's and UBOAT's gauge faces, Barotrauma's navigation terminal, DAVE THE DIVER's HUD. They are not cited as evidence.
+
+Sources (accessed 2026-12-02): https://manualshive.com/en/manual/shearwater/teric/1255153?page=20, https://divernet.com/scuba-gear/shearwater-teric/, https://www8.garmin.com/manuals-apac/webhelp/descentmk2/EN-SG/GUID-F35118E7-EF87-4627-B963-AE9D5A73B0DF-4144.html, https://www8.garmin.com/manuals-apac/webhelp/fenix9/EN-SG/GUID-E044ED67-56AF-475C-8584-ECCFA23469A8-7110.html, https://en.wikipedia.org/wiki/Depth_gauge, https://scuba-info.com/depth-gauges.html, https://stephanrewind.itch.io/atlantic-41/devlog/789676/first-blood, https://subnautica.fandom.com/wiki/Depth_Levels
+
 What the dial does (`DIVE`, `diveReading`, `diveDialSvg`, `paintDive`):
-- A 270° scale, 0 m at the lower left through 10 m at the top to 20 m at the lower right, numbered every 5 m inside the track.
-- Her depth: an amber arc from 0 m ending in an amber dot (the live value), the number large in the middle with ▲ or ▼ while she climbs or sinks, her word over it (SURFACE, AWASH, DIVE, DEEP; HIDDEN in amber).
-- The HIDDEN band: a dashed arc outside the scale from 8 m down (no boat can see her there).
-- The floor: a cream bar across the scale at the water's depth under her, the scale past it dimmed (no room to dive there), and "floor 14 m" under her depth ("floor 20+ m" past the scale): how much water is below.
+- A bourdon gauge's face on her compass bezel: a 270° scale, 0 m at the lower left through 10 m at the top to 20 m at the lower right; a fine tick each metre, a heavy tick each 5 m with its number inside.
+- A sweeping needle (amber, cream tail, cream hub) at her depth, a thin amber trace from 0 m to it.
+- The HIDDEN band: a thin amber arc inside the ticks from 8 m down, bright while she is hidden.
+- The floor: a cream index outside the scale at the water's depth under her, the scale past it dark (no room to dive there), and "FLOOR 14 m" over the hub ("FLOOR 20+ m" past the scale).
+- MAX: an amber hollow index inside the scale at the dive's deepest point, cleared when she surfaces (under 0.3 m).
+- The window under the hub: her depth in large tabular digits and the ascent / descent bar (three cells up, three down; full at 1.2 m/s, the third cell amber).
+- Her word (SURFACE, AWASH, DIVE, DEEP; HIDDEN in amber) over the hub.
 - Her heading: the bezel's ticks turn under a small fixed ▲, with Sail's amber circled N riding upright on the rim.
-- The speed chevrons stay in the foot (amber on the dash).
+- The speed chevrons under the window (amber on the dash).
