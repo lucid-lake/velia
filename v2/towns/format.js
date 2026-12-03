@@ -231,6 +231,9 @@ export function filterMask(bytes, kinds = [RASTER.FINE]) {
 // the buildings' south box (v2/towns/buildings.js SETS.south): a start or a move inside it loads the file.
 export const SHORE_SETS = Object.freeze({
   south: Object.freeze({ id: 'south', file: 'shore-south.vsh.gz', box: Object.freeze([6000, 19000, -6000, 4500]), area: Object.freeze([7000, 14500, -1500, 3000]) }),
+  // Zephyr Cove (the east shore's start): its pier (the paddle-wheeler's landing) and Marla Bay's private piers on the Zephyr
+  // level's ground (terrain/zephyr), loaded only for a start or a move inside its box
+  zephyr: Object.freeze({ id: 'zephyr', file: 'shore-zephyr.vsh.gz', box: Object.freeze([10000, 15600, -8400, -4400]), area: Object.freeze([11000, 14600, -7400, -4400]) }),
 });
 export const inArea = (a, x, z) => x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3];
 // the extra shore files a start at (x, z) loads (pure)
