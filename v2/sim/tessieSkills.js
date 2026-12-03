@@ -14,8 +14,7 @@
 //                 fires again while still active; S.free() reads it
 // The dash: Shift, a press; 1.8 s at the dash speed counted from the press, then 4.5 s of cooldown from the burst's end
 // (a full cycle 6.3 s); a press in the last 0.3 s is buffered.
-import { SURGE_RANKS } from './tessieSurge.js';   // the RPG's Tail Surge ranks (Tessie's own chunk: nothing on a phone reads this file)
-import { BREACH_RANKS } from './tessieBreach.js';   // the RPG's Breach ranks (the same chunk)
+import { POUNCE_RANKS } from './tessiePounce.js';   // skills v2's Pounce ranks (Tessie's own chunk: nothing on a phone reads this file)
 export const SKILLS = Object.freeze({
   dash: Object.freeze({ id: 'dash', name: 'Dash', slot: 1, key: 'Shift', keys: Object.freeze(['Digit1', 'ShiftLeft', 'ShiftRight']), caps: Object.freeze(['1', '⇧']), glyph: '⇧', touch: 'slot', activeS: 1.8, cooldownS: 4.5, bufferS: 0.3, level: 1 }),
 });
@@ -23,8 +22,9 @@ export const SKILLS = Object.freeze({
 // the slot's number key (Digit1 … Digit4) both press it, and a skill may carry a second key (Shift for the dash, the sprint
 // convention). Slots 2 to 4 are reserved: their number keys do nothing yet.
 export const SLOT_COUNT = 4;
-// the Tessie RPG (?tessierpg=1): five slots, one per skill in v2/sim/tessieBounty.js SKILL_ORDER (Dash, Lure, Sonar, Tail Surge,
-// Breach); Digit1 … Digit5 press them. Flag off the row keeps SLOT_COUNT.
+// the Tessie RPG (?tessierpg=1): five slots, one per skill in v2/sim/tessieBounty.js SKILL_ORDER (skills v2: Dash, Sonar, Lure, then
+// the passives Nimble and Pounce); Digit1 … Digit3 press the actives, Digit4 and Digit5 do nothing (a passive has no key action).
+// Flag off the row keeps SLOT_COUNT.
 export const RPG_SLOT_COUNT = 5;
 // the Dash's four ranks (the RPG; retuned so each rank is felt: rank 2 used to add 0.3 s of burst and nothing else): the burst's speed
 // × 1.0 → 1.1 → 1.2 → 1.3 (under the water 19 → 20.9 → 22.8 → 24.7 m/s, at the surface 12 → 13.2 → 14.4 → 15.6), the burst and the
@@ -38,28 +38,30 @@ export const DASH_RANKS = Object.freeze([null,
 // moves as she does (her rates and turns unchanged); level 1 and the flag off: × 1
 export const GROWTH = Object.freeze({ cruisePerLevel: 0.015, cruiseMax: 0.15 });
 export const growthOf = (level = 1, G = GROWTH) => 1 + Math.min(G.cruiseMax, G.cruisePerLevel * Math.max(0, (level | 0) - 1));
-// Lure's and Sonar's four ranks (the RPG, phase 3; v2/sim/tessieLure.js, tessieSonar.js): everyS is the cooldown from the press (the
-// slot's ring: activeS amber, then cooldownS dim, the two summing to everyS). Lure: range 120 → 150 → 180 → 210 m, the boats curious
-// 12 → 15 → 18 → 21 s, every 20 s; rank 4 also lures the Halcyon's skipper. Sonar: range 300 → 360 → 420 → 480 m, marks 8 → 10 → 12 → 14 s
-// (amber while they last), every 25 s (rank 4: 15 s); rank 3 adds a heading tail to each mark
+// Sonar's and Lure's four ranks (skills v2; v2/sim/tessieSonar.js, tessieLure.js): everyS is the cooldown from the press (the slot's
+// ring: activeS amber, then cooldownS dim, the two summing to everyS). Sonar: range 300 → 360 → 420 → 480 m, marks 8 → 10 → 12 → 14 s
+// (amber while they last), every 25 s (rank 4: 15 s); rank 2 shows which boats have seen her, rank 3 adds heading dots. Lure: range
+// 120 → 150 → 180 → 210 m, 2 → 3 → 4 → 6 boats, the look distance 60 → 45 → 35 → 25 m, the look time 15 → 20 → 25 → 30 s, the
+// kayakers in to 20 → 16 → 12 → 10 m, every 20 s;
+// rank 3 tacks once toward it from upwind, rank 4 lures the Halcyon's skipper too
 export const LURE_CAST_S = 2;   // s: the tail's flicks (the slot amber while she casts)
-const lureRank = (rangeM, curiousS, halcyon = false) => Object.freeze({ rangeM, curiousS, everyS: 20, halcyon, activeS: LURE_CAST_S, cooldownS: 20 - LURE_CAST_S });
-const sonarRank = (rangeM, markS, everyS, tail = false) => Object.freeze({ rangeM, markS, everyS, tail, activeS: markS, cooldownS: everyS - markS, refire: true });   // refire: the cheat's re-ping
-export const LURE_RANKS = Object.freeze([null, lureRank(120, 12), lureRank(150, 15), lureRank(180, 18), lureRank(210, 21, true)]);
-export const SONAR_RANKS = Object.freeze([null, sonarRank(300, 8, 25), sonarRank(360, 10, 25), sonarRank(420, 12, 25, true), sonarRank(480, 14, 15, true)]);
-// Tail Surge's four ranks (the RPG, phase 4; v2/sim/tessieSurge.js): ring 40 → 48 → 56 → 64 m, knock radius 12 → 14 → 16 → 18 m,
-// heel 35 → 38 → 41 → 45°, every 30 s at every rank (amber over the 1.2 s wind-up and the wave's 2 s, then dim)
-export { SURGE_RANKS };
-// Breach's four ranks (the RPG, phase 5; v2/sim/tessieBreach.js): cooldown 60 → 52 → 45 → 40 s from the press (amber over the run and the
-// arc, BREACH.activeS), landing window 3 → 4 → 5 → 6 m
-export { BREACH_RANKS };
-export const SKILL_RANKS = Object.freeze({ dash: DASH_RANKS, lure: LURE_RANKS, sonar: SONAR_RANKS, surge: SURGE_RANKS, breach: BREACH_RANKS });
-// the RPG's own skills table for the slots after the Dash (their rings; flag off nothing reads it): rank 1's numbers until rank() sets theirs
+const lureRank = (rangeM, boats, lookM, curiousS, kayakM, tack = false, halcyon = false) => Object.freeze({ rangeM, boats, lookM, curiousS, kayakM, tack, halcyon, everyS: 20, activeS: LURE_CAST_S, cooldownS: 20 - LURE_CAST_S });
+const sonarRank = (rangeM, markS, everyS, seen = false, tail = false) => Object.freeze({ rangeM, markS, everyS, seen, tail, activeS: markS, cooldownS: everyS - markS, refire: true });   // refire: the cheat's re-ping
+export const LURE_RANKS = Object.freeze([null, lureRank(120, 2, 60, 15, 20), lureRank(150, 3, 45, 20, 16), lureRank(180, 4, 35, 25, 12, true), lureRank(210, 6, 25, 30, 10, true, true)]);
+export const SONAR_RANKS = Object.freeze([null, sonarRank(300, 8, 25), sonarRank(360, 10, 25, true), sonarRank(420, 12, 25, true, true), sonarRank(480, 14, 15, true, true)]);
+// Nimble's four ranks (skills v2, a passive): her turn rate and its ramp × turnK, her acceleration × accK (sim/tessiePlay.js nimble());
+// under the water at cruise her turning circle's radius 12.6 → 11.0 → 9.7 → 8.7 → 7.9 m
+const nimbleRank = (turnK, accK) => Object.freeze({ turnK, accK });
+export const NIMBLE_RANKS = Object.freeze([null, nimbleRank(1.15, 1.10), nimbleRank(1.30, 1.20), nimbleRank(1.45, 1.30), nimbleRank(1.60, 1.40)]);
+// Pounce's four ranks (skills v2, a passive: v2/sim/tessiePounce.js)
+export { POUNCE_RANKS };
+export const SKILL_RANKS = Object.freeze({ dash: DASH_RANKS, sonar: SONAR_RANKS, lure: LURE_RANKS, nimble: NIMBLE_RANKS, pounce: POUNCE_RANKS });
+// the RPG's own skills table for the slots after the Dash (their rings; flag off nothing reads it): rank 1's numbers until rank() sets
+// theirs. Nimble has no ring (it never fires or cools); Pounce has no key (it fires itself) but cools as an active does
 export const RPG_SKILLS_TABLE = Object.freeze({
-  lure: Object.freeze({ id: 'lure', name: 'Lure', slot: 2, keys: Object.freeze(['Digit2']), bufferS: 0, level: 1, ...LURE_RANKS[1] }),
-  sonar: Object.freeze({ id: 'sonar', name: 'Sonar', slot: 3, keys: Object.freeze(['Digit3']), bufferS: 0, level: 1, ...SONAR_RANKS[1] }),
-  surge: Object.freeze({ id: 'surge', name: 'Tail Surge', slot: 4, keys: Object.freeze(['Digit4']), bufferS: 0, level: 1, ...SURGE_RANKS[1] }),
-  breach: Object.freeze({ id: 'breach', name: 'Breach', slot: 5, keys: Object.freeze(['Digit5']), bufferS: 0, level: 1, ...BREACH_RANKS[1] }),
+  sonar: Object.freeze({ id: 'sonar', name: 'Sonar', slot: 2, keys: Object.freeze(['Digit2']), bufferS: 0, level: 1, ...SONAR_RANKS[1] }),
+  lure: Object.freeze({ id: 'lure', name: 'Lure', slot: 3, keys: Object.freeze(['Digit3']), bufferS: 0, level: 1, ...LURE_RANKS[1] }),
+  pounce: Object.freeze({ id: 'pounce', name: 'Pounce', slot: 5, keys: Object.freeze([]), bufferS: 0, level: 1, passive: true, ...POUNCE_RANKS[1] }),
 });
 // the skill a key code presses (null: none, including a reserved slot's number)
 export const skillOfCode = (code, table = SKILLS) => Object.values(table).find((r) => r.keys?.includes(code))?.id ?? null;

@@ -9,23 +9,28 @@
 //                boat a Sonar ping marked or a Lure called within the last BOUNTY.markedS (hit.marked: Sonar and Lure earn XP that way)
 //   the level    1 to 20; level L → L + 1 needs 5L + 5 XP (level 2 at 10, level 5 at 70, level 10 at 270, level 20 at 1,045)
 //   the points   one a level (19 in all); a point unlocks a skill (rank 0 → 1) or grows one by a rank, to rank 4; Dash's rank 1 is
-//                free; a skill unlocks only after the one before it (Lure → Sonar → Surge → Breach). Points are derived (earned − spent)
-//                on every read, so a point is never lost, whatever the save holds
-//   the save     BOUNTY.key { _v: 2, xp, level, points, byType: { sail: { wrecked, splashed, first, deepestM, unseen, fastestS } … },
-//                ranks: { dash: 1, lure: 0 … }, trials: { lure: 5, sonar: 5, surge: 5, breach: 5 }, sets: [] }; the old knock total
-//                (BOUNTY.knocksKey) moves into sail.wrecked on the first read (no XP: a count only); a _v 1 save gains 5 trials a skill
-//   the trials   every skill but the Dash (rank 1 free) has BOUNTY.trials (5) free uses while it is locked, in any order (the unlock
-//                order binds only a point); a trial use acts as rank 1; only a real use spends one (T.trial(id)), never below 0
+//                free; a skill unlocks only after the one before it (Dash → Sonar → Lure → Nimble → Pounce). Points are derived (earned −
+//                spent) on every read, so a point is never lost, whatever the save holds
+//   the skills   (skills v2) three actives you press, Dash, Sonar and Lure (slots 1–3), and two passives that work on their own, Nimble and
+//                Pounce (slots 4–5, PASSIVE: round tiles marked AUTO, no key action)
+//   the save     BOUNTY.key { _v: 3, xp, level, points, byType: { sail: { wrecked, splashed, first, deepestM, unseen, fastestS } … },
+//                ranks: { dash: 1, sonar: 0 … }, trials: { sonar: 5, lure: 5, pounce: 5 }, sets: [], moved }; the old knock total
+//                (BOUNTY.knocksKey) moves into sail.wrecked on the first read (no XP: a count only). An older save (_v 1 or 2, the
+//                five skills Dash, Lure, Sonar, Tail Surge, Breach) keeps its bounty, XP, level and Dash's ranks; every other rank comes
+//                back as a point (moved: how many, for the one line that says so) and the trials start again
+//   the trials   Sonar, Lure and Pounce (TRIAL_SKILLS) have BOUNTY.trials (5) free uses while locked, in any order (the unlock order
+//                binds only a point); a trial use acts as rank 1; only a real use spends one (T.trial(id)), never below 0; Nimble has none
+//                (a passive stat has no use to count)
 //   const T = createTessieBounty({ storage });   every call reads the store afresh and writes it back (two holders never fight); with no
 //                store, or one that throws, every holder of it shares one save in memory; a save of an unknown (newer) _v is never written
 //   T.score({ kind, depthM, seen, hidden, skill, sinceS, splash, repeat, marked }, { day }) → { xp, base, mult, first, set, levels, repeat, marked, state } or null
 //   T.spend(id) → { ok, why, state };  T.trial(id) → { ok, why, left, first, last, state };  T.can(id) → null | why;  T.state() → the save with its derived level, points, toNext
-//   T.legend() → { level, k (share inside this level, 0…1), xp, at, next, points }
+//   T.legend() → { level, k (share inside this level, 0…1), xp, at, next, points };  T.clearMoved() (skills v2's refund line said)
 // Phase 6a: the boats at anchor ('still', from a hit's 'anchored'), the paddle-wheeler (splashed) and a Regatta rival score; their rows were in
 // the save since phase 1, so its shape (and _v) is unchanged; setProgress(s, set) for the Logbook's set rows
 export const BOUNTY = Object.freeze({
-  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 2,   // _v 2: the free trials (a _v 1 save migrates)
-  trials: 5,                   // free uses of each locked skill (not the Dash)
+  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 3,   // _v 3: skills v2 (a _v 1 or 2 save migrates)
+  trials: 5,                   // free uses of each locked trial skill (Sonar, Lure, Pounce)
   // XP per wreck by type (the bounty's kinds: sail the busy lake's sailboats, halcyon your boat, rival a Regatta boat, glass the glass
   // boat, kayak a pair splashed or tipped, paddle the paddle-wheeler, still a boat at anchor; South Lake's traffic: runabout a runabout
   // knocked down, jetski the jet ski's rider splashed: he ducks, never in the water)
@@ -67,12 +72,15 @@ export function setProgress(s, set) {
   const got = set.types.filter((t) => (s.byType[t]?.wrecked ?? 0) + (s.byType[t]?.splashed ?? 0) > 0).length;
   return { got, of: set.types.length, done: s.sets.includes(set.id) };
 }
-// the five skills in their slots' order: the unlock order too
-export const SKILL_ORDER = Object.freeze(['dash', 'lure', 'sonar', 'surge', 'breach']);
-export const SKILL_NAMES = Object.freeze({ dash: 'Dash', lure: 'Lure', sonar: 'Sonar', surge: 'Tail Surge', breach: 'Breach' });
-export const SKILL_PLURALS = Object.freeze({ dash: 'Dashes', lure: 'Lures', sonar: 'Sonars', surge: 'Tail Surges', breach: 'Breaches' });
-// the skills with free trials (all but the Dash)
-export const TRIAL_SKILLS = Object.freeze(SKILL_ORDER.filter((id) => id !== 'dash'));
+// the five skills in their slots' order: the unlock order too (skills v2: three actives, then two passives)
+export const SKILL_ORDER = Object.freeze(['dash', 'sonar', 'lure', 'nimble', 'pounce']);
+export const SKILL_NAMES = Object.freeze({ dash: 'Dash', sonar: 'Sonar', lure: 'Lure', nimble: 'Nimble', pounce: 'Pounce' });
+export const SKILL_PLURALS = Object.freeze({ dash: 'Dashes', sonar: 'Sonars', lure: 'Lures', nimble: 'Nimbles', pounce: 'Pounces' });
+// the passives: they work on their own (no key action; their slots are round, marked AUTO)
+export const PASSIVE = Object.freeze(['nimble', 'pounce']);
+export const isPassive = (id) => PASSIVE.includes(id);
+// the skills with free trials (Nimble has none: a passive stat has no use to count)
+export const TRIAL_SKILLS = Object.freeze(['sonar', 'lure', 'pounce']);
 const fullTrials = () => Object.fromEntries(TRIAL_SKILLS.map((id) => [id, BOUNTY.trials]));
 
 // XP to go from level L to L + 1, and the total XP at which level L starts
@@ -85,7 +93,7 @@ export function levelOf(xp) {
 }
 const blankType = () => ({ wrecked: 0, splashed: 0, first: null, deepestM: null, unseen: 0, fastestS: null });
 export function blankSave() {
-  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType()])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [] };
+  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType()])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0 };
 }
 const nat = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
 const numOrNull = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
@@ -110,6 +118,7 @@ export function normalise(raw) {
   // the trials: 0 … 5 each; a save without them (a _v 1 save) gets the full 5
   for (const id of TRIAL_SKILLS) { const v = raw.trials?.[id]; s.trials[id] = v == null || !Number.isFinite(+v) ? BOUNTY.trials : Math.min(BOUNTY.trials, nat(v)); }
   s.sets = Array.isArray(raw.sets) ? SETS.map((x) => x.id).filter((id) => raw.sets.includes(id)) : [];
+  s.moved = nat(raw.moved);
   s.level = levelOf(s.xp);
   // more ranks than levels (a hand-edited save): the newest unlocks are refunded from the top, never the player's earned points
   while (spent(s.ranks) > s.level - 1) { const id = [...SKILL_ORDER].reverse().find((k) => s.ranks[k] > (k === 'dash' ? 1 : 0)); s.ranks[id]--; }
@@ -123,15 +132,24 @@ export function migrate(rawBounty, rawKnocks) {
   if (rawBounty != null) { try { const j = typeof rawBounty === 'string' ? JSON.parse(rawBounty) : rawBounty;
     if (j && typeof j === 'object' && !Array.isArray(j)) {
       if (j._v === BOUNTY.v) return { save: normalise(j), migrated: false };
-      if (j._v === 1) return { save: normalise(j), migrated: true };   // _v 1 → 2: everything kept, 5 free trials a skill
-      if (j._v == null) { if (PLAUSIBLE.some((k) => k in j)) return { save: normalise(j), migrated: true }; }   // no _v: kept as a _v 1 save
-      else return { save: normalise(j), migrated: false, frozen: true };   // an unknown (newer) _v: never written over
+      if (j._v === 1 || j._v === 2 || (j._v == null && PLAUSIBLE.some((k) => k in j))) return toV3(j);   // skills v2: the old ranks come back as points
+      if (j._v != null) return { save: normalise(j), migrated: false, frozen: true };   // an unknown (newer) _v: never written over
     }
   } catch { /* a corrupt save: start again (below) */ } }
   const s = blankSave();
   const n = nat(rawKnocks);
   if (n) s.byType.sail.wrecked = n;
   return { save: s, migrated: true };
+}
+// an older save (_v 1, 2 or none: the five skills Dash, Lure, Sonar, Tail Surge, Breach) made a _v 3 one: the bounty, the XP, the level,
+// the sets and Dash's ranks kept; every other rank refunded as a point (moved: how many, for the one line); the trials full again
+function toV3(j) {
+  const old = j.ranks && typeof j.ranks === 'object' ? j.ranks : {};
+  const dash = Math.max(1, Math.min(BOUNTY.rankCap, nat(old.dash) || 1));
+  const others = Object.entries(old).reduce((n, [k, v]) => n + (k === 'dash' ? 0 : Math.min(BOUNTY.rankCap, nat(v))), 0);
+  const s = normalise({ ...j, ranks: { dash }, trials: null });
+  s.moved = Math.min(others, s.points);
+  return { save: s, migrated: true, moved: s.moved };
 }
 // one wreck scored into a save (mutates and returns it): hit { kind, depthM, seen, hidden, skill, sinceS, splash }; day: 'YYYY-MM-DD'
 export function scoreInto(s, hit, { day = null } = {}) {
@@ -221,5 +239,7 @@ export function createTessieBounty({ storage = null } = {}) {
     spend(id) { const s = read(), r = spendInto(s, id); if (r.ok) write(s); return { ...r, state: s }; },
     trial(id) { const s = read(), r = trialInto(s, id); if (r.ok) write(s); return { ...r, state: s }; },
     trialsLeft: (id) => trialsLeft(read(), id),
+    // skills v2: the points an older save got back (moved), once its line has been said: cleared so it is never said again
+    clearMoved() { const s = read(); if (!s.moved) return false; s.moved = 0; write(s); return true; },
   };
 }

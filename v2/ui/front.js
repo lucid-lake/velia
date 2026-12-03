@@ -74,7 +74,7 @@ export function logLinks(getUi) {
     can: { logbook: () => !!log(), chart: () => true, wind: () => !!getUi(), assists: () => !!getUi() },
     // v1's shell: the logbook, the pinned chart or the raised binoculars take Esc first (captain.js lowers them; the Menu opens only when they are down)
     // U8: and the pinned chart (its own Esc unpins it; the next Esc opens the Menu card)
-    escFirst: () => !!(log()?.logbook?.isOpen || getUi()?.chartEsc?.() || getUi()?.services.get('captainTools')?.latched || getUi()?.viewSwitch?.topBar?.isOpen || getUi()?.services.get('cruiseView')?.topBar?.isOpen || document.documentElement.classList.contains('v2-rg-hub') || document.documentElement.classList.contains('v2-rg-ask')),   // the new bar: the open Conditions sheet takes Esc first (v2/ui/topBar.js); Regatta's hub: its Esc goes back to the lake (v2/regatta/hub.js)
+    escFirst: () => !!(getUi()?.services.get('activities')?.held || log()?.logbook?.isOpen || getUi()?.chartEsc?.() || getUi()?.services.get('captainTools')?.latched || getUi()?.viewSwitch?.topBar?.isOpen || getUi()?.services.get('cruiseView')?.topBar?.isOpen || document.documentElement.classList.contains('v2-rg-hub') || document.documentElement.classList.contains('v2-rg-ask')),   // the new bar: the open Conditions sheet takes Esc first (v2/ui/topBar.js); Regatta's hub: its Esc goes back to the lake (v2/regatta/hub.js)
   };
 }
 
@@ -89,6 +89,11 @@ const SOON_CSS = `
 #lk-load[data-help] .keys .kr2,#lk-load[data-help] .keys .hr{min-height:1.3em;padding:0;line-height:1.12}
 #lk-load[data-help] .keys .kh{margin:0 0 .05em;padding-bottom:.05em}
 #lk-load[data-help] .keys .kfoot{margin:.25em 0 0;padding-top:.22em}
+/* the first five's filled caps on the sunlit card's paper: a navy fill with the card's ink-on-fill (--onink) letters (the shared rule's
+   brand navy is navy here too, so they read as blank boxes) */
+/* Tessie's tab: a wider caps column, so her bite's Space and click stand side by side (they sat on top of each other in 4.1em) */
+#lk-load .keys #tp-keys-tessie .kr2{grid-template-columns:6.8em 1fr}
+html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--navy);border-color:var(--navy);color:var(--onink,#efe6d2)}
 #lk-load .set .k small.lk-soon-w{font-family:var(--lk-font);font-style:italic;text-transform:none;letter-spacing:.04em;font-size:max(.9em,12.5px);margin-left:.5em}
 #lk-load .set .opt.lk-soon{cursor:not-allowed}
 `;
@@ -169,6 +174,9 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   let gkRow = null;   // Setup › Aids › gennaker (round 2): mounts at wire()
   let steadyRow = mountSteadyRow(root, { settings });   // the let-go heading hold by profile; ui/sail.js applies it each frame
   let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // play as Tessie, phase 2a: Invert up/down, Camera follows her (only where she is playable)
+  // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
+  // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
+  if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
   const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › boat camera: close · far (ui/boatCamRow.js; main.js applies it)
   const perfRow = feature('perfHud').on ? mountPerfRow(root) : null;   // Setup › Screen › performance stats (a desktop only: ui/perfHud.js)
   let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it

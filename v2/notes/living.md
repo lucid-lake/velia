@@ -315,6 +315,48 @@ the spray and the sound (they were lost before).
   stacked mist, a short landing swell (9 m/s to 24 m) and a churned disc.
 - **Tiers** (`src/core/features.js` `tessieSkillFx`): full at L0-L1, lite at L2 (half the spray), none where she is not playable.
 
+## Tessie's skills v2: three actives, two passives (2026-12-02; sim/tessieBounty.js, sim/tessieSkills.js, sim/tessiePounce.js)
+
+- **The order** (the unlock order too): Dash (1), Sonar (2), Lure (3) are actives you press; Nimble (4) and Pounce (5) are passives,
+  round tiles marked AUTO with no key action. Pressing 4 or 5 does nothing (no sound, no error); the first press ever says one line
+  (`PASSIVE_LINE`, `tip.tessie.passive`). Alt or Ctrl + 4 or 5 still spends a point. A 22 px gap (vs 12 px) splits the two groups
+  (`HUD.groupGap`, `slotBox`); a tablet's passives are 56 px. A slot not yet yours (locked, or on free tries) carries a padlock and a
+  dashed frame; a passive's tile has a soft inner light that brightens while it works.
+- **The save** is `_v 3`: an older save (`_v` 1, 2 or none) keeps its bounty, XP, level, sets and Dash's ranks; every other rank comes
+  back as a point (`moved`), said once on the skipper's line (`MOVED_LINE`, then `clearMoved()`), and the free tries start again.
+  Free tries: Sonar, Lure and Pounce (5 each); Nimble has none. The bounty's read API (state, legend, can, spend, trial, trialsLeft,
+  `readRanks`) is unchanged; the skill ids are now `dash, sonar, lure, nimble, pounce`.
+- **Nimble** (`NIMBLE_RANKS`, `tessiePlay.nimble()`): her turn rates, the turn's ramp and the medium's turn cap × 1.15/1.30/1.45/1.60,
+  her acceleration × 1.10/1.20/1.30/1.40. Her turning circle under the water at cruise: 12.6 → 11.0 → 9.7 → 8.7 → 7.9 m.
+  `C.state.tight`: she turns tighter than her base (the tile lit).
+- **Pounce** (`POUNCE_RANKS`): the leap fires when the Dash runs (or ended under 0.5 s ago) and a boat (not a kayak) lies 10 m to the
+  rank's reach (18/22/26/30 m) from her nose to its hull, within ±20° of her heading, closing at 8 m/s or more, her nose 10 m deep at
+  most over 6 m of water: the Breach's climb and arc from where she is (`tessiePlay.leap()`, the run skipped), its landing window
+  3/4/5/6 m, the beside-wave within 12 m (rank 4 knocks a boat already heeled past 12°). The slap fires when a hull lies within the
+  rank's reach (8/10/12/14 m) of her back half, her nose 3 m deep at most, the boat not in the bite's ±35°, 6 m cone: her tail lifts
+  0.6 s, then the Tail Surge's swell runs out 40/48/56/64 m (the knock radius = the slap's reach). One at a time, then the cooldown
+  20/17/14/12 s; never a kayak, a boat in its 45 s grace, or in a race. A leap lined up turns the corners amber with a small arc. A free
+  try is spent only when it fires on a boat. Tessie's Deep: Pounce 1+ gives the slap act, 3+ the breach act.
+- **Sonar, made obvious** (sim/tessieSonar.js): one bright cyan ring (3 px, a soft band behind it) sweeps out over the water in 1.6 s
+  (r ∝ t^1.4). Each boat it reaches: cyan corner brackets round its hull and mast, a cyan glow at its waterline, a pin with its type
+  glyph and range (a small craft beside a pinned boat keeps its brackets only; pins lift clear of each other); off screen, an arrow at
+  the screen's edge (the nearest 6, spread along their edge). Rank 2: an eye on a boat that has seen her; rank 3: heading dots. All fade
+  over the marks' last 2 s. The dial: cyan glyphs, lit as its own ring passes, "N FOUND" in its middle. Sound: one deep ping, then a soft
+  tick as the ring reaches each boat (at most 8; a small hull ticks higher). The line: "Sonar: 6 boats found for 8 s." (`tessie.sonar`,
+  a MUST: the answer to the player's key). Cyan is Sonar's alone.
+- **Lure, made natural** (sim/tessieLure.js, sim/curious.js `lookCourse`): curiosity, never a pull. Her tail flick leaves a boil of
+  jumping fish 15 m off her middle (on the side of the nearest boat it calls), a fish every 0.9 s while anyone looks (at most 60 s).
+  The rank's nearest boats (2/3/4/6) within range (120/150/180/210 m) that have not seen her each notice it after 1.5–4 s (seeded by
+  id) and come over by themselves: a busy-lake sailboat bears off at most 6°/s onto the tangent of a circle of the look distance
+  (60/45/35/25 m) round the boil (at most 60 s to get there), then round it for the look time (15/20/25/30 s from her first pass),
+  her sheets eased (at most 50° past her trim, never past 70°) toward half her speed and never under 1.5 m/s; then her own course.
+  Upwind of it: ranks 1–2 hold their course and slow to watch; ranks 3–4 tack once toward it (v1's skipper's manoeuvre). The glass
+  boat leaves her route by at most 100 m and slows to 2 kn as she passes; the Halcyon's skipper at rank 4 (never from level 13); the
+  kayakers paddle in to 20/16/12/10 m and drift, looking. A crew member stands in the cockpit of the two nearest lured sailboats and
+  points at the boil (render/lureCrew.js: the kayaks' figure, 2 draws; they look on after you swap back). No line on the screen; the
+  only cue is a "?" on their blips in the sonar dial. A boat that sees her forgets it.
+- The two sections below describe the engines the passives reuse (the pressed Tail Surge and the held Breach are retired).
+
 ## Tessie's Tail Surge (`?tessierpg=1`; sim/tessieSurge.js, sim/waveRoll.js, living/tessiePlayer.js)
 
 - **The press:** a 1.2 s wind-up (her tail's flick, the water churning at her tail), then the slap (her `slap` splash, a swell on her

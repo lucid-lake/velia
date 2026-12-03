@@ -3,8 +3,11 @@
 // instruments, calm: navy glass at 72 %, a cream 2 px bezel, cream ink, amber only while something is lit (the dash, the lock); no flash,
 // no pulse; the only motion a ping's one wave on the SONAR dial and a cooling slot's wipe (THE ICONS, THE PING below). The pure parts (the layout, the sonar's blips, the legend's levels, the ring) are exported for the tests; the DOM
 // is built by mountHud into the play's own layer (#lk-tplay, living/tessiePlayer.js) and painted each frame.
-//   DEPTH  (kept: living/tessiePlayer.js .tp-dial) bottom left; a tablet top left
-//   SONAR  bottom right (a tablet top right): boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
+//   DEPTH  (kept: living/tessiePlayer.js .tp-dial) the top-right spot (a tablet: stacked under the sonar)
+//   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart map at the sonar's own scale and turn (the chartplotter's
+//          drawMap: Sail's map drawing, her heading up, the sonar's range at its 54 px ring, a ping's while it lasts; Sail's light
+//          scrims), an amber N riding the rim, the place line and DPT in its foot as Sail's chart dial, SONAR or HIDDEN at the top, a
+//          ping's N FOUND on a plate at the top and its range on the ring's west edge; without a chart, the plain glass. The sonar: boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
 //          lock cone a faint wedge; each boat a glyph by its type (SONAR_GLYPH: a sailboat a hull triangle along its heading, a runabout
 //          an arrowhead, a jet ski an open chevron, a kayak or a board a slim dash, the glass boat a long bar, the paddle-wheeler a block,
 //          your Halcyon an outlined triangle in a ring; shape and size, never colour), the corners' boat at full ink (the others at 60 %),
@@ -21,7 +24,10 @@
 //          ("LV" over the number) at its left with the bar through its middle (xpLayout); the points waiting an amber count on the badge;
 //          "7 / 25 XP" under the badge on hover, on a tap, and for 2.5 s after a gain (the fill flashing amber then); a new level pulses
 //          the badge once (hud.level(bounty.legend()))
-//   THE RPG, phase 2 (rpg): five slots (Dash, Lure, Sonar, Tail Surge, Breach: v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
+//   SKILLS v2 (rpg): Dash, Sonar, Lure (actives: rounded squares with their key) then Nimble, Pounce (passives: round tiles, an AUTO tag in
+//          the key's place, no key action) after a 22 px gap (slotBox); a slot not yet yours carries a padlock and a dashed frame; a
+//          passive at work (states.nimble.on) brightens its inner light and ring
+//   THE RPG, phase 2 (rpg): five slots (v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
 //          rank pips at its foot (filled cream 90 % to its rank, empty outlined 28 %) in place of the "Lv 1" tag; a locked skill keeps the
 //          empty slot's look (its glyph at 25 %, no pips, its number key); the slots a point can go to carry a soft steady amber halo and a small amber up-chevron button above it (hud.grow(ids), onGrow(id))
 //          (hud.halo(ids)); the legend keeps its five lines (hud.ranks(ranks, trials)). The free trials: a locked skill
@@ -47,10 +53,11 @@ import { CAP_RULE, capFace, ensureLegendStyle } from '../../src/ui/keyLegend.js'
 export { CAP_RULE };
 export const HUD = Object.freeze({
   margin: 22, dial: 132, slot: 64, gap: 12, slots: 4, legendGap: 22,   // legendGap: the legend's foot this far over the sonar's top
+  groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
-  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, stickShare: 0.4, buttonsW: 236, d: 200 }),   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
-  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
-  ping: Object.freeze({ waveS: 0.9, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
+  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
+  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, foundHiddenY: 36 }),   // foundHiddenY: a ping's N FOUND plate under the HIDDEN word over the map (the word sits 16.5 to 26 in the 132 box)
+  ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
   storeKey: 'lakeshore.tessie.keys.v1',
@@ -62,14 +69,15 @@ export const LEGEND = Object.freeze([
   Object.freeze({ id: 'bite', word: 'Bite', caps: Object.freeze(['Space', 'click']), sep: '/', codes: Object.freeze(['Space']) }),   // or a left click on the water (living/tessiePlayer.js createClickBite)
   Object.freeze({ id: 'updown', word: 'Up / Down', caps: Object.freeze(['E', 'Q']), codes: Object.freeze(['KeyE', 'KeyQ']) }),
   Object.freeze({ id: 'view', word: 'View', caps: Object.freeze(['C']), codes: Object.freeze(['KeyC']) }),
-  Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']) }),   // back to your boat: its name, as the top bar's switch
+  Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']), switch: true }),   // back to your boat: its name, as the top bar's switch; T is the activity switch's (engine/activitySwitch.js: a tap, back to Sail)
 ]);
-// the RPG's skills after the dash, in their slots' order: one legend line each, shown once the skill is unlocked
+// the RPG's skills after the dash, in their slots' order (skills v2): the actives Sonar and Lure (keys 2, 3), then the passives Nimble
+// and Pounce (round tiles marked AUTO, no key)
 export const RPG_SKILLS = Object.freeze([
-  Object.freeze({ id: 'lure', name: 'Lure', short: 'LURE', word: 'Lure', caps: Object.freeze(['2']), codes: Object.freeze(['Digit2']), slot: 2 }),
-  Object.freeze({ id: 'sonar', name: 'Sonar', short: 'SONAR', word: 'Sonar', caps: Object.freeze(['3']), codes: Object.freeze(['Digit3']), slot: 3 }),
-  Object.freeze({ id: 'surge', name: 'Tail Surge', short: 'SURGE', word: 'Tail Surge', caps: Object.freeze(['4']), codes: Object.freeze(['Digit4']), slot: 4 }),
-  Object.freeze({ id: 'breach', name: 'Breach', short: 'BREACH', word: 'Breach', caps: Object.freeze(['5']), codes: Object.freeze(['Digit5']), slot: 5 }),
+  Object.freeze({ id: 'sonar', name: 'Sonar', short: 'SONAR', word: 'Sonar', caps: Object.freeze(['2']), codes: Object.freeze(['Digit2']), slot: 2 }),
+  Object.freeze({ id: 'lure', name: 'Lure', short: 'LURE', word: 'Lure', caps: Object.freeze(['3']), codes: Object.freeze(['Digit3']), slot: 3 }),
+  Object.freeze({ id: 'nimble', name: 'Nimble', short: 'NIMBLE', word: 'Nimble', caps: Object.freeze([]), codes: Object.freeze([]), slot: 4, passive: true }),
+  Object.freeze({ id: 'pounce', name: 'Pounce', short: 'POUNCE', word: 'Pounce', caps: Object.freeze([]), codes: Object.freeze([]), slot: 5, passive: true }),
 ]);
 // the RPG's legend: the same lines (each skill's number key is on its slot)
 export const RPG_LEGEND = LEGEND;
@@ -87,19 +95,26 @@ export const capLine = (text) => String(text ?? '').replace(/\[([^\]]{1,5})\]/g,
 // where each instrument stands (px, CSS from the frame's edges): w, h the viewport; tablet: a touch layout; barB: the top bar's foot
 export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots = HUD.slots } = {}) {
   const H = HUD;
+  const split = slots > H.split + 1 ? H.split : null, extra = split ? H.groupGap - H.gap : 0;   // skills v2: the passives after a wider gap
   if (tablet) {
-    const T = H.tablet, n = slots, row = n * T.slot + (n - 1) * H.gap;
+    const T = H.tablet, n = slots, pslot = split ? T.pslot : T.slot, row = (split ?? n) * T.slot + (n - (split ?? n)) * pslot + (n - 1) * H.gap + extra;
     const free0 = w * T.stickShare, free1 = w - T.buttonsW, cx = (free0 + free1) / 2;   // the free band between the stick's zone and the buttons
-    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
-    return { tablet: true, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
+    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, pslot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
+    return { tablet: true, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
       skills, xp: xpLayout(skills, H.xp.tablet), legend: { show: false } };
   }
-  const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap;
-  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, gap: H.gap, width: row }, D = dialSpotsPx({ w, h, capTop: barB });
-  return { tablet: false, depth: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, sonar: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
-    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin } };   // the edge foot (--lk-edge-foot); the sonar is up in its top corner
+  const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap + extra;
+  const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, pslot: slot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, capTop: barB });
+  return { tablet: false, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
+    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin } };   // the edge foot (--lk-edge-foot); both dials are up in their top corners
 }
 
+// a slot's left edge and width in the row (pure; i from 0): the passives after the wider gap, each its own size (a tablet's smaller)
+export function slotBox(skills, i) {
+  const sp = skills.split, passive = sp != null && i >= sp, n0 = passive ? sp : i;
+  const left = skills.left + n0 * (skills.slot + skills.gap) + (passive ? (i - sp) * ((skills.pslot ?? skills.slot) + skills.gap) + skills.extra : 0);
+  return { left, size: passive ? skills.pslot ?? skills.slot : skills.slot, passive };
+}
 // the RPG's level badge and XP bar over the skills row (pure; the action-bar pattern): the bar a thin strip just over the slots, as wide
 // as the row and tucked under the badge, the badge (a round bezel, "LV" over the number) at the row's left with the bar through its
 // middle; growBottom: the chevrons' foot, clear above the bar
@@ -116,6 +131,26 @@ export function xpBar({ level = 1, k = 0, xp = 0, at = 0, next = null, points = 
   const text = max ? 'MAX' : `${have} / ${need} XP`;
   return { level, k: share, have, need, max, points: p, text, label: `Level ${level}, ${max ? 'top level' : text}${p ? `, ${p} point${p > 1 ? 's' : ''} to spend` : ''}` };
 }
+
+// the two dials' spots (2026-12-02: swapped): the SONAR in the left corner over Sail's chart ground, the dive dial in the right
+export const HUD_SPOTS = Object.freeze({ left: '.tp-sonar.tp-rd', right: '.tp-dial.tp-rd' });
+// the sonar over Sail's chart dial (pure): the map is the chart's own glance (its scale, north-up, her mark where Sail's boat mark is);
+// the sonar fits the map: its frame (the 132 box, her at 66, 66, her heading up, the range at the 54 px ring) is placed on the map at
+// her mark (cx, cy), turned by her heading when the map is north-up (rot, deg), scaled so the range sits at its true radius (k).
+// m: drawMap's answer ({ rimM, up, ox, oy, size }), rangeM: the sonar's range (a ping's while it lasts), psi: her heading (rad)
+export const SONAR_BOX = Object.freeze({ c: 66, ring: 54 });
+export function sonarFrame(m, rangeM = HUD.sonar.rangeM, psi = 0) {
+  const B = SONAR_BOX.c * 2 / m.size;
+  return { cx: m.ox * B, cy: m.oy * B, k: (SONAR_BOX.c * rangeM) / (SONAR_BOX.ring * m.rimM), rot: m.up === 'north' ? psi / DEG : 0 };
+}
+// a point of the sonar's own frame on the map (pure); no frame: the point itself
+export function framePt(f, x, y) {
+  if (!f) return [x, y];
+  const a = f.rot * DEG, c = Math.cos(a), s = Math.sin(a), dx = x - SONAR_BOX.c, dy = y - SONAR_BOX.c;
+  return [f.cx + f.k * (dx * c - dy * s), f.cy + f.k * (dx * s + dy * c)];
+}
+// Sail's chart dial's depth reading (a tenth of a metre in the shallows)
+export const depthText = (m) => (m < 10 ? m.toFixed(1) : String(Math.round(m)));
 
 // the sonar's blips (pure): her { x, z, psi }, the boats ({ id, kind, x, z, heading }), her heading up; each blip { id, kind, u, v (−1…1,
 // v up = ahead), rot (rad: its heading about hers), target (the corners' boat), lock (the locked one), seen (it has seen her) } within
@@ -234,7 +269,7 @@ function spread(list, min, R) {
 }
 
 const LOCKED_LOOK = Object.freeze({ ring: 0, ink: 'empty', glyph: slotGlyph('locked') }), TRIAL_LOOK = Object.freeze({ ring: 0, ink: 'empty', glyph: slotGlyph('trial') }), READY = Object.freeze({ phase: 'ready' });
-const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', right: '.tp-sonar.tp-rd', sizeVar: '--tp-dd', tablet: ':root.lk-tablet #lk-tplay' })}
+const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: HUD_SPOTS.left, right: HUD_SPOTS.right, sizeVar: '--tp-dd', tablet: ':root.lk-tablet #lk-tplay' })}
 #lk-tplay .tp-rd{position:absolute;box-sizing:border-box;border-radius:50%;background:var(--lk-glass-dense,rgb(var(--lk-brand-navy) / .93));-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:var(--lk-line,1px) solid var(--lk-glass-edge,rgb(var(--lk-cream) / .25));box-shadow:var(--lk-glass-shadow);container-type:size}
 #lk-tplay .tp-rd::before{content:'';position:absolute;inset:0;border-radius:50%;background:url(/brand/dial/dial-glass.webp) center/cover;opacity:.13;mix-blend-mode:screen;pointer-events:none}
 #lk-tplay .tp-rd svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -243,21 +278,33 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-rd .bow{fill:rgb(var(--lk-cream) / .9);stroke:none}
 #lk-tplay .tp-dial .nn circle{fill:rgb(var(--lk-brand-navy));stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.2}
 #lk-tplay .tp-dial .nn text{font:800 7.2px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-amber,240 172 64));text-anchor:middle}
-#lk-tplay .tp-dial .tk{fill:none;stroke:rgb(var(--lk-cream) / .2);stroke-width:6;stroke-linecap:round}
-#lk-tplay .tp-dial .hb{fill:none;stroke:rgb(var(--lk-cream) / .55);stroke-width:1.3;stroke-dasharray:2 2.4}
-#lk-tplay .tp-dial .rock{fill:none;stroke:rgb(var(--lk-brand-navy));stroke-width:6.6;opacity:.85}
-#lk-tplay .tp-dial .st{fill:none;stroke:rgb(var(--lk-cream) / .7);stroke-width:1.2;stroke-linecap:round}
-#lk-tplay .tp-dial .sl{font:600 6.4px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .62);text-anchor:middle;font-variant-numeric:tabular-nums}
-#lk-tplay .tp-dial .fl{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:6;stroke-linecap:round}
-#lk-tplay .tp-dial .fb{stroke:rgb(var(--lk-cream) / .95);stroke-width:2.6;stroke-linecap:round}
-#lk-tplay .tp-dial .dot{fill:rgb(var(--lk-amber,240 172 64));stroke:rgb(var(--lk-brand-navy));stroke-width:1.6}
-#lk-tplay .tp-dial .w{font:700 7.4px/1 var(--lk-ui,system-ui);letter-spacing:.16em;fill:rgb(var(--lk-cream) / .92);text-anchor:middle}
+#lk-tplay .tp-dial .face{fill:url(#tpd-face)}
+#lk-tplay .tp-dial .tk{fill:none;stroke:rgb(var(--lk-cream) / .35);stroke-width:.9}
+#lk-tplay .tp-dial .hb{fill:none;stroke:rgb(var(--lk-amber,240 172 64) / .38);stroke-width:1.6}
+#lk-tplay .tp-dial[data-hidden] .hb{stroke:rgb(var(--lk-amber,240 172 64) / .95)}
+#lk-tplay .tp-dial .rock{fill:none;stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:7.5}
+#lk-tplay .tp-dial .st1{fill:none;stroke:rgb(var(--lk-cream) / .8);stroke-width:1}
+#lk-tplay .tp-dial .st5{fill:none;stroke:rgb(var(--lk-cream));stroke-width:1.9}
+#lk-tplay .tp-dial .sl{font:600 7px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .9);text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-tplay .tp-dial .fl{fill:none;stroke:rgb(var(--lk-amber,240 172 64) / .9);stroke-width:1.6;stroke-linecap:round}
+#lk-tplay .tp-dial .fx path{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy));stroke-width:.8;stroke-linejoin:round}
+#lk-tplay .tp-dial .mx path{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.1;stroke-linejoin:round}
+#lk-tplay .tp-dial .nd .nb{fill:rgb(var(--lk-amber,240 172 64));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:.8;stroke-linejoin:round}
+#lk-tplay .tp-dial .nd .nt{fill:rgb(var(--lk-cream) / .9)}
+#lk-tplay .tp-dial .hub{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy));stroke-width:1.2}
+#lk-tplay .tp-dial .hub2{fill:rgb(var(--lk-brand-navy))}
+#lk-tplay .tp-dial .w{font:700 6.2px/1 var(--lk-ui,system-ui);letter-spacing:.2em;fill:rgb(var(--lk-cream) / .92);text-anchor:middle}
 #lk-tplay .tp-dial[data-hidden] .w{fill:rgb(var(--lk-amber,240 172 64))}
-#lk-tplay .tp-dial .m{font:600 17px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:middle;font-variant-numeric:tabular-nums}
-#lk-tplay .tp-dial .m .mu{font-size:8px;font-weight:500;fill:rgb(var(--lk-cream) / .8)}
-#lk-tplay .tp-dial .m .ar{font-size:9px;fill:rgb(var(--lk-cream) / .85)}
-#lk-tplay .tp-dial .fm{font:500 6.6px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .75);text-anchor:middle}
-#lk-tplay .tp-dial .chev path{fill:none;stroke:rgb(var(--lk-cream) / .92);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.18;transition:opacity .4s ease,stroke .4s ease}
+#lk-tplay .tp-dial .win{fill:rgb(4 10 18 / .72);stroke:rgb(var(--lk-cream) / .4);stroke-width:.7}
+#lk-tplay .tp-dial .m{font:600 14px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:end;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+#lk-tplay .tp-dial .mu{font:500 6.4px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .75)}
+#lk-tplay .tp-dial .ar{display:none}
+#lk-tplay .tp-dial .fm{font:500 5.8px/1 var(--lk-ui,system-ui);letter-spacing:.06em;fill:rgb(var(--lk-cream) / .78);text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-tplay .tp-dial .rt rect{fill:rgb(var(--lk-cream) / .14)}
+#lk-tplay .tp-dial .rt rect[data-on]{fill:rgb(var(--lk-cream) / .95)}
+#lk-tplay .tp-dial .rt rect[data-on][data-hi]{fill:rgb(var(--lk-amber,240 172 64))}
+#lk-tplay .tp-dial .rt line{stroke:rgb(var(--lk-cream) / .5);stroke-width:.6}
+#lk-tplay .tp-dial .chev path{fill:none;stroke:rgb(var(--lk-cream) / .92);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.18;transition:opacity .4s ease,stroke .4s ease}
 #lk-tplay .tp-dial .chev path[data-on]{opacity:1}
 #lk-tplay .tp-dial .chev[data-dash] path[data-on]{stroke:rgb(var(--lk-amber,240 172 64))}
 #lk-tplay .tp-sonar .sw{position:absolute;left:0;right:0;top:63.6%;text-align:center;font:600 8.3cqw/1 var(--lk-ui,system-ui);letter-spacing:.16em;opacity:.8}
@@ -269,6 +316,30 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-sonar .bl.o[data-t]{fill:none;stroke:rgb(var(--lk-cream) / .95)}
 #lk-tplay .tp-sonar .lk{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.5}
 #lk-tplay .tp-sonar .rm{stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round}
+#lk-tplay .tp-sonar .mp{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;z-index:-1;pointer-events:none;display:none}
+#lk-tplay .tp-sonar[data-map] .mp{display:block}
+#lk-tplay .tp-sonar .scw{position:absolute;inset:0;border-radius:50%;overflow:hidden;z-index:-1;pointer-events:none;display:none}
+#lk-tplay .tp-sonar[data-map] .scw{display:block}
+#lk-tplay .tp-sonar .sc{position:absolute;left:0;right:0}
+#lk-tplay .tp-sonar .sc.t{top:10%;height:22%;background:linear-gradient(rgb(var(--lk-brand-navy) / .82) 0 45%,transparent)}
+#lk-tplay .tp-sonar .sc.b{bottom:10%;height:30%;background:linear-gradient(0deg,rgb(var(--lk-brand-navy) / .82) 0 55%,transparent)}
+#lk-tplay .tp-sonar[data-map] :is(.bls,.pbs,.mk){filter:drop-shadow(0 0 1.1px rgb(var(--lk-brand-navy) / .95))}
+#lk-tplay .tp-sonar .nn,#lk-tplay .tp-sonar .rr,#lk-tplay .tp-sonar .tp,#lk-tplay .tp-sonar .inr{display:none}
+#lk-tplay .tp-sonar[data-map] .nn{display:inline}
+#lk-tplay .tp-sonar[data-map][data-ping] .tp{display:inline}
+#lk-tplay .tp-sonar[data-map] .ov *{vector-effect:non-scaling-stroke}
+#lk-tplay .tp-sonar .rr{fill:none;stroke:rgb(104 228 240 / .8);stroke-width:1.3}
+#lk-tplay .tp-sonar .tp{fill:rgb(var(--lk-brand-navy) / .8)}
+#lk-tplay .tp-sonar[data-map] .sw{top:12.5%;font-size:7cqw}
+#lk-tplay .tp-sonar[data-map] .inr{display:flex}
+#lk-tplay .tp-sonar .inr{position:absolute;left:0;right:0;bottom:10%;flex-direction:column;align-items:center;gap:.18em;pointer-events:none;font-variant-numeric:tabular-nums;z-index:1}
+#lk-tplay .tp-sonar .rw{display:flex;align-items:baseline;gap:.4em;line-height:1.05;white-space:nowrap}
+#lk-tplay .tp-sonar .rw i{font-style:normal;font-weight:var(--lk-medium);font-size:var(--lk-fs-caption);letter-spacing:var(--lk-track-caps);color:var(--lk-ink)}
+#lk-tplay .tp-sonar .rw b{font-weight:var(--lk-medium);font-size:var(--lk-fs-caption);color:var(--lk-ink)}
+#lk-tplay .tp-sonar .rw.pl b{font-size:var(--lk-fs-label);font-weight:var(--lk-semibold,600);letter-spacing:.01em}
+#lk-tplay .tp-sonar .rw small{font-size:var(--lk-fs-caption);font-weight:var(--lk-medium);margin-left:.15em;color:var(--lk-ink-soft)}
+#lk-tplay .tp-sonar .nn circle{fill:rgb(var(--lk-brand-navy));stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.2}
+#lk-tplay .tp-sonar .nn text{font:800 7.2px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-amber,240 172 64));text-anchor:middle}
 #lk-tplay .tp-skills{position:absolute;bottom:22px;display:flex;gap:12px;align-items:flex-start}
 #lk-tplay .tp-slot{all:unset;box-sizing:border-box;position:relative;width:64px;height:64px;flex:none;border-radius:14px;color:var(--lk-ink,#f3ecdc)}
 #lk-tplay .tp-slot svg{width:100%;height:100%;overflow:visible}
@@ -314,9 +385,8 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-lv:hover .nx,#lk-tplay .tp-lv[data-open] .nx,#lk-tplay .tp-lv[data-gain] .nx{opacity:1}
 #lk-tplay .tp-lv[data-up] .bd{animation:tp-lvup 1.4s ease-out}
 @keyframes tp-lvup{0%{border-color:rgb(var(--lk-amber,240 172 64));box-shadow:0 0 0 0 rgb(var(--lk-amber,240 172 64) / .9)}35%{transform:scale(1.18);box-shadow:0 0 0 9px rgb(var(--lk-amber,240 172 64) / .35)}100%{transform:scale(1);box-shadow:0 0 0 16px rgb(var(--lk-amber,240 172 64) / 0)}}
-#lk-tplay .tp-sonar .sk{position:absolute;right:calc(100% + 10px);bottom:6px;display:none;grid-template-columns:14px auto;gap:3px 6px;align-items:center;padding:6px 8px;border-radius:8px;background:rgb(var(--lk-brand-navy) / .88);border:1px solid rgb(var(--lk-cream) / .35);font:600 11px/1 var(--lk-ui,system-ui);letter-spacing:.02em;white-space:nowrap;pointer-events:none;color:rgb(var(--lk-cream) / .95)}
+#lk-tplay .tp-sonar .sk{position:absolute;left:calc(100% + 10px);bottom:6px;display:none;grid-template-columns:14px auto;gap:3px 6px;align-items:center;padding:6px 8px;border-radius:8px;background:rgb(var(--lk-brand-navy) / .88);border:1px solid rgb(var(--lk-cream) / .35);font:600 11px/1 var(--lk-ui,system-ui);letter-spacing:.02em;white-space:nowrap;pointer-events:none;color:rgb(var(--lk-cream) / .95)}
 #lk-tplay .tp-sonar .sk{bottom:auto;top:6px}
-:root.lk-tablet #lk-tplay .tp-sonar .sk{right:auto;left:calc(100% + 10px)}
 #lk-tplay .tp-sonar:hover .sk:not(:empty),#lk-tplay .tp-sonar[data-key] .sk:not(:empty){display:grid}
 #lk-tplay .tp-sonar .sk svg{width:14px;height:14px;overflow:visible}
 #lk-tplay .tp-sonar .sk .bl{fill:rgb(var(--lk-cream) / .95)}
@@ -352,13 +422,34 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-sonar .hm .ht{fill:none;stroke:rgb(var(--lk-cream) / .95);stroke-width:2.4;stroke-linecap:round}
 #lk-tplay .tp-sonar[data-ping] .pr{display:inline}
 #lk-tplay .tp-sonar[data-ping]:not([data-hidden]) .sw{visibility:hidden}   /* the rim's own label says the range */
-#lk-tplay .tp-sonar .pr circle{fill:none;stroke:rgb(var(--lk-cream) / .3);stroke-width:1;stroke-dasharray:2 3}
+#lk-tplay .tp-sonar .prc{display:none}
+#lk-tplay .tp-sonar[data-ping] .prc{display:inline}
+#lk-tplay .tp-sonar .prc{fill:none;stroke:rgb(var(--lk-cream) / .3);stroke-width:1;stroke-dasharray:2 3}
 #lk-tplay .tp-sonar .pr text{font:700 10px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .85);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke;text-anchor:middle}
-#lk-tplay .tp-sonar .pb{fill:rgb(var(--lk-cream) / .97);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
-#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(var(--lk-cream) / .97);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
-#lk-tplay .tp-sonar .pw{fill:rgb(var(--lk-cream) / .05);stroke:rgb(var(--lk-cream) / .9);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping .9s cubic-bezier(.25,.6,.35,1) forwards}
+#lk-tplay .tp-sonar .pb{fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
+#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(104 228 240);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#lk-tplay .tp-sonar .pq{font:800 8px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:2.4;paint-order:stroke;text-anchor:middle}
+#lk-tplay .tp-sonar .pr text.fd{font:800 8.6px/1 var(--lk-ui,system-ui);letter-spacing:.12em;fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke}
+#lk-tplay .tp-sonar .pr text.l1{font-size:7px;text-anchor:start;fill:rgb(var(--lk-cream) / .6)}
+#lk-tplay .tp-sonar .rm{stroke:rgb(104 228 240)}
+#lk-tplay .tp-sonar .pw{fill:rgb(104 228 240 / .06);stroke:rgb(104 228 240);stroke-width:2;transform-box:fill-box;transform-origin:center;transform:scale(0);opacity:0;animation:tp-ping 1.6s cubic-bezier(.35,.4,.55,1) forwards}
 #lk-tplay .tp-sonar .pw.e{stroke-width:1;animation-delay:.22s}
 @keyframes tp-ping{0%{transform:scale(.04);opacity:1}80%{opacity:.75}100%{transform:scale(1);opacity:0}}
+#lk-tplay .tp-slot.passive{border-radius:50%;cursor:default}
+#lk-tplay .tp-slot.passive.sk{cursor:default}
+#lk-tplay .tp-slot.passive .in{opacity:.45;transition:opacity .25s ease}
+#lk-tplay .tp-slot.passive[data-on] .in{opacity:1}
+#lk-tplay .tp-slot.passive[data-on] .rg{stroke-opacity:1;stroke-width:3.6}
+#lk-tplay .tp-slot.passive[data-on]:not([data-halo]){box-shadow:0 0 12px 3px rgb(var(--lk-cream) / .38)}
+#lk-tplay .tp-slot.passive.locked .in{display:none}
+#lk-tplay .tp-slot .au{position:absolute;left:50%;top:-7px;transform:translateX(-50%);padding:1px 4px 0;border-radius:6px;background:rgb(var(--lk-brand-navy) / .9);border:1px solid rgb(var(--lk-cream) / .5);font:700 8.5px/1.25 var(--lk-ui,system-ui);letter-spacing:.12em;color:rgb(var(--lk-cream) / .92);pointer-events:none}
+#lk-tplay .tp-slot.passive.locked .au{opacity:.55}
+#lk-tplay .tp-slot .pl{display:none;position:absolute;right:-5px;top:-5px;width:17px;height:17px;box-sizing:border-box;border-radius:50%;background:rgb(var(--lk-brand-navy) / .95);border:1px solid rgb(var(--lk-cream) / .55);color:rgb(var(--lk-cream) / .9);align-items:center;justify-content:center;pointer-events:none}
+#lk-tplay .tp-slot .pl svg{width:9px;height:10.5px}
+#lk-tplay .tp-slot.locked .pl{display:flex}
+#lk-tplay .tp-slot.passive .pl{right:-3px;top:-3px}
+#lk-tplay .tp-slot.locked:not(.trial) .base{stroke:rgb(var(--lk-cream) / .32)}
+#lk-tplay .tp-slot.locked.trial .base{stroke:rgb(var(--lk-cream) / .5);stroke-dasharray:5 3}
 @media (prefers-reduced-motion:reduce){#lk-tplay .tp-slot[data-grew],#lk-tplay .tp-lv[data-up] .bd{animation:none}#lk-tplay .tp-lv .fl{transition:none}#lk-tplay .tp-slot .rg{transition:none}#lk-tplay .tp-sonar .pw{display:none}}`;
 
 // the five icons (the RTS pass: one bold silhouette each, a distinct shape language, cream on the lit navy tile, a navy outline):
@@ -368,45 +459,59 @@ export const ICONS = Object.freeze({
   // her head and neck stretched forward, lunging right, three speed streaks trailing: horizontal, forward ("Tessie dashes")
   dash: '<rect class="f" x="10" y="25.4" width="12" height="4.2" rx="2.1"/><rect class="f" x="6" y="30.8" width="16" height="4.2" rx="2.1"/><rect class="f" x="11" y="36.2" width="10" height="4.2" rx="2.1"/>'
     + '<path class="f" d="M24 36C30 32 36 28.5 42 26.6C46 25.4 50.5 25.4 53.6 27.4C56.2 29 56.2 32.2 53.6 33.8C50.6 35.6 46.4 35.4 42.4 35C36.2 34.6 30.4 36.6 25.2 40.4Z"/><circle class="d" cx="50" cy="29" r="1.6"/><path class="d" d="M47.5 32.6h6" style="stroke:rgb(var(--lk-brand-navy));stroke-width:1;stroke-linecap:round"/>',
+  // a radar scope: the ring, a sweep wedge from its centre and two blips (a scope, not a broadcast): radial
+  sonar: '<circle class="so" cx="32" cy="29" r="17" style="stroke-width:7"/><circle class="s" cx="32" cy="29" r="17" style="stroke-width:3.6"/>'
+    + '<path class="f" d="M32 29L32 14.5A14.5 14.5 0 0 1 44.56 21.75Z"/><circle class="f" cx="32" cy="29" r="2.6"/><circle class="f" cx="23.5" cy="35" r="2.8"/><circle class="f" cx="39.5" cy="37" r="2.3"/>',
   // a hook with its eye and barb, a glint by it: the bait (a vertical curl)
   lure: '<path class="so" d="M38 14.5V35a8 8 0 0 1-16 0v-4.5M22 30.5l4.6 4.4"/><circle class="so" cx="38" cy="11" r="3.4"/>'
     + '<path class="s" d="M38 14.5V35a8 8 0 0 1-16 0v-4.5M22 30.5l4.6 4.4"/><circle class="s" cx="38" cy="11" r="3.4" style="stroke-width:3.2"/>'
     + '<path class="f" d="M20 10l1.8 4.9L26.7 16.7l-4.9 1.8L20 23.4l-1.8-4.9L13.3 16.7l4.9-1.8Z"/>',
-  // a radar scope: the ring, a sweep wedge from its centre and two blips (a scope, not a broadcast): radial
-  sonar: '<circle class="so" cx="32" cy="29" r="17" style="stroke-width:7"/><circle class="s" cx="32" cy="29" r="17" style="stroke-width:3.6"/>'
-    + '<path class="f" d="M32 29L32 14.5A14.5 14.5 0 0 1 44.56 21.75Z"/><circle class="f" cx="32" cy="29" r="2.6"/><circle class="f" cx="23.5" cy="35" r="2.8"/><circle class="f" cx="39.5" cy="37" r="2.3"/>',
-  // a breaking wave, its crest curling over, spray off it: low and heavy
-  surge: '<rect class="f" x="8" y="42.5" width="48" height="4.4" rx="2.2"/><path class="f" d="M9 45C11 31 21 18 36 17C47 16.5 55 23 55 31C55 37 50 40.5 45.5 39.5C41 38.5 39.5 34 42 31.5C44 29.5 47 30.5 47.5 32.5C48.5 26 43 22.5 37 23.5C28 25 24 35 28 45Z"/>'
-    + '<circle class="f" cx="50" cy="13" r="2.3"/><circle class="f" cx="55" cy="18.5" r="1.7"/>',
-  // her neck rising out of the water, a splash either side, drops flying: vertical, up
-  breach: '<rect class="f" x="9" y="42.5" width="46" height="4.4" rx="2.2"/><path class="f" d="M11.5 43C13.5 39 16 36 19.5 34C18.5 38 18.8 40.5 20.5 43Z"/><path class="f" d="M52.5 43C50.5 39 48 36 44.5 34C45.5 38 45.2 40.5 43.5 43Z"/>'
-    + '<path class="f" d="M24 44.5C23.5 31 27 19.5 34 12.5C36.2 10.3 40.2 9.6 42.4 11.8C44 13.4 43.5 16 41.3 17.2C37.3 19.6 35.2 28.5 36.5 44.5Z"/><circle class="d" cx="39.3" cy="13.6" r="1.4"/>'
-    + '<circle class="f" cx="15" cy="28" r="2.1"/><circle class="f" cx="49.5" cy="27" r="2.1"/>',
+  // a tight turn: a thick U-turn arrow curling back on itself (round: a passive), a speed streak by it ("she turns tighter")
+  nimble: '<path class="so" d="M21 48V30a11 11 0 0 1 22 0v5"/><path class="s" d="M21 48V30a11 11 0 0 1 22 0v5"/>'
+    + '<path class="f" d="M34.6 33.5H51.4L43 45Z"/><rect class="f" x="9" y="22" width="7" height="3.6" rx="1.8"/><rect class="f" x="7" y="28.5" width="9" height="3.6" rx="1.8"/>',
+  // her neck arched in a leap, her head coming down at the water, a splash where she left it ("she pounces")
+  pounce: '<rect class="f" x="8" y="44" width="48" height="4.2" rx="2.1"/><path class="f" d="M12 45C13.5 31 22 19.5 34 15.5C40.5 13.4 48 14.2 51.6 18.6C54 21.6 52.6 25.4 49 25.6C46.4 25.8 44.8 24 42.6 22.6C36.6 19.2 27.4 27 25.4 45Z"/>'
+    + '<circle class="d" cx="47.2" cy="18.6" r="1.5"/><circle class="f" cx="9.5" cy="37" r="2"/><circle class="f" cx="29.5" cy="38.5" r="1.7"/><path class="f" d="M52 44.5C51.2 40.8 52.6 37.4 55.4 35.6C55 38.6 55.6 41.6 57 44.5Z"/>',
 });
-// the tile's frame: a rounded square from twelve o'clock, clockwise (the state ring runs along it: pathLength 100)
+// the tile's frame: a rounded square from twelve o'clock, clockwise (the state ring runs along it: pathLength 100); a passive's a circle
 const FRAME = 'M32 2H50A12 12 0 0 1 62 14V50A12 12 0 0 1 50 62H14A12 12 0 0 1 2 50V14A12 12 0 0 1 14 2Z';
+const RING_FRAME = 'M32 2A30 30 0 1 1 32 62A30 30 0 1 1 32 2Z';
+// the padlock on a slot not yet yours (skills v2: active or passive, locked or on free tries)
+export const PADLOCK = '<svg viewBox="0 0 12 14" aria-hidden="true"><path d="M3.3 6.4V4.4a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="1.4" y="6.2" width="9.2" height="7" rx="1.7" fill="currentColor"/></svg>';
 const CREAM = (a) => `stop-color:rgb(var(--lk-cream));stop-opacity:${a}`;
 // one tile: the lit ground, the figure, the cooldown wipe, the bevel, the frame and its state ring
-export const tileSvg = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
+export const tileSvg = (id, round = false) => (round ? roundTile(id) : `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
   + `<linearGradient id="tpv-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="${CREAM(0.55)}"/><stop offset=".45" style="${CREAM(0.06)}"/><stop offset="1" style="stop-color:#000;stop-opacity:.5"/></linearGradient>`
   + `<clipPath id="tpc-${id}"><rect x="3" y="3" width="58" height="58" rx="11"/></clipPath></defs>`
   + `<rect class="bg" x="3" y="3" width="58" height="58" rx="11"/><rect class="lt" x="3" y="3" width="58" height="58" rx="11" fill="url(#tpl-${id})"/>`
   + `<g class="gl">${ICONS[id] ?? ''}</g><path class="cd" clip-path="url(#tpc-${id})" d=""/><line class="ch" clip-path="url(#tpc-${id})" x1="32" y1="32" x2="32" y2="32"/>`
   + `<rect class="bv" x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="url(#tpv-${id})" stroke-width="1.4"/>`
-  + `<path class="base" d="${FRAME}"/><path class="rg" d="${FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`;
-const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><path class="bow" d="${BOW}"/>
-<circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
+  + `<path class="base" d="${FRAME}"/><path class="rg" d="${FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`);
+// a passive's tile: the same family, round (the shape says "it works on its own"), a soft inner light (.in) that brightens while it works
+const roundTile = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tpl-${id}" cx=".38" cy=".32" r=".78"><stop offset="0" style="${CREAM(0.22)}"/><stop offset=".55" style="${CREAM(0.05)}"/><stop offset="1" style="${CREAM(0)}"/></radialGradient>`
+  + `<radialGradient id="tpi-${id}" cx=".5" cy=".5" r=".5"><stop offset=".55" style="${CREAM(0)}"/><stop offset="1" style="${CREAM(0.3)}"/></radialGradient>`
+  + `<linearGradient id="tpv-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="${CREAM(0.55)}"/><stop offset=".45" style="${CREAM(0.06)}"/><stop offset="1" style="stop-color:#000;stop-opacity:.5"/></linearGradient>`
+  + `<clipPath id="tpc-${id}"><circle cx="32" cy="32" r="29"/></clipPath></defs>`
+  + `<circle class="bg" cx="32" cy="32" r="29"/><circle class="lt" cx="32" cy="32" r="29" fill="url(#tpl-${id})"/><circle class="in" cx="32" cy="32" r="29" fill="url(#tpi-${id})"/>`
+  + `<g class="gl">${ICONS[id] ?? ''}</g><path class="cd" clip-path="url(#tpc-${id})" d=""/><line class="ch" clip-path="url(#tpc-${id})" x1="32" y1="32" x2="32" y2="32"/>`
+  + `<circle class="bv" cx="32" cy="32" r="27" fill="none" stroke="url(#tpv-${id})" stroke-width="1.4"/>`
+  + `<path class="base" d="${RING_FRAME}"/><path class="rg" d="${RING_FRAME}" pathLength="100" stroke-dasharray="100 100"/></svg>`;
+const SONAR_SVG = (cone) => `<canvas class="mp"></canvas><i class="scw"><i class="sc t"></i><i class="sc b"></i></i><svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><g class="nn" transform="translate(66 7.4)"><circle r="5.2"/><text y="2.7">N</text></g><path class="bow" d="${BOW}"/>
+<g class="ov"><circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
 <path class="cone" d="M66 66L${(66 + 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}A54 54 0 0 0 ${(66 - 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}Z" style="fill:rgb(var(--lk-cream) / .06)"/>
-<g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="66" y="96"></text><text class="l2" x="66" y="123.5"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
+<circle class="rr" cx="66" cy="66" r="54"/><circle class="prc" cx="66" cy="66" r="27"/><g class="pwg"></g></g><g class="mk"><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><g class="pr"><rect class="tp tp1" rx="3"/><rect class="tp tp2" rx="3"/><text class="l1" x="99" y="69"></text><text class="l2" x="66" y="123.5"></text><text class="fd" x="66" y="88"></text></g></svg><b class="sw">SONAR</b><div class="inr"><div class="rw pl"><b class="place"></b></div><div class="rw s"><i>DPT</i><b><span class="dep">0</span><small>m</small></b></div></div><div class="sk"></div>`;
 
-// ---- her dive dial (the left dial: where she is, as Sail's Chart is the boat's): a depth gauge in the activities' frame ----
-// A capsule depth gauge's face (a 270° scale, 0 m at the lower left, 20 m at the lower right, through the top), on her compass bezel:
-// the bezel's ticks turn with her heading under a small fixed ▲ (her heading) and carry Sail's amber circled N, upright. On the scale: the
-// track, the HIDDEN band (8 m and deeper: no boat can see her) as a thin inner arc, the lake floor under her as a cream bar across
-// the scale with the water past it dimmed (no room to dive there), her depth as an amber arc from 0 m ending in an amber dot (the
-// live value). In the middle her word (SURFACE, AWASH, DIVE, DEEP; HIDDEN wins), her depth large, the floor under it ("floor 34 m",
-// "floor 20+ m" past the scale); the speed chevrons in the foot, ▲ or ▼ by the number while she climbs or sinks
-export const DIVE = Object.freeze({ maxM: 20, hiddenM: 8, r: 47, a0: 225, sweep: 270, labels: Object.freeze([0, 5, 10, 15, 20]) });
+// ---- her dive dial (the right dial, 2026-12-02): a professional depth instrument in the activities' frame ----
+// A bourdon depth gauge's face (its references: the Tessie HUD note, § Her dive dial) on her compass bezel. The bezel's ticks
+// turn with her heading under a small fixed ▲ and carry Sail's amber circled N, upright. The face: a 270° scale, 0 m at the lower left,
+// 20 m at the lower right, through the top, a fine tick each metre and a heavy one each 5 m with its number; the HIDDEN band (8 m and
+// deeper: no boat can see her) a thin amber arc inside the ticks, bright while she is hidden; a sweeping needle (amber, a cream tail,
+// a cream hub) with a thin amber trace from 0 m to her depth; the floor under her a cream index outside the scale, the scale past it
+// dark (no water there); the dive's deepest point an amber hollow index inside it (a dive computer's MAX, cleared at the surface).
+// Above the hub her word (SURFACE, AWASH, DIVE, DEEP; HIDDEN wins) and "FLOOR 34 m"; below it a dark window, a dive computer's: her
+// depth in large tabular digits and the ascent / descent bar (three cells up, three down, the last amber: as fast as she climbs or
+// sinks); the speed chevrons under the window
+export const DIVE = Object.freeze({ maxM: 20, hiddenM: 8, r: 47, a0: 225, sweep: 270, labels: Object.freeze([0, 5, 10, 15, 20]), rateMax: 1.2, rateSegs: 3, surfaceM: 0.3 });
 // a depth's point on the scale (pure): m → [x, y] in the 132 box at radius r
 export const diveAt = (m, r = DIVE.r) => { const u = Math.min(1, Math.max(0, m / DIVE.maxM)), a = (DIVE.a0 + DIVE.sweep * u) * DEG; return [+(66 + r * Math.sin(a)).toFixed(2), +(66 - r * Math.cos(a)).toFixed(2)]; };
 // an arc along the scale from m0 to m1 (pure): an SVG path
@@ -420,33 +525,51 @@ export function diveArc(m0, m1, r = DIVE.r) {
 export function diveReading({ nose = 0, floor = null, hidden = false, word = 'SURFACE', psi = 0, climb = 0, arrowV = 0.2 } = {}) {
   const n = Math.max(0, +nose || 0), f = Number.isFinite(floor) && floor > 0 ? floor : null;
   return { k: Math.min(1, n / DIVE.maxM), word: hidden ? 'HIDDEN' : word, num: n.toFixed(n < 10 ? 1 : 0), floorM: f, floorK: f != null && f < DIVE.maxM ? f / DIVE.maxM : null,
-    floorText: f == null ? '' : f > DIVE.maxM ? `floor ${DIVE.maxM}+ m` : `floor ${f.toFixed(f < 10 ? 1 : 0)} m`, north: Math.round(-wrap(psi) / DEG), arrow: climb < -arrowV ? '▲' : climb > arrowV ? '▼' : '' };
+    floorText: f == null ? '' : f > DIVE.maxM ? `floor ${DIVE.maxM}+ m` : `floor ${f.toFixed(f < 10 ? 1 : 0)} m`, north: Math.round(-wrap(psi) / DEG), arrow: climb < -arrowV ? '▲' : climb > arrowV ? '▼' : '',
+    depthM: n, rate: Math.max(-1, Math.min(1, -(+climb || 0) / DIVE.rateMax)) };
 }
 const TICKS = (r0 = 63.9, rMin = 60.2, rMaj = 57.3) => Array.from({ length: 36 }, (_, i) => i).filter((i) => i).map((i) => { const a = i * 10 * DEG, r1 = i % 3 ? rMin : rMaj; return `M${(66 + Math.sin(a) * r0).toFixed(1)} ${(66 - Math.cos(a) * r0).toFixed(1)}L${(66 + Math.sin(a) * r1).toFixed(1)} ${(66 - Math.cos(a) * r1).toFixed(1)}`; }).join('');
 const BOW = 'M66 6.6L61.8 15.2H70.2Z';   // Sail's Coach's bow, in the 132 box
 const NOTCH = 'M66 2.6L62.4 8.6H69.6Z';   // the dive dial's lubber mark: a small bow at the rim, so the bezel's N reads under it
-const scaleTicks = () => Array.from({ length: DIVE.maxM / 5 + 1 }, (_, i) => { const m = i * 5, [x0, y0] = diveAt(m, 50.6), [x1, y1] = diveAt(m, 52.4); return `M${x0} ${y0}L${x1} ${y1}`; }).join('');
+// the scale's engineered ticks: every metre a fine tick, every 5 m a heavy one (a bourdon gauge's dial)
+const scaleTicks = (step, r0, r1) => Array.from({ length: DIVE.maxM / step + 1 }, (_, i) => { const m = i * step, [x0, y0] = diveAt(m, r0), [x1, y1] = diveAt(m, r1); return `M${x0} ${y0}L${x1} ${y1}`; }).join('');
+const TRI_IN = 'M0 -3.4L2.6 1.6H-2.6Z';   // an index pointing in to the scale (the floor), drawn at the scale's angle
+const RATE = { x: 82.6, y0: 102, h: 2.2, gap: 0.7, w: 3.6 };   // the ascent / descent bar in the depth window: three cells up, three down
 // the dive dial's SVG (the 132 box; its frame is the .tp-rd glass, as Sail's dials)
-export const diveDialSvg = () => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/>
+export const diveDialSvg = () => `<svg viewBox="0 0 132 132"><defs><radialGradient id="tpd-face" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="rgb(255 255 255 / .05)"/><stop offset="1" stop-color="rgb(0 0 0 / .18)"/></radialGradient></defs>
+<circle class="face" cx="66" cy="66" r="56.6"/><circle class="ring" cx="66" cy="66" r="63.9"/>
 <g class="cmp"><path class="tick" d="${TICKS()}"/></g><g class="nn" transform="translate(66 7.4)"><circle r="5.2"/><text y="2.7">N</text></g><path class="bow" d="${NOTCH}"/>
-<path class="tk" d="${diveArc(0, DIVE.maxM)}"/><path class="hb" d="${diveArc(DIVE.hiddenM, DIVE.maxM, 52.6)}"/><path class="rock" d=""/><path class="st" d="${scaleTicks()}"/>
-${DIVE.labels.map((m) => { const [x, y] = diveAt(m, 36.2); return `<text class="sl" x="${x}" y="${(y + 2.3).toFixed(2)}">${m}</text>`; }).join('')}
-<path class="fl" d=""/><line class="fb" x1="66" y1="66" x2="66" y2="66"/><circle class="dot" cx="${diveAt(0)[0]}" cy="${diveAt(0)[1]}" r="4.4"/>
-<text class="w" x="66" y="56">SURFACE</text><text class="m" x="66" y="74.5"><tspan class="mv">0.0</tspan><tspan class="mu" dx="1.5">m</tspan><tspan class="ar" dx="2"></tspan></text><text class="fm" x="66" y="86"></text>
-<g class="chev"><path d="M55 106l4.4 4.4-4.4 4.4"/><path d="M64 106l4.4 4.4-4.4 4.4"/><path d="M73 106l4.4 4.4-4.4 4.4"/></g></svg>`;
+<path class="tk" d="${diveArc(0, DIVE.maxM)}"/><path class="hb" d="${diveArc(DIVE.hiddenM, DIVE.maxM, 49.8)}"/><path class="rock" d=""/>
+<path class="st1" d="${scaleTicks(1, 43.6, 47)}"/><path class="st5" d="${scaleTicks(5, 41.4, 47.6)}"/>
+${DIVE.labels.map((m) => { const [x, y] = diveAt(m, 34.6); return `<text class="sl" x="${x}" y="${(y + 2.5).toFixed(2)}">${m}</text>`; }).join('')}
+<path class="fl" d=""/><g class="fx" visibility="hidden"><path d="${TRI_IN}"/></g><g class="mx" visibility="hidden"><path d="M0 3.2L2.4 -1.4H-2.4Z"/></g>
+<text class="w" x="66" y="42.5">SURFACE</text><text class="fm" x="66" y="51"></text>
+<rect class="win" x="44" y="92.5" width="44" height="19" rx="3"/><text class="m" x="${RATE.x - 7.4}" y="107.2"><tspan class="mv">0.0</tspan></text><text class="mu" x="${RATE.x - 6.6}" y="107.2">m</text><text class="ar" x="0" y="0"></text>
+<g class="rt">${[3, 2, 1].map((i) => `<rect data-up="${i}" x="${RATE.x}" y="${(RATE.y0 - i * (RATE.h + RATE.gap) + RATE.gap / 2 - 0.3).toFixed(2)}" width="${RATE.w}" height="${RATE.h}" rx=".6"/>`).join('')}<line x1="${RATE.x - 1}" y1="${RATE.y0}" x2="${RATE.x + RATE.w + 1}" y2="${RATE.y0}"/>${[1, 2, 3].map((i) => `<rect data-dn="${i}" x="${RATE.x}" y="${(RATE.y0 + (i - 1) * (RATE.h + RATE.gap) + RATE.gap / 2 + 0.3).toFixed(2)}" width="${RATE.w}" height="${RATE.h}" rx=".6"/>`).join('')}</g>
+<g class="nd" transform="rotate(${DIVE.a0} 66 66)"><path class="nt" d="M64.7 66L65.4 74H66.6L67.3 66Z"/><path class="nb" d="M66 20.5L67.7 63.5L66 70L64.3 63.5Z"/></g><circle class="hub" cx="66" cy="66" r="4.2"/><circle class="hub2" cx="66" cy="66" r="1.3"/>
+<g class="chev"><path d="M58.5 114.2l2.7 2.7-2.7 2.7"/><path d="M64.5 114.2l2.7 2.7-2.7 2.7"/><path d="M70.5 114.2l2.7 2.7-2.7 2.7"/></g></svg>`;
 // paint the dive dial (el: the .tp-dial) from a reading (diveReading) and the speed chevrons (on: [bool × 3], dash: amber); only the
 // parts that changed are written
 export function paintDive(el, R, { on = [false, false, false], dash = false } = {}) {
   if (!el || !R) return false;
   const q = (s) => el.querySelector?.(s) ?? null, set = (e, a, v) => { if (typeof e?.getAttribute === 'function' && e.getAttribute(a) !== v) e.setAttribute(a, v); }, txt = (e, v) => { if (e && e.textContent !== v) e.textContent = v; };
-  set(q('.fl'), 'd', diveArc(0, Math.max(0.05, R.k * DIVE.maxM)));
-  const [dx, dy] = diveAt(R.k * DIVE.maxM); set(q('.dot'), 'cx', String(dx)); set(q('.dot'), 'cy', String(dy));
+  const ang = (m) => (DIVE.a0 + DIVE.sweep * Math.min(1, Math.max(0, m / DIVE.maxM))).toFixed(1);
+  const d = R.depthM ?? R.k * DIVE.maxM;
+  set(q('.fl'), 'd', d > 0.05 ? diveArc(0, Math.min(DIVE.maxM, d)) : '');
+  set(q('.nd'), 'transform', `rotate(${ang(d)} 66 66)`);   // the needle sweeps the scale
   set(q('.rock'), 'd', R.floorK == null ? '' : diveArc(R.floorK * DIVE.maxM, DIVE.maxM));
-  const fb = q('.fb'); if (R.floorK == null) { set(fb, 'x1', '66'); set(fb, 'y1', '66'); set(fb, 'x2', '66'); set(fb, 'y2', '66'); fb?.setAttribute?.('visibility', 'hidden'); }
-  else { const [x0, y0] = diveAt(R.floorM, 42.4), [x1, y1] = diveAt(R.floorM, 51.6); set(fb, 'x1', String(x0)); set(fb, 'y1', String(y0)); set(fb, 'x2', String(x1)); set(fb, 'y2', String(y1)); fb?.setAttribute?.('visibility', 'visible'); }
+  // the floor under her: a cream index outside the scale (past it the scale is dark: no water there)
+  { const fx = q('.fx'); if (R.floorK == null) set(fx, 'visibility', 'hidden'); else { const [x, y] = diveAt(R.floorM, 53.4); set(fx, 'transform', `translate(${x} ${y}) rotate(${ang(R.floorM)})`); set(fx, 'visibility', 'visible'); } }
+  // the dive's deepest point (a dive computer's MAX): an amber hollow index inside the scale, cleared at the surface
+  { let mx = +(el.dataset?.max || 0); mx = d < DIVE.surfaceM ? 0 : Math.max(mx, d); if (el.dataset) el.dataset.max = mx.toFixed(1);
+    const g = q('.mx'); if (mx < 0.5) set(g, 'visibility', 'hidden'); else { const [x, y] = diveAt(mx, 39.2); set(g, 'transform', `translate(${x} ${y}) rotate(${ang(mx)})`); set(g, 'visibility', 'visible'); } }
+  // the ascent / descent bar: cells lit by the rate (+ up), the last one amber
+  { const n = Math.ceil(Math.abs(R.rate ?? 0) * DIVE.rateSegs - 0.15), up = (R.rate ?? 0) > 0;
+    el.querySelectorAll?.('.rt rect').forEach((c) => { const u = +(c.getAttribute('data-up') ?? 0), w = +(c.getAttribute('data-dn') ?? 0), lit = up ? u > 0 && u <= n : w > 0 && w <= n;
+      c.toggleAttribute?.('data-on', lit); c.toggleAttribute?.('data-hi', lit && (u || w) === DIVE.rateSegs); }); }
   set(q('.cmp'), 'transform', `rotate(${R.north} 66 66)`);
   { const a = R.north * DEG; set(q('.nn'), 'transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`); }   // the N rides the bezel, upright
-  txt(q('.w'), R.word); txt(q('.mv'), R.num); txt(q('.ar'), R.arrow); txt(q('.fm'), R.floorText);
+  txt(q('.w'), R.word); txt(q('.mv'), R.num); txt(q('.ar'), R.arrow); txt(q('.fm'), R.floorText ? R.floorText.replace(/^floor/, 'FLOOR') : '');
   el.toggleAttribute?.('data-hidden', R.word === 'HIDDEN');
   const ch = q('.chev'); if (ch?.toggleAttribute) { ch.toggleAttribute('data-dash', !!dash); ch.querySelectorAll('path').forEach((p, i) => p.toggleAttribute('data-on', !!on[i])); }
   if (el.dataset) Object.assign(el.dataset, { depth: R.num, word: R.word, floor: R.floorM == null ? '' : String(Math.round(R.floorM)), north: String(R.north) });
@@ -454,7 +577,7 @@ export function paintDive(el, R, { on = [false, false, false], dash = false } = 
 }
 
 // the DOM: the sonar, the skills row, the legend, made in the play's layer; returns { paint(frame), place(layout), count(code), el }
-export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false } = {}) {
+export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false, map = null } = {}) {
   if (!root || !doc) return null;
   if (!doc.getElementById('lk-thud-css')) { const st = doc.createElement('style'); st.id = 'lk-thud-css'; st.textContent = HUD_CSS; doc.head.appendChild(st); }
   const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-rd tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
@@ -464,7 +587,11 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     ? `<button type="button" class="tp-slot sk" data-skill="${sk.id}" aria-label="${sk.name}, key ${slotLabel(sk.slot ?? 1)}" tabindex="-1">${tileSvg(sk.id)}<i class="lv">Lv ${sk.level}</i><i class="kn">${slotLabel(sk.slot ?? 1)}</i><b class="nm">${sk.name.toUpperCase()}</b></button>`
     : `<i class="tp-slot empty" data-slot="${n}" aria-hidden="true"><i class="kn">${n}</i></i>`;
   // the RPG: every slot is a skill, locked until a point opens it (hud.ranks); the pips in place of the level tag
-  const rpgSlot = (sk) => `<button type="button" class="tp-slot sk${sk.id === 'dash' ? '' : ' locked'}" data-skill="${sk.id}" data-rank="${sk.id === 'dash' ? 1 : 0}" aria-label="${sk.name}, key ${slotLabel(sk.slot)}" tabindex="-1">${tileSvg(sk.id)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="kn">${slotLabel(sk.slot)}</i><b class="nm">${sk.short}</b></button>`;
+  // skills v2: a passive is a round tile with an AUTO tag in the key's place (no key; a press does nothing), the first one after the
+  // wider gap; a slot not yet yours (locked, or on free tries) carries a padlock and a dashed frame
+  const rpgSlot = (sk) => sk.passive
+    ? `<button type="button" class="tp-slot sk passive locked" data-skill="${sk.id}" data-rank="0" aria-label="${sk.name}, works on its own" tabindex="-1">${tileSvg(sk.id, true)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="au">AUTO</i><i class="pl">${PADLOCK}</i><b class="nm">${sk.short}</b></button>`
+    : `<button type="button" class="tp-slot sk${sk.id === 'dash' ? '' : ' locked'}" data-skill="${sk.id}" data-rank="${sk.id === 'dash' ? 1 : 0}" aria-label="${sk.name}, key ${slotLabel(sk.slot)}" tabindex="-1">${tileSvg(sk.id)}<i class="pp">${pipsOf(4).map(() => '<b></b>').join('')}</i><i class="tr"></i><i class="kn">${slotLabel(sk.slot)}</i><i class="pl">${PADLOCK}</i><b class="nm">${sk.short}</b></button>`;
   // a skill sits in its own slot (its `slot`, else the next free one); the rest are reserved
   const bySlot = {}; skills.forEach((sk, i) => { bySlot[sk.slot ?? i + 1] = sk; });
   const dashRow = bySlot[1] ?? { id: 'dash', name: 'Dash', slot: 1 };
@@ -503,6 +630,39 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   let counts = {}; try { counts = JSON.parse(storage?.getItem(HUD.storeKey) ?? '{}') ?? {}; } catch { counts = {}; }
   let lastBlips = 0, lay = null, shown = false, pingAt = null, pingRange = null, lastXp = null, gainT = null, upT = null, keyIds = '';
   const px = (v) => (v == null ? '' : `${Math.round(v)}px`);
+  // the sonar over Sail's chart dial (sonarFrame): the chart's map, her mark where Sail's boat mark is, the place line and DPT in its foot
+  const mapCv = sonar.querySelector('.mp'), ov = sonar.querySelector('.ov'), mk = sonar.querySelector('.mk'), placeEl = sonar.querySelector('.place'), depEl = sonar.querySelector('.dep');
+  let mf = null;
+  const f1 = (v) => v.toFixed(2);
+  // the map at the sonar's own scale and turn (its range at the 54 px ring, her heading up, centred), as the sonar always was
+  function paintMap(her, rangeM) {
+    let m = null;
+    const size = sonar.clientWidth;
+    if (map && her && size > 0) { try { m = map(mapCv, { x: her.x, z: her.z, heading: her.psi, size, rimM: rangeM * SONAR_BOX.c / SONAR_BOX.ring, up: 'head', at: 0.5 }) || null; } catch { m = null; } }
+    const ok = !!m && m.rimM > 0;
+    if (sonar.hasAttribute('data-map') !== ok) sonar.toggleAttribute('data-map', ok);
+    mf = ok ? sonarFrame(m, rangeM, her.psi) : null;
+    ov.setAttribute('transform', mf ? `translate(${f1(mf.cx)} ${f1(mf.cy)}) rotate(${f1(mf.rot)}) scale(${mf.k.toFixed(4)}) translate(-66 -66)` : '');
+    mk.setAttribute('transform', mf ? `translate(${f1(mf.cx)} ${f1(mf.cy)}) rotate(${f1(mf.rot)}) translate(-66 -66)` : '');
+    if (ok) { const a = -her.psi; sonar.querySelector('.nn').setAttribute('transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`); }   // north on the rim, upright
+    if (!ok) return;
+    sonar.dataset.mapM = String(Math.round(m.rimM)); sonar.dataset.rangeM = String(Math.round(rangeM)); sonar.dataset.up = m.up;
+    const pl = m.place ?? '', dp = depthText(m.depthM ?? 0);
+    if (placeEl.textContent !== pl) placeEl.textContent = pl;
+    if (depEl.textContent !== dp) depEl.textContent = dp;
+  }
+  // a tick just outside the range ring at a point of it (the sonar's frame: 55 to 62 px; over the map: 1 to 7 px out from its true radius)
+  function rimTick(x, y) {
+    const [px, py] = framePt(mf, x, y), cx = mf ? mf.cx : 66, cy = mf ? mf.cy : 66, dx = px - cx, dy = py - cy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    const b = mf ? 7 : 8;
+    return `x1="${(px + ux).toFixed(1)}" y1="${(py + uy).toFixed(1)}" x2="${(px + ux * b).toFixed(1)}" y2="${(py + uy * b).toFixed(1)}"`;
+  }
+  // a label on a small dark plate (the ping's words over the map)
+  function plate(rect, text, x, y, anchor, fs) {
+    const w = text.textContent.length * fs * 0.68 + 6, h = fs + 4, x0 = anchor === 'start' ? x - 3 : anchor === 'end' ? x - w + 3 : x - w / 2;
+    text.setAttribute('x', f1(x)); text.setAttribute('y', f1(y)); text.style.textAnchor = anchor;
+    rect.setAttribute('x', f1(x0)); rect.setAttribute('y', f1(y - fs * 0.86)); rect.setAttribute('width', f1(w)); rect.setAttribute('height', f1(h));
+  }
   const api = {
     el: { sonar, row, legend, xp: xpEl },
     get counts() { return { ...counts }; },
@@ -515,8 +675,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       for (const e of [depthEl, sonar]) if (e) for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) e.style[k] = '';
       row.style.left = px(L.skills.left); row.style.bottom = px(L.skills.bottom); row.style.gap = px(L.skills.gap);
       row.toggleAttribute('data-tablet', !!L.tablet);
-      Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28; g.style.left = `${Math.round(L.skills.left + i * (L.skills.slot + L.skills.gap) + (L.skills.slot - w) / 2)}px`; g.style.bottom = `${Math.round(L.xp && xpEl ? L.xp.growBottom : L.skills.bottom + L.skills.slot + 6)}px`; });
-      for (const s of row.querySelectorAll('.tp-slot')) { s.style.width = px(L.skills.slot); s.style.height = px(L.skills.slot); }
+      Object.values(growBtns).forEach((g, i) => { const w = L.tablet ? 32 : 28, bx = slotBox(L.skills, i); g.style.left = `${Math.round(bx.left + (bx.size - w) / 2)}px`; g.style.bottom = `${Math.round(L.xp && xpEl ? L.xp.growBottom : L.skills.bottom + L.skills.slot + 6)}px`; });
+      [...row.querySelectorAll('.tp-slot')].forEach((s, i) => { const bx = slotBox(L.skills, i); s.style.width = px(bx.size); s.style.height = px(bx.size); s.style.marginLeft = L.skills.split != null && i === L.skills.split ? px(L.skills.extra) : ''; s.style.marginTop = bx.size < L.skills.slot ? px(L.skills.slot - bx.size) : ''; });
       if (xpEl && L.xp) {
         const X = L.xp, right = X.bar.left + X.bar.width, bar = xpEl.querySelector('.bar');
         Object.assign(xpEl.style, { left: px(X.badge.left), bottom: px(X.badge.bottom), width: px(right - X.badge.left), height: px(X.badge.size) });
@@ -530,11 +690,12 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     // each frame: t (s), skill states by id, the sonar's input (her, the boats, the corners' and the locked ids, seen(b, d)), hidden
     // ping (the RPG's Sonar, while its marks last): { rangeM, marks: [{ a }] (a: rad clockwise from her heading), at, until (s, her
     // clock), has(id) (the boat is marked) }: the dial rescales to its range and draws the marked boats (pingBlips)
-    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null } = {}) {
+    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null, curious = () => false } = {}) {
       for (const s of row.querySelectorAll('.tp-slot.sk')) {
         // the RPG: a locked slot keeps the empty slot's look (its glyph at 25 %); an unlocked skill with no state yet reads ready;
         // a free trial running or cooling shows its ring as an unlocked one would
         const st = states[s.dataset.skill], trial = s.classList.contains('trial'), busy = trial && !!st && st.phase !== 'ready';
+        const on = !!st?.on && !s.classList.contains('locked'); if (s.hasAttribute('data-on') !== on) s.toggleAttribute('data-on', on);   // a passive at work (Nimble turning tighter than her base)
         if (s.hasAttribute('data-busy') !== busy) s.toggleAttribute('data-busy', busy);
         const look = s.classList.contains('locked') ? (busy ? slotLook(st) : trial ? TRIAL_LOOK : LOCKED_LOOK) : slotLook(st ?? (rpg ? READY : null));
         if (s.dataset.ink !== look.ink) s.dataset.ink = look.ink;
@@ -551,13 +712,15 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       lastBlips = t;
       const R = 54, g = sonar.querySelector('.bls'), pinged = !!ping && typeof ping.has === 'function';
       sonar.toggleAttribute('data-ping', pinged);
+      paintMap(her, pinged ? ping.rangeM : HUD.sonar.rangeM);
       g.innerHTML = pinged ? '' : sonarBlips(her, boats, { targetId, lockId, seen }).map((b) => {
-        const x = 66 + b.u * R, y = 66 - b.v * R, r = (b.rot / DEG).toFixed(0), tg = b.target ? ' data-t=""' : '';
+        const [x, y] = framePt(mf, 66 + b.u * R, 66 - b.v * R), r = (b.rot / DEG + (mf?.rot ?? 0)).toFixed(0), tg = b.target ? ' data-t=""' : '';
         const G = blipGlyph(b.kind), at = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})`;
         const shape = `<path class="bl${G.hollow ? ' o' : ''}"${tg} data-shape="${G.shape}" d="${blipPath(G.shape)}" transform="${at} scale(${G.s})"/>`;
         const tick = b.seen ? `<path d="M0 7v3" stroke-width="1.2" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})" style="stroke:rgb(var(--lk-cream) / .8)"/>` : '';
         const ring = b.lock ? `<circle class="lk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${G.shape === 'ring' ? 11 : 7}"/>` : '';
-        return `<g data-id="${b.id}" data-kind="${b.kind}">${shape}${tick}${ring}</g>`;
+        const q = curious(b.id) ? `<text class="pq" x="${(x + 7).toFixed(1)}" y="${(y - 5).toFixed(1)}">?</text>` : '';   // skills v2's Lure: a curious boat's "?"
+        return `<g data-id="${b.id}" data-kind="${b.kind}"${q ? ' data-curious=""' : ''}>${shape}${tick}${ring}${q}</g>`;
       }).join('');
       sonar.dataset.blips = String(g.childElementCount);
       // the ping on the dial: the rings and their labels at its range, the wave once per ping, a blip per marked boat (type-coded,
@@ -566,12 +729,16 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       let rimTicks = '', P = [];
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
+        { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
+        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim (under HIDDEN when she is hidden, never over it), the range on its ring's west edge (the half range's label is on the east), each on a plate
+          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, hidden ? HUD.sonar.foundHiddenY : 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx - mf.k * R + 2, mf.cy + 3.5, 'start', 10); }
+          else { fd.setAttribute('x', '66'); fd.setAttribute('y', '88'); fd.style.textAnchor = ''; l2.setAttribute('x', '66'); l2.setAttribute('y', '123.5'); l2.style.textAnchor = ''; } }
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }
         P = pingBlips(her, boats, ping, t, { reduced: rm });
-        pb.innerHTML = P.map((b) => (b.out
-          ? `<line class="rm" data-id="${b.id}" x1="${(66 + (b.x - 66) * 55 / R).toFixed(1)}" y1="${(66 + (b.y - 66) * 55 / R).toFixed(1)}" x2="${(66 + (b.x - 66) * 62 / R).toFixed(1)}" y2="${(66 + (b.y - 66) * 62 / R).toFixed(1)}" style="opacity:${b.on ? b.op : 0}"/>`
-          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>`)).join('');
+        pb.innerHTML = P.map((b) => { const [bx, by] = framePt(mf, b.x, b.y), rt = (b.rot + (mf?.rot ?? 0)).toFixed(0); return b.out
+          ? `<line class="rm" data-id="${b.id}" ${rimTick(66 + (b.x - 66) * 54 / R, 66 + (b.y - 66) * 54 / R)} style="opacity:${b.on ? b.op : 0}"/>`
+          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${rt}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>${curious(b.id) ? `<text class="pq" x="${(bx + 7).toFixed(1)}" y="${(by - 5).toFixed(1)}">?</text>` : ''}`; }).join('');
         sonar.dataset.pinged = String(P.filter((b) => !b.out).length);
         sonar.dataset.lit = String(P.filter((b) => b.on).length);
         rimTicks = String(P.filter((b) => b.out).length);
@@ -581,7 +748,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         sonar.dataset.pinged = '0'; sonar.dataset.lit = '0';
         // an older caller's ping (no has): a tick at each marked boat's bearing
         const marks = ping?.marks ?? [];
-        rim.innerHTML = marks.map((m) => { const sx = Math.sin(m.a), cy = Math.cos(m.a); return `<line class="rm" x1="${(66 + 55 * sx).toFixed(1)}" y1="${(66 - 55 * cy).toFixed(1)}" x2="${(66 + 62 * sx).toFixed(1)}" y2="${(66 - 62 * cy).toFixed(1)}"/>`; }).join('');
+        rim.innerHTML = marks.map((m) => `<line class="rm" ${rimTick(66 + 54 * Math.sin(m.a), 66 - 54 * Math.cos(m.a))}/>`).join('');
         rimTicks = String(marks.length);
       }
       if (pinged && rim.childElementCount) rim.innerHTML = '';

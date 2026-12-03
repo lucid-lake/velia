@@ -100,8 +100,9 @@ try {
   await page.waitForTimeout(1500);
   const big = await page.evaluate(() => {
     const c = window.__velia.m4.ui.services.get('liveChart'), cv = document.querySelector('.lk-livechart canvas'), r = cv.getBoundingClientRect();
-    // the track's four inks fade 0.305, 0.43, 0.555, 0.68 (liveChart.js); other 1.2 px strokes (the boat's mark) draw after them
-    const ladder = (q) => { const a = +/,\s*([\d.]+)\)$/.exec(q.style)?.[1]; return [0.305, 0.43, 0.555, 0.68].some((v) => Math.abs(a - v) < 0.008); };
+    // the track's four cream inks fade 0.455, 0.58, 0.705, 0.83 (liveChart.js: I(ta + 0.15) over its navy edge, the sunlit chart's);
+    // other 1.2 px strokes (the boat's mark) draw after them
+    const ladder = (q) => { const a = +/,\s*([\d.]+)\)$/.exec(q.style)?.[1]; return [0.455, 0.58, 0.705, 0.83].some((v) => Math.abs(a - v) < 0.008); };
     const strokes = window.__rec.filter((q) => q.cv === cv && q.w === 1.2 && ladder(q));
     const last = strokes.slice(-4);   // the newest redraw: its four parts
     const pts = last.flatMap((q) => q.pts.map(([x, y]) => [r.left + x, r.top + y]));

@@ -51,6 +51,18 @@ function tone(ctx, out, when, f0, f1, dur, level, type = 'sine') {
   o.connect(g).connect(out); o.start(when); o.stop(when + dur + 0.02);
 }
 
+// the paddle-wheeler's horn (the committee boat's air horn, v2/regatta/horn.js, pitched down for a 46 m steamer): two detuned
+// reeds through a horn bell, one long blast and a short one
+export const PADDLE_HORN = Object.freeze({ f: Object.freeze([131, 156]), bell: 380, blasts: Object.freeze([[0, 1.5], [1.85, 0.5]]), gain: 0.32 });
+function paddleHorn(ctx, out, when, H = PADDLE_HORN) {
+  for (const [t0, dur] of H.blasts) {
+    const t = when + t0, env = new GainNode(ctx, { gain: 0 }), bell = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: H.bell, Q: 1.3 }), lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1800 });
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(H.gain, t + 0.06); env.gain.setValueAtTime(H.gain, t + dur - 0.08); env.gain.linearRampToValueAtTime(0, t + dur);
+    for (const f of H.f) { const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: f }); o.connect(bell); o.start(t); o.stop(t + dur + 0.02); }
+    bell.connect(lp).connect(env).connect(out);
+  }
+}
+
 // one event's voice: a short graph of nodes that frees itself
 export function voice(ctx, out, e, when, { gain = 1, pan = 0, seed = 1 } = {}) {
   const r = mulberry32((Math.imul(seed | 0, 2654435761) ^ Math.round((e.x ?? 0) * 13 + (e.z ?? 0) * 7)) >>> 0);
@@ -118,6 +130,7 @@ export function voice(ctx, out, e, when, { gain = 1, pan = 0, seed = 1 } = {}) {
       else if (m === 'wood') { tone(ctx, bus, when, 170, 95, 0.22, 0.34 * k); tone(ctx, bus, when, 330, 300, 0.12, 0.1 * k); noiseVoice(ctx, bus, when, [{ type: 'bandpass', f: 700, q: 1.8 }], [[0.004, 0.25 * k], [0.08, 0]], r() * 2); }
       else { tone(ctx, bus, when, 230, 120, 0.2, 0.3 * k); tone(ctx, bus, when, 540, 500, 0.16, 0.07 * k); noiseVoice(ctx, bus, when, [{ type: 'bandpass', f: 1300, q: 1.2 }], [[0.004, 0.22 * k], [0.07, 0]], r() * 2); }
       tone(ctx, bus, when, 80, 45, 0.3, 0.3 * k);
+      if (e.boat === 'paddle') paddleHorn(ctx, bus, when + 0.55);   // the paddle-wheeler's skipper leans on the horn
       if (!rise && m !== 'shell') {
         // the creak: a slow squeak of the hull and rig under load, then the sails flapping as the boat heels
         const f0 = 170 + 40 * r();
@@ -156,10 +169,12 @@ export function voice(ctx, out, e, when, { gain = 1, pan = 0, seed = 1 } = {}) {
       break;
     }
     case 'ping': {
-      // the Sonar (the RPG): one low ping (the lock note's family, longer), then a faint echo per boat, later and softer by distance
-      tone(ctx, bus, when, 196, 188, 0.9, 0.22);
-      tone(ctx, bus, when, 392, 380, 0.5, 0.05);
-      for (const d of e.echoes ?? []) { const at = 0.35 + d / 700; tone(ctx, bus, when + at, 190, 184, 0.35, 0.07 * Math.min(1, 120 / Math.max(60, d))); }
+      // the Sonar (skills v2): one deep ping, then a soft "tik" as the ring reaches each boat (e.ticks: at most 8, the nearest; a small
+      // hull ticks higher), so the count is heard; an older caller's echoes (distances) still sound as faint echoes
+      tone(ctx, bus, when, 150, 138, 1.1, 0.24);
+      tone(ctx, bus, when, 300, 290, 0.6, 0.05);
+      if (e.ticks) for (const k of e.ticks) { const f = k.small ? 2400 : 1500; tone(ctx, bus, when + k.at, f, f * 0.92, 0.035, 0.06); noiseVoice(ctx, bus, when + k.at, [{ type: 'bandpass', f: f * 1.6, q: 3 }], [[0.003, 0.05], [0.04, 0]], r() * 2); }
+      else for (const d of e.echoes ?? []) { const at = 0.35 + d / 700; tone(ctx, bus, when + at, 190, 184, 0.35, 0.07 * Math.min(1, 120 / Math.max(60, d))); }
       break;
     }
     case 'surge': {

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG } from '../towns/buildings.js';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG, TOWER_LOOK, TOWER_ROLE, sigOf, coloursOf, SIGN_LAKE } from '../towns/buildings.js';
 import { packBuildings, inputs, sameContent, southLights, RULES, lakeward } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
@@ -59,11 +59,11 @@ test('the shipped sets are a fresh pack of OSM\'s footprints (decoded content, r
   assert.equal(L.count, want.count); assert.deepEqual(Array.from(L.data), Array.from(want.data));
 });
 
-test('the sets: a bay start loads the lake set only; a start in the south box loads the south too (the owner\'s per-region rule)', () => {
-  assert.deepEqual(setsFor(1200, -1050), ['lake'], 'Emerald Bay');
-  assert.deepEqual(setsFor(300, -400), ['lake']);
-  assert.deepEqual(setsFor(11800, -875), ['lake', 'south'], 'the Ski Run pin');
-  assert.deepEqual(setsFor(NaN, NaN), ['lake']);
+test('the sets: a bay start loads the lake set only (and the towers\' small set, last); a start in the south box loads the south too (the per-region rule)', () => {
+  assert.deepEqual(setsFor(1200, -1050), ['lake', 'towers'], 'Emerald Bay');
+  assert.deepEqual(setsFor(300, -400), ['lake', 'towers']);
+  assert.deepEqual(setsFor(11800, -875), ['lake', 'south', 'towers'], 'the Ski Run pin');
+  assert.deepEqual(setsFor(NaN, NaN), ['lake', 'towers']);
   // the lake set stays small (the bay's own buildings, the big ones round the lake, the gondola); the south its region's detail
   const lake = decodeBuildings(shipped(SETS.lake.file)), south = decodeBuildings(shipped(SETS.south.file));
   assert.ok(lake.count > 1500 && lake.count < 3000, `lake ${lake.count}`);
@@ -156,6 +156,45 @@ test('the landmarks: the Stateline high-rises at their sources\' heights, the go
   const hulls = S.filter((r) => r.kind === KIND.hull);
   assert.equal(hulls.length, 0, `${hulls.length} boats (Lakeside Marina's are the harbour's)`);
   for (const b of hulls) { assert.ok(I.heightAt(b.x, b.z) < -1.1, 'afloat'); assert.ok(b.y < 0 && b.y + b.h > 0.5, 'her freeboard over the water'); }
+});
+
+test('the Stateline towers: four looks on four towers, their massing in the towers set (glass bays, fins, balconies, crown boxes), no words', () => {
+  const lake = decodeBuildings(shipped(SETS.lake.file)), tw = decodeBuildings(shipped(SETS.towers.file));
+  const all = (D) => Array.from({ length: D.count }, (_, i) => ({ ...D.rec(i), i }));
+  const towers = all(lake).filter((r) => sigOf(r)), parts = all(tw);
+  assert.ok(towers.every((r) => r.kind === KIND.high && r.cls === CLASS.far && r.mode === MODE.foot));
+  assert.deepEqual(towers.map(sigOf).sort(), [1, 2, 3, 4], 'one tower a look');
+  // the two tallest (19 and 18 floors) are the glass tower and the concrete one
+  const byH = towers.slice().sort((a, b) => b.h - a.h);
+  assert.equal(TOWER_LOOK[sigOf(byH[0])].curtain, 1, 'the tallest is the glass curtain wall');
+  assert.equal(TOWER_LOOK[sigOf(byH[1])].curtain, 0);
+  const role = (r) => r.facade & 15, of = (s) => parts.filter((r) => sigOf(r) === s);
+  assert.ok(parts.every((r) => r.kind === KIND.mid && r.mode === MODE.foot && sigOf(r) >= 1 && r.cls === CLASS.far));
+  // 1: glass bays turned 45° round all four walls; 2: fins on its two end walls; 3: four balcony stacks; each one crown box
+  const turned = of(1).filter((r) => role(r) === TOWER_ROLE.windows && Math.abs(((r.yaw - byH[0].yaw) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4) < 0.03);
+  assert.ok(turned.length >= 40, `${turned.length} glass bays`);
+  assert.ok(of(2).filter((r) => role(r) === TOWER_ROLE.solid && r.wid < 1).length >= 24, 'fins');
+  assert.equal(of(3).filter((r) => role(r) === TOWER_ROLE.balcony).length, 4);
+  for (const s of [1, 2, 3, 4]) {
+    const t = towers.find((r) => sigOf(r) === s), crown = of(s).filter((r) => role(r) === TOWER_ROLE.crown);
+    assert.equal(crown.length, 1, `look ${s}: one crown box`);
+    assert.ok(crown[0].y > t.y && crown[0].y - (t.y - t.h) < 80, `look ${s}: its crown box over the roof, under 80 m`);
+    assert.ok(Math.abs((t.y - t.h) - (crown[0].y - crown[0].h)) < 0.01, 'one floor level for the tower and its parts');
+    for (const r of [t, ...of(s)]) { const hex = TOWER_LOOK[s].wall; assert.deepEqual(coloursOf(r, r.i).wall, [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]); }
+  }
+  // the looks carry numbers only (no name, word or mark), each a sign panel and a night light
+  for (const look of TOWER_LOOK.slice(1)) {
+    for (const v of Object.values(look)) assert.ok(typeof v === 'number' || Array.isArray(v), 'numbers only');
+    assert.equal(look.sign.length, 3); assert.ok(look.sign[0] >= 10 && look.sign[1] >= 4, 'a sign panel of a real one\'s size');
+    assert.ok(look.signGain > 0 && Math.max(...look.signN) > 0, 'lit at night');
+  }
+  assert.ok(Math.abs(Math.hypot(...SIGN_LAKE.dir) - 1) < 0.01 && SIGN_LAKE.dir[0] < 0, 'the signs face west, to the lake');
+  // the crowns and signs are lamps too (their glow and streaks on the water): a red, a gold, a blue among the south's lights
+  const SL = southLights(I), cols = [];
+  for (let i = 0; i < SL.count; i++) cols.push(Array.from(SL.data.subarray(i * 8 + 3, i * 8 + 6)));
+  assert.ok(cols.some(([r, g, b]) => r > 0.9 && g < 0.15 && b < 0.15), 'a red sign');
+  assert.ok(cols.some(([r, g, b]) => b > 0.9 && r < 0.3), 'a blue crown');
+  assert.ok(cols.some(([r, g, b]) => r > 0.9 && g > 0.5 && g < 0.7 && b < 0.3), 'a gold crown');
 });
 
 test('the south\'s night lights: the towers\' facades and the docks, a few hundred glows; none on the bay', () => {

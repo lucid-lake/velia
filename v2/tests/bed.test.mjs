@@ -30,10 +30,10 @@ test('the shelf look: tint × gain in the shallows, exactly 1 by the deep, monot
   const s0 = bodyTint(0), s3 = bodyTint(3);
   assert.deepEqual(s0, TINT_SHELF); assert.deepEqual(s3, s0, 'flat inside shelfM');
   assert.ok(TINT_SHELF[1] > TINT_SHELF[0] && TINT_SHELF[2] > TINT_SHELF[0], 'a teal shelf under v2\'s white light');
-  // owner, 2026-11-13: no tint past the shelf; every depth from deepM (16 m) down is v2's own navy (round 4's mid tint removed)
-  for (const d of [16, 18, 25, 40, 60, 200]) for (const c of bodyTint(d)) assert.ok(Math.abs(c - 1) < 1e-9, `the body is v2's own at ${d} m`);
+  // owner, 2026-11-13: no tint past the shelf; every depth from the tint's end (19 m since the clear-water round) down is v2's own navy
+  for (const d of [19, 25, 40, 60, 200]) for (const c of bodyTint(d)) assert.ok(Math.abs(c - 1) < 1e-9, `the body is v2's own at ${d} m`);
   let prev = s0;
-  for (let d = WATER_LOOK.shelfM; d <= WATER_LOOK.deepM; d += 0.5) { const s = bodyTint(d); for (let c = 0; c < 3; c++) assert.ok(Math.sign(s[c] - prev[c]) * Math.sign(1 - s0[c]) >= 0, `channel ${c} runs toward 1 at ${d} m`); prev = s; }
+  for (let d = WATER_LOOK.shelfM; d <= 20; d += 0.5) { const s = bodyTint(d); for (let c = 0; c < 3; c++) assert.ok(Math.sign(s[c] - prev[c]) * Math.sign(1 - s0[c]) >= 0, `channel ${c} runs toward 1 at ${d} m`); prev = s; }
   // the near weight: all of it at a sharp near pixel, none past the blur or the depth; a rough surface blurs a deep bed sooner
   assert.equal(nearWeight(0.05, 2), 1); assert.equal(nearWeight(1.0, 2), 0); assert.equal(nearWeight(0.05, 30), 0);
   assert.ok(nearWeight(0.1, 10, 0.03) < nearWeight(0.1, 10, 0.0005), 'a rough surface blurs the bed');
@@ -55,17 +55,17 @@ test('the plain column\'s bed past the shelf (owner, 2026-11-13: the water past 
   for (const d of [25, 40, 60]) assert.deepEqual(plainAlbedo(d), SILT.albedo, `silt at ${d} m`);
   let prev = plainAlbedo(SILT.band[0]);
   for (let d = SILT.band[0]; d <= SILT.band[1]; d += 0.5) { const a = plainAlbedo(d); for (let c = 0; c < 3; c++) assert.ok(a[c] <= prev[c] + 1e-12, `channel ${c} falls toward the silt at ${d} m`); prev = a; }
-  // the shelf tint ends at 16 m: from there down nothing lifts the column but the sand's fading share
-  for (const d of [16, 20, 30, 60]) for (const c of bodyTint(d)) assert.equal(c, 1);
+  // the shelf tint ends at 19 m: from there down nothing lifts the column but the sand's fading share
+  for (const d of [19, 20, 30, 60]) for (const c of bodyTint(d)) assert.equal(c, 1);
 });
 
-test(': the photos\' look: a greener shelf held to 9 m, mossy dark boulders, their far mean darkens a rocky shallows only', () => {
+test(': the photos\' look: a greener shelf held to 9 m, granite boulders, their far mean darkens a rocky shallows only', () => {
   assert.ok(TINT_SHELF[1] > TINT_SHELF[2], 'the shelf is green-teal (green over blue), as the photos\' sand under 2-6 m');
-  for (const d of [0, 4, 8.9]) assert.deepEqual(bodyTint(d), TINT_SHELF, `the teal holds at ${d} m`);
-  assert.ok(bodyTint(12)[2] > TINT_SHELF[2] && bodyTint(12)[2] < 1, 'turning to the navy between 9 and 16 m');
-  // the boulders are darker and greener than the sand (the photos: 0.6-0.8 of the sand's level, green over blue)
+  for (const d of [0, 4, 8.9, 10.9]) assert.deepEqual(bodyTint(d), TINT_SHELF, `the teal holds at ${d} m`);
+  assert.ok(bodyTint(14)[2] > TINT_SHELF[2] && bodyTint(14)[2] < 1, 'turning to the navy between 11 and 19 m');
+  // the boulders are darker than the sand on the mean (wet granite, a film on some tops, a few dark stones), never blue
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(ROCK_MEAN) < 0.6 * lum(BED.mean) && ROCK_MEAN[1] > ROCK_MEAN[2], 'mossy, darker than the sand');
+  assert.ok(lum(ROCK_MEAN) < 0.9 * lum(BED.mean) && ROCK_MEAN[1] > ROCK_MEAN[2], 'granite, darker than the sand');
   // the far mean: a rocky shallows darker than the flats, the same sand by the boulders' depth limit, the lite path in between
   assert.ok(lum(bedMean(4, { rocky: 1 })) < lum(bedMean(4, { rocky: BIG.flats })));
   assert.ok(lum(bedMean(4, { big: false })) < lum(BED.mean) && lum(bedMean(4, { big: false })) > lum(bedMean(4, { rocky: 1 })));

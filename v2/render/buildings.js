@@ -12,7 +12,8 @@
 // houses (HOUSE): overhanging eaves and rakes with fascia and soffit, an L wing, a chimney, lap siding, corner boards, a stone
 // foundation, framed windows and a door, shingle or metal roofs, the eave's shadow, warm lit windows at night. The big blocks:
 // v1's walls and the high-rises' facades, a framed window grid, a coping band (dark glass by day; lit by a share of windows at
-// night, the high-rises brightest). Desktop and tablet only (src/core/features.js buildings; buildingsTier lite: the far mesh
+// night, the high-rises brightest). The four Stateline casino towers each their own (TOWER_LOOK: the walls' colour and
+// material, the window rhythm, a crown band, a blank sign panel toward the lake, their night lights; no brand drawn). Desktop and tablet only (src/core/features.js buildings; buildingsTier lite: the far mesh
 // everywhere).
 //
 //   const BD = createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow, terrain, hdrTarget, msaa, depthFormat, errors })
@@ -24,7 +25,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { inflate } from '../terrain/decode.js';
-import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, STYLE, hash } from '../towns/buildings.js';
+import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, STYLE, hash, TOWER_LOOK, SIGN_LAKE, TOWER_ROLE } from '../towns/buildings.js';
 
 export const BUILDING_FILES = Object.freeze(Object.fromEntries(Object.values(SETS).map((s) => [s.id, new URL(`../assets/towns/${s.file}`, import.meta.url)])));
 // the look: the big blocks' window grid (m), the panes' share of a cell, the glass, the night's radiance of a lit window (HDR,
@@ -259,7 +260,12 @@ ${SUN_HORIZON_WGSL}
   let rid = IDX[k]; let q = INST[rid];
   let mode = (u32(q.c.y) >> 4u) & 3u;
   if (mode == ${MODE.abs}u) { G[k] = vec2f(q.a.y, q.a.y + q.b.z); return; }
-  if (mode == ${MODE.foot}u) { G[k] = vec2f(terrainHeight(q.a.x, q.a.z) - ${GROUND.footSink.toFixed(2)}, q.a.y); return; }
+  if (mode == ${MODE.foot}u) {
+    let fb = terrainHeight(q.a.x, q.a.z) - ${GROUND.footSink.toFixed(2)}; G[k] = vec2f(fb, q.a.y);
+    // a Stateline tower's boxes (a look in the facade's high nibble): the sun over the horizon too, as a grounded box's
+    if (((u32(q.c.y) >> 12u) & 15u) > 0u) { SV[k] = vec2f(sunOverHorizon(q.a.x, q.a.z, fb + 1.5, GPU_.sun), sunOverHorizon(q.a.x, q.a.z, q.a.y, GPU_.sun)); }
+    return;
+  }
   let ca = cos(q.a.w); let sa = sin(q.a.w); let hl = q.b.x * 0.5; let hw = q.b.y * 0.5;
   var y0 = 1e9; var y1 = -1e9; var ym = 0.0;
   for (var c = 0; c < 4; c++) {
@@ -284,6 +290,17 @@ ${SUN_HORIZON_WGSL}
   SV[k] = vec2f(sunOverHorizon(q.a.x, q.a.z, base + 1.5, GPU_.sun), sunOverHorizon(q.a.x, q.a.z, top, GPU_.sun));
 }`;
 
+// the Stateline towers' looks (v2/towns/buildings.js TOWER_LOOK) as WGSL: one struct a look, the colours linear, the night's
+// lights × LOOK.winRad × their gain
+const f3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
+const lit3 = (a, g) => f3(a.map((x) => x * g * LOOK.winRad));
+const TOWER_WGSL = `struct TL { band: vec3f, glass: vec3f, crown: vec3f, crownN: vec3f, signDay: vec3f, signN: vec3f, wash: vec3f, pane: vec4f, sign: vec3f, curtain: f32, colM: f32, facet: f32, pier: f32, crownM: f32, strip: f32 }
+fn towerLook(i: u32) -> TL {
+  let a = array<TL, ${TOWER_LOOK.length}>(${TOWER_LOOK.map((L) => (L ? `TL(${v3(hexLin(L.band))}, ${v3(hexLin(L.glass))}, ${v3(hexLin(L.crown))}, ${lit3(L.crownN, L.crownGain)}, ${v3(hexLin(L.signDay))}, ${lit3(L.signN, L.signGain)}, ${lit3(L.wash, L.washGain)}, vec4f(${L.pane.map((x) => x.toFixed(3)).join(', ')}), ${f3(L.sign)}, ${L.curtain.toFixed(1)}, ${L.colM.toFixed(2)}, ${L.facet.toFixed(3)}, ${L.pier.toFixed(3)}, ${L.crownM.toFixed(2)}, ${L.strip.toFixed(1)})`
+    : 'TL(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec4f(0.0), vec3f(0.0), 0.0, 3.0, 0.0, 0.0, 0.0, 0.0)')).join(',\n    ')});
+  return a[min(i, ${TOWER_LOOK.length - 1}u)];
+}`;
+
 export const BUILDINGS_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -304,6 +321,7 @@ ${INST_STRUCT}
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 fn unpackRGB(w: u32) -> vec3f { return srgbToLin(vec3f(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u)) / 255.0); }
 ${HASH_WGSL}
+${TOWER_WGSL}
 fn desat(c: vec3f, k: f32) -> vec3f { return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), k); }
 fn yardH(k: u32, i: u32) -> f32 { let a = GY[3u * k + i / 4u]; let j = i % 4u; return select(select(select(a.w, a.z, j == 2u), a.y, j == 1u), a.x, j == 0u); }
 struct VI { @location(0) p: vec4f, @location(1) n: vec4f }
@@ -340,12 +358,16 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let wC = vec2f(sgn * (len * 0.5 - wW * 0.5), (mCz + wid * 0.5) * 0.5);
   let hasC = house && pitched && len > 5.0 && hr(rid, 5u) < ${HOUSE.chimneyShare.toFixed(2)} && style != ${STYLE.motel}u && style != ${STYLE.condo}u;
   let plant = isBld && !house && !pitched && len > 12.0 && wid > 10.0;   // a big block's rooftop plant (the chimney block)
-  let e = yardM(rid, kind);
+  // a Stateline tower's look (TOWER_LOOK) and its part's role (TOWER_ROLE)
+  let sig = select(0u, (flags >> ${8 + 4}u) & 15u, kind == ${KIND.high}u || kind == ${KIND.mid}u);
+  let role = select(0u, (flags >> 8u) & 15u, kind == ${KIND.mid}u && sig > 0u);   // TOWER_ROLE (the tower's own box: windows)
+  let e = select(yardM(rid, kind), 0.0, sig > 0u);   // (a tower's boxes stand on its podium: no yard)
   var BL = len; var BW = mW; var BR = mRoof; var en = 1.0;
   if (blk == 1u) { BL = wL; BW = wW; BR = pitch * wW * 0.5; en = select(0.0, 1.0, hasL); }
   if (blk == 2u) {
     BL = select(0.9, len * mix(0.15, 0.3, hr(rid, 16u)), plant); BW = select(0.7, wid * mix(0.2, 0.35, hr(rid, 17u)), plant); BR = 0.0;
     en = select(0.0, 1.0, hasC || plant);
+    if (sig > 0u) { en = 0.0; }   // a tower's plant is its own parts
   }
   var mx = v.p.x * BL; var mz = v.p.z * BW;
   if ((code & ${CODE.pushX}u) != 0u) { mx += sign(v.p.x) * ohx; }
@@ -437,13 +459,14 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // (512 is the lake's wall: the −z wall, or on a lake end the −x end wall and its gable)
   let lakeWall = select(blk == 0u && wallPart && v.n.z < -0.5, blk == 0u && (wallPart || part == ${PART.gable}u) && v.n.x < -0.5, lakeEnd);
   let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH);
-  o.info = vec4f(f32(mat), f32(kind + 16u * style + faceBits), lit, hb);
+  // a Stateline tower's look in the style's place (a big block has no style)
+  o.info = vec4f(f32(mat), f32(kind + 16u * (style + sig) + faceBits), lit, hb);
   // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
   let doorX = -sgn * len * mix(0.05, 0.25, hr(rid, 12u));
   let frontOrYard = (blk == 0u && wallPart && v.n.z > 0.5) || part == ${PART.apron}u;
   var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
   if (house && roofPart) { door = 0.5 * BW * sqrt(1.0 + pitch * pitch); }   // a roof: its slope's length from the ridge to the walls' line
-  o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(0.0, oh, pitched));
+  o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(select(0.0, oh, pitched), -1.0 - f32(role), sig > 0u));   // (ex.w −1 − role: a tower's box)
   o.sv = vec4f(SV[k], g.x, g.y);
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
@@ -466,7 +489,8 @@ ${SHORE_LIGHT_WGSL}
   var A = v.alb; var emit = vec3f(0.0); var rough = ${LOOK.rough.toFixed(2)}; var metal = 0.0; var ao = 1.0; var sunVis = 1.0; var specK = 1.0;
   let night = 1.0 - smoothstep(${LOOK.nightSin[1].toFixed(3)}, ${LOOK.nightSin[0].toFixed(3)}, s.y);
   let id = floor(hb * 997.0);
-  if (mat == 2u) {
+  let kc0 = u32(v.info.y + 0.5); let sig = select(0u, (kc0 >> 4u) & 15u, mat == 2u);
+  if (mat == 2u && sig == 0u) {
     // a big block: a ground floor of its own (stone and shop glass under a canopy line), then storeys of 3.2 m with a slab band
     // and its shadow, balconies' rails on about half, piers between recessed window bays; muted colours (no pure white)
     let yg = v.wl.y - v.ex.x;
@@ -523,6 +547,79 @@ ${SHORE_LIGHT_WGSL}
       emit = vec3f(1.0, 0.72, 0.45) * (${LOOK.winRad.toFixed(4)} * gain * night) * (lit * gWin + 0.8 * gf * mix(0.6, shop, sharp));
     }
     ao *= 0.7 + 0.3 * smoothstep(0.0, 1.5, v.wl.y);
+  }
+  if (sig > 0u) {
+    // a Stateline tower's box (TOWER_LOOK; its role, TOWER_ROLE, in ex.w): its walls, the floor-and-window grid, the crown band,
+    // a blank sign panel on the crown box's walls toward the lake, the night's lights. The grid is box-filtered per axis (band:
+    // the pixel's coverage), so the floors' lines still read at 2 to 3 px a floor (a 63 m tower 1.9 km off) and fade to their
+    // mean, never shimmering, below that
+    let L = towerLook(sig);
+    let role = u32(-v.ex.w - 1.0 + 0.5);
+    let solid = role == ${TOWER_ROLE.solid}u; let crownBox = role == ${TOWER_ROLE.crown}u; let balc = role == ${TOWER_ROLE.balcony}u;
+    let yg = v.wl.y - v.ex.x;
+    let fwx = max(fwidth(v.wl.x), 1e-4); let fwy = max(fwidth(v.wl.y), 1e-4);
+    let colM = select(L.colM, 3.0, balc);
+    let cx = v.wl.x / colM; let fxc = fract(cx); let cxi = floor(cx);
+    let fy = (yg - 4.0) / ${LOOK.floorM.toFixed(2)}; let fyy = fract(fy); let fl = floor(fy);
+    let px = fwx / colM; let py = fwy / ${LOOK.floorM.toFixed(2)};   // the pixel's share of a bay and of a floor
+    let sx = 1.0 - smoothstep(0.35, 0.9, px); let sy = 1.0 - smoothstep(0.35, 0.9, py);   // each axis to its mean as it shrinks
+    let wx = px * 0.5; let wy = py * 0.5;
+    let crownB = smoothstep(L.crownM + fwy, L.crownM - fwy, v.wl.w);   // the top band under the coping
+    let upper = smoothstep(-fwy, fwy, yg - 4.0) * (1.0 - crownB) * select(1.0, 0.0, solid || crownBox);
+    let pane = select(L.pane, vec4f(0.08, 0.92, 0.32, 0.86), balc);
+    let inX = mix(pane.y - pane.x, band(fxc, pane.x, pane.y, wx), sx);
+    let inY = mix(pane.w - pane.z, band(fyy, pane.z, pane.w, wy), sy);
+    let gWin = inX * select(inY, 1.0, L.strip > 0.5) * upper;
+    let pid = hash2(vec2f(cxi * 1.3 + id, fl * 2.7 + 11.0));   // a pane's own number: blinds, its tint, its tilt
+    // broad weathering, and on a solid wall dirt streaks run down under the windows' sills
+    A *= 0.92 + 0.14 * vnoise(v.wl.xy * vec2f(0.1, 0.05) + id);
+    if (L.curtain < 0.5) { A *= mix(1.0, 0.86 + 0.18 * vnoise(vec2f(v.wl.x * 0.9, v.wl.y * 0.035) + id * 3.0), sx); }
+    var B = A;
+    if (balc) { B = L.band; }
+    if (L.curtain > 0.5) {
+      // the glass curtain wall: the glass is the wall; mullions and the floor's spandrel in the band's metal, the panes' tint and
+      // tilt by pane (their reflections differ), a few with their blinds drawn
+      B = mix(L.band, L.glass * (0.85 + 0.3 * pid), inX * inY);
+      B = mix(B, mix(B, vec3f(0.07, 0.068, 0.062), step(0.93, pid)), inX * inY * sx * sy);
+      let tng = normalize(cross(vec3f(0.0, 1.0, 0.0), n));
+      n = normalize(n + (tng * (pid - 0.5) + vec3f(0.0, hash2(vec2f(pid, 3.0)) - 0.5, 0.0)) * L.facet * upper * sx * sy);
+      rough = mix(rough, mix(0.1, 0.22, pid * sx), upper); specK = mix(specK, 1.0, upper);
+    } else {
+      // windows in a solid wall: piers in the band's colour, the spandrel's line a floor (its shadow under the window head), recessed glass
+      let pierB = select(0.0, mix(L.pier * 2.0, band(fxc, 0.0, L.pier, wx) + band(fxc, 1.0 - L.pier, 1.0, wx), sx), L.pier > 0.0);
+      B = mix(B, L.band, pierB * upper);
+      B = mix(B, B * 0.62, mix(0.1, band(fyy, pane.w, min(pane.w + 0.08, 1.0), wy), sy) * upper * select(1.0, 0.0, L.strip > 0.5));   // the head's shadow line
+      let glassC = L.glass * (0.8 + 0.35 * pid) * select(1.0, mix(0.7, 1.0, inY), L.strip > 0.5);   // (a strip: its spandrels darker)
+      B = mix(B, mix(glassC, vec3f(0.11, 0.1, 0.09), step(0.9, pid) * sx * sy), gWin);
+      rough = mix(rough, 0.3, gWin); specK = mix(1.0, 0.7, gWin);
+    }
+    B = mix(B, L.crown, crownB);
+    A = mix(A, B, smoothstep(-fwy, fwy, yg - 4.0) + select(0.0, 1.0, solid || crownBox));
+    if (crownBox) { A = mix(A * 0.9, L.crown, crownB); }
+    ao *= 0.75 + 0.25 * smoothstep(0.0, 6.0, v.wl.w + 0.5);   // the coping's shadow at the top
+    // the sign: a blank panel of the real one's size, centred on the crown box's walls toward the lake, under its top (no
+    // word, no mark): its frame a step lighter by day
+    let nw = normalize(v.n);
+    let toLake = crownBox && dot(nw.xz, vec2f(${SIGN_LAKE.dir[0].toFixed(3)}, ${SIGN_LAKE.dir[1].toFixed(3)})) > ${SIGN_LAKE.min.toFixed(2)} && abs(nw.y) < 0.3;
+    let sw = min(L.sign.x, 1.8 * v.wl.z) * 0.5;
+    let sy0 = L.sign.z; let sy1 = L.sign.z + L.sign.y;
+    let inSign = select(0.0, band(v.wl.x, -sw, sw, fwx * 0.5) * band(v.wl.w, sy0, sy1, fwy * 0.5), toLake);
+    let edge = 0.5;
+    let inner = select(0.0, band(v.wl.x, -sw + edge, sw - edge, fwx * 0.5) * band(v.wl.w, sy0 + edge, sy1 - edge, fwy * 0.5), toLake);
+    A = mix(A, mix(L.signDay * 0.55, L.signDay, inner), inSign);   // (its frame a step darker than the panel)
+    rough = mix(rough, 0.5, inSign);
+    if (night > 0.0) {
+      // warm windows by room: a share lit, each its own warmth and brightness (a lamp, a TV's cool light, drawn curtains)
+      let litC = mix(v.info.z, step(hash2(vec2f(cxi, fl) + vec2f(id, 0.0)), v.info.z), sx * sy);
+      let warm = mix(vec3f(1.0, 0.68, 0.4), select(vec3f(1.0, 0.82, 0.6), vec3f(0.7, 0.8, 1.0), pid > 0.9), step(0.6, pid) * sx * sy) * mix(1.0, 0.5 + pid, sx * sy);
+      emit = warm * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * litC * gWin * select(1.0, 0.6, L.curtain > 0.5);
+      emit += L.crownN * night * crownB * (1.0 - inSign) * select(0.35, 1.0, crownBox);
+      emit += L.signN * night * mix(0.6, 1.0, inner) * inSign;
+      // the up-light wash: bright at the foot of the shaft and under the crown, a glow between
+      let shaftH = max(v.ex.z, 1.0);
+      let wash = 0.25 + 0.75 * exp(-max(yg - 10.0, 0.0) / 10.0) + 0.8 * smoothstep(shaftH - 16.0, shaftH - 2.0, v.wl.y);
+      emit += L.wash * night * wash * (1.0 - gWin) * (1.0 - inSign);
+    }
   }
   if (mat == 1u || mat == 9u) {
     // a house's walls: lap siding, corner boards, a stone foundation, framed windows on a bay, a door; weathered

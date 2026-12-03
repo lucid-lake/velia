@@ -52,6 +52,7 @@ import { createControlPanel } from '../../src/stations/sloop/controlPanel.js';
 import { steadyOn, steadyUrl, steadyChoice } from './steadyHands.js';   // steady hands: the let-go heading hold by profile (owner 2026-11-17)
 import { createPilot, createHelmHud } from './autopilot.js';   // the pilot pad in the cockpit's rudder-readout spot: the round assist key and AUTO's half-moon
 import { createAssist } from './assist.js';   // the one assist key: TACK, GYBE, FREE, REFLOAT by the boat's state (owner 2026-11-16)
+import { createSailPoints } from './sailPoints.js';   // 1–5: the points of sail (engine/activities.js, Sail's keys)
 import { createThrottleColumn } from '../../src/stations/sloop/throttleLever.js';
 import { createTackButton } from '../../src/stations/sloop/tackButton.js';
 import { createProRecess, demoAllowed, DEMO } from '../../src/stations/sloop/proRecess.js';
@@ -268,7 +269,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // no Tessie mark on the cockpit's chart dial: Off Fannette's pin carries her tiny logo on the map (ui/chart/tessieGlyph.js)
     // the tea house's name on the enlarged chart (owner, 2026-11-18: desktop only, as the ruin itself: feature('teaHouse'))
     // the Chart dial at a glance (ui/chart/chartGlance.js): the land and the landmarks probed again each 40 m she moves, the zoom
-    // stepped from them, the place line from the map's names; north-up
+    // stepped from them, the place line from the map's names; north-up (mapGlance: a second one for another dial's map, Tessie's sonar)
     function chartGlance() {
       const up = 'north';
       let at = null, out = null;
@@ -299,7 +300,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
       onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
-      ...(dialsV2 ? { glance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, bezelOn: proLayer, poi: () => {   // the mini map: the nearest place
+      ...(dialsV2 ? { glance: chartGlance(), mapGlance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, bezelOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
         if (tg && !tg.arrived) list.push({ kind: tg.kind === 'race' ? 'race' : 'mark', name: tg.name ?? '', x: tg.x, z: tg.z });   // the beacon's target: a pin, the race's next mark, the set mark
@@ -451,8 +452,19 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         { id: 'falls', name: 'Eagle Falls', x: -896, z: 173, line: 'The creek from Eagle Lake falls into the head of the bay.' },
         ...(feature('teaHouse').on ? [{ id: 'teahouse', name: 'Tea house', x: TEA_HOUSE.x, z: TEA_HOUSE.z, zoomClass: 'C', line: 'A 16 ft square stone ruin from 1929.' }] : []),
       ];
+      const herWater = areaOf('tessieWaters');
+      const seenRows = () => {
+        if (!feature('playTessie').on) return [];
+        const t = services.get('played')?.get?.('tessie'), s = t?.seen?.(), w = t?.water?.() ?? herWater;
+        if (s) return [{ x: s.x, z: s.z, when: 'today' }];   // a note on the chart, not a point (ui/chart/chartLenses.js sightingNotes)
+        return w ? [{ x: w.x, z: w.z, text: 'Tessie often seen here' }] : [];
+      };
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
-        sources: { boat: () => phys.state, track, mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
+        sources: { boat: () => phys.state, track,
+          // the played thing while it is not the boat (Tessie: { x, z, heading, depth }): her lens draws her mark, the boat a quiet second one
+          player: () => { const pl = services.get('played'); return pl?.played && pl.as === 'tessie' ? pl.pose?.() ?? null : null; },
+          // Tessie's Sightings (her lens's second pill): the last time the sailor saw her, else her water (stage/areas.js); the form is
+          seen: () => seenRows(), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
           route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
@@ -475,7 +487,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         mark: () => world.sailMark?.()?.mark ?? null });
       screen.chart.on('mark', (p) => { const ct = services.get('chartTarget'), r = ct?.sailHere ? ct.sailHere(p) : setWater(p); if (!r.ok && r.text) hint.flash?.(r.text, { secs: 5, kind: 'refuse.mark' }); });   // a double-click (a double-tap) on the map's water: Sail here's shortcut (the target, NAV on it)
       // the Coach's boat on the map in play (mapBoat.js: the cockpit Coach's own drawing, turned to her heading), in place of the sloop glyph
-      import('./chart/mapBoat.js').then(({ mountMapBoatLayer }) => { mapBoatLayer = mountMapBoatLayer({ chart: screen.chart, host, state: () => phys.state, shown: () => !screen.entrance && !host.hidden }); }).catch((e) => console.error(e));
+      import('./chart/mapBoat.js').then(({ mountMapBoatLayer }) => { mapBoatLayer = mountMapBoatLayer({ chart: screen.chart, host, state: () => phys.state, shown: () => !screen.entrance && !host.hidden && !(services.get('played')?.played) }); }).catch((e) => console.error(e));   // as Tessie the chart draws the boat as her quiet second mark
       services.provide('liveChart', screen.chart);
       services.provide('raceHere', async (id) => { const r = await world.racePlace?.(id); if (!r) return { ok: false, why: 'unknown' }; services.get('menu')?.close?.(); return { ok: true }; });   // a race pin's Race here
       services.provide('mapScreen', screen);
@@ -545,6 +557,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     tipSeen.add(k); services.get('hint')?.flash?.(text, { secs: 4, kind: `nav.${id}` });
   };
   let pilot = null, apHead = null, assist = null;   // apHead: the pilot pad (createHelmHud); assist: the one assist key's rules (ui/assist.js)
+  // 1–5 (Sail's own number keys): the points of sail; the skipper's line says the preset as it is set
+  const points = createSailPoints({ B, pilot: () => pilot, assist: () => assist, say: (text) => hint.note?.(text, null, null, { kind: 'helm.point' }) });
+  services.provide('sailPoints', points);
   // the assist's beginner: auto-FREE for the New profile in Sail, and for Beginner aids in a race (owner 2026-11-16)
   const beginner = () => { const r = world.race?.(); return r ? r.aids?.level === 'beginner' : settings?.get?.('profile') === 'new'; };
   const makeAssist = () => createAssist({ B, tack: tackBtn, grounding, beginner, depthAt: (x, z) => B.ground?.depthAt?.(x, z) ?? 10, pilotTurn: () => pilot?.turning ?? null,
@@ -695,6 +710,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     if (!a) return;
     if (a.view) views.toggle();
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
+    else if (a.gybe) { e.preventDefault(); if (assist?.offer === 'gybe' || assist?.active) assist.press(); else hint.note?.('Bear away to gybe: the wind well aft.', null, null, { kind: 'helm.point' }); }   // G: the gybe (downwind only; never a tack)
+    else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
     used();
   });
 
@@ -775,9 +792,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;
       // steady hands (ui/steadyHands.js): the let-go heading hold as the profile, its choice and Pro say; AUTO keeps its own while on,
       // a race its aids
-      if (!world.race?.() && !pilot?.engaged) { const sh = steadyOn({ profile: settings?.get?.('profile') ?? 'new', pro, choice: steadyChoice(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
+      if (!world.race?.() && !pilot?.engaged && !points.active) { const sh = steadyOn({ profile: settings?.get?.('profile') ?? 'new', pro, choice: steadyChoice(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
+      points.update(dt);   // the points of sail: the angle off the wind held on her tack (a hand on the helm takes over)
       if (assist) B.station({ free: assist.hands });
       if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take('main'), jib: flat.take('jib'), mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });

@@ -30,6 +30,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { CREATURE, CREATURE_VEC4, WATER_COMPUTE_WGSL } from './creature-map.js';
 export { CREATURE, WATER_COMPUTE_WGSL };   // the creature map's maths: shared with the osprey's strike (living/birds-splash.js)
 import { parseGlb, sceneNodes, meshPrimitives } from '../engine/gltf.js';
+import { SHEET } from '../living/tessie-fx.js';   // the struck hull's sheet's grid (its vertex layout)
 import { mapExtent } from '../sim/tessieWaves.js';   // the map widens while a skill's wave runs past 23 m (the Tail Surge's swell)
 
 const SPINE_N = 64;
@@ -615,6 +616,38 @@ fn lightAt(world: vec3f, n: vec3f) -> vec3f { let s = normalize(F.sun.xyz); retu
   let col = vec3f(0.42, 0.50, 0.52) * lightAt(v.world, n) / PI * 0.45 + skyRadiance(R) * (0.25 + 0.75 * fres) * 0.7 + sunPerp() * pow(max(dot(R, s), 0.0), 80.0) * 0.06;
   return vec4f(finish(col, v.pos.xy, v.world) * a, a);
 }
+// a struck hull's sheet of water (living/tessie-fx.js sheetMesh: x y z integrity, normal, white): thin clear water, the sky in it
+// by its Fresnel and the hull through it, a hard sun glint; torn into holes and a ragged edge where its integrity falls (a noise in
+// the world), white only where it breaks
+struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) k: f32, @location(3) white: f32 }
+@vertex fn vsSheet(@location(0) p: vec4f, @location(1) q: vec4f) -> WV {
+  var o: WV; o.pos = F.viewProj * vec4f(p.xyz, 1.0); o.world = p.xyz; o.n = q.xyz; o.k = p.w; o.white = q.w; return o;
+}
+@fragment fn fsSheet(v: WV) -> @location(0) vec4f {
+  let toCam = normalize(F.cam.xyz - v.world);
+  var n = normalize(v.n); if (dot(n, toCam) < 0.0) { n = -n; }
+  // ripples on the sheet: its normal rocked by a fine noise (light breaks on it in streaks along its flow)
+  let rip = vec3f(fxNoise(v.world * vec3f(2.6, 0.9, 2.6)) - 0.5, 0.0, fxNoise(v.world * vec3f(2.6, 0.9, 2.6) + 17.0) - 0.5);
+  n = normalize(n + rip * 0.55);
+  // the tear: holes open and the edge goes ragged as its integrity falls (two octaves; droplet-sized at the fine one)
+  let hole = fxNoise(v.world * 1.7) * 0.6 + fxNoise(v.world * 6.5) * 0.4;
+  let keep = smoothstep(1.02 - v.k, 1.1 - v.k, hole);
+  if (keep * v.k < 0.01) { discard; }
+  let s = normalize(F.sun.xyz);
+  let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, toCam), 0.0), 5.0);
+  var R = reflect(-toCam, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
+  let body = vec3f(0.10, 0.26, 0.30) * lightAt(v.world, n) / PI * 0.9;   // the lake's own green-blue in the water's body
+  let glint = sunPerp() * (pow(max(dot(R, s), 0.0), 140.0) * 0.9 + pow(max(dot(R, s), 0.0), 18.0) * 0.05);
+  var col = body + skyRadiance(R) * (0.18 + 0.82 * fres) * 0.85 + glint;
+  // the broken water: white foam lit by the sun and the sky (only where it tears and where it falls back late)
+  // aerated streaks down the flow (a thrown sheet is laced with air: silver-white lines in the clear water)
+  let streak = smoothstep(0.55, 0.85, fxNoise(v.world * vec3f(3.2, 0.35, 3.2) + vec3f(0.0, v.world.y * 0.2, 0.0)));
+  let w = clamp(v.white * (0.6 + 0.4 * fxNoise(v.world * 4.0)) + streak * 0.45 * v.k, 0.0, 1.0);
+  col = mix(col, vec3f(0.9) * lightAt(v.world, vec3f(0.0, 1.0, 0.0)) / PI * 1.1, w);
+  // clear where it faces the eye (the hull and the lake through it), denser at a graze and where white
+  let a = keep * clamp(v.k * 1.4, 0.0, 1.0) * mix(0.42 + 0.5 * fres, 0.9, w);
+  return vec4f(finish(col, v.pos.xy, v.world) * a, a);
+}
 @vertex fn vsMist(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> DV {
   var o = disc(FXB[${FX_MI}u + ii * 2u], vi, 2.0); o.a = FXB[${FX_MI}u + ii * 2u + 1u].x; return o;
 }
@@ -730,7 +763,12 @@ export function createTessieRender({ device, reg, frameBGL, frameStruct, sky, sh
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: noWrite, multisample: { count: msaa } });   // translucent streaks, after the water
   reg.add('tessie-mist', { layout: layoutFx, vertex: { module: mFx, entryPoint: 'vsMist' }, fragment: { module: mFx, entryPoint: 'fsMist', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: noWrite, multisample: { count: msaa } });
-  let nSh = 0, nDr = 0, nMi = 0;
+  // a struck hull's sheets (living/tessie-fx.js SHEET: a triangle list per sheet, 8 floats a vertex)
+  const sheetData = new Float32Array(SHEET.max * (SHEET.ns - 1) * (SHEET.nq - 1) * 6 * SHEET.floats);
+  const sheetBuf = device.createBuffer({ label: 'tessie-sheet', size: sheetData.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+  reg.add('tessie-sheet', { layout: layoutFx, vertex: { module: mFx, entryPoint: 'vsSheet', buffers: [{ arrayStride: SHEET.floats * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }] }] },
+    fragment: { module: mFx, entryPoint: 'fsSheet', targets: [{ ...hdrTarget, blend }] }, primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: noWrite, multisample: { count: msaa } });
+  let nSh = 0, nDr = 0, nMi = 0, nSv = 0;
   // TK: the revenge's gloom (one quad after the water; nothing drawn while it is off)
   const gData = new Float32Array(8);
   const gBuf = device.createBuffer({ label: 'tessie-gloom', size: gData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -813,7 +851,10 @@ export function createTessieRender({ device, reg, frameBGL, frameStruct, sky, sh
       const L0 = asset.lods[lod]; pass.drawIndexed(L0.count, 1, L0.first); c.calls++; c.triangles += L0.count / 3; stats.calls = 1;
     },
     // the effects' records (shadow: Float32Array (x, y, z, a) × 2 per ribbon point; drops: [x, y, z, r]; mists: [x, y, z, r, a])
-    updateFx({ shadowPts = null, nShadow = 0, drops = [], mists = [], focalPx = 1000 } = {}) {
+    updateFx({ shadowPts = null, nShadow = 0, drops = [], mists = [], focalPx = 1000, sheetMesh = null } = {}) {
+      nSv = sheetMesh ? sheetMesh(sheetData) : 0;
+      if (nSv) device.queue.writeBuffer(sheetBuf, 0, sheetData, 0, nSv * SHEET.floats);
+      stats.sheet = nSv;
       nSh = live && nShadow >= 2 ? Math.min(FX.shadow, nShadow) : 0; nDr = Math.min(FX.drops, drops.length); nMi = Math.min(FX.mists, mists.length);
       if (!nSh && !nDr && !nMi) { stats.drops = stats.mists = stats.shadow = 0; return; }
       fxData[0] = nSh; fxData[1] = nDr; fxData[2] = nMi; fxData[3] = focalPx;
@@ -840,8 +881,9 @@ export function createTessieRender({ device, reg, frameBGL, frameStruct, sky, sh
     // after the water: the gloom, then the mist
     drawMist(pass, c) {
       if (gloomOn) { pass.setBindGroup(1, bgG); pass.setPipeline(reg.get('tessie-gloom')); pass.draw(6); c.calls++; c.triangles += 2; }
-      if (!nMi && !nDr) return;
+      if (!nMi && !nDr && !nSv) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bgFx);
+      if (nSv) { pass.setPipeline(reg.get('tessie-sheet')); pass.setVertexBuffer(0, sheetBuf); pass.draw(nSv); c.calls++; c.triangles += nSv / 3; }   // a struck hull's sheet of water
       if (nDr) { pass.setPipeline(reg.get('tessie-drops')); pass.draw(6, nDr); c.calls++; c.triangles += nDr * 2; }   // the spray's streaks, translucent
       if (nMi) { pass.setPipeline(reg.get('tessie-mist')); pass.draw(6, nMi); c.calls++; c.triangles += nMi * 2; }
     },

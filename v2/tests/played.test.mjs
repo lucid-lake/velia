@@ -75,15 +75,22 @@ function fakeChunk(log) {
   return { mod: { createTessiePlugin: () => t, createTessiePlayer: (o) => { log.push(['player', typeof o.project]); return P; } }, t, P };
 }
 
-test('Tessie\'s row adds her to the seam (play as Tessie on): swap, camera, pose, bubbles, hooks', () => {
+test('Tessie\'s row adds her to the seam (play as Tessie on): swap, camera, pose, bubbles, hooks', async () => {
   const log = [], { mod, t, P } = fakeChunk(log), T = row('tessie');
   const player = createPlayer({ boat: () => boatState });
+  // the activity switch (engine/activitySwitch.js): her player is made from her own chunk on her first pick, never at the attach
+  const makers = new Map(), activities = { maker: (id, fn) => makers.set(id, fn), load: async (id) => { const th = makers.get(id)(mod); player.add('tessie', th); return th; } };
   const c = { B: { state: boatState }, P: { msaa: 1, headless: true }, terrain: { field: { height: () => -30 } }, water: { heightAt: () => 0 }, canvas: { width: 1280, height: 720 },
-    feature: (n) => ({ on: n === 'playTessie' }), player, plugins: { get: () => null }, m4: {}, pipeQ: { has: () => true }, clock: { hour: 12 }, storm: {}, fovDeg: 60, boatOn: true, tessieOn: true };
+    feature: (n) => ({ on: n === 'playTessie' }), player, activities, plugins: { get: () => null }, m4: {}, pipeQ: { has: () => true }, clock: { hour: 12 }, storm: {}, fovDeg: 60, boatOn: true, tessieOn: true };
   assert.equal(T.on(c), true);
   const inst = T.create(c, mod);
   assert.equal(inst, t);
   T.at.attach(inst, c);
+  assert.deepEqual(log.map((l) => l[0]), ['attach'], 'no player at the attach: only its recipe');
+  assert.equal(player.get('tessie'), null);
+  assert.equal(T.hook(inst, c).tessiePlay, null, 'not made yet');
+  const thing = await T.hook(inst, c).tessiePlayLoad();
+  assert.equal(thing, P, 'made from her chunk on demand');
   assert.deepEqual(log.map((l) => l[0]), ['attach', 'player']);
   assert.equal(player.dives, true); assert.equal(player.as, 'boat');
   const cam = { pos: [0, 2, 0], target: [0, 0, -1], fov: 60 };
@@ -91,7 +98,7 @@ test('Tessie\'s row adds her to the seam (play as Tessie on): swap, camera, pose
   assert.equal(player.bubbles(0.1), null);
   assert.deepEqual(player.swap('tessie', 'menu'), { ok: true, entry: 'menu' });
   assert.equal(player.as, 'tessie'); assert.equal(player.played, true);
-  assert.deepEqual(player.pose(), { x: 5, z: 6 });   // her head (the spine's first frame)
+  { const q = player.pose(); assert.deepEqual({ x: q.x, z: q.z }, { x: 5, z: 6 }); assert.ok(Number.isFinite(q.heading) && Number.isFinite(q.depth)); }   // her head (the spine's first frame), with her heading and depth for the chart's mark
   assert.deepEqual(player.camera(1 / 60, cam, [0.1, 0]).pos, [5, -1, 6]);
   assert.equal(player.bubbles(0.1).N, 2);
   assert.deepEqual(player.threat(), { x: 5, z: 6 });

@@ -14,7 +14,7 @@ import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { ROCKS, ROCKS_WGSL, SLOT_COUNT, COLS, rocksFor, inlandFlatWgsl } from '../terrain/rocks-rules.js';   // rocksFor: the box follows the start's level (South Lake)
 import { frustumPlanes } from '../terrain/quadtree.js';
-import { BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK, WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE } from './bed.js';
+import { ROCK_MEAN, GRANITE_WGSL, BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK, WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE } from './bed.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { UNDERWATER_WGSL } from './underwater.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a
@@ -545,8 +545,9 @@ ${WARP_WGSL}
 ${CAUSTIC_WGSL}
 fn hash12(p: vec2f) -> f32 { var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 fn vnoise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2f(1.0, 0.0)), u.x), mix(hash12(i + vec2f(0.0, 1.0)), hash12(i + vec2f(1.0, 1.0)), u.x), u.y); }
-const PL_MOSS = ${v3b(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3b(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3b(PHOTO_LOOK.pale)};
-const BMEAN = ${v3b(BED.mean)}; const TINT_SHELF = ${v3b(TINT_SHELF)}; const TINT_M0 = ${PHOTO_LOOK.shelfM}.0; const TINT_M1 = ${WATER_LOOK.deepM}.0;
+const PL_MOSS = ${v3b(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3b(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3b(PHOTO_LOOK.pale)}; const ROCK_MEAN_B = ${v3b(ROCK_MEAN)};
+${GRANITE_WGSL}
+const BMEAN = ${v3b(BED.mean)}; const TINT_SHELF = ${v3b(TINT_SHELF)}; const TINT_M0 = ${PHOTO_LOOK.shelfM}.0; const TINT_M1 = ${PHOTO_LOOK.deepM}.0;
 const ISCAT = ${IMAGE_SCATTER}; const DSHARE = ${DIRECT_SHARE}; const BB_FLAT = ${BED3D.flat}; const G0 = ${BED3D.grow[0]}.0; const G1 = ${BED3D.grow[1]}.0;
 struct BV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) drawn: vec3f, @location(3) @interpolate(flat) k: vec2f }   // k: the bed's depth under the stone, its tone
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @builtin(instance_index) ii: u32) -> BV {
@@ -576,10 +577,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
 @fragment fn fs(v: BV) -> @location(0) vec4f {
   let p = v.world; let n = normalize(v.n); let s = normalize(F.sun.xyz);
   let tone = v.k.y;
-  // mossy green-teal on top, the grey granite showing on the steep flanks, about one in five a paler, cleaner stone
-  let moss = mix(PL_MOSS, PL_MOSSD, smoothstep(0.0, 0.8, tone));
-  let flank = mix(PL_PALE * 0.7, moss, smoothstep(0.25, 0.7, n.y));
-  var A = mix(flank, PL_PALE, step(0.85, tone)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
+  // the painted stones' granite (render/bed.js graniteAlbedo): mostly bare wet granite, a patchy film on some tops, a few dark
+  var A = graniteAlbedo(tone, n.y, vnoise(p.xz * 0.9 + tone * 7.0)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
   let nl = max(dot(n, s), 0.0);
   let shadow = shadowAt(p, nl);
   var col: vec3f;
@@ -596,7 +595,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     var caust = 1.0;
     let ck = causticStrength(d, s.y) * M.bed2.w;
     if (ck > 0.0) { caust = mix(1.0, waveCaustic(p.xz, d, sunU, log2(max(fp, 1e-3))), ck * fade); }
-    let albedo = mix(mix(BMEAN, mix(PL_MOSS, PL_MOSSD, 0.45), 0.5), A, fadeBig);
+    let albedo = mix(mix(BMEAN, ROCK_MEAN_B, 0.5), A, fadeBig);
     let dirF = mix(1.0, lambert, fadeBig); let amb = mix(1.0, n.y * 0.65 + 0.35, fadeBig);
     let TE = exp(-WK * (d / tDown + d / max(sunDownY, 0.1)));
     let up = WUP / PI * ((E * (1.0 - fD) * amb + E * fD * dirF * caust) * albedo * TE + E * RINF * (1.0 - TE));
@@ -673,9 +672,7 @@ ${UNDER_WGSL}
   let p = v.world; let n = normalize(v.n); let s = normalize(F.sun.xyz);
   if (p.y >= 0.0) { return vec4f(umBack(normalize(p - F.cam.xyz)), 1.0); }   // 2c: above the water a stone is the surface's (its window): the water's own light, never a black patch on the horizon
   let tone = v.k.y;
-  let moss = mix(PL_MOSS, PL_MOSSD, smoothstep(0.0, 0.8, tone));
-  let flank = mix(PL_PALE * 0.7, moss, smoothstep(0.25, 0.7, n.y));
-  let A = mix(flank, PL_PALE, step(0.85, tone)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
+  let A = graniteAlbedo(tone, n.y, vnoise(p.xz * 0.9 + tone * 7.0)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
   let d = -p.y;
   let shadow = shadowAt(p, max(dot(n, s), 0.0));
   var caust = 1.0;

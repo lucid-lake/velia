@@ -31,6 +31,41 @@ export const MODE = Object.freeze({ ground: 0, abs: 1, foot: 2 });
 export const STYLE = Object.freeze({ motel: 8, hotel: 9, condo: 10 });
 export const LAKE_FACING = 16, LAKE_END = 32;
 export const isTowerFacade = (f) => (f & 15) >= 1 && (f & 15) <= 4;
+// a Stateline high-rise's own look (TOWER_LOOK): a high-rise's facade byte's high nibble, 1–15 (0 none)
+export const SIG_SHIFT = 4;
+export const sigOf = (r) => (r.kind === KIND.high || r.kind === KIND.mid ? (r.facade >> SIG_SHIFT) & 15 : 0);
+// a tower part's role (a mid-rise record with a look: the facade's low nibble): windows, a plain solid (fins, plant), the crown
+// and sign box (its top band lit, a blank sign panel on its walls toward the lake), a balcony stack
+export const TOWER_ROLE = Object.freeze({ windows: 0, solid: 1, crown: 2, balcony: 3 });
+// The four Stateline casino towers as they stand in 2026 (tools/v2-buildings-pack.mjs RULES.towers picks the OSM boxes, towerParts
+// builds each one's massing in the towers set), each its own look from public photos: the walls' colour and material, the window
+// rhythm, the crown band and its night light, a sign panel on the crown box's walls toward the lake, a night wash. No brand: a
+// sign is a blank panel of the real one's size and light, never a word, a logo or a mark. sRGB hex for the colours; night
+// colours linear, × LOOK.winRad × gain in the draw.
+//   wall: the walls; band: the spandrels, mullions or piers; glass; curtain 1: a glass curtain wall (the glass the wall, thin
+//   mullions, a spandrel a floor), 0: windows in a solid wall; colM the window bays (m); pane: [x0, x1, y0, y1] a window's share
+//   of its cell; pier: a pier's share of the bay in the band's colour (0 none); strip 1: the window runs floor to floor (dark
+//   spandrels in the strip); facet: the panes' tilt jitter (their reflections differ pane by pane); crownM, crown: the top band
+//   (m) and its colour by day; crownN, crownGain: its light at night; sign: [width m, height m, under the top m], signDay its
+//   blank panel by day, signN, signGain its light at night (SIGN_LAKE); wash, washGain: an up-light on the walls at night
+export const SIGN_LAKE = Object.freeze({ dir: Object.freeze([-0.86, -0.51]), min: 0.35 });   // world x, z toward the lake from Stateline (west-north-west); a wall faces it past min
+const T = (o) => Object.freeze(o);
+export const TOWER_LOOK = Object.freeze([
+  null,
+  // 1: the 1986–89 lake tower west of US-50 (19 floors): dark blue reflective glass in bays turned 45°, a taller block under its sign box
+  T({ wall: 0x1b222b, band: 0x2b3139, glass: 0x0b131b, curtain: 1, colM: 1.5, pane: [0.08, 0.92, 0.2, 0.95], pier: 0, strip: 0, facet: 0.1,
+    crownM: 1.4, crown: 0x6d7278, crownN: [0.85, 0.92, 1.0], crownGain: 40, sign: [22, 6, 1.6], signDay: 0xb9bcbf, signN: [0.95, 0.97, 1.0], signGain: 150, wash: [0, 0, 0], washGain: 0 }),
+  // 2: the 1973 tower east of US-50 (18 floors): dark brown pre-cast concrete, ribbed (narrow window slots between piers), finned
+  // end walls, its narrow face to the lake, a red-lit sign box on the roof
+  T({ wall: 0x43352a, band: 0x574638, glass: 0x101315, curtain: 0, colM: 3.0, pane: [0.3, 0.7, 0.12, 0.88], pier: 0.22, strip: 0, facet: 0,
+    crownM: 2.0, crown: 0x5f4d3e, crownN: [1.0, 0.7, 0.45], crownGain: 0, sign: [30, 6, 0.8], signDay: 0xa8a29a, signN: [1.0, 0.08, 0.05], signGain: 160, wash: [0, 0, 0], washGain: 0 }),
+  // 3: the 1965 tower to the north (renovated 2024–26): taupe walls, cream piers, blue glass strips, balcony stacks, a tall crown box (gold at night)
+  T({ wall: 0x6a5a4e, band: 0xa89a84, glass: 0x172338, curtain: 0, colM: 6.2, pane: [0.2, 0.8, 0.16, 0.88], pier: 0.1, strip: 0, facet: 0,
+    crownM: 2.0, crown: 0x7a6c60, crownN: [1.0, 0.6, 0.18], crownGain: 50, sign: [16, 6, 1.2], signDay: 0x3a3127, signN: [1.0, 0.66, 0.24], signGain: 150, wash: [0, 0, 0], washGain: 0 }),
+  // 4: the 1978 tower to the east (17 floors; remodelled 2015): cream piers and dark window strips, a taller middle block, blue up-lights at night
+  T({ wall: 0x9c8e74, band: 0xa89a7e, glass: 0x26221f, curtain: 0, colM: 4.2, pane: [0.34, 0.66, 0.0, 1.0], pier: 0, strip: 1, facet: 0,
+    crownM: 2.4, crown: 0xb0a284, crownN: [0.2, 0.42, 1.0], crownGain: 60, sign: [18, 5, 1.5], signDay: 0xc4c6c6, signN: [0.92, 0.95, 1.0], signGain: 140, wash: [0.12, 0.3, 1.0], washGain: 6 }),
+]);
 // how far a chunk draws (m, from the eye to its box): the buildings within 4 km; the landmarks (the high-rises, the gondola)
 // to the far range, so a 60 m tower never pops in at 4 km
 export const CLASS = Object.freeze({ far: 0, near: 1 });
@@ -46,6 +81,9 @@ export const SETS = Object.freeze({
   south: Object.freeze({ id: 'south', file: 'buildings-south.vbd.gz', box: Object.freeze([6000, 19000, -6000, 4500]) }),
   // north: the north shore's other buildings (Tahoe City to Incline Village and Sand Harbor), loaded only for a start or a move inside its box
   north: Object.freeze({ id: 'north', file: 'buildings-north.vbd.gz', box: Object.freeze([-8000, 18000, -36000, -17000]) }),
+  // towers: the Stateline casino towers' massing (their glass bays, fins, balconies, crown boxes: tools/v2-buildings-pack.mjs
+  // towerParts), always loaded and last, so the other sets' records keep their indices (their hashed colours and yards)
+  towers: Object.freeze({ id: 'towers', file: 'buildings-towers.vbd.gz', always: true }),
 });
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
@@ -75,11 +113,13 @@ export const hash = (i, s) => {
 
 // a record's two colours (sRGB 0–255 × 3 each): its walls (or body) and its roof (or deck), with v1's ±15 % shade by index
 export function coloursOf(r, i) {
-  const pick = (hex, j) => { const k = 0.85 + 0.3 * hash(i, j); return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => Math.min(255, Math.round(v * k))); };
+  // (j < 0: the colour as given: a tower and its parts match)
+  const pick = (hex, j) => { const k = j < 0 ? 1 : 0.85 + 0.3 * hash(i, j); return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => Math.min(255, Math.round(v * k))); };
   const wi = r.tint & 15, ri = r.tint >> 4;
   if (r.kind === KIND.hull || r.kind === KIND.part) return { wall: pick(PART[wi % PART.length], 5), roof: pick(PART[ri % PART.length], 6) };
-  const wall = isTowerFacade(r.facade) ? FACADE[r.facade & 15] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
-  return { wall: pick(wall, 5), roof: pick(isBig(r.kind) ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
+  const sig = sigOf(r);
+  const wall = sig && TOWER_LOOK[sig] ? TOWER_LOOK[sig].wall : isTowerFacade(r.facade) ? FACADE[r.facade & 15] : isBig(r.kind) ? BIG[wi % BIG.length] : WALLS[wi % WALLS.length];
+  return { wall: sig ? pick(wall, -1) : pick(wall, 5), roof: pick(isBig(r.kind) ? BIG_ROOF : ROOFS[ri % ROOFS.length], 6) };
 }
 
 // ---- the file ----

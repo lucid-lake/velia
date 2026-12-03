@@ -8,7 +8,7 @@ import { showNoGpu } from './engine/device.js';
 import { startPageMetrics, track } from './ui/metrics.js';
 import { profile } from '../src/core/profile.js';
 import { feature } from '../src/core/features.js';
-import { recoverFromChunkError, chunkRecoverOk, watchPreloadErrors } from './engine/chunkRecover.js';
+import { recoverFromChunkError, chunkRecoverOk, watchPreloadErrors, showLoadFailed } from './engine/chunkRecover.js';
 import { openAudioDoor } from './engine/audioDoor.js';
 import { lmStart, lmEnd, lmPoint, lmFact } from './engine/loadMarks.js';   // the load report's marks (ui/loadReportDoor.js)   // v1's play counts (src/metrics.js), the same events
 
@@ -26,7 +26,7 @@ if (r.ok) {
   lmStart('main');   // the engine's chunk fetched and run (main.js ends it at its first line)
   watchPreloadErrors();
   try { await import('./main.js'); chunkRecoverOk(); }
-  catch (e) { if (!recoverFromChunkError(e)) throw e; }   // a chunk that failed to load: one reload with a cache-busting query (engine/chunkRecover.js)
+  catch (e) { if (!recoverFromChunkError(e)) { showLoadFailed(); throw e; } }   // a chunk that failed to load: one reload with a cache-busting query; past that try (or a broken module), the card with its Reload line (engine/chunkRecover.js)
 } else {
   lmPoint('fail');
   globalThis.__veliaGate = { adapter: null, kind: r.kind, why: r.why };   // tests and the diag read why the gate shut

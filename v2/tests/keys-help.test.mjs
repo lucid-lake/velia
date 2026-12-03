@@ -22,7 +22,8 @@ const LITERAL = ['KeyB', 'KeyN', 'KeyH', 'Escape'];
 const CRUISE_OWN = ['KeyC', 'KeyV', 'BracketLeft', 'BracketRight', 'KeyP'];
 // what took off the keyboard: Shift+C chase, L, O, M, `, 1–4, K, G, U, ?, Shift+F, V in Sail, the H list and H+5/6/7
 // G came back for the gennaker and went again the same day (round 2, owner: "this UX of G should not exist")
-const REMOVED = ['KeyG', 'KeyL', 'KeyO', 'KeyM', 'Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyK', 'KeyU', 'KeyV', 'Slash', 'Digit5', 'Digit6', 'Digit7'];
+// G is back as the gybe and 1–5 as Sail's points of sail (engine/activities.js); T is the activity switch's (its own tab row, KEY_SWITCH)
+const REMOVED = ['KeyL', 'KeyO', 'KeyM', 'Backquote', 'KeyK', 'KeyU', 'KeyV', 'Slash', 'Digit6', 'Digit7'];
 
 function bound({ pro = true } = {}) {
   const out = new Set(LITERAL);
@@ -52,7 +53,8 @@ test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
     'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH',
-    'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX'];   // the last two rows: Pro's
+    'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
+    'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // G the gybe, 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());
   // no chord in basic: the only Shift codes are the Pro trims'
   assert.deepEqual([...sail].filter((c) => c.startsWith('Shift+')).sort(), ['Shift+KeyX', 'Shift+KeyZ']);

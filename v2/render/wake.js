@@ -38,7 +38,9 @@ export const WAKE_FP = Object.freeze([0.6, 2.0]);
 // the transom where v1's reads white for ≈ 10 m at the same speed and pose (2026-11-13, after the sailing parity: both
 // boats 5.7 kn): v1's foam colour (its horizon tint + 0.7 × the sun) sits far above white in its HDR, so v1's thin partial
 // foam shows as solid white. The bias (0.6, fitted on the above-stern and 21 kn frames) gives v2's strip v1's visible length
-export const WAKE_FOAM = Object.freeze({ albedo: 0.9, shade: [0.8, 0.25], bias: 0.6 });
+// 2026-12-02: bias retired (wakeFoamVisible): thr the pattern's threshold at full strength and its rise per unit of lost strength;
+// cut the strength under which nothing shows, and over which the cut is soft
+export const WAKE_FOAM = Object.freeze({ albedo: 0.9, shade: [0.8, 0.25], thr: [0.47, 0.4], cut: [0.45, 0.6] });
 const UNIFORM_FLOATS = 44;   // WakeU: 11 vec4 (the speed feel's lee foam: the 7th; Tessie's creature map: the 8th and 9th; the vessels' map: the 10th; the lanes' frame: the 11th)
 // speed feel (owner, 2026-11-17): the foam streaming along the lee side when she is heeled and fast, heavier with the lee rail
 // in the water (v2/sim/speedFeel.js leeFoam: strength, wet, side, speed), drawn analytically by the hull in wakeAt (no map, no
@@ -286,16 +288,21 @@ fn wakeSlick(xz: vec2f, rough: f32, t: f32) -> f32 {
 }
 // a cascade's ripple gain in the slick (v1's mix(1, calm, resp[c]))
 fn wakeGain(c: u32, calm: f32) -> f32 { return mix(1.0, calm, WAKE_RESP[min(c, 3u)]); }
-// the strip as the eye sees it (v1's foamVisible): lanes along the track (≈ 0.6 m × 7 m streaks) and a fine speckle,
-// thresholded by the strength: solid churned white at the transom, lanes by 20 m, specks by 40 m, ragged edges (a
-// contrast fade by the footprint was tried: the threshold is not linear, so a flattened noise hid the strip)
+// the strip as the eye sees it. 2026-12-02 (the clear-water round): v1's foamVisible (lanes thresholded by the strength, plus a
+// bias that lengthened the white) drew a flat solid white slab behind the stern. Now the churned water's own foam is the
+// whitecaps' pattern (render/water-surface.js foamProc: a sheet with holes and bubbles, in the water's rest frame) torn by
+// lanes along the track, eroded as the strip's strength falls (WAKE_FOAM.thr: about a third covered at the transom, a sixth by 0.8,
+// gone by the cut): a turbulent trail that breaks up within a boat length or two into streaks and flecks; thin foam is
+// partly see-through; where the pattern has faded (far) the edge softens with it, never a speckle
 fn wakeFoamVisible(xz: vec2f, foam: f32, t: f32, churn: f32, fp: f32) -> f32 {
-  if (foam < 0.45) { return 0.0; }
+  if (foam < ${WAKE_FOAM.cut[0].toFixed(3)}) { return 0.0; }
   let ln = wakeLanes(xz); let along = ln.x; let across = ln.y;
   let lanes = mxNoise(vec2f(across * 1.6 + t * 0.05, along * 0.14));
   let speck = mxNoise(vec2f(xz.x * 3.0 + t * 0.2, xz.y * 3.0));
-  let n = lanes * 1.3 + speck * 0.4 + (churn - 0.5) * 0.3;
-  return smoothstep(0.1, 0.6, n * 1.6 + foam * 3.0 - 2.6 + ${WAKE_FOAM.bias}) * smoothstep(0.45, 0.6, foam) * (smoothstep(-0.6, 0.6, speck) * 0.5 + 0.5);
+  let n = foamProc(xz, fp) + lanes * 0.18 + speck * 0.06 * (1.0 - smoothstep(0.05, 0.2, fp)) + (churn - 0.5) * 0.1;
+  let thr = ${WAKE_FOAM.thr[0].toFixed(3)} + (1.0 - min(foam, 1.0)) * ${WAKE_FOAM.thr[1].toFixed(3)};   // the map's strength runs over 1 by the transom (the strip and the wash summed): never under the full-strength threshold
+  let w = 0.07 + 0.16 * smoothstep(0.05, 0.3, fp);
+  return smoothstep(thr - w, thr + w, n) * smoothstep(${WAKE_FOAM.cut[0].toFixed(3)}, ${WAKE_FOAM.cut[1].toFixed(3)}, foam) * mix(0.55, 0.9, smoothstep(0.6, 1.0, foam));
 }
 // the wake foam's colour: albedo ${WAKE_FOAM.albedo} under the sky and the sun, shaded a little by the normal (v1's)
 fn wakeFoamColour(n: vec3f, s: vec3f, eSky: vec3f, eSun: vec3f) -> vec3f {

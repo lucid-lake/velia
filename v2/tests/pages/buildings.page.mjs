@@ -29,7 +29,7 @@ try {
     const { page, errors } = await open('start=11800,-875&heading=100&hour=21.6');
     const s = await page.evaluate(() => { const st = window.__velia.stats(); return { b: st.buildings, pipelines: st.pipelines, errors: window.__velia.errors.slice(0, 3), night: window.__velia.night?.stats ?? null }; });
     check(!errors.length && !s.errors.length, `no page errors (${errors.concat(s.errors).slice(0, 2).join(' | ')})`);
-    check(s.b?.ready && s.b.sets.join() === 'lake,south', `the Ski Run start loads the lake and south sets before the first frame (${s.b?.sets}, ${s.b?.records} records)`);
+    check(s.b?.ready && s.b.sets.join() === 'lake,south,towers', `the Ski Run start loads the lake and south sets (and the towers' small set, last) before the first frame (${s.b?.sets}, ${s.b?.records} records)`);
     check(s.b.drawn > 500 && s.b.draws >= 1 && s.b.draws <= 2, `at most two instanced draws (near, far): ${s.b.drawn} boxes in ${s.b.chunks} chunks`);
     check(s.pipelines.afterFirstFrame === 0, `0 pipelines after the first frame (${s.pipelines.total} in all)`);
     // the GPU's grounding against the CPU's twin on the page's drawn ground
@@ -56,7 +56,7 @@ try {
   {
     const { page } = await open('start=1200,-1050&heading=251&hour=13&cam=A');
     const b = await page.evaluate(() => window.__velia.stats().buildings);
-    check(b?.sets.join() === 'lake', `an Emerald Bay start loads the lake set only (${b?.sets}, ${b?.records} records, ${b?.drawn} drawn)`);
+    check(b?.sets.join() === 'lake,towers', `an Emerald Bay start loads the lake set only (and the towers' small set) (${b?.sets}, ${b?.records} records, ${b?.drawn} drawn)`);
     await page.close();
   }
   {

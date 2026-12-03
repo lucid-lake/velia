@@ -35,6 +35,7 @@ import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY } from '../forest/canopy.js';
+import { STAND_TONE_WGSL } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 
@@ -536,6 +537,7 @@ ${TOWNS_PAINT_WGSL}
 ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
+${STAND_TONE_WGSL}
 const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
 ${WATER_WGSL}
 ${BED_HEIGHT_WGSL}
@@ -770,7 +772,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
         let sinA = max(abs(dot(normalize(F.cam.xyz - p), normalize(m.n.xyz))), 0.05);
         let slant = min(${CANOPY.look.view.k.toFixed(3)} * (1.0 + ${CANOPY.look.view.side.toFixed(3)} * sqrt(max(1.0 - sinA * sinA, 0.0)) / sinA), ${CANOPY.look.view.max.toFixed(3)});
-        let cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback}, cg.x, inG), 1e-4), slant);
+        let nG = normalize(m.n.xyz); let steepG = length(nG.xz) / max(nG.y, 0.05);
+        let cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback} * (1.0 - canopyRock(p.xz, steepG)), cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
         let wc = cov * (1.0 - fN) * (1.0 - snow);
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
@@ -783,6 +786,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           var grain = 0.0; if (gw > 0.0) { grain = (vnoise(p.xz / 14.0) - 0.5) * 0.5 + (vnoise(p.xz / 45.0 + vec2f(7.1, 3.3)) - 0.5) * 0.4; }
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
           Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
+          Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
           let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
           let Ec = sC + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)
@@ -972,7 +976,8 @@ fn at(i: i32, j: i32) -> f32 { return f32(textureLoad(src, vec2i(clamp(i, 0, i32
 // forest under the treeline, granite above and on cliffs, the season's snow; the sun and the sky; a haze toward the
 // horizon's sky), a its cover (0: sky). Re-made every frame in the aerial pass (≈ 0.03 ms); the water reads it at its
 // reflected ray and mixes it over the sky.
-export const REFLECT = Object.freeze({ az: 256, bins: 16, maxDeg: 35, steps: 192, t0: 12, grow: 1.047 });
+// crown: the upright crowns' sun gain at a low sun (forest only; lowDeg: the sun's heights over which it fades out)
+export const REFLECT = Object.freeze({ az: 256, bins: 16, maxDeg: 35, steps: 192, t0: 12, grow: 1.047, crown: 4.0, lowDeg: Object.freeze([6, 22]) });
 export const REFLECT_READ = `
 fn reflectedLand(R: vec3f) -> vec4f {
   let e = asin(clamp(R.y, 0.0, 1.0));
@@ -1046,7 +1051,16 @@ var<workgroup> first: array<atomic<u32>, ${REFLECT.bins}>;
     let snow = snowCover(elev, n, 0.0, xz, TU.season.x);   // the summer snow (v2/terrain/snow.js), as the land's
     var A = mix(${v3(ALBEDO.forest)} * 1.3, ${v3(ALBEDO.rock)}, rockW);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
-    var col = A * (sunE * max(dot(n, s), 0.0) + eSky * (0.5 + 0.5 * n.y)) / PI;
+    // the forest's crowns stand upright: at a low sun behind the eye they catch it face-on whatever the slope under them, and the
+    // drawn crowns (render/forest.js: the needles' wrapped sun, their sunlit side lifted) read several times the canopy's flat
+    // albedo then. The slope's cosine alone left a sunlit ridge black in the water at golden hour (the drawn ridge gold above
+    // it). The lit share of a crown seen from the mirror point is (1 + cos phase) / 2, × REFLECT.crown by the low sun
+    // (lowDeg); never below the slope's own term, so a high sun and a backlit ridge mirror as before
+    let lowS = 1.0 - smoothstep(${Math.sin(REFLECT.lowDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(REFLECT.lowDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
+    let sH = normalize(vec2f(s.x, s.z) + vec2f(1e-5, 0.0));
+    let crown = sqrt(max(1.0 - s.y * s.y, 0.0)) * (0.5 - 0.5 * dot(dir, sH)) * ${REFLECT.crown.toFixed(2)} * lowS * step(0.0, s.y);
+    let sunK = mix(max(dot(n, s), 0.0), max(max(dot(n, s), 0.0), crown), (1.0 - rockW) * (1.0 - snow));
+    var col = A * (sunE * sunK + eSky * (0.5 + 0.5 * n.y)) / PI;
     // the air over the mirrored path: the same medium as the terrain's aerial perspective (v2's extinction at the
     // lake's altitude, the horizon sky in that azimuth as the in-scattered light), then v1's mirror haze (src/water-
     // reflect.js hazeM 9 km): the reflected land fades toward the sky it stands under, so a far shore mirrors soft and

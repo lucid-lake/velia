@@ -46,7 +46,7 @@ try {
   const d = await open('?seed=1&tessie=24&birth=fannette&heading=318', { viewport: { width: 1280, height: 720 } });
   const p1 = await pipes(d.page);
   check(p1.first === p0.first, `desktop: the first frame builds the same pipelines with her as without (${p1.first} / ${p0.first})`);
-  check(p1.groups?.tessie?.n === 7, `desktop: her group holds 7 pipelines (${JSON.stringify(p1.groups?.tessie)})`);
+  check(p1.groups?.tessie?.n === 8, `desktop: her group holds 8 pipelines (the struck hull's water sheet among them; ${JSON.stringify(p1.groups?.tessie)})`);
   await d.page.waitForFunction(() => window.__velia.tessie?.sim?.sightings?.length > 0 && window.__velia.tessie.sim.state.phase !== 'rise', null, { timeout: 120000 }).catch(() => {});
   const s = await d.page.evaluate(() => { const T = window.__velia.tessie; const st = T.stats(); const p = window.__velia.stats().pipelines; return { st, late: p.afterFirstFrame, ready: p.groups?.tessie?.ready }; });
   check(s.late === 0 && s.ready === true, `desktop: her group built after the first frame, nothing built late (${s.late})`);

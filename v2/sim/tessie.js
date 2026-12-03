@@ -147,6 +147,7 @@ export const heightAt = (d, L) => table(PROFILE, d, L) * table(HF, d, L) + (d > 
 export const CLIPS = Object.freeze({
   swim: { dur: Infinity }, surface: { dur: 6.5 }, arc: { dur: 18.5 }, flick: { dur: 5 }, dive: { dur: 12 }, breach: { dur: 4.2 }, bite: { dur: 1.7 },
 });
+const UP_AGO_S = 60;   // ambush({ up }): the surface clip started this long ago (risen and the humps grown along her whole length)
 export const BREACH = Object.freeze({ up: 1.6, hang: 0.6, down: 1.2, len: 9, rise: 1.45, lift: 1.3 });
 // play as Tessie's breaches (R1 and R2): up 1.1, hang 0.35, down 0.9 s (her sightings keep BREACH's 1.6 / 0.6 / 1.2)
 export const BREACH_PLAY = Object.freeze({ up: 1.1, hang: 0.35, down: 0.9 });
@@ -729,16 +730,18 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
     // spread over s 3–14 m (the neck and the tail's tip roll less); only while driven, so her sightings look as before
     bank(rad = 0) { if (!S) return false; S.bank = Number.isFinite(rad) ? rad : 0; return true; },
     // a chase's start (TK): a new bare sighting, her nose at (x, z) heading `heading`, 4.5 m down and rising (the surface clip:
-    // the humps grow in as she comes), hunting; then swimTo steers her
-    ambush(x, z, heading, speed = T.U) {
+    // the humps grow in as she comes), hunting; then swimTo steers her. up: already risen, her humps grown (play as Tessie's entry at a
+    // chosen spot: the view starts on her at the surface, not 4.5 m down under her)
+    ambush(x, z, heading, speed = T.U, { up = false } = {}) {
       const a0 = noseArc(0);
       start({ x0: x - Math.sin(heading) * a0, z0: z + Math.cos(heading) * a0, psi0: heading, kappa: 0, phase: hash01(seed, 300 + count) * Math.PI * 2, side: 0, R: boatNow ? Math.round(Math.hypot(x - boatNow.x, z - boatNow.z)) : 0, bear: 0, depth: null }, { script: false });
-      play('swim', 0); play('surface', 0);
+      play('swim', 0); play('surface', up ? -UP_AGO_S : 0);
       S.nose.speed = speed; S.chase = true;
       return true;
     },
     // a sound moment at her nose or her tail now (the strike's deep breath; the give-up's slap)
     // 2c: rings on the surface at a point (the strike from below's warning): real rings in her water map, as her own surfacing's
+    nudge(dx, dz) { if (!S || !Number.isFinite(dx) || !Number.isFinite(dz)) return false; S.nose.x += dx; S.nose.z += dz; return true; },   // her leader moved (play as Tessie: kept out of a big hull)
     ring(x, z, amp = 0.7) { if (!S) return false; rings.push({ x, z, t0: playT, amp }); return true; },
     emit(type, at = 'nose', s = 1) { if (!S) return false; const o = at === 'tail' ? (N - 1) * 8 : 0; post(type, spine[o], type === 'breath' ? Math.max(0.3, spine[o + 1] + 0.3) : 0, spine[o + 2], s); return true; },
     // a splash at a point on the water (the RPG's skills: the Dash's boil, a hull's spray, the Breach's column)

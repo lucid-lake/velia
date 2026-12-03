@@ -20,6 +20,7 @@ import { createTessiePlayer, SKILL_FX } from '../living/tessiePlayer.js';
 import { BOUNTY } from '../sim/tessieBounty.js';
 import { SKILL_WAVE_KIND, SKILL_WAVE_MAX, mapExtent, swellHeight, MAP_E } from '../sim/tessieWaves.js';
 import { SURGE } from '../sim/tessieSurge.js';
+import { POUNCE } from '../sim/tessiePounce.js';
 import { FX } from '../render/tessie.js';
 import { CREATURE, CREATURE_VEC4 } from '../render/creature-map.js';
 
@@ -28,7 +29,7 @@ const WATERS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.j
 const BIRTHPLACES = birthplaceRows(WATERS);
 const DT = 1 / 30, deep = () => 40;
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const save = () => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp: 900, ranks: { dash: 1, lure: 1, sonar: 1, surge: 1, breach: 1 } }) });
+const save = () => memStore({ [BOUNTY.key]: JSON.stringify({ _v: BOUNTY.v, xp: 900, ranks: { dash: 1, sonar: 1, lure: 1, nimble: 1, pounce: 1 } }) });
 const KIND = Object.fromEntries(Object.entries(SKILL_WAVE_KIND).map(([k, v]) => [v, k]));
 
 function lake() {
@@ -80,6 +81,8 @@ function rig({ tier = 'full', at = { x: 2000, z: 2000 } } = {}) {
 // a sailboat of the busy lake moved to d m off her nose, a rad off her heading
 const place = (world, sim, d, a = 0) => { const b = [...world.L.liveBoats][0], n = sim.state.nose, q = b.phys.state; q.x = n.x + Math.sin(n.psi + a) * d; q.z = n.z - Math.cos(n.psi + a) * d; return b; };
 const kinds = (P, id) => P.stats().log.fx[id].slice().sort();
+// a sailboat laid d m abeam of her middle (by her back half: Pounce's slap fires itself), its hull along her body
+const beside = (world, sim, d) => { const b = [...world.L.liveBoats][0], c = sim.state.centre, psi = sim.state.nose.psi, q = b.phys.state; q.x = c[0] + Math.cos(psi) * d; q.z = c[1] + Math.sin(psi) * d; q.heading = psi; q.heel = 0; return b; };
 
 test('the Dash: a boil where she kicks, the bow\'s spray and a churned trail, her V stronger; no ring, no swell', () => {
   const { P, fx, step, seen, clear } = rig();
@@ -120,15 +123,15 @@ test('the Sonar: the pulse only (no wave, no spray, no ring on her water)', () =
   assert.equal(Object.keys(fx.stats.skills).length, 0, `no skill spray (${JSON.stringify(fx.stats.skills)}; ${fx.stats.spawned - s0} drops from her own breathing)`);
 });
 
-test('the Tail Surge: the wind-up churns, the slap\'s spray, a swell rolling out to the ring radius with spume off its crest, spray up the hull it reaches; no ring', () => {
+test('Pounce\'s slap: her tail lifts and churns, the slap\'s spray, a swell rolling out to the ring radius with spume off its crest, spray up the hull it reaches; no ring', () => {
   const { P, sim, fx, step, seen, clear, world } = rig();
-  place(world, sim, 22, 0.6);
   clear();
-  assert.equal(typeof P.pressSlot('surge'), 'string');
+  beside(world, sim, 7);
   const crest = [];
-  step(SURGE.windupS + SURGE.waveS + 0.4, () => { const w = sim.state.water.skill.find((s) => s[3] === SKILL_WAVE_KIND.swell); if (w) crest.push({ age: w[2], r: Math.min(w[5], w[4] * w[2]), speed: w[4], maxR: w[5] }); });
-  const k = kinds(P, 'surge');
-  for (const want of ['churn', 'crest', 'flick', 'hull', 'slap', 'swell']) assert.ok(k.includes(want), `the surge lays ${want} (${k})`);
+  step(POUNCE.liftS + SURGE.waveS + 0.5, () => { const w = sim.state.water.skill.find((s) => s[3] === SKILL_WAVE_KIND.swell); if (w) crest.push({ age: w[2], r: Math.min(w[5], w[4] * w[2]), speed: w[4], maxR: w[5] }); });
+  assert.equal(P.stats().log.pounce?.move, 'slap', `it fired itself (${JSON.stringify(P.stats().log.pounce)})`);
+  const k = kinds(P, 'pounce');
+  for (const want of ['churn', 'crest', 'flick', 'hull', 'slap', 'swell']) assert.ok(k.includes(want), `the slap lays ${want} (${k})`);
   assert.ok(seen.events.has('slap') && seen.events.has('flick'), `the slap and the flick reach her spray (${[...seen.events]})`);
   assert.ok(seen.waves.has('swell') && seen.waves.has('churn') && !seen.waves.has('inward'), `${[...seen.waves]}`);
   assert.equal(seen.rings.length, 0, `no ring: the swell is the wave (${seen.rings})`);
@@ -138,28 +141,24 @@ test('the Tail Surge: the wind-up churns, the slap\'s spray, a swell rolling out
   assert.ok(fx.stats.skills.crest > 10 && fx.stats.skills.hull >= 1, `${JSON.stringify(fx.stats.skills)}`);
 });
 
-test('the Breach: the run-up\'s V over her, the landing\'s column, a short landing swell and its foam', () => {
+test('Pounce\'s leap: a Dash at a boat ahead leaps by itself; the landing\'s column, a short landing swell and its foam', () => {
   const { P, sim, fx, step, seen, clear, world } = rig();
-  place(world, sim, 45);
+  const b = place(world, sim, 34); b.phys.state.heading = sim.state.nose.psi + Math.PI / 2;
   clear();
-  assert.equal(P.pressSlot('breach'), 'fire');
-  let ghost = false;
-  step(0.6, () => { ghost ||= sim.state.water.kelvin.length > 0 && sim.state.nose.dy < -3; });
-  P.releaseSlot('breach');
+  assert.equal(P.pressSlot('dash'), 'fire');
   step(5);
-  const k = kinds(P, 'breach');
-  for (const want of ['churn', 'column', 'runV', 'swell']) assert.ok(k.includes(want), `the breach lays ${want} (${k})`);
+  assert.equal(P.stats().log.pounce?.move, 'leap', `the Dash ended in a leap (${JSON.stringify(P.stats().log.pounce)})`);
+  const k = kinds(P, 'pounce');
+  for (const want of ['churn', 'column', 'swell']) assert.ok(k.includes(want), `the leap lays ${want} (${k})`);
   assert.ok(fx.stats.skills.column === 1 && seen.waves.has('swell') && seen.waves.has('churn'), `${JSON.stringify(fx.stats.skills)} ${[...seen.waves]}`);
-  assert.ok(SKILL_FX.breach.swell.maxR < 40 && SKILL_FX.breach.swell.speed < 20, 'its landing wave is short and slow beside the Surge\'s');
-  assert.ok(ghost || P.stats().log.fx.breach.includes('runV'), 'the run-up shows its V');
+  assert.ok(SKILL_FX.leap.swell.maxR < 40 && SKILL_FX.leap.swell.speed < 20, 'its landing wave is short and slow beside the slap\'s');
 });
 
 test('each skill reads apart: no two lay the same set of looks', () => {
   const sets = {};
-  for (const id of ['dash', 'lure', 'sonar', 'surge']) {
+  for (const id of ['dash', 'lure', 'sonar', 'pounce']) {
     const { P, step, world, sim } = rig();
-    if (id === 'surge') place(world, sim, 22, 0.6);
-    P.pressSlot(id); step(id === 'surge' ? 3.6 : 2);
+    if (id === 'pounce') { beside(world, sim, 7); step(3.6); } else { P.pressSlot(id); step(2); }
     sets[id] = kinds(P, id).join();
   }
   const vals = Object.values(sets);
@@ -185,9 +184,8 @@ test('budgets by tier: lite throws about half the spray, none throws none; the d
   const spawned = {};
   for (const tier of ['full', 'lite', 'none']) {
     const { P, step, world, sim, fx, seen } = rig({ tier });
-    place(world, sim, 22, 0.6);
     seen.skillDrops = 0;
-    P.pressSlot('surge'); step(1.6); P.pressSlot('lure'); P.pressSlot('dash'); step(2.4);
+    beside(world, sim, 7); step(1.6); P.pressSlot('lure'); P.pressSlot('dash'); step(2.4);
     spawned[tier] = { drops: seen.skillDrops, skills: Object.values(fx.stats.skills).reduce((a, b) => a + b, 0), waves: seen.maxWaves, maxDrops: seen.maxDrops };
     assert.ok(seen.maxDrops <= FX.drops, `${tier}: the pool's cap holds (${seen.maxDrops} ≤ ${FX.drops})`);
     assert.ok(seen.maxWaves <= SKILL_WAVE_MAX, `${tier}: at most ${SKILL_WAVE_MAX} skill waves (${seen.maxWaves})`);

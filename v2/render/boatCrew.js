@@ -12,16 +12,21 @@ import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
 import { createBoatCrew, crewShown } from './boat/crew.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
+import { linear } from '../sim/kayaks.js';
 
-// the two looks (fixed: the same people every sail), dressed to be found at the Boat view's 36 m: a foul-weather jacket in a muted
-// signal colour over the body (the buoyancy aid and the shell the jacket's colour, a shade apart), graphite salopettes and a dark
-// cap for the value contrast against the white deck. Him in a muted orange-red, her in a muted mustard (no pure red or green on
-// them: those mean port and starboard here). The close chase camera (2026-11-27): the shell's sleeves and the salopettes' legs
-// are drawn over the figure's bare limbs (render/kayaks.js KIT.sailing); the trousers a graphite, not the black shorts' colour,
-// so their folds read against the teak
+// the two looks (fixed: the same people every sail), dressed as a summer crew on the lake (July, 15-17 kn; 2026-12-02: the
+// shell and the graphite salopettes read as rubber leggings): a technical long-sleeved sun shirt (UPF knit) in a muted signal colour
+// under the buoyancy aid (a shade apart; his worn untucked over the waistband, hers tucked into high-waisted trousers). Him:
+// black deck shorts (the hem a hand above the knee, a slight flare) over matching black base-layer tights, brown leather deck shoes.
+// Her: loose navy sailing trousers cut just over the ankle, pale canvas deck shoes. Both keep their dark navy caps (matte cotton).
+// No pure red or green on them: those mean port and starboard here. cut: the garments' edges in the figure's bind frame (m;
+// render/kayaks.js KIT_PUFF, kitCut): the shirt's hem, the sleeve's cuff (his pushed up to mid-forearm), the leg's hem, the knee,
+// the elbow, and the tights' hem (near the ankle) when a base layer is worn under shorts
 export const CREW_LOOKS = Object.freeze({
-  helm: Object.freeze({ seed: 9101, o: Object.freeze({ sex: 'male', pfd: '#B8492C', hatColour: '#1D2433' }), kit: Object.freeze({ top: '#A3412A', shorts: '#2E333C' }) }),
-  crew: Object.freeze({ seed: 9102, o: Object.freeze({ sex: 'female', pfd: '#C99A2C', hatColour: '#1D2433' }), kit: Object.freeze({ top: '#B38A2A', shorts: '#2E333C' }) }),
+  helm: Object.freeze({ seed: 9101, o: Object.freeze({ sex: 'male', pfd: '#B8492C', hatColour: '#1D2433' }),
+    kit: Object.freeze({ top: '#A3412A', shorts: '#222428', shoes: '#6B4A30', tights: '#222428' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.6, hem: 0.62, knee: 0.548, elbow: 0.463, tights: 0.07 }) }),
+  crew: Object.freeze({ seed: 9102, o: Object.freeze({ sex: 'female', pfd: '#C99A2C', hatColour: '#1D2433' }),
+    kit: Object.freeze({ top: '#B38A2A', shorts: '#2E3A55', shoes: '#CFC8B8' }), cut: Object.freeze({ shirtHem: 1.06, cuff: 0.625, hem: 0.13, knee: 0.524, elbow: 0.39 }) }),
 });
 // draw distances (m from the eye to the hull) and the detail LOD's switch (the figure's height on screen, px)
 export const CREW_DRAW = Object.freeze({ full: Object.freeze({ maxM: 160, detailPx: 140 }), lite: Object.freeze({ maxM: 90, detailPx: Infinity }) });
@@ -77,7 +82,11 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
       const lk = looks[WHO[i]], sc = rig.scale(lk.sex);
       rig.pose(lk.sex, C.targets(WHO[i], sc), pal, i * SLOTS * 12);
       share.writeInst(i, rows, i * SLOTS, -1, share.colours({ colour: 'yellow', look: lk }), null, ins, insU);
-      ins[i * IREC * 4 + 16 + 3] = KIT.sailing;   // the sailing kit (kayaks.js KIT): the shell's sleeves and long trousers over the figure's bare limbs
+      const o = i * IREC * 4, cut = CREW_LOOKS[WHO[i]].cut;
+      ins[o + 19] = KIT.sailing;   // the sailing kit (kayaks.js KIT): the sun shirt's sleeves, the shorts or trousers over the figure's bare limbs
+      ins[o + 23] = cut.shirtHem; ins[o + 27] = cut.cuff; ins[o + 31] = cut.hem; ins[o + 35] = cut.knee; ins[o + 39] = cut.elbow;   // INS[5..9].w: the kit's cut
+      const tl = CREW_LOOKS[WHO[i]].kit.tights;   // a base layer under the shorts: its colour in the spare INS[12] (no paddle on board), its hem in INS[10].w
+      ins[o + 43] = tl ? cut.tights : 0; if (tl) { const c = linear(tl); ins[o + 48] = c[0]; ins[o + 49] = c[1]; ins[o + 50] = c[2]; }
       figs.push({ part: lk.sex, detail: px > lim.detailPx });
     }
     tail = C.tail();   // after the pose: her hand where it is drawn
