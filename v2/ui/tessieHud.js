@@ -4,10 +4,10 @@
 // no pulse; the only motion a ping's one wave on the SONAR dial and a cooling slot's wipe (THE ICONS, THE PING below). The pure parts (the layout, the sonar's blips, the legend's levels, the ring) are exported for the tests; the DOM
 // is built by mountHud into the play's own layer (#lk-tplay, living/tessiePlayer.js) and painted each frame.
 //   DEPTH  (kept: living/tessiePlayer.js .tp-dial) the top-right spot (a tablet: stacked under the sonar)
-//   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart dial itself (the chartplotter's drawMap: Sail's map
-//          drawing at the sonar's own zoom, HUD.sonar.mapRimM, north-up; her mark where Sail's boat mark is; the place line and DPT in its foot, as Sail's); the sonar
-//          fits that map (sonarFrame): its rings, cone, ping and glyphs at their true radii and bearings, N FOUND on a plate at the
-//          top, the range on its ring; without a chart, the plain glass: boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
+//   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart map at the sonar's own scale and turn (the chartplotter's
+//          drawMap: Sail's map drawing, her heading up, the sonar's range at its 54 px ring, a ping's while it lasts; Sail's light
+//          scrims), an amber N riding the rim, the place line and DPT in its foot as Sail's chart dial, SONAR or HIDDEN at the top, a
+//          ping's N FOUND on a plate at the top and its range on the ring's west edge; without a chart, the plain glass. The sonar: boats round her, her heading up, 160 m at the rim, faint rings at 50 and 100 m, the ±35°
 //          lock cone a faint wedge; each boat a glyph by its type (SONAR_GLYPH: a sailboat a hull triangle along its heading, a runabout
 //          an arrowhead, a jet ski an open chevron, a kayak or a board a slim dash, the glass boat a long bar, the paddle-wheeler a block,
 //          your Halcyon an outlined triangle in a ring; shape and size, never colour), the corners' boat at full ink (the others at 60 %),
@@ -56,7 +56,7 @@ export const HUD = Object.freeze({
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
   tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
-  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, mapRimM: 430 }),   // mapRimM: the sonar's own chart zoom (m to the rim): a ping's 300 m ring at 70 % of the radius, the 160 m ring at 37 %
+  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
   ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
@@ -325,9 +325,8 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: HUD_SPOTS.left, right
 #lk-tplay .tp-sonar .sc.b{bottom:10%;height:30%;background:linear-gradient(0deg,rgb(var(--lk-brand-navy) / .82) 0 55%,transparent)}
 #lk-tplay .tp-sonar[data-map] :is(.bls,.pbs,.mk){filter:drop-shadow(0 0 1.1px rgb(var(--lk-brand-navy) / .95))}
 #lk-tplay .tp-sonar .nn,#lk-tplay .tp-sonar .rr,#lk-tplay .tp-sonar .tp,#lk-tplay .tp-sonar .inr{display:none}
-#lk-tplay .tp-sonar[data-map] .nn,#lk-tplay .tp-sonar[data-map] .rr{display:inline}
+#lk-tplay .tp-sonar[data-map] .nn{display:inline}
 #lk-tplay .tp-sonar[data-map][data-ping] .tp{display:inline}
-#lk-tplay .tp-sonar[data-map] :is(.r0,.bow,.ht,.l1){display:none}
 #lk-tplay .tp-sonar[data-map] .ov *{vector-effect:non-scaling-stroke}
 #lk-tplay .tp-sonar .rr{fill:none;stroke:rgb(104 228 240 / .8);stroke-width:1.3}
 #lk-tplay .tp-sonar .tp{fill:rgb(var(--lk-brand-navy) / .8)}
@@ -635,15 +634,17 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   const mapCv = sonar.querySelector('.mp'), ov = sonar.querySelector('.ov'), mk = sonar.querySelector('.mk'), placeEl = sonar.querySelector('.place'), depEl = sonar.querySelector('.dep');
   let mf = null;
   const f1 = (v) => v.toFixed(2);
+  // the map at the sonar's own scale and turn (its range at the 54 px ring, her heading up, centred), as the sonar always was
   function paintMap(her, rangeM) {
     let m = null;
     const size = sonar.clientWidth;
-    if (map && her && size > 0) { try { m = map(mapCv, { x: her.x, z: her.z, heading: her.psi, size, rimM: HUD.sonar.mapRimM }) || null; } catch { m = null; } }
+    if (map && her && size > 0) { try { m = map(mapCv, { x: her.x, z: her.z, heading: her.psi, size, rimM: rangeM * SONAR_BOX.c / SONAR_BOX.ring, up: 'head', at: 0.5 }) || null; } catch { m = null; } }
     const ok = !!m && m.rimM > 0;
     if (sonar.hasAttribute('data-map') !== ok) sonar.toggleAttribute('data-map', ok);
     mf = ok ? sonarFrame(m, rangeM, her.psi) : null;
     ov.setAttribute('transform', mf ? `translate(${f1(mf.cx)} ${f1(mf.cy)}) rotate(${f1(mf.rot)}) scale(${mf.k.toFixed(4)}) translate(-66 -66)` : '');
-    mk.setAttribute('transform', mf ? `translate(${f1(mf.cx)} ${f1(mf.cy)}) rotate(${f1(mf.rot)}) scale(1.15) translate(-66 -66)` : '');
+    mk.setAttribute('transform', mf ? `translate(${f1(mf.cx)} ${f1(mf.cy)}) rotate(${f1(mf.rot)}) translate(-66 -66)` : '');
+    if (ok) { const a = -her.psi; sonar.querySelector('.nn').setAttribute('transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`); }   // north on the rim, upright
     if (!ok) return;
     sonar.dataset.mapM = String(Math.round(m.rimM)); sonar.dataset.rangeM = String(Math.round(rangeM)); sonar.dataset.up = m.up;
     const pl = m.place ?? '', dp = depthText(m.depthM ?? 0);
@@ -729,8 +730,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
         { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
-        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim, the range on its ring's east edge (clear of N FOUND, the foot and the rim), each on a plate
-          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx + mf.k * R + 2, mf.cy + 3.5, 'end', 10); }
+        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim, the range on its ring's west edge (the half range's label is on the east), each on a plate
+          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx - mf.k * R + 2, mf.cy + 3.5, 'start', 10); }
           else { fd.setAttribute('x', '66'); fd.setAttribute('y', '88'); fd.style.textAnchor = ''; l2.setAttribute('x', '66'); l2.setAttribute('y', '123.5'); l2.style.textAnchor = ''; } }
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }

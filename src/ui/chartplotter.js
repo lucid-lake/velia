@@ -27,7 +27,7 @@
 //     hidden: () => bool });
 //   cp.update(dt)        // each frame (real time)
 //   cp.setPro(on); cp.setWaypoint({ x, z } | null); cp.dispose();
-//   cp.drawMap(canvas, { x, z, heading, size })   // the small round chart for another dial (v2: Tessie's sonar), no boat layer
+//   cp.drawMap(canvas, { x, z, heading, size, rimM, up, at })   // the small round chart for another dial (v2: Tessie's sonar), no boat layer
 // Cruise (owner, 2026-10-30): onPick({ x, z, name }) is told of a click on the enlarged chart (name: the named place
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
@@ -1190,10 +1190,11 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   // another dial's map (v2: Tessie's sonar, v2/ui/tessieHud.js): the small round chart exactly as its glance draws it (the scale, north-up,
   // the ground, the marks, the anchorages, the landmarks), for a pose { x, z, heading } and a dial size px square, into cv at the
   // device's ratio, with no boat layer (no own-ship, track, route, card or foot: the caller draws its own mark at ox, oy). The scale is
-  // mapGlance's (a glance of its own, so Sail's own zoom steps are never disturbed), else glance's; rimM overrides it. The bases build
+  // mapGlance's (a glance of its own, so Sail's own zoom steps are never disturbed), else glance's; rimM overrides it, up ('north' | 'head')
+  // the turn, at the pose's height (× size). The bases build
   // on demand. → { rimM, up, ox, oy, size, place, depthM } (ox, oy: the pose's px; place: the glance's place line; depthM: the chart's
   // depth under the pose), or null
-  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, size = 0 } = {}) {
+  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, up = null, at = null, size = 0 } = {}) {
     if (disposed || !cv || !(size > 0)) return null;
     build('day'); moreBases();
     dpr = Math.min(3, globalThis.devicePixelRatio || 1);
@@ -1201,8 +1202,8 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     if (cv.width !== n) cv.width = n;
     if (cv.height !== n) cv.height = n;
     const g = cv.getContext?.('2d'); if (!g) return null;
-    const gf = mapGlance ?? glance, gl = gf ? gf({ x, z, heading }) : null, rim = rimM ?? gl?.rimM ?? PLOT.smallR, nUp = gl?.up === 'north';
-    const ox = size / 2, oy = size * (gl ? GLANCE_BOAT_AT : PLOT.boatAt);
+    const gf = mapGlance ?? glance, gl = gf ? gf({ x, z, heading }) : null, rim = rimM ?? gl?.rimM ?? PLOT.smallR, nUp = (up ?? gl?.up) === 'north';
+    const ox = size / 2, oy = size * (at ?? (gl ? GLANCE_BOAT_AT : PLOT.boatAt));
     const view = makeView({ cx: x, cz: z, mPerPx: rim / (size / 2), rot: nUp ? 0 : heading, ox, oy });
     const wc = view.toWorld(size / 2, size / 2), inside = (px, pz, pad = 0) => Math.hypot(px - wc[0], pz - wc[1]) < rim + pad;
     const keep = { ...drawn };

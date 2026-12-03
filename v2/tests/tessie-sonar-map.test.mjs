@@ -1,4 +1,4 @@
-// Tessie's two dials swapped (2026-12-02): the SONAR in the left spot over Sail's chart dial itself, the dive dial in the right spot.
+// Tessie's two dials swapped (2026-12-02): the SONAR in the left spot over Sail's chart map at the sonar's own scale, the dive dial in the right spot.
 // The sonar's frame on the map (pure), the HUD fitting the sonar to the chart's scale and north-up turn, the place line and DPT,
 // the plain glass without a chart, and the chartplotter's drawMap (the glance's scale, no boat layer).
 import test from 'node:test';
@@ -41,31 +41,31 @@ function hud({ map } = {}) {
     return h;
   });
 }
-const CHART = { rimM: 1600, up: 'north', ox: 87, oy: 81.78, size: 174, place: 'Off Fannette', depthM: 61.4 };
+// the chart as drawMap answers: the scale, the turn and the spot asked for, the place line and the depth
+const echo = (q) => ({ rimM: q.rimM, up: q.up, ox: q.size * q.at, oy: q.size * q.at, size: q.size, place: 'Off Fannette', depthM: 61.4 });
 
-test('the HUD asks for Sail\'s chart under the sonar at 10 Hz and fits the sonar to it: the frame, the place line, DPT', async () => {
+test('the HUD asks for Sail\'s chart under the sonar at the sonar\'s own scale and turn (as it always was), at 10 Hz; the place line, DPT', async () => {
   const calls = [];
-  const h = await hud({ map: (cv, q) => { calls.push({ cv, q }); return CHART; } });
+  const h = await hud({ map: (cv, q) => { calls.push({ cv, q }); return echo(q); } });
   const her = { x: 10, z: 20, psi: Math.PI / 2 }, so = h.el.sonar;
   h.paint({ t: 1, her, boats: [{ id: 'a', kind: 'sail', x: 90, z: 20, heading: 0 }] });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].cv, so.querySelector('canvas.mp'), 'its own canvas, under the sonar\'s svg');
-  assert.deepEqual(calls[0].q, { x: 10, z: 20, heading: Math.PI / 2, size: 174, rimM: HUD.sonar.mapRimM }, 'the sonar\'s own zoom: Sail\'s map drawing, closer in');
-  assert.ok(so.hasAttribute('data-map')); assert.equal(so.dataset.mapM, '1600'); assert.equal(so.dataset.up, 'north');
+  assert.deepEqual(calls[0].q, { x: 10, z: 20, heading: Math.PI / 2, size: 174, rimM: 160 * 66 / 54, up: 'head', at: 0.5 }, '160 m at the sonar\'s 54 px ring, her heading up, centred');
+  assert.ok(so.hasAttribute('data-map')); assert.equal(so.dataset.mapM, '196'); assert.equal(so.dataset.up, 'head');
   assert.equal(so.querySelector('.place').textContent, 'Off Fannette'); assert.equal(so.querySelector('.dep').textContent, '61');
-  const f = sonarFrame(CHART, 160, her.psi);
-  assert.match(so.querySelector('.ov').getAttribute('transform'), new RegExp(`^translate\\(${f.cx.toFixed(2)} ${f.cy.toFixed(2)}\\) rotate\\(90\\.00\\)`), 'the rings and the cone on the chart');
+  assert.equal(so.querySelector('.ov').getAttribute('transform'), 'translate(66.00 66.00) rotate(0.00) scale(1.0000) translate(-66 -66)', 'the sonar unmoved: the map fits it');
   const b = so.querySelector('.bls path'), m = /translate\(([-\d.]+) ([-\d.]+)\) rotate\((-?\d+)\)/.exec(b.getAttribute('transform'));
-  assert.ok(Math.abs(+m[1] - (f.cx + 66 * 80 / 1600)) < 0.15 && Math.abs(+m[2] - f.cy) < 0.15, `the boat 80 m east of her drawn 80 m east on the chart (${m[1]}, ${m[2]})`);
-  assert.equal(+m[3], 0, 'its glyph at its true heading, north (north-up)');
+  assert.ok(Math.abs(+m[1] - 66) < 0.15 && Math.abs(+m[2] - (66 - 54 * 80 / 160)) < 0.15, `the boat 80 m ahead of her where the sonar always drew it (${m[1]}, ${m[2]})`);
+  assert.equal(+m[3], -90, 'its glyph about her heading, as before');
+  assert.match(so.querySelector('.nn').getAttribute('transform'), /^translate\(7\.40 66\.00\)$/, 'north on the rim at her left when she heads east');
   h.paint({ t: 1.02, her, boats: [] });
   assert.equal(calls.length, 1, 'at the blips\' 10 Hz, not every frame');
   h.paint({ t: 1.2, her, boats: [], ping: { rangeM: 300, at: 1.1, until: 9, has: () => false, found: 4, marks: [] } });
-  assert.equal(so.dataset.rangeM, '300');
+  assert.equal(so.dataset.rangeM, '300'); assert.equal(calls.at(-1).q.rimM, 300 * 66 / 54, 'the ping widens the map with the sonar');
   const fd = so.querySelector('.fd'), l2 = so.querySelector('.l2');
   assert.equal(fd.textContent, '4 FOUND'); assert.ok(+fd.getAttribute('y') < 40, 'N FOUND at the top inside the rim');
-  const f3 = sonarFrame(CHART, 300, her.psi);
-  assert.ok(Math.abs(+l2.getAttribute('x') - (f3.cx + f3.k * 54 + 2)) < 0.02 && Math.abs(+l2.getAttribute('y') - (f3.cy + 3.5)) < 0.02 && l2.style.textAnchor === 'end', 'the range on its ring\'s east edge');
+  assert.ok(Math.abs(+l2.getAttribute('x') - (66 - 54 + 2)) < 0.02 && Math.abs(+l2.getAttribute('y') - 69.5) < 0.02 && l2.style.textAnchor === 'start', 'the range on its ring\'s west edge');
   assert.ok(+so.querySelector('.tp1').getAttribute('width') > 0, 'on a dark plate');
 });
 
@@ -90,7 +90,7 @@ test('the chartplotter\'s drawMap: the glance\'s scale and north-up, her spot wh
     glance: () => ({ rimM: 3200, up: 'north', place: 'Sail' }), mapGlance: (p) => { glances.push(p); return { rimM: 1600, up: 'north', place: 'Off Fannette', ringNm: 0.5, label: '½ nm' }; } });
   const cv = document.createElement('canvas');
   assert.equal(cp.drawMap(cv, { size: 0 }), null, 'no size: nothing');
-  assert.equal(cp.drawMap(cv, { x: 5, z: 6, heading: 0.5, size: 174, rimM: 430 }).rimM, 430, 'a zoom past the glance\'s smallest when asked (the sonar\'s)');
+  { const q = cp.drawMap(cv, { x: 5, z: 6, heading: 0.5, size: 174, rimM: 196, up: 'head', at: 0.5 }); assert.deepEqual([q.rimM, q.up, q.ox, q.oy], [196, 'head', 87, 87], 'the sonar\'s own scale, turn and centre when asked'); }
   const r = cp.drawMap(cv, { x: 5, z: 6, heading: 0.5, size: 174 });
   assert.equal(cv.width, 348); assert.equal(cv.height, 348);
   assert.deepEqual(glances.at(-1), { x: 5, z: 6, heading: 0.5 }, 'its own glance (Sail\'s zoom untouched)');
