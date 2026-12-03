@@ -62,7 +62,7 @@ import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -104,7 +104,7 @@ const PATCH_URLS = Object.freeze({
   northstar: new URL('../../assets/chart/patch-northstar-sunlit.webp', import.meta.url).href,
 });
 const PATCH_MPP = 24;   // the patches drawn at this zoom or closer (twice their 12 m)   // the runs and lifts (pistes.js), fetched near a resort
-const FAR_INK = 0.72;   // the far ground's names: quieter than the lake's own
+const FAR_INK = 0.66;   // the far ground's names: quieter than the lake's own
 const WIDE_REST_MS = 600;   // the far ground's fetch waits for the view to rest past the extent this long
 const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
 const WHITE = Object.freeze([255, 255, 255]), LAKE_INK = Object.freeze({ ink: WHITE, halo: NAVY });   // the lake's name: plain white, a soft navy shadow (no rim)
@@ -435,7 +435,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // spot's ring and the harbour's are wider)
       if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 5 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
         // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
-        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR, must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
+        const big = r.lit || curMode === 'entrance' || lens.id === 'tessie';
+        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: big ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR,
+          must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
@@ -477,9 +479,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function fontSize(n, t = touchNow) {
     if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
     if (isStart(n)) return (t ? 15 : 14) * (n.scale ?? 1);   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
+    const rk = nameRank(n); if (rk) return rk.fs[t ? 1 : 0];
     return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
-  const isStart = (n) => !!n.must, weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
+  const isStart = (n) => !!n.must, weightOf = (n) => nameRank(n)?.w ?? (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.scale ?? 1}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
@@ -772,7 +775,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = n.lake ? LAKE_INK : inkForName(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = n.lake ? LAKE_INK : inkForName(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0);
+      const base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1) * (nameRank(n)?.ink ?? 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;

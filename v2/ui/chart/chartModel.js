@@ -231,6 +231,21 @@ export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land') {
   }
   return out;
 }
+// The land names' rank (Imhof: size and weight rank a place): a town 13 px at weight 500, a village or resort 12, a point, cape or sight 11
+// at a lighter ink; the far ground 11 (quieter still); the bay's name 13. A start's name (14) stays the largest after the lake's.
+// nameRank(n) → { fs: [desktop, touch], w: weight, ink: alpha scale } or null (the name keeps its old size)
+const TOWNS = new Set(['n-south-lake', 'n-tahoe-city', 'n-incline', 'n-kings-beach']);
+const POINTS = new Set(['n-rubicon', 'n-sugar-pine', 'n-dollar-point', 'n-emerald-pt', 'n-eagle-pt', 'n-cave-rock', 'n-vikingsholm', 'n-falls', 'n-beach', 'n-sand-harbor-park', 'n-fannette']);
+export function nameRank(n) {
+  if (n.lake || n.must || n.note) return null;
+  if (n.far) return { fs: [11, 12], w: 400, ink: 1 };
+  if (n.id === 'n-bay') return { fs: [13, 14], w: 500, ink: 1 };
+  if (n.resort) return { fs: [12, 12.5], w: 400, ink: 1 };
+  if (TOWNS.has(n.id)) return { fs: [13, 14], w: 500, ink: 1 };
+  if (POINTS.has(n.id)) return { fs: [11, 12], w: 400, ink: 0.85 };
+  if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
+  return null;
+}
 // px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
 export const START_NEAR = 16;
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
