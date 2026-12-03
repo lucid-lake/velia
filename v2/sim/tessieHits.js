@@ -19,7 +19,7 @@
 //   H.fall(fall { x, z, psi }, list, t) → { hit: the target her front 9 m landed on (within hitM of its hull) or null, side (+1: on its
 //                                        starboard rail, the heel she gives), spooked: [kayak ids within spookM] }; a hit starts its grace
 //   H.splash(x, z, list) → the kayak ids a breach or a surfacing within spookM of them spooks
-//   H.grace(id, t) → bool (45 s after a knockdown a boat is no target);  H.mark(id, t): a knockdown by any other path (the Tail Surge's
+//   H.grace(id, t) → bool (45 s after a knockdown a boat is no target; 6 s after a paddle-wheeler's splash: graceFor(kind));  H.mark(id, t): a knockdown by any other path (the Tail Surge's
 //                                        slap, the Breach's beside-wave) starts the same grace (counted once: a hit already graced is not)
 //   H.count → the knockdowns so far (her Logbook's number, phase 2)
 //   H.holdOff(spine, L, list) → pushes her spine's frames out of the kayaks and the glass boat (horizontally, only where she is near the
@@ -40,6 +40,7 @@ export const HITS = Object.freeze({
   footM: 9,                  // her front 9 m is the fall's footprint
   hitM: 2.5,                 // m from the hull: her weight lands on its rail
   graceS: 45,                // s a knocked boat is no target (it rights and sails off)
+  splashGraceS: 6,           // s a splashed paddle-wheeler is no target: she never goes over, so every strike after this counts again
   spookM: 20,                // m: a breach, a fall or a surfacing this near a kayak splashes and spooks it
   rollK: 1.3,                // × the boat's displacement × GM (the revenge's tail sweep, REVENGE.rollK)
   holdS: 12,                 // s the knocked sailboat's crew lets the sheets fly and the helm go (Regatta's holdControls)
@@ -60,6 +61,8 @@ export const SPOOKABLE = Object.freeze(['kayak', 'sup']);
 const spookable = (b) => b.kind === 'kayak' || b.kind === 'sup';
 export const HIT_RULE = Object.freeze({ sail: 'knock', glass: 'knock', halcyon: 'knock', power: 'knock', jetski: 'splash', paddle: 'splash', kayak: 'capsize', anchored: 'knock', rival: 'knock' });
 export const hitRule = (kind) => HIT_RULE[kind] ?? null;
+// how long a hit keeps a boat off the target list: a knockdown's 45 s; the paddle-wheeler (splashed, never knocked down) only splashGraceS
+export const graceFor = (kind, K = HITS) => (kind === 'paddle' ? K.splashGraceS : K.graceS);
 const isTarget = (k) => k === 'sail' || k === 'glass' || k === 'halcyon' || k === 'power' || k === 'jetski' || k === 'paddle' || k === 'anchored' || k === 'rival';
 // a boat she may lock on and bite: the sailboats, the glass boat, the Halcyon, and the lake's kayaks (bite: true)
 const targetable = (b) => isTarget(b.kind) || (b.kind === 'kayak' && !!b.bite);
@@ -88,7 +91,7 @@ export function createTessieHits({ K = HITS } = {}) {
   const self = {
     K, get count() { return count; },
     grace: inGrace,
-    mark(id, t = 0) { if (id == null) return; if (!inGrace(id, t)) count++; grace.set(id, Math.max(grace.get(id) ?? -Infinity, t + K.graceS)); },
+    mark(id, t = 0, kind = null) { if (id == null) return; if (!inGrace(id, t)) count++; grace.set(id, Math.max(grace.get(id) ?? -Infinity, t + graceFor(kind, K))); },
     aim(n, list, t = 0) {
       if (!n) return null;
       let best = null, kept = null, keptAny = null;
@@ -161,7 +164,7 @@ export function createTessieHits({ K = HITS } = {}) {
       if (hit.kind === 'kayak') { const i = spooked.indexOf(hit.id); if (i >= 0) spooked.splice(i, 1); }
       const rx = Math.cos(hit.heading ?? 0), rz = Math.sin(hit.heading ?? 0);
       const side = (h.x - hit.x) * rx + (h.z - hit.z) * rz >= 0 ? 1 : -1;
-      grace.set(hit.id, t + K.graceS); count++;
+      grace.set(hit.id, t + graceFor(hit.kind, K)); count++;
       return { hit, side, spooked, d: +Math.max(0, best).toFixed(2) };
     },
     fall(f, list, t = 0, { hitM = K.hitM } = {}) {
@@ -179,7 +182,7 @@ export function createTessieHits({ K = HITS } = {}) {
       if (!hit) return { hit: null, side: 0, spooked };
       const rx = Math.cos(hit.heading ?? 0), rz = Math.sin(hit.heading ?? 0);
       const side = (f.x - hit.x) * rx + (f.z - hit.z) * rz >= 0 ? 1 : -1;
-      grace.set(hit.id, t + K.graceS); count++;
+      grace.set(hit.id, t + graceFor(hit.kind, K)); count++;
       return { hit, side, spooked, d: +best.toFixed(2) };
     },
     splash(x, z, list) { const out = []; for (const b of list) if (spookable(b) && Math.hypot(b.x - x, b.z - z) <= K.spookM) out.push(b.id); return out; },

@@ -169,10 +169,11 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     stats.distM = Math.round(d);
     if (d > drawM) { stats.lod = null; lod = null; return; }
     lod = lodFor(d, lod, { lite });
-    // her ride on the drawn water: the mean of four points (her ends and her guards), a 300 t hull's pitch and roll a share of the slope
+    // her ride on the drawn water: the mean of four points (her ends and her guards), a 300 t hull's pitch and roll a share of the slope;
+    // Tessie's hit adds its own roll (v2/sim/paddleWheeler.js PADDLE_HIT)
     const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = 17, B2 = 4.2;
     const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
-    poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 }, rows);
+    poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 - (b.heel ?? 0) }, rows);   // a hit's roll (the sim's heel, + starboard down; poseRows' roll + lifts starboard)
     inst.set(rows, 0);
     inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lod === 'near' ? 0 : lod === 'mid' ? 1 : 2; inst[15] = 0;
     device.queue.writeBuffer(ibuf, 0, inst);

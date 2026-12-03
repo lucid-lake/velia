@@ -11,6 +11,9 @@
 //     'crest'  { x, z, r, speed, n }             the Surge's swell: spume thrown off its top at r m from (x, z) as it runs out
 //     'hull'   { x, z, fx, fz, s }               a wave reaching a boat: spray up its side facing the wave's source (fx, fz)
 //     'column' { x, z, s }                       the Breach's landing: a tall column of water and its crown
+//     'sheet'  { x, z, nx, nz, len, vx, vz, s }  a big hull struck (the paddle-wheeler): a sheet of water thrown up its side along len m
+//                                                about (x, z) and in over its deck (nx, nz: across the hull, inboard), carried with the
+//                                                hull's own way (vx, vz); a mist along it
 //
 // The drops: the sheets that run off her back as it rises out of the water (from both flanks, falling off), the drips off
 // every part above the water while she is wet (fewer as she dries), the splashes of the break (a ring of drops thrown up),
@@ -89,6 +92,22 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
         const dx = x - (o.fx ?? x), dz = z - (o.fz ?? z), l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
         for (let i = 0, n = nOf(70 * s); i < n; i++) { const off = (r() - 0.5) * 6, k = r(); drop(x - ux * 1.4 + -uz * off, 0.2, z - uz * 1.4 + ux * off, ux * (1.0 + 2.0 * k) + (r() - 0.5), 3.0 + 3.5 * r(), uz * (1.0 + 2.0 * k) + (r() - 0.5), 0.015 + 0.05 * r() * r(), 1.6); }
         if (skillK >= 1) mist(x - ux * 1.2, 1.0, z - uz * 1.2, 3.0, 0.3, 1.8, 0.5, ux * 1.5, uz * 1.5);
+      } else if (type === 'sheet') {
+        // a wall of water up the hull's side and over its rail: thrown 4-7 m up and 2-6 m inboard (past the guards, onto the deck and
+        // the wheel's beams), big drops so it reads from across the water; the white mist hangs along the side as it falls back
+        const nx = o.nx ?? 0, nz = o.nz ?? 1, tx = -nz, tz = nx, len = o.len ?? 14, vx = o.vx ?? 0, vz = o.vz ?? 0;
+        for (let i = 0, n = nOf(520 * s); i < n; i++) {
+          const off = (r() - 0.5) * len, mid = 1 - Math.abs(off) / (len * 0.5), k = r(), u = r();
+          const up = (8.5 + 3.5 * r()) * (0.6 + 0.4 * mid), inb = 2.0 + 4.0 * k;
+          drop(x + tx * off - nx * 0.6, 0.3 + 0.6 * r(), z + tz * off - nz * 0.6, vx + nx * inb + tx * (r() - 0.5) * 1.4, up, vz + nz * inb + tz * (r() - 0.5) * 1.4, 0.05 + 0.17 * u * u, 2.2);
+        }
+        // the sheet's white body: a curtain of puffs along the side climbing past the rail (low and high), drifting in over the deck
+        for (let j = -3; j <= 3; j++) {
+          if (!(skillK >= 1 || j % 2 === 0)) continue;
+          const px = x + tx * j * len / 7, pz = z + tz * j * len / 7, m = 1 - Math.abs(j) / 5;
+          mist(px, 1.4, pz, 5.0 * (0.7 + 0.3 * m), 0.85, 2.6, 3.0, vx + nx * 2.2, vz + nz * 2.2);
+          mist(px + nx * 1.5, 3.6, pz + nz * 1.5, 4.5 * (0.7 + 0.3 * m), 0.7, 2.8, 2.2, vx + nx * 2.6, vz + nz * 2.6);
+        }
       } else if (type === 'column') {
         // her landing: a tall white column (thrown nearly straight up), its crown low and wide, and a high mist
         for (let i = 0, n = nOf(260 * s); i < n; i++) { const a = r() * Math.PI * 2, rr = 2.4 * Math.sqrt(r()), k = r(); drop(x + Math.cos(a) * rr, 0.2, z + Math.sin(a) * rr, Math.cos(a) * (0.6 + 1.4 * k), 4.5 + 5 * r() * r(), Math.sin(a) * (0.6 + 1.4 * k), 0.03 + 0.08 * r() * r(), 3); }
