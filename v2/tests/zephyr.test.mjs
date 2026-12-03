@@ -97,7 +97,7 @@ test('the cove\'s shore file: the pier on pilings with the landing\'s head, the 
   const piles = at(MESH.pile), boxes = at(MESH.box), roofs = at(MESH.roof);
   for (const p of [...piles, ...boxes, ...roofs]) assert.ok(inArea(SHORE_SETS.zephyr.area, p.x, p.z), 'inside the area');
   assert.ok(piles.filter((p) => segD([p.x, p.z], ...PIER) < 6).length > 40, 'the pier\'s pilings');
-  assert.ok(roofs.length > 150 && roofs.length < 400, `${roofs.length} umbrellas and canopies`);
+  assert.ok(roofs.length > 300 && roofs.length < 700, `${roofs.length} umbrellas and canopies`);
   assert.ok(boxes.filter((b) => b.y < 3).length > 300, 'towels and kayaks on the sand');
 });
 

@@ -45,7 +45,7 @@ async function levelHeights(folder, full, phone) {
 const southHeights = () => levelHeights('south', 'south.json', 'south-phone.json');
 // Zephyr Cove's pier (OSM's one way from the beach to the paddle-wheeler's landing): wider than OSM's default 2.5 m, with the
 // landing's head at its outer end, where the paddle-wheeler lies alongside (no published plan: sized from public photos)
-export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]), nearM: 6, wid: 3.6, head: Object.freeze([24, 9]) });
+export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]), nearM: 6, wid: 3.6, head: Object.freeze([24, 9]), deckY: 2.0 });   // deckY: the deck 2 m over the lake on its dark pilings (the public photos), the cove's piers' (Marla Bay's) too
 // Zephyr Cove's beach on a July afternoon (the public photos from the pier and the water): sun umbrellas and pop-up shade canopies
 // with towels under and between them along the resort's sand, thickest either side of the pier, and the rental kayaks lying in rows
 // on the sand south of the pier. Static cloth and hulls (nobody is drawn: a figure would read as a box at the range the boat can
@@ -53,9 +53,9 @@ export const ZEPHYR_PIER = Object.freeze({ end: Object.freeze([13029.1, -5914.9]
 // (the Zephyr level's ground 0.3-2.6 m over the lake, from 5 m past the waterline to 45 m), deterministic.
 export const ZEPHYR_BEACH = Object.freeze({ z: Object.freeze([-6420, -5560]), x: Object.freeze([12930, 13260]), cell: 3, pierM: 12,
   band: Object.freeze([5, 45]), towelM: 26, ground: Object.freeze([0.3, 2.6]),
-  share: Object.freeze({ umbrella: 0.11, canopy: 0.045, towel: 0.2 }), nearPier: Object.freeze([90, 1.8]),
+  share: Object.freeze({ umbrella: 0.16, canopy: 0.06, towel: 0.25 }), nearPier: Object.freeze([90, 1.8]),
   kayaks: Object.freeze({ z: Object.freeze([-5878, -5846]), rows: 3, per: 6, at: 9, gap: 1.0, len: 4.0, beam: 0.72, h: 0.38 }),
-  cloth: Object.freeze([0x24406b, 0x9c3d33, 0xd8d1be, 0x2f6f73, 0xb8933f, 0xe0dcd2, 0x3d5a3f, 0x6b4d6e]),
+  cloth: Object.freeze([0x24406b, 0xa8392f, 0xd8d1be, 0x2c7377, 0xc29a3c, 0xe0dcd2, 0x2f5a8e, 0x6b4d6e, 0xb24a3a, 0x3b7d6a]),
   hullsX: Object.freeze([0xc9a227, 0xb5402f, 0xcf7a2b, 0x2d5d8a, 0x3c7a5a, 0xd8d2c4]) });
 const bh = (i, j, k) => { let h = Math.imul(i | 0, 73856093) ^ Math.imul(j | 0, 19349663) ^ Math.imul(k | 0, 83492791); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export function zephyrBeach(put, SG, MAT, B = ZEPHYR_BEACH) {
@@ -210,12 +210,12 @@ export async function packTowns() {
   // --- the south shore's piers: every OSM pier segment (and breakwater) whose middle is in the south area, on the south level's
   // own ground: the same segments v1's layout makes (src/towns-layout.js: ≥ 0.5 m, a non-area one's length + half its width) ---
   const { fromUTM } = await import('../src/sim/geo/utm.js');
-  const pierSet = (SET, SG, MB, skipped, head = null, extra = null) => {
+  const pierSet = (SET, SG, MB, skipped, head = null, extra = null, SP = head?.deckY ? { ...SOUTH_PIER, deckY: head.deckY } : SOUTH_PIER) => {
     const sIn = [[], [], []];   // MESH.box, MESH.pile, MESH.roof (the roof only for a set with extra: its beach)
     const sPut = (mesh, x, y, z, yaw, pitch, sx, sy, sz, hex, mat) => {
       Q.setFromEuler(EU.set(0, yaw, pitch, 'YXZ')); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)); sIn[mesh].push({ m: mat12(M), tint: hexS(hex), flags: mat });
     };
-    const SP = SOUTH_PIER, south = { segments: 0, inland: 0, decks: 0, breakwaters: 0, piles: 0, lenM: 0, ways: 0 };
+    const south = { segments: 0, inland: 0, decks: 0, breakwaters: 0, piles: 0, lenM: 0, ways: 0 };
     const [E0, N0] = TD.origin;
     TD.piers.forEach((p) => {
       const pts = []; for (let k = 0; k < p.p.length; k += 2) { const g = fromUTM(p.p[k] + E0, p.p[k + 1] + N0); pts.push(geo.lonLatToWorld(g.lon, g.lat)); }
