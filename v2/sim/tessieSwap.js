@@ -1,6 +1,6 @@
 // Play as Tessie, the swap's state and its rules (§ 3.6 and § 7 phase 1d). Pure: no DOM, no wall clock.
-// One state: as 'boat' | 'tessie', with how it was entered ('menu' | 'swap' | 'chart'). The swap's window (W.pill: T works, and the
-// skipper's line "Tessie's up." may show; v2/living/tessiePlayer.js createBeLine):
+// One state: as 'boat' | 'tessie', with how it was entered ('menu' | 'swap' | 'chart'). The swap's window (W.pill: T glides down to
+// her where she shows herself; outside it T places her off the boat, as the menu does: v2/living/tessiePlayer.js become):
 //   shows   when she has shown herself (any part of her above the water) within showM, or at once during her revenge
 //   stays   while she is within showM, and lingerS after she dives out of sight; and readS after the line says so (W.hold): the
 //           line can wait in the skipper's queue until she is nearly gone, and a press read off it must still swap (a slow machine)

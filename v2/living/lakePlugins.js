@@ -471,6 +471,7 @@ function playedTessie(P, t) {
   let seen = null, clock = 0;   // the last sighting the sailor saw (session only, never stored)
   return {
     get active() { return P.active; },
+    raw: P,   // her player itself (the page hooks: tessiePlay)
     dives: true,   // the eye goes under with her (feature('tessieUnder'))
     swap: (entry, at) => P.become(entry, at),
     back: (o) => P.back(o),
@@ -524,9 +525,12 @@ export const TESSIE = {
         storm: () => { const storm = c.storm; if (!storm?.running || !storm.frame?.ran) return null; const s = storm.frame.s; return { s, strikes: storm.strikesFrom(s, 6) }; } });
       // play as Tessie (owner, 2026-11-20; living/tessiePlayer.js): the swap, her keys, her camera, the hits; only
       // where feature('playTessie') is on (a desktop or a tablet at L0-L2: never a phone)
-      if (!c.feature('playTessie').on) return;
+      // Her player is its own chunk (living/tessiePlay.js, engine/activities.js): made by the activity switch on her first pick, never
+      // at boot; here only the recipe it is made by
+      if (!c.feature('playTessie').on || !c.activities?.maker) return;
       const side = TESSIE_SIDE.get(t), { canvas, terrain, water, plugins } = c;
-      side.play = side.mod.createTessiePlayer({ plugin: t, B, depthAt: (x, z) => -terrain.field.height(x, z),
+      c.activities.maker('tessie', (mod) => {
+      side.play = mod.createTessiePlayer({ plugin: t, B, depthAt: (x, z) => -terrain.field.height(x, z),
         busy: () => plugins.get('busy'), tour: () => plugins.get('tour')?.sim ?? null, kayaks: () => plugins.get('kayaks')?.fleet ?? null, sups: () => plugins.get('kayaks')?.sup ?? null,
         traffic: () => [plugins.get('paddle')?.sim ?? null, plugins.get('power')?.sim ?? null].filter(Boolean),   // South Lake: the paddle-wheeler, the runabouts, the jet ski
         anchored: () => plugins.get('anchored') ?? null, chatter: () => c.flags?.chatter !== false,   // the RPG, phase 6: the boats at anchor as targets; the lookout's lines under ?chatter
@@ -538,7 +542,8 @@ export const TESSIE = {
         focal: () => 0.5 * (canvas.clientHeight || canvas.height) / Math.tan(0.5 * c.fovDeg * DEG),
         project: (x, y, z, out = null) => { const m = c.viewProj, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (!(w > 1e-3)) return null; const cx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, cy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
           const o = out ?? [0, 0, 0]; o[0] = (cx * 0.5 + 0.5) * (canvas.clientWidth || canvas.width); o[1] = (0.5 - cy * 0.5) * (canvas.clientHeight || canvas.height); o[2] = w; return o; } });   // out: the caller's array (no allocation: the RPG's world marks)
-      c.player.add('tessie', playedTessie(side.play, t));
+      return playedTessie(side.play, t);   // the switch adds it to the played seam as 'tessie'
+      });
     },
     audio: (t, c, audio) => t.setAudio(audio, pageSettings()),   // her synthesised breath, water and splashes (living/tessie-sound.js)
     'sim.tessie': (t, c, dt) => t.step(dt, c.kView(), c.Q.level),
@@ -549,9 +554,12 @@ export const TESSIE = {
   // tools/v2-perf.mjs's underwater poses, the evidence): you become her at a fixed spot (x, z, heading; else 150 m abeam of the boat),
   // her nose held at `nose` m and the look at `lookDeg` (+ down), swimming on (swim) or at a drift, `settle` s of frames stepped (a
   // capture's clock: deterministic); flee false leaves the Halcyon where she lies. → the eye's state after it
+  // tessiePlay: her player once made (null before her first pick); tessiePlayLoad(): fetch and make it (the page tests, the evidence)
   hook: (t, c) => {
-    const tp = t ? TESSIE_SIDE.get(t).play : null;
-    return { tessie: t, tessiePlay: tp, tessiePose: async ({ x = null, z = null, heading = 0, nose = 0.75, lookDeg = 0, settle = 8, flee = true, swim = false, sprint = false, chase = false, yawDeg = null } = {}) => {
+    const side = t ? TESSIE_SIDE.get(t) : null;
+    const load = async () => { if (!side) return null; if (!side.play) await c.activities?.load?.('tessie'); return side.play ?? null; };
+    return { tessie: t, tessiePlay: side?.play ?? null, tessiePlayLoad: load, tessiePose: async ({ x = null, z = null, heading = 0, nose = 0.75, lookDeg = 0, settle = 8, flee = true, swim = false, sprint = false, chase = false, yawDeg = null } = {}) => {
+      const tp = await load();
       if (!tp) return { ok: false, why: 'no tessie' };
       if (!tp.active) { const r = tp.become('menu', x != null && z != null ? { x, z, heading: heading * DEG } : null); if (!r.ok) return r; }
       if (!flee && c.B.driven) c.B.drive(null);
