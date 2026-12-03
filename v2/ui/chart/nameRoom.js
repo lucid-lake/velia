@@ -1,0 +1,60 @@
+// Where a chart name may sit (liveChart.js lays the names out and draws them): the ground under it, which picks its ink and tells
+// whether one ink reads on all of it, and the room the map's control column takes.
+import { GROUND_INK, nameInk } from './ground.js';
+
+const INK_DARK = Object.freeze({ ink: GROUND_INK.dark, halo: GROUND_INK.light }), INK_LIGHT = Object.freeze({ ink: GROUND_INK.light, halo: GROUND_INK.dark });
+
+// lumAt(x, z) → the ground's luminance at a world spot, or null (no height field: every name navy on cream, which reads anywhere);
+// stats.inkSamples counts the reads. Each answer is kept per name, zoom and offset from its point (a pan moves a name with its point:
+// the same ground under it, no new reads), only when every point read
+export function createNameGround(lumAt, stats) {
+  let whole = true;
+  function lumsOver(pts, v) {
+    const ls = [];
+    for (const [px, py] of pts) { const [x, z] = v.toWorld(px, py); const L = lumAt(x, z); if (L != null) ls.push(L); }
+    stats.inkSamples += pts.length; whole = ls.length === pts.length;
+    return ls;
+  }
+  const keep = (m, key, val) => { if (key && whole) { if (m.size > 600) m.clear(); m.set(key, val); } return val; };
+  // a name's ink (ground.js nameInk: the ink that reads on more of the ground under it) over its box (its anchor L.x, L.y; its width
+  // and height; its alignment and angle): 5 × 3 points over it
+  const boxInk = new Map(), BP = [0, 0];
+  function inkForBox(L, n, v) {
+    let key = null;
+    if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = boxInk.get(key); if (k) return k; }
+    const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
+    const ls = lumsOver(pts, v);
+    return keep(boxInk, key, !ls.length || nameInk(ls).ink === GROUND_INK.dark ? INK_DARK : INK_LIGHT);
+  }
+  // the worst contrast a name's ink has over a spot's ground (chartModel.js layoutLabels' even): 5 × 3 points over its box (b: padded
+  // by pad)
+  const evenAt = new Map(), EP = [0, 0];
+  function evenSpot(n, b, pad, v) {
+    if (n.lake || !Number.isFinite(n.x) || !Number.isFinite(n.z)) return Infinity;
+    v.toPx(n.x, n.z, EP);
+    const x0 = b[0] + pad, y0 = b[1] + pad, x1 = b[2] - pad, y1 = b[3] - pad;
+    const key = `${n.id}|${v.mpp}|${Math.round(x0 - EP[0])}|${Math.round(y0 - EP[1])}|${Math.round(x1 - x0)}`, k = evenAt.get(key);
+    if (k != null) return k;
+    const pts = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) pts.push([x0 + ((x1 - x0) * (i + 0.5)) / 5, y0 + ((y1 - y0) * (j + 0.5)) / 3]);
+    const ls = lumsOver(pts, v);
+    return keep(evenAt, key, ls.length ? nameInk(ls).min : Infinity);
+  }
+  return { inkForBox, evenSpot };
+}
+
+// the control column's buttons (ctl's children: the layers switch, + and −, the recentre chip) as boxes in the chart's px, pad px wider
+// each way, for layoutLabels' keep: no name under them. Read from the layout only when sizeKey() or a button's hidden state changes
+export const CTL_PAD = 6;
+export function createCtlKeep(ctl, sizeKey, pad = CTL_PAD) {
+  let boxes = [], at = '';
+  return () => {
+    const bs = [...(ctl?.children ?? [])], key = `${sizeKey()}|${bs.map((b) => (b.hidden ? 0 : 1)).join('')}`;
+    if (key === at) return boxes;
+    at = key;
+    const ox = ctl.offsetLeft ?? 0, oy = ctl.offsetTop ?? 0;
+    boxes = bs.filter((b) => !b.hidden && b.offsetWidth > 0).map((b) => [ox + b.offsetLeft - pad, oy + b.offsetTop - pad, ox + b.offsetLeft + b.offsetWidth + pad, oy + b.offsetTop + b.offsetHeight + pad]);
+    return boxes;
+  };
+}

@@ -4,7 +4,7 @@
 //   note      her sighting is a note on the chart ("Tessie seen here"): no ring, hover, pointer or card; a click there opens nothing;
 //             Sail pressed: back to the starts' frame
 //   card      her dive spot's card: one action, "Dive in here", and no Sail word
-//   overview  zoomed past 30 m a pixel: one disc per activity over the starts; a disc's card chooses its activity (the lens and the panel follow)
+//   overview  zoomed past 30 m a pixel: no activity disc, each start named by its place; Sail picked on the panel glides to its starts
 //   legend    the key at the bar's end lists only what the chart draws
 //   play      as Tessie in play: her mark, the boat a quiet second mark whose card reads "Back to the boat"; the map's boat layer off
 //   menu      on the boat in play, Tessie picked on the menu's panel: her lens at once (her dive spot reads "Dive in here"; a place and the
@@ -78,13 +78,11 @@ await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null));
 
 await lc(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 4000, z: -12000 }, mpp: 70, animate: false })); await page.waitForTimeout(500);
 s = await st();
-const hubs = s.pois.filter((p) => p.kind === 'hub').map((p) => p.id).sort();
-check(s.overview && hubs.join() === 'hub-boat,hub-tessie' && s.pois.every((p) => p.kind === 'hub' || p.kind === 'birthplace'), `overview: one disc per activity over the starts, no anchorage (${s.pois.map((p) => p.id).join(', ')})`);
-await lc(() => window.__velia.m4.ui.services.get('liveChart').select('hub-boat')); await page.waitForTimeout(250);
-check((await st()).card?.action === 'Choose Sail', 'overview: the Sail disc\'s card reads "Choose Sail"');
-await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('hub-boat')); await page.waitForTimeout(1300);
+const named = s.labels.filter((l) => l.shown).map((l) => l.id);
+check(s.overview && !s.pois.some((p) => p.kind === 'hub') && named.includes('n-place-emerald-bay'), `overview: no activity disc, her dive spots named by their place (${named.filter((n) => n.startsWith('n-place-')).join(', ')})`);
+await page.click('#lk-load button[data-vb=halcyon]'); await page.waitForTimeout(1300);
 s = await st();
-check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Choose Sail picks Sail on the panel and glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
+check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Sail picked on the panel glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
 
 // no legend on the map (2026-12-02): the layers switch's choices are named by their words
 check(s.legend === null && await lc(() => !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-legend')), 'switch: no legend panel and no popover on the map');

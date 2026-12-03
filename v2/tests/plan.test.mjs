@@ -223,3 +223,20 @@ test('Sail on the whole-lake chart: a far waypoint is planned from the open lake
   b.plan.pick({ op: 'add', index: 1, x: 30000, z: -12000, name: null });
   assert.deepEqual(b.offs.at(-1), [30000, -12000, 'off'], 'past the lake\'s box: Sail\'s mark (its own checks answer)');
 });
+
+test('a route point added in Sail tells the page (onAdd: NAV takes her there); a refused tap, a move, Set course and a tap past the chart do not', async () => {
+  const s = createServices(), st = boatAt(...START); s.provide('player', { phys: { state: st } }); s.provide('passage', createPassage({ services: s }));
+  const adds = [], said = [];
+  const plan = mountPlan({ services: s, cp: fakeCp(), chartP: v2Chart(), say: (t) => said.push(t), onAdd: (p) => adds.push(p.op), offChart: () => 'set' });
+  await plan.ready;
+  plan.pick({ ...TAPS[0], index: 0 });
+  assert.deepEqual(adds, ['add'], 'the first point: told');
+  plan.pick({ op: 'add', index: 1, x: -900, z: 300, name: null });
+  assert.match(said.at(-1), /dry land/); assert.equal(adds.length, 1, 'dry land refused: not told');
+  plan.pick({ ...TAPS[1], op: 'insert', index: 0 });
+  assert.deepEqual(adds, ['add', 'insert'], 'a stop inserted: told');
+  plan.pick({ op: 'move', index: 0, x: TAPS[1].x + 20, z: TAPS[1].z });
+  plan.pick({ op: 'set' });
+  plan.pick({ op: 'add', index: 2, x: 30000, z: -12000, name: null });
+  assert.equal(adds.length, 2, 'a move, Set course and a tap past the chart (Sail\'s mark answers for it) are not told here');
+});

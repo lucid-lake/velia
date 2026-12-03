@@ -180,8 +180,8 @@ try {
       const dim = await page.evaluate(() => window.__velia.m4.ui.services.get('apHud').buttons.key.classList.contains('dim'));
       await page.mouse.click(re.c.x, re.c.y); await wait(300); const re2 = await P();
       check(dim && !re.tackOn && !re2.active, `desktop 1280x720: a beam reach: the key dim, a click does nothing (dim ${dim}, active ${re2.active})`); }
-    // AUTO to a target: a double-tap mark the navigator can route to (its chart is Cruise's: the bay); AUTO sails there (the navigator
-    // drives), from where she is; AUTO again lets go
+    // AUTO to a target: a double-tap mark the navigator can route to; the mark turns AUTO on by itself (ui/autopilot.js navForPoint)
+    // and she sails there (the navigator drives), from where she is; AUTO again lets go
     { await page.evaluate(() => window.__velia.m4.ui.services.get('pilot').load());
       const a = moonMid(await P());
       let before = null, on = null, found = null;
@@ -189,9 +189,8 @@ try {
         const ok = await page.evaluate(([dd, kk]) => { const s = window.__velia.boat.sim.phys.state, M = window.__velia.beacon.mark, b = kk * Math.PI / 6;
           return M.place({ x: s.x + Math.sin(b) * dd, z: s.z - Math.cos(b) * dd }) !== 'refused' && !!M.mark; }, [d, k]);
         if (!ok) continue;
-        await wait(200); before = await P();
-        await page.mouse.click(a.x, a.y); await wait(200); on = await P();
-        if (on.mode === 'to') found = { d, k }; else { await page.mouse.click(a.x, a.y); await wait(150); }
+        before = await P(); await wait(200); on = await P();   // no press: the mark turned AUTO on
+        if (on.mode === 'to') found = { d, k }; else if (on.mode !== 'off') { await page.mouse.click(a.x, a.y); await wait(150); }
       } if (found) break; }
       const moved = on ? Math.hypot(on.x - before.x, on.z - before.z) : NaN;
       check(!!found && on.driven && on.autoOn && moved < 6, `desktop 1280x720: AUTO with a target sails there from where she is (${JSON.stringify(found)}: ${on?.mode}, driven ${on?.driven}, ring ${on?.autoOn}; ${moved.toFixed(1)} m in 0.2 s)`);
