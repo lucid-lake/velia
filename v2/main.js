@@ -909,7 +909,7 @@ async function boot() {
   // the hold counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
   // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake (Off Fannette, 2026-11-25)
   let birthCamUntil = null, birthCamArm = false;
-  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamUntil = B.t + (birthRow?.camHoldS ?? BIRTH.camHoldS); birthCamArm = !P.headless; };   // (a capture counts from the pose)
+  const birthCam = (pose) => { if (!B || !pose?.camYawDeg || flags.camyaw != null) return; B.follow.yaw = (pose.headingDeg + pose.camYawDeg) * DEG; B.follow.chase = false; birthCamUntil = B.t + (birthRow?.camHoldS ?? BIRTH.camHoldS); birthCamArm = !P.headless; };   // (a capture: from the pose)
   birthCam(birthPose0);
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
