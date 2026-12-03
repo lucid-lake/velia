@@ -1,9 +1,9 @@
-// The Action camera: ONE sports camera clamped to her port (left) stern pulpit, looking forward along the hull. It is part of the
+// The Action camera: ONE sports camera on a short rigid arm off her port stern quarter (1.35 m outboard of the pulpit, 1 m above the deck), looking forward along the hull. It is part of the
 // boat: it has exactly her pose (heel, pitch, heave, heading), with no smoothing, no steadying, no added shake, and it never changes
 // side, so on a tack it simply rides the turn. On starboard tack (heeling to port, the camera's side leeward) it shows the low side with
 // the water close below; on port tack (heeling to starboard) the high side, looking across the tilted deck.
 // The mount: the pulpit's foot (hull.json fit_stern_pulpit_P: x -1.318, y 0.88, z 4.03 in the hull frame: x starboard, y up, z aft)
-// plus ACTION_CAM.out outboard of the rail and ACTION_CAM.up above the deck: clear of the hull, the rail, the crew, the boom's sweep
+// plus ACTION_CAM.out outboard and ACTION_CAM.up above the deck, on a rigid arm: clear of the hull, the rail, the crew, the boom's sweep
 // (its end is 1.4 m or more forward of it) and the mainsheet (v2/tests/action-cam.test.mjs samples every one).
 // The lens (render/shaders.js TONEMAP, PO.c): a GoPro-style fisheye (ACTION_CAM.lens), a slight corner vignette, a faint chromatic
 // fringe at the edges, a punchier lifted grade (ACTION_CAM.fx), all mild, as a strong lens moving with the boat makes people sick;
@@ -19,10 +19,10 @@ import { createLensWater, LENS as LENS_WATER } from './weatherLook.js';
 const DEG = Math.PI / 180;
 export const PULPIT_PORT = Object.freeze([-1.318, 0.88, 4.03]);   // models/boat/hull.json fit_stern_pulpit_P (hull frame)
 export const ACTION_CAM = Object.freeze({
-  pulpit: PULPIT_PORT, out: 0.5, up: 0.8,            // m outboard of the rail (to port), m above the deck at the pulpit's foot
-  yawDeg: 9, pitchDeg: 9,                            // the fixed look: forward along the hull, 9 deg toward the centreline, 5 deg up (the sail fills the top)
-  fov: 118, near: 0.12,        // a very wide field: the render is 118 deg tall (over 150 deg across the diagonal); the lens pulls the middle in
-  lens: 2.4,                                         // the fisheye (render/shaders.js: r (1 + k r^2) / (1 + k)): a strong barrel, the middle natural
+  pulpit: PULPIT_PORT, out: 1.35, up: 1.0,           // m outboard of the rail (to port) on a short rigid arm, m above the deck at the pulpit's foot
+  yawDeg: 14, pitchDeg: 6,                           // the fixed look: forward along the hull, 14 deg toward the centreline, 6 deg up (the port side, the sails and the crew in frame)
+  fov: 98, near: 0.12,         // the render is 98 deg tall
+  lens: 0.75,                                        // the fisheye (render/shaders.js: r (1 + k r^2) / (1 + k)): a moderate barrel, lines curve gently near the edges
   fx: Object.freeze({ vignette: 0.3, fringe: 0.0014, contrast: 0.26, sat: 0.2, lift: 0.012 }),   // corner darkening at the very corner; edge colour offset (share of the radius, at r^2 = 1); the S-curve; the saturation; the shadows' lift
   spray: Object.freeze({ reachM: 1.3, fullN: 5, wetS: 0.25, dryS: 2.2, minAlpha: 0.05 }),   // a droplet within reachM ahead of the lens counts; fullN of them wet it fully
 });

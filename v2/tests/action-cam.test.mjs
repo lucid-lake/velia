@@ -84,11 +84,12 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const segDist = (p, a, b) => { const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], t = Math.max(0, Math.min(1, dot(ap, ab) / dot(ab, ab))); return dist(p, [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t]); };
 const boxDist = (p, lo, hi) => Math.hypot(...p.map((v, i) => Math.max(lo[i] - v, 0, v - hi[i])));
 
-test('the mount: ONE camera on the port stern pulpit, about 0.5 m outboard of the rail and 0.8 m above the deck, looking forward along the hull', () => {
+test('the mount: ONE camera on a rigid arm off the port stern quarter, 1.2-1.5 m outboard of the rail and about 1 m above the deck, looking forward along the hull', () => {
   const A = createActionCam({ vessel: CURRENT_VESSEL }), { eye, dir } = A.mount;
   const pulpit = JSON.parse(readFileSync(resolve(ROOT, 'models/boat/hull.json'), 'utf8')).fittings_hull_frame.fit_stern_pulpit_P;
   assert.deepEqual([...ACTION_CAM.pulpit], pulpit, 'the pulpit is the hull model\'s own port stern pulpit');
-  assert.ok(Math.abs(eye[0] - (pulpit[0] - 0.5)) < 1e-9 && Math.abs(eye[1] - (pulpit[1] + 0.8)) < 1e-9 && Math.abs(eye[2] - pulpit[2]) < 0.01, `0.5 m outboard, 0.8 m up (${eye})`);
+  const out = pulpit[0] - eye[0];
+  assert.ok(out >= 1.2 && out <= 1.5 && Math.abs(eye[1] - (pulpit[1] + 1.0)) < 0.05 && Math.abs(eye[2] - pulpit[2]) < 0.01, `1.2-1.5 m outboard, 1 m up (${eye})`);
   assert.ok(eye[0] < 0 && A.side === -1, 'port (left)');
   assert.ok(dir[2] < -0.9 && Math.abs(dir[0]) < 0.25 && dir[1] > 0 && dir[1] < 0.3, `forward along the hull, a little up (${dir.map((v) => v.toFixed(2))})`);
 });
@@ -163,12 +164,12 @@ test('it never clips the boom (its whole sweep on a tack and a gybe), the mainsh
 
 test('the lens: a GoPro-style fisheye (stronger than before, still comfortable), a slight vignette, a faint fringe, a punchy lifted grade; none under the binoculars', () => {
   const [w, h, k] = [1280, 720, ACTION_CAM.lens];
-  assert.ok(k >= 1.2 && k <= 2.8, `a strong action-cam barrel (${k})`);
-  assert.ok(ACTION_CAM.fov >= 100 && ACTION_CAM.fov <= 125, 'a very wide field');
-  const mid = fisheyeAt(w / 2 + 10, h / 2, w, h, k)[0] - w / 2;   // the middle stays natural: no more than 3.6x magnified
-  assert.ok(mid > 10 / 3.6 && mid < 10, `a natural middle (${(10 / mid).toFixed(2)}x)`);
-  const hz = fisheyeAt(w / 2 + 300, 100, w, h, k)[1];
-  assert.ok(hz > 100 + 20 || hz < 100 - 20 || Math.abs(hz - 100) > 20, `an off-centre horizontal line bows visibly (${hz.toFixed(1)} vs 100)`);
+  assert.ok(k >= 0.6 && k <= 0.9, `a moderate action-cam barrel (${k})`);
+  assert.ok(ACTION_CAM.fov >= 95 && ACTION_CAM.fov <= 100, 'a wide field');
+  const mid = fisheyeAt(w / 2 + 10, h / 2, w, h, k)[0] - w / 2;   // the middle stays natural: no more than 1.8x magnified
+  assert.ok(mid > 10 / 1.8 && mid < 10, `a natural middle (${(10 / mid).toFixed(2)}x)`);
+  const bow = fisheyeAt(1180, 100, w, h, k)[1] - fisheyeAt(640, 100, w, h, k)[1];   // a straight line high in the frame: its edge against its middle
+  assert.ok(Math.abs(bow) > 8 && Math.abs(bow) < 100, `a straight line bows gently near the edge (${bow.toFixed(1)} px of 720)`);
   const F = ACTION_CAM.fx;
   assert.ok(F.vignette > 0 && F.vignette <= 0.4, `slight vignette (${F.vignette})`);
   assert.ok(F.fringe > 0 && F.fringe * 0.5 * w <= 1.5, `faint fringe: at most ${(F.fringe * 0.5 * w).toFixed(2)} px per colour at the corner of a 1280 px frame`);
