@@ -546,7 +546,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let touchNow = false, touchAt = -Infinity;
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
   function fontSize(n, t = touchNow) {
-    if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
+    if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
     if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
     return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
