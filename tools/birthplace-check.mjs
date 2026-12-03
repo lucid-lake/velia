@@ -1,6 +1,6 @@
 // The birthplaces' check: each row of the waters file's `birthplaces` against the baked depth grid
 // (v2/ui/planChart.bin: the bay level at 10 m, the lake level at 40 m; a row whose region declares its own level, e.g. South Lake's,
-// against that level's desktop heights and shore distance, the ground the page starts it on: regionDepth): the depth under her (≥ 8 m), the clear water on
+// against that level's desktop heights and shore distance, the ground the page starts it on: regionDepth): the depth under her (≥ 8 m, or a row's own minDepthM, 4 m at the least), the clear water on
 // every bearing (the nearest water under the keel's 2.6 m, every 30°, out to 600 m; the shore ≥ 150 m off), and the reach
 // rule's 400 m land probe: never both tacks blocked in the day's winds (DAY_WINDS); other winds (?winddir=) are listed only. A berth
 // row (the harbour's slip: it starts tied up, v2/sim/birthplace.js) needs only the keel's 2.6 m under it. Prints one line a row; exit 1 on a failing row.
@@ -77,7 +77,8 @@ export function checkRows(waters = CURRENT_WATERS, baked = bakedDepth(), regions
       continue;
     }
     if (sweep.length) fail.push(`both tacks blocked in a day's wind from ${sweep.join(', ')}°`);
-    if (depth < 8) fail.push(`depth ${depth.toFixed(1)} m < 8`);
+    const minD = bp.minDepthM ?? 8;   // a shelf start close to its town (a row's own minDepthM, never under the keel's 4 m)
+    if (depth < Math.max(4, minD)) fail.push(`depth ${depth.toFixed(1)} m < ${Math.max(4, minD)}`);
     if (Math.min(...clear) < 150) fail.push(`shore ${Math.min(...clear)} m < 150 on a bearing`);
     for (const h of hours) if (h.blocked) fail.push(`both tacks blocked at ${h.hour} h`);
     out.push({ id: bp.id, ground: levelOfBirth(waters, bp.id)?.id ?? 'plan', x: bp.x, z: bp.z, depth: +depth.toFixed(1), shore: +shore.toFixed(0), minClear: Math.min(...clear), clear, hours, blockedAny: any, ok: !fail.length, fail });

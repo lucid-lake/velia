@@ -40,7 +40,10 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // Tahoe City: the south's finer cells and a town under tall pines (Jeffrey and sugar pines 25-40 m over the roofs and the
   // lawns: from the water the shore reads as one dark canopy with the houses under it, not as cones on a green lawn)
   'tahoe-city': Object.freeze({ x0: -8192, z0: -29696, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28,        // x -8,192 to 2,304, z -29,696 to -17,664
-    rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]) }) }),
+    rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]) }),
+    // the full stand only near the eye: past thinM the cards thin by (thinM / d)² (the canopy layer takes the share they leave), so the
+    // denser town costs about the bay's trees in view (a desktop's thin is 2,000 m; a phone keeps its own, nearer one)
+    thinM: 1200 }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
 });
 const PHONE_N = 20;
@@ -48,6 +51,8 @@ export const forestRegion = (levelKey, variant = 'full') => {
   const R = REGIONS[levelKey] ?? REGION;
   return variant === 'phone' && R.n !== PHONE_N ? Object.freeze({ ...R, n: PHONE_N, cell: R.tile / PHONE_N }) : R;
 };
+// the cards' reach for a region (FOREST's tier reach, from engine/quality.js forestAt): a region's own thinM brings the thin nearer
+export const regionReach = (reach, R) => (R?.thinM && reach.thin > R.thinM ? { ...reach, thin: R.thinM, fade: Math.max(reach.fade, R.thinM) } : reach);
 export const regionSlots = (R = REGION) => R.tw * R.th * R.n * R.n;
 export const TREE_TOP = 60;    // m: the tallest crown a tile's box allows above its ground (lidar max 59 m)
 

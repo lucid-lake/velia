@@ -205,10 +205,10 @@
       "traffic": [
         { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
         { "id": "tc-runabout-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#8e2a1e", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },
-        { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2600, -23620], [-2720, -23950], [-2500, -24080], [-2450, -23760]] }
+        { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2150, -24100], [-1800, -24200], [-1650, -23850], [-2000, -23800]] }
       ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2150, "z": -23850, "look": [-3500, -23250], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2650, "z": -24075, "look": [-3300, -24050], "minDepthM": 4, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
       ]
     },
     {

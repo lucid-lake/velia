@@ -55,6 +55,9 @@ export const RULES = Object.freeze({
   // decks to the lake) inside condoBox take the condo type
   tahoeCity: Object.freeze({ townBox: Object.freeze([-4300, -1900, -25600, -22000]), condoBox: Object.freeze([-3910, -3320, -23600, -22660]), condoMinM2: 150,
     // the marina's wood lodge under green metal gables (the Boatworks building, OSM building=retail, material wood; ref photos of the marina)
+    // the waterfront row on N Lake Blvd (restaurants and shops on decks over the beach, between the dam and the marina): the low
+    // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
+    frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90,
     lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 2 })]),
     box: TC_MARINA_BOX, deckH: 0.45, deckY: 0.12, spineW: 2.2, fingerW: 0.9, breakW: 3.2, windFromDeg: 205, sheerDeg: 28, fill: 0.84,
     len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.95, ballM: 0.5,
@@ -154,6 +157,10 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       Object.assign(shape, typeShape(t, k, wid)); style = STYLE.condo; stats.tcCondo = (stats.tcCondo ?? 0) + 1;
     }
     const lodge = inTown(x, z) ? TC.lodges.find((q) => Math.hypot(q.at[0] - x, q.at[1] - z) < 10) : null;
+    const FB = TC.frontBox, front = !lodge && !style && kind === KIND.low && x > FB[0] && x < FB[1] && z > FB[2] && z < FB[3] && len <= 70 && (() => {
+      for (let d = 10; d <= TC.frontM; d += 10) for (let b = 0; b < 16; b++) { const a = b / 16 * 2 * Math.PI; if (heightAt(x + Math.cos(a) * d, z + Math.sin(a) * d) < -0.3) return true; }
+      return false; })();
+    if (front) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcFront = (stats.tcFront ?? 0) + 1; }
     if (lodge) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcLodge = (stats.tcLodge ?? 0) + 1; }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
