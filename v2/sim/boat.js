@@ -574,8 +574,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // The settle runs the boat's clock `seconds` ahead of the waves' (the readback holds one moment of the sea), so she sails over a
     // frozen sea: its slopes' surge and its orbital current pushed one way for seconds, and on the big sea's back slopes she slid
     // astern (−1.7 m/s after 20 s, 2026-11-24). She settles on the wind and the helm alone and meets the moving sea at the first frame
-    settle(seconds) {
-      const n = Math.round(seconds * 60);
+    // keepAt: she settles under way, then stands on the start's spot again (a shore start: her settled way on, along the shore, where a
+    // player first sees her, not `seconds` further along it)
+    settle(seconds, { keepAt = false } = {}) {
+      const n = Math.round(seconds * 60), x0 = phys.state.x, z0 = phys.state.z;
       const helm = new Helm({ rudderMaxDeg: phys.P.rudder.maxDeg });
       const sea0 = envObj.sea, cur0 = envObj.currentAt;
       envObj.sea = null; envObj.currentAt = null;
@@ -586,6 +588,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
           pose = ride.step(null, phys.state, simT, DT);
         }
       } finally { envObj.sea = sea0; envObj.currentAt = cur0; }
+      if (keepAt) { phys.state.x = x0; phys.state.z = z0; pose = ride.step(null, phys.state, simT, 0); }
       holdHeading = heading0; hand.sheet = null;   // the hands start fresh: the crew's trim, the pilot on the start heading
       camSlowReset(pose);
       for (let i = 0; i < 120; i++) follow.update(1 / 60, camPose(pose, 1 / 60));
