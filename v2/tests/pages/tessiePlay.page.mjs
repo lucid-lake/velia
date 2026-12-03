@@ -3,8 +3,8 @@
 //     mode pill goes (one way to play: owner, 2026-11-20) and Set sail reads Dive in; back on the Halcyon the pill and its lit mode return; Dive in starts you as her (the menu's entry), the Halcyon 150 m off
 //     with the skipper aboard, a sailboat laid ahead within 10 s
 //   the activity switch: she shows herself near the boat and no line invites you (no "Tessie's up."); her player chunk is not fetched
-//     until T; a tap on T glides you down to her (her dial, the folded cockpit's flag); holding T lists the activities on the skipper's
-//     line and 1 gives the Halcyon back (the boat's hands again)
+//     until T; a tap on T glides you down to her (her dial, the folded cockpit's flag); holding T opens the activity wheel and 1 gives
+//     the Halcyon back (the boat's hands again)
 //   the controls (the owner's final scheme; phase 2a's climb rate): C near or far; a drag down and W take her under and the eye
 //     goes under with her (the eye-under flag), a drag up brings her up (the flag off); Q dives, E comes up; Space with nothing in
 //     reach is the snap; a knockdown: a sailboat of the busy lake ahead, W and Space when the corners turn amber (locked): over past 55°, and still capsized on camera 30 s later (owner: "they stay capsized")
@@ -279,10 +279,10 @@ try {
     check(kd.max > 55 * Math.PI / 180 && down.capsized && down.heel > 70 * Math.PI / 180, `knockdown: over to ${(kd.max * 180 / Math.PI).toFixed(0)}°, still capsized 30 s on (${JSON.stringify(down)})`);
     check(down.target !== kd.id, 'knockdown: a capsized boat is no target');
     await page.evaluate(() => window.__velia.m4.ui.setPro(true));
-    // hold T: the activities on the skipper's line, each with its number; 1 while T is held gives the Halcyon back
+    // hold T: the activity wheel at the centre, each slot with its number; 1 while T is held gives the Halcyon back
     await page.keyboard.down('KeyT');
-    const list = await page.waitForFunction(() => { const r = [...document.querySelectorAll('.lk-hint .row.in')].find((x) => /Sail/.test(x.textContent) && /Tessie/.test(x.textContent)); return r ? { text: r.textContent.replace(/\s+/g, ' ').trim(), caps: [...r.querySelectorAll('.cap')].map((c) => c.textContent) } : null; }, null, { timeout: 4000 }).then((x) => x.jsonValue(), () => null);
-    check(!!list && list.caps.join() === 'T,1,2' && /Tessie \(now\)/.test(list.text), `hold T: the list on the skipper's line (${JSON.stringify(list)})`);
+    const list = await page.waitForFunction(() => { const w = document.querySelector('.lk-awheel.on'); if (!w) return null; return { labels: [...w.querySelectorAll('.lb')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()) }; }, null, { timeout: 4000 }).then((x) => x.jsonValue(), () => null);
+    check(!!list && list.labels.length === 2 && /Sail ?1/.test(list.labels[0]) && /Tessie ?2 ?now/.test(list.labels[1]), `hold T: the wheel, Sail 1 and Tessie 2 (now) (${JSON.stringify(list)})`);
     await page.keyboard.press('Digit1'); await page.keyboard.up('KeyT');
     const back = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'boat' && !window.__velia.boat.sim.driven && !document.documentElement.hasAttribute('data-tessie-play'), null, { timeout: 8000 }).then(() => true, () => false);
     check(back, 'hold T + 1: the Halcyon back (the boat\'s hands, the cockpit)');

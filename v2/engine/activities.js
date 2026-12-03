@@ -4,7 +4,7 @@
 // Everything that lists or tells the activities apart reads this table: the activity switch (engine/activitySwitch.js: T and the
 // number keys while T is held), the Keys page (ui/keyMap.js keyTable), the chart's lenses (lensOf), the per-device list (listed).
 //   id        stable: flags, storage and tests use it
-//   label     the button's word; sub: an optional small second line under it
+//   label     the button's word; sub: an optional small second line under it; glyph: its mark (the card's, ui/chart/panelPlan.js MARKS)
 //   feature   a src/core/features.js policy name, or null (every device). Off: the row is not listed and its chunk never fetched
 //   chunk     () → the activity's chunk (a dynamic import); null for Sail
 //   played    the played seam's id while it is active (engine/player.js: 'boat' is the boat)
@@ -15,14 +15,14 @@
 //   pipes     pipeline groups only it needs
 //   home      true: the activity a page starts in and a race returns to
 const ROWS = [
-  { id: 'sail', label: 'Sail', go: 'Set sail', feature: null, chunk: null, played: 'boat',
+  { id: 'sail', label: 'Sail', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
     keys: { Digit1: 'close', Digit2: 'beam', Digit3: 'broad', Digit4: 'heaveTo', Digit5: 'holdAngle' },   // the points of sail (ui/sailPoints.js)
     dials: { left: 'chart', right: 'coach' }, chart: 'sail', modes: ['sail', 'cruise', 'regatta'], pipes: [], home: true },
-  { id: 'tessie', label: 'Tessie', sub: 'the lake monster', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
+  { id: 'tessie', label: 'Tessie', sub: 'the lake monster', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'depth', right: 'sonar' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
 ];
-const KEYS = new Set(['id', 'label', 'sub', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
+const KEYS = new Set(['id', 'label', 'sub', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
 export const NUMBER_KEYS = Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 export const SWITCH_KEY = 'KeyT';   // the activity switch's key: reserved, nothing else binds it (v2/tests/activity-keys.test.mjs)
 

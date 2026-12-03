@@ -72,16 +72,18 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
 function rig({ feature = desk, race = false, card = false } = {}) {
   const L = { keydown: [], keyup: [], blur: [] }, win = { addEventListener: (t, f) => L[t].push(f), removeEventListener() {} };
   const fire = (type, code, o = {}) => { const e = { code, repeat: false, ...o, stopped: false, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; for (const f of L[type]) f(e); return e; };
-  let t = 0, loads = 0, lines = [];
+  let t = 0, loads = 0;
+  // a wheel stand-in (ui/activityWheel.js's interface): what it was opened with, the slot lit
+  const wheel = { opened: [], closed: 0, lit: null, open(rows, cur) { wheel.opened.push({ ids: rows.map((r) => r.id), cur }); wheel.isOpen = true; }, close() { wheel.closed++; wheel.isOpen = false; wheel.lit = null; }, move(d) { wheel.lit = wheel.lit == null ? (d > 0 ? 0 : 1) : (wheel.lit + d + 2) % 2; } };
   const player = createPlayer({ boat: () => ({ x: 0, z: 0 }) });
   const her = { active: false, swap(entry) { her.active = true; her.entry = entry; return { ok: true, entry }; }, back() { her.active = false; return true; } };
   const usedKeys = [];
-  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, say: (x) => lines.push(x), used: (c) => usedKeys.push(c), now: () => t });
+  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, used: (c) => usedKeys.push(c), now: () => t });
   S.maker('tessie', (mod) => { assert.equal(mod.chunk, 'tessie'); return her; });
   const real = activityRow('tessie').chunk;
   activityRow('tessie').chunk = async () => { loads++; return { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's)
   const restore = () => { activityRow('tessie').chunk = real; };
-  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, lines, usedKeys, restore };
+  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, wheel, usedKeys, restore };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -107,30 +109,58 @@ test('the switch: her chunk fetched once on the first pick, the thing added to t
   } finally { Q.restore(); }
 });
 
-test('hold T: the list on the skipper\'s line; 1–5 while T is held pick by place (and never reach the activity); T let go alone picks nothing', async () => {
+test('hold T: the wheel opens; a lit slot picks on release; none lit or Esc cancels; 1–5 while held pick at once; arrows step the lit slot', async () => {
   const R = rig();
   try {
     R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS / 2);
-    assert.equal(R.lines.length, 0, 'a tap shows nothing');
+    assert.equal(R.wheel.opened.length, 0, 'a tap opens nothing');
     R.fire('keydown', 'KeyT', { repeat: true }); R.step(SWITCH.holdS);
     assert.equal(R.S.open, true);
-    assert.equal(R.lines.at(-1), '[T] + [1] Sail (now) · [2] Tessie');
-    const k = R.fire('keydown', 'Digit2');
-    assert.equal(k.stopped, true, 'the number is the switch\'s while T is held');
-    await tick(); await tick();
-    assert.equal(R.S.current, 'tessie');
-    assert.equal(R.lines.at(-1), null, 'the list goes');
+    assert.deepEqual(R.wheel.opened.at(-1), { ids: ['sail', 'tessie'], cur: 'sail' });
+    // released with nothing lit: nothing, the wheel closed
     R.fire('keyup', 'KeyT'); await tick();
-    assert.equal(R.S.current, 'tessie', 'letting T go after a pick does not switch again');
-    // held and let go with no number: nothing
-    R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS + 0.1); R.fire('keyup', 'KeyT'); await tick();
+    assert.equal(R.S.current, 'sail'); assert.equal(R.wheel.isOpen, false);
+    // lit by the arrows (they stop at the switch), released: picked
+    R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS + 0.05);
+    assert.equal(R.fire('keydown', 'ArrowRight').stopped, true, 'the arrows are the wheel\'s while it is up');
+    R.fire('keydown', 'ArrowRight');
+    assert.equal(R.wheel.lit, 1);
+    R.fire('keyup', 'KeyT'); await tick(); await tick();
     assert.equal(R.S.current, 'tessie');
-    // 1–5 without T: not the switch's
+    // Esc cancels: the wheel goes, the release picks nothing, Esc stops at the switch
+    R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS + 0.05); R.wheel.lit = 0;
+    assert.equal(R.fire('keydown', 'Escape').stopped, true);
+    assert.equal(R.wheel.isOpen, false);
+    R.fire('keyup', 'KeyT'); await tick();
+    assert.equal(R.S.current, 'tessie', 'cancelled');
+    // 1 while T is held: Sail at once (never her dash), the wheel closed; the release does nothing more
+    R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS + 0.05);
+    assert.equal(R.fire('keydown', 'Digit1').stopped, true);
+    await tick(); assert.equal(R.S.current, 'sail'); assert.equal(R.wheel.isOpen, false);
+    R.fire('keyup', 'KeyT'); await tick(); assert.equal(R.S.current, 'sail');
+    // a click on a slot (the wheel's onPick)
+    R.fire('keydown', 'KeyT'); R.step(SWITCH.holdS + 0.05);
+    R.S.pickSlot(1); await tick(); await tick();
+    assert.equal(R.S.current, 'tessie');
+    R.fire('keyup', 'KeyT'); await tick(); assert.equal(R.S.current, 'tessie');
+    // 1–5 without T: not the switch's; an empty place: nothing
     assert.equal(R.fire('keydown', 'Digit1').stopped, false);
-    // a number with no activity in its place: nothing
     R.fire('keydown', 'KeyT'); R.fire('keydown', 'Digit5'); R.fire('keyup', 'KeyT'); await tick();
     assert.equal(R.S.current, 'tessie');
   } finally { R.restore(); }
+});
+
+test('the wheel\'s geometry: five slots from the top clockwise; the mouse\'s direction lights one, the hub none', async () => {
+  const { slotAt, wheelPath, WHEEL } = await import('../ui/activityWheel.js');
+  const r = 150;
+  assert.equal(slotAt(0, -100, r), 0, 'up: slot 1');
+  assert.equal(slotAt(100, -30, r), 1, 'right: slot 2');
+  assert.equal(slotAt(-100, -30, r), 4, 'left: slot 5');
+  assert.equal(slotAt(5, 5, r), null, 'the hub');
+  assert.equal(WHEEL.slots, 5);
+  assert.match(wheelPath(0), /^M.*Z$/);
+  const { MARKS } = await import('../ui/activityWheel.js'), card = (await import('../ui/chart/panelPlan.js')).MARKS;
+  for (const r of activityRows()) assert.equal(MARKS[r.glyph], card[r.glyph], `${r.id}: the wheel's mark is the card's`);
 });
 
 test('T does nothing on a phone (one activity), with the card up, or in a text field; the card\'s pick applies as it closes', async () => {
@@ -156,8 +186,8 @@ test('T does nothing on a phone (one activity), with the card up, or in a text f
   } finally { activityRow('tessie').chunk = real; }
 });
 
-test('the hold-T list and a point of sail are MUST lines (shown at once, as the answer to a press)', () => {
-  assert.equal(classOf('act.pick'), MUST); assert.equal(classOf('helm.point'), MUST);
+test('a point of sail is a MUST line (shown at once, as the answer to a press)', () => {
+  assert.equal(classOf('helm.point'), MUST);
   assert.equal(classOf('tip.tessie.be'), 'chat', 'the old "Tessie\'s up." line is gone');
 });
 

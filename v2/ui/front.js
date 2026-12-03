@@ -74,7 +74,7 @@ export function logLinks(getUi) {
     can: { logbook: () => !!log(), chart: () => true, wind: () => !!getUi(), assists: () => !!getUi() },
     // v1's shell: the logbook, the pinned chart or the raised binoculars take Esc first (captain.js lowers them; the Menu opens only when they are down)
     // U8: and the pinned chart (its own Esc unpins it; the next Esc opens the Menu card)
-    escFirst: () => !!(log()?.logbook?.isOpen || getUi()?.chartEsc?.() || getUi()?.services.get('captainTools')?.latched || getUi()?.viewSwitch?.topBar?.isOpen || getUi()?.services.get('cruiseView')?.topBar?.isOpen || document.documentElement.classList.contains('v2-rg-hub') || document.documentElement.classList.contains('v2-rg-ask')),   // the new bar: the open Conditions sheet takes Esc first (v2/ui/topBar.js); Regatta's hub: its Esc goes back to the lake (v2/regatta/hub.js)
+    escFirst: () => !!(getUi()?.services.get('activities')?.held || log()?.logbook?.isOpen || getUi()?.chartEsc?.() || getUi()?.services.get('captainTools')?.latched || getUi()?.viewSwitch?.topBar?.isOpen || getUi()?.services.get('cruiseView')?.topBar?.isOpen || document.documentElement.classList.contains('v2-rg-hub') || document.documentElement.classList.contains('v2-rg-ask')),   // the new bar: the open Conditions sheet takes Esc first (v2/ui/topBar.js); Regatta's hub: its Esc goes back to the lake (v2/regatta/hub.js)
   };
 }
 

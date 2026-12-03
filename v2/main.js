@@ -108,7 +108,8 @@ import { createM4 } from './ui/m4.js';   // M4: the views, Sail's UI and the coc
 import { createCockpit } from './render/cockpit.js';
 import { createPluginList, fetchChunks } from './engine/plugins.js';
 import { createActivitySwitch } from './engine/activitySwitch.js';
-import { homeActivity } from './engine/activities.js';   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
+import { homeActivity } from './engine/activities.js';
+import { createActivityWheel } from './ui/activityWheel.js';   // held T's activity wheel   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
 import { createPlayer } from './engine/player.js';   // refactor round 3 C3: the played seam (the boat, or a played thing: Tessie)   // refactor round 3 C2: the plug-in list (one contract, one runner)
 import { LAKE_PLUGINS, ORDER as PLUGIN_ORDER } from './living/lakePlugins.js';   // the living lake's plug-ins and their order per anchor
 // Tessie (M1): v2/living/tessie.js is a dynamic import, only where feature('tessie').on (desktop; src/core/features.js)
@@ -560,12 +561,13 @@ async function boot() {
   // the activity switch (engine/activitySwitch.js, engine/activities.js): T; Tessie's player chunk is fetched on her first pick. The
   // menu card up (#lk-load's states, as the played things read it), a race, typing: T does nothing
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
-  const capsOf = (t) => t.replace(/\[([^\]]{1,5})\]/g, (_, k) => `<span class="cap" data-k="${k}">${k}</span>`);   // [K]: the skipper line's key cap
+  const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i) });   // held T: the wheel at the screen's centre
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
-    race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused) card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
+    race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
+    card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail)
     used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
-    say: (text) => { const h = m4?.ui?.services?.get?.('hint') ?? m4?.ui?.hint; if (!h) return; if (text) h.note?.(capsOf(text), '', null, { kind: 'act.pick' }); else h.drop?.('act.pick'); } });
+    wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
   const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx,
@@ -1999,6 +2001,7 @@ async function boot() {
   // her player once made: read live (it is made on her first pick); reading it starts the fetch, so a page test's wait loads her
   Object.defineProperty(hook, 'tessiePlay', { configurable: true, enumerable: true, get: () => { const t = activities.loaded('tessie'); if (!t && plug('tessie')) activities.load('tessie'); return t?.raw ?? null; } });
   hook.activities = activities;
+  m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});   // the card's Esc waits while T is held (ui/front.js escFirst)
   // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over
   m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, active: false, back: () => false, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
   // what the binoculars can name on the water (ui/captain.js): the busy lake's sailboats, the kayakers, Tessie while she is up

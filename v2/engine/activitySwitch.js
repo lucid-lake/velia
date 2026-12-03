@@ -1,32 +1,36 @@
 // The activity switch: T, and how an activity's chunk is fetched and its played thing made. Resident (the main bundle): a few
 // dozen lines; an activity's own code (Tessie's player) is its row's chunk (engine/activities.js), fetched on the first pick.
 //   tap T          quick switch: from another activity back to Sail; from Sail to the activity last played (else the first other listed)
-//   hold T         (≥ holdS) the activity list on the skipper's line ("[T] + [1] Sail (now) · [2] Tessie", [K] a key cap); while T is held, 1–5 pick that
-//                  activity (its place in the list); letting T go with no number picks nothing
+//   hold T         (≥ holdS) the activity wheel at the screen's centre (wheel: ui/activityWheel.js, given by the page); letting T go on a
+//                  lit slot picks it (the mouse's direction or the arrows light one), with none lit, or Esc, nothing; while T is held,
+//                  1–5 pick that activity at once (its place in the list)
 //   1–5 without T  the activity's own (Sail: the points of sail; Tessie: her skills): not the switch's
 // Refused in a race (a stray press can't wreck one), while the menu card is up and while typing. A phone lists Sail alone, so T does
 // nothing there and nothing is fetched (src/core/features.js playTessie).
-//   const S = createActivitySwitch({ player, feature, race, card, say, win })
+//   const S = createActivitySwitch({ player, feature, race, card, wheel, win })   wheel: { open(rows, currentId), close(), lit, move(d) }
 //   S.maker(id, (mod) => thing)   how a row's played thing is made from its chunk (its plug-in registers it once it can)
 //   await S.load(id) → the thing (fetched and made once; null where it cannot be)
-//   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.current   S.loaded(id)   S.stats()
+//   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.pickSlot(i) (a click on the wheel)   S.current   S.loaded(id)   S.stats()
 //   used(code)     after T (or T and a number) did its switch: the legends count the press (the line fades once learned)
 //   S.step()       each frame: the menu card's activity pick applied once the card is down (pick(): the picked id)
 import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITCH_KEY } from './activities.js';
 
-export const SWITCH = Object.freeze({ holdS: 0.3 });
+export const SWITCH = Object.freeze({ holdS: 0.15 });
+const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, say = () => {}, pick = () => null, used = () => {},
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, used = () => {},
   win = globalThis.window ?? null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
   let last = null, held = null, applied = null;   // last: the other activity last played (tap T's way back to it); held: T's press
   const log = { loads: [], enters: [], refused: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
-  const listLine = () => `[T] + ${list().map((r, i) => `[${i + 1}] ${r.label}${r.id === current() ? ' (now)' : ''}`).join(' · ')}`;   // [K]: a key cap
+  const closeWheel = () => { if (held?.open) wheel?.close?.(); if (held) held.open = false; };
+  const pickAt = (i) => { const r = list()[i]; if (r) self.enter(r.id, { entry: 'swap' }).then(() => used(SWITCH_KEY), () => {}); return !!r; };
   const self = {
     get current() { return current(); },
     get open() { return !!held?.open; },
+    get held() { return !!held; },   // T is down: the page's Esc is the switch's (it cancels the wheel)
     list,
     maker(id, fn) { makers.set(id, fn); },
     loaded: (id) => made.get(id) ?? null,
@@ -72,8 +76,10 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       // sets the pick to match, so it never pulls the player back)
       const want = card() ? null : pick();
       if (want && want !== applied) { applied = want; if (want !== current() && activityRow(want)) self.enter(want, { entry: 'menu' }); }
-      if (held && !held.open && now() - held.t0 >= K.holdS) { held.open = true; say(listLine()); }
+      if (held && !held.open && !held.picked && now() - held.t0 >= K.holdS) { held.open = true; wheel?.open?.(list(), current()); }
     },
+    // a click on a lit slot: picked at once, the wheel closed (T's release then does nothing)
+    pickSlot(i) { if (!held) return false; closeWheel(); held.picked = true; return pickAt(i); },
     stats() { return { current: current(), last, listed: list().map((r) => r.id), loaded: [...made.keys()], open: !!held?.open, log }; },
     dispose() { win?.removeEventListener?.('keydown', onKey, true); win?.removeEventListener?.('keyup', onUp, true); win?.removeEventListener?.('blur', onBlur); },
   };
@@ -87,24 +93,27 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       if (!e.repeat && !held) held = { t0: now(), open: false, picked: false };
       return;
     }
-    if (held && NUMBER_KEYS.includes(e.code)) {   // T held: the number picks an activity (never the activity's own key)
+    if (!held) return;
+    if (NUMBER_KEYS.includes(e.code)) {   // T held: the number picks an activity (never the activity's own key)
       quiet(e);
       if (e.repeat) return;
-      const r = list()[NUMBER_KEYS.indexOf(e.code)];
-      held.picked = true;
-      if (r) self.enter(r.id, { entry: 'swap' }).then(() => used(SWITCH_KEY), () => {});
-      if (held.open) say(null);
-      held.open = false;
+      closeWheel(); held.picked = true;
+      pickAt(NUMBER_KEYS.indexOf(e.code));
+    } else if (e.code === 'Escape') {   // cancels: the wheel goes, T's release picks nothing, the menu stays shut
+      quiet(e); closeWheel(); held.picked = true;
+    } else if (held.open && ARROWS[e.code]) {   // the arrows step the lit slot (never the helm while the wheel is up)
+      quiet(e); wheel?.move?.(ARROWS[e.code]);
     }
   }
   function onUp(e) {
     if (e.code !== SWITCH_KEY || !held) return;
     quiet(e);
-    const h = held; held = null;
-    if (h.open) say(null);
-    else if (!h.picked && !blocked(e)) self.quick().then(() => used(SWITCH_KEY), () => {});
+    const h = held;
+    if (h.open) { const i = wheel?.lit ?? null; closeWheel(); held = null; if (i != null) pickAt(i); return; }
+    held = null;
+    if (!h.picked && !blocked(e)) self.quick().then(() => used(SWITCH_KEY), () => {});
   }
-  function onBlur() { if (held?.open) say(null); held = null; }
+  function onBlur() { closeWheel(); held = null; }
   win?.addEventListener?.('keydown', onKey, true); win?.addEventListener?.('keyup', onUp, true); win?.addEventListener?.('blur', onBlur);
   return self;
 }

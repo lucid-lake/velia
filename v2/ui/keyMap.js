@@ -98,7 +98,7 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', note: 'Drag to look. 
 ] };
 // the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it. Listed where more than one
 // activity is offered (keyTable({ tessie }))
-export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'a tap: back and forth between the last two (Sail, Tessie); hold T and press a number: 1 Sail, 2 Tessie', modes: ['sail', 'cruise', 'tessie'] };
+export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'a tap: back and forth between the last two (Sail, Tessie); hold T: the activity wheel, point at one and let go, or press its number (1 Sail, 2 Tessie); Esc cancels', modes: ['sail', 'cruise', 'tessie'] };
 const KEY_COLUMNS = [['helm', 'sails', 'view'], ['engine', 'tools']];
 export const KEY_TABLE = { groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: KEY_FOOT, pro: KEY_PRO, extra: [KEY_CRUISE], hands: KEY_HANDS };
 // the Keys page's table for this device: Tessie's tab only where she is playable (src/core/features.js playTessie)

@@ -58,7 +58,6 @@ export const LEAN_CLASS = Object.freeze({
   // play as Tessie (v2/living/tessiePlayer.js tip(); the UI audit, owner 2026-11-21: every line of hers is the skipper's line): her
   // first-time teaching lines, once ever, under the same 20 s gap and busy rule; no status lines ("Got them!", "Next time…" are gone)
   'tip.tessie.swim': TIP, 'tip.tessie.dive': TIP, 'tip.tessie.dash': TIP, 'tip.tessie.look': TIP,
-  'act.pick': MUST,   // the activity list while T is held (engine/activitySwitch.js): at once, gone when T is let go
   // the Tessie RPG's level-up (v2/sim/tessieLevelUp.js, ?tessierpg=1): "Level N: pick one skill to grow: [1] or [2].", a TIP that comes back while a
   // point waits (its own cadence: still 2 s, at most every 60 s, at most 3 reminders a session, reset by a new level); it jumps the gap (LEAN_JUMP)
   'tip.tessie.level': TIP,
