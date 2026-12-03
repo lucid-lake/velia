@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { encodeMask, encodeShore, decodeShore, filterShore, filterMask, RASTER, MESH, CHUNK, matByte, SHORE_SETS, inArea } from '../v2/towns/format.js';
 import { inflate, unpredict, metres } from '../v2/terrain/decode.js';
+import { GRANITE } from '../v2/terrain/rocks-rules.js';
 import { nearDiff } from './near.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,6 +70,7 @@ export function zephyrBeach(put, SG, MAT, B = ZEPHYR_BEACH) {
     for (let i = 0, x = xw + B.band[0]; x <= xw + B.band[1]; i++, x += B.cell) {
       const cx = x + (bh(i, j, 1) - 0.5) * B.cell * 0.8, cz = z + (bh(i, j, 2) - 0.5) * B.cell * 0.8, g = SG.top(cx, cz);
       if (g < B.ground[0] || g > B.ground[1] || nearPier(cx, cz) < B.pierM) continue;
+      if ((GRANITE.discs['zephyr-cove'] ?? []).some(([gx, gz, gr]) => Math.hypot(cx - gx, cz - gz) < gr + 10)) continue;   // the granite point: rock, not beach
       if (cz > B.kayaks.z[0] - 4 && cz < B.kayaks.z[1] + 4 && x - xw < B.kayaks.at + B.kayaks.rows * (B.kayaks.beam + B.kayaks.gap) + 4) continue;   // the kayaks' place
       const busy = 1 + (B.nearPier[1] - 1) * Math.max(0, 1 - Math.abs(cz - pz0) / (B.nearPier[0] * 3)), u = bh(i, j, 3), yaw = bh(i, j, 4) * Math.PI, col = B.cloth[Math.floor(bh(i, j, 5) * B.cloth.length)];
       if (u < B.share.umbrella * busy) {   // a sun umbrella: a pole and a low canopy (2.1 m across, its top 2.3 m up)
