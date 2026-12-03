@@ -9,15 +9,13 @@ const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new Offscre
 
 // a name drawn once into a sprite, quiet so the map stays the picture: plain upright small caps (each word's first letter full
 // height, the rest at 0.78), letter-spaced 0.08 em, one ink with only a faint 1 px rim of the other ink (no shadow) so it reads over
-// the relief; firm: a firmer rim, for a name that straddles land and deep water; strong: the chosen start's name, a heavier weight in
-// the same ink. The chart draws the sprite at the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after
+// the relief, the same faint rim on every ground (the ink is the one that reads on the ground under the name); strong: the chosen
+// start's name, a heavier weight in the same ink. The chart draws the sprite at the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after
 // (r) the name, on its spot (pistes.js peakW, peakDx).
 // mark: a start's activity logo after its name ('Sail': the sloop's, 'Tessie': hers). lake: the lake's own name, set apart from every
 // point's: light upright capitals, widely spaced, no small caps (a chart's water name, never read as a label to press)
-const NAME_HALO_A = 0.45, NAME_HALO_W = 2;   // the names' rim: alpha, and its stroke width in css px (1 px past the glyph's edge)
-const NAME_FIRM_A = 0.7, NAME_FIRM_W = 2;   // the rim of a name that straddles land and deep water (its ink must read on both)
-export function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '', lake = false, strong = false, firm = false }) {
-  const HA = firm ? NAME_FIRM_A : NAME_HALO_A, HW = firm ? NAME_FIRM_W : NAME_HALO_W;
+const HA = 0.45, HW = 2;   // the names' rim: alpha, and its stroke width in css px (1 px past the glyph's edge)
+export function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '', lake = false, strong = false }) {
   const sc = lake ? 1 : 0.78, track = (lake ? 0.5 : 0.08) * fs, font = (s) => `${italic && !lake ? 'italic ' : ''}${lake ? 300 : strong ? 600 : 400} ${s}px ${FONT}`;
   const meas = canvas2d(1, 1).getContext('2d');
   const glyphs = [];

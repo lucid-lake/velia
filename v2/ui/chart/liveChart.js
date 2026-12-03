@@ -47,7 +47,8 @@
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
-import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
+import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor, NAME_EVEN_C } from './ground.js';
+import { createNameGround, createCtlKeep } from './nameRoom.js';   // a name's ground (its ink, an even spot) and the controls' room
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
@@ -426,31 +427,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     stats.inkSamples += pts.length; inkWhole = k === pts.length;
     return k ? inkFor(s / k) : INK_DARK;
   }
-  // a name's ink over its sample points: the median ground's (most of the name sits on it); firm when the name straddles the split
-  // (part on land, part on deep water), so its rim is drawn firm there and stays faint everywhere else
-  const NAME_INK = new Map();
-  function nameInkOver(pts, v) {
-    const ls = [];
-    for (const [px, py] of pts) { const [x, z] = v.toWorld(px, py); const L = lumAtWorld(x, z); if (L != null) ls.push(L); }
-    stats.inkSamples += pts.length; inkWhole = ls.length === pts.length;
-    if (!ls.length) return INK_DARK;
-    ls.sort((a, b) => a - b);
-    const k = inkFor(ls[ls.length >> 1]), firm = ls[0] <= GROUND_INK.split && ls.at(-1) > GROUND_INK.split, key = `${k.ink === NAVY ? 'n' : 'c'}${firm ? 'f' : ''}`;
-    if (!NAME_INK.has(key)) NAME_INK.set(key, Object.freeze({ ...k, firm }));
-    return NAME_INK.get(key);
-  }
-  // a name's box (its anchor L.x, L.y; its width and height; its alignment and angle): 5 × 3 points over it. Kept per name, zoom and
-  // place beside its point (a pan or the boat's follow moves the name and its point together: the same water under it, no new reads)
-  const boxInk = new Map(), BP = [0, 0];
-  function inkForBox(L, n, v) {
-    let key = null;
-    if (Number.isFinite(n.x) && Number.isFinite(n.z)) { v.toPx(n.x, n.z, BP); key = `${n.id}|${v.mpp}|${Math.round(L.x - BP[0])}|${Math.round(L.y - BP[1])}|${Math.round(L.w)}|${L.align ?? n.align}`; const k = boxInk.get(key); if (k) return k; }
-    const al = L.align ?? n.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), pts = [];
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const px = x0 + (L.w * (i + 0.5)) / 5, py = (L.h * (j - 1)) / 3; pts.push([L.x + px * cs - py * sn, L.y + px * sn + py * cs]); }
-    const k = nameInkOver(pts, v);
-    if (key && inkWhole) { if (boxInk.size > 600) boxInk.clear(); boxInk.set(key, k); }
-    return k;
-  }
   // a sounding: its ink from its own depth (no lookup), drawn once into a small sprite (the numeral on its outline) and kept
   const soundSprites = new Map();
   function soundSprite(d) {
@@ -551,22 +527,24 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
+  const { inkForBox, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
   // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
   // the names' sizes, sprite keys, classes and the boat use that one answer
   let touchNow = false, touchAt = -Infinity;
+  const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
   function fontSize(n) {
     const t = touchNow;
     if (n.lake) return t ? 20 : 22;   // the lake's own name: the one large water name
     if (n.id === 'n-bay') return t ? 13 : 12;
     return n.cls === 'A' ? (t ? 13 : 12) : n.cls === 'B' ? (t ? 12 : 11) : (t ? 12 : 10.5);   // a real chart's land names: small, the map is the picture
   }
-  function spriteOf(n, ink, halo = CREAM, strong = false, firm = false) {
-    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}|${strong ? 1 : 0}|${firm ? 1 : 0}`;
+  function spriteOf(n, ink, halo = CREAM, strong = false) {
+    const key = `${n.id}|${n.text}|${n.mark ?? ''}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo.join(',')}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
-    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, firm }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
+    if (!s) { s = nameSprite(n.text, { fs: fontSize(n), mark: n.mark ?? '', italic: !!n.note, ink, dpr, halo, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
@@ -834,9 +812,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
+    keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
-    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz, clear: heightAt && onLand(heightAt, v) });   // left: past the panel; a resort's name on land
+    // left: past the panel; clear: a resort's name on land; even: a pin's name where one ink reads on all the ground under it
+    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz,
+      clear: heightAt && onLand(heightAt, v), even: heightAt && ((n, b, p) => evenSpot(n, b, p, v)), evenMin: NAME_EVEN_C });
     // the soundings, the closest zoom only: italic numerals in their depth's ink on a soft outline, never under a name or a point (a sounding inside
     // "Fannette Island" or "Emerald Bay" garbled both, 2026-11-18)
     if (classVisible('C', mpp, mc) && !touchNow) {
@@ -865,9 +846,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const row = { id: L.id, shown: L.shown, alpha: +a.toFixed(3), x: Math.round(L.x), y: Math.round(L.y), w: Math.round(L.w), h: Math.round(L.h) };
       out.push(row);
       if (a <= 0.003 || !Number.isFinite(L.x)) continue;
-      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, !!k.firm), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
+      const k = n.lake ? LAKE_INK : inkForBox(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit), base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1);
       if (n.note) drawNoteLeader(g, v, n, L, k, a);
-      row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0; row.firm = !!k.firm;   // the ink it took (a probe's contrast check)
+      row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
       const al = L.align ?? n.align; g.drawImage(s.cv, al === 'left' ? 0 : al === 'right' ? -s.w : -s.w / 2, -s.h / 2, s.w, s.h);
@@ -878,7 +859,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
       const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
-      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo, false, !!k.firm);
+      const s0 = spriteOf(n, NAVY), k = inkForBox({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo);
       g.globalAlpha = INK.lifted; g.drawImage(s.cv, px + 12, py - s.h / 2, s.w, s.h); g.globalAlpha = 1;
       out.push({ id: n.id, shown: true, alpha: 1 });
     }

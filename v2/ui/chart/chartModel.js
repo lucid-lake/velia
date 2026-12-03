@@ -23,6 +23,7 @@
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
 //   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
 //                                              o.clear(label, box): a spot's own test (a resort's name only on land)
+//                                              o.even(label, box, pad): its ink's worst contrast there; a spot under o.evenMin waits for the others
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
 import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
@@ -335,8 +336,10 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // alternative spots in order (alt: [[x, z], …]: an island's name under it, else over it; pri: first within its class); a name that overlaps a placed one, a kept box
 // (a pin, the boat) or the edge at every spot waits; nearest: its spots tried nearest the free chart's middle first. measure(name) → { w, h } in px (unturned; a turned name is a row of boxes on its line);
 // clear(name, box) → false: that spot is not the name's (a resort's name over the lake's water); short: the name's shorter words, laid
-// out at every spot when the whole name fits none (the result's text then)
-export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null } = {}) {
+// out at every spot when the whole name fits none (the result's text then); even(name, box, pad) → the worst contrast its ink can have
+// over the ground under that spot: a name with other spots takes the first free one at evenMin or more, else the free one that reads
+// best (a spot straddling deep water and pale land reads on neither with one ink)
+export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
   const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
@@ -354,6 +357,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
         const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
         spots.sort((a2, b2) => d(a2) - d(b2));
       }
+      const judge = even && spots.length > 1 && !a;
+      let best = null;   // judge: the free spot whose ground reads best, taken when no spot reads well
       for (const [x, z, ddx, ddy, align] of spots) {
         toPx(x, z, q);
         q[0] += ddx; q[1] += ddy;   // a pin's name: set off its mark by (dx, dy) px, its left edge there (align 'left')
@@ -368,8 +373,10 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
           return [px - r, py - r, px + r, py + r];
         }) : [b];
         if (parts.some((p) => boxes.some((o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1]))) continue;
+        if (judge) { const c = even(l, b, pad); if (c < evenMin) { if (!best || c > best.c) best = { c, parts, at: [q[0], q[1], align] }; continue; } }
         boxes.push(...parts); placed = [q[0], q[1], align]; break;
       }
+      if (!placed && best) { boxes.push(...best.parts); placed = best.at; }
       if (placed) break;
     }
     if (!placed) { text = l.text; m = measure(l); }
