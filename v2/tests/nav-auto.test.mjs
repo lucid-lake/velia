@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPilot, navForPoint, beatLine, hudState } from '../ui/autopilot.js';
-import { createSailMark } from '../ui/sailMark.js';
+import { createSailMark, markLine } from '../ui/sailMark.js';
 
 // a boat as the pilot reads it: the hands (steer, helm), the trim fields beside them, the held course
 function fakeBoat() {
@@ -107,4 +107,73 @@ test('the double-tap mark: the page turns NAV on and the line says she is sailin
   canNav = false;
   assert.equal(M.place({ x: 300, z: -600 }), 'moved');
   assert.equal(lines.at(-1), 'Mark moved. Click NAV to sail there.');
+});
+
+// the marina's pilot (v2/sim/sailOut.js) as the pilot reads it: running while it motors her out; a hand on the helm stops it
+function fakeHarbour() {
+  const H = { on: true, get running() { return H.on; }, stop() { H.on = false; return true; }, canResume: false, resume: () => false };
+  return H;
+}
+
+test('a point added while the marina\'s pilot motors her out: NAV takes it up once she is clear, and the line says so', async () => {
+  let tg = null;
+  const B = fakeBoat(), A = fakeNav(), H = fakeHarbour();
+  const P = createPilot({ B, target: () => tg, nav: () => A, harbour: () => H });
+  await P.load();
+  P.update(); assert.equal(P.mode, 'harbour');
+  tg = { x: 300, z: -800, key: 'sail|300|-800' };
+  assert.equal(navForPoint({ pilot: P }), true, 'NAV lit (the marina\'s pilot has her)');
+  assert.equal(P.mode, 'harbour'); assert.equal(P.later, true, 'the point waits');
+  assert.equal(A.on, false, 'not yet: the marina\'s pilot steers');
+  assert.equal(markLine(false, { on: true, later: P.later }), 'Mark set. NAV takes her there once she is clear of the marina.');
+  for (let i = 0; i < 5; i++) P.update();
+  assert.equal(P.mode, 'harbour');
+  H.on = false; P.update();   // clear of the marina: the pilot lets her go
+  assert.ok(P.mode === 'to' || P.mode === 'hold', `NAV stays on (${P.mode})`);
+  assert.equal(P.mode, 'to', 'she heads for the point'); assert.deepEqual(A.engaged, ['sail|300|-800']);
+  assert.equal(P.later, false);
+  for (let i = 0; i < 5; i++) P.update();
+  assert.equal(P.mode, 'to');
+});
+
+test('a hand on the helm while the marina\'s pilot has her drops the waiting point', async () => {
+  const tg = { x: 300, z: -800, key: 'sail|300|-800' };
+  const B = fakeBoat(), A = fakeNav(), H = fakeHarbour();
+  const P = createPilot({ B, target: () => tg, nav: () => A, harbour: () => H });
+  await P.load();
+  P.update(); navForPoint({ pilot: P }); assert.equal(P.later, true);
+  B.handInput.steer = 1; P.update();   // the hand on the helm, the marina's pilot not yet let go
+  assert.equal(P.later, false, 'the point no longer waits');
+  H.on = false; B.handInput.steer = 0; P.update();
+  assert.equal(P.mode, 'off', 'the player has her'); assert.equal(A.on, false);
+  // the hand stops the marina's pilot in the same frame: the point is dropped too
+  const H2 = fakeHarbour(), P2 = createPilot({ B, target: () => tg, nav: () => A, harbour: () => H2 });
+  await P2.load(); P2.update(); navForPoint({ pilot: P2 });
+  H2.on = false; B.handInput.helm = 0.3; P2.update();
+  assert.equal(P2.mode, 'off'); assert.equal(P2.later, false);
+});
+
+test('AUTO pressed while the marina\'s pilot has her lets both go: the waiting point too', async () => {
+  const tg = { x: 300, z: -800, key: 'k' };
+  const B = fakeBoat(), A = fakeNav(), H = fakeHarbour();
+  const P = createPilot({ B, target: () => tg, nav: () => A, harbour: () => H });
+  await P.load(); P.update(); navForPoint({ pilot: P });
+  P.auto(); assert.equal(P.mode, 'off'); assert.equal(P.later, false);
+  P.update(); assert.equal(P.mode, 'off'); assert.equal(A.on, false);
+});
+
+test('after the assist key returns NAV to hold, a later added point is taken up', async () => {
+  const route = [{ x: 300, z: -800, key: 'route|300|-800' }];
+  const tack = { offer: true, active: false, press: () => true };
+  const B = fakeBoat(), A = fakeNav();
+  const P = createPilot({ B, target: () => route[0], nav: () => A, tack });
+  await P.load();
+  navForPoint({ pilot: P }); assert.equal(P.mode, 'to');
+  P.tack(); assert.equal(P.mode, 'hold', 'the assist key: hold');
+  for (let i = 0; i < 5; i++) P.update();
+  assert.equal(P.mode, 'hold', 'the same target stays declined');
+  route.push({ x: 900, z: -1200, key: 'route|900|-1200' });   // a route point added behind the next one (the next point unchanged)
+  navForPoint({ pilot: P }); P.update();
+  assert.equal(P.mode, 'to', 'the route taken up again');
+  assert.deepEqual(A.engaged, ['route|300|-800', 'route|300|-800']);
 });

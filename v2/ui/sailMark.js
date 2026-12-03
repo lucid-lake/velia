@@ -14,6 +14,7 @@
 // nothing, and one at 40–50 m lit the beacon inside its 50 m arrival radius, which put it out at once. A tap nearer than nearM now
 // sets the mark nearM out on the same bearing (cheat on where: the light goes where the player pointed, far enough to sail to).
 import { DoubleTap } from '../../src/modes/chill/markTap.js';
+import { LATER_LINE } from './autopilot.js';
 
 export const SAIL_MARK = Object.freeze({
   movePx: 6,        // px: a press that travels further is a drag (the look), never a tap
@@ -27,9 +28,10 @@ export const SAIL_MARK = Object.freeze({
 
 // What the mark says: NAV on (it turns itself on for a new mark in Sail) "Mark set. NAV is sailing there."; NAV off (it could not
 // turn on) says what comes next and NAV pulses once, calm: "Mark set. Click NAV to sail there." ("Tap" on a touch screen); the mark
-// moved says the same
-export function markLine(was = false, { on = false, touch = false } = {}) {   // on: NAV is on now
+// moved says the same; the marina's pilot still motoring her out (later): NAV takes her there once she is clear
+export function markLine(was = false, { on = false, touch = false, later = false } = {}) {   // on: NAV is on now
   const head = was ? 'Mark moved.' : 'Mark set.';
+  if (on && later) return `${head} ${LATER_LINE}`;
   return on ? `${head} NAV is sailing there.` : `${head} ${touch ? 'Tap' : 'Click'} NAV to sail there.`;
 }
 
@@ -80,7 +82,8 @@ export function createSailMark({ waterAt, depthAt, boat = () => null, active = (
       const was = !!mark;
       api.set(pt.x, pt.z);
       const n = nav() ?? {}, navOn = onSet(!!n.on) === true || !!n.on;   // the page may turn NAV on for the mark (main.js navAuto)
-      say(line ?? markLine(was, { ...n, on: navOn }), 'mark.set');   // 'mark.set': the lean skipper's MUST (it answers the player's own act; leanSkipper.js)
+      const later = !!(nav() ?? {}).later;   // read after onSet: the point waits for the marina's pilot
+      say(line ?? markLine(was, { ...n, on: navOn, later }), 'mark.set');   // 'mark.set': the lean skipper's MUST (it answers the player's own act; leanSkipper.js)
       return was ? 'moved' : 'set';
     },
     attach(canvas) {

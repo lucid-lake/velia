@@ -84,7 +84,7 @@ import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
 import { createLeanSkipper, textKind, helmLineAsk } from './leanSkipper.js';
 export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
-import { PILOT_SAY, navForPoint } from './autopilot.js';
+import { PILOT_SAY, navForPoint, LATER_LINE } from './autopilot.js';
 import { MARINA_ROUTE } from '../sim/sailOut.js';   // Lakeside Marina's mouth (Sail here home)
 import { SAIL_HOME } from '../sim/sailHome.js';
 const HOME_WAIT = SAIL_HOME.waitAt;   // where NAV hands her to the harbour pilot home
@@ -121,7 +121,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // (ui/autopilot.js navForPoint: Sail only, not a race, not Cruise, whose own autopilot sails, not as Tessie); NAV already on takes the
   // new point up by itself (ui/autopilot.js update). Where it does not turn on, the mark's nudge stays: the line says what comes next
   // and NAV pulses once, calm, when it is off; a pulse waits while the menu or the chart covers the cockpit
-  const navNow = () => ({ on: !!services.get('pilot')?.engaged, touch: !!services.get('modality')?.touch });
+  const navNow = () => ({ on: !!services.get('pilot')?.engaged, later: !!services.get('pilot')?.later, touch: !!services.get('modality')?.touch });
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
@@ -301,7 +301,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // the birthplaces (Phase 1b): the pins on the enlarged chart, "Sail from here" the veiled move (main.js's service)
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
-      onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); hint.flash?.(`${a.name}: the mark is set. NAV takes her there.`, { secs: 5, kind: 'sea.anchorage' }); used(); navToMark(); },
+      onAnchorage: (a) => { const m = world.sailMark?.(); if (!m) return; m.set(a.x, a.z); navToMark(); hint.flash?.(`${a.name}: the mark is set. ${services.get('pilot')?.later ? LATER_LINE : 'NAV takes her there.'}`, { secs: 5, kind: 'sea.anchorage' }); used(); },
       ...(dialsV2 ? { glance: chartGlance(), mapGlance: chartGlance(), shoreWarn: Object.assign((h, x, z) => shoreArcs(h, x, z), { reach: DIALS_V2.shoreReachM }), cogOn: () => false, laylinesOn: proLayer, bezelOn: proLayer, poi: () => {   // the mini map: the nearest place
         const s = phys.state; if (!s) return null;
         const list = [], tg = world.navTarget?.(), mk = world.sailMark?.()?.mark;
@@ -343,7 +343,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const markAt = (p, line, { name = '' } = {}) => {
       const m = world.sailMark?.(); if (!m) return { ok: false, why: 'unknown' };
       const was = !!m.mark, n0 = navNow(); m.set(p.x, p.z);
-      const on = n0.on || navToMark(), n = { ...n0, on };
+      const on = navToMark() || n0.on, n = { ...n0, on, later: navNow().later };
       hint.flash?.(line ?? `${name}${markLine(was, n)}`, { secs: 5, kind: line ? 'chart.target' : 'mark.set' }); if (!line && !on) pulseNav(); used(); return { ok: true };
     };
     // the open water's card on the live chart (owner, 2026-11-18: "I can no longer set a target on the map"): the depth from the terrain;
