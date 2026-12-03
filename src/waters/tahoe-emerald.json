@@ -195,7 +195,7 @@
         { "id": "jetski-zephyr", "kind": "jetski", "prio": 0, "hull": "#e8e6e0", "stripe": "#1f6f8b", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[12000, -6500], [11500, -7000], [11000, -6400], [11500, -5800]] }
       ],
       "birthplaces": [
-        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12860, "z": -6000, "look": [13100, -5990], "minDepthM": 4, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." },
+        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12860, "z": -6000, "look": [13100, -6025], "camOffDeg": 15, "minDepthM": 4, "why": "Inside Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler at her pier and the summer's boats on their buoys." },
         { "id": "zephyr-deep", "name": "Off Zephyr Cove", "x": 12450, "z": -6050, "look": [13170, -5950], "why": "Off Zephyr Cove where the sand shelf drops away, 13 m down: the cove, its pier and its boats ahead; deep enough for Tessie to dive in." }
       ]
     },
