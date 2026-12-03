@@ -15,8 +15,9 @@
 // Colours: real telltales are often red (port) and green (starboard); Velia keeps red and green for port and starboard
 // lights and marks only, so the yarns are dark navy (the jib's port face) and a dyed amber (its starboard face, and the
 // leech): navy reads on the cream cloth and against the sky, amber on the cloth and over the navy lake behind the leech.
-// Sizes: about 1.6 x a real 30-footer's (a 0.42 m luff yarn, 0.5 m leech ribbons, a 0.8 m vane), so they
-// read at the follow camera's distance; the shapes and the motion stay real.
+// Sizes: about 1.6 x a real 30-footer's (a 0.42 m luff yarn, 0.5 m leech ribbons), so they
+// read at the follow camera's distance; the shapes and the motion stay real. The masthead vane is a real Windex 15's
+// size (0.38 m arrow, 0.12 m tabs) and never grows.
 import { RIG } from '../../../src/boat/rig.js';
 
 const DEG = Math.PI / 180;
@@ -31,13 +32,13 @@ export const TELL = Object.freeze({
   lift: [1, 6], lee: [13, 21], curl: [14, 21],
   jib: Object.freeze({ u: 0.15, v: [0.25, 0.5, 0.75], L: 0.42, diam: 0.045, off: 0.015 }),
   leech: Object.freeze({ v: RIG.battens.slice(-3), L: 0.5, diam: 0.05 }),
-  vane: Object.freeze({ head: 0.36, tail: 0.42, fin: 0.16, tabs: 32, tabL: 0.26, omega: 5, zeta: 0.55 }),
+  vane: Object.freeze({ head: 0.175, tail: 0.205, fin: 0.078, tabs: 32, tabL: 0.12, omega: 5, zeta: 0.55 }),
   segs: 6,
   // owner (2026-11-16, "make them bigger"): a floor on screen, in CSS px at the boat's distance, for a 720 px tall view (scaled
   // by the view's CSS height / 720 within 0.75–1.5: 22.5 px long on an 844 x 390 phone, 45 px at 1080): each piece grows (length
   // and width together; the width also on its own, never under 3 px) until it meets its floor, up to `cap` x its size; close up
   // the floor is met already and nothing grows. The motion is the physics' at any size
-  screen: Object.freeze({ yarnPx: 30, yarnWPx: 3.5, minWPx: 3, vanePx: 40, cap: 4.5, capW: 5 }),
+  screen: Object.freeze({ yarnPx: 30, yarnWPx: 3.5, minWPx: 3, cap: 4.5, capW: 5 }),
   navy: lin(0x223F78), amber: lin(0xD99A2B), cream: lin(0xEFE6D2), graphite: lin(0x2A2D31),
 });
 // the cloth's flutter (boat.js CLOTH.flutter and its wave, the same as the GPU's): the yarns ride the cloth
@@ -90,8 +91,8 @@ export function createBoatDetails(rp) {
   for (let i = 0; i < 3; i++) leechLines.push({ ...line(N, TELL.leech.diam, TELL.amber, [1, 0.7]), h: i, phase: i * 2.3 + 0.4 });
   // the Windex: on the stick's top (spars.js: the vane's stick from the masthead forward and up)
   const vaneAt = [0, S.mastTop + 0.42, -0.30];
-  const spindle = line(2, 0.008, TELL.graphite), shaft = line(2, 0.018, TELL.graphite), head = line(2, 0.08, TELL.graphite, [0.1, 1]), fin = line(2, TELL.vane.fin, TELL.cream, [0.45, 1]);   // a cream fin: the masthead is seen against the lake and the shore from the follow camera
-  const tabs = [line(2, 0.014, TELL.cream), line(2, 0.014, TELL.cream)];
+  const spindle = line(2, 0.004, TELL.graphite), shaft = line(2, 0.009, TELL.graphite), head = line(2, 0.04, TELL.graphite, [0.1, 1]), fin = line(2, TELL.vane.fin, TELL.cream, [0.45, 1]);   // a cream fin: the masthead is seen against the lake and the shore from the follow camera
+  const tabs = [line(2, 0.007, TELL.cream), line(2, 0.007, TELL.cream)];
   const vaneLines = [spindle, shaft, head, fin, tabs[0], tabs[1]];
   const lines = [];   // the active lines this frame, the jib's first (boat.js draws them again, faint, through the cloth)
   const st = telltaleStates({});
@@ -147,7 +148,6 @@ export function createBoatDetails(rp) {
       const SC = TELL.screen, vs = clamp(viewH / 720, 0.75, 1.5), wPx = Math.max(SC.minWPx, SC.yarnWPx * vs);
       grow.yarn = growFor(TELL.jib.L, SC.yarnPx * vs, ppm, SC.cap); grow.yarnW = Math.max(grow.yarn, growFor(TELL.jib.diam, wPx, ppm, SC.capW));
       grow.leech = growFor(TELL.leech.L, SC.yarnPx * vs, ppm, SC.cap); grow.leechW = Math.max(grow.leech, growFor(TELL.leech.diam, wPx, ppm, SC.capW));
-      grow.vane = growFor(TELL.vane.head + TELL.vane.tail, SC.vanePx * vs, ppm, SC.cap);
       telltaleStates(p, st);
       const wild = p.kdWild > 0 ? Math.min(1, p.kdWild) : 0;   // K2 (v2/sim/knockdownFx.js): knocked down, every yarn flies and the vane spins wild
       if (wild > 0) for (const g of [st.jib, st.leech]) for (const x of g) { if ('windward' in x) { x.windward = Math.max(x.windward, wild); x.leeward = Math.max(x.leeward, wild); } if ('flap' in x) x.flap = Math.max(x.flap, wild); }
@@ -196,15 +196,15 @@ export function createBoatDetails(rp) {
       }
       vane.t = t;
       const G = grow.vane, dx = Math.sin(vane.angle), dz = -Math.cos(vane.angle), V = vaneAt, VH = TELL.vane.head * G, VT = TELL.vane.tail * G;
-      const py = V[1] + 0.06 * G;
+      const py = V[1] + 0.03 * G;
       for (const ln of vaneLines) widen(ln, G);
-      set(spindle.points[0], V[0], V[1], V[2]); set(spindle.points[1], V[0], py + 0.01, V[2]);
+      set(spindle.points[0], V[0], V[1], V[2]); set(spindle.points[1], V[0], py + 0.005, V[2]);
       set(shaft.points[0], V[0] + dx * VH, py, V[2] + dz * VH); set(shaft.points[1], V[0] - dx * VT, py, V[2] - dz * VT);
-      set(head.points[0], V[0] + dx * VH, py, V[2] + dz * VH); set(head.points[1], V[0] + dx * (VH - 0.1 * G), py, V[2] + dz * (VH - 0.1 * G));
-      set(fin.points[0], V[0] - dx * (VT - 0.2 * G), py + 0.05 * G, V[2] - dz * (VT - 0.2 * G)); set(fin.points[1], V[0] - dx * VT, py + 0.05 * G, V[2] - dz * VT);
+      set(head.points[0], V[0] + dx * VH, py, V[2] + dz * VH); set(head.points[1], V[0] + dx * (VH - 0.05 * G), py, V[2] + dz * (VH - 0.05 * G));
+      set(fin.points[0], V[0] - dx * (VT - 0.1 * G), py + 0.025 * G, V[2] - dz * (VT - 0.1 * G)); set(fin.points[1], V[0] - dx * VT, py + 0.025 * G, V[2] - dz * VT);
       for (let i = 0; i < 2; i++) {   // the reference tabs, aft at ± the close-hauled angle: the tail lines up with one on the wind
         const a = (i ? 1 : -1) * TELL.vane.tabs * DEG;
-        set(tabs[i].points[0], V[0], V[1] + 0.02 * G, V[2]); set(tabs[i].points[1], V[0] + Math.sin(a) * TELL.vane.tabL * G, V[1] + 0.02 * G, V[2] + Math.cos(a) * TELL.vane.tabL * G);
+        set(tabs[i].points[0], V[0], V[1] + 0.01 * G, V[2]); set(tabs[i].points[1], V[0] + Math.sin(a) * TELL.vane.tabL * G, V[1] + 0.01 * G, V[2] + Math.cos(a) * TELL.vane.tabL * G);
       }
       lines.push(spindle, tabs[0], tabs[1], shaft, head, fin);
       return lines;
