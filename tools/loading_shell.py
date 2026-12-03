@@ -236,8 +236,6 @@ V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game
     html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55);color:#1c2340}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-route .rb button.go:hover{background:rgb(236 174 66)}
     html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
     /* the idle attract (45 s untouched: the world plays Cruise behind the card): the card stays and is the regular card, with its go button, so one tap starts; a press wakes the card (src/ui/home.js) */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card{pointer-events:auto}
