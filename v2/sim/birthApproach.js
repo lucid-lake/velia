@@ -3,7 +3,7 @@
 // is the floor under it, for a page where the assist is off or not mounted (a capture), and on a gentle shelf the assist reads late:
 // water under safeM within guardM ahead (at least guardS of her speed) and nothing has turned her, the pilot takes the sailing heading
 // (minOffDeg to maxOffDeg off the wind) with the most open water from where she is (to openM; the smallest turn among those open
-// that far; pose.awayDeg, the reach rule's heading from the start, breaks a tie). Any hand
+// that far; pose.awayDeg, the reach rule's heading from the start, breaks a tie; with the pilot off it leaves her to the assist). Any hand
 // on the helm, a sheet or a winch ends it at once, and so does the assist's own turn: from then she is the player's as ever.
 // The moored boats and the mooring balls count as the shore does: one within markClearM of her line ahead turns her too.
 //   const A = createBirthApproach({ B, depthAt, marks })   marks: [[x, z] …] (the moored fleet's rows, the balls)
@@ -19,7 +19,6 @@ export const APPROACH = Object.freeze({ guardM: 30, guardS: 10, safeM: 3.5, mark
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 const norm360 = (d) => ((d % 360) + 360) % 360;
 
-// the bear-away heading from (x, z): degrees. windFrom: the true wind's FROM, degrees; headingDeg: hers now
 // the first mark within clearM of the line from (x, z) along headingDeg, out to probeM: its distance along, or Infinity
 export function markAhead(x, z, headingDeg, marks, probeM, clearM) {
   const r = headingDeg * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r);
@@ -32,6 +31,7 @@ export function markAhead(x, z, headingDeg, marks, probeM, clearM) {
   return best;
 }
 
+// the bear-away heading from (x, z): degrees. windFrom: the true wind's FROM, degrees; headingDeg: hers now
 export function bearAwayHeading({ x, z, headingDeg, windFrom, awayDeg = null, depthAt, marks = [], K = APPROACH }) {
   const room = (h) => {
     const r = h * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), m = markAhead(x, z, h, marks, K.openM, K.markClearM);
@@ -74,7 +74,8 @@ export function createBirthApproach({ B, depthAt, marks = [], K = APPROACH } = {
       const s = B.phys.state, deg = (s.heading ?? 0) * 180 / Math.PI, probe = Math.max(K.guardM, K.guardS * (s.sog ?? 0));
       if ((depthAt && landAhead(s.x, s.z, deg, depthAt, { probeM: probe, stepM: 5, keelM: Math.max(BIRTH.keelM, K.safeM) })) || markAhead(s.x, s.z, deg, near, probe, K.markClearM) < Infinity) {
         const windFrom = deg + (s.trueWind?.angle ?? 0) * 180 / Math.PI;
-        if (B.assists?.pilot) B.holdCourse(bearAwayHeading({ x: s.x, z: s.z, headingDeg: deg, windFrom, awayDeg: away, depthAt, marks: near, K }) * Math.PI / 180);
+        if (!B.assists?.pilot) return null;   // the pilot off (Setup): the guard cannot steer; the assist, or a hand, turns her
+        B.holdCourse(bearAwayHeading({ x: s.x, z: s.z, headingDeg: deg, windFrom, awayDeg: away, depthAt, marks: near, K }) * Math.PI / 180);
         return end('guard');
       }
       return null;

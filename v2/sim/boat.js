@@ -413,8 +413,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the hands this frame (the pilot head reads a hand on the helm: AUTO lets go, the display shows the rudder): the keys' or
     // strip's steer and the wheel held (a rudder command, null when not held)
     get handInput() { return { steer: input.steer, helm: station.helm }; },
-    get handCount() { return handN; },
-    get shoalEngaged() { return shoalOn; },   // the shallow-water assist has the helm this step   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
+    get handCount() { return handN; },   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
+    get shoalEngaged() { return shoalOn; },   // the shallow-water assist has the helm this step
     parked: false,   // hove to (ui/sailPoints.js): both sheets let fly and the pilot still holds her angle across the wind, so she drifts, never bears away
     pilotHolds: false,   // the harbour pilot has her (sim/sailOut.js): the shallow-water assist stands down, the pilot's own route is the water's
     // the island's ellipse for the bottom's rock (ENG-2): the same one v1's terrain fits ({ x, z, a, b, rotDeg })
