@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The per-merge gates in one command (refactor round 3, D pulled forward): test:v2, goldens:v2, build:v2 + scrub,
+# The per-merge gates in one command (refactor round 3, D pulled forward): test:v2, goldens:v2, build:v2 + scrub + a boot of the built bundle (dist-smoke),
 # v1's fast tests (tests/ and classic/tests/) and goldens when src/, classic/ or tests/ changed, optional page tests. Logs to renders/postmerge-NNN.log (next free number)
 # and ends with one summary line: each gate PASS/FAIL with its wall seconds. Refuses to run on tracked uncommitted changes (it tests the
 # working tree but names HEAD). Logs `uptime` at the start and before each lane. A fully green run (goldens included) writes HEAD to
@@ -60,6 +60,7 @@ run test:v2 npm run -s test:v2
 [ -z "$SKIPG" ] && run goldens:v2 node tools/goldens.mjs --app v2 $TWICE
 run build:v2 npm run -s build:v2
 run scrub bash tools/scrub_dist.sh dist-v2
+run dist-smoke node tools/dist-smoke.mjs dist-v2
 if [ "$V1" = yes ]; then
   run v1 npm run -s test
   run classic npm run -s test:classic
