@@ -6,9 +6,11 @@
 //   * No cookie is read or set; nothing is stored on the device.
 //   * The IP is never stored. Unique daily users are counted with `uid`: the first 16 hex of SHA-256(salt | UTC date |
 //     IP | user agent). The salt is the Pages secret VELIA_SALT, so the hash cannot be rebuilt from a guessed IP, and the
-//     date makes it a new value every day: nobody can be followed from one day to the next.
+//     date makes it a new value every day: nobody can be followed from one day to the next. With no VELIA_SALT the uid
+//     is empty: no unsalted hash is ever written.
 //   * Country is the cf-ipcountry request header (two letters). No city, no region.
 //   * Do Not Track (DNT: 1) and Global Privacy Control (Sec-GPC: 1) write nothing. So do crawlers.
+//   * Only the game's own pages count: a cross-site Sec-Fetch-Site, or an Origin that is not this host's, writes nothing.
 //   * The client sends no user text: events and fields come from the allow-list in src/metrics.js (EVENTS) and every
 //     value is checked here again (enums for the labels, length caps for the rest).
 // Data point layout (tools/velia_report.py reads this order):
@@ -32,6 +34,15 @@ const DISPLAYS = new Set(DISPLAY_MODES);
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python-requests/i;
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+// a request from another site's page: the browser says so in Sec-Fetch-Site, or names a foreign Origin
+export function foreign(request) {
+  const h = request.headers;
+  if (h.get('sec-fetch-site') === 'cross-site') return true;
+  const origin = h.get('origin');
+  if (origin === null) return false;   // no Origin (an old browser, or not a browser): the other checks still apply
+  try { return origin !== new URL(request.url).origin; } catch { return true; }
+}
 
 const reply = (status, text = null) => new Response(text, { status, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(text ? { 'content-type': 'text/plain; charset=utf-8' } : {}) } });
 
@@ -89,11 +100,12 @@ export async function handle(request, env, now = new Date()) {
   const h = request.headers;
   const ua = h.get('user-agent') ?? '';
   if (h.get('dnt') === '1' || h.get('sec-gpc') === '1' || BOT.test(ua)) return reply(204);   // asked not to be counted, or a crawler: counted as nothing
+  if (foreign(request)) return reply(204);   // another site's page: counted as nothing
   if (!env?.VELIA_EVENTS?.writeDataPoint) return reply(503, 'No VELIA_EVENTS binding.');
 
   const cc = (h.get('cf-ipcountry') ?? '').toUpperCase();
   const country = /^[A-Z]{2}$/.test(cc) ? cc : 'XX';
-  const uid = await uidOf({ ip: h.get('cf-connecting-ip') ?? '', ua, salt: env.VELIA_SALT ?? 'velia-unsalted', day: now.toISOString().slice(0, 10) });
+  const uid = env.VELIA_SALT ? await uidOf({ ip: h.get('cf-connecting-ip') ?? '', ua, salt: env.VELIA_SALT, day: now.toISOString().slice(0, 10) }) : '';
   for (const o of points) {
     env.VELIA_EVENTS.writeDataPoint({
       indexes: [o.event],

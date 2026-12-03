@@ -2,7 +2,7 @@
 //   cast off       where the boat first makes way (the start's place, the wind, no course yet)
 //   a place        the named place she comes up to or passes (the chart's names: "Eagle Falls", "off Emerald Point")
 //   a find         a place reached or a moment from the logbook's finds ("First tack.", "Reached the waterfall.")
-//   a corner       a cups' hunt corner found ("Corner: the tea house in the glasses.")
+//   a corner       a cups' hunt corner found ("Found a corner: the tea house in the glasses.")
 //   tack, gybe     the wind crossing the bow or the stern, held 4 s (at most one row a minute and a half)
 //   anchor         dropped and weighed (the seamanship service's anchoredNow)
 //   under way      a plain row when 15 minutes of the voyage pass without one
@@ -19,18 +19,24 @@ const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
-// the place a sailor would write: the nearest name, "off" it when she is farther out; the region past that
-export function placeName(x, z, names = [], { nearM = VOYAGE.nearM, offM = VOYAGE.offM } = {}) {
+// the place a sailor would write: a water's name when she is in it ("The narrows"), "off" a name on land (a boat is always off the
+// shore: "off Fannette Island"), with how far once she is out from it ("1.2 km off Ski Run"); past that, the region ("Lake Tahoe").
+// key: the name alone, so a new row is written when the nearest name changes, not as the distance ticks
+export function placeOf(x, z, names = [], { nearM = VOYAGE.nearM, offM = VOYAGE.offM } = {}) {
   let best = null, bd = Infinity, region = null, rd = Infinity;
   for (const n of names) {
     const d = Math.hypot(n.x - x, n.z - z);
     if (n.cls === 'A' && n.kind === 'water') { if (d < rd) { rd = d; region = n; } continue; }   // a water's own name (Emerald Bay): the region
     if (d < bd) { bd = d; best = n; }
   }
-  if (best && bd < nearM) return best.text;
-  if (best && bd < offM) return `off ${best.text}`;
-  return region ? region.text : 'open water';
+  if (best && bd < offM) {
+    if (best.kind === 'water') return { key: best.text, text: bd < nearM ? best.text : `near ${best.text}` };
+    return { key: best.text, text: bd < nearM ? `off ${best.text}` : `${(bd / 1000).toFixed(1)} km off ${best.text}` };
+  }
+  const r = region ? region.text : 'open water';
+  return { key: r, text: r };
 }
+export const placeName = (x, z, names, o) => placeOf(x, z, names, o).text;
 // the wind as written: "17 kn S"
 export function windOf(s) {
   const tw = s?.trueWind; if (!tw) return { kn: null, from: '' };
@@ -69,7 +75,7 @@ export function createVoyageLog({
   function begin(s, t) {
     const h = hour();
     cur = { n: saved.next++, date: date(), start: Number.isFinite(h) ? +h.toFixed(4) : null, t0: t, t1: t, rows: [], track: [[Math.round(s.x), Math.round(s.z)]], lastTrackT: t, dist: 0, best: 0, dur: 0, finds: [], lastRowT: t };
-    lastPlace = placeName(s.x, s.z, names); cand = null; side = Math.sign(s.trueWind?.angle ?? 0); sideCand = side; wasAnchored = !!anchored(); ema = s.sog ?? 0;
+    lastPlace = placeOf(s.x, s.z, names).key; cand = null; side = Math.sign(s.trueWind?.angle ?? 0); sideCand = side; wasAnchored = !!anchored(); ema = s.sog ?? 0;
     foundIds = foundNow(); cornerIds = cornersNow();
     row(s, 'Cast off.', { course: false });
   }
@@ -98,12 +104,14 @@ export function createVoyageLog({
     ema += (Math.min(1, dt / 3)) * ((s.sog ?? 0) - ema); cur.best = Math.max(cur.best, ema);
     if (t - cur.lastTrackT >= K.trackS) { cur.dist += Math.hypot(s.x - last[0], s.z - last[1]); cur.track.push([Math.round(s.x), Math.round(s.z)]); cur.lastTrackT = t; if (cur.track.length > K.maxTrack * 2) cur.track = thin(cur.track, K.maxTrack); }
     // a new named place, held a few seconds (no flicker at a border)
-    const p = placeName(s.x, s.z, names);
+    const p = placeOf(s.x, s.z, names).key;
     if (p !== lastPlace) { if (p !== cand) { cand = p; candT = t; } else if (t - candT >= K.placeHold && t - cur.lastRowT >= K.placeGap) { lastPlace = p; cand = null; row(s); } }
     else cand = null;
     // tack and gybe: the true wind's side held
     const sd = Math.sign(s.trueWind?.angle ?? 0), twa = Math.abs(s.trueWind?.angle ?? 0);
-    if (sd && sd !== side) { if (sd !== sideCand) { sideCand = sd; sideT = t; } else if (t - sideT >= K.tackHold) { side = sd; if (t - lastTack >= K.tackGap) { lastTack = t; row(s, twa < 100 / D ? 'Tacked.' : 'Gybed.'); } } }
+    if (sd && sd !== side) { if (sd !== sideCand) { sideCand = sd; sideT = t; } else if (t - sideT >= K.tackHold) { side = sd; const tack = twa < 100 / D;
+      // a tack is written once the logbook has her first one (its own row says "First tack."), so the log never tacks before its first
+      if (t - lastTack >= K.tackGap && (!tack || foundIds?.has('tack'))) { lastTack = t; row(s, tack ? 'Tacked.' : 'Gybed.'); } } }
     else sideCand = side;
     // the anchor
     const an = !!anchored(); if (an !== wasAnchored) { wasAnchored = an; row(s, an ? 'Anchored.' : 'Weighed anchor.'); }
@@ -111,10 +119,10 @@ export function createVoyageLog({
     if (t - checkT >= 1) {
       checkT = t;
       const f = foundNow();
-      for (const e of entries() ?? []) if (f.has(e.id) && !foundIds.has(e.id)) { cur.finds.push(e.name); row(s, e.kind === 'place' ? `Reached ${e.name}.` : `${cap1(e.name)}.`); }
+      for (const e of entries() ?? []) if (f.has(e.id) && !foundIds.has(e.id)) { cur.finds.push(e.name); if (e.id !== 'anchor') row(s, e.kind === 'place' ? `Reached ${e.name}.` : `${cap1(e.name)}.`); }   // at anchor: the anchor's own row says it
       foundIds = f;
       const c = cornersNow();
-      for (const [id, name] of c) if (!cornerIds.has(id)) row(s, `Corner: ${name}.`);
+      for (const [id, name] of c) if (!cornerIds.has(id)) row(s, `Found a corner: ${name}.`);
       cornerIds = c;
     }
     if (t - cur.lastRowT >= K.quietS) row(s);

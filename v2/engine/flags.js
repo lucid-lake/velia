@@ -94,6 +94,9 @@ export const V2_ROWS = Object.freeze([
   str('arrival', 'the short arrival on the first Sail or Cruise of a page load (ui/arrival.js; src/core/features.js \'arrival\'): the camera eases from a wider start into the Boat view in 2.6 s, any input ends it; ?arrival=0 never, =1 on (a capture or an automated browser too); unset: on a live page, off in a capture and an automated browser; Reduce Motion skips it'),
   str('perfhud', 'the performance stats panel top-right (v2/ui/perfHud.js; src/core/features.js perfHud: a desktop only, with the cockpit up in Sail and Regatta): ?perfhud=1 shows it for this load (a capture, a film or an automated browser too) whatever Setup holds, =0 never; unset: Setup › Screen › performance stats (off by default), off in a capture, a ?filmui film, a ?shot and an automated browser'),
   str('boatcam', 'the Boat view\'s chase camera in Sail and Regatta (sim/camTilt.js boatCamMode): ?boatcam=close the close chase (the default: about 1.5 hull lengths astern and 3 m up, her transom large in the frame, its yaw following her heading), =far the far view before it (about 36 m off, 6.4 m up); either wins over Setup › Screen › boat camera for the start of a page; unset: Setup\'s choice (close by default)'),
+  opt('compileOnly', 'CI\'s shader check (tools/ci/compile-wgsl.mjs): ?compileOnly=1 boots, builds the pipelines and stops '
+    + 'before the first frame; __velia.compile holds { ok, failure, late, built, declared, errors }, __velia.wgsl() every '
+    + 'module\'s text; with ?headless=1 every group is built at load'),
   num('filmrate', 0,'M5e: a headless film\'s day clock, game seconds per sim second (tools/v2-film.mjs --timerate; 0: frozen, as every capture)'),
 ]);
 

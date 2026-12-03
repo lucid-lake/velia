@@ -21,8 +21,10 @@
 //   the trials   Sonar, Lure and Pounce (TRIAL_SKILLS) have BOUNTY.trials (5) free uses while locked, in any order (the unlock order
 //                binds only a point); a trial use acts as rank 1; only a real use spends one (T.trial(id)), never below 0; Nimble has none
 //                (a passive stat has no use to count)
-//   const T = createTessieBounty({ storage });   every call reads the store afresh and writes it back (two holders never fight); with no
-//                store, or one that throws, every holder of it shares one save in memory; a save of an unknown (newer) _v is never written
+//   const T = createTessieBounty({ storage, errors });   every call reads the store afresh and writes it back (two holders never fight); with no
+//                store, or one that throws, every holder of it shares one save in memory; a save of an unknown (newer) _v is never written;
+//                a stored save that cannot be read is copied once to BOUNTY.key + '.corrupt' (never overwritten) before the new
+//                save replaces it, and the event goes to console.error and to errors (an array, optional)
 //   T.score({ kind, depthM, seen, hidden, skill, sinceS, splash, repeat, marked }, { day }) → { xp, base, mult, first, set, levels, repeat, marked, state } or null
 //   T.spend(id) → { ok, why, state };  T.trial(id) → { ok, why, left, first, last, state };  T.can(id) → null | why;  T.state() → the save with its derived level, points, toNext
 //   T.legend() → { level, k (share inside this level, 0…1), xp, at, next, points };  T.clearMoved() (skills v2's refund line said)
@@ -139,7 +141,7 @@ export function migrate(rawBounty, rawKnocks) {
   const s = blankSave();
   const n = nat(rawKnocks);
   if (n) s.byType.sail.wrecked = n;
-  return { save: s, migrated: true };
+  return rawBounty != null ? { save: s, migrated: true, corrupt: true } : { save: s, migrated: true };   // corrupt: a stored save that could not be read
 }
 // an older save (_v 1, 2 or none: the five skills Dash, Lure, Sonar, Tail Surge, Breach) made a _v 3 one: the bounty, the XP, the level,
 // the sets and Dash's ranks kept; every other rank refunded as a point (moved: how many, for the one line); the trials full again
@@ -219,16 +221,27 @@ export function readRanks(storage) {
 const MEMORY = new WeakMap(), NO_STORE = {};
 const memoryOf = (storage) => { const k = storage && typeof storage === 'object' ? storage : NO_STORE; let m = MEMORY.get(k); if (!m) MEMORY.set(k, (m = { save: null, broken: false, frozen: false })); return m; };
 
-export function createTessieBounty({ storage = null } = {}) {
+export function createTessieBounty({ storage = null, errors = null } = {}) {
   const mem = memoryOf(storage);   // no store, one that throws, or a newer save: the page's life, shared with every other holder
   const inMemory = () => !storage || mem.broken || mem.frozen;
   const get = (k) => { try { return storage?.getItem(k) ?? null; } catch { return null; } };
   const read = () => {
     if (inMemory()) return mem.save ?? (mem.save = blankSave());
-    const { save, migrated, frozen } = migrate(get(BOUNTY.key), get(BOUNTY.knocksKey));
+    const raw = get(BOUNTY.key);
+    const { save, migrated, frozen, corrupt } = migrate(raw, get(BOUNTY.knocksKey));
     if (frozen) { mem.frozen = true; mem.save = save; return save; }   // the stored save stays as it is
+    if (corrupt) backup(raw);
     if (migrated) write(save);
     return save;
+  };
+  // the unreadable save's raw string, kept once at BOUNTY.key + '.corrupt': an existing backup is never overwritten
+  const backup = (raw) => {
+    const k = `${BOUNTY.key}.corrupt`;
+    let msg;
+    try { if (storage.getItem(k) == null) { storage.setItem(k, String(raw)); msg = `kept at ${k}`; } else msg = `${k} already held, kept as it is`; } catch (e) { msg = `backup failed: ${e?.message ?? e}`; }
+    const line = `tessie save unreadable (${String(raw).length} chars), started again; ${msg}`;
+    console.error(line);
+    errors?.push?.(line);
   };
   const write = (s) => { if (inMemory()) { mem.save = s; return; } try { storage.setItem(BOUNTY.key, JSON.stringify(s)); } catch { mem.broken = true; mem.save = s; } };
   return {

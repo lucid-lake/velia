@@ -1,5 +1,5 @@
-// Regatta step C on a live v2 page (owner 2026-11-17: match race, time trial, pursuit; the Emerald Cup left the hub on
-// 2026-11-20,'s hub: select, then go):
+// Regatta step C on a live v2 page (match race, time trial, pursuit; the Emerald Cup left the hub when the hub
+// became select, then go):
 //   1280 × 720   the hub has no Cup block; Custom's Race type row picks a match race: one rival, the chip "Match · 1 v 1" before the start and
 //                "Ahead 12 m" / "Behind 8 m" after it, the 1 v 1 results card; a time trial: alone, its best kept, the next run's ghost and a
 //                split at each mark; a pursuit: the chip counts down to her own start

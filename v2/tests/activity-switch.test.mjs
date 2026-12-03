@@ -69,7 +69,7 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
 });
 
 // a page stand-in: window's keydown and keyup in the capture phase, a clock the test moves
-function rig({ feature = desk, race = false, card = false } = {}) {
+function rig({ feature = desk, race = false, card = false, chunk = null } = {}) {
   const L = { keydown: [], keyup: [], blur: [] }, win = { addEventListener: (t, f) => L[t].push(f), removeEventListener() {} };
   const fire = (type, code, o = {}) => { const e = { code, repeat: false, ...o, stopped: false, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; for (const f of L[type]) f(e); return e; };
   let t = 0, loads = 0;
@@ -81,7 +81,7 @@ function rig({ feature = desk, race = false, card = false } = {}) {
   const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, used: (c) => usedKeys.push(c), now: () => t });
   S.maker('tessie', (mod) => { assert.equal(mod.chunk, 'tessie'); return her; });
   const real = activityRow('tessie').chunk;
-  activityRow('tessie').chunk = async () => { loads++; return { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's)
+  activityRow('tessie').chunk = async () => { loads++; return chunk ? chunk() : { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's); chunk: one the test resolves
   const restore = () => { activityRow('tessie').chunk = real; };
   return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, wheel, usedKeys, restore };
 }
@@ -218,6 +218,109 @@ test('a swap made with the card down is never undone by the pick the card left b
   assert.equal(player.as, 'tessie', 'no card close: the stale pick does nothing');
   card = true; S.step(); card = false; S.step(); await tick();
   assert.equal(player.as, 'boat', 'a real close applies the card\'s pick (Sail)');
+});
+
+// a chunk that loads only when the test says: like a slow first fetch (page tests run warm)
+function slowChunk() {
+  const c = { calls: 0, resolve: null };
+  c.fn = () => { c.calls++; return new Promise((r) => { c.resolve = () => r({ chunk: 'tessie' }); }); };
+  return c;
+}
+
+test('one generation: a pick made while her chunk loads wins; T back to Sail during the load cancels the entry', async () => {
+  const c = slowChunk(), R = rig({ chunk: c.fn });
+  try {
+    const first = R.S.enter('tessie');   // the first pick: her chunk fetching
+    await tick();
+    assert.equal(c.calls, 1);
+    assert.deepEqual(await R.S.enter('sail'), { ok: false, why: 'already' }, 'then Sail picked (the wheel) while it loads');
+    c.resolve();
+    assert.deepEqual(await first, { ok: false, why: 'superseded' });
+    assert.equal(R.player.as, 'boat', 'the later pick won: still on the boat');
+    assert.equal(R.her.active, false);
+    // T pressed twice in a row: one fetch, the second enter wins and lands
+    const a = R.S.quick(), b = R.S.quick();
+    assert.deepEqual(await Promise.all([a, b]), [{ ok: false, why: 'superseded' }, { ok: true, entry: 'swap' }]);
+    assert.equal(R.player.as, 'tessie'); assert.equal(R.loads, 1);
+    assert.deepEqual(R.S.stats().log.refused.map((x) => x.why), ['superseded', 'superseded']);
+  } finally { R.restore(); }
+  const d = slowChunk(), Q = rig({ chunk: d.fn });
+  try {
+    const p = Q.S.enter('tessie'); await tick();
+    Q.S.leave();   // back to Sail (tap T) while her chunk loads
+    d.resolve();
+    assert.deepEqual(await p, { ok: false, why: 'superseded' });
+    assert.equal(Q.player.as, 'boat');
+    assert.ok(Q.S.loaded('tessie'), 'the chunk is kept: the next pick needs no fetch');
+    assert.deepEqual(await Q.S.enter('tessie'), { ok: true, entry: 'swap' });
+    assert.equal(Q.loads, 1);
+  } finally { Q.restore(); }
+});
+
+test('a leave drops the entry a made thing holds while not played (her model loading); an enter that throws is logged', async () => {
+  // a played thing that holds a menu entry while its model loads (as her player does) and lets it go on back()
+  const player = createPlayer({ boat: () => null }), errors = [];
+  const her = { active: false, ready: false, pending: null, backs: 0,
+    swap(e) { if (!her.ready) { her.pending = e; return { ok: false, why: 'loading' }; } her.active = true; return { ok: true, entry: e }; },
+    back() { her.backs++; her.pending = null; if (!her.active) return false; her.active = false; return true; },
+    step() { if (her.pending && her.ready) { const e = her.pending; her.pending = null; her.swap(e); } } };
+  player.add('tessie', her);
+  let card = true, pick = 'tessie';
+  const S = createActivitySwitch({ player, feature: desk, win: null, card: () => card, pick: () => pick, errors });
+  S.maker('tessie', () => her);
+  const real = activityRow('tessie').chunk; activityRow('tessie').chunk = async () => ({});
+  try {
+    S.step(); card = false; S.step(); await tick(); await tick();
+    assert.equal(her.pending, 'menu', 'the menu\'s Dive in waits for her model');
+    assert.ok(S.leave() === false && her.pending === null, 'back to Sail: the waiting entry is dropped');
+    her.ready = true; player.step(1 / 30);
+    assert.equal(player.as, 'boat', 'her model ready later: no entry over the Sail pick');
+    // an enter that throws: in errors, a refusal (never an unhandled rejection)
+    her.swap = () => { throw new Error('boom'); };
+    card = true; S.step(); card = false; S.step(); await tick(); await tick();
+    assert.deepEqual(errors, ['activity switch: tessie: boom']);
+    assert.deepEqual(S.stats().log.errors, errors);
+  } finally { activityRow('tessie').chunk = real; }
+});
+
+test('her player\'s back() drops a waiting entry even when she is not played (the menu\'s, while her model loads)', async () => {
+  const { createTessiePlayer } = await import('../living/tessiePlayer.js');
+  const { createTessie } = await import('../sim/tessie.js');
+  const mk = () => {
+    const wind = { pattern: null, base: { dirDeg: 200, speedMs: 6 }, setLevel() { return 1; }, sample(x, z, t) { const v = steadyWind(6, 200)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
+    const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, headless: true });
+    const plugin = { sim: createTessie({ seed: 1, depthAt: () => 40 }), render: { ready: false }, playing: false, revenge: null, boatFor: null, playDip: 1 };
+    return { plugin, P: createTessiePlayer({ plugin, B, depthAt: () => 40, headless: true, veil: () => {}, storage: null }) };
+  };
+  const ctl = mk();   // the control: the waiting entry lands once her model is ready (so the test can fail)
+  assert.equal(ctl.P.become('menu').why, 'loading');
+  ctl.plugin.render.ready = true; ctl.P.step(1 / 30);
+  assert.equal(ctl.P.active, true);
+  const t = mk();
+  assert.equal(t.P.become('menu').why, 'loading');
+  assert.equal(t.P.back(), false, 'not played: back() answers false');
+  t.plugin.render.ready = true; t.P.step(1 / 30);
+  assert.equal(t.P.active, false, 'dropped: no entry later');
+});
+
+test('a far pin\'s reload: its activity is kept through an \'unloaded\' refusal and applied on the next card close', async () => {
+  // the page's carriedAs, as main.js keeps it: peeked by pick(), dropped once an enter answers anything but 'unloaded', or she is played
+  let carriedAs = 'tessie', card = true;
+  const player = createPlayer({ boat: () => null }), her = { active: false, swap(e) { her.active = true; her.entry = e; return { ok: true, entry: e }; }, back() { const was = her.active; her.active = false; return was; } };
+  let up = false;   // her plug-in not up yet: no maker, so the chunk makes nothing
+  const S = createActivitySwitch({ player, feature: desk, win: null, card: () => card,
+    pick: () => { if (carriedAs && (S.current === carriedAs || S.stats().last === carriedAs)) carriedAs = null; return carriedAs ?? 'sail'; },
+    picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; } });
+  const real = activityRow('tessie').chunk; activityRow('tessie').chunk = async () => ({});
+  try {
+    S.step(); card = false; S.step(); await tick(); await tick(); await tick();
+    assert.deepEqual(S.stats().log.refused.at(-1), { id: 'tessie', why: 'unloaded' });
+    assert.equal(carriedAs, 'tessie', 'kept through the refusal');
+    S.maker('tessie', () => her); up = true;
+    card = true; S.step(); card = false; S.step(); await tick(); await tick(); await tick();
+    assert.ok(up && player.as === 'tessie' && her.entry === 'menu', 'the next close enters her');
+    assert.equal(carriedAs, null, 'used once she is in');
+  } finally { activityRow('tessie').chunk = real; }
 });
 
 test('a point of sail is a MUST line (shown at once, as the answer to a press)', () => {

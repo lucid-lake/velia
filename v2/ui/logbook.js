@@ -137,10 +137,13 @@ function menuRightOf(services, doc = globalThis.document) {
 export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
   const L = api.logbook, S = ui.services;
   const bests = () => Object.fromEntries(Object.entries(api.challenges?.bests ?? {}).map(([k, v]) => [k, v?.label ?? v]));
+  // what v2 cannot give yet (no night-sky aim, no far sailboats in the glasses, no show or kayak moments, no AI sloop to race): never
+  // listed until found, so no page asks for the impossible
+  const NOT_YET = new Set(['milkyway', 'fireworks', 'kayak']), notYet = (e) => NOT_YET.has(e.id) || e.name === 'a far sail';   // the far sail by its name (its id is a mode's word)
   const view = createLogBook({
-    entries: () => L.entries, chart: api.chart, track: () => api.track, lastTrack: () => L.lastTrack,
+    entries: () => L.entries.filter((e) => !notYet(e) || e.foundAt), chart: api.chart, track: () => api.track, lastTrack: () => L.lastTrack,
     position: () => ({ x: B.phys.state.x, z: B.phys.state.z, heading: B.phys.state.heading }),
-    seamanship: { skills: SKILLS, challenges: CHALLENGES, state: () => ({ mastered: ui.skills?.masteredAll ?? {}, bests: bests() }) },
+    seamanship: { skills: SKILLS, get challenges() { const b = bests(); return CHALLENGES.filter((c) => c.id !== 'sloop' || b.sloop != null); }, state: () => ({ mastered: ui.skills?.masteredAll ?? {}, bests: bests() }) },
     words: ui.words ?? null, corners: () => S.get('hunts')?.pages?.() ?? [], tessie, voyages,
     facts: FACTS, names: NAMES.filter((n) => n.cls !== 'C' && !(n.cls === 'A' && n.kind === 'water')), notes: () => L.lines,
     activity: () => activityFor(S), skin: () => skinFor(S, ui.chart?.chart ?? null), menuRight: () => menuRightOf(S),

@@ -79,7 +79,6 @@ export function litFraction(sun, moon) {
 }
 
 const EARTH_KM = 6371;
-export const MOON_MODES = Object.freeze(['tonight', 'full']);
 // the whole days from the map's day to the night of the nearest full moon: the day whose local midnight has the largest lit
 // fraction (the elongation nearest 180°), searched over ±15 days
 export function fullMoonShift(place = makePlace()) {

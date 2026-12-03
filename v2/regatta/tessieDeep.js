@@ -68,10 +68,12 @@ const orderOf = (acts) => (acts?.length ? acts.flatMap((a) => [a, { kind: 'strik
 function stream(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // the boat she goes for: among the racing boats (not one being righted), in her water or within reachM of it; the leader and whoever is
-// nearest her (from: where she last was, or her water's middle) weigh more; a seeded draw among them
-export function pickTarget(boats, area, from, rand = Math.random, D = DEEP) {
+// nearest her (from: where she last was, or her water's middle) weigh more; a seeded draw among them (rand is required: a draw
+// without the seeded stream throws, so the race stays the same for the same seed)
+export function pickTarget(boats, area, from, rand, D = DEEP) {
   const ok = boats.filter((b) => b.status === 'racing' && !b.held && Math.hypot(b.x - area.x, b.z - area.z) <= area.r + D.reachM);
   if (!ok.length) return null;
+  if (typeof rand !== 'function') throw new TypeError('pickTarget: rand (a seeded stream) is required');
   const lead = ok.reduce((a, b) => ((b.progress ?? 0) > (a.progress ?? 0) ? b : a), ok[0]);
   const w = ok.map((b) => 1 + (b === lead ? D.leaderW : 0) + D.nearW * Math.max(0, 1 - Math.hypot(b.x - from[0], b.z - from[1]) / 400));
   let x = rand() * w.reduce((a, b) => a + b, 0);

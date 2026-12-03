@@ -397,7 +397,6 @@ const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
   if (rec.w != 0.0 && (twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
   inst[SC.base + i] = rec;
 }`;
-export const SCATTER_PASS_WGSL = scatterPassWgsl(REGION);
 
 // which of its species' trees a tree is (the card's draw, the near trees and the cull's near list: one rule)
 const TREE_OF_WGSL = `const CROWN = ${CROWN_K};
@@ -907,7 +906,7 @@ fn crownToSun(bp: vec3f, su: vec3f, layer: u32) -> f32 {
   for (var i = 1; i <= ${NEAR_LIGHT.steps}; i++) {
     let q = bp + su * (f32(i) * ${f(NEAR_LIGHT.step)});
     let cr = E.x * pow(max(0.02, 1.0 - q.y / 1.015), E.y) + 0.014;
-    od += smoothstep(1.15, 0.75, length(q.xz) / cr) * step(E.z - 0.03, q.y) * step(q.y, 1.0);
+    od += (1.0 - smoothstep(0.75, 1.15, length(q.xz) / cr)) * step(E.z - 0.03, q.y) * step(q.y, 1.0);
   }
   return exp(-od * ${f(NEAR_LIGHT.step)} * ${f(NEAR_LIGHT.k)} * E.w);
 }

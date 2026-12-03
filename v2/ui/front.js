@@ -174,6 +174,9 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   let gkRow = null;   // Setup › Aids › gennaker (round 2): mounts at wire()
   let steadyRow = mountSteadyRow(root, { settings });   // the let-go heading hold by profile; ui/sail.js applies it each frame
   let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // play as Tessie, phase 2a: Invert up/down, Camera follows her (only where she is playable)
+  // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
+  // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
+  if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
   const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › boat camera: close · far (ui/boatCamRow.js; main.js applies it)
   const perfRow = feature('perfHud').on ? mountPerfRow(root) : null;   // Setup › Screen › performance stats (a desktop only: ui/perfHud.js)
   let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it
