@@ -143,8 +143,8 @@ try {
     check(same(at(hud.depth), sail?.coach), `HUD: her dive dial in Sail's Coach spot, top right, the same size (${JSON.stringify({ depth: at(hud.depth), coach: sail?.coach })})`);
     // the sonar's ground is Sail's chart (the chartplotter's drawMap): the canvas drawn, at the sonar's 160 m, her heading up
     const mp = await page.waitForFunction(() => document.querySelector('#lk-tplay .tp-sonar')?.hasAttribute('data-map'), null, { timeout: 8000 }).then(() => true, () => false);
-    const mpi = await page.evaluate(() => { const so = document.querySelector('#lk-tplay .tp-sonar'), cv = so.querySelector('canvas.mp'), b = cv.getBoundingClientRect(), sb = so.getBoundingClientRect();
-      return { m: so.dataset.mapM, cw: cv.width, w: Math.round(b.width), sw: Math.round(sb.width), shown: getComputedStyle(cv).display !== 'none', maps: window.__velia.m4.ui.services.get('chart')?.chart?.stats?.().maps ?? 0 }; });
+    const mpi = await page.evaluate(() => { const so = document.querySelector('#lk-tplay .tp-sonar'), cv = so.querySelector('canvas.mp'), b = cv.getBoundingClientRect();
+      return { m: so.dataset.mapM, cw: cv.width, w: Math.round(b.width), sw: so.clientWidth, shown: getComputedStyle(cv).display !== 'none', maps: window.__velia.m4.ui.services.get('chart')?.chart?.stats?.().maps ?? 0 }; });
     check(mp && mpi.shown && mpi.m === '160' && mpi.w === mpi.sw && mpi.cw >= mpi.sw && mpi.maps > 0, `HUD: the sonar over Sail's chart ground, 160 m at its ring (${JSON.stringify(mpi)})`);
     const tops = await page.evaluate(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const bar = b('.lk-view'), d = b('#lk-tplay .tp-dial'), so = b('#lk-tplay .tp-sonar'), k = b('#lk-tplay .tp-keys'), sk = b('#lk-tplay .tp-skills'), xp = b('#lk-tplay .tp-lv');
       const hit = (a, c) => !!a && !!c && !(a.right <= c.left || a.left >= c.right || a.bottom <= c.top || a.top >= c.bottom); return { underBar: d.top >= bar.bottom && so.top >= bar.bottom, keys: hit(so, k) || hit(d, k), row: hit(d, sk) || hit(so, sk) || hit(d, xp) || hit(so, xp) }; });
