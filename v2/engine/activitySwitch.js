@@ -14,7 +14,7 @@
 //   S.openWheel()  the top bar's activity button: the wheel in click mode (up until a slot is picked, a click outside it or Esc; the
 //                  arrows light a slot, Enter picks it)   S.cancelWheel()
 //   used(code)     after T (or T and a number) did its switch: the legends count the press (the line fades once learned)
-//   S.step()       each frame: the menu card's activity pick applied once the card is down (pick(): the picked id)
+//   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id)
 import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITCH_KEY } from './activities.js';
 
 export const SWITCH = Object.freeze({ holdS: 0.15 });
@@ -23,7 +23,7 @@ const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, used = () => {},
   win = globalThis.window ?? null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
-  let last = null, held = null, applied = null, clickOpen = false;   // last: the other activity last played (tap T's way back to it); held: T's press
+  let last = null, held = null, cardWasUp = false, clickOpen = false;   // last: the other activity last played (tap T's way back to it); held: T's press
   const log = { loads: [], enters: [], refused: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
@@ -74,10 +74,11 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       return to ? self.enter(to, { entry: 'swap' }) : Promise.resolve({ ok: false, why: 'none' });
     },
     step() {
-      // the menu's activity pick, applied once the card is down (Dive in, Resume): a pick that changed since it was last applied (a swap
-      // sets the pick to match, so it never pulls the player back)
-      const want = card() ? null : pick();
-      if (want && want !== applied) { applied = want; if (want !== current() && activityRow(want)) self.enter(want, { entry: 'menu' }); }
+      // the menu's activity pick, applied as the card closes (Dive in, Resume): only on that close, so a swap made with the card down (T,
+      // the wheel, a page hook) is never undone by a pick the card left behind
+      const c = !!card();
+      if (!c && cardWasUp) { const want = pick(); if (want && want !== current() && activityRow(want)) self.enter(want, { entry: 'menu' }); }   // the pick as it is now (a swap sets it to match)
+      cardWasUp = c;
       if (held && !held.open && !held.picked && now() - held.t0 >= K.holdS) { held.open = true; wheel?.open?.(list(), current()); }
     },
     // a click on a lit slot: picked at once, the wheel closed (T's release then does nothing)

@@ -208,6 +208,18 @@ test('T does nothing on a phone (one activity), with the card up, or in a text f
   } finally { activityRow('tessie').chunk = real; }
 });
 
+test('a swap made with the card down is never undone by the pick the card left behind (only the card\'s close applies it)', async () => {
+  let card = false; const pick = 'sail';   // the card's pick lags: still Sail
+  const player = createPlayer({ boat: () => null }), her = { active: false, swap() { her.active = true; return { ok: true }; }, back() { her.active = false; return true; } };
+  player.add('tessie', her);
+  const S = createActivitySwitch({ player, feature: desk, win: null, card: () => card, pick: () => pick });
+  player.swap('tessie');   // she became Tessie by another path (a hook, T, the wheel)
+  for (let i = 0; i < 5; i++) S.step();
+  assert.equal(player.as, 'tessie', 'no card close: the stale pick does nothing');
+  card = true; S.step(); card = false; S.step(); await tick();
+  assert.equal(player.as, 'boat', 'a real close applies the card\'s pick (Sail)');
+});
+
 test('a point of sail is a MUST line (shown at once, as the answer to a press)', () => {
   assert.equal(classOf('helm.point'), MUST);
   assert.equal(classOf('tip.tessie.be'), 'chat', 'the old "Tessie\'s up." line is gone');
