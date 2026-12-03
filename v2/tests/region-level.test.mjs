@@ -47,7 +47,7 @@ test('the region row: South Lake Tahoe, its level, the pin, neighbours both ways
   const bp = S.birthplaces.find((b) => b.id === 'ski-run');
   assert.deepEqual([bp.x, bp.z], [11800, -875]);
   assert.ok(Math.hypot(bp.x - S.centre[0], bp.z - S.centre[1]) < S.radiusM, 'the pin inside its region\'s circle');
-  assert.deepEqual(regionLevels(W).map((l) => l.id), ['tahoe-west', 'south-lake', 'tahoe-city', 'incline-village'], 'Rubicon Point\'s (the tahoe-west row: v2/tests/rubicon.test.mjs), South Lake\'s and the north shore\'s two rows declare a level today');
+  assert.deepEqual(regionLevels(W).map((l) => l.id), ['tahoe-west', 'south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village'], 'Rubicon Point\'s (the tahoe-west row: v2/tests/rubicon.test.mjs), South Lake\'s and the north shore\'s two rows declare a level today');
   // the chart: the region's name and its towns, from the region table
   for (const t of ['South Lake Tahoe', 'Ski Run', 'Tahoe Keys', 'Camp Richardson']) assert.ok(NAMES.some((n) => n.text === t), t);
   assert.deepEqual(regionNamesOf(W).filter((n) => ['tahoe-west', 'south-lake'].some((id) => R[id].names.includes(n))).map((n) => n.text).filter((t) => ['Rubicon Point', 'Ski Run', 'Tahoe Keys', 'Camp Richardson'].includes(t)), ['Rubicon Point', 'Ski Run', 'Tahoe Keys', 'Camp Richardson']);
@@ -101,7 +101,7 @@ test('every birthplace: its start fetches its own region\'s level (or the bay\'s
   const southLv = levelOfRegion(W, 'south-lake');
   const asNorth = (lv, variant) => { const r = levelFor(southLv, variant), man = r.manifest; return { level: lv, manifest: man, photo: r.photo, composed: composeLevel(lv, man), photoLevel: { ...r.photoLevel, base: 'terrain/north/photo/' } }; };
   checkEveryBirthplace(fake, (lv, v) => (lv.id === 'fake-north' ? asNorth(lv, v) : levelFor(lv, v)));
-  assert.deepEqual(regionLevels(fake).map((l) => l.id), ['tahoe-west', 'south-lake', 'tahoe-city', 'incline-village', 'fake-north']);
+  assert.deepEqual(regionLevels(fake).map((l) => l.id), ['tahoe-west', 'south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village', 'fake-north']);
 });
 
 test('the plan: South Lake\'s grid in the bay\'s slot in stage 0; the bay\'s heights and photo not fetched; the budget', () => {

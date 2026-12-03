@@ -27,12 +27,13 @@ export const ROCK_BOXES = Object.freeze({   // by the level's key (v2/terrain/re
   'tahoe-west': Object.freeze({ x0: -900, z0: -6300, x1: 1700, z1: -3700 }),   // terrain/rubicon/rubicon.json's box (Rubicon Point and the D.L. Bliss cliffs: a granite shore, the bay's rules)
   'tahoe-city': Object.freeze({ x0: -4600, z0: -25000, x1: -1400, z1: -22400 }),   // terrain/tahoecity/tahoecity.json's box (the town's sandy shelf)
   'incline-village': Object.freeze({ x0: 11000, z0: -33000, x1: 14600, z1: -30400 }),   // terrain/incline/incline.json's box (the town's shore, the drop off it)
+  'zephyr-cove': Object.freeze({ x0: 11000, z0: -8400, x1: 16600, z1: -4400 }),   // terrain/zephyr/zephyr.json's box (the cove's sand, its rocky north end, Zephyr Point)
 });
 // The south shore is sand: its bed is the build's 1:6 shelf from the waterline, which the bay's band rule reads as a rocky shore
 // (steep past the beach's 0.06–0.16), so every beach there grew a row of boulders. On the south level a shore rock stands only
 // where the land behind it climbs too (the ground slope 12 m uphill of the candidate at least `inland`: a rocky point, the
 // walls east toward Stateline), never under a flat beach or lawn. The bay keeps inland 0 (the same text, the same rocks).
-export const SHORE_INLAND = Object.freeze({ bay: 0, 'south-lake': 0.09, 'tahoe-city': 0.09 });   // Tahoe City's shore is sand too
+export const SHORE_INLAND = Object.freeze({ bay: 0, 'south-lake': 0.09, 'tahoe-city': 0.09, 'zephyr-cove': 0.09 });   // Tahoe City's and Zephyr Cove's shores are sand too (the cove's rocky north end climbs: it keeps its rocks)
 export function rocksFor(levelKey = 'bay') {
   const key = ROCK_BOXES[levelKey] ? levelKey : 'bay', box = ROCK_BOXES[key], inland = SHORE_INLAND[key] ?? 0;
   const cols = Math.ceil((box.x1 - box.x0) / ROCKS.cell), slots = cols * Math.ceil((box.z1 - box.z0) / ROCKS.cell);

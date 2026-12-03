@@ -1,0 +1,114 @@
+{
+ "source": "USDA FSA NAIP 2022 (public domain), de-lit and graded by tools/ground/build_naip.py --levels zephyr; cut by tools/v2-photo-tiles.mjs --region zephyr",
+ "region": "zephyr",
+ "flights": [
+  "2022-06-10",
+  "2022-06-14"
+ ],
+ "sun": {
+  "az": 144,
+  "el": 68,
+  "date": "2022-07-21",
+  "note": "azimuth fitted from the image; elevation from the NOAA formula at that azimuth; flight time not published"
+ },
+ "grade": {
+  "median_before": {
+   "forest": 0.1280619204044342,
+   "brush": 0.17505234479904175,
+   "bare": 0.2363216131925583,
+   "sand": 0.474350243806839
+  },
+  "gain_class": {
+   "forest": 0.08199158631105795,
+   "brush": 0.10568267463790791,
+   "bare": 0.10155651730611898,
+   "sand": 0.6324440725325389
+  },
+  "share": {
+   "forest": 0.2960070073604584,
+   "brush": 0.2624721825122833,
+   "bare": 0.49815523624420166,
+   "sand": 0.004802077542990446
+  }
+ },
+ "tile": 256,
+ "quality": 0.84,
+ "sets": {
+  "full": {
+   "levels": {
+    "zephyr": {
+     "file": "albedo-zephyr-4m.webp",
+     "texel": 4,
+     "w": 1400,
+     "h": 1000,
+     "x0": 10996,
+     "z0": -8400,
+     "cols": 6,
+     "rows": 4,
+     "tiles": 24,
+     "bytes": 899266,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 986,
+      "1-0": 4952,
+      "2-0": 58962,
+      "3-0": 59318,
+      "4-0": 62126,
+      "5-0": 30150,
+      "0-1": 1582,
+      "1-1": 13542,
+      "2-1": 60032,
+      "3-1": 59282,
+      "4-1": 60866,
+      "5-1": 30796,
+      "0-2": 1700,
+      "1-2": 13146,
+      "2-2": 56164,
+      "3-2": 62278,
+      "4-2": 63552,
+      "5-2": 30346,
+      "0-3": 1496,
+      "1-3": 32936,
+      "2-3": 56270,
+      "3-3": 55206,
+      "4-3": 55492,
+      "5-3": 28086
+     }
+    }
+   },
+   "bytes": 899266
+  },
+  "phone": {
+   "levels": {
+    "zephyr": {
+     "file": "albedo-zephyr-8m.webp",
+     "texel": 8,
+     "w": 700,
+     "h": 500,
+     "x0": 10996,
+     "z0": -8400,
+     "cols": 3,
+     "rows": 2,
+     "tiles": 6,
+     "bytes": 244624,
+     "alpha": [
+      64,
+      255
+     ],
+     "files": {
+      "0-0": 6442,
+      "1-0": 64104,
+      "2-0": 48818,
+      "0-1": 14610,
+      "1-1": 62510,
+      "2-1": 48140
+     }
+    }
+   },
+   "bytes": 244624
+  }
+ }
+}

@@ -88,6 +88,8 @@ export const PADDLE_RUN = Object.freeze({
   birth: Object.freeze({ withinS: 120, nearM: 400, minM: 300, closeM: 100, aheadDeg: 75, viewDeg: 35, viewS: 20, viewM: 1200, speeds: Object.freeze([2, 3.25, 4.5]), stepS: 10, probeS: 10 }),
 });
 
+// which paddle row runs on a page: the start's region's own (Zephyr Cove's: her home pier there), else the first (South Lake's)
+export const paddleRowFor = (rows, region) => rows.find((r) => r.region === region) ?? rows[0] ?? null;
 // her route from the region row's traffic entry: [x, z] or { at: [x, z], stop, slow } → the timetable's rows ({ at, stop, fast })
 export function paddleRoute(row) {
   return Object.freeze((row?.route ?? []).map((e) => { const at = Array.isArray(e) ? e : e.at; return Object.freeze({ at: Object.freeze([at[0], at[1]]), ...(e.stop ? { stop: e.stop, name: e.name ?? e.stop } : {}), fast: !e.slow }); }));

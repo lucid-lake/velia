@@ -20,8 +20,8 @@ const off = (h, w) => Math.abs(((h - w + 540) % 360) - 180);
 const store = (init = {}) => { const v = { ...init }; return { get: (k) => v[k], set: (k, x) => { v[k] = x; }, v }; };
 const { depthAt } = bakedDepth();
 
-test('the rows: two in the bay, Rubicon Point, Off Ski Run and Lakeside Marina (South Lake, on its own level), Off Tahoe City and Off Incline Village (the north shore, each on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
-  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'narrows', 'lake', 'ski-run', 'harbour', 'tahoe-city', 'incline']);
+test('the rows: two in the bay, Rubicon Point, Off Ski Run and Lakeside Marina (South Lake, on its own level), Zephyr Cove (the east shore, on its own level), Off Tahoe City (the north shore, on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
+  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'narrows', 'lake', 'ski-run', 'harbour', 'zephyr-cove', 'tahoe-city']);
   for (const r of ROWS) { assert.ok(r.name && r.why && r.look && r.region, `${r.id}: name, why, look, region`); assert.equal(r.locked, false); }
   assert.equal(W.start.x, 1200); assert.equal(W.start.headingDeg, 251, 'the waters file\'s start is untouched (v1, ?start=)');
   const rows = checkRows(W, bakedDepth(), await regionDepths());

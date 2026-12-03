@@ -44,7 +44,7 @@ test("Fannette Island is land at the summit (0, 0), a small closed loop of its o
 
 test('every birthplace pin near the first start is on water inside the window, with room for its name; the north shore\'s at its edge', async () => {
   const [x0, z0, w, h] = MINI_BOX, near = miniRows(BIRTHPLACES).map((b) => b.id);
-  assert.deepEqual(near, ['fannette', 'narrows', 'lake', 'ski-run', 'harbour']);
+  assert.deepEqual(near, ['fannette', 'narrows', 'lake', 'ski-run', 'harbour', 'zephyr-cove']);
   const { edgePoint } = await import('../ui/chart/edge.js');
   for (const b of BIRTHPLACES) {
     const e = edgePoint(b.x, b.z, { x0, z0, x1: x0 + w, z1: z0 + h }, 0.06 * w), r = { ...b, x: e.x, z: e.z };

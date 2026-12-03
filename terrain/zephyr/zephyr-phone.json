@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "region": "zephyr",
+ "proj": "+proj=tmerc +lat_0=38.954159 +lon_0=-120.100464 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs",
+ "origin": {
+  "lat": 38.954159,
+  "lon": -120.100464
+ },
+ "y0": 1897.89,
+ "height": {
+  "offset": -600.0,
+  "step": 0.05
+ },
+ "distance": {
+  "step": 0.5
+ },
+ "box": {
+  "x0": 10996.0,
+  "z0": -8400.0,
+  "x1": 16596.0,
+  "z1": -4400.0
+ },
+ "sources": [
+  "USGS 3DEP Bare Earth DEM (1 m lidar), public domain",
+  "USGS DDS-55 Lake Tahoe bathymetry 1998 (Gardner, Mayer, Hughes Clarke), public domain",
+  "USGS/MRLC NLCD 2021 land cover, public domain"
+ ],
+ "levels": [
+  {
+   "name": "zephyr",
+   "step": 8.0,
+   "x0": 11000.0,
+   "z0": -8396.0,
+   "w": 700,
+   "h": 500,
+   "height": "zephyr-h2.lsh",
+   "distance": "zephyr-d2.lsh",
+   "dk": 2,
+   "dw": 700,
+   "dh": 500,
+   "cover": "zephyr-c.lsh",
+   "ck": 2,
+   "cw": 700,
+   "ch": 500,
+   "dx0": 10998.0,
+   "dz0": -8398.0,
+   "dstep": 8.0,
+   "cx0": 10998.0,
+   "cz0": -8398.0,
+   "cstep": 8.0
+  }
+ ],
+ "bytes": 358613,
+ "variant": "phone"
+}
