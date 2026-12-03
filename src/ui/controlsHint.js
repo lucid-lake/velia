@@ -311,7 +311,7 @@ export function createControlsHint({ root = document.body, state = () => null, o
     // the pro, or "I sail": every newbie line goes quiet, at once. The notes stay: R.'s safety and situation lines (the shore,
     // rocks, aground, the engine, the anchor) are not newbie hints (fix/regressions, 2026-10-30: the pro detector had muted
     // the shore warning and with it every line the skipper's voice says)
-    if (sk.muted || hushed || quieted) {   // hushed: the staged first visit's minutes (src/ui/firstStage.js): R.'s notes only; quieted: a sheet let fly (src/sail/letFly.js)
+    if (sk.muted || hushed || quieted || awayOn) {   // awayOn: another activity is played (away()): the Sail lines are not its lines; hushed: the staged first visit's minutes (src/ui/firstStage.js): R.'s notes only; quieted: a sheet let fly (src/sail/letFly.js)
       if (cur !== 'none' && cur !== 'note') hide();
       if (cur === 'note' && (age > 7 || (noteSpec && age > 0.8 && down.has(noteSpec.code)))) { hide(); noteSpec = null; return; }
       if (noteSpec && cur !== 'note' && t - noteSpec.at > 4) noteSpec = null;
@@ -379,11 +379,27 @@ export function createControlsHint({ root = document.body, state = () => null, o
   // quiet(on): the same, while a sheet is let fly (the luff it makes on purpose is not a "pull in" moment); R.'s notes still show
   let quieted = false;
   const quiet = (on) => { quieted = !!on; return quieted; };
+  // away(on, keep): another activity is played (Tessie) while the Halcyon sails or drifts on. Sail's lines (the skill hints, the keep-turning
+  // line, notes and status lines) are not said, dropped rather than queued; a line whose kind keep(kind) accepts is the played thing's own and
+  // shows. Its own flag, so a menu close or a knockdown's hush(false) cannot lift it. Up or down, what Sail had up or waiting goes.
+  let awayOn = false, awayKeep = () => false;
+  const away = (on, keep = () => false) => {
+    on = !!on; awayKeep = typeof keep === 'function' ? keep : () => false;
+    const was = awayOn; awayOn = on;
+    if (was === on && !on) return on;
+    if (noteSpec && !(on && awayKeep(noteSpec.kind))) noteSpec = null;
+    if (flashSpec && !(on && awayKeep(flashSpec.kind))) flashSpec = null;
+    resumeName = null;
+    if (cur !== 'none' && cur !== 'keys' && !(cur === 'note' && noteSpec) && !(cur === 'flash' && flashSpec)) hide();
+    shownAt = t;
+    return awayOn;
+  };
   const hush = (on) => { hushed = !!on; if (hushed && cur === 'flash') { flashSpec = null; resumeName = null; hide(); } return hushed; };   // a flash already up (a reef at the start) goes too
   // kind: what the line is (src/ui/phoneQuiet.js PHONE_KEEP: 'first', 'status', 'reply', 'sea.<id>'); a phone drops the kinds it does not keep (true: handled)
   // onTap: the line is its own tap target (min 44 px high), e.g. "Tessie's up. Tap here to be her."
   function note(text, key, speakText = null, { kind = null, onTap = null } = {}) {
     if (!text || forced) return false;
+    if (awayOn && !awayKeep(kind)) return true;   // Sail's line while another activity is played: dropped, not queued
     if (!PQ.allow(kind)) return true;
     const code = !key ? '' : key.length === 1 ? (/\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`) : key;
     noteSpec = { text, key, code, at: t, speak: speakText, kind, onTap: typeof onTap === 'function' ? onTap : null };
@@ -394,6 +410,7 @@ export function createControlsHint({ root = document.body, state = () => null, o
   // flash(text, { key, secs }): a status line (a reef, a wind level, a song-less event) in the subtitle line; the newest wins; false while a capture pins a hint
   function flash(text, { key = null, secs = 2.4, keyAfter = false, kind = null } = {}) {
     if (!text || forced || hushed) return false;
+    if (awayOn && !awayKeep(kind)) return true;   // as note(): dropped, not queued
     if (!PQ.allow(kind)) return true;
     if (cur !== 'none' && cur !== 'keys' && cur !== 'note' && cur !== 'keep' && cur !== 'flash' && !resumeName) resumeName = cur;
     flashSpec = { text, key, secs, at: t, keyAfter };
@@ -421,6 +438,6 @@ export function createControlsHint({ root = document.body, state = () => null, o
   const setPro = () => redrawList();
   // keep(dir): −1 / +1 while the bow is in the no-go zone turning through a tack (port / starboard), 0 when not
   const keep = (dir) => { keepDir = dir < 0 ? -1 : dir > 0 ? 1 : 0; };
-  return { update, force, note, drop, flash, keep, hush, get free() { return cur !== 'note' && cur !== 'flash' && cur !== 'keep' && !noteSpec && !flashSpec && !keepDir && !forced; },   // nothing a status must not cut: no note, status or keep line up or waiting
+  return { update, force, note, drop, flash, keep, hush, away, get isAway() { return awayOn; }, get free() { return cur !== 'note' && cur !== 'flash' && cur !== 'keep' && !noteSpec && !flashSpec && !keepDir && !forced; },   // nothing a status must not cut: no note, status or keep line up or waiting
      get hushed() { return hushed; }, quiet, get quieted() { return quieted; }, dispose, el, skills: sk, words: W, phoneQuiet: PQ, redrawList, setPro, get current() { return cur; }, get shown() { return { ...shown }; }, states: ['none', ...Object.keys(HINTS), 'keys'] };
 }
