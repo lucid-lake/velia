@@ -11,9 +11,9 @@
 //   five slots in order with four rank pips each (filled to the rank), a locked skill in the empty slot's look (glyph 25 %, no pips,
 //     its number key), no "Lv" tag; the halo on the slots a point can go to
 //   the row clear of the dials and the legend at 1280, 1180 and 1100 px wide
-//   a waiting point: once she is still the skipper's line says "Level 4: pick one skill to grow."; a number key on a glowing slot
-//     during the line picks (the pips, the unlock, its legend line); a press after the line fires the skill (the dash); a click on a
-//     glowing slot during a fresh level's line picks the last point, and the halo goes
+//   a waiting point: once she is still the skipper's line says "Level 4: click the ▲ above a skill to grow it."; a slot press or its
+//     number key only fires the skill, in or out of the line; a click on the ▲ above a skill spends the point (the pips, the unlock, its
+//     legend line, the halo and the ▲ move on); Alt + a number spends the last point of a fresh level, and the halo and the ▲ go
 //   the free trials: a locked skill with uses left shows its glyph at 60 % and the count (its legend line too); a press with no
 //     behaviour spends none; a real use (a stub behaviour) spends one and at 0 the slot returns to the locked look
 // Phase 3 (Lure and Sonar, v2/sim/tessieLure.js, tessieSonar.js): 2 fires the Lure (a busy-lake sailboat laid 90 m ahead of her,
@@ -180,6 +180,10 @@ try {
     check(sl[1].locked && sl[1].tries === '5' && sl[1].pips === 0 && Math.abs(sl[1].glyph - 0.6) < 0.01 && sl[4].tries === '1' && Math.abs(sl[4].glyph - 0.6) < 0.01,
       `a locked skill with free trials: glyph at 60 %, the uses left (Lure 5, Breach 1) (${JSON.stringify([sl[1], sl[4]])})`);
     check(sl.map((x) => x.halo).join() === 'true,true,false,false,false', `the halo on Dash and Lure, the slots a point can go to (${JSON.stringify(sl.map((x) => x.halo))})`);
+    const chev = () => page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-grow')].filter((g) => !g.hidden && getComputedStyle(g).display !== 'none').map((g) => g.dataset.grow));
+    const c00 = await chev();
+    const gb = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-grow[data-grow=lure]'), s = document.querySelector('#lk-tplay .tp-slot[data-skill=lure]'), a = getComputedStyle(g, '::after'), r = g.getBoundingClientRect(), t = s.getBoundingClientRect(); return { label: g.getAttribute('aria-label'), w: r.width + 2 * Math.abs(parseFloat(a.top)), above: r.bottom <= t.top, mid: Math.abs(r.x + r.width / 2 - (t.x + t.width / 2)) < 2 }; });
+    check(c00.join() === 'dash,lure' && gb.label === 'Grow Lure' && gb.above && gb.mid, `a ▲ above Dash and Lure only, labelled "Grow Lure", centred above its slot (${JSON.stringify({ c00, gb })})`);
     const lines0 = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].filter((k) => getComputedStyle(k).display !== 'none').map((k) => k.dataset.id));
     check(lines0.join() === 'level,swim,dash,lure,breach,bite,updown,view,boat', `the legend: a line for each skill with trials left, none for Sonar and Surge (${lines0.join()})`);
     // a press with no behaviour yet (Breach until its phase): nothing happens, no trial spent
@@ -216,23 +220,30 @@ try {
     await page.waitForTimeout(900);
     const said = await page.evaluate(() => [...document.querySelectorAll('.lk-hint .row.in')].map((r) => r.textContent.trim()).join(' | '));
     const caps = await page.evaluate(() => [...document.querySelectorAll('.lk-hint .row.in .cap')].map((c) => c.textContent));
-    check(lineUp && /^Level 4: pick one skill to grow: 1 or 2\.$/.test(said ?? '') && caps.join() === '1,2', `the skipper's line: "Level 4: pick one skill to grow: [1] or [2]." with the glowing slots' keys as caps (${JSON.stringify(said)}, caps ${caps})`);
+    check(lineUp && /^Level 4: click the ▲ above a skill to grow it\.$/.test(said ?? '') && caps.length === 0, `the skipper's line: "Level 4: click the ▲ above a skill to grow it." (${JSON.stringify(said)}, caps ${caps})`);
     if (process.env.TESSIE_RPG2_SHOT) {
       await page.screenshot({ path: `${process.env.TESSIE_RPG2_SHOT}-1280.png` });
       await page.setViewportSize({ width: 1180, height: 720 }); await page.waitForTimeout(350);
       await page.screenshot({ path: `${process.env.TESSIE_RPG2_SHOT}-1180.png` });
       await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(250);
     }
+    // a slot press during the line only fires the skill: the Dash dashes, no point is spent
     const c0 = (await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count));
-    await page.keyboard.press('Digit2'); await page.waitForTimeout(500);
-    let sv = await saved(page); sl = await slots();
+    await page.keyboard.press('Digit1'); await page.waitForTimeout(400);
+    const pr = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count);
+    let sv = await saved(page);
+    check(pr === c0 + 1 && sv.points === 2 && sv.ranks.dash === 2 && sv.ranks.lure === 0, `1 during the line dashes and spends nothing (${JSON.stringify({ count: [c0, pr], points: sv.points, ranks: sv.ranks })})`);
+    // the ▲ above Lure spends a point on it
+    await page.click('#lk-tplay .tp-grow[data-grow=lure]'); await page.waitForTimeout(500);
+    sv = await saved(page); sl = await slots();
     const lureLine = await page.evaluate(() => { const k = document.querySelector('#lk-tplay .tp-keys .kl[data-id=lure]'); return k ? getComputedStyle(k).display !== 'none' && k.textContent : null; });
     const c1 = (await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count));
-    check(sv.ranks.lure === 1 && sv.points === 1 && !sl[1].locked && sl[1].on === 1 && sl[1].pips === 4 && /Lure/.test(lureLine || '') && c1 === c0,
-      `2 during the line picks: Lure unlocked (a pip, its legend line), one point left (${JSON.stringify({ ranks: sv.ranks, points: sv.points, lure: sl[1], lureLine })})`);
-    check(sl.map((x) => x.halo).join() === 'true,true,true,false,false', `the halo moves on: Dash, Lure and now Sonar (${JSON.stringify(sl.map((x) => x.halo))})`);
+    check(sv.ranks.lure === 1 && sv.points === 1 && !sl[1].locked && sl[1].on === 1 && sl[1].pips === 4 && /Lure/.test(lureLine || '') && c1 === pr,
+      `the ▲ on Lure unlocks it (a pip, its legend line), one point left, no skill fired (${JSON.stringify({ ranks: sv.ranks, points: sv.points, lure: sl[1], lureLine })})`);
+    check(sl.map((x) => x.halo).join() === 'true,true,true,false,false' && (await chev()).join() === 'dash,lure,sonar', `the halo and the ▲ move on: Dash, Lure and now Sonar (${JSON.stringify({ halo: sl.map((x) => x.halo), chev: await chev() })})`);
     // after the line: a press is the skill's own
     await page.waitForFunction(() => !window.__velia.tessiePlay.stats().rpg?.open, null, { timeout: 12000 }).catch(() => {});
+    await page.waitForFunction(() => window.__velia.tessiePlay.stats().rpg.dash.phase === 'ready', null, { timeout: 30000 }).catch(() => {});   // the dash pressed in the line is cooling
     const d0 = (await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count));
     await page.keyboard.press('Digit1'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg);
@@ -241,15 +252,18 @@ try {
     await page.keyboard.press('Digit2'); await page.waitForTimeout(200);
     const lu = await page.evaluate(() => ({ lure: window.__velia.tessiePlay.stats().log.lure ?? null, phase: window.__velia.tessiePlay.stats().rpg.lure.phase }));
     check(!!lu.lure && lu.lure.rank === 1 && lu.phase === 'active' && (await saved(page)).ranks.lure === 1, `2 on the unlocked Lure, after the line: the Lure fires at rank 1 (${JSON.stringify(lu)})`);
-    // a fresh level's line: a click on a glowing slot picks the last point; the halo goes
+    // a fresh level's line: a click on the Sonar slot only fires it (nothing, it is locked); Alt + 3 spends the last point
     await page.waitForTimeout(2200);
     await page.evaluate(() => window.__velia.tessiePlay.levelUp.levelUp());
     const up2 = await page.waitForFunction(() => window.__velia.tessiePlay.stats().rpg?.open, null, { timeout: 30000 }).then(() => true, () => false);
     const so = await page.evaluate(() => { const r = document.querySelector('#lk-tplay .tp-slot[data-skill=sonar]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    await page.mouse.click(so.x, so.y); await page.waitForTimeout(500);
+    await page.mouse.click(so.x, so.y); await page.waitForTimeout(400);
+    sv = await saved(page);
+    check(up2 && sv.ranks.sonar === 0 && sv.points === 1, `a click on the glowing Sonar slot spends nothing (${JSON.stringify({ up2, ranks: sv.ranks, points: sv.points })})`);
+    await page.keyboard.down('Alt'); await page.keyboard.press('Digit3'); await page.keyboard.up('Alt'); await page.waitForTimeout(500);
     sv = await saved(page); sl = await slots();
     const st2 = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg);
-    check(up2 && sv.ranks.sonar === 1 && sv.points === 0 && sl.every((x) => !x.halo) && !st2.open && st2.halo.length === 0, `a click on the glowing Sonar during the line unlocks it; no point left, no halo (${JSON.stringify({ up2, ranks: sv.ranks, points: sv.points, halo: sl.map((x) => x.halo) })})`);
+    check(sv.ranks.sonar === 1 && sv.points === 0 && sl.every((x) => !x.halo) && (await chev()).length === 0 && !st2.open && st2.halo.length === 0, `Alt + 3 unlocks Sonar; no point left, no halo, no ▲ (${JSON.stringify({ ranks: sv.ranks, points: sv.points, halo: sl.map((x) => x.halo), chev: await chev() })})`);
     // a real use (a stub behaviour, as phases 3–5 will register theirs): the last free Breach spent; the slot locked again
     await page.evaluate(() => { window.__velia.tessiePlay.skillRun.breach = (rank) => rank === 1; });
     await page.keyboard.press('Digit5'); await page.waitForTimeout(400);
