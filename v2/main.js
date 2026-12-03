@@ -872,9 +872,8 @@ async function boot() {
   const birthDepth = (x, z) => -terrain.field.height(x, z);   // the land probe's water depth, m (the terrain's first stage is in)
   const birthWind = (x, z) => windField.sample(x, z, B?.t ?? 0).dirDeg;   // the live true wind's FROM there
   const birthShow = (x, z) => plugins.first('start.pose', clock?.hour ?? P.hour)?.facing(x, z) ?? null;   // the fireworks evening faces the show (the 50° guard: birthplace.js)
-  const shoalAssistOn = () => assistOn(m4.ui?.grounding, flags, pageSettings()), birthApproachOk = approachVet({ depthAt: birthDepth, marks: shoreMarks([...mooredRows(MOORED_FLEET), ...moorings], SAND_HARBOR_BOULDERS), windMsAt: (x, z) => windField.sample(x, z, B?.t ?? 0).speed });   // a shore start heads in only with the shallow-water assist on (it alone bears her away), on a run vetted clear of the shore and the marks
-  const approachFor = (row) => (shoalAssistOn() ? birthApproachOk(row) : null);   // the assist off: the reach rule, as before
-  const birthPose0 = sailBirth ? birthPose(birthRow, { windDeg: windField.sample(birthRow.x, birthRow.z, 0).dirDeg, depthAt: birthDepth, showDeg: plugins.first('start.pose', P.hour)?.facing(birthRow.x, birthRow.z) ?? null, approachOk: approachFor(birthRow) }) : null;
+  const birthApproachOk = approachVet({ depthAt: birthDepth, marks: shoreMarks([...mooredRows(MOORED_FLEET), ...moorings], SAND_HARBOR_BOULDERS), windMsAt: (x, z) => windField.sample(x, z, clock.t).speed, on: () => assistOn(m4.ui?.grounding, flags, pageSettings()) });   // sim/birthApproach.js
+  const birthPose0 = sailBirth ? birthPose(birthRow, { windDeg: windField.sample(birthRow.x, birthRow.z, 0).dirDeg, depthAt: birthDepth, showDeg: plugins.first('start.pose', P.hour)?.facing(birthRow.x, birthRow.z) ?? null, approachOk: birthApproachOk(birthRow) }) : null;
   if (birthPose0 && !birthPose0.berth && flags.heading != null && Number.isFinite(parseFloat(flags.heading))) { birthPose0.headingDeg = parseFloat(flags.heading); birthPose0.camYawDeg = 0; birthPose0.rule = 'heading'; }   // ?birth= with ?heading=: the heading pinned
   if (birthPose0 && !cruiseBoot) relayGust(windField, birthPose0, { t: 0, flags });   // the first gust ahead of the rule's heading, as the constructor would have laid it
   const startPose = birthPose0 ? { x: birthPose0.x, z: birthPose0.z, headingDeg: birthPose0.headingDeg, speed: birthPose0.speed, berth: birthPose0.berth ?? null } : { ...START, ...startPose0() };   // berth: the harbour's slip (docking phase 1: tied up, the first throttle touch casts off)
@@ -1332,7 +1331,7 @@ async function boot() {
   }
   const birthplaces = B ? createBirthplaces({
     waters: CURRENT_WATERS, settings: pageSettings(), seed: birthSeed, current: sailBirth ? birthRow.id : null,
-    windAt: birthWind, depthAt: birthDepth, showAt: birthShow, approachOk: approachFor,
+    windAt: birthWind, depthAt: birthDepth, showAt: birthShow, approachOk: birthApproachOk,
     veil: (op, secs) => sea?.hooks?.veil?.(op, secs), hasVeil: () => !!sea?.hooks?.veil,
     reduced: () => !P.headless && reducedNow(),
     canMove: () => (regatta?.on ? 'race' : kdGame && kdGame.state !== 'sailing' ? 'knockdown' : null),

@@ -7,7 +7,7 @@
 //                                        whose tops reach the keel, with their radius → [[x, z] or [x, z, r] …]
 //   assistOn(grounding, flags, settings) the shallow-water assist on: Sail's switch once mounted, else ?shoal=, else Setup's row
 //   approachClear({ x, z, headingDeg, windFrom, windMs, depthAt, marks }) → true when the run in is safe (below)
-//   approachVet({ depthAt, marks, windMsAt })(row) → birthPose's approachOk for that row
+//   approachVet({ depthAt, marks, windMsAt, on })(row) → birthPose's approachOk for that row (null: the assist off)
 //   createOpening({ B, cam, viewK })     the opening as main.js runs it (below)
 // Pure: no DOM, no GPU, no Math.random, no wall clock.
 import { BIRTH } from './birthplace.js';
@@ -86,8 +86,6 @@ export function approachClear({ x, z, headingDeg, windFrom, windMs, depthAt, mar
   return [w.v, w.v * 0.75, w.v * 0.5, K.slowSog].every((v) => assistRun({ x, z, headingDeg, windFrom, v, lagS: w.lagS, depthAt, marks: near, K, T }).ok);
 }
 
-// birthPose's approachOk for a row: approachVet({ depthAt, marks, windMsAt })(row) → (headingDeg, windFrom) → bool (windMsAt(x, z):
-// the wind's speed there now, m/s)
 // the existing shallow-water assist's bear-away, replayed: its own code (ShoalAssist, its look and its choice) on a boat that keeps
 // v m/s, holds on lagS after each new heading (the turn's lag, TURNS), then turns at the assist's own rate. From (x, z) on headingDeg, the wind FROM windFrom, until afterS past the assist letting go (at most maxS) → { ok, minDepth,
 // minMark, engagedS, releasedS, upwind }; ok: every point in keelHitM of water and clearM (plus a radius) off every mark, let go
@@ -116,7 +114,14 @@ export function assistRun({ x, z, headingDeg, windFrom, v, lagS = 0, depthAt, ma
   return { ok: !upwind && minDepth >= K.keelHitM && minMark >= K.clearM && (releasedS != null || engagedS == null), minDepth, minMark, engagedS, releasedS, upwind };
 }
 
-export const approachVet = ({ depthAt, marks = [], windMsAt, K = APPROACH }) => (row) => { const windMs = windMsAt(row.x, row.z); return (h, w) => approachClear({ x: row.x, z: row.z, headingDeg: h, windFrom: w, windMs, depthAt, marks, K }); };
+// birthPose's approachOk for a row: approachVet({ depthAt, marks, windMsAt, on })(row) → (headingDeg, windFrom) → bool, or null
+// while on() is false (the shallow-water assist off: nothing bears her away, so the reach rule). windMsAt(x, z): the wind's speed
+// there now, m/s
+export const approachVet = ({ depthAt, marks = [], windMsAt, on = () => true, K = APPROACH }) => (row) => {
+  if (!on()) return null;
+  const windMs = windMsAt(row.x, row.z);
+  return (h, w) => approachClear({ x: row.x, z: row.z, headingDeg: h, windFrom: w, windMs, depthAt, marks, K });
+};
 
 // The opening as main.js runs it: the start's camera (sim/birthCam.js) and the approach, and the player's input over both. Any input
 // (a drag, a zoom, another view, a hand on her: the helm, a sheet, a winch, a driver such as NAV or the pilots) yields the camera at
