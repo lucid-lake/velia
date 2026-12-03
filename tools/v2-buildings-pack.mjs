@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, hash, inBox } from '../v2/towns/buildings.js';
+import { encodeBuildings, decodeBuildings, KIND, MODE, CLASS, SETS, BIG_M2, PART_ID, STYLE, LAKE_FACING, LAKE_END, SIG_SHIFT, hash, inBox } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'v2/assets/towns');
@@ -38,6 +38,14 @@ export const RULES = Object.freeze({
     motel: Object.freeze({ levels: [1, 2], storeyM: 2.9, extraM: 0.5, pitch: 4 / 12, maxRoofM: 3.5 }),
     hotel: Object.freeze({ levels: [3, 3], storeyM: 3.1, extraM: 0.7, pitch: 9 / 12, maxRoofM: 8 }),
     condo: Object.freeze({ levels: [2, 3], storeyM: 2.9, extraM: 0.5, pitch: 10 / 12, maxRoofM: 6.5 }) }),
+  // the Stateline casino towers' own looks (v2/towns/buildings.js TOWER_LOOK): each OSM tower box by its centre (UTM 10N, m from
+  // the data's origin, within atM) and its look; the tower heights stay OSM's (19, 18, about 15 and 17 floors)
+  towers: Object.freeze({ atM: 15, list: Object.freeze([
+    Object.freeze({ at: [34906, 26810], sig: 1 }),
+    Object.freeze({ at: [35065, 26712], sig: 2 }),
+    Object.freeze({ at: [35037, 27031], sig: 3 }),
+    Object.freeze({ at: [35240, 26956], sig: 4 }),
+  ]) }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
 
@@ -137,6 +145,13 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
         r.facade = LAKE_FACING | (end ? LAKE_END : 0); stats.lakeside = (stats.lakeside ?? 0) + 1;
       }
     }
+    const tw = kind === KIND.high ? towerAt(D[o], D[o + 1]) : null;
+    if (tw) {
+      // a Stateline tower: its look in the facade's high nibble (its penthouse is the draw's, TOWER_LOOK.pent: no new record, so
+      // every other record keeps its index and its hashed colours and yard)
+      r.facade = (r.facade & 15) | (tw.sig << SIG_SHIFT);
+      stats.towers = (stats.towers ?? 0) + 1;
+    }
     if (inBox(SETS.south.box, x, z)) out[big ? 'lake' : 'south'].push(r);
     else if (inBox(SETS.north.box, x, z)) out[big ? 'lake' : 'north'].push(r);
     else if (big || nearRegion(x, z)) out.lake.push(r);
@@ -144,6 +159,9 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
   }
   return { ...out, stats };
 }
+
+// the Stateline tower (RULES.towers) whose OSM box is centred at (e, n), or null
+export function towerAt(e, n) { const T = RULES.towers; return T.list.find((t) => Math.hypot(e - t.at[0], n - t.at[1]) < T.atM) ?? null; }
 
 // --- the gondola: OSM's line from Stateline up the mountain (the one gondola whose foot is inside the south box, the lowest
 // one if several), pylons every spacingM raised until both cables clear the ground by clearM, the two cables gaugeM apart,

@@ -5,6 +5,7 @@
 export const CREDIT_TOPICS = [['map', 'Map and terrain'], ['sound', 'Sound'], ['music', 'Music'], ['code', 'Code'], ['pictures', 'Pictures and models'], ['fonts', 'Fonts'], ['ai', 'Made with AI']];
 export const CREDITS = [
   { topic: 'map', what: 'Map data', who: '© OpenStreetMap contributors', note: 'Open Database License (ODbL)', url: 'https://www.openstreetmap.org/copyright', section: 'Towns' },
+  { topic: 'map', what: 'The Stateline towers', who: 'Wikipedia and SkyscraperPage', note: 'Public facts (floors, years, materials) for the casino towers\' shapes and colours; no brand, logo or mark is drawn.', url: 'https://skyscraperpage.com/b67239', section: 'Towns' },
   { topic: 'map', what: 'Terrain and the lake bed', who: 'U.S. Geological Survey', note: '3DEP elevation and lidar (the tree crowns and heights); Lake Tahoe bathymetry (DDS-55); NLCD 2021 land cover; NAIP 2022 aerial imagery (USDA Farm Service Agency). Public domain. Not for navigation.', section: 'Terrain' },
   { topic: 'sound', what: 'Sounds', who: 'Freesound contributors', note: 'guyburns, JanneLaine, tbsound101, TRP, Synge101, itinerantmonk108, myLoop, borralbi, _earthbound_, GeorgeHopkins, f_ilippo, Rmutt, Pagey1969, mikewest, qubodup, mosaichorse, Nox_Sound. CC0 1.0.', section: 'Audio' },
   { topic: 'sound', what: 'Bird calls', who: 'U.S. National Park Service, G. McGrane, avphillips (pdsounds.org) and lolamadeus', note: 'The osprey, the bald eagle, the gulls and the Canada geese, from Wikimedia Commons and Freesound. Public domain and CC0 1.0.', section: 'Birds' },
