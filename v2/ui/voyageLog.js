@@ -10,7 +10,7 @@
 // wind, the wind module's) and her course. The voyage keeps its line (a point each 6 s), its distance, its best speed and its time.
 // A voyage begins when the boat makes way under the Sail book's activities and ends when another activity takes over (Tessie, the
 // Menu's start again: a jump of the boat) or the page closes. Kept in the logbook's own save (local, versioned, capped).
-//   const log = createVoyageLog({ store, state, hour, simT, date, active, entries, corners, anchored });
+//   const log = createVoyageLog({ store, state, hour, simT, date, active, paused, entries, corners, anchored });
 //   each frame: log.update(); the book: log.list() (oldest first, the live one last)
 const KN = 0.514444, D = 180 / Math.PI;
 export const VOYAGE = Object.freeze({ key: 'voyages', v: 1, maxVoyages: 24, maxRows: 48, trackS: 6, maxTrack: 240, jumpM: 400, makeWay: 0.4,
@@ -46,7 +46,7 @@ export function capList(list, K = VOYAGE) {
 function thin(pts, max) { const k = Math.ceil(pts.length / max), out = pts.filter((_, j) => j % k === 0); if (out.at(-1) !== pts.at(-1)) out.push(pts.at(-1)); return out; }
 
 export function createVoyageLog({
-  store = null, state, hour = () => null, simT = () => 0, date = () => '', active = () => true, names = [], entries = () => [], corners = () => [], anchored = () => false,
+  store = null, state, hour = () => null, simT = () => 0, date = () => '', active = () => true, paused = () => false, names = [], entries = () => [], corners = () => [], anchored = () => false,
   K = VOYAGE,
 } = {}) {
   // ---- the save ----
@@ -87,6 +87,7 @@ export function createVoyageLog({
     const on = !!active();
     if (lastT != null && t < lastT) { end(); lastT = t; return; }   // the clock went back: a new page
     const dt = lastT == null ? 0 : t - lastT; lastT = t;
+    if (paused()) return;   // a card over the lake (the Menu, the home card): the voyage waits, never ends
     if (!cur) { if (on && (s.sog ?? 0) > K.makeWay) begin(s, t); return; }
     if (!on) { idle += dt; if (idle > K.idleEnd) end(); return; }
     idle = 0;

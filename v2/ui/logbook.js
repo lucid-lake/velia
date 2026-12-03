@@ -96,7 +96,7 @@ export function createV2Logbook({ ui, B, terrain, clock, windField = null, view 
   // the voyage log: written as the boat sails (the boat played, no card over the lake), kept in the logbook's save
   const S = ui.services, records = api.logbook;
   const voyages = createVoyageLog({ store: records, state: () => B.phys.state, simT: () => B.t, hour: () => clock.hour, date: () => PLACE.date,
-    active: () => (S.get('played')?.as ?? 'boat') === 'boat' && !cardUp(S), names: NAMES.filter((n) => n.cls !== 'C'), entries: () => records.entries,
+    active: () => (S.get('played')?.as ?? 'boat') === 'boat', paused: () => cardUp(S), names: NAMES.filter((n) => n.cls !== 'C'), entries: () => records.entries,
     corners: () => S.get('hunts')?.pages?.() ?? [], anchored: () => !!S.get('seamanship')?.anchoredNow });
   const book = mountBook({ ui, B, api, tessie, voyages });
   return {
@@ -116,7 +116,7 @@ export function cardUp(services, doc = globalThis.document) {
   const H = doc?.documentElement, ld = doc?.getElementById?.('lk-load');
   if (H?.hasAttribute?.('data-log-over') || H?.hasAttribute?.('data-setup-scene')) return true;
   if (services?.get?.('menu')?.isOpen) return true;
-  return !!ld && !ld.hasAttribute('data-off') && (ld.dataset.state === 'home' || ld.dataset.state === 'menu');
+  return !!ld && !ld.hasAttribute('data-off') && ld.dataset.state !== 'gone';   // the loading card, the home card, the in-play Menu (closing: data-off)
 }
 // the skin: sand over the Menu card or the chart, navy over the live lake
 export function skinFor(services, chart = null, doc = globalThis.document) {

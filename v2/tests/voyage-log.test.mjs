@@ -23,10 +23,10 @@ test('a place as written: the name near it, "off" it farther out, the region pas
 test('a voyage, row by row: cast off, a place, a find, a tack, the anchor; the summary; saved and read back', () => {
   const st = store();
   const s = { x: 120, z: 0, heading: Math.PI / 2, sog: 0, trueWind: { speed: 6, angle: 0.8 } };
-  let t = 0, hour = 15, on = true, anchored = false;
+  let t = 0, hour = 15, on = true, anchored = false, paused = false;
   const finds = [{ id: 'island', kind: 'place', name: 'the island', foundAt: null }, { id: 'tack', kind: 'moment', name: 'first tack', foundAt: null }];
   const corners = [{ id: 'bay', rows: [{ id: 'c1', name: 'the tea house', foundAt: null }] }];
-  const log = createVoyageLog({ store: st, state: () => s, simT: () => t, hour: () => hour, date: () => '2026-07-04', active: () => on, names: NAMES, entries: () => finds, corners: () => corners, anchored: () => anchored });
+  const log = createVoyageLog({ store: st, state: () => s, simT: () => t, hour: () => hour, date: () => '2026-07-04', active: () => on, paused: () => paused, names: NAMES, entries: () => finds, corners: () => corners, anchored: () => anchored });
   const run = (secs, f = () => {}) => { for (let i = 0; i < secs * 10; i++) { t += 0.1; hour += 0.1 / 3600; f(); s.x += Math.sin(s.heading) * s.sog * 0.1; s.z -= Math.cos(s.heading) * s.sog * 0.1; log.update(); } };
   run(2);
   assert.equal(log.list().length, 0, 'not under way: no voyage');
@@ -48,6 +48,10 @@ test('a voyage, row by row: cast off, a place, a find, a tack, the anchor; the s
   assert.equal(log.current.rows.at(-1).rm, 'Anchored.');
   v = log.current;
   assert.ok(v.dur > 300 && v.dist > 800 && v.best > 2.5 && v.track.length > 10, `the summary's numbers (${JSON.stringify({ dur: v.dur, dist: v.dist, best: v.best, n: v.track.length })})`);
+  // a card over the lake: the voyage waits (no end however long), then goes on
+  const before = log.current.rows.length;
+  paused = true; run(40); paused = false; run(1);
+  assert.ok(log.current && log.current.n === 1 && log.current.rows.length >= before, 'paused under a card: the same voyage goes on');
   // another activity takes over: the voyage ends, kept in the save; a new log reads it back
   on = false; run(25);
   assert.equal(log.current, null);

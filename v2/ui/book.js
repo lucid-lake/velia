@@ -54,8 +54,8 @@ export function bookLayout({ vw, vh, narrow = false, menuRight = null } = {}) {
   const B = BOOK, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   let one = narrow || vw < B.oneBelowW || vh < B.oneBelowH, s, W, H;
   if (!one) {
-    s = clamp(Math.min(vw / 1280, vh / 720), 0.86, 1.12);
-    W = Math.min(B.wFrac * vw, B.maxW * Math.min(1, s)); H = Math.min(B.hFrac * vh, B.maxH * Math.min(1, s));
+    s = clamp(Math.min(vw / 1280, vh / 720), 0.86, 1);   // the type at 1 on a large window: the book is capped, its type with it
+    W = Math.min(B.wFrac * vw, B.maxW * s); H = Math.min(B.hFrac * vh, B.maxH * s);
     if (W / H > B.ratio) W = H * B.ratio; else H = W / B.ratio;
     if (W < B.minSpreadW) one = true;
   }
@@ -271,7 +271,7 @@ export function createLogBook({
     const hs = cornerPages();
     if (!hs.length) return [[{ head: head('Corners', '', 'every book'), body: '<p class="lb-hand lb-none">Corners appear here as you find them.</p>', foot: 'found in any mode' }]];
     return hs.map((h) => chunk(h.rows ?? [], C.rows).map((part, pi) => ({ head: pi === 0 ? head(esc(h.name), `${h.found} of ${h.of} found`, 'every book') : '',
-      body: `<div class="lb-rows" role="list">${part.map((r) => { const got = r.foundAt != null; return `<div class="lb-r${got ? '' : ' no'}" role="listitem"><span class="t">${got ? '◆' : '◇'} ${esc(r.name)}</span><span class="g${got ? '' : ' lb-hand'}">${got ? (r.foundAt ? `found ${esc(r.foundAt)}` : 'found') : esc(r.clue ?? '')}</span></div>`; }).join('')}</div>`,
+      body: `<div class="lb-rows" role="list">${part.map((r) => { const got = r.foundAt != null; return `<div class="lb-r${got ? '' : ' no'}" role="listitem"><span class="t">${got ? '◆' : '◇'} ${esc(r.name)}</span><span class="g${got ? '' : ' lb-hand'}">${got ? (r.foundAt ? `found ${esc(/^\d{4}-\d\d-\d\d$/.test(r.foundAt) ? dayOf(r.foundAt) : r.foundAt)}` : 'found') : esc(r.clue ?? '')}</span></div>`; }).join('')}</div>`,
       foot: 'found in any mode' })));
   }
   function lakePages(C) {
@@ -318,7 +318,7 @@ export function createLogBook({
     built = secs.map((id) => {
       const units = sectionPages(id, C);
       const pages = [], starts = [];
-      for (const u of units) { const list = u.length ? u : [blank()]; starts.push(lay.one ? pages.length : pages.length / 2); pages.push(...list); if (!lay.one && list.length % 2) pages.push(blank()); }
+      for (const u of units) { const list = u.length ? u : [blank()]; starts.push(lay.one ? pages.length : Math.floor(pages.length / 2)); pages.push(...list); if (!lay.one && list.length % 2 && id === 'voyages') pages.push(blank()); }   // a voyage starts on a left page (its log faces its chart); hunts sit side by side
       const spreads = lay.one ? pages.map((p) => [p]) : chunk(pages, 2);
       return { id, spreads, starts };   // starts: each unit's first spread (a voyage opens on its log)
     });
