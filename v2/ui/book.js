@@ -190,7 +190,7 @@ export function createLogBook({
     const s = lay.s, bodyH = lay.bodyH, pageW = lay.pageW;
     const cols = pageW > 470 ? 2 : 1;
     return {
-      table: Math.max(4, Math.floor((bodyH - 26 * s) / (26 * s))),
+      table: Math.max(4, Math.floor((bodyH - 26 * s) / (31 * s))),
       stamps: cols * Math.max(1, Math.floor((bodyH + 12 * s) / (84 * s))), cols,
       sea: Math.max(2, Math.floor(bodyH / (64 * s))),
       words: Math.max(2, Math.floor(bodyH / (70 * s))),
@@ -212,11 +212,11 @@ export function createLogBook({
       const rows = v.rows ?? [], parts = chunk(rows, C.table), vday = dayOf(v.date ?? date()) || day;
       const pages = parts.map((part, pi) => {
         const filler = Math.max(0, C.table - part.length - (rows.length ? 0 : 1));
-        const tr = part.map((r) => `<tr><td>${esc(timeOf(r.h))}</td><td>${esc(r.place)}</td><td>${Number.isFinite(r.kn) ? `${Math.round(r.kn)} kn ${esc(r.from ?? '')}` : ''}</td><td>${Number.isFinite(r.course) ? `${String(Math.round(r.course) % 360).padStart(3, '0')}°` : '—'}</td><td class="rm">${esc(r.rm ?? '')}</td></tr>`).join('')
+        const tr = part.map((r) => `<tr><td>${esc(timeOf(r.h))}</td><td>${esc(r.place)}</td><td>${Number.isFinite(r.kn) ? `${esc(r.from ?? '')} ${Math.round(r.kn)}` : ''}</td><td>${Number.isFinite(r.course) ? `${String(Math.round(r.course) % 360).padStart(3, '0')}°` : '—'}</td><td class="rm">${esc(r.rm ?? '')}</td></tr>`).join('')
           + (rows.length ? '' : `<tr><td colspan="5" class="rm">${v.today ? 'The log writes itself as you sail.' : 'No entries.'}</td></tr>`)
           + '<tr aria-hidden="true"><td></td><td></td><td></td><td></td><td class="rm"></td></tr>'.repeat(filler);
         const hd = pi === 0 ? scriptHead(`Voyage ${v.n} · ${esc(vday)}`) : `<span class="lb-sc" style="margin-left:0">Voyage ${v.n} · continued</span>`;
-        return { head: hd, body: `<table class="lb-log"><caption class="lb-sr">Voyage ${v.n}</caption><colgroup><col class="c-t"><col class="c-p"><col class="c-w"><col class="c-c"><col></colgroup><thead><tr><th scope="col">Time</th><th scope="col">Place</th><th scope="col">Wind</th><th scope="col" abbr="Course"><span class="lg">Course</span><span class="sh">Co.</span></th><th scope="col">Remarks</th></tr></thead><tbody>${tr}</tbody></table>`, foot: summaryLine(v) };
+        return { head: hd, body: `<table class="lb-log"><caption class="lb-sr">Voyage ${v.n}</caption><colgroup><col class="c-t"><col class="c-p"><col class="c-w"><col class="c-c"><col></colgroup><thead><tr><th scope="col">Time</th><th scope="col">Place</th><th scope="col" abbr="Wind in knots">Wind <span class="u">kn</span></th><th scope="col" abbr="Course"><span class="lg">Course</span><span class="sh">Co.</span></th><th scope="col">Remarks</th></tr></thead><tbody>${tr}</tbody></table>`, foot: summaryLine(v) };
       });
       // the facing page: the day's chart in ink, the line dashed in blue, the skipper's margin note
       const note = mastered.length ? MARGIN[mastered[(v.n - 1) % mastered.length]] : null;

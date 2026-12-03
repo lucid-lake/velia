@@ -23,6 +23,7 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
 import WORLD from './logbookWorld.json' with { type: 'json' };
 import { createLogBook } from './book.js';
+import { createVoyageLog } from './voyageLog.js';
 import { SKILLS } from '../../src/sail/skills.js';
 import { CHALLENGES } from '../../src/sail/challenges.js';
 import { PLACE } from '../../src/sim/place.js';
@@ -92,12 +93,17 @@ export function createV2Logbook({ ui, B, terrain, clock, windField = null, view 
   };
   const att = attachLogbook(core, { phys: B.phys, sfx: null }, controls, { key: false });   // no L key on v2: Menu › Logbook, the wind dial
   const api = ui.services.get('logbook');
-  const book = mountBook({ ui, B, api, tessie });
+  // the voyage log: written as the boat sails (the boat played, no card over the lake), kept in the logbook's save
+  const S = ui.services, records = api.logbook;
+  const voyages = createVoyageLog({ store: records, state: () => B.phys.state, simT: () => B.t, hour: () => clock.hour, date: () => PLACE.date,
+    active: () => (S.get('played')?.as ?? 'boat') === 'boat' && !cardUp(S), names: NAMES.filter((n) => n.cls !== 'C'), entries: () => records.entries,
+    corners: () => S.get('hunts')?.pages?.() ?? [], anchored: () => !!S.get('seamanship')?.anchoredNow });
+  const book = mountBook({ ui, B, api, tessie, voyages });
   return {
-    get logbook() { return api.logbook; }, get api() { return api; }, get track() { return att.track; }, core, book,
-    update() { ground.tick(); att.update(); book.update(); },
+    get logbook() { return api.logbook; }, get api() { return api; }, get track() { return att.track; }, core, book, voyages,
+    update() { ground.tick(); att.update(); voyages.update(); book.update(); },
     afterFrame(canvas) { if (!frames.length) return; for (const fn of frames.splice(0)) fn(canvas); },
-    dispose() { book.dispose(); att.dispose(); },
+    dispose() { book.dispose(); voyages.dispose(); att.dispose(); },
   };
 }
 
@@ -136,7 +142,7 @@ export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
     position: () => ({ x: B.phys.state.x, z: B.phys.state.z, heading: B.phys.state.heading }),
     seamanship: { skills: SKILLS, challenges: CHALLENGES, state: () => ({ mastered: ui.skills?.masteredAll ?? {}, bests: bests() }) },
     words: ui.words ?? null, corners: () => S.get('hunts')?.pages?.() ?? [], tessie, voyages,
-    facts: FACTS, names: NAMES.filter((n) => n.cls !== 'A'), notes: () => L.lines,
+    facts: FACTS, names: NAMES.filter((n) => n.cls !== 'C' && !(n.cls === 'A' && n.kind === 'water')), notes: () => L.lines,
     activity: () => activityFor(S), skin: () => skinFor(S, ui.chart?.chart ?? null), menuRight: () => menuRightOf(S),
     date: () => PLACE.date,
     onOpen: () => api.opened?.(), onClose: () => api.closed?.(),

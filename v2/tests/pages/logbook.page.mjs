@@ -66,6 +66,11 @@ try {
   const p = await page.evaluate(() => { const bar = document.querySelector('.lk-view'), cs = bar && getComputedStyle(bar); return { skin: document.querySelector('.lk-log').dataset.skin, bar: cs ? `${cs.visibility} ${(+cs.opacity).toFixed(2)}` : 'none', focus: !!document.activeElement?.closest?.('.lk-log') }; });
   const [vis, op] = p.bar.split(' ');
   check(p.skin === 'navy' && (p.bar === 'none' || vis === 'hidden' || +op < 0.05), `in play: the navy skin, the bar steps aside (${JSON.stringify(p)})`);
+  // the voyage log: the voyage under way, written by itself (cast off with the place and the wind), on the open voyage's table
+  const vy = await page.evaluate(() => { const v = window.__velia.m4.logbook.voyages.list().at(-1); return { live: !!v?.live, first: v?.rows?.[0] ?? null, section: document.querySelector('.lk-log').dataset.section,
+    td: [...document.querySelectorAll('.lk-log table.lb-log tbody td.rm')].map((t) => t.textContent).filter(Boolean)[0] ?? null, foot: document.querySelector('.lk-log .lb-page.left .lb-foot span')?.textContent }; });
+  check(vy.live && vy.first?.rm === 'Cast off.' && vy.first.place && Number.isFinite(vy.first.kn) && vy.section === 'voyages' && vy.td === 'Cast off.' && /nm/.test(vy.foot ?? ''),
+    `the voyage log: cast off written, on the open table, the summary in the foot (${JSON.stringify(vy)})`);
   await page.evaluate(() => window.__velia.m4.logbook.logbook.show('lake')); await page.waitForTimeout(600);
   const lake = await page.evaluate(() => ({ section: document.querySelector('.lk-log').dataset.section, trk: document.querySelectorAll('.lk-log .lb-sketch path.trk').length }));
   check(lake.section === 'lake' && lake.trk >= 1, `The lake: your lines on the chart (${JSON.stringify(lake)})`);
@@ -79,6 +84,7 @@ try {
   // pagehide keeps the line in v1's key (the faint "last sail" next visit)
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.logbook.v1') ?? 'null'));
+  check(save?.data?.voyages?.v === 1 && save.data.voyages.list.length >= 1 && save.data.voyages.list.at(-1).rows[0].rm === 'Cast off.', `the voyage kept in the same save, versioned (${JSON.stringify(save?.data?.voyages?.list?.map((v) => v.rows.length))})`);
   check(save?.v === 1 && Array.isArray(save.lastTrack) && save.lastTrack.length >= 3, `v1's save, 'lakeshore.logbook.v1', with the last sail (${save ? `${save.lastTrack?.length} points, entries ${Object.keys(save.entries)}` : 'none'})`);
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
   await page.close();

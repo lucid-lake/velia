@@ -35,7 +35,7 @@ export const BOOK_CSS = `
 .lb-page.blank{background-image:repeating-linear-gradient(to bottom,transparent 0 calc(25px*var(--s)),var(--lb-rule) calc(25px*var(--s)) calc(26px*var(--s)));background-position:0 calc(60px*var(--s))}
 .lb-ph{flex:none;display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(30px*var(--s));margin-bottom:calc(8px*var(--s));padding-right:calc(22px*var(--s))}
 .lb-script{font:400 calc(28px*var(--s))/1 'Velia Script','Snell Roundhand',Georgia,serif;letter-spacing:0;white-space:nowrap}
-.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}
 .lb-h{margin:0;font:500 calc(19px*var(--s))/1.2 'Velia Sub A',Georgia,serif;letter-spacing:.005em;white-space:nowrap}
 .lb-h i{font:400 max(13px,calc(13px*var(--s))) 'Jost',sans-serif;color:var(--lb-soft);font-style:normal;margin-left:calc(8px*var(--s));letter-spacing:.04em}
 .lb-hand{font:italic 400 max(13px,calc(13px*var(--s)))/1.5 'Velia Hand',Georgia,serif;color:var(--lb-ink)}
@@ -55,11 +55,13 @@ export const BOOK_CSS = `
 .lb button:focus-visible,.lb [tabindex]:not(.lb-book):focus-visible{outline:2px solid var(--lb-focus);outline-offset:2px}
 /* the log table: Time · Place · Wind · Course · Remarks */
 table.lb-log{width:100%;border-collapse:collapse;table-layout:fixed}
-table.lb-log th{font:600 max(12.5px,calc(12.5px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.03em;color:var(--lb-soft);text-align:left;padding:0 calc(4px*var(--s)) calc(7px*var(--s));overflow:hidden;border-bottom:1.5px solid var(--lb-col)}
-table.lb-log td{height:calc(26px*var(--s));padding:0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+table.lb-log th{white-space:nowrap;font:600 max(12.5px,calc(12.5px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.03em;color:var(--lb-soft);text-align:left;padding:0 calc(4px*var(--s)) calc(7px*var(--s));overflow:hidden;border-bottom:1.5px solid var(--lb-col)}
+table.lb-log td{height:calc(30px*var(--s));padding:0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 table.lb-log td+td,table.lb-log th+th{border-left:1px solid var(--lb-col)}
 table.lb-log td.rm{font:italic 400 max(13px,calc(13px*var(--s)))/1 'Velia Hand',Georgia,serif}
-table.lb-log col.c-t{width:12.5%}table.lb-log col.c-p{width:26%}table.lb-log col.c-w{width:17%}table.lb-log col.c-c{width:15%}
+table.lb-log col.c-t{width:calc(46px*var(--s))}table.lb-log col.c-p{width:30%}table.lb-log col.c-w{width:calc(62px*var(--s))}table.lb-log col.c-c{width:calc(44px*var(--s))}
+table.lb-log th .u{font:400 max(12px,calc(11px*var(--s))) 'Jost',sans-serif;letter-spacing:.02em;text-transform:none}
+table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1.15;padding-top:calc(3px*var(--s));padding-bottom:calc(3px*var(--s));overflow-wrap:anywhere}
 .lb-none{color:var(--lb-soft);padding-top:calc(10px*var(--s))}
 /* the chart sketch */
 .lb-sketch{position:relative;border:1px solid var(--lb-col);border-radius:2px;background:var(--lb-stampbg);color:var(--lb-ink)}
