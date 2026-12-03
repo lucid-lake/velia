@@ -240,7 +240,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   // the start row: a pick selects its pin like a click (the entrance picks it); no start
   await page.click('#lk-load .lk-ledger [data-lr=place]'); await page.waitForTimeout(300);
   const ps = await plate();
-  check(ps.kind === 'start' && ps.cells.length === 7 && ps.cells.includes('Off Ski Run') && ps.cells.includes('Lakeside Marina') && ps.cells.some((c) => /^Off Fannette\b.*\*$/.test(c) && /Tessie's water/.test(c)) && !ps.cells.includes('Surprise me'), `plates: the Start plate lists the birthplaces, no Surprise me (${ps.cells.join('|')})`);
+  check(ps.kind === 'start' && ps.cells.length === 8 && ps.cells.includes('Zephyr Cove') && ps.cells.includes('Off Ski Run') && ps.cells.includes('Lakeside Marina') && ps.cells.some((c) => /^Off Fannette\b.*\*$/.test(c) && /Tessie's water/.test(c)) && !ps.cells.includes('Surprise me'), `plates: the Start plate lists the birthplaces, no Surprise me (${ps.cells.join('|')})`);
   await page.click('#lk-load .lk-cond [data-pc="start:fannette"]'); await page.waitForTimeout(900);
   const afterPick = await page.evaluate(() => ({ sel: window.__velia.m4.ui.services.get('liveChart').state.selected, chosen: window.__velia.m4.ui.services.get('birthplace').chosen, st: document.getElementById('lk-load').dataset.state }));
   check(afterPick.sel === 'bp-fannette' && afterPick.chosen === 'fannette' && afterPick.st === 'home' && !(await plate()).shown, `plates: a Start pick selects and lights its pin, closes the plate and does not start (${JSON.stringify(afterPick)})`);
