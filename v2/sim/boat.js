@@ -235,12 +235,14 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const gkStart = (vessel.craft ?? 'sloop') === 'sloop' ? flags.gennaker : null;
   if (gkStart === '1' || gkStart === 'hoist') { ctl.gennaker = true; gkCrew.hold('up'); }   // a capture's sail stays up until she bears away past the crew's line
   if (gkStart === '1') Object.assign(phys.gk = createGennaker(), { deploy: 1, sock: 1, roll: 1, lift: 1, phase: 'flying', fill: 1, minFill: 1, target: 1 });
+  let shoalOn = false;   // the shallow-water assist is turning her this step (a start's approach reads it: sim/birthApproach.js)
   const assists = { pilot: flags.pilot != null ? flagOn(flags.pilot) : true, crewTrim: flags.hand != null ? !flagOn(flags.hand) : false, shoal: null };
   function hands(dt) {
     const s = phys.state, steer = clamp(input.steer + (station.ext ?? 0), -1, 1), pull = clamp(input.pull + station.mainHold, -1, 1);
     const need = weatherHelm(s).need;
     const onHelm = station.helm != null;
     const shoal = assists.shoal && !B.pilotHolds ? assists.shoal(dt, { steering: !!(steer || onHelm), windFrom: s.heading + (s.trueWind?.angle ?? 0) }) : null;
+    shoalOn = !!shoal?.engaged;
     if (shoal?.release && assists.pilot) holdHeading = s.heading;
     const fr = station.free;
     const co = carry.update(dt, { steer: steer || (onHelm ? station.helm : 0), twa: s.trueWind?.angle ?? 0, sog: s.sog ?? 0, yawRate: s.yawRate ?? 0, enabled: !pro && !B.sea?.held && ctl.autoTrim !== false && !fr });
@@ -411,7 +413,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the hands this frame (the pilot head reads a hand on the helm: AUTO lets go, the display shows the rudder): the keys' or
     // strip's steer and the wheel held (a rudder command, null when not held)
     get handInput() { return { steer: input.steer, helm: station.helm }; },
-    get handCount() { return handN; },   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
+    get handCount() { return handN; },
+    get shoalEngaged() { return shoalOn; },   // the shallow-water assist has the helm this step   // grows each frame a hand is on the helm, a sheet or a winch (the harbour pilot reads it: sim/sailOut.js)
     parked: false,   // hove to (ui/sailPoints.js): both sheets let fly and the pilot still holds her angle across the wind, so she drifts, never bears away
     pilotHolds: false,   // the harbour pilot has her (sim/sailOut.js): the shallow-water assist stands down, the pilot's own route is the water's
     // the island's ellipse for the bottom's rock (ENG-2): the same one v1's terrain fits ({ x, z, a, b, rotDeg })
@@ -572,8 +575,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // The settle runs the boat's clock `seconds` ahead of the waves' (the readback holds one moment of the sea), so she sails over a
     // frozen sea: its slopes' surge and its orbital current pushed one way for seconds, and on the big sea's back slopes she slid
     // astern (−1.7 m/s after 20 s, 2026-11-24). She settles on the wind and the helm alone and meets the moving sea at the first frame
-    settle(seconds) {
-      const n = Math.round(seconds * 60);
+    // keepAt: she settles under way, then stands on the start's spot again (an approach start: her settled way on, heading in, where a
+    // player first sees her, not `seconds` further toward the shore)
+    settle(seconds, { keepAt = false } = {}) {
+      const n = Math.round(seconds * 60), x0 = phys.state.x, z0 = phys.state.z;
       const helm = new Helm({ rudderMaxDeg: phys.P.rudder.maxDeg });
       const sea0 = envObj.sea, cur0 = envObj.currentAt;
       envObj.sea = null; envObj.currentAt = null;
@@ -584,6 +589,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
           pose = ride.step(null, phys.state, simT, DT);
         }
       } finally { envObj.sea = sea0; envObj.currentAt = cur0; }
+      if (keepAt) { phys.state.x = x0; phys.state.z = z0; pose = ride.step(null, phys.state, simT, 0); }
       holdHeading = heading0; hand.sheet = null;   // the hands start fresh: the crew's trim, the pilot on the start heading
       camSlowReset(pose);
       for (let i = 0; i < 120; i++) follow.update(1 / 60, camPose(pose, 1 / 60));

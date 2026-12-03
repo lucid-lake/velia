@@ -13,7 +13,9 @@
 //                                                { at: [x, y, z], back, side, up }: during that hold the camera frames `at` with her to one side, `back` m
 //                                                behind her on the line to it and `side` m left of it, `up` m over the water, `fov` degrees)
 //   chooseBirthplace(rows, pick)              → a row: the id's, else the first
-//   birthPose(row, { windDeg, depthAt, showDeg, speed }) → { id, x, z, headingDeg, speed, tack, offWindDeg, blocked, camYawDeg, rule }
+//   birthPose(row, { windDeg, depthAt, showDeg, speed }) → { id, x, z, headingDeg, speed, tack, offWindDeg, blocked, camYawDeg, rule, awayDeg }
+//                                                  (rule 'approach': a row's `approach` heads in toward its hero; awayDeg: the reach
+//                                                  rule's clear heading, where the opening's guard turns her if nothing else has)
 //                                                  (a berth row: rule 'berth', speed 0, the berth's heading, and `berth` itself)
 //   resolveStart({ flags, settings, waters, seed }) → { id, pick, source: 'url' | 'flag' | 'saved' | 'first' } | null (null: the
 //                                                  URL's ?start= / ?heading= pin today's pose, as before)
@@ -33,6 +35,10 @@ export const BIRTH = Object.freeze({
   camMaxDeg: 90,      // at most this far
   camHoldS: 3,        // s of sim the camera holds on the hero before its chase brings it back behind her (followCamera.js FOLLOW.chaseRate)
   showIronsDeg: 50,   // the fireworks evening's heading never closer to the wind than this
+  // a row with `approach: true` starts heading in toward its hero (the shore's own scene) on a sailing angle, as near its bearing
+  // as the wind allows, with roomM of keel-safe water ahead; the shallow-water assist (or, with it off, the opening's own guard:
+  // sim/birthApproach.js) bears her away before the shore. No such heading: the reach rule as before
+  approach: Object.freeze({ minOffDeg: 60, maxOffDeg: 150, stepDeg: 10, maxTurnDeg: 40, roomM: 70 }),
   speed: 2.75,        // m/s: she has way on (today's start)
   first: 'fannette',  // the first visit's row (2026-12-02): open water Off Fannette, under way, the island and the tea house in view; Lakeside Marina stays a start to pick
   quietS: 15,         // the stage's quiet after a move (v2/stage/director.js quiet)
@@ -48,7 +54,7 @@ export function listBirthplaces(waters, { unlocked = ['always'], all = false } =
   const rows = birthplaceRows(waters);
   return rows.map((r) => {
     const unlock = r.unlock ?? 'always', locked = !unlocked.includes(unlock);
-    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.minDepthM != null ? { minDepthM: r.minDepthM } : {}), ...(r.minClearM != null ? { minClearM: r.minClearM } : {}), ...(r.camShot ? { camShot: { ...r.camShot, at: [...r.camShot.at] } } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
+    return { id: r.id, name: r.name, x: r.x, z: r.z, look: r.look ? [r.look[0], r.look[1]] : null, region: r.region ?? null, unlock, why: r.why ?? '', ...(r.mark ? { mark: r.mark } : {}), ...(r.camOffDeg != null ? { camOffDeg: r.camOffDeg } : {}), ...(r.camHoldS != null ? { camHoldS: r.camHoldS } : {}), ...(r.minDepthM != null ? { minDepthM: r.minDepthM } : {}), ...(r.minClearM != null ? { minClearM: r.minClearM } : {}), ...(r.approach ? { approach: true } : {}), ...(r.camShot ? { camShot: { ...r.camShot, at: [...r.camShot.at] } } : {}), ...(r.berth ? { berth: berthOf(r.berth) } : {}), locked };
   }).filter((r) => all || !r.locked);
 }
 
@@ -81,6 +87,19 @@ export function landAhead(x, z, headingDeg, depthAt, { probeM = BIRTH.probeM, st
   return false;
 }
 
+// the approach (a row's `approach`): the heading nearest the hero's bearing that sails (minOffDeg to maxOffDeg off the wind) with
+// roomM of water over the keel's 2.6 m ahead; then up to maxTurnDeg either side of it, nearest first. → degrees, or null
+export function approachHeading(bp, W, toLook, depthAt, S = BIRTH) {
+  const A = S.approach, off0 = wrap180(toLook - W), sign = off0 < 0 ? -1 : 1;
+  const sails = (h) => { const o = Math.abs(wrap180(h - W)); return o >= A.minOffDeg - 1e-6 && o <= A.maxOffDeg + 1e-6; };
+  const base = norm360(W + sign * Math.max(A.minOffDeg, Math.min(A.maxOffDeg, Math.abs(off0))));
+  for (let k = 0; k <= A.maxTurnDeg / A.stepDeg; k++) for (const sg of k ? [1, -1] : [1]) {
+    const h = norm360(base + sg * k * A.stepDeg);
+    if (sails(h) && !landAhead(bp.x, bp.z, h, depthAt, { probeM: A.roomM, stepM: S.probeStepM, keelM: S.keelM })) return h;
+  }
+  return null;
+}
+
 // windDeg: the true wind's FROM direction at the row, compass degrees (live: the WindField's sample there now); depthAt(x, z): m
 // of water (positive), for the land probe; showDeg: the fireworks evening's facing (sim/fireworksSite.js facingShow) or null
 export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed = BIRTH.speed, S = BIRTH } = {}) {
@@ -92,7 +111,7 @@ export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed =
     if (toLook != null) { const d = wrap180(toLook - headingDeg); if (Math.abs(d) > (bp.camOffDeg ?? S.camOffDeg)) camYawDeg = Math.max(-S.camMaxDeg, Math.min(S.camMaxDeg, d)); }
     return { id: bp.id, x: b.x, z: b.z, headingDeg, speed: 0, tack: wrap180(W - headingDeg) > 0 ? 'starboard' : 'port', offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked: false, camYawDeg, rule: 'berth', berth: b };
   }
-  let headingDeg, tack, blocked = false, rule = 'reach';
+  let headingDeg, tack, blocked = false, rule = 'reach', awayDeg = null;
   if (showDeg != null && Number.isFinite(showDeg)) {
     // the show wins (owner, 2026-11-18), out of irons: at least showIronsDeg off the wind, on the show's side of it
     rule = 'show';
@@ -114,10 +133,14 @@ export function birthPose(bp, { windDeg, depthAt = null, showDeg = null, speed =
     const probeFor = (h) => (toLook != null && Math.abs(wrap180(toLook - h)) <= S.lookConeDeg ? Math.min(S.probeM, Math.max(S.lookMinM, dLook - S.lookShortM)) : S.probeM);
     const clear = order.find(([, h]) => !landAhead(bp.x, bp.z, h, depthAt, { ...S, probeM: probeFor(h) }));
     if (clear) [tack, headingDeg] = clear; else { [tack, headingDeg] = order[0]; blocked = true; }
+    if (bp.approach && !blocked && toLook != null && S.approach) {
+      const h = approachHeading(bp, W, toLook, depthAt, S);
+      if (h != null) { awayDeg = headingDeg; headingDeg = h; tack = wrap180(W - h) > 0 ? 'starboard' : 'port'; rule = 'approach'; }
+    }
   }
   let camYawDeg = 0;
   if (toLook != null) { const d = wrap180(toLook - headingDeg); if (Math.abs(d) > (bp.camOffDeg ?? S.camOffDeg)) camYawDeg = Math.max(-S.camMaxDeg, Math.min(S.camMaxDeg, d)); }
-  return { id: bp.id, x: bp.x, z: bp.z, headingDeg, speed, tack, offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked, camYawDeg, rule, ...(bp.camHoldS != null ? { camHoldS: bp.camHoldS } : {}), ...(bp.camShot ? { camShot: bp.camShot } : {}) };
+  return { id: bp.id, x: bp.x, z: bp.z, headingDeg, speed, tack, offWindDeg: Math.abs(wrap180(headingDeg - W)), blocked, camYawDeg, rule, ...(awayDeg != null ? { awayDeg } : {}), ...(bp.camHoldS != null ? { camHoldS: bp.camHoldS } : {}), ...(bp.camShot ? { camShot: bp.camShot } : {}) };
 }
 
 // a first card's start on another detail level reloads the page (v2/main.js reloadForPick). The pick rides in session storage; where

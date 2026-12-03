@@ -2,18 +2,23 @@
 // the camera starts turned to it, holds for the row's camHoldS of sim (else holdS), then the chase brings it back. The hold
 // counts from the first frame the lake is on screen (the card gone; a capture has no card), not from the pose: the sim runs
 // behind the card and the shell, and a hold counted from the pose was over before the player saw the lake.
+// The glance is the player's to end: any input (a drag, a zoom, a hand on the helm, a sheet or a winch, another view) yields it
+// at once (yieldTo: the chase on and the drag applied this frame; a framed shot hands over to the follow view in yieldS), and an
+// approach start's bear-away ends it too (done: the shot eased out over easeS while she turns).
 import { blendShot } from '../../src/sim/boat/followCamera.js';
+export { createOpening } from './birthApproach.js';   // the opening as main.js runs it: this camera, the approach and the input over both
 
 const DEG = Math.PI / 180;
+export const BIRTH_CAM = Object.freeze({ easeS: 3, yieldS: 0.35 });
 
-export function createBirthCam({ B, holdS, off = () => false, headless = false }) {
-  let until = null, arm = false, hold = holdS, shot = null;
+export function createBirthCam({ B, holdS, off = () => false, headless = false, K = BIRTH_CAM }) {
+  let until = null, arm = false, hold = holdS, shot = null, ease = K.easeS;
   return {
     get active() { return until != null; },
     set(pose) {
       if (!B || !(pose?.camYawDeg || pose?.camShot) || off()) return;
       B.follow.yaw = (pose.headingDeg + (pose.camYawDeg || 0)) * DEG;   // (a row's camShot frames its hero whatever the glance)
-      B.follow.chase = false; hold = pose.camHoldS ?? holdS; shot = pose.camShot ?? null;
+      B.follow.chase = false; hold = pose.camHoldS ?? holdS; shot = pose.camShot ?? null; ease = K.easeS;
       until = B.t + hold; arm = !headless;   // a capture counts from the pose
     },
     // each sim step, with the card's state (null or 'gone': the lake is on screen)
@@ -22,15 +27,32 @@ export function createBirthCam({ B, holdS, off = () => false, headless = false }
       if (arm) { if (card == null || card === 'gone') { arm = false; until = B.t + hold; } }
       else if (B.t >= until) { until = null; B.follow.chase = true; }   // the hero shown: the camera's chase on again
     },
+    // the player's input: the camera is theirs now. The follow camera keeps the yaw on screen (a drag turns it from there); a framed
+    // shot gives way over yieldS. → true when it yielded
+    yieldTo() {
+      if (until == null) return false;
+      arm = false; B.follow.chase = true;
+      if (!shot) { until = null; return true; }
+      const left = Math.min(until - B.t, K.yieldS); until = B.t + Math.max(0, left); ease = K.yieldS;
+      return true;
+    },
+    // the opening's end (an approach start borne away): the chase on, a framed shot eased out over easeS
+    done() {
+      if (until == null || arm) return false;
+      B.follow.chase = true;
+      if (!shot) { until = null; return true; }
+      until = Math.min(until, B.t + K.easeS); ease = K.easeS;
+      return true;
+    },
     // the arrival is the start's camera move: the hold gives way to it, the view behind her
     cancel() { until = null; arm = false; B.follow.yaw = B.phys.state.heading; B.follow.chase = true; },
     // the row's own opening shot over the follow pose c: the hero framed with her to one side, the camera behind her and to the
-    // left of her line to it; eased back into the follow view over the hold's last 3 s
+    // left of her line to it; eased back into the follow view over the hold's last easeS (yieldS after an input)
     frame(c) {
       if (!B || !shot || until == null) return c;
       const s = B.state, P = shot.at, ux = P[0] - s.x, uz = P[2] - s.z, L = Math.hypot(ux, uz) || 1, fx = ux / L, fz = uz / L;
       const pos = [s.x - fx * shot.back + fz * shot.side, shot.up, s.z - fz * shot.back - fx * shot.side];
-      const w = Math.max(0, Math.min(1, (until - B.t) / 3));
+      const w = Math.max(0, Math.min(1, (until - B.t) / ease));
       return { ...c, ...blendShot(c, { pos, target: [P[0], P[1], P[2]], fov: shot.fov, w }, [s.x, 0, s.z]) };
     },
   };
