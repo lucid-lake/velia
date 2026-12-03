@@ -171,13 +171,12 @@ test('five slots fit between the dials: 1280, 1180 and 1100 px wide, and a table
   assert.equal(hudLayout({ w: 1280 }).skills.width, 4 * 64 + 3 * 12, 'four slots by default');
 });
 
-test('the pips: four by rank, none on a locked skill; the legend gains a line per skill, keyed 2 to 5', () => {
+test('the pips: four by rank, none on a locked skill; the legend has no skill lines (their keys are on the slots)', () => {
   assert.deepEqual(pipsOf(0), []); assert.deepEqual(pipsOf(1), [true, false, false, false]); assert.deepEqual(pipsOf(4), [true, true, true, true]);
-  assert.deepEqual(RPG_LEGEND.map((l) => l.id), ['swim', 'dash', 'lure', 'sonar', 'surge', 'breach', 'bite', 'updown', 'view', 'boat']);
-  assert.equal(legendLineOf('Digit3', RPG_LEGEND), 'sonar'); assert.equal(legendLineOf('Digit5', RPG_LEGEND), 'breach');
-  assert.equal(legendLineOf('Digit3'), null, 'flag off: no such line');
-  assert.equal(legendLevels({ lure: 3 }, RPG_LEGEND).find((l) => l.id === 'lure').level, 'learned');
-  assert.equal(LEGEND.length, 6);
+  assert.deepEqual(RPG_LEGEND.map((l) => l.id), ['swim', 'bite', 'updown', 'view', 'boat'], 'no skill lines: each number key is on its slot');
+  assert.equal(legendLineOf('Digit3', RPG_LEGEND), null); assert.equal(legendLineOf('Digit1', RPG_LEGEND), null);
+  assert.equal(legendLevels({ view: 3 }, RPG_LEGEND).find((l) => l.id === 'view').level, 'learned');
+  assert.equal(LEGEND.length, 5);
 });
 
 // ---- the free trials (v2/sim/tessieTrials.js, the bounty's trials) ----

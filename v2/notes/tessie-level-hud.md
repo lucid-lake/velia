@@ -17,7 +17,8 @@ Common pattern: a thin XP bar next to the action bar, a level number at its star
 - **The badge:** a round navy disc with a cream bezel at the row's left, "LV" over the number, the bar running through its middle (Diablo's badge-on-bar). A new level pulses it once in amber; the bar starts again from the left. No pulse under reduced motion.
 - **Points waiting:** an amber count on the badge's corner; the ▲ chevrons over the slots (moved up clear of the bar) stay the way to spend them.
 - **Numbers:** "7 / 25 XP" (XP inside this level / the level's need; "MAX" at level 20) under the badge on hover, on a tap (touch), and for 2.5 s after any gain. The aria label reads "Level 4, 7 / 25 XP, 2 points to spend".
-- The key legend's old "Tessie · Lv N" line and its 2 px fill are gone: the bar carries them, on every layout (the legend showed only on desktops 1100 px or wider).
+- The key legend shows no level and no title: its old "Tessie · Lv N" line and 2 px fill are gone (the bar carries them, on every layout). It lists only the keys nothing else on screen shows: Swim (W A S D), Bite (Space or click), Up / Down (E Q), View (C), Halcyon (T). The Dash's 1 / ⇧ and the skills' 2 to 5 are on their slots, so they have no lines.
+- The numbers sit right-aligned under the badge, clear of the first slot; a badge within 72 px of the frame's left edge starts them at the badge instead, so they never leave the screen.
 - Pure parts: `xpLayout(skills)`, `xpBar(bounty.legend())`; `legend()` now carries `points`.
 
 ## The sonar's glyphs

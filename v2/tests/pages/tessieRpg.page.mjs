@@ -129,7 +129,14 @@ try {
     check(lg.level === '4' && lg.h === 6 && Math.abs(lg.fill - 7 / 25) < 0.02 && lg.points === '' && lg.nx === '7 / 25 XP' && lg.label === 'Level 4, 7 / 25 XP' && lg.shown, `her level badge "4", no count (the Logbook spent both points above), a 6 px XP bar at 7 / 25 of the level (${JSON.stringify(lg)})`);
     check(lg.badgeLeft && lg.barAbove && lg.barEnds && lg.throughBadge, `the badge left of the slots, the bar over them to the row's end, through the badge's middle (${JSON.stringify(lg)})`);
     const keyRows = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].map((k) => k.dataset.id));
-    check(!keyRows.includes('level'), `the key legend has no level line (the bar carries it) (${keyRows.join()})`);
+    const legTxt = await page.evaluate(() => document.querySelector('#lk-tplay .tp-keys')?.textContent ?? '');
+    check(keyRows.join() === 'swim,bite,updown,view,boat' && !/Tessie|Lv\b|Level/i.test(legTxt), `the key legend: no level line, no title, no skill rows (${keyRows.join()} | ${legTxt})`);
+    for (const w of [1280, 1100, 1024]) {
+      await page.setViewportSize({ width: w, height: 720 }); await page.waitForTimeout(300);
+      const nx = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-lv'); g.setAttribute('data-open', ''); const r = g.querySelector('.nx').getBoundingClientRect(), s = document.querySelector('#lk-tplay .tp-slot[data-skill=dash]').getBoundingClientRect(); g.removeAttribute('data-open'); return { l: Math.round(r.left), r: Math.round(r.right), slot: Math.round(s.left), vw: innerWidth }; });
+      check(nx.l >= 0 && nx.r <= nx.vw && nx.r <= nx.slot, `${w} px: the "XP" numbers fully on screen, clear of the first slot (${JSON.stringify(nx)})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(300);
     const door = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, pe: getComputedStyle(document.querySelector(s)).pointerEvents }; }, sel);
     const so = await door('#lk-tplay .tp-sonar');
     await page.mouse.click(so.x, so.y); await page.waitForTimeout(700);
@@ -191,7 +198,7 @@ try {
     const gb = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-grow[data-grow=lure]'), s = document.querySelector('#lk-tplay .tp-slot[data-skill=lure]'), a = getComputedStyle(g, '::after'), r = g.getBoundingClientRect(), t = s.getBoundingClientRect(); return { label: g.getAttribute('aria-label'), w: r.width + 2 * Math.abs(parseFloat(a.top)), above: r.bottom <= t.top, mid: Math.abs(r.x + r.width / 2 - (t.x + t.width / 2)) < 2 }; });
     check(c00.join() === 'dash,lure' && gb.label === 'Grow Lure' && gb.above && gb.mid, `a ▲ above Dash and Lure only, labelled "Grow Lure", centred above its slot (${JSON.stringify({ c00, gb })})`);
     const lines0 = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].filter((k) => getComputedStyle(k).display !== 'none').map((k) => k.dataset.id));
-    check(lines0.join() === 'swim,dash,lure,breach,bite,updown,view,boat', `the legend: a line for each skill with trials left, none for Sonar and Surge (${lines0.join()})`);
+    check(lines0.join() === 'swim,bite,updown,view,boat', `the legend: only the keys the slots don't show, no level, no skill or number-key lines (${lines0.join()})`);
     // a press with no behaviour yet (Breach until its phase): nothing happens, no trial spent
     const open0 = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.open);
     await page.keyboard.press('Digit5'); await page.waitForTimeout(250);
@@ -246,8 +253,8 @@ try {
     check(pts1 === '1', `the badge's count follows the spent point: 2 → ${pts1}`);
     const lureLine = await page.evaluate(() => { const k = document.querySelector('#lk-tplay .tp-keys .kl[data-id=lure]'); return k ? getComputedStyle(k).display !== 'none' && k.textContent : null; });
     const c1 = (await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.dash.count));
-    check(sv.ranks.lure === 1 && sv.points === 1 && !sl[1].locked && sl[1].on === 1 && sl[1].pips === 4 && /Lure/.test(lureLine || '') && c1 === pr,
-      `the ▲ on Lure unlocks it (a pip, its legend line), one point left, no skill fired (${JSON.stringify({ ranks: sv.ranks, points: sv.points, lure: sl[1], lureLine })})`);
+    check(sv.ranks.lure === 1 && sv.points === 1 && !sl[1].locked && sl[1].on === 1 && sl[1].pips === 4 && lureLine === null && c1 === pr,
+      `the ▲ on Lure unlocks it (a pip; no legend line), one point left, no skill fired (${JSON.stringify({ ranks: sv.ranks, points: sv.points, lure: sl[1], lureLine })})`);
     check(sl.map((x) => x.halo).join() === 'true,true,true,false,false' && (await chev()).join() === 'dash,lure,sonar', `the halo and the ▲ move on: Dash, Lure and now Sonar (${JSON.stringify({ halo: sl.map((x) => x.halo), chev: await chev() })})`);
     // after the line: a press is the skill's own
     await page.waitForFunction(() => !window.__velia.tessiePlay.stats().rpg?.open, null, { timeout: 12000 }).catch(() => {});
@@ -279,8 +286,8 @@ try {
     const brLine = await page.evaluate(() => { const k = document.querySelector('#lk-tplay .tp-keys .kl[data-id=breach]'); return k ? getComputedStyle(k).display !== 'none' : null; });
     await page.keyboard.press('Digit5'); await page.waitForTimeout(250);
     const sv2 = await saved(page);
-    check(sv.trials.breach === 0 && sv.ranks.breach === 0 && sl[4].locked && sl[4].tries === null && Math.abs(sl[4].glyph - 0.25) < 0.01 && brLine === false && sv2.trials.breach === 0,
-      `a real trial use spends the last one: the locked look again, its legend line gone, never below 0 (${JSON.stringify({ trials: sv.trials, breach: sl[4], brLine })})`);
+    check(sv.trials.breach === 0 && sv.ranks.breach === 0 && sl[4].locked && sl[4].tries === null && Math.abs(sl[4].glyph - 0.25) < 0.01 && brLine === null && sv2.trials.breach === 0,
+      `a real trial use spends the last one: the locked look again, never below 0 (${JSON.stringify({ trials: sv.trials, breach: sl[4], brLine })})`);
     check(errors.length === 0, `phase 2: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
@@ -553,7 +560,7 @@ try {
     const off = await page.evaluate(() => ({ level: !!document.querySelector('#lk-tplay .tp-lv'), doors: document.querySelectorAll('#lk-tplay [data-door]').length, pe: getComputedStyle(document.querySelector('#lk-tplay .tp-sonar')).pointerEvents, bounty: window.__velia.tessiePlay.bounty }));
     check(!off.level && off.doors === 0 && off.pe === 'none' && off.bounty === null, `flag off: no level badge, no door, no bounty (${JSON.stringify(off)})`);
     const four = await page.evaluate(() => ({ slots: [...document.querySelectorAll('#lk-tplay .tp-skills .tp-slot')].map((s) => s.dataset.skill ?? `empty${s.dataset.slot}`), lv: document.querySelector('#lk-tplay .tp-slot[data-skill=dash] .lv')?.textContent, pips: document.querySelectorAll('#lk-tplay .tp-slot .pp').length, halo: document.querySelectorAll('#lk-tplay [data-halo]').length, lines: document.querySelectorAll('#lk-tplay .tp-keys .kl').length }));
-    check(four.slots.join() === 'dash,empty2,empty3,empty4' && four.lv === 'Lv 1' && four.pips === 0 && four.halo === 0 && four.lines === 6, `flag off: today's four slots, "Lv 1" on the dash, six legend lines (${JSON.stringify(four)})`);
+    check(four.slots.join() === 'dash,empty2,empty3,empty4' && four.lv === 'Lv 1' && four.pips === 0 && four.halo === 0 && four.lines === 5, `flag off: today's four slots, "Lv 1" on the dash, five legend lines (${JSON.stringify(four)})`);
     await page.keyboard.press('Digit2'); await page.keyboard.press('Digit3'); await page.keyboard.press('Digit4'); await page.waitForTimeout(1500);
     const off3 = await page.evaluate(() => ({ world: !!document.querySelector('#lk-tplay .tp-world'), rim: document.querySelectorAll('#lk-tplay .tp-sonar .rim line').length, lure: window.__velia.tessiePlay.stats().log.lure ?? null, surge: window.__velia.tessiePlay.stats().log.surge ?? null }));
     check(!off3.world && off3.rim === 0 && off3.lure === null && off3.surge === null, `flag off: 2, 3 and 4 do nothing, no world marks (${JSON.stringify(off3)})`);

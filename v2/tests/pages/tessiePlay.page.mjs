@@ -143,7 +143,7 @@ try {
     check(hud.depth && hud.depth.x === 22 && hud.depth.b === 22 && hud.depth.w === 132, `HUD: DEPTH bottom left (${JSON.stringify(hud.depth)})`);
     check(hud.sonar && hud.sonar.r === 22 && hud.sonar.b === 22 && hud.sonar.w === 132, `HUD: SONAR bottom right (${JSON.stringify(hud.sonar)})`);
     check(hud.skills && Math.abs(hud.skills.x + hud.skills.w / 2 - hud.vw / 2) <= 2 && hud.skills.b <= 40 && hud.slots === 4 && hud.empty === 3 && /DASH/.test(hud.dash ?? '') && hud.lv === 'Lv 1', `HUD: the skills row bottom centre, DASH ⇧ Lv 1 and three empty slots (${JSON.stringify({ s: hud.skills, d: hud.dash, lv: hud.lv })})`);
-    check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 + 132 && hud.rows === 6 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, above the sonar, six lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
+    check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 + 132 && hud.rows === 5 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, above the sonar, five lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
     // Setup › key hints off hides her legend, as Sail's
     await page.evaluate(() => window.__velia.settings().set('keyHints', false)); await page.waitForTimeout(300);
     const hintsOff = await page.evaluate(() => { const e = document.querySelector('#lk-tplay .tp-keys'); return !!e && (e.hidden || !e.classList.contains('on')); });
