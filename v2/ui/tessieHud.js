@@ -56,7 +56,7 @@ export const HUD = Object.freeze({
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
   tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
-  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
+  sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, foundHiddenY: 36 }),   // foundHiddenY: a ping's N FOUND plate under the HIDDEN word over the map (the word sits 16.5 to 26 in the 132 box)
   ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
@@ -730,8 +730,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
         { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
-        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim, the range on its ring's west edge (the half range's label is on the east), each on a plate
-          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx - mf.k * R + 2, mf.cy + 3.5, 'start', 10); }
+        { const fd = sonar.querySelector('.pr .fd'), l2 = sonar.querySelector('.pr .l2');   // over the map: N FOUND at the top inside the rim (under HIDDEN when she is hidden, never over it), the range on its ring's west edge (the half range's label is on the east), each on a plate
+          if (mf) { plate(sonar.querySelector('.tp1'), fd, 66, hidden ? HUD.sonar.foundHiddenY : 25.5, 'middle', 8.6); plate(sonar.querySelector('.tp2'), l2, mf.cx - mf.k * R + 2, mf.cy + 3.5, 'start', 10); }
           else { fd.setAttribute('x', '66'); fd.setAttribute('y', '88'); fd.style.textAnchor = ''; l2.setAttribute('x', '66'); l2.setAttribute('y', '123.5'); l2.style.textAnchor = ''; } }
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }

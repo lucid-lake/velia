@@ -66,6 +66,10 @@ export const SPECIES = Object.freeze([
   { id: 'whitefir-old', of: 'whitefir', H: 36, K: 20, y0: 0.08, y1: 0.95, R0: 0.25, pw: 1.10, m0: 6.0, m1: 3.5, d0: 0.50, d1: 0.12, up: 0.05, bare: 0.12, jit: 0.30, Lk: [0.40, 1.2], W: 0.30, foliage: 'fir', cur: 0.85, rise: [0.06, 0.18], seed: 337 },
   { id: 'redfir-young', of: 'redfir', H: 15, K: 18, y0: 0.04, y1: 0.97, R0: 0.15, pw: 1.35, m0: 5.0, m1: 3.0, d0: 0.40, d1: 0.10, up: 0.10, bare: 0.03, jit: 0.18, Lk: [0.5, 1.15], W: 0.30, foliage: 'fir', cur: 0.8, rise: [0.10, 0.24], seed: 409 },
   { id: 'redfir-old', of: 'redfir', H: 38, K: 22, y0: 0.10, y1: 0.95, R0: 0.225, pw: 1.12, m0: 6.0, m1: 3.5, d0: 0.60, d1: 0.18, up: 0.06, bare: 0.10, jit: 0.30, Lk: [0.40, 1.2], W: 0.28, foliage: 'fir', cur: 1.1, rise: [0.08, 0.20], seed: 433 },
+  // the aspen (feat/tree-variety): a deciduous tree for the wet shore, the creeks and the meadows' edges (quaking aspen, with the
+  // black cottonwood drawn as the same tree): a white stem, a narrow oval crown of round leaf clusters high on it. Its own data
+  // layer (forest/variety.js ASPEN_DATA), never one of v1's species: a region opts in (REGIONS[key].variety.aspen)
+  { id: 'aspen', data: 7, H: 16, R0: 0.12, pw: 0.5, y0: 0.36, cy: 0.64, rx: 0.115, ry: 0.31, foliage: 'aspen', seed: 811 },
 ]);
 // 2026-12-02 (the owner: the near cards read as game assets, a fir in stacked flat tiers): no clean tiers. The firs get
 // half again as many boughs, narrower sprays, tier spacing jittered by nearly half a tier, more missing boughs, half again the droop and longer curtains
@@ -79,7 +83,9 @@ for (const S of SPECIES) {
   else if (S.foliage === 'brush') Object.assign(S, { jit: 0.35, bare: 0.2, deadU: 0.28, deadP: 0.2 });
 }
 // the species' data layer of every tree (v2/forest/format.js LAYERS: 0–6; a variant its species')
-export const SPECIES_LAYER = Object.freeze(SPECIES.map((s, l) => (s.of ? SPECIES.findIndex((x) => x.id === s.of) : l)));
+export const SPECIES_LAYER = Object.freeze(SPECIES.map((s, l) => (s.of ? SPECIES.findIndex((x) => x.id === s.of) : s.data ?? l)));
+// a tree with its own data layer past v1's seven (the aspen): its data layer → its atlas layer (the draw's treeOf, pickVariant)
+export const DATA_EXTRA = Object.freeze(SPECIES.map((s, l) => (s.data != null ? Object.freeze({ data: s.data, layer: l }) : null)).filter(Boolean));
 // T1: the per-tree pick among a species' trees (render/forest.js CARD_DRAW_WGSL mirrors pickVariant): the lidar's crown
 // width over the height q (1.35 r / h) placed between q0 and q1 gives w in 0..1; a tree's hash u spreads it ± 0.6; then
 // thirds: young, the species' own tree, old. Wide crowns lean old, narrow ones young, and every stand mixes all three.
@@ -98,7 +104,7 @@ export const treeSeed = (x, z) => hashU((Math.imul(roundEven(Math.fround(x) * 4)
 export const hash01 = (s) => (hashU(s) >>> 8) / 16777216;
 export function pickVariant(layer, q, u) {
   const v = VARIANTS.find((x) => x.layer === layer);
-  if (!v) return layer;
+  if (!v) return DATA_EXTRA.find((x) => x.data === layer)?.layer ?? layer;
   const w = sat((q - v.q0) / (v.q1 - v.q0)), s = w + (u - 0.5) * VARIANT_SPREAD;
   return v.trees[s < 1 / 3 ? 0 : s < 2 / 3 ? 1 : 2];
 }
@@ -113,6 +119,7 @@ export function pickVariant(layer, q, u) {
 export function buildTree(layer, shape, lod0 = false) {
   const S = SPECIES[layer];
   if (S.foliage === 'shrub') return buildShrub(S, shape);
+  if (S.foliage === 'aspen') return buildAspen(layer, S, shape);
   const H = S.H, rnd = RNG(S.seed), out = new Mesh();
   const reach = (shape.R - 0.015) * H;   // nothing past the frame's half-width (less the stem's lean)
   const top = (S.top ?? 0.985) * H;
@@ -364,6 +371,70 @@ function buildShrub(S, shape) {
     for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) { const q = v0 + j * 3 + k; out.tri(q, q + 1, q + 3); out.tri(q + 1, q + 4, q + 3); }
   }
   return out.finish({ layer: 6, id: S.id, boughs: NL });
+}
+
+// The aspen: a slender white stem to near the top, a few limbs rising from it, and a narrow oval crown of leaf clusters (the
+// manzanita's cupped leaf sheets, larger) round (0, cy, 0) with radii rx across, ry up (unit frame: height 1). Small round
+// leaves in loose clusters with sky between them: from afar a light, soft crown, never a cone.
+function buildAspen(layer, S, shape) {
+  const H = S.H, rnd = RNG(S.seed), out = new Mesh();
+  const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const lean = rnd() * TAU, lk = 0.012, axis = (y) => [Math.cos(lean) * lk * y * y, Math.sin(lean) * lk * y * y];
+  const tube = (pts, rads, sid) => {   // a bark tube through points (unit frame), 5 sides
+    const sides = 5, l0 = out.nv;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
+      const t = norm([q[0] - o[0], q[1] - o[1], q[2] - o[2]]);
+      const rf = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = norm([t[1] * rf[2] - t[2] * rf[1], t[2] * rf[0] - t[0] * rf[2], t[0] * rf[1] - t[1] * rf[0]]);
+      const w = norm([t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]]);
+      for (let k = 0; k <= sides; k++) {
+        const a = k * TAU / sides, c = Math.cos(a), sn = Math.sin(a), n = [u[0] * c + w[0] * sn, u[1] * c + w[1] * sn, u[2] * c + w[2] * sn];
+        out.put(p[0] + n[0] * rads[i], p[1] + n[1] * rads[i], p[2] + n[2] * rads[i], n[0], n[1], n[2], KIND.bark, 0.75, 0.6, sid, a * rads[i] * H, p[1] * H, 0, 1);
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < sides; k++) { const a = l0 + i * (sides + 1) + k, c = a + sides + 1; out.tri(a, c, a + 1); out.tri(a + 1, c, c + 1); }
+  };
+  // the stem: from under the ground to 0.94 of the height, tapering
+  const r0 = shape.trunk * 0.6, top = 0.94, NS = 14, sp = [], sr = [];
+  for (let i = 0; i < NS; i++) { const y = -0.04 + (top + 0.04) * i / (NS - 1), ax = axis(y); sp.push([ax[0], y, ax[1]]); sr.push(r0 * (1 - 0.85 * Math.max(0, y) / top) * (y < 0.02 ? 1.25 : 1)); }
+  tube(sp, sr, -1);
+  // the limbs: rising from the stem into the crown, each carrying leaf clusters along its outer half
+  const clusters = [];
+  const NB = 11;
+  for (let b = 0; b < NB; b++) {
+    const y0 = S.y0 + (S.cy + S.ry * 0.55 - S.y0) * (b + rnd() * 0.7) / NB, a = b * 2.39996 + rnd() * 0.8, ax = axis(y0);
+    const L = S.rx * (0.85 + 0.55 * rnd()) * Math.sqrt(Math.max(0.15, 1 - ((y0 - S.cy) / S.ry) ** 2)), rise = 0.6 + 0.6 * rnd();
+    const pts = [], rads = [];
+    for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push([ax[0] + Math.cos(a) * L * t, y0 + rise * L * t - 0.25 * L * t * t, ax[1] + Math.sin(a) * L * t]); rads.push(r0 * 0.35 * (1 - 0.7 * t)); }
+    tube(pts, rads, b);
+    for (let k = 0; k < 4; k++) { const t = 0.45 + 0.55 * rnd(); clusters.push([pts[0][0] + (pts[3][0] - pts[0][0]) * t, pts[0][1] + (pts[3][1] - pts[0][1]) * t, pts[0][2] + (pts[3][2] - pts[0][2]) * t]); }
+  }
+  // the leaf sheets: on and in the oval crown (most near its surface), pointed out from the crown's centre, round clusters
+  const NL = 150;
+  for (let i = 0; i < NL; i++) {
+    const a = i * 2.39996 + rnd() * 0.5, ph = Math.acos(1 - 2 * (i + 0.5) / NL), deep = 0.5 + 0.62 * Math.sqrt(rnd()) * (0.8 + 0.4 * rnd());   // (a ragged outline: some clusters stand out)
+    const dir = [Math.cos(a) * Math.sin(ph), Math.cos(ph), Math.sin(a) * Math.sin(ph)];
+    const ax = axis(S.cy);
+    let c = [ax[0] + dir[0] * S.rx * deep, S.cy + dir[1] * S.ry * deep, ax[1] + dir[2] * S.rx * deep];
+    if (i % 2 === 0 && clusters.length) { const q = clusters[(i * 7) % clusters.length]; c = [0.3 * c[0] + 0.7 * q[0], 0.3 * c[1] + 0.7 * q[1], 0.3 * c[2] + 0.7 * q[2]]; }   // half on the limbs' ends: lumpy clusters, never a ball
+    const size = 0.034 + 0.018 * rnd();
+    c[1] = Math.min(c[1], 0.975 - 1.3 * size);   // (inside the frame's top)
+    const n = norm([dir[0] / S.rx, dir[1] / S.ry * 0.6 + 0.3, dir[2] / S.rx]);
+    let u = norm([n[2], 0, -n[0]]); if (Math.hypot(n[0], n[2]) < 1e-3) u = [1, 0, 0];
+    const w = norm([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);
+    const tw = (rnd() - 0.5) * 1.6, cu = Math.cos(tw), su = Math.sin(tw);
+    const U = [u[0] * cu + w[0] * su, u[1] * cu + w[1] * su, u[2] * cu + w[2] * su], Wv = [w[0] * cu - u[0] * su, w[1] * cu - u[1] * su, w[2] * cu - u[2] * su];
+    const ao = 0.4 + 0.55 * smooth(0.6, 1.0, deep) * (0.6 + 0.4 * smooth(-0.6, 0.8, dir[1])), open = 0.3 + 0.7 * smooth(-0.2, 1.0, dir[1] * deep);
+    const v0 = out.nv;
+    for (let j = 0; j <= 2; j++) for (let k = 0; k <= 2; k++) {
+      const su2 = k - 1, sv2 = j - 1, bow = (1 - 0.5 * (su2 * su2 + sv2 * sv2)) * size * 0.3;
+      const p = [c[0] + (U[0] * su2 + Wv[0] * sv2) * size + n[0] * bow, c[1] + (U[1] * su2 + Wv[1] * sv2) * size + n[1] * bow, c[2] + (U[2] * su2 + Wv[2] * sv2) * size + n[2] * bow];
+      const nn = norm([n[0] + (U[0] * su2 + Wv[0] * sv2) * 0.45, n[1] + (U[1] * su2 + Wv[1] * sv2) * 0.45, n[2] + (U[2] * su2 + Wv[2] * sv2) * 0.45]);
+      out.put(p[0], p[1], p[2], nn[0], nn[1], nn[2], KIND.leaf, ao, open, 1000 + i, su2 * size * H, sv2 * size * H, Math.hypot(su2, sv2) / Math.SQRT2, 1);
+    }
+    for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) { const q = v0 + j * 3 + k; out.tri(q, q + 1, q + 3); out.tri(q + 1, q + 4, q + 3); }
+  }
+  return out.finish({ layer, id: S.id, boughs: NB + NL, clipped: 0 });
 }
 
 // a growing vertex/index list, packed into typed arrays at the end

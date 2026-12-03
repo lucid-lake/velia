@@ -37,6 +37,7 @@ import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY } from '../forest/canopy.js';
+import { STAND_TONE_WGSL } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 
@@ -538,6 +539,7 @@ ${TOWNS_PAINT_WGSL}
 ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
+${STAND_TONE_WGSL}
 const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
 ${WATER_WGSL}
 ${BED_HEIGHT_WGSL}
@@ -776,7 +778,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
         let sinA = max(abs(dot(normalize(F.cam.xyz - p), normalize(m.n.xyz))), 0.05);
         let slant = min(${CANOPY.look.view.k.toFixed(3)} * (1.0 + ${CANOPY.look.view.side.toFixed(3)} * sqrt(max(1.0 - sinA * sinA, 0.0)) / sinA), ${CANOPY.look.view.max.toFixed(3)});
-        let cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback}, cg.x, inG), 1e-4), slant);
+        let nG = normalize(m.n.xyz); let steepG = length(nG.xz) / max(nG.y, 0.05);
+        let cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback} * (1.0 - canopyRock(p.xz, steepG)), cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
         let wc = cov * (1.0 - fN) * (1.0 - snow);
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
@@ -789,6 +792,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           var grain = 0.0; if (gw > 0.0) { grain = (vnoise(p.xz / 14.0) - 0.5) * 0.5 + (vnoise(p.xz / 45.0 + vec2f(7.1, 3.3)) - 0.5) * 0.4; }
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
           Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
+          Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
           let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
           let Ec = sC + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)

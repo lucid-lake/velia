@@ -1053,7 +1053,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (world) world.el.toggleAttribute('hidden', !on);   // (an svg element has no hidden property: the attribute)
       if (!on) q('.tp-ghost').toggleAttribute('hidden', true);
     }
-    (svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint)?.hush?.(on);   // the skipper's sail lines say nothing while you are her (notes pass: her own lines, tip())
+    (svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint)?.away?.(on, (kind) => /(^|\.)tessie(\.|$)/.test(kind ?? ''));   // the skipper's sail lines say nothing while you are her, and none queue for the swap back (her own 'tessie' kinds pass); its own flag: a menu close's hush(false) cannot lift it
     svc()?.get?.('vesselPick')?.set?.(on ? 'tessie' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');   // given back: the boat's HUD returns awake (BOAT_HUD), not faded by the Calm HUD's idle clock
   }
@@ -1090,7 +1090,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const s = B.state, place = entry === 'swap' ? null : at ?? spotBy(s);
       const go = () => {
         W.become(entry);
-        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift); }
+        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift, { up: true }); }   // at the surface: the view starts on her there (never under her, rising)
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
         if (!B.driven) { flee ??= createFlee({ B, depthAt, her: () => { const n = nose(); return n ? { x: n.x, z: n.z } : null; }, lure: () => (halcyonLure && clock >= halcyonLure.from ? halcyonLure : null) }); B.drive(flee.drive); fleeOn = true; }

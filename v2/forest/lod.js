@@ -35,6 +35,9 @@ export const REGION_SLOTS = REGION.tw * REGION.th * REGION.n * REGION.n;
 // green wall; a phone keeps the bay's 20 (its reach ends at 2.8 km, its memory is the tighter budget).
 export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/region.js levelKeyOfBirth: the region's id, or 'bay')
   bay: REGION,
+  // the west shore's start (Rubicon Point): the bay's box and rules, its near slope's heights kept (no stand age) and its stems
+  // nearly straight (forest/variety.js knobs)
+  'tahoe-west': Object.freeze({ ...REGION, variety: Object.freeze({ hStand: 0, lean: 0.02 }) }),
   'south-lake': Object.freeze({ x0: 6656, z0: -6144, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28 }),
   // the north shore's two starts (the whole lake): the same tile count round each, the bay's 20 cells a tile
   // Tahoe City: the south's finer cells and a town under tall pines (Jeffrey and sugar pines 25-40 m over the roofs and the

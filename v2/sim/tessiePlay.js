@@ -288,7 +288,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
     begin(at = null) {
       if (!sim.state.visible || !sim.state.nose) {
         const a = at ?? { x: 0, z: 0, heading: 0 };
-        sim.ambush(a.x, a.z, a.heading ?? 0, K.drift);
+        sim.ambush(a.x, a.z, a.heading ?? 0, K.drift, { up: true });   // play starts at the surface: never 4.5 m down under her, rising
       }
       sim.drive(true); sim.hunt(true); sim.contact(false); sim.depth(0); sim.bank?.(0);
       const n = nose();
