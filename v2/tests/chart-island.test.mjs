@@ -15,3 +15,11 @@ test('the tea house\'s name spots lie outside the rock at every zoom: east, west
     assert.ok(2 + e[0] * mpp > B.x1 && 2 + w[0] * mpp < B.x0 && n[1] * mpp < B.z0 && s[1] * mpp > B.z1, `${mpp} m/px`);
   }
 });
+
+import { activeCorners } from '../ui/chart/chartModel.js';
+test('a hunt\'s corners show only while it is on: the hub, or under way', () => {
+  const cs = [{ id: 'a', hunt: 'h1', found: false }, { id: 'b', hunt: 'h1', found: true }, { id: 'c', hunt: 'h2', found: false }, { id: 'd', hunt: 'h3', found: true }, { id: 'e', hunt: 'h3', found: true }];
+  assert.deepEqual(activeCorners(cs, 'play').map((c) => c.id), ['a', 'b'], 'under way: some found, not all');
+  assert.deepEqual(activeCorners(cs, 'hub').length, 5, 'the hub shows every cup\'s');
+  assert.deepEqual(activeCorners([], 'play'), []);
+});

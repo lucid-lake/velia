@@ -246,6 +246,12 @@ export function nameRank(n) {
   if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
   return null;
 }
+// a hunt's corners show while that hunt is on: the Regatta hub (the cups' page), or a hunt under way (one corner found, not all); else none
+export function activeCorners(cs, mode) {
+  const f = new Map();
+  for (const c of cs) { const e = f.get(c.hunt) ?? [0, 0]; e[0] += c.found ? 1 : 0; e[1]++; f.set(c.hunt, e); }
+  return cs.filter((c) => { const [a, n] = f.get(c.hunt); return mode === 'hub' || (a > 0 && a < n); });
+}
 // Fannette Island's rock, a world box (m; the island spans x -80 to 60, z -40 to 80): no other name sits over it; the tea house's own name
 // stands round it (islandSpots)
 export const FANNETTE_BOX = Object.freeze({ x0: -85, x1: 65, z0: -45, z1: 85 });
