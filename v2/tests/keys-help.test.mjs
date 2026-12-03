@@ -45,14 +45,14 @@ test('every key the handlers act on is on the Keys page table, and every listed 
   const b = bound();
   assert.deepEqual([...b].filter((c) => !listed.has(c)).sort(), [], 'bound but not listed');
   assert.deepEqual([...listed].filter((c) => !b.has(c)).sort(), [], 'listed but not bound');
-  assert.ok(!listed.has('KeyP'), 'no P: Cruise drops it (CRUISE_KEYMAP has none)');
+  assert.ok(listed.has('KeyP'), 'P is Photo, in Sail and in Cruise (CRUISE_KEYMAP carries it)');
   assert.ok(!listed.has('KeyV'), 'no V on v2: the Above camera left Cruise\'s cameras');
 });
 
 test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
-    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH',
+    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH', 'KeyP',
     'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
     'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // G the gybe, 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());

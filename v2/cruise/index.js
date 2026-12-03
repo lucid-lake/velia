@@ -24,7 +24,7 @@ import { mountTopBar } from '../ui/topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { createToolDock, ICONS, lockerMenu } from '../../src/ui/toolDock.js';
 import { MOVE_S, easePose } from '../../src/modes/chill/cameras.js';
-import { CAMERAS, nextCamera } from './cameras.js';   // v2's list: Auto (the director's cut), Cinematic, Chase, Helm, Action
+import { CAMERAS, nextCamera, sailViewOf, cruiseChoiceOf } from './cameras.js';   // v2's list: Auto (the director's cut), Cinematic, Chase, Helm, Action
 import { VIEW_WORDS, ACTION_ICON } from '../ui/views.js';   // Sail's camera words and the Action camera's icon
 import { keyClass, padIntent } from '../../src/modes/chill/intent.js';
 import { PadCam } from '../../src/modes/chill/padCam.js';
@@ -33,7 +33,8 @@ import { checkDestination } from '../../src/sim/modes/chill/navigator.js';
 import { handoverTrim } from '../../src/sim/ai/skipper.js';
 import { NOTES } from '../../src/ui/skipper.js';
 import { cruiseLine, touchNow } from '../../src/ui/modeLines.js';
-import { takePhoto, photoName } from '../../src/ui/photo.js';
+import { photoName } from '../../src/ui/photo.js';
+import { createPhotoShot } from '../ui/photoShot.js';
 import { isCoarse } from '../../src/ui/touchMap.js';
 import { createModality } from '../../src/ui/pointer.js';
 import { DEFAULT_TIMERATE } from '../../src/sim/timeOfDay.js';
@@ -161,11 +162,8 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     }
     return null;
   }
-  let shooting = false;
-  async function photo() {
-    if (shooting || !m4?.onAfterFrame) return null; shooting = true;
-    try { return await takePhoto({ afterFrame: (fn) => m4.onAfterFrame(fn), canvas, name: photoName(V.nav.target?.name, clock.hour), share: isCoarse() }); } finally { shooting = false; }
-  }
+  const shot = createPhotoShot({ afterFrame: m4?.onAfterFrame ? (fn) => m4.onAfterFrame(fn) : null, canvas, name: () => photoName(V.nav.target?.name, clock.hour), share: () => isCoarse() });   // Photo (v2/ui/photoShot.js): none on a phone
+  const photo = () => shot.go();
 
   function mountPassenger(u) {
     ui = u;
@@ -197,7 +195,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     view0.el.classList.add('cruisecam');
     // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked
     mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
-      music: () => music.player(), radio: null, photo: { go: () => photo() },   // Photo on the bar, after Full   // the weather channel now, again back to 16 (what O did; O went)
+      music: () => music.player(), radio: null, photo: shot.on ? { go: () => photo() } : null,   // Photo on the bar, after Full   // the weather channel now, again back to 16 (what O did; O went)
       sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => pageMusic.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
       swap: { to: () => 'sail', go: () => takeHelm({}), show: () => true },   // Sail ⇄ Cruise (owner, 2026-11-18): the hand-over, in place
       wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
@@ -232,7 +230,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       if (!e.ctrlKey && !e.metaKey && !e.altKey) u.services.get('calm')?.wake?.('bar');
       if (k !== 'passenger') return;
       if (e.code === 'KeyC' && !e.repeat) V.choose(nextCamera(V.choice, e.shiftKey ? -1 : 1));
-      else if (e.code === 'KeyP' && !e.repeat) photo();
+      else if (e.code === 'KeyP' && !e.repeat && shot.on) photo();
       else if (e.code === 'BracketRight' && !e.repeat) music.next();
       else if (e.code === 'BracketLeft' && !e.repeat) music.toggle();
     }, { signal });
@@ -252,7 +250,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
   // v1 builds a fresh Sail there, Pro from the setting)
   function takeHelm({ key = null, quiet = false, fade = false, pro = true } = {}) {   // fade: a switch to Sail from the card (the playlist fades; the hand-over lets the piece play out)
     if (!on || !V) return false;
-    const wasView = V.rig.view, from = view();
+    const wasView = V.rig.view, wasAction = !!V.acting, from = view();   // Action carries over: Cruise's Action camera is Sail's Action camera
     on = false; handed = true;
     V.detach();
     B.followPose?.('sail');   // the Boat view's own pose again (sim/camTilt.js BOAT_VIEW)
@@ -267,7 +265,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     sailClock();
     // Sail's view: the helm view from the helm camera, else the follow view; the camera eases from the pose on screen
     const views = ui?.views ?? m4?.views;
-    if (views) { const v = wasView === 'helm' ? 'helm' : 'follow'; views.set(v); views.blend.jump(v); }
+    if (views) { const v = sailViewOf({ acting: wasAction, rigView: wasView }); if (v === 'action') views.cut('action'); else { views.set(v); views.blend.jump(v); } }   // the same pole, no cut of the picture: the hand-over's own ease (blend) carries it
     blend = from ? { t: 0, dur: wasView === 'astern' || wasView === 'helm' ? HANDOVER.easeSameS : HANDOVER.easeS, from } : null;
     setMode('sail');
     if (!quiet) { sayAs('sea.helm', NOTES.helm.text.replace(/\{(\w+)\}/g, '$1'), 3200); }   // "You have the helm"
@@ -279,11 +277,11 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
   function handBack({ quiet = false } = {}) {
     if (on || !V) return false;
     const from = view(), views = ui?.views ?? m4?.views;
-    const v = views?.view === 'helm' ? 'helm' : 'astern';
+    const v = cruiseChoiceOf(views?.view);
     // the skipper picks up the trim as the player left it
     const o = V.pilot.skipper.out, c = B.ctl;
     Object.assign(o, { sheet: c.sheet ?? B.state.mainSheet, traveller: c.traveller ?? 0, twist: c.twist ?? 0, backstay: c.backstay ?? B.state.backstay ?? 0, jibLead: c.jibLead ?? 0 });
-    V.choose(v === 'helm' ? 'helm' : 'auto', { instant: true, restart: true });
+    V.choose(v, { instant: true, restart: true });
     if (from) V.rig.move.begin(from, 0.6);   // the camera on screen eases into the rig's
     blend = null; handed = false;
     attach();

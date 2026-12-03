@@ -5,7 +5,7 @@
 // (src/modes/chill/director.js), both unchanged, and takes Action only in a good breeze; it only sequences them. Picking another
 // camera stops it; picking Auto again resumes it from Chase.
 //   CAMERAS            the player's five, in the order the menu, C, Shift+C and the gamepad step them
-//   RIG_VIEW           each choice's rig view under it (Chase and Action ride the rig's 'astern'; Action draws the pole's camera over it)
+//   RIG_VIEW           each choice's rig view under it (Chase and Action ride the rig's 'astern'; Action draws the pulpit camera over it)
 //   START_CAMERA       the choice Cruise opens with ('auto')
 //   startChoice(flags) ?cruisecam= → one of CAMERAS (astern and boat → chase; anything else, old Above, Stars, Island and Deck links
 //                      included, → auto)
@@ -23,6 +23,9 @@ import { hash01 } from '../../src/sim/modes/chill/navigator.js';
 export const CAMERAS = Object.freeze(['auto', 'cinematic', 'chase', 'helm', 'action']);
 export const RIG_VIEW = Object.freeze({ auto: 'astern', cinematic: 'cinematic', chase: 'astern', helm: 'helm', action: 'astern' });
 export const START_CAMERA = 'auto';
+// the hand-over keeps the Action camera (Sail's Action is Cruise's Action): Cruise → Sail's view, Sail → Cruise's choice
+export const sailViewOf = ({ acting = false, rigView = 'astern' } = {}) => (acting ? 'action' : rigView === 'helm' ? 'helm' : 'follow');
+export const cruiseChoiceOf = (sailView) => (sailView === 'helm' ? 'helm' : sailView === 'action' ? 'action' : 'auto');
 const LINK = Object.freeze({ astern: 'chase', boat: 'chase' });   // the old Boat view's links: Chase
 
 export function startChoice(flags = {}) {

@@ -2,9 +2,9 @@
 // for one release. It re-lays v1's bar
 // (src/ui/viewSwitch.js, frozen) from the v2 side, as v2 patches v1 elsewhere: the same buttons and menus, moved and parked, never
 // rewritten. Five things, left to right, by how often a player reaches for them:
-//   Sail     Menu · Full │ Sail ⊛ │ Cruise ⇄ │ 📷 camera ▾ │ Conditions ▾   (Chase · Helm · Action: Cruise's camera drop-down)   (Sail ⊛: the activity button, ui/activityWheel.js)
+//   Sail     Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ │ 📷 camera ▾ │ Conditions ▾   (Chase · Helm · Action: Cruise's camera drop-down)   (Sail ⊛: the activity button, ui/activityWheel.js)
 //   Cruise   Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ (lit) │ 📷 camera ▾ │ Conditions ▾   (Auto · Cinematic · Chase · Helm · Action: the camera on screen on
-//            the button, its menu under it; Photo: a clean frame, as Full an icon and its word, on a phone too)
+//            the button, its menu under it; Photo: a clean frame, as Full an icon and its word; in Sail too; none on a phone: src/core/features.js 'photo')
 // The mode button (owner, 2026-11-18: Menu and Esc open the chart now, so the Chart button went) is labelled with where it takes you
 // and switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.
 // Parked (in the DOM, hidden, their keys and code untouched): Setup (the Menu card's Setup row), Music, Wind, Weather, the clock (all in
@@ -30,7 +30,7 @@ import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { setTouchRow } from '../../src/ui/keysContent.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 
-export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
+export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -204,7 +204,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // aria-expanded says the sheet is open)
   const condBtn = mk(`<button type="button" class="xt" data-x="cond" aria-haspopup="dialog" aria-expanded="false" aria-label="Conditions"><b class="ct"></b>${svg(WEATHER_ICONS.fair, 'wx')}<span class="w"></span><span class="ns" hidden>·${svg(NOTE, 'nt')}</span></button>`);
   if (!wxRows0(weather)) condBtn.querySelector('.wx').style.display = 'none';   // no Weather rows (a phone, owner 2026-11-21): no sky icon in the pill
-  // Photo (Cruise): Full's style, an icon and its word, right after Full (a phone, where Full is hidden: right after Menu)
+  // Photo (Sail and Cruise; not a phone): Full's style, an icon and its word, right after Full
   const photoBtn = photo ? mk(`<button type="button" class="xt" data-x="photo" aria-label="Photo" data-tip="Photo: a clean frame, no buttons">${svg(ICONS.photo)}<span class="w">Photo</span></button>`) : null;
   // Menu · Full · Photo │ the mode │ the view │ Conditions
   const order = [menuBtn, fsBtn, photoBtn, ...(swap ? [modeDv, modeBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);

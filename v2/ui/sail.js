@@ -79,6 +79,8 @@ import { createThumb } from './thumb.js';   // an upright phone's one-thumb cont
 import { createFlat } from './flat.js';
 import { markLine } from './sailMark.js';   // what a set mark says: "Mark set. Click NAV to sail there."
 import { feature } from '../../src/core/features.js';
+import { createPhotoShot } from './photoShot.js';   // Photo: the bar's button after Full and P (none on a phone)
+import { photoName } from '../../src/ui/photo.js';
 import { TEA_HOUSE } from '../sim/teaHouse.js';   // the tea house's spot and name: the enlarged chart's label on a desktop (owner 2026-11-18)
 import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat controls in place of the 3D cockpit (C, owner 2026-11-16)
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
@@ -94,9 +96,9 @@ import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest p
 
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
-// the camera menu's icons: Chase the boat from astern, Helm the wheel, Action a sports camera (a box, its lens, a pole under it)
+// the camera menu's icons: Chase the boat from astern, Helm the wheel, Action a sports camera (a box, its lens, a clamp under it)
 const CAM_ICONS = Object.freeze({ follow: VIEW_ICONS.boat, helm: VIEW_ICONS.helm, action: ACTION_ICON });
-export function createSailUi({ B, windField, clock, cockpit = null, terrain, canvas, views: viewsIn = null, exposure = () => 1, settings = null, sun = () => 20, weather = null, day = {}, music = null, world = {} }) {   // world also: race() (Regatta's view and plates), takeHelm() (Cruise's hand-over): the phone's flat controls   // world: the page's pieces the chart and the marks read (main.js): { props (render/raceProps.js), water, raceOn(), kayakMarks() }   // music: the page's (v2/audio/music.js): the bar's Music, the voice's bus   // day: the day clock's page facts ({ fireworks, show, stars, cue }: main.js, v2/ui/dayClock.js)   // settings: the page's store (settingsStore.js; the Calm HUD's preset); M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (src/sim/weather/weatherMenu.js)
+export function createSailUi({ B, windField, clock, cockpit = null, terrain, canvas, views: viewsIn = null, exposure = () => 1, settings = null, sun = () => 20, weather = null, day = {}, music = null, world = {}, afterFrame = null }) {   // world also: race() (Regatta's view and plates), takeHelm() (Cruise's hand-over): the phone's flat controls   // world: the page's pieces the chart and the marks read (main.js): { props (render/raceProps.js), water, raceOn(), kayakMarks() }   // music: the page's (v2/audio/music.js): the bar's Music, the voice's bus   // day: the day clock's page facts ({ fireworks, show, stars, cue }: main.js, v2/ui/dayClock.js)   // settings: the page's store (settingsStore.js; the Calm HUD's preset); M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (src/sim/weather/weatherMenu.js)
   const flags = FLAGS;
   const GAME_SPEED_NOW = Number.isFinite(parseFloat(flags.speed)) ? Math.min(8, Math.max(0.1, parseFloat(flags.speed))) : GAME_SPEED;   // engine/flags.js sceneParams' speed
   const services = createServices();
@@ -706,7 +708,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   });
   services.provide('viewSwitch', viewSwitch);
   // the top bar: Menu · Full │ the activity │ Cruise ⇄ │ the camera ▾ │ Conditions
+  const shot = createPhotoShot({ afterFrame, canvas, name: () => photoName(null, clock.hour), share: () => isCoarse() });
   mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
+    photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise (owner, 2026-12-03); a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
@@ -727,6 +731,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     if (e.lkVirtual || !sailing()) return;
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
+    if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
     if (a.view) views.next();   // C: Chase → Helm → Action
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
     else if (a.gybe) { e.preventDefault(); if (assist?.offer === 'gybe' || assist?.active) assist.press(); else hint.note?.('Bear away to gybe: the wind well aft.', null, null, { kind: 'helm.point' }); }   // G: the gybe (downwind only; never a tack)

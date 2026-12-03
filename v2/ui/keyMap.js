@@ -3,7 +3,7 @@
 // stays only where a hand is already on the keyboard and a trip to the mouse would lose the moment. The handlers: sim/controls.js
 // (A/D ←/→ the helm, W/S ↑/↓ both sheets; Pro only: R/F the jib's own sheet, Q/E, Z/X, Shift+Z/X the trims), ui/keys.js (C, Space),
 // ui/seamanship.js (I, + −, 0, J, Y), ui/captain.js (B), src/ui/chartplotter.js (N), src/ui/calmHud.js (H: a tap folds the cockpit),
-// src/ui/home.js (Esc), cruise/index.js (Cruise's C, Shift+C, [ ]; its P photo never fires: src/sail/keys.js CRUISE_KEYMAP has no P).
+// src/ui/home.js (Esc), cruise/index.js (Cruise's C, Shift+C, [ ], P); P is Photo in Sail too (ui/keys.js; src/sail/keys.js CRUISE_KEYMAP carries it).
 // Off the keyboard, on screen only: the jib's own sheet in basic (its winch), L (the logbook), O (VHF), M (sound), ` (the top bar's
 // Cruise ⇄ Sail), the wind level (the Conditions sheet; 1–5 are Sail's points of sail now), K (REEF), WING (Pro), U (MOOR); no key for the gennaker (round 2: the crew flies it; Pro's R/F trim it); gone: Shift+C chase, the H list and H+5/6/7, ?, Shift+F,
 // V (Sail and Cruise). The AUTO button has no key (ui/autopilot.js); a steering key takes the helm back from it.
@@ -34,6 +34,7 @@ const KEY_GROUPS = [
   ] },
   { id: 'view', title: 'View', rows: [
     { id: 'view', k: ['C'], codes: ['KeyC'], v: 'next camera', g: 'Chase, {helm|Helm|wheel}, Action in turn', a: 'the camera on the top bar', modes: SR },
+    { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG; a phone has no Photo', a: 'Photo on the top bar, after Full', modes: ALL },
     { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there, a right-click removes the mark', a: 'drag aims, pinch zooms, tap sails there', modes: ALL },
     { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
   ] },

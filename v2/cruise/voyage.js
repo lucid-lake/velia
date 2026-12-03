@@ -50,10 +50,9 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
   const auto = createAutoCams({ seed }); if (choice !== 'auto') auto.stop();
   // Auto's move under way: { from (relative to her centre), t, dur, shot (the director's shot it eases toward) }; shown: the pose on screen
   let amove = null, shown = null;
-  // Auto's Action shot: the pole's camera while on (the rig stays on its Boat view under it); actK its share of the picture (the lens)
+  // Auto's Action shot: the pulpit camera while on (the rig stays on its Boat view under it); actK its share of the picture (the lens)
   const actionCam = createActionCam({ vessel: B.phys.vessel }); let actOn = choice === 'action', actK = 0;   // the fixed Action camera: on from the start
   const rig = createCameraRig({ terrain: lake, follow: B.follow, view: startCamera(flags), solid, sky: () => null, helm: sloopCameras(B.phys.vessel).helm });
-  if (flags.coursecam) rig.above.toggle();
   if (solid) director.solid = solid.at;
   let attached = false, ticks = 0, round = null;
   // the look at her bow (./frontSwing.js): the Boat view's follow camera swings round to her windward bow now and then
@@ -108,7 +107,7 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
   const V = {
     chart, nav, pilot, director, rig, traffic, auto,
     // the player's camera (the view menu, C, the gamepad): 'auto' resumes the director's cut from Chase (restart: even when Auto
-    // is already on, as the hand-back does); Cinematic, Chase, Helm and Action stop it and hold. Action is the pole's camera over
+    // is already on, as the hand-back does); Cinematic, Chase, Helm and Action stop it and hold. Action is the pulpit camera over
     // the rig's Chase, eased in from the pose on screen. Returns the choice now
     get choice() { return choice; },
     choose(c, { instant = false, restart = false } = {}) {
@@ -174,7 +173,7 @@ export function createCruiseVoyage({ B, lake, wind, seed = 1, flags = {}, chartI
       if (choice === 'auto') sequence(dt, fp, dp, look);
       if (choice !== 'auto') actOn = choice === 'action';
       const rp0 = rig.pose(dt, { ride: rp, state: s, fp, dp, look, zoom });
-      return present(actOn ? actionCam.update(dt, rp, { look, zoom, twa: s.trueWind?.angle ?? null }) : rp0, dt);
+      return present(actOn ? actionCam.update(dt, rp) : rp0, dt);
     },
     // does the camera on screen see the hull? (v1's chillApi.sight: the probes)
     sight() { const p = shown ?? rig.last, s = B.state; return p && V.solid ? sightClear(V.solid.at, p.pos, [s.x, 1.5, s.z]) : null; },

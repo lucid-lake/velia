@@ -20,7 +20,7 @@ the view", `?mode=cruise` (or v1's `?mode=chill`) and the idle attract enter it.
 **Hooks outside cruise/ (small, marked "Cruise"):** `sim/boat.js` `drive(fn)` (the autopilot on each tick; the hands skipped) and
 `place(pose)` (v1's fresh boat at the mode's start: the same objects, the settle and the film helm on the new heading);
 `engine/clock.js` `setSchedule(s, t)` (Cruise's day clock from now; a frozen capture ignores it); `engine/flags.js` (v1's rows
-`mode`, `cruisecam`, `coursecam`, `chillsettle`, `music`); `main.js` (the boot's hour, wind and clock under `?mode=cruise`; the
+`mode`, `cruisecam`, `chillsettle`, `music`); `main.js` (the boot's hour, wind and clock under `?mode=cruise`; the
 mode switch the card uses; the autopilot's step, the rig's camera and its hand-over ease in the frame; Cruise's 1 × game speed;
 no cockpit draw in Cruise; the capture's place, settle and `?chillsettle`; `__velia.cruise`, `__velia.mode`, `stats().cruise`);
 `ui/m4.js` (`overlay`: the binoculars over Cruise's camera; `onAfterFrame`: the photo); `ui/sail.js` (`setMode`: Sail's bar,

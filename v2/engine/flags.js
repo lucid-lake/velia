@@ -122,7 +122,7 @@ export const SHARED = Object.freeze(['headless', 'hour', 'cam', 'seed', 'exposur
   'fireworks', 'fwt', 'fwsound', 'show',   // the July 4th show: ?fireworks=0 off, ?fwt= pins the show time, ?fwsound=0 silent, ?show=fireworks (v1's share link: the highlight day)
   'weather', 'stormt', 'stormrate', 'stormref', 'storms',   // M5e: v1's storm rows (?weather=storm&stormt=&stormrate=&stormref=x,z; ?storms=natural); ?weather=fair|clear: the sky the page opens on (v2 opens Clear: sim/clouds.js startSky)
   'nowake', 'wake_amp', 'wake_rc', 'wake_r0', 'wake_bow',   // the wake: v1's ?nowake=1 and its four tuning knobs
-  'mode', 'cruisecam', 'coursecam', 'chillsettle',   // Cruise (v2/cruise): v1's ?mode=cruise (or chill), its start camera, the Above camera course-up, a capture's sailing before the frame
+  'mode', 'cruisecam', 'chillsettle',   // Cruise (v2/cruise): v1's ?mode=cruise (or chill), its start camera, a capture's sailing before the frame
   'autoplay', 'racet', 'course',   // Regatta (v2/regatta): v1's ?autoplay=1 (a pro skipper sails the player's boat after the start), ?racet= (a capture's race sailed that long), ?course= (short | full | a place race's id: v2/sim/racePlaces.js)
   'music',   // music: v1's ?music=0 (no pieces; v2/audio/music.js)
   'grade']);   // fix(v2) frame look: v1's ?grade=0 (no LUT, no sky polariser), =lut (the LUT only), =sky (the polariser only)

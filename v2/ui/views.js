@@ -1,8 +1,8 @@
 // Sail's three cameras: Chase (the follow view: the close chase astern, or Setup's far view), Helm (the eye in the cockpit) and
-// Action (a sports camera on a pole off her leeward stern quarter: sim/actionCam.js). Chase ↔ Helm is v1's ≈ 1 s move, as
+// Action (a sports camera clamped to her port stern pulpit: sim/actionCam.js). Chase ↔ Helm is v1's ≈ 1 s move, as
 // src/deck/index.js runs it, on v1's own pure pieces: the helm camera (src/sim/boat/helmCamera.js), its horizon held level
 // (sim/steadyCamera.js HelmHorizonCamera), the blend (src/boat/viewBlend.js: ViewBlend, blendPose) and the sloop's camera numbers.
-// Action is a layer over that pair: a move into it eases from the pose on screen to the pole's (ACTION_MOVE.durS, a smootherstep,
+// Action is a layer over that pair: a move into it eases from the pose on screen to the pulpit camera's (ACTION_MOVE.durS, a smootherstep,
 // both ends live), and a move out eases back to the Chase or Helm pose under it; once Action is in, the pair under it is cut to the
 // view it will return to. Pure (no DOM): a capture (?view=helm, ?view=action on a headless page) and the live page share it.
 //   const V = createViews({ vessel, view: 'follow' | 'helm' | 'action' });
@@ -11,7 +11,7 @@
 //   V.pose(dt, followPose, boatPose, { look, zoom, twa }) → { pos, target, up, fov, near }
 //   The Helm view holds the horizon, always (no setting): the view keeps 20 % of the hull's slow pitch and 15 % of its slow heel
 //   (2.5 s low-pass), the eye's wave bob out to ± 0.15 m; the cockpit heels and pitches in the frame. The OS's Reduce Motion holds
-//   HORIZON_REDUCED (steadier still). V.helmCam.horizon → the numbers in force. Action rides her heel (a rigid pole).
+//   HORIZON_REDUCED (steadier still). V.helmCam.horizon → the numbers in force. Action is fixed to her port stern pulpit: her heel, pitch and heave exactly.
 import { ViewBlend, blendPose, ease } from '../../src/boat/viewBlend.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
 import { HORIZON, HORIZON_REDUCED, HelmHorizonCamera, reducedNow } from '../sim/steadyCamera.js';
@@ -20,8 +20,8 @@ import { createActionCam } from '../sim/actionCam.js';
 export const VIEWS = Object.freeze(['follow', 'helm', 'action']);
 // the player's words for them (the top bar's camera menu, the status line, the keys)
 export const VIEW_WORDS = Object.freeze({ follow: 'Chase', helm: 'Helm', action: 'Action' });
-// the Action camera's icon (a sports camera on its pole): the top bar's camera menu in Sail and Cruise
-export const ACTION_ICON = '<rect x="4.2" y="5.4" width="15.6" height="10.2" rx="2"/><circle cx="12" cy="10.5" r="3.1"/><path d="M12 15.6v5.8M8.6 21.4h6.8"/><path d="M6.8 7.8h1.6"/>';
+// the Action camera's icon (a sports camera on a clamp): the top bar's camera menu in Sail and Cruise
+export const ACTION_ICON = '<rect x="4.2" y="5.4" width="15.6" height="10.2" rx="2"/><circle cx="12" cy="10.5" r="3.1"/><path d="M9.4 15.6v3.6h5.2v-3.6M7 21h10"/><path d="M6.8 7.8h1.6"/>';   // a small camera on a clamp (it is fixed to her stern pulpit)
 export const ACTION_MOVE = Object.freeze({ durS: 1.1 });
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const mix = (a, b, e) => a + (b - a) * e;
@@ -40,7 +40,7 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
   const actionCam = createActionCam({ vessel });
   let view = VIEWS.includes(start) ? start : 'follow';
   const blend = new ViewBlend(view === 'helm' ? 'helm' : 'follow');
-  // Action's layer: ak 0 (the pair under it) … 1 (the pole), dir its move
+  // Action's layer: ak 0 (the pair under it) … 1 (the pulpit camera), dir its move
   let ak = view === 'action' ? 1 : 0, adir = 0;
   let followPose = null, lastBoat = null, onSet = null;
   const V = {
@@ -93,7 +93,7 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
       }
       const base = blend.k <= 0 || !helmP ? { ...follow, near: follow.near ?? 0.5 } : blend.k >= 1 ? helmP : blendPose(follow, helmP, blend.e, { eye: helmP.pos, heading: boat.heading });
       if (ak <= 0 && view !== 'action') return base;
-      const ap = actionCam.update(dt, boat, { look: view === 'action' ? look : null, zoom: view === 'action' ? zoom : 1, twa });
+      const ap = actionCam.update(dt, boat);   // a fixed mount: no look, no zoom, no side
       return mixPose(base, ap, ease(ak));
     },
   };

@@ -72,7 +72,7 @@ import { visitSeed } from '../src/visitSeed.js';   // music: a seed per visit fo
 import { weatherMenu } from '../src/sim/weather/weatherMenu.js';
 import { createWeatherWind, steerFlow } from './sim/weatherWind.js';   // the one wind every weather effect reads (the rain, the clouds' drift, the gulls' calls, the storm's track)
 import { mistDrift, mistLevel, mistFlagOf } from './sim/mist.js';   // storm round 2: the spray mist's drift and level
-import { createWeatherLook, createLensWater, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
+import { createWeatherLook, createLensWater, fillLookRecord, LENS as LENS_WATER } from './sim/weatherLook.js';   // a look per weather; the lens's water
 import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
 import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
@@ -88,7 +88,8 @@ import { areaOf, distToArea } from './stage/areas.js';   // the stage's named ar
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
 import { boatCamSettings } from './ui/boatCamRow.js';   // Setup › Screen › chase camera: close · far
-import { boatCamMode, actionLens } from './sim/camTilt.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
+import { boatCamMode, actionLens, actionShare, lensSpray } from './sim/camTilt.js';
+import { ACTION_CAM } from './sim/actionCam.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
 import { createPerfHud, perfHudAllowed, perfHudSettings, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
@@ -666,11 +667,12 @@ async function boot() {
   let compositeOff = false;   // perf(v2) phone round 2: the sweep's composite case draws 'tonemap-none' (a flat fill: the pass's fixed cost)
   inGroup('sweep', () => { const mod = reg.shader('tonemap-none', `${HEAD}${FULLSCREEN}\n@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(0.1, 0.12, 0.2, 1.0); }`);
     reg.add('tonemap-none', { layout: compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }); });
+  const sprayLens = feature('lensSpray').on;   // src/core/features.js: the Action camera's spray drops (the lens's water in the plain composite too): a desktop or a tablet at L0-L1
   for (const mode of TONEMAP_MODES) {   // perf(v2) phone round 2: the plain, storm and bow variants, each built at load
     if (mode !== 'plain' && !stormOn) continue;   // owner 2026-11-18: no storm on a phone, so neither storm composite
     if (mode === 'bow' && !rainbowOn) continue;   //: a phone's storm clears without the rainbow (no bow pipelines)
     const name = mode === 'bow' ? 'tonemap' : `tonemap-${mode}`;
-    const desc = (n) => { const mod = reg.shader(n === P.msaa ? name : `${name}@${n}x`, TONEMAP(n, mode)); return { layout: mode === 'bow' ? compositeLayouts.get(n) : compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }; };
+    const desc = (n) => { const mod = reg.shader(n === P.msaa ? name : `${name}@${n}x`, TONEMAP(n, mode, { spray: sprayLens })); return { layout: mode === 'bow' ? compositeLayouts.get(n) : compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }; };
     inGroup(mode === 'plain' ? 'core' : 'storm', () => reg.add(name, mode === 'bow' ? desc : desc(P.msaa)));   // #31: the bow reads the scene's depth (multisampled or not): one per count
   }
 
@@ -1144,6 +1146,7 @@ async function boot() {
   const weatherWind = createWeatherWind({ field: windField });
   const wlook = createWeatherLook({ force: flags.wlook ?? null });
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 };
+  const sprayWater = createLensWater({ ...LENS_WATER, wetS: ACTION_CAM.spray.wetS, dryS: ACTION_CAM.spray.dryS });   // the Action camera's lens: wet where spray reaches it (sim/actionCam.js lensSpray), dry again in seconds
   const lensPolicy = feature('lensRain').on && stormOn;   //: no storm, no rain on the lens (a phone)
   const camVel = [0, 0, 0]; let camWas = null, camT = null;   //: the rainbow's amount the composite draws (0 on a phone)
   storm.begin({ natural: flags.storms === 'natural' });
@@ -1706,7 +1709,7 @@ async function boot() {
     // the post chain: the bloom's exposure and factor (eased in over 30 frames once its group is built on a live page), the dither
     if (PG.post && postState.ramp < 1) postState.ramp = Math.min(1, postState.ramp + 1 / 30);
     post.write(device.queue, { exposure: expo, gain: PG.post && postState.bloom ? bloomGain(post.levels, BLOOM.scatter, BLOOM.strength * postState.k * (1 + BLOOM.night * (nightOn ? lv.k : 0))) * postState.ramp * plugins.reduce('post.bloom', 1) : 0, dither: postState.dither ? DITHER_LSB : 0, threshold: postState.threshold, knee: postState.knee,
-      purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale(), fisheye: actionLens(m4, cruise) });   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
+      purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale(), fisheye: actionLens(m4, cruise), lensK: actionShare(m4, cruise) });   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
     U.set4('wind', windStorm.speedMs, windNow.travelRad, water.gain, ((clock.t % LOOP) + LOOP) % LOOP);   // M5e: the speed under the outflow (the foam, the glint's floor)
     U.set4('water', LENGTHS[0], LENGTHS[1], LENGTHS[2], LENGTHS[3]);
     U.set4('sky', SUN.illuminance, 0, SUN.lakeAltKm + eye[1] / 1000, SUN.discCos);   // M5e: the flat night floor (y) is 0: the airglow sky lights the night (render/sky.js NIGHT_SKY_WGSL)
@@ -1725,6 +1728,11 @@ async function boot() {
       const L = lensWater.update({ rain: storm.weather.on > 0.5 ? storm.weather.rain : 0, on: lensOn, air: { x: weatherWind.eye.vx - camVel[0], z: weatherWind.eye.vz - camVel[2] }, right: [rx / rl, 0, rz / rl], fwd, t: clock.t, cut: clock.cuts });
       const viewK = 1 - (m4?.views?.k ?? 0);   // the helm view's eye takes none (the skipper's eye is not a lens); the follow and chase cameras do
       lensRec.amount = L.amount * viewK; lensRec.gx = L.gx; lensRec.gy = L.gy; lensRec.wet = L.wet;
+      if (sprayLens) {   // the Action camera: spray that reaches the lens leaves drops (a desktop or tablet at L0-L1; the storm's rain, if any, keeps its own)
+        const ak = actionShare(m4, cruise), sOn = ak > 0 && !UNDER_STATE.on && !(!P.headless && reducedNow());
+        const S = sprayWater.update({ rain: sOn ? lensSpray(wakeFx?.spray?.core, eye, fwd) : 0, on: sOn, air: { x: weatherWind.eye.vx - camVel[0], z: weatherWind.eye.vz - camVel[2] }, right: [rx / rl, 0, rz / rl], fwd, t: clock.t, cut: clock.cuts });
+        if (S.amount * ak > lensRec.amount) { lensRec.amount = S.amount * ak; lensRec.gx = S.gx; lensRec.gy = S.gy; lensRec.wet = S.wet; }
+      }
       fillLookRecord(wlookBuf.data, lookNow, { aspect: w / h, tanHalf: Math.tan(0.5 * fovDeg * DEG), shade: shadeNow, lens: lensRec, t: clock.t });
       wlookBuf.write(device.queue);
     }

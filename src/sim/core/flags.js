@@ -59,7 +59,6 @@ export const FLAG_TABLE = Object.freeze([
   str('airs', 'capture'),
   str('chillsettle', 'capture'),
   str('cruisecam', 'capture'),
-  opt('coursecam', 'capture'),
   opt('autoplay', 'capture'),
   opt('brief', 'capture'),
   str('racet', 'capture'),

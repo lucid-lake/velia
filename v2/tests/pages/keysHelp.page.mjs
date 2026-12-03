@@ -76,12 +76,12 @@ try {
     return { tabs: [...pg.querySelectorAll('[role=tab]')].map((t) => t.dataset.tab), rows: [...(tp ?? pg).querySelectorAll('[data-row]')].map((r) => r.dataset.row), over: b.scrollHeight - b.clientHeight, tpOver: tp ? tp.scrollHeight - tp.clientHeight : 0, footIn: tab !== 'keys' || (foot && foot.bottom <= c.bottom + 1) }; }, tab);
   const k = await fit('keys');
   check(JSON.stringify(k.tabs) === JSON.stringify(['keys', 'cruise', 'tessie', 'hand', 'pro']), `Keys: the tabs, Tessie's on a desktop (playTessie) (${k.tabs.join(' ')})`);
-  check(['steer', 'tack', 'gybe', 'points', 'auto', 'sheets', 'furl', 'engine', 'throttle', 'neutral', 'anchor', 'view', 'bino', 'fold', 'chart', 'switch', 'menu'].every((r) => k.rows.includes(r)), `Keys: the lean rows, G the gybe, 1–5 the points of sail, T the activity switch under Tools (${k.rows.join(' ')})`);
+  check(['steer', 'tack', 'gybe', 'points', 'auto', 'sheets', 'furl', 'engine', 'throttle', 'neutral', 'anchor', 'view', 'photo', 'bino', 'fold', 'chart', 'switch', 'menu'].every((r) => k.rows.includes(r)), `Keys: the lean rows, G the gybe, 1–5 the points of sail, T the activity switch under Tools (${k.rows.join(' ')})`);
   check(!['jib', 'chase', 'reef', 'wing', 'moor', 'log', 'vhf', 'sound', 'cruise', 'hints', 'held', 'list', 'wind'].some((r) => k.rows.includes(r)), 'Keys: none of the removed rows');
   check(k.over <= 1 && k.footIn, `Keys: no scroll at 1280 × 720, the foot inside the card (${JSON.stringify({ over: k.over, footIn: k.footIn })})`);
   await page.click('#lk-load .pg.on [data-tab=cruise]'); await page.waitForTimeout(200);
   const cr = (await fit('cruise')).rows;
-  check(cr.includes('c-cam') && !cr.includes('c-above') && !cr.includes('c-photo'), `Keys › Cruise: its keys, no V (the Above camera went), no P (${cr.join(' ')})`);
+  check(cr.includes('c-cam') && !cr.includes('c-above') && cr.includes('photo'), `Keys › Cruise: its keys, no V (the Above camera went), P is Photo (${cr.join(' ')})`);
   await page.click('#lk-load .pg.on [data-tab=tessie]'); await page.waitForTimeout(200);
   const ts = await fit('tessie');
   check(['t-swim', 't-dash', 't-bite', 't-updown', 't-view'].every((r) => ts.rows.includes(r)) && !ts.rows.includes('t-swap') && ts.over <= 1, `Keys › Tessie: her keys (T is the switch's, on the Sail tab), no scroll (${ts.rows.join(' ')}, over ${ts.over})`);

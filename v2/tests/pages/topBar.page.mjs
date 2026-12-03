@@ -1,12 +1,13 @@
 // The top bar on a live v2 page (v2/ui/topBar.js): the new bar by default (owner, 2026-11-15):
-//   Sail     Menu · Full │ Cruise ⇄ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it), no Setup, no Music, no
+//   Sail     Menu · Full · Photo │ Cruise ⇄ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it), no Setup, no Music, no
 //            Wind / Weather / clock buttons; Full right after Menu; the mode button reads where it goes (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
 //            changes the world as the old buttons did (a time cut, the wind's level, the weather, the music's pause and next);
 //            Escape closes the sheet; the music's ] key still skips
 //   Cruise   Menu · Full · Photo │ Sail ⇄ │ Auto ▾ │ Conditions: no Take the helm, no Locker; the camera menu lists Auto · Cinematic ·
 //            Chase · Helm · Action only (no Glasses, no Photo) and picks; C loops the five; Photo (Full's style) takes a clean frame;
 //            no VHF switch in the sheet (the radio speaks by itself)
-//   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, (Cruise: Photo,) the mode button, the view and
+//   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, the mode button, the view and Conditions (no Photo: a phone has
+//            neither the button nor the function, src/core/features.js 'photo');
 //            Conditions; no dev label and no key hints; Cruise's camera menu the five cameras; nothing with words or an icon drawn over or
 //            under the bar's box, with a 47 px notch too
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
@@ -27,6 +28,26 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+// Photo, in Sail and in Cruise on a desktop: Full's style (the same class, an icon and its word), right after Full; a click and the P key each
+// take a clean frame (the UI hidden, a PNG saved)
+async function photoChecks(page, name) {
+  const ph = await page.evaluate(() => { const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()); const f = v?.querySelector('.xt[data-x=fullscreen]'), p = v?.querySelector('.xt[data-x=photo]'); if (!f || !p) return null;
+    const cs = (n) => { const c = getComputedStyle(n); return `${c.height}|${c.fontSize}|${c.fontWeight}|${c.color}|${c.borderRadius}`; };
+    return { next: f.nextElementSibling === p, cls: p.className === f.className, icon: !!p.querySelector('svg'), word: p.querySelector('.w')?.textContent.trim(), same: cs(p) === cs(f), fr: f.getBoundingClientRect().right, pl: p.getBoundingClientRect().left }; });
+  check(ph?.next && ph.cls && ph.icon && ph.word === 'Photo' && ph.same && ph.pl >= ph.fr - 1, `${name}: Photo right after Full, in Full's style (an icon and its word) (${JSON.stringify(ph)})`);
+  for (const how of ['click', 'P']) {
+    const arm = () => page.evaluate(() => { const H = document.documentElement; window.__ph = { hid: false, saved: null, a: HTMLAnchorElement.prototype.click };
+      window.__ph.mo = new MutationObserver(() => { if (H.classList.contains('lk-photo')) window.__ph.hid = true; }); window.__ph.mo.observe(H, { attributes: true, attributeFilter: ['class'] });
+      HTMLAnchorElement.prototype.click = function () { window.__ph.saved = this.download || 'x'; }; });
+    await arm();
+    if (how === 'click') await page.evaluate(() => [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()).querySelector('.xt[data-x=photo]').click());
+    else await page.keyboard.press('KeyP');
+    await page.waitForTimeout(1500);
+    const shot = await page.evaluate(() => { HTMLAnchorElement.prototype.click = window.__ph.a; window.__ph.mo.disconnect(); return { hid: window.__ph.hid, saved: window.__ph.saved }; });
+    check(shot.hid && /\.png$/.test(shot.saved ?? ''), `${name}: ${how === 'P' ? 'the P key' : 'Photo'} takes a clean frame (the UI hidden, a PNG) (${JSON.stringify(shot)})`);
+    await page.waitForTimeout(700);
+  }
+}
 async function open(query, mode, { w = 1280, h = 800, phone = false, sat = 0 } = {}) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
   if (sat) await page.addInitScript((s) => document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = `:root{--lk-sat:${s}px!important}`; document.head.appendChild(st); }), sat);   // a notch (env() is 0 headless)
@@ -88,7 +109,8 @@ try {
     const { page, errors } = await open('hour=14.3', 'sail');
     await wake(page);
     const b = await bar(page);
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']), `Sail: Menu · Full · the activity (Sail) · Cruise · the camera ▾ · Conditions (${b?.items.join(' · ')})`);
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond']), `Sail: Menu · Full · Photo · the activity (Sail) · Cruise · the camera ▾ · Conditions (${b?.items.join(' · ')})`);
+    await photoChecks(page, 'Sail');
     check(!b.items.includes('settings') && !b.items.includes('sound') && !b.items.includes('wind') && !b.items.includes('weather') && !b.items.includes('clock'), 'Sail: no Setup, Music, Wind, Weather or clock button on the bar');
     check(/^Conditions · 14:1\d · \d+ kn [NESW]{1,2} · Clear/.test(b.pill ?? ''), `the pill reads the world now, the page's Clear ("${b.pill}")`);
     {
@@ -197,17 +219,7 @@ try {
     await wake(page);
     const b = await bar(page);
     check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · Photo · the activity (Sail) · Cruise (lit) · the view · Conditions (${b?.items.join(' · ')})`);
-    {   // Photo: Full's style (the same class, an icon and its word), right after Full
-      const ph = await page.evaluate(() => { const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()); const f = v?.querySelector('.xt[data-x=fullscreen]'), p = v?.querySelector('.xt[data-x=photo]'); if (!f || !p) return null;
-        const cs = (n) => { const c = getComputedStyle(n); return `${c.height}|${c.fontSize}|${c.fontWeight}|${c.color}|${c.borderRadius}`; };
-        return { next: f.nextElementSibling === p, cls: p.className === f.className, icon: !!p.querySelector('svg'), word: p.querySelector('.w')?.textContent.trim(), same: cs(p) === cs(f), fr: f.getBoundingClientRect().right, pl: p.getBoundingClientRect().left }; });
-      check(ph?.next && ph.cls && ph.icon && ph.word === 'Photo' && ph.same && ph.pl >= ph.fr - 1, `Cruise: Photo right after Full, in Full's style (an icon and its word) (${JSON.stringify(ph)})`);
-      const shot = await page.evaluate(async () => { const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility()); const H = document.documentElement; let hid = false;
-        const mo = new MutationObserver(() => { if (H.classList.contains('lk-photo')) hid = true; }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
-        const a = HTMLAnchorElement.prototype.click; let saved = null; HTMLAnchorElement.prototype.click = function () { saved = this.download || 'x'; };
-        v.querySelector('.xt[data-x=photo]').click(); await new Promise((ok) => setTimeout(ok, 1500)); HTMLAnchorElement.prototype.click = a; mo.disconnect(); return { hid, saved }; });
-      check(shot.hid && /\.png$/.test(shot.saved ?? ''), `Cruise: Photo takes a clean frame (the UI hidden, a PNG) (${JSON.stringify(shot)})`);
-    }
+    await photoChecks(page, 'Cruise');
     check(b.words.filter((w) => w === 'Sail').length === 1 && b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: one Sail (the activity), Cruise lit as a toggle (${b.words.join(' · ')})`);
     check(await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).some((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true')), 'Cruise: the Cruise button lit (pressed)');
     check(b.words.includes('Auto') && !b.words.includes('Boat'), `Cruise: the camera button reads Auto at the start (${b.words.join(' · ')})`);
@@ -248,8 +260,11 @@ try {
     await page.evaluate(() => dispatchEvent(new Event('resize'))); await page.waitForTimeout(600);
     const b = await bar(page), view = 'views';
     const at = `${mode} ${w}×${h}${sat ? `, a ${sat} px notch` : ''}`;
-    const want = mode === 'cruise' ? ['menu', 'photo', 'mode', view, 'cond'] : ['menu', 'mode', view, 'cond'];
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(want), `${at}: Menu · ${mode === 'cruise' ? 'Photo · ' : ''}Cruise/Sail · the view · Conditions only (${b?.items.join(' · ')})`);
+    const want = ['menu', 'mode', view, 'cond'];   // no Photo on a phone, in either mode
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(want), `${at}: Menu · Cruise/Sail · the view · Conditions only, no Photo (${b?.items.join(' · ')})`);
+    check(await page.evaluate(() => !document.querySelector('.xt[data-x=photo]') && !document.getElementById('lk-photo-css')), `${at}: no Photo button in the page at all`);
+    await page.keyboard.press('KeyP'); await page.waitForTimeout(700);
+    check(await page.evaluate(() => !document.documentElement.classList.contains('lk-photo') && !document.getElementById('lk-photo-css')), `${at}: P does nothing on a phone (no Photo function)`);
     check(b.items.includes('mode') && b.words.concat(b.items).length > 0, `${at}: the mode switch is on the phone's top bar, not in the ⋯ menu`);
     const label = await page.evaluate(() => { const l = document.getElementById('label'); return !!l && l.checkVisibility(); });
     const keys = await page.evaluate(() => /\b[AWSD]\/[AWSD]\b|\bW\/S\b|\bA\/D\b/.test(document.body.innerText));
@@ -263,7 +278,7 @@ try {
       await page.locator('.lk-timepick:not([hidden]) button[data-id=helm]').tap(); await page.waitForTimeout(400);
       check(await page.evaluate(() => window.__velia.m4.views?.view) === 'helm', `${at}: a tap on Helm picks it`);
     }
-    if (mode === 'cruise' && !sat) {   // the phone: the same five cameras, Photo on the bar
+    if (mode === 'cruise' && !sat) {   // the phone: the same five cameras
       await page.locator('.lk-view:not(.off) .xt[data-x=views]').filter({ visible: true }).first().tap(); await page.waitForTimeout(300);
       const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => x.textContent.trim())));
       check(rows.join('|') === 'Auto|Cinematic|Chase|Helm|Action', `${at}: the camera menu lists the five cameras (${rows.join(' | ')})`);

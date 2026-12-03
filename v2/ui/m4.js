@@ -51,7 +51,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
       }).catch((e) => { errors.push(`front door: ${e?.stack ?? e}`); console.error(e); if (!recoverFromChunkError(e)) showLoadFailed(); return null; });   // the card can't be built: one reload, else its Reload line
       // the UI is its own chunk (v1's DOM modules, ≈ 118 kB gzip): loaded beside the first frame, never in its way
       uiReady = Promise.all([import('./sail.js'), settingsP]).then(([{ createSailUi }, settings]) => {
-        ui = createSailUi({ B, windField, clock, cockpit, terrain, canvas, views, exposure, settings, sun, weather, day, music, world });   // world: the chart's kayakers, the practice marks' props (main.js)
+        ui = createSailUi({ B, windField, clock, cockpit, terrain, canvas, views, exposure, settings, sun, weather, day, music, world, afterFrame: (fn) => m4.onAfterFrame(fn) });   // world: the chart's kayakers, the practice marks' props (main.js)
         document.body.classList.add('m4ui');   // Sail's UI is up: no dev label (index.html #label; a comment had swallowed this call since b3b3415d, so the label sat behind the top bar on a noload page)
         if (chartWanted) ui.mountChart();
         front?.wire(ui);
