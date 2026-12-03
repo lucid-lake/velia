@@ -649,13 +649,30 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
     var fshare = mix(m.a.a, ph.forest, top) * (1.0 - snow);
     // Homewood's and Diamond Peak's slopes (towns/format.js SKI_FOREST): a dense stand under the runs' cut (the paint below takes it
-    // back on the runs); no cards stand there, so the canopy keeps the ground the cards' distance curve would hand them
+    // back on the runs); no cards stand there, so the canopy keeps the ground the cards' distance curve would hand them. skiF.x the
+    // stand (the runs, the cards), skiF.y its tone and share (softer at a box among pale hills)
     let skiF = skiForest(p.xz);
-    fshare = mix(fshare, max(fshare, ${SKI_FOREST.share.toFixed(2)} * (1.0 - snow)), skiF);
-    let cardsHere = 1.0 - skiF * (1.0 - canopyIn(p.xz));
+    let fBase = fshare;
+    let fBoost = max(fshare, ${SKI_FOREST.share.toFixed(2)} * (1.0 - snow));
+    fshare = mix(fshare, fBoost, skiF.y);
+    let fPre = fshare;
+    let cardsHere = 1.0 - skiF.x * (1.0 - canopyIn(p.xz));
     A = mix(A, ph.rgb, top);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
-    townsPaint(p, n, fp, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
+    townsPaint(p, n, fp, skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
+    // the stand's granite: outcrops on the ridges (the bake's cavity toward +1), in patches, off the runs; the canopy below
+    // leaves them open
+    var skiRock = 0.0;
+    if (skiF.y > 0.0) {
+      // the ground between the crowns: needle duff and the understory in the stand's shade, not the photo's sunlit brush
+      A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), skiF.y * (1.0 - twRun) * (1.0 - snow));
+      skiRock = skiF.y * (1.0 - twRun) * smoothstep(${SKI_FOREST.rock.ridge.toFixed(2)}, ${(SKI_FOREST.rock.ridge + 0.35).toFixed(2)}, m.n.w + 0.4 * (vnoise(p.xz / 110.0) - 0.5))
+        * smoothstep(${(1 - SKI_FOREST.rock.share).toFixed(2)}, ${(1.2 - SKI_FOREST.rock.share).toFixed(2)}, vnoise(p.xz / 240.0 + vec2f(3.7, 8.1)));
+      A = mix(A, ${v3(ALBEDO.rock)} * (0.75 + 0.45 * vnoise(p.xz / 31.0)), skiRock);
+      fshare *= 1.0 - skiRock;
+    }
+    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
+    let fCut = fshare / max(fPre, 1e-4);
     // M5b: where the forest's cards stand (render/forest.js), the ground between them is the forest floor; the canopy's
     // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve)
     if (TU.forest.w > 0.5) { A = max(A + fshare * forestNear(dist) * cardsHere * (FLOOR - ${v3(ALBEDO.forest)}), vec3f(0.0)); }
@@ -823,8 +840,37 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
         let sinA = max(abs(dot(normalize(F.cam.xyz - p), normalize(m.n.xyz))), 0.05);
         let slant = min(${CANOPY.look.view.k.toFixed(3)} * (1.0 + ${CANOPY.look.view.side.toFixed(3)} * sqrt(max(1.0 - sinA * sinA, 0.0)) / sinA), ${CANOPY.look.view.max.toFixed(3)});
         let nG = normalize(m.n.xyz); let steepG = length(nG.xz) / max(nG.y, 0.05);
-        let cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback} * (1.0 - canopyRock(p.xz, steepG)), cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
-        let wc = cov * (1.0 - fN) * (1.0 - snow);
+        let rockG = 1.0 - canopyRock(p.xz, steepG);
+        var cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
+        // the ski areas' stand fades in by its tone weight on the cover itself, not on the share (a slant view saturates the cover
+        // from a modest share, so a share blend would leave the box's dark shape at any weight)
+        if (skiF.y > 0.0 && skiF.y < 0.999) {
+          let c0 = 1.0 - pow(max(1.0 - mix(fBase * fCut * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);
+          let c1 = 1.0 - pow(max(1.0 - mix(fBoost * fCut * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);
+          cov = mix(c0, c1, skiF.y);
+        }
+        // the ski areas' stand past the grid: a closed fir and pine canopy, broken as a real one is: crowns (9 m), clumps (38 m)
+        // and stands with glades (150 m), each faded to its mean once the pixel's footprint nears its size (no shimmer as the
+        // view turns); thinner on steep faces and the ridges, closed and darker in the gullies, open over the ridges' granite
+        let skiS = skiF.y * (1.0 - inG);
+        var skiCov = 1.0; var skiTone = 1.0;
+        if (skiS > 0.0) {
+          let aC = 1.0 - smoothstep(${SKI_FOREST.fade.crown[0].toFixed(1)}, ${SKI_FOREST.fade.crown[1].toFixed(1)}, fp);
+          let aM = 1.0 - smoothstep(${SKI_FOREST.fade.clump[0].toFixed(1)}, ${SKI_FOREST.fade.clump[1].toFixed(1)}, fp);
+          let aL = 1.0 - smoothstep(${SKI_FOREST.fade.stand[0].toFixed(1)}, ${SKI_FOREST.fade.stand[1].toFixed(1)}, fp);
+          // crowns: dark discs on the lighter gaps between them (a sharpened noise), clumps and glades: soft
+          var nC = 0.0; if (aC > 0.0) { nC = (smoothstep(0.25, 0.75, vnoise(p.xz / 8.0)) - 0.5) * aC; }
+          var nM = 0.0; if (aM > 0.0) { nM = (smoothstep(0.15, 0.85, vnoise(p.xz / 30.0 + vec2f(5.3, 1.9))) - 0.5) * aM; }
+          let nL = (vnoise(p.xz / 130.0 + vec2f(2.1, 7.7)) - 0.5) * aL;
+          let cav = m.n.w;
+          let dens = ${SKI_FOREST.clump.base.toFixed(2)} + ${SKI_FOREST.clump.crown.toFixed(2)} * nC + ${SKI_FOREST.clump.clump.toFixed(2)} * nM + ${SKI_FOREST.clump.stand.toFixed(2)} * nL
+            - ${SKI_FOREST.clump.gully.toFixed(2)} * cav - ${SKI_FOREST.clump.steep.toFixed(2)} * smoothstep(0.5, 1.1, steepG);
+          skiCov = mix(1.0, saturate(dens) * (1.0 - skiRock), skiS);
+          // the crowns' shade (a crown darker than the gap beside it), the gullies' (a gully's stand in its own shade, a ridge's
+          // crowns lit)
+          skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
+        }
+        let wc = cov * skiCov * (1.0 - fN) * (1.0 - snow);
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)
@@ -837,10 +883,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
           Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
-          // the ski areas' stand past the grid: a closed fir and pine canopy, darker than the open blanket, its crowns' grain while
-          // a pixel is under a few metres (the shade between 7 m crowns)
-          let skiS = skiF * (1.0 - inG);
-          if (skiS > 0.0) { let cw = 1.0 - smoothstep(2.0, 9.0, fp); Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * (1.0 + (vnoise(p.xz / 7.0) - 0.5) * ${SKI_FOREST.crown.toFixed(2)} * cw), skiS); }
+          // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
+          if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
           let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
           let Ec = sC + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)

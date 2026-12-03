@@ -106,10 +106,17 @@ the region's id, or `bay`):
 - **Homewood's and Diamond Peak's stand** (`towns/format.js SKI_FOREST`, `skiForest` in `towns/wgsl.js`): both stand outside
   every forest box, where the far canopy is the blanket from the cover's forest share, and the 30 m land cover and the 32 m photo
   read their mixed fir and pine as brush, so the runs showed as stripes on bare hills. Inside two boxes (to the lake at Homewood,
-  a 1.4 km warped rim) the share is raised to 0.95 before the runs' paint cuts it, the canopy keeps the ground the cards' distance
-  curve would take (no cards stand there), its colour × 0.7 with a 7 m crown grain near the eye; the runs there are meadow, not
-  bare rock (no granite lift), and their paint × `SKI_RUN.shade` (a dull tan-green). Shader-only: no buffer, both variants;
-  Heavenly and every start are outside the boxes (`v2/tests/towns.test.mjs`).
+  a 1.4 km warped rim) the share is raised to 0.95 before the runs' paint cuts it, and the canopy keeps the ground the cards'
+  distance curve would take (no cards stand there). `skiForest` (once a pixel) returns the stand's weight (the runs' edge, the
+  cards) and its tone weight (`skiToneW`: a box row's `out` m of fade past the rim and its `toneK` cap; Diamond Peak, among pale
+  hills, 2.4 km and 0.5, so it reads as darker hills, not a rectangle); the tone weight blends the canopy's cover itself (a slant
+  view saturates the cover from a modest share). The canopy there is broken like a real one (`clump`): crowns at 8 m, clumps at
+  30 m, stands and glades at 130 m, each faded to its mean by the pixel's footprint (`fade`; a 10-frame yaw pan at Homewood 3 km
+  shows no more frame-to-frame change than main), thinner on steep faces, closed and darker in the bake's gullies, granite
+  outcrops on its ridges (`rock`), the ground between the crowns duff (`floor`). The runs there are meadow, not bare rock (no
+  granite lift), their paint × `SKI_RUN.shade` by the tone weight (a muted green-tan a step lighter than the stand) over a
+  narrower edge ramp (`SKI_RUN.edge`). Shader-only: no buffer, both variants; Heavenly and every start are outside both weights
+  (`v2/tests/towns.test.mjs`).
 - **The rocks' box** (`terrain/rocks-rules.js ROCK_BOXES`, `rocksFor(levelKey)` → `{ box, cols, slots, inland, wgsl }`): the
   shore rocks, the slope rocks and the bed's stones (`render/rocks.js bedGridsFor(box)`, `bedWindow(discs, grids, box)`) run
   over the south level's box (530 k slots, the bay's 315 k; the bed's 6.65 M, the bay's 2.6 M; one-off scatters). The south

@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask, skiForestW, SKI_FOREST } from '../towns/format.js';
+import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask, skiForestW, skiToneW, SKI_FOREST } from '../towns/format.js';
 import { SHORE_REGION } from '../../src/shoreline-layout.js';
 import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, MIRROR } from '../render/towns.js';
 import { decodeLights } from '../sim/night.js';
@@ -138,10 +138,19 @@ test('the ski areas\' stand: every run cell at Homewood and Diamond Peak wholly 
     assert.ok(runs > 300, `${runs} run cells at ${name}`);
     assert.ok(worst > 0.99, `${name}'s runs: the stand's least weight ${worst.toFixed(3)}`);
   }
-  let heavenly = 0; for (let x = 13500; x < 19200; x += 50) for (let z = -1700; z < 4700; z += 50) heavenly = Math.max(heavenly, skiForestW(x, z, 1));
+  let heavenly = 0; for (let x = 13500; x < 19200; x += 50) for (let z = -1700; z < 4700; z += 50) heavenly = Math.max(heavenly, skiForestW(x, z, 1), skiToneW(x, z, 1));
   assert.equal(heavenly, 0, 'Heavenly keeps its cards and canopy grid');
-  // Fannette, Lakeside Marina, Off Ski Run, Emerald Bay's mouth, Tahoe City, Sand Harbor, Zephyr Cove
-  for (const [x, z] of [[210, 50], [11500, -700], [11800, -875], [2600, -900], [-3500, -24000], [14300, -27175], [12450, -6050]]) assert.equal(skiForestW(x, z, 1), 0, `${x}, ${z}`);
+  // Fannette, Lakeside Marina, Off Ski Run, Emerald Bay's mouth, Tahoe City, Sand Harbor, Zephyr Cove: neither the stand nor its
+  // outer fade reaches them
+  for (const [x, z] of [[210, 50], [11500, -700], [11800, -875], [2600, -900], [-3500, -24000], [14300, -27175], [12450, -6050]]) {
+    assert.equal(skiForestW(x, z, 1), 0, `${x}, ${z}`);
+    assert.equal(skiToneW(x, z, 1), 0, `${x}, ${z}: the tone`);
+  }
+  // the tone: Homewood's the stand's own; Diamond Peak's capped (pale hills round it) and fading in from past the rim
+  assert.equal(skiToneW(-6000, -13000), skiForestW(-6000, -13000));
+  const [, , , , outDp, kDp] = SKI_FOREST.boxes[1];
+  assert.ok(kDp < 1 && Math.abs(skiToneW(16000, -33400) - kDp) < 1e-9, 'Diamond Peak inside: the cap');
+  assert.ok(skiToneW(12800 - outDp / 2, -33400) > 0 && skiForestW(12800 - outDp / 2, -33400) === 0, 'Diamond Peak: the tone fades in past the rim');
   assert.ok(SKI_FOREST.share > 0.9 && SKI_FOREST.share <= 1);
 });
 
