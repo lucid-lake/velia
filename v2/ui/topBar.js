@@ -2,8 +2,8 @@
 // for one release. It re-lays v1's bar
 // (src/ui/viewSwitch.js, frozen) from the v2 side, as v2 patches v1 elsewhere: the same buttons and menus, moved and parked, never
 // rewritten. Five things, left to right, by how often a player reaches for them:
-//   Sail     Menu · Full │ Cruise ⇄ │ Boat | Helm │ Conditions ▾
-//   Cruise   Menu · Full │ Sail ⇄ │ Boat ▾ │ Conditions ▾   (the camera on screen; Boat at the start, Cinematic last: owner 2026-11-15)
+//   Sail     Menu · Full │ Sail ⊛ │ Cruise ⇄ │ Boat | Helm │ Conditions ▾   (Sail ⊛: the activity button, ui/activityWheel.js)
+//   Cruise   Menu · Full │ Sail ⊛ │ Cruise ⇄ (lit) │ Boat ▾ │ Conditions ▾   (the camera on screen; Boat at the start, Cinematic last: owner 2026-11-15)
 // The mode button (owner, 2026-11-18: Menu and Esc open the chart now, so the Chart button went) is labelled with where it takes you
 // and switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.
 // Parked (in the DOM, hidden, their keys and code untouched): Setup (the Menu card's Setup row), Music, Wind, Weather, the clock (all in
@@ -83,6 +83,22 @@ const CSS = `
 .lk-view.nb .xt[data-x=cond] .nt{width:round(1.05em,1px);height:round(1.05em,1px)}
 .lk-view.nb .xt[data-x=mode][hidden],.lk-view.nb .dv[hidden]{display:none!important}
 .lk-view.nb .xt[data-x=mode] svg{width:1.15em;height:1.15em}
+.lk-view.nb .xt[data-x=mode].on,.lk-view.nb .xt[data-x=mode].on:hover{background:rgb(var(--lk-amber,247 192 96));color:rgb(var(--lk-brand-navy,28 35 64))}   /* Cruise on: a lit button (amber: an on state), never the camera switch's cream thumb */
+/* the camera switch: one rounded track led by a camera icon, the chosen view on a cream thumb that slides (Sail: Boat | Helm, a
+   radiogroup "Camera"; Cruise: the track holds the camera on screen and opens its menu) */
+.lk-view.nb .pill.cam,.lk-view.nb .xt.camt{position:relative;display:inline-flex;align-items:center;gap:0;padding:3px 3px 3px 0;border-radius:999px;background:rgb(255 255 255 / .07);box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(255 255 255 / .28)}
+.lk-view.nb .pill.cam .ci,.lk-view.nb .xt.camt .ci{display:inline-flex;align-items:center;padding:0 .45em 0 .7em;opacity:.8}
+.lk-view.nb .pill.cam .ci svg,.lk-view.nb .xt.camt .ci svg{width:1.05em;height:1.05em;fill:none;stroke:currentColor;stroke-width:1.7px;stroke-linecap:round;stroke-linejoin:round}
+.lk-view.nb .pill.cam .thumb{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:999px;background:var(--lk-chrome-ink);transition:transform .18s cubic-bezier(.2,0,0,1),width .18s cubic-bezier(.2,0,0,1);pointer-events:none}
+.lk-view.nb .pill.cam .seg{position:relative;z-index:1;background:none!important;box-shadow:none!important;opacity:1;border-radius:999px;padding:0 .8em;transition:color .18s}
+.lk-view.nb .pill.cam .seg svg{display:none}
+.lk-view.nb .pill.cam .seg:not(.on){color:var(--lk-chrome-ink);opacity:.78}
+.lk-view.nb .pill.cam .seg:not(.on):hover{opacity:1}
+.lk-view.nb .pill.cam .seg.on{color:var(--lk-chrome-bg)}
+.lk-view.nb .xt.camt > svg:not(.cis){display:none}
+.lk-view.nb .xt.camt .w{display:inline-flex;align-items:center;height:calc(100% - 0px);padding:0 .8em;border-radius:999px;background:var(--lk-chrome-ink);color:var(--lk-chrome-bg)}
+.lk-view.nb .xt.camt .cv{margin:0 .3em 0 .35em;opacity:.75;font-size:.8em}
+@media (prefers-reduced-motion:reduce){.lk-view.nb .pill.cam .thumb{transition:none}}
 /* the sheet: four sections in the pill's order (sky → water → ear), one control style each, equal spacing, each header's value right */
 .lk-cond{--hair:rgb(255 255 255 / .16);--edge:rgb(255 255 255 / .26);--seg-h:32px;
   position:absolute;top:calc(100% + .5em);z-index:8;box-sizing:border-box;width:min(392px,calc(100vw - 16px));max-height:calc(100dvh - var(--lk-edge-gap,12px) - 56px);overflow:auto;
@@ -180,8 +196,8 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   const menuBtn = q('.mn'), fsBtn = q('.xt[data-x=fullscreen]'), where = q('.pill') ?? q('.xt[data-x=views]');
   const mk = (html) => { const t = doc.createElement('span'); t.innerHTML = html; return t.firstElementChild; };
   const dv = () => mk('<span class="dv"></span>');
-  // the mode button: the word is where it takes you ("Cruise" in Sail, "Sail" in Cruise), a swap glyph beside it (no key: ` went)
-  const modeBtn = mk(`<button type="button" class="xt" data-x="mode" aria-label="Switch to Cruise">${svg(SWAP)}<span class="w">Cruise</span></button>`);
+  // the mode button: Cruise, a toggle (lit while cruising; a press in Cruise returns to Just sail), a swap glyph beside it (no key: ` went)
+  const modeBtn = mk(`<button type="button" class="xt" data-x="mode" aria-pressed="false" aria-label="Cruise">${svg(SWAP)}<span class="w">Cruise</span></button>`);
   const modeDv = dv();
   // sky → water → ear: the time, the weather beside it, the wind, the note only while music plays; no caret (the pill is the button,
   // aria-expanded says the sheet is open)
@@ -190,6 +206,26 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // Menu · Full │ Chart │ the view │ Conditions
   const order = [menuBtn, fsBtn, ...(swap ? [modeDv, modeBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);
   for (const n of order) lay.appendChild(n);
+  // the camera switch (Sail's Boat | Helm, Cruise's camera button): reads as a camera, not an activity
+  const CAM = '<svg class="cis" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h3l1.6-2.3h7.8l1.6 2.3h3v10h-17z"/><circle cx="12" cy="13.3" r="3.4"/></svg>';
+  const camPill = lay.querySelector('.pill');
+  let thumb = null;
+  if (camPill) {
+    camPill.classList.add('cam'); camPill.setAttribute('role', 'radiogroup'); camPill.setAttribute('aria-label', 'Camera');
+    camPill.insertAdjacentHTML('afterbegin', `<span class="ci" aria-hidden="true">${CAM}</span><span class="thumb" aria-hidden="true"></span>`);
+    thumb = camPill.querySelector('.thumb');
+    for (const sg of camPill.querySelectorAll('.seg')) sg.setAttribute('role', 'radio');
+  }
+  const camBtn = lay.querySelector('.xt[data-x=views]');
+  if (camBtn) { camBtn.classList.add('camt'); camBtn.insertAdjacentHTML('afterbegin', `<span class="ci" aria-hidden="true">${CAM}</span>`); camBtn.insertAdjacentHTML('beforeend', '<span class="cv" aria-hidden="true">▾</span>'); }
+  let thumbKey = '';
+  const paintCam = () => {
+    if (!thumb) return;
+    const on = camPill.querySelector('.seg.on'); if (!on || !on.offsetWidth) return;
+    for (const sg of camPill.querySelectorAll('.seg')) sg.setAttribute('aria-checked', String(sg === on));
+    const k = `${on.offsetLeft}|${on.offsetWidth}`; if (k === thumbKey) return; thumbKey = k;
+    thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  };
   const tips = sharedTips(doc);
   for (const b of [modeBtn, condBtn]) tips.add(b, { side: 'down' });
   const eaten = (b) => !!tips.consumed?.(b);
@@ -202,10 +238,14 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     const show = swap.show ? !!swap.show() : true, to = swap.to?.() ?? 'cruise', k = `${show}|${to}`;
     if (k === modeKey) return;
     modeKey = k;
-    const name = to === 'sail' ? 'Sail' : 'Cruise';
+    // Cruise is a toggle that keeps its name: lit (the Boat | Helm pill's selected look) while cruising, a press back to Just sail; the bar's
+    // activity button (ui/activityWheel.js) already says Sail, so no button here reads Sail
+    const on = to === 'sail';
     modeBtn.hidden = modeDv.hidden = !show;   // a race: not shown
-    modeBtn.querySelector('.w').textContent = name;
-    modeBtn.setAttribute('aria-label', `Switch to ${name}`); modeBtn.dataset.tip = `Switch to ${name}, same boat, same place`; modeBtn.dataset.to = to;
+    modeBtn.querySelector('.w').textContent = 'Cruise';
+    modeBtn.classList.toggle('on', on); modeBtn.setAttribute('aria-pressed', String(on));
+    modeBtn.setAttribute('aria-label', on ? 'Cruise on: press for Just sail' : 'Cruise');
+    modeBtn.dataset.tip = on ? 'Cruise is on: press to sail her yourself' : 'Cruise: the autopilot sails, same boat, same place'; modeBtn.dataset.to = to;
   };
 
   // ---- the sheet ----
@@ -362,7 +402,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     el: sheet, pill: condBtn, mode: modeBtn, order: () => [...lay.children].filter((n) => n.matches('button,.pill')).map((n) => n.dataset.x ?? (n.classList.contains('pill') ? 'view' : n.classList.contains('mn') ? 'menu' : '?')),
     open, close, get isOpen() { return !sheet.hidden; }, paint,
     update(dt) {
-      unsqueeze();
+      unsqueeze(); paintCam();
       if (el.classList.contains('off')) close();
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },

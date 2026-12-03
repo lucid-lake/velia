@@ -103,6 +103,16 @@ try {
         check(on.parts.at(-1) === 'note' && !off.parts.includes('note'), `the note only while music plays (playing: ${on.parts.join(' · ')}; paused: ${off.parts.join(' · ')})`);
       }
     }
+    // the camera switch: one track, a camera icon, a radiogroup "Camera"; the cream thumb sits under the chosen view and slides with C
+    const cam = () => page.evaluate(() => { const p = [...document.querySelectorAll('.lk-view .pill.cam')].find((x) => x.checkVisibility()); if (!p) return null; const t = p.querySelector('.thumb').getBoundingClientRect(), on = p.querySelector('.seg.on').getBoundingClientRect();
+      return { role: p.getAttribute('role'), label: p.getAttribute('aria-label'), icon: !!p.querySelector('.ci svg'), on: p.querySelector('.seg.on').textContent.trim(), checked: [...p.querySelectorAll('.seg[aria-checked=true]')].map((x) => x.textContent.trim()), under: Math.abs(t.left - on.left) <= 2 && Math.abs(t.width - on.width) <= 2 }; });
+    const c1 = await cam();
+    check(c1?.role === 'radiogroup' && c1.label === 'Camera' && c1.icon && c1.on === 'Boat' && c1.checked.join() === 'Boat' && c1.under, `the camera switch: a radiogroup "Camera" led by a camera icon, the thumb under Boat (${JSON.stringify(c1)})`);
+    await page.keyboard.press('KeyC'); await page.waitForTimeout(700);
+    const c2 = await cam();
+    check(c2?.on === 'Helm' && c2.checked.join() === 'Helm' && c2.under, `C: the thumb slides to Helm (${JSON.stringify(c2)})`);
+    await page.keyboard.press('KeyC'); await page.waitForTimeout(700);
+    check(await page.evaluate(() => { const m = [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].find((x) => x.checkVisibility()); const a = [...document.querySelectorAll('.lk-view .xt[data-x=act]')].find((x) => x.checkVisibility()); return !!m && !!a && !m.closest('.cam') && !a.closest('.cam') && m.getAttribute('role') !== 'radio'; }), 'the Cruise toggle and the activity button are buttons outside the camera switch');
     // the mode button reads where it goes (owner, 2026-11-18); no Chart button (Menu and Esc open the chart)
     check(b.words.includes('Cruise') && !b.words.includes('Chart') && !b.items.includes('chart'), `Sail: the button reads Cruise, no Chart button (${b.words.join(' · ')})`);
     // the sheet: open, each control, close
@@ -176,8 +186,9 @@ try {
     const { page, errors } = await open('', 'cruise');
     await wake(page);
     const b = await bar(page);
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · the activity (Sail) · Sail · the view · Conditions (${b?.items.join(' · ')})`);
-    check(b.words.includes('Sail') && !b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: the button reads Sail (${b.words.join(' · ')})`);
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · the activity (Sail) · Cruise (lit) · the view · Conditions (${b?.items.join(' · ')})`);
+    check(b.words.filter((w) => w === 'Sail').length === 1 && b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: one Sail (the activity), Cruise lit as a toggle (${b.words.join(' · ')})`);
+    check(await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).some((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true')), 'Cruise: the Cruise button lit (pressed)');
     check(b.words.includes('Boat') && !b.words.includes('Cinematic'), `Cruise: the view button reads Boat at the start (owner, 2026-11-15: Cinematic last) (${b.words.join(' · ')})`);
     check(!b.words.includes('Take the helm') && !b.items.includes('take') && !b.items.includes('locker'), `Cruise: no Take the helm, no Locker (${b.words.join(' · ')})`);
     await click(page, '.xt[data-x=views]');
