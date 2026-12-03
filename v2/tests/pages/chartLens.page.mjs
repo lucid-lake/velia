@@ -26,7 +26,7 @@ await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&chartground=webp&te
 await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services?.get('liveChart')?.shown, null, { timeout: 240000 });
 await page.waitForTimeout(1500);
 const lc = (f, a) => page.evaluate(f, a);
-const st = () => lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'); const s = c.state; return { ...s, pills: [...document.querySelectorAll('.lk-livechart .lkc-layers button[data-layer]')].map((b) => b.textContent) }; });
+const st = () => lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'); const s = c.state; return { ...s, pills: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-layer]')].map((b) => b.getAttribute('aria-label')) }; });
 const SAIL_WORDS = ['Start here', 'Set as target', 'Anchor here', 'Start a race here', 'Sail here', 'Plan route', 'Be Tessie'];
 
 let s = await st();
@@ -60,6 +60,14 @@ if (note) {
   await page.mouse.move(at.x + 800, at.y + 640);   // off the note, clear of the map's edge bands (a rest at an edge pans the map)
 }
 
+{   // the layers switch in her lens: Sightings shows her notes alone (no card), a second tap on it ends it
+  const sw = () => lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return { layers: c.ux.layers, card: c.state.card, checked: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[aria-checked=true]')].map((b) => b.dataset.layer), notes: c.state.notes.filter((t) => t.shown).length }; });
+  await page.click('.lk-livechart .lkc-lsw button[data-layer=seen]'); await page.waitForTimeout(900);
+  const a = await sw();
+  await page.click('.lk-livechart .lkc-lsw button[data-layer=seen]'); await page.waitForTimeout(400);
+  const b = await sw();
+  check(a.layers.join() === 'seen' && a.checked.join() === 'seen' && !a.card && a.notes >= 1 && b.layers.length === 2 && b.checked.length === 0, `switch: Sightings shows her notes alone, no card; a second tap returns the normal view (${JSON.stringify(a)} → ${JSON.stringify(b)})`);
+}
 await lc(() => window.__velia.m4.ui.services.get('liveChart').select('bp-narrows')); await page.waitForTimeout(300);
 const card = await lc(() => ({ ...window.__velia.m4.ui.services.get('liveChart').state.card, text: document.querySelector('.lk-livechart .lkc-card').innerText }));
 check(card.name === 'The narrows' && card.action === 'Dive in here' && /m of water/.test(card.text), `card: her dive spot reads "Dive in here" (${JSON.stringify(card)})`);
@@ -76,12 +84,8 @@ await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('hub-boa
 s = await st();
 check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Choose Sail picks Sail on the panel and glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
 
-await page.click('.lk-livechart .lkc-lyb'); await page.waitForTimeout(400);   // the Layers button: its popover's foot is the legend
-s = await st();
-const drawn = new Set(s.pois.map((p) => p.kind));
-check(Array.isArray(s.legend) && s.legend.length >= 1 && s.legend.length <= drawn.size + 2 && (drawn.has('anchorage') === s.legend.includes('An anchorage')), `legend: only what is drawn (${s.legend?.join(' · ')}; drawn ${[...drawn].join(', ')})`);
-await page.click('.lk-livechart .lkc-lyb'); await page.waitForTimeout(200);
-check((await st()).legend === null, 'legend: the Layers button folds it again');
+// no legend on the map (2026-12-02): the layers switch's choices are named by their words
+check(s.legend === null && await lc(() => !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-legend')), 'switch: no legend panel and no popover on the map');
 
 // in play as Tessie
 await page.click('#lk-load button[data-vb=tessie]'); await page.waitForTimeout(1200);

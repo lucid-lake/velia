@@ -3,17 +3,17 @@
 //   cursor    the system crosshair is the map's pointer (no grab hand at rest), the hand only while a drag holds it; no drawn crosshair:
 //             the reading sits beside the pointer with no lag, and reads a point within 22 px
 //   edge      the map moves while the mouse rests at its edge (edgePan.js): the panel always open at 300 px; a hand crossing the west
-//             band to the panel moves nothing; none over the Layers button; the right edge moves it east with a chevron cursor; resting in the
+//             band to the panel moves nothing; none over the layers switch; the right edge moves it east with a chevron cursor; resting in the
 //             west band (just right of the panel) moves it west; the phone has none
 //   wake      a short sail leaves a wake; Setup › Sail › your wake › forget clears it; reload voyages: only the last 3 are kept and drawn
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
-//   layers    one round Layers button tops the + / − column (their size, tinted to land or water under it); Enter opens its popover
-//             (focus inside, toggles with aria-checked, the legend at its foot), Esc folds it; no bar over the map
-//   where to  the popover's toggles are Birthplaces · Anchorages; a toggle shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
+//   layers    one vertical switch tops the + / − column (its width, tinted to land or water under it): a radiogroup, the arrows move,
+//             Enter picks, Esc clears; no bar over the map
+//   where to  the switch's choices are Birthplaces · Anchorages; a choice shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
 //             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
 //   water     a click on open water opens its card (Sail here, Plan route) and the menu stays open; Sail here sets Sail's
 //             mark and NAV sails to it; Plan route and Make this the destination draw the route (the panel lists it); on land both refuse
-//   phone     the same Layers button (44 px) opens the same popover inside the box; a toggle works
+//   phone     the same switch (44 px wide) in the same place; a choice works
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -74,29 +74,34 @@ const openMenu = async (page) => {
   await wait(page, 900);
 };
 const closeMenu = async (page) => { await page.evaluate(() => window.__velia.m4.ui.services.get('menu')?.close?.()); await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 15000 }).catch(() => {}); await wait(page, 400); };
-// the Layers popover (the button over + and −): open it, then a row
-const openLayers = async (page) => { if (await page.evaluate(() => document.querySelector('.lk-livechart .lkc-lyb')?.getAttribute('aria-expanded') !== 'true')) { await page.click('.lk-livechart .lkc-lyb'); await wait(page, 200); } };
-const pick = async (page, id) => { await openLayers(page); await page.click(`.lk-livechart .lkc-layers button[data-layer=${id}]`); };
-const escCard = async (page) => { for (let i = 0; i < 3 && (await lc(page)).card; i++) { await page.keyboard.press('Escape'); await wait(page, 200); } };   // Esc folds the popover first, then closes the card
+// the layers switch (one vertical switch over + and −): a tap on a choice; Esc clears the card (the switch's own Esc only with focus on it)
+const pick = async (page, id) => { await page.click(`.lk-livechart .lkc-lsw button[data-layer=${id}]`); };
+const escCard = async (page) => { await page.evaluate(() => document.querySelector('.lk-livechart')?.focus()); for (let i = 0; i < 3 && (await lc(page)).card; i++) { await page.keyboard.press('Escape'); await wait(page, 200); } };
 const auto = async (page) => { const r = await page.evaluate(() => { const h = window.__velia.m4.ui.services.get('apHud'), k = h.buttons.key.getBoundingClientRect(), G = h.geometry; return { x: k.x + k.width / 2 + G.ri + G.moon / 2, y: k.y + k.height / 2 }; }); await page.mouse.click(r.x, r.y); };
 
 // ---------------- desktop ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
   // the entrance: the system crosshair is the pointer; the reading sits beside it at once (no drawn crosshair, no lag)
-  check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lyb:first-child') && !!document.querySelector('.lk-livechart .lkc-layers[hidden]') && !!document.querySelector('.lk-livechart .lkc-rd') && !document.querySelector('.lk-livechart .lkc-xh')), 'entrance: the Layers button tops the + / − column (its popover folded, no bar over the map) and the cursor reading is on; no drawn crosshair');
-  {   // the Layers button: the zoom buttons' size and look, just over +; it takes the tint of what is under it
-    const g = await page.evaluate(() => { const l = document.querySelector('.lk-livechart .lkc-lyb'), z = document.querySelector('.lk-livechart .lkc-zb'), a = l.getBoundingClientRect(), b = z.getBoundingClientRect();
-      return { lw: a.width, lh: a.height, zw: b.width, zh: b.height, dx: Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), gap: b.y - (a.y + a.height), under: [...document.querySelectorAll('.lk-livechart .lkc-ctl > button:not([hidden])')].map((x) => x.dataset.under) }; });
-    check(g.lw === g.zw && g.lh === g.zh && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.under.every((u) => u === 'water' || u === 'land'), `layers: one round button, the + button's size, centred just over it; every round control tinted to what is under it (${JSON.stringify(g)})`);
+  check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lsw:first-child[role=radiogroup]') && !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-lyb') && !!document.querySelector('.lk-livechart .lkc-rd') && !document.querySelector('.lk-livechart .lkc-xh')), 'entrance: one vertical layers switch tops the + / − column (no bar over the map, no popover) and the cursor reading is on; no drawn crosshair');
+  {   // the switch: the + button's width, its two choices stacked (each a 30 px icon, the word as its name and tooltip), just over +; tinted to what is under it
+    const g = await page.evaluate(() => { const l = document.querySelector('.lk-livechart .lkc-lsw'), z = document.querySelector('.lk-livechart .lkc-zb'), a = l.getBoundingClientRect(), b = z.getBoundingClientRect();
+      const bs = [...l.querySelectorAll('button[data-layer]')];
+      return { lw: a.width, zw: b.width, dx: Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), gap: b.y - (a.y + a.height), n: bs.length, names: bs.map((x) => `${x.getAttribute('role')}:${x.getAttribute('aria-label')}:${x.title}`), stacked: bs.length === 2 && bs[1].getBoundingClientRect().y > bs[0].getBoundingClientRect().y + 20,
+        icons: bs.every((x) => /^url\(/.test(getComputedStyle(x.querySelector('i')).getPropertyValue('--m').trim())),
+        under: [...document.querySelectorAll('.lk-livechart .lkc-ctl > :not([hidden])')].map((x) => x.dataset.under) }; });
+    check(g.lw === g.zw && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.n === 2 && g.stacked && g.icons && g.names.join() === 'radio:Starts:Starts,radio:Anchorages:Anchorages' && g.under.every((u) => u === 'water' || u === 'land'), `layers: one vertical switch, the + button's width, Starts over Anchorages as marks named by their words, just over +; every control tinted (${JSON.stringify(g)})`);
   }
-  {   // the keys: the Layers button takes focus, Enter opens the popover (focus on its first row), the rows are toggles with aria-checked, Esc folds it (focus back)
-    await page.focus('.lk-livechart .lkc-lyb'); await page.keyboard.press('Enter'); await wait(page, 200);
-    const k1 = await page.evaluate(() => { const p = document.querySelector('.lk-livechart .lkc-layers'), a = document.activeElement; return { open: !p.hidden, exp: document.querySelector('.lk-livechart .lkc-lyb').getAttribute('aria-expanded'), inside: p.contains(a), rows: [...p.querySelectorAll('button[data-layer]')].map((b) => `${b.getAttribute('role')}:${b.getAttribute('aria-checked')}`), legend: [...p.querySelectorAll('.lkc-legend-in li')].map((l) => l.textContent) }; });
-    check(k1.open && k1.exp === 'true' && k1.inside && k1.rows.length === 2 && k1.rows.every((r) => r === 'checkbox:false') && k1.legend.length >= 1, `keys: Enter on Layers opens the popover, focus inside; two toggles (aria-checked) and the legend (${JSON.stringify(k1)})`);
-    await page.keyboard.press('Escape'); await wait(page, 200);
-    const k2 = await page.evaluate(() => ({ open: !document.querySelector('.lk-livechart .lkc-layers').hidden, focus: document.activeElement?.classList.contains('lkc-lyb'), menu: window.__veliaLoading.state }));   // the start screen stays (state home)
-    check(!k2.open && k2.focus && k2.menu === 'home', `keys: Esc folds the popover, focus back on Layers, the menu stays (${JSON.stringify(k2)})`);
+  {   // the keys: a radiogroup, one tab stop; the arrows move, Enter picks, Esc clears (the start screen stays)
+    await page.focus('.lk-livechart .lkc-lsw button[data-layer=birthplaces]');
+    await page.keyboard.press('ArrowDown'); await wait(page, 100);
+    const k0 = await page.evaluate(() => ({ focus: document.activeElement?.dataset?.layer, tabs: [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.tabIndex) }));
+    await page.keyboard.press('Enter'); await wait(page, 700);
+    const k1 = await page.evaluate(() => ({ checked: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[aria-checked=true]')].map((b) => b.dataset.layer), on: document.querySelector('.lk-livechart .lkc-lsw').hasAttribute('data-on'), layers: window.__velia.m4.ui.services.get('liveChart').ux.layers }));
+    await page.keyboard.press('Escape'); await wait(page, 300);
+    const k2 = await page.evaluate(() => ({ card: window.__velia.m4.ui.services.get('liveChart').state.card, checked: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[aria-checked=true]')].length, layers: window.__velia.m4.ui.services.get('liveChart').ux.layers.length, menu: window.__veliaLoading.state }));
+    check(k0.focus === 'anchorages' && k1.checked.join() === 'anchorages' && k1.on && k1.layers.join() === 'anchorages' && k2.card === null && k2.checked === 0 && k2.layers === 2 && k2.menu === 'home', `keys: arrows move (${JSON.stringify(k0)}), Enter picks Anchorages (${JSON.stringify(k1)}), Esc clears to the normal view and closes its card, the screen stays (${JSON.stringify(k2)})`);
+    if ((await lc(page)).card) await escCard(page);
   }
   check(await cursorCss(page) === 'crosshair', `cursor: the crosshair at rest, no grab hand (${await cursorCss(page)})`);
   await page.mouse.move(900, 300); await page.mouse.move(940, 340, { steps: 4 }); await wait(page, 120);
@@ -113,9 +118,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.mouse.move(800, 360, { steps: 3 }); await page.mouse.move(200, 380, { steps: 6 }); await wait(page, 1000); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: crossing the west band to the panel moves nothing (${JSON.stringify(s.edge)}; moved ${(s.view.cx - v0.cx).toFixed(1)} m)`);
   await shot(page, 'edge-1-to-the-panel-no-scroll');
-  const chip = await page.evaluate(() => { const r = document.querySelector('.lk-livechart .lkc-lyb').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const chip = await page.evaluate(() => { const r = document.querySelector('.lk-livechart .lkc-lsw').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(chip.x, chip.y, { steps: 6 }); await wait(page, 1000); s = await lc(page);
-  check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: over the Layers button near the right edge the map stays (${JSON.stringify(s.edge)})`);
+  check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: over the layers switch near the right edge the map stays (${JSON.stringify(s.edge)})`);
   await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(1278, 360, { steps: 6 }); await wait(page, 60); s = await lc(page);
   const passing = s.view.cx - v0.cx;
   await wait(page, 440); s = await lc(page);
@@ -170,9 +175,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await shot(page, '04-reading-snap');
   await page.mouse.move(160, 450); await wait(page, 200);
 
-  // "where to?" (2026-11-25; the Layers popover since 2026-12-02): exactly Birthplaces · Anchorages; a chip shows its kind alone AND opens the nearest one's card,
+  // "where to?" (2026-11-25; the layers switch since 2026-12-02): exactly Birthplaces · Anchorages; a chip shows its kind alone AND opens the nearest one's card,
   // Sail here first; a second tap the next nearest; the normal view returns when the card closes
-  const barWords = () => page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join());
+  const barWords = () => page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-layer]')].map((b) => b.dataset.layer).join());
   check(await barWords() === 'birthplaces,anchorages', `bar: exactly Birthplaces and Anchorages; no All, no Marks, no Wildlife, no Your wake (${await barWords()})`);
   // the overview, Airbnb-style (owner 2026-12-01, replacing "anchorages at every zoom"): at the widest zoom every birthplace pin shows and
   // no anchorage (but the one she is in: lit); from the middle zoom (6 m a px) the anchorages fade in and are tappable
@@ -201,7 +206,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const cue = window.__velia.sea?.cue?.spot, inAt = cue ? `an-${Math.round(cue.x)}-${Math.round(cue.z)}` : null;   // the anchorage she is in: lit, so always drawn
     return { sel: st.selected, card: st.card, layers: c.ux.layers, wake: c.ux.wakeOn(), kinds: [...new Set(st.pois.map((p) => p.kind))], inAt,
       alone: [...new Set(st.pois.filter((p) => p.id !== inAt).map((p) => p.kind))], dist: at(st.selected), shown: st.pois.filter((p) => p.id.startsWith('an-')).map((p) => at(p.id)),
-      pressed: [...document.querySelectorAll('.lkc-layers button[aria-checked=true]')].map((x) => x.dataset.layer) }; }, [id]);
+      pressed: [...document.querySelectorAll('.lkc-lsw button[aria-checked=true]')].map((x) => x.dataset.layer) }; }, [id]);
   const PREFIX = { birthplaces: /^bp-/, anchorages: /^an-/ };
   for (const id of ['birthplaces', 'anchorages']) {
     s = await where(id);
@@ -218,7 +223,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await pick(page, id); await wait(page, 900);
     const s2 = await where(id);
     check(s2.sel !== first && PREFIX[id].test(s2.sel ?? '') && s2.card?.action === 'Sail here', `where to: a second tap on ${id} goes to the next nearest (${first} → ${s2.sel})`);
-    await escCard(page); await wait(page, 400);   // the card's close: Esc (the first folds the popover)
+    await escCard(page); await wait(page, 400);   // the card's close: Esc
     await page.evaluate((v) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: v.cx, z: v.cz }, mpp: v.mpp, animate: false }), nv); await wait(page, 500);   // back where normal was counted
     s = await where(id);
     check(s.card === null && s.layers.length === 2 && s.pressed.length === 0 && s.kinds.length >= normal, `where to: Esc closes the card and the normal view returns, no chip lit (${s.kinds}; lit ${s.pressed})`);
@@ -340,27 +345,21 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(errors.length === 0, `wake voyages: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
-// ---------------- a phone: the box's Layers button ----------------
+// ---------------- a phone: the box's layers switch ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
   await page.evaluate(() => { const w = window.__velia.m4.ui.services.get('mapWake'); const seg = []; for (let i = 0; i <= 40; i++) seg.push([140 + i * 14, -140 - i * 12]); w.seed([seg]); });
   await wait(page, 1300);
-  const b = await page.evaluate(() => { const e = document.querySelector('.lk-livechart .lkc-lyb'); const r = e?.getBoundingClientRect(); return e ? { w: r.width, h: r.height, x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; });
-  check(b && b.w >= 44 && b.h >= 44 && await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lyb:first-child')), `phone: one Layers button in the box, 44 px, over + and − as on a desktop (${JSON.stringify(b)})`);
+  const b = await page.evaluate(() => { const e = document.querySelector('.lk-livechart .lkc-lsw'), box = document.querySelector('.lk-livechart').getBoundingClientRect(); const r = e?.getBoundingClientRect(); const bs = e ? [...e.querySelectorAll('button[data-layer]')].map((x) => x.getBoundingClientRect()) : [];
+    return e ? { w: r.width, top: Math.round(r.top - box.top), inBox: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, minH: Math.min(...bs.map((q) => q.height)), ids: [...e.querySelectorAll('button[data-layer]')].map((x) => x.dataset.layer).join(), first: !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lsw:first-child') } : null; });
+  check(b && b.w >= 44 && b.minH >= 42 && b.inBox && b.first && b.ids === 'birthplaces,anchorages', `phone: the same switch over + and −, 44 px wide, each choice 42 px or more, inside the box (${JSON.stringify(b)})`);
   check((await lc(page)).edge?.on === false, 'phone: no edge pan (a finger has no hover)');
-  await shot(page, '15-phone-wake-layers-button');
-  if (b) await page.touchscreen.tap(b.x, b.y);
-  await wait(page, 300);
-  const grid = await page.evaluate(() => { const g = document.querySelector('.lk-livechart .lkc-layers'), r = g.getBoundingClientRect(), box = document.querySelector('.lk-livechart').getBoundingClientRect(); const bs = [...g.querySelectorAll('button[data-layer]')].map((x) => x.getBoundingClientRect());
-    return { shown: !g.hidden, minH: Math.min(...bs.map((q) => q.height)), inBox: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1, legend: !!g.querySelector('.lkc-legend-in li') }; });
-  check(grid.shown && grid.minH >= 44 && grid.inBox && grid.legend, `phone: the popover opens inside the box, every toggle 44 px, the legend under them (${JSON.stringify(grid)})`);
-  await shot(page, '16-phone-layers-grid');
-  const t = await page.evaluate(() => { const r = document.querySelector('.lkc-layers button[data-layer=anchorages]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await shot(page, '15-phone-wake-layers-switch');
+  const t = await page.evaluate(() => { const r = document.querySelector('.lkc-lsw button[data-layer=anchorages]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.touchscreen.tap(t.x, t.y); await wait(page, 400);
-  check((await lc(page)).ux.layers.join() === 'anchorages', 'phone: a toggle works (Anchorages alone)');
-  check(await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join() === 'birthplaces,anchorages'), 'phone: the popover holds the same two toggles (Birthplaces, Anchorages)');
+  check((await lc(page)).ux.layers.join() === 'anchorages', 'phone: a choice works (Anchorages alone)');
   const pc = await lc(page);
-  check(/^an-/.test(pc.selected ?? '') && pc.card?.action != null, `phone: a chip tap opens the nearest card too (${pc.selected}, ${JSON.stringify(pc.card)})`);
+  check(/^an-/.test(pc.selected ?? '') && pc.card?.action != null, `phone: a choice opens the nearest card too (${pc.selected}, ${JSON.stringify(pc.card)})`);
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }

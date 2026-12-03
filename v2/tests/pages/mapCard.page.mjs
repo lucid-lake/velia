@@ -459,7 +459,7 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   await page.waitForTimeout(3500);
   const menu = () => page.evaluate(() => window.__velia.m4.ui.services.get('menu').open());
   const pinsNow = () => page.evaluate(() => ({ pins: window.__velia.m4.ui.services.get('liveChart').state.pois.filter((p) => p.kind === 'racePin').map((p) => p.id).sort(),
-    bar: [...document.querySelectorAll('.lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join() }));
+    bar: [...document.querySelectorAll('.lkc-lsw button[data-layer]')].map((b) => b.dataset.layer).join() }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
   let s = await pinsNow();
   check(s.pins.length === 0 && s.bar === 'birthplaces,anchorages', `pins: in Sail there are no race pins and no Races layer (${s.pins.length} pins; bar ${s.bar})`);
@@ -471,12 +471,12 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   await menu(); await page.waitForTimeout(1500);
   s = await pinsNow();
   check(['rp-pass-the-channel', 'rp-tea-house-run', 'rp-tessies-deep'].every((id) => s.pins.includes(id)) && s.pins.every((id) => id.startsWith('rp-')) && s.bar === 'birthplaces,anchorages,races', `pins: in Regatta each place race has its pin and the bar a Races layer (${s.pins}; ${s.bar})`);
-  await page.click('.lk-livechart .lkc-lyb'); await page.waitForTimeout(200);   // the Layers popover (the button over + and −)
-  await page.click('.lkc-layers button[data-layer=birthplaces]'); await page.waitForTimeout(400);
-  check((await pinsNow()).pins.length === 0, 'pins: a toggle shows its kind alone and hides the race pins');
-  for (let i = 0; i < 3 && await page.evaluate(() => !!window.__velia.m4.ui.services.get('liveChart').state.card); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }   // Esc folds the popover, then closes the card
+  await page.click('.lkc-lsw button[data-layer=birthplaces]'); await page.waitForTimeout(400);   // the layers switch over + and −
+  check((await pinsNow()).pins.length === 0, 'pins: a choice shows its kind alone and hides the race pins');
+  await page.evaluate(() => document.querySelector('.lk-livechart')?.focus());
+  for (let i = 0; i < 3 && await page.evaluate(() => !!window.__velia.m4.ui.services.get('liveChart').state.card); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }   // the card's close
   await page.waitForTimeout(300);
-  check((await pinsNow()).pins.length >= 3, 'pins: the normal view, race pins and all, returns when the toggle\'s card closes');
+  check((await pinsNow()).pins.length >= 3, 'pins: the normal view, race pins and all, returns when the choice\'s card closes');
   const q = await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'), p = c.state.pois.find((x) => x.id === 'rp-tea-house-run'), r = document.querySelector('.lk-livechart canvas').getBoundingClientRect(); return { x: r.left + p.px, y: r.top + p.py }; });
   await page.mouse.move(q.x, q.y); await page.waitForTimeout(300); await page.mouse.click(q.x, q.y); await page.waitForTimeout(500);
   const card = await page.evaluate(() => ({ s: window.__velia.m4.ui.services.get('liveChart').state.card, line: document.querySelector('.lkc-card .w')?.textContent ?? '' }));
