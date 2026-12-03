@@ -97,6 +97,10 @@ export const LAND_LOOK = Object.freeze({
   cavitySky: 0.8,      // the sky's share by the bake's cavity (−1 gully … +1 ridge): v1's skyline occlusion on the ground
   rough: 0.9,          // the ground's roughness for its specular (v1's layers 0.8–1, MeshStandardMaterial)
 });
+// the far ridges' haze (landHaze): near m with none, L m its e-folding past near, H m the air's scale height (the ray's mean height
+// is half the land's), dusk the golden hour's gain (× duskW), sun the low sun's gain toward its bearing (lobe the power; lowDeg the
+// sun's heights over which it comes in), max its share at most, up the sine of the horizon sky it takes
+export const LAND_HAZE = Object.freeze({ near: 1500, L: 14000, H: 1500, dusk: 0.8, sun: 1.2, lobe: 4, lowDeg: [4, 25], max: 0.7, up: 0.04 });
 export const SUN = Object.freeze({ illuminance: 18, discDeg: 0.2665, discCos: Math.cos(0.2665 * Math.PI / 180), lakeAltKm: 1.897 });
 
 // --- the JS mirrors of the LUT parametrisations (the WGSL below is the same text in WGSL) ---
@@ -550,8 +554,25 @@ fn fairMistColour() -> vec3f {
 }
 // the day's light for v1's constant far colours (1 by day, v1's daylight f.light: the sky's light under the knee)
 fn dayLight() -> f32 { return min(1.0, (max(normalize(F.sun.xyz).y, 0.0) + ${EXPOSURE.floor.toFixed(3)}) / ${(Math.sin(8.5 * Math.PI / 180) + EXPOSURE.floor).toFixed(6)}); }
+// 2026-12-02 (the clear-water round): the far ridges' layering. The air above kept its strength at LAND_LOOK.hazeK (v1's mountains),
+// so ridge behind ridge stood as one flat dark hump. LAND_HAZE: a share of the horizon sky as drawn in that azimuth (its low sun's
+// band and glow too), by the distance past near m (1 − e^(−(d − near) / L)), thinner with the height of the land (e^(−y / 2H): the
+// ray's mean height over the lake), stronger at the golden hour (× 1 + dusk × duskW) and toward a low sun (× 1 + sun × the
+// bearing's lobe), at most max; none nearer than near m (the approved near shores) and none under the storm (its own mist)
+fn landHaze(col: vec3f, p: vec3f) -> vec3f {
+  let ray = p - F.cam.xyz; let d = length(ray);
+  if (d <= ${LAND_HAZE.near.toFixed(1)} || F.storm.x > 0.5) { return col; }
+  let dh = normalize(vec3f(ray.x, 0.0, ray.z) + vec3f(1e-5, 0.0, 0.0));
+  let s = normalize(F.sun.xyz); let sh = normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0));
+  let low = 1.0 - smoothstep(${Math.sin(LAND_HAZE.lowDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(LAND_HAZE.lowDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
+  let lobe = pow(max(dot(dh, sh), 0.0), ${LAND_HAZE.lobe.toFixed(1)}) * low * step(-0.05, s.y);
+  var k = (1.0 - exp(-(d - ${LAND_HAZE.near.toFixed(1)}) / ${LAND_HAZE.L.toFixed(1)})) * exp(-max(p.y, 0.0) / ${(2 * LAND_HAZE.H).toFixed(1)});
+  k = min(k * (1.0 + ${LAND_HAZE.dusk.toFixed(2)} * duskW() + ${LAND_HAZE.sun.toFixed(2)} * lobe), ${LAND_HAZE.max.toFixed(2)});
+  let hd = normalize(vec3f(dh.x, ${LAND_HAZE.up.toFixed(3)}, dh.z));
+  return mix(col, duskGlow(hd, skyRadianceShown(hd)), k);
+}
 fn aerialLand(col: vec3f, px: vec2f, p: vec3f) -> vec3f {
-  let a = mix(col, aerialAir(col, px, p), ${LAND_LOOK.hazeK.toFixed(3)});
+  let a = landHaze(mix(col, aerialAir(col, px, p), ${LAND_LOOK.hazeK.toFixed(3)}), p);
   return mix(mix(mix(a, fairMistColour(), fairMist(p)), stormFogColour(), stormFog(p)), stormDeckColour(normalize(p - F.cam.xyz).y), stormRidge(p));   // the ridges' cloud (STORM_DECK.ridge), the deck's grey at that elevation (it meets the sky behind)
 }
 // v1's depth tint (src/terrain-mesh.js depthTint): within tint.near a little darker and richer, past tint.far toward far
@@ -688,9 +709,11 @@ fn skyRadianceShown(d: vec3f) -> vec3f {
 }
 // the sky in the water's mirror: the airglow at NIGHT.airMirror (the long exposure's sheen on the waves: at the drawn sky's
 // share the night water read as one flat navy and its waves were lost)
+// The low sun's band and warm glow (DUSK) are part of the sky the eye sees (the sky draw lays them on), so the mirror shows them
+// too: without them the golden hour's water mirrored a colder, darker sky than the one drawn above it (0 by day and by night)
 fn skyRadianceMirror(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x) + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)});
+  return duskGlow(d, twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x)) + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)});
 }
 // the sun's radiance seen from the camera along s (the disc's own brightness × the air's transmittance), HDR scale
 fn sunRadiance() -> vec3f {
