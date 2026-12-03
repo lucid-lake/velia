@@ -22,7 +22,8 @@ test('legs: from the boat, then stop to stop, each with its length, bearing and 
   assert.ok(L[0].next && !L[1].next && !L[2].next);
   assert.equal(Math.round(L[0].m), 1000); assert.equal(Math.round(L[0].brg), 90);
   assert.equal(Math.round(L[1].brg), 135); assert.equal(Math.round(L[2].brg), 0);
-  assert.deepEqual(legText(L[0]), { full: '0.54 nm · 090°T', short: '0.54 nm' });
+  assert.deepEqual(legText(L[0]), { full: '0.54 nm · 090°T', short: '0.54 nm', card: '0.54 nm · 090°T' });
+  assert.deepEqual(legText({ m: 200, brg: 5 }), { full: '0.11 nm', short: '0.11 nm', card: '0.11 nm · 005°T' }, 'a leg under 0.2 nm: no bearing on the map, always on its card');
   // sailing from leg 1: the boat's leg goes to stop 2; no boat: no leg into the first stop
   const A = routeLegs({ ...RT, active: true, leg: 1 }, { x: 900, z: 0 });
   assert.deepEqual(A.map((l) => l.i), [1, 2]); assert.ok(A[0].next);

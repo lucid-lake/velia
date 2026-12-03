@@ -931,7 +931,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the destination, End route (planned: Sail route first); a leg ("Leg N", "0.75 nm · 045°T"), Add stop here, and on a leg still ahead
   // while sailing, Skip to this leg
   function routeCard(rt, px, py, x, z) {
-    const v = visView(), P = [0, 0], pts = rt.pts, n = pts.length, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, hit = touch() ? 22 : 12, legs = routeLegs(rt, boat()), legLine = (l) => `${legText(l).full}T`, sg = route.badgeAt(px, py, hit);
+    const v = visView(), P = [0, 0], pts = rt.pts, n = pts.length, from = rt.active ? Math.max(0, rt.leg ?? 0) : 0, hit = touch() ? 22 : 12, legs = routeLegs(rt, boat()), legLine = (l) => legText(l).card, sg = route.badgeAt(px, py, hit);
     if (sg) { const z2 = clusterZoom(sg, pts, view.mpp); following = false; glide({ ...centreFor(z2.cx, z2.cz, z2.mpp, ins), mpp: z2.mpp }, CHART_TIMING.focusS); return true; }
     for (let i = from; i < n; i++) { if (route.merged(i)) continue; v.toPx(pts[i].x, pts[i].z, P); if (Math.hypot(P[0] - px, P[1] - py) <= hit) {
       const last = i === n - 1, l = legs.find((q) => q.i === i);

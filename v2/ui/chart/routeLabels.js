@@ -2,7 +2,7 @@
 // merged into one badge. Pure: no DOM; liveChart.js measures, draws and keeps the state from frame to frame.
 //   legs      routeLegs(rt, boat) → the legs still to sail: from the boat (when known) to the first stop ahead, then stop to stop; each
 //             with its length (m) and true bearing, and a key that survives a stop added or removed elsewhere on the route
-//   text      legText(leg) → { full: '0.75 nm · 045°T', short: '0.75 nm' } (true bearing; a leg under 0.2 nm: the distance alone)
+//   text      legText(leg) → { full: '0.75 nm · 045°T', short: '0.75 nm' } (true bearing; a leg under 0.2 nm: the distance alone on the map; card: the card's line, always with the bearing)
 //   labels    layoutLegLabels(legs, opts) → one label a leg: along the leg (the full words, else the short ones), else beside its
 //             middle, else none. Fit is the leg's own length on screen at this zoom; the labels keep one screen size. The next leg to
 //             sail is laid out first and always keeps a label (beside it, if it must); then the longer legs before the shorter.
@@ -32,7 +32,7 @@ const rk = (p) => `${Math.round(p.x)},${Math.round(p.z)}`;
 export function nmText(m) { const n = m / 1852; return n.toFixed(n < 10 ? 2 : 1); }
 export const brgText = (deg) => `${String(Math.round(deg) % 360).padStart(3, '0')}°T`;   // true, as the dial's heading is
 const BRG_MIN_M = 370;   // 0.2 nm: a shorter leg's label is its distance alone
-export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: leg.m >= BRG_MIN_M ? `${d} · ${brgText(leg.brg)}` : d, short: d }; }
+export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: leg.m >= BRG_MIN_M ? `${d} · ${brgText(leg.brg)}` : d, short: d, card: `${d} \u00b7 ${brgText(leg.brg)}` }; }
 
 export function routeLegs(rt, boat = null) {
   const pts = rt?.pts ?? [], from = rt?.active ? Math.max(0, rt.leg ?? 0) : 0, paths = rt?.paths ?? [], out = [];
