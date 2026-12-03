@@ -13,7 +13,7 @@ untouched by day).
   fill drops to 10 m within 60 m of the beach) the band stays narrow: that is the level's bed, not the optics.
 - **The bed's stones:** every painted stone wore the same dark green-teal periphyton film, so through the shallows the packed
   boulders read as round dark discs. `graniteAlbedo` (shared by the painted bed and the 3D stones): bare wet granite near the
-  sand's level, grey to buff, a patchy olive film on the tops of about a third, one in seven dark; the far mean (`ROCK_MEAN`)
+  sand's level, grey to buff, a patchy olive film on the tops of about a third, one in sixteen a little darker (one in seven fully dark read as dark discs on the pale bed); the far mean (`ROCK_MEAN`)
   follows. The painted outline takes a third of its radius from three planes at the stone's own angle (rounded corners, never a
   circle). Packing and depths are unchanged.
 - **The whitecaps:** past a few tens of metres the drawn pattern fades to its mean, so the cover became a function of the density

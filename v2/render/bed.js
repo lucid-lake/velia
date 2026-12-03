@@ -42,11 +42,12 @@ export const PHOTO_LOOK = Object.freeze({
   // navy by 20 m; the water past 19 m is untouched
   shelfM: 11, deepM: 19,
   // the bed's boulders: Tahoe's granite, mostly bare and wet (a grey to buff, each stone its own, iron-stained on some), a thin
-  // olive periphyton film in patches on the tops of a share of them, about one in seven a dark stone; linear albedo. The round
+  // olive periphyton film in patches on the tops of a share of them, a rare darker stone; linear albedo. The round
   // dark green-teal tops (every stone filmed) read as painted discs through the shallows
   moss: [0.24, 0.26, 0.17], mossDark: [0.11, 0.13, 0.10], pale: [0.50, 0.49, 0.42],
   granite: [0.85, 1.12],  // the bare stones' share of pale: each stone its own between these (near the sand's level: the stones read by their shading)
-  film: [0.16, 0.6],      // tone under film[0]: a dark stone; under film[1]: a stone with a patchy film on its top; over it: bare
+  film: [0.06, 0.6],      // tone under film[0]: a darker stone (rare: one in seven read as dark discs on the pale bed); under film[1]: a patchy film on its top; over it: bare
+  dark: 0.6,              // how far a dark stone goes toward mossDark
 });
 // a granite stone's albedo (the painted bed's and the 3D stones' alike): tone the stone's own 0-1 hash, ny its surface's up
 // component (the film sits on the tops), film 0-1 a smooth patch noise over the stone
@@ -56,7 +57,7 @@ fn graniteAlbedo(tone: f32, ny: f32, film: f32) -> vec3f {
   var a = mix(g, g * vec3f(1.06, 0.98, 0.84), step(0.55, fract(tone * 3.71)));   // about half the stones buff, iron-stained
   let filmK = (1.0 - smoothstep(${(PHOTO_LOOK.film[1] - 0.04).toFixed(3)}, ${PHOTO_LOOK.film[1].toFixed(3)}, tone)) * smoothstep(0.35, 0.8, ny) * smoothstep(0.3, 0.7, film);
   a = mix(a, PL_MOSS, filmK * 0.85);
-  return mix(a, PL_MOSSD, 1.0 - smoothstep(${(PHOTO_LOOK.film[0] - 0.03).toFixed(3)}, ${PHOTO_LOOK.film[0].toFixed(3)}, tone));
+  return mix(a, PL_MOSSD, (1.0 - smoothstep(${(PHOTO_LOOK.film[0] - 0.02).toFixed(3)}, ${PHOTO_LOOK.film[0].toFixed(3)}, tone)) * ${PHOTO_LOOK.dark.toFixed(2)});
 }`;
 export const TINT_SHELF = WATER_LOOK.shelf.map((c, i) => c / WATER_LOOK.deep[i] * ENTER[i] * (i === 1 ? PHOTO_LOOK.green : 1));
 // BIG (the big-boulder bed's numbers) lives in sim/bedBoulders.js beside the 3D stones that share it (refactor round 3 C6)
@@ -77,7 +78,8 @@ export const bigDepthK = (dep) => (1 + (BIG.deepShare - 1) * sm(BIG.depthPack, B
 // the stones' mean (the far bed's): the dark share, the filmed share (about a third of its tops filmed), the bare granite's mean
 export const ROCK_MEAN = (() => {
   const [f0, f1] = PHOTO_LOOK.film, gm = (PHOTO_LOOK.granite[0] + PHOTO_LOOK.granite[1]) / 2, kFilm = (f1 - f0) * 0.3;
-  return PHOTO_LOOK.pale.map((c, i) => PHOTO_LOOK.mossDark[i] * f0 + PHOTO_LOOK.moss[i] * kFilm + c * gm * (1 - f0 - kFilm));
+  const kd = PHOTO_LOOK.dark;
+  return PHOTO_LOOK.pale.map((c, i) => (PHOTO_LOOK.mossDark[i] * kd + c * gm * (1 - kd)) * f0 + PHOTO_LOOK.moss[i] * kFilm + c * gm * (1 - f0 - kFilm));
 })();
 export function bedMean(dep, { rocky = 1, big = true } = {}) {
   const k = big ? BIG.cover * rocky * bigDepthK(dep) : BIG.coverLite * (1 - sm(BED.boulders.depthFull, BED.boulders.depthNone, dep));
