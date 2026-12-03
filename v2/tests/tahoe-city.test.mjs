@@ -33,7 +33,8 @@ test('Tahoe City\'s boats: the moored fleet on TRPA\'s Tahoe City and Lake Fores
   assert.ok(R.every((r) => r.kind === KIND.part || (r.kind === KIND.house && r.len <= 8)), 'the tahoecity set holds the docks, the parked cars and the pier hut (no box boats)');
   assert.ok(R.filter((r) => r.kind === KIND.part && r.h < 2 && r.len > 4 && r.len < 5).length >= 300, 'parked cars on the town\'s lots');
   const docks = R.filter((r) => r.wid >= 0.8 && r.y <= 0.15 && r.h < 1 && r.x > B[0] && r.x < B[1] && r.z > B[2] && r.z < B[3]);
-  assert.ok(docks.length >= 300 && docks.every((d) => d.wid <= 3.5), `${docks.length} thin floating dock pieces on OSM's lines`);
+  assert.ok(docks.filter((d) => d.wid <= 3.5).length >= 300, `${docks.length} thin floating dock pieces on OSM's lines`);
+  assert.equal(docks.filter((d) => d.wid > 3.5).length, 1, 'one platform: the fuel dock (the aerial)');
   assert.ok(setsFor(START.x, START.z).includes('tahoecity'), 'the start loads the docks');
   for (const b of birthplaceRows(W).filter((q) => q.region !== 'tahoe-city')) assert.ok(!setsFor(b.x, b.z).includes('tahoecity'), `${b.id}: not loaded`);
 });
