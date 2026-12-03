@@ -32,7 +32,7 @@ import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the night de
 import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mirror (the piers, the boathouses, the harbour)
 import { TREE } from '../terrain/quadtree.js';
 import { N, LENGTHS, CPU_CASCADES, SEA, SEA_DEFAULT, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
-import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, FOAM_PROC_WGSL, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
+import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, FOAM_PROC_WGSL, CAP_BREAK, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
@@ -838,6 +838,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       }
     }
     if (dens > 0.0 && windF > 0.0) {
+      // 2026-12-02: the caps torn into streaks along the wind (render/water-surface.js CAP_BREAK: mean 1, so their area holds),
+      // their edge soft where the pattern has faded and thin foam (a low density) partly see-through: short streaky crests of foam, never hard-edged white slabs
+      let densB = min(dens * (${CAP_BREAK.lo.toFixed(3)} + ${CAP_BREAK.span.toFixed(3)} * capStreak(v.uv0, F.wind.y, fp)), 1.0);
       // 2026-12-01: the pattern drawn here (render/water-surface.js FOAM_PROC_WGSL: a sheet with holes and 15, 5 and 2 cm
       // bubbles, after web-ocean-3d, MIT), not read from the bake; its relief the pattern itself (the sheet high, the holes low and
       // shaded), its slope from the pixel's derivatives through the surface's (fgx, fgy), damped and capped: no glitter at the edges
@@ -846,15 +849,15 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       let fdx = dpdx(pat); let fdy = dpdy(pat); let fdet = fgx.x * fgy.y - fgx.y * fgy.x;
       var fg = vec2f(fgy.y * fdx - fgx.y * fdy, fgx.x * fdy - fgy.x * fdx) / select(1e9, fdet, abs(fdet) > 1e-12) * 0.04;
       fg = fg * min(1.0, 1.5 / max(length(fg), 1e-6));
-      let fN = normalize(n - vec3f(fg.x, 0.0, fg.y) * (0.03 + 0.12 * dens));
+      let fN = normalize(n - vec3f(fg.x, 0.0, fg.y) * (0.03 + 0.12 * densB));
       let ao = mix(0.45, 1.0, smoothstep(0.15, 0.75, fh));
-      let solid = smoothstep(0.2, 0.9, dens * (0.55 + 0.7 * fh));
+      let solid = smoothstep(0.2, 0.9, densB * (0.55 + 0.7 * fh));
       let alb = mix(SU_FTINT, vec3f(0.95), max(solid, smoothstep(0.3, 0.9, pat) * 0.6));
       let lit = sunPerp * ((0.15 + 0.85 * clamp(dot(fN, s) * 0.8 + 0.2, 0.0, 1.0)) * mix(ao, 1.0, 0.4) + pow(clamp(dot(s, -V), 0.0, 1.0), 4.0) * 0.4 * (1.0 - solid)) + eSky * 1.1 * ao;
       capCol = (SU_FBRIGHT * alb * lit + sunPerp * pow(max(dot(fN, normalize(V + s)), 0.0), 90.0) * 0.5 * smoothstep(0.55, 0.85, fh) * solid) / PI;
       // storm round 4: the caps white as the overcast (STORM_WATER.capLit), never a glow (the bloom's knee stays above it)
       capCol = mix(capCol, stormMurkColour() * ${STORM_WATER.capLit.toFixed(2)} * mix(0.7, 1.0, solid), F.storm.x * F.storm.z);
-      capF = foamCover(dens, pat) * mix(0.8, 1.0, solid) * windF * mix(1.0, SU_FFARK, smoothstep(SU_FFAR0, SU_FFAR1, fp));   // the far specks at half
+      capF = capCoverSoft(densB, pat, fp) * mix(0.8, 1.0, solid) * mix(0.5, 1.0, smoothstep(0.25, 0.9, densB)) * windF * mix(1.0, SU_FFARK, smoothstep(SU_FFAR0, SU_FFAR1, fp));   // the far specks at half
       capF = foamHoles(capF, pat, fp);   // the holes and bubbles show through even dense foam (their mean kept: no change of brightness with distance)
       // v1's spume (render/spume.js): past 12 m/s of local wind the folds' foam streaks along the lanes, added to the caps
       // (v1's clamp(cap + spume, 0, 1)), the fold's depth as v1's breaking measure

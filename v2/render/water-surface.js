@@ -394,6 +394,37 @@ export function foamHoles(cover, pat, fp) {
   return Math.min(cover * (m + (h0 + (1 - h0) * smooth(a, b, pat) - m) * kS) / m, 1);
 }
 export const foamProc = (x, z, fp = 0) => sat((foamProcRaw(x, z, fp) - FOAM_PROC.lo) / FOAM_PROC.span);
+// 2026-12-02 (the clear-water round): the whitecaps' break-up. Under a few tens of metres the pattern above fades to its mean, so a
+// whitecap's cover became a function of its density alone, and the density rises from nothing to full over a narrow band of the
+// fold: hard-edged white slabs ("ice floes") on the water. A whitecap on a lake is a short crest of foam torn into streaks
+// downwind. CAP_BREAK: streaks in the water's rest frame, along the wind (along m, across m; two octaves of gradient noise,
+// anisotropic), on fixed directions binDeg apart cross-faded by the wind (as the remembered foam's streaks: no streak swings
+// about the origin when the wind turns), faded to their mean (0.5) once a pixel spans their width; the density multiplied by
+// (lo + span x streak), mean 1, so the caps' area holds; and far off, where the pattern no longer decides the edge, the cover
+// takes the pattern's expected share at that density (a soft ramp, edge0..edge1) in place of the mean's hard threshold
+export const CAP_BREAK = Object.freeze({ along: 3.2, across: 0.55, binDeg: 10, fade: Object.freeze([0.35, 0.65]),
+  fp: Object.freeze([0.18, 0.55]), lo: 0.1, span: 1.8, edge: Object.freeze([0.08, 0.9]) });
+// the streak field at rest-frame (x, z) m for a wind travelling along rad, footprint fp (m a pixel): 0-1, mean 0.5
+export function capStreak(x, z, rad, fp = 0) {
+  const C = CAP_BREAK, k = 1 - smooth(C.fp[0], C.fp[1], fp);
+  if (k <= 0) return 0.5;
+  const bin = C.binDeg * Math.PI / 180, fb = rad / bin, fk = Math.floor(fb), w1 = smooth(C.fade[0], C.fade[1], fb - fk), w0 = 1 - w1;
+  let st = 0;
+  for (let j = 0; j < 2; j++) {
+    const wj = j ? w1 : w0; if (wj <= 0) continue;
+    const a = (fk + j) * bin, dx = Math.cos(a), dz = Math.sin(a);
+    const u = (x * dx + z * dz) / C.along, v = (-x * dz + z * dx) / C.across;
+    st += (gFbm(u, v, 2) * 1.6) * wj;
+  }
+  st = st / Math.sqrt(w0 * w0 + w1 * w1);
+  return 0.5 + (smooth(-0.5, 0.5, st) - 0.5) * k;
+}
+// the cover of a whitecap at density d over pattern value p, its edge soft where the pattern fades (kS: the sheets' visibility)
+export function capCoverSoft(d, p, fp) {
+  if (!(d > 0)) return 0;
+  const kS = 1 - smooth(FOAM_PROC.sheet[0], FOAM_PROC.sheet[1], fp);
+  return (smooth(SURF.foamBias[0] - d, SURF.foamBias[1] - d, p) * kS + smooth(CAP_BREAK.edge[0], CAP_BREAK.edge[1], d) * (1 - kS)) * Math.sqrt(d);
+}
 // the WGSL twin of foamProc (render/water.js: the whitecaps' pattern); needs smoothstep only
 export const FOAM_PROC_WGSL = `
 fn fpHash(c: vec2f, s: u32) -> f32 {
@@ -447,6 +478,29 @@ fn foamProc(p: vec2f, fp: f32) -> f32 {
   let big = m1 * (m2 * 0.45 + 0.55) * (b3 * 0.25 + 0.75);
   let raw = clamp(big * 0.6 + dens * 0.4, 0.0, 1.0) * 0.78 + clamp(fine * 0.8 + fineD * 0.2, 0.0, 1.0) * 0.22;
   return clamp((raw - ${FOAM_PROC.lo.toFixed(3)}) / ${FOAM_PROC.span.toFixed(3)}, 0.0, 1.0);
+}
+// the whitecaps' streaks (CAP_BREAK, capStreak's twin): 0-1, mean 0.5
+fn capStreak(p: vec2f, rad: f32, fp: f32) -> f32 {
+  let k = 1.0 - smoothstep(${CAP_BREAK.fp[0].toFixed(3)}, ${CAP_BREAK.fp[1].toFixed(3)}, fp);
+  if (k <= 0.0) { return 0.5; }
+  let bin = ${(CAP_BREAK.binDeg * Math.PI / 180).toFixed(8)}; let fb = rad / bin; let fk = floor(fb);
+  let w1 = smoothstep(${CAP_BREAK.fade[0].toFixed(3)}, ${CAP_BREAK.fade[1].toFixed(3)}, fb - fk); let w0 = 1.0 - w1;
+  var st = 0.0;
+  for (var j = 0; j < 2; j++) {
+    let wj = select(w0, w1, j == 1);
+    if (wj > 0.0) {
+      let a = (fk + f32(j)) * bin; let dr = vec2f(cos(a), sin(a));
+      st += fpFbm(vec2f(dot(p, dr) / ${CAP_BREAK.along.toFixed(3)}, (p.y * dr.x - p.x * dr.y) / ${CAP_BREAK.across.toFixed(3)}), 2) * 1.6 * wj;
+    }
+  }
+  st = st / sqrt(w0 * w0 + w1 * w1);
+  return 0.5 + (smoothstep(-0.5, 0.5, st) - 0.5) * k;
+}
+// a whitecap's cover (capCoverSoft's twin): the pattern's erosion near, the pattern's expected share (a soft edge) where it has faded
+fn capCoverSoft(d: f32, p: f32, fp: f32) -> f32 {
+  if (d <= 0.0) { return 0.0; }
+  let kS = 1.0 - smoothstep(${FOAM_PROC.sheet[0].toFixed(3)}, ${FOAM_PROC.sheet[1].toFixed(3)}, fp);
+  return mix(smoothstep(${CAP_BREAK.edge[0].toFixed(3)}, ${CAP_BREAK.edge[1].toFixed(3)}, d), smoothstep(SU_FB0 - d, SU_FB1 - d, p), kS) * sqrt(d);
 }
 fn foamHoles(cover: f32, pat: f32, fp: f32) -> f32 {
   let kS = 1.0 - smoothstep(${FOAM_PROC.sheet[0].toFixed(3)}, ${FOAM_PROC.sheet[1].toFixed(3)}, fp);
