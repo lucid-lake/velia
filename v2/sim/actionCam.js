@@ -14,6 +14,7 @@
 //   A.side → -1 always (port); A.mount → the hull-frame eye and aim; A.reset()
 import { toWorld, toWorldDir } from '../../src/sim/boat/helmCamera.js';
 import { vesselDims } from '../../src/sim/boat/dims.js';
+import { createLensWater, LENS as LENS_WATER } from './weatherLook.js';
 
 const DEG = Math.PI / 180;
 export const PULPIT_PORT = Object.freeze([-1.318, 0.88, 4.03]);   // models/boat/hull.json fit_stern_pulpit_P (hull frame)
@@ -70,4 +71,21 @@ export function actionShare(m4, cruise) {
   if (m4?.captain?.binoUp) return 0;
   const k = cruise?.on ? cruise.actionK ?? 0 : m4?.views?.actionK ?? 0;
   return k > 0 ? Math.min(1, k) : 0;
+}
+
+// The Action camera's spray on the lens, for the frame's lens record (main.js lensRec: amount, gx, gy, wet): spray that reaches the glass
+// wets it fast (spray.wetS) and it dries in seconds (spray.dryS); the storm's rain, if it is wetter, keeps the record.
+//   const R = createSprayLens(); R.update(rec, { share, off, core, eye, fwd, air, right, t, cut })
+//     share: the Action camera's share 0 to 1; off: the lens is not in play (under the water, Reduced Motion); core: the spray's droplets
+//     (v2/sim/spray.js); eye, fwd: the camera; air: the air's velocity past it { x, z }; right: its axis on the water; t, cut: the scene clock
+export function createSprayLens(C = ACTION_CAM) {
+  const W = createLensWater({ ...LENS_WATER, wetS: C.spray.wetS, dryS: C.spray.dryS });
+  return {
+    update(rec, { share = 0, off = false, core = null, eye, fwd, air, right, t, cut }) {
+      const on = share > 0 && !off;
+      const S = W.update({ rain: on ? lensSpray(core, eye, fwd, C) : 0, on, air, right, fwd, t, cut });
+      if (S.amount * share > rec.amount) { rec.amount = S.amount * share; rec.gx = S.gx; rec.gy = S.gy; rec.wet = S.wet; }
+      return rec;
+    },
+  };
 }
