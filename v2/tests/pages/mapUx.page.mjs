@@ -13,7 +13,8 @@
 //             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
 //   water     a click on open water opens its card (Sail here, Plan route) and the menu stays open; Sail here sets Sail's
 //             mark and NAV sails to it; Plan route and Make this the destination draw the route: numbered pins, each leg's label on the map, the pill's totals,
-//             no list in the menu card; a pin's card removes its stop; the pill's Clear clears it; on land both refuse
+//             no list in the menu card; a pin's card removes its stop; Space on the pill's focused Sail route sails it (the map keeps its
+//             keys off the pill); the pill's Clear clears it; on land both refuse
 //   phone     the same switch (44 px wide) in the same place; a choice works
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { chromium } from 'playwright-core';
@@ -333,6 +334,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const route3 = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
   c = await lc(page);
   check(route3.length === 1 && Math.hypot(route3[0].x - p2.x, route3[0].z - p2.z) < 60 && /^\d+\.\d\d nm$/.test(c.route?.pill?.text ?? ''), `route: Remove stop from its pin; the pill reads the one leg (${route3.length}; "${c.route?.pill?.text}")`);
+  // the pill's buttons take their own keys: Space on a focused Sail route sails the route; no map row card opens, the map's row walk stays out
+  await page.focus('.lk-livechart .lkc-rt [data-ra=go]'); await page.keyboard.press('Space'); await wait(page, 500);
+  c = await lc(page);
+  check(c.route?.pill?.go === false && !(await cardState(page)) && await page.evaluate(() => document.activeElement?.closest?.('.lkc-rt') != null), `route: Space on the pill's focused Sail route sails it, no row card (${JSON.stringify(c.route?.pill)}; card ${JSON.stringify(await cardState(page))})`);
   // Clear (the pill)
   await page.click('.lk-livechart .lkc-rt [data-ra=clear]'); await wait(page, 500);
   check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the pill\'s Clear clears it');

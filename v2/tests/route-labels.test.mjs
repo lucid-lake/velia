@@ -120,11 +120,41 @@ test('stops: pins that would overlap merge into one badge ("3–5"); zooming in 
   assert.ok(Math.abs(z.cx - 2060) < 1);
 });
 
+test('stops: a route that comes back past a stop merges the two pins though they are apart in route order ("2,5")', () => {
+  const pts = [{ x: 0, z: 0 }, { x: 2000, z: 0 }, { x: 3000, z: 900 }, { x: 4000, z: 0 }, { x: 2040, z: 10 }];
+  const G = clusterStops(pts, 0, view(6, 2000, 0), new Set());
+  assert.deepEqual(G.map((g) => g.label), ['1', '2,5', '3', '4']);
+  assert.deepEqual(G[1].ids, [1, 4]);
+  const z = clusterZoom(G[1], pts, 6);
+  assert.ok(Math.hypot(40, 10) / z.mpp > ROUTE_UI.splitPx, `the badge's zoom splits them (${z.mpp.toFixed(2)} m/px)`);
+});
+
+test('labels: a label keeps off another leg\'s dashed line where it has another spot', () => {
+  // the next leg runs east, 500 px on screen; a later leg crosses it 35 px past its middle: the full words there would cross that
+  // line, the short ones fit clear of it
+  const rt = { pts: [{ x: 1000, z: 0 }, { x: 570, z: -300 }, { x: 570, z: 200 }], active: false, leg: 0 };
+  const legs = routeLegs(rt, BOAT), toPx = view(2, 500, 0), q = [0, 0];
+  const L = layoutLegLabels(legs, { toPx, measure, w: W, h: H });
+  const segs = legs.map((l) => l.path.map(([x, z]) => [...toPx(x, z, q)]));
+  const free = layoutLegLabels(legs.slice(0, 1), { toPx, measure, w: W, h: H });
+  assert.equal(free[0].kind, 'full', 'alone, the next leg carries the full words');
+  assert.equal(L.find((l) => l.next).kind, 'short', 'with the crossing leg: the short words, clear of its line');
+  for (const l of L.filter((x) => x.parts && x.next)) {
+    const others = segs.filter((_, j) => legs[j].key !== l.key);
+    const crosses = others.some((P) => P.some((B, k) => k > 0 && l.parts.some((p) => {
+      const A = P[k - 1], n = 40;   // sample the segment
+      return Array.from({ length: n + 1 }, (_, t) => [A[0] + ((B[0] - A[0]) * t) / n, A[1] + ((B[1] - A[1]) * t) / n]).some(([x, y]) => x >= p[0] && x <= p[2] && y >= p[1] && y <= p[3]);
+    })));
+    assert.ok(!crosses, `leg ${l.i}'s label (${l.kind}) is off the other legs' lines`);
+  }
+});
+
 test('totals: the pill reads the stops ahead and the distance only while a route exists', () => {
   assert.equal(routeTotals({ pts: [] }, BOAT), null); assert.equal(totalsText(null), '');
   const t = routeTotals(RT, BOAT);
   assert.equal(t.stops, 2); assert.ok(Math.abs(t.m - (1000 + 300 + 120)) < 1);
   assert.equal(totalsText(t), '2 stops · 0.77 nm');
+  assert.equal(totalsText(t, true), '2 · 0.77 nm', 'compact (the phone\'s pill): the count alone');
   assert.equal(totalsText(routeTotals({ pts: [{ x: 1852, z: 0 }] }, BOAT)), '1.00 nm');
   assert.equal(routeTotals({ ...RT, active: true, leg: 1 }, { x: 1000, z: 0 }).stops, 1);
 });

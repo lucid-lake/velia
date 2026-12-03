@@ -3,7 +3,7 @@
 // rules are routeLabels.js's.
 //   const R = createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, inkForBox, ctlKeep, reduced, onPill })
 //   per draw:   R.pins(g, v, rt, I, bg) → the pins' and badges' boxes
-//               R.pill(rt, boat, { on, sc, ins, W, H, touch }) → the pill's box (chart px) or null
+//               R.pill(rt, boat, { on, sc, ins, W, H, avoid, lines }) → the pill's box (chart px) or null
 //               R.next(legs, opts, keep), R.rest(legs, opts, keep, lay, nById, labelBox) (hides the minor names a label covers)
 //               R.draw(g, v, dt) → true while a label fades
 //   R.stops, R.legs (the last draw's), R.state(), R.legAt(px, py) → a leg label's key, R.badgeAt(px, py, hit) → its group
@@ -23,23 +23,41 @@ export const ROUTE_CSS = `
 .lkc .lkc-rt button.go{background:rgb(247 192 96);border-color:rgb(28 35 64 / .55)}
 .lkc .lkc-rt button.go:hover{background:rgb(236 174 66)}
 .lkc .lkc-rt button:focus-visible{outline:2px solid #1c2340;outline-offset:2px}
-.lkc[data-touch] .lkc-rt{height:48px;padding-left:12px;gap:6px}
-.lkc[data-touch] .lkc-rt button{min-height:40px}
+.lkc[data-touch] .lkc-rt{height:48px;padding:0 1px 0 14px;gap:2px}
+.lkc[data-touch] .lkc-rt .t{margin-right:6px}
+.lkc[data-touch] .lkc-rt button{width:44px;height:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-color:transparent}
+.lkc[data-touch] .lkc-rt button.go{border-color:rgb(28 35 64 / .55)}
 `;
 
+const hits = (p, o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1];
+function segBox(A, B, b) {   // does the segment A-B touch the box b (Liang-Barsky)
+  let t0 = 0, t1 = 1;
+  const dx = B[0] - A[0], dy = B[1] - A[1];
+  for (const [p, q] of [[-dx, A[0] - b[0]], [dx, b[2] - A[0]], [-dy, A[1] - b[1]], [dy, b[3] - A[1]]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
 const NAVY_REF = [28, 35, 64], CREAM_REF = [239, 230, 210];   // the measure's inks (any pair: the size is the same)
 
 export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, inkForBox, ctlKeep, reduced, onPill }) {
   // the pill (bottom middle, while a route exists): the totals, Sail route while planned, Clear
   const pillEl = document.createElement('div'); pillEl.className = 'lkc-rt'; pillEl.hidden = true; pillEl.setAttribute('role', 'group'); pillEl.setAttribute('aria-label', 'Route');
-  pillEl.innerHTML = '<span class="t" role="status"></span><button type="button" class="go" data-ra="go">Sail route</button><button type="button" data-ra="clear">Clear</button>';
+  // on touch the pill is compact: the count and the distance, and the two actions as icons (a bow's triangle, a cross), each 44 px,
+  // their words kept as the buttons' and the totals' accessible names
+  pillEl.innerHTML = '<span class="t" role="status"></span><button type="button" class="go" data-ra="go" aria-label="Sail route"></button><button type="button" data-ra="clear" aria-label="Clear route"></button>';
   el.appendChild(pillEl);
-  const pillT = pillEl.querySelector('.t'), pillGo = pillEl.querySelector('.go');
+  const pillT = pillEl.querySelector('.t'), pillGo = pillEl.querySelector('.go'), pillClr = pillEl.querySelector('[data-ra=clear]');
+  // the buttons' faces: words, or on touch the icons (sized inline: the page's own svg rule outranks a class rule)
+  const ICON = (d, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" style="display:block;width:20px;height:20px;fill:${fill};stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="${d}"/></svg>`;
+  const faces = (tc) => { pillGo.innerHTML = tc ? ICON('M8.5 5.5v13l10-6.5z', 'currentColor') : 'Sail route'; pillClr.innerHTML = tc ? ICON('M7 7l10 10M17 7L7 17', 'none') : 'Clear'; };
   pillEl.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b) return; e.stopPropagation(); onPill(b.dataset.ra === 'go' ? 'sailRoute' : 'endRoute'); });
   for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) pillEl.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
 
   // the frame-to-frame state: the legs' last labels by key (hysteresis, side), the labels fading out, each one's alpha, the merged pairs
-  let prev = new Map(), lay = [], groups = [], pillBox = null, pillText = '', pillW = 0, pillAt = '';
+  let prev = new Map(), lay = [], groups = [], pillBox = null, pillText = '', pillFull = '', pillW = 0, pillAt = '', pillTouch = null, pillSpot = 0, pillPlace = 'foot';
   const last = new Map(), alpha = new Map(), links = new Set();
   function sprite(text, ink, halo) {
     const key = `leg|${text}|${dpr()}|${ink.join(',')}|${halo.join(',')}`;
@@ -75,24 +93,41 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
   }
 
   // the pill: bottom middle of the free map, moved left of the scale and north where they would meet (raised over them where
-  // there is no room), its right edge clear of the control column → its box
-  function pill(rt, boat, { on, sc, ins, W, H, touch }) {
+  // there is no room), its right edge clear of the control column; where that spot covers the boat (avoid: boxes with a weight w,
+  // default 1: her glyph and her words, the stops' pins, the wind) or the next leg's line (lines: [[x, y], …] in chart px, weighed 2), another
+  // spot along the foot or the top, whichever covers least (the last spot on a tie, so it does not hop) → its box
+  const segHits = (P, b) => P.some((A, k) => k > 0 && segBox(P[k - 1], A, b));
+  function pill(rt, boat, { on, sc, ins, W, H, avoid = [], lines = [] }) {
     const tot = on && rt?.pts?.length ? routeTotals(rt, boat) : null;
     if (!tot) { if (!pillEl.hidden) { pillEl.hidden = true; pillText = ''; pillAt = ''; } pillBox = null; return null; }
-    const txt = totalsText(tot), goOn = !tot.active;
-    if (pillEl.hidden || txt !== pillText || pillGo.hidden === goOn) { pillT.textContent = txt; pillGo.hidden = !goOn; pillEl.hidden = false; pillText = txt; pillW = pillEl.offsetWidth || 260; }
-    const ph = touch ? 48 : 40;
+    const tc = !!el.dataset && 'touch' in el.dataset, txt = totalsText(tot, tc), goOn = !tot.active;
+    pillFull = totalsText(tot);
+    if (pillEl.hidden || txt !== pillText || pillGo.hidden === goOn || tc !== pillTouch) {
+      pillT.textContent = txt; if (tc) pillT.setAttribute('aria-label', pillFull); else pillT.removeAttribute('aria-label');
+      if (tc !== pillTouch) faces(tc);
+      pillGo.hidden = !goOn; pillEl.hidden = false; pillText = txt; pillTouch = tc; pillW = pillEl.offsetWidth || (tc ? 190 : 260);
+    }
+    const ph = tc ? 48 : 40, top = 14 + (ins.top ?? 0);
     let bottom = 14 + (ins.bottom ?? 0), cx = (ins.left + W - ins.right) / 2;
     if (cx + pillW / 2 > sc.nx - 12) {   // the scale and north at the foot: left of them where it fits, else over them
       if (sc.nx - 12 - pillW >= ins.left + 8) cx = sc.nx - 12 - pillW / 2; else bottom = Math.max(bottom, H - (sc.y - 32) + 6);
     }
-    const y0 = H - bottom - ph, y1 = H - bottom;
-    const right = Math.min(W - ins.right - 8, ...ctlKeep().filter((c) => c[1] < y1 && c[3] > y0).map((c) => c[0] - 4));
-    if (cx + pillW / 2 > right) cx = right - pillW / 2;
-    cx = Math.max(cx, ins.left + 8 + pillW / 2);
-    const at = `${Math.round(cx)}|${Math.round(bottom)}`;
-    if (at !== pillAt) { pillAt = at; pillEl.style.left = `${Math.round(cx)}px`; pillEl.style.bottom = `${Math.round(bottom)}px`; }
-    pillBox = [cx - pillW / 2 - 4, y0 - 4, cx + pillW / 2 + 4, y1 + 4];
+    const lo = ins.left + 8 + pillW / 2;
+    const rightAt = (y0, y1, edge) => Math.min(edge, ...ctlKeep().filter((c) => c[1] < y1 && c[3] > y0).map((c) => c[0] - 4)) - pillW / 2;
+    const footY0 = H - bottom - ph, footHi = Math.max(lo, rightAt(footY0, H - bottom, W - ins.right - 8)), topHi = Math.max(lo, rightAt(top, top + ph, W - ins.right - 8));
+    // the spots, best first: the foot's middle; along the foot, nearest the middle first; the top's middle; along the top
+    const along = (y0, hi, mid) => Array.from({ length: 7 }, (_, k) => lo + ((hi - lo) * k) / 6).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)).map((x) => [x, y0]);
+    const mid = (ins.left + W - ins.right) / 2;
+    const spots = [[Math.max(lo, Math.min(cx, footHi)), footY0], ...along(footY0, footHi, cx), [Math.max(lo, Math.min(mid, topHi)), top], ...along(top, topHi, mid)];
+    const boxAt = ([x, y0]) => [x - pillW / 2 - 4, y0 - 4, x + pillW / 2 + 4, y0 + ph + 4];
+    const cost = (b) => avoid.reduce((s, a) => s + (hits(b, a) ? (a.w ?? 1) : 0), 0) + lines.reduce((s, P) => s + (segHits(P, b) ? 2 : 0), 0);
+    let best = 0, bc = Infinity;
+    spots.forEach((sp, k) => { const c = cost(boxAt(sp)) - (k === pillSpot ? 0.5 : 0); if (c < bc - 1e-9) { bc = c; best = k; } });
+    pillSpot = best;
+    const [px, y0] = spots[best], at = `${Math.round(px)}|${Math.round(y0)}`;
+    if (at !== pillAt) { pillAt = at; pillEl.style.left = `${Math.round(px)}px`; pillEl.style.bottom = `${Math.round(H - y0 - ph)}px`; }
+    pillPlace = `${y0 === top && y0 !== footY0 ? 'top' : 'foot'}${best === 0 ? '' : ` ${Math.round(px)}`}`;
+    pillBox = boxAt(spots[best]);
     return pillBox;
   }
 
@@ -119,7 +154,8 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
     }
     prev = new Map(lay.map((l) => [l.key, l]));
   }
-  // the labels: small caps in one ink with a faint rim of the other, the ink by the ground under each, fading over ROUTE_UI.fadeS; a
+  // the labels: small caps in one ink with a faint rim of the other, the ink by the ground under each (nameInk over its own spot: the
+  // key carries the label's place, so a label moved from water onto land, beside its leg or along it, reads its new ground), fading over ROUTE_UI.fadeS; a
   // label going out is drawn where it last stood
   function draw(g, v, dt) {
     let fading = false;
@@ -129,7 +165,7 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
       if (a !== want) fading = true;
       if (a <= 0 && !on) { last.delete(k); alpha.delete(k); continue; }
       alpha.set(k, a);
-      const [wx, wz] = v.toWorld(l.x, l.y), ink = inkForBox({ x: l.x, y: l.y, w: l.w, h: l.h, align: 'center' }, { id: `leg-${k}`, x: wx, z: wz, angle: (l.angle * 180) / Math.PI }, v), s = sprite(l.text, ink.ink, ink.halo);
+      const [wx, wz] = v.toWorld(l.x, l.y), ink = inkForBox({ x: l.x, y: l.y, w: l.w, h: l.h, align: 'center' }, { id: `leg-${k}|${l.kind}|${Math.round(wx)}|${Math.round(wz)}`, x: wx, z: wz, angle: (l.angle * 180) / Math.PI }, v), s = sprite(l.text, ink.ink, ink.halo);
       g.save(); g.globalAlpha = a * INK.water; g.translate(l.x, l.y); if (l.angle) g.rotate(l.angle); g.drawImage(s.cv, -s.w / 2, -s.h / 2, s.w, s.h); g.restore();
     }
     return fading;
@@ -144,11 +180,11 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
     legAt: (px, py) => lay.find((l) => l.parts?.some((b) => px >= b[0] && px <= b[2] && py >= b[1] && py <= b[3]))?.key ?? null,
     badgeAt: (px, py, hit) => groups.find((sg) => sg.n > 1 && Math.abs(sg.x - px) <= sg.w / 2 + 4 && Math.abs(sg.y - py) <= hit) ?? null,
     at: (px, py, hit) => groups.some((sg) => (sg.n > 1 ? Math.abs(sg.x - px) <= sg.w / 2 + 4 && Math.abs(sg.y - py) <= hit : Math.hypot(sg.x - px, sg.y - py) <= hit)),   // a stop ahead or a badge
-    merged: (i) => groups.some((sg) => sg.n > 1 && i >= sg.first && i <= sg.last),
+    merged: (i) => groups.some((sg) => sg.n > 1 && sg.ids.includes(i)),
     state: () => ({
       legs: lay.map((l) => ({ key: l.key, i: l.i, next: l.next, kind: l.kind, ...(l.kind === 'none' ? {} : { text: l.text, x: r1(l.x), y: r1(l.y), w: Math.round(l.w), h: Math.round(l.h), angle: r1((l.angle * 180) / Math.PI), side: l.side, box: boxOf(l.parts), alpha: +(alpha.get(l.key) ?? 0).toFixed(3) }) })),
       stops: groups.map((sg) => ({ first: sg.first, last: sg.last, n: sg.n, label: sg.label, x: r1(sg.x), y: r1(sg.y) })),
-      pill: pillEl.hidden ? null : { text: pillT.textContent, go: !pillGo.hidden, box: pillBox ? pillBox.map(r1) : null },
+      pill: pillEl.hidden ? null : { text: pillFull, shown: pillT.textContent, compact: !!pillTouch, go: !pillGo.hidden, box: pillBox ? pillBox.map(r1) : null, spot: pillPlace },
     }),
     destroy() { pillEl.remove(); },
   };

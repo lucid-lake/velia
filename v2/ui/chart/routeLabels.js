@@ -9,8 +9,8 @@
 //             A label never covers a hard box (a pin, a start's name, the map's controls); it may cover a soft one (a minor name),
 //             which the caller hides. prev (the last frame's result by key) gives hysteresis: a label shows once the leg has ROUTE_UI.hysPx
 //             more than it needs and goes once it has hysPx less, and a label beside its leg keeps its side.
-//   stops     clusterStops(pts, from, toPx, prevLinks) → the stops ahead as groups: a lone stop, or a run of stops whose pins would
-//             overlap ('3–5'); two pins merge under mergePx apart and split again past splitPx
+//   stops     clusterStops(pts, from, toPx, prevLinks) → the stops ahead as groups: a lone stop, or the stops whose pins would overlap,
+//             in route order or not ('3–5', '2,6'); two pins merge under mergePx apart and split again past splitPx
 //   zoom      clusterZoom(group, pts, mpp) → the mpp at which a group's stops split
 //   totals    routeTotals(rt, boat) → { stops, m }: the stops before the destination still ahead, and the distance still to sail
 export const ROUTE_UI = Object.freeze({
@@ -57,38 +57,45 @@ export function routeTotals(rt, boat = null) {
   const from = rt.active ? Math.max(0, rt.leg ?? 0) : 0;
   return { stops: Math.max(0, pts.length - 1 - from), m: routeLegs(rt, boat).reduce((s, l) => s + l.m, 0), active: !!rt.active };
 }
-export function totalsText(t) {
+// compact: the phone's pill ('4 · 1.85 nm': the count alone; the words stay in its accessible name)
+export function totalsText(t, compact = false) {
   if (!t) return '';
-  return [t.stops > 0 ? `${t.stops} stop${t.stops > 1 ? 's' : ''}` : '', t.m > 0 ? `${nmText(t.m)} nm` : ''].filter(Boolean).join(' · ');
+  return [t.stops > 0 ? (compact ? String(t.stops) : `${t.stops} stop${t.stops > 1 ? 's' : ''}`) : '', t.m > 0 ? `${nmText(t.m)} nm` : ''].filter(Boolean).join(' · ');
 }
 
-// the stops ahead (from on) as groups of route order; prevLinks: the last frame's merged pairs (a Set of keys), updated in place
+// the stops ahead (from on) as groups: any stops whose pins would overlap, next in route order or not (a route that comes back past
+// a stop); each group's ids in route order and its label ('3–5', '2,6'); prevLinks: the last frame's merged pairs (a Set of keys),
+// updated in place
+const runsLabel = (ids) => {
+  const out = [];
+  for (let k = 0; k < ids.length; k++) {
+    let e = k; while (e + 1 < ids.length && ids[e + 1] === ids[e] + 1) e++;
+    out.push(e > k ? `${ids[k] + 1}–${ids[e] + 1}` : String(ids[k] + 1)); k = e;
+  }
+  return out.join(',');
+};
 export function clusterStops(pts, from, toPx, prevLinks = new Set()) {
   const q = [0, 0], at = [];
   for (let i = from; i < pts.length; i++) { toPx(pts[i].x, pts[i].z, q); at.push([q[0], q[1]]); }
-  const groups = [], links = new Set();
-  let g = null;
-  for (let k = 0; k < at.length; k++) {
-    const i = from + k;
-    if (g) {
-      const key = `${rk(pts[i - 1])}~${rk(pts[i])}`, d = Math.hypot(at[k][0] - at[k - 1][0], at[k][1] - at[k - 1][1]);
-      if (d < ROUTE_UI.mergePx || (prevLinks.has(key) && d <= ROUTE_UI.splitPx)) { links.add(key); g.last = i; g.pts.push(at[k]); continue; }
-      groups.push(g);
-    }
-    g = { first: i, last: i, pts: [at[k]] };
+  const root = at.map((_, k) => k), find = (k) => { while (root[k] !== k) { root[k] = root[root[k]]; k = root[k]; } return k; }, links = new Set();
+  for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) {
+    const key = `${rk(pts[from + a])}~${rk(pts[from + b])}`, d = Math.hypot(at[b][0] - at[a][0], at[b][1] - at[a][1]);
+    if (d < ROUTE_UI.mergePx || (prevLinks.has(key) && d <= ROUTE_UI.splitPx)) { links.add(key); root[find(b)] = find(a); }
   }
-  if (g) groups.push(g);
   prevLinks.clear(); for (const k of links) prevLinks.add(k);
-  return groups.map(({ first, last, pts: P }) => ({ first, last, n: last - first + 1, x: P.reduce((s, p) => s + p[0], 0) / P.length, y: P.reduce((s, p) => s + p[1], 0) / P.length,
-    label: first === last ? String(first + 1) : `${first + 1}–${last + 1}` }));
+  const by = new Map();
+  for (let k = 0; k < at.length; k++) { const r = find(k); if (!by.has(r)) by.set(r, []); by.get(r).push(k); }
+  return [...by.values()].sort((A, B) => A[0] - B[0]).map((ks) => {
+    const ids = ks.map((k) => from + k), P = ks.map((k) => at[k]);
+    return { first: ids[0], last: ids[ids.length - 1], ids, n: ids.length, x: P.reduce((s, p) => s + p[0], 0) / P.length, y: P.reduce((s, p) => s + p[1], 0) / P.length, label: runsLabel(ids) };
+  });
 }
 // the zoom (m a px) at which a group's stops split, with a margin; the centre of their box
 export function clusterZoom(group, pts, mpp) {
+  const ids = group.ids ?? Array.from({ length: group.last - group.first + 1 }, (_, k) => group.first + k);
   let dmin = Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (let i = group.first; i <= group.last; i++) {
-    const p = pts[i]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
-    if (i > group.first) dmin = Math.min(dmin, Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z));
-  }
+  for (const i of ids) { const p = pts[i]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) dmin = Math.min(dmin, Math.hypot(pts[ids[b]].x - pts[ids[a]].x, pts[ids[b]].z - pts[ids[a]].z));
   const want = Number.isFinite(dmin) && dmin > 0 ? dmin / (ROUTE_UI.splitPx * 1.6) : mpp / 2;
   return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, mpp: Math.min(mpp / 1.5, want) };
 }
@@ -148,6 +155,9 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
   const order = legs.filter((l) => (only === 'next' ? l.next : only === 'rest' ? !l.next : true)).map((l) => ({ l, run: legRun(l, toPx, [left, 0, w, h]) }))
     .sort((A, B) => (B.l.next ? 1 : 0) - (A.l.next ? 1 : 0) || B.run.len - A.run.len);
   const inView = (ps) => ps.every((p) => p[0] >= left && p[2] <= w && p[1] >= 0 && p[3] <= h);
+  // every leg's dashed line on screen: a label keeps off the other legs' lines where it can (a crossing one only as a last resort)
+  const q = [0, 0], lines = legs.map((l) => l.path.map(([x, z]) => { toPx(x, z, q); return [q[0], q[1]]; }));
+  const onLine = (parts, li) => lines.some((P, j) => j !== li && P.some((A, k) => k > 0 && parts.some((p) => clip(P[k - 1], A, p[0], p[1], p[2], p[3]))));
   for (const { l, run } of order) {
     if (!Number.isFinite(run.x)) { out.push({ key: l.key, i: l.i, next: l.next, kind: 'none' }); continue; }   // wholly off the map
     const was = prev.get(l.key) ?? null, t = legText(l), room = run.len - 2 * (U.pinR + U.gap);
@@ -171,14 +181,17 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
         cands.push({ kind: 'beside', text: t.short, m: ms, x: run.x + run.nx * r * sd, y: run.y + run.ny * r * sd, angle: 0, side: sd });
       }
     }
-    let put = null;
+    let put = null, crossing = null;
+    const li = legs.indexOf(l);
     for (const c of cands) {
       const parts = partsOf(c.x, c.y, c.m.w, c.m.h, c.angle, U.pad);
       if (!inView(parts)) continue;
       if (boxes.some((b) => parts.some((p) => hits(p, b)))) continue;
+      if (onLine(parts, li)) { crossing ??= { ...c, parts }; continue; }
       put = { ...c, parts };
       break;
     }
+    put ??= crossing;
     if (!put) { out.push({ key: l.key, i: l.i, next: l.next, kind: 'none' }); continue; }
     for (const p of put.parts) boxes.push(p);
     const covers = soft.filter((s) => put.parts.some((p) => hits(p, s.box))).map((s) => s.id);
