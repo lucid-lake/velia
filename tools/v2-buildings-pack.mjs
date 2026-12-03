@@ -50,7 +50,11 @@ export const RULES = Object.freeze({
   // south-westerly (bow toward the wind, each sheered a little), runabouts and bowriders with a few sloops; the empty moorings show
   // their white ball. The marina (OSM's docks inside its box): a boat beside most fingers, and the long boats alongside the inner
   // face of its floating breakwater
-  tahoeCity: Object.freeze({ box: Object.freeze([-3330, -3020, -24260, -24030]), windFromDeg: 205, sheerDeg: 28, fill: 0.84,
+  // Tahoe City's houses take the south shore's survey rules (cabins under a dominant steep roof, the lakeside ones facing the
+  // water) inside townBox; the condo groups of Tahoe Tavern and Tavern Shores (OSM landuse=residential, 2-3 storeys, dark wood,
+  // decks to the lake) inside condoBox take the condo type
+  tahoeCity: Object.freeze({ townBox: Object.freeze([-4300, -1900, -25600, -22000]), condoBox: Object.freeze([-3910, -3320, -23600, -22660]), condoMinM2: 150,
+    box: Object.freeze([-3330, -3020, -24260, -24030]), windFromDeg: 205, sheerDeg: 28, fill: 0.84,
     len: [5.6, 8.2], sloop: 0.14, sloopLen: [7.5, 10], beam: 0.37, draftM: 0.3, freeM: 0.75, ballM: 0.5,
     finger: [3.5, 11], slipFill: 0.86, alongLen: [8, 12.5], alongGapM: 1.6 }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
@@ -120,6 +124,8 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
   const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
+  const TC = RULES.tahoeCity, inTown = (x, z) => x > TC.townBox[0] && x < TC.townBox[1] && z > TC.townBox[2] && z < TC.townBox[3];
+  const styled = (x, z) => inBox(SETS.south.box, x, z) || inTown(x, z);   // the south shore's and Tahoe City's surveyed houses
   const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [], towers: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
   for (let k = 0; k < D.length / F; k++) {
     const o = k * F, len = D[o + 2] / 2, wid = D[o + 3] / 2, ang = D[o + 4] / 10 * DEG;
@@ -131,19 +137,23 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     const kind = D[o + 7], facade = D[o + 8], shape = { wall: D[o + 5] / 2, roof: D[o + 6] / 2 };
     if (kind === KIND.boathouse && inShore(x, z)) { stats.bayBoathouse++; continue; }   // the bay's boathouses are the shoreline's (render/towns.js)
     if (x > SB.x0 && x < SB.x1 && z > SB.z0 && z < SB.z1) { stats.marinaShore = (stats.marinaShore ?? 0) + 1; continue; }   // Lakeside Marina's shore: its own buildings (render/harbour.js)
-    if (kind === KIND.house && inBox(SETS.south.box, x, z)) Object.assign(shape, houseShape(k, len, wid, shape.wall, shape.roof));
+    if (kind === KIND.house && styled(x, z)) Object.assign(shape, houseShape(k, len, wid, shape.wall, shape.roof));
     const s = Math.floor(hash(k, 7) * 1e6), big = len * wid >= BIG_M2 || kind === KIND.high || kind === KIND.mid;
     let style = 0;
     if (inBox(SETS.south.box, x, z) && kind !== KIND.high && shape.wall < RULES.types.maxM) {
       const t = len <= RULES.types.maxLenM && wid <= RULES.types.maxWidM ? typeAt(types, x, z, len, wid, yaw) : null;   // (a shopping block holding a motel's point stays a block)
       if (t) { Object.assign(shape, typeShape(t, k, wid)); style = STYLE[t.type]; stats.typed = (stats.typed ?? 0) + 1; }
+    } else if (inTown(x, z) && (kind === KIND.house || kind === KIND.low) && len * wid >= TC.condoMinM2 && len <= RULES.types.maxLenM && wid <= RULES.types.maxWidM
+      && x > TC.condoBox[0] && x < TC.condoBox[1] && z > TC.condoBox[2] && z < TC.condoBox[3]) {
+      const t = { type: 'condo', levels: 0 };
+      Object.assign(shape, typeShape(t, k, wid)); style = STYLE.condo; stats.tcCondo = (stats.tcCondo ?? 0) + 1;
     }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
     // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
-    if (r.kind === KIND.house && !style && inBox(SETS.south.box, x, z)) {
+    if (r.kind === KIND.house && !style && styled(x, z)) {
       const lk = lakeward(heightAt, x, z);
       if (lk) {
         // the long wall (−z) or the end (−x, its gable) toward the lake, whichever faces it more
