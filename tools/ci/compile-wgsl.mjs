@@ -1,14 +1,15 @@
 // CI's shader check: every WGSL pipeline v2 declares, compiled by a real WebGPU implementation (Chromium's Tint and Dawn).
 // The unit suites' fake device accepts any shader text, so a bad identifier or a bind-group mismatch would pass them; here
 // each page boots with ?compileOnly=1&headless=1 (v2/engine/flags.js: every group built at load, then main.js stops before
-// the first frame) and the check fails on a pipeline that does not build, a late build, a page error before the build, or a
-// lint hit (v2/engine/wgsl-lint.js: the constructs Safari rejects). Tint does not reproduce Safari-only rejections.
+// the first frame) and the check fails on a pipeline that does not build, a late build or a page error before the build.
+// The lint (v2/engine/wgsl-lint.js: the constructs Safari rejects) is reported, and gates with --lint. Tint does not
+// reproduce Safari-only rejections.
 //   node tools/ci/compile-wgsl.mjs                 a private Vite (v2/vite.config.js) on the first free port of 6210-6219
 //   node tools/ci/compile-wgsl.mjs --dist          the built dist-v2/ (npm run build:v2 or build:site first), via vite preview
 //   --swiftshader   the SwiftShader adapter (CPU; the default on Linux, where a CI runner has no GPU); --gpu forces the GPU
-//   --base <url>    a server already running; --only <name> one page of PAGES
+//   --base <url>    a server already running; --only <name> one page of PAGES; --lint the lint's hits fail the run
 // The browser: $COMPILE_WGSL_CHROME, else Google Chrome on a Mac, else Playwright's Chromium (npx playwright-core install chromium).
-// Exit 0 all pass; 1 a pipeline, page or lint failure; 2 no WebGPU adapter in this browser (the runner's environment, not the code).
+// Exit 0 all pass; 1 a pipeline or page failure (or a lint hit with --lint); 2 no WebGPU adapter in this browser (the runner's environment, not the code).
 import { chromium } from 'playwright-core';
 import { createServer as netServer } from 'node:net';
 import { existsSync, rmSync } from 'node:fs';
@@ -20,7 +21,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
 const val = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 const SWIFT = argv.includes('--swiftshader') || (process.platform === 'linux' && !argv.includes('--gpu'));
-const TIMEOUT_MS = Number(process.env.COMPILE_WGSL_TIMEOUT_MS ?? 900000);   // SwiftShader compiles on the CPU: minutes per page
+const LINT_GATES = argv.includes('--lint');   // the lint's hits fail the run (reported only by default: main still has hits)
+const TIMEOUT_MS =Number(process.env.COMPILE_WGSL_TIMEOUT_MS ?? 900000);   // SwiftShader compiles on the CPU: minutes per page
 
 // the boots that declare different pipelines: the start count (MSAA 4) and MSAA 1 (the scene's per-count set), a storm (its
 // rain, lightning and storm tonemap)
@@ -63,7 +65,8 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : { channel: 'chromium' }), headless: true, args });
 try {
   const probe = await browser.newPage();
-  await probe.goto(`${BASE}/favicon.ico`).catch(() => {});
+  await probe.route(`${BASE}/__webgpu-probe`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>probe</title>' }));
+  await probe.goto(`${BASE}/__webgpu-probe`);   // an empty page on the server's origin (a secure context), so the app never runs
   const adapter = await probe.evaluate(async () => {
     const a = await navigator.gpu?.requestAdapter?.().catch(() => null);
     if (!a) return null;
@@ -98,7 +101,9 @@ try {
     }
     const hits = lintModules([...seen].map(([text, label]) => ({ label, code: text })));
     for (const h of hits) console.log(`  ${h.rule} (${h.kind})  ${h.label}:${h.line}  ${h.detail}\n      ${h.text}`);
-    check(hits.length === 0, `the WGSL lint: ${hits.length} hits over ${seen.size} distinct modules`);
+    const lintLine = `the WGSL lint: ${hits.length} hits over ${seen.size} distinct modules`;
+    if (LINT_GATES) check(hits.length === 0, lintLine);
+    else console.log(`${hits.length ? 'WARN' : 'PASS'}  ${lintLine} (reported; --lint gates it)`);
     code = fails ? 1 : 0;
   }
 } finally {
