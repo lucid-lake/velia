@@ -64,7 +64,7 @@ import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
-import { routeLegs, legText, clusterZoom, legRun } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
+import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -532,8 +532,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const { inkForBox, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
-    let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; }
-    closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
+    let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
   // a laid-out name's box in the chart's px (its anchor, alignment and angle)
   function labelBox(L, n) {
     const al = L.align ?? n?.align, x0 = al === 'left' ? 0 : al === 'right' ? -L.w : -L.w / 2, a = ((n?.angle ?? 0) * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -732,12 +731,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     g.setLineDash([]); path(); g.strokeStyle = rgba(k.halo, 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke();
     g.restore();
   }
-  // the boat layer's hull and words (mapBoat.js), in chart px
-  const boatLayerBoxes = () => {
-    const r0 = el.getBoundingClientRect?.(); if (!r0) return [];
-    return [...el.querySelectorAll('.lkp-cb .plan, .lkp-cb .inr')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
-      .map((r) => [r.left - r0.left - 4, r.top - r0.top - 4, r.right - r0.left + 4, r.bottom - r0.top + 4]);
-  };
   let lastT = now();
   function draw(dt, t0 = now()) {
     const v = visView(), g = cv.getContext('2d'), reads0 = touchReads;
@@ -823,19 +816,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6]);
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
-    // the route's pill (bottom middle), its pins and badges, then the next leg's label: all before the names
-    // the pill keeps off the scale and north (weighed most), the boat (her glyph and her words, weighed double), the pins, the wind and the
-    // next leg's line where it can
-    const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left }, pillAvoid = [...routeKeep, [ins.left + 8, ins.top + 8, ins.left + 116, ins.top + 52], Object.assign([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6], { w: 4 })];
-    if (b && Number.isFinite(b.x)) {   // the sloop glyph, or the boat layer's drawing and its words (mapBoat.js), weighed double
-      const lb = ownBoat ? [] : boatLayerBoxes();
-      if (lb.length) for (const bb of lb) { bb.w = 2; pillAvoid.push(bb); }
-      else { v.toPx(b.x, b.z, P); const bb = [P[0] - 40, P[1] - 26, P[0] + 40, P[1] + 44]; bb.w = 2; pillAvoid.push(bb); }
-    }
-    for (const l of legs) { if (l.next) continue; const r = legRun(l, legOpts.toPx, [ins.left, 0, W, H]); if (Number.isFinite(r.x)) pillAvoid.push(Object.assign([r.x - 50, r.y - 22, r.x + 50, r.y + 22], { w: 0.5 })); }   // the other legs' label room, weighed light
-    const nextLeg = legs.find((l) => l.next), pillLines = nextLeg ? [nextLeg.path.map(([x, z]) => { v.toPx(x, z, P); return [P[0], P[1]]; })] : [];
-    const pillBox = route.pill(rt, bNow, { on: sailHereOn(), sc, ins, W, H, avoid: pillAvoid, lines: pillLines });
-    keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
+    const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
+    const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     // left: past the panel; clear: a resort's name on land; even: a pin's name where one ink reads on all the ground under it
@@ -1129,11 +1111,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // a key on the route pill's buttons is theirs (Space or Enter presses it, Tab moves on); on any other button inside the map
-    // (the card's, the controls') Tab, Enter and Space are the button's too: the map's row walk and row cards answer the map alone
-    if (e.target?.closest?.('.lkc-rt')) return;
+    // keys on the route pill are its buttons'; on any other button in the map, Tab, Enter and Space are the button's (the row walk is the map's)
     const k = e.code, own = !e.target || e.target === el, handled = () => { e.preventDefault(); e.stopPropagation(); };
-    if (!own && (k === 'Tab' || k === 'Enter' || k === 'Space' || k === 'NumpadEnter')) return;
+    if (e.target?.closest?.('.lkc-rt') || (!own && (k === 'Tab' || k === 'Enter' || k === 'Space' || k === 'NumpadEnter'))) return;
     if (k === 'Escape') { if (!card.hidden) { handled(); closeCard(); } else emit('close', null); return; }
     if (PAN_KEYS[k]) { handled(); const [dx, dy] = PAN_KEYS[k], f = e.shiftKey ? 0.5 : 0.1, base = anim?.to ?? view; following = false; glide({ cx: base.cx + dx * f * W * base.mpp, cz: base.cz + dy * f * H * base.mpp, mpp: base.mpp }); return; }
     if (k === 'Equal' || k === 'NumpadAdd' || k === 'Minus' || k === 'NumpadSubtract') {

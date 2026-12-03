@@ -3,11 +3,12 @@
 // rules are routeLabels.js's.
 //   const R = createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, inkForBox, ctlKeep, reduced, onPill })
 //   per draw:   R.pins(g, v, rt, I, bg) → the pins' and badges' boxes
-//               R.pill(rt, boat, { on, sc, ins, W, H, avoid, lines }) → the pill's box (chart px) or null
+//               R.place(v, rt, boat, { on, sc, ins, W, H, legs, pins, mark, glyph }) → the pill's box (chart px) or null (what it keeps
+//               off, then R.pill(rt, boat, { on, sc, ins, W, H, avoid, lines }))
 //               R.next(legs, opts, keep), R.rest(legs, opts, keep, lay, nById, labelBox) (hides the minor names a label covers)
 //               R.draw(g, v, dt) → true while a label fades
 //   R.stops, R.legs (the last draw's), R.state(), R.legAt(px, py) → a leg label's key, R.badgeAt(px, py, hit) → its group
-import { ROUTE_UI, routeTotals, totalsText, clusterStops, layoutLegLabels } from './routeLabels.js';
+import { ROUTE_UI, routeTotals, totalsText, clusterStops, layoutLegLabels, legRun } from './routeLabels.js';
 import { fadeTo, INK } from './chartModel.js';
 
 // the pill: the chart's paper with a navy hairline, Sail route the amber primary
@@ -133,6 +134,28 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
     return pillBox;
   }
 
+  // what the pill keeps off: the scale and north (weighed most), the boat (weighed double: the sloop glyph about her mark, or the boat
+  // layer's hull and words, mapBoat.js), the pins, the wind, the other legs' label room (weighed light) and the next leg's line
+  const boatLayer = () => {
+    const r0 = el.getBoundingClientRect?.(); if (!r0) return [];
+    return [...el.querySelectorAll('.lkp-cb .plan, .lkp-cb .inr')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
+      .map((r) => [r.left - r0.left - 4, r.top - r0.top - 4, r.right - r0.left + 4, r.bottom - r0.top + 4]);
+  };
+  const weigh = (b, w) => Object.assign(b, { w });
+  function place(v, rt, boat, { on, sc, ins, W, H, legs, pins, mark, glyph }) {
+    if (!on || !rt?.pts?.length) return pill(rt, boat, { on: false, sc, ins, W, H });
+    const P = [0, 0], toPx = (x, z, o) => v.toPx(x, z, o);
+    const avoid = [...pins, [ins.left + 8, ins.top + 8, ins.left + 116, ins.top + 52], weigh([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6], 4)];
+    if (mark) {
+      const lb = glyph ? [] : boatLayer();
+      if (lb.length) for (const b of lb) avoid.push(weigh(b, 2));
+      else { v.toPx(mark.x, mark.z, P); avoid.push(weigh([P[0] - 40, P[1] - 26, P[0] + 40, P[1] + 44], 2)); }
+    }
+    for (const l of legs) { if (l.next) continue; const r = legRun(l, toPx, [ins.left, 0, W, H]); if (Number.isFinite(r.x)) avoid.push(weigh([r.x - 50, r.y - 22, r.x + 50, r.y + 22], 0.5)); }
+    const nl = legs.find((l) => l.next), lines = nl ? [nl.path.map(([x, z]) => { v.toPx(x, z, P); return [P[0], P[1]]; })] : [];
+    return pill(rt, boat, { on, sc, ins, W, H, avoid, lines });
+  }
+
   // the next leg's label, before the names (a start's name finds another of its spots, a lesser name gives way); then the rest,
   // longest first: never over a start's name, a major name or the lake's; a minor name under one is hidden
   function next(legs, opts, keep) {
@@ -176,7 +199,7 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
   const r1 = (q) => +q.toFixed(1);
   const boxOf = (ps) => [Math.min(...ps.map((b) => b[0])), Math.min(...ps.map((b) => b[1])), Math.max(...ps.map((b) => b[2])), Math.max(...ps.map((b) => b[3]))].map(r1);
   return {
-    pins, pill, next, rest, draw,
+    pins, pill, place, next, rest, draw,
     get stops() { return groups; },
     get legs() { return lay; },
     reset() { lay = []; groups = []; },

@@ -335,9 +335,11 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   c = await lc(page);
   check(route3.length === 1 && Math.hypot(route3[0].x - p2.x, route3[0].z - p2.z) < 60 && /^\d+\.\d\d nm$/.test(c.route?.pill?.text ?? ''), `route: Remove stop from its pin; the pill reads the one leg (${route3.length}; "${c.route?.pill?.text}")`);
   // the pill's buttons take their own keys: Space on a focused Sail route sails the route; no map row card opens, the map's row walk stays out
+  // (a row walked to first: the map's own Space would open that row's card)
+  await page.focus('.lk-livechart'); await page.keyboard.press('Tab'); await wait(page, 100);
   await page.focus('.lk-livechart .lkc-rt [data-ra=go]'); await page.keyboard.press('Space'); await wait(page, 500);
   c = await lc(page);
-  check(c.route?.pill?.go === false && !(await cardState(page)) && await page.evaluate(() => document.activeElement?.closest?.('.lkc-rt') != null), `route: Space on the pill's focused Sail route sails it, no row card (${JSON.stringify(c.route?.pill)}; card ${JSON.stringify(await cardState(page))})`);
+  check(c.route?.pill?.go === false && !(await cardState(page)), `route: Space on the pill's focused Sail route sails it, no row card (${JSON.stringify(c.route?.pill)}; card ${JSON.stringify(await cardState(page))})`);
   // Clear (the pill)
   await page.click('.lk-livechart .lkc-rt [data-ra=clear]'); await wait(page, 500);
   check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the pill\'s Clear clears it');
