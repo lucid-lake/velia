@@ -160,7 +160,7 @@ export function createLogBook({
   activity = () => 'boat', skin = () => 'navy', menuRight = () => null, boatName = 'Halcyon', date = () => '2026-07-04',
   onOpen = null, onClose = null, reducedMotion = null,
 } = {}) {
-  const doc = root.ownerDocument ?? document;
+  const doc = globalThis.document;   // the page's document (the book mounts on its body)
   if (!doc.getElementById('lb-book-css')) { const st = doc.createElement('style'); st.id = 'lb-book-css'; st.textContent = uniqueFaces(BOOK_CSS); doc.head.appendChild(st); }
   const rm = () => reducedMotion ?? (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const el = doc.createElement('div'); el.className = 'lk-log lb'; el.dataset.state = 'closed'; el.dataset.skin = 'navy'; root.appendChild(el);
