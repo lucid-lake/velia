@@ -47,8 +47,8 @@ export function markAhead(x, z, headingDeg, marks, probeM, clearM) {
   let best = Infinity;
   for (const m of marks) {
     const dx = m[0] - x, dz = m[1] - z, along = dx * fx + dz * fz, c = clearM + (m[2] ?? 0);
-    if (along <= -c || along > probeM) continue;
-    if (Math.abs(dx * fz - dz * fx) < c && (along > 0 || Math.hypot(dx, dz) < c) && along < best) best = Math.max(0, along);
+    if (along <= 0 || along > probeM) continue;
+    if (Math.abs(dx * fz - dz * fx) < c && along < best) best = along;
   }
   return best;
 }
@@ -90,8 +90,8 @@ export function bearAwayHeading({ x, z, headingDeg, windFrom, awayDeg = null, de
   // depth, then the smallest turn
   const score = (h) => {
     const e = sweptTurn(x, z, headingDeg, h, { depthAt, marks, K }), q = e ?? arcEnd(x, z, headingDeg, h, K);
-    const r = roomAlong(q.x, q.z, h, depthAt, marks, K);
-    return [e ? 1 : 0, Math.min(K.deepM, r), r >= K.openM ? 1 : 0, leastDepth(q.x, q.z, h, depthAt, K)];
+    const r = roomAlong(q.x, q.z, h, depthAt, marks, K);   // a clear arc counts only with guardM open past it (a near-straight arc is short)
+    return [e && r > K.guardM ? 1 : 0, Math.min(K.deepM, r), r >= K.openM ? 1 : 0, leastDepth(q.x, q.z, h, depthAt, K)];
   };
   const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
   let best = null;

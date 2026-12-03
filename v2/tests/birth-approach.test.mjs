@@ -53,6 +53,13 @@ test('the swept turn: a heading whose arc crosses a moored boat loses to one who
   assert.ok(wrap180(kept - 90) < 0, `with the boat on her starboard bow she turns left (${kept}°)`);
 });
 
+test('a steep shore ahead: the near-straight heading does not win on its short arc; she turns away', () => {
+  // water under the floor 22 m ahead: every big turn's 30 m arc reaches it, and so does the straight line within the guard's 30 m
+  const depthAt = (x) => (x > 22 ? 1 : 30);
+  const h = bearAwayHeading({ x: 0, z: 0, headingDeg: 90, windFrom: 0, depthAt, marks: [] });
+  assert.ok(Math.abs(wrap180(h - 90)) >= 90, `she turns away from the shore (${h}°)`);
+});
+
 test('the page\'s own re-place of a start is silent: its moved event says so (main.js leaves the logbook alone)', async () => {
   const seen = [];
   const bp = createBirthplaces({ waters: W, windAt: () => 200, depthAt: base.depthAt, place: () => {} });
