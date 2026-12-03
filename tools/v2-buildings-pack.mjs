@@ -362,7 +362,7 @@ export function marinaRecords(I) {
 // --- Tahoe City's boats (the tahoecity set): one boat's records (a hull, a deck cabin or a bimini, a mast on a sloop) ---
 function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
   const beam = len * M.beam, base = { shear: 0, roof: 0, facade: 0, lit: 0, cls: CLASS.near, mode: MODE.abs, yaw };
-  const top = sloop ? PART_ID.white : [PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.white, PART_ID.navy, PART_ID.maroon, PART_ID.green][Math.floor(hash(k, 43) * 7)];
+  const top = sloop || hash(k, 43) < 0.85 ? PART_ID.white : [PART_ID.navy, PART_ID.maroon, PART_ID.green][Math.floor(hash(k, 49) * 3)];   // most hulls white (the buoy fields read as white dashes)
   recs.push({ ...base, kind: KIND.hull, x: cx, z: cz, len, wid: beam, h: M.draftM + M.freeM, y: -M.draftM, tint: top | ((hash(k, 44) < 0.75 ? PART_ID.white : PART_ID.teak) << 4) });
   const fx = Math.cos(yaw), fz = -Math.sin(yaw);
   if (sloop) {
