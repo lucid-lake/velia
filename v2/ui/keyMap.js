@@ -34,7 +34,7 @@ const KEY_GROUPS = [
   ] },
   { id: 'view', title: 'View', rows: [
     { id: 'view', k: ['C'], codes: ['KeyC'], v: 'next camera', g: 'Chase, {helm|Helm|wheel}, Action in turn', a: 'the camera on the top bar', modes: SR },
-    { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG; a phone has no Photo', a: 'Photo on the top bar, after Full', modes: ALL },
+    { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG; a phone has no Photo', a: 'Photo on the top bar, after Full', modes: SR },
     { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there, a right-click removes the mark', a: 'drag aims, pinch zooms, tap sails there', modes: ALL },
     { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
   ] },
@@ -57,6 +57,7 @@ export const KEY_PRO = { id: 'pro', title: 'Pro trim', rows: [
 const KEY_CRUISE = { id: 'cruise', title: 'Cruise', note: 'N chart, B binoculars and Esc work here too.', rows: [
   { id: 'c-helm', k: ['A', 'D'], codes: [], v: 'take the helm', g: 'any boat key does: W S, I, J, Y …', modes: ['cruise'] },
   { id: 'c-cam', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', g: 'Auto, Cinematic, Chase, Helm, Action in turn', modes: ['cruise'] },
+  { id: 'c-photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG', a: 'Photo on the top bar, after Full', modes: ['cruise'] },
   { id: 'c-next', k: [']'], codes: ['BracketRight'], v: 'next piece', modes: ['cruise'] },
   { id: 'c-play', k: ['['], codes: ['BracketLeft'], v: 'music pause, play', modes: ['cruise'] },
   { id: 'c-back', k: ['click'], codes: [], v: 'take the helm', a: 'tap Sail on the top bar', modes: ['cruise'] },
