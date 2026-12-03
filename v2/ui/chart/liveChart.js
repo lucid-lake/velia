@@ -62,7 +62,7 @@ import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -441,7 +441,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
           must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
-      else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
+      else if (r.kind === 'place') {   // the tea house's name stands round the island's rock, the others beside their point
+        const tea = r.id === 'pl-teahouse', sp = tea ? islandSpots(vv.mpp) : null;
+        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: tea ? sp[0][0] : 9, dy: 0, align: 'left', poi: r.id, ...(tea ? { altPx: sp.slice(1) } : {}) });
+      }
     }
     // the far ground's names (a desktop's or a tablet's far ground, drawn; the whole-lake zooms only) and the resorts' (the overview
     // and closer): each only while its spot lies in the view or within NEAR_PX of it; one name a place (the chart's own "Diamond Peak"
@@ -755,6 +758,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 34, sc.x1 + 14, sc.y + 20]);
     if (showTitle()) keep.push(...titleBlock(ins, W, H).boxes);   // the datum line and the credit: no name over them
+    { const a = v.toPx(FANNETTE_BOX.x0, FANNETTE_BOX.z0, [0, 0]), z = v.toPx(FANNETTE_BOX.x1, FANNETTE_BOX.z1, [0, 0]); if (z[0] > 0 && a[0] < W && z[1] > 0 && a[1] < H) keep.push([a[0], a[1], z[0], z[1]]); }   // Fannette's rock: no name over it (its own, the tea house's, stand round it)
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names

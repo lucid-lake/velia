@@ -133,7 +133,7 @@ export function resortLabels(bake, mpp, { box = null, fs = 15 } = {}) {
 // the layout's clear test for a resort's name: 6 x 3 points over its glyphs (the box less the layout's 4 px pad) on land (the terrain's
 // height 0 or over, or unknown); the lake's own name (n.lake) the other way, every point on its water (under 0, or unknown); any other
 // name passes
-const ISLAND_NAMES = new Set(['n-fannette']);   // a name that sets over the water round its small island
+const ISLAND_NAMES = new Set(['n-fannette', 'n-pl-teahouse']);   // a name that sets over the water round its small island
 export function onLand(heightAt, view, pad = 4) {
   return (n, bx) => {
     if (n.lake) return onWater(heightAt, view, bx, pad);

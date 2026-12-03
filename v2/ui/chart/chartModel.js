@@ -246,6 +246,11 @@ export function nameRank(n) {
   if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
   return null;
 }
+// Fannette Island's rock, a world box (m; the island spans x -80 to 60, z -40 to 80): no other name sits over it; the tea house's own name
+// stands round it (islandSpots)
+export const FANNETTE_BOX = Object.freeze({ x0: -85, x1: 65, z0: -45, z1: 85 });
+// the spots (px: dx, dy, align) round the island for the name of its summit's tea house (at x 2, z 0): east, west, north, south of the rock
+export const islandSpots = (mpp) => [[(FANNETTE_BOX.x1 - 2) / mpp + 6, 0, 'left'], [-((2 - FANNETTE_BOX.x0) / mpp + 6), 0, 'right'], [0, -(-FANNETTE_BOX.z0 / mpp + 12), 'center'], [0, FANNETTE_BOX.z1 / mpp + 12, 'center']];
 // px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
 export const START_NEAR = 16;
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
