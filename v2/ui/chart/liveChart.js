@@ -66,20 +66,24 @@ const SHEET_URLS = Object.freeze({
   south: new URL('../../assets/chart/south-sunlit.webp', import.meta.url).href,
   rubicon: new URL('../../assets/chart/rubicon-sunlit.webp', import.meta.url).href,
 });
-const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light;
+const NAVY = GROUND_INK.dark, CREAM = GROUND_INK.light, SAND = Object.freeze([228, 218, 198]);   // SAND: the menu card's paper (past the chart's edge)
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
 export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
 
 const CSS = `
-.lkc{position:relative;overflow:hidden;background:rgb(var(--lk-brand-navy));touch-action:none;user-select:none;-webkit-user-select:none;outline:none;-webkit-tap-highlight-color:transparent}
+.lkc{position:relative;overflow:hidden;background:rgb(228 218 198);touch-action:none;user-select:none;-webkit-user-select:none;outline:none;-webkit-tap-highlight-color:transparent}
 .lkc>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-/* the night: the chart keeps its sunlit paper and the brand's day inks, so its own glass and ink stay cream on navy, not the instruments'
-   night red (src/ui/tokens.css :root[data-lk-theme=night] turns every ink red: the zoom pair, the layer pill and the cards would draw red
-   over a blue and sand chart) */
-:root[data-lk-theme=night] .lkc{--lk-cream:239 230 210;--lk-brand-navy:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(239 230 210 / .94);--lk-ink-soft:rgb(239 230 210 / .84);
-  --lk-ink-faint:rgb(239 230 210 / .8);--lk-rest:rgb(239 230 210 / .7);--lk-hair:rgb(239 230 210 / .5);--lk-glass:rgb(28 35 64 / .8);--lk-glass-dense:rgb(28 35 64 / .93);
-  --lk-glass-edge:rgb(239 230 210 / .25);--lk-shade:6 12 18}
+/* the chart's own controls and cards in the menu card's colours, by day and by night (the night's red inks are not the chart's): the
+   paper (#E4DAC6) with a navy hairline and navy ink for a control, the amber fill with navy ink for what is primary or chosen */
+.lkc,:root[data-lk-theme=night] .lkc{--lk-cream:28 35 64;--lk-brand-navy:228 218 198;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);
+  --lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);--lk-glass:rgb(228 218 198 / .92);--lk-glass-dense:rgb(228 218 198 / .96);
+  --lk-glass-edge:rgb(28 35 64 / .4);--lk-shade:60 48 28}
+.lkc .lkc-card .go.go,.lkc .lkc-card .go.go:hover,.lkc .lkc-card .go.go:focus-visible{color:#1c2340;background:rgb(247 192 96);border-color:rgb(28 35 64 / .55)}
+.lkc .lkc-card .go.go:hover{background:rgb(236 174 66)}
+.lkc .lkc-card .go.go:focus-visible{outline:2px solid #1c2340;outline-offset:2px}
+.lkc .lkc-card .say.say{color:#6f4800}   /* a refusal: the amber's dark brown on the paper (5.8:1) */
+.lkc .lkp-boat{--lk-cream:239 230 210;--lk-brand-navy:28 35 64}   /* the boat drawn on the water keeps her cream on a navy rim */
 .lkc[data-glass]{background:transparent}
 .lkc:focus-visible{box-shadow:inset 0 0 0 2px rgb(var(--lk-cream) / .42)}
 .lkc .lkc-card{position:absolute;z-index:2;box-sizing:border-box;width:220px;display:flex;flex-direction:column;gap:7px;padding:12px 14px 14px;
@@ -431,7 +435,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   function drawGround(g, v, w = W, h = H) {   // w × h css px: the kept layer's size (the view plus its margin)
     if (glass < 1) g.clearRect(0, 0, w, h);
-    g.fillStyle = rgba(NAVY, glass); g.fillRect(0, 0, w, h);   // past the chart's edge: the panel's navy, its frame
+    g.fillStyle = rgba(SAND, glass); g.fillRect(0, 0, w, h);   // past the chart's edge: the menu card's paper
     let kind = 'none';
     const sheets = [];
     // one raster over its box at mpp m a pixel: the visible part only (a cove's zoom draws a small crop, scaled)
@@ -464,7 +468,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     drawn.sheets = sheets;
     if (kind === 'none' && sheets.length) kind = 'sheet';
     drawn.ground = kind;
-    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(CREAM, 0.8); g.fillText('charting…', w / 2, h / 2); }
+    if (kind === 'none') { g.font = `400 15px ${UI}`; g.textAlign = 'center'; g.fillStyle = rgba(NAVY, 0.8); g.fillText('charting…', w / 2, h / 2); }
   }
   // the ground layer, kept: the rasters are drawn into a layer GROUND_MARGIN css px wider than the view on every side and
   // copied 1:1 (at whole device pixels), so a follow or a drag inside the margin moves the copy and draws no raster. They are
