@@ -294,7 +294,7 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: HUD_SPOTS.left, right
 #lk-tplay .tp-sonar .rm{stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round}
 #lk-tplay .tp-sonar .mp,#lk-tplay .tp-sonar .mv{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;z-index:-1;pointer-events:none;display:none}
 #lk-tplay .tp-sonar[data-map] .mp,#lk-tplay .tp-sonar[data-map] .mv{display:block}
-#lk-tplay .tp-sonar .mv{background:radial-gradient(closest-side,rgb(var(--lk-brand-navy) / .22) 0,rgb(var(--lk-brand-navy) / .3) 50%,rgb(var(--lk-brand-navy) / .52) 84%,rgb(var(--lk-brand-navy) / .8) 100%)}
+#lk-tplay .tp-sonar .mv{background:radial-gradient(closest-side,rgb(var(--lk-brand-navy) / .1) 0,rgb(var(--lk-brand-navy) / .14) 55%,rgb(var(--lk-brand-navy) / .4) 86%,rgb(var(--lk-brand-navy) / .7) 100%)}
 #lk-tplay .tp-sonar[data-map] :is(.bls,.pbs,.me,.hm){filter:drop-shadow(0 0 1.1px rgb(var(--lk-brand-navy) / .95))}
 #lk-tplay .tp-sonar .nn{display:none}
 #lk-tplay .tp-sonar[data-map] .nn{display:inline}
