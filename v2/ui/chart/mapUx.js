@@ -33,7 +33,7 @@ export const layerOf = (kind, layers = null) => (layers ? layers.find((l) => l.k
 // (chartLenses.js: Sail's Starts · Anchorages, Tessie's Dive spots · Sightings); Races joins only Sail's
 export const barLayers = (regatta = false, pills = LAYERS) => (regatta && pills === LAYERS ? [...pills, RACES_LAYER] : [...pills]);
 // "where to?": a tap on these chips also opens the nearest point's card
-export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races', 'dive', 'seen']);
+export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races', 'dive']);   // Sightings opens no card: her notes alone (a second tap: the normal view)
 // the nth nearest point of these kinds to ref (the boat, else the current start, else the map's centre): rows are the chart's, n wraps
 // round (the second tap on a chip is the next one). Left out: the one she is at (lit), a place past the paper (far), the hunts' corners
 // (a card only, nowhere to sail) and Tessie's water (a Place on the bar, never the first suggestion), and any row without a position.
@@ -167,6 +167,7 @@ const CSS = `
 .lkc .lkc-legend ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .lkc .lkc-legend li{display:flex;align-items:center;gap:9px;font:400 14px/1.25 var(--lk-ui);white-space:nowrap}
 .lkc .lkc-legend li canvas{width:22px;height:22px;flex:none}
+.lkc .lkc-legend li[data-lg=seen] span{font-style:italic}   /* a sighting is a note on the chart, written in italic */
 .lkc .lkc-layers[data-compact] .lkc-legend-in{grid-column:1 / -1;border-top:1px solid var(--lk-glass-edge);margin-top:4px;padding:8px 4px 2px}
 `;
 const KEY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
@@ -229,9 +230,11 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
       if (e.target?.closest?.('[data-key]')) { e.stopPropagation(); setLegend(!legOpen); return; }
       const id = e.target?.dataset?.layer; if (!id) return;
       e.stopPropagation();
+      if (!WHERE_TO.includes(id) && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a chip with no card (Sightings): a second tap ends it
       n = only === id ? n + 1 : 0; only = id;   // a chip shows its kind alone and opens the nearest card; the same chip again is the next nearest
       syncBar(); ctx.redraw();
       if (WHERE_TO.includes(id)) ctx.whereTo?.(active.find((l) => l.id === id).kinds, n, id !== 'races');   // Races: Race here, not Sail here
+      else ctx.showNotes?.();   // Sightings: her notes alone, glided into view
     });
     for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) bar.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
     el.appendChild(bar); syncBar();
@@ -292,6 +295,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
+    notesOn: () => !only || only === 'seen',   // Tessie's sighting notes: in the normal view and under Sightings
     wake,
     get layers() { return only ? [only] : active.map((l) => l.id); },   // the kinds shown now: one chip's, or all of them
     // the card closed (Esc, a tap on the water, its own close): the normal view returns

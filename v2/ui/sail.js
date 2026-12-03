@@ -455,8 +455,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       const seenRows = () => {
         if (!feature('playTessie').on) return [];
         const t = services.get('played')?.get?.('tessie'), s = t?.seen?.(), w = t?.water?.() ?? herWater;
-        if (s) { const m = Math.max(1, Math.round(s.ageS / 60)); return [{ x: s.x, z: s.z, name: 'Tessie seen here', line: `${m} min ago.` }]; }
-        return w ? [{ x: w.x, z: w.z, name: 'Seen here', line: 'She is seen here most. Deep water, 40 m and more.' }] : [];
+        if (s) return [{ x: s.x, z: s.z, when: 'today' }];   // a note on the chart, not a point (ui/chart/chartLenses.js sightingNotes)
+        return w ? [{ x: w.x, z: w.z, text: 'Tessie often seen here' }] : [];
       };
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track,

@@ -2,7 +2,7 @@
 // its one card verb; the overview's discs; the legend lists only what the chart draws. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, frameBox, hubRows, legendRows, OVERVIEW_MPP } from '../ui/chart/chartLenses.js';
+import { LENSES, lensOf, lensRows, frameBox, hubRows, legendRows, sightingNotes, OVERVIEW_MPP } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf, LAYERS } from '../ui/chart/mapUx.js';
 
@@ -55,10 +55,13 @@ test('the boat as her quiet second mark: "Back to the boat" in play, a card only
   assert.equal(ACTION_WORDS.backToBoat, 'Back to the boat');
 });
 
-test('Sightings: a seen pin, a card with no Sail verb', () => {
-  const rows = lensRows(buildPois({ seen: [{ x: 300, z: -130, name: 'Seen here' }] }), LENSES.tessie, env());
-  assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'seen'); assert.equal(rows[0].action, null);
-  assert.ok(!('form' in rows[0]) && !('r' in rows[0]), 'one form: a pin, no area');
+test('Sightings: a note on the chart, never a point (no row, so no ring, card or hit)', () => {
+  assert.equal(buildPois({ seen: [{ x: 300, z: -130 }] }).length, 0, 'no point of interest for a sighting');
+  assert.ok(!LENSES.tessie.kinds.includes('seen') && LENSES.tessie.pills.find((p) => p.id === 'seen').kinds.length === 0, 'the Sightings chip selects no point kind');
+  assert.deepEqual(sightingNotes([{ x: 300, z: -130, when: 'today' }, { x: 1, z: 2, text: 'Tessie often seen here' }, { x: NaN, z: 0 }]),
+    [{ id: 'note-0', x: 300, z: -130, text: 'Tessie seen here · today' }, { id: 'note-1', x: 1, z: 2, text: 'Tessie often seen here' }]);
+  const rows = lensRows(buildPois(src, { mode: 'play' }), LENSES.tessie, env());
+  assert.ok(rows.every((r) => r.kind !== 'birthplace' || r.action === 'swim'), 'the dive spots stay the only round marks with an action');
 });
 
 test('frameBox: Emerald Bay fills what the panel leaves, about 3 m a pixel at 1280 x 720', () => {
@@ -80,8 +83,9 @@ test('the overview: one disc per listed activity, each choosing its activity', (
 
 test('the legend lists only what is drawn, in the lens\'s words', () => {
   assert.deepEqual(legendRows({ kinds: ['birthplace', 'anchorage'], lens: LENSES.sail }).map((r) => r.id), ['birthplace', 'anchorage']);
-  assert.deepEqual(legendRows({ kinds: ['birthplace', 'seen', 'second'], lens: LENSES.tessie, player: true, second: true }).map((r) => r.id), ['you-tessie', 'second', 'dive', 'seen']);
-  assert.deepEqual(legendRows({ kinds: ['seen'], lens: LENSES.tessie }).map((r) => r.id), ['seen']);
+  assert.deepEqual(legendRows({ kinds: ['birthplace', 'second'], lens: LENSES.tessie, player: true, second: true, notes: true }).map((r) => r.id), ['you-tessie', 'second', 'dive', 'seen']);
+  assert.deepEqual(legendRows({ kinds: [], lens: LENSES.tessie, notes: true }).map((r) => r.word), ['Tessie seen here']);
+  assert.deepEqual(legendRows({ kinds: ['birthplace'], lens: LENSES.tessie }).map((r) => r.id), ['dive'], 'no note drawn, no note row');
   assert.deepEqual(legendRows({ kinds: [], lens: LENSES.sail }), []);
 });
 
@@ -89,7 +93,7 @@ test('the bar\'s chips follow the lens; Races joins only Sail\'s', () => {
   assert.deepEqual(barLayers(true).map((l) => l.id), ['birthplaces', 'anchorages', 'races']);
   assert.deepEqual(barLayers(true, LENSES.tessie.pills).map((l) => l.id), ['dive', 'seen']);
   assert.equal(barLayers(false, LAYERS).length, 2);
-  assert.equal(layerOf('seen', LENSES.tessie.pills), 'seen');
+  assert.equal(layerOf('seen', LENSES.tessie.pills), null, 'a sighting is no point kind');
   assert.equal(layerOf('anchorage', LENSES.tessie.pills), null);
   assert.equal(layerOf('anchorage'), 'anchorages');
 });

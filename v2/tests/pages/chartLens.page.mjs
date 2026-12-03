@@ -1,6 +1,7 @@
 // The map follows the activity (v2/ui/chart/chartLenses.js, mapScreen.js pickLens) on the real v2 page, 1280 × 720, mouse:
 //   load      the page opens on Sail's lens (Starts · Anchorages), framed as before, and nothing glides
-//   pick      Tessie pressed: the chart glides (0.9 s) to Emerald Bay, pills Dive spots · Sightings, her deep starts only, a sighting;
+//   pick      Tessie pressed: the chart glides (0.9 s) to Emerald Bay, pills Dive spots · Sightings, her deep starts only;
+//   note      her sighting is a note on the chart ("Tessie seen here"): no ring, hover, pointer or card; a click there opens nothing;
 //             Sail pressed: back to the starts' frame
 //   card      her dive spot's card: one action, "Dive in here", and no Sail word
 //   overview  zoomed past 30 m a pixel: one disc per activity over the starts; a disc's card chooses its activity (the lens and the panel follow)
@@ -44,7 +45,20 @@ check(mid.view.mpp < v0.mpp && mid.view.mpp > s.view.mpp, `pick: a glide, not a 
 const freeX = s.view.cx + (s.insets.left / 2) * s.view.mpp;
 check(s.view.mpp < 4 && Math.hypot(freeX - 400, s.view.cz + 400) < 400, `pick: Emerald Bay framed beside the panel (${s.view.mpp.toFixed(2)} m/px at ${freeX.toFixed(0)}, ${s.view.cz.toFixed(0)})`);
 const kinds = s.pois.map((p) => p.kind), bps = s.pois.filter((p) => p.kind === 'birthplace').map((p) => p.id);
-check(bps.includes('bp-fannette') && bps.includes('bp-narrows') && !kinds.includes('anchorage') && !kinds.includes('buoy') && kinds.includes('seen'), `pick: her dive spots and a sighting, no Sail marks (${s.pois.map((p) => p.id).join(', ')})`);
+check(bps.includes('bp-fannette') && bps.includes('bp-narrows') && !kinds.includes('anchorage') && !kinds.includes('buoy'), `pick: her dive spots, no Sail marks (${s.pois.map((p) => p.id).join(', ')})`);
+// the sighting: a note written on the chart, never a point: no ring, no hover, no pointer, no card (a tap there is the map's)
+const note = s.notes?.[0];
+check(note?.shown && /^Tessie (often )?seen here/.test(note.text) && !kinds.includes('seen'), `note: "${note?.text}" is drawn as a note, not a point (${JSON.stringify(note)})`);
+if (note) {
+  const at = await lc(() => { const r = document.querySelector('.lk-livechart canvas').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  await page.mouse.move(at.x + note.px, at.y + note.py); await page.waitForTimeout(350);
+  const hov = await lc(() => ({ hover: window.__velia.m4.ui.services.get('liveChart').state.hover, cursor: getComputedStyle(document.querySelector('.lk-livechart canvas')).cursor, snapped: window.__velia.m4.ui.services.get('liveChart').ux?.snapped ?? null }));
+  check(hov.hover == null && hov.cursor !== 'pointer' && hov.snapped == null, `note: no hover, no pointer, no snap over its spot (${JSON.stringify(hov)})`);
+  await page.mouse.click(at.x + note.px, at.y + note.py); await page.waitForTimeout(700);
+  const c = await lc(() => window.__velia.m4.ui.services.get('liveChart').state);
+  check(!c.card && c.lens === 'tessie' && c.selected == null, `note: a click on it opens no card and dives nowhere (${JSON.stringify(c.card)})`);
+  await page.mouse.move(at.x + 800, at.y + 640);   // off the note, clear of the map's edge bands (a rest at an edge pans the map)
+}
 
 await lc(() => window.__velia.m4.ui.services.get('liveChart').select('bp-narrows')); await page.waitForTimeout(300);
 const card = await lc(() => ({ ...window.__velia.m4.ui.services.get('liveChart').state.card, text: document.querySelector('.lk-livechart .lkc-card').innerText }));
