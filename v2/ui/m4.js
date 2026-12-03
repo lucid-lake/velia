@@ -28,7 +28,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
   const frames = [];   // onAfterFrame's callbacks
   let failed = 0, uiReady = Promise.resolve(null), frontReady = Promise.resolve(null), logReady = Promise.resolve(null), captainReady = Promise.resolve(null), chartWanted = false;
   const fail = (e) => { if (failed++ < 3) { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); } };
-  const chain = (dt, follow) => { const p = views ? views.pose(dt, follow, B.pose, B.helmLook) : follow; return B?.sea ? B.sea.camera(dt, p) : p; };   // #8: the anchoring's arrival (v1's wide shot) over the views
+  const chain = (dt, follow) => { const p = views ? views.pose(dt, follow, B.pose, { look: B.helmLook?.look ?? null, zoom: B.helmLook?.zoom ?? 1, twa: B.state?.trueWind?.angle ?? null }) : follow; return B?.sea ? B.sea.camera(dt, p) : p; };   // #8: the anchoring's arrival (v1's wide shot) over the views
   const m4 = {
     get ui() { return ui; }, get uiReady() { return uiReady; }, get captain() { return captain; }, get captainReady() { return captainReady; }, get logbook() { return log; }, get firstSail() { return first; }, get logReady() { return logReady; }, get front() { return front; }, get frontReady() { return frontReady; },
     mountChart({ plan = true } = {}) { chartWanted = true; const c = ui?.mountChart(); return plan ? c?.planReady ?? null : null; },   // plan false (a live page): the planner waits for the chart's first opening
@@ -36,9 +36,9 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
     // M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (the top bar's menu and Setup's row)
     attach({ B: b, windField, clock, terrain, canvas, exposure = () => 1, sun = () => 20, weather = null, audio = null, day = {}, music = null, quality = null, modes = null, world = {} }) {   // music: v2/audio/music.js; quality: main.js's Setup pin; modes: the page's mode switch (v2/cruise via main.js: { current, go(id) })   // day: the day clock's page facts (v2/ui/dayClock.js)
       B = b;
-      views = createViews({ vessel: B.vessel, view: flags.view === 'helm' ? 'helm' : 'follow', followYaw: () => B.follow.yaw });
+      views = createViews({ vessel: B.vessel, view: flags.view === 'helm' || flags.view === 'action' ? flags.view : 'follow', followYaw: () => B.follow.yaw });
       B.viewOf = () => views.view;   // the hands' look goes to the camera that is the view (v2/sim/boat.js camera())
-      B.onKdCut = () => views.cut('follow');   // K2: knocked down past 45°, the Helm view cuts to the Boat view (v2/sim/knockdownFx.js)
+      B.onKdCut = () => views.cut('follow');   // K2: knocked down past 45°, the Helm and Action views cut to Chase (v2/sim/knockdownFx.js)
       if (!live) return m4;
       // the settings store and the front door (the home card and its welcome): their own chunk, fetched beside Sail's UI
       // so the card never waits for it; a page with no loading card (?noload) still gets the card as the in-play menu, as v1's

@@ -961,7 +961,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
 
 // shown or why not (a string: hidden): the Helm view (its blend past half: the helmsman is the player there, and nobody stands
 // in the skipper's face), an eye on board or beside her (any camera within nearM of the hull's origin, nearer than the Boat view's closest zoom of 1.5 hull lengths: no faces up close), too far to read
-export function crewShown({ helmK = 0, distM = 0, maxM = 160, nearM = 10 } = {}) {
+// CREW_NEAR: the on-board cut (m from her middle); actionM the Action camera's (its pole off her quarter, about 6 m from her middle:
+// the crew working the boat are the shot)
+export const CREW_NEAR = Object.freeze({ m: 10, actionM: 4 });
+export function crewShown({ helmK = 0, distM = 0, maxM = 160, nearM = CREW_NEAR.m } = {}) {
   if (helmK > 0.5) return 'helm view';
   if (distM < nearM) return 'on board';
   if (distM > maxM) return 'far';

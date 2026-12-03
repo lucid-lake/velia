@@ -652,8 +652,8 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
       // the glow: a ring on the Helm segment, rising and falling once; its icon and word brighten with it
       el.style.setProperty('--glow', glow.toFixed(3));
       const hs = segs.find((q) => q.dataset.view === 'helm') ?? segs[1];
-      hs.style.color = glow > 0.02 && cur !== 'helm' ? `rgb(var(--lk-amber) / ${(0.84 + 0.16 * glow).toFixed(3)})` : '';
-      if (glow === 0 && l === 0 && nudge.t - nudge.firedAt > 1) { el.classList.remove('nudge'); hs.style.color = ''; }
+      if (hs) hs.style.color = glow > 0.02 && cur !== 'helm' ? `rgb(var(--lk-amber) / ${(0.84 + 0.16 * glow).toFixed(3)})` : '';
+      if (glow === 0 && l === 0 && nudge.t - nudge.firedAt > 1) { el.classList.remove('nudge'); if (hs) hs.style.color = ''; }
     }
   }
   return {

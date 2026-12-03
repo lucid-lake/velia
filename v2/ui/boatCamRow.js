@@ -1,4 +1,4 @@
-// Setup › Screen › Boat camera: close · far (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch
+// Setup › Screen › Chase camera: close · far (the Chase view's distance; the store key and ?boatcam= keep their old name) (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch
 // back if needed"). Close, the near chase with her transom large (sim/camTilt.js BOAT_VIEW_CLOSE), is the default; Far is the Boat
 // view before it (BOAT_VIEW). Its own stored key, as the performance stats row (the v1 store is shared with /classic/); ?boatcam=close
 // or =far wins for the start of a page (sim/camTilt.js boatCamMode), a choice here applies at once (main.js B.setBoatCam).
@@ -53,7 +53,7 @@ export function mountBoatCamRow(root, { settings = boatCamSettings(), flag = nul
   if (doc.head && doc.getElementById && !doc.getElementById('lk-boatcam-css')) { const st = doc.createElement('style'); st.id = 'lk-boatcam-css'; st.textContent = LOW_CSS; doc.head.appendChild(st); }
   const row = doc.createElement('div');
   row.className = 'set'; row.dataset.set = 'boatcam';
-  row.innerHTML = '<span class="k">boat camera</span><span class="v" role="radiogroup" aria-label="Boat camera"><button class="opt" type="button" role="radio" data-bc="close" aria-checked="false">close</button><button class="opt" type="button" role="radio" data-bc="far" aria-checked="false">far</button></span>';
+  row.innerHTML = '<span class="k">chase camera</span><span class="v" role="radiogroup" aria-label="Chase camera"><button class="opt" type="button" role="radio" data-bc="close" aria-checked="false">close</button><button class="opt" type="button" role="radio" data-bc="far" aria-checked="false">far</button></span>';
   const after = tab.querySelector('[data-set="hud"]');
   if (after?.nextSibling) tab.insertBefore(row, after.nextSibling); else tab.appendChild(row);
   const btns = [...row.querySelectorAll('[data-bc]')];

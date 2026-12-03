@@ -41,7 +41,11 @@ drone; sight lines over the terrain and the lidar crowns) for 20–30 s, both un
 pose on screen round her (the eye on an arc, each end's framing kept, so she stays in frame), 3–6 s by distance at
 40 m/s, never a cut. It waits for a bow swing to finish, for a drag to rest 4 s, and for the
 director's next shot when the current one has under 14 s left; the swing keeps clear of the first 15 s and the last 25 s of a
-Boat turn. **Above** (V: north-up / course-up) and **Helm** stop Auto; picking Auto resumes it on the Boat view. Island left the
+Boat turn. Inside a Boat turn Auto may cut to Sail's **Action** camera (`sim/actionCam.js`: the pole off her leeward stern quarter)
+for 6–10 s, only in a good breeze (`cameras.js actionOk`: at least 4.6 m/s true at her, 2.3 m/s over the ground, 8° of heel, held
+4 s), never in light air, never within 15 s of a tack or the turn's start, at most once in 50 s and only with 22 s of the turn left;
+its move in and out is 1.8 s, eased from the pose on screen, and the Boat turn's clock runs on under it, so the Boat and Cinematic
+pacing is unchanged (`v2/tests/action-cam.test.mjs`). The rig stays on its Boat view under the shot. **Above** (V: north-up / course-up) and **Helm** stop Auto; picking Auto resumes it on the Boat view. Island left the
 list (2026-12-02); the rig keeps it for v1. `?cruisecam=` still opens on astern, cinematic, above, helm or stars (captures; deck
 → above), island or none → Auto. C and Shift+C, the bar's menu, the pad's Y and d-pad step the three; a manual switch is v1's
 1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).

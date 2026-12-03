@@ -6,7 +6,7 @@
 //   const sw = new StatusWatch();
 //   const line = sw.step(snapshot, t)   // each frame; a line to show now, or null
 // snapshot: { furl, furlWant, engine ('off'|'cranking'|'running'|'stopping'), lever, anchor: { phase, depth }, tackle
-// ('free'|'anchor'|'moored'|'docked'), bino (bool), radio ('16'|'WX 1'), reef (0–2: the target), reefing (where the reef is now), view ('follow'|'helm') }. Pure:
+// ('free'|'anchor'|'moored'|'docked'), bino (bool), radio ('16'|'WX 1'), reef (0–2: the target), reefing (where the reef is now), view ('follow'|'helm'|…), viewWord (the line for a view change; else 'Helm view' or 'Boat view') }. Pure:
 // tests/statusLine.test.mjs.
 import { NOTCHES, notchIndex } from '../stations/sloop/throttleLever.js';
 
@@ -63,7 +63,7 @@ export class StatusWatch {
     if ((n.reef ?? 0) !== (p.reef ?? 0) && down) { lines.push(reefDownLine(p.reef ?? 0, n.reef ?? 0)); reply = true; if (this.busy === 'reef') this.busy = null; }
     else if ((n.reef ?? 0) !== (p.reef ?? 0)) { lines.push((n.reef ?? 0) > (p.reef ?? 0) ? 'Reefing…' : 'Shaking out the reef…'); this.busy = 'reef'; this.busyAt = t; this.reefIn = (n.reef ?? 0) > (p.reef ?? 0); }
     else if (this.busy === 'reef' && !reefMoving) { lines.push(n.reef ? (n.reef === 1 ? 'One reef in' : 'Two reefs in') : 'Reefs shaken out'); this.busy = null; }
-    if (n.view !== p.view && n.view) lines.push(n.view === 'helm' ? 'Helm view' : 'Boat view');
+    if (n.view !== p.view && n.view) lines.push(n.viewWord ?? (n.view === 'helm' ? 'Helm view' : 'Boat view'));
     if (lines.length) { this.lastAt = t; this.kind = reply && REEF_DOWN_LINES.includes(lines[lines.length - 1]) ? 'reply' : 'status'; return lines[lines.length - 1]; }
     this.kind = 'status';
     // the work goes on: say it again (with the depth for the anchor) so the line stays up until the end

@@ -338,6 +338,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     takeHelm, handBack,
     start: () => { if (!on && V) attach(); return C; },   // a capture: the autopilot on after the settle (main.js)
     speed: () => (on ? cruiseSpeed(flags) : P.speed),
+    get actionK() { return on && V ? V.actionK : 0; },   // Auto's Action shot's share of the picture (main.js: its fisheye)
     view: () => V?.rig.view ?? null,   // the rig's camera now (main.js: Above's chart view does not turn toward the fireworks)
     // main.js's frame while Cruise has the boat: the passenger's look first (the binoculars take it while up), the autopilot's step
     step(simDt, dt) {

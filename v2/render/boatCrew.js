@@ -3,14 +3,15 @@
 // frame and carried by the hull's own matrix (render/boat.js crewFrame), so they heel, pitch and heave with her exactly.
 // Two figures, two indexed draws at most; nothing on the rivals or the lake's boats (their cost stays flat).
 //   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender, tier })   tier: 'full' (the detail LOD near) | 'lite' (the core LOD, nearer)
-//   R.update(frame, { dt, eye, focal, helmK, aware })   once a frame (frame: render/boat.js crewFrame; null draws nothing; aware: what
+//   R.update(frame, { dt, eye, focal, helmK, action, aware })   (action: the Action camera's share: its pole is nearer than the on-board cut)
+//     once a frame (frame: render/boat.js crewFrame; null draws nothing; aware: what
 //                                               the crew can see, WORLD frame: { gust: { x, z, ratio, inS } | null, boat: { x, z, cpa, tcpa,
 //                                               dist } | null, dock } (living/crew.js senses it), turned into the hull's frame here)
 //   R.tail                                       the jib sheet's tail in her hand for the boat's line set (render/boat.js setCrewTail), or null
 //   R.draw(pass, c)                               in the scene pass, opaque, before the water
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
-import { createBoatCrew, crewShown } from './boat/crew.js';
+import { createBoatCrew, crewShown, CREW_NEAR } from './boat/crew.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { linear } from '../sim/kayaks.js';
 
@@ -59,7 +60,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
   const GUST = { dir: [0, 0, -1], ratio: 1, inS: 0 }, BOAT = { dir: [0, 0, -1], dist: 0, cpa: 0, tcpa: 0 };
   let tail = null;
   const perf = { stepUs: 0, n: 0 };
-  function update(frame, { dt = 0, eye = [0, 0, 0], focal = 1000, helmK = 0, aware = null } = {}) {
+  function update(frame, { dt = 0, eye = [0, 0, 0], focal = 1000, helmK = 0, action = 0, aware = null } = {}) {
     figs.length = 0; stats.figures = 0; stats.hidden = ''; tail = null;
     if (!frame) { stats.hidden = 'no boat'; return; }
     const M = frame.M;
@@ -71,7 +72,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     C.step(dt, frame);   // the choreography runs whether or not they are drawn (a view back from the helm finds them where they were)
     const st = C.state; stats.side = st.side; stats.cross = +st.cross.toFixed(3); stats.hold = +st.hold.toFixed(2); stats.at = st.mv ? 'moving' : `${st.at.k}${st.at.s}`; stats.work = st.work; stats.gaze = st.mind.gaze.k; stats.act = st.mind.idle.act ?? st.task?.k ?? ''; stats.tail = +st.tail.held.toFixed(2); stats.point = +st.mind.point.k.toFixed(2); stats.clip = st.mv?.clip ? +st.mv.u.toFixed(3) : -1;
     const d = Math.hypot(eye[0] - M[12], eye[1] - M[13], eye[2] - M[14]);
-    const why = crewShown({ helmK, distM: d, maxM: lim.maxM });
+    const why = crewShown({ helmK, distM: d, maxM: lim.maxM, nearM: action > 0.5 ? CREW_NEAR.actionM : CREW_NEAR.m });
     if (why) { stats.hidden = why; perfAdd(c0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!ensure(share, clips)) { stats.hidden = 'asset'; return; }

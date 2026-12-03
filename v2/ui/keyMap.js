@@ -33,7 +33,7 @@ const KEY_GROUPS = [
     { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: '{anchor} down, up', modes: SR },
   ] },
   { id: 'view', title: 'View', rows: [
-    { id: 'view', k: ['C'], codes: ['KeyC'], v: 'boat or {helm|helm|wheel} view', a: 'tap Boat | Helm', modes: SR },
+    { id: 'view', k: ['C'], codes: ['KeyC'], v: 'next camera', g: 'Chase, {helm|Helm|wheel}, Action in turn', a: 'the camera on the top bar', modes: SR },
     { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there, a right-click removes the mark', a: 'drag aims, pinch zooms, tap sails there', modes: ALL },
     { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
   ] },

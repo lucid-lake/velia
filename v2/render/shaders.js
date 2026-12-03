@@ -121,10 +121,18 @@ fn srgb(c: vec3f) -> vec3f {
   let hi = 1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055;
   return select(hi, lo, c <= vec3f(0.0031308));
 }
+// the Action camera's mild fisheye (PO.c.x = k; 0: none): a pixel at radius r (1 at the corner) shows the scene at
+// r (1 + k r²) / (1 + k), so the corners stay the corners, the middle is a little larger and straight lines bow out (lensUv's twin: fisheyeAt)
+fn lensUv(p: vec2f, dim: vec2f, k: f32) -> vec2f {
+  if (k <= 0.0) { return p; }
+  let c = dim * 0.5; let d = p - c; let r2 = dot(d, d) / dot(c, c);
+  return c + d * (1.0 + k * r2) / (1.0 + k);
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let px = vec2i(v.pos.xy);
-  var c = textureLoad(hdr, px, 0).rgb;
   let dim = vec2f(textureDimensions(hdr));
+  let lp = lensUv(v.pos.xy, dim, PO.c.x);
+  let px = clamp(vec2i(lp), vec2i(0), vec2i(dim) - vec2i(1));
+  var c = textureLoad(hdr, px, 0).rgb;
   ${mode === 'plain' ? '' : `if (WL.l0.x > 0.001) {   // rain on the lens (render/weatherLook.js): the drop's image from a displaced place, its glint and dark rim
     let lr = lensRain(v.pos.xy, dim);
     if (lr.z > 0.002) { let hi = vec2i(dim) - vec2i(1); c = mix(c, textureLoad(hdr, clamp(px + vec2i(round(lr.xy)), vec2i(0), hi), 0).rgb, lr.z); }
@@ -137,11 +145,13 @@ fn srgb(c: vec3f) -> vec3f {
   var e = c * F.params.x;
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
-  var x = e + textureSampleLevel(tBloom, sLut, v.pos.xy / dim, 0.0).rgb * PO.b.x;
+  var x = e + textureSampleLevel(tBloom, sLut, lp / dim, 0.0).rgb * PO.b.x;
   var o = srgb(agx(x));
   if (F.look.y > 0.0) { o = mix(o, textureSampleLevel(tLut, sLut, clamp(o, vec3f(0.0), vec3f(1.0)) * (16.0 / 17.0) + 0.5 / 17.0, 0.0).rgb, F.look.y); }
   o += vec3f(dither(v.pos.xy, PO.b.y));   // the 8-bit swap chain's bands broken by a fixed ±1 LSB triangular pattern (render/bloom.js)
   return vec4f(o, 1.0);
 }`;
 // which variant a frame draws, from the storm rows the frame writes (sim/storm.js fillFrame: storm.x = on, rain.w = bowAmt)
+// lensUv's JS twin (px in, the scene's px out): the tests read the distortion here
+export function fisheyeAt(x, y, w, h, k) { if (!(k > 0)) return [x, y]; const cx = w / 2, cy = h / 2, dx = x - cx, dy = y - cy, r2 = (dx * dx + dy * dy) / (cx * cx + cy * cy), f = (1 + k * r2) / (1 + k); return [cx + dx * f, cy + dy * f]; }
 export const tonemapMode = (on, bowAmt) => (!(on > 0.5) ? 'plain' : bowAmt > 0 ? 'bow' : 'storm');

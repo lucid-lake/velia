@@ -48,7 +48,8 @@ test('views: the helm view puts the eye in the cockpit (v1\'s helm camera), the 
   assert.ok(d < 4, `the eye is on the boat (${d.toFixed(2)} m from its origin)`);
   assert.ok(Math.abs(p.fov - HELM_CAM.fov) < 1e-9 && p.up, 'the helm camera\'s field and its tilted up vector');
   assert.equal(V.helmCam.horizon, HORIZON, 'the steady horizon');
-  V.toggle(); assert.equal(V.view, 'follow');
+  V.toggle(); assert.equal(V.view, 'action', 'C from Helm: Action');
+  V.toggle(); assert.equal(V.view, 'follow', 'C from Action: Chase');
 });
 
 test('the station\'s hands: the wheel steers, the main\'s winch moves the sheet, the jib\'s its trim, the Tack assist steers', () => {

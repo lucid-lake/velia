@@ -1,4 +1,4 @@
-// Setup › Screen › boat camera (v2/ui/boatCamRow.js): close by default, far the view before; its own stored key; the URL lights its
+// Setup › Screen › chase camera (v2/ui/boatCamRow.js): close by default, far the view before; its own stored key; the URL lights its
 // camera for the load until a pick; the boat sim follows a change at once (v2/sim/boat.js setBoatCam, as main.js wires it).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,13 +27,13 @@ const screenTab = () => {
 };
 const lit = (R) => R.buttons.find((b) => b.attrs['aria-checked'] === 'true')?.dataset.bc;
 
-test('Setup › Screen › boat camera: close by default; far is remembered in its own key across a reload; once per card', () => {
+test('Setup › Screen › chase camera: close by default; far is remembered in its own key across a reload; once per card', () => {
   const store = memStore(), S = boatCamSettings(store);
   assert.equal(S.cam, null, 'none chosen'); assert.equal(boatCamMode({ stored: S.cam }), 'close', 'the default is close');
   const { root } = screenTab();
   const R = mountBoatCamRow(root, { settings: S, doc: { createElement: el } });
   assert.equal(R.row.dataset.set, 'boatcam');
-  assert.match(R.row.innerHTML, /boat camera/);
+  assert.match(R.row.innerHTML, /chase camera/);
   assert.deepEqual(R.buttons.map((b) => b.dataset.bc), ['close', 'far']);
   assert.equal(lit(R), 'close');
   R.row.listeners.click({ target: R.buttons[1], stopPropagation() {} });

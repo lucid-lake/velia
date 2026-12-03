@@ -2,7 +2,7 @@
 // for one release. It re-lays v1's bar
 // (src/ui/viewSwitch.js, frozen) from the v2 side, as v2 patches v1 elsewhere: the same buttons and menus, moved and parked, never
 // rewritten. Five things, left to right, by how often a player reaches for them:
-//   Sail     Menu · Full │ Sail ⊛ │ Cruise ⇄ │ Boat | Helm │ Conditions ▾   (Sail ⊛: the activity button, ui/activityWheel.js)
+//   Sail     Menu · Full │ Sail ⊛ │ Cruise ⇄ │ 📷 camera ▾ │ Conditions ▾   (Chase · Helm · Action: Cruise's camera drop-down)   (Sail ⊛: the activity button, ui/activityWheel.js)
 //   Cruise   Menu · Full │ Sail ⊛ │ Cruise ⇄ (lit) │ 📷 camera ▾ │ Conditions ▾   (the camera on screen on the camera switch's thumb; its menu under it)
 // The mode button (owner, 2026-11-18: Menu and Esc open the chart now, so the Chart button went) is labelled with where it takes you
 // and switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.
