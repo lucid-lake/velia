@@ -34,14 +34,17 @@ export const ROCK_BOXES = Object.freeze({   // by the level's key (v2/terrain/re
 // where the land behind it climbs too (the ground slope 12 m uphill of the candidate at least `inland`: a rocky point, the
 // walls east toward Stateline), never under a flat beach or lawn. The bay keeps inland 0 (the same text, the same rocks).
 export const SHORE_INLAND = Object.freeze({ bay: 0, 'south-lake': 0.09, 'tahoe-city': 0.09 });   // Tahoe City's shore is sand too
-// Sand Harbor's shore is its boulders (the park's granite: rounded blocks of 1-6 m piled on the point and scattered through the
-// clear shallows to 3.5 m down): its shore band reaches deeper, keeps more and grows bigger rocks; every other level keeps
-// ROCKS.shore
-export const SHORE_BAND = Object.freeze({ 'sand-harbor': Object.freeze({ ...ROCKS.shore, yMin: -3.5, yMax: 3.5, steepMin: 0.08, keep: 0.85, r: [0.6, 2.8] }) });
+// Sand Harbor's shore: its blocks are the scanned granite (render/granite.js, on the aerial's piles), so the shore band places none (keep 0:
+// its brown lichen domes read as dumplings beside the pale granite); every other level keeps ROCKS.shore
+export const SHORE_BAND = Object.freeze({ 'sand-harbor': Object.freeze({ ...ROCKS.shore, yMin: -3.5, yMax: 3.5, steepMin: 0.08, keep: 0, r: [0.25, 0.8] }) });
+// the levels whose waterline blocks are their own (render/granite.js: Sand Harbor's scanned granite on the aerial's piles): the bed's
+// emerging stones (render/rocks.js, the shore's brown domes) stay out of the box
+export const NO_EMERGE = Object.freeze({ 'sand-harbor': ROCK_BOXES['sand-harbor'] });
 export function rocksFor(levelKey = 'bay') {
   const key = ROCK_BOXES[levelKey] ? levelKey : 'bay', box = ROCK_BOXES[key], inland = SHORE_INLAND[key] ?? 0, shore = SHORE_BAND[key] ?? ROCKS.shore;
   const cols = Math.ceil((box.x1 - box.x0) / ROCKS.cell), slots = cols * Math.ceil((box.z1 - box.z0) / ROCKS.cell);
-  return Object.freeze({ key, box, cols, slots, inland, shore, wgsl: rocksWgsl(box, cols, slots, inland, shore) });
+  const noEmerge = NO_EMERGE[key] ?? null;   // the bed's emerging waterline stones off where the level draws its own blocks
+  return Object.freeze({ key, box, cols, slots, inland, shore, ...(noEmerge ? { noEmerge } : {}), wgsl: rocksWgsl(box, cols, slots, inland, shore) });
 }
 
 import { smooth as smoothstep } from '../../src/sim/core/math.js';
