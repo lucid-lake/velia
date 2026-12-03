@@ -73,7 +73,10 @@ export async function inputs() {
   const toW = (e, n) => { const q = fromUTM(e + E0, n + N0); return g.lonLatToWorld(q.lon, q.lat); };
   const types = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/lakeside-types.json'), 'utf8')).points.map(([lat, lon, type, levels]) => { const [x, z] = g.lonLatToWorld(lon, lat); return { x, z, type, levels }; });
   const moorings = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/tahoe-city-moorings.json'), 'utf8')).points.map(([lat, lon]) => g.lonLatToWorld(lon, lat));
-  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types, moorings };
+  // Tahoe City's boats sit on the water the page draws there: the region level's 4 m bed (v1's coarse grid reads the shelf as dry)
+  const { regionDepths } = await import('./birthplace-check.mjs');
+  const tcDepth = (await regionDepths(CURRENT_WATERS))['tahoe-city'] ?? null;
+  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types, moorings, tcDepth };
 }
 
 // a south-shore house's walls and ridge (m): OSM's rolled defaults redone (RULES.house); a tagged height is kept. The roof's pitch
@@ -366,7 +369,8 @@ function boatRecs(recs, k, cx, cz, yaw, len, sloop, M) {
     recs.push({ ...base, kind: KIND.part, x: cx - fx * len * 0.12, z: cz - fz * len * 0.12, len: len * 0.3, wid: beam * 0.86, h: 0.14, y: M.freeM + 1.05, tint: (hash(k, 46) < 0.6 ? PART_ID.navy : PART_ID.canvas) | (PART_ID.canvas << 4) });
   }
 }
-export function tahoeCityRecords({ data, toW, heightAt, moorings = [] }) {
+export function tahoeCityRecords({ data, toW, heightAt: h1, moorings = [], tcDepth = null }) {
+  const heightAt = tcDepth ? (x, z) => -tcDepth.depthAt(x, z) : h1;
   const M = RULES.tahoeCity, recs = [], B = M.box, inB = (x, z) => x > B[0] && x < B[1] && z > B[2] && z < B[3];
   let moored = 0, balls = 0, slips = 0, along = 0, k = 0;
   // the buoy fields: bow to the wind (the hull's +x: heading fx = cos yaw, fz = −sin yaw), sheered by the hash; the hull's middle
