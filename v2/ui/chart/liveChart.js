@@ -62,7 +62,7 @@ import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -414,13 +414,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // a point's name: its own label in NAMES when it has one (the area, the places), else set off its mark (a pin's)
   const LABEL_OF = { 'pl-vikingsholm': 'n-vikingsholm', 'pl-falls': 'n-falls', 'pl-fannette': 'n-fannette' };
   const POI_OF = Object.fromEntries(Object.entries(LABEL_OF).map(([k, n]) => [n, k]));   // a label id → its point (the inverse)
+  // a start's name is a water name when its pin is on the water (every sailing start but a berth on the shore), else a land name; no terrain: land
+  const kindAt = (x, z) => { if (!heightAt) return 'land'; let h; try { h = heightAt(x, z); } catch { return 'land'; } return h < 0 ? 'water' : 'land'; };
   function names() {
     const vv = visView(), overview = size !== 'play' && vv.mpp > OVERVIEW_MPP;
     const out = namesFor(rows.filter((r) => r.kind === 'birthplace')).map((n) => ({ ...n }));
     // the whole lake: each start named by its place (Tahoe City, Sand Harbor, Zephyr Cove; one name for a place's starts: Emerald Bay,
     // South Lake Tahoe), set off the place's pins, before every other name; the place's static name gives way to it
     if (overview) {
-      const pl = placeLabels(rows, vv.mpp, (r) => (r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : lens.id === 'tessie' ? 10 : 8)), have = new Set(pl.map((n) => n.text));
+      const pl = placeLabels(rows, vv.mpp, (r) => (r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : lens.id === 'tessie' ? 10 : 8), kindAt), have = new Set(pl.map((n) => n.text));
       for (let i = out.length - 1; i >= 0; i--) if (have.has(out[i].text)) out.splice(i, 1);
       out.push(...pl);
     }
@@ -433,7 +435,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // spot's ring and the harbour's are wider)
       if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 5 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
         // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
-        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: 'land', must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
+        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.lit || curMode === 'entrance' || lens.id === 'tessie' ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR, must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
@@ -474,12 +476,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
   function fontSize(n, t = touchNow) {
     if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
-    if (isStart(n)) return t ? 15 : 14;   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
+    if (isStart(n)) return (t ? 15 : 14) * (n.scale ?? 1);   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
     return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
   }
   const isStart = (n) => !!n.must, weightOf = (n) => (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
-    const key = `${n.id}|${n.text}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
+    const key = `${n.id}|${n.text}|${n.scale ?? 1}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key);
     if (!s) { s = nameSprite(n.text, { fs: fontSize(n), italic: !!n.note, ink, dpr, halo, glow, plain: !!n.note, peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
@@ -762,7 +764,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     let fading = false;
     const out = [];
     for (const L of lay) {
-      const n0 = nById.get(L.id), n = L.text ? { ...n0, text: L.text } : n0, poiId = n.poi ?? POI_OF[n.id], lit = !!n.lit || !!(n.poi && rowOf.get(n.poi)?.lit);
+      const n0 = nById.get(L.id), n = L.text || L.scale ? { ...n0, ...(L.text ? { text: L.text } : {}), ...(L.scale ? { scale: L.scale } : {}) } : n0, poiId = n.poi ?? POI_OF[n.id], lit = !!n.lit || !!(n.poi && rowOf.get(n.poi)?.lit);
       const lifted = poiId ? hot(poiId) : !!n.pois?.some(hot);
       const target = L.shown || lifted ? 1 : 0, a0 = alphas.get(L.id) ?? 0, a = reduced() ? target : fadeTo(a0, target, dt);
       if (a !== target) fading = true;

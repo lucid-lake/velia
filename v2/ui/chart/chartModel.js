@@ -218,7 +218,7 @@ export const placeOf = (b) => (b?.region && PLACES.get(b.region)) || b?.name || 
 // Zephyr Cove; one name for a place's starts: Emerald Bay, South Lake Tahoe), set off past the place's pins' own marks (kr(row): a mark's
 // radius px, the harbour's ring the widest), before every other name (pri -2.5, the lit start's place -3, in amber); a three-word place
 // may fall back to its first two words (South Lake) where the whole name fits no spot. pois: the pins it names (a hover on one lifts it)
-export function placeLabels(rows, mpp, kr = () => 8) {
+export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land') {
   const groups = new Map();
   for (const r of rows) if (r.kind === 'birthplace') { const k = r.place || r.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
   const out = [];
@@ -226,11 +226,13 @@ export function placeLabels(rows, mpp, kr = () => 8) {
     const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
     const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
-    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'land', lit, pois: rs.map((r) => r.id),
+    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: kindOf(x, z), near: START_NEAR, lit, pois: rs.map((r) => r.id),
       must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
   }
   return out;
 }
+// px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
+export const START_NEAR = 16;
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
 
 // ---- the points of interest: one list from what the page has ----
@@ -341,12 +343,8 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 // the spots round a land name's point (px: dx, dy, align) tried after its own, nearest first, so a name on the shore finds the land side
 const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
-// a start's name when none of its near spots is land (an offshore start): spots 56 to 140 px out in eight directions, nearest first, so
-// the name finds the shore and keeps its words (px: dx, dy, align)
-const LAND_FAR = Object.freeze([56, 84, 112, 140].flatMap((r) => [[1, 0], [1, 1], [1, -1], [0, 1], [0, -1], [-1, 0], [-1, 1], [-1, -1]]
-  .map(([ux, uy]) => Object.freeze([Math.round(ux * r * (ux && uy ? 0.7 : 1)), Math.round(uy * r * (ux && uy ? 0.7 : 1)), ux > 0 ? 'left' : ux < 0 ? 'right' : 'center']))));
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
-  const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
+  const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0], pq = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
   const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
@@ -354,10 +352,10 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   // one name's spot search: its spots in order, the first free one (judged by its ground when even is given). mode 1 (evict): a must
   // name (a start's) may take a spot whose only blockers are lesser names (the fewest of them); mode 2 (swap): its blockers may be other
   // starts' names too (never a kept box), every such spot listed fewest blockers first
-  function place(l, m, mode = 0) {
+  function place(l, m, mode = 0, maxD = Infinity) {
     const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
     // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? [...l.altPx, ...(clear && l.must && l.kind === 'land' ? LAND_FAR : [])] : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
+    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? l.altPx : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
     if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
       const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
       spots.sort((a2, b2) => d(a2) - d(b2));
@@ -372,6 +370,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
+      if (maxD < Infinity) { toPx(l.x, l.z, pq); if (Math.hypot(Math.max(b[0] + pad - pq[0], 0, pq[0] - (b[2] - pad)), Math.max(b[1] + pad - pq[1], 0, pq[1] - (b[3] - pad))) > maxD) continue; }   // a start's name within maxD px of its pin
       if (clear && !relaxed.has(l.id) && !clear(l, b)) continue;
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
@@ -399,8 +398,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text; delete out[idx].relaxed;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
@@ -424,6 +423,19 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     }
     if (l.must) { toPx(l.x, l.z, q); if (q[0] < left || q[0] > w || q[1] < 0 || q[1] > h) return false; }   // a start's name only beside its pin in view
     const sized = texts.map((t) => [t, measure(t === l.text ? l : { ...l, text: t })]);
+    // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
+    // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
+    const nearTiers = () => {
+      for (const mode of [0, 1]) for (const [sc, cap] of [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
+        const mm = sc === 1 ? sized[0][1] : { ...measure({ ...l, scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
+        if (r.at) { for (const o of r.by) drop(o); put(idx, l, l.text, mm, r); return true; }
+      }
+      return false;
+    };
+    if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
+      if (nearTiers()) return true;
+      if (clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers()) return true; relaxed.delete(l.id); }
+    }
     for (const [t, m] of sized) {
       for (const mode of l.must ? [0, 1] : [0]) {
         const r = place(l, m, mode);
