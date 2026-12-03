@@ -28,11 +28,12 @@ export const LAYERS = Object.freeze([
 // the Races chip (owner 2026-11-19: only in Regatta): each place race's pin; it joins the bar while Regatta is the mode (setRaces(true))
 export const RACES_LAYER = Object.freeze({ id: 'races', word: 'Races', kinds: ['racePin'] });
 const KIND_LAYER = Object.fromEntries([...LAYERS, RACES_LAYER].flatMap((l) => l.kinds.map((k) => [k, l.id])));
-export const layerOf = (kind) => KIND_LAYER[kind] ?? null;
-// the chips in the bar, by mode: Sail and Cruise Birthplaces · Anchorages; Regatta adds Races
-export const barLayers = (regatta = false) => (regatta ? [...LAYERS, RACES_LAYER] : [...LAYERS]);
+export const layerOf = (kind, layers = null) => (layers ? layers.find((l) => l.kinds.includes(kind))?.id ?? null : KIND_LAYER[kind] ?? null);
+// the chips in the bar, by mode: Sail and Cruise Birthplaces · Anchorages; Regatta adds Races. pills: the lens's two chips
+// (chartLenses.js: Sail's Starts · Anchorages, Tessie's Dive spots · Sightings); Races joins only Sail's
+export const barLayers = (regatta = false, pills = LAYERS) => (regatta && pills === LAYERS ? [...pills, RACES_LAYER] : [...pills]);
 // "where to?": a tap on these chips also opens the nearest point's card
-export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races']);
+export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races', 'dive', 'seen']);
 // the nth nearest point of these kinds to ref (the boat, else the current start, else the map's centre): rows are the chart's, n wraps
 // round (the second tap on a chip is the next one). Left out: the one she is at (lit), a place past the paper (far), the hunts' corners
 // (a card only, nowhere to sail) and Tessie's water (a Place on the bar, never the first suggestion), and any row without a position.
@@ -156,7 +157,19 @@ const CSS = `
 .lkc .lkc-layers[data-compact][hidden]{display:none}
 .lkc .lkc-layers[data-compact] button{min-height:44px;text-align:left}
 .lkc .lkc-layers[data-compact] .sep{display:none}
+.lkc .lkc-layers .lkc-key{padding:0 .5em;display:flex;align-items:center}
+.lkc .lkc-layers .lkc-key svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.lkc .lkc-layers[data-compact] .lkc-key{display:none}
+.lkc .lkc-legend{position:absolute;z-index:2;top:58px;left:calc(var(--lkc-in,0px) + (100% - var(--lkc-in,0px)) / 2);transform:translateX(-50%);box-sizing:border-box;min-width:200px;padding:10px 14px 12px;
+  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 6px 24px rgb(var(--lk-shade) / .4)}
+.lkc .lkc-legend[hidden]{display:none}
+.lkc .lkc-legend b{display:block;margin:0 0 6px;font:500 12px/1.2 var(--lk-ui);letter-spacing:.16em;text-transform:uppercase;color:var(--lk-ink-soft)}
+.lkc .lkc-legend ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lkc .lkc-legend li{display:flex;align-items:center;gap:9px;font:400 14px/1.25 var(--lk-ui);white-space:nowrap}
+.lkc .lkc-legend li canvas{width:22px;height:22px;flex:none}
+.lkc .lkc-layers[data-compact] .lkc-legend-in{grid-column:1 / -1;border-top:1px solid var(--lk-glass-edge);margin-top:4px;padding:8px 4px 2px}
 `;
+const KEY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
 const LYR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:22px;height:22px"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>';
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
@@ -164,25 +177,56 @@ const LYR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;wi
 export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, compact = false } = {}) {   // compact: a phone's box (one Layers button opens the chips as a grid)
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
+  let pills = LAYERS, races = false;   // the lens's two chips (chartLenses.js); races: Regatta's Races chip joins Sail's
   let active = barLayers(false);   // the chips in the bar now: Birthplaces, Anchorages; Regatta adds Races and Marks
   let only = null;   // null: the normal view; else the one chip's id (a layer alone); n: how many times that chip was tapped in a row (the nearest, the next nearest)
   let n = 0;
   // ---- the layers ----
   let bar = null, lyb = null;
   const btns = new Map();
-  function setOpen(o) { if (!lyb || !bar) return; bar.hidden = !o; lyb.setAttribute('aria-expanded', String(!!o)); }
+  function setOpen(o) { if (!lyb || !bar) return; bar.hidden = !o; lyb.setAttribute('aria-expanded', String(!!o)); if (o) paintLegend(); }
   function syncBar() { for (const l of active) btns.get(l.id)?.setAttribute('aria-pressed', String(only === l.id)); }
   function fillBar() {   // the chips
     if (!bar) return;
     bar.replaceChildren(); btns.clear();
     const mk = (id, word) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = word; b.dataset.layer = id; btns.set(id, b); bar.appendChild(b); };
     for (const l of active) mk(l.id, l.word);
+    // the legend (the map's key): a small button at the bar's end opens what is on the chart now; a phone's grid lists it under the chips
+    if (ctx.legend) {
+      if (compact) { legIn = document.createElement('div'); legIn.className = 'lkc-legend-in'; bar.appendChild(legIn); paintLegend(); }
+      else {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'lkc-key'; k.innerHTML = KEY_SVG; k.dataset.key = '';
+        k.setAttribute('aria-label', 'On this chart'); k.title = 'On this chart'; k.setAttribute('aria-expanded', String(!!legOpen)); bar.appendChild(k); keyBtn = k;
+      }
+    }
     syncBar();
+  }
+  // ---- the legend: only what the chart draws now (chartLenses.js legendRows), each row its own small mark ----
+  let legOpen = false, legEl = null, legIn = null, keyBtn = null, legKey = '';
+  function legendHtml(rows) { return `<b>On this chart</b><ul>${rows.map((r) => `<li data-lg="${r.id}"><canvas width="44" height="44" aria-hidden="true"></canvas><span>${r.word}</span></li>`).join('')}</ul>`; }
+  function paintLegend(force = false) {
+    const host = legIn ?? legEl; if (!host || !ctx.legend) return;
+    const rows = ctx.legend(), key = rows.map((r) => r.id).join(',');
+    if (!force && key === legKey && host.firstChild) return;
+    legKey = key; host.innerHTML = legendHtml(rows);
+    for (const li of host.querySelectorAll('li')) { const c = li.querySelector('canvas'), g = c.getContext?.('2d'); if (g) { g.scale(2, 2); ctx.legendMark?.(g, li.dataset.lg, 11, 11); } }
+  }
+  function setLegend(o) {
+    if (compact || !ctx.legend) return;
+    legOpen = !!o;
+    if (legOpen && !legEl) {
+      legEl = document.createElement('div'); legEl.className = 'lkc-legend'; legEl.setAttribute('role', 'note'); legEl.setAttribute('aria-label', 'On this chart');
+      for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick', 'click']) legEl.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
+      el.appendChild(legEl);
+    }
+    if (legEl) { legEl.hidden = !legOpen; if (legOpen) paintLegend(true); }
+    keyBtn?.setAttribute('aria-expanded', String(legOpen));
   }
   if (layers) {
     bar = document.createElement('div'); bar.className = 'lkc-layers'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Chart layers');
     fillBar();
     bar.addEventListener('click', (e) => {
+      if (e.target?.closest?.('[data-key]')) { e.stopPropagation(); setLegend(!legOpen); return; }
       const id = e.target?.dataset?.layer; if (!id) return;
       e.stopPropagation();
       n = only === id ? n + 1 : 0; only = id;   // a chip shows its kind alone and opens the nearest card; the same chip again is the next nearest
@@ -200,6 +244,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
       el.appendChild(lyb);
       el.querySelector('canvas')?.addEventListener('pointerdown', () => setOpen(false));
     }
+    el.querySelector('canvas')?.addEventListener('pointerdown', () => setLegend(false));
   }
   // ---- the cursor's reading: its own canvas over the chart's, so the chart's draw never runs for it ----
   const xc = document.createElement('canvas'); xc.className = 'lkc-rd'; xc.setAttribute('aria-hidden', 'true');
@@ -244,8 +289,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
   cv.addEventListener('pointermove', onMove); cv.addEventListener('pointerleave', onLeave);
   return {
     // the chart's filter: false hides a point (and its name)
-    visible: (row) => !only || layerOf(row.kind) === only,
-    picked: (row) => !!only && layerOf(row.kind) === only,   // its chip is on: every one of its kind shows at any zoom
+    visible: (row) => !only || layerOf(row.kind, active) === only,
+    picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     wake,
     get layers() { return only ? [only] : active.map((l) => l.id); },   // the kinds shown now: one chip's, or all of them
@@ -255,17 +300,26 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, com
     setLayers(ids) { only = ids?.length === 1 ? ids[0] : null; n = 0; syncBar(); ctx.redraw(); },
     // Regatta only: Races joins the bar (Birthplaces · Anchorages · Races); out of Regatta it leaves, and a view of it ends
     setRaces(yes) {
-      yes = !!yes; if (yes === active.includes(RACES_LAYER)) return;
-      active = barLayers(yes);
+      yes = !!yes; if (yes === races) return;
+      races = yes; active = barLayers(races, pills);
       if (only && !active.some((l) => l.id === only)) { only = null; n = 0; }
       fillBar();
     },
+    // the lens's two chips (chartLenses.js): Sail's Starts · Anchorages (Regatta adds Races), Tessie's Dive spots · Sightings
+    setPills(p) {
+      const next = p?.length ? p : LAYERS;
+      if (next === pills || (next.length === pills.length && next.every((l, i) => l.id === pills[i].id))) return;
+      pills = next; active = barLayers(races, pills); only = null; n = 0; fillBar(); ctx.redraw();
+    },
+    get legendOpen() { return legOpen; },
+    setLegend,
+    paintLegend,   // the chart calls it after a draw (cheap: only a changed set of rows rebuilds the list)
     get snapped() { return snap?.id ?? null; },
     // where the reading points (the snapped point, else the pointer) and its lines; null while hidden (no pointer, a finger, the edge pan)
     get cursor() { const at = snap ? { x: snap.px, y: snap.py } : ptr; return at && lines ? { x: +at.x.toFixed(1), y: +at.y.toFixed(1), pointer: { ...ptr }, lines: [...lines] } : null; },
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
-    show(v) { shown = !!v; if (bar) bar.hidden = !shown || !!lyb; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
-    destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); bar?.remove(); lyb?.remove(); },
+    show(v) { shown = !!v; if (bar) bar.hidden = !shown || !!lyb; if (lyb) { lyb.hidden = !shown; setOpen(false); } if (!shown) setLegend(false); if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
+    destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); bar?.remove(); lyb?.remove(); legEl?.remove(); },
   };
 }
 

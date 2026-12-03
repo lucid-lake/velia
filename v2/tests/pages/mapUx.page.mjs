@@ -153,7 +153,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
 
   // "where to?" (owner 2026-11-25): the bar is exactly Birthplaces · Anchorages; a chip shows its kind alone AND opens the nearest one's card,
   // Sail here first; a second tap the next nearest; the normal view returns when the card closes
-  const barWords = () => page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button')].map((b) => b.dataset.layer).join());
+  const barWords = () => page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join());
   check(await barWords() === 'birthplaces,anchorages', `bar: exactly Birthplaces and Anchorages; no All, no Marks, no Wildlife, no Your wake (${await barWords()})`);
   // the overview, Airbnb-style (owner 2026-12-01, replacing "anchorages at every zoom"): at the widest zoom every birthplace pin shows and
   // no anchorage (but the one she is in: lit); from the middle zoom (6 m a px) the anchorages fade in and are tappable
@@ -332,13 +332,13 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await shot(page, '15-phone-wake-layers-button');
   if (b) await page.touchscreen.tap(b.x, b.y);
   await wait(page, 300);
-  const grid = await page.evaluate(() => { const g = document.querySelector('.lk-livechart .lkc-layers'); const bs = [...g.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return { shown: !g.hidden, minH: Math.min(...bs.map((r) => r.height)) }; });
+  const grid = await page.evaluate(() => { const g = document.querySelector('.lk-livechart .lkc-layers'); const bs = [...g.querySelectorAll('button[data-layer]')].map((x) => x.getBoundingClientRect()); return { shown: !g.hidden, minH: Math.min(...bs.map((r) => r.height)) }; });
   check(grid.shown && grid.minH >= 44, `phone: the grid opens, every chip 44 px (${JSON.stringify(grid)})`);
   await shot(page, '16-phone-layers-grid');
   const t = await page.evaluate(() => { const r = document.querySelector('.lkc-layers button[data-layer=anchorages]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.touchscreen.tap(t.x, t.y); await wait(page, 400);
   check((await lc(page)).ux.layers.join() === 'anchorages', 'phone: a chip works (Anchorages alone)');
-  check(await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button')].map((b) => b.dataset.layer).join() === 'birthplaces,anchorages'), 'phone: the grid holds the same two chips (Birthplaces, Anchorages)');
+  check(await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-layers button[data-layer]')].map((b) => b.dataset.layer).join() === 'birthplaces,anchorages'), 'phone: the grid holds the same two chips (Birthplaces, Anchorages)');
   const pc = await lc(page);
   check(/^an-/.test(pc.selected ?? '') && pc.card?.action != null, `phone: a chip tap opens the nearest card too (${pc.selected}, ${JSON.stringify(pc.card)})`);
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 3).join(' | ')})`);
