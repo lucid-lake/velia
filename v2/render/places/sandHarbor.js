@@ -22,7 +22,7 @@ export const SAND_HARBOR = Object.freeze({
 export const sandHarborFor = (levelKey, S = SAND_HARBOR) => (levelKey === S.level ? S : null);
 
 // the palette (sRGB): the granite's two tones (pale grey-white, warm buff), and the water-stained one the low blocks wear
-const PAL = Object.freeze({ pale: 0xb9b4aa, buff: 0xa3927b, stained: 0x9a7f62, grain: 0x7d776e });
+const PAL = Object.freeze({ pale: 0x9a958c, buff: 0x8c7d69, stained: 0x7f6a53, grain: 0x6a645c });   // (a step under the pale granite's sunlit read: lit from above at noon they read white, as foam)
 const KIND_STONE = 5;   // render/landmarks.js: the tea house's stone kind
 
 // the unit icosahedron, once subdivided (42 corners, 80 faces), counter-clockwise from outside

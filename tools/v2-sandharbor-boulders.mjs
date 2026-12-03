@@ -20,11 +20,11 @@ const H = (x, z) => -R.depthAt(x, z);
 const CLUSTERS = [
   // Sand Point's granite lake face, its whole length (the NAIP aerial, 2022, 0.6 m: a pale boulder edge from the north face to the tip
   // where the main beach starts), the pile at the water
-  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 26, r: [1.0, 3.2], lo: -2.5, hi: 4.5 },
-  { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 22, r: [1.0, 3.0], lo: -2.5, hi: 4.0 },
-  { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 10, r: [1.0, 2.8], lo: -2.5, hi: 3.0 },
+  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 44, r: [0.7, 3.6], lo: -2.5, hi: 4.5 },
+  { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 36, r: [0.7, 3.4], lo: -2.5, hi: 4.0 },
+  { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 16, r: [0.7, 3.0], lo: -2.5, hi: 3.0 },
   { id: 'point-north', at: [14460, -27145], ax: [70, 16], yaw: 0.0, n: 14, r: [1.0, 3.0], lo: -3.0, hi: 4.0 },      // its north face, down into Divers Cove
-  { id: 'point-shallows', at: [14360, -27060], ax: [30, 90], yaw: 0.3, n: 18, r: [0.8, 2.2], lo: -3.2, hi: -0.6 }, // the blocks standing in the turquoise off it
+  { id: 'point-shallows', at: [14360, -27060], ax: [30, 90], yaw: 0.3, n: 14, r: [0.6, 2.4], lo: -3.2, hi: -0.6 }, // the blocks standing in the turquoise off it
   { id: 'islet', at: [14525, -27791], ax: [18, 42], yaw: 0.2, n: 18, r: [1.6, 4.0], lo: -10.0, hi: 8.0, floor: -0.8 },   // the boulder islet north of the ramp (OSM bare rock, "islet": above the water)
   // on the aerial the rocky finger between Divers Cove and the ramp's beach (OSM bare rock at its root) and the blocks scattered through
   // the north bay stand at the surface, where the level's filled bed lies 6-9 m down: they stand on a hidden pile (floor: the seat
@@ -45,7 +45,7 @@ for (const [ci, C] of CLUSTERS.entries()) {
     if (!(g >= C.lo && g <= C.hi)) continue;
     const t = cellHash(ci, k, 63), r = C.r[0] + (C.r[1] - C.r[0]) * t * t;
     // not inside one already placed (they may touch and stack: 0.7 of the sum)
-    if (out.some((b) => Math.hypot(b[0] - x, b[2] - z) < 0.7 * (b[3] + r))) continue;
+    if (out.some((b) => Math.hypot(b[0] - x, b[2] - z) < 0.6 * (b[3] + r))) continue;
     const sink = g < 0 ? 0.25 : 0.35;   // in the water a block shows its shoulders; on the shore it sits in the sand
     const seat = C.floor != null ? Math.max(g, C.floor) : g;
     out.push([+x.toFixed(2), +(seat - sink * r).toFixed(2), +z.toFixed(2), +r.toFixed(2), +(cellHash(ci, k, 64) * 6.2832).toFixed(3), +cellHash(ci, k, 65).toFixed(3), ci]);
