@@ -127,9 +127,7 @@
         { "id": "n-sunnyside", "text": "Sunnyside", "x": -4542, "z": -20189, "cls": "B", "kind": "land" }
       ],
       "level": { "dir": "rubicon", "full": "rubicon.json", "phone": "rubicon-phone.json", "photo": "photo/manifest.json", "life": "always" },
-      "birthplaces": [
-        { "id": "lake", "name": "Rubicon Point", "x": 680, "z": -4900, "look": [530, -4640], "why": "The lake's clearest drop-off: granite cliffs, the old lighthouse, 200 m of water below you." }
-      ],
+      "birthplaces": [],
       "kayaks": [
         { "id": "kayak-point", "lane": [[2010, -1150], [2080, -1000], [2130, -1010], [2060, -1170]], "colour": "yellow", "pfd": "orange" },
         { "id": "kayak-mouth-north", "lane": [[1515, -1465], [1615, -1585], [1690, -1580], [1595, -1445]], "colour": "red", "pfd": "orange" },
@@ -213,6 +211,27 @@
       "birthplaces": [
         { "id": "incline", "name": "Off Incline Village", "x": 12500, "z": -31100, "look": [15232, -33302], "why": "Off Incline Village on the north-east shore, where the bed drops past 90 m. Diamond Peak's runs above the town, Crystal Bay to the west." }
       ]
+    },
+    {
+      "id": "sand-harbor", "name": "Sand Harbor", "centre": [14500, -27100], "radiusM": 1500, "neighbours": [],
+      "label": { "id": "n-sand-harbor-park", "text": "Lake Tahoe Nevada State Park", "x": 15050, "z": -26700, "cls": "B", "kind": "land" },
+      "level": { "dir": "sandharbor", "full": "sandharbor.json", "phone": "sandharbor-phone.json", "photo": "photo/manifest.json" },
+      "birthplaces": [
+        { "id": "sand-harbor", "name": "Sand Harbor", "x": 14180, "z": -27120, "look": [14480, -27060], "why": "Off Sand Harbor on the east shore: round granite boulders in clear turquoise water, two beaches and the sandy spit. The lake's favourite place to paddle." }
+      ],
+      "kayaks": [
+        { "id": "kayak-sand-point", "lane": [[14405, -27225], [14340, -27190], [14290, -27120], [14290, -27010], [14330, -26900], [14420, -26830], [14460, -26840], [14360, -26885], [14310, -27010], [14315, -27105], [14370, -27175], [14415, -27200]], "colour": "red", "pfd": "orange", "mate": { "colour": "yellow", "pfd": "blue" }},
+        { "id": "kayak-sand-coves", "lane": [[14560, -27420], [14470, -27460], [14470, -27580], [14530, -27700], [14610, -27620], [14640, -27480]], "colour": "orange", "pfd": "red", "mate": { "colour": "red", "pfd": "yellow" }},
+        { "id": "kayak-sand-beach", "lane": [[14520, -26840], [14640, -26770], [14770, -26690], [14750, -26660], [14625, -26740], [14505, -26810]], "colour": "yellow", "pfd": "red" }
+      ],
+      "sups": [
+        { "id": "sup-sand-beach", "lane": [[14600, -26790], [14720, -26725], [14705, -26705], [14590, -26770]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" }},
+        { "id": "sup-divers-cove", "lane": [[14430, -27195], [14490, -27200], [14480, -27225], [14425, -27215]], "board": "red", "pfd": "yellow", "cap": "white" }
+      ],
+      "launchSpots": [
+        { "id": "sand-harbor-ramp", "name": "Sand Harbor, the boat ramp's beach", "at": [14640, -27366] },
+        { "id": "sand-harbor-beach", "name": "Sand Harbor, the main beach", "at": [14788, -26826] }
+      ]
     }
   ],
   "firstGust": { "aheadM": 195, "offsetM": 0, "gain": 0.35, "edgeM": 10 },
@@ -238,7 +257,7 @@
         { "key": "cliffs", "at": [1000, -3600], "look": [530, 40, -4640], "name": "the Rubicon cliffs" },
         { "key": "mouth", "at": [1900, -1500], "look": [0, 25, 0], "name": "off the bay's mouth" },
         "east", "tallac"] },
-    "rubicon": { "name": "Rubicon Point and D.L. Bliss", "births": ["lake"],
+    "rubicon": { "name": "Rubicon Point and D.L. Bliss", "births": [],
       "stops": [
         { "key": "rubicon", "at": [900, -4700], "look": [530, 40, -4640], "name": "Rubicon Point" },
         { "key": "bliss", "at": [-300, -6200], "look": [-900, 10, -6300], "name": "off D.L. Bliss" },
@@ -259,6 +278,13 @@
         { "key": "sunnyside", "at": [-3600, -20700], "look": [-4542, 10, -20189], "name": "off Sunnyside" },
         { "key": "openNorthWest", "at": [-1000, -21000], "look": [13420, 200, -32855], "name": "the open lake" },
         { "key": "dollarPoint", "at": [500, -23500], "look": [-392, 20, -25627], "name": "toward Dollar Point" }] },
+    "sandHarbor": { "name": "Sand Harbor and the east shore coves", "births": ["sand-harbor"],
+      "stops": [
+        { "key": "sandHarbor", "at": [14150, -27150], "look": [14480, 10, -27060], "name": "off Sand Harbor" },
+        { "key": "shBeach", "at": [14350, -26800], "look": [14700, 5, -26900], "name": "off the main beach" },
+        { "key": "shCoves", "at": [14500, -26000], "look": [14900, 10, -25700], "name": "the boulder coves" },
+        { "key": "openEast", "at": [13200, -27000], "look": [14600, 300, -27100], "name": "the open lake" },
+        { "key": "shHarbor", "at": [14250, -27550], "look": [14650, 5, -27380], "name": "the harbor and the ramp" }] },
     "incline": { "name": "Incline Village and Crystal Bay", "births": ["incline"],
       "stops": [
         { "key": "incline", "at": [12500, -31100], "look": [15232, 300, -33302], "name": "off Incline Village" },

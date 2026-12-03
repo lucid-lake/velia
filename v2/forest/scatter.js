@@ -60,7 +60,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   if (elev > tl) return no('treeline');
   const thin = Math.min(1, Math.max(0, (tl - elev) / RULES.thinM));
   const grove = 0.55 * vnoise(x / 420, z / 420, 11) + 0.30 * vnoise(x / 60, z / 60, 12) + 0.15 * vnoise(x / 18, z / 18, 14);
-  const p = (forest * (RULES.keep[0] + RULES.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RULES.shrubKeep) * Math.min(1, thin * thin + 0.04);
+  const p = (forest * (RULES.keep[0] + RULES.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RULES.shrubKeep) * Math.min(1, thin * thin + 0.04) * (R.keepK ?? 1);   // keepK: a region's own stand (lod.js REGIONS)
   if (cellHash(ci, cj, 3) >= p) return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
   let h = (RULES.h[0] + RULES.h[1] * cellHash(ci, cj, 5) ** RULES.h[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
@@ -109,7 +109,7 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   if (elev > tl) { return none; }
   let thin = clamp((tl - elev) / ${RULES.thinM.toFixed(1)}, 0.0, 1.0);
   let grove = 0.55 * lnoise(x / 420.0, z / 420.0, 11) + 0.30 * lnoise(x / 60.0, z / 60.0, 12) + 0.15 * lnoise(x / 18.0, z / 18.0, 14);
-  let p = (forest * (${RULES.keep[0]} + ${RULES.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RULES.shrubKeep}) * min(1.0, thin * thin + 0.04);
+  let p = (forest * (${RULES.keep[0]} + ${RULES.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RULES.shrubKeep}) * min(1.0, thin * thin + 0.04)${R.keepK != null ? ` * ${R.keepK.toFixed(3)}` : ''};
   if (cellHash(ci, cj, 3) >= p) { return none; }
   var h = (${RULES.h[0]} + ${RULES.h[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${RULES.h[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);

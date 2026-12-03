@@ -10,7 +10,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { steadyWind, BoatPhysics } from '../../src/sim/boat.js';
-import { createBusyLake, spawnOf, activeRegions, regionsWithBirthplaces, evadeHeading, residentKayaks, birthLane, REGIONS, BUSY, BUSY_TIERS, KAYAK_BIRTH, KAYAK_LIFE } from '../living/busyLake.js';
+import { createBusyLake, spawnOf, activeRegions, regionsWithBirthplaces, evadeHeading, residentKayaks, birthLane, regionLoaded, REGIONS, BUSY, BUSY_TIERS, KAYAK_BIRTH, KAYAK_LIFE } from '../living/busyLake.js';
 import { birthPose } from '../sim/birthplace.js';
 import { dayWind } from '../../src/sim/wind.js';
 import { lakeTerrain } from '../sim/lake.js';
@@ -207,7 +207,8 @@ test('they stand down in Regatta, in the fireworks show and at night; they come 
 
 test('regions: only the player\'s region and its neighbours are live; a region with no birthplace never spawns; adding one is a data row', () => {
   const live = regionsWithBirthplaces(REGIONS, BIRTHPLACES);
-  assert.deepEqual(live.map((r) => r.id).sort(), [...new Set(BIRTHPLACES.map((b) => b.region))].sort(), 'every birthplace region has its traffic row');
+  assert.deepEqual(live.map((r) => r.id).sort(), [...new Set([...BIRTHPLACES.map((b) => b.region), ...REGIONS.filter((r) => r.level?.life === 'always').map((r) => r.id)])].sort(), 'every birthplace region has its traffic row (and a region whose level lives always: the tahoe-west row round the mouth)');
+  assert.ok(live.some((r) => r.id === 'tahoe-west') && !BIRTHPLACES.some((b) => b.region === 'tahoe-west'), 'the tahoe-west row lives on with no start of its own (Rubicon Point\'s start moved to Sand Harbor)');
   assert.deepEqual([...activeRegions(live, 460, -50)], ['emerald-bay', 'tahoe-west']);
   assert.deepEqual([...activeRegions(live, 2300, -1400)], ['tahoe-west', 'emerald-bay', 'south-lake']);
   assert.equal(activeRegions(live, 9000, 9000).size, 0, 'far from every region: nothing live');
@@ -265,10 +266,10 @@ const los = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0); for (l
 const SEEN = Object.freeze({ glassM: 1000, kayakM: 600 });   // m: a 10.7 m pontoon and a 3.4 m kayak still read on screen this far, with a line of sight over water
 
 // the glass boat is Emerald Bay's (her loop: the bay, the mouth and the water just outside it): her rule holds at the births within
-// reach of her loop (1.5 km); Rubicon Point, 3.7 km up the west shore, has its own lake boats and kayakers instead
+// reach of her loop (1.5 km); the starts with a level of their own (South Lake, the north shore, Sand Harbor) are not hers
 const nearGlass = (bp) => { const loop = routeLoop(); for (let s = 0; s < loop.length; s += 20) { const p = pointAt(loop, s); if (Math.hypot(p.x - bp.x, p.z - bp.z) <= 1500) return true; } return false; };
 test('the first birth: from every birthplace near her loop (default seed and two others) the glass boat is in sight within 60 s, underway or at a stop, never parked on the start', () => {
-  assert.deepEqual(LIVE_BIRTHS.filter((b) => !nearGlass(b)).map((b) => b.id), ['lake'], 'only Rubicon Point lies past her reach');
+  assert.deepEqual(LIVE_BIRTHS.filter((b) => !nearGlass(b)).map((b) => b.id), [], 'every live birth lies within her reach (Rubicon Point, past it, is no longer a start)');
   for (const bp of LIVE_BIRTHS.filter(nearGlass)) for (const seed of [1, 2, 3]) {
     const tau = birthPhase(bp, { seed, los }), T = createTourBoat({ depthAt, tauS: tau, seed });
     const d0 = Math.hypot(T.boat.x - bp.x, T.boat.z - bp.z);
@@ -311,14 +312,14 @@ test('the regions\' kayakers: every birthplace has a lane wholly in sight (600 m
   assert.notDeepEqual(a.map((s) => s.s0), c.map((s) => s.s0), 'six minutes later: further along');
   assert.ok(a.every((s) => s.resident && !s.route.rests.length), 'they paddle (no rests)');
   // a pair: two kayakers of one group on one lane, the mate apartM behind (v1's mind keeps a group paddling together)
-  for (const k of REGIONS.flatMap((r) => r.kayaks).filter((k) => k.mate)) {
+  for (const k of REGIONS.filter((r) => regionLoaded(r, 'south-lake')).flatMap((r) => r.kayaks ?? []).filter((k) => k.mate)) {   // (the ones a south start loads: a level's own region lives only on its start)
     const two = a.filter((s) => s.route.id === k.id), L = two[0].route.path.length;
     assert.equal(two.length, 2, `${k.id}: a pair`);
     assert.ok(two.every((s) => s.group === k.id) && two[0].colour !== two[1].colour, `${k.id}: one group, two hulls`);
     assert.ok(Math.abs(((two[0].s0 - two[1].s0) % L + L) % L - KAYAK_LIFE.apartM) < 1e-6, `${k.id}: the mate ${KAYAK_LIFE.apartM} m behind`);
   }
-  // a region with no birthplace owns none
-  assert.equal(residentKayaks(REGIONS, BIRTHPLACES.filter((p) => p.region !== 'tahoe-west'), { seed: 1, hour: 13, polyline }).filter((s) => s.region === 'tahoe-west').length, 0);
+  // a region with no birthplace owns none (and no level that lives always: Sand Harbor's paddlers without its start)
+  assert.equal(residentKayaks(REGIONS, BIRTHPLACES.filter((p) => p.region !== 'sand-harbor'), { seed: 1, hour: 13, polyline, loaded: 'sand-harbor' }).filter((s) => s.region === 'sand-harbor').length, 0);
 });
 
 test('the kayakers\' first birth: from every birthplace, whatever the wind, a pair passes 40–120 m off the boat\'s reach within 60 s (the rule\'s pair from ≥ 80 m, every kayaker ≥ 60 m at the start); fixed then, paddled on after', () => {

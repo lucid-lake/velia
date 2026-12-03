@@ -109,7 +109,8 @@ export function lakeward(heightAt, x, z) {
 
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
 export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
-  const regions = (waters.regions ?? []).filter((r) => r.birthplaces?.length && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
+  // (a region with its own detail level counts as one with a birthplace: Rubicon's west shore keeps its buildings after its start moved)
+  const regions = (waters.regions ?? []).filter((r) => (r.birthplaces?.length || r.level) && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
   const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };

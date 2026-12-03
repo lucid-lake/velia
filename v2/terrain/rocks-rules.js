@@ -27,24 +27,29 @@ export const ROCK_BOXES = Object.freeze({   // by the level's key (v2/terrain/re
   'tahoe-west': Object.freeze({ x0: -900, z0: -6300, x1: 1700, z1: -3700 }),   // terrain/rubicon/rubicon.json's box (Rubicon Point and the D.L. Bliss cliffs: a granite shore, the bay's rules)
   'tahoe-city': Object.freeze({ x0: -4600, z0: -25000, x1: -1400, z1: -22400 }),   // terrain/tahoecity/tahoecity.json's box (the town's sandy shelf)
   'incline-village': Object.freeze({ x0: 11000, z0: -33000, x1: 14600, z1: -30400 }),   // terrain/incline/incline.json's box (the town's shore, the drop off it)
+  'sand-harbor': Object.freeze({ x0: 13000, z0: -28400, x1: 15600, z1: -25800 }),   // terrain/sandharbor/sandharbor.json's box (the boulder coves, the two beaches)
 });
 // The south shore is sand: its bed is the build's 1:6 shelf from the waterline, which the bay's band rule reads as a rocky shore
 // (steep past the beach's 0.06–0.16), so every beach there grew a row of boulders. On the south level a shore rock stands only
 // where the land behind it climbs too (the ground slope 12 m uphill of the candidate at least `inland`: a rocky point, the
 // walls east toward Stateline), never under a flat beach or lawn. The bay keeps inland 0 (the same text, the same rocks).
 export const SHORE_INLAND = Object.freeze({ bay: 0, 'south-lake': 0.09, 'tahoe-city': 0.09 });   // Tahoe City's shore is sand too
+// Sand Harbor's shore is its boulders (the park's granite: rounded blocks of 1-6 m piled on the point and scattered through the
+// clear shallows to 3.5 m down): its shore band reaches deeper, keeps more and grows bigger rocks; every other level keeps
+// ROCKS.shore
+export const SHORE_BAND = Object.freeze({ 'sand-harbor': Object.freeze({ ...ROCKS.shore, yMin: -3.5, yMax: 3.5, steepMin: 0.08, keep: 0.85, r: [0.6, 2.8] }) });
 export function rocksFor(levelKey = 'bay') {
-  const key = ROCK_BOXES[levelKey] ? levelKey : 'bay', box = ROCK_BOXES[key], inland = SHORE_INLAND[key] ?? 0;
+  const key = ROCK_BOXES[levelKey] ? levelKey : 'bay', box = ROCK_BOXES[key], inland = SHORE_INLAND[key] ?? 0, shore = SHORE_BAND[key] ?? ROCKS.shore;
   const cols = Math.ceil((box.x1 - box.x0) / ROCKS.cell), slots = cols * Math.ceil((box.z1 - box.z0) / ROCKS.cell);
-  return Object.freeze({ key, box, cols, slots, inland, wgsl: rocksWgsl(box, cols, slots, inland) });
+  return Object.freeze({ key, box, cols, slots, inland, shore, wgsl: rocksWgsl(box, cols, slots, inland, shore) });
 }
 
 import { smooth as smoothstep } from '../../src/sim/core/math.js';
 
 // the twin: cell (ci, cj) → { valid, x, y, z, r, yaw, tone, kind (0 shore, 1 slope), why }
 //   field: { height(x, z) }, cover(x, z) → 11 class weights (v1's sampler), S: the season, y0: the lake surface (m ASL)
-export function rockSlot(ci, cj, { field, cover, S, y0 }, box = ROCKS.box, inland = 0) {
-  const R = ROCKS, C = R.cell;
+export function rockSlot(ci, cj, { field, cover, S, y0 }, box = ROCKS.box, inland = 0, shore = ROCKS.shore) {
+  const R = { ...ROCKS, shore }, C = R.cell;
   const x = box.x0 + (ci + 0.15 + 0.7 * cellHash(ci, cj, 21)) * C, z = box.z0 + (cj + 0.15 + 0.7 * cellHash(ci, cj, 22)) * C;
   const no = (why) => ({ valid: false, x, z, why });
   const h = field.height(x, z);
@@ -88,7 +93,7 @@ export const inlandFlatWgsl = (inland) => `fn inlandFlat(p: vec2f) -> bool {
   let hu = heights4(p, vec4f(30.0 * d.x, 12.0 * d.x, 0.0, 0.0), vec4f(30.0 * d.y, 12.0 * d.y, 0.0, 0.0));   // two of its four used: one copy, not two
   return (hu.x - hu.y) / 18.0 < ${inland.toFixed(3)};
 }`;
-export const rocksWgsl = (box = ROCKS.box, cols = COLS, slots = SLOT_COUNT, inland = 0) => `
+export const rocksWgsl = (box = ROCKS.box, cols = COLS, slots = SLOT_COUNT, inland = 0, SB = ROCKS.shore) => `
 const RK_X0 = ${box.x0.toFixed(1)}; const RK_Z0 = ${box.z0.toFixed(1)}; const RK_C = ${ROCKS.cell}.0; const RK_COLS = ${cols}u; const RK_N = ${slots}u;
 struct Rock { valid: bool, x: f32, y: f32, z: f32, r: f32, yaw: f32, tone: f32, kind: f32 }
 fn rockSlot(ci: i32, cj: i32) -> Rock {
@@ -96,20 +101,20 @@ fn rockSlot(ci: i32, cj: i32) -> Rock {
   let x = RK_X0 + (f32(ci) + 0.15 + 0.7 * cellHash(ci, cj, 21)) * RK_C; let z = RK_Z0 + (f32(cj) + 0.15 + 0.7 * cellHash(ci, cj, 22)) * RK_C;
   o.x = x; o.z = z;
   let h = terrainHeight(x, z);
-  if (h < ${ROCKS.shore.yMin}) { return o; }
+  if (h < ${SB.yMin}) { return o; }
   let gx = (terrainHeight(x + 2.0, z) - terrainHeight(x - 2.0, z)) / 4.0; let gz = (terrainHeight(x, z + 2.0) - terrainHeight(x, z - 2.0)) / 4.0;
   let steep = length(vec2f(gx, gz));
   let c = coverAt(x, z);
   let water = c[1]; let forest = c[5] + 0.5 * (c[2] + 0.4 * c[3]) + 0.42 * c[3]; let urban = (c[2] + c[3] * 0.4) * 0.5;
   let beach = (1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h)) * (1.0 - min(urban, 1.0));
   var r = 0.0; var kind = 0.0;
-  if (h <= ${ROCKS.shore.yMax}) {
-    if (h > ${ROCKS.shore.flatMaxY} && steep < ${ROCKS.shore.steepMin}) { return o; }
-    if (beach > ${ROCKS.shore.beachMax} || urban > 0.3) { return o; }${inland > 0 ? `
+  if (h <= ${SB.yMax}) {
+    if (h > ${SB.flatMaxY} && steep < ${SB.steepMin}) { return o; }
+    if (beach > ${SB.beachMax} || urban > 0.3) { return o; }${inland > 0 ? `
     { let g = max(steep, 1e-6); let dx = gx / g; let dz = gz / g;   // the land behind must climb too (SHORE_INLAND): the rise from 12 to 30 m uphill
       if ((terrainHeight(x + 30.0 * dx, z + 30.0 * dz) - terrainHeight(x + 12.0 * dx, z + 12.0 * dz)) / 18.0 < ${inland.toFixed(3)}) { return o; } }` : ''}
-    if (cellHash(ci, cj, 23) >= ${ROCKS.shore.keep}) { return o; }
-    let u = cellHash(ci, cj, 24); r = ${ROCKS.shore.r[0]} + ${ROCKS.shore.r[1] - ROCKS.shore.r[0]} * u * u; kind = 0.0;
+    if (cellHash(ci, cj, 23) >= ${SB.keep}) { return o; }
+    let u = cellHash(ci, cj, 24); r = ${SB.r[0]} + ${SB.r[1] - SB.r[0]} * u * u; kind = 0.0;
   } else {
     if (steep < ${ROCKS.slope.steep[0]} || steep > ${ROCKS.slope.steep[1]}) { return o; }
     if (water > 0.3 || urban > 0.3 || forest > ${ROCKS.slope.forestMax}) { return o; }

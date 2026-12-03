@@ -158,7 +158,7 @@ export const CHAPTERS = [
   ], try: { k: 'Press {key:chart}, click Anchorage off Vikingsholm, then Anchor here: {nav} sails her there. When she arrives, press {key:anchor}.', t: 'Tap Menu, tap Anchorage off Vikingsholm, then Anchor here: {nav} sails her there. When she arrives, drop the anchor.' } },
 
   { id: 'start', title: 'Where to start', lines: [
-    'Every sail starts at a named place, a pin on the map: Off Fannette and The narrows in Emerald Bay, Rubicon Point, Off Ski Run and Lakeside Marina in the south, Off Tahoe City and Off Incline Village on the north shore.',
+    'Every sail starts at a named place, a pin on the map: Off Fannette and The narrows in Emerald Bay, Off Ski Run and Lakeside Marina in the south, Off Tahoe City and Off Incline Village on the north shore, Sand Harbor on the east shore.',
     'Your first sail starts at Lakeside Marina, tied up in her slip by Ski Run. The harbour pilot takes her out to open water; steer, or touch the throttle or the sails, and she is yours at once.',
     { k: 'On the first screen, click a pin, then <b>Start here</b>: she starts there.', t: 'On the first screen, tap a pin, then <b>Start here</b>: she starts there.' },
     { k: 'While you sail, open the menu ({key:menu}), click a pin, then Start here. A short fade, and she is there.', t: 'While you sail, tap Menu, tap a pin, then Start here. A short fade, and she is there.' },

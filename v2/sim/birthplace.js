@@ -57,8 +57,9 @@ export const isBerth = (pose) => !!pose?.berth && Number.isFinite(pose.berth.x) 
 
 // other names a URL or a saved pick may use for a row (?birth=lakeside: Lakeside Marina's row, id harbour; an old saved or flagged
 // 'tessie', Tessie's water before it joined Off Fannette: Off Fannette, so that pick stays where it was; an old 'vikingsholm', a start
-// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest)
-export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette' });
+// until the whole lake came (two starts a region; Vikingsholm stays a name and an anchorage): Off Fannette, the nearest; an old 'lake',
+// Rubicon Point's start until Sand Harbor took its place on the east shore (Rubicon keeps its scenery and its round): Sand Harbor)
+export const BIRTH_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette', lake: 'sand-harbor' });
 
 // pick: an id, or anything else (an old saved 'random' too: the first row)
 export function chooseBirthplace(rows, pick) {

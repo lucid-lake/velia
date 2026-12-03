@@ -151,14 +151,14 @@ test('hit-testing: the nearest shown point within the radius; hidden classes nev
   assert.equal(hitTest(rows, toPx, tx, ty, HIT_PX.mouse, 4)?.id, 'pl-fannette', 'the tea house (class C) hides at 4 m/px: the island answers');
   assert.equal(hitTest(rows, toPx, tx, ty, HIT_PX.mouse, 2)?.id, 'pl-teahouse', 'and shows at 2');
   const walk = walkOrder(rows, 0, 0, 2).map((r) => r.id);
-  assert.equal(walk[0], 'pl-fannette'); assert.ok(walk.indexOf('bp-fannette') < walk.indexOf('bp-lake'), 'nearest first');
+  assert.equal(walk[0], 'pl-fannette'); assert.ok(walk.indexOf('bp-fannette') < walk.indexOf('bp-ski-run'), 'nearest first');
   assert.ok(!walkOrder(rows, 0, 0, 6.4).some((r) => r.id === 'pl-teahouse'), 'the walk skips what is hidden');
 });
 
 test('the actions call the right services: Start here (pick at the entrance, moveTo in play), Set as target, Anchor here, Start a race here', async () => {
   const calls = [];
   const services = { get: (n) => ({
-    birthplace: { pick: (id) => { calls.push(['pick', id]); return { id }; }, moveTo: async (id) => { calls.push(['moveTo', id]); return id === 'lake' ? { ok: false, why: 'race' } : { ok: true, id }; } },
+    birthplace: { pick: (id) => { calls.push(['pick', id]); return { id }; }, moveTo: async (id) => { calls.push(['moveTo', id]); return id === 'ski-run' ? { ok: false, why: 'race' } : { ok: true, id }; } },
     chartTarget: { set: (p) => { calls.push(['set', p]); return { ok: true }; }, anchor: (p) => { calls.push(['anchor', p]); return { ok: true }; } },
     chart: { course: { lay: (k) => calls.push(['lay', k]) } },
   }[n] ?? null) };
@@ -167,11 +167,11 @@ test('the actions call the right services: Start here (pick at the entrance, mov
   assert.deepEqual(await A.sail(by('bp-fannette')), { ok: true, picked: 'fannette' });
   mode = 'play';
   assert.deepEqual(await A.sail(by('bp-narrows')), { ok: true, id: 'narrows' });
-  assert.deepEqual(await A.sail(by('bp-lake')), { ok: false, why: 'race' }, 'a refusal comes back with its reason');
+  assert.deepEqual(await A.sail(by('bp-ski-run')), { ok: false, why: 'race' }, 'a refusal comes back with its reason');
   assert.deepEqual(A.target(by('pl-fannette'), { x: 0, z: 0 }), { ok: true });
   assert.deepEqual(A.anchor(by('an--400-0'), { x: -400, z: 0 }), { ok: true });
   assert.deepEqual(A.race(by('rm-windward')), { ok: true });
-  assert.deepEqual(calls, [['pick', 'fannette'], ['moveTo', 'narrows'], ['moveTo', 'lake'], ['set', { x: 0, z: 0, name: 'Fannette Island' }],
+  assert.deepEqual(calls, [['pick', 'fannette'], ['moveTo', 'narrows'], ['moveTo', 'ski-run'], ['set', { x: 0, z: 0, name: 'Fannette Island' }],
     ['anchor', { x: -400, z: 0, name: 'Anchorage off Vikingsholm' }], ['lay', 'windward-leeward']]);
   const none = chartActions({ get: () => null });
   assert.deepEqual(await none.sail(by('bp-fannette')), { ok: false, why: 'unknown' }, 'no service: a plain refusal, never a throw');

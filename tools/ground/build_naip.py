@@ -33,7 +33,10 @@ SATURATION = 1.2   # NAIP's high-sun frame is greyer than the ground seen from t
 TARGET = dict(forest=0.0105, brush=0.0185, bare=0.040, sand=0.30)
 PLAN = {'bay': dict(texel=1, tiers=[1, 2, 4]), 'region': dict(texel=16, tiers=[16, 32, 64]),
         'south': dict(texel=4, tiers=[4, 8]), 'rubicon': dict(texel=4, tiers=[4, 8], cliffs=(32.0, 42.0)),
-        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8])}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
+        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'sandharbor': dict(texel=4, tiers=[4, 8], nir=(180.0, 158.0))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
+# nir (a region level's option, sandharbor's): the forest's NIR ramp (from the first count to the second). Sand Harbor's one
+# flight (2022-06-14) reads brighter in the near infrared: its vegetated texels' NIR median is 166 (10-90 %: 133-182), so the
+# default 148-118 ramp called 79 % of its land brush under an open Jeffrey pine forest (NLCD: 82 % forest)
 # cliffs (a region level's option, rubicon's): from the first slope to the second (degrees, on the level's own DEM, a smoothstep) the
 # photo fades to granite: the terrain's granite colour (GRANITE) at the brightness of the level's own bare rock, and the bare class
 # in alpha. Rubicon's ramp is 32-42 deg: its 4 m DEM reads the granite faces at a median 39 deg (10-90 %: 22-55), so
@@ -70,7 +73,7 @@ def cast_shadow(dem, texel, maxd=2500.0):
         d *= 1.25
     return shade
 
-def process(level, texel, raw, work, lv, cliffs=None):
+def process(level, texel, raw, work, lv, cliffs=None, nir=(148.0, 118.0)):
     L = LEVELS[level]
     cache = os.path.join(work, f'rgbn_{level}_{texel:g}m.npy')
     if os.path.exists(cache): d = np.load(cache)
@@ -101,7 +104,7 @@ def process(level, texel, raw, work, lv, cliffs=None):
     nd = ndimage.gaussian_filter(ndvi, sg) if sg else ndvi
     nr = ndimage.gaussian_filter(nir, sg) if sg else nir
     veg = smooth(0.12, 0.25, nd)
-    forest = veg * smooth(148.0, 118.0, nr)
+    forest = veg * smooth(nir[0], nir[1], nr)
     brush = veg * (1 - forest)
     bare = np.clip(1 - veg, 0, 1)
     shoreH = smooth(3.5, 1.0, dem) * smooth(0.0, 0.5, dem)
@@ -165,7 +168,7 @@ if __name__ == '__main__':
     for name in a.levels.split(','):
         P = PLAN[name]
         man, lv = lsh.load(os.path.join(REPO, 'terrain'), (name,) if name in REGION_LEVELS else ())
-        rgb, W, dem, info = process(name, P['texel'], a.raw, a.work, lv, P.get('cliffs'))
+        rgb, W, dem, info = process(name, P['texel'], a.raw, a.work, lv, P.get('cliffs'), P.get('nir', (148.0, 118.0)))
         info['files'] = {}
         for k in P['tiers']:
             f = k // P['texel']

@@ -1,0 +1,96 @@
+{
+ "source": "USDA FSA NAIP 2022 (public domain), de-lit and graded by tools/ground/build_naip.py --levels sandharbor; cut by tools/v2-photo-tiles.mjs --region sandharbor",
+ "region": "sandharbor",
+ "flights": [
+  "2022-06-14"
+ ],
+ "sun": {
+  "az": 144,
+  "el": 68,
+  "date": "2022-07-21",
+  "note": "azimuth fitted from the image; elevation from the NOAA formula at that azimuth; flight time not published"
+ },
+ "grade": {
+  "median_before": {
+   "forest": 0.12083098292350769,
+   "brush": 0.11889458447694778,
+   "bare": 0.27219802141189575,
+   "sand": 0.42727428674697876
+  },
+  "gain_class": {
+   "forest": 0.08689824203985039,
+   "brush": 0.15560002233396025,
+   "bare": 0.14695183966628164,
+   "sand": 0.7021250969348702
+  },
+  "share": {
+   "forest": 0.43184083700180054,
+   "brush": 0.405911386013031,
+   "bare": 0.16506026685237885,
+   "sand": 0.02145974710583687
+  }
+ },
+ "tile": 256,
+ "quality": 0.84,
+ "sets": {
+  "full": {
+   "levels": {
+    "sandharbor": {
+     "file": "albedo-sandharbor-4m.webp",
+     "texel": 4,
+     "w": 650,
+     "h": 650,
+     "x0": 12996,
+     "z0": -28400,
+     "cols": 3,
+     "rows": 3,
+     "tiles": 9,
+     "bytes": 126690,
+     "alpha": [
+      0,
+      255
+     ],
+     "files": {
+      "0-0": 1614,
+      "1-0": 21482,
+      "2-0": 28030,
+      "0-1": 1584,
+      "1-1": 18928,
+      "2-1": 31944,
+      "0-2": 1114,
+      "1-2": 5280,
+      "2-2": 16714
+     }
+    }
+   },
+   "bytes": 126690
+  },
+  "phone": {
+   "levels": {
+    "sandharbor": {
+     "file": "albedo-sandharbor-8m.webp",
+     "texel": 8,
+     "w": 325,
+     "h": 325,
+     "x0": 12996,
+     "z0": -28400,
+     "cols": 2,
+     "rows": 2,
+     "tiles": 4,
+     "bytes": 39334,
+     "alpha": [
+      0,
+      255
+     ],
+     "files": {
+      "0-0": 13424,
+      "1-0": 18344,
+      "0-1": 2370,
+      "1-1": 5196
+     }
+    }
+   },
+   "bytes": 39334
+  }
+ }
+}

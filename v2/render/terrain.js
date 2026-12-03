@@ -28,7 +28,10 @@ import { bedWgsl } from './bed.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: the bed from under the water
 import { underPipe } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
+import { ROCK_BOXES } from '../terrain/rocks-rules.js';   // Sand Harbor's level box
 const SOUTH_BOX = SETS.south.box;
+// Sand Harbor's ground grade: its level's box (terrain/sandharbor) and the ridge east of it up to its forest box's edge (v2/forest/lod.js)
+const SH_BOX = Object.freeze({ ...ROCK_BOXES['sand-harbor'], x1: 18432, z0: -28800 });
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { MIRROR_HAZE_M } from './water-aa.js';   // M5d: v1's mirror haze on the reflected land
 import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
@@ -731,6 +734,13 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // shows the island's granite as a pale, cool lichen grey where v2's ACES fit left the same photo texels darker,
     // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else
     A *= mix(vec3f(1.0), ROCK_LOOK, rockW * top);
+    // Sand Harbor's ground (its level's box only): decomposed granite between the Jeffrey pines, a warm tan-grey under the photo's
+    // light and dark, never the cool lichen lift above (on its open slopes, read 200 m to 2 km off, that lift read as snow)
+    let shBox = step(${SH_BOX.x0.toFixed(1)}, p.x) * step(p.x, ${SH_BOX.x1.toFixed(1)}) * step(${SH_BOX.z0.toFixed(1)}, p.z) * step(p.z, ${SH_BOX.z1.toFixed(1)});
+    if (shBox > 0.5) {
+      let lumG = dot(A, vec3f(0.2126, 0.7152, 0.0722));
+      A = mix(A, vec3f(lumG) * vec3f(1.14, 1.0, 0.78) * 0.72, (1.0 - lowFlat) * (1.0 - snow) * top * 0.9);
+    }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
     isleGranite(p, steep, dist, fp, snow, &A, &n);
     // feat/v2-look-ponlai: the close rock (render/rockDetail.js): steep faces and bare rock inside 40 m, half on the green (the brush

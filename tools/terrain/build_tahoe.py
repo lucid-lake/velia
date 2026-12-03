@@ -82,6 +82,12 @@ REGIONS = {
                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
     'incline': dict(name='incline', step=4.0, x0=10998.0, z0=-32998.0, w=900, h=650, src='dem1m_incline', smooth=1.6,
                     flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0),
+    # sandharbor: Sand Harbor on the east shore (Lake Tahoe-Nevada State Park), world x 13,000 to 15,600, z -28,400 to -25,800
+    # (texel edges) at 4 m: the two beaches, the spit, Divers Cove and the boulder coves south of it; the same rules
+    # Its beaches shelve gently (the main beach is waist-deep 50 m out: the park's public photos), where the survey's 1998 multibeam
+    # stops short of the shore: the gaps' shelf is 1:20 there, not the lake's 1:6
+    'sandharbor': dict(name='sandharbor', step=4.0, x0=12998.0, z0=-28398.0, w=650, h=650, src='dem1m_sandharbor', smooth=1.6,
+                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf=20.0),
 }
 
 def world_grid(L, k=1):
@@ -301,7 +307,7 @@ def seamless_bed(L, water, bs, keep_survey=False):
     dLand = ndimage.distance_transform_edt(water) * step
     srv = bs - BATHY_SURFACE
     known = water & np.isfinite(srv)
-    shelf = -np.minimum(0.4 + dLand / 6.0, 30.0)
+    shelf = -np.minimum(0.4 + dLand / L.get('shelf', 6.0), 30.0)   # (a region's own shelf: L['shelf'] m off per m down)
     # a gap: the survey's edge depths carried smoothly across it (the harmonic surface, level into the shore), never
     # deeper than the 1:6 shelf off the shore (the first build's rule, so a cove the survey missed still shoals to its
     # beach as before); the shallower of the two by a soft maximum (no crease where they meet)

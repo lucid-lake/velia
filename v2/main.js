@@ -541,14 +541,18 @@ async function boot() {
   // the Rubicon Point light (render/lighthouse.js): its own chunk, fetched only for a start on its level (the Rubicon start), its
   // parts drawn with the tea house's (one extra range of the landmarks' own pipeline); every tier (14 boxes, 174 triangles)
   const lightOn = levelKey === 'tahoe-west';
+  // Sand Harbor's boulder piles (render/places/sandHarbor.js): the same way, only for a start on its level
+  const shOn = levelKey === 'sand-harbor';
   let teaLoad = null;
-  const teaHouseLoad = () => (teaOn || lightOn ? (teaLoad ??= Promise.all([
+  const teaHouseLoad = () => (teaOn || lightOn || shOn ? (teaLoad ??= Promise.all([
     teaOn ? import('./render/teaHouse.js').then(({ teaHouseParts }) => teaHouseParts({ seed: 1 }).parts) : [],
     lightOn ? import('./render/lighthouse.js').then(({ lighthouseFor, lighthouseParts }) => (lighthouseFor(levelKey) ? lighthouseParts().parts : [])) : [],
-  ]).then(([tea, light]) => {
-    const st = landmarks.addParts([...tea, ...light], { hide: teaOn ? 'ruin' : null });
+    shOn ? import('./render/places/sandHarbor.js').then(({ sandHarborFor, sandHarborParts }) => (sandHarborFor(levelKey) ? sandHarborParts().parts : [])) : [],
+  ]).then(([tea, light, boulders]) => {
+    const st = landmarks.addParts([...tea, ...light, ...boulders], { hide: teaOn ? 'ruin' : null });
     if (tea.length) hook.teaHouse = st;
     if (light.length) hook.lighthouse = { parts: light.length, triangles: light.reduce((n, p) => n + p.idx.length / 3, 0) };
+    if (boulders.length) hook.sandHarbor = { parts: boulders.length, triangles: boulders.reduce((n, p) => n + p.idx.length / 3, 0) };
   }).catch((e) => { errors.push(`teaHouse: ${e?.message ?? e}`); })) : Promise.resolve());
   // --- end towns ---
   // --- the plug-in list (refactor round 3 C2; engine/plugins.js, living/lakePlugins.js): the living lake's features, each one row;
