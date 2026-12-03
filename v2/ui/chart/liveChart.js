@@ -57,7 +57,7 @@ import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP } from './chartModel.js';
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { LENSES, lensRows, hubRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
@@ -553,10 +553,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       else if (r.kind === 'place') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: 9, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'hub') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', pri: -3, kind: 'land', dx: 21, dy: 0, align: 'left', poi: r.id, altPx: [[0, 27, 'center'], [0, -27, 'center'], [-21, 0, 'right']] });
     }
-    // the far ground's names (a desktop's or a tablet's far ground, drawn; the whole-lake zooms only)
-    if (farNamesOn()) for (const n of FAR_NAMES) out.push({ ...n });
-    // the resorts' names, the overview and closer; one name a place (the chart's own "Diamond Peak" stands where it shows)
-    { const have = new Set(out.filter((n) => classVisible(n.cls, view.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of resortNames(PISTE_BAKE, view.mpp)) if (!have.has(n.text.toLowerCase())) out.push(n); }
+    // the far ground's names (a desktop's or a tablet's far ground, drawn; the whole-lake zooms only) and the resorts' (the overview
+    // and closer): each only while its spot lies in the view or within NEAR_PX of it; one name a place (the chart's own "Diamond Peak"
+    // stands where it shows)
+    const vv = visView();
+    if (farNamesOn()) for (const n of namesNear(FAR_NAMES, vv, W, H)) out.push({ ...n });
+    const rn = namesNear(resortNames(PISTE_BAKE, vv.mpp), vv, W, H);
+    if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
     for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
     return out;
