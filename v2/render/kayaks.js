@@ -149,12 +149,14 @@ export const KIT_PUFF = Object.freeze({ sleeve: Object.freeze([0.006, 0.014]), b
 // one vertex's garments and its push off the skin (the WGSL's kitMask and kitPuff, mirrored for the tests): bp the bind point,
 // shoe the shoe weight (col.z), g the kit's bone weights [sleeve, leg], cut [shirtHem, cuff, hem, knee]
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// (cut[4], optional: the hem of a base layer worn under shorts, near the ankle; tights: that layer below the shorts' hem)
 export function kitGarments(bp, shoe, g, cut) {
-  const [shirtHem, cuff, hem] = cut, y = bp[1], ax = Math.abs(bp[0]);
+  const [shirtHem, cuff, hem, , under = 0] = cut, y = bp[1], ax = Math.abs(bp[0]);
   const sleeve = g[0] * (1 - sstep(cuff - 0.003, cuff + 0.003, ax));
   const shirt = (y >= shirtHem ? 1 : 0) * (1 - sstep(1.2, 1.25, y));
   const leg = (y < shirtHem ? 1 : 0) * sstep(hem - 0.003, hem + 0.003, y) * (1 - shoe);
-  return { sleeve, shirt, leg };
+  const tights = under > 0.01 && under < hem - 0.1 ? (y < hem ? 1 : 0) * sstep(under - 0.003, under + 0.003, y) * (1 - shoe) : 0;
+  return { sleeve, shirt, leg, tights };
 }
 export function kitPuffM(bp, shoe, g, cut) {
   const [shirtHem, cuff, hem, knee] = cut, y = bp[1], ax = Math.abs(bp[0]), P = KIT_PUFF;
@@ -322,6 +324,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       var gx = col.x; var gy = col.y;
       var cutLine = 1.0;   // 0 at a garment's edge (the hem, the cuff), for the worn edge and the hem's shadow on the skin
       var bareLip = 0.0;   // the skin just under a hem or a cuff: the garment's lip shades it
+      var tights = 0.0;
       if (kit) {
         let cut = vec4f(INS[I + 5u].w, INS[I + 6u].w, INS[I + 7u].w, INS[I + 8u].w);
         let m = kitMask(v.bp, col.z, v.g, cut);
@@ -331,16 +334,20 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
         let dShirt = abs(v.bp.y - cut.x);
         cutLine = smoothstep(0.0, 0.014, min(min(dHem, dCuff), dShirt));
         bareLip = (1.0 - max(gx, gy)) * (1.0 - smoothstep(0.0, 0.018, min(dHem, dCuff))) * (1.0 - col.z);
+        // a base layer under the shorts (INS[10].w its hem near the ankle, INS[12] its colour; 1 or 0: none): a matte knit to the ankle
+        let under = INS[I + 10u].w;
+        tights = select(0.0, (1.0 - step(cut.z, v.bp.y)) * smoothstep(under - 0.003, under + 0.003, v.bp.y) * (1.0 - col.z) * (1.0 - gx), under > 0.01 && under < cut.z - 0.1);
+        b = mix(b, INS[I + 12u].rgb, tights);
         b = mix(b, INS[I + 7u].rgb, gy); b = mix(b, INS[I + 6u].rgb, gx);
       } else { b = mix(b, INS[I + 6u].rgb, gx); b = mix(b, INS[I + 7u].rgb, gy); }
       b = mix(b, INS[I + 8u].rgb, col.z);
-      let cloth = max(gx, gy);
+      let cloth = max(max(gx, gy), tights);
       let clothK = max(cloth, col.z * 0.6);
       // the weave: a fine mottle in the bind frame, gone once a pixel spans it
       let fp = length(fwidth(v.bp));
       let weave = (vnoise3(v.bp * 190.0) - 0.5) * (1.0 - smoothstep(0.0015, 0.005, fp));
       b = mix(b, max(b, vec3f(0.045)) * (1.0 + 0.09 * weave), cloth);
-      alb = b; rough = mix(0.55, 0.9, clothK); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
+      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
       if (kit) {
         // the folds (m): a loose garment's long drape down the leg and the body, soft creases across the knee and the elbow,
         // a gather at the shirt's hem; a wrinkle of a few millimetres, gone at a distance (the derivatives alias past it)
