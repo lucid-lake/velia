@@ -60,8 +60,10 @@ try {
   check(((await wheel(page))?.lit ?? []).join() === '0', 'up lights Sail');
   await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   const esc = await page.evaluate(() => ({ hidden: !!document.querySelector('.lk-awheel')?.hidden || !document.querySelector('.lk-awheel.on'), menu: ['home', 'menu'].includes(document.getElementById('lk-load')?.dataset.state) && !document.getElementById('lk-load')?.hasAttribute('data-off') }));
+  const asEsc = await as(page);
   await page.keyboard.up('KeyT'); await page.waitForTimeout(600);
-  check(esc.hidden && !esc.menu && (await as(page)) === 'tessie', `Esc cancels: the wheel goes, no menu, still Tessie (${JSON.stringify(esc)})`);
+  const asUp = await as(page), lg = await page.evaluate(() => ({ log: window.__velia.activities.stats().log, tp: window.__velia.tessiePlay?.stats?.()?.log?.swaps }));
+  check(esc.hidden && !esc.menu && asUp === 'tessie', `Esc cancels: the wheel goes, no menu, still Tessie (${JSON.stringify(esc)}, ${asEsc} → ${asUp}, ${JSON.stringify(lg)})`);
   // held and let go at the centre: nothing
   await page.mouse.move(640, 360);
   await page.keyboard.down('KeyT'); await page.waitForTimeout(400); const w3 = await wheel(page); await page.keyboard.up('KeyT'); await page.waitForTimeout(800);
@@ -71,12 +73,37 @@ try {
   await page.keyboard.down('KeyT'); await page.waitForTimeout(40); const tapW = await wheel(page); await page.keyboard.up('KeyT');
   const back = await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 8000 }).then(() => true, () => false);
   check(back && !tapW?.on, 'a tap on T: back to the boat, no wheel');
+  // the top bar's activity button (every activity): Sail's mark and name; a click opens the wheel (click mode), a click on a slot picks,
+  // a click outside cancels; as her it reads Tessie; Enter on it opens it too
+  const btn = () => page.evaluate(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.waitForTimeout(800);   // the bar re-laid for Sail (its mode and view buttons back)
+  const b0 = await btn();
+  check(b0?.t === 'Sail', `the bar's activity button reads Sail (${JSON.stringify(b0)})`);
+  await page.mouse.click(b0.x, b0.y); await page.waitForTimeout(400);
+  const c0 = await wheel(page);
+  check(!!c0?.on && Math.abs(c0.cx - 640) <= 2 && Math.abs(c0.cy - 360) <= 2, 'a click on it opens the wheel, centred');
+  await page.waitForTimeout(900);
+  check(!!(await wheel(page))?.on, 'it stays up (click mode)');
+  await page.mouse.click(40, 680); await page.waitForTimeout(400);
+  check(!(await wheel(page))?.on && (await as(page)) === 'boat', 'a click outside the wheel: cancelled');
+  const b0b = await btn(); await page.mouse.click(b0b.x, b0b.y); await page.waitForTimeout(400);
+  await page.mouse.move(760, 330, { steps: 3 }); await page.mouse.click(760, 330);
+  const byClick = await page.waitForFunction(() => window.__velia.played.as === 'tessie', null, { timeout: 15000 }).then(() => true, () => false);
+  await page.waitForFunction(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'); return b && b.getClientRects().length && b.textContent.trim() === 'Tessie'; }, null, { timeout: 5000 }).catch(() => {});
+  const b1 = await btn();
+  const dbg = await page.evaluate(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'), v = document.querySelector('.lk-view'); return { as: window.__velia.played.as, t: b?.textContent.trim(), r: b?.getClientRects().length, vcls: v?.className, vop: v && getComputedStyle(v).opacity, card: document.getElementById('lk-load')?.dataset.state, off: document.getElementById('lk-load')?.hasAttribute('data-off'), html: document.documentElement.className }; });
+  check(byClick && b1?.t === 'Tessie' && !(await wheel(page))?.on, `a click on Tessie's slot: you are her; the button reads Tessie (${b1?.t}, ${byClick}, ${JSON.stringify(dbg)})`);
+  await page.focus('.lk-view .xt[data-x=act]'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  const kOpen = !!(await wheel(page))?.on;
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  check(kOpen && !(await wheel(page))?.on && (await as(page)) === 'tessie', 'Enter on the focused button opens it; Esc closes it');
   check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
   // a phone: no wheel (Sail alone)
   const ph = await open('seed=1&birth=fannette', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE });
   await ph.page.keyboard.down('KeyT'); await ph.page.waitForTimeout(500);
   check(!(await wheel(ph.page))?.on, 'a phone: no wheel');
+  check(!(await ph.page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=act]')].some((b) => b.getClientRects().length))), 'a phone: no activity button');
   await ph.page.keyboard.up('KeyT');
   await ph.ctx.close();
 } finally { await browser.close(); }

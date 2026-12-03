@@ -74,7 +74,7 @@ function rig({ feature = desk, race = false, card = false } = {}) {
   const fire = (type, code, o = {}) => { const e = { code, repeat: false, ...o, stopped: false, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; for (const f of L[type]) f(e); return e; };
   let t = 0, loads = 0;
   // a wheel stand-in (ui/activityWheel.js's interface): what it was opened with, the slot lit
-  const wheel = { opened: [], closed: 0, lit: null, open(rows, cur) { wheel.opened.push({ ids: rows.map((r) => r.id), cur }); wheel.isOpen = true; }, close() { wheel.closed++; wheel.isOpen = false; wheel.lit = null; }, move(d) { wheel.lit = wheel.lit == null ? (d > 0 ? 0 : 1) : (wheel.lit + d + 2) % 2; } };
+  const wheel = { opened: [], closed: 0, lit: null, open(rows, cur, o = {}) { wheel.opened.push({ ids: rows.map((r) => r.id), cur, ...(o.click ? { click: true } : {}) }); wheel.isOpen = true; }, close() { wheel.closed++; wheel.isOpen = false; wheel.lit = null; }, move(d) { wheel.lit = wheel.lit == null ? (d > 0 ? 0 : 1) : (wheel.lit + d + 2) % 2; } };
   const player = createPlayer({ boat: () => ({ x: 0, z: 0 }) });
   const her = { active: false, swap(entry) { her.active = true; her.entry = entry; return { ok: true, entry }; }, back() { her.active = false; return true; } };
   const usedKeys = [];
@@ -148,6 +148,28 @@ test('hold T: the wheel opens; a lit slot picks on release; none lit or Esc canc
     R.fire('keydown', 'KeyT'); R.fire('keydown', 'Digit5'); R.fire('keyup', 'KeyT'); await tick();
     assert.equal(R.S.current, 'tessie');
   } finally { R.restore(); }
+});
+
+test('the top bar\'s button: the wheel in click mode, up until a slot is picked, Esc or a click outside; Enter picks the lit slot', async () => {
+  const R = rig();
+  try {
+    assert.equal(R.S.openWheel(), true);
+    assert.deepEqual(R.wheel.opened.at(-1), { ids: ['sail', 'tessie'], cur: 'sail', click: true });
+    R.step(1); assert.equal(R.wheel.isOpen, true, 'it stays up (no release to wait for)');
+    R.S.pickSlot(1); await tick(); await tick();
+    assert.equal(R.S.current, 'tessie'); assert.equal(R.wheel.isOpen, false);
+    R.S.openWheel();
+    assert.equal(R.fire('keydown', 'Escape').stopped, true);
+    assert.equal(R.wheel.isOpen, false); assert.equal(R.S.current, 'tessie', 'Esc: cancelled');
+    R.S.openWheel(); R.S.cancelWheel();   // a click outside
+    assert.equal(R.wheel.isOpen, false); assert.equal(R.S.open, false);
+    R.S.openWheel(); R.fire('keydown', 'ArrowLeft'); assert.equal(R.wheel.lit, 1);
+    R.fire('keydown', 'ArrowLeft'); assert.equal(R.wheel.lit, 0);
+    R.fire('keydown', 'Enter'); await tick(); await tick();
+    assert.equal(R.S.current, 'sail', 'Enter picks the lit slot');
+  } finally { R.restore(); }
+  const P = rig({ feature: phone });
+  try { assert.equal(P.S.openWheel(), false, 'a phone: one activity, no wheel'); } finally { P.restore(); }
 });
 
 test('the wheel\'s geometry: five slots from the top clockwise; the mouse\'s direction lights one, the hub none', async () => {

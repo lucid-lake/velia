@@ -86,7 +86,7 @@ try {
     const { page, errors } = await open('hour=14.3', 'sail');
     await wake(page);
     const b = await bar(page);
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'mode', 'view', 'cond']), `Sail: Menu · Full · Cruise · Boat|Helm · Conditions (${b?.items.join(' · ')})`);
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'view', 'cond']), `Sail: Menu · Full · the activity (Sail) · Cruise · Boat|Helm · Conditions (${b?.items.join(' · ')})`);
     check(!b.items.includes('settings') && !b.items.includes('sound') && !b.items.includes('wind') && !b.items.includes('weather') && !b.items.includes('clock'), 'Sail: no Setup, Music, Wind, Weather or clock button on the bar');
     check(/^Conditions · 14:1\d · \d+ kn [NESW]{1,2} · Clear/.test(b.pill ?? ''), `the pill reads the world now, the page's Clear ("${b.pill}")`);
     {
@@ -176,7 +176,7 @@ try {
     const { page, errors } = await open('', 'cruise');
     await wake(page);
     const b = await bar(page);
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'mode', 'views', 'cond']), `Cruise: Menu · Full · Sail · the view · Conditions (${b?.items.join(' · ')})`);
+    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · the activity (Sail) · Sail · the view · Conditions (${b?.items.join(' · ')})`);
     check(b.words.includes('Sail') && !b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: the button reads Sail (${b.words.join(' · ')})`);
     check(b.words.includes('Boat') && !b.words.includes('Cinematic'), `Cruise: the view button reads Boat at the start (owner, 2026-11-15: Cinematic last) (${b.words.join(' · ')})`);
     check(!b.words.includes('Take the helm') && !b.items.includes('take') && !b.items.includes('locker'), `Cruise: no Take the helm, no Locker (${b.words.join(' · ')})`);

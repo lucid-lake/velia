@@ -124,11 +124,8 @@ try {
     await page.keyboard.press('KeyT');
     const inT = await page.waitForFunction(() => window.__velia.played.as === 'tessie' && window.__velia.tessiePlay?.as === 'tessie', null, { timeout: 15000 }).then(() => true, () => false);
     check(inT && (await stats(page))?.entry === 'swap', `the switch: a tap on T fetches her and glides down to her (${(await stats(page))?.entry})`);
-    const h = await page.evaluate(() => ({ attr: document.documentElement.hasAttribute('data-tessie-play'), dial: !document.querySelector('#lk-tplay .tp-dial')?.hidden, sw: !!document.querySelector('.lk-view .lk-tsw'), driven: window.__velia.boat.sim.driven }));
-    check(inT && h.attr && h.dial && h.sw && h.driven, `swap: T swaps you in: her dial, the Halcyon | Tessie switch, the skipper has the boat (${JSON.stringify(h)})`);
-    // decisions A + D: Halcyon | Tessie, Tessie lit amber
-    const sw = await page.evaluate(() => [...document.querySelectorAll('.lk-view .lk-tsw .seg')].map((b) => ({ id: b.dataset.tw, on: b.classList.contains('on'), color: getComputedStyle(b).color })));
-    check(sw.map((x) => x.id).join() === 'halcyon,tessie' && sw[1]?.on && !sw[0]?.on && /247, 192, 96|255, 160, 104/.test(sw[1]?.color ?? ''), `the switch: Halcyon | Tessie, Tessie lit amber (${JSON.stringify(sw)})`);
+    const h = await page.evaluate(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'); return { attr: document.documentElement.hasAttribute('data-tessie-play'), dial: !document.querySelector('#lk-tplay .tp-dial')?.hidden, btn: b && b.getClientRects().length ? b.textContent.trim() : null, old: !!document.querySelector('.lk-view .lk-tsw'), driven: window.__velia.boat.sim.driven }; });
+    check(inT && h.attr && h.dial && h.btn === 'Tessie' && !h.old && h.driven, `swap: T swaps you in: her dial, the bar's activity button reads Tessie (no Halcyon | Tessie pair), the skipper has the boat (${JSON.stringify(h)})`);
     // her first line is the skipper's line: the hint row, its own caps, the lean kind (no line of her own)
     const tipped = await page.waitForFunction(() => window.__velia.tessiePlay.stats().log.tips.includes('tip.tessie.swim') && [...document.querySelectorAll('.lk-hint .row .cap')].some((c) => c.textContent === 'W'), null, { timeout: 30000 }).then(() => true, () => false);
     const line = await page.evaluate(() => ({ text: document.querySelector('.lk-hint .row')?.textContent ?? '', caps: [...document.querySelectorAll('.lk-hint .row .cap')].map((c) => c.textContent), own: !!document.querySelector('#lk-tplay .tp-line') }));

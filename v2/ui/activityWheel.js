@@ -4,7 +4,11 @@
 // layer takes the pointer while it is up), by the arrows, or by a click on it; the switch picks the lit slot when T is let go, or by
 // 1–5 while T is held. Navy glass, cream ink, the lit slot amber and lifted, a thin cream bezel as the dials have.
 // Pure geometry for node (slotAt, wheelPath); the DOM only when opened.
-//   const W = createActivityWheel({ doc, win, onPick })   W.open(rows, currentId)   W.close()   W.lit → slot index | null
+//   const W = createActivityWheel({ doc, win, onPick, onCancel })   W.open(rows, currentId, { click })   W.close()   W.lit → slot index | null
+//   click: opened by the top bar's activity button, it stays up until a slot is clicked or tapped (onPick), a click outside one or Esc
+//   (onCancel); held T picks on T's release instead. A click or tap picks the slot under it, lit or not (a finger has no hover)
+//   mountActivityButton({ doc, current, listed, onOpen }) → { update(), el }: the top bar's one activity button (every bar .lk-view.nb),
+//   the current activity's mark and name and the wheel glyph; hidden where one activity is listed (a phone)
 //   W.move(d)   (the arrows: d = ±1 through the filled slots)   W.light(i)   W.isOpen   W.el
 // the card's two activity marks (ui/chart/panelPlan.js MARKS vessel, tessie; a copy so the resident wheel does not pull the panel into the
 // boot bundle: v2/tests/activity-switch.test.mjs holds the two equal)
@@ -58,8 +62,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.lk-awheel,.lk-awheel .aw,.lk-awheel .sl,.lk-awheel .lb{transition:none}.lk-awheel .aw{transform:none}}
 `;
 
-export function createActivityWheel({ doc = globalThis.document ?? null, win = globalThis.window ?? null, onPick = () => {} } = {}) {
-  let el = null, rows = [], lit = null, open = false, hideT = null;
+export function createActivityWheel({ doc = globalThis.document ?? null, win = globalThis.window ?? null, onPick = () => {}, onCancel = () => {} } = {}) {
+  let el = null, rows = [], lit = null, open = false, hideT = null, click = false;
   const filled = () => rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
   function build() {
     if (el || !doc?.body) return el;
@@ -68,7 +72,12 @@ export function createActivityWheel({ doc = globalThis.document ?? null, win = g
     doc.body.appendChild(el);
     el.addEventListener('pointermove', (e) => { if (!open) return; const b = el.querySelector('.aw').getBoundingClientRect(), i = slotAt(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2), b.width / 2); self.light(i != null && rows[i] ? i : null); });
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-    el.addEventListener('click', (e) => { e.stopPropagation(); if (open && lit != null) onPick(lit); });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation(); if (!open) return;
+      const b = el.querySelector('.aw').getBoundingClientRect(), i = slotAt(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2), b.width / 2);
+      const inside = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)) <= b.width / 2;
+      if (inside && i != null && rows[i]) onPick(i); else onCancel();   // a free slot, the hub or outside the wheel: cancelled
+    });
     el.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     return el;
@@ -84,11 +93,12 @@ export function createActivityWheel({ doc = globalThis.document ?? null, win = g
     el.innerHTML = `<div class="aw"><div class="blur"></div>${svg}${labels}<div class="hb"><span class="kc">T</span><small>let go to pick</small></div></div>`;
   }
   const self = {
-    get el() { return el; }, get isOpen() { return open; }, get lit() { return lit; },
-    open(list, currentId) {
+    get el() { return el; }, get isOpen() { return open; }, get lit() { return lit; }, get click() { return click; },
+    open(list, currentId, { click: byClick = false } = {}) {
       if (!build()) return false;
       rows = Array.from({ length: WHEEL.slots }, (_, i) => list[i] ?? null);
-      lit = null; paint(currentId);
+      lit = null; click = !!byClick; paint(currentId);
+      el.querySelector('.hb small').textContent = click ? 'pick one' : 'let go to pick';
       clearTimeout(hideT); el.hidden = false; open = true;
       win?.requestAnimationFrame ? win.requestAnimationFrame(() => el?.classList.add('on')) : el.classList.add('on');
       return true;
@@ -106,6 +116,46 @@ export function createActivityWheel({ doc = globalThis.document ?? null, win = g
       return lit;
     },
     move(d) { const f = filled(); if (!f.length) return null; const at = lit == null ? (d > 0 ? -1 : 0) : f.indexOf(lit); return self.light(f[(at + d + f.length) % f.length]); },
+  };
+  return self;
+}
+
+// ---- the top bar's activity button ----
+const WHEEL_GLYPH = '<svg class="awg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5v5.5M20.1 9.4l-5.2 1.7M17 18.9l-3.2-4.4M7 18.9l3.2-4.4M3.9 9.4l5.2 1.7"/></svg>';
+export const activityButtonHtml = (row) => `<button type="button" class="xt" data-x="act" aria-haspopup="listbox" aria-label="Activity: ${row.label}. Switch activity (hold T)" data-tip="Switch activity (hold T)">${MARKS[row.glyph] ?? ''}<span class="w">${row.label}</span>${WHEEL_GLYPH}</button>`;
+const BTN_CSS = `.lk-view.nb .xt[data-x=act]{gap:.4em}
+.lk-view.nb .xt[data-x=act] svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lk-view.nb .xt[data-x=act] .awg{width:.95em;height:.95em;opacity:.75;stroke-width:1.6}
+.lk-view.nb .xt[data-x=act][hidden],.lk-view.nb .dv.act[hidden]{display:none!important}
+html[data-tessie-play] .lk-view.nb .lay.full > .dv:not(.act):not(:has(+ .xt[data-x=cond])){display:none!important}   /* as her the mode and view buttons go: one rule between the activity and the conditions */`;
+export function mountActivityButton({ doc = globalThis.document ?? null, current = () => null, listed = () => [], onOpen = () => {} } = {}) {
+  const made = new WeakSet();
+  let key = '';
+  const self = {
+    get el() { return doc?.querySelector?.('.lk-view.nb .xt[data-x=act]') ?? null; },
+    update() {
+      if (!doc?.querySelectorAll) return;
+      if (!doc.getElementById('lk-actbtn-css')) { const st = doc.createElement('style'); st.id = 'lk-actbtn-css'; st.textContent = BTN_CSS; doc.head?.appendChild(st); }
+      const row = current(), many = listed().length > 1;
+      for (const bar of doc.querySelectorAll('.lk-view.nb .lay.full')) {
+        if (made.has(bar)) continue;
+        const fs = bar.querySelector('.xt[data-x=fullscreen]') ?? bar.querySelector('.mn'); if (!fs || !row) continue;
+        made.add(bar);
+        const t = doc.createElement('span'); t.innerHTML = `<span class="dv act"></span>${activityButtonHtml(row)}`;
+        const [dvEl, btn] = [...t.children];
+        fs.after(dvEl, btn);
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => { e.stopPropagation(); btn.blur(); onOpen(); });
+        key = '';
+      }
+      const k = `${row?.id}|${many}`;
+      if (k === key) return;
+      key = k;
+      for (const btn of doc.querySelectorAll('.lk-view.nb .xt[data-x=act]')) {
+        btn.hidden = !many; btn.previousElementSibling?.classList.contains('act') && (btn.previousElementSibling.hidden = !many);
+        if (row) { const t = doc.createElement('span'); t.innerHTML = activityButtonHtml(row); const n = t.firstElementChild; btn.innerHTML = n.innerHTML; btn.setAttribute('aria-label', n.getAttribute('aria-label')); btn.dataset.act = row.id; }
+      }
+    },
   };
   return self;
 }

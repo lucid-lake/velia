@@ -135,14 +135,12 @@ export const MARKED_LINE = Object.freeze({ kind: 'tip.tessie.marked', text: 'Son
 const HALCYON = { L: 8.5, B: 3.0 }, BUSY_HULL = { L: 8.5, B: 3.0 }, GLASS = { L: 12.2, B: 3.8 };
 export const PLAYER = Object.freeze({ offM: 150, veilOut: 0.22, veilIn: 0.4, reachDelayS: 2, reachM: [100, 90, 115, 80, 125], reachConeDeg: 20, nextDelayS: 6, nextNearM: 220, nextM: Object.freeze([170, 150, 190, 130, 210]), holdNearM: 30, dialM: 20, arrowV: 0.2, lookUpM: 6, fastS: 3, chevV: Object.freeze([1.5, 6.5, 15]), dashLineS: 2 });   // nextDelayS, nextNearM, nextM: the RPG's next boat after a wreck (6 s on, none upright and fresh within 220 m: one laid 130–210 m ahead)   // dashLineS: a boat in her corners out of reach this long, once ever: the dash's line   //: the fast line after 3 s swimming at the surface; the speed chevrons lit past 1.5, 6.5 and 15 m/s   // phase 2a: the dial's 0–20 m, its ▲/▼ past 0.2 m/s, the first dive's line, the first time past 6 m
 
-const MARK = '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M2 15c3-1 4-6 7-6s3 5 6 5 3-6 6-6c2 0 3 2 3 4M24 12c1-4 1-8 4-9 1.5-.5 2.5.6 2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 17.5h30" stroke="currentColor" stroke-width="1" opacity=".55"/></svg>';
-const BOAT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M12 4l6 11h-6M11 6L6 15h5"/><path d="M3 18h18l-2 3H6z"/></svg>';
 // the boat's own HUD, gone while you are her and back when you give her back (owner, 2026-11-21: the instrument plate's COG, TWS, TWA,
 // VMG, HEEL, RUD showed while playing as Tessie): the nav column's instruments, the cockpit's DOM (its 3D station folds by sail.js
 // dashHidden), the chart, the trim readouts and the Pro recess, the throttle's word, the dock, the first sail's coaching chips, the
 // Calm HUD's "show the helm" mark and fold tab, the hands, Sail's key legend, the bar's mode pills
 const BOAT_HUD = Object.freeze(['#hands', '.lk-nav', '.lk-chart', '.lk-cv', '.lk-puck', '.lk-tackb', '.lk-cp', '.lk-cpx', '.lk-thr', '.lk-dock', '.lk-tp',
-  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill:not(.lk-tsw)', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
+  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
 const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:none;font:400 15px/1.2 var(--lk-ui,system-ui);color:var(--lk-ink,#f3ecdc)}
 #lk-tplay [hidden]{display:none!important}
 #lk-tplay .tp-aim{position:absolute;left:0;top:0;width:0;height:0}
@@ -207,18 +205,9 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 html[data-tessie-play].lk-calm-bar .lk-view{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off{opacity:1!important;transform:none!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off .isl,html[data-tessie-play] .lk-view.off .isl *{pointer-events:auto!important}   /* the bar stays while you are her (her keys never wake the Calm HUD) */
-${BOAT_HUD.map((q) => `html[data-tessie-play] ${q}`).join(',')}{display:none!important}
-.lk-view .pill.lk-tsw{display:none}
-html[data-tessie-play] .lk-view .pill.lk-tsw{display:flex}
-.lk-view .pill.lk-tsw .seg svg{fill:none;stroke:currentColor;stroke-width:1.7}
-.lk-view .pill.lk-tsw .seg.on,.lk-view .pill.lk-tsw .seg.on:hover{background:var(--lk-lit-fill);color:var(--lk-lit-ink);box-shadow:inset 0 0 0 var(--lk-line) var(--lk-lit);opacity:1}   /* who you are is a choice: lit amber (the Boat | Helm view keeps cream) */`;
+${BOAT_HUD.map((q) => `html[data-tessie-play] ${q}`).join(',')}{display:none!important}`;
 
-// the top bar's who-you-are switch (decision A: Halcyon | Tessie, the panel's order; decision D: the one you are lit, .on, amber)
-export const SWITCH_ORDER = Object.freeze(['halcyon', 'tessie']);
-export function topSwitchHtml(as = 'tessie') {
-  const icon = { halcyon: BOAT_ICON, tessie: MARK.replace('viewBox="0 0 32 20"', 'viewBox="0 0 32 20" style="width:26px"') }, name = { halcyon: 'Halcyon', tessie: 'Tessie' };
-  return SWITCH_ORDER.map((id) => `<button type="button" class="seg${id === as ? ' on' : ''}" data-tw="${id}" aria-pressed="${id === as}" aria-label="${name[id]} (T)">${icon[id]}<span class="w">${name[id]}</span></button>`).join('');
-}
+// the top bar's who-you-are switch went: one activity button on the bar opens the activity wheel (v2/ui/activityWheel.js)
 
 // Her lines on Sail's skipper line (the UI audit, owner 2026-11-21: "we used the skipper lines format for hint always"): each goes
 // through hint.note with its 'tip.tessie.*' kind, so the lean skipper decides (v2/ui/leanSkipper.js: once ever, the 20 s gap, nothing
@@ -345,7 +334,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const svc = () => services?.() ?? null;
 
   // ---- the DOM (made on the first frame that needs it) ----
-  let el = null, sw = null;
+  let el = null;
   const q = (s) => el?.querySelector(s);
   function dom() {
     if (el || !doc?.body) return el;
@@ -397,16 +386,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     look.addEventListener('pointermove', (e) => { if (!lk || e.pointerId !== lk.id) return; touchLook[0] += (e.clientX - lk.x) * 0.005; touchLook[1] += (e.clientY - lk.y) * 0.004; lk.x = e.clientX; lk.y = e.clientY; });
     for (const t of ['pointerup', 'pointercancel']) look.addEventListener(t, (e) => { if (lk && e.pointerId === lk.id) lk = null; });
     return el;
-  }
-  // the top bar's Halcyon | Tessie (decision A: the panel's order), in the Boat | Helm pill's place while you are her; Tessie lit (.on, amber)
-  function topSwitch() {
-    if (sw || !doc) return sw;
-    const pill = doc.querySelector('.lk-view .pill'); if (!pill) return null;
-    sw = doc.createElement('div'); sw.className = 'pill lk-tsw'; sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Who you are');
-    sw.innerHTML = topSwitchHtml('tessie');
-    pill.parentNode.insertBefore(sw, pill);
-    sw.addEventListener('click', (e) => { const b = e.target.closest?.('[data-tw]'); e.stopPropagation(); if (b?.dataset.tw === 'halcyon') self.back(); });
-    return sw;
   }
   // her lines are the skipper's line (createTipQueue below; the UI audit, owner 2026-11-21)
   const hintSvc = () => svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint ?? null;
@@ -1031,7 +1010,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (world) world.el.toggleAttribute('hidden', !on);   // (an svg element has no hidden property: the attribute)
       if (!on) q('.tp-ghost').toggleAttribute('hidden', true);
     }
-    if (on) topSwitch();
     (svc()?.get?.('hint') ?? svc()?.get?.('controls')?.hint)?.hush?.(on);   // the skipper's sail lines say nothing while you are her (notes pass: her own lines, tip())
     svc()?.get?.('vesselPick')?.set?.(on ? 'tessie' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');   // given back: the boat's HUD returns awake (BOAT_HUD), not faded by the Calm HUD's idle clock

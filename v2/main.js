@@ -108,8 +108,8 @@ import { createM4 } from './ui/m4.js';   // M4: the views, Sail's UI and the coc
 import { createCockpit } from './render/cockpit.js';
 import { createPluginList, fetchChunks } from './engine/plugins.js';
 import { createActivitySwitch } from './engine/activitySwitch.js';
-import { homeActivity } from './engine/activities.js';
-import { createActivityWheel } from './ui/activityWheel.js';   // held T's activity wheel   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
+import { homeActivity, activityRow } from './engine/activities.js';
+import { createActivityWheel, mountActivityButton } from './ui/activityWheel.js';   // held T's activity wheel   // the activity switch: T (tap: the last two; held: 1–5 pick), an activity's chunk on its first pick
 import { createPlayer } from './engine/player.js';   // refactor round 3 C3: the played seam (the boat, or a played thing: Tessie)   // refactor round 3 C2: the plug-in list (one contract, one runner)
 import { LAKE_PLUGINS, ORDER as PLUGIN_ORDER } from './living/lakePlugins.js';   // the living lake's plug-ins and their order per anchor
 // Tessie (M1): v2/living/tessie.js is a dynamic import, only where feature('tessie').on (desktop; src/core/features.js)
@@ -561,7 +561,8 @@ async function boot() {
   // the activity switch (engine/activitySwitch.js, engine/activities.js): T; Tessie's player chunk is fetched on her first pick. The
   // menu card up (#lk-load's states, as the played things read it), a race, typing: T does nothing
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
-  const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i) });   // held T: the wheel at the screen's centre
+  let actButton = null;   // the top bar's activity button (made with the hooks below)
+  const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
@@ -1840,7 +1841,7 @@ async function boot() {
     const kdt = P.headless ? n * clock.dt : dt; if (kdt > 0) plugins.run('sim.living', kdt);   // kayaks: v1 paddles on the wall clock (not Sail's 2 ×), after the camera
     if (kdt > 0) stage?.step(kdt, { playing: P.headless || birdBeat.playing });   // the stage: the director cues the next act (one at a time)
     if (kdt > 0) plugins.run('sim.tessie', kdt);   // Tessie: the living clock too (her director holds her during a race)
-    activities.step();   // the menu card's activity pick, applied as it closes; the held T's list
+    activities.step(); actButton?.update();   // the menu card's activity pick; the held T's wheel; the bar's activity button
     if (kdt > 0) player.step(kdt);   // the played seam: the played thing's hands, the hits, the swap's pill, its HUD
     if (kdt > 0 && bubbles) bubbleStep(kdt);   // phase 2b: her bubbles and the propellers', on the sim's clock
     simMs = performance.now() - t; simMsMax = Math.max(simMsMax, simMs);
@@ -2001,6 +2002,9 @@ async function boot() {
   // her player once made: read live (it is made on her first pick); reading it starts the fetch, so a page test's wait loads her
   Object.defineProperty(hook, 'tessiePlay', { configurable: true, enumerable: true, get: () => { const t = activities.loaded('tessie'); if (!t && plug('tessie')) activities.load('tessie'); return t?.raw ?? null; } });
   hook.activities = activities;
+  // the top bar's one activity button (every activity's bar): the wheel in click mode; hidden where one activity is listed (a phone)
+  actButton = P.headless ? null : mountActivityButton({ current: () => activityRow(activities.current), listed: () => activities.list(), onOpen: () => activities.openWheel() });
+  hook.actButton = actButton;
   m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});   // the card's Esc waits while T is held (ui/front.js escFirst)
   // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over
   m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, active: false, back: () => false, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
