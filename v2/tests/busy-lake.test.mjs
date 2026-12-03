@@ -311,7 +311,7 @@ test('the regions\' kayakers: every birthplace has a lane wholly in sight (600 m
   assert.notDeepEqual(a.map((s) => s.s0), c.map((s) => s.s0), 'six minutes later: further along');
   assert.ok(a.every((s) => s.resident && !s.route.rests.length), 'they paddle (no rests)');
   // a pair: two kayakers of one group on one lane, the mate apartM behind (v1's mind keeps a group paddling together)
-  for (const k of REGIONS.flatMap((r) => r.kayaks).filter((k) => k.mate)) {
+  for (const k of REGIONS.filter((r) => !r.level || r.level.life === 'always' || r.id === 'south-lake').flatMap((r) => r.kayaks ?? []).filter((k) => k.mate)) {   // the lanes live with South Lake loaded (another level's lanes wait for theirs)
     const two = a.filter((s) => s.route.id === k.id), L = two[0].route.path.length;
     assert.equal(two.length, 2, `${k.id}: a pair`);
     assert.ok(two.every((s) => s.group === k.id) && two[0].colour !== two[1].colour, `${k.id}: one group, two hulls`);

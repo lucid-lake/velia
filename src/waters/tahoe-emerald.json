@@ -195,8 +195,26 @@
         { "id": "n-tahoe-vista", "text": "Tahoe Vista", "x": 4270, "z": -31734, "cls": "B", "kind": "land" }
       ],
       "level": { "dir": "tahoecity", "full": "tahoecity.json", "phone": "tahoecity-phone.json", "photo": "photo/manifest.json" },
+      "kayaks": [
+        { "id": "kayak-tc-town", "lane": [[-2950, -23900], [-2880, -23930], [-2830, -23870], [-2900, -23830]], "colour": "red", "pfd": "yellow", "mate": { "colour": "yellow", "pfd": "red" } },
+        { "id": "kayak-tc-marina", "lane": [[-2860, -24010], [-2820, -24050], [-2780, -24000], [-2820, -23960]], "colour": "yellow", "pfd": "red", "mate": { "colour": "red", "pfd": "blue" } },
+        { "id": "kayak-tc-shelf", "lane": [[-2640, -23450], [-2560, -23400], [-2500, -23460], [-2580, -23500]], "colour": "orange", "pfd": "blue", "mate": { "colour": "green", "pfd": "orange" } }
+      ],
+      "sups": [
+        { "id": "sup-commons-beach", "lane": [[-3480, -23900], [-3500, -23840], [-3470, -23810], [-3450, -23870]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" } },
+        { "id": "sup-tc-waterfront", "lane": [[-3380, -24020], [-3340, -24050], [-3300, -24025], [-3340, -23990]], "board": "red", "pfd": "yellow", "cap": "white", "mate": { "board": "white", "pfd": "red", "cap": "navy" } }
+      ],
+      "boats": [
+        { "id": "tc-town", "prio": 0, "tint": "#f3f1ea", "sail": null, "route": [[-2400, -23300], [-2680, -23690], [-2380, -23800]] },
+        { "id": "tc-shelf", "prio": 1, "tint": "#1d3557", "sail": { "cloth": "white", "inkA": "#1C2340", "inkB": "#2F5E95", "roseAlpha": 0.5, "number": "" }, "route": [[-2300, -23150], [-1950, -23450], [-2150, -23900], [-2500, -23550]] }
+      ],
+      "traffic": [
+        { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
+        { "id": "tc-runabout-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#8e2a1e", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },
+        { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2150, -24100], [-1800, -24200], [-1650, -23850], [-2000, -23800]] }
+      ],
       "birthplaces": [
-        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2400, "z": -23500, "look": [-3600, -23900], "why": "Off Tahoe City on the north-west shore, over a shelf of sand 9 m down. The town, its marina and the Truckee River's outlet ahead." }
+        { "id": "tahoe-city", "name": "Off Tahoe City", "x": -2650, "z": -24075, "look": [-3300, -24050], "camHoldS": 30, "why": "Off Tahoe City on the north-west shore, over the sand shelf 5 m down, by the buoy fields. The marina, the waterfront and Commons Beach ahead." }
       ]
     },
     {
