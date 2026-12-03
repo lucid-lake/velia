@@ -59,12 +59,12 @@ export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'ful
     on: true, render: R,
     rate: 1,   // the living clock's share (a film at the game's 2 x pace sets 0.5 so the people keep real time, as live)
     step(dt) { due += dt * self.rate; },
-    fill({ frame, eye, focal, helmK = 0, world = null }) {
+    fill({ frame, eye, focal, helmK = 0, action = 0, world = null }) {
       if (!headless) ask();
       const dt = Math.min(0.1, due); due = 0;
       senseDue -= dt;
       if (senseDue <= 0 && world) { senseDue = 1 / SENSE.hz; senseCrew(world, aware); }   // the lookout, 4 times a second (the living clock)
-      R.update(self.on ? frame : null, { dt, eye, focal, helmK, aware: world ? aware : null });
+      R.update(self.on ? frame : null, { dt, eye, focal, helmK, action, aware: world ? aware : null });
     },
     get tail() { return self.on ? R.tail : null; },
     draw(pass, c) { if (self.on) R.draw(pass, c); },

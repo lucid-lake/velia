@@ -110,6 +110,7 @@ export const CHAPTERS = [
     'The Coach shows your boat from above. Its arrow points from where the wind comes, as she feels it; the shaded wedge is the no-go zone. When something needs doing, it says so on the boat: pull in, ease out, bear away.',
     'The Chart is your compass and map: the heading on top, a line to the nearest place, amber on the ring where the shore is close.',
     { k: 'The round key and {nav} sit on the wheel’s hub. Chapters 4 and 5 put them to work.', t: 'The round key and {nav} sit on the wheel’s hub. Chapters 4 and 5 put them to work.', f: '{nav} and the turn key sit in the bottom corners. Chapters 4 and 5 put them to work.' },
+    { k: 'Three cameras: Chase behind her, Helm at the wheel, Action low off her stern. Press {key:view} for the next, or pick one from the camera on the top bar.', t: 'Three cameras: Chase behind her, Helm at the wheel, Action low off her stern. Tap the camera on the top bar to pick one.' },
     { k: 'Fold the cockpit away for the view: a hide tab, or {key:fold}. Again brings it back.', t: 'Fold the cockpit away for the view: tap a hide tab. Tap it again to bring it back.', f: 'Drag the open water to look round. The view comes back behind her by itself.' },
   ], try: { k: 'Click the Chart: the chart opens. Click Resume to close it.', t: 'Tap the Chart: the chart opens. Tap Resume to close it.', f: 'Tap ⋯ and look at the Boat rows. Tap ⋯ again to close.' } },
 

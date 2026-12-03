@@ -19,7 +19,7 @@ const ALL = [...LETTERS, ...DIGITS, 'Space', 'Escape', 'Backquote', 'Equal', 'Mi
 // on key-down), Esc (src/ui/home.js)
 const LITERAL = ['KeyB', 'KeyN', 'KeyH', 'Escape'];
 // Cruise's own passenger keys (cruise/index.js acts on these after keyClass says 'passenger')
-const CRUISE_OWN = ['KeyC', 'KeyV', 'BracketLeft', 'BracketRight', 'KeyP'];
+const CRUISE_OWN = ['KeyC', 'BracketLeft', 'BracketRight', 'KeyP'];   // cruise/index.js's own keys (V went with the Above camera)
 // what took off the keyboard: Shift+C chase, L, O, M, `, 1–4, K, G, U, ?, Shift+F, V in Sail, the H list and H+5/6/7
 // G came back for the gennaker and went again the same day (round 2, owner: "this UX of G should not exist")
 // G is back as the gybe and 1–5 as Sail's points of sail (engine/activities.js); T is the activity switch's (its own tab row, KEY_SWITCH)
@@ -45,14 +45,14 @@ test('every key the handlers act on is on the Keys page table, and every listed 
   const b = bound();
   assert.deepEqual([...b].filter((c) => !listed.has(c)).sort(), [], 'bound but not listed');
   assert.deepEqual([...listed].filter((c) => !b.has(c)).sort(), [], 'listed but not bound');
-  assert.ok(!listed.has('KeyP'), 'no P: Cruise drops it (CRUISE_KEYMAP has none)');
-  assert.ok(!listed.has('KeyV') || KEY_ROWS.find((r) => r.codes.includes('KeyV')).modes.join() === 'cruise', 'V acts only in Cruise on v2');
+  assert.ok(listed.has('KeyP'), 'P is Photo, in Sail and in Cruise (CRUISE_KEYMAP carries it)');
+  assert.ok(!listed.has('KeyV'), 'no V on v2: the Above camera left Cruise\'s cameras');
 });
 
 test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
-    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH',
+    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH', 'KeyP',
     'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
     'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // G the gybe, 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());
