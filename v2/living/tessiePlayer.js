@@ -36,9 +36,10 @@
 // the slots, keys 2 and 3, a click or tap). Lure: her tail flicks the surface (creature-map rings, a fish-splash sound, a faint cream ring
 // on the water expanding to LURE.ringM), the boats within range that have not seen her turn curious toward it (v2/sim/tessieLure.js:
 // the busy lake's sailboats, the kayakers, the glass boat and her paddlers; rank 4 the Halcyon's skipper too); a boat that sees her
-// forgets it. Sonar: one ping marks every boat within range for the mark time: a faint cream ring on the water under each hull
-// (rank 3: a heading tail), ticks on the SONAR dial's rim, its word the range (v2/sim/tessieSonar.js); the boats within SONAR.hearM
-// hear it unless she is HIDDEN. A free trial is spent only when the skill really fires (ready, not cooling)
+// forgets it. Sonar (skills v2, made obvious): one bright cyan ring sweeps out over the water in 1.6 s; each boat it reaches gets cyan
+// corner brackets, a cyan glow at its waterline and a pin with its type glyph and range (an arrow at the screen's edge when off screen;
+// rank 2 an eye on a boat that has seen her, rank 3 heading dots), "N FOUND" on the dial, the line "Sonar: N boats found for 8 s."
+// (v2/sim/tessieSonar.js); the boats within SONAR.hearM hear it unless she is HIDDEN. A free trial is spent only when the skill really fires (ready, not cooling)
 // Skills v2 (the RPG): three actives you press, Dash (1), Sonar (2), Lure (3), and two passives that work on their own, Nimble (4)
 // and Pounce (5): round tiles marked AUTO; pressing 4 or 5 does nothing (the first press ever says one line, PASSIVE_LINE); Alt + 4 or
 // 5 still spends a point. Nimble: her turn rates, the turn's ramp and her acceleration by rank (sim/tessiePlay.js nimble(); the tile
@@ -65,7 +66,8 @@ import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive 
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
 import { POUNCE, POUNCE_RANKS, pounceLeap, pounceSlap, leapLined } from '../sim/tessiePounce.js';   // skills v2: Pounce, a passive
 import { LURE, lureTargets, lureHops } from '../sim/tessieLure.js';
-import { SONAR, sonarPing, rimMarks, markRing, pulseR, pulseU } from '../sim/tessieSonar.js';   // the dash's keys: the slot's 1 and Shift
+import { SONAR, MARK_H, sonarPing, sonarLine, sonarTicks, rimMarks, markRing, pulseR, pulseU } from '../sim/tessieSonar.js';
+import { blipGlyph, blipPath } from '../ui/tessieHud.js';   // skills v2's Sonar: each found boat's pin carries its type glyph
 import { SURGE, surgeResolve, awaySide as surgeAway } from '../sim/tessieSurge.js';   // Pounce's slap: the Tail Surge's swell
 import { BREACH, breachSlowK, breachLanding, breachBeside } from '../sim/tessieBreach.js';   // Pounce's leap: the Breach's arc and landing
 import { Press } from '../../src/ui/pointer.js';
@@ -172,8 +174,32 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 #lk-tplay .tp-world line{stroke:rgb(var(--lk-cream) / .62);stroke-width:1.5;stroke-linecap:round}
 #lk-tplay .tp-world[hidden]{display:none}
 #lk-tplay .tp-world .lu{stroke:rgb(var(--lk-cream) / .85);stroke-width:1.8;stroke-dasharray:4 8}
-#lk-tplay .tp-world .sp{fill:none;stroke:rgb(var(--lk-cream) / .38);stroke-width:1;stroke-linejoin:round}
-#lk-tplay .tp-world .sa{fill:none;stroke:rgb(var(--lk-cream) / .92);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#lk-tplay{--tp-cyan:104 228 240}
+#lk-tplay .tp-world .sp{fill:none;stroke:rgb(var(--tp-cyan) / .22);stroke-width:12;stroke-linejoin:round;stroke-linecap:round}
+#lk-tplay .tp-world .sa{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgb(var(--tp-cyan) / .8))}
+#lk-tplay .tp-world ellipse.mk{fill:url(#tp-glow);stroke:none}
+#lk-tplay .tp-world line.tl{stroke:rgb(var(--tp-cyan));stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 8}
+#lk-tplay .tp-sml{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#lk-tplay .tp-sm{position:absolute;left:0;top:0;width:0;height:0;--o:1;opacity:var(--o)}
+#lk-tplay .tp-sm i{position:absolute;width:12px;height:12px;border:0 solid rgb(var(--tp-cyan));filter:drop-shadow(0 0 2px rgb(var(--lk-brand-navy) / .9))}
+#lk-tplay .tp-sm i:nth-child(1){left:0;top:0;border-left-width:2.5px;border-top-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(2){right:0;top:0;border-right-width:2.5px;border-top-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(3){left:0;bottom:0;border-left-width:2.5px;border-bottom-width:2.5px}
+#lk-tplay .tp-sm i:nth-child(4){right:0;bottom:0;border-right-width:2.5px;border-bottom-width:2.5px}
+#lk-tplay .tp-sm b,#lk-tplay .tp-se b{position:absolute;left:50%;bottom:calc(100% + 6px + var(--lift,0px));transform:translateX(calc(-50% + var(--dx,0px)));display:flex;align-items:center;gap:4px;padding:2px 7px 2px 5px;border-radius:9px;background:rgb(var(--lk-brand-navy) / .82);border:1.5px solid rgb(var(--tp-cyan) / .9);color:rgb(var(--tp-cyan));font:700 12px/1 var(--lk-ui,system-ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+#lk-tplay .tp-sm svg,#lk-tplay .tp-se svg{width:13px;height:13px;overflow:visible}
+#lk-tplay .tp-sm svg path,#lk-tplay .tp-se svg path{fill:rgb(var(--tp-cyan))}
+#lk-tplay .tp-sm svg path.o,#lk-tplay .tp-se svg path.o{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:1.6;vector-effect:non-scaling-stroke}
+#lk-tplay .tp-sm em{display:none;font-style:normal}
+#lk-tplay .tp-sm[data-quiet] b{display:none}
+#lk-tplay .tp-sm[data-seen] em{display:inline-flex}
+#lk-tplay .tp-sm em svg path{fill:none;stroke:rgb(var(--tp-cyan));stroke-width:1.6}
+#lk-tplay .tp-se{position:absolute;left:0;top:0;width:0;height:0;--o:1;opacity:var(--o)}
+#lk-tplay .tp-se .ar{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border:0;filter:none}
+#lk-tplay .tp-se .ar::before{content:'';position:absolute;inset:0;background:rgb(var(--tp-cyan));clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
+#lk-tplay .tp-se b{left:0;bottom:auto;top:16px}
+#lk-tplay .tp-se[data-side=r] b{left:auto;right:-14px;transform:none}
+#lk-tplay .tp-se[data-side=l] b{left:-14px;transform:none}
 #lk-tplay .tp-lunge:active,#lk-tplay .tp-lunge[aria-pressed=true]{background:rgb(var(--lk-amber,240 172 64) / .25)}
 html[data-tessie-play].lk-calm-bar .lk-view{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 html[data-tessie-play] .lk-view.off{opacity:1!important;transform:none!important;pointer-events:auto!important}
@@ -364,8 +390,13 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (bounty) {   // phase 3: the world's marks (the ping's rings under the hulls, their tails, the lure's ring), projected onto the water
       // the marks are world: they sit beneath every HUD piece (the legend, the slots, the dials, the top bar, the skipper's line), whose
       // boxes are cut out of the layer's mask (the legend has no plate, so a ring would show between its letters)
-      el.insertAdjacentHTML('afterbegin', `<svg class="tp-world" hidden aria-hidden="true"><defs><mask id="tp-wm" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><g class="cut"></g></mask></defs><g mask="url(#tp-wm)">${'<ellipse class="mk" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="tl" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="lu" visibility="hidden"/>'.repeat(LURE_LINES)}<path class="sp" visibility="hidden"/><path class="sa" visibility="hidden"/></g></svg>`);
+      // skills v2's Sonar: each found boat's brackets and pin, or an arrow at the screen's edge (pooled HTML over the world's svg)
+      const glyph = '<svg viewBox="-9 -9 18 18"><path d=""/></svg>', eye = '<svg viewBox="0 0 16 10"><path d="M1 5C4 0.5 12 0.5 15 5C12 9.5 4 9.5 1 5Z M8 7.2A2.2 2.2 0 1 0 8 2.8A2.2 2.2 0 1 0 8 7.2Z"/></svg>';
+      el.insertAdjacentHTML('afterbegin', `<div class="tp-sml" aria-hidden="true">${`<div class="tp-sm" hidden><i></i><i></i><i></i><i></i><b>${glyph}<span></span><em>${eye}</em></b></div>`.repeat(SONAR.max)}${`<div class="tp-se" hidden><i class="ar"></i><b>${glyph}<span></span></b></div>`.repeat(SONAR.max)}</div>`);
+      el.insertAdjacentHTML('afterbegin', `<svg class="tp-world" hidden aria-hidden="true"><defs><radialGradient id="tp-glow"><stop offset="0" stop-color="rgb(104 228 240)" stop-opacity=".55"/><stop offset=".55" stop-color="rgb(104 228 240)" stop-opacity=".22"/><stop offset="1" stop-color="rgb(104 228 240)" stop-opacity="0"/></radialGradient><mask id="tp-wm" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><g class="cut"></g></mask></defs><g mask="url(#tp-wm)">${'<ellipse class="mk" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="tl" visibility="hidden"/>'.repeat(SONAR.max)}${'<line class="lu" visibility="hidden"/>'.repeat(LURE_LINES)}<path class="sp" visibility="hidden"/><path class="sa" visibility="hidden"/></g></svg>`);
       const w = el.querySelector('.tp-world');
+      const sml = el.querySelector('.tp-sml');
+      sonarEls = { layer: sml, sm: [...sml.querySelectorAll('.tp-sm')], se: [...sml.querySelectorAll('.tp-se')], on: new Uint8Array(SONAR.max * 2), key: new Array(SONAR.max * 2).fill('') };
       world = { el: w, mk: [...w.querySelectorAll('.mk')], tl: [...w.querySelectorAll('.tl')], lu: [...w.querySelectorAll('.lu')], sp: w.querySelector('.sp'), sa: w.querySelector('.sa'), cut: w.querySelector('.cut'), cutT: -1, on: new Uint8Array(SONAR.max * 2 + LURE_LINES + 2) };
     }
     doc.body.appendChild(el);
@@ -754,13 +785,15 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     R.rank('sonar', rank); if (!R.press('sonar')) return false;
     const found = sonarPing({ x: n.x, z: n.z }, targets(), { rangeM: row.rangeM });
     marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS }); }
-    ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])) };
+    ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, seen: row.seen, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])), n: found.length };
+    pingArg.found = found.length;
     fxNote('sonar', 'pulse');
     rimT = -1;
     const heard = C.state.hidden ? [] : found.filter((m) => m.d <= SONAR.hearM && m.kind !== 'kayak').map((m) => m.id);   // a ping from HIDDEN keeps her hidden
     for (const id of heard) sawAt.set(id, clock);
-    casts.push({ type: 'ping', echoes: found.slice(0, 6).map((m) => m.d) });
-    log.sonar = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, markS: row.markS, ids: found.map((m) => m.id), heard };
+    casts.push({ type: 'ping', echoes: found.slice(0, 6).map((m) => m.d), ticks: sonarTicks(found, row.rangeM), rangeM: row.rangeM });   // one deep ping, a tick as the ring reaches each boat
+    hintSvc()?.note?.(capLine(sonarLine(found.length, row.markS)), '', null, { kind: 'tessie.sonar' });   // "Sonar: 6 boats found for 8 s."
+    log.sonar = { at: +clock.toFixed(1), rank, rangeM: row.rangeM, markS: row.markS, ids: found.map((m) => m.id), heard, line: sonarLine(found.length, row.markS) };
     return found.length ? true : SKILL_EMPTY;   // nothing marked: no free trial spent
   }
   // ---- skills v2: Pounce (a passive: it fires itself) ----
@@ -1210,7 +1243,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let lastLock = null, lastTg = null, lockWas = null, lockAt = -Infinity;   //: the lock this step, the corners' close-in clock
   const soundKnocks = [];   // this frame's contacts that hit, for her sound
   let nextAt = null;   // the RPG: when to look for the next boat after a wreck (stageReach's near rule)
-  let pendingChart = false, holdTip = 0, lastAim = null, pendingEntry = null, pullUntil = -1, lastUnder = null, hud = null, layoutKey = '', outT = 0, world = null;
+  let pendingChart = false, holdTip = 0, lastAim = null, pendingEntry = null, pullUntil = -1, lastUnder = null, hud = null, layoutKey = '', outT = 0, world = null, sonarEls = null;
   let pullShare = 1;   // the knockdown ease's pull-back share for the struck boat (tessieFit.js frameK)
   const focus = createWreckFocus();
   // the HUD's places for this window: a desktop's bottom corners and row, a tablet's top corners
@@ -1258,38 +1291,105 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (world.cut.innerHTML !== h) world.cut.innerHTML = h;
     world.el.dataset.cuts = String(world.cut.childElementCount);
   }
+  // a boat's box on the screen (its hull at the water to its mast's top, projected): { on (inside the frame), x0, y0, x1, y1, cx, cy, behind }
+  const HB = [0, 0, 0];
+  function hullBox(b, vw, vh) {
+    const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), L2 = (b.L ?? 8.5) / 2, B2 = (b.B ?? 3) / 2, H = MARK_H[b.kind] ?? 4;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = false;
+    for (const [a, c, y] of [[L2, 0, 0], [-L2, 0, 0], [0, B2, 0], [0, -B2, 0], [0, 0, H], [L2 * 0.3, 0, H * 0.5]]) {
+      const p = project(b.x + fx * a - fz * c, y, b.z + fz * a + fx * c, HB);
+      if (!p || !(p[2] > 0.5)) { behind = true; continue; }
+      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+    }
+    const c = project(b.x, H * 0.4, b.z, HB), cx = c ? c[0] : vw / 2, cy = c ? c[1] : vh / 2;
+    if (c && !(c[2] > 0.5)) behind = true;
+    const on = !behind && x1 > 8 && x0 < vw - 8 && y1 > 70 && y0 < vh - 8;
+    return { on, x0, y0, x1, y1, cx, cy, behind };
+  }
+  // a marker's pin: its type glyph and range (written only when they change)
+  function setPin(k, e, G, range, kind) {
+    const key = `${kind}|${range}`; if (sonarEls.key[k] === key) return; sonarEls.key[k] = key;
+    const p = e.querySelector('b svg path'); p.setAttribute('d', blipPath(G.shape)); p.setAttribute('transform', `scale(${G.s})`); p.setAttribute('class', G.hollow ? 'o' : '');
+    e.querySelector('b span').textContent = range;
+  }
+  const showSm = (k, on) => { if (sonarEls.on[k] === (on ? 1 : 0)) return; sonarEls.on[k] = on ? 1 : 0; (k < SONAR.max ? sonarEls.sm[k] : sonarEls.se[k - SONAR.max]).hidden = !on; };
   function paintWorld(list) {
     if (!world || !project) return;
     const pu = ping ? (clock - ping.at) / SONAR.pulseS : 2;   // the ping's pulse: 0 … 1 while it runs
     if (ping || lureFx) cutHud(); else world.cutT = -1;
-    let i = 0;
-    // the marks under the hulls: each shown once the pulse has reached it, flashing as it does (grown in from 1.8 ×, thick, then settled)
-    const pr = ping ? pulseR(ping.rangeM, pu) : 0;
-    if (ping) for (const b of list) {
-      if (i >= SONAR.max) break;
+    let i = 0, ne = 0;
+    // skills v2's Sonar: each boat the ring has reached gets cyan corner brackets round it, a cyan glow at its waterline and a pin with
+    // its type glyph and range; a boat off screen an arrow at the screen's edge (its glyph and range); rank 2 an eye on a boat that has
+    // seen her, rank 3 heading dots; all fade over the marks' last SONAR.fadeS
+    const pr = ping ? pulseR(ping.rangeM, pu) : 0, n0 = nose();
+    const vw = globalThis.innerWidth ?? 1280, vh = globalThis.innerHeight ?? 720;
+    const found = [];
+    if (ping && n0) for (const b of list) {
       if (!marks.has(b.id)) continue;
-      const dAt = ping.d.get(b.id) ?? 0; if (dAt > pr) continue;   // the pulse has not reached it yet
-      const since = clock - ping.at - SONAR.pulseS * pulseU(ping.rangeM, dAt);   // s since the pulse reached it
-      const fl = Math.max(0, 1 - since / SONAR.flashS), r0 = markRing(b.L), r = r0 * (1 + 0.8 * fl * fl), on = ringAt(world.mk[i], b.x, b.z, r);
-      if (on) { const k = fl > 0 ? 1 : 0; if (world.mk[i].dataset.fl !== String(k)) world.mk[i].dataset.fl = String(k); world.mk[i].style.strokeWidth = fl > 0 ? (1.5 + 2 * fl).toFixed(2) : ''; world.mk[i].style.stroke = fl > 0 ? `rgb(var(--lk-cream) / ${(0.62 + 0.38 * fl).toFixed(2)})` : ''; }
-      let tail = false;
-      if (on && ping.tail) {   // rank 3+: a short tail along its heading, from the ring's edge
-        const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), a = project(b.x + fx * r0, 0, b.z + fz * r0, pA), c = a && project(b.x + fx * r0 * (1 + SONAR.tailK), 0, b.z + fz * r0 * (1 + SONAR.tailK), pB);
-        if (a && c && a[2] > 0.5 && c[2] > 0.5) { const t = world.tl[i]; t.setAttribute('x1', a[0].toFixed(1)); t.setAttribute('y1', a[1].toFixed(1)); t.setAttribute('x2', c[0].toFixed(1)); t.setAttribute('y2', c[1].toFixed(1)); tail = true; }
+      const dAt = ping.d.get(b.id) ?? 0; if (dAt > pr) continue;   // the ring has not reached it yet
+      found.push({ b, dAt, d: Math.hypot(b.x - n0.x, b.z - n0.z) });
+    }
+    found.sort((p, q) => p.d - q.d);
+    const pins = [], edges = [];
+    for (const f of found) {
+      const b = f.b, since = clock - ping.at - SONAR.pulseS * pulseU(ping.rangeM, f.dAt);   // s since the ring reached it
+      const op = Math.max(0, Math.min(1, (ping.until - clock) / SONAR.fadeS, since / 0.15));
+      const range = `${Math.round(f.d)} m`, G = blipGlyph(b.kind), box = hullBox(b, vw, vh);
+      if (box.on && i < SONAR.max) {
+        const close = 1 + 0.6 * Math.max(0, 1 - since / SONAR.flashS), pad = 6 * close, e = sonarEls.sm[i];
+        const w = Math.max(18, box.x1 - box.x0) + 2 * pad, h = Math.max(14, box.y1 - box.y0) + 2 * pad, x = box.x0 - pad, y = box.y0 - pad;
+        e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; e.style.width = `${w.toFixed(0)}px`; e.style.height = `${h.toFixed(0)}px`; e.style.setProperty('--o', op.toFixed(2));
+        // its pin above the brackets, lifted clear of a nearer boat's pin (the nearer one keeps its place)
+        const pw = 30 + 7 * range.length, cx = x + w / 2; let lift = 0;
+        // a small craft beside a nearer found boat (the glass boat's paddlers): its brackets only, no pin of its own
+        const quiet = (b.kind === 'kayak' || b.kind === 'sup') && pins.some((q) => Math.abs(q.cx - cx) < q.w / 2 + 30 && Math.abs(q.top - y) < 90);
+        if (!quiet) {
+          for (let k = 0; k < 6; k++) { const top = y - 6 - 20 - lift; if (!pins.some((q) => Math.abs(q.cx - cx) < (q.w + pw) / 2 + 4 && Math.abs(q.top - top) < 22)) break; lift += 22; }
+          pins.push({ cx, w: pw, top: y - 26 - lift });
+        }
+        e.toggleAttribute('data-quiet', quiet);
+        const dx = Math.min(0, vw - 8 - (cx + pw / 2)) + Math.max(0, 8 - (cx - pw / 2));   // the pin kept inside the frame
+        e.style.setProperty('--lift', `${lift}px`); e.style.setProperty('--dx', `${dx.toFixed(0)}px`);
+        setPin(i, e, G, range, b.kind);
+        e.toggleAttribute('data-seen', !!ping.seen && seenRecently(b.id));
+        const glow = ringAt(world.mk[i], b.x, b.z, markRing(b.L) * 1.25);
+        if (glow) world.mk[i].style.opacity = op.toFixed(2);
+        let tail = false;
+        if (glow && ping.tail) {   // rank 3+: heading dots ahead of its bow
+          const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), r0 = (b.L ?? 8.5) / 2 + 2, a = project(b.x + fx * r0, 0, b.z + fz * r0, pA), c = a && project(b.x + fx * r0 * (1 + SONAR.tailK), 0, b.z + fz * r0 * (1 + SONAR.tailK), pB);
+          if (a && c && a[2] > 0.5 && c[2] > 0.5) { const t = world.tl[i]; t.setAttribute('x1', a[0].toFixed(1)); t.setAttribute('y1', a[1].toFixed(1)); t.setAttribute('x2', c[0].toFixed(1)); t.setAttribute('y2', c[1].toFixed(1)); t.style.opacity = op.toFixed(2); tail = true; }
+        }
+        showSm(i, true); vis(i, world.mk[i], !!glow); vis(SONAR.max + i, world.tl[i], tail);
+        i++;
+      } else if (!box.on && edges.length < SONAR.edgeMax) {   // off screen: an arrow at the edge, toward it (the nearest few)
+        const m = 44, top = 96, bot = 180;
+        let dx = box.cx - vw / 2, dy = box.cy - vh / 2; if (box.behind) { dx = -dx; dy = -dy; }
+        if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1e-3) dy = 1;
+        const kx = dx > 0 ? (vw - m - vw / 2) / dx : dx < 0 ? (m - vw / 2) / dx : Infinity, ky = dy > 0 ? (vh - bot - vh / 2) / dy : dy < 0 ? (top - vh / 2) / dy : Infinity, k = Math.min(kx, ky);
+        edges.push({ b, G, range, op, x: vw / 2 + dx * k, y: vh / 2 + dy * k, ang: Math.atan2(dx, -dy), side: kx <= ky ? (dx > 0 ? 'r' : 'l') : dy > 0 ? 'b' : 't' });
       }
-      vis(i, world.mk[i], on); vis(SONAR.max + i, world.tl[i], tail);
-      if (on) i++;
     }
-    for (let j = i; j < SONAR.max; j++) { vis(j, world.mk[j], false); vis(SONAR.max + j, world.tl[j], false); }
-    world.el.dataset.marks = String(i);
-    // the ping's pulse: one thin ring running out to the range in SONAR.pulseS, fading as it goes; its front about her heading bright (the sweep)
-    const pon = !!ping && pu < 1 && pr > 2 && circleAt(world.sp, ping.x, ping.z, pr, 96, 2);
-    let aon = false;
-    if (pon) {
-      const op = Math.max(0, 1 - pu * pu).toFixed(2); world.sp.setAttribute('stroke-opacity', op);
-      aon = arcAt(world.sa, ping.x, ping.z, pr, ping.psi, SONAR.arcDeg * DEG, 40, 2); if (aon) world.sa.setAttribute('stroke-opacity', op);
+    // the edge arrows spread along their edge (never on top of each other), then drawn
+    for (const sd of ['l', 'r', 't', 'b']) {
+      const g = edges.filter((e) => e.side === sd), ax = sd === 'l' || sd === 'r' ? 'y' : 'x', gap = ax === 'y' ? 46 : 96;
+      g.sort((p, q) => p[ax] - q[ax]);
+      for (let k = 1; k < g.length; k++) if (g[k][ax] - g[k - 1][ax] < gap) g[k][ax] = g[k - 1][ax] + gap;
     }
-    vis(SONAR.max * 2 + LURE_LINES, world.sp, pon); vis(SONAR.max * 2 + LURE_LINES + 1, world.sa, aon);
+    for (const ed of edges) {
+      const e = sonarEls.se[ne];
+      e.style.transform = `translate(${ed.x.toFixed(1)}px,${ed.y.toFixed(1)}px)`; e.style.setProperty('--o', ed.op.toFixed(2));
+      e.querySelector('.ar').style.transform = `rotate(${(ed.ang / DEG).toFixed(0)}deg)`;
+      e.dataset.side = ed.side;
+      setPin(SONAR.max + ne, e, ed.G, ed.range, ed.b.kind);
+      showSm(SONAR.max + ne, true); ne++;
+    }
+    for (let j = i; j < SONAR.max; j++) { vis(j, world.mk[j], false); vis(SONAR.max + j, world.tl[j], false); showSm(j, false); }
+    for (let j = ne; j < SONAR.max; j++) showSm(SONAR.max + j, false);
+    world.el.dataset.marks = String(i); world.el.dataset.edge = String(ne);
+    // the ping: one bright cyan ring sweeping out over the water to the range in SONAR.pulseS, a soft band behind it, fading at the end
+    const pon = !!ping && pu < 1 && pr > 2 && circleAt(world.sa, ping.x, ping.z, pr, 120, 2);
+    if (pon) { const op = Math.min(1, 1.6 * (1 - pu)).toFixed(2); world.sa.setAttribute('stroke-opacity', op); circleAt(world.sp, ping.x, ping.z, Math.max(1, pr - 4), 120, 2); world.sp.setAttribute('stroke-opacity', op); }
+    vis(SONAR.max * 2 + LURE_LINES, world.sp, pon); vis(SONAR.max * 2 + LURE_LINES + 1, world.sa, pon);
     world.el.dataset.pulse = pon ? String(Math.round(pr)) : '';
     // the lured boats: a dashed line from each toward her on the screen (a third of the way, at most LURE.linePx), its dashes flowing in
     // toward her (drawn in); gone after LURE.lineS
@@ -1314,18 +1414,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     // the Tail Surge's swell runs on the water itself (her map); its radius on the wave's clock for the tests
     const F = surgeFx, v = F?.slapAt != null ? clock - F.slapAt : -1;
     world.el.dataset.surge = v >= 0 && v <= SURGE.waveS + SURGE.fadeS ? String(Math.round(F.row.ringM * Math.min(1, v / SURGE.waveS))) : '';
-  }
-  // an arc of the circle of radius r round (x, z) on the water, `span` rad wide about heading psi (the ping's bright front)
-  function arcAt(e, x, z, r, psi, span, segs = 40, near = 0.5) {
-    let d = '', pen = false;
-    for (let k = 0; k <= segs; k++) {
-      const a = psi - span / 2 + span * k / segs, p = project(x + Math.sin(a) * r, 0, z - Math.cos(a) * r, pA);
-      if (!p || !(p[2] > near)) { pen = false; continue; }
-      d += `${pen ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`; pen = true;
-    }
-    if (!d) return false;
-    e.setAttribute('d', d);
-    return true;
   }
   function paint(tg, list = [], dt = 0) {
     if (!el) return;

@@ -337,6 +337,13 @@ the spray and the sound (they were lost before).
   0.6 s, then the Tail Surge's swell runs out 40/48/56/64 m (the knock radius = the slap's reach). One at a time, then the cooldown
   20/17/14/12 s; never a kayak, a boat in its 45 s grace, or in a race. A leap lined up turns the corners amber with a small arc. A free
   try is spent only when it fires on a boat. Tessie's Deep: Pounce 1+ gives the slap act, 3+ the breach act.
+- **Sonar, made obvious** (sim/tessieSonar.js): one bright cyan ring (3 px, a soft band behind it) sweeps out over the water in 1.6 s
+  (r ∝ t^1.4). Each boat it reaches: cyan corner brackets round its hull and mast, a cyan glow at its waterline, a pin with its type
+  glyph and range (a small craft beside a pinned boat keeps its brackets only; pins lift clear of each other); off screen, an arrow at
+  the screen's edge (the nearest 6, spread along their edge). Rank 2: an eye on a boat that has seen her; rank 3: heading dots. All fade
+  over the marks' last 2 s. The dial: cyan glyphs, lit as its own ring passes, "N FOUND" in its middle. Sound: one deep ping, then a soft
+  tick as the ring reaches each boat (at most 8; a small hull ticks higher). The line: "Sonar: 6 boats found for 8 s." (`tessie.sonar`,
+  a MUST: the answer to the player's key). Cyan is Sonar's alone.
 - The two sections below describe the engines the passives reuse (the pressed Tail Surge and the held Breach are retired).
 
 ## Tessie's Tail Surge (`?tessierpg=1`; sim/tessieSurge.js, sim/waveRoll.js, living/tessiePlayer.js)

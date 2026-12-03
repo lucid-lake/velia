@@ -156,10 +156,12 @@ export function voice(ctx, out, e, when, { gain = 1, pan = 0, seed = 1 } = {}) {
       break;
     }
     case 'ping': {
-      // the Sonar (the RPG): one low ping (the lock note's family, longer), then a faint echo per boat, later and softer by distance
-      tone(ctx, bus, when, 196, 188, 0.9, 0.22);
-      tone(ctx, bus, when, 392, 380, 0.5, 0.05);
-      for (const d of e.echoes ?? []) { const at = 0.35 + d / 700; tone(ctx, bus, when + at, 190, 184, 0.35, 0.07 * Math.min(1, 120 / Math.max(60, d))); }
+      // the Sonar (skills v2): one deep ping, then a soft "tik" as the ring reaches each boat (e.ticks: at most 8, the nearest; a small
+      // hull ticks higher), so the count is heard; an older caller's echoes (distances) still sound as faint echoes
+      tone(ctx, bus, when, 150, 138, 1.1, 0.24);
+      tone(ctx, bus, when, 300, 290, 0.6, 0.05);
+      if (e.ticks) for (const k of e.ticks) { const f = k.small ? 2400 : 1500; tone(ctx, bus, when + k.at, f, f * 0.92, 0.035, 0.06); noiseVoice(ctx, bus, when + k.at, [{ type: 'bandpass', f: f * 1.6, q: 3 }], [[0.003, 0.05], [0.04, 0]], r() * 2); }
+      else for (const d of e.echoes ?? []) { const at = 0.35 + d / 700; tone(ctx, bus, when + at, 190, 184, 0.35, 0.07 * Math.min(1, 120 / Math.max(60, d))); }
       break;
     }
     case 'surge': {

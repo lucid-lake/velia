@@ -18,7 +18,7 @@ import { createTessiePlayer } from '../living/tessiePlayer.js';
 import { BOUNTY } from '../sim/tessieBounty.js';
 import { LURE_RANKS, SONAR_RANKS, createSkills, RPG_SKILLS_TABLE } from '../sim/tessieSkills.js';
 import { LURE, lureTargets, curiousHeading, lureSplashes } from '../sim/tessieLure.js';
-import { SONAR, sonarPing, rimMarks } from '../sim/tessieSonar.js';
+import { SONAR, sonarPing, rimMarks, pulseR, pulseU, sonarTicks, sonarLine } from '../sim/tessieSonar.js';
 import { wrap } from '../../src/sim/core/math.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -232,6 +232,7 @@ test('as her, a Sonar ping marks every boat within range and none beyond; the ra
   assert.deepEqual(s1.rpg.marks.filter((id) => id.startsWith('p')).sort(), marked);
   assert.equal(s1.rpg.ping.rangeM, 300);
   assert.ok(s1.log.sonar.heard.includes('p0') && !s1.log.sonar.heard.includes('p1'), 'the boat 40 m off hears it (the seen tick), the one at 150 m does not');
+  assert.equal(s1.log.sonar.line, `Sonar: ${s1.log.sonar.ids.length} boats found for 8 s.`, 'the skipper\'s line says how many, for how long');
   step(8.2);
   assert.equal(P.stats().rpg.ping, null, 'the marks last 8 s'); assert.deepEqual(P.stats().rpg.marks, []);
   // rank 4: 480 m, 14 s, every 15 s
@@ -275,4 +276,17 @@ test('rank 4 also lures the Halcyon: her skipper turns toward the ring instead o
   assert.equal(r4.P.stats().rpg.halcyonLure, true);
   r4.step(30.2);
   assert.equal(r4.P.stats().rpg.halcyonLure, false, 'curious 30 s, then the flee again');
+});
+
+test('skills v2\'s Sonar, made obvious: one cyan ring sweeping out in 1.6 s (r ∝ t^1.4), a soft tick as it reaches each boat (at most 8, higher for a small hull), the line', () => {
+  assert.equal(SONAR.pulseS, 1.6); assert.equal(SONAR.pulseK, 1.4); assert.equal(SONAR.fadeS, 2);
+  assert.equal(pulseR(300, 1), 300); assert.ok(Math.abs(pulseR(300, 0.5) - 300 * 0.5 ** 1.4) < 1e-9);
+  assert.ok(Math.abs(pulseU(300, pulseR(300, 0.37)) - 0.37) < 1e-9, 'the ring reaches a boat when its radius passes it');
+  const found = [{ d: 30, L: 3.4 }, { d: 70, L: 8.5 }, { d: 290, L: 12 }, ...Array.from({ length: 8 }, (_, i) => ({ d: 295 + i, L: 8.5 }))];
+  const t = sonarTicks(found, 300);
+  assert.equal(t.length, 8, 'at most 8 ticks');
+  assert.ok(t.every((k, i) => i === 0 || k.at >= t[i - 1].at), 'nearest first, as the ring reaches them');
+  assert.deepEqual([t[0].small, t[1].small], [true, false], 'a kayak ticks higher');
+  assert.ok(Math.abs(t[2].at - 1.6 * pulseU(300, 290)) < 1e-3 && t[2].at < 1.6);
+  assert.equal(sonarLine(6, 8), 'Sonar: 6 boats found for 8 s.'); assert.equal(sonarLine(1, 14), 'Sonar: 1 boat found for 14 s.'); assert.equal(sonarLine(0, 8), 'Sonar: no boats in range.');
 });

@@ -54,7 +54,7 @@ export const HUD = Object.freeze({
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
   tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
   sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35 }),
-  ping: Object.freeze({ waveS: 0.9, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
+  ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
   learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
   storeKey: 'lakeshore.tessie.keys.v1',
@@ -366,9 +366,13 @@ const HUD_CSS = `${dialSpotCss({ scope: '#lk-tplay', left: '.tp-dial.tp-rd', rig
 #lk-tplay .tp-sonar[data-ping]:not([data-hidden]) .sw{visibility:hidden}   /* the rim's own label says the range */
 #lk-tplay .tp-sonar .pr circle{fill:none;stroke:rgb(var(--lk-cream) / .3);stroke-width:1;stroke-dasharray:2 3}
 #lk-tplay .tp-sonar .pr text{font:700 10px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .85);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke;text-anchor:middle}
-#lk-tplay .tp-sonar .pb{fill:rgb(var(--lk-cream) / .97);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
-#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(var(--lk-cream) / .97);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
-#lk-tplay .tp-sonar .pw{fill:rgb(var(--lk-cream) / .05);stroke:rgb(var(--lk-cream) / .9);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping .9s cubic-bezier(.25,.6,.35,1) forwards}
+#lk-tplay .tp-sonar .pb{fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:1.2;paint-order:stroke;transition:opacity .25s ease}
+#lk-tplay .tp-sonar .pb.o{fill:none;stroke:rgb(104 228 240);stroke-width:1.7;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#lk-tplay .tp-sonar .pq{font:800 8px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:2.4;paint-order:stroke;text-anchor:middle}
+#lk-tplay .tp-sonar .pr text.fd{font:800 8.6px/1 var(--lk-ui,system-ui);letter-spacing:.12em;fill:rgb(104 228 240);stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:3;paint-order:stroke}
+#lk-tplay .tp-sonar .pr text.l1{font-size:7px;text-anchor:start;fill:rgb(var(--lk-cream) / .6)}
+#lk-tplay .tp-sonar .rm{stroke:rgb(104 228 240)}
+#lk-tplay .tp-sonar .pw{fill:rgb(104 228 240 / .06);stroke:rgb(104 228 240);stroke-width:2;transform-box:view-box;transform-origin:66px 66px;transform:scale(0);opacity:0;animation:tp-ping 1.6s cubic-bezier(.35,.4,.55,1) forwards}
 #lk-tplay .tp-sonar .pw.e{stroke-width:1;animation-delay:.22s}
 @keyframes tp-ping{0%{transform:scale(.04);opacity:1}80%{opacity:.75}100%{transform:scale(1);opacity:0}}
 #lk-tplay .tp-slot.passive{border-radius:50%;cursor:default}
@@ -435,7 +439,7 @@ const roundTile = (id) => `<svg viewBox="0 0 64 64"><defs><radialGradient id="tp
 const SONAR_SVG = (cone) => `<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><path class="tick" d="${TICKS()}"/><path class="bow" d="${BOW}"/>
 <circle class="r0" cx="66" cy="66" r="${(54 * 50 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/><circle class="r0" cx="66" cy="66" r="${(54 * 100 / 160).toFixed(1)}" fill="none" stroke-width="1" style="stroke:rgb(var(--lk-cream) / .14)"/>
 <path class="cone" d="M66 66L${(66 + 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}A54 54 0 0 0 ${(66 - 54 * Math.sin(cone)).toFixed(1)} ${(66 - 54 * Math.cos(cone)).toFixed(1)}Z" style="fill:rgb(var(--lk-cream) / .06)"/>
-<g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="66" y="96"></text><text class="l2" x="66" y="123.5"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
+<g class="pr"><circle cx="66" cy="66" r="27"/><text class="l1" x="99" y="69"></text><text class="l2" x="66" y="123.5"></text><text class="fd" x="66" y="88"></text></g><g class="pwg"></g><g class="rim"></g><g class="bls"></g><g class="pbs"></g><path class="me" d="M66 59l4 10h-8z" style="fill:rgb(var(--lk-cream) / .95)"/><g class="hm"><circle cx="66" cy="66" r="8"/><path d="M66 58.5L71 71L66 68L61 71Z"/><path class="ht" d="M66 8.5V16"/></g></svg><b class="sw">SONAR</b><div class="sk"></div>`;
 
 // ---- her dive dial (the left dial: where she is, as Sail's Chart is the boat's): a depth gauge in the activities' frame ----
 // A capsule depth gauge's face (a 270° scale, 0 m at the lower left, 20 m at the lower right, through the top), on her compass bezel:
@@ -572,7 +576,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     // each frame: t (s), skill states by id, the sonar's input (her, the boats, the corners' and the locked ids, seen(b, d)), hidden
     // ping (the RPG's Sonar, while its marks last): { rangeM, marks: [{ a }] (a: rad clockwise from her heading), at, until (s, her
     // clock), has(id) (the boat is marked) }: the dial rescales to its range and draws the marked boats (pingBlips)
-    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null } = {}) {
+    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null, curious = () => false } = {}) {
       for (const s of row.querySelectorAll('.tp-slot.sk')) {
         // the RPG: a locked slot keeps the empty slot's look (its glyph at 25 %); an unlocked skill with no state yet reads ready;
         // a free trial running or cooling shows its ring as an unlocked one would
@@ -600,7 +604,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         const shape = `<path class="bl${G.hollow ? ' o' : ''}"${tg} data-shape="${G.shape}" d="${blipPath(G.shape)}" transform="${at} scale(${G.s})"/>`;
         const tick = b.seen ? `<path d="M0 7v3" stroke-width="1.2" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})" style="stroke:rgb(var(--lk-cream) / .8)"/>` : '';
         const ring = b.lock ? `<circle class="lk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${G.shape === 'ring' ? 11 : 7}"/>` : '';
-        return `<g data-id="${b.id}" data-kind="${b.kind}">${shape}${tick}${ring}</g>`;
+        const q = curious(b.id) ? `<text class="pq" x="${(x + 7).toFixed(1)}" y="${(y - 5).toFixed(1)}">?</text>` : '';   // skills v2's Lure: a curious boat's "?"
+        return `<g data-id="${b.id}" data-kind="${b.kind}"${q ? ' data-curious=""' : ''}>${shape}${tick}${ring}${q}</g>`;
       }).join('');
       sonar.dataset.blips = String(g.childElementCount);
       // the ping on the dial: the rings and their labels at its range, the wave once per ping, a blip per marked boat (type-coded,
@@ -609,12 +614,13 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       let rimTicks = '', P = [];
       if (pinged) {
         if (pingRange !== ping.rangeM) { pingRange = ping.rangeM; sonar.querySelector('.pr .l1').textContent = String(Math.round(ping.rangeM / 2)); sonar.querySelector('.pr .l2').textContent = `${Math.round(ping.rangeM)} m`; }
+        { const fd = sonar.querySelector('.pr .fd'), w = `${ping.found ?? 0} FOUND`; if (fd.textContent !== w) fd.textContent = w; }   // skills v2: how many the ping found
         let rm = false; try { rm = !!reduced(); } catch { /* */ }
         if (pingAt !== ping.at) { pingAt = ping.at; sonar.querySelector('.pwg').innerHTML = rm ? '' : '<circle class="pw" cx="66" cy="66" r="54"/><circle class="pw e" cx="66" cy="66" r="54"/>'; }
         P = pingBlips(her, boats, ping, t, { reduced: rm });
         pb.innerHTML = P.map((b) => (b.out
           ? `<line class="rm" data-id="${b.id}" x1="${(66 + (b.x - 66) * 55 / R).toFixed(1)}" y1="${(66 + (b.y - 66) * 55 / R).toFixed(1)}" x2="${(66 + (b.x - 66) * 62 / R).toFixed(1)}" y2="${(66 + (b.y - 66) * 62 / R).toFixed(1)}" style="opacity:${b.on ? b.op : 0}"/>`
-          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>`)).join('');
+          : `<path class="pb${HOLLOW.has(b.shape) ? ' o' : ''}" data-id="${b.id}" data-shape="${b.shape}" data-tx="${b.tx}" data-ty="${b.ty}" d="${blipPath(b.shape)}" transform="translate(${b.x} ${b.y}) rotate(${b.rot}) scale(${b.s})" style="opacity:${b.on ? b.op : 0}"/>${curious(b.id) ? `<text class="pq" x="${(b.x + 7).toFixed(1)}" y="${(b.y - 5).toFixed(1)}">?</text>` : ''}`)).join('');
         sonar.dataset.pinged = String(P.filter((b) => !b.out).length);
         sonar.dataset.lit = String(P.filter((b) => b.on).length);
         rimTicks = String(P.filter((b) => b.out).length);
