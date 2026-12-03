@@ -23,6 +23,12 @@ jobs:
       # the public site: build:v2 + build:classic, assembled into dist-site/ with the site checks (canonical, JSON-LD, /classic/ URLs)
       - run: npm run build:site
       - run: bash tools/scrub_dist.sh dist-site
+      # every WGSL pipeline compiled by Chromium's WebGPU on SwiftShader (no GPU on the runner), from the dist-v2/ build:site
+      # made; continue-on-error until a run shows SwiftShader WebGPU works on ubuntu-latest (exit 2: no adapter, 1: a failure)
+      - run: npx playwright-core install --with-deps chromium
+        continue-on-error: true
+      - run: node tools/ci/compile-wgsl.mjs --dist --swiftshader
+        continue-on-error: true
       # the public-repo scrub over the tree, generic rules only (no local deny lists on the runner)
       - run: node tools/oss/scrub.mjs --tree .
         env:
