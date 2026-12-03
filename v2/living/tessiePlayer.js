@@ -451,7 +451,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       return;
     }
     if (cardUp()) return;
-    if (e.target?.classList?.contains?.('tp-grow')) return;   // a focused "+": Enter and Space press it, not the game
+    if (e.target?.classList?.contains?.('tp-grow') && (e.code === 'Enter' || e.code === 'Space')) return;   // a focused ▲ keeps Enter and Space for itself; every other key still plays   // a focused "+": Enter and Space press it, not the game
     if (bounty && !e.repeat && cheatCode.feed(e.code)) setCheat(!cheatOn.v);   // the typed code (its letters are inert below)
     if (bounty && RPG.slotCodes[e.code]) {   // the RPG: the five slots' number keys (always the skill)
       e.preventDefault(); e.stopImmediatePropagation();
