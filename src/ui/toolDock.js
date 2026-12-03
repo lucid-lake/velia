@@ -51,7 +51,7 @@ export const ICONS = {
   sails: '<path d="M11 3v15M11 4.5C7.2 8 5.8 12.5 6.4 17H11M12.5 7C15.8 10 17.2 13.5 17 17h-4.5"/><path d="M4 20.5h16"/>',
   dawn: '<path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0M12 5.5v3.5M5 9.5l2 2M19 9.5l-2 2"/>',
   pro: '<path d="M7 3.5v14L17.5 17.5Z"/><path d="M4 20.5h16M7 3.5l5.5 9"/>',
-  photo: '<rect x="3" y="6.8" width="18" height="12.7" rx="2.2"/><circle cx="12" cy="13.1" r="3.5"/><path d="M8.6 6.8 10 4.4h4l1.4 2.4"/>',
+  photo: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.6"/>',   // a viewfinder's four corners round a dot: a clean frame (the camera menu's icon is the camera body)
   locker: '<rect x="3.5" y="6" width="17" height="13" rx="2"/><path d="M3.5 11h17M12 11v3"/><path d="M8.5 6V4.6a3.5 3.5 0 0 1 7 0V6"/>',   // a cockpit locker: a lid, its hasp, a handle
 };
 

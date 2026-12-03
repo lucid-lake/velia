@@ -195,7 +195,7 @@ export const FAR_NAMES = Object.freeze([
   { id: 'f-genoa', text: 'Genoa', x: 21936, z: -5613 },
   { id: 'f-dayton', text: 'Dayton', x: 46484, z: -33167 },
   { id: 'f-foresthill', text: 'Foresthill', x: -63313, z: -5929 },
-  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'water', alt: [[26500, -33400]] },   // alt: 640 m east, still on its water (Diamond Peak's name beside it on a 1280 window)
+  { id: 'f-washoe', text: 'Washoe Lake', x: 25858, z: -33400, kind: 'land' },   // a small pale far lake: its name navy beside it (the layout's ring of spots), like a town's (the one exception to water names on water)
   { id: 'f-granite-chief', text: 'Granite Chief', x: -16888, z: -21698 },
   { id: 'f-pine-nut', text: 'Pine Nut Mountains', x: 47667, z: -12141 },
   { id: 'f-desolation', text: 'Desolation Wilderness', x: -12500, z: 3000 },
@@ -226,7 +226,7 @@ export function placeLabels(rows, mpp, kr = () => 8) {
     const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
     const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
-    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'water', lit, pois: rs.map((r) => r.id),
+    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'land', lit, pois: rs.map((r) => r.id),
       must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
   }
   return out;
@@ -339,6 +339,12 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // out at every spot when the whole name fits none (the result's text then); even(name, box, pad) → the worst contrast its ink can have
 // over the ground under that spot: a name with other spots takes the first free one at evenMin or more, else the free one that reads
 // best (a spot straddling deep water and pale land reads on neither with one ink)
+// the spots round a land name's point (px: dx, dy, align) tried after its own, nearest first, so a name on the shore finds the land side
+const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
+// a start's name when none of its near spots is land (an offshore start): spots 56 to 140 px out in eight directions, nearest first, so
+// the name finds the shore and keeps its words (px: dx, dy, align)
+const LAND_FAR = Object.freeze([56, 84, 112, 140].flatMap((r) => [[1, 0], [1, 1], [1, -1], [0, 1], [0, -1], [-1, 0], [-1, 1], [-1, -1]]
+  .map(([ux, uy]) => Object.freeze([Math.round(ux * r * (ux && uy ? 0.7 : 1)), Math.round(uy * r * (ux && uy ? 0.7 : 1)), ux > 0 ? 'left' : ux < 0 ? 'right' : 'center']))));
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
   const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
@@ -351,7 +357,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
   function place(l, m, mode = 0) {
     const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
     // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];
+    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? [...l.altPx, ...(clear && l.must && l.kind === 'land' ? LAND_FAR : [])] : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
     if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
       const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
       spots.sort((a2, b2) => d(a2) - d(b2));
@@ -366,7 +372,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
-      if (clear && !clear(l, b)) continue;
+      if (clear && !relaxed.has(l.id) && !clear(l, b)) continue;
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
         const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
@@ -385,6 +391,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (mode === 2) return { list: list.sort((p1, p2) => p1.by.size - p2.by.size), first };
     return best ? { ...best, first } : { first };
   }
+  const relaxed = new Set();   // a start's name that fits no land spot: tried once more on any ground, so it never goes
   const dropped = [], byId = new Map(cand.map((l) => [l.id, l]));
   function drop(o) {
     for (let i = boxes.length - 1; i >= 0; i--) if (boxOf[i] === o) { boxes.splice(i, 1); boxOf.splice(i, 1); }
@@ -392,8 +399,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
@@ -426,6 +433,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       if (l.must && swap && swapAt(t, m, false)) return true;
     }
     if (l.must && swap) for (const [t, m] of sized) if (swapAt(t, m, true)) return true;
+    if (l.must && clear && !relaxed.has(l.id)) { relaxed.add(l.id); return settle(l, idx, swap, only); }
     return false;
   }
   for (const l of cand) {

@@ -177,7 +177,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
   // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
-  const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › boat camera: close · far (ui/boatCamRow.js; main.js applies it)
+  const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › chase camera: close · far (ui/boatCamRow.js; main.js applies it)
   const perfRow = feature('perfHud').on ? mountPerfRow(root) : null;   // Setup › Screen › performance stats (a desktop only: ui/perfHud.js)
   let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card

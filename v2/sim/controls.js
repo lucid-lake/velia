@@ -50,10 +50,11 @@ export const LOOK = Object.freeze({ dragX: 0.005, dragY: 0.004, wheel: 0.001 });
 export const orbitFromDrag = (dx, dy) => [dx * LOOK.dragX, dy * LOOK.dragY];
 export const zoomFromWheel = (deltaY) => Math.exp(deltaY * LOOK.wheel);
 // the frame's look and zoom to the camera that is the view (v1's deck.camera): the follow camera takes them only in the follow
-// view, the helm camera only in the helm view (also while the move to it runs); look is null when no drag is held, else
+// view, the helm camera only in the helm view (also while the move to it runs), the Action camera in the Action view (its share
+// rides the helm's: views.js passes it to the camera that is the view); look is null when no drag is held, else
 // [dx, dy] rad (a held drag that did not move this frame is [0, 0]: the helm camera's spring back waits while a hand is on it)
 export function routeLook(view, look, zoom) {
-  const helm = view === 'helm', z = zoom && zoom !== 1 ? zoom : 0;
+  const helm = view === 'helm' || view === 'action', z = zoom && zoom !== 1 ? zoom : 0;
   return { orbit: helm ? null : look, followZoom: helm ? 0 : z, helmLook: helm ? look : null, helmZoom: helm && z ? z : 1 };
 }
 // portrait (an upright phone): the follow camera's aim point sits lower (v1 FOLLOW.leadPortrait) so the boat clears the controls

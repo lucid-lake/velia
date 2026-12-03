@@ -17,6 +17,7 @@
 // v2/sim/boat.js followPose('cruise')). ?camtilt=<deg> over the pose's tilt (0 none: the A/B); ?campitch, ?camdist: the orbit.
 // Pure: v2/tests/cam-tilt.test.mjs.
 const DEG = Math.PI / 180;
+export { actionLens, actionShare, lensSpray, createSprayLens } from './actionCam.js';   // the page's one camera import (main.js)
 export const BOAT_VIEW = Object.freeze({ pitch: 8 * DEG, dist: 3.95, tiltDeg: 5.5, pitchMin: 3 * DEG, pitchMax: 75 * DEG, pitchBreath: 0, speedPull: -0.09, lookLowDeg: 3 });
 // the flat controls' pose (a phone: no cockpit, the rings in the corners, a top bar 12.8 % of the height): the desk's (the vane well
 // under the bar, the hull clear of the rings)

@@ -90,7 +90,7 @@ try {
     let L = await legend(page);
     check(!!L && L.on && L.op > 0.9, `the legend is on with the cockpit up (${JSON.stringify(L && { on: L.on, op: L.op })})`);
     check(L && L.rows.length === 6 && L.rows.slice(0, 3).map((r) => r.caps).join(' ') === 'WS Space C' && L.rows.slice(3).every((r) => ['B', 'I', 'J'].includes(r.caps)), `the lean set: W S, Space, C, then B, I, J: ${L?.rows.map((r) => `${r.caps} ${r.word}`).join(' · ')}`);
-    for (let i = 0; i < 2; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(1300); await page.keyboard.press('KeyC'); await page.waitForTimeout(1300); }   // helm and back, twice: 4 uses
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(1300); }   // Chase → Helm → Action → Chase: 3 uses
     await page.waitForTimeout(500);
     L = await legend(page);
     check(L.rows.find((r) => r.caps === 'C')?.learned === true && L.rows.find((r) => r.caps === 'WS')?.learned === false, 'three uses of C dim its line, W S stays full');

@@ -1,7 +1,7 @@
 // Sail's screen on v2 (M4): v1's Sail UI mounted on v2's page. What src/deck/index.js, src/controllers/sail.js,
 // src/stations/sloop/index.js and src/shell.js put on a v1 Sail page, wired here to v2's sim (v2/sim/boat.js) and the shared
 // WindField, with v1's own three-free modules as they are:
-//   the top bar          src/ui/viewSwitch.js (Menu, Boat | Helm, Music, Full, Setup, Wind, the ship's clock)
+//   the top bar          src/ui/viewSwitch.js (Menu, the camera ▾ Chase · Helm · Action, Music, Full, Setup, Wind, the ship's clock)
 //   the Calm HUD         src/ui/calmHud.js (the presets, the fade, the fold, H)
 //   the skipper's line   src/ui/controlsHint.js with the sloop's skills and words (src/lessons/sail.js)
 //   the dials            src/ui/captainView.js (the wind dial) and src/ui/chartplotter.js (the small chart): their DOM is the
@@ -9,7 +9,7 @@
 //   the helm station     v2/ui/station.js (helmStation's cockpit form on v2/render/cockpit.js), src/stations/sloop/
 //                        controlPanel.js (SAILS · ANCHOR · REEF · the key), throttleLever.js, tackButton.js, proRecess.js
 //                        (the PRO sliders, BINOS, VHF: ui/captain.js), trimPanel.js
-//   the views            v2/ui/views.js (the follow view, the helm view, v1's ≈ 1 s move), C and the bar's switch
+//   the views            v2/ui/views.js (Chase, Helm, Action and the moves between), C and the bar's camera menu
 //   the wind             keys 1–4 and the bar's Wind picker → WindField.setLevel, as controllers/sail.js
 //   the day clock        v2/ui/dayClock.js: the bar's clock opens v1's time menu (src/ui/timeMenu.js), v1's night-sky line
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
@@ -23,7 +23,7 @@
 //   frame, { steer, pull }, read before it: the skill model sees them, v1's controllers/sail.js), ui.camera(dt, follow) → the pose
 import { createServices } from '../../src/sim/core/services.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
-import { createViewSwitch, barClock, WIND_LEVELS } from '../../src/ui/viewSwitch.js';
+import { createViewSwitch, barClock, WIND_LEVELS, VIEW_ICONS } from '../../src/ui/viewSwitch.js';
 import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
 import { createCalmHud } from '../../src/ui/calmHud.js';
 import { createControlsHint } from '../../src/ui/controlsHint.js';
@@ -59,7 +59,7 @@ import { createProRecess, demoAllowed, DEMO } from '../../src/stations/sloop/pro
 import { createTrimPanel, STEP as TP_STEP } from '../../src/stations/sloop/trimPanel.js';
 import { LEVEL_BLOW } from '../../src/sim/wind.js';
 import { createStation } from './station.js';
-import { createViews } from './views.js';
+import { createViews, VIEWS, VIEW_WORDS, ACTION_ICON } from './views.js';
 import { keyAction } from './keys.js';
 import { createTheme } from '../../src/ui/theme.js';   // M5e: the instruments' night palette after sunset (auto: −1° / +1° hysteresis)
 import { GAME_SPEED, parseV2Flags, liveChartOn as liveChartFlag } from '../engine/flags.js';
@@ -79,6 +79,8 @@ import { createThumb } from './thumb.js';   // an upright phone's one-thumb cont
 import { createFlat } from './flat.js';
 import { markLine } from './sailMark.js';   // what a set mark says: "Mark set. Click NAV to sail there."
 import { feature } from '../../src/core/features.js';
+import { createPhotoShot } from './photoShot.js';   // Photo: the bar's button after Full and P (none on a phone)
+import { photoName } from '../../src/ui/photo.js';
 import { TEA_HOUSE } from '../sim/teaHouse.js';   // the tea house's spot and name: the enlarged chart's label on a desktop (owner 2026-11-18)
 import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat controls in place of the 3D cockpit (C, owner 2026-11-16)
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
@@ -94,7 +96,9 @@ import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest p
 
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
-export function createSailUi({ B, windField, clock, cockpit = null, terrain, canvas, views: viewsIn = null, exposure = () => 1, settings = null, sun = () => 20, weather = null, day = {}, music = null, world = {} }) {   // world also: race() (Regatta's view and plates), takeHelm() (Cruise's hand-over): the phone's flat controls   // world: the page's pieces the chart and the marks read (main.js): { props (render/raceProps.js), water, raceOn(), kayakMarks() }   // music: the page's (v2/audio/music.js): the bar's Music, the voice's bus   // day: the day clock's page facts ({ fireworks, show, stars, cue }: main.js, v2/ui/dayClock.js)   // settings: the page's store (settingsStore.js; the Calm HUD's preset); M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (src/sim/weather/weatherMenu.js)
+// the camera menu's icons: Chase the boat from astern, Helm the wheel, Action a sports camera (a box, its lens, a clamp under it)
+const CAM_ICONS = Object.freeze({ follow: VIEW_ICONS.boat, helm: VIEW_ICONS.helm, action: ACTION_ICON });
+export function createSailUi({ B, windField, clock, cockpit = null, terrain, canvas, views: viewsIn = null, exposure = () => 1, settings = null, sun = () => 20, weather = null, day = {}, music = null, world = {}, afterFrame = null }) {   // world also: race() (Regatta's view and plates), takeHelm() (Cruise's hand-over): the phone's flat controls   // world: the page's pieces the chart and the marks read (main.js): { props (render/raceProps.js), water, raceOn(), kayakMarks() }   // music: the page's (v2/audio/music.js): the bar's Music, the voice's bus   // day: the day clock's page facts ({ fireworks, show, stars, cue }: main.js, v2/ui/dayClock.js)   // settings: the page's store (settingsStore.js; the Calm HUD's preset); M5e: sun() the frame's sun elevation (the theme), weather the Weather menu's state (src/sim/weather/weatherMenu.js)
   const flags = FLAGS;
   const GAME_SPEED_NOW = Number.isFinite(parseFloat(flags.speed)) ? Math.min(8, Math.max(0.1, parseFloat(flags.speed))) : GAME_SPEED;   // engine/flags.js sceneParams' speed
   const services = createServices();
@@ -111,7 +115,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   services.provide('modeOptions', { hud: 'calm' });   // Sail's default (calmHud.js: Calm in Sail and Cruise)
 
   // the views (deck.js): follow and helm; C, the bar's switch
-  const views = viewsIn ?? createViews({ vessel: B.vessel, view: flags.view === 'helm' ? 'helm' : 'follow', followYaw: () => B.follow.yaw });
+  const views = viewsIn ?? createViews({ vessel: B.vessel, view: flags.view === 'helm' || flags.view === 'action' ? flags.view : 'follow', followYaw: () => B.follow.yaw });
   let lastUse = 0, t = 0;
   const used = () => { lastUse = t; };
   // the mode on screen (v2/cruise: Cruise's passenger UI takes the page while its autopilot sails; Sail's bar, keys, station,
@@ -659,7 +663,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
            if (tg) { tg.shown = true; tg.pin(); } },
         log: () => { const l = services.get('logbook')?.logbook; if (l) (l.isOpen ? l.close?.() : l.open?.()); },
-        view: () => views.toggle(), menu: () => services.get('menu')?.open?.() });
+        view: () => views.next(), menu: () => services.get('menu')?.open?.() });
     }
     ui.station = station; ui.panel = panel; ui.tackBtn = tackBtn; ui.throttle = throttle; ui.proRecess = proRecess; ui.throttleWord = thrWord; ui.thumb = thumb;
     if (station) { controlTips = mountControlTips(); ui.controlTips = controlTips; }
@@ -694,8 +698,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     veil: sea?.hooks?.veil ? (op, s) => sea.hooks.veil(op, s) : null,   // a pick jumps under a short fade (owner, 2026-11-18): the sunrise's veil (ui/seamanship.js)
     reduced: () => reducedNow() });   // reduced motion: an instant cut
   // the top bar (deck.mountBar)
+  // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
   const viewSwitch = createViewSwitch({
     services, view: () => views.view, set: (v) => { const r = views.set(v); used(); return r; }, moveS: views.dur,
+    segments: [], nudge: false,   // no Helm segment to glow: the camera menu names all three
+    views: { cameras: VIEWS.map((id) => [id, CAM_ICONS[id], VIEW_WORDS[id]]), get: () => views.view, set: (v) => { views.set(v); used(); } },
     subtitle: (text, o) => hint.flash?.(text, o), windPick, hidden: () => !sailing() || cardUp() || logOpen() || binoUp() || chartBig(),
     clock: barClock({ get sun() { return { hour: clock.hour }; } }), clockMenu: dayClock.menu, weatherMenu: weather,
     quiet: () => (hint.current === 'none' || hint.current === 'whisper'), modality: () => modality.hand ?? 'mouse', once,
@@ -703,8 +710,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     fullKey: false,   // v2 has no Shift+F: the bar's Full button is full screen
   });
   services.provide('viewSwitch', viewSwitch);
-  // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat | Helm │ Conditions
+  // the top bar: Menu · Full │ the activity │ Cruise ⇄ │ the camera ▾ │ Conditions
+  const shot = createPhotoShot({ afterFrame, canvas, name: () => photoName(null, clock.hour), share: () => isCoarse() });
   mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
+    photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise; a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
@@ -725,7 +734,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     if (e.lkVirtual || !sailing()) return;
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
-    if (a.view) views.toggle();
+    if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
+    if (a.view) views.next();   // C: Chase → Helm → Action
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
     else if (a.gybe) { e.preventDefault(); if (assist?.offer === 'gybe' || assist?.active) assist.press(); else hint.note?.('Bear away to gybe: the wind well aft.', null, null, { kind: 'helm.point' }); }   // G: the gybe (downwind only; never a tack)
     else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
@@ -760,7 +770,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const crew = !!sea && (sea.crewHands || sea.crewEngine), crewHeld = a.phase === 'held' && !sea?.holdSaid;
     if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, moor: false, anchor: false, engine: false };   // the control hints: the desktop cockpit's switches only
     const line = status.step({ furl: s.furl ?? 0, furlWant: furlWantNow(), engine: crew ? 'off' : eng?.state, lever: crew ? 0 : eng?.lever ?? 0, anchor: { phase: crewHeld ? 'down' : a.phase, depth: a.depth },
-      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view }, t);
+      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
     // the crew's own work on the same line: "Rounding up to anchor" while they stop her (said again each second, over the sails'
     // and the lever's lines), and the skipper's "Anchor's holding." in place of v1's "Anchor holding"
     if (sea?.stopping) { if (t - crewSaidAt >= 1) { crewSaidAt = t; viewSwitch?.say?.(SEA_NOTES.rounding.speak.replace(/\.$/, '…'), { kind: 'sea.rounding' }); statusNow = { text: 'Rounding up to anchor…', at: t }; } return; }

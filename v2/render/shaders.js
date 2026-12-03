@@ -6,6 +6,7 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { AGX_WGSL } from './grade.js';
 import { POST_WGSL, DITHER_WGSL } from './bloom.js';
 import { PURKINJE_WGSL } from './purkinje.js';   // feat/v2-look-ponlai: the night's Purkinje shift
+import { ACTION_CAM } from '../sim/actionCam.js';   // the Action camera's lens numbers (its fringe, vignette, grade)
 import { WLOOK_WGSL, GRADE_WGSL, LENS_RAIN_WGSL, LENS as LENS_RAIN } from './weatherLook.js';   // the weather's look (v2/sim/weatherLook.js) and the rain on the lens
 
 export const HEAD = `diagnostic(off, derivative_uniformity);
@@ -74,7 +75,7 @@ export const FLASH_ADD = 0.27;   // the flash's lift in HDR per unit flashAdd (v
 // The owner's iPhone read 5.1 ms for this pass at 0.62 Mpx: the Mac reads 0.017 ms for the same pass at that size, so the
 // shader was never the cost (frame.js now books each pass's own share; see v2/notes/phone.md, the speed pass round 2)
 export const TONEMAP_MODES = Object.freeze(['plain', 'storm', 'bow']);
-export const TONEMAP = (msaa = 4, mode = 'bow') => `${HEAD}${FULLSCREEN}
+export const TONEMAP = (msaa = 4, mode = 'bow', { spray = false } = {}) => `${HEAD}${FULLSCREEN}   // spray: the plain variant carries the lens's water too (the Action camera's spray drops: src/core/features.js lensSpray)
 @group(1) @binding(0) var hdr: texture_2d<f32>;
 @group(2) @binding(0) var tLut: texture_3d<f32>;   // fix(v2) frame look: v1's noon grade (render/grade.js), 17³, sRGB in and out
 @group(2) @binding(1) var sLut: sampler;
@@ -86,7 +87,7 @@ ${DITHER_WGSL}
 ${PURKINJE_WGSL}
 ${WLOOK_WGSL}
 ${GRADE_WGSL}
-${mode === 'plain' ? '' : LENS_RAIN_WGSL}
+${mode === 'plain' && !spray ? '' : LENS_RAIN_WGSL}
 ${mode === 'bow' ? `@group(1) @binding(1) var tDepth: ${msaa > 1 ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};
 ${RAINBOW_WGSL}` : ''}
 const LUMA = vec3f(0.2126, 0.7152, 0.0722);
@@ -121,11 +122,33 @@ fn srgb(c: vec3f) -> vec3f {
   let hi = 1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055;
   return select(hi, lo, c <= vec3f(0.0031308));
 }
+// the Action camera's mild fisheye (PO.c.x = k; 0: none): a pixel at radius r (1 at the corner) shows the scene at
+// r (1 + k r²) / (1 + k), so the corners stay the corners, the middle is a little larger and straight lines bow out (lensUv's twin: fisheyeAt)
+fn lensUv(p: vec2f, dim: vec2f, k: f32) -> vec2f {
+  if (k <= 0.0) { return p; }
+  let c = dim * 0.5; let d = p - c; let r2 = dot(d, d) / dot(c, c);
+  return c + d * (1.0 + k * r2) / (1.0 + k);
+}
+// a bilinear read of the scene (it is unfilterable): the Action lens magnifies the middle about 3x, and a nearest read there is blocks
+fn bil(p: vec2f, dim: vec2f) -> vec3f {
+  let f = p - 0.5; let i = vec2i(floor(f)); let t = fract(f); let hi = vec2i(dim) - vec2i(1);
+  let a = textureLoad(hdr, clamp(i, vec2i(0), hi), 0).rgb; let b = textureLoad(hdr, clamp(i + vec2i(1, 0), vec2i(0), hi), 0).rgb;
+  let c = textureLoad(hdr, clamp(i + vec2i(0, 1), vec2i(0), hi), 0).rgb; let d = textureLoad(hdr, clamp(i + vec2i(1, 1), vec2i(0), hi), 0).rgb;
+  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let px = vec2i(v.pos.xy);
-  var c = textureLoad(hdr, px, 0).rgb;
   let dim = vec2f(textureDimensions(hdr));
-  ${mode === 'plain' ? '' : `if (WL.l0.x > 0.001) {   // rain on the lens (render/weatherLook.js): the drop's image from a displaced place, its glint and dark rim
+  let lp = lensUv(v.pos.xy, dim, PO.c.x);
+  let px = clamp(vec2i(lp), vec2i(0), vec2i(dim) - vec2i(1));
+  var c = textureLoad(hdr, px, 0).rgb;
+  if (PO.c.x > 0.0) { c = bil(lp, dim); }
+  let ks = PO.c.y;   // the Action camera's share (0: none; PO.c.x its fisheye): its fringe, vignette and grade, all behind this one uniform branch
+  let rr = dot(lp - dim * 0.5, lp - dim * 0.5) / dot(dim * 0.5, dim * 0.5);   // the fisheye's own r^2: 1 at the frame's corner
+  if (ks > 0.0) {   // the faint chromatic fringe: red and blue pulled apart along the radius, more toward the edge
+    let o = (lp - dim * 0.5) * (${ACTION_CAM.fx.fringe.toFixed(5)} * rr * ks); 
+    c = vec3f(bil(lp + o, dim).r, c.g, bil(lp - o, dim).b);
+  }
+  ${mode === 'plain' && !spray ? '' : `if (WL.l0.x > 0.001) {   // rain on the lens (render/weatherLook.js): the drop's image from a displaced place, its glint and dark rim
     let lr = lensRain(v.pos.xy, dim);
     if (lr.z > 0.002) { let hi = vec2i(dim) - vec2i(1); c = mix(c, textureLoad(hdr, clamp(px + vec2i(round(lr.xy)), vec2i(0), hi), 0).rgb, lr.z); }
     c = c * (1.0 + min(lr.w, 0.0)) + vec3f(max(lr.w, 0.0) * ${LENS_RAIN.glintHdr} / max(F.params.x, 1e-6));
@@ -135,13 +158,22 @@ fn srgb(c: vec3f) -> vec3f {
   // the post chain: the bloom (exposed HDR, thresholded and blurred) added before the tone curve, so a glow rolls off as the light does
   // feat/v2-look-ponlai: the night's Purkinje shift on the exposed colour, before the bloom's glow (render/purkinje.js; 0 by day)
   var e = c * F.params.x;
+  if (ks > 0.0) { e *= 1.0 - ${ACTION_CAM.fx.vignette.toFixed(3)} * ks * smoothstep(0.2, 1.0, rr); }   // the slight corner vignette (rr is 1 at the frame's corner)
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
-  var x = e + textureSampleLevel(tBloom, sLut, v.pos.xy / dim, 0.0).rgb * PO.b.x;
+  var x = e + textureSampleLevel(tBloom, sLut, lp / dim, 0.0).rgb * PO.b.x;
   var o = srgb(agx(x));
   if (F.look.y > 0.0) { o = mix(o, textureSampleLevel(tLut, sLut, clamp(o, vec3f(0.0), vec3f(1.0)) * (16.0 / 17.0) + 0.5 / 17.0, 0.0).rgb, F.look.y); }
+  if (ks > 0.0) {   // the punchier, lifted grade: an S curve, more colour, the shadows a little up
+    let s = o * o * (3.0 - 2.0 * o);
+    o = mix(o, s, ${ACTION_CAM.fx.contrast.toFixed(3)} * ks);
+    o = mix(vec3f(dot(o, LUMA)), o, 1.0 + ${ACTION_CAM.fx.sat.toFixed(3)} * ks);
+    o = o * (1.0 - ${ACTION_CAM.fx.lift.toFixed(3)} * ks) + ${ACTION_CAM.fx.lift.toFixed(3)} * ks;
+  }
   o += vec3f(dither(v.pos.xy, PO.b.y));   // the 8-bit swap chain's bands broken by a fixed ±1 LSB triangular pattern (render/bloom.js)
   return vec4f(o, 1.0);
 }`;
 // which variant a frame draws, from the storm rows the frame writes (sim/storm.js fillFrame: storm.x = on, rain.w = bowAmt)
+// lensUv's JS twin (px in, the scene's px out): the tests read the distortion here
+export function fisheyeAt(x, y, w, h, k) { if (!(k > 0)) return [x, y]; const cx = w / 2, cy = h / 2, dx = x - cx, dy = y - cy, r2 = (dx * dx + dy * dy) / (cx * cx + cy * cy), f = (1 + k * r2) / (1 + k); return [cx + dx * f, cy + dy * f]; }
 export const tonemapMode = (on, bowAmt) => (!(on > 0.5) ? 'plain' : bowAmt > 0 ? 'bow' : 'storm');

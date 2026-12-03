@@ -42,7 +42,6 @@ export const FLAG_DOCS = Object.freeze({
   "airs": "s of air (spray, wind lines) run before a capture (default 6)",
   "chillsettle": "s of Cruise run before a capture (default 0)",
   "cruisecam": "Cruise's start camera (default cinematic; deck = above; stars = the night's stars camera)",
-  "coursecam": "Cruise starts with the course camera on",
   "autoplay": "Regatta: the pro skipper sails our boat",
   "brief": "Regatta: the race brief shows in a capture",
   "racet": "s: Regatta's race clock runs on to this time",

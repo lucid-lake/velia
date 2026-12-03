@@ -753,3 +753,25 @@ frozen, the forecast's trend reads the field on a 1 h / h clock. **The near plan
 comes in to 0.7 of where the frame's bottom edge meets the water (0.4 m under the eye for a crest; never under 1 m), in the raised
 pose and in the blend once it passes focusAt; a level aim (down less than ≈ 3°) keeps v1's 14 m, so the rig stays clear and the
 golden `v2-binoculars` (aimed 1° up) is unchanged.
+
+## Sail's three cameras (ui/views.js, sim/actionCam.js, ui/sail.js, render/shaders.js lensUv)
+
+Chase (the follow view: the close chase, or Setup › Screen › chase camera's far view; `?boatcam=close|far` and the store key
+`lakeshore.v2.boatcam` keep their names), Helm (the cockpit eye) and Action. C steps Chase → Helm → Action → Chase; the top bar's
+camera is Cruise's drop-down (the camera on screen on the button, the three under it), on a phone too. `?view=helm|action` opens
+there; any other view is Chase. **Action** is a sports camera on a rigid pole about 2.7 m off her leeward stern quarter, 1.2 m up,
+looking forward over the cabin top so the sail towers and the crew and the wake show: it rides her heel, pitch and heave (smoothed
+0.12 s, no shake), takes the leeward side from the true wind and, once the wind is 12° across after a tack or gybe, swings round
+her transom to the new quarter in 1.6 s; never under 0.6 m over her heave. Its lens is a mild fisheye in the composite (k 0.13: the
+corners stay, the middle 13 % larger), none under the binoculars. A move into or out of Action is 1.1 s, eased from the pose on
+screen; Action counts as no helm view (the cockpit stays as on Chase). The crew's on-board cut is 4 m under it (10 m otherwise:
+`render/boat/crew.js CREW_NEAR`); knocked down past 45° it cuts to Chase, as Helm does; the drag looks round (60°, back after 3 s).
+Tests: `v2/tests/action-cam.test.mjs`, `v2/tests/pages/topBar.page.mjs`.
+
+## Cruise's five cameras and Photo on the bar (cruise/cameras.js, cruise/voyage.js, ui/topBar.js)
+
+Cruise's camera drop-down lists Auto · Cinematic · Chase · Helm · Action, nothing else (no Glasses, no Photo, no Above). Auto is
+the director's cut among Chase, Cinematic and Action (Action only by its breeze and heel thresholds), never Helm; Cinematic is the
+director's shots alone; Chase, Helm and Action hold. C and Shift+C loop the five. Photo sits on the top bar right after Full, in
+Full's style (an icon and the word), on a phone too (after Menu there, where Full is hidden); the activity button follows it.
+Tests: `v2/tests/cruise.test.mjs`, `v2/tests/top-bar.test.mjs`, `v2/tests/pages/topBar.page.mjs`, `v2/tests/pages/cruise.page.mjs`.

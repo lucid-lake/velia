@@ -64,6 +64,11 @@ test('the rules, one by one: openings by a noise, granite only on a slope, wet g
 
 test('the aspen: its own atlas layer, picked from its data layer; the stand\'s tone within its range; the WGSL builds', () => {
   assert.equal(SHAPES[ASPEN_LAYER].id, 'aspen'); assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5), ASPEN_LAYER);
+  // the lobed crown only inside the two places' boxes: every aspen elsewhere is the plain one
+  const PL = SHAPES.findIndex((q) => q.id === 'aspen-place');
+  assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, -3300, -24000), PL); assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, 13100, -6000), PL);
+  assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, 1000, -1000), ASPEN_LAYER); assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5), ASPEN_LAYER);
+  assert.match(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256, varietyOf({ variety: { lean: 0 } })), new RegExp(`return ${PL}u; }   // the aspens at the two places`));
   let lo = 9, hi = 0;
   for (let i = 0; i < 2000; i++) { const t = standTone(i * 53.3, i * 29.1); for (const k of t) { lo = Math.min(lo, k); hi = Math.max(hi, k); } }
   const m = (1 + TONE.value) * (1 + TONE.hue);

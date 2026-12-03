@@ -59,6 +59,7 @@ export const CRUISE_KEYMAP = [
   { code: 'KeyN', modes: CRUISE, kind: 'passenger', action: 'the chart (tap pins it; tap the water on it to sail there)', hold: true },
   { code: 'KeyL', modes: CRUISE, kind: 'passenger', action: 'the logbook' },
   { code: 'KeyB', modes: CRUISE, kind: 'passenger', action: 'the binoculars: up, and again down' },
+  { code: 'KeyP', modes: CRUISE, kind: 'passenger', action: 'Photo: a clean frame saved as a PNG (desktop and tablet)' },
   { code: 'KeyO', modes: CRUISE, kind: 'passenger', action: 'the VHF: the weather channel' },
   { code: 'KeyM', modes: CRUISE, kind: 'passenger', action: 'sound on / off' },
   { code: 'BracketRight', modes: CRUISE, kind: 'passenger', action: 'music: the next piece' },

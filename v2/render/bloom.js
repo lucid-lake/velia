@@ -65,8 +65,8 @@ export const ditherAt = (x, y, lsb = DITHER_LSB) => (ign(x, y) + ign(x + 37, y +
 
 // the post uniform (group 2 binding 3 of the composite; binding 2 of the bloom's own group): a = exposure, threshold, knee,
 // clamp; b = the composite's bloom factor (0: none), the dither in 8-bit steps, the Purkinje shift's amount (0: none; render/purkinje.js)
-// and its scale to the retinal illuminance
-export const POST_WGSL = `struct Post { a: vec4f, b: vec4f }`;
+// and its scale to the retinal illuminance; c.x the Action camera's fisheye (0: none; render/shaders.js TONEMAP lensUv), c.y its share for the fringe, vignette and grade
+export const POST_WGSL = `struct Post { a: vec4f, b: vec4f, c: vec4f }`;
 // the dither, shared by the composite (render/shaders.js TONEMAP): px the fragment's position, lsb the amplitude in steps
 export const DITHER_WGSL = `
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
@@ -111,8 +111,8 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(tSrc, sLin, uv, 0.0).rgb;
 // write(queue, { exposure, gain, dither }) once a frame; view: the texture the composite samples (mip 0, or 1 × 1 black)
 export function createPost({ device, reg, on = true, levels = BLOOM.levels }) {
   const FORMAT = 'rgba16float';
-  const ubuf = device.createBuffer({ label: 'post', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const u = new Float32Array(8);
+  const ubuf = device.createBuffer({ label: 'post', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const u = new Float32Array(12);
   const black = device.createTexture({ label: 'bloom-off', size: [1, 1], format: FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });   // zeroed at creation
   const blackView = black.createView();
   const sampler = device.createSampler({ label: 'bloom', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
@@ -163,8 +163,8 @@ export function createPost({ device, reg, on = true, levels = BLOOM.levels }) {
     get view() { return on && tex ? views[0] : blackView; },
     buffer: ubuf,
     resize, encode,
-    write(queue, { exposure = 1, gain = 0, dither = DITHER_LSB, threshold = BLOOM.threshold, knee = BLOOM.knee, clamp = BLOOM.clamp, purkinje = 0, pkScale = 1 } = {}) {
-      u[0] = exposure; u[1] = threshold; u[2] = knee; u[3] = clamp; u[4] = on ? gain : 0; u[5] = dither; u[6] = purkinje; u[7] = pkScale;
+    write(queue, { exposure = 1, gain = 0, dither = DITHER_LSB, threshold = BLOOM.threshold, knee = BLOOM.knee, clamp = BLOOM.clamp, purkinje = 0, pkScale = 1, fisheye = 0, lensK = 0 } = {}) {
+      u[0] = exposure; u[1] = threshold; u[2] = knee; u[3] = clamp; u[4] = on ? gain : 0; u[5] = dither; u[6] = purkinje; u[7] = pkScale; u[8] = fisheye; u[9] = lensK;
       queue.writeBuffer(ubuf, 0, u);
     },
   };

@@ -1007,6 +1007,93 @@ harbour find, Cruise's chart, the landmarks' flags (v1's harbour's two are gone)
   defensible-space practice). The fuel canopy's fascia and posts are a weathered dark umber; the trim a darker grey-brown. Cost: full tier 36.9k to 50.1k triangles (+384 kB vertex
   data), lite 14.1k to 14.9k; the plan +540 B; the scene pass +0.05 ms in an ABBA at the slip (noise level, load 8.5).
 
+## The other places in detail (render/places.js, render/placeMesh.js, assets/towns/place-*.json)
+
+Zephyr Cove's beach, pier and resort buildings and Tahoe City's marina and Commons Beach are built with the harbour's own kit
+(`harbourMesh.js` `KIT`, `packSink`) and drawn through the harbour's pipeline: `createHarbour` owns a `createPlaces`, so the page's
+calls (update, draw, the shadow caster, prime, settled) cover them with no wiring of their own. Each place is one static mesh with its
+own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the tests) bakes every object's ground from the region's
+4 m level; the page fetches it only within 6.5 km of the place's box.
+- **Three index ranges, one mesh.** First what casts into the terrain's sun map (the buildings, the decks), then what is seen from far
+  (framing, piles, rails, floats), then the beach gear and the rental craft. Within 1.4 km all of it is drawn; out to 6 km the first
+  two ranges; nothing beyond. The lite tier (a phone) thins the cloth's rings, drops the chairs' frames and the balusters.
+- **The beach gear** replaces the instanced prisms on sticks (a gable prism over a pile read as a toy): a family's spot is an
+  umbrella with chairs, towels and a cooler, a 3 m pop-up canopy over chairs, or towels alone. The umbrella: a two-part pole with its
+  tilt joint, eight ribs, the cloth domed over them and pulled in between, a valance, its underside; it leans toward the afternoon
+  sun. The chair: an aluminium frame, hardwood arms, a sling. Towels lie on the sand as they were dropped: 2 cm of terry with a ridge across it, a corner folded back on some, a third
+  kicked into a heap at one end, turned any way within 40 degrees; a tote or a cooler beside them. Spots sit in bunches of one to five at varied depths up the beach, then open sand (Zephyr: about 100 along 800 m, thicker
+  by the pier, was 360 prisms on a grid); each stands on its own baked patch of the sand (nine heights on a 3 m grid).
+- **Cloth** (part `cloth`, `harbour.js` `CLOTH_HEX`): sixteen sun-faded colours, none white, none saturated; every other panel in
+  canvas on a striped one; faded most where the sun lands, the weave, the belly between two ribs, a seam over each rib, grime at
+  the rim. A canopy's shaded side glows in its own colour (the sun through the cloth, `LOOK.clothPass`).
+- **Slip boats lie in clear water** (`sim/slipFit.js`, run by `tools/v2-moored-pack.mjs` on Tahoe City's rows): each hull box (length by
+  beam, the outboard's room astern) is moved sideways, then along her length, off every deck, finger, walkway, breakwater strip and the
+  fuel dock; a boat floating more than 0.8 m off the dock she lies by is brought in to a fender's width; one with no clear water, or
+  more than 1.2 m from every dock, is dropped. `places.test.mjs` checks the shipped rows.
+- **The aspens at the two places** (`forest/trees.js` `PLACE_ASPEN_BOXES`): inside those boxes the draw's `treeOf` swaps the aspen for
+  `aspen-place` (a lobed crown, grey-green leaves); every aspen elsewhere is the plain one, mesh and colour as before.
+- **Cast shadows** (`places.js` `place-cast`): the terrain's sun map (2.4 m a texel) cannot hold a 2 m umbrella. Each prop leaves
+  its outline with every vertex's height over its group's ground plane; the vertex stage slides it down the sun's way onto that
+  plane (0.08 m over it); the fragment takes up to 0.66 of the sun's share off the sand by the vertex's weight (cloth stops 0.8 of
+  it and feathers to nothing over 0.1 m at its rim; the terrain's shadow and the overcast take the sun away first). The draw
+  writes depth, so two outlines over the same sand darken it once.
+- **Zephyr Cove's pier** (OSM's way, 106 m): planks across a 4.2 m walk on five stringers with deep rim joists, a 30 cm cap across each
+  bent of three weathered log piles (bents 4.4 m apart, never quite evenly driven; the bed from the level), X-braced in deeper
+  water, a timber railing down the north side and bull rails on blocks, every fourth bent a pair of mooring posts, lamp posts, a
+  plank ramp down to the sand; the head (24 by 9 m) on its own piles with a railing, the cruises' ticket office (7.6 by 4.2 m, its
+  counter and awning), benches; a floating dock off the south side down a gangway. A plank boardwalk joins the store, the shack
+  and the pier's ramp. The towns pack leaves that pier out (`ZEPHYR_PIER`); the cove's other piers keep the pack's look.
+- **Zephyr's buildings** (the 2022 aerial's roofs): the marina's store (brown lap siding, a 9/12 shingle roof, a glazed lake gable
+  onto a railed deck with two tables) and the rental shack (board and batten, an order window under an awning), with the harbour's
+  weathering and drip beds. The rental corner is a public beach's, not a showroom's (`rentalCraft` with the plan's `worn`, the
+  racks' own `colours`, each pedal boat's `turn`): hard-used colours (`CRAFT.worn`: the colour half gone), the kayaks on the sand
+  each a little off its neighbour, two hull up, the second rack askew of the first. The buildings set no longer holds those two.
+- **The beach's crowd**: a smooth 0 to 1 along the shore (about 90 m a swell, each beach its own) sets how thick the camps lie:
+  a crowd has a camp every few metres up to three rows deep, then comes a stretch with a towel or two. About the same count as
+  an even spread (Zephyr 96 spots), never the same spacing.
+- **Tahoe City Marina**: OSM draws each dock as one outline with every finger a wedge or a spike off it. The bake turns each wedge
+  (two edges of 3 to 12 m under 44 degrees apart, or a square end under 1.8 m) into a 1.1 m finger along its middle line and fills
+  what is left as the walkway (ear clipping). A dock is its boards, a timber waler round its frame (timber code 6: weathered
+  grey-brown, a bolt every 1.2 m, damp toward the water) and the floats' dark tubs set in under it (`dockRun`): from a boat's
+  deck it has a side. Guide piles stand off about one finger's end in five and in the walkways' corners (never out in a slip),
+  0.37 to 0.53 m logs with their tops anywhere over 1.5 m, two in five weathered silver, about half capped; cleats and black
+  corner rollers at the fingers' ends, power pedestals and dock boxes on the walkways; the breakwater a concrete attenuator.
+- **Its fuel dock**: a 24 by 9 m float joined to the outer dock by a walkway and a ramp plate; a pump island under a low
+  hip-roofed canopy (two dispensers at 1.5 m on a kerb, each with its hose mast and a long hose loop, bollards, a hose reel, an
+  extinguisher cabinet, a drum), the attendant's kiosk (counter, awning), a store shed, a price board on a post, grey dock
+  boxes, a bench, a bin, rubber fender strips down the fuelling faces, cleats, a railing on the dock side.
+- **Its waterfront buildings** (`lodges`, the plan's `buildings`: OSM's seven footprints behind the marina, each a plan of
+  wings, `tools/v2-places-bake.mjs` `lodgeWings`): two storeys of dark-stained wood under steep gables on a stone foot, cross
+  gables with glazed ends toward the lake, a low shopfront wing, railed decks with tables, first-floor balconies on posts, stone
+  chimneys; green metal on the two the aerial shows green (roof code 3). Styles: barn, row, court, lodge. Their records stay
+  in the buildings sets as specks far under the ground, so every other record keeps its index (its hashed colours and yard).
+- **The moored fleet there** (`mooredCraft.js` `MOORED_WEAR`, `mooredFleet.js` `marinaMix`): inside the two places' boxes a boat
+  carries wear (0.45 to 1, her own): chalked and yellowed gelcoat, runs of grime under the rub rail, a film over the waterline,
+  a faded stripe, a bleached and water-stained cover, greyed vinyl and a scuffed liner; her outboard is drawn at 0.74 of the
+  mesh about its clamp with a charcoal or grey cowl. Tahoe City's slips take more boats under covers and more coloured hulls
+  (tan, a faded blue-grey, oxblood), and each lies wholly in her slip's clear water (bow to the walkway, 0.45 m off it; her
+  outboard clear astern; shortened, moved along the slip, or left out). Elsewhere the wear is 0 and nothing changes.
+- **The aspens** (only Tahoe City's rules grow them): grey-green leaves about 1.1 x the pine's needles; the crown is six loose
+  masses of leaves up the stem, each on its own side of it, the stem and the sky between them, the top a narrow spire (one oval
+  of leaves on a stem read as a lollipop).
+- **The worn boat's shapes and shade** (`mooredCraft.js`, only where the wear is over 0): the outboard's cowl is drawn in toward a
+  taller crown tipped forward (a moulded hood, satin paint, a decal band, the split line; the mid section painted, not chromed);
+  a cover bellies between its screen, its pole and its rails, with sewn seams, a hem with snaps and a dried puddle's ring in each
+  belly; the gelcoat keeps an uneven sheen (chalked matte to a soft gloss); what lies under the sheer in the well takes less sky
+  (`WELL_TOP`); the vinyl pleated and yellowed, the screen crazed.
+- **A waterfront building's ground** (the plan's `yard`, `tools/v2-places-bake.mjs` `yardOf`): the terrain's heights on a 5 m grid
+  round the footprint; loose overlapping patches of mown lawn toward the lake (part path, code 3) and of gravel behind, laid a
+  hand over those heights; a drip bed round each wing (its `ring`); a painted sign on two posts by three of the lawns and two at
+  Zephyr (part `sign`: a routed border and two lines of letter-like marks, no words or names).
+- **The lots' cars** at both places: dark, dusty colours (a white or a blue box in a row glowed through the pines); Zephyr's lots
+  0.55 full.
+- **The paddle-wheeler's white** is her own everywhere; seen from within about 2 km of Zephyr's pier (the camera's distance, fading
+  out to 2.6 km) her whites are 0.86 of it (`paddleWheeler.js` `ZEPHYR_PIER`).
+- **Cost** (the triangles of the full tier): Zephyr about 84k (15k in the far range), Tahoe City about 113k (53k far); the plans
+  12 kB and 51 kB before gzip. In-page ABBA at 2560 x 1600 on the M5 Pro Mac (headless Chrome, the places' draws off and on in
+  place, 6 rounds of 120 frames, the load average 11 to 36 with other work on the GPU): +0.11 ms at Zephyr's start, +0.86 ms and
+  -1.28 ms at two Tahoe City poses, each inside its rounds' spread (about 2 to 6 ms): within the noise.
+
 ## The low shore's ground (render/terrain.js, the whole lake)
 
 The photo's "bare" class on low flat shore ground (under about 7 degrees and 12 m over the lake) and on a beach's bank at the water
