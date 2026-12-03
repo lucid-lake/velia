@@ -33,7 +33,7 @@ SATURATION = 1.2   # NAIP's high-sun frame is greyer than the ground seen from t
 TARGET = dict(forest=0.0105, brush=0.0185, bare=0.040, sand=0.30)
 PLAN = {'bay': dict(texel=1, tiers=[1, 2, 4]), 'region': dict(texel=16, tiers=[16, 32, 64]),
         'south': dict(texel=4, tiers=[4, 8]), 'rubicon': dict(texel=4, tiers=[4, 8], cliffs=(32.0, 42.0)),
-        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.017, brush=0.015), sand=dict(h=(6.5, 4.5), nearM=(90.0, 60.0)))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
+        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.017, brush=0.015), sand=dict(h=(8.5, 6.5), nearM=(160.0, 120.0)))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
 # nir (a region level's option, zephyr's): the near-infrared band (fully brush at the first, fully forest at the second) that splits
 # the conifer crowns from brush; 148-118 by default. Zephyr Cove's flight (2022-06-14) reads brighter in the near infrared: its
 # vegetation's NIR median is 164 (5-95 %: 113-196) and 148-118 called 2 % of its land forest under a pine forest NLCD calls 67 %

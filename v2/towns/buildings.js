@@ -85,6 +85,10 @@ export const SETS = Object.freeze({
   // towers: the Stateline casino towers' massing (their glass bays, fins, balconies, crown boxes: tools/v2-buildings-pack.mjs
   // towerParts), always loaded and last, so the other sets' records keep their indices (their hashed colours and yards)
   towers: Object.freeze({ id: 'towers', file: 'buildings-towers.vbd.gz', always: true }),
+  // zephyr: Zephyr Cove Resort's buildings OpenStreetMap leaves out (its cabins under the pines, the marina's store by the pier, the
+  // rental shack on the beach), placed from the 2022 aerial photo (tools/v2-buildings-pack.mjs ZEPHYR_EXTRA), loaded only for a start or
+  // a move inside its box; last in the table, so every other set keeps its place in the page's list (and its hashed colours)
+  zephyr: Object.freeze({ id: 'zephyr', file: 'buildings-zephyr.vbd.gz', box: Object.freeze([10000, 15600, -8400, -4400]) }),
 });
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)

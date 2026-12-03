@@ -195,7 +195,7 @@
         { "id": "jetski-zephyr", "kind": "jetski", "prio": 0, "hull": "#e8e6e0", "stripe": "#1f6f8b", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[12000, -6500], [11500, -7000], [11000, -6400], [11500, -5800]] }
       ],
       "birthplaces": [
-        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12580, "z": -6250, "look": [13110, -6000], "camOffDeg": 6, "why": "Off Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler's pier and a field of moored boats." }
+        { "id": "zephyr-cove", "name": "Zephyr Cove", "x": 12580, "z": -6250, "look": [13110, -6140], "camOffDeg": 3, "why": "Off Zephyr Cove on the east shore: a mile of sand under tall pines, the paddle-wheeler's pier and a field of moored boats." }
       ]
     },
     {

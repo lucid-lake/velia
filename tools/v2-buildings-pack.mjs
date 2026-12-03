@@ -381,12 +381,29 @@ export function southLights(I, towns = buildingRecords(I)) {
   return { count: L.length / 8, data: Float32Array.from(L) };
 }
 
+// --- Zephyr Cove Resort's buildings missing from OpenStreetMap, from the 2022 NAIP aerial photo (0.6 m; public domain): its one-storey
+// log cabins under the pines south-east of the parking lot, the marina's store at the pier's foot, the rental shack on the beach.
+// [x, z, len, wid, yaw (deg), storeys] world m; the south shore's house rules (dark wood walls, dark roofs, steep gables) ---
+export const ZEPHYR_EXTRA = Object.freeze([
+  [13148, -5631, 10, 7, 4, 1], [13234, -5613, 9, 7, 8, 1], [13264, -5615, 11, 8, 2, 1], [13120, -5617, 9, 6, 10, 1],
+  [13206, -5664, 8, 6, 6, 1], [13175, -5600, 10, 7, 0, 1], [13290, -5650, 9, 7, 3, 1],
+  [13228, -5943, 14, 9, 13, 1],   // the marina's store and office by the pier's foot
+  [13140, -5913, 6, 4.5, 13, 1],  // the rental shack on the beach
+].map(Object.freeze));
+export function zephyrRecords() {
+  return ZEPHYR_EXTRA.map(([x, z, len, wid, yawDeg, st], i) => {
+    const s = Math.floor(hash(700000 + i, 7) * 1e6);
+    return { x, z, len, wid, h: st > 1 ? 6.1 : 3.0, y: 0, shear: 0, yaw: yawDeg * Math.PI / 180, roof: Math.min(wid / 2 * (10 / 12), 3.6), kind: KIND.house, mode: MODE.ground,
+      tint: [2, 4, 8, 2][s % 4] | ((s >> 3) % 2 ? 0 : 1) << 4, facade: 0, lit: 0.3, cls: CLASS.near };
+  });
+}
+
 export async function packBuildings(I = null) {
   I ??= await inputs();
   const B = buildingRecords(I), Gd = gondolaRecords(I), Mr = marinaRecords(I);
   const lake = [...B.lake, ...Gd.records], south = [...B.south, ...Mr.records];
   return {
-    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt) },
+    files: { [SETS.lake.file]: encodeBuildings(lake, I.heightAt), [SETS.south.file]: encodeBuildings(south, I.heightAt), [SETS.north.file]: encodeBuildings(B.north, I.heightAt), [SETS.zephyr.file]: encodeBuildings(zephyrRecords(), I.heightAt), [SETS.towers.file]: encodeBuildings(B.towers, I.heightAt) },
     stats: { ...B.stats, lake: B.lake.length, south: B.south.length, north: B.north.length, gondola: Gd.records.length, gondolaLine: Gd.line, marina: { boats: Mr.boats, records: Mr.records.length, docks: Mr.docks } },
   };
 }
