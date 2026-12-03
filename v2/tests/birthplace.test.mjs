@@ -20,8 +20,8 @@ const off = (h, w) => Math.abs(((h - w + 540) % 360) - 180);
 const store = (init = {}) => { const v = { ...init }; return { get: (k) => v[k], set: (k, x) => { v[k] = x; }, v }; };
 const { depthAt } = bakedDepth();
 
-test('the rows: two in the bay, Off Ski Run and Lakeside Marina (South Lake, on its own level), Zephyr Cove\'s two and Sand Harbor (the east shore, each on its own level), Off Tahoe City (the north shore, on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
-  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'narrows', 'ski-run', 'harbour', 'zephyr-cove', 'zephyr-deep', 'tahoe-city', 'sand-harbor']);
+test('the rows: two in the bay, Off Ski Run and Lakeside Marina (South Lake, on its own level), Zephyr Cove and Sand Harbor (the east shore, each on its own level), Off Tahoe City (the north shore, on its own level), all playable; each passes the depth and shore check (tools/birthplace-check.mjs)', async () => {
+  assert.deepEqual(ROWS.map((r) => r.id), ['fannette', 'narrows', 'ski-run', 'harbour', 'zephyr-cove', 'tahoe-city', 'sand-harbor']);
   for (const r of ROWS) { assert.ok(r.name && r.why && r.look && r.region, `${r.id}: name, why, look, region`); assert.equal(r.locked, false); }
   assert.equal(W.start.x, 1200); assert.equal(W.start.headingDeg, 251, 'the waters file\'s start is untouched (v1, ?start=)');
   const rows = checkRows(W, bakedDepth(), await regionDepths());
@@ -172,7 +172,7 @@ function service(o = {}) {
 
 test('moveTo: the veil out, the place at 0.40 s, one frame dark, the veil in; remembered; the moved event; one move at a time', async () => {
   const { bp, placed, veils, moved, settings } = service();
-  assert.equal(bp.list().length, 8); assert.equal(bp.current, 'fannette');
+  assert.equal(bp.list().length, 7); assert.equal(bp.current, 'fannette');
   const p = bp.moveTo('narrows');
   assert.deepEqual(veils, [[1, 0.35]]); assert.equal(placed.length, 0); assert.equal(bp.moving, true);
   assert.deepEqual(await bp.moveTo('sand-harbor'), { ok: false, why: 'moving' });

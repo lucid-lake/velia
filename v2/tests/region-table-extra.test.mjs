@@ -29,7 +29,7 @@ const { polyline } = await import('../../src/sim/kayaks/routes.js');
 test('region table: an extra region row reaches every reader', () => {
   const bps = listBirthplaces(CURRENT_WATERS);
   assert.deepEqual(bps.at(-1), { id: 'city-pier', name: 'Off the pier', x: -6000, z: 100, look: [-6200, 100], region: 'fake-shore', unlock: 'always', why: 'A fixture.', locked: false }, 'its birthplace, with its region');
-  assert.equal(bps.length, 9);   // the eight (two in the bay, South Lake's two, Zephyr Cove's two, Off Tahoe City, Sand Harbor) and the fixture's
+  assert.equal(bps.length, 8);   // the seven (two in the bay, South Lake's two, Zephyr Cove, Off Tahoe City, Sand Harbor) and the fixture's
   assert.deepEqual(REGIONS.map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village', 'sand-harbor', 'fake-shore'], 'the busy lake has its row');
   assert.deepEqual(regionsWithBirthplaces(REGIONS, bps).map((r) => r.id), ['emerald-bay', 'tahoe-west', 'south-lake', 'zephyr-cove', 'tahoe-city', 'sand-harbor', 'fake-shore'], 'live: it has a birthplace (Incline Village keeps its row and level, no start)');
   assert.deepEqual([...activeRegions(REGIONS, -6000, 0)], ['fake-shore'], 'the player inside it');
