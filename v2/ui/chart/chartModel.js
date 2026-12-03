@@ -227,7 +227,7 @@ export function placeLabels(rows, mpp, kr = () => 8) {
     const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
     out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'water', lit, pois: rs.map((r) => r.id),
-      dx: o, dy: 0, align: 'left', altPx: [[0, oy, 'center'], [0, -oy, 'center'], [o, oy, 'left'], [o, -oy, 'left'], [-o, 0, 'right'], [-o, oy, 'right'], [-o, -oy, 'right']] });
+      must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
   }
   return out;
 }
@@ -340,52 +340,132 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // over the ground under that spot: a name with other spots takes the first free one at evenMin or more, else the free one that reads
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
-  const boxes = keep.map((b) => [...b]), out = [], q = [0, 0];
+  const boxes = keep.map((b) => [...b]), owner = boxes.map(() => -1), out = [], q = [0, 0];   // owner: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
   const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
+  const hits = (p, o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1];
+  // one name's spot search: its spots in order, the first free one (judged by its ground when even is given). mode 1 (evict): a must
+  // name (a start's) may take a spot whose only blockers are lesser names (the fewest of them); mode 2 (swap): its blockers may be other
+  // starts' names too (never a kept box), every such spot listed fewest blockers first
+  function place(l, m, mode = 0) {
+    const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
+    // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
+    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];
+    if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
+      const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
+      spots.sort((a2, b2) => d(a2) - d(b2));
+    }
+    const judge = even && spots.length > 1 && !a;
+    let best = null, first = null;   // judge: the free spot whose ground reads best, taken when no spot reads well
+    const list = [];
+    for (const [x, z, ddx, ddy, align] of spots) {
+      toPx(x, z, q);
+      q[0] += ddx; q[1] += ddy;   // a pin's name: set off its mark by (dx, dy) px, its left edge there (align 'left')
+      first ??= [q[0], q[1]];
+      const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
+      const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
+      if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
+      if (clear && !clear(l, b)) continue;
+      const np = Math.max(1, Math.ceil(m.w / m.h));
+      const parts = a ? Array.from({ length: np }, (_, i) => {
+        const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
+        return [px - r, py - r, px + r, py + r];
+      }) : [b];
+      const by = new Set();
+      let blocked = false;
+      for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = owner[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
+      if (blocked) continue;
+      const c = judge ? even(l, b, pad) : Infinity;
+      const s = { c, parts, at: [q[0], q[1], align], by };
+      if (mode === 2) { list.push(s); continue; }
+      if (!mode && c >= evenMin) return { ...s, first };
+      if (mode ? !best || by.size < best.by.size || (by.size === best.by.size && c >= evenMin && best.c < evenMin) : !best || c > best.c) best = s;
+    }
+    if (mode === 2) return { list: list.sort((p1, p2) => p1.by.size - p2.by.size), first };
+    return best ? { ...best, first } : { first };
+  }
+  const dropped = [], byId = new Map(cand.map((l) => [l.id, l]));
+  function drop(o) {
+    for (let i = boxes.length - 1; i >= 0; i--) if (owner[i] === o) { boxes.splice(i, 1); owner.splice(i, 1); }
+    Object.assign(out[o], { shown: false, x: NaN, y: NaN });
+    if (!out[o].must) dropped.push(o);
+  }
+  function put(idx, l, text, m, r) {
+    delete out[idx].text;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(text !== l.text ? { text } : {}) });
+    for (const p of r.parts) { boxes.push(p); owner.push(idx); }
+  }
+  // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
+  // start's name to another of its spots (swap: only when that name still shows in the words it had; else all is put back); short:
+  // its shorter words, the same way, only when the whole name fits none of that. only: the one text to try (a moved name's)
+  function settle(l, idx, swap, only = null) {
+    const texts = only ? [only] : l.short ? [l.text, l.short] : [l.text];
+    // the swap: each spot whose blockers are names (fewest first), the blockers moved; a moved start keeps its words (soft: or its
+    // shorter ones, the last try, so that both still show); else all is put back
+    function swapAt(t, m, soft) {
+      for (const s of place(l, m, 2).list.slice(0, 8)) {
+        const snap = { boxes: boxes.slice(), owner: owner.slice(), out: out.map((o) => ({ ...o })), dl: dropped.length };
+        const moved = [...s.by].filter((o) => out[o].must).map((o) => [o, out[o].text ?? byId.get(out[o].id).text]);
+        for (const o of s.by) drop(o);
+        put(idx, l, t, m, s);
+        if (moved.every(([o, was]) => settle(byId.get(out[o].id), o, false, soft ? null : was))) return true;
+        boxes.length = 0; boxes.push(...snap.boxes); owner.length = 0; owner.push(...snap.owner);
+        snap.out.forEach((o, i) => { out[i] = o; }); dropped.length = snap.dl;
+      }
+      return false;
+    }
+    if (l.must) { toPx(l.x, l.z, q); if (q[0] < left || q[0] > w || q[1] < 0 || q[1] > h) return false; }   // a start's name only beside its pin in view
+    const sized = texts.map((t) => [t, measure(t === l.text ? l : { ...l, text: t })]);
+    for (const [t, m] of sized) {
+      for (const mode of l.must ? [0, 1] : [0]) {
+        const r = place(l, m, mode);
+        out[idx].first ??= r.first;
+        if (r.at) { for (const o of r.by) drop(o); put(idx, l, t, m, r); return true; }
+      }
+      if (l.must && swap && swapAt(t, m, false)) return true;
+    }
+    if (l.must && swap) for (const [t, m] of sized) if (swapAt(t, m, true)) return true;
+    return false;
+  }
   for (const l of cand) {
     const far = [[l.x, l.z], ...(l.alt ?? [])].every(([x, z]) => { toPx(x, z, q); return q[0] < left - FAR || q[0] > w + FAR || q[1] < -FAR || q[1] > h + FAR; });
     if (far) { out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false }); continue; }   // the whole lake's far names: no sprite, no spot search
-    let placed = null, first = null, text = l.text, m = null;
-    for (const t of l.short ? [l.text, l.short] : [l.text]) {   // short: its shorter words, tried at every spot when the full name fits none
-      text = t; m = measure(t === l.text ? l : { ...l, text: t });
-      const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
-      // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-      const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ?? []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];
-      if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
-        const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
-        spots.sort((a2, b2) => d(a2) - d(b2));
-      }
-      const judge = even && spots.length > 1 && !a;
-      let best = null;   // judge: the free spot whose ground reads best, taken when no spot reads well
-      for (const [x, z, ddx, ddy, align] of spots) {
-        toPx(x, z, q);
-        q[0] += ddx; q[1] += ddy;   // a pin's name: set off its mark by (dx, dy) px, its left edge there (align 'left')
-        first ??= [q[0], q[1]];
-        const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
-        const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
-        if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
-        if (clear && !clear(l, b)) continue;
-        const np = Math.max(1, Math.ceil(m.w / m.h));
-        const parts = a ? Array.from({ length: np }, (_, i) => {
-          const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
-          return [px - r, py - r, px + r, py + r];
-        }) : [b];
-        if (parts.some((p) => boxes.some((o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1]))) continue;
-        if (judge) { const c = even(l, b, pad); if (c < evenMin) { if (!best || c > best.c) best = { c, parts, at: [q[0], q[1], align] }; continue; } }
-        boxes.push(...parts); placed = [q[0], q[1], align]; break;
-      }
-      if (!placed && best) { boxes.push(...best.parts); placed = best.at; }
-      if (placed) break;
-    }
-    if (!placed) { text = l.text; m = measure(l); }
-    const at = placed ?? first;
-    out.push({ id: l.id, x: at[0], y: at[1], w: m.w, h: m.h, shown: !!placed, align: placed ? placed[2] : l.align, ...(text !== l.text ? { text } : {}) });
+    const idx = out.length;
+    out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false, align: l.align, ...(l.must ? { must: true } : {}) });
+    if (settle(l, idx, true)) continue;
+    const m = measure(l), at = out[idx].first ?? [NaN, NaN];
+    Object.assign(out[idx], { x: at[0], y: at[1], w: m.w, h: m.h });
   }
+  // a name a start's name moved off: tried once more at its other spots
+  for (const o of new Set(dropped)) if (!out[o].shown) settle(byId.get(out[o].id), o, false);
+  for (const o of out) { delete o.must; delete o.first; }
   const seen = new Set(out.map((o) => o.id));
   for (const l of labels) if (!seen.has(l.id)) out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false });
   return out;
+}
+
+// a start pin's name spots off its mark (o px to the side, oy px above or below its middle; liveChart.js and placeLabels): right, below,
+// above, the right corners, left, the left corners; then slid along the side (10 and 20 px up or down) and further out (12 and 24 px),
+// none more than 40 px past the mark's edge, so a start's name always has somewhere near its pin to go
+export function pinSpots(o, oy) {
+  const out = [[0, oy, 'center'], [0, -oy, 'center'], [o, oy, 'left'], [o, -oy, 'left'], [-o, 0, 'right'], [-o, oy, 'right'], [-o, -oy, 'right']];
+  for (const dy of [10, -10, 20, -20]) out.push([o, dy, 'left'], [-o, dy, 'right']);
+  const vy = (e) => Math.min(oy + e, Math.max(oy, 40));
+  for (const e of [12, 24]) {
+    out.push([o + e, 0, 'left'], [-o - e, 0, 'right'], [0, vy(e), 'center'], [0, -vy(e), 'center']);
+    out.push([o + e, oy, 'left'], [o + e, -oy, 'left'], [-o - e, oy, 'right'], [-o - e, -oy, 'right']);
+  }
+  const seen = new Set();
+  return out.filter((s) => { const k = s.join(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+// a start's shorter name, the last resort when the whole one fits nowhere near its pin: "Off Ski Run" → "Ski Run", "Lakeside Marina"
+// → "Lakeside"; a one-word name has none
+export function shortName(text) {
+  const ws = String(text).split(' ');
+  if (ws.length < 2) return null;
+  if (/^(off|the)$/i.test(ws[0])) return ws.length > 2 ? ws.slice(1).join(' ') : null;
+  return ws[0];
 }
 
 // cubic-bezier(.2, 0, 0, 1): x(s) = 3(1−s)²s·0.2 + s³ solved for s by Newton, then y(s) = 3(1−s)s² + s³
