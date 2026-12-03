@@ -80,3 +80,12 @@ test('the chart\'s north: the north sheet covers the lake past the overview\'s, 
   }
   for (const id of ['north', 'tahoecity', 'incline']) for (const p of Object.keys(SHEET_BAKE[id]).filter((k) => SHEET_BAKE[id][k]?.bytes)) assert.ok(SHEET_BAKE[id][p].bytes < 120e3, `${id} ${p}: ${SHEET_BAKE[id][p].bytes} B`);
 });
+
+test('one half of the lake on a phone (src/core/features.js lakeHalf): a phone holds its start\'s half, a tablet or a desktop both', async () => {
+  const { createFeatures } = await import('../../src/core/features.js');
+  const { profileOf, readFacts, forcedOf } = await import('../../src/core/profile.js');
+  const { DEVICES } = await import('../../tests/helpers/devices.mjs');
+  const tier = (dev) => { const win = { ...DEVICES[dev], location: { search: '' } }; return createFeatures({ profile: { get: () => profileOf(readFacts(win), forcedOf(''), { gpu: 1 }), on: () => () => {} }, doc: null }).configure({ headless: false, flags: {} }).feature('lakeHalf').tier; };
+  assert.equal(tier('desktop'), 'both');
+  assert.equal(tier('iphoneTurned'), 'one');
+});

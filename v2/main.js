@@ -215,7 +215,7 @@ async function boot() {
   const memNow = () => { const pm = performance.memory; return { gpuMB: gpuRef?.mem?.mb ?? 0, buffers: gpuRef?.mem?.nBuffers ?? 0, textures: gpuRef?.mem?.nTextures ?? 0,
     heapMB: pm ? pm.usedJSHeapSize / 1048576 : null, heapLimitMB: pm ? pm.jsHeapSizeLimit / 1048576 : null, deviceGB: navigator.deviceMemory ?? null }; };
   const diag = createDiag({ on: flags.diag != null && flags.diag !== '0', errors, info: () => ({ stage: diagStage, crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio, css: [canvas.clientWidth, canvas.clientHeight] }) });   // perf(v2) phone: no level, backing or cap until they exist (was "Lundefined", the canvas's default 300×150, "cap undefined")
-  hook.diag = diag;
+  hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
   const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); } });   // the phone pass: a device lost before the first frame shows the card
   if (!gpu) { diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // the plain card is up (v2's own: it links the WebGL Velia); the loading card steps aside
@@ -513,14 +513,26 @@ async function boot() {
   // loads its region's detail only when it is picked), with the south's own night lights
   const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => { yards.b = cells; pushYard(); } })) : null;
   let buildingsLoad = null;
+  const setsAsked = new Set();   // the building and pier sets asked for so far (each fetched once)
   const loadBuildings = (x, z) => {
-    const piers = towns.loadSets(shoreSetsFor(x, z));   // the south shore's piers (a phone too: no buildings there, the piers stay)
+    const shoreIds = shoreSetsFor(x, z), sets = buildings ? buildingSets(x, z) : [];
+    for (const id of [...shoreIds, ...sets]) setsAsked.add(id);
+    const piers = towns.loadSets(shoreIds);   // the south shore's piers (a phone too: no buildings there, the piers stay)
     if (!buildings) return piers;
-    const sets = buildingSets(x, z);
     const p = buildings.load(sets);
-    if (sets.includes('south')) night.addLights(new URL('./assets/night/lights-south.bin', import.meta.url));
+    if (sets.includes('south') && !setsAsked.has('lights-south')) { setsAsked.add('lights-south'); night.addLights(new URL('./assets/night/lights-south.bin', import.meta.url)); }
     return Promise.all([p, piers]);
   };
+  // the whole lake (src/core/features.js lakeHalf): on a tablet or a desktop the half ahead's building set and piers stream in as she
+  // sails into their box (checked every 2 s, a set fetched once, its draw added when it lands); a phone holds its start's half only
+  const lakeBoth = feature('lakeHalf').tier === 'both';
+  const streamHalf = () => {
+    let s = null; try { s = B?.state; } catch { /* the boat is made later in the load */ }
+    if (!lakeBoth || !buildingsLoad || !s || !Number.isFinite(s.x)) return;
+    const want = [...shoreSetsFor(s.x, s.z), ...(buildings ? buildingSets(s.x, s.z) : [])];
+    if (want.some((id) => !setsAsked.has(id))) loadBuildings(s.x, s.z);
+  };
+  if (!P.headless && lakeBoth) setInterval(streamHalf, 2000);
   // Fannette Island's tea house (owner, 2026-11-18: desktop only; src/core/features.js teaHouse): its mesh is its own chunk, fetched
   // after the landmarks (a live page: after the first frame, behind the home card; a capture: before its first frame) and drawn by
   // the landmarks' own pipeline in place of v1's ruin; a phone and a tablet never fetch it

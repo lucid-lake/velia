@@ -319,6 +319,12 @@ export const POLICIES = Object.freeze({
   buildings: { fixed: true, axes: 'form', aliases: '?buildings=0 (off), ?buildings=1 (on, a phone too), ?profile=form:phone',
     why: 'the buildings, the Stateline towers, the gondola and the marina\'s boats (one pipeline, one instanced draw, a compute pass to ground them) on a tablet or a desktop; a phone has none (the ground photo and the night\'s lights only)',
     tier: (p, c) => (c.flags.buildings === '0' || c.flags.buildings === false ? 'off' : c.flags.buildings === '1' || c.flags.buildings === true ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- the whole lake (2026-12-02): how much of the lake's detail a page holds. A phone one half at a time: the far half's chart sheets are
+  // freed when the view leaves them and no building set or pier file streams in mid-sail; its terrain level is its start's alone (one level
+  // a page, v2/terrain/region.js). A tablet or a desktop both: the half ahead's building set and piers stream in as she sails into them ---
+  lakeHalf: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
+    why: 'the lake\'s detail a page holds: a phone one half at a time (the far half\'s chart sheets freed, nothing streamed in mid-sail); a tablet or a desktop both halves (the half ahead\'s buildings and piers stream in as she sails into them)',
+    tier: (p, c) => (phoneOnly(p, c) ? 'one' : 'both') },
   buildingsTier: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'the buildings\' far mesh everywhere (walls, slopes, gables and the wing; no fascia, soffit or chimney) on a phone forced on or at L2-L3 (a tablet by its level); the full mesh within 800 m on a desktop or a strong tablet; never lite in a capture',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
