@@ -8,6 +8,8 @@ import { PLACES, PLACE_RANGE, PLACE_CAST_WGSL } from '../render/places.js';
 import { PART, STRIDE } from '../render/harbourMesh.js';
 import { CLOTH_HEX, HARBOUR_WGSL } from '../render/harbour.js';
 import { bakePlaces, PLACE_FILES } from '../../tools/v2-places-bake.mjs';
+import { rowsOf } from '../sim/mooredFleet.js';
+import { obstaclesOf, hullBox, polysHit, polyGap, SLIP_FIT } from '../sim/slipFit.js';
 
 const plan = (id) => JSON.parse(readFileSync(PLACE_FILES[id], 'utf8'));
 const Z = plan('zephyr'), T = plan('tahoecity');
@@ -73,6 +75,7 @@ test('real sizes and no toy colours: a 2 m umbrella, a 3 m canopy; every cloth m
   for (const h of CLOTH_HEX) {
     const [r, g, b] = [(h >> 16) & 255, (h >> 8) & 255, h & 255], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     assert.ok(mx <= 200, `#${h.toString(16)}: no white, no bright cloth`);
+    assert.ok(0.2126 * r + 0.7152 * g + 0.0722 * b <= 145, `#${h.toString(16)}: no near-white canvas or tan (a sunlit umbrella must not glow)`);
     assert.ok((mx - mn) / mx <= 0.65, `#${h.toString(16)}: not saturated`);
   }
   assert.ok((CLOTH.striped & 15) === 0 && (CLOTH.towel & 31) === 0);
@@ -81,4 +84,18 @@ test('real sizes and no toy colours: a 2 m umbrella, a 3 m canopy; every cloth m
   const w = HARBOUR_WGSL('struct Frame { x: f32 }');
   assert.ok(w.includes(`case ${PART.cloth}u`) && w.includes(`case ${PART.tube}u`));
   assert.ok(PLACE_CAST_WGSL('').includes('fn vs(@location(0) p: vec3f, @location(1) g: vec3f, @location(2) w: f32)'));
+});
+
+test('Tahoe City: every slip boat lies in clear water: her hull box crosses no deck, finger, walkway, breakwater or fuel dock, and no other boat\'s', () => {
+  const box = PLACES[1].box, boats = rowsOf(JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8')))
+    .filter((r) => r.kind !== 'ball' && r.heading != null && r.x > box[0] && r.x < box[2] && r.z > box[1] && r.z < box[3]);
+  const obs = obstaclesOf(T), hulls = boats.map((r) => hullBox(r));
+  assert.ok(boats.length > 100, `${boats.length} slip boats`);
+  hulls.forEach((R, i) => {
+    const o = obs.find((q) => polysHit(R, q.poly));
+    assert.ok(!o, `boat ${i} at ${boats[i].x}, ${boats[i].z} crosses a ${o?.kind}`);
+    assert.ok(Math.min(...obs.map((q) => polyGap(R, q.poly))) <= 1.2, `boat ${i} floats off every dock`);
+    for (let j = i + 1; j < hulls.length; j++) assert.ok(!polysHit(R, hulls[j]), `boats ${i} and ${j} overlap`);
+  });
+  assert.ok(SLIP_FIT.floatMaxM <= 1.2);
 });

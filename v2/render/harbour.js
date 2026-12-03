@@ -22,7 +22,7 @@ import { CRAFT } from './rentalCraft.js';
 // the beach fabrics (sRGB; the cloth part's colour index): solution-dyed acrylic and cotton as they are after a few summers, none
 // saturated, none white: navy, natural canvas, brick, forest, teal, ochre, a washed blue, terracotta, charcoal, sage, tan, a pop-up's
 // grey-white top, a faded royal blue, plum, light grey, burgundy
-export const CLOTH_HEX = Object.freeze([0x2f4059, 0xb3a991, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0xab997a, 0xa5a195, 0x4a5a78, 0x655063, 0x9d9e9a, 0x673037]);
+export const CLOTH_HEX = Object.freeze([0x2f4059, 0x8c836d, 0x8f4638, 0x3f5a48, 0x4c7f81, 0xa98c48, 0x6b88a4, 0xa5654f, 0x45474a, 0x84916f, 0x8a7b5f, 0x85827a, 0x4a5a78, 0x655063, 0x7b7d7a, 0x673037]);
 export const CRAFT_HEX = Object.freeze([0xc29b38, 0xb35a2c, 0x8e2f26, 0x2c6669, 0x55623a, 0xc9c5b8, 0x1f2022, 0xa8916c]);
 
 // how near the eye must be to the harbour's box to draw it (m), and to build it (a little further: the build runs ahead of the
@@ -295,11 +295,12 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       var hc = array<u32, 8>(${CRAFT_HEX.map((h) => `0x${h.toString(16).padStart(6, '0')}u`).join(', ')});
       let ci = code & 7u; let kay = (code & 8u) != 0u; let ped = (code & 16u) != 0u; let craft = kay || ped;
       var c = hexLin(hc[ci]);
-      if ((code & 32u) != 0u) { c = desat(c, 0.42) * 0.8; }   // a hard-used fleet's (render/rentalCraft.js CRAFT.worn): the colour half gone
+      if ((code & 32u) != 0u) { c = desat(c, 0.42) * 0.8 * select(1.0, 0.8, ci == 5u); }   // a hard-used fleet's (render/rentalCraft.js CRAFT.worn): the colour half gone
       let deck = uv.y >= 1.0; let lat = uv.y - 1.0; let hgt = select(uv.y, 0.4, deck);
       let up = max((*n).y, 0.0); let dark = ci == 6u;
       c *= 0.93 + 0.1 * nz(vec2f(uv.x * 3.0, uv.y * 7.0 + p.y * 2.0)) - 0.05 * nz(p.xz * 0.9 + vec2f(p.y));
-      c = mix(c, desat(c, 0.55) * 1.06 + vec3f(0.008), (up * select(0.32, 0.12, dark) + 0.05) * f32(craft));   // the sun's chalking
+      let wornF = (code & 32u) != 0u;
+      c = mix(c, desat(c, 0.55) * select(1.06, 0.96, wornF) + vec3f(select(0.008, 0.004, wornF)), (up * select(0.32, 0.12, dark) + 0.05) * f32(craft));   // the sun's chalking
       c *= mix(0.78, 1.0, smoothstep(-0.6, 0.4, (*n).y)) * select(1.0, 0.92, ci == 5u);   // grime on the lower flanks; an old white is never white
       let sw = max(fwidth(uv.y * 140.0), 1e-4);
       let scr = smoothstep(0.72, 0.95, nz(vec2f(uv.x * 1.3, uv.y * 140.0))) * (1.0 - smoothstep(0.08, 0.26, hgt)) * (1.0 - smoothstep(0.3, 0.8, sw));
@@ -511,7 +512,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.97; m.spec = 0.12;
       } else {
         let top = smoothstep(-0.1, 0.35, (*n).y);
-        c = mix(c, desat(c, 0.5) * 1.12 + vec3f(0.012), top * (0.3 + 0.25 * nz(p.xz * 1.3)));   // the sun's fading, uneven
+        c = mix(c, desat(c, 0.5) * 1.0 + vec3f(0.008), top * (0.3 + 0.25 * nz(p.xz * 1.3)));   // the sun's fading, uneven
         c *= 0.9 + 0.12 * nz(p.xz * 3.0 + vec2f(p.y * 2.0));
         c *= 1.0 - 0.07 * seam(p.x * 2.0 + p.z * 2.0 + p.y, 0.012, 0.004);   // the weave
         c = mix(c, c * vec3f(0.74, 0.72, 0.66), smoothstep(0.8, 1.0, uv.y) * (0.35 + 0.4 * nz(vec2f(uv.x * 5.0, 1.0))));   // grime along the rim

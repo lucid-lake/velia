@@ -1026,6 +1026,12 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
 - **Cloth** (part `cloth`, `harbour.js` `CLOTH_HEX`): sixteen sun-faded colours, none white, none saturated; every other panel in
   canvas on a striped one; faded most where the sun lands, the weave, the belly between two ribs, a seam over each rib, grime at
   the rim. A canopy's shaded side glows in its own colour (the sun through the cloth, `LOOK.clothPass`).
+- **Slip boats lie in clear water** (`sim/slipFit.js`, run by `tools/v2-moored-pack.mjs` on Tahoe City's rows): each hull box (length by
+  beam, the outboard's room astern) is moved sideways, then along her length, off every deck, finger, walkway, breakwater strip and the
+  fuel dock; a boat floating more than 0.8 m off the dock she lies by is brought in to a fender's width; one with no clear water, or
+  more than 1.2 m from every dock, is dropped. `places.test.mjs` checks the shipped rows.
+- **The aspens at the two places** (`forest/trees.js` `PLACE_ASPEN_BOXES`): inside those boxes the draw's `treeOf` swaps the aspen for
+  `aspen-place` (a lobed crown, grey-green leaves); every aspen elsewhere is the plain one, mesh and colour as before.
 - **Cast shadows** (`places.js` `place-cast`): the terrain's sun map (2.4 m a texel) cannot hold a 2 m umbrella. Each prop leaves
   its outline with every vertex's height over its group's ground plane; the vertex stage slides it down the sun's way onto that
   plane (0.08 m over it); the fragment takes up to 0.66 of the sun's share off the sand by the vertex's weight (cloth stops 0.8 of

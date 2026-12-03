@@ -104,6 +104,9 @@ fn litM(v: CV) -> vec3f {
           let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
           alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.52), 0.45), wear * (0.22 + 0.3 * band));
           alb *= mix(vec3f(1.0), vec3f(0.93, 0.9, 0.82) * (0.54 + 0.2 * own), wear * smoothstep(0.3, 0.6, lum));
+          // each boat's own white: a warm cream, a cool grey or a sandy off-white, none brighter than a sun-chalked 0.55 of the paint
+          let hv = fract(wear * 131.7); let hue = mix(mix(vec3f(1.0, 0.95, 0.82), vec3f(0.84, 0.9, 0.97), step(0.33, hv)), vec3f(0.95, 0.87, 0.72), step(0.66, hv));
+          alb *= mix(vec3f(1.0), hue * (0.7 + 0.2 * fract(hv * 7.0)), wear * smoothstep(0.3, 0.6, lum));
           let col = floor(lp.z * 5.0 + own * 40.0); let run = ch3(vec3f(col, own * 17.0, 3.0)); let off = (ch3(vec3f(col, own * 5.0, 9.0)) - 0.5) * 0.5;
           let top = ${f(CRAFT_HULLS.power.sheer)} * (0.8 + 0.4 * run); let streak = step(0.7, run) * smoothstep(top - 0.9 * run, top, lp.y) * (1.0 - smoothstep(0.04, 0.16 + 0.2 * run, abs(fract(lp.z * 5.0 + own * 40.0) - 0.5 - off)));
           let blot = smoothstep(0.5, 0.85, vn3(lp * vec3f(1.3, 2.6, 1.3) + vec3f(own * 31.0)));
@@ -143,7 +146,7 @@ fn litM(v: CV) -> vec3f {
     case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67); rough = 0.6; spK = 0.5;   // cream vinyl
       if (wear > 0.0) {   // marine vinyl after its summers: yellowed cream (some re-covered in a grey), pleats sewn across each cushion with
                           // dirt in the stitching, the tops bleached, a satin sheen left on the bolsters
-        var tone = mix(vec3f(0.66, 0.6, 0.47), vec3f(0.5, 0.47, 0.41), step(0.6, own));
+        var tone = mix(vec3f(0.52, 0.47, 0.37), vec3f(0.4, 0.38, 0.33), step(0.6, own));
         let acc = smoothstep(0.1, 0.12, abs(fract(lp.x * 1.72 + 0.5) - 0.5)) ;   // the cushions' middle panels in the stripe's colour, faded
         tone = mix(mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.33))), 0.4) * 0.8 + vec3f(0.05), tone, mix(1.0, acc, step(0.35, own)));
         let fw = max(fwidth(lp.z) * 9.0, 1e-3); let pleat = (1.0 - smoothstep(0.03, 0.07 + fw, abs(fract(lp.z * 9.0) - 0.5))) * (1.0 - smoothstep(0.25, 0.6, fw));
