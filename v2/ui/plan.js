@@ -14,7 +14,8 @@
 // lake from inside the bay's bar: "route") goes to Sail's own mark instead (offChart(p, reason): ui/sailMark.js place, whose own
 // checks answer for it; drawn on the chart), so a tap on far water still lights the beacon (fix 2026-11-15) as before; land, the
 // shallows and a crowded shore keep the planner's own line.
-//   const plan = mountPlan({ services, cp, flags, clock, chartP, isTouch, say, cruisePick, offChart });
+//   const plan = mountPlan({ services, cp, flags, clock, chartP, isTouch, say, cruisePick, offChart, onAdd });
+//   onAdd(p): a Sail tap added a route point (the navigator took it)
 //   chartplotter onPick: plan.pick(p); each frame before cp.update: plan.update(dt); plan.setMode('sail' | 'cruise')
 import { ensureCourse, createPlanner, courseLine } from '../../src/sail/passagePlan.js';
 import { parseRoute } from '../../src/sail/chart.js';
@@ -25,7 +26,7 @@ const REFUSED = new Set(Object.values(DEST_SAY));
 const FIRST = new Set([courseLine('first', { touch: false }), courseLine('first', { touch: true })]);
 export const planKind = (text) => (REFUSED.has(text) ? 'refuse.plan' : FIRST.has(text) ? 'tip.plan' : 'plan.status');
 
-export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTouch = () => false, say = null, cruisePick = null, offChart = null }) {
+export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTouch = () => false, say = null, cruisePick = null, offChart = null, onAdd = () => {} }) {
   const course = ensureCourse(services);
   const routeFlag = parseRoute(flags.route);   // ?route=x,z;x,z: a route drawn at the start (captures, probes; v1's row)
   if (routeFlag.length) course.setRoute(routeFlag);
@@ -53,7 +54,10 @@ export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTo
   }
   function sailPick(p) {
     if (offChart && !p.strict && (p.op === 'add' || p.op === 'insert')) { const why = noWay(p); if (why) return offChart(p, why); }
-    return planner ? planner.pick(p) : null;
+    if (!planner) return null;
+    const n0 = course.route.length, r = planner.pick(p);
+    if ((p.op === 'add' || p.op === 'insert') && course.route.length > n0) onAdd(p);   // a point added (Sail: NAV takes her there)
+    return r;
   }
   return {
     course, ready,

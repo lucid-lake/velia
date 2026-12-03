@@ -1,8 +1,7 @@
-// Sail's own mark by a double-tap on the water (owner, 2026-11-15: "in sail mode double click the water will also set a target like
-// the cruise mode, difference is the boat will not automatically sail to it";'s mark). The gesture is Cruise's
-// (src/modes/chill/markTap.js DoubleTap: two taps within 350 ms and 24 px, no drag between); the mark only lights the beacon
-// (render/waymark.js): no autopilot, the helm and the sheets stay the player's. A double-tap near the mark clears it; a new one moves
-// it; the beacon's arrival clears it (main.js).
+// Sail's own mark by a double-tap on the water, as Cruise's. The gesture is Cruise's
+// (src/modes/chill/markTap.js DoubleTap: two taps within 350 ms and 24 px, no drag between); the mark lights the beacon
+// (render/waymark.js) and the page turns NAV on for it (onSet; ui/autopilot.js navForPoint), so she heads there at once; a hand on
+// the helm takes her back. A double-tap near the mark clears it; a new one moves it; the beacon's arrival clears it (main.js).
 // It keeps clear of Sail's other gestures: a drag (the look) or a second finger (the camera's pinch) cancels the pair; a tap on an
 // upright phone's lower band (the helm strip and the one-thumb steer zone) never counts; a mouse counts only its main button; the
 // listener is on the canvas only (the bar, the cockpit's DOM and the chart take their own taps).
@@ -26,15 +25,16 @@ export const SAIL_MARK = Object.freeze({
   lowBand: 0.36,    // an upright phone's lower share of the screen: the helm strip and the steer zone (never a mark)
 });
 
-// What the mark says (owner 2026-11-20: the boat does not sail there by itself, so the line says what comes next and NAV
-// pulses once, calm): "Mark set. Click NAV to sail there." ("Tap" on a touch screen); the mark moved says the same; NAV already on
-// follows the new mark by itself
+// What the mark says: NAV on (it turns itself on for a new mark in Sail) "Mark set. NAV is sailing there."; NAV off (it could not
+// turn on) says what comes next and NAV pulses once, calm: "Mark set. Click NAV to sail there." ("Tap" on a touch screen); the mark
+// moved says the same
 export function markLine(was = false, { on = false, touch = false } = {}) {   // on: NAV is on now
   const head = was ? 'Mark moved.' : 'Mark set.';
   return on ? `${head} NAV is sailing there.` : `${head} ${touch ? 'Tap' : 'Click'} NAV to sail there.`;
 }
 
-// nav(): { on, touch } the pilot's state and the hand now (markLine); onSet(navOn): a mark was set or moved (the page pulses NAV once when it is off)
+// nav(): { on, touch } the pilot's state and the hand now (markLine); onSet(navOn): a mark was set or moved: the page turns NAV on for it
+// in Sail (→ true: the line says NAV is sailing there), else pulses NAV once when it is off
 export function createSailMark({ waterAt, depthAt, boat = () => null, active = () => true, say = () => {}, viewport = () => ({ w: globalThis.innerWidth ?? 1280, h: globalThis.innerHeight ?? 720 }), nav = () => ({}), onSet = () => {}, opts = {} } = {}) {
   const K = { ...SAIL_MARK, ...opts };
   const dbl = new DoubleTap();
@@ -79,9 +79,8 @@ export function createSailMark({ waterAt, depthAt, boat = () => null, active = (
       if (!(depthAt(pt.x, pt.z) >= K.minDepthM)) { say('Too shallow there. Mark open water.', 'refuse.mark'); return 'refused'; }
       const was = !!mark;
       api.set(pt.x, pt.z);
-      const n = nav() ?? {};
-      say(line ?? markLine(was, n), 'mark.set');   // 'mark.set': the lean skipper's MUST (it answers the player's own act; leanSkipper.js)
-      onSet(!!n.on);
+      const n = nav() ?? {}, navOn = onSet(!!n.on) === true || !!n.on;   // the page may turn NAV on for the mark (main.js navAuto)
+      say(line ?? markLine(was, { ...n, on: navOn }), 'mark.set');   // 'mark.set': the lean skipper's MUST (it answers the player's own act; leanSkipper.js)
       return was ? 'moved' : 'set';
     },
     attach(canvas) {

@@ -84,7 +84,7 @@ import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
 import { createLeanSkipper, textKind, helmLineAsk } from './leanSkipper.js';
 export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
-import { PILOT_SAY } from './autopilot.js';
+import { PILOT_SAY, navForPoint } from './autopilot.js';
 import { MARINA_ROUTE } from '../sim/sailOut.js';   // Lakeside Marina's mouth (Sail here home)
 import { SAIL_HOME } from '../sim/sailHome.js';
 const HOME_WAIT = SAIL_HOME.waitAt;   // where NAV hands her to the harbour pilot home
@@ -117,16 +117,17 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the mode on screen (v2/cruise: Cruise's passenger UI takes the page while its autopilot sails; Sail's bar, keys, station,
   // hints and legend step aside, as v1's Cruise mounts none of them until the hand-over)
   let mode = 'sail';
-  // an anchorage picked on a chart: NAV sails her to the mark just set (Sail only: not a race, not Cruise, whose own autopilot sails);
-  // NAV already on takes the new mark up by itself (ui/autopilot.js update)
-  // the mark's nudge (owner 2026-11-20: NAV does not start itself): the line says what comes next and NAV pulses once, calm,
-  // when it is off; a pulse waits while the menu or the chart covers the cockpit
+  // a point added (the double-tap mark, a chart target or anchorage, a plan route point): NAV turns itself on and sails her there
+  // (ui/autopilot.js navForPoint: Sail only, not a race, not Cruise, whose own autopilot sails, not as Tessie); NAV already on takes the
+  // new point up by itself (ui/autopilot.js update). Where it does not turn on, the mark's nudge stays: the line says what comes next
+  // and NAV pulses once, calm, when it is off; a pulse waits while the menu or the chart covers the cockpit
   const navNow = () => ({ on: !!services.get('pilot')?.engaged, touch: !!services.get('modality')?.touch });
   let navPulseWait = false;
   const pulseNav = () => { navPulseWait = true; };
   services.provide('navPulse', pulseNav);
   services.provide('introHold', () => !!world.sailOut?.()?.holding);   // the first sail's intro waits while the marina's pilot is about to cast off or motors her out (src/ui/firstSailGuide.js holdIntro)
-  const navToMark = () => { const pl = services.get('pilot'); if (mode === 'sail' && !world.raceOn?.() && pl && pl.mode === 'off') pl.auto(); };
+  const navToMark = () => navForPoint({ pilot: services.get('pilot'), sailing: mode === 'sail', race: !!world.raceOn?.(), played: !!services.get('played')?.played });
+  services.provide('navAuto', navToMark);   // main.js: the double-tap mark (ui/sailMark.js onSet)
   const sailing = () => mode === 'sail';
 
   // the wind level (controllers/sail.js setLevel): set on the open bay, blown in over ≈ 25 s
@@ -240,7 +241,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const planLoad = () => (planP ??= Promise.all([import('./plan.js'), import('./planChart.js')]).then(([{ mountPlan }, { loadPlanChart }]) => {
       plan = mountPlan({ services, cp, flags, clock, chartP: loadPlanChart(), isTouch: () => document.documentElement.dataset.input === 'touch',
         cruisePick: (p) => services.get('cruisePick')?.(p) ?? null,   // Cruise's mark from the chart (v2/cruise/index.js)
-        offChart: (p, why) => world.sailMark?.()?.place(p, { line: why === 'route' ? 'No safe course there, so no route. The mark is lit.' : 'Past my chart, so no course. The mark is lit: sail to the light.' }) ?? null });   // Sail's mark (main.js: the beacon on it; drawn on the chart)
+        offChart: (p, why) => world.sailMark?.()?.place(p, { line: why === 'route' ? 'No safe course there, so no route. The mark is lit.' : 'Past my chart, so no course. The mark is lit: sail to the light.' }) ?? null,   // Sail's mark (main.js: the beacon on it; drawn on the chart)
+        onAdd: () => navToMark() });   // a route point added: NAV takes her there
       plan.setMode(mode);
       return plan.ready;
     }).catch((e) => { console.error(e); return null; }));
@@ -336,11 +338,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let wakeStore = null, wakeRow = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
     const sailPlan = () => (mode === 'cruise' ? null : getPlan());   // the passage plan (Cruise has none on the map)
-    // line: a string, or null for the mark's own (markLine: "Mark set. Click NAV to sail there."), then NAV pulses once if it is off
+    // line: a string, or null for the mark's own (markLine: "Mark set. NAV is sailing there."); NAV turns itself on (navToMark), and
+    // where it cannot (Cruise, a race) the line says "Click NAV" and NAV pulses once
     const markAt = (p, line, { name = '' } = {}) => {
       const m = world.sailMark?.(); if (!m) return { ok: false, why: 'unknown' };
-      const was = !!m.mark, n = navNow(); m.set(p.x, p.z);
-      hint.flash?.(line ?? `${name}${markLine(was, n)}`, { secs: 5, kind: line ? 'chart.target' : 'mark.set' }); if (!line && !n.on) pulseNav(); used(); return { ok: true };
+      const was = !!m.mark, n0 = navNow(); m.set(p.x, p.z);
+      const on = n0.on || navToMark(), n = { ...n0, on };
+      hint.flash?.(line ?? `${name}${markLine(was, n)}`, { secs: 5, kind: line ? 'chart.target' : 'mark.set' }); if (!line && !on) pulseNav(); used(); return { ok: true };
     };
     // the open water's card on the live chart (owner, 2026-11-18: "I can no longer set a target on the map"): the depth from the terrain;
     // Set as target is Sail's mark (the beacon, NAV) after the mark's own rule (2 m of water); Add waypoint, Set course and Clear route
@@ -566,6 +570,16 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     say: (text, kind) => services.get('hint')?.flash?.(text, { secs: 4, kind }) });
   // the pilot's lines: "Plotting a course" is a status (the lean skipper drops it); anything else is a refusal that says why (MUST)
   const pilotSay = (t) => services.get('hint')?.flash?.(t, { secs: 4, kind: t === PILOT_SAY.plotting ? 'pilot.plotting' : 'refuse.pilot' });
+  // NAV starts to beat up to a new point: one line on the skipper's row (why she bears away onto a board), 'nav.beat' as the tip;
+  // the point's words: a place's name, a route point's number ("point 2"), else "the mark"
+  const pilotNote = (t) => services.get('hint')?.flash?.(t, { secs: 4, kind: 'nav.beat' });
+  const pointLabel = (tg) => {
+    const wp = /^WP\s*(\d+)/.exec(tg?.name ?? '');   // the set course's waypoint ("WP 2 · 3", src/ui/passage.js)
+    if (wp) return `point ${wp[1]}`;
+    if (tg?.name) return tg.name;
+    const r = services.get('course')?.route ?? [], i = r.findIndex((w) => Math.round(w.x) === Math.round(tg?.x) && Math.round(w.z) === Math.round(tg?.z));
+    return i >= 0 ? `point ${i + 1}` : 'the mark';
+  };
   let station = null, panel = null, proRecess = null, tackBtn = null, throttle = null, thrWord = null, thumb = null, flat = null;
   let controlTips = null;   // the cockpit's pills (ui/controlTips.js): mounted with the station
   // the station waits for the cockpit's asset (streamed beside the first frame); the rig's GPU half is the cockpit's
@@ -608,7 +622,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // target (world.autoNav: sim/autoNav.js); the round key is the assist (ui/assist.js: the auto-tack or gybe, FREE out of irons, REFLOAT
   // aground; the coaming's TACK button is gone: the bake's tackOff)
   assist = makeAssist(); services.provide('assist', assist);
-  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
+  pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, note: pilotNote, label: pointLabel, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
   apHead = station ? createHelmHud({ el: station.apHud, pilot, assist, onUse: () => used() }) : null;
   // (the navigator loads at the first AUTO with a target:; pilot.load() still asks for it at once, for a probe)
   services.provide('pilot', pilot); services.provide('apHud', apHead);
@@ -656,7 +670,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('tackBtn', tackBtn);
     assist = makeAssist(); services.provide('assist', assist);
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
-    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
+    pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, note: pilotNote, label: pointLabel, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
