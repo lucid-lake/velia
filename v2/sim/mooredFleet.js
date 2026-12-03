@@ -11,7 +11,7 @@
 //   (her bearing from it eases toward downwind and sheers either side, her own period: v2/sim/anchoredBoats.js's rule, a short pennant);
 //   both ride the drawn water: her heave the mean under her ends and sides, her pitch and roll a share of its slope.
 // Pure: no DOM, no GPU; deterministic (the hash, the sim clock).
-//   planFleet({ harbour, piers, moorings, heightAt }) → [{ x, z, heading (deg, a slip; null: a buoy), kind, scale, hull, stripe, cover, phase, src }]
+//   planFleet({ harbour, piers, moorings, heightAt, keepOut: [{ pts, m }] (a lane kept clear: the paddle-wheeler's) }) → [{ x, z, heading (deg, a slip; null: a buoy), kind, scale, hull, stripe, cover, phase, src }]
 //   const F = createMooredFleet(rows)   F.step(dt, t, windFromDeg)   F.pose(i, waterAt, out) → out { x, y, z, yaw, pitch, roll }
 //   F.near(eye, max, out) → indices of the boats within max of the eye
 const DEG = Math.PI / 180;
@@ -46,7 +46,7 @@ export const MOORED = Object.freeze({
   skiRun: Object.freeze({ box: Object.freeze([12180, 12260, 280, 445]), pitchM: 3.4, pierHalfM: 0.63, gapM: 0.55, minLenM: 4, minDepthM: 1.0 }),
   // Lakeside Marina's wall rows: the plan's slips off the crib (dock −1) deep enough for a boat; the crib's half width (its crest)
   lakeside: Object.freeze({ cribHalfM: 1.2, gapM: 0.6 }),
-  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4 }),
+  buoy: Object.freeze({ minDepthM: 1.2, pennantM: 2.4, laneM: 45 }),   // laneM: a buoy this near the paddle-wheeler's route is left out (her 46 m hull and a boat's swing)
   // the swing (v2/sim/anchoredBoats.js's rule): toward downwind with tauS, a sheer either side over its own period
   tauS: 22, sheerDeg: 14, sheerS: Object.freeze([46, 72]),
   // the ride on the drawn water: the share of its slope she follows (a heavy hull averages the short waves)
@@ -66,7 +66,7 @@ function dress(k, kind, src) {
 
 // the plan (pure): harbour: the Lakeside plan; piers: the piers file's segments [[ax, az, bx, bz, w, kind]] and its kinds; moorings:
 // [[x, z, 'Boat' | 'PWC']] (world m); heightAt(x, z): the lake bed (m, negative under water)
-export function planFleet({ harbour = null, piers = null, moorings = [], heightAt }) {
+export function planFleet({ harbour = null, piers = null, moorings = [], heightAt, keepOut = [] }) {
   const out = [], placed = [];
   let k = 0;
   const clearOf = (x, z, r) => placed.every((p) => Math.hypot(p[0] - x, p[1] - z) > r + p[2]);
@@ -113,9 +113,10 @@ export function planFleet({ harbour = null, piers = null, moorings = [], heightA
     }
   }
   // the buoy fields: a boat on most boat buoys (drawn with her ball), the rest an empty ball
+  const kept = (x, z) => keepOut.every(({ pts, m }) => { for (let j = 0; j + 1 < pts.length; j++) if (segD(x, z, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) < m) return false; return true; });
   for (const [bx, bz, type] of moorings) {
     const i = k++;
-    if (heightAt(bx, bz) > -MOORED.buoy.minDepthM) continue;
+    if (heightAt(bx, bz) > -MOORED.buoy.minDepthM || !kept(bx, bz)) continue;
     const boat = type === 'Boat' && hashM(i, 1) < MOORED.buoyFill;
     const kind = boat ? pick(MOORED.buoyMix, hashM(i, 2)) : 'ball';
     out.push({ x: +bx.toFixed(2), z: +bz.toFixed(2), heading: null, ...dress(i, kind, 'buoy') });

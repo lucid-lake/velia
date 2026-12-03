@@ -215,6 +215,23 @@ const HELI = {
   hook: (h) => ({ heli: h }),
 };
 
+// the moored fleet's hulls near the eye (v2/sim/mooredBodies.js near): the traffic keeps clear of them as of a boat at anchor; read
+// twice a second (they barely move), the same list for every tick between
+export const MOORED_KEEP = Object.freeze({ rangeM: 1500, everyS: 0.5, hullM: 14, ballM: 6 });
+const mooredSeen = (c, side, t) => {
+  const MB = c.mooredBodies, eye = c.eye;
+  if (!MB || !eye) return side.moored ?? (side.moored = []);
+  if (!side.moored || t - (side.mooredT ?? -1e9) > MOORED_KEEP.everyS || t < side.mooredT) { side.mooredT = t; side.moored = MB.near(eye[0], eye[2], MOORED_KEEP.rangeM, []).map((e) => ({ x: e.x, z: e.z, heading: e.heading, m: e.kind === 'ball' ? MOORED_KEEP.ballM : MOORED_KEEP.hullM })); }
+  return side.moored;
+};
+// the moored fleet as Tessie sees it (v2/sim/tessieHits.js 'still': never a target, held off near the surface, passed under when deep)
+const MOORED_TESS = new WeakMap();
+const mooredTess = (c) => {
+  const MB = c.mooredBodies; if (!MB) return null;
+  let T = MOORED_TESS.get(MB);
+  if (!T) { const list = []; T = { targets: () => { const e = c.eye; if (!e) return []; MB.near(e[0], e[2], 400, list); return list.map((q) => ({ id: `m:${q.i}`, kind: 'still', x: q.x, z: q.z, heading: q.heading, L: q.L, B: q.B, u: 0 })); } }; MOORED_TESS.set(MB, T); }
+  return T;
+};
 // South Lake's power traffic (phase C; living/powerBoats.js, living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski
 // off Ski Run on the busy lake's rules, made only for a start in their region (the region's level loaded: a bay start makes nothing);
 // one pipeline, an instanced draw per kind and LOD; their wakes in the paddle-wheeler's vessels' map (their own when she has none);
@@ -240,6 +257,7 @@ const POWER_BOATS = {
         const L = c.plugins.get('busy'); if (L?.active) for (const b of L.liveBoats) { const q = b.phys.state; put(q.x, q.z, q.heading, Math.max(0, q.u ?? 0), A.boatM); }
         const K = c.plugins.get('kayaks'); if (K?.fleet && (t - side.kayT > 0.5 || !side.kay)) { side.kayT = t; side.kay = K.fleet.marks(); }
         if (side.kay) for (const k of side.kay) put(k.x, k.z, k.heading ?? 0, 1.2, A.kayakM);
+        for (const q of mooredSeen(c, side, t)) put(q.x, q.z, q.heading, 0, q.m);   // the moored fleet: kept clear
         p.post(st, dt, t, { hour: c.clock.hour, race: !!c.regatta?.on, others });
       });
     },
@@ -437,6 +455,7 @@ const BUSY_LAKE = {
         const K = c.plugins.get('kayaks'); if (K?.fleet && (t - s.kayT > 0.5 || !s.kay)) { s.kayT = t; s.kay = K.fleet.marks(); }   // the kayakers (the regions' and v1's), read twice a second
         if (s.kay) for (const k of s.kay) otherAt(nO++, k.x, k.z, k.heading ?? 0, 1.2, BUSY.avoid.kayakM);
         if (K?.sup) for (const m of K.sup.marks()) otherAt(nO++, m.x, m.z, m.heading, 0.85, BUSY.avoid.kayakM);   // the paddleboarders: kept clear as the kayakers are
+        for (const q of mooredSeen(c, s, t)) otherAt(nO++, q.x, q.z, q.heading, 0, q.m);   // the moored fleet: kept clear as a boat at anchor
         { const th = c.player.threat(); if (th) otherAt(nO++, th.x, th.z, th.heading, th.u, th.m, th.seeM); }   // the played thing (Tessie): the boats bear away from it once they see it
         busy.post(st, dt, t, bc);
         if (T?.setOthers) { states.length = 0; if (busy.active) for (const b of busy.boats) if (b.live) states.push(b.phys.state); if (PW?.routed) states.push(PW.boat); T.setOthers(states); }   // the glass boat yields to the paddle-wheeler too
@@ -532,7 +551,7 @@ export const TESSIE = {
       c.activities.maker('tessie', (mod) => {
       side.play = mod.createTessiePlayer({ plugin: t, B, depthAt: (x, z) => -terrain.field.height(x, z),
         busy: () => plugins.get('busy'), tour: () => plugins.get('tour')?.sim ?? null, kayaks: () => plugins.get('kayaks')?.fleet ?? null, sups: () => plugins.get('kayaks')?.sup ?? null,
-        traffic: () => [plugins.get('paddle')?.sim ?? null, plugins.get('power')?.sim ?? null].filter(Boolean),   // South Lake: the paddle-wheeler, the runabouts, the jet ski
+        traffic: () => [plugins.get('paddle')?.sim ?? null, plugins.get('power')?.sim ?? null, mooredTess(c)].filter(Boolean),   // + the moored fleet: 'still' hulls (never a target; she never swims through one near the surface)   // South Lake: the paddle-wheeler, the runabouts, the jet ski
         anchored: () => plugins.get('anchored') ?? null, chatter: () => c.flags?.chatter !== false,   // the RPG, phase 6: the boats at anchor as targets; the lookout's lines under ?chatter
         birthplaces: { moveTo: (id) => c.birthplaces?.moveTo(id) ?? Promise.resolve({ ok: false, why: 'unknown' }) },
         veil: (op, secs) => c.sea?.hooks?.veil?.(op, secs), canvas, mode: () => c.modeNow(), race: () => !!c.regatta?.on, knocked: () => !!c.kdGame && c.kdGame.state !== 'sailing',

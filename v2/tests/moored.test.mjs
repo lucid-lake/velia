@@ -120,3 +120,76 @@ test('the meshes: every kind near and far, finite, the waterline at y 0, a light
     if (k === 'wake') assert.ok(y1 > 2.6, 'the tower');
   }
 });
+
+// ---- the bodies (v2/sim/mooredBodies.js): the player's hull against the moored fleet ----
+import { createMooredBodies, MOORED_BODY } from '../sim/mooredBodies.js';
+import { OUTLINE_POLY, outlineDistance, toBody } from '../../src/sim/race/contact.js';
+import { createPowerTraffic, POWER } from '../living/powerTraffic.js';
+import { trafficOf } from '../sim/regions.js';
+import { MOORED_KEEP } from '../living/lakePlugins.js';
+
+// her hull's least gap to the body's circles (negative: inside)
+const gapTo = (MB, i, S) => { let g = Infinity; for (const c of MB.circles(i)) { const [bx, by] = toBody(S, c[0], c[1]); g = Math.min(g, outlineDistance(bx, by).d - c[2]); } return g; };
+// a straight run at u m/s from (x0, z0) on heading h for s seconds at 60 Hz (the channel buoys' test's integrator), then she coasts
+function runAt(MB, i, { x0, z0, h, u, s = 30 }) {
+  const S = { x: x0, z: z0, heading: h, u, v: 0, yawRate: 0 };
+  let worst = Infinity, maxOff = 0, maxYaw = 0, maxRoll = 0, uMin = u;
+  for (let k = 0, t = 0; k < 60 * s; k++, t += 1 / 60) {
+    const dt = 1 / 60, sh = Math.sin(S.heading), ch = Math.cos(S.heading);
+    S.x += (S.u * sh + S.v * ch) * dt; S.z += (-S.u * ch + S.v * sh) * dt; S.heading += S.yawRate * dt;
+    if (k > 60 * 8) { S.u *= 0.97; S.v *= 0.97; S.yawRate *= 0.97; }
+    MB.post(S, dt, t);
+    worst = Math.min(worst, gapTo(MB, i, S)); const o = MB.offset(i, {});
+    maxOff = Math.max(maxOff, Math.hypot(o.ox, o.oz)); maxYaw = Math.max(maxYaw, Math.abs(o.yaw)); maxRoll = Math.max(maxRoll, Math.abs(o.roll)); if (k < 60 * 8) uMin = Math.min(uMin, S.u);
+  }
+  return { S, worst, maxOff, maxYaw, maxRoll, uMin, end: MB.offset(i, {}) };
+}
+
+test('a slip boat hit broadside at 6 kn: she never passes through, loses way, one thud; the boat gives on her lines, turns and rocks a little, and settles', () => {
+  const r = ROWS.find((q) => q.heading != null && q.kind === 'bowrider'), F = createMooredFleet([r]), i = 0, bumps = [];   // her alone (her neighbours aside)
+  const MB = createMooredBodies(F, { onBump: (e) => bumps.push(e) });
+  const h = r.heading * DEG, sx = Math.cos(h), sz = Math.sin(h);   // her starboard side: come at it from 18 m off, square to her
+  const run = runAt(MB, i, { x0: r.x + sx * 18 - Math.sin(h) * 0.8, z0: r.z + sz * 18 + Math.cos(h) * 0.8, h: Math.atan2(-sx, sz), u: 6 * 0.514444 });
+  assert.ok(run.worst > -0.06, `never inside her (${run.worst.toFixed(3)} m)`);
+  assert.equal(bumps.length, 1, 'one thud'); assert.ok(bumps[0].speed > 0.3);
+  assert.ok(run.uMin < 2.6, `she lost way (${run.uMin.toFixed(2)} m/s from 3.09)`);
+  assert.ok(run.maxOff > 0.1 && run.maxOff <= MOORED_BODY.slip.maxOff + 1e-6, `shoved ${run.maxOff.toFixed(2)} m, at most her lines' give`);
+  assert.ok(run.maxRoll > 0.005 && run.maxRoll <= MOORED_BODY.roll.max + 1e-9, `rocked ${(run.maxRoll / DEG).toFixed(1)}°`);
+  assert.ok(Math.hypot(run.end.ox, run.end.oz) < 0.05 && Math.abs(run.end.roll) < 0.01, 'back at rest in her slip');
+});
+
+test('a buoy boat and an empty ball rammed at 6 kn: no pass-through; she swings on her pennant; the ball is shoved and comes back', () => {
+  const F = createMooredFleet(ROWS); F.step(0, 0, () => 200);
+  const i = ROWS.findIndex((r) => r.heading == null && r.kind === 'cruiser'), MB = createMooredBodies(F);
+  const p = F.pose(i, () => 0, {}), hd = -p.yaw;   // from astern of her, along her line
+  const run = runAt(MB, i, { x0: p.x - Math.sin(hd) * 22 + Math.cos(hd) * 0.6, z0: p.z + Math.cos(hd) * 22 + Math.sin(hd) * 0.6, h: hd, u: 6 * 0.514444 });
+  assert.ok(run.worst > -0.06, `never inside her (${run.worst.toFixed(3)} m)`);
+  assert.ok(run.maxOff > 0.1 && run.maxOff <= MOORED_BODY.buoy.maxOff + 1e-6, `swung ${run.maxOff.toFixed(2)} m`);
+  const j = ROWS.findIndex((r) => r.kind === 'ball'), q = ROWS[j], MB2 = createMooredBodies(F);
+  const run2 = runAt(MB2, j, { x0: q.x + 0.3, z0: q.z + 16, h: 0, u: 6 * 0.514444 });
+  assert.ok(run2.worst > -0.06 && run2.maxOff > 0.2, `the ball: ${run2.worst.toFixed(3)} m, shoved ${run2.maxOff.toFixed(2)} m`);
+});
+
+test('the broadphase: a tick looks only at the bodies near her hull, and only the bumped ones are stepped', () => {
+  const F = createMooredFleet(ROWS), MB = createMooredBodies(F);
+  MB.post({ x: 11800, z: -875, heading: 0, u: 3, v: 0, yawRate: 0 }, 1 / 60, 0);   // the Ski Run start: open water
+  assert.equal(MB.stats.candidates, 0); assert.equal(MB.active, 0);
+  MB.post({ x: 11330, z: 360, heading: 0, u: 3, v: 0, yawRate: 0 }, 1 / 60, 0);    // inside the densest buoy field
+  assert.ok(MB.stats.candidates > 0 && MB.stats.candidates < 40, `${MB.stats.candidates} candidates of ${ROWS.length}`);
+  const near = MB.near(11330, 360, 60); assert.ok(near.length > 2 && near.every((e) => Math.hypot(e.x - 11330, e.z - 360) <= 60));
+});
+
+test('the traffic keeps clear: a runabout aimed at a moored hull bends round a hull laid on her free course (its keep-clear entry)', () => {
+  const WATERS = read('src/waters/tahoe-emerald.json'), row = trafficOf(WATERS).find((r) => r.id === 'runabout-b'), KN = 0.514444;
+  const run = (withMoored) => {
+    const T = createPowerTraffic({ rows: [row], seed: 1, hour: 15, depthAt: () => 30 }), b = T.boats[0];
+    Object.assign(b, { s: 2500, x: 9800, z: -350, heading: Math.atan2(1200, -100), v: 20 * KN });
+    let gap = Infinity; const path = [];
+    for (let k = 0; k < 20 * 40; k++) { T.post(null, 0.05, k * 0.05, { hour: 15, others: withMoored ? [withMoored] : [] }); path.push([b.x, b.z]); if (withMoored) gap = Math.min(gap, Math.hypot(b.x - withMoored.x, b.z - withMoored.z)); }
+    return { gap, path };
+  };
+  const free = run(null), at = free.path[20 * 20];   // a hull laid on her free course, 20 s on
+  const m = { x: at[0], z: at[1], heading: 0, u: 0, m: MOORED_KEEP.hullM };
+  const withIt = run(m).gap;
+  assert.ok(withIt > 10, `kept clear by ${withIt.toFixed(1)} m`);
+});

@@ -4,7 +4,7 @@
 // and cover colours. Gelcoat is matte with a gentle sheen (no plastic glow), off-white; the stripe band per kind; a faint scum line
 // at the waterline; nothing under it is drawn (the water covers it).
 //   const MC = createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, rows, ready })   ready(): its group built
-//   MC.update({ eye, viewProj, t, dt, windFromDeg, waterAt })   once a frame
+//   MC.update({ eye, viewProj, t, dt, windFromDeg, waterAt, bodies })   once a frame (bodies: v2/sim/mooredBodies.js, a bump's give)
 //   MC.draw(pass, c)                                          before the water (the boats' order)
 import { COMMON } from './kayaks.js';
 import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, LOD_M, DIMS, RIG } from './mooredCraftMesh.js';
@@ -109,7 +109,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
   const stats = { rows: rows.length, boats: fleet.stats.boats, balls: fleet.stats.balls, near: 0, shown: 0, culled: 0, calls: 0, triangles: 0, groups: {}, tier, updateUs: 0 };
   const cols = rows.map((r) => ({ hull: lin(PALETTE.hull[r.hull] ?? PALETTE.hull[0]), stripe: lin(PALETTE.stripe[r.stripe] ?? PALETTE.stripe[0]), cover: lin(PALETTE.cover[r.cover] ?? PALETTE.cover[0]) }));
   const lods = new Uint8Array(rows.length);   // 0 near, 1 far (last frame's, for the hysteresis)
-  const planes = new Float64Array(24), idx = [], pose = {}, rowsTmp = new Float32Array(12), flatAt = () => 0;
+  const planes = new Float64Array(24), idx = [], pose = {}, off = {}, rowsTmp = new Float32Array(12), flatAt = () => 0;
   const buckets = MOORED_KINDS.flatMap((k) => ['near', 'far'].map((l) => ({ key: `${k}-${l}`, list: [] })));
   const bucketOf = (kind, lod) => buckets[MOORED_KINDS.indexOf(kind) * 2 + (lod === 'near' ? 0 : 1)];
   const groups = [];
@@ -125,7 +125,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
     inst[o + 16] = c.stripe[0]; inst[o + 17] = c.stripe[1]; inst[o + 18] = c.stripe[2]; inst[o + 19] = D.stripe[0];
     inst[o + 20] = c.cover[0]; inst[o + 21] = c.cover[1]; inst[o + 22] = c.cover[2]; inst[o + 23] = D.stripe[1];
   }
-  function update({ eye, viewProj = null, t = 0, dt = 0, windFromDeg = () => 225, waterAt = flatAt, on = true } = {}) {
+  function update({ eye, viewProj = null, t = 0, dt = 0, windFromDeg = () => 225, waterAt = flatAt, on = true, bodies = null } = {}) {
     const t0 = now();
     groups.length = 0; stats.groups = {}; stats.shown = 0; stats.culled = 0;
     if (!on || !rows.length || !eye) { stats.near = 0; return; }
@@ -155,6 +155,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
           put(n++, 'ball', i, pose, 1); continue;
         }
         fleet.pose(i, ride ? waterAt : flatAt, pose);
+        if (bodies?.active) { const o = bodies.offset(i, off); pose.x += o.ox; pose.z += o.oz; pose.yaw -= o.yaw; pose.roll += o.roll; }   // a bump's give on her lines (v2/sim/mooredBodies.js)
         if (!Number.isFinite(pose.y)) { pose.y = 0; pose.pitch = 0; pose.roll = 0; }
         put(n++, kind, i, pose, kind === 'ball' ? 1 : r.scale);
       }

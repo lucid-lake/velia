@@ -2,7 +2,8 @@
 //   node tools/v2-moored-pack.mjs [--check]
 // Inputs: Lakeside Marina's plan (v2/assets/towns/harbour.json: its wall rows' slips), the piers (v2/assets/towns/piers.json: Ski Run
 // Marina's), the buoys (data/geo/south-moorings.json: the 2016 survey of every buoy on the lake, TRPA's Tahoe Open Data) projected
-// into the world frame as the towns are, and the lake bed (the terrain's full sampler) for the depths.
+// into the world frame as the towns are, the lake bed (the terrain's full sampler) for the depths, and the paddle-wheeler's route (its
+// lane kept clear of the buoy boats).
 // Output: v2/assets/towns/moored.json { v, note, boats: [[x, z, heading | -1, kind, scale, hull, stripe, cover, phase]] }.
 // --check (and v2/tests/moored.test.mjs) compares a fresh plan with the shipped file.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,8 +20,11 @@ export async function mooredInputs() {
   const { loadTerrain, makeSampler } = await import('../src/sim/terrain-data.js');
   const g = makeGeo(CURRENT_WATERS), S = makeSampler(await loadTerrain('full'));
   const read = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf8'));
+  const { trafficOf } = await import('../v2/sim/regions.js');
+  const { MOORED } = await import('../v2/sim/mooredFleet.js');
+  const keepOut = trafficOf(CURRENT_WATERS).filter((r) => r.kind === 'paddle').map((r) => ({ pts: r.route.map((q) => (Array.isArray(q) ? q : q.at)), m: MOORED.buoy.laneM }));   // the paddle-wheeler's lane
   const moorings = read('data/geo/south-moorings.json').points.map(([lat, lon, type]) => [...g.lonLatToWorld(lon, lat), type]);
-  return { harbour: read('v2/assets/towns/harbour.json'), piers: read('v2/assets/towns/piers.json'), moorings, heightAt: S.height };
+  return { harbour: read('v2/assets/towns/harbour.json'), piers: read('v2/assets/towns/piers.json'), moorings, heightAt: S.height, keepOut };
 }
 
 export async function packMoored(I = null) {
