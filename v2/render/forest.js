@@ -906,7 +906,7 @@ fn crownToSun(bp: vec3f, su: vec3f, layer: u32) -> f32 {
   for (var i = 1; i <= ${NEAR_LIGHT.steps}; i++) {
     let q = bp + su * (f32(i) * ${f(NEAR_LIGHT.step)});
     let cr = E.x * pow(max(0.02, 1.0 - q.y / 1.015), E.y) + 0.014;
-    od += smoothstep(1.15, 0.75, length(q.xz) / cr) * step(E.z - 0.03, q.y) * step(q.y, 1.0);
+    od += (1.0 - smoothstep(0.75, 1.15, length(q.xz) / cr)) * step(E.z - 0.03, q.y) * step(q.y, 1.0);
   }
   return exp(-od * ${f(NEAR_LIGHT.step)} * ${f(NEAR_LIGHT.k)} * E.w);
 }
