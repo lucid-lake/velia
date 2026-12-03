@@ -73,8 +73,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   // a start on another level reloads the page (main.js reloadForPick): the map's pending destination rides across it (main.js DEST_KEY)
   try { const ss = win.sessionStorage, v = JSON.parse(ss?.getItem(DEST_KEY) ?? 'null'); ss?.removeItem(DEST_KEY); if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) chart.carryDest?.({ x: v.x, z: v.z, name: String(v.name ?? '') }); } catch { /* blocked */ }
   // the panel's float plan: the ledger rows, the conditions plate, the art (desktop and tablet; the phone card keeps layout A)
-  const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, onLens: (b, o) => pickLens(b, o), route: () => sources.route?.() ?? null, boatAt: rawBoat });   // showTessie: feature('playTessie').on; deepAt: her deep pins
-  chart.on?.('action', () => plan?.paint?.());   // a card's route action shows in the panel's list at once
+  const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, onLens: (b, o) => pickLens(b, o) });   // showTessie: feature('playTessie').on; deepAt: her deep pins
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
   const fact = mountChartFact(box ? (card() ?? host) : host, { doc, date: factDate });

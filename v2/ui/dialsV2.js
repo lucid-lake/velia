@@ -118,9 +118,11 @@ export function shoreArcs(heightAt, x, z, { n = 24, reach = DIALS_V2.shoreReachM
   return out;
 }
 
-// the Chart's foot row for the nearest place: a short birthplace name, else its kind; PRO adds the bearing (and the label shortens)
+// the Chart's foot row for the nearest place: a short birthplace name, else its kind; PRO adds the bearing (and the label shortens).
+// A route under way (n.leg: the leg's number): "Leg 3", the distance and the bearing to its stop, PRO or not
 export function poiRow(n, pro = false) {
   if (!n) return null;
+  if (n.leg) return { ...n, name: '', label: `Leg ${n.leg}`, dText: nmText(n.dM), bText: ` ${String(Math.round(n.brgDeg) % 360).padStart(3, '0')}°` };
   const named = n.kind === 'birthplace' && n.name && n.name.length <= 14;
   const nm = named ? n.name : DIALS_V2.poiKinds[n.kind];
   return { ...n, name: named ? '' : n.name, label: pro && !named ? (DIALS_V2.poiShort[n.kind] ?? nm) : nm, dText: nmText(n.dM),
