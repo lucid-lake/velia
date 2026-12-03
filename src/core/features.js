@@ -383,12 +383,12 @@ export const POLICIES = Object.freeze({
   phoneClouds: { fixed: true, axes: 'form', aliases: '?phoneclouds=full|off, ?profile=form:phone',
     why: 'the clouds (the live march into the sky key: 5 compute pipelines, about 15 MB of textures) on a tablet or a desktop; a phone\'s sky stays clear',
     tier: (p, c) => (c.flags.phoneclouds === 'full' ? 'full' : c.flags.phoneclouds === 'off' ? 'off' : phoneOnly(p, c) ? 'off' : 'full') },
-  // owner, 2026-12-03: "note on phone no need to have the photo button and function at all": Photo (the top bar's button after Full, the P
-  // key, src/ui/photo.js's clean frame saved as a PNG) in Sail and in Cruise on a tablet or a desktop; a phone has no button and no function
+  // Photo (the top bar's button after Full, the P key, src/ui/photo.js's clean frame saved as a PNG) in Sail and in Cruise on a tablet or
+  // a desktop; a phone has no button and no function
   photo: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
     why: 'Photo (a clean frame saved as a PNG: the top bar\'s button after Full, the P key) in Sail and Cruise on a tablet or a desktop; a phone has neither the button nor the function',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
-  // owner, 2026-12-03: the Action camera is a sports camera: spray that reaches its lens leaves drops on the glass (render/weatherLook.js
+  // The Action camera is a sports camera: spray that reaches its lens leaves drops on the glass (render/weatherLook.js
   // lensRain in the plain composite too, fed by v2/sim/actionCam.js lensSpray). Its code is in the composite's every variant, so a phone
   // and L2-L3 never build it
   lensSpray: { fixed: true, axes: 'form, gpu', aliases: '?profile=form:phone (off)',

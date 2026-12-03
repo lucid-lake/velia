@@ -307,7 +307,7 @@ test('the six devices: the near trees (meshes on a desktop or a tablet at L0-L1,
   assert.equal(make('iphoneTurned', 0, { flags: { neartrees: '1' } }).f.feature('nearTrees').tier, 'mesh', '?neartrees=1');
 });
 
-// owner, 2026-12-03: "note on phone no need to have the photo button and function at all" (Sail and Cruise); the Action camera's spray drops
+// Photo (Sail and Cruise) is off on a phone; the Action camera's spray drops
 test('photo: a desktop and a tablet have the button and the P key (any GPU level); a phone has neither, in a capture too', () => {
   for (const dev of ['desktop', 'smallDesktop', 'touchLaptop', 'ipadTrackpad']) for (const lvl of [0, 1, 2, 3]) assert.equal(make(dev, lvl).f.feature('photo').tier, 'on', `${dev} L${lvl}`);
   for (const dev of ['iphoneTurned', 'androidSideways']) for (const lvl of [0, 1, 2, 3]) assert.equal(make(dev, lvl).f.feature('photo').tier, 'off', `${dev} L${lvl}`);

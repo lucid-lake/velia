@@ -710,7 +710,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the top bar: Menu · Full │ the activity │ Cruise ⇄ │ the camera ▾ │ Conditions
   const shot = createPhotoShot({ afterFrame, canvas, name: () => photoName(null, clock.hour), share: () => isCoarse() });
   mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
-    photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise (owner, 2026-12-03); a phone has none
+    photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise; a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
