@@ -47,11 +47,13 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
   const pillEl = document.createElement('div'); pillEl.className = 'lkc-rt'; pillEl.hidden = true; pillEl.setAttribute('role', 'group'); pillEl.setAttribute('aria-label', 'Route');
   // on touch the pill is compact: the count and the distance, and the two actions as icons (a bow's triangle, a cross), each 44 px,
   // their words kept as the buttons' and the totals' accessible names
-  pillEl.innerHTML = '<span class="t" role="status"></span><button type="button" class="go" data-ra="go" aria-label="Sail route"></button><button type="button" data-ra="clear" aria-label="Clear route"></button>';
+  pillEl.innerHTML = '<span class="t" role="status"></span><button type="button" class="go" data-ra="go" aria-label="Sail route"></button>'
+    + '<button type="button" data-ra="clear" aria-label="Clear route"></button>';
   el.appendChild(pillEl);
   const pillT = pillEl.querySelector('.t'), pillGo = pillEl.querySelector('.go'), pillClr = pillEl.querySelector('[data-ra=clear]');
   // the buttons' faces: words, or on touch the icons (sized inline: the page's own svg rule outranks a class rule)
-  const ICON = (d, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" style="display:block;width:20px;height:20px;fill:${fill};stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="${d}"/></svg>`;
+  const ICON = (d, fill) => '<svg viewBox="0 0 24 24" aria-hidden="true" style="display:block;width:20px;height:20px;'
+    + `fill:${fill};stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="${d}"/></svg>`;
   const faces = (tc) => { pillGo.innerHTML = tc ? ICON('M8.5 5.5v13l10-6.5z', 'currentColor') : 'Sail route'; pillClr.innerHTML = tc ? ICON('M7 7l10 10M17 7L7 17', 'none') : 'Clear'; };
   pillEl.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b) return; e.stopPropagation(); onPill(b.dataset.ra === 'go' ? 'sailRoute' : 'endRoute'); });
   for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) pillEl.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
@@ -165,7 +167,8 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
       if (a !== want) fading = true;
       if (a <= 0 && !on) { last.delete(k); alpha.delete(k); continue; }
       alpha.set(k, a);
-      const [wx, wz] = v.toWorld(l.x, l.y), ink = inkForBox({ x: l.x, y: l.y, w: l.w, h: l.h, align: 'center' }, { id: `leg-${k}|${l.kind}|${Math.round(wx)}|${Math.round(wz)}`, x: wx, z: wz, angle: (l.angle * 180) / Math.PI }, v), s = sprite(l.text, ink.ink, ink.halo);
+      const [wx, wz] = v.toWorld(l.x, l.y), id = `leg-${k}|${l.kind}|${Math.round(wx)}|${Math.round(wz)}`;
+      const ink = inkForBox({ x: l.x, y: l.y, w: l.w, h: l.h, align: 'center' }, { id, x: wx, z: wz, angle: (l.angle * 180) / Math.PI }, v), s = sprite(l.text, ink.ink, ink.halo);
       g.save(); g.globalAlpha = a * INK.water; g.translate(l.x, l.y); if (l.angle) g.rotate(l.angle); g.drawImage(s.cv, -s.w / 2, -s.h / 2, s.w, s.h); g.restore();
     }
     return fading;
