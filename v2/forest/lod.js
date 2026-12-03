@@ -40,7 +40,10 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // Tahoe City: the south's finer cells and a town under tall pines (Jeffrey and sugar pines 25-40 m over the roofs and the
   // lawns: from the water the shore reads as one dark canopy with the houses under it, not as cones on a green lawn)
   'tahoe-city': Object.freeze({ x0: -8192, z0: -29696, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28,        // x -8,192 to 2,304, z -29,696 to -17,664
-    rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]) }),
+    rules: Object.freeze({ keep: Object.freeze([0.6, 0.45]), h: Object.freeze([9, 30, 1.25]), stand: 1.3, dev: Object.freeze([0.85, 0.9]),
+      // the town's open ground along N Lake Blvd (the 2022 aerial: shops, lots and parking with a few pines between, from the
+      // dam to the Boatworks building and on past the marina): a band each side of the highway's line keeps a quarter of the stand
+      open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35])]) }),
     // the full stand only near the eye: past thinM the cards thin by (thinM / d)² (the canopy layer takes the share they leave), so the
     // denser town costs about the bay's trees in view (a desktop's thin is 2,000 m; a phone keeps its own, nearer one)
     thinM: 1200 }),

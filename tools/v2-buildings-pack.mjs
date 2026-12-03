@@ -52,11 +52,16 @@ export const RULES = Object.freeze({
   // water) inside townBox; the condo groups of Tahoe Tavern and Tavern Shores (OSM landuse=residential, 2-3 storeys, dark wood,
   // decks to the lake) inside condoBox take the condo type
   tahoeCity: Object.freeze({ townBox: Object.freeze([-4300, -1900, -25600, -22000]), condoBox: Object.freeze([-3910, -3320, -23600, -22660]), condoMinM2: 150,
-    // the marina's wood lodge under green metal gables (the Boatworks building, OSM building=retail, material wood; ref photos of the marina)
+    // the marina's buildings by the aerial (their roofs' colours)
     // the waterfront row on N Lake Blvd (restaurants and shops on decks over the beach, between the dam and the marina): the low
     // blocks within frontM of the lake there take the condo look (dark wood, gables, decks to the water)
     frontBox: Object.freeze([-3720, -2900, -24450, -23850]), frontM: 90,
-    lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 2 })]),
+    lodges: Object.freeze([Object.freeze({ at: Object.freeze([-3232, -24175]), roof: 9 }), Object.freeze({ at: Object.freeze([-3275, -24155]), roof: 9 })]),   // the marina's lodge (L-shaped) and the long building beside it, both under green metal in the 2022 aerial
+    boatworks: Object.freeze({ at: Object.freeze([-3162, -24252]), roof: 7 }),   // the Boatworks building: wood walls under a big pale roof (the aerial)
+    // the town's materials (the reference photos and the 2022 aerial: weathered cedar, grey-green and brown board; pale grey and tan
+    // composite roofs on the commercial strip, some standing-seam green and rust-red metal): wall and roof palette indices (WALLS 9-11,
+    // ROOFS 7-10) by share; the big low blocks of the strip take the low commercial look (the motel type: one or two storeys, a low roof)
+    walls: Object.freeze([[9, 0.4], [10, 0.3], [11, 0.3]]), roofs: Object.freeze([[7, 0.38], [8, 0.3], [9, 0.18], [10, 0.14]]), strip: true,
     box: TC_MARINA_BOX, deckH: 0.45, deckY: 0.12, spineW: 2.2, fingerW: 0.9, breakW: 3.2, finger: [3.5, 11] }),
   marina: Object.freeze({ pitchM: 3.6, gapM: 0.6, deckHalfM: 1.25, minDepthM: 1.2, fill: 0.8, len: [6, 9.5], beam: 0.34, draftM: 0.35, freeM: 0.8, mastShare: 0.4 }),
 });
@@ -156,12 +161,21 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
       for (let d = 10; d <= TC.frontM; d += 10) for (let b = 0; b < 16; b++) { const a = b / 16 * 2 * Math.PI; if (heightAt(x + Math.cos(a) * d, z + Math.sin(a) * d) < -0.3) return true; }
       return false; })();
     if (front) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcFront = (stats.tcFront ?? 0) + 1; }
+    // the strip's big low blocks (shops, restaurants, the shopping centre) inside the town: the low commercial look with a pale roof
+    if (!style && !lodge && inTown(x, z) && TC.strip && (kind === KIND.low || kind === KIND.mid) && shape.wall < RULES.types.maxM) {
+      Object.assign(shape, typeShape({ type: 'motel', levels: 0 }, k, Math.min(wid, 30))); style = STYLE.motel; stats.tcStrip = (stats.tcStrip ?? 0) + 1;
+    }
     if (lodge) { Object.assign(shape, typeShape({ type: 'condo', levels: 2 }, k, Math.min(wid, 24))); style = STYLE.condo; stats.tcLodge = (stats.tcLodge ?? 0) + 1; }
     const { wall, roof } = shape;
     const r = { x, z, len, wid, h: wall, y: 0, shear: 0, yaw, roof, kind, mode: MODE.ground, tint: (s % (big ? 5 : 9)) | (((s >> 3) % 7) << 4), facade,
       lit: RULES.lit[kind] ?? 0, cls: kind === KIND.high || wall >= RULES.farH ? CLASS.far : CLASS.near };
     if (style) { r.kind = KIND.house; r.facade = style; r.lit = 0; r.tint = RULES.types.tints[s % RULES.types.tints.length] | (r.tint & 0xf0); }
-    if (lodge) r.tint = (r.tint & 15) | (lodge.roof << 4);   // its green metal roof   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
+    if (inTown(x, z) && r.kind === KIND.house) {   // Tahoe City's own boards and roofs
+      const pickI = (mix, u) => { let a = 0; for (const [i, w] of mix) { a += w; if (u < a) return i; } return mix[mix.length - 1][0]; };
+      r.tint = pickI(TC.walls, hash(k, 61)) | (pickI(TC.roofs, hash(k, 62)) << 4);
+    }
+    if (lodge) r.tint = (r.tint & 15) | (lodge.roof << 4);   // its green metal roof
+    if (inTown(x, z) && Math.hypot(TC.boatworks.at[0] - x, TC.boatworks.at[1] - z) < 10) r.tint = 9 | (TC.boatworks.roof << 4);   // cedar under the pale roof   // a typed block's walls from the chart's darker chips (olive, brown, umber, dark olive, green, rust brown)
     // a house near the water faces it: its −z wall or its −x end (the deck and the lake glass, render/buildings.js) turned to the lake
     if (r.kind === KIND.house && !style && styled(x, z)) {
       const lk = lakeward(heightAt, x, z);
@@ -406,6 +420,19 @@ export function tahoeCitySlips(I) {
       placed.push([cx, cz, beam / 2]);
       const dir = hash(i, 52) < 0.5 ? 1 : -1;
       out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux * dir, uz * dir).toFixed(2), maxL: +(Lf + 1.2).toFixed(2) });
+    }
+  }
+  // the long dock runs (not fingers, not the breakwater): boats side-tied end to end on both faces, where clear
+  for (const s of segs) {
+    if (s.line.wide || isFinger(s, M)) continue;
+    const [ax, az] = s.a, [bx, bz] = s.b, Lf = Math.hypot(bx - ax, bz - az);
+    if (Lf < 12) continue;
+    const ux = (bx - ax) / Lf, uz = (bz - az) / Lf, nx = -uz, nz = ux;
+    for (const sd of [-1, 1]) for (let t = 2; t + 7 < Lf; t += 8.2) {
+      const beam = 2.6, c = t + 3.5, cx = ax + ux * c + nx * sd * (1.1 + beam / 2 + 0.4), cz = az + uz * c + nz * sd * (1.1 + beam / 2 + 0.4);
+      if (heightAt(cx, cz) > -0.9 || !clearOf(cx, cz, beam / 2 + 0.25, s)) continue;
+      placed.push([cx, cz, beam / 2]);
+      out.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), heading: +compass(ux, uz).toFixed(2), maxL: 7.4 });
     }
   }
   for (const s of segs) {
