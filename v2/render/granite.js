@@ -20,12 +20,13 @@ import { MX_NOISE3_WGSL } from './landmarks.js';
 import { MX_NOISE_WGSL } from './wake.js';
 import { cellHash } from '../forest/scatter.js';
 import { inflate } from '../terrain/decode.js';
+import { WATER_K, WATER_B } from '../../src/sim/water-spectrum.js';   // the lake's absorption and backscatter (the terrain's bed uses the same)
 import { BOULDERS as SAND_HARBOR_ROWS } from './places/sandHarborBoulders.js';
 
 export const GRANITE_MESH = new URL('../assets/boulders/granite.gbm.gz', import.meta.url);
 export const GRANITE_ATLAS = new URL('../assets/boulders/granite.webp', import.meta.url);
 export const GRANITE = Object.freeze({
-  lodM: Object.freeze([90, 360]),   // m: LOD0 nearer than the first, LOD1 to the second, LOD2 past it
+  lodM: Object.freeze([60, 240]),   // m: LOD0 nearer than the first, LOD1 to the second, LOD2 past it (a 2 m block at 240 m is 12 px: its 160 triangles hold its outline)
   moveM: 3,                         // m: the buckets are rebuilt when the eye moves this far
   tilt: 0.16,                       // rad: the most a block leans
   squash: Object.freeze([0.75, 1.15]),   // its height × this (one scan reads as several blocks)
@@ -101,6 +102,7 @@ ${SHADOW_STRUCT}
 ${SHADOW_READ('tShadowT', 'sShadowT')}
 ${MX_NOISE_WGSL}
 ${MX_NOISE3_WGSL}
+const W_K = ${v3(WATER_K)}; const W_RINF = ${v3(WATER_K.map((k, c) => WATER_B[c] / (2 * k)))};
 const G_PALE = ${v3(G.pale)}; const G_DARK = ${v3(G.dark)}; const G_STAIN = ${v3(G.stain)}; const G_WET = ${G.wetK.toFixed(3)};
 struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) c0: vec4f, @location(4) c1: vec4f, @location(5) c2: vec4f, @location(6) t: vec4f }
 struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) k: vec4f }
@@ -139,7 +141,18 @@ ${SHORE_LIGHT_WGSL}
   let sky = (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
   let neutral = vec3f(dot(sky, vec3f(0.2126, 0.7152, 0.0722))) * vec3f(1.0, 1.0, 0.98);
   let spec = shoreSpec(n, V, s, A, rough, 0.0, eSun);
-  var out = aerial(A * (eSun + mix(sky, neutral, 0.85)) / PI + mix(spec, vec3f(dot(spec, vec3f(0.2126, 0.7152, 0.0722))), 0.85), v.pos.xy, p);
+  var lit = A * (eSun + mix(sky, neutral, 0.85)) / PI + mix(spec, vec3f(dot(spec, vec3f(0.2126, 0.7152, 0.0722))), 0.85);
+  // under the surface the lake's own column (src/sim/water-spectrum.js, the bed's numbers): the light down to the stone and the view
+  // back up through the water are absorbed per channel, and the column's own glow takes their place (its deep colour, lit by the sun
+  // and the sky), so a block's submerged shoulders sink into the turquoise, not a dry grey seen through glass
+  if (p.y < 0.0) {
+    let d = -p.y;
+    let path = d * (1.0 + 1.0 / max(V.y, 0.25));
+    let T = exp(-W_K * path);
+    let glow = W_RINF * (sunAt(0.0, s) * max(s.y, 0.0) + LIGHT.sky.rgb * SKY_K) / PI;
+    lit = lit * T + glow * (1.0 - T);
+  }
+  var out = aerial(lit, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, 1.0);

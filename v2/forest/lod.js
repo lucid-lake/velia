@@ -44,12 +44,13 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Sand Harbor: its hills stand 200 m to 2 km from the start, inside the cards' near range, so the rules' stand there is the
   // look (the canopy's far colour never takes over): a smaller box (5.1 x 6.1 km: the shore and the ridge east of the harbour) at 6.4 m cells, the bay's
-  // slot count or fewer (20 x 24 x 40² = 768,000 against 770,800); keepK 1.3: the Carson Range's east-shore stand reads dense from the
+  // slot count or fewer (20 x 24 x 40² = 768,000 against 770,800); keepK 1.1: the Carson Range's east-shore stand reads dense from the
   // water (the photos: a dark green wall over pale granite), not the rules' open stand; forestFloor 0.55: the Jeffrey pines on Sand
   // Point's knoll and round the park (the NAIP aerial: a closed canopy there), where the 30 m cover reads open park or the water's edge;
   // species: the east shore's low slopes are Jeffrey pine with cedar (the park's photos: orange bark, open crowns), few firs;
-  // slopeThin: an open stand on the steep granite (24-39 deg: 70 % fewer), the slabs showing between the pines
-  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.3, forestFloor: 0.55, species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7] }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
+  // slopeThin: an open stand on the steep granite (24-39 deg: 70 % fewer), the slabs showing between the pines; variety: the Carson face
+  // open (granite breaks from 17 deg, more and wider openings, coarser clumps), little shore lodgepole on its dry sand, no aspen (no creek)
+  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.1, forestFloor: 0.55, species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7], variety: Object.freeze({ rock: 1, rockSlope: Object.freeze([0.3, 0.7]), gaps: 0.75, clump: 0.35, lodgeShore: 0.1 }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {
