@@ -1,6 +1,6 @@
 // The Boat camera on the live v2 page (sim/camTilt.js boatCamMode, ui/boatCamRow.js, main.js B.setBoatCam):
 //   - the default Boat view is the close chase: the eye within 16 m of her, about 2.7 m up
-//   - Setup › Screen › boat camera: close lit by default; far switches the view at once (the eye about 36 m off) and survives a reload
+//   - Setup › Screen › chase camera: close lit by default; far switches the view at once (the eye about 36 m off) and survives a reload
 //   - ?boatcam=far gives the far view on a fresh profile, ?boatcam=close the close one over a stored far; the row lights the URL's
 //   - the marina start (tied up in the slip, the full HUD): the marina view (sim/camTilt.js BOAT_MARINA: within 16 m, on her side of the walls), the crew drawn; her
 //     transom's lowest pixel sits above the console's top edge, with margin
@@ -28,7 +28,7 @@ try {
     await page.goto(`${BASE}/?${Q}`, { waitUntil: 'load' }); await ready(page);
     const e0 = await eye(page), r0 = await row(page);
     check(e0.d < 16 && e0.y < 5, `the default Boat view is the close chase (${fmt(e0)})`);
-    check(!!r0 && r0.k === 'boat camera' && r0.n === 2 && r0.lit === 'close', `Setup › Screen › boat camera: close · far, close lit (${JSON.stringify(r0)})`);
+    check(!!r0 && r0.k === 'chase camera' && r0.n === 2 && r0.lit === 'close', `Setup › Screen › chase camera: close · far, close lit (${JSON.stringify(r0)})`);
     await page.evaluate(() => document.querySelector('#tp-set-screen [data-bc="far"]').click()); await page.waitForTimeout(2500);
     const e1 = await eye(page), r1 = await row(page);
     check(e1.d > 25 && e1.y > 5 && r1.lit === 'far', `far: the view before, at once (${fmt(e1)}, lit ${r1.lit})`);

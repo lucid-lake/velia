@@ -110,6 +110,7 @@ export const CHAPTERS = [
     'The Coach shows your boat from above. Its arrow points from where the wind comes, as she feels it; the shaded wedge is the no-go zone. When something needs doing, it says so on the boat: pull in, ease out, bear away.',
     'The Chart is your compass and map: the heading on top, a line to the nearest place, amber on the ring where the shore is close.',
     { k: 'The round key and {nav} sit on the wheel’s hub. Chapters 4 and 5 put them to work.', t: 'The round key and {nav} sit on the wheel’s hub. Chapters 4 and 5 put them to work.', f: '{nav} and the turn key sit in the bottom corners. Chapters 4 and 5 put them to work.' },
+    { k: 'Three cameras: Chase behind her, Helm at the wheel, Action low off her stern. Press {key:view} for the next, or pick one from the camera on the top bar.', t: 'Three cameras: Chase behind her, Helm at the wheel, Action low off her stern. Tap the camera on the top bar to pick one.' },
     { k: 'Fold the cockpit away for the view: a hide tab, or {key:fold}. Again brings it back.', t: 'Fold the cockpit away for the view: tap a hide tab. Tap it again to bring it back.', f: 'Drag the open water to look round. The view comes back behind her by itself.' },
   ], try: { k: 'Click the Chart: the chart opens. Click Resume to close it.', t: 'Tap the Chart: the chart opens. Tap Resume to close it.', f: 'Tap ⋯ and look at the Boat rows. Tap ⋯ again to close.' } },
 
@@ -127,7 +128,7 @@ export const CHAPTERS = [
     'With no mark set, {nav} holds the course she is on.',
     { k: 'To sail somewhere: double-click open water (or open the chart, {key:chart}, click water or a place, then <b>Sail here</b>). {nav} takes her there.', t: 'To sail somewhere: double-tap open water (or open the chart with Menu, tap water or a place, then <b>Sail here</b>). {nav} takes her there.' },
     'A beam of light stands over your mark. If it is upwind, {nav} zig-zags like a sailor (beating) and tacks at the layline. At the mark the light lifts away and she holds her heading.',
-    { k: 'A longer trip: click the water, <b>Plan route</b>, then click on the way and <b>Add stop</b> for each stop, then <b>Sail route</b>. {nav} sails it leg by leg. <b>Clear route</b> drops it.', t: 'A longer trip: tap the water, <b>Plan route</b>, then tap on the way and <b>Add stop</b> for each stop, then <b>Sail route</b>. {nav} sails it leg by leg. <b>Clear route</b> drops it.' },
+    { k: 'A longer trip: click the water, <b>Plan route</b>, then click on the way and <b>Add stop</b> for each stop, then <b>Sail route</b>. {nav} sails it leg by leg. <b>Clear</b>, at the foot of the map, drops it.', t: 'A longer trip: tap the water, <b>Plan route</b>, then tap on the way and <b>Add stop</b> for each stop, then <b>Sail route</b>. {nav} sails it leg by leg. <b>Clear</b>, at the foot of the map, drops it.' },
     { k: 'Steer ({key:steer}) and the helm is yours again. Click {nav} again to let go.', t: 'Steer and the helm is yours again. Tap {nav} again to let go.' },
   ], try: { k: 'Press {key:chart}, click open water ahead, then Sail here. Close the chart ({key:menu}) and watch {nav} take her there.', t: 'Tap Menu, tap open water ahead, then Sail here. Tap Resume and watch {nav} take her there.', f: 'Tap Menu, tap open water ahead, then Sail here. Tap × to close and watch {nav} take her there.' } },
 

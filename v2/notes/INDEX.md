@@ -55,6 +55,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | Cruise (BACKLOG-v2 #11, 2026-11-14: cruise/*, a chunk of its own) | `cruise.md` |
 | The map moves at its edge (2026-11-28: ui/chart/edgePan.js, liveChart.js, mapUx.js) | `plan.md` |
 | Sail here from the chart (2026-11-25: ui/chart/liveChart.js, ui/sail.js, ui/chart/mapBoat.js) | `plan.md` |
+| The route on the map (2026-12-03: ui/chart/routeLabels.js, ui/chart/routeMap.js, ui/chart/liveChart.js) | `plan.md` |
 | Regatta (BACKLOG-v2 #12, R1 + R2 + R3 + R4, 2026-11-14: regatta/*, a chunk of its own; render/raceLines.js, render/raceProps.js) | `regatta.md` |
 | The logbook (fix(v2): LOG, 2026-11-13: ui/logbook.js, ui/logbookWorld.json) | `ui.md` |
 | The first sail's lines and the island goal (#4, 2026-11-14: ui/firstSail.js, src/ui/firstSailGuide.js) | `ui.md` |
@@ -65,6 +66,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The towns (10a, trimmed by the owner 2026-11-13: render/towns.js, towns/format.js, towns/wgsl.js) | `terrain.md` |
 | The buildings (Phase B of the South Lake birthplace: render/buildings.js, towns/buildings.js) | `terrain.md` |
 | The harbour in detail (docking phase 1, Lakeside Marina: render/harbour.js, render/harbourMesh.js, assets/towns/harbour.json) | `terrain.md` |
+| The other places in detail (Zephyr Cove, Tahoe City: render/places.js, render/placeMesh.js, assets/towns/place-*.json) | `terrain.md` |
 | the opening text (milestones M0 to M5e) | `overview.md` |
 | Run (commands, tools table, URL rows) | `run-and-tools.md` |
 | Architecture (the file tree) | `folder-tree.md` |

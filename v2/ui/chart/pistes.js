@@ -10,7 +10,7 @@
 //   drawPistes(g, v, resorts, { w, h, glass }) the runs and lifts in view (v.toPx; the caller checks PISTE.runMpp)
 //   resortNames(bake, mpp, box)             → the resorts' name rows for the chart's names (those whose spot lies in box, the drawn ground)
 //   resortLabels(bake, mpp, { box, fs })    → the same rows laid out as the chart sets them: the peak tick on the spot, the name's sides and fallbacks
-//   onLand(heightAt, view)                  → the layout's clear test: a resort's name only where no point of its glyphs lies on the lake
+//   onLand(heightAt, view)                  → the layout's clear test: a land name (a town, a start, a resort, a point) only where no point of its glyphs lies on the lake, a water name only on water (a far one: the far ground has no depth)
 //   fullGround(box, fadeM)                  the far ground's box less its fade into the paper (where a resort's name may stand)
 //   peakW(fs), peakDx(fs, side)             the peak tick's width and the name's anchor off its spot (px)
 //   peakFit(peak, fs, w), drawPeak(…)       the tick in a name's sprite: the letters' shift and the tick's x; the tick drawn (liveChart nameSprite)
@@ -133,10 +133,12 @@ export function resortLabels(bake, mpp, { box = null, fs = 15 } = {}) {
 // the layout's clear test for a resort's name: 6 x 3 points over its glyphs (the box less the layout's 4 px pad) on land (the terrain's
 // height 0 or over, or unknown); the lake's own name (n.lake) the other way, every point on its water (under 0, or unknown); any other
 // name passes
+const ISLAND_NAMES = new Set(['n-fannette']);   // a name that sets over the water round its small island
 export function onLand(heightAt, view, pad = 4) {
   return (n, bx) => {
     if (n.lake) return onWater(heightAt, view, bx, pad);
-    if (!n.resort) return true;
+    if (n.kind === 'water') return n.far || onWater(heightAt, view, bx, pad);   // a water name only on water (a far one: the far ground has no depth)
+    if (ISLAND_NAMES.has(n.id)) return true;   // an island's name sets over its water
     const x0 = bx[0] + pad, x1 = bx[2] - pad, y0 = bx[1] + pad, y1 = bx[3] - pad;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
       const [x, z] = view.toWorld(x0 + ((x1 - x0) * i) / 5, y0 + ((y1 - y0) * j) / 2);

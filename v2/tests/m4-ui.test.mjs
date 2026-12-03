@@ -20,7 +20,7 @@ const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(m
 test('keys: every code the UI owns is bound in v1\'s KEYMAP with the same meaning; the lean set has no wind keys, no reef, no wing, no chase', () => {
   const bound = new Set(KEYMAP.map((k) => k.code));
   for (const c of [UI_KEYS.view, UI_KEYS.tack, UI_KEYS.fold]) assert.ok(bound.has(c), `${c} in v1's KEYMAP`);
-  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['fold', 'gybe', 'tack', 'view'], 'C, Space, H and G (the gybe) only');
+  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['fold', 'gybe', 'photo', 'tack', 'view'], 'C, Space, H and G (the gybe) only');
   assert.equal(keyAction({ code: 'KeyK' }), null, 'K: no key');
   // 1–5 are Sail's points of sail now, never the wind level (the Conditions sheet keeps it)
   assert.deepEqual(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].map((code) => keyAction({ code })?.point), ['close', 'beam', 'broad', 'heaveTo', 'holdAngle']);
@@ -48,7 +48,8 @@ test('views: the helm view puts the eye in the cockpit (v1\'s helm camera), the 
   assert.ok(d < 4, `the eye is on the boat (${d.toFixed(2)} m from its origin)`);
   assert.ok(Math.abs(p.fov - HELM_CAM.fov) < 1e-9 && p.up, 'the helm camera\'s field and its tilted up vector');
   assert.equal(V.helmCam.horizon, HORIZON, 'the steady horizon');
-  V.toggle(); assert.equal(V.view, 'follow');
+  V.toggle(); assert.equal(V.view, 'action', 'C from Helm: Action');
+  V.toggle(); assert.equal(V.view, 'follow', 'C from Action: Chase');
 });
 
 test('the station\'s hands: the wheel steers, the main\'s winch moves the sheet, the jib\'s its trim, the Tack assist steers', () => {

@@ -2,13 +2,14 @@
 // for one release. It re-lays v1's bar
 // (src/ui/viewSwitch.js, frozen) from the v2 side, as v2 patches v1 elsewhere: the same buttons and menus, moved and parked, never
 // rewritten. Five things, left to right, by how often a player reaches for them:
-//   Sail     Menu · Full │ Sail ⊛ │ Cruise ⇄ │ Boat | Helm │ Conditions ▾   (Sail ⊛: the activity button, ui/activityWheel.js)
-//   Cruise   Menu · Full │ Sail ⊛ │ Cruise ⇄ (lit) │ 📷 camera ▾ │ Conditions ▾   (the camera on screen on the camera switch's thumb; its menu under it)
+//   Sail     Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ │ 📷 camera ▾ │ Conditions ▾   (Chase · Helm · Action: Cruise's camera drop-down)   (Sail ⊛: the activity button, ui/activityWheel.js)
+//   Cruise   Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ (lit) │ 📷 camera ▾ │ Conditions ▾   (Auto · Cinematic · Chase · Helm · Action: the camera on screen on
+//            the button, its menu under it; Photo: a clean frame, as Full an icon and its word; in Sail too; none on a phone: src/core/features.js 'photo')
 // The mode button (owner, 2026-11-18: Menu and Esc open the chart now, so the Chart button went) is labelled with where it takes you
 // and switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.
 // Parked (in the DOM, hidden, their keys and code untouched): Setup (the Menu card's Setup row), Music, Wind, Weather, the clock (all in
 // the Conditions sheet now), Take the helm (the Menu card's Sail, A / D, the ` key) and the Locker (its rows: Chart on the bar, Glasses
-// and Photo in Cruise's View menu, VHF in the sheet's Sound row, Logbook on the Menu card).
+// on B, Photo on the bar, VHF in the sheet's Sound row, Logbook on the Menu card).
 // The Conditions pill reads the world now, sky → water → ear ("18:50 ☁ · 16 kn S · ♪": the time, the weather beside it, the wind, the
 // note only while music plays; no caret: the whole pill is the button) and opens one navy sheet in the same order:
 // Time of day (the sun strip with the fireworks' marker at the show's time, one segmented bar Dawn · Midday · Golden · Night, under
@@ -18,7 +19,7 @@
 // Every control calls the same api the old buttons called.
 //
 //   const bar = mountTopBar(viewSwitch, { mode: 'sail', chart: { go, lit }, hour, date, wind: () => ({ kn, fromDeg }), windPick,
-//                                         weather, clockMenu, music: () => player, radio: { on, toggle } | null });
+//                                         weather, clockMenu, music: () => player, radio: { on, toggle } | null, photo: { go } | null });
 //   bar.update(dt) (wrapped into viewSwitch.update); bar.open() / bar.close() / bar.isOpen; bar.dispose()
 // Pure parts (condWords, compass8, sunPoint, fwMark, SEG_NAMES): v2/tests/top-bar.test.mjs; the page: v2/tests/pages/topBar.page.mjs.
 import { WEATHER_ICONS, WIND_LEVELS } from '../../src/ui/viewSwitch.js';
@@ -29,7 +30,7 @@ import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { setTouchRow } from '../../src/ui/keysContent.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 
-export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'mode', 'view', 'cond'], cruise: ['menu', 'fullscreen', 'mode', 'views', 'cond'] };
+export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -177,7 +178,7 @@ let mounts = 0;
 const wxRows0 = (weather) => (weather?.rows ?? []).length;
 
 export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null, date = () => null, wind = () => null, windPick = null, weather = null,
-  clockMenu = null, music = () => null, radio = null, sound = null, doc = globalThis.document } = {}) {   // sound: { muted, toggle } | null: the sheet's sound on/off (M went)
+  clockMenu = null, music = () => null, radio = null, sound = null, photo = null, doc = globalThis.document } = {}) {   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
   const el = vs.el, lay = el.querySelector('.lay.full');
   if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS; doc.head.appendChild(st); }
   el.classList.add('nb'); el.dataset.bar = 'new';
@@ -203,8 +204,10 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // aria-expanded says the sheet is open)
   const condBtn = mk(`<button type="button" class="xt" data-x="cond" aria-haspopup="dialog" aria-expanded="false" aria-label="Conditions"><b class="ct"></b>${svg(WEATHER_ICONS.fair, 'wx')}<span class="w"></span><span class="ns" hidden>·${svg(NOTE, 'nt')}</span></button>`);
   if (!wxRows0(weather)) condBtn.querySelector('.wx').style.display = 'none';   // no Weather rows (a phone, owner 2026-11-21): no sky icon in the pill
-  // Menu · Full │ Chart │ the view │ Conditions
-  const order = [menuBtn, fsBtn, ...(swap ? [modeDv, modeBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);
+  // Photo (Sail and Cruise; not a phone): Full's style, an icon and its word, right after Full
+  const photoBtn = photo ? mk(`<button type="button" class="xt" data-x="photo" aria-label="Photo" data-tip="Photo: a clean frame, no buttons">${svg(ICONS.photo)}<span class="w">Photo</span></button>`) : null;
+  // Menu · Full · Photo │ the mode │ the view │ Conditions
+  const order = [menuBtn, fsBtn, photoBtn, ...(swap ? [modeDv, modeBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);
   for (const n of order) lay.appendChild(n);
   // the camera switch (Sail's Boat | Helm, Cruise's camera button): reads as a camera, not an activity
   const CAM = '<svg class="cis" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h3l1.6-2.3h7.8l1.6 2.3h3v10h-17z"/><circle cx="12" cy="13.3" r="3.4"/></svg>';
@@ -227,10 +230,14 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`;
   };
   const tips = sharedTips(doc);
-  for (const b of [modeBtn, condBtn]) tips.add(b, { side: 'down' });
+  for (const b of [modeBtn, condBtn, photoBtn]) if (b) tips.add(b, { side: 'down' });
   const eaten = (b) => !!tips.consumed?.(b);
   modeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   modeBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(modeBtn)) return; close(); swap?.go?.(); modeBtn.blur(); });
+  if (photoBtn) {
+    photoBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    photoBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(photoBtn)) return; close(); photoBtn.blur(); photo.go?.(); });
+  }
   for (const ev of ['pointerenter', 'focus', 'touchstart']) modeBtn.addEventListener(ev, () => swap?.warm?.(), { passive: true, once: true });   // Cruise's chunk and lake load before the press
   let modeKey = '';
   const paintMode = () => {
@@ -399,14 +406,14 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   };
   const update0 = vs.update;
   const bar = {
-    el: sheet, pill: condBtn, mode: modeBtn, order: () => [...lay.children].filter((n) => n.matches('button,.pill')).map((n) => n.dataset.x ?? (n.classList.contains('pill') ? 'view' : n.classList.contains('mn') ? 'menu' : '?')),
+    el: sheet, pill: condBtn, mode: modeBtn, photo: photoBtn, order: () => [...lay.children].filter((n) => n.matches('button,.pill')).map((n) => n.dataset.x ?? (n.classList.contains('pill') ? 'view' : n.classList.contains('mn') ? 'menu' : '?')),
     open, close, get isOpen() { return !sheet.hidden; }, paint,
     update(dt) {
       unsqueeze(); paintCam();
       if (el.classList.contains('off')) close();
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },
-    dispose() { removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onKey, true); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); },
+    dispose() { removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onKey, true); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
   };
   vs.update = (dt) => { update0(dt); bar.update(dt); };
   vs.topBar = bar;

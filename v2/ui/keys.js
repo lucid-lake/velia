@@ -6,7 +6,7 @@
 // (Space stays the assist: the tack upwind, the gybe downwind); 1–5 are Sail's points of sail (engine/activities.js, ui/sailPoints.js).
 // T is the activity switch's alone (engine/activitySwitch.js).
 import { numberAction, homeActivity } from '../engine/activities.js';
-export const UI_KEYS = Object.freeze({ view: 'KeyC', tack: 'Space', fold: 'KeyH', gybe: 'KeyG' });
+export const UI_KEYS = Object.freeze({ view: 'KeyC', tack: 'Space', fold: 'KeyH', gybe: 'KeyG', photo: 'KeyP' });
 
 // e: { code, shiftKey, repeat, ctrlKey, metaKey, typing } → an action or null
 export function keyAction({ code, shiftKey = false, repeat = false, ctrlKey = false, metaKey = false, typing = false } = {}) {
@@ -15,6 +15,7 @@ export function keyAction({ code, shiftKey = false, repeat = false, ctrlKey = fa
   if (code === UI_KEYS.tack && !typing) return { tack: true };
   if (typing || shiftKey) return null;
   if (code === UI_KEYS.gybe) return { gybe: true };
+  if (code === UI_KEYS.photo) return { photo: true };   // P: Photo (desktop and tablet only: the page gates it by src/core/features.js 'photo')
   const point = numberAction(homeActivity().id, code);   // Sail's own number keys
   return point ? { point } : null;
 }

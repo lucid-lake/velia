@@ -37,12 +37,12 @@ const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 test('the row: Sand Harbor off the main bay, its own region and level; an old saved or flagged `lake` (Rubicon Point) starts here', () => {
   assert.equal(PIN.name, 'Sand Harbor'); assert.equal(PIN.region, 'sand-harbor');
-  // off Sand Point's west face (a keel-safe start, its own minDepthM), 70-90 m off its nearest piled blocks; its look and its opening shot on
+  // off Sand Point's west face (a keel-safe start, its own minDepthM), 60-170 m off its nearest piled blocks (its stand-off: the opening sails along the shore from it); its look and its opening shot on
   // that pile (the stage on the spit, 39.19761 N, 119.93297 W, behind it): the stacked granite running into the water, pines on top
   const [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
   const west = CLUSTER_IDS.indexOf('point-west'), pile = BOULDERS.filter((b) => b[6] === west && b[1] + 0.6 * b[3] > 0);
   const d = Math.min(...pile.map((b) => Math.hypot(PIN.x - b[0], PIN.z - b[2])));
-  assert.ok(d >= 60 && d <= 90, `${d.toFixed(0)} m off the pile`);
+  assert.ok(d >= 60 && d <= 170, `${d.toFixed(0)} m off the pile`);
   assert.ok(Math.hypot(PIN.look[0] - sx, PIN.look[1] - sz) < 200, 'the hero: Sand Point (its piles and pines, the spit behind)');
   const S = PIN.camShot;
   assert.ok(S && Math.hypot(S.at[0] - PIN.look[0], S.at[2] - PIN.look[1]) < 20, 'the opening shot on the hero');
