@@ -46,16 +46,16 @@
 //   chart.recentre()                follow the boat again (0.4 s glide)
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
-import { TOKENS, FONT, UI, ensureTokens } from '../../../src/ui/tokens.js';
+import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
-import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, peakFit, drawPeak, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
+import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
-import { drawSailGlyph, sailGlyphWidth } from './sailGlyph.js';
+import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels } from './chartModel.js';
@@ -226,48 +226,6 @@ export function chartActions(services, mode = () => 'play') {
     sailRoute() { const t = get('chartTarget'); return t?.sailRoute ? t.sailRoute() : { ok: false, why: 'unknown' }; },
     clearTarget() { const t = get('chartTarget'); return t?.clearTarget ? t.clearTarget() : { ok: false, why: 'unknown' }; },
   };
-}
-
-// a name drawn once into a sprite, quiet so the map stays the picture: plain upright small caps (each word's first letter full height,
-// the rest at 0.78), letter-spaced 0.08 em, one ink with only a faint 1 px rim of the other ink (NAME_HALO_A, no shadow) so it reads
-// over the relief; strong: the chosen start's name, a heavier weight in the same ink. The frame draws the sprite at the name's alpha. peak 'l' or 'r': a ski resort's small peak tick before (l) or after (r) the name, on its spot (pistes.js peakW, peakDx).
-// mark: a start's activity logo after its name ('Sail': the sloop's, 'Tessie': hers). lake: the lake's own name, set apart from every
-// point's: light upright capitals, widely spaced, no small caps (a chart's water name, never read as a label to press)
-const NAME_HALO_A = 0.45, NAME_HALO_W = 2;   // the names' rim: alpha, and its stroke width in css px (1 px past the glyph's edge)
-const NAME_FIRM_A = 0.7, NAME_FIRM_W = 2;   // the rim of a name that straddles land and deep water (its ink must read on both)
-function nameSprite(text, { fs, italic, ink, dpr, halo = null, mark = '', plain = false, peak = '', lake = false, strong = false, firm = false }) {
-  const HA = firm ? NAME_FIRM_A : NAME_HALO_A, HW = firm ? NAME_FIRM_W : NAME_HALO_W;
-  const sc = lake ? 1 : 0.78, track = (lake ? 0.5 : 0.08) * fs, font = (s) => `${italic && !lake ? 'italic ' : ''}${lake ? 300 : strong ? 600 : 400} ${s}px ${FONT}`;
-  const meas = canvas2d(1, 1).getContext('2d');
-  const glyphs = [];
-  let w = 0;
-  // plain: a note written on the chart (Tessie seen here): italic, as written, no small caps and no letter-spacing
-  if (plain) { meas.font = font(fs); glyphs.push({ c: String(text), s: fs, x: 0 }); w = meas.measureText(String(text)).width + track; }
-  else for (const word of String(text).split(' ')) {
-    if (glyphs.length) { meas.font = font(fs); w += meas.measureText(' ').width + track; }
-    [...word].forEach((ch) => {
-      const big = ch !== ch.toLowerCase() || /[0-9]/.test(ch), s = big ? fs : fs * sc, c = ch.toUpperCase();
-      meas.font = font(s);
-      const cw = meas.measureText(c).width;
-      glyphs.push({ c, s, x: w }); w += cw + track;
-    });
-  }
-  w = Math.max(1, w - track);
-  // a start's activity logo after its name (Tessie's or the sloop's), about 0.8 of the name's size tall (11 to 14 px), a gap before it
-  const sail = mark === 'Sail', drawMark = sail ? drawSailGlyph : drawTessieGlyph;
-  const gh = Math.round(fs * 0.8), gx = mark ? w + fs * 0.5 : 0; if (mark) w = gx + (sail ? sailGlyphWidth(gh) : tessieGlyphWidth(gh));
-  const pk = peakFit(peak, fs, w), tx = pk.tx; w = pk.w;   // a resort's peak tick: the letters move past it (l), or it follows them (r); drawn last
-  const h = Math.ceil(fs * 1.4), cv = canvas2d(Math.ceil((w + 4) * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
-  g.scale(dpr, dpr); g.textBaseline = 'alphabetic'; g.fillStyle = rgba(ink, 1);
-  if (halo && lake) { g.shadowColor = rgba(halo, 0.6); g.shadowBlur = Math.max(3, fs * 0.3); }   // the lake's name: a soft shadow, no rim
-  else if (halo) {   // a faint 1 px rim of the other ink under every glyph, no shadow: enough to lift the name off the relief
-    g.strokeStyle = rgba(halo, HA); g.lineWidth = HW; g.lineJoin = 'round';
-    for (const q of glyphs) { g.font = font(q.s); g.strokeText(q.c, 2 + tx + q.x, fs * 1.05); }
-  }
-  for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + tx + q.x, fs * 1.05); } if (peak) drawPeak(g, 2 + pk.px, h / 2, fs, rgba(ink, 1), halo && !lake ? rgba(halo, HA) : null, HW);
-  if (mark && halo) drawMark(g, 2 + gx, fs * 1.05, gh, rgba(halo, HA), 1 + HW);   // its rim, as the letters'
-  if (mark) drawMark(g, 2 + gx, fs * 1.05, gh, rgba(ink, 0.95));
-  return { cv, w: w + 4, h };
 }
 
 // the sloop's outline about (0, 0), bow up, k px a unit (the player's mark and, at 0.7, the quiet second mark)
