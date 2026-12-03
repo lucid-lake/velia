@@ -44,8 +44,9 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // slot count or fewer (20 x 24 x 40² = 768,000 against 770,800); keepK 1.3: the Carson Range's east-shore stand reads dense from the
   // water (the photos: a dark green wall over pale granite), not the rules' open stand; forestFloor 0.55: the Jeffrey pines on Sand
   // Point's knoll and round the park (the NAIP aerial: a closed canopy there), where the 30 m cover reads open park or the water's edge;
-  // species: the east shore's low slopes are Jeffrey pine with cedar (the park's photos: orange bark, open crowns), few firs
-  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.3, forestFloor: 0.55, species: [2.6, 0.5, 0.45, 0.6, 1.2] }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
+  // species: the east shore's low slopes are Jeffrey pine with cedar (the park's photos: orange bark, open crowns), few firs;
+  // slopeThin: an open stand on the steep granite (24-39 deg: 70 % fewer), the slabs showing between the pines
+  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.3, forestFloor: 0.55, species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7] }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {

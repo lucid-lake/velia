@@ -54,6 +54,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   if (known < 0.5) { const t = smoothstep(treeline - 250, treeline, elev); forest = 0.7 * (1 - t); shrub = 0.3 * (1 - t); }
   const cliff = smoothstep(RULES.cliff[0], RULES.cliff[1], steep);
   forest *= 1 - cliff; shrub *= 1 - cliff;
+  if (R.slopeThin) forest *= 1 - R.slopeThin[2] * smoothstep(R.slopeThin[0], R.slopeThin[1], steep);   // slopeThin: a region's open stand on its granite slopes (lod.js REGIONS)
   const north = -nz / Math.max(nh, 1e-6), line = S.snowLine - S.aspectM * north * Math.min(1, steep * 3);
   const snow = smoothstep(line, line + S.fullM, elev) * (1 - smoothstep(S.maxSlope * 0.8, S.maxSlope * 1.2, steep));
   if (snow > RULES.snowCut) return no('snow');
@@ -103,7 +104,8 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let elev = y + TU.season2.w; let treeline = TU.season2.z;
   if (known < 0.5) { let t = smoothstep(treeline - 250.0, treeline, elev); forest = 0.7 * (1.0 - t); shrub = 0.3 * (1.0 - t); }
   let cliff = smoothstep(${RULES.cliff[0]}, ${RULES.cliff[1]}, steep);
-  forest *= 1.0 - cliff; shrub *= 1.0 - cliff;
+  forest *= 1.0 - cliff; shrub *= 1.0 - cliff;${R.slopeThin ? `
+  forest *= 1.0 - ${R.slopeThin[2].toFixed(3)} * smoothstep(${R.slopeThin[0].toFixed(3)}, ${R.slopeThin[1].toFixed(3)}, steep);` : ''}
   let north = -nz / max(nh, 1e-6); let line = TU.season.x - TU.season.z * north * min(1.0, steep * 3.0);
   let snow = smoothstep(line, line + TU.season.y, elev) * (1.0 - smoothstep(TU.season.w * 0.8, TU.season.w * 1.2, steep));
   if (snow > ${RULES.snowCut}) { return none; }

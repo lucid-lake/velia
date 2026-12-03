@@ -85,9 +85,11 @@ REGIONS = {
     # sandharbor: Sand Harbor on the east shore (Lake Tahoe-Nevada State Park), world x 13,000 to 15,600, z -28,400 to -25,800
     # (texel edges) at 4 m: the two beaches, the spit, Divers Cove and the boulder coves south of it; the same rules
     # Its beaches shelve gently (the main beach is waist-deep 50 m out: the park's public photos), where the survey's 1998 multibeam
-    # stops short of the shore: the gaps' shelf is 1:20 there, not the lake's 1:6
+    # stops short of the shore: the gaps' shelf is 1:40 there, not the lake's 1:6, and the aerial's depth caps the fill (aerial_cap:
+    # the NAIP raw tile, tools/ground/fetch_naip.py --levels sandharbor)
     'sandharbor': dict(name='sandharbor', step=4.0, x0=12998.0, z0=-28398.0, w=650, h=650, src='dem1m_sandharbor', smooth=1.6,
-                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf=20.0),
+                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf=40.0,
+                       aerial='.cache/naip/raw/naip_sandharbor_2.0m_763152_4341700.tif'),
 }
 
 def world_grid(L, k=1):
@@ -300,6 +302,24 @@ def region_weight(L):
     t = np.clip(1 - d / REGION_EASE, 0, 1)
     return t * t * (3 - 2 * t)
 
+# The aerial's depth (a region option, sandharbor's): in clear water the NAIP green band dims with depth over pale sand (the level's own
+# surveyed cells: a median 66-71 counts at 1-10 m, 52 at 10-14 m, 20 at 14-20 m, black past 20 m). Where the 1998 multibeam has no
+# soundings (Sand Harbor's whole main bay and its coves), the depth read off that curve caps the fill, so the sand flats run as far out
+# as the aerial shows them pale; smoothed over ~20 m (boats, glints and shadows are single pixels). Monotone, never under 0.4 m.
+AERIAL_G = (20.0, 52.0, 66.0, 85.0, 110.0)
+AERIAL_D = (17.0, 12.0, 8.5, 5.0, 2.5)
+def aerial_cap(L, E, N, path):
+    import rasterio
+    with rasterio.open(path) as f:
+        img = f.read(2).astype(np.float64); nir = f.read(4).astype(np.float64); tr = f.transform
+    g = ndimage.median_filter(np.where(nir < 40, img, np.nan), size=5)   # water only (the NIR is dark on water)
+    col = np.round((E - tr.c) / tr.a).astype(int); row = np.round((N - tr.f) / tr.e).astype(int)
+    ok = (col >= 0) & (col < img.shape[1]) & (row >= 0) & (row < img.shape[0])
+    G = np.full(E.shape, np.nan); G[ok] = g[row[ok], col[ok]]
+    G = ndimage.gaussian_filter(np.nan_to_num(G, nan=0.0), 1.2)
+    d = np.interp(G, AERIAL_G, AERIAL_D, left=np.nan, right=AERIAL_D[-1])
+    return np.where(G < AERIAL_G[0], np.nan, np.maximum(d, 0.4))
+
 def seamless_bed(L, water, bs, keep_survey=False):
     """bs: the survey's elevation where it has coverage, NaN elsewhere -> the bed (m, <= -0.3) on water. keep_survey:
     the feather across the coverage edge moves only the filled side (the surveyed cells keep the survey's value)"""
@@ -314,6 +334,10 @@ def seamless_bed(L, water, bs, keep_survey=False):
     Es = laplace_fill(np.where(known, srv, 0.0), known, water, None, prior=shelf)
     a_, b_ = Es, shelf
     gap = 0.5 * (a_ + b_ + np.sqrt((a_ - b_) ** 2 + SOFT_M ** 2))
+    cap = L.get('aerial_cap')   # a region's depth read off its aerial where the survey has no soundings (aerial_cap below)
+    if cap is not None:
+        c_ = np.where(np.isfinite(cap), -cap, -60.0)
+        gap = 0.5 * (gap + c_ + np.sqrt((gap - c_) ** 2 + SOFT_M ** 2))
     S = np.where(known, srv, np.where(water, gap, SHORE_D))
     # a light mask-weighted Gaussian over the gap cells (GAP_SIGMA): the bend where the carried depth meets the shelf
     # turns over a few metres
@@ -538,6 +562,7 @@ def build_region(a):
     water = keep[lab]
     bed = legacy_bed(L, water, b)               # the lake-wide rules (the 10 m and 32 m levels' bed)
     if L.get('bed') == 'seamless':
+        if L.get('aerial'): L = dict(L, aerial_cap=aerial_cap(L, E, N, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), L['aerial'])))
         sb = seamless_bed(L, water, np.where(np.isfinite(b), b, np.nan), keep_survey=True)
         xs, zs = world_grid(L)
         dx = np.minimum(xs - L['x0'], L['x0'] + (L['w'] - 1) * L['step'] - xs); dz = np.minimum(zs - L['z0'], L['z0'] + (L['h'] - 1) * L['step'] - zs)
