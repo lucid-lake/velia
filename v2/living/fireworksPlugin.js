@@ -179,7 +179,7 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
     drawLight: (pass, c) => { if (drawOn) gpu.drawLight(pass, c); },
     solids, bumps,
     places: () => showPlaces(sites),   // the chart's notes and marks: one per show, its real start time (v2/sim/fireworksSite.js showPlaces)
-    stats: () => ({ salute: { on: salT != null, t: salT == null ? null : +salT.toFixed(2), n: salutes }, leaves: leaves.slice(), showBuilt: lazy.built, solid: solidOn, contacts: solids.stats.contacts, showT: showT == null ? null : +showT.toFixed(3), tier, ...state.stats(), gpu: gpu.stats, audio: snd?.audio?.state ?? null, showFrame: +showFrame.weight.toFixed(4), showYield: showFrame.yielded, sites: sites.map((q) => q.id), viewers: viewers ? { lamps: viewers.lamps.length, boats: viewers.boats.length, out: propsNow } : null }),
+    stats: () => ({ salute: { on: salT != null, t: salT == null ? null : +salT.toFixed(2), n: salutes }, leaves: leaves.slice(), showBuilt: lazy.built, solid: solidOn, contacts: solids.stats.contacts, showT: showT == null ? null : +showT.toFixed(3), tier, ...state.stats(), gpu: gpu.stats, audio: snd?.audio?.state ?? null, showFrame: +showFrame.weight.toFixed(4), showYield: showFrame.yielded, sites: sites.map((q) => q.id) }),
   };
   return self;
 }
