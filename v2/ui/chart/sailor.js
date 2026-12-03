@@ -10,7 +10,7 @@
 //   soundingsIn(S, v, w, h, mode)         → the soundings to stamp in view: [{ x, z, dm, must }]
 //   soundingSprite(dm, { dpr, canvas2d })  → { cv, w, h } (the numeral on its halo; under 10 m a small decimal)
 //   markBoxes(S, v, w, h, want)           → [[x0, y0, x1, y1]] css px: no name sits over a mark
-// Zoom (m per pixel): Lake > 24 shows the 10 and 100 m lines; Wide 6–24 adds 30 m and the 5 mph line; B ≤ 6 adds 2 m (dotted), 5 m,
+// Zoom (m per pixel): Lake > 24 shows the 10 and 100 m lines; Wide 6–24 adds 30 m (the 5 mph line from 12 m/px in: farther out it runs a few px off the shore); B ≤ 6 adds 2 m (dotted), 5 m,
 // marks, rocks, the wreck, mooring dots and the ring tier's soundings (a 300 m cell); C ≤ 2.5 adds every sounding, mooring rings and
 // the warning buoys. A finger's ring tier at B takes a 600 m cell.
 import { decodeSailor } from './sailorCodec.js';
@@ -24,7 +24,8 @@ export const SAILOR = Object.freeze({
     2: Object.freeze({ w: 1.1, a: 0.7, dash: [1, 2.5] }), 5: Object.freeze({ w: 0.75, a: 0.38, dash: null }), 10: Object.freeze({ w: 0.75, a: 0.38, dash: null }),
     30: Object.freeze({ w: 0.75, a: 0.38, dash: null }), 100: Object.freeze({ w: 1, a: 0.45, dash: null }),
   }),
-  mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600 }),
+  mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600, mpp: 12, inset: 8, markGap: 16, gap: 3 }),
+  bay: Object.freeze({ x: -250, z: 250 }),   // a point on Emerald Bay's water, where the bay's own "5 mph" stands (the whole bay is inside the limit)
   cellB: 300, cellBTouch: 600, maxSoundings: 300,
 });
 export const DEFAULT_LAYERS = Object.freeze({ depth: true, marks: true });
@@ -34,12 +35,12 @@ export function sailorWanted(mpp, layers = DEFAULT_LAYERS, touch = false) {
   return {
     levels: !depth ? [] : mpp > SAILOR.wide ? [10, 100] : mpp > SAILOR.b ? [10, 30, 100] : [2, 5, 10, 30, 100],
     soundings: !depth ? 'none' : c ? 'all' : b ? (touch ? 'ring600' : 'ring300') : 'none',
-    mph: marks && mpp <= SAILOR.wide, words: marks && c,
+    mph: marks && mpp <= SAILOR.mph.mpp, words: marks && c && !touch, bay: marks && b && !touch,
     laterals: marks && b, warning: marks && c, hazards: marks && b,
     moorings: !marks ? 'none' : c ? 'ring' : b && !touch ? 'dot' : 'none',
   };
 }
-export const wantKey = (w) => `${w.levels.join('.')}|${w.soundings}|${+w.mph}${+w.words}${+w.laterals}${+w.warning}${+w.hazards}|${w.moorings}`;
+export const wantKey = (w) => `${w.levels.join('.')}|${w.soundings}|${+w.mph}${+w.words}${+w.laterals}${+w.warning}${+w.hazards}${+w.bay}|${w.moorings}`;
 
 // the decoded file with what drawing needs: each line's bounds, the soundings' coarse cells
 export function prepare(raw) {
@@ -100,9 +101,16 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
     }
     g.setLineDash(st.dash ?? []); g.lineWidth = st.w; g.strokeStyle = rgba(ink, st.a); g.stroke();
   }
-  // the 5 mph line: dashed navy on a faint cream halo (it crosses every depth's tone)
+  // the 5 mph line: dashed navy on a faint cream halo (it crosses every depth's tone); its words stand in a gap cut in the dash
   if (want.mph) {
-    const m = SAILOR.mph;
+    const m = SAILOR.mph, words = want.words ? mphWords(S, w, h, k, wx0, wz0, vis, px, pz) : [];
+    if (want.bay) { const q = [px(SAILOR.bay.x), pz(SAILOR.bay.z)]; if (q[0] > m.inset + 20 && q[0] < w - m.inset - 20 && q[1] > m.inset && q[1] < h - m.inset) words.push({ x: q[0], y: q[1], a: 0 }); }
+    g.save();
+    if (words.length) {   // the dash and its halo run under a clip with a hole at each word
+      g.beginPath(); g.rect(-50, -50, w + 100, h + 100);
+      for (const q of words) { const c = Math.cos(q.a), sn = Math.sin(q.a), hw = 20 + m.gap, hh = 7 + m.gap; [[-hw, -hh], [-hw, hh], [hw, hh], [hw, -hh]].forEach(([dx, dy], j) => g[j ? 'lineTo' : 'moveTo'](q.x + dx * c - dy * sn, q.y + dx * sn + dy * c)); g.closePath(); }
+      g.clip('evenodd');
+    }
     g.beginPath();
     for (const ln of S.mph) {
       if (!vis(ln.box)) continue;
@@ -111,8 +119,8 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
     }
     g.setLineDash([]); g.lineWidth = m.w + 2; g.strokeStyle = rgba(GROUND_INK.light, 0.3); g.stroke();
     g.setLineDash(m.dash); g.lineWidth = m.w; g.strokeStyle = rgba(GROUND_INK.dark, m.a); g.stroke();
-    g.setLineDash([]);
-    if (want.words) work.stamps += mphWords(g, v, S, k, wx0, wz0, vis);
+    g.restore(); g.setLineDash([]);
+    work.stamps += drawWords(g, words);
   }
   const K = { ink: GROUND_INK.dark, halo: GROUND_INK.light };
   const on = (x, z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
@@ -147,27 +155,37 @@ function trace(g, p, wx0, wz0, k, w, h) {
   return count;
 }
 
-// "5 mph" along the line, upright to its tangent, one every 600 px of line, the first 300 px in
-function mphWords(g, v, S, k, wx0, wz0, vis) {
-  let n = 0;
-  g.font = `italic 400 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.setLineDash([]);
+// "5 mph" along the line, upright to its tangent, one every 600 px of line, the first 300 px in: only a word whose box lies inside the view
+// (8 px in) and clear of every lateral, beacon, rock and mooring (16 px). → [{ x, y, a }] in css px, the line's tangent a
+function mphWords(S, w, h, k, wx0, wz0, vis, px, pz) {
+  const out = [], M = SAILOR.mph, marks = [...S.marks.filter((m) => !m.poi), ...S.hazards, ...(S.moorings ?? []).map(([x, z]) => ({ x, z }))].map((m) => [px(m.x), pz(m.z)]);
   for (const ln of S.mph) {
     if (!vis(ln.box)) continue;
-    const p = ln.pts; let run = 0, next = SAILOR.mph.words / 2;
+    const p = ln.pts; let run = 0, next = M.words / 2;
     for (let i = 2; i < p.length; i += 2) {
       const dx = (p[i] - p[i - 2]) * k, dz = (p[i + 1] - p[i - 1]) * k, d = Math.hypot(dx, dz);
       run += d;
       if (run < next || d < 14) continue;
-      next = run + SAILOR.mph.words;
       const x = (p[i] - wx0) * k, y = (p[i + 1] - wz0) * k;
-      if (x < 0 || y < 0 || x > v.w || y > v.h) continue;
+      if (x < M.inset + 22 || y < M.inset + 8 || x > w - M.inset - 22 || y > h - M.inset - 8) continue;   // next stays: the next point may clear the edge
+      if (marks.some(([mx, my]) => Math.abs(mx - x) < 22 + M.markGap && Math.abs(my - y) < 8 + M.markGap)) continue;
+      next = run + M.words;
       let a = Math.atan2(dz, dx); if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
-      g.save(); g.translate(x, y); g.rotate(a);
-      g.strokeStyle = rgba(GROUND_INK.light, 0.85); g.strokeText('5 mph', 0, -7); g.fillStyle = rgba(GROUND_INK.dark, 0.9); g.fillText('5 mph', 0, -7);
-      g.restore(); n++;
+      out.push({ x, y, a });
     }
   }
-  return n;
+  return out;
+}
+function drawWords(g, words) {
+  if (!words.length) return 0;
+  g.save(); g.font = `italic 400 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.setLineDash([]);
+  for (const q of words) {
+    g.save(); g.translate(q.x, q.y); g.rotate(q.a);
+    g.strokeStyle = rgba(GROUND_INK.light, 0.6); g.strokeText('5 mph', 0, 0); g.fillStyle = rgba(GROUND_INK.dark, 0.92); g.fillText('5 mph', 0, 0);
+    g.restore();
+  }
+  g.restore();
+  return words.length;
 }
 
 // the soundings in view for a mode ('all', 'ring300', 'ring600'), z-sorted in the file so a binary search finds the rows
@@ -207,6 +225,7 @@ export function markBoxes(S, v, w, h, want) {
   if (!S) return out;
   const [x0, z0] = v.toWorld(-20, -20), [x1, z1] = v.toWorld(w + 20, h + 20), P = [0, 0];
   const put = (x, z, r = 7) => { if (x < x0 || x > x1 || z < z0 || z > z1) return; v.toPx(x, z, P); out.push([P[0] - r, P[1] - 12, P[0] + r, P[1] + 5]); };
+  if (want.bay) { v.toPx(SAILOR.bay.x, SAILOR.bay.z, P); out.push([P[0] - 26, P[1] - 10, P[0] + 26, P[1] + 10]); }   // the bay's own "5 mph"
   if (want.hazards) for (const hz of S.hazards) put(hz.x, hz.z, 7);
   if (want.laterals) for (const m of S.marks) if (!m.poi && (m.kind !== 'special' || want.warning)) put(m.x, m.z, 6);
   return out;

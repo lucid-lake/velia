@@ -17,7 +17,7 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
     if (!L || !store.data) return null;
     if (memo.mpp !== mpp || memo.touch !== touch() || memo.depth !== L.depth || memo.marks !== L.marks) {
       const out = sailorWanted(mpp, L, touch());
-      out.key = `${out.levels.join('.')}|${out.soundings}|${+out.mph}${+out.words}${+out.laterals}${+out.warning}${+out.hazards}|${out.moorings}`;
+      out.key = `${out.levels.join('.')}|${out.soundings}|${+out.mph}${+out.words}${+out.laterals}${+out.warning}${+out.hazards}${+out.bay}|${out.moorings}`;
       memo = { mpp, touch: touch(), depth: L.depth, marks: L.marks, out };
     }
     return memo.out;

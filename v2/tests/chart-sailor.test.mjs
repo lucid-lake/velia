@@ -170,3 +170,12 @@ test('the dial: the keel line, the 5 m line, rocks and the 5 mph line within its
   const far = rec(); drawSailorDial(far.g, view, S, { wc: [1000, -900], rWorld: 440, ink: [0, 0, 0], halo: [0, 0, 0], mpp: 20 });
   assert.ok(!far.log.dashes.includes('1,2.5'), 'the keel line only close in');
 });
+
+test('the 5 mph line shows from 12 m/px in; its words go on a finger device; Emerald Bay carries one of its own at B', () => {
+  const on = { depth: true, marks: true };
+  assert.ok(sailorWanted(12, on).mph && !sailorWanted(13, on).mph && !sailorWanted(24, on).mph, 'the line from 12 m/px in');
+  assert.ok(sailorWanted(2, on).words && !sailorWanted(2, on, true).words, 'no words on a finger device');
+  assert.ok(sailorWanted(4, on).bay && !sailorWanted(8, on).bay && !sailorWanted(4, on, true).bay, 'the bay\'s own words at B, not on a finger device');
+  const boxes = markBoxes({ hazards: [], marks: [] }, { toWorld: (x, y) => [x, y], toPx: (x, z, o) => { o[0] = x; o[1] = z; return o; } }, 400, 300, { ...sailorWanted(4, on), hazards: false, laterals: false });
+  assert.equal(boxes.length, 1, 'the bay\'s words keep a name off their spot');
+});
