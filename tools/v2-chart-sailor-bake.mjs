@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeSailor, ORIGIN } from '../v2/ui/chart/sailorCodec.js';
-import { sheetHeightAt } from './v2-chart-bake.mjs';
+import { sheetSampler } from './v2-chart-bake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BIN = resolve(ROOT, 'v2/assets/chart/sailor.bin');
@@ -32,6 +32,8 @@ export const SAILOR = Object.freeze({
   ringM: 2000, nearM: 6000,
   keys: Object.freeze({ x0: 6900, z0: 900, x1: 8800, z1: 2500 }),   // the Tahoe Keys channels: the survey does not resolve them, no soundings
 });
+// contour-map keys past the depth levels: other lines the file carries (closed rings and open lines in world m)
+export const LINE_KEYS = Object.freeze({ shore: 9000, lakes: 9001, mooringFields: 9002, dangerSandHarbor: 9003 });
 export const STARTS = Object.freeze([[210, 50], [800, -910], [11800, -875], [12897, -553], [12860, -6000], [-2650, -24075], [14300, -27175]]);
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const startDist = (x, z) => { let d = Infinity; for (const [sx, sz] of STARTS) d = Math.min(d, Math.hypot(x - sx, z - sz)); return d; };
@@ -188,6 +190,59 @@ export function worldLines(lines, { box, step }, tol, minLoop = SAILOR.minLoopM,
   return out;
 }
 
+
+// ---- lines that are not depth contours: the shore near the starts, inland lakes, mooring fields, Sand Harbor's danger line ----
+// a field of influence round points: f = dilate − distance to the nearest point, on a local grid; its zero line is the outline round each cluster
+export function pointOutlines(pts, { dilateM, linkM = 150, minPoints = 4, step = 15, tol = 3, minArea = 0 }) {
+  const cell = linkM, hash = new Map(), key = (x, z) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+  pts.forEach((p, i) => { const k = key(p[0], p[1]); (hash.get(k) ?? hash.set(k, []).get(k)).push(i); });
+  const comp = new Int32Array(pts.length).fill(-1); let nc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (comp[i] >= 0) continue;
+    const stack = [i]; comp[i] = nc;
+    while (stack.length) {
+      const a = stack.pop(), gx = Math.floor(pts[a][0] / cell), gz = Math.floor(pts[a][1] / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const b of hash.get(`${gx + dx},${gz + dz}`) ?? []) if (comp[b] < 0 && Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]) <= linkM) { comp[b] = nc; stack.push(b); }
+    }
+    nc++;
+  }
+  const out = [];
+  for (let c = 0; c < nc; c++) {
+    const P = pts.filter((_, i) => comp[i] === c);
+    if (P.length < minPoints) continue;
+    const m = dilateM + 2 * step, x0 = Math.min(...P.map((p) => p[0])) - m, z0 = Math.min(...P.map((p) => p[1])) - m, x1 = Math.max(...P.map((p) => p[0])) + m, z1 = Math.max(...P.map((p) => p[1])) + m;
+    const w = Math.ceil((x1 - x0) / step) + 1, h = Math.ceil((z1 - z0) / step) + 1, f = new Float32Array(w * h).fill(-dilateM), r = Math.ceil(dilateM / step);
+    for (const [px, pz] of P) {
+      const ci = Math.round((px - x0) / step), cj = Math.round((pz - z0) / step);
+      for (let j = Math.max(0, cj - r); j <= Math.min(h - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(w - 1, ci + r); i++) {
+        const d = Math.hypot(x0 + i * step - px, z0 + j * step - pz); if (dilateM - d > f[j * w + i]) f[j * w + i] = dilateM - d;
+      }
+    }
+    out.push(...worldLines(contourLines(f, w, h, 0), { box: { x0, z0 }, step }, () => tol, 0, { minArea, smooth: true }));
+  }
+  return out;
+}
+// the parts of lines (open polylines) within maxD m of a start
+export function clipToStarts(lines, maxD) {
+  const out = [];
+  for (const L of lines) {
+    let cur = [];
+    for (let i = 0; i < L.pts.length; i += 2) {
+      if (startDist(L.pts[i], L.pts[i + 1]) <= maxD) cur.push(L.pts[i], L.pts[i + 1]);
+      else { if (cur.length >= 8) out.push({ closed: false, pts: cur }); cur = []; }
+    }
+    if (cur.length >= 8) out.push({ closed: false, pts: cur });
+  }
+  return out;
+}
+// still inland water (NLCD's pond class 10: Fallen Leaf, Cascade, the small lakes) inside the chart's extent, as rings from the cover grid
+export function inlandLakes(cover, heightAt, { box = { x0: -8000, z0: -35600, x1: 16600, z1: 9600 }, step = 24, minArea = 40000 } = {}) {
+  const w = Math.floor((box.x1 - box.x0) / step) + 1, h = Math.floor((box.z1 - box.z0) / step) + 1, f = new Float32Array(w * h), c = new Float32Array(11);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { cover(box.x0 + i * step, box.z0 + j * step, c); f[j * w + i] = c[10] - 0.5; }
+  return worldLines(contourLines(f, w, h, 0), { box, step }, () => 5, 0, { minArea, smooth: true })
+    .filter((L) => { if (!L.closed) return false; const hs = []; for (let i = 0; i < L.pts.length; i += 2) hs.push(heightAt(L.pts[i], L.pts[i + 1])); hs.sort((a, b) => a - b); return hs[hs.length >> 1] > 3; });   // a still surface above the lake: not Tahoe's own shelf
+}
+
 // the distance (m) to the nearest land cell (f < 0 on the grid): Felzenszwalb's exact transform
 export function landDistance(f, w, h, step) {
   const BIG = 1e10, d = new Float32Array(w * h), n = Math.max(w, h), v = new Int32Array(n), z = new Float64Array(n + 1), c = new Float64Array(n);
@@ -270,10 +325,10 @@ export function mphLines(grid, dist, bay) {
   return worldLines(raw, grid, (x, z) => SAILOR.tol[['ring', 'near', 'far'][tierAt(x, z)]], 150);
 }
 
-// hazards from the bed (the chart's rule: a high point under 2 m with 4 m or more within 60 m, 30 m or more off the shore line,
+// hazards from the bed (the chart's rule: a high point under 2 m with 4 m or more within 40 m, 60 m or more off the shore line,
 // at least 100 m²): { kind 0 under water, 1 awash, x, z }
 export function bedHazards({ g, w, h, box, step }, dist) {
-  const shoal = (k) => g[k] > 0.05 && g[k] < 2 && dist[k] >= 30, seen = new Uint8Array(w * h), out = [], r = Math.ceil(60 / step);
+  const shoal = (k) => g[k] > 0.05 && g[k] < 2 && dist[k] >= 60, seen = new Uint8Array(w * h), out = [], r = Math.ceil(40 / step);
   for (let s = 0; s < w * h; s++) {
     if (seen[s] || !shoal(s)) continue;
     const comp = [s]; seen[s] = 1;
@@ -300,7 +355,7 @@ const MOORING_FILES = ['data/geo/south-moorings.json', 'data/geo/tahoe-city-moor
 
 // the whole bake: { data (for encodeSailor), report }
 export async function bakeSailor() {
-  const heightAt = await sheetHeightAt();
+  const sampler = await sheetSampler(), heightAt = sampler.height;
   const { lonLatToWorld } = await import('../src/sim/geo.js');
   const { CHANNEL } = await import('../v2/terrain/channel.js');
   const grid = sampleGrid(heightAt), { w, h, g } = grid;
@@ -311,6 +366,10 @@ export async function bakeSailor() {
   const contours = new Map();
   const fg = featherField(g, w, h, dist);
   for (const L of SAILOR.levels) contours.set(L, worldLines(contourLines(fg, w, h, L), grid, tolAt, SAILOR.minLoopM, { minArea: SAILOR.minLoopArea, smooth: true }));
+  const shore = clipToStarts(worldLines(contourLines(g, w, h, 0), grid, (x, z) => (tierAt(x, z) === 0 ? 1.2 : 2.5), SAILOR.minLoopM, { smooth: true }), SAILOR.nearM + 400);
+  contours.set(LINE_KEYS.shore, shore);
+  const lakes = inlandLakes(sampler.cover, heightAt);
+  contours.set(LINE_KEYS.lakes, lakes);
   const mph = mphLines(grid, dist, bay);
   const snd = soundings(grid, dist, bay);
   // the sill's least depth: the channel's axis where it crosses the bar (nearest the mouth line's middle), forced
@@ -328,13 +387,12 @@ export async function bakeSailor() {
   const depthAt = (x, z) => -heightAt(x, z);
   for (const [lat, lon] of sea.rocks) { const [x, z] = wl(lat, lon); if (depthAt(x, z) > 0.05) hazards.push({ kind: depthAt(x, z) < 0.3 ? 1 : 0, x: Math.round(x), z: Math.round(z), rule: 'osm-rock' }); }
   const { BOULDERS } = await import('../v2/render/places/sandHarborBoulders.js');
-  const cells = new Map();
-  for (const [x, y, z, r] of BOULDERS) {
-    if (y - r > 0.2) continue;
-    const key = `${Math.round(x / 30)},${Math.round(z / 30)}`, c = cells.get(key);
-    if (!c || y + r > c.top) cells.set(key, { x, z, top: y + r });
-  }
-  for (const c of cells.values()) hazards.push({ kind: c.top > -0.1 ? 1 : 0, x: Math.round(c.x), z: Math.round(c.z), rule: 'boulder' });
+  // Sand Harbor's boulders: one dotted danger line round the field, and a few symbols inside (one a 40 m, the awash first)
+  const stones = BOULDERS.filter(([, y, , r]) => y - r <= 0.2).map(([x, y, z, r]) => ({ x, z, top: y + r })).sort((a, b) => b.top - a.top);
+  const shown = [];
+  for (const q of stones) if (!shown.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 40)) shown.push(q);
+  for (const c of shown) hazards.push({ kind: c.top > -0.1 ? 1 : 0, x: Math.round(c.x), z: Math.round(c.z), rule: 'boulder' });
+  contours.set(LINE_KEYS.dangerSandHarbor, pointOutlines(stones.map((q) => [q.x, q.z]), { dilateM: 45, linkM: 160, minPoints: 5, step: 10, tol: 2.5, minArea: 800 }));
   for (const [lat, lon] of sea.wrecks) { const [x, z] = wl(lat, lon); hazards.push({ kind: 2, x: Math.round(x), z: Math.round(z), rule: 'osm-wreck' }); }
   // marks: OSM laterals and warning buoys; Emerald Bay's own entrance buoys are the game's marks (the chart's points), not repeated
   const marks = [];
@@ -349,6 +407,7 @@ export async function bakeSailor() {
   const mo = readJson('v2/sim/moorings.json');
   for (const F of mo.waters['tahoe-emerald'].fields) for (const [x, z] of F.balls) moorings.push([Math.round(x), Math.round(z)]);
   moorings.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  contours.set(LINE_KEYS.mooringFields, pointOutlines(moorings, { dilateM: 60, linkM: 150, minPoints: 6, step: 15, tol: 3, minArea: 3000 }));
   const data = { contours, mph, soundings: snd, marks, moorings, hazards };
   const bytes = encodeSailor(data);
   const count = (L) => L.reduce((s, l) => s + l.pts.length / 2, 0);
