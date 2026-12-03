@@ -35,7 +35,7 @@ test('land names are navy and wholly on land; water names are cream and wholly o
     for (const L of r.lay.filter((e) => e.shown)) {
       const n = r.byId.get(L.id), hs = heights(r.v, boxOf(L)), k = ng.inkForName(L, n, r.v);
       if (n.lake || n.kind === 'water') { water++; assert.ok(hs.every((y) => y < 0), `${w}: ${n.id} on water`); assert.equal(n.lake ? 'cream' : k.ink === GROUND_INK.light ? 'cream' : 'x', 'cream', `${n.id} cream`); }
-      else if (!n.island && !n.must) { land++; assert.ok(hs.every((y) => !(y < 0)), `${w}: ${n.id} on land`); assert.equal(k.ink, GROUND_INK.dark, `${w}: ${n.id} navy`); }
+      else if (n.id !== 'n-fannette' && !n.must) { land++; assert.ok(hs.every((y) => !(y < 0)), `${w}: ${n.id} on land`); assert.equal(k.ink, GROUND_INK.dark, `${w}: ${n.id} navy`); }
       else if (n.must) assert.equal(k.ink, GROUND_INK.dark, `${w}: start ${n.id} navy`);
     }
     assert.ok(land >= 8, `${w}: land names shown (${land})`);
