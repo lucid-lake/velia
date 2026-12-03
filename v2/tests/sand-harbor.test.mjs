@@ -110,10 +110,14 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
   const { parts, stats } = sandHarborParts();
   assert.ok(stats.triangles < 20000, `${stats.triangles} triangles`);
   for (const p of parts) { assert.equal(p.pos.length, p.nrm.length); assert.ok(p.idx.every((i) => i < p.pos.length / 3)); }
-  // a boulder's faces point out from its centre (flat-shaded, counter-clockwise from outside)
-  const m = boulderMesh(BOULDERS[0]), [bx, by, bz] = BOULDERS[0];
-  let out = 0; for (let k = 0; k < m.pos.length; k += 9) { const cx = (m.pos[k] + m.pos[k + 3] + m.pos[k + 6]) / 3 - bx, cy = (m.pos[k + 1] + m.pos[k + 4] + m.pos[k + 7]) / 3 - by, cz = (m.pos[k + 2] + m.pos[k + 5] + m.pos[k + 8]) / 3 - bz; if (cx * m.nrm[k] + cy * m.nrm[k + 1] + cz * m.nrm[k + 2] > 0) out++; }
-  assert.equal(out, m.pos.length / 9, 'every face outward');
+  // a boulder's faces wind counter-clockwise from outside and its corner normals point out from its centre (smooth-shaded)
+  const m = boulderMesh(BOULDERS[0]), [bx, by, bz] = BOULDERS[0], P = (i) => [m.pos[3 * i] - bx, m.pos[3 * i + 1] - by, m.pos[3 * i + 2] - bz];
+  for (let k = 0; k < m.idx.length; k += 3) {
+    const A = P(m.idx[k]), B = P(m.idx[k + 1]), C = P(m.idx[k + 2]), u = B.map((v, q) => v - A[q]), w = C.map((v, q) => v - A[q]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], c = A.map((v, q) => (v + B[q] + C[q]) / 3);
+    assert.ok(n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > 0, `face ${k / 3} outward`);
+  }
+  for (let i = 0; i < m.pos.length / 3; i++) { const p = P(i); assert.ok(p[0] * m.nrm[3 * i] + p[1] * m.nrm[3 * i + 1] + p[2] * m.nrm[3 * i + 2] > 0, `corner ${i}'s normal outward`); }
 });
 
 test('the paddlers: kayak pairs round the point, among the north coves and off the main beach, SUPs off the beach and in Divers Cove, two put-ins; on water on the level; only for its start', () => {

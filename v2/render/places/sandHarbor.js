@@ -1,6 +1,6 @@
 // Sand Harbor's boulders (the Sand Harbor birthplace's signature): rounded granite blocks piled at the water on Sand Point, standing
 // in the clear shallows off it, down its north face into Divers Cove and on the boulder islet north of the boat ramp. Each is a
-// once-subdivided icosahedron (80 triangles), its corners pushed in and out by a hash (the blocks' split and weathered faces),
+// once-subdivided icosahedron (80 triangles, smooth-shaded), its corners pushed in and out by a hash (the blocks' weathered lumps),
 // squashed a little and flattened underneath, in the park's pale grey-buff granite (the photos: pale grey-white in the sun, warm
 // buff to orange-tan where the water has stained it). The places come from tools/v2-sandharbor-boulders.mjs (sandHarborBoulders.js).
 // Drawn by render/landmarks.js's own pipeline (kind 5: the stone, two tones mixed by its noise), no new pipeline. Its own chunk:
@@ -22,7 +22,7 @@ export const SAND_HARBOR = Object.freeze({
 export const sandHarborFor = (levelKey, S = SAND_HARBOR) => (levelKey === S.level ? S : null);
 
 // the palette (sRGB): the granite's two tones (pale grey-white, warm buff), and the water-stained one the low blocks wear
-const PAL = Object.freeze({ pale: 0x9a958c, buff: 0x8c7d69, stained: 0x7f6a53, grain: 0x6a645c });   // (a step under the pale granite's sunlit read: lit from above at noon they read white, as foam)
+const PAL = Object.freeze({ pale: 0x8e877c, buff: 0x88796a, stained: 0x7a5d43, grain: 0x6a6157 });   // warm tan-grey granite, rust-stained low (a step under the sunlit read: lit from above at noon a paler stone read white, as foam)
 const KIND_STONE = 5;   // render/landmarks.js: the tea house's stone kind
 
 // the unit icosahedron, once subdivided (42 corners, 80 faces), counter-clockwise from outside
@@ -32,7 +32,7 @@ const ICO = (() => {
   let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
   const mid = new Map();
   const m = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (mid.has(k)) return mid.get(k); const p = v[a].map((c, i) => (c + v[b][i]) / 2), l = Math.hypot(...p); v.push(p.map((c) => c / l)); mid.set(k, v.length - 1); return v.length - 1; };
-  f = f.flatMap(([a, b, c]) => { const ab = m(a, b), bc = m(b, c), ca = m(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
+  for (let k = 0; k < 1; k++) f = f.flatMap(([a, b, c]) => { const ab = m(a, b), bc = m(b, c), ca = m(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
   return Object.freeze({ v: Object.freeze(v.map(Object.freeze)), f: Object.freeze(f.map(Object.freeze)) });
 })();
 
@@ -46,17 +46,16 @@ export function boulderMesh(b, S = SAND_HARBOR) {
     py = Math.max(py, -S.flat);
     return [x + r * (px * cy - pz * sy), y + r * py, z + r * (px * sy + pz * cy)];
   });
-  // flat-shaded faces (each its own three corners and its true normal): the blocks' split faces read in the low sun
-  const pos = [], nrm = [], idx = [];
+  // smooth-shaded (each corner's normal the mean of its faces'): the blocks read rounded, weathered, not cut (flat faces read as dice)
+  const NV = P.map(() => [0, 0, 0]);
   for (const [a, bb, c] of ICO.f) {
-    const A = P[a], B = P[bb], C = P[c];
-    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
-    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    const l = Math.hypot(...n) || 1; n = n.map((q) => +(q / l).toFixed(4));
-    const base = pos.length / 3;
-    for (const q of [A, B, C]) { pos.push(+q[0].toFixed(3), +q[1].toFixed(3), +q[2].toFixed(3)); nrm.push(...n); }
-    idx.push(base, base + 1, base + 2);
+    const A = P[a], B = P[bb], C = P[c], u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    for (const q of [a, bb, c]) { NV[q][0] += n[0]; NV[q][1] += n[1]; NV[q][2] += n[2]; }
   }
+  const pos = [], nrm = [], idx = [];
+  for (let q = 0; q < P.length; q++) { const l = Math.hypot(...NV[q]) || 1; pos.push(+P[q][0].toFixed(3), +P[q][1].toFixed(3), +P[q][2].toFixed(3)); nrm.push(...NV[q].map((v) => +(v / l).toFixed(4))); }
+  for (const f of ICO.f) idx.push(...f);
   return { pos, nrm, idx };
 }
 

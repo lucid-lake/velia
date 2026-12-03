@@ -18,6 +18,9 @@
 import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits } from '../../src/waters/clarity-optics.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { BIG } from '../sim/bedBoulders.js';
+import { ROCK_BOXES } from '../terrain/rocks-rules.js';
+// Sand Harbor's bed: its level's box and the share of the packed boulder layers it keeps (the shader's shBed)
+const SH_BED = Object.freeze({ ...ROCK_BOXES['sand-harbor'], k: 0.33 });
 
 export { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits };
 export const WOBBLE = 0.06;        // how much of the surface's slope the bed's detail is read through (v1)
@@ -261,7 +264,11 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // mid-depth bed dark, which is what cut the luminous band over the drop-off); the bake's own noise shade stays
   let shade = clamp(A0 / mix(${v3([0.46, 0.43, 0.36])}, ${v3([0.20, 0.19, 0.16])}, smoothstep(4.0, 25.0, dep)), vec3f(0.7), vec3f(1.3));
   // the bed's slope says where the shore is rocky (the boulders pack there) and where it is a sand flat (the head)
-  let rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  var rocky = max(mix(BG_FLATS, 1.0, smoothstep(BG_ROCKY0, BG_ROCKY1, length(grad))), bedMoraine(pb) * ${BIG.moraine.k.toFixed(2)});   // the mouth's moraine
+  // Sand Harbor's bed (its level's box): pale granite sand with a scatter of cobbles, not the bay's mossy boulder fields (the park's
+  // photos: gold and turquoise over sand, the big blocks standing out of it); a third of the packed layers there, 1 everywhere else
+  let shBed = select(1.0, ${SH_BED.k.toFixed(2)}, pb.x > ${SH_BED.x0.toFixed(1)} && pb.x < ${SH_BED.x1.toFixed(1)} && pb.y > ${SH_BED.z0.toFixed(1)} && pb.y < ${SH_BED.z1.toFixed(1)});
+  rocky = rocky * shBed;
   let aMean = bedMeanAlbedo(depOpt, rocky);
   // the big stones resolve farther than the sand's small detail (BG_BLUR: a 3 m stone is still a few pixels); a phone: wNear
   var wDet = wNear;
