@@ -20,16 +20,16 @@ const H = (x, z) => -R.depthAt(x, z);
 const CLUSTERS = [
   // Sand Point's granite lake face, its whole length (the NAIP aerial, 2022, 0.6 m: a pale boulder edge from the north face to the tip
   // where the main beach starts), the pile at the water
-  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 44, r: [0.7, 3.6], lo: -2.5, hi: 4.5 },
-  { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 36, r: [0.7, 3.4], lo: -2.5, hi: 4.0 },
-  { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 16, r: [0.7, 3.0], lo: -2.5, hi: 3.0 },
+  { id: 'point-west', at: [14365, -27075], ax: [22, 45], yaw: 0.33, n: 44, r: [0.8, 4.4], lo: -2.5, hi: 4.5 },
+  { id: 'point-southwest', at: [14395, -26975], ax: [22, 60], yaw: 0.5, n: 36, r: [0.8, 4.0], lo: -2.5, hi: 4.0 },
+  { id: 'point-tip', at: [14440, -26915], ax: [25, 18], yaw: 0.0, n: 18, r: [1.0, 4.5], lo: -2.5, hi: 3.0 },
   { id: 'point-north', at: [14460, -27145], ax: [70, 16], yaw: 0.0, n: 14, r: [1.0, 3.0], lo: -3.0, hi: 4.0 },      // its north face, down into Divers Cove
   { id: 'point-shallows', at: [14360, -27060], ax: [30, 90], yaw: 0.3, n: 14, r: [0.6, 2.4], lo: -3.2, hi: -0.6 }, // the blocks standing in the turquoise off it
-  { id: 'islet', at: [14525, -27791], ax: [18, 42], yaw: 0.2, n: 18, r: [1.6, 4.0], lo: -10.0, hi: 8.0, floor: -0.8 },   // the boulder islet north of the ramp (OSM bare rock, "islet": above the water)
+  { id: 'islet', at: [14525, -27791], ax: [18, 42], yaw: 0.2, n: 18, r: [2.0, 5.0], lo: -10.0, hi: 8.0, floor: -0.8 },   // the boulder islet north of the ramp (OSM bare rock, "islet": above the water)
   // on the aerial the rocky finger between Divers Cove and the ramp's beach (OSM bare rock at its root) and the blocks scattered through
   // the north bay stand at the surface, where the level's filled bed lies 6-9 m down: they stand on a hidden pile (floor: the seat
   // never under it); the dark boulder shelf south-west of the point lies under the water
-  { id: 'mid-headland', at: [14497, -27305], ax: [20, 70], yaw: 0.16, n: 22, r: [1.4, 3.4], lo: -9.0, hi: 4.0, floor: -1.6 },
+  { id: 'mid-headland', at: [14497, -27305], ax: [20, 70], yaw: 0.16, n: 22, r: [1.4, 4.2], lo: -9.0, hi: 4.0, floor: -1.6 },
   { id: 'north-bay', at: [14580, -27440], ax: [55, 30], yaw: 0.2, n: 10, r: [1.0, 2.6], lo: -10.0, hi: -1.0, floor: -1.2 },
   { id: 'sw-shelf', at: [14370, -26935], ax: [45, 30], yaw: -0.4, n: 16, r: [0.9, 2.4], lo: -7.5, hi: -1.5 },
 ];

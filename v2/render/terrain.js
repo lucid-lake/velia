@@ -740,6 +740,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     if (shBox > 0.5) {
       let lumG = dot(A, vec3f(0.2126, 0.7152, 0.0722));
       A = mix(A, vec3f(lumG) * vec3f(1.14, 1.0, 0.78) * 0.72, (1.0 - lowFlat) * (1.0 - snow) * top * 0.9);
+      // its beaches: coarse pale-gold granite sand (the park's photos), not the shore's grey-tan; under the pines on the point needle
+      // duff, a darker warm brown
+      let sandGold = vec3f(lumG) * vec3f(1.24, 1.04, 0.70);
+      let duff = vec3f(lumG) * vec3f(1.16, 0.98, 0.74) * 0.62;
+      A = mix(A, mix(sandGold, duff, smoothstep(0.25, 0.6, fshare)), lowFlat * (1.0 - snow) * top * 0.85);
     }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
     isleGranite(p, steep, dist, fp, snow, &A, &n);

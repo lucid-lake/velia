@@ -66,7 +66,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   let h = (RULES.h[0] + RULES.h[1] * cellHash(ci, cj, 5) ** RULES.h[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
   const r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * RULES.stand;
-  const w = layerWeights(y); let tot = 0; for (const v of w) tot += v;
+  const w = layerWeights(y).map((v, k) => v * (R.species?.[k] ?? 1)); let tot = 0; for (const v of w) tot += v;   // species: a region's own mix (lod.js REGIONS)
   let layer = 0;
   if (tot > 0) { let pick = cellHash(ci, cj, 4) * tot; for (let k = 0; k < w.length; k++) { pick -= w[k]; if (pick <= 0) { layer = k; break; } layer = k; } }
   if (cellHash(ci, cj, 7) < 0.03) { layer = 5; h *= 0.8; }
@@ -116,7 +116,8 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   var h = (${RULES.h[0]} + ${RULES.h[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${RULES.h[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);
   let r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * ${RULES.stand};
-  let w = array<f32, 5>(1.0 * bandW(y, 0.0, 450.0) + 0.35 * bandW(y, 0.0, 420.0), 0.5 * bandW(y, 0.0, 900.0), 0.9 * bandW(y, 0.0, 500.0), 0.9 * bandW(y, 380.0, 1100.0) + 0.6 * bandW(y, 700.0, 1300.0), 0.45 * bandW(y, 0.0, 400.0));
+  ${R.species ? 'var' : 'let'} w = array<f32, 5>(1.0 * bandW(y, 0.0, 450.0) + 0.35 * bandW(y, 0.0, 420.0), 0.5 * bandW(y, 0.0, 900.0), 0.9 * bandW(y, 0.0, 500.0), 0.9 * bandW(y, 380.0, 1100.0) + 0.6 * bandW(y, 700.0, 1300.0), 0.45 * bandW(y, 0.0, 400.0));${R.species ? `
+  let sk = array<f32, 5>(${R.species.map((v) => v.toFixed(3)).join(', ')}); for (var k = 0u; k < 5u; k++) { w[k] *= sk[k]; }` : ''}
   var tot = 0.0; for (var k = 0u; k < 5u; k++) { tot += w[k]; }
   var layer = 0u;
   if (tot > 0.0) { var pick = cellHash(ci, cj, 4) * tot; for (var k = 0u; k < 5u; k++) { pick -= w[k]; layer = k; if (pick <= 0.0) { break; } } }

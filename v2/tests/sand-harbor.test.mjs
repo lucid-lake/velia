@@ -102,7 +102,7 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
   assert.ok(BOULDERS.length >= 100 && BOULDERS.length <= 250, `${BOULDERS.length} boulders`);
   const [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
   for (const [x, y, z, r] of BOULDERS) {
-    assert.ok(r >= 0.6 && r <= 4.2, `r ${r}`);
+    assert.ok(r >= 0.6 && r <= 5.0, `r ${r}`);
     assert.ok(Math.hypot(x - sx, z - sz) < 900, `(${x}, ${z}) near the harbour`);
     assert.ok(y + 0.6 * r > -2.5, `(${x}, ${z}): its top within 2.5 m of the surface (a block seen through the clear water)`);
     assert.ok(Math.hypot(x - PIN.x, z - PIN.z) > 60, 'none at the start');
