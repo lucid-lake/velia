@@ -17,6 +17,7 @@ export const CREDITS = [
   { topic: 'music', what: 'Music', who: 'made with MusicAPI', note: 'AI-generated from our briefs (musicapi.ai, sonic-v6).', section: 'Music' },
   { topic: 'pictures', what: 'Ground and bark textures', who: 'ambientCG', note: 'CC0 1.0.', section: 'Ground textures' },
   { topic: 'pictures', what: 'Rock texture', who: 'Poly Haven, Dario Barresi and Rico Cilliers', note: 'Rock Face 03, on the shore up close. CC0 1.0.', section: 'The look from Ponlai' },
+  { topic: 'pictures', what: 'Granite boulders', who: 'Poly Haven, Greg Zaal and Rico Cilliers', note: 'Namaqualand Boulders 02 to 06, the boulders at Sand Harbor. CC0 1.0.', section: 'Sand Harbor\'s granite boulders' },
   { topic: 'pictures', what: 'Boat reference photographs', who: 'Wikimedia Commons, Ahunt', note: 'CC0 1.0. Viewed for accuracy, not copied; every boat texture is made in code.', section: 'Boat cockpit and rig' },
   { topic: 'pictures', what: 'The kayakers', who: 'Quaternius', note: 'The figures (Universal Base Characters), dressed and animated in our code. CC0 1.0.', section: 'The kayak\'s paddler' },
   { topic: 'pictures', what: 'Icons', who: 'Feather Icons, by Cole Bemis', note: 'The Setup gear. MIT License.', section: 'Icons' },

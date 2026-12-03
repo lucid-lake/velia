@@ -33,7 +33,7 @@ SATURATION = 1.2   # NAIP's high-sun frame is greyer than the ground seen from t
 TARGET = dict(forest=0.0105, brush=0.0185, bare=0.040, sand=0.30)
 PLAN = {'bay': dict(texel=1, tiers=[1, 2, 4]), 'region': dict(texel=16, tiers=[16, 32, 64]),
         'south': dict(texel=4, tiers=[4, 8]), 'rubicon': dict(texel=4, tiers=[4, 8], cliffs=(32.0, 42.0)),
-        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.017, brush=0.015), sand=dict(h=(8.5, 6.5), nearM=(160.0, 120.0)))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
+        'tahoecity': dict(texel=4, tiers=[4, 8]), 'incline': dict(texel=4, tiers=[4, 8]), 'sandharbor': dict(texel=4, tiers=[4, 8], nir=(180.0, 158.0)), 'zephyr': dict(texel=4, tiers=[4, 8], nir=(185.0, 150.0), target=dict(bare=0.017, brush=0.015), sand=dict(h=(8.5, 6.5), nearM=(160.0, 120.0)))}   # the south region (4 m desktop, 8 m phones): de-lit on its own 4 m DEM
 # nir (a region level's option, zephyr's): the near-infrared band (fully brush at the first, fully forest at the second) that splits
 # the conifer crowns from brush; 148-118 by default. Zephyr Cove's flight (2022-06-14) reads brighter in the near infrared: its
 # vegetation's NIR median is 164 (5-95 %: 113-196) and 148-118 called 2 % of its land forest under a pine forest NLCD calls 67 %
@@ -44,6 +44,8 @@ PLAN = {'bay': dict(texel=1, tiers=[1, 2, 4]), 'region': dict(texel=16, tiers=[1
 # sand (a region level's option, zephyr's): the beach's sand also on the flat backshore up to h (a smoothstep, m over the lake) within
 # nearM of the water (a smoothstep, m): Zephyr Cove's beach climbs to a 4-5 m sand terrace (the lidar; the aerial photo shows sand
 # 30-60 m deep), which the default 3.5 m line left out of the sand class (0.5 % of the land sand; 0.8 % with it)
+# (nir, sandharbor's: its one flight (2022-06-14) reads brighter in the near infrared too: its vegetated texels' NIR median is 166
+# (10-90 %: 133-182), so the default 148-118 ramp called 79 % of its land brush under an open Jeffrey pine forest (NLCD: 82 % forest))
 # cliffs (a region level's option, rubicon's): from the first slope to the second (degrees, on the level's own DEM, a smoothstep) the
 # photo fades to granite: the terrain's granite colour (GRANITE) at the brightness of the level's own bare rock, and the bare class
 # in alpha. Rubicon's ramp is 32-42 deg: its 4 m DEM reads the granite faces at a median 39 deg (10-90 %: 22-55), so

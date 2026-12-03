@@ -19,6 +19,9 @@ import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, b
 import { CAUSTIC_WGSL } from './caustics.js';
 import { BIG } from '../sim/bedBoulders.js';
 import { SHELF, SHELF_ZONE_WGSL, SHELF_KEEP_WGSL, BLOCK_WGSL, SHELF_PAINT_WGSL } from './shelfBlocks.js';
+import { ROCK_BOXES } from '../terrain/rocks-rules.js';
+// Sand Harbor's bed: its level's box and the share of the packed boulder layers it keeps (the shader's shBed)
+const SH_BED = Object.freeze({ ...ROCK_BOXES['sand-harbor'], k: 0.33 });
 // Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones) and the share of the packed boulder
 // layers it keeps (the shader's zcBed); the granite north point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
 const ZC_BED = Object.freeze({ x0: 12300, z0: -6700, x1: 13300, z1: -5400, k: 0.06, pale: 1.45, edge: 250 });
@@ -332,6 +335,10 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // (zcK: 1 inside the box, easing to exactly 0 over ZC_BED.edge m outside it, so no straight line shows in the water)
   let zcK = (1.0 - smoothstep(0.0, ${ZC_BED.edge.toFixed(1)}, max(max(${ZC_BED.x0.toFixed(1)} - pb.x, pb.x - ${ZC_BED.x1.toFixed(1)}), max(${ZC_BED.z0.toFixed(1)} - pb.y, pb.y - ${ZC_BED.z1.toFixed(1)}))));
   rocky = rocky * mix(1.0, ${ZC_BED.k.toFixed(2)}, zcK);
+  // Sand Harbor's bed (its level's box): pale granite sand with a scatter of cobbles, not the bay's mossy boulder fields (the park's
+  // photos: gold and turquoise over sand, the big blocks standing out of it); a third of the packed layers there, 1 everywhere else
+  let shBed = select(1.0, ${SH_BED.k.toFixed(2)}, pb.x > ${SH_BED.x0.toFixed(1)} && pb.x < ${SH_BED.x1.toFixed(1)} && pb.y > ${SH_BED.z0.toFixed(1)} && pb.y < ${SH_BED.z1.toFixed(1)});
+  rocky = rocky * shBed;
   // Tahoe City's shelf (its region's box): not the white granite sand of the east and west shores but darker silt, cobbles and
   // weed (the 2022 aerial and the photos from the water: olive-brown with darker weed patches and paler cobble, darker with depth),
   // so its shallows read blue-teal near the boat and Tahoe blue beyond; other shores keep the sand (tc is 0 there)

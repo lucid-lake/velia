@@ -115,7 +115,7 @@ ${PACK_WGSL}
 ${rules?.wgsl ?? ROCKS_WGSL}
 @group(2) @binding(0) var<storage, read_write> inst: array<vec4f>;
 @group(2) @binding(1) var<storage, read_write> cnt: array<atomic<u32>, 4>;   // the rocks placed, the cull's workgroups, 1, 1 (dispatchWorkgroupsIndirect)
-${bed ? bedScatterWgsl(bedW, rules?.inland ?? 0) : ''}
+${bed ? bedScatterWgsl(bedW, rules?.inland ?? 0, rules?.noEmerge ?? null) : ''}
 // the slots with a rock, packed (the cull then runs over the rocks alone, not the 315 k cells; the order is the GPU's,
 // and the draw is opaque and depth-tested, so the image does not depend on it)
 @compute @workgroup_size(64) fn scatterMain(@builtin(global_invocation_id) g: vec3u) {
@@ -135,7 +135,7 @@ const v3b = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // a slot's stones, in two functions: emerge (the last layer: the shore's blocks at the waterline, a search that walks each
 // stone onto it) or the rest (the bed's painted layers); each kernel holds one of them. In one kernel the two made Metal's
 // compiler run for minutes on a cold cache (95 s for bedCount, over 2 min for bedWrite); apart, about 0.6 s each
-const bedSlotWgsl = (name, emerge, inland) => `fn ${name}(k: u32, put: bool, base: u32) -> u32 {
+const bedSlotWgsl = (name, emerge, inland, noEmerge = null) => `fn ${name}(k: u32, put: bool, base: u32) -> u32 {
   var o = 0u;
   if (k >= blEnd(${BL_N - 1}u)) { return o; }
   var li = 0u; for (var q = 0u; q < ${BL_N - 1}u; q++) { if (k >= blEnd(q)) { li = q + 1u; } }
@@ -147,7 +147,8 @@ const bedSlotWgsl = (name, emerge, inland) => `fn ${name}(k: u32, put: bool, bas
   let x = bc.c.x; let z = bc.c.y;
   let h = terrainHeight(x, z);
   let steep = slopeAt(x, z);
-  let tone = hash2(id + BL_SALT[li] + 5.7).x;
+  let tone = hash2(id + BL_SALT[li] + 5.7).x;${noEmerge ? `
+  if (x > ${noEmerge.x0.toFixed(1)} && x < ${noEmerge.x1.toFixed(1)} && z > ${noEmerge.z0.toFixed(1)} && z < ${noEmerge.z1.toFixed(1)}) { return o; }   // a level whose stones are its own (terrain/rocks-rules.js NO_EMERGE: Sand Harbor's scanned granite; its bed stays painted)` : ''}
   if (li == ${BL_N - 1}u) {${emerge ? `
     // round 3 (irregular clusters of 2-3 with real gaps, no even row): each cell is only a chance of a cluster seed,
     // anywhere in the cell (no rhythm); the seed lives where the shore is steep, on a point (the land higher than its
@@ -214,7 +215,7 @@ ${emerge ? '  return o;\n}' : `  let dep = -h;
   return o;
 }`}
 `;
-const bedScatterWgsl = (W = BED_W, inland = 0) => `
+const bedScatterWgsl = (W = BED_W, inland = 0, noEmerge = null) => `
 ${inland > 0 ? inlandFlatWgsl(inland) : ''}
 @group(2) @binding(2) var<storage, read_write> binst: array<vec4f>;
 @group(2) @binding(3) var<storage, read_write> bcnt: array<atomic<u32>, 4>;
@@ -296,8 +297,8 @@ fn bedPut(put: bool, base: u32, n: ptr<function, u32>, rec: vec4f) {
   atomicAdd(&wgSum, 1u);   // bedCount's sum; in bedWrite it only keeps Metal's compiler from unrolling the slot's loops (without an atomic here the pipeline took over a minute to build; see also heights4, bedSlotWgsl)
   *n += 1u;
 }
-${bedSlotWgsl('bedSlotE', true, inland)}
-${bedSlotWgsl('bedSlot', false, inland)}
+${bedSlotWgsl('bedSlotE', true, inland, noEmerge)}
+${bedSlotWgsl('bedSlot', false, inland, noEmerge)}
 fn bedDone() { let n = min(atomicLoad(&bcnt[0]), arrayLength(&binst)); atomicStore(&bcnt[0], n); atomicStore(&bcnt[1], (n + 63u) / 64u); atomicStore(&bcnt[2], 1u); atomicStore(&bcnt[3], 1u); }
 // the placed list in slot order (fix/v2-boulders-determinism): an atomic append put the stones in the GPU's order, which
 // changed with every load, and the far stones' draw order then moved pixels at the waterline. Three passes, once per

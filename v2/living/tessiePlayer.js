@@ -80,6 +80,7 @@ import { waryOf, WARY, chatterLine } from '../sim/tessieWary.js';   // phase 6: 
 import { createLevelUp, LEVEL_UP } from '../sim/tessieLevelUp.js';
 import { frameK } from '../sim/tessieFit.js';   // the camera's pull-back for the struck boat's size
 import { createWreckFocus, FOCUS } from '../sim/tessieFocus.js';   // after a wreck: she turns to it, the eye eases round to keep it in view
+import { spotBy as spotFor } from './tessieSpot.js';   // where she rises for the menu's and the chart's entries
 import { CHEAT, createCheatCode, cheatBounty } from '../sim/tessieCheat.js';   // the cheat mode (?tessiecheat=1 or the typed code): every skill, no cooldown, the save untouched
 import { useSkill, SKILL_EMPTY } from '../sim/tessieTrials.js';   // the RPG: a slot's own press, the free trials of a locked skill   // the RPG, phase 2: the level-up line, the halo, the pick   // the Tessie RPG (rpg, ?tessierpg=1): each wreck scored into her bounty and level   // the click rule the look drag uses (v2/ui/touch.js): under 5 px and 250 ms is a click
 
@@ -512,15 +513,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     return { shown: top > 0.05, distM: d };
   }
   // where she rises for the menu's and the chart's entries: 150 m abeam of the boat in deep water, swimming the boat's way
-  function spotBy(s) {
-    for (const R of [PLAYER.offM, 120, 180, 100, 220]) for (const sg of [1, -1]) {
-      const a = s.heading + sg * Math.PI / 2, x = s.x + Math.sin(a) * R, z = s.z - Math.cos(a) * R;
-      if (depthAt(x, z) < 12) continue;
-      let ok = true; for (let k = 10; k <= 50 && ok; k += 10) ok = depthAt(x + Math.sin(s.heading) * k, z - Math.cos(s.heading) * k) >= 8;
-      if (ok) return { x, z, heading: s.heading };
-    }
-    return { x: s.x + Math.sin(s.heading + Math.PI / 2) * 60, z: s.z - Math.cos(s.heading + Math.PI / 2) * 60, heading: s.heading };
-  }
+  const spotBy = (s) => spotFor(s, depthAt, PLAYER.offM);   // living/tessieSpot.js
   // the reach: within 10 s of a menu or chart entry, one of the lake's sailboats 80–125 m ahead of her in a 40° cone. After a wreck
   // (near: m), the next boat: when no upright boat out of its grace is within near m of her, one laid R0 m ahead (cheat on where:
   // the swim between two wrecks was about 80 % of the time between them)

@@ -4,7 +4,7 @@
 # exported in UTM 10N (EPSG:26910, NAD83) metres, float32 GeoTIFF. Free, no key. Idempotent: skips files present.
 #   bash tools/terrain/fetch_tahoe.sh [repo root]     (Python: .venv, see tools/terrain/README.md)
 #   TAHOE_SETS=south bash tools/terrain/fetch_tahoe.sh    only the named sets (lake-wide: bay basin lake ring bathy nlcd
-#                                                          island; the regions: south rubicon tahoecity incline zephyr); default: the lake-wide ones
+#                                                          island; the regions: south rubicon tahoecity incline sandharbor zephyr); default: the lake-wide ones
 set -euo pipefail
 ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 SETS=" ${TAHOE_SETS:-bay basin lake ring bathy nlcd island} "
@@ -40,6 +40,9 @@ want rubicon && dem dem1m_rubicon 749900 4319100 753100 4322300 1
 # (world x 11,000 to 14,600, z -33,000 to -30,400)
 want tahoecity && dem dem1m_tahoecity 745600 4337700 749400 4340900 1
 want incline && dem dem1m_incline 761000 4346200 765100 4349400 1
+# Sand Harbor on the east shore (build_tahoe.py --region sandharbor): world x 13,000 to 15,600, z -28,400 to -25,800, 1 m lidar
+# with a 200 m margin, by the same rules
+want sandharbor && dem dem1m_sandharbor 763100 4341600 766300 4344800 1
 # Zephyr Cove on the east shore (build_tahoe.py --region zephyr: world x 11,000 to 16,600, z -8,400 to -4,400: the cove and the forested
 # ridge behind it), the same rules
 want zephyr && dem dem1m_zephyr 761800 4320200 767900 4324800 1
