@@ -4,20 +4,20 @@
 //     boxes(v, W, H, mpp), stamp(g, v, W, H, mpp, { keep, lay, nById, closest }), stats() }
 //   bake() → [[x, z, 'depth'], …]: the ground bake's soundings, stamped at the closest zoom on a chart with no rows or before the file is in
 //   layers() → { depth, marks } | null (the layer switch's rows; null: none, the chart draws nothing of this)
-import { sharedSailor, SAILOR_URL, sailorWanted, drawSailorGround, soundingsIn, soundingSprite, markBoxes, SAILOR } from './sailor.js';
+import { sharedSailor, SAILOR_URL, sailorWanted, wantKey, drawSailorGround, soundingsIn, soundingSprite, markBoxes, SAILOR } from './sailor.js';
 
 export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, bake = () => [] }) {
   const store = sharedSailor(SAILOR_URL);
   store.watch(dirty);
   let memo = { mpp: -1, touch: null, depth: null, marks: null, out: null };
-  const ms = { ground: [], lines: [], num: [] }, st = { work: null, stamps: 0, stampsMax: 0 };
+  const BP = [0, 0], ms = { ground: [], lines: [], num: [] }, st = { work: null, stamps: 0, stampsMax: 0 };
   const push = (a, v, n = 60) => { a.push(v); if (a.length > n) a.shift(); };
   const want = (mpp) => {
     const L = layers();
     if (!L || !store.data) return null;
     if (memo.mpp !== mpp || memo.touch !== touch() || memo.depth !== L.depth || memo.marks !== L.marks) {
       const out = sailorWanted(mpp, L, touch());
-      out.key = `${out.levels.join('.')}|${out.soundings}|${+out.mph}${+out.words}${+out.laterals}${+out.warning}${+out.hazards}${+out.bay}|${out.moorings}`;
+      out.key = wantKey(out);
       memo = { mpp, touch: touch(), depth: L.depth, marks: L.marks, out };
     }
     return memo.out;
@@ -42,7 +42,7 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
       return st.work;
     },
     timeGround(fn) { const t = performance.now(); fn(); push(ms.ground, performance.now() - t); },
-    boxes: (v, W, H, mpp) => { const sw = want(mpp); return sw ? markBoxes(store.data, v, W, H, sw) : []; },
+    boxes: (v, W, H, mpp) => { const sw = want(mpp); return sw ? markBoxes(store.data, v, W, H, sw, (st.work?.labels ?? []).map((q) => { v.toPx(q.wx, q.wz, BP); return { x: BP[0], y: BP[1] }; })) : []; },
     // the numerals: with Depth on the file's (the forced one first, then the shallowest), else the ground bake's while there are no rows or
     // the file is not in; never under a name or a mark, never two touching
     stamp(g, v, W, H, mpp, { keep, lay, nById, closest }) {

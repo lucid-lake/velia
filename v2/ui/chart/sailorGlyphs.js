@@ -9,13 +9,13 @@ const ORANGE = Object.freeze([232, 128, 40]);
 const haloed = (g, k, lw, a, halo = 0.6) => { g.strokeStyle = rgba(k.halo, halo); g.lineWidth = lw + 2.2; g.stroke(); g.strokeStyle = rgba(k.ink, a); g.lineWidth = lw; g.stroke(); };
 
 // a rock under water: a "+" 7 px, 1.2 px stroke (Chart No. 1 K13)
-export function drawRock(g, x, y, k, awash = false) {
+export function drawRock(g, x, y, k, awash = false, r = 3.5) {
   g.lineCap = 'round'; g.setLineDash([]);
-  g.beginPath(); g.moveTo(x - 3.5, y); g.lineTo(x + 3.5, y); g.moveTo(x, y - 3.5); g.lineTo(x, y + 3.5);
+  g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r);
   haloed(g, k, 1.2, 0.9);
   if (awash) {   // K11: the cross with four dots
     g.fillStyle = rgba(k.ink, 0.9);
-    for (const [dx, dy] of [[-4.6, -4.6], [4.6, -4.6], [-4.6, 4.6], [4.6, 4.6]]) { g.beginPath(); g.arc(x + dx, y + dy, 0.8, 0, Math.PI * 2); g.fill(); }
+    for (const [dx, dy] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]].map(([a, b]) => [a * r * 1.0, b * r * 1.0])) { g.beginPath(); g.arc(x + dx, y + dy, 0.8, 0, Math.PI * 2); g.fill(); }
   }
 }
 // a wreck: a 12 px hull line with three short masts (K29)
@@ -25,13 +25,16 @@ export function drawWreck(g, x, y, k) {
   g.moveTo(x - 3.2, y + 1); g.lineTo(x - 3.2, y - 4); g.moveTo(x, y + 1); g.lineTo(x, y - 5.5); g.moveTo(x + 3.2, y + 1); g.lineTo(x + 3.2, y - 4);
   haloed(g, k, 1.1, 0.85);
 }
-// a lateral buoy: the chart's leaning body in port red or starboard green on a small ring (the chart's buoy point)
+// a lateral buoy: the chart's leaning body, 9 px tall and 3.5 wide, in port red or starboard green with an edge of its own darker colour (no
+// hard outline), on a 1.4 px position ring at its base
+const darker = (c, f = 0.55) => [c[0] * f, c[1] * f, c[2] * f];
+const buoyBody = (g, x, y) => { g.beginPath(); g.moveTo(x - 1.3, y - 0.6); g.lineTo(x + 2.2, y - 0.1); g.lineTo(x + 4.3, y - 9.2); g.lineTo(x + 2.7, y - 9.5); g.closePath(); };
 export function drawLateralBuoy(g, x, y, green, k, lit = false) {
   const col = green ? TOKENS.stbd : TOKENS.port;
-  g.beginPath(); g.moveTo(x + 0.6, y); g.lineTo(x + 3.6, y - 6.5); g.lineTo(x + 5.2, y - 5.8); g.lineTo(x + 2.4, y + 0.4); g.closePath();
-  g.strokeStyle = rgba(k.halo, 0.7); g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); g.fillStyle = rgba(col, 0.95); g.fill();
-  g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fillStyle = rgba(k.halo, 0.9); g.fill(); g.strokeStyle = rgba(k.ink, 0.85); g.lineWidth = 0.8; g.stroke();
-  if (lit) { g.beginPath(); g.arc(x + 4.4, y - 7.6, 1.2, 0, Math.PI * 2); g.fillStyle = rgba(col, 0.95); g.fill(); }
+  buoyBody(g, x, y); g.strokeStyle = rgba(k.halo, 0.75); g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
+  g.fillStyle = rgba(col, 0.98); g.fill(); g.strokeStyle = rgba(darker(col), 0.9); g.lineWidth = 0.7; g.stroke();
+  g.beginPath(); g.arc(x + 0.4, y, 2.2, 0, Math.PI * 2); g.fillStyle = rgba(k.halo, 0.55); g.fill(); g.strokeStyle = rgba(k.ink, 0.85); g.lineWidth = 1; g.stroke();
+  if (lit) { g.beginPath(); g.arc(x + 3.6, y - 11.2, 1.4, 0, Math.PI * 2); g.fillStyle = rgba(col, 0.98); g.fill(); }
 }
 // a lateral beacon: a 7 px stake with a 3 px top in the side's colour
 export function drawBeacon(g, x, y, green, k) {
@@ -43,15 +46,15 @@ export function drawBeacon(g, x, y, green, k) {
 }
 // a warning (special-purpose) buoy: the no-wake buoy's body in cream with an orange band, no claimed meaning
 export function drawSpecialBuoy(g, x, y, k) {
-  g.beginPath(); g.moveTo(x + 0.6, y); g.lineTo(x + 3.6, y - 6.5); g.lineTo(x + 5.2, y - 5.8); g.lineTo(x + 2.4, y + 0.4); g.closePath();
-  g.strokeStyle = rgba(k.ink, 0.8); g.lineWidth = 1; g.lineJoin = 'round'; g.stroke(); g.fillStyle = rgba(TOKENS.cream, 0.96); g.fill();
-  g.beginPath(); g.moveTo(x + 1.5, y - 2.8); g.lineTo(x + 4.1, y - 2.2); g.strokeStyle = rgba(ORANGE, 0.98); g.lineWidth = 1.5; g.stroke();
-  g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fillStyle = rgba(k.halo, 0.9); g.fill(); g.strokeStyle = rgba(k.ink, 0.85); g.lineWidth = 0.8; g.stroke();
+  buoyBody(g, x, y);
+  g.strokeStyle = rgba(k.halo, 0.75); g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke(); g.fillStyle = rgba(TOKENS.cream, 0.98); g.fill(); g.strokeStyle = rgba(k.ink, 0.7); g.lineWidth = 0.7; g.stroke();
+  g.beginPath(); g.moveTo(x + 1.5, y - 4.4); g.lineTo(x + 3.6, y - 4.0); g.strokeStyle = rgba(ORANGE, 0.98); g.lineWidth = 1.8; g.stroke();
+  g.beginPath(); g.arc(x + 0.4, y, 2.2, 0, Math.PI * 2); g.fillStyle = rgba(k.halo, 0.55); g.fill(); g.strokeStyle = rgba(k.ink, 0.85); g.lineWidth = 1; g.stroke();
 }
-// a mooring buoy: an open circle 2.4 px at the closest zoom, a 1.6 px dot at B
-export function drawMooring(g, x, y, k, close) {
-  g.beginPath(); g.arc(x, y, close ? 2.4 : 0.8, 0, Math.PI * 2);
-  if (close) { g.strokeStyle = rgba(k.ink, 0.55); g.lineWidth = 1; g.stroke(); } else { g.fillStyle = rgba(k.ink, 0.45); g.fill(); }
+// a mooring buoy: a 3.6 px ring with a 1 px stalk on top (a plain circle reads as a bubble)
+export function drawMooring(g, x, y, k) {
+  g.beginPath(); g.arc(x, y, 1.8, 0, Math.PI * 2); g.moveTo(x, y - 1.8); g.lineTo(x, y - 4.4);
+  g.strokeStyle = rgba(k.ink, 0.6); g.lineWidth = 1; g.lineCap = 'round'; g.stroke();
 }
 
 // the layer switch's two icons (liveChart.js legendMark): Depth, a contour's bends with the keel line dotted over a solid one; Marks, the

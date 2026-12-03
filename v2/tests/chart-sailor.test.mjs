@@ -21,7 +21,7 @@ const near = (pts, x, z, r) => { for (let i = 0; i < pts.length; i += 2) if (Mat
 
 test('the file: round trip, its sha and size in the bake record, at most 80 KB gzipped', () => {
   const again = decodeSailor(encodeSailor(raw));
-  assert.deepEqual([...again.contours.keys()], [2, 5, 10, 30, 100]);
+  assert.deepEqual([...again.contours.keys()], [2, 5, 10, 30, 100, 9000, 9001, 9003, 9002]);
   for (const [lvl, lines] of raw.contours) assert.deepEqual(again.contours.get(lvl).map((l) => [...l.pts]), lines.map((l) => [...l.pts]), `level ${lvl}`);
   assert.deepEqual(again.soundings, raw.soundings); assert.deepEqual(again.marks, raw.marks); assert.deepEqual(again.moorings, raw.moorings); assert.deepEqual(again.hazards, raw.hazards);
   assert.equal(createHash('sha256').update(bin).digest('hex'), SAILOR_BAKE.sha);
@@ -30,7 +30,7 @@ test('the file: round trip, its sha and size in the bake record, at most 80 KB g
 });
 
 test('each contour level lies at its depth, in every ring tier the lake has it; the 2 m line is never on land', () => {
-  for (const [lvl, lines] of raw.contours) {
+  for (const [lvl, lines] of [...raw.contours].filter(([l]) => l < 9000)) {
     let n = 0, bad = 0;
     for (const L of lines) for (let i = 0; i < L.pts.length; i += 2) { n++; 
       const x = L.pts[i], z = L.pts[i + 1], d = -heightAt(x, z), gr = Math.max(Math.hypot(heightAt(x + 8, z) - heightAt(x - 8, z), heightAt(x, z + 8) - heightAt(x, z - 8)) / 16, 1e-3);
@@ -106,7 +106,7 @@ test('the zoom table: Depth and Marks by m per pixel, a finger, and rows off', (
   assert.deepEqual(sailorWanted(4, on).levels, [2, 5, 10, 30, 100]);
   assert.ok(sailorWanted(12, on).mph && !sailorWanted(40, on).mph && !sailorWanted(12, on).laterals);
   const b = sailorWanted(4, on), c = sailorWanted(2, on);
-  assert.ok(b.laterals && b.hazards && !b.warning && c.warning && b.moorings === 'dot' && c.moorings === 'ring');
+  assert.ok(b.laterals && b.hazards && !b.warning && c.warning && b.moorings === 'none' && b.fields && !c.fields && c.moorings === 'buoy');
   assert.equal(b.soundings, 'ring300'); assert.equal(c.soundings, 'all'); assert.equal(sailorWanted(12, on).soundings, 'none');
   assert.equal(sailorWanted(4, on, true).soundings, 'ring600'); assert.equal(sailorWanted(4, on, true).moorings, 'none');
   const off = sailorWanted(2, { depth: false, marks: false });
@@ -191,7 +191,7 @@ test('the 5 mph line shows from 12 m/px in; its words go on a finger device; Eme
 });
 
 test('F3: contours are smooth surfaces: no tiny rings, no long straight run along a grid axis', () => {
-  for (const [lvl, lines] of raw.contours) {
+  for (const [lvl, lines] of [...raw.contours].filter(([l]) => l < 9000)) {
     for (const L of lines) {
       if (L.closed) { let a = 0; const n = L.pts.length / 2; for (let i = 0; i < n - 1; i++) a += L.pts[2 * i] * L.pts[2 * i + 3] - L.pts[2 * i + 2] * L.pts[2 * i + 1]; assert.ok(Math.abs(a) / 2 >= BAKE.minLoopArea * 0.9, `${lvl} m: a ring under ${BAKE.minLoopArea} m²`); }
       for (let i = 2; i < L.pts.length; i += 2) {

@@ -10,23 +10,31 @@
 //   soundingsIn(S, v, w, h, mode)         → the soundings to stamp in view: [{ x, z, dm, must }]
 //   soundingSprite(dm, { dpr, canvas2d })  → { cv, w, h } (the numeral on its halo; under 10 m a small decimal)
 //   markBoxes(S, v, w, h, want)           → [[x0, y0, x1, y1]] css px: no name sits over a mark
+// Also drawn: inland lakes (Fallen Leaf, Cascade, the small ones: water, not land), the depth tint stepped by the contours' own polygons within
+// 6 km of a start (the far lake keeps its smooth raster), the shore as a vector line from B, each mooring field as a dotted outline at B and each
+// buoy at C, Sand Harbor's boulder field as a dotted danger line, and each contour's depth set in a gap in its line at C near the starts.
 // Zoom (m per pixel): Lake > 24 shows the 10 and 100 m lines; Wide 6–24 adds 30 m (the 5 mph line from 12 m/px in: farther out it runs a few px off the shore); B ≤ 6 adds 2 m (dotted), 5 m,
 // marks, rocks, the wreck, mooring dots and the ring tier's soundings (a 300 m cell); C ≤ 2.5 adds every sounding, mooring rings and
 // the warning buoys. A finger's ring tier at B takes a 600 m cell.
 import { decodeSailor } from './sailorCodec.js';
-import { groundLum, inkFor, GROUND_INK } from './ground.js';
+import { groundLum, groundTone, inkFor, GROUND_INK } from './ground.js';
 import { drawRock, drawWreck, drawLateralBuoy, drawBeacon, drawSpecialBuoy, drawMooring } from './sailorGlyphs.js';
 import { UI } from '../../../src/ui/tokens.js';
 
 export const SAILOR = Object.freeze({
   b: 6, c: 2.5, wide: 24,
-  style: Object.freeze({   // width px, ink alpha, dash
-    2: Object.freeze({ w: 1.1, a: 0.7, dash: [1, 2.5] }), 5: Object.freeze({ w: 0.75, a: 0.38, dash: null }), 10: Object.freeze({ w: 0.75, a: 0.38, dash: null }),
-    30: Object.freeze({ w: 0.75, a: 0.38, dash: null }), 100: Object.freeze({ w: 1, a: 0.45, dash: null }),
+  style: Object.freeze({   // width px, ink alpha, dash: the keel line (2 m) and the drop-off (100 m) lead, the rest are quiet
+    2: Object.freeze({ w: 1.1, a: 0.7, dash: [1, 2.5] }), 5: Object.freeze({ w: 0.6, a: 0.38, dash: null }), 10: Object.freeze({ w: 0.75, a: 0.4, dash: null }),
+    30: Object.freeze({ w: 0.6, a: 0.38, dash: null }), 100: Object.freeze({ w: 1.1, a: 0.5, dash: null }),
   }),
+  lines: Object.freeze({ shore: 9000, lakes: 9001, fields: 9002, danger: 9003 }),   // the file's other lines (tools/v2-chart-sailor-bake.mjs LINE_KEYS)
+  starts: Object.freeze([[210, 50], [800, -910], [11800, -875], [12897, -553], [12860, -6000], [-2650, -24075], [14300, -27175]]),
+  tintM: 6000, ringM: 2000, tintMpp: 12, tintAlpha: 0.5, tintDepth: Object.freeze({ 2: 3.2, 5: 7, 10: 18, 30: 55 }),   // the stepped tint: within tintM of a start, each band at the tone of its depth, over the raster at half strength
+  fields: Object.freeze({ w: 1, a: 0.45, dash: [1, 3] }), danger: Object.freeze({ w: 1, a: 0.8, dash: [1, 2] }), shore: Object.freeze({ w: 1, a: 0.6 }),
+  label: Object.freeze({ fs: 10, gapKm: 1.5, perLevel: 2, inset: 36 }),
   mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600, mpp: 12, inset: 8, markGap: 16, gap: 3 }),
   bay: Object.freeze({ x: -250, z: 250 }),   // a point on Emerald Bay's water, where the bay's own "5 mph" stands (the whole bay is inside the limit)
-  cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
+  lakeMpp: 80, dialRockM: 240, cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
 });
 export const DEFAULT_LAYERS = Object.freeze({ depth: true, marks: true });
 
@@ -37,10 +45,12 @@ export function sailorWanted(mpp, layers = DEFAULT_LAYERS, touch = false) {
     soundings: !depth ? 'none' : c ? 'all' : b ? (touch ? 'ring600' : 'ring300') : 'none',
     mph: marks && mpp <= SAILOR.mph.mpp, words: marks && c && !touch, bay: marks && b && !touch,
     laterals: marks && b, warning: marks && c, hazards: marks && b,
-    moorings: !marks ? 'none' : c ? 'ring' : b && !touch ? 'dot' : 'none',
+    moorings: marks && c ? 'buoy' : 'none',   // single buoys at C; from B to C each field is a dotted outline (fields)
+    fields: marks && b && !c, danger: marks && b, shore: b && (depth || marks), lakes: mpp <= SAILOR.lakeMpp,
+    tint: depth && mpp <= SAILOR.tintMpp, labels: depth && c && !touch,
   };
 }
-export const wantKey = (w) => `${w.levels.join('.')}|${w.soundings}|${+w.mph}${+w.words}${+w.laterals}${+w.warning}${+w.hazards}${+w.bay}|${w.moorings}`;
+export const wantKey = (w) => `${w.levels.join('.')}|${w.soundings}|${+w.mph}${+w.words}${+w.laterals}${+w.warning}${+w.hazards}${+w.bay}|${w.moorings}|${+w.fields}${+w.danger}${+w.shore}${+w.lakes}${+w.tint}${+w.labels}`;
 
 // the decoded file with what drawing needs: each line's bounds, the soundings' coarse cells
 export function prepare(raw) {
@@ -82,13 +92,43 @@ const inkAt = (depth) => inkFor(groundLum(-depth));
 
 // the lines, marks and moorings into the ground layer g (a w × h css px view v). Returns the work done (stats().sailor)
 export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false } = {}) {
-  const work = { segments: 0, stamps: 0, lines: 0 };
+  const work = { segments: 0, stamps: 0, lines: 0, labels: [] };
   if (!S) return work;
   const k = 1 / v.mpp, [wx0, wz0] = v.toWorld(0, 0), [wx1, wz1] = v.toWorld(w, h), pad = 40 * v.mpp;
   const X0 = wx0 - pad, Z0 = wz0 - pad, X1 = wx1 + pad, Z1 = wz1 + pad;
   const vis = (b) => b[2] >= X0 && b[0] <= X1 && b[3] >= Z0 && b[1] <= Z1;
   const px = (x) => (x - wx0) * k, pz = (z) => (z - wz0) * k;
   g.save(); g.globalAlpha = glass; g.lineJoin = 'round'; g.lineCap = 'round';
+  const fillRings = (lines) => {
+    let n = 0; g.beginPath();
+    for (const ln of lines) { if (!ln.closed || !vis(ln.box)) continue; n++; work.lines++; work.segments += ring(g, ln.pts, wx0, wz0, k, w, h); }
+    return n;
+  };
+  const K0 = { ink: GROUND_INK.dark, halo: GROUND_INK.light };
+  // inland lakes: still water on the land's raster (the pale shallow tone, a navy hairline for the shore)
+  if (want.lakes) {
+    const lakes = S.contours.get(SAILOR.lines.lakes) ?? [];
+    if (fillRings(lakes)) { g.fillStyle = rgba(groundTone(-2.2), 1); g.fill('evenodd'); g.setLineDash([]); g.lineWidth = 1; g.strokeStyle = rgba(GROUND_INK.dark, 0.5); g.stroke(); }
+  }
+  // the depth tint, stepped: each band is the region inside its contour (deeper rings painted over shallower), within tintM of a start; the far
+  // lake keeps the raster's smooth tone. Half strength, so a band edge reads as a step of a few percent
+  if (want.tint) {
+    g.save(); g.beginPath();
+    for (const [sx, sz] of SAILOR.starts) { const cx = px(sx), cy = pz(sz), r = SAILOR.tintM * k; g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, Math.PI * 2); }
+    g.clip(); g.globalAlpha = glass * SAILOR.tintAlpha;
+    for (const L of [2, 5, 10, 30]) {
+      if (!want.levels.includes(L)) continue;
+      if (fillRings(S.contours.get(L) ?? [])) { g.fillStyle = rgba(groundTone(-SAILOR.tintDepth[L]), 1); g.fill('evenodd'); }
+    }
+    g.restore();
+  }
+  // the shore as a vector line (the raster's own is a stair of pixels this close)
+  if (want.shore) {
+    g.beginPath();
+    let n = 0;
+    for (const ln of S.contours.get(SAILOR.lines.shore) ?? []) { if (!vis(ln.box)) continue; n++; work.lines++; work.segments += trace(g, ln.pts, wx0, wz0, k, w, h); }
+    if (n) { g.setLineDash([]); g.lineWidth = SAILOR.shore.w; g.strokeStyle = rgba(GROUND_INK.dark, SAILOR.shore.a); g.stroke(); }
+  }
   // contours, one stroke a level, each in the ink its own depth's water reads best with
   for (const L of want.levels) {
     const lines = S.contours.get(L); if (!lines) continue;
@@ -101,6 +141,14 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
     }
     g.setLineDash(st.dash ?? []); g.lineWidth = st.w; g.strokeStyle = rgba(ink, st.a); g.stroke();
   }
+  const dotted = (key, st) => {
+    let n = 0; g.beginPath();
+    for (const ln of S.contours.get(key) ?? []) { if (!vis(ln.box)) continue; n++; work.lines++; work.segments += trace(g, ln.pts, wx0, wz0, k, w, h); }
+    if (n) g.setLineDash(st.dash); if (n) { g.lineWidth = st.w; g.strokeStyle = rgba(GROUND_INK.dark, st.a); g.stroke(); g.setLineDash([]); }
+  };
+  if (want.fields) dotted(SAILOR.lines.fields, SAILOR.fields);
+  if (want.danger) dotted(SAILOR.lines.danger, SAILOR.danger);
+  if (want.labels) { work.labels = contourLabels(S, want, v, w, h, px, pz); work.stamps += drawContourLabels(g, work.labels); }
   // the 5 mph line: dashed navy on a faint cream halo (it crosses every depth's tone); its words stand in a gap cut in the dash
   if (want.mph) {
     const m = SAILOR.mph, words = want.words ? mphWords(S, w, h, k, wx0, wz0, vis, px, pz) : [];
@@ -124,7 +172,7 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
   }
   const K = { ink: GROUND_INK.dark, halo: GROUND_INK.light };
   const on = (x, z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
-  if (want.moorings !== 'none') for (const [x, z] of S.moorings) { if (!on(x, z)) continue; drawMooring(g, px(x), pz(z), K, want.moorings === 'ring'); work.stamps++; }
+  if (want.moorings !== 'none') for (const [x, z] of S.moorings) { if (!on(x, z)) continue; drawMooring(g, px(x), pz(z), K); work.stamps++; }
   if (want.hazards) for (const hz of S.hazards) {
     if (!on(hz.x, hz.z)) continue;
     if (hz.kind === 2) drawWreck(g, px(hz.x), pz(hz.z), K); else drawRock(g, px(hz.x), pz(hz.z), K, hz.kind === 1);
@@ -139,6 +187,72 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
   }
   g.restore();
   return work;
+}
+
+// a closed ring into the path for a fill: points outside the view by more than 24 px on the same side are dropped from a run (the fill's shape
+// inside the view is unchanged); returns the segments traced
+function ring(g, p, wx0, wz0, k, w, h) {
+  const m = 24, n = p.length / 2, code = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const x = (p[2 * i] - wx0) * k, y = (p[2 * i + 1] - wz0) * k; code[i] = (x < -m ? 1 : 0) | (x > w + m ? 2 : 0) | (y < -m ? 4 : 0) | (y > h + m ? 8 : 0); }
+  let count = 0, first = true, last = 0;   // last: the kept point before; a point goes only if it, that one and the next share an outside side (the chord stays outside)
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && i < n - 1 && code[last] & code[i] & code[i + 1]) continue;
+    last = i;
+    const x = (p[2 * i] - wx0) * k, y = (p[2 * i + 1] - wz0) * k;
+    if (first) { g.moveTo(x, y); first = false; } else { g.lineTo(x, y); count++; }
+  }
+  g.closePath();
+  return count;
+}
+
+// each contour's depth, set upright along its line in a gap (a soft cream halo over the line), at C, near the starts: at most perLevel a level in
+// view, 1.5 km of line apart, on the straightest stretches nearest the view's middle. → [{ x, y, a, text, level }] in the layer's css px
+function contourLabels(S, want, v, w, h, px, pz) {
+  const Lb = SAILOR.label, out = [], near = (x, z) => SAILOR.starts.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= SAILOR.ringM + 800);
+  const k = 1 / v.mpp;
+  for (const L of want.levels) {
+    const cand = [];
+    for (const ln of S.contours.get(L) ?? []) {
+      const p = ln.pts, n = p.length / 2;
+      for (let i = 1; i < n - 1; i++) {
+        const x = px(p[2 * i]), y = pz(p[2 * i + 1]);
+        if (x < Lb.inset || y < Lb.inset || x > w - Lb.inset || y > h - Lb.inset || !near(p[2 * i], p[2 * i + 1])) continue;
+        // the line 18 px each way: its turn there
+        let a = i, b = i;
+        while (a > 0 && Math.hypot(px(p[2 * a]) - x, pz(p[2 * a + 1]) - y) < 18) a--;
+        while (b < n - 1 && Math.hypot(px(p[2 * b]) - x, pz(p[2 * b + 1]) - y) < 18) b++;
+        const ax = px(p[2 * a]) - x, ay = pz(p[2 * a + 1]) - y, bx = px(p[2 * b]) - x, by = pz(p[2 * b + 1]) - y;
+        if (Math.hypot(ax, ay) < 14 || Math.hypot(bx, by) < 14) continue;
+        const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) - Math.PI;   // 0 when straight through
+        if (Math.abs(turn) > 0.35) continue;
+        let ang = Math.atan2(by - ay, bx - ax); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+        cand.push({ x, y, wx: p[2 * i], wz: p[2 * i + 1], a: ang, s: Math.abs(turn) + Math.hypot(x - w / 2, y - h / 2) / 4000, text: String(L), level: L });
+      }
+    }
+    cand.sort((p, q) => p.s - q.s);
+    let kept = 0;
+    for (const c of cand) {
+      if (kept >= Lb.perLevel) break;
+      if (out.some((o) => (o.level === L && Math.hypot(o.wx - c.wx, o.wz - c.wz) < Lb.gapKm * 1000) || Math.hypot(o.x - c.x, o.y - c.y) < 40)) continue;
+      out.push(c); kept++;
+    }
+  }
+  void k;
+  return out;
+}
+function drawContourLabels(g, labels) {
+  if (!labels.length) return 0;
+  g.save(); g.font = `italic 400 ${SAILOR.label.fs}px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.setLineDash([]);
+  for (const q of labels) {
+    const ink = inkAt(q.level).ink;
+    g.save(); g.translate(q.x, q.y); g.rotate(q.a);
+    g.lineWidth = 4; g.strokeStyle = rgba(GROUND_INK.light, 0.4); g.strokeText(q.text, 0, 0);   // the gap: a soft glow over the line
+    g.lineWidth = 2.4; g.strokeStyle = rgba(inkAt(q.level).halo, 0.55); g.strokeText(q.text, 0, 0);
+    g.fillStyle = rgba(ink, 0.85); g.fillText(q.text, 0, 0);
+    g.restore();
+  }
+  g.restore();
+  return labels.length;
 }
 
 // one polyline into the path, only where it comes within 24 px of the view (a long line leaves and returns as separate strokes); returns the
@@ -220,14 +334,16 @@ export function soundingSprite(dm, { dpr = 1, canvas2d, touch = false, alpha = 0
 }
 
 // the marks' boxes in css px (a name never sits over one)
-export function markBoxes(S, v, w, h, want) {
+export function markBoxes(S, v, w, h, want, labels = []) {
   const out = [];
   if (!S) return out;
   const [x0, z0] = v.toWorld(-20, -20), [x1, z1] = v.toWorld(w + 20, h + 20), P = [0, 0];
   const put = (x, z, r = 7) => { if (x < x0 || x > x1 || z < z0 || z > z1) return; v.toPx(x, z, P); out.push([P[0] - r, P[1] - 12, P[0] + r, P[1] + 5]); };
   if (want.bay) { v.toPx(SAILOR.bay.x, SAILOR.bay.z, P); out.push([P[0] - 26, P[1] - 10, P[0] + 26, P[1] + 10]); }   // the bay's own "5 mph"
   if (want.hazards) for (const hz of S.hazards) put(hz.x, hz.z, 7);
-  if (want.laterals) for (const m of S.marks) if (!m.poi && (m.kind !== 'special' || want.warning)) put(m.x, m.z, 6);
+  if (want.laterals) for (const m of S.marks) if (!m.poi && (m.kind !== 'special' || want.warning)) { if (m.x < x0 || m.x > x1 || m.z < z0 || m.z > z1) continue; v.toPx(m.x, m.z, P); out.push([P[0] - 7, P[1] - 14, P[0] + 9, P[1] + 6]); }   // the buoy's body and its ring
+  if (want.moorings !== 'none') for (const [mx, mz] of S.moorings) { if (mx < x0 || mx > x1 || mz < z0 || mz > z1) continue; v.toPx(mx, mz, P); out.push([P[0] - 5, P[1] - 7, P[0] + 5, P[1] + 5]); }
+  for (const q of labels) out.push([q.x - 12, q.y - 8, q.x + 12, q.y + 8]);   // a contour's depth
   return out;
 }
 
@@ -257,9 +373,9 @@ export function drawSailorDial(g, view, S, { wc, rWorld, ink, halo, mpp }) {
   g.setLineDash([]);
   const K = { ink, halo };
   for (const hz of S.hazards) {
-    if (Math.abs(hz.x - wc[0]) > r || Math.abs(hz.z - wc[1]) > r) continue;
+    if (Math.hypot(hz.x - wc[0], hz.z - wc[1]) > SAILOR.dialRockM) continue;   // a rock only near the boat: the 220 px face is small
     view.toPx(hz.x, hz.z, P);
-    if (hz.kind === 2) drawWreck(g, P[0], P[1], K); else drawRock(g, P[0], P[1], K, hz.kind === 1);
+    if (hz.kind === 2) drawWreck(g, P[0], P[1], K); else drawRock(g, P[0], P[1], K, hz.kind === 1, 2.4);
     n++;
   }
   g.restore();
