@@ -31,7 +31,7 @@ const NAVY_REF = [28, 35, 64], CREAM_REF = [239, 230, 210];   // the measure's i
 
 export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, inkForBox, ctlKeep, reduced, onPill }) {
   // the pill (bottom middle, while a route exists): the totals, Sail route while planned, Clear
-  const pillEl = el.ownerDocument.createElement('div'); pillEl.className = 'lkc-rt'; pillEl.hidden = true; pillEl.setAttribute('role', 'group'); pillEl.setAttribute('aria-label', 'Route');
+  const pillEl = document.createElement('div'); pillEl.className = 'lkc-rt'; pillEl.hidden = true; pillEl.setAttribute('role', 'group'); pillEl.setAttribute('aria-label', 'Route');
   pillEl.innerHTML = '<span class="t" role="status"></span><button type="button" class="go" data-ra="go">Sail route</button><button type="button" data-ra="clear">Clear</button>';
   el.appendChild(pillEl);
   const pillT = pillEl.querySelector('.t'), pillGo = pillEl.querySelector('.go');
