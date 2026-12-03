@@ -4,7 +4,7 @@
   "sources": {
     "parks-1996": { "title": "California State Parks, Boat Camp Mooring Buoy Maintenance Project (1996 report): 22 buoys (20 plus 2 added in June 1995), two rows parallel to shore, odd numbers shoreward, even lakeward, 24-inch buoy balls, about 1,500 lb cemented anchor bases", "url": "https://www.parks.ca.gov/?page_id=23100", "accessed": "2026-11-18", "licence": "no licence stated; facts only" },
     "osm-camp": { "title": "OpenStreetMap way 'Boat Camp' (tourism=camp_site), centre about 38.96016, -120.09656", "url": "https://www.openstreetmap.org/", "accessed": "2026-11-18", "licence": "ODbL 1.0, (c) OpenStreetMap contributors" },
-    "zephyr-marina": { "title": "Zephyr Cove Resort & Marina: buoy rentals off the beach (no published count or positions: design placements in the game's 3.8-10.5 m of water, 55-300 m off the beach, 32 m clear of the pier, 45 m clear of the paddle-wheeler's lane, the start kept clear)", "url": "https://www.zephyrcove.com/things-to-do/zephyr-cove-marina", "accessed": "2026-12-02", "licence": "facts only" },
+    "zephyr-marina": { "title": "Zephyr Cove Resort & Marina: buoy rentals off the beach (no published count or positions: design placements over the cove's shelf as the 2022 aerial photo shows the boats: 3.6-10.5 m of water, 95-360 m off the beach, 32 m clear of the pier, 45 m clear of the paddle-wheeler's lane, the start kept clear)", "url": "https://www.zephyrcove.com/things-to-do/zephyr-cove-marina", "accessed": "2026-12-02", "licence": "facts only" },
     "cfr-62-35": { "title": "33 CFR 62.35 (mooring buoys: white with a blue horizontal band)", "url": "https://www.law.cornell.edu/cfr/text/33/62.35", "accessed": "2026-11-18", "licence": "US federal regulation, public domain" },
     "ccr-7007": { "title": "14 CCR 7007 (California waterway marks: mooring buoys white, with a blue band clearly visible above the waterline)", "url": "https://regulations.justia.com/states/california/title-14/division-4/chapter-1/article-6/section-7007", "accessed": "2026-11-18", "licence": "state regulation; fact only" }
   },
@@ -15,13 +15,13 @@
           "balls": [[314, -531], [329, -517], [326, -543], [341, -528], [338, -555], [353, -539], [354, -563], [369, -547], [411, -553], [426, -537], [427, -560],
                     [442, -544], [437, -575], [452, -559], [446, -589], [461, -574], [457, -603], [472, -587], [459, -625], [474, -609], [473, -635], [488, -619]] },
         { "id": "zephyr-cove", "name": "Zephyr Cove moorings", "src": ["zephyr-marina", "cfr-62-35"],
-          "balls": [[12800.1, -6330.1], [12848.2, -6334.1], [12808.3, -6288.9], [12842.5, -6291.4], [12931.3, -6295.7], [12843.9, -6254.7], [12921.2, -6240.2], [12837.6, -6206.5],
-                    [13018.7, -6204.9], [12969.3, -6165.7], [13012.1, -6164.3], [12929.4, -6112.4], [13018.9, -6122.9], [13010.6, -6069.9], [12970.4, -6033.4], [13019.2, -6044.9],
-                    [12884, -5989.7], [13057.3, -5986.6], [12723.4, -5946.8], [13050.3, -5951.7], [12924.1, -5869.2], [13020.5, -5871.9], [12600.0, -5770.0], [12715.3, -5823.3],
-                    [12807.9, -5825.4], [12933.1, -5826.6], [12625.8, -5776.2], [12671.9, -5791.6], [12712.3, -5788.5], [12762.3, -5782.5], [12797.5, -5780.8], [12849.3, -5778.7],
-                    [12930.4, -5777.7], [12963.4, -5791], [12554.6, -5734.5], [12586.4, -5736.8], [12684.1, -5740.2], [12796.9, -5747.6], [12884.7, -5734], [12919.7, -5737.8],
-                    [12598.8, -5691.4], [12798.8, -5696.2], [12848.5, -5705.1], [12882.3, -5702], [12920.5, -5705.3], [12963.3, -5694.3], [12807.9, -5663.6], [12893.4, -5661.9],
-                    [12844.1, -5618.6]] }
+          "balls": [[12742.1, -6330.1], [12790.2, -6334.1], [12869.8, -6327], [12831.3, -6295.7], [12829.4, -6246.8], [12868.8, -6241.5], [13000, -6243.8], [12834.7, -6204.9],
+                    [12962.3, -6196.9], [13004.3, -6204.6], [12698.3, -6153.8], [12869, -6164.9], [12904, -6170.5], [13000.1, -6162.8], [12700.7, -6117.5], [12751.1, -6125.3],
+                    [12946.3, -6113.5], [12955, -6084.2], [12987.8, -6085.8], [13038.4, -6075.4], [12831, -6043.9], [13031.4, -6032.7], [12748.8, -6000.3], [12696.3, -5952.4],
+                    [12786.8, -5951.2], [12829.8, -5953.9], [12954.1, -5860.7], [12702.3, -5820.7], [12744.5, -5822.7], [12777.2, -5823.6], [12910.8, -5819.3], [12950.1, -5828.8],
+                    [12988, -5821.4], [12667.6, -5790.2], [12693.7, -5785.3], [12751, -5792.3], [12792.7, -5778], [12819.8, -5792.4], [12866.9, -5781.6], [12954.4, -5781.9],
+                    [12572.8, -5738.2], [12622.5, -5747.1], [12656.3, -5744], [12694.5, -5747.3], [12737.3, -5736.3], [12833, -5744.9], [12870.9, -5737.7], [12836.8, -5700],
+                    [12877.2, -5708.1], [12904.8, -5695.8], [12871.7, -5665.5]] }
       ]
     }
   }
