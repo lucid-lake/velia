@@ -2,9 +2,10 @@
 // terrain's paint (v1's src/towns.js ground hook: the ski runs' summer meadow and their last snow, Hwy 89's asphalt, the
 // cut's decomposed granite) and the forest's keep-out (v1's keepOut and the runs' thinning). The buffer before the data
 // lands is 16 zero bytes: no rasters, no paint, nothing kept out.
-import { KEEP, RASTER } from './format.js';
+import { KEEP, RASTER, SKI_FOREST, SKI_RUN } from './format.js';
 
 const lin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const v3c = (c) => `vec3f(${c.map((x) => x.toFixed(3)).join(', ')})`;
 const v3 = (h) => `vec3f(${lin(h).map((x) => x.toFixed(4)).join(', ')})`;
 
 // the reader: `TWN` must be declared by the includer (TOWNS_BIND)
@@ -75,7 +76,21 @@ fn twSkiKeep(x: f32, z: f32) -> f32 { return 1.0 - ${KEEP.thinShare} * smoothste
 // p the world point, n the ground's normal, fp the footprint; vnoise (0–1) is the terrain's (NOISE_WGSL)
 export const TOWNS_PAINT_WGSL = `
 fn twN(q: vec2f) -> f32 { return vnoise(q) * 2.0 - 1.0; }
-fn townsPaint(p: vec3f, n: vec3f, fp: f32, A: ptr<function, vec3f>, fshare: ptr<function, f32>) {
+// the ski areas' stand (format.js SKI_FOREST): x the stand's weight (skiForestW: 1 inside a box, smooth over its warped rim),
+// y its tone and share weight (skiToneW: faded in from past the rim, capped at the box's toneK)
+fn skiForest(xz: vec2f) -> vec2f {
+  let n = twN(xz / 700.0 + vec2f(1.7, 4.2)) * ${SKI_FOREST.warp.toFixed(1)};
+  var w = vec2f(0.0);
+${SKI_FOREST.boxes.map(([x0, z0, x1, z1, out, k]) => `  { let d = min(min(xz.x - ${x0.toFixed(1)}, ${x1.toFixed(1)} - xz.x), min(xz.y - ${z0.toFixed(1)}, ${z1.toFixed(1)} - xz.y)) + n;
+    w = max(w, vec2f(smoothstep(0.0, ${SKI_FOREST.edge.toFixed(1)}, d), ${k.toFixed(3)} * smoothstep(${(-out).toFixed(1)}, ${SKI_FOREST.edge.toFixed(1)}, d))); }`).join('\n')}
+  return w;
+}
+// the run's share of the pixel townsPaint last painted, in the ski areas' stand (the terrain reads it: a run there is meadow and
+// soil, not the bare rock its missing forest share would make it)
+var<private> twRun: f32 = 0.0;
+// stand: the ski areas' stand tone weight here (skiForest(p.xz).y, the caller's): how far the runs take the stand's shade
+fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, fshare: ptr<function, f32>) {
+  twRun = 0.0;
   if (TWN[1] == 0u) { return; }
   let m = twMarks(p.x, p.z, fp);
   if (max(m.x, max(m.y, m.z)) < 0.004) { return; }
@@ -93,13 +108,20 @@ fn townsPaint(p: vec3f, n: vec3f, fp: f32, A: ptr<function, vec3f>, fshare: ptr<
   var meadow = mix(meadowLow, meadowHigh, smoothstep(650.0, 1000.0, p.y + n1 * 60.0));
   let worn = smoothstep(0.5, 0.85, twN(p.xz * 0.05 + vec2f(3.1, 1.7))) * 0.6;
   meadow = mix(meadow, soil * 0.92, worn);
+  // Homewood's and Diamond Peak's runs (format.js SKI_FOREST): seen from the lake the July runs are a dull
+  // tan-green between the dark stands, not a pale stripe: the grass's own shade (the stems and the duff between them) takes the
+  // meadow down toward the canopy, warmer and greener than it
+  meadow *= mix(vec3f(1.0), ${v3c(SKI_RUN.shade)}, stand);
   let north = clamp(-n.z * 3.0, 0.0, 1.0);
   let line = TU.season.x - TU.season2.w - north * TU.season.z;   // the season's snow line, m above the lake
   let snowW = smoothstep(line + 60.0, line + 200.0, p.y + n1 * 70.0) * smoothstep(0.1, 0.6, n2) * 0.8;
   let run = mix(meadow, ${v3(0xd4d8da)}, snowW);
   let asphalt = mix(${v3(0x2e2e2c)}, ${v3(0x45443f)}, (n2 * 0.5 + 0.5) * 0.6);
-  let sk = smoothstep(0.08, 0.7, m.z * (0.8 + 0.45 * (twN(p.xz * 0.035) * 0.5 + 0.5)));   // the ragged edge
-  var o = mix(${v3(0x4c463c)}, run, sk); var w = sk;
+  // the ragged edge; in the ski areas' stand a narrower ramp of the mask's share (the run's edge against the trees) and its
+  // fringe the duff under the edge trees, not bare dirt
+  let sk = smoothstep(mix(0.08, ${SKI_RUN.edge[0].toFixed(2)}, stand), mix(0.7, ${SKI_RUN.edge[1].toFixed(2)}, stand), m.z * (0.8 + 0.45 * (twN(p.xz * 0.035) * 0.5 + 0.5)));
+  var o = mix(mix(${v3(0x4c463c)}, run * 0.8, stand), run, sk); var w = sk;
+  twRun = sk * (1.0 - m.x) * stand;
   o = mix(o, asphalt, m.x); w = max(w, m.x);
   *A = mix(*A, o, clamp(w, 0.0, 1.0));
   // the Hwy 89 cut: not a paint; the ground's own colour shifted toward weathered decomposed granite's warm buff and a
