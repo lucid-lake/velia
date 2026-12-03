@@ -28,7 +28,7 @@ test('Tahoe City\'s boats: a boat on most of the OSM moorings, the empty ones sh
   const moored = hulls.filter(nearBall), inMarina = hulls.filter((h) => h.x > -3330 && h.x < -3020 && h.z > -24260 && h.z < -24030);
   assert.ok(moored.length >= 0.6 * moor.length, `${moored.length} boats on their balls`);
   assert.ok(inMarina.length >= 60, `${inMarina.length} boats in the marina`);
-  const docks = R.filter((r) => r.kind === KIND.part && r.wid >= 0.8 && r.h < 1 && r.x > -3330 && r.x < -3020 && r.z > -24260 && r.z < -24030);
+  const docks = R.filter((r) => r.kind === KIND.part && r.wid >= 0.8 && r.y <= 0.15 && r.h < 1 && r.x > -3330 && r.x < -3020 && r.z > -24260 && r.z < -24030);
   assert.ok(docks.length >= 300 && docks.every((d) => d.wid <= 3.5), `${docks.length} thin floating dock pieces on OSM's lines`);
   for (const h of hulls) assert.ok(h.len >= 5 && h.len <= 13, `a boat ${h.len.toFixed(1)} m long`);
   // the moored boats lie to the afternoon's south-westerly: bow toward 205° within the sheer
