@@ -81,3 +81,16 @@ test('no name under the map\'s controls: the whole lake on a 1280, a 1920 and a 
   const bare = wholeLake(1280, 800, 300, []);
   assert.ok(bare.some((L) => CTL['1280x800'].some((c) => hit(box(L), c))), 'a name under the controls when they are not kept');
 });
+
+test('a water start is cream wherever its name falls: relaxed onto pale ground it keeps the cream, with a soft navy glow', async () => {
+  const { createNameGround } = await import('../ui/chart/nameRoom.js');
+  const v = chartView({ cx: 0, cz: 0, mpp: 1, w: 800, h: 600 });
+  const L = { x: 400, y: 300, w: 80, h: 16, align: 'left', relaxed: true };
+  const water = { id: 'n-bp-x', kind: 'water', x: 0, z: 0 };
+  const onLand = createNameGround(() => LAND, { inkSamples: 0 }).inkForName(L, water, v);
+  assert.deepEqual(onLand.ink, GROUND_INK.light); assert.deepEqual(onLand.halo, GROUND_INK.dark); assert.ok(onLand.glow > 0);
+  const onWater = createNameGround(() => DEEP, { inkSamples: 0 }).inkForName(L, water, v);
+  assert.deepEqual(onWater.ink, GROUND_INK.light);
+  const land = createNameGround(() => LAND, { inkSamples: 0 }).inkForName(L, { ...water, kind: 'land' }, v);
+  assert.deepEqual(land.ink, GROUND_INK.dark, 'a land start keeps the navy');
+});

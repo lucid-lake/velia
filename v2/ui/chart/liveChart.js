@@ -53,7 +53,7 @@ import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
 import { createSailorLayer } from './sailorLayer.js';
-import { drawSailorIcon } from './sailorGlyphs.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks (the layer switch's two rows)
+import { drawSailorIcon, drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks (the layer switch's two rows)
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
@@ -434,7 +434,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // lit one first; in play and the hub class B but the lit one
       // its name off its own mark: 5 px past it to the side, a line's half height and the layout's pad past it above and below (her dive
       // spot's ring and the harbour's are wider)
-      if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 5 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
+      if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 8 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
         // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
         const big = r.lit || curMode === 'entrance' || lens.id === 'tessie';
         out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: big ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR,
@@ -540,7 +540,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (v.mpp <= PATCH_MPP) for (const [id, b] of Object.entries(PATCH_BAKE ?? {})) { const im = imgOf(patchImgs[id]); if (im && raster(im, b.box, b.mpp)) patches++; }
     drawn.patches = patches;
     drawn.sheets = sheets;
-    drawn.sailor = sailor.ground(g, v, w, h, glass);   // the sailor layers over the ground, under the runs, the names and the pins
+    drawn.sailor = sailor.ground(g, v, w, h, glass, { ins, W, H });   // the sailor layers over the ground (their 5 mph words clear of the caption lines), under the runs, the names and the pins
 
     // the resorts' runs and lifts (close enough to read), under the state line, the names and the pins
     pistesDrawn = pistes && v.mpp <= PISTE.runMpp ? drawPistes(g, v, pistes, { w, h, glass, boxes: pisteBoxes }) : 0;
@@ -616,11 +616,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         cased(quiet ? 0.6 : 0.95, s > 6 ? 1.3 : 1.1);
         break;
       }
-      case 'buoy': {   // the lateral buoys in port red and starboard green, the no-wake buoy cream: a small leaning body on a ring
-        const col = r.colour === 'red' ? TOKENS.port : r.colour === 'green' ? TOKENS.stbd : TOKENS.cream;
-        g.beginPath(); g.moveTo(x + 0.6, y); g.lineTo(x + 3.6, y - 6.5); g.lineTo(x + 5.2, y - 5.8); g.lineTo(x + 2.4, y + 0.4); g.closePath();
-        g.fillStyle = rgba(col, 0.9); g.fill();
-        g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.9); g.fill(); g.strokeStyle = I(0.8); g.lineWidth = 0.8; g.stroke();
+      case 'buoy': {   // the lateral buoys in port red and starboard green, the no-wake buoy cream: the Marks layer's own 9 × 4.8 px body on its ring
+        if (r.colour === 'red' || r.colour === 'green') drawLateralBuoy(g, x, y, r.colour === 'green', K); else drawSpecialBuoy(g, x, y, K);
         break;
       }
       case 'racePin': {   // a numbered brass ring on the navy, the number in the ring; lifted: a cream fill

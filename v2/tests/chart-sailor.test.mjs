@@ -155,7 +155,7 @@ test('drawing: a zoom sweep stays inside the work budget; layers off draw nothin
   const w0 = drawSailorGround(g, v, 900, 600, S, sailorWanted(3, { depth: false, marks: false }), {});
   assert.deepEqual([w0.segments, w0.stamps, log.strokes], [0, 0, 0]);
   const r2 = rec(); drawSailorGround(r2.g, v, 900, 600, S, sailorWanted(3, { depth: true, marks: false }), {});
-  assert.ok(r2.log.strokes >= 5 && r2.log.dashes.includes('1,2.5') && !r2.log.dashes.includes('4,4'), 'a stroke each level, the 2 m dotted, no 5 mph line with Marks off');
+  assert.ok(r2.log.strokes >= 5 && r2.log.dashes.includes('1.6,2.6') && !r2.log.dashes.includes('4,4'), 'a stroke each level, the 2 m dotted, no 5 mph line with Marks off');
   assert.equal(drawSailorGround(rec().g, v, 900, 600, null, sailorWanted(3), {}).segments, 0);
   assert.ok(markBoxes(S, chartView({ cx: 7800, cz: 1300, mpp: 3, w: 900, h: 600 }), 900, 600, sailorWanted(3)).length > 5, 'the Keys\' buoys keep names off');
   assert.equal(markBoxes(S, v, 900, 600, sailorWanted(3, { depth: true, marks: false })).length, 0);
@@ -175,10 +175,10 @@ test('the dial: the keel line, the 5 m line, rocks and the 5 mph line within its
   const { g, log } = rec();
   const n = drawSailorDial(g, view, S, { wc: [1000, -900], rWorld: 440, ink: [28, 35, 64], halo: [228, 218, 198], mpp: 4 });
   assert.ok(n > 20 && n < 3000, `${n} traced`);
-  assert.ok(log.dashes.includes('1,2.5') && log.dashes.includes('4,4'), 'the keel line dotted, the 5 mph line dashed');
+  assert.ok(log.dashes.includes('1.6,2.6') && log.dashes.includes('4,4'), 'the keel line dotted, the 5 mph line dashed');
   assert.equal(drawSailorDial(rec().g, view, null, { wc: [1000, -900], rWorld: 440, ink: [0, 0, 0], halo: [0, 0, 0], mpp: 4 }), 0);
   const far = rec(); drawSailorDial(far.g, view, S, { wc: [1000, -900], rWorld: 440, ink: [0, 0, 0], halo: [0, 0, 0], mpp: 20 });
-  assert.ok(!far.log.dashes.includes('1,2.5'), 'the keel line only close in');
+  assert.ok(!far.log.dashes.includes('1.6,2.6'), 'the keel line only close in');
 });
 
 test('the 5 mph line shows from 12 m/px in; its words go on a finger device; Emerald Bay carries one of its own at B', () => {
@@ -193,6 +193,9 @@ test('the 5 mph line shows from 12 m/px in; its words go on a finger device; Eme
 test('F3: contours are smooth surfaces: no tiny rings, no long straight run along a grid axis', () => {
   for (const [lvl, lines] of [...raw.contours].filter(([l]) => l < 9000)) {
     for (const L of lines) {
+      const holds = (raw.contours.get(9000) ?? []).filter((q) => q.pts.length >= 8 && Math.abs(q.pts[0] - q.pts.at(-2)) < 1 && Math.abs(q.pts[1] - q.pts.at(-1)) < 1);   // an island's shelf ring is small and stays
+      const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+      if (L.closed && holds.some((q) => { for (let i = 0; i < q.pts.length; i += 2) if (!inside(L.pts, q.pts[i], q.pts[i + 1])) return false; return true; })) continue;
       if (L.closed) { let a = 0; const n = L.pts.length / 2; for (let i = 0; i < n - 1; i++) a += L.pts[2 * i] * L.pts[2 * i + 3] - L.pts[2 * i + 2] * L.pts[2 * i + 1]; assert.ok(Math.abs(a) / 2 >= BAKE.minLoopArea * 0.9, `${lvl} m: a ring under ${BAKE.minLoopArea} m²`); }
       for (let i = 2; i < L.pts.length; i += 2) {
         const dx = L.pts[i] - L.pts[i - 2], dz = L.pts[i + 1] - L.pts[i - 1], d = Math.hypot(dx, dz), ang = Math.abs((Math.atan2(dz, dx) * 180) / Math.PI), ax = Math.min(ang, Math.abs(ang - 90), Math.abs(180 - ang));
@@ -200,4 +203,18 @@ test('F3: contours are smooth surfaces: no tiny rings, no long straight run alon
       }
     }
   }
+});
+
+test('the island keeps its shelf: Fannette is land with a 2, 5 and 10 m ring round it, and no tiny shore loop is left', () => {
+  const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+  for (const lvl of [2, 5, 10]) assert.ok(raw.contours.get(lvl).some((L) => L.closed && inside(L.pts, 0, 0) && L.pts.length < 400), `${lvl} m ring round Fannette`);
+  const area = (p) => { let a = 0; const n = p.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; } return Math.abs(a) / 2; };
+  for (const L of raw.contours.get(9000)) if (Math.abs(L.pts[0] - L.pts.at(-2)) < 1 && Math.abs(L.pts[1] - L.pts.at(-1)) < 1) assert.ok(area(L.pts) >= 1500, 'a closed shore loop under 1,500 m2');
+});
+
+test('the dotted lines read apart: keel line dashes, mooring field dash-dot, danger line heavy dots, the 5 mph dash', () => {
+  const S = Z, key = (d) => d.join(',');
+  const set = new Set([key(S.style[2].dash), key(S.fields.dash), key(S.danger.dash), key(S.mph.dash)]);
+  assert.equal(set.size, 4, 'four different dash patterns');
+  assert.ok(S.danger.w >= 2 * S.style[2].w, 'the danger dots are heavier than the keel line');
 });

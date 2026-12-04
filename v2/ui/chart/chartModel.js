@@ -227,7 +227,7 @@ export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land') {
   const out = [];
   for (const [text, rs] of groups) {
     const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
-    const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
+    const o = 8 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
     out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: kindOf(x, z), near: START_NEAR, lit, pois: rs.map((r) => r.id),
       must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
@@ -241,6 +241,7 @@ const TOWNS = new Set(['n-south-lake', 'n-tahoe-city', 'n-incline', 'n-kings-bea
 const POINTS = new Set(['n-rubicon', 'n-sugar-pine', 'n-dollar-point', 'n-emerald-pt', 'n-eagle-pt', 'n-cave-rock', 'n-vikingsholm', 'n-falls', 'n-beach', 'n-sand-harbor-park', 'n-fannette']);
 export function nameRank(n) {
   if (n.lake || n.must || n.note) return null;
+  if (n.pond) return { fs: [14, 15], w: 500, ink: 1 };   // an inland lake's name: a size up, on its deep tone
   if (n.far) return { fs: [11, 12], w: 400, ink: 1 };
   if (n.id === 'n-bay') return { fs: [13, 14], w: 500, ink: 1 };
   if (n.resort) return { fs: [12, 12.5], w: 400, ink: 1 };
@@ -251,7 +252,7 @@ export function nameRank(n) {
 }
 // The lake's deepest point (the bed's deepest sounding, sailor.bin: 497 m on the game's grid; the lake's published maximum is 501 m, USGS
 // 1,645 ft, the number the lake fact gives): one quiet water note with the Depth layer on, from the Wide zoom in (24 m/px)
-export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24 });
+export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24, alt: [[7616, -23750], [7616, -25250], [9100, -24512], [6100, -24512]] });   // the lake's own name stands on the same spot at the Wide zoom: the note slides below it, then above
 // a hunt's corners show while that hunt is on: the Regatta hub (the cups' page), or a hunt under way (one corner found, not all); else none
 export function activeCorners(cs, mode) {
   const f = new Map();

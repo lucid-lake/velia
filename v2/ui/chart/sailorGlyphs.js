@@ -28,11 +28,11 @@ export function drawWreck(g, x, y, k) {
 // a lateral buoy: the chart's leaning body, 9 px tall and 3.5 wide, in port red or starboard green with an edge of its own darker colour (no
 // hard outline), on a 1.4 px position ring at its base
 const darker = (c, f = 0.55) => [c[0] * f, c[1] * f, c[2] * f];
-const buoyBody = (g, x, y) => { g.beginPath(); g.moveTo(x - 1.3, y - 0.6); g.lineTo(x + 2.2, y - 0.1); g.lineTo(x + 4.3, y - 9.2); g.lineTo(x + 2.7, y - 9.5); g.closePath(); };
+const buoyBody = (g, x, y) => { g.beginPath(); g.moveTo(x - 2.1, y - 0.4); g.lineTo(x + 2.7, y - 0.4); g.lineTo(x + 3.1, y - 9.2); g.lineTo(x - 0.2, y - 9.2); g.closePath(); };   // 9 px tall, 4.8 wide at the foot, 3.3 at the head
 export function drawLateralBuoy(g, x, y, green, k, lit = false) {
   const col = green ? TOKENS.stbd : TOKENS.port;
-  buoyBody(g, x, y); g.strokeStyle = rgba(k.halo, 0.75); g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
-  g.fillStyle = rgba(col, 0.98); g.fill(); g.strokeStyle = rgba(darker(col), 0.9); g.lineWidth = 0.7; g.stroke();
+  buoyBody(g, x, y); g.strokeStyle = rgba(k.halo, 0.85); g.lineWidth = 3.4; g.lineJoin = 'round'; g.stroke();
+  g.fillStyle = rgba(col, 1); g.fill(); g.strokeStyle = rgba(darker(col, 0.45), 0.95); g.lineWidth = 0.9; g.stroke();
   g.beginPath(); g.arc(x + 0.4, y, 2.2, 0, Math.PI * 2); g.fillStyle = rgba(k.halo, 0.55); g.fill(); g.strokeStyle = rgba(k.ink, 0.85); g.lineWidth = 1; g.stroke();
   if (lit) { g.beginPath(); g.arc(x + 3.6, y - 11.2, 1.4, 0, Math.PI * 2); g.fillStyle = rgba(col, 0.98); g.fill(); }
 }
@@ -63,7 +63,7 @@ export function drawSailorIcon(g, id, x, y, ink) {
   g.lineCap = 'round'; g.strokeStyle = rgba(ink, 0.92); g.fillStyle = rgba(ink, 0.95);
   if (id === 'depth') {
     g.lineWidth = 1.3; g.beginPath(); g.moveTo(x - 9, y + 5); g.bezierCurveTo(x - 5, y - 1, x + 1, y + 7, x + 9, y + 1); g.stroke();
-    g.setLineDash([0.1, 3]); g.lineWidth = 1.8; g.beginPath(); g.moveTo(x - 9, y - 2); g.bezierCurveTo(x - 5, y - 8, x + 1, y, x + 9, y - 6); g.stroke(); g.setLineDash([]);
+    g.setLineDash([1.8, 2.6]); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - 9, y - 2); g.bezierCurveTo(x - 5, y - 8, x + 1, y, x + 9, y - 6); g.stroke(); g.setLineDash([]);
   } else {
     g.beginPath(); g.moveTo(x - 2, y + 7); g.lineTo(x + 3, y - 8); g.lineTo(x + 6.5, y - 6.6); g.lineTo(x + 1.6, y + 7.4); g.closePath(); g.fill();
     g.lineWidth = 1.4; g.beginPath(); g.arc(x - 3, y + 7.5, 2.6, 0, Math.PI * 2); g.stroke();

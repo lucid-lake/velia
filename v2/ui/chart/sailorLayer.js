@@ -4,6 +4,7 @@
 //     boxes(v, W, H, mpp), stamp(g, v, W, H, mpp, { keep, lay, nById, closest }), stats() }
 //   bake() → [[x, z, 'depth'], …]: the ground bake's soundings, stamped at the closest zoom on a chart with no rows or before the file is in
 //   layers() → { depth, marks } | null (the layer switch's rows; null: none, the chart draws nothing of this)
+import { titleBlock } from './titleBlock.js';
 import { sharedSailor, SAILOR_URL, sailorWanted, wantKey, drawSailorGround, soundingsIn, soundingSprite, markBoxes, SAILOR } from './sailor.js';
 
 export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, bake = () => [] }) {
@@ -35,10 +36,12 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
     want,
     key: (mpp) => { const w = want(mpp); return w ? `${w.key}${store.version}` : ''; },
     // the lines and symbols into the ground layer g
-    ground(g, v, w, h, glass) {
+    ground(g, v, w, h, glass, room = null) {
+      // reserve: the datum, credit and lake-fact lines (screen css px; the cached layer's own margin on each side), kept clear of the 5 mph words
+      const m = room ? (w - room.W) / 2 : 0, reserve = room ? [...titleBlock(room.ins, room.W, room.H).boxes, [room.ins.left + 10, room.H - room.ins.bottom - 36, room.ins.left + 420, room.H - room.ins.bottom + 2]].map((b) => b.map((c) => c + m)) : [];
       const sw = want(v.mpp), t = performance.now();
       if (!sw) return null;
-      st.work = drawSailorGround(g, v, w, h, store.data, sw, { glass, touch: touch() }); push(ms.lines, performance.now() - t);
+      st.work = drawSailorGround(g, v, w, h, store.data, sw, { glass, touch: touch(), reserve }); push(ms.lines, performance.now() - t);
       return st.work;
     },
     timeGround(fn) { const t = performance.now(); fn(); push(ms.ground, performance.now() - t); },

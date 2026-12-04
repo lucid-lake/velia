@@ -166,11 +166,13 @@ export function simplify(pts, tol) {
 }
 const polyLen = (p) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
 // grid lines → world metres (whole), simplified, noise loops dropped
-export function worldLines(lines, { box, step }, tol, minLoop = SAILOR.minLoopM, { minArea = 0, smooth = false } = {}) {
+const inRing = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+// holds: islands, each a list of world points; a small closed ring round every point of one is its shelf, kept whatever its area
+export function worldLines(lines, { box, step }, tol, minLoop = SAILOR.minLoopM, { minArea = 0, smooth = false, holds = [] } = {}) {
   const out = [];
   for (const L of lines) {
     const p = []; for (let i = 0; i < L.pts.length; i += 2) p.push(box.x0 + L.pts[i] * step, box.z0 + L.pts[i + 1] * step);
-    if (L.closed && (polyLen(p) < minLoop || polyArea(p) < minArea)) continue;
+    if (L.closed && (polyLen(p) < minLoop || polyArea(p) < minArea) && !(holds.length && polyLen(p) >= minLoop && holds.some((q) => q.every(([x, z]) => inRing(p, x, z))))) continue;
     if (!L.closed && polyLen(p) < 24) continue;
     let s = simplify(p, tol);
     if (smooth && s.length >= 8) {
@@ -365,8 +367,15 @@ export async function bakeSailor() {
   const bay = bayMask(grid, mouth[0], mouth[1]);
   const contours = new Map();
   const fg = featherField(g, w, h, dist);
-  for (const L of SAILOR.levels) contours.set(L, worldLines(contourLines(fg, w, h, L), grid, tolAt, SAILOR.minLoopM, { minArea: SAILOR.minLoopArea, smooth: true }));
-  const shore = clipToStarts(worldLines(contourLines(g, w, h, 0), grid, (x, z) => (tierAt(x, z) === 0 ? 1.2 : 2.5), SAILOR.minLoopM, { smooth: true }), SAILOR.nearM + 400);
+  // an island is a closed land loop of the shore line at least 4,000 m² round; its shelf rings stay whatever their area
+  const holds = []; for (const L of contourLines(g, w, h, 0)) { if (!L.closed) continue; const q = []; for (let i = 0; i < L.pts.length; i += 2) q.push(grid.box.x0 + L.pts[i] * grid.step, grid.box.z0 + L.pts[i + 1] * grid.step); if (polyArea(q) >= 4000 && polyArea(q) < 400000) holds.push(q.flatMap((v, i) => (i % 2 ? [] : [[v, q[i + 1]]]))); }
+  // the bed's shelf is flat in places (the same profile along a run of rows): a 5 m line on it is a ruler-straight run with a square corner. The shelf
+  // levels (2, 5 m) are traced on the field plus a soft deterministic wobble of 0.3 m (value noise, 200 m and 90 m waves), a hand-drawn generalisation
+  const fw = Float32Array.from(fg), hash = (i, j) => { let n = (i * 374761393 + j * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
+  const vnoise = (x, z, wl) => { const gx = x / wl, gz = z / wl, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz), a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return (a + (b - a) * sx) * (1 - sz) + (c + (d - c) * sx) * sz - 0.5; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = grid.box.x0 + i * grid.step, z = grid.box.z0 + j * grid.step; if (fw[j * w + i] > 0 && fw[j * w + i] < 12) fw[j * w + i] += 0.3 * (vnoise(x, z, 200) * 1.2 + vnoise(x + 7000, z + 3000, 90) * 0.8); }
+  for (const L of SAILOR.levels) contours.set(L, worldLines(contourLines(L <= 5 ? fw : fg, w, h, L), grid, tolAt, SAILOR.minLoopM, { minArea: SAILOR.minLoopArea, smooth: true, holds }));
+  const shore = clipToStarts(worldLines(contourLines(g, w, h, 0), grid, (x, z) => (tierAt(x, z) === 0 ? 1.2 : 2.5), SAILOR.minLoopM, { smooth: true, minArea: 1500 }), SAILOR.nearM + 400);
   contours.set(LINE_KEYS.shore, shore);
   const lakes = inlandLakes(sampler.cover, heightAt);
   contours.set(LINE_KEYS.lakes, lakes);

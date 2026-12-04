@@ -24,16 +24,17 @@ import { UI } from '../../../src/ui/tokens.js';
 export const SAILOR = Object.freeze({
   b: 6, c: 2.5, wide: 24,
   style: Object.freeze({   // width px, ink alpha, dash: the keel line (2 m) and the drop-off (100 m) lead, the rest are quiet
-    2: Object.freeze({ w: 1.1, a: 0.7, dash: [1, 2.5] }), 5: Object.freeze({ w: 0.6, a: 0.38, dash: null }), 10: Object.freeze({ w: 0.75, a: 0.4, dash: null }),
+    2: Object.freeze({ w: 0.9, a: 0.7, dash: [1.6, 2.6] }), 5: Object.freeze({ w: 0.6, a: 0.38, dash: null }), 10: Object.freeze({ w: 0.75, a: 0.4, dash: null }),
     30: Object.freeze({ w: 0.6, a: 0.38, dash: null }), 100: Object.freeze({ w: 1.1, a: 0.5, dash: null }),
   }),
   lines: Object.freeze({ shore: 9000, lakes: 9001, fields: 9002, danger: 9003 }),   // the file's other lines (tools/v2-chart-sailor-bake.mjs LINE_KEYS)
   starts: Object.freeze([[210, 50], [800, -910], [11800, -875], [12897, -553], [12860, -6000], [-2650, -24075], [14300, -27175]]),
   tintM: 6000, ringM: 2000, tintMpp: 6, tintAlpha: 0.5, tintDepth: Object.freeze({ 2: 3.2, 5: 7, 10: 18, 30: 55 }),   // the stepped tint: within tintM of a start, each band at the tone of its depth, over the raster at half strength
-  fields: Object.freeze({ w: 1, a: 0.45, dash: [1, 3] }), danger: Object.freeze({ w: 1, a: 0.8, dash: [1, 2] }), shore: Object.freeze({ w: 1, a: 0.6 }),
+  fields: Object.freeze({ w: 0.8, a: 0.55, dash: [6, 2.5, 0.8, 2.5] }), danger: Object.freeze({ w: 2.4, a: 0.85, dash: [0.1, 5.2] }), shore: Object.freeze({ w: 1, a: 0.6 }),
   label: Object.freeze({ fs: 10, gapKm: 1.5, perLevel: 2, inset: 36 }),
   mph: Object.freeze({ w: 1, a: 0.55, dash: [4, 4], words: 600, mpp: 12, inset: 8, markGap: 16, gap: 3 }),
   bay: Object.freeze({ x: -250, z: 250 }),   // a point on Emerald Bay's water, where the bay's own "5 mph" stands (the whole bay is inside the limit)
+  deepLakes: Object.freeze([[3560, 5100, 30], [740, 1530, 30]]),   // [x, z, depth m]: Fallen Leaf and Cascade, deep lakes (the bed has the surface only): a deep tone, not the shallows' pale one
   lakeMpp: 80, shoreMpp: 4, dialRockM: 240, cellB: 300, cellBTouch: 600, maxSoundings: 300, deepDm: 1000, maxDeep: 25,   // a view shows at most 25 soundings past 100 m
 });
 export const DEFAULT_LAYERS = Object.freeze({ depth: true, marks: true });
@@ -91,7 +92,7 @@ const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const inkAt = (depth) => inkFor(groundLum(-depth));
 
 // the lines, marks and moorings into the ground layer g (a w × h css px view v). Returns the work done (stats().sailor)
-export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false } = {}) {
+export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false, reserve = [] } = {}) {
   const work = { segments: 0, stamps: 0, lines: 0, labels: [] };
   if (!S) return work;
   const k = 1 / v.mpp, [wx0, wz0] = v.toWorld(0, 0), [wx1, wz1] = v.toWorld(w, h), pad = 40 * v.mpp;
@@ -109,13 +110,25 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
   if (want.lakes) {
     const lakes = S.contours.get(SAILOR.lines.lakes) ?? [];
     if (fillRings(lakes)) { g.fillStyle = rgba(groundTone(-2.2), 1); g.fill('evenodd'); g.setLineDash([]); g.lineWidth = 1; g.strokeStyle = rgba(GROUND_INK.dark, 0.5); g.stroke(); }
+    for (const [dx, dz, dep] of SAILOR.deepLakes) {   // a deep lake over its pale fill: its own ring, in the tone of its depth
+      const L = lakes.find((q) => q.closed && vis(q.box) && inPoly(q.pts, dx, dz)); if (!L) continue;
+      g.beginPath(); work.segments += ring(g, L.pts, wx0, wz0, k, w, h); g.fillStyle = rgba(groundTone(-dep), 1); g.fill(); g.lineWidth = 1; g.strokeStyle = rgba(GROUND_INK.dark, 0.5); g.stroke(); work.lines++;
+    }
   }
   // the depth tint, stepped: each band is the region inside its contour (deeper rings painted over shallower), within tintM of a start; the far
   // lake keeps the raster's smooth tone. Half strength, so a band edge reads as a step of a few percent
   if (want.tint) {
     g.save(); g.beginPath();
     for (const [sx, sz] of SAILOR.starts) { const cx = px(sx), cy = pz(sz), r = SAILOR.tintM * k; g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, Math.PI * 2); }
-    g.clip(); g.globalAlpha = glass * SAILOR.tintAlpha;
+    g.clip();
+    // water only: the shore's closed loops are islands (Fannette, the Keys' spits), cut out of the tint whatever the contour rings say
+    g.beginPath(); g.rect(-50, -50, w + 100, h + 100);
+    for (const ln of S.contours.get(SAILOR.lines.shore) ?? []) {
+      const p = ln.pts, n = p.length;
+      if (n < 8 || Math.abs(p[0] - p[n - 2]) > 1 || Math.abs(p[1] - p[n - 1]) > 1 || !vis(ln.box)) continue;
+      work.segments += ring(g, p, wx0, wz0, k, w, h);
+    }
+    g.clip('evenodd'); g.globalAlpha = glass * SAILOR.tintAlpha;
     for (const L of [2, 5, 10, 30]) {
       if (!want.levels.includes(L)) continue;
       if (fillRings(S.contours.get(L) ?? [])) { g.fillStyle = rgba(groundTone(-SAILOR.tintDepth[L]), 1); g.fill('evenodd'); }
@@ -151,8 +164,8 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
   if (want.labels) { work.labels = contourLabels(S, want, v, w, h, px, pz); work.stamps += drawContourLabels(g, work.labels); }
   // the 5 mph line: dashed navy on a faint cream halo (it crosses every depth's tone); its words stand in a gap cut in the dash
   if (want.mph) {
-    const m = SAILOR.mph, words = want.words ? mphWords(S, w, h, k, wx0, wz0, vis, px, pz) : [];
-    if (want.bay) { const q = [px(SAILOR.bay.x), pz(SAILOR.bay.z)]; if (q[0] > m.inset + 20 && q[0] < w - m.inset - 20 && q[1] > m.inset && q[1] < h - m.inset) words.push({ x: q[0], y: q[1], a: 0 }); }
+    const m = SAILOR.mph, words = want.words ? mphWords(S, w, h, k, wx0, wz0, vis, px, pz, reserve) : [];
+    if (want.bay) { const q = [px(SAILOR.bay.x), pz(SAILOR.bay.z)]; if (q[0] > m.inset + 20 && q[0] < w - m.inset - 20 && q[1] > m.inset && q[1] < h - m.inset && !reserve.some((b) => q[0] + 24 > b[0] && q[0] - 24 < b[2] && q[1] + 9 > b[1] && q[1] - 9 < b[3])) words.push({ x: q[0], y: q[1], a: 0 }); }
     g.save();
     if (words.length) {   // the dash and its halo run under a clip with a hole at each word
       g.beginPath(); g.rect(-50, -50, w + 100, h + 100);
@@ -189,6 +202,8 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
   return work;
 }
 
+// a world point inside a flat ring (x, z pairs)?
+function inPoly(p, x, z) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; }
 // a closed ring into the path for a fill: points outside the view by more than 24 px on the same side are dropped from a run (the fill's shape
 // inside the view is unchanged); returns the segments traced
 function ring(g, p, wx0, wz0, k, w, h) {
@@ -271,7 +286,7 @@ function trace(g, p, wx0, wz0, k, w, h) {
 
 // "5 mph" along the line, upright to its tangent, one every 600 px of line, the first 300 px in: only a word whose box lies inside the view
 // (8 px in) and clear of every lateral, beacon, rock and mooring (16 px). → [{ x, y, a }] in css px, the line's tangent a
-function mphWords(S, w, h, k, wx0, wz0, vis, px, pz) {
+function mphWords(S, w, h, k, wx0, wz0, vis, px, pz, reserve = []) {
   const out = [], M = SAILOR.mph, marks = [...S.marks.filter((m) => !m.poi), ...S.hazards, ...(S.moorings ?? []).map(([x, z]) => ({ x, z }))].map((m) => [px(m.x), pz(m.z)]);
   for (const ln of S.mph) {
     if (!vis(ln.box)) continue;
@@ -283,6 +298,7 @@ function mphWords(S, w, h, k, wx0, wz0, vis, px, pz) {
       const x = (p[i] - wx0) * k, y = (p[i + 1] - wz0) * k;
       if (x < M.inset + 22 || y < M.inset + 8 || x > w - M.inset - 22 || y > h - M.inset - 8) continue;   // next stays: the next point may clear the edge
       if (marks.some(([mx, my]) => Math.abs(mx - x) < 22 + M.markGap && Math.abs(my - y) < 8 + M.markGap)) continue;
+      if (reserve.some((b) => x + 24 > b[0] && x - 24 < b[2] && y + 9 > b[1] && y - 9 < b[3])) continue;   // under a caption line
       next = run + M.words;
       let a = Math.atan2(dz, dx); if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
       out.push({ x, y, a });
@@ -368,7 +384,7 @@ export function drawSailorDial(g, view, S, { wc, rWorld, ink, halo, mpp }) {
     g.setLineDash(dash ?? []); g.lineWidth = lw; g.strokeStyle = rgba(ink, a); g.stroke();
   };
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
-  if (mpp <= 12) { strokeLines(S.contours.get(2) ?? [], 1, 0.7, [1, 2.5]); strokeLines(S.contours.get(5) ?? [], 0.75, 0.45, null); }
+  if (mpp <= 12) { strokeLines(S.contours.get(2) ?? [], 0.9, 0.7, SAILOR.style[2].dash); strokeLines(S.contours.get(5) ?? [], 0.75, 0.45, null); }
   strokeLines(S.mph, 1, 0.55, [4, 4]);
   g.setLineDash([]);
   const K = { ink, halo };
