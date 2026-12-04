@@ -14,7 +14,7 @@ import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, gue
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
-import { withVarietyFlag } from './forest/variety.js';
+import { withVarietyFlag, startGroundOf } from './forest/variety.js';
 import { NEAR, nearAt } from './forest/near.js';   // the near trees' band and cap, per quality level   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
@@ -130,7 +130,7 @@ import MOORED_FLEET from './assets/towns/moored.json';
 import { rowsOf as mooredRows } from './sim/mooredFleet.js';
 import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
-import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
+import { shoreSetsFor, startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
@@ -410,7 +410,7 @@ async function boot() {
   const underBack = underOn ? createUnderBack({ device, reg, frameBGL, sky, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, hdrFormat: graph.hdrFormat }) : null;   // phase 2a: the background under the water, the waterline's lens
   clouds.attach(sky); inGroup('night', () => night.attach(sky));   // perf(v2) iOS pipelines: the night's two draws are a group
   const terrain = createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, H: fullM.height, season: day.season,
-    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, under: underOn });   // the bed's big boulders; Fannette's granite: the detailed rock on a desktop, the colours on a phone (src/core/features.js)
+    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, under: underOn, stand: startStandOf(startLvl?.id ?? 'bay'), ground: startGroundOf(forestRegion(startLvl?.id ?? 'bay', pickVariant(flags))) });   // the bed's big boulders; Fannette's granite: the detailed rock on a desktop, the colours on a phone (src/core/features.js)
   inGroup('night', () => night.attachTerrain(terrain.hbgl));   // the town lights' glitter streaks: their shore test reads the heights
   // perf/v2-phone-load: the terrain's first stage (1.36 MB on a phone) asked for now, and one yield so the requests and its
   // worker leave before the world build below holds the main thread (requests made inside it went out only at its end)

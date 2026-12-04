@@ -137,7 +137,7 @@ test('the opening pile: a heap stacked over the water on Sand Point\'s west face
   const { scatterSlot } = await import('../forest/scatter.js');
   const F = forestRegion('sand-harbor'), ctx = { field: { height: () => 6 }, cover: () => [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], S: { snowLine: 3000, fullM: 100, aspectM: 0, maxSlope: 1 }, treeline: 3200, y0: 1897 };
   const count = (R) => { let n = 0; const [ox, oz, or] = F.open[0], i0 = Math.floor((ox - or - R.x0) / R.cell), j0 = Math.floor((oz - or - R.z0) / R.cell), m = Math.ceil(2 * or / R.cell);
-    for (let i = i0; i <= i0 + m; i++) for (let j = j0; j <= j0 + m; j++) { const t = scatterSlot(i, j, ctx, R); if (t.valid && Math.hypot(t.x - ox, t.z - oz) < 0.6 * or) n++; } return n; };
+    for (let i = i0; i <= i0 + m; i++) for (let j = j0; j <= j0 + m; j++) { const t = scatterSlot(i, j, ctx, R); if (t.valid && !t.shrub && Math.hypot(t.x - ox, t.z - oz) < 0.6 * or) n++; } return n; };   // (trees: the understory's shrubs fill the clearing's empty slots)
   const open = count(F), closed = count({ ...F, open: null });
   assert.ok(closed > 10 && open > 0 && open < 0.67 * closed, `${open} trees of a closed stand's ${closed}`);
 });

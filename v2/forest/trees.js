@@ -72,6 +72,13 @@ export const SPECIES = Object.freeze([
   { id: 'aspen', data: 7, H: 16, R0: 0.12, pw: 0.5, y0: 0.36, cy: 0.64, rx: 0.115, ry: 0.31, foliage: 'aspen', seed: 811 },
   // the same tree inside the two places' boxes (PLACE_ASPEN_BOXES): loose lobes of grey-green leaves; the draw's treeOf swaps it in for the aspen there
   { id: 'aspen-place', data: 8, H: 16, R0: 0.12, pw: 0.5, y0: 0.36, cy: 0.64, rx: 0.115, ry: 0.31, foliage: 'aspen', lobed: true, seed: 811 },
+  // the east and north shores' Jeffrey pines (forest/variety.js `jeffrey`: only a region that opts in places them, each its own data
+  // layer): a mature tree with a tall clear stem and an open, irregular crown of few long boughs ending in big tufts, tips turned up;
+  // an old one with a broad, rounded top over a long bare stem, its boughs heavy and drooping then rising; a young one, a full narrow
+  // cone low on its stem. Ragged tiers (jitter near a whole tier, a third of the boughs missing): never stacked plates
+  { id: 'jeffrey', data: 9, H: 28, K: 11, y0: 0.42, y1: 0.94, R0: 0.25, pw: 0.5, m0: 4.5, m1: 3.5, d0: 0.30, d1: -0.30, up: 0.18, bare: 0.36, jit: 0.85, Lk: [0.45, 1.25], W: 0.30, foliage: 'pine', rise: [0.12, 0.45], tuft: [0.38, 0.6, 10, 15], seed: 907 },
+  { id: 'jeffrey-old', data: 10, H: 36, K: 9, y0: 0.52, y1: 0.93, R0: 0.27, pw: 0.42, m0: 4.5, m1: 4.0, d0: 0.50, d1: -0.15, up: 0.2, bare: 0.32, jit: 0.85, Lk: [0.5, 1.3], W: 0.30, foliage: 'pine', rise: [0.04, 0.4], tuft: [0.42, 0.66, 11, 16], top: 0.95, seed: 919 },
+  { id: 'jeffrey-young', data: 11, H: 12, K: 13, y0: 0.12, y1: 0.97, R0: 0.21, pw: 0.95, m0: 5.0, m1: 3.5, d0: 0.20, d1: -0.10, up: 0.04, bare: 0.12, jit: 0.35, Lk: [0.55, 1.15], W: 0.30, foliage: 'pine', rise: [0.15, 0.30], tuft: [0.32, 0.5, 7, 11], seed: 929 },
 ]);
 // 2026-12-02 (the owner: the near cards read as game assets, a fir in stacked flat tiers): no clean tiers. The firs get
 // half again as many boughs, narrower sprays, tier spacing jittered by nearly half a tier, more missing boughs, half again the droop and longer curtains
