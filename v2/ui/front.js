@@ -117,14 +117,14 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       open() { const l = book(); if (!l) return false; if (!document.getElementById('lk-logover-css')) { const st = document.createElement('style'); st.id = 'lk-logover-css'; st.textContent = 'html[data-log-over] .lk-log{z-index:calc(var(--lk-z-card) + 1)}'; document.head.appendChild(st); } H.dataset.logOver = ''; if (asTessie() && l.show) l.show('tessie'); else l.open(); clearInterval(watch); watch = setInterval(() => { if (!book()?.isOpen) setTimeout(clear, 0); }, 250); return true; },
     };
   })();
-  // the album over the menu (2026-12-03): its own chunk, fetched on the first press (ui/album.js); the same page layer as the Logbook:
+  // the photobook over the menu (2026-12-03): its own chunk, fetched on the first press (ui/photobook.js); the same page layer as the Logbook:
   // it opens over the card, Esc closes it back to the menu
-  const albumOver = (() => {
+  const photobookOver = (() => {
     let book = null, loading = null;
     return {
       open() {
         if (book) { book.open(); return true; }
-        loading ??= import('./album.js').then(({ createAlbum }) => { book = createAlbum({ onCredits: () => home.show('credits') }); book?.open(); }).catch((e) => { loading = null; console.error(e); });
+        loading ??= import('./photobook.js').then(({ createPhotobook }) => { book = createPhotobook({ onCredits: () => home.show('credits') }); book?.open(); }).catch((e) => { loading = null; console.error(e); });
         return true;
       },
     };
@@ -136,7 +136,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
     focus: pageFocus(),   // the page's focus stack: the card is its 'menu' layer; the map, the book, sheets and dialogs sit above it (src/ui/focusStack.js)
-    menuGo: { logbook: logOver.open, album: albumOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu; the Album (2026-12-03) the same
+    menuGo: { logbook: logOver.open, photobook: photobookOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu; the Photobook (2026-12-03) the same
     menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
     handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)

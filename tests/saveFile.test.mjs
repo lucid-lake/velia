@@ -1,4 +1,4 @@
-// src/ui/photo.js saveFile: the share sheet when the device can share the file, else a download link (the Album's wallpaper buttons, Cruise's Photo).
+// src/ui/photo.js saveFile: the share sheet when the device can share the file, else a download link (the Photobook's wallpaper buttons, Cruise's Photo).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveFile } from '../src/ui/photo.js';

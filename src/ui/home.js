@@ -388,7 +388,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
       return;
     }
     const g = t.dataset.go;
-    if (g === 'album') { menuGo.album?.(); return; }   // v2: the Album opens over the card, as the Logbook does (v1's card has no such link)
+    if (g === 'photobook') { menuGo.photobook?.(); return; }   // v2: the Photobook opens over the card, as the Logbook does (v1's card has no such link)
     if (g === 'logbook' || g === 'chart') {
       if (t.getAttribute('aria-disabled') === 'true') return;
       if (menuGo[g]?.()) return;   // v2: over the card; Esc closes it back to the card
