@@ -36,7 +36,7 @@ test('the rows: two in the bay, Off Ski Run and Lakeside Marina (South Lake, on 
 test('never in irons: every row, every wind from 0 to 355° (5° steps), with the land probe: 105° off; the fireworks guard ≥ 50°', () => {
   for (const r of ROWS.filter((q) => !q.berth)) for (let w = 0; w < 360; w += 5) {   // the harbour starts tied up (below)
     const p = birthPose(r, { windDeg: w, depthAt });
-    if (r.along) assert.ok(p.offWindDeg >= BIRTH.along.minOffDeg - 1e-6 && p.offWindDeg <= BIRTH.along.maxOffDeg + 1e-6, `${r.id} in ${w}°: ${p.headingDeg}°`);   // the shore starts: a beam reach (v2/tests/birth-along.test.mjs)
+    if (r.along) assert.ok(p.offWindDeg >= Math.max(90, BIRTH.along.minOffDeg) - 1e-6, `${r.id} in ${w}°: ${p.headingDeg}°`);   // the shore starts: a reach or a run along the shore (v2/tests/birth-along.test.mjs)
     else assert.ok(Math.abs(p.offWindDeg - BIRTH.offDeg) < 1e-6 && off(p.headingDeg, w) >= 45, `${r.id} in ${w}°: ${p.headingDeg}°`);
     const s = birthPose(r, { windDeg: w, depthAt, showDeg: (w + 20) % 360 });
     assert.ok(off(s.headingDeg, w) >= BIRTH.showIronsDeg - 1e-6, `${r.id} show in ${w}°: ${s.headingDeg}°`);

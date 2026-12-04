@@ -876,6 +876,7 @@
 #lk-load[data-state=menu] .lk-livechart{opacity:0;transition:opacity .4s var(--lk-ease)}
 #lk-load[data-state=menu][data-on] .lk-livechart{opacity:1}
 #lk-load[data-state=menu][data-off] .lk-livechart{opacity:0;transition-duration:.45s}
+#lk-load:is([data-state=out],[data-state=menu][data-off]) :is(.lk-livechart,.lk-livechart *){pointer-events:none!important}   /* the card on its way out: a press or a drag is the player's on the lake, not the fading map's */
 #lk-load .lk-livechart[data-glass]{backdrop-filter:blur(14px) saturate(.8);-webkit-backdrop-filter:blur(14px) saturate(.8)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load .lk-card{z-index:3}   /* the pages (Keys, Setup, About) open on the big card: it stays above the map */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-pg] .lk-livechart :is(.lkc-ctl,.lkc-hint){visibility:hidden}

@@ -65,7 +65,7 @@ test('the sonar\'s hover labels carry the bounty\'s XP in the RPG (a runabout is
   assert.equal(blipLabel('power', true), `Runabout · ${BOUNTY.xp.runabout} XP`);
   assert.equal(blipLabel('anchored', true), `Boat at anchor · ${BOUNTY.xp.still} XP`);
   assert.equal(blipLabel('paddle', true), `Paddle-wheeler · ${BOUNTY.xp.paddle} XP`);
-  assert.equal(blipLabel('sup', true), 'Paddleboard', 'no bounty for a board: no XP');
+  assert.equal(blipLabel('sup', true), 'Paddleboard · 1 XP', 'a board is a 1 XP splash bounty');
   assert.equal(blipLabel('sail', false), 'Sailboat', 'no RPG: the name only');
 });
 

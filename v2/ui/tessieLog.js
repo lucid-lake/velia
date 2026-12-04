@@ -1,13 +1,15 @@
 // The Logbook's Tessie page (the Tessie RPG, phase 1; behind ?tessierpg=1): her mark and "Level N · x / y XP · k points to spend" as
-// the lead line, then two views in the logbook's own hand (src/ui/logbook.js, the corners' rows): the bounty, one row per boat type
+// the lead line, then three views (the Boats tab is the field guide: v2/sim/tessieGuide.js) in the logbook's own hand (src/ui/logbook.js, the corners' rows): the bounty, one row per boat type
 // on the water today (wrecked or splashed, the first day, the records), and her five skills with four rank pips each. Phase 6: the
 // bounty is grouped by set (Emerald Bay, South Lake: a view each, its types as rows, then the set's own row: "3 of 5 · +25 XP when
 // every one is in", or once complete "Set complete · +25 XP" with its legend line). A press on a
 // skill row that can take a point spends it there; a locked skill's row says its free tries left ("4 free tries left") (v2/sim/tessieBounty.js: an unlock costs a point, Lure → Sonar → Surge → Breach, rank 4
 // the cap). The text is built here, pure (no DOM): the logbook draws it.
 //   const src = tessiePage({ bounty: createTessieBounty({ storage }) });   createLogbook({ …, tessie: src })
-import { TYPES, SETS, SKILL_ORDER, SKILL_NAMES, BOUNTY, legendOf, canSpend, trialsLeft, setProgress } from '../sim/tessieBounty.js';
+import { TYPES, SETS, SKILL_ORDER, SKILL_NAMES, BOUNTY, legendOf, canSpend, trialsLeft, setProgress, splashType } from '../sim/tessieBounty.js';
 import { tessieMarkSvg } from './tessieMark.js';
+import { guideEntries } from '../sim/tessieGuide.js';
+import { SKETCHES } from './boatSketches.js';
 export { createTessieBounty } from '../sim/tessieBounty.js';   // m4.js makes the page's store from this chunk
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -17,16 +19,11 @@ export function levelLine(s) {
   const xp = l.next == null ? `${s.xp} XP · the Lake’s legend` : `${s.xp} / ${l.next} XP`;
   return `Level ${l.level} · ${xp}${s.points > 0 ? ` · ${plural(s.points, 'point')} to spend` : ''}`;
 }
-// one bounty row's text: { t, g, got }
+// one bounty row's text: { t, g, got }. The records (deepest, unseen, fastest, first) live on the Boats tab's entries now
 export function bountyRow(type, r) {
   const n = type.splash ? r.splashed + r.wrecked : r.wrecked;
   if (!n) return { id: type.id, t: `◇ ${type.name}`, g: 'not yet', got: false };
-  const parts = [type.splash ? `${n} splashed` : `${n} wrecked`];
-  if (r.deepestM) parts.push(`deepest from ${r.deepestM.toFixed(1)} m`);
-  if (r.unseen) parts.push(`${r.unseen} unseen`);
-  if (r.fastestS != null) parts.push(`fastest ${r.fastestS.toFixed(1)} s`);
-  if (r.first) parts.push(`first ${r.first}`);
-  return { id: type.id, t: `◆ ${type.name}`, g: parts.join(' · '), got: true };
+  return { id: type.id, t: `◆ ${type.name}`, g: type.splash ? `${n} splashed` : `${n} wrecked`, got: true };
 }
 const pips = (rank) => `<span class="pips" aria-label="rank ${rank} of ${BOUNTY.rankCap}">${Array.from({ length: BOUNTY.rankCap }, (_, i) => `<i class="pip${i < rank ? ' on' : ''}"></i>`).join('')}</span>`;
 // a set's own row (phase 6): { id: 'set', t, g, got }
@@ -60,6 +57,8 @@ export function tessiePage({ bounty, name = 'Tessie', mark = tessieMarkSvg() } =
         ...SETS.map((set) => { const p = setProgress(s, set);
           return { id: set.id, label: `${set.name}<i>${p.done ? 'set complete' : `${p.got} of ${p.of}`}</i>`, lead: lead(s),
             rows: [...set.types.map((id) => bountyRow(typeOf(id), s.byType[id])), setRow(s, set)] }; }),
+        { id: 'boats', label: `Boats<i>${guideEntries(s).filter((e) => e.state !== 'unseen').length} of ${guideEntries(s).length} seen</i>`, lead: lead(s),
+          entries: guideEntries(s, splashType).map((e) => ({ ...e, sketch: SKETCHES[e.sketch] ?? '' })) },
         { id: 'skills', label: `skills<i>${plural(s.points, 'point')} to spend</i>`, lead: lead(s), rows: SKILL_ORDER.map((id) => skillRow(s, id)) },
       ];
     },

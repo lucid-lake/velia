@@ -32,9 +32,9 @@ test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, th
 test('each activity sees its own book and the common sections, never the other\'s', () => {
   const sail = sectionsFor('boat'), tessie = sectionsFor('tessie');
   assert.deepEqual(sail, ['voyages', 'moments', 'seamanship', 'words', ...COMMON]);
-  assert.deepEqual(tessie, ['bounty', 'skills', ...COMMON]);
+  assert.deepEqual(tessie, ['bounty', 'boats', 'skills', ...COMMON]);   // Bounty · Boats · Skills, then Places · Corners · The lake
   assert.deepEqual(COMMON, ['places', 'corners', 'lake']);
-  for (const id of ['bounty', 'skills']) assert.ok(!sail.includes(id), `Sail has no ${id}`);
+  for (const id of ['bounty', 'boats', 'skills']) assert.ok(!sail.includes(id), `Sail has no ${id}`);
   for (const id of ['voyages', 'moments', 'seamanship', 'words']) assert.ok(!tessie.includes(id), `Tessie has no ${id}`);
   assert.deepEqual(resolveShow('tessie'), { book: 'tessie', section: 'bounty' }, 'her door opens her book');
   assert.deepEqual(resolveShow('sea'), { book: 'boat', section: 'seamanship' }, 'the old page names still open their section');

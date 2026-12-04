@@ -75,7 +75,7 @@ import { blipGlyph, blipPath } from '../ui/tessieHud.js';   // skills v2's Sonar
 import { SURGE, surgeResolve, awaySide as surgeAway } from '../sim/tessieSurge.js';   // Pounce's slap: the Tail Surge's swell
 import { BREACH, breachSlowK, breachLanding, breachBeside } from '../sim/tessieBreach.js';   // Pounce's leap: the Breach's arc and landing
 import { Press } from '../../src/ui/pointer.js';
-import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, splashType, isPassive } from '../sim/tessieBounty.js';
+import { markFound, createSeenSweep } from '../sim/tessieGuide.js'; import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, splashType, isPassive } from '../sim/tessieBounty.js';
 import { waryOf, WARY, chatterLine } from '../sim/tessieWary.js';   // phase 6: the lake grows wary by her level
 import { createLevelUp, LEVEL_UP } from '../sim/tessieLevelUp.js';
 import { frameK } from '../sim/tessieFit.js';   // the camera's pull-back for the struck boat's size
@@ -294,7 +294,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let surfaceT = 0, tapDive = 0, dashPulse = false;
   const log = { knocks: [], spooks: 0, falls: 0, hits: 0, lastFall: null, swaps: [], tips: [], bounty: [] };
   const cheatOn = { v: !!rpg && !!cheat, said: false }, cheatCode = createCheatCode();
-  const bounty = rpg ? cheatBounty(createTessieBounty({ storage }), { on: () => cheatOn.v, storage }) : null;   // the cheat reads a memory copy
+  const bounty = rpg ? cheatBounty(createTessieBounty({ storage }), { on: () => cheatOn.v, storage }) : null; const seenSweep = createSeenSweep(bounty);   // the cheat reads a memory copy
   const levelUp = bounty ? createLevelUp({ bounty, touch }) : null;   // phase 2: the level-up moment on the skipper's line and the slots
   let rpgReadT = -Infinity, rpgRanks = null, rpgHalo = '', rpgPoints = null;
   let rpgLevel = bounty ? bounty.state().level : 1;   // phase 6: her level as last read (the wary band)
@@ -554,7 +554,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       bump = { px: dx / dl * (under ? 0.2 : 0.45) * mult, pz: dz / dl * (under ? 0.2 : 0.45) * mult, roll: away * (under ? 0.22 : 0.14) * mult, pitch: Math.max(-1, Math.min(1, along / 4)) * (e.where === 'stern' ? 0.12 : 0.05), heave: under ? 0.55 : 0 };
     }
     if (b.kind === 'sail') ok = !!busy()?.knock(b.id, { K: H.rollK(b.ref.phys.P, away) * mult, holdS: H.K.holdS, bump });
-    else if (b.kind === 'glass') ok = !!tour()?.knock(away);
+    else if (b.kind === 'glass' || b.kind === 'sup') ok = b.kind === 'glass' ? !!tour()?.knock(away, H.K.glassDeg) : (sups()?.spook?.(b.x, b.z, 6), !!sups());   // Velia Travel is soaked (a sheet over the bow, 5 degrees), never knocked down; a paddleboard splashed: the paddler kneels
     else if (b.kind === 'halcyon') { const P = B.phys?.P; if (P) { B.shove({ K: H.rollK(P, away) * mult }); ok = true; } }
     else if (b.kind === 'kayak' && b.bite) ok = !!kayaks()?.bite?.(b.id.slice(2), e ? { x: e.x, z: e.z } : {});   // round B: over, a swim, righted, away
     else if (b.kind === 'anchored') ok = !!anchored()?.knock?.(b.id, away);   // the RPG, phase 6: knocked down at anchor
@@ -612,7 +612,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const st = ctx ?? strike ?? { depthM: C.state.nose, hidden: !!C.state.hidden, seen: null, skill: null };
     const splash = splashType(kind);   // the jet ski's rider and the paddle-wheeler's decks are splashed, never wrecked
     const times = (wreckAt.get(b.id) ?? []).filter((t) => clock - t < BOUNTY.repeatS); times.push(clock); wreckAt.set(b.id, times);   // the same boat again
-    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedNow(b.id) }, { day: day() });
+    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, home: b.home, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedNow(b.id) }, { day: day() });
     if (r?.repeat) tip(REPEAT_LINE.kind, REPEAT_LINE.text);   // the first time the same boat pays less: why (once ever)
     if (r?.marked) tip(MARKED_LINE.kind, MARKED_LINE.text);   // the first time a marked or lured boat pays more: why (once ever)
     if (r?.first && FIRST_LINES[kind]) firstWait.push(kind);   // its first of a type: a line once ever (after a level line it reached)
@@ -630,7 +630,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   function rpgSync(force = false) {
     if (!bounty || (!force && clock - rpgReadT < RPG.readS)) return;
     rpgReadT = clock;
-    const s = bounty.state(); rpgLevel = s.level; C.grow(growthOf(s.level));   // her body grows with her level
+    const s = bounty.state(); rpgLevel = s.level; C.grow(growthOf(s.level)); seenSweep(clock, W.as === 'tessie', C.state.hidden, nose(), targets);   // her body grows with her level
     const key = SKILL_ORDER.map((id) => `${s.ranks[id]}.${s.trials?.[id] ?? ''}`).join();
     if (key !== rpgRanks) {
       rpgRanks = key; C.skills.rank('dash', s.ranks.dash); hud?.ranks(s.ranks, s.trials);
@@ -778,7 +778,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const row = SONAR_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie') return false;
     R.rank('sonar', rank); if (!R.press('sonar')) return false;
     const found = sonarPing({ x: n.x, z: n.z }, targets(), { rangeM: row.rangeM });
-    marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS }); }
+    markFound(bounty, found); marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS }); }
     ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, seen: row.seen, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])), n: found.length };
     pingArg.found = found.length;
     fxNote('sonar', 'pulse');
@@ -885,7 +885,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const heel = h.side * h.heelDeg * DEG;
       if (b.kind === 'sail') busy()?.wave?.(b.id, { heel });
       else if (b.kind === 'halcyon') B.wave?.({ heel });
-      else if (b.kind === 'glass') tour()?.knock?.(h.side, h.heelDeg);
+      else if (b.kind === 'glass') tour()?.knock?.(h.side, Math.min(h.heelDeg, H.K.glassDeg));
     }
     if (b.kind !== 'kayak' && b.kind !== 'sup') sawAt.set(b.id, clock);   // the slap reveals her
   }
@@ -939,7 +939,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         const heel = beside.side * beside.heelDeg * DEG;
         if (b.kind === 'sail') busy()?.wave?.(b.id, { heel });
         else if (b.kind === 'halcyon') B.wave?.({ heel });
-        else if (b.kind === 'glass') tour()?.knock?.(beside.side, beside.heelDeg);
+        else if (b.kind === 'glass') tour()?.knock?.(beside.side, Math.min(beside.heelDeg, H.K.glassDeg));
       }
       if (b) sawAt.set(b.id, clock);
     }

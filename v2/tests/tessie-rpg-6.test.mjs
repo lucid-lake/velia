@@ -212,7 +212,7 @@ test('a Regatta rival listed by a race\'s source is a target: knocked by its own
   assert.equal(p.xp, 30); assert.equal(s.byType.paddle.splashed, 1); assert.equal(s.byType.paddle.wrecked, 0);
   assert.equal(TYPES.find((t) => t.id === 'paddle').live, true);
   const hits = [];
-  const paddle = { targets: () => [{ id: 'paddle', kind: 'paddle', x: 2060, z: 2000, heading: 0, u: 0, L: 42, B: 10 }], hit: (id, rule) => { hits.push(rule); return rule === 'splash'; } };
+  const paddle = { targets: () => [{ id: 'paddle', kind: 'paddle', x: 2060, z: 2000, heading: 0, u: 0, L: 42, B: 10 }], hit: (id, rule) => { hits.push(rule); return rule === 'soak'; } };
   const r2 = rig({ storage: atXp(70), at: { x: 2000, z: 2000 }, heading: Math.PI / 2, traffic: () => [paddle] });
   r2.P.pin({ nose: 0, chase: 'paddle' });
   assert.ok(r2.step(25, () => hits.length > 0), 'reached and bitten');
@@ -252,7 +252,7 @@ test('the save: a phase 1–3 save (no anchored, rival or paddle rows) reads who
   const old = { _v: 3, xp: 340, ranks: { dash: 2, sonar: 1 }, trials: { sonar: 3, lure: 5, pounce: 5 }, sets: [],
     byType: { sail: { wrecked: 9, splashed: 0, first: '2026-11-24', deepestM: 9.4, unseen: 2, fastestS: null }, kayak: { wrecked: 0, splashed: 3 } } };
   const { save, migrated } = migrate(JSON.stringify(old), null);
-  assert.equal(migrated, false, 'the same _v: no migration needed');
+  assert.equal(migrated, true, '_v 3 migrates to _v 4');
   assert.equal(save.xp, 340); assert.equal(save.level, 11); assert.equal(save.points, 10 - 2, 'level 11: 10 earned, 2 spent');
   assert.deepEqual(save.byType.sail, old.byType.sail);
   for (const k of ['rival', 'still', 'paddle']) assert.deepEqual(save.byType[k], { wrecked: 0, splashed: 0, first: null, deepestM: null, unseen: 0, fastestS: null });

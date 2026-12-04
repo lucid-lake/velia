@@ -48,11 +48,21 @@ export const POWER = Object.freeze({
   birth: Object.freeze({ withinS: 90, nearM: 450, minM: 250, closeM: 80, speeds: Object.freeze([2, 3.25, 4.5]), stepM: 40, probeS: 5 }),
   // Tessie: a runabout knocked down heels to peakDeg over upS, cut engine, righted over rightS, idles holdS; the jet ski's rider ducks duckS
   knock: Object.freeze({ peakDeg: 38, upS: 0.5, rightS: 3.5, holdS: 6 }), duckS: 2.2,
+  // a runabout is rocked, a pontoon soaked: heel to the hull's cap (tessieHits.js heelCapFor), engine stopped, a drift, then
+  // idling away from her at idleKn until she is clearM off (then she planes again)
+  // peak heels (clip-judged caps): a runabout 22 degrees, the cruiser kit (length from cruiserL) 15, a pontoon 10
+  rock: Object.freeze({ upS: 0.6, rightS: 2.6, holdS: 3.0, idleKn: 5, clearM: 80, rockDeg: 22, cruiserDeg: 15, cruiserL: 8, pontoonDeg: 10 }),
   tiers: Object.freeze({ full: 3, lite: 2, phone: 1, off: 0 }),   // boats out at once (prio order; the jet ski and the near runabout first)
   trailDt: 0.25, trailKeep: 24,
 });
 
 // a row's loop for the timetable: [x, z] or { at, slow } → { at, fast } (tourBoat.js routeLoop's shape: fast = not slow)
+// the heel a rock or soak peaks at (deg): by hull
+export const heelCapFor = (pontoon, L = 0, K = POWER) => (pontoon ? K.rock.pontoonDeg : L >= K.rock.cruiserL ? K.rock.cruiserDeg : K.rock.rockDeg);
+// a craft's home start: a row's own home; else the Tahoe City boats (tc-); else a row in a region outside South Lake's (Emerald Bay, Sand
+// Harbor...) is that region's, so it never counts toward South Lake; the rest (no region, South Lake, Zephyr Cove) is South Lake's
+const SOUTH_REGIONS = ['south-lake', 'zephyr-cove'];
+export const homeOf = (row) => row.home ?? (String(row.id).startsWith('tc-') ? 'tahoe-city' : row.region && !SOUTH_REGIONS.includes(row.region) ? row.region : 'south');
 export const loopOfRow = (row) => routeLoop((row.route ?? []).map((e) => (Array.isArray(e) ? { at: e, fast: true } : { at: e.at, fast: !e.slow })));
 const meanKn = (row) => (row.kn ? (row.kn[0] + row.kn[1]) / 2 : 18);
 // the place on her loop at the clock: a seeded offset run at her mean speed since midnight (deterministic per hour and seed)
@@ -106,7 +116,7 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
   const stats = { evades: 0, slows: 0, shore: 0, knocks: 0, splashes: 0, contacts: 0, stepUs: 0, births: 0 };
   const nearPiers = (loop) => piers.filter((p) => loop.seg.some((g) => { const dx = g.b[0] - g.a[0], dz = g.b[1] - g.a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - g.a[0]) * dx + (p[1] - g.a[1]) * dz) / L2)); return Math.hypot(p[0] - g.a[0] - dx * t, p[1] - g.a[1] - dz * t) < 500; }));
   const boats = list.map((row, i) => {
-    const C = K[row.kind], loop = loopOfRow(row);
+    const C = row.length || row.beam ? { ...K[row.kind], ...(row.length ? { length: row.length } : {}), ...(row.beam ? { beam: row.beam } : {}) } : K[row.kind], loop = loopOfRow(row);   // a row may name its own hull size (the cruiser kit, a pontoon)
     let s = clockS(row, loop, seed, hour);
     // a first birth in her region: the jet ski and the runabout whose loop comes nearest pass in view within a minute
     const bs = birth ? birthS(row, loop, birth, { seed, K }) : null;
@@ -114,7 +124,7 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     const p = aimAt(row, loop, s), q = aimAt(row, loop, s + 3), seg = loop.seg.find((g) => s >= g.s0 && s <= g.s0 + g.L) ?? loop.seg[0];
     const v0 = (seg.fast ? meanKn(row) : C.slowKn) * KN;
     const b = { id: row.id, kind: row.kind, row, C, loop, i, s, x: p.x, z: p.z, heading: Math.atan2(q.x - p.x, -(q.z - p.z)), v: v0, yawRate: 0, heel: 0, trim: 0, plane: 0,
-      lap: 0, lapKn: null, live: i < cap, evade: null, evadeUntil: -1, avoidT: (i * 0.07) % K.avoid.everyS, slowK: 1, knockT: null, knockSide: 0, duckT: null, duck: 0,
+      lap: 0, lapKn: null, live: i < cap, evade: null, evadeUntil: -1, avoidT: (i * 0.07) % K.avoid.everyS, slowK: 1, knockT: null, knockSide: 0, knockPeak: null, knockRule: 'knock', idleOff: false, duckT: null, duck: 0,
       trail: [], trailT: 0, piers: nearPiers(loop), bodies: null, circles: null, born: bs != null };
     b.lapKn = row.kn ? row.kn[0] + (row.kn[1] - row.kn[0]) * hash01(seed, strHash(row.id) + 1) : 18;
     b.circles = C.hull.map(([f, r], k) => ({ id: `${row.id}:${k}`, f, x: b.x, z: b.z, r, mass: C.circleKg }));
@@ -141,11 +151,11 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     const C = b.C, st = b;
     // Tessie's knockdown (a runabout): heeled hard, the engine cut, righted, a few seconds at idle
     if (b.knockT != null) {
-      b.knockT += dt; const k = K.knock, u = b.knockT;
+      b.knockT += dt; const rocked = b.knockRule !== 'knock', k = rocked ? { ...K.rock, peakDeg: b.knockPeak } : K.knock, u = b.knockT;
       const peak = k.peakDeg * DEG * b.knockSide;
       b.heel = u < k.upS ? peak * smooth(0, k.upS, u) : peak * Math.max(0, 1 - (u - k.upS) / k.rightS) ** 2 * Math.cos(Math.min(1, (u - k.upS) / k.rightS) * Math.PI * 1.5);
       b.v = Math.max(0, b.v - 3 * dt);
-      if (u > k.upS + k.rightS + k.holdS) { b.knockT = null; b.heel = 0; }
+      if (u > k.upS + k.rightS + k.holdS) { b.knockT = null; b.heel = 0; if (rocked) b.idleOff = true; }
       b.x += Math.sin(b.heading) * b.v * dt; b.z -= Math.cos(b.heading) * b.v * dt;
       return;
     }
@@ -178,6 +188,8 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     const hw = b.evade ?? Math.atan2(aim.x - b.x, -(aim.z - b.z));
     if (!clearOf(b)(b.heading, 0, st)) stats.shore++;   // her bow at shoal water or a pier inside the look (a count: her route keeps her off)
     let vT = wantV(b) * b.slowK;
+    // a rocked boat idles away from her until she is clear, then planes again
+    if (b.idleOff) { if (S && Math.hypot(S.x - b.x, S.z - b.z) < K.rock.clearM) vT = Math.min(vT, K.rock.idleKn * KN); else b.idleOff = false; }
     if (C.ease) { b.vEase = (b.vEase ?? b.v) + (vT - (b.vEase ?? b.v)) * (1 - Math.exp(-dt / C.ease)); vT = b.slowK < 1 ? Math.min(vT, b.vEase) : b.vEase; }   // the throttle eased (no step in speed); a give-way slows at once
     b.v += Math.max(-C.decel * dt, Math.min(C.accel * dt * (b.v < C.humpKn * KN ? 0.75 : 1), vT - b.v));   // slower through the hump
     b.v = Math.max(0, b.v);
@@ -238,11 +250,16 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     get live() { return boats.filter((b) => b.live); },
     setPiers(list) { piers = list ?? []; for (const b of boats) b.piers = nearPiers(b.loop); },   // the piers (their file arrives after the start)
     // Tessie's view (v2/sim/tessieHits.js kinds 'power' and 'jetski')
-    targets() { const out = []; for (const b of boats) if (b.live) out.push({ id: b.id, kind: b.kind, x: b.x, z: b.z, heading: b.heading, u: b.v, L: b.C.length, B: b.C.beam }); return out; },
+    targets() { const out = []; for (const b of boats) if (b.live) out.push({ id: b.id, kind: b.row.hullType === 'pontoon' && b.kind === 'power' ? 'pontoon' : b.kind, home: homeOf(b.row), x: b.x, z: b.z, heading: b.heading, u: b.v, L: b.C.length, B: b.C.beam }); return out; },
     // a hit: 'knock' a runabout (heeled, righted); 'splash' the jet ski's rider (he ducks; never in the water)
     hit(id, rule = 'splash', side = 1) {
       const b = boats.find((o) => o.id === id && o.live); if (!b) return false;
-      if (rule === 'knock' && b.kind === 'power') { b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.evade = null; stats.knocks++; return true; }
+      if (rule === 'knock' && b.kind === 'power') { b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = 'knock'; b.evade = null; stats.knocks++; return true; }
+      // a runabout is rocked (22 deg; the cruiser kit 15), a pontoon soaked (10); water over the low side, engine stopped, a drift, then she idles off
+      if ((rule === 'rock' || rule === 'soak') && b.kind === 'power') {
+        const kind = b.row.hullType === 'pontoon' ? 'pontoon' : 'power';
+        b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = rule; b.knockPeak = heelCapFor(kind === 'pontoon', b.C.length); b.evade = null; b.idleOff = false; stats.knocks++; return true;
+      }
       if (rule === 'splash') { b.duckT = 0; b.v *= 0.55; stats.splashes++; return true; }
       return false;
     },

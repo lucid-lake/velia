@@ -33,17 +33,17 @@ export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFra
 // ---- the sections ----
 export const SECTIONS = Object.freeze({
   voyages: { name: 'Voyages', short: 'Voyages' }, moments: { name: 'Moments', short: 'Moments' }, seamanship: { name: 'Seamanship', short: 'Skills' }, words: { name: 'Words', short: 'Words' },
-  bounty: { name: 'Bounty', short: 'Bounty' }, skills: { name: 'Skills', short: 'Skills' },
+  bounty: { name: 'Bounty', short: 'Bounty' }, boats: { name: 'Boats', short: 'Boats' }, skills: { name: 'Skills', short: 'Skills' },
   places: { name: 'Places', short: 'Places', common: true }, corners: { name: 'Corners', short: 'Corners', common: true }, lake: { name: 'The lake', short: 'Lake', common: true },
 });
-const OWN = { boat: ['voyages', 'moments', 'seamanship', 'words'], tessie: ['bounty', 'skills'] };
+const OWN = { boat: ['voyages', 'moments', 'seamanship', 'words'], tessie: ['bounty', 'boats', 'skills'] };
 export const COMMON = Object.freeze(['places', 'corners', 'lake']);
 export const sectionsFor = (book) => [...(OWN[book] ?? OWN.boat), ...COMMON];
 // the old card's page names (the dials, the Menu, Tessie's door) to a section and its book
 const ALIAS = { log: 'voyages', sea: 'seamanship', chart: 'lake', tessie: 'bounty' };
 export function resolveShow(p, has = { tessie: true }) {
   const id = ALIAS[p] ?? p;
-  if (id === 'bounty' || (p === 'skills' && has.tessie)) return has.tessie ? { book: 'tessie', section: id } : { book: 'boat', section: 'voyages' };
+  if (id === 'bounty' || id === 'boats' && has.tessie || (p === 'skills' && has.tessie)) return has.tessie ? { book: 'tessie', section: id } : { book: 'boat', section: 'voyages' };
   if (SECTIONS[id]) return { book: COMMON.includes(id) ? null : 'boat', section: id };
   return { book: null, section: null };
 }
@@ -308,11 +308,33 @@ export function createLogBook({
     chunk(facts.slice(1), C.facts).forEach((part, pi) => out.push({ head: pi === 0 ? head('Lake Tahoe', 'facts') : '', body: `<div class="lb-rows" role="list">${part.map((f) => `<div class="lb-fact lb-hand" role="listitem">${esc(f)}</div>`).join('')}</div>`, foot: '' }));
     return [out];
   }
+  // one Boats entry: the side sketch, the lines, a cancel stamp once met; unseen is a dashed outline with the timetable hint only
+  const entryHtml = (e) => `<div class="lb-en ${e.state}${e.ph ? ' ph' : ''}" role="listitem" data-entry="${esc(e.id)}" data-state="${e.state}"><div class="lb-es">${e.sketch}${e.stamp ? `<span class="lb-cancel" aria-hidden="true"><b>${esc(e.stamp.d)}</b>${esc(e.stamp.m)}</span>` : ''}</div>`
+    + `<div class="lb-et"><span class="n">${esc(e.name)}</span><span class="k">${esc(e.kind)}</span><span class="h">${esc(e.hint)}</span><span class="c">${esc(e.can)}</span>`
+    + `${e.story ? `<span class="s lb-hand">${esc(e.story)}</span>` : '<span class="s lb-hand">…</span>'}`
+    + `${e.count ? `<span class="m">${esc([e.count, ...e.records, ...(e.first ? [`first ${e.first}`] : [])].join(' · '))}</span>` : e.soon ? '<span class="m">not on the water yet</span>' : ''}</div></div>`;
+  // the entries' pages, filled by an estimate of each one's height (its lines wrap at the text column; a met entry carries its records)
+  function fitEntries(list, C) {
+    const s = lay.s, cpl = Math.max(14, Math.floor((lay.pageW - 114 * s) / (5.9 * s)));
+    const rows = (t, k = 1) => Math.max(1, Math.ceil(String(t ?? '').length / (cpl * k)));
+    const high = (e) => 17.5 * s * (1 + rows(e.kind) + rows(e.hint) + rows(e.can) + rows(e.story ?? '…', 0.86)
+      + (e.count ? rows([e.count, ...e.records, e.first ? `first ${e.first}` : ''].join(' · ')) : e.soon ? 1 : 0)) + 14 * s;
+    const pages = [[]]; let used = 0;
+    for (const e of list) { const h = Math.max(100 * s, high(e)); if (used + h > lay.bodyH && pages.at(-1).length) { pages.push([]); used = 0; } pages.at(-1).push(e); used += h; }
+    return pages;
+  }
   function tessiePages(which, C) {
-    const vs = tessieViews(), skills = vs.filter((v) => v.id === 'skills'), sets = vs.filter((v) => v.id !== 'skills');
+    const vs = tessieViews(), skills = vs.filter((v) => v.id === 'skills'), sets = vs.filter((v) => v.id !== 'skills' && v.id !== 'boats');
     const lead = vs[0]?.lead ? `<div class="lb-lead">${vs[0].lead}</div>` : '';
     const rowsHtml = (rows) => `<div class="lb-rows" role="list">${rows.map((r) => `<div class="lb-r${r.got ? '' : ' no'}" role="listitem" data-row="${esc(r.id)}"${r.press ? ' data-press tabindex="0"' : ''}><span class="t">${r.t}</span><span class="g">${r.g}</span></div>`).join('')}</div>`;
     const label = (l) => { const m = /^(.*?)<i>(.*)<\/i>$/.exec(l ?? ''); return m ? [m[1], m[2]] : [l ?? '', '']; };
+    if (which === 'boats') {
+      const g = vs.find((v) => v.id === 'boats'), list = g?.entries ?? [];
+      if (!list.length) return [[{ head: head('Boats'), body: '<p class="lb-hand lb-none">Her field guide fills in as she finds the boats.</p>', foot: '' }]];
+      const [, meta] = label(g.label);
+      return [fitEntries(list, C).map((part, pi) => ({ head: pi === 0 ? head('Boats', meta, 'the lake’s field guide') : '',
+        body: `<div class="lb-ens" role="list">${part.map(entryHtml).join('')}</div>`, foot: pi === 0 ? 'unseen boats show their timetable only' : '' }))];
+    }
     if (which === 'bounty') {
       if (!sets.length) return [[{ head: scriptHead('the lake monster'), body: '<p class="lb-hand lb-none">Her bounty fills in as she meets the boats.</p>', foot: '' }]];
       return [sets.map((v, i) => { const [n, meta] = label(v.label);
@@ -332,7 +354,7 @@ export function createLogBook({
       case 'words': return wordPages(C);
       case 'corners': return cornerPagesHtml(C);
       case 'lake': return lakePages(C);
-      case 'bounty': case 'skills': return tessiePages(id, C);
+      case 'bounty': case 'boats': case 'skills': return tessiePages(id, C);
       default: return [[blank()]];
     }
   }
