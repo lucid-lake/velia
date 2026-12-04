@@ -1251,10 +1251,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     } else { hintEl.removeAttribute('data-on'); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
 
-  // the usage line (2026-12-03: "do not fade, do not fade, stay there"): on screen the whole time the map is open, never faded, never
-  // marked seen. In play with Sail here on, the line that teaches the click comes first, as before.
+  // the usage line: on screen the whole time the map is open, never faded; in play with Sail here on, the line that teaches the click comes first
   const HINT_DESK = 'Scroll to zoom \u00b7 drag or W A S D to move', HINT_TOUCH = 'Pinch to zoom \u00b7 drag to move';
-  function hideHint() { /* the line stays: nothing hides it but the map closing */ }
+  const hideHint = () => {};   // the usage line stays: only the map closing hides it
   function showHint() {
     const sail = curMode === 'play' && sailHereOn();
     const t = touch(), text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;

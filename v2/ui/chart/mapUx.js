@@ -141,7 +141,7 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 
 const CSS = `
 .lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-/* the layers switch (2026-12-03: text rows, no icons): one vertical track of text rows, Starts · Anchorages
+/* the layers switch (text rows, no icons): one vertical track of text rows, Starts · Anchorages
    (a choice: the lit one on a thumb that slides) then Depth · Marks · Wind (toggles: lit, ringed, when on); the colours follow what is under it
    (liveChart.js tintCtl: .lkc-ctl [data-under]) */
 .lkc .lkc-lsw{position:relative;display:flex;flex-direction:column;width:92px;box-sizing:border-box;padding:0;border-radius:16px;
@@ -184,7 +184,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   let only = null;   // null: the normal view; else the one choice's id (a layer alone); n: how many times it was tapped in a row (the nearest, the next nearest)
   let n = 0;
   // ---- the layers: one vertical switch over + and − (desktop and phone alike), the lens's two choices stacked, each a word
-  // (the toggle rows Depth · Marks · Wind under them, also words); no bar over the map, no popover (2026-12-02) ----
+  // (the toggle rows Depth · Marks · Wind under them, also words); no bar over the map, no popover ----
   let sw = null, thumb = null, tgBox = null;
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
   const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks, wind: rows.wind }, tg = new Map();   // cur: the rows now (one object, never replaced)

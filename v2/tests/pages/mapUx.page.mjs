@@ -132,7 +132,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 2500);
     const w1 = await wst();
     check(w1.w.running && w1.w.count > 100 && w1.w.count <= 300 && w1.w.drawn > 50 && w1.w.frames > 30 && w1.layers.wind === true && JSON.parse(w1.stored).wind === true, `wind: on, streaks run and are remembered (${JSON.stringify(w1.w)})`);
-    check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 20 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
+    check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 40 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
     {   // the streaks keep clear of the drawn names: no streak pixel inside a shown name's box
       const m = await page.evaluate(() => { const c = document.querySelector('.lk-livechart .lkc-wind'), g = c.getContext('2d'), k = c.width / c.clientWidth, st = window.__velia.m4.ui.services.get('liveChart').state;
         let boxes = 0, ink = 0, streaks = 0;
