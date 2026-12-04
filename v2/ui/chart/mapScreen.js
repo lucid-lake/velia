@@ -68,6 +68,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     },
   };
   const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); the Layers button over + and − on desktop and phone alike
+    panKeys: () => (st() === 'home' || st() === 'menu') && !off(),   // the keys pan the map only while the card is up: from Set sail (out) or a closing menu they steer
     sources: { ...sources, boat: () => (entrance ? null : rawBoat()), player: () => (entrance ? null : rawPlayer()), depth: deepAt, deepM: () => DEEP_M } });
   host.hidden = true;
   // a start on another level reloads the page (main.js reloadForPick): the map's pending destination rides across it (main.js DEST_KEY)
