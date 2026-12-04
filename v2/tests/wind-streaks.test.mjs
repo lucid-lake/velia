@@ -2,7 +2,7 @@
 // reduced motion, no loop while the map is closed or Wind is off, and the four lake buoys' arrows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STREAK, GRID_USABLE, streakCap, streakTarget, streakLook, createWindGrid, createStreakField, createWindStreaks, drawStations, waterIn } from '../ui/chart/windStreaks.js';
+import { STREAK, GRID_USABLE, streakCap, streakTarget, streakLook, loopHz, createWindGrid, createStreakField, createWindStreaks, drawStations, waterIn } from '../ui/chart/windStreaks.js';
 import { WIND_STATIONS } from '../ui/chart/windStations.js';
 import { EXTENT } from '../ui/chart/ground.js';
 import { worldToLonLat } from '../../src/sim/geo.js';
@@ -139,9 +139,30 @@ test('no animation while the map is closed or Wind is off: no loop, no pixels', 
 test('the wind grid sleeps while the view and the wind are still: one sampling, then none until either changes', () => {
   const r = rig(); r.o.sync(); r.run(240);   // about 4 s of frames: eight refresh ticks
   const s = r.o.stats(), n = s.grid.samples;
-  assert.equal(n, 640, `sampled once (${n})`); assert.ok(s.sleeps >= 6, `slept ${s.sleeps} times`); assert.ok(s.frames > 100, 'the streaks still move');
+  assert.equal(n, 640, `sampled once (${n})`); assert.ok(s.sleeps >= 6, `slept ${s.sleeps} times`); assert.ok(s.frames > 70, 'the streaks still move');
   r.S.vx = 6; r.run(40); assert.equal(r.o.stats().grid.samples, 1280, 'the wind changed: sampled again');
   r.S.view = { ...V, cx: V.cx + 300 }; r.run(40); assert.equal(r.o.stats().grid.samples, 1920, 'the view moved: sampled again');
+});
+
+test('a follow\'s slow drift samples nothing: the grid holds until the view has moved movePx, the wind changes windMs or the zoom changes', () => {
+  const r = rig(); r.o.sync(); r.run(60);
+  const n0 = r.o.stats().grid.samples;
+  for (let i = 1; i <= 120; i++) { r.S.view = { ...V, cx: V.cx + i * 0.06 * V.mpp }; r.run(1); }   // 0.06 px a frame for 2 s: 7 px in all
+  r.S.vx = 4.1; r.run(60);   // a breath under windMs at the corners
+  assert.equal(r.o.stats().grid.samples, n0, `no sampling while the view drifted ${(120 * 0.06).toFixed(1)} px`);
+  r.S.view = { ...V, cx: V.cx + (STREAK.movePx + 1) * V.mpp }; r.run(40);
+  assert.equal(r.o.stats().grid.samples, n0 + 640, 'past movePx: sampled again');
+  r.S.view = { ...r.S.view, mpp: V.mpp * 1.1 }; r.run(40);
+  assert.equal(r.o.stats().grid.samples, n0 + 1280, 'a zoom: sampled again');
+});
+
+test('a slice takes one sample at least and stops at its budget: a frame\'s share, never the whole grid', () => {
+  let t = 0, calls = 0;
+  const g = createWindGrid({ windAt: () => { calls++; t += 0.2; return { vx: 1, vz: 0, speed: 1 }; }, now: () => t });
+  g.refresh(V);
+  g.step(STREAK.sliceMs); assert.equal(calls, Math.ceil(STREAK.sliceMs / 0.2), 'stopped at the budget');
+  assert.ok(STREAK.sliceMs <= 1, `the budget is under a millisecond (${STREAK.sliceMs})`);
+  calls = 0; g.step(0); assert.equal(calls, 1, 'one sample even on no budget: a refresh always ends');
 });
 
 test('the caps by device: a phone runs at most 150, a tablet 200, a desktop 300', () => {
@@ -195,8 +216,20 @@ test('the streaks keep clear of the drawn names, soundings and arrows (their box
   assert.equal(o.stats().masked, 2, 'a box wholly off the canvas is skipped');
 });
 
+test('the loop\'s rate follows the streaks\' speed on screen: 20 Hz in a light breeze, 30 Hz in a strong one', () => {
+  assert.equal(loopHz(4 * KN), 20); assert.equal(loopHz(30 * KN), 30);
+  const k = loopHz(12 * KN); assert.ok(k > 20 && k < 30, `${k} Hz at 12 kn`);
+  for (const [kn, hz] of [[6, 20], [30, 30]]) {
+    const q = []; let t = 0; const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+    const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: kn * KN, vz: 0, speed: kn * KN }),
+      on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+    o.sync(); for (let i = 0; i < 120; i++) { t += 1000 / 60; q.shift()?.(); }   // 2 s of a 60 Hz display
+    const f = o.stats().frames; assert.ok(Math.abs(f - 2 * hz) <= 3, `${kn} kn: ${f} frames in 2 s (${hz} Hz)`);
+  }
+});
+
 test('the ink: navy over the pale shallows, cream over the dark water; the loop is capped at 30 fps', () => {
-  assert.deepEqual(STREAK.fps, { full: 30, mid: 30, lite: 30 });
   const strokes = [];
   const ctx = new Proxy({}, { get: (t, k) => (k === 'stroke' ? () => strokes.push(t.s) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };

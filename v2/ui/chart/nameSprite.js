@@ -1,5 +1,6 @@
-// The chart's names as sprites (liveChart.js draws them): each name drawn once into its own small canvas, kept by the chart.
-import { FONT } from '../../../src/ui/tokens.js';
+// The chart's names as sprites (liveChart.js draws them): each name drawn once into its own small canvas, kept by the chart; and its
+// short haloed labels (labelSprite: the wind's knots, the scale's words) the same way.
+import { FONT, UI } from '../../../src/ui/tokens.js';
 import { peakFit, drawPeak } from './pistes.js';
 
 const rgba = (c, a) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0} / ${(+a).toFixed(3)})`;
@@ -43,4 +44,15 @@ export function nameSprite(text, { fs, italic, ink, dpr, halo = null, glow = 0, 
   }
   for (const q of glyphs) { g.font = font(q.s); g.fillText(q.c, 2 + tx + q.x, fs * 1.05); } if (peak) drawPeak(g, 2 + pk.px, h / 2, fs, rgba(ink, 1), null, 0);
   return { cv, w: w + 4, h, pad, dw: w + 4 + 2 * pad, dh: h + 2 * pad };
+}
+
+// a short label in the chart's UI face on a halo (the wind's knots, the scale's words, the title block's lines), its baseline `base`
+// ('alphabetic' or 'middle') at (pad, pad + size) of the sprite: drawn once, stamped where it goes (a text draw on the chart's own
+// canvas costs several ms now and then). font: the weight and style before the size ('500', 'italic 400'); lw: the halo's width
+export function labelSprite(text, { size, font = '500', base = 'alphabetic', ink, halo, haloA, inkA = 0.95, lw = 3, dpr, pad = 3 }) {
+  const f = `${font} ${size}px ${UI}`, m = canvas2d(1, 1).getContext('2d'); m.font = f;
+  const w = Math.ceil(m.measureText(text).width) + 2 * pad, h = 2 * size + 2 * pad, cv = canvas2d(Math.ceil(w * dpr), Math.ceil(h * dpr)), g = cv.getContext('2d');
+  g.scale(dpr, dpr); g.font = f; g.textAlign = 'left'; g.textBaseline = base; g.lineJoin = 'round';
+  g.lineWidth = lw; g.strokeStyle = rgba(halo, haloA); g.strokeText(text, pad, pad + size); g.fillStyle = rgba(ink, inkA); g.fillText(text, pad, pad + size);
+  return { cv, w, h, pad, tw: w - 2 * pad };
 }
