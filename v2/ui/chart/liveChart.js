@@ -1247,7 +1247,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the first view: the caller's, else the boat, else the whole bay
   layout();
   {
-    const b = boat(), r = zoomRange(W, H, size, undefined, freeIns());
+    const b = boat(), r = zoomRange(W, H, size, undefined, freeIns(), PAN);
     if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
@@ -1307,7 +1307,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     peekDest() { return pendingDest ? { x: pendingDest.x, z: pendingDest.z, name: pendingDest.name } : null; },
     takeDest() { const d = pendingDest; pendingDest = null; return d ? { x: d.x, z: d.z, name: d.name } : null; },   // the entrance's pending destination, once: the map screen's Sail here when she is in play
     setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; },
-    setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },
+    setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },   range() { return zoomRange(W, H, size, undefined, freeIns(), PAN); },   // range: the zoom range held to the ground drawn
     get ux() { return uxApi; },
     resize() { layout(); placeCard(); dirty = true; },
     runAction: (id) => runAction(rowById(id) ?? rowById(selId)),
@@ -1335,7 +1335,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { lens: lens.id, overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+        route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns(), PAN),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
