@@ -50,7 +50,7 @@ test('lakeYaw: 0 without a shift; grows with the shift', () => {
 });
 
 test('pagePlace: Setup\'s card\'s left edge, and a right edge that leaves the lake its share', () => {
-  assert.deepEqual(pagePlace(1280), { x: 60, right: 880 });
+  assert.deepEqual(pagePlace(1280), { x: 60, right: 828 });
   assert.equal(pagePlace(400).x, 24); assert.equal(pagePlace(2560).x, 84);
   for (const vw of [1024, 1280, 1920]) assert.ok(lakeShift(pagePlace(vw).right, vw) > 0, `${vw}: a page at the right edge still frames the boat`);
 });

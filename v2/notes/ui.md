@@ -37,7 +37,7 @@ place (the Photobook, the Logbook) show the live lake beside them, not the chart
 One path for all of them: a book opens with `openOver(id, box)` (`#lk-load[data-over=<id>]`, the Menu card steps aside); `lakePageWanted`
 says when a page is over the lake; the map screen then fades the chart out (0.35 s), stops its frame loop and sets `<html data-lake-page>`
 (nothing blurs the lake). The camera turns about its own eye (eased, a cut under Reduce Motion) so the boat sits in the middle of what
-the page leaves (`frameRight`: the open book's right edge, else the card's; `lakeShift`: none when the page leaves under 30 % of the
+the page leaves (`frameRight`: the open book's right edge, else the card's; `lakeShift`: none when the page leaves under 34 % of the
 width); the eye, the boat and the sim are untouched, and the game runs on behind the page exactly as under the Menu. At home the top bar
 and the cockpit step aside as in the Menu (`cardUp` in sail.js). A page takes Setup's place (`pagePlace`: Setup's card's left edge, its
 right edge kept left of 70 % of the width less 16 px): the Photobook fills that place's height; the Logbook keeps its proportion there

@@ -18,7 +18,7 @@
 import { easeK } from '../sim/ease.js';
 
 export const LAKE_ATTR = 'data-lake-page';
-export const LAKE_VIEW = Object.freeze({ inRate: 3, minFree: 0.3, maxShift: 0.7, gap: 16 });   // minFree: the share of the width a page must leave; gap: the lake's margin at the page's right
+export const LAKE_VIEW = Object.freeze({ inRate: 3, minFree: 0.34, maxShift: 0.7, gap: 16 });   // minFree: the share of the width a page must leave; gap: the lake's margin at the page's right
 
 // ---- the place: Setup's card's left edge, and the edge a page keeps within ----
 export function pagePlace(vw, o = LAKE_VIEW) {

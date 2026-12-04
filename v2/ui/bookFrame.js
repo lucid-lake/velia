@@ -1,7 +1,7 @@
 // The Logbook's frame: its size from the window, one page on a narrow screen (v2/ui/book.js re-exports it). Over the live lake it opens
 // in Setup's place (ui/lakePage.js pagePlace), so the boat shows on the right; the Photobook sizes its own book to the same place
 // (v2/ui/photobook.js photobookLayout).
-export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 112, tabWOne: 92, minSpreadW: 680, minPlacedW: 400 });   // tabW, tabWOne: the level index tabs out of the fore-edge; under minSpreadW a page is too narrow for the log's five columns: one page
+export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 112, tabWOne: 92, minSpreadW: 680, minPlacedW: 360, minPlacedSpreadW: 620 });   // tabW, tabWOne: the level index tabs out of the fore-edge; under minSpreadW a page is too narrow for the log's five columns: one page
 
 // ---- the layout: from the window, live ----
 // narrow: the device's screen is a phone's (data-screen~=narrow); place: { x, right } (lakePage.js pagePlace) when the book opens over
@@ -15,7 +15,7 @@ export function bookLayout({ vw, vh, narrow = false, place = null } = {}) {
     s = clamp(Math.min(vw / 1280, vh / 720), 0.86, 1);   // the type at 1 on a large window: the book is capped, its type with it
     W = Math.min(B.wFrac * vw, B.maxW * s, room - B.tabW * s); H = Math.min(B.hFrac * vh, B.maxH * s);
     if (W / H > B.ratio) W = H * B.ratio; else H = W / B.ratio;
-    if (W < B.minSpreadW) one = true;
+    if (W < (place ? B.minPlacedSpreadW : B.minSpreadW)) one = true;
     else if (W < B.maxW * s) s = W / B.maxW;   // a book narrowed by its place keeps its full-size layout, its type a step smaller
   }
   if (one) {

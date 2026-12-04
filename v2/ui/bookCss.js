@@ -30,7 +30,7 @@ export const BOOK_CSS = `
 .lb-page.blank{background-image:repeating-linear-gradient(to bottom,transparent 0 calc(25px*var(--s)),var(--lb-rule) calc(25px*var(--s)) calc(26px*var(--s)));background-position:0 calc(60px*var(--s))}
 .lb-ph{flex:none;display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(30px*var(--s));margin-bottom:calc(8px*var(--s));padding-right:max(34px,calc(36px*var(--s)))}
 .lb-script{font:400 calc(28px*var(--s))/1 'Velia Script','Snell Roundhand',Georgia,serif;letter-spacing:0;white-space:nowrap}
-.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}
+.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}.lb[data-pw=narrow] .lb-ph{flex-wrap:wrap;row-gap:0;margin-bottom:calc(4px*var(--s))}.lb[data-pw=narrow] .lb-sc{flex:1 0 100%;margin-left:0}
 .lb-h{margin:0;font:500 calc(19px*var(--s))/1.2 'Velia Sub A',Georgia,serif;letter-spacing:.005em;white-space:nowrap}
 .lb-h i{font:400 max(13px,calc(13px*var(--s))) 'Jost',sans-serif;color:var(--lb-soft);font-style:normal;margin-left:calc(8px*var(--s));letter-spacing:.04em}
 .lb-hand{font:italic 400 max(13px,calc(13px*var(--s)))/1.5 'Velia Hand',Georgia,serif;color:var(--lb-ink)}
