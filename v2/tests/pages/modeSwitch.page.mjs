@@ -1,7 +1,7 @@
 // The mode switch on a live v2 page: Sail → Cruise (by the button) → Regatta →
 // Sail, and after each switch the engine (the same object everywhere), the clock's rate, the game speed, Pro, the keys and the
 // pilot. The top bar's Cruise ⇄ Sail button (owner, 2026-11-18; the ` key went 2026-11-20): in place, the same boat (position, heading, speed, clock, no
-// veil), the button reads where it goes and is not shown in a race. In Sail the keys reach the boat (R the jib sheet in Pro only, the Pro trim keys; G and H + 6 do nothing) and the lessons (key steering,
+// veil), the button reads where it goes and is not shown in a race. In Sail the keys reach the boat (R the jib sheet and the trim keys, Pro on or off; G and H + 6 do nothing) and the lessons (key steering,
 // the sheet); Pro saved and a settings write turning it on and off live.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/modeSwitch.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -73,7 +73,7 @@ try {
   check(a1.counts.steeredEver && a1.counts.sheetFirstAt != null, `DRV-9, U13: the lessons see key steering and the sheet (${JSON.stringify({ steered: a1.counts.steeredEver, sheet: a1.counts.sheetFirstAt })})`);
   await hold(page, 'r', 1200);
   const a2 = await S(page);
-  check(Math.abs(a2.jibTrim - a1.jibTrim) < 0.02, `: R does nothing in basic, the jib's winch is its way (${a1.jibTrim.toFixed(2)} → ${a2.jibTrim.toFixed(2)})`);
+  check(a2.jibTrim < a1.jibTrim - 0.1, `R pulls the jib sheet in with Pro off (${a1.jibTrim.toFixed(2)} → ${a2.jibTrim.toFixed(2)})`);
   await page.keyboard.press('g'); await page.waitForTimeout(100);
   const a3 = await S(page);
   check(a3.jibSide === 0 || a3.jibSide == null, `: G does not wing the jib out (${a3.jibSide})`);
@@ -81,8 +81,8 @@ try {
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
   await page.waitForTimeout(100);
   const p0 = await S(page); await hold(page, 'q', 1000); const p1 = await S(page);
-  await hold(page, 'r', 1200); const pr1 = await S(page);
-  check(pr1.jibTrim < p1.jibTrim - 0.1, `DRV-2, U1: R pulls the jib sheet in, in Pro (${p1.jibTrim.toFixed(2)} → ${pr1.jibTrim.toFixed(2)})`);
+  await hold(page, 'f', 500); const pf1 = await S(page); await hold(page, 'r', 500); const pr1 = await S(page);
+  check(pf1.jibTrim > p1.jibTrim + 0.1 && pr1.jibTrim < pf1.jibTrim - 0.1, `DRV-2, U1: F eases and R pulls the jib sheet in Pro too (${p1.jibTrim.toFixed(2)} → ${pf1.jibTrim.toFixed(2)} → ${pr1.jibTrim.toFixed(2)})`);
   check(p0.pro && p0.boatPro && p0.stored === true, `CAP-2, U6, DRV-3: the PRO switch reaches the boat and is saved (${JSON.stringify({ pro: p0.pro, boat: p0.boatPro, stored: p0.stored })})`);
   check(p1.traveller < (p0.traveller ?? 0) - 0.2, `DRV-1, U2: Q moves the traveller in Pro (${p0.traveller} → ${p1.traveller?.toFixed(2)})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));

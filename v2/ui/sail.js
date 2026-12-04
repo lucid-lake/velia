@@ -667,8 +667,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     thrWord = createThrottleWord({ el: throttle.el });
     addEventListener('keydown', (e) => {
       if (e.lkVirtual || !forBase(e)) return;
-      const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
-      if (a?.lever) thrWord.hold(true); else if (a?.neutral) thrWord.wake();
+      const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
+      if (a?.lever) thrWord.hold(true);
     });
     addEventListener('keyup', (e) => { if (isLeverKey(e.code)) thrWord.hold(false); });
     addEventListener('blur', () => thrWord.hold(false));

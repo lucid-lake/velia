@@ -150,7 +150,7 @@ try {
       const hit = (a, c) => !!a && !!c && !(a.right <= c.left || a.left >= c.right || a.bottom <= c.top || a.top >= c.bottom); return { underBar: d.top >= bar.bottom && so.top >= bar.bottom, keys: hit(so, k) || hit(d, k), row: hit(d, sk) || hit(so, sk) || hit(d, xp) || hit(so, xp) }; });
     check(tops.underBar && !tops.keys && !tops.row, `HUD: the dials under the top bar, clear of the keys panel, the skills row and the XP bar (${JSON.stringify(tops)})`);
     check(hud.skills && Math.abs(hud.skills.x + hud.skills.w / 2 - hud.vw / 2) <= 2 && hud.skills.b <= 40 && hud.slots === 4 && hud.empty === 3 && /DASH/.test(hud.dash ?? '') && hud.lv === 'Lv 1', `HUD: the skills row bottom centre, DASH ⇧ Lv 1 and three empty slots (${JSON.stringify({ s: hud.skills, d: hud.dash, lv: hud.lv })})`);
-    check(!!hud.panel && hud.rows === 't-swim t-bite t-updown t-view switch', `HUD: her keys in the keys panel on the right edge, five rows (${JSON.stringify({ p: hud.panel, rows: hud.rows })})`);
+    check(!!hud.panel && hud.rows === 't-swim t-dash t-bite t-updown t-view switch', `HUD: her keys in the keys panel on the right edge, six rows (${JSON.stringify({ p: hud.panel, rows: hud.rows })})`);
     // the dash: Shift's press runs the ring amber, then it cools
     await page.keyboard.down('KeyW'); await page.waitForTimeout(800); await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(400);
     const d1 = await page.evaluate(() => ({ ink: document.querySelector('#lk-tplay .tp-slot.sk')?.dataset.ink, dash: window.__velia.tessiePlay.stats().ctl.dash }));

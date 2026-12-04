@@ -47,8 +47,8 @@ try {
   // the throttle column's own step (the panel's lever): a notch astern from FULL is HALF
   await page.evaluate(() => window.__velia.m4.ui.throttle && window.__velia.sea.actions.step(-1));
   check((await st()).lever === 0.6, 'the throttle column\'s notch astern: HALF');
-  await page.keyboard.press('Digit0');
-  check((await st()).lever === 0, '0: N');
+  await page.keyboard.press('Minus'); await page.keyboard.press('Minus');
+  check((await st()).lever === 0, '− twice from HALF: N (no 0 key)');
   await page.keyboard.press('KeyI');
   check(await until(() => !window.__velia.boat.sim.phys.engine.on), 'I: the engine stops');
 

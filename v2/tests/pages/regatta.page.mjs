@@ -231,7 +231,7 @@ try {
     await page.mouse.click(640, 300);   // the canvas has the keys
     await page.keyboard.down('KeyR'); await page.waitForTimeout(1500); await page.keyboard.up('KeyR'); await page.waitForTimeout(300);
     const s1 = await page.evaluate(() => ({ clock: window.__velia.regatta.r.state().clock, restarts: window.__velia.regatta.r.session.restarts, jib: window.__velia.boat.sim.ctl.jibTrim ?? 0 }));
-    check(s0.level === 'club' && s1.restarts === s0.restarts && s1.clock > s0.clock + 1 && Math.abs(s1.jib - s0.jib) < 0.02, `R in a race does nothing in basic (the jib winch trims it) and never restarts (jib ${s0.jib.toFixed(2)} → ${s1.jib.toFixed(2)}; clock ${s0.clock.toFixed(1)} → ${s1.clock.toFixed(1)}, restarts ${s0.restarts} → ${s1.restarts})`);
+    check(s0.level === 'club' && s1.restarts === s0.restarts && s1.clock > s0.clock + 1 && s1.jib < s0.jib - 0.1, `R in a race pulls the jib in, Pro off too, and never restarts (jib ${s0.jib.toFixed(2)} → ${s1.jib.toFixed(2)}; clock ${s0.clock.toFixed(1)} → ${s1.clock.toFixed(1)}, restarts ${s0.restarts} → ${s1.restarts})`);
     await page.waitForTimeout(2000);
     await page.click('#rg .watch .rst'); await page.waitForTimeout(400);
     const s2 = await page.evaluate(() => ({ clock: window.__velia.regatta.r.state().clock, restarts: window.__velia.regatta.r.session.restarts, status: window.__velia.regatta.r.state().me.status }));

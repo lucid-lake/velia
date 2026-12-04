@@ -1,5 +1,5 @@
 // The engine and the ground tackle's live half on v2 (#8, #14): what v1's src/sail/seamanship.js wires on a Sail page around
-// its pure rules (v2/sim/seamanship.js): the keys (I the engine, + − the lever a notch, held a notch every 0.3 s, 0 N, J the anchor,
+// its pure rules (v2/sim/seamanship.js): the keys (I the engine, + − the lever a notch, held a notch every 0.3 s, J the anchor,
 // Y the sails: v1's KEY table, src/sail/keys.js; M the moor: the cockpit's MOOR toggle and the assisted moor, v2/sim/moorAssist.js), the dock's switches the cockpit's panel reads (SAILS, MOOR, ANCHOR, the
 // engine, MOOR while a pier is near, DAWN at anchor after dark), the skipper's lines (src/ui/skipper.js NOTES, a finger's
 // wording on a touch screen), the sunrise veil, the arrival's hand-back on any input, and the 'seamanship' service v1's logbook
