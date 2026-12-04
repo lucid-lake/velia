@@ -5,17 +5,17 @@
 //   tabs     index tabs out of the top edge, by place (Emerald Bay · … · After dark; a place with no picture has no tab, so no
 //            placeholder), each start's signature first; Boats joins when its plates exist (v2/ui/albumData.js)
 //   pages    warm album paper in a lake-blue cloth cover: large prints with a white border, four photo corners and a small fixed tilt
-//            each, the caption written beside the print (the title in the album's italic, the place and the coordinates in small caps);
-//            two prints a page on a desktop, set left and right as a hand lays them (on a tall, narrow page the captions go beneath
-//            when that makes the prints larger); a page with one print shows it across the page with its caption beneath; a phone: one
-//            print a page. The credit line sits quietly at the foot.
+//            each, the caption written with the print (the title in the album's italic, the place and the coordinates in small caps);
+//            up to three prints a page on a desktop, a large one across the top and the rest below it, sized to fill the page (see
+//            albumLayout); no header (the open tab names the place); a phone: one print a page, its caption and the credit line beside
+//            it. The credit line sits quietly at the desktop foot; the close is a round button at the tab row's right end.
 //   full     a press (or Enter) opens a picture full screen on navy: ← → walk the pictures (a tab, then the next), Esc or × back to the
 //            book; two download pills (desktop, phone where a file exists), the geo line bottom right
 //   keys     through the page's focus stack (src/ui/focusStack.js): Tab turns pages, ← → inside a tab, ↑ ↓ between tabs (W A S D too),
 //            Enter opens the picture in focus, Esc closes
 //   save     a desktop: a link with `download` (a file on another host is fetched and saved from a blob); a touch device: the share sheet
 //            (Save Image, wallpapers are set from Photos), with the file fetched after the picture has stayed on screen a second, else the link
-//   albumLayout({ vw, vh, phone, safe })  → the book's box and its prints' sizes (pure)
+//   albumLayout({ vw, vh, phone, touch, safe })  → the book's box and each page plan's print sizes (pure); pagesOf(list, n) → its pages
 //   const album = createAlbum({ onCredits }); album.open(); album.close(); album.isOpen
 import { BOOK_CSS } from './bookCss.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
@@ -31,34 +31,67 @@ export const ALBUM = Object.freeze({ prefetchMs: 1000, maxTilt: 1.4 });
 // ---- the layout (pure) ----
 // Desktop and tablet: Setup's card's place (left margin about 4.7 % of the width, the card's width about 51 %), the whole height under
 // the tabs. Phone (a narrow screen, or under 720 x 480): the screen inside its safe area. Inside a page: the binding's gutter on the
-// left, the header (desktop), the prints, the foot. A print is 16:9 inside a white border; its caption takes the room beside it.
-export function albumLayout({ vw = 1280, vh = 720, phone = false, safe = { l: 0, r: 0, t: 0, b: 0 } } = {}) {
+// left, the prints, the foot (the credit line and the pager). The open tab names the place, so the page carries no header.
+// A page holds up to three prints, laid as a hand lays them in a real album, sized to fill the page:
+//   1  one print across the page, its caption beneath (a phone: the caption beside it)
+//   2  a large print across the top, the second below it with its caption beside it (or the two down the page, captions beneath,
+//      when that gives more print: a tall, narrow page)
+//   3  a large print on top, a pair side by side beneath it, each caption beneath its print
+// A print is 16:9 inside a white border; a caption beneath is its title line and one geo line (two on a narrow print).
+export function albumLayout({ vw = 1280, vh = 720, phone = false, touch = false, safe = { l: 0, r: 0, t: 0, b: 0 } } = {}) {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const one = phone || vw < 720 || vh < 480;
   const s = one ? clamp(Math.min(vw / 860, vh / 520), 0.78, 1) : clamp(Math.min(vw / 1280, vh / 720), 0.84, 1.3);
-  const tabH = Math.max(28, 34 * s);
+  const tabH = one ? Math.max(28, 34 * s) : Math.max(touch ? 48 : 30, 34 * s);   // the close sits at the tab row's right end on a desktop
   let x, y, W, H;
   if (one) {
     x = (safe.l || 0) + 10; W = vw - (safe.l || 0) - (safe.r || 0) - 20;
     y = (safe.t || 0) + 4 + tabH - 4 * s; H = vh - y - Math.max(8, safe.b || 0);
   } else {
     x = clamp(0.047 * vw, 24, 84);
-    y = 10 * s + tabH - 4 * s; H = vh - y - 14 * s;
+    y = 8 * s + tabH - 4 * s; H = vh - y - 12 * s;
     W = Math.min(0.51 * vw, H * 1.02, 1000);
   }
-  const cover = 7 * s, gutter = 30 * s, right = 22 * s, top = (one ? 10 : 14) * s, head = one ? 0 : 38 * s, foot = one ? 42 : Math.max(46, 46 * s);   // the foot holds the credit line at 13 px on up to two lines
-  const border = 7 * s, tilt = 14 * s, gapX = 18 * s, gapY = 18 * s;
-  const innerW = W - 2 * cover - gutter - right, bodyH = H - 2 * cover - top - head - foot;
-  const capMin = Math.max(165, 165 * s), capMax = 300 * s;
-  const perPage = one ? 1 : 2;
-  const rowH = (bodyH - gapY * (perPage - 1)) / perPage;
-  const side = Math.floor(Math.min(innerW - capMin - gapX - 2 * border, (rowH - 2 * border - tilt) * 16 / 9));   // a print with its caption beside
-  const capBelow = 58 * s;
-  const lone = Math.floor(Math.min(innerW - 2 * border - tilt, (bodyH - 2 * border - tilt - capBelow) * 16 / 9));   // a page's only print, its caption beneath
-  const stacked = Math.floor(Math.min(innerW - 2 * border - tilt, (rowH - 2 * border - tilt - capBelow) * 16 / 9));   // a print with its caption beneath, two down the page
-  const stack = !one && stacked > side;   // a tall, narrow page (a tablet): captions beneath give the larger prints
-  const cap = Math.round(Math.min(capMax, innerW - side - 2 * border - gapX));
-  return { one, s: +s.toFixed(4), x: Math.round(x), y: Math.round(y), W: Math.round(W), H: Math.round(H), tabH: Math.round(tabH), perPage, side: stack ? stacked : side, lone, cap, stack };
+  const cover = 7 * s, gutter = 30 * s, right = 18 * s, top = 12 * s;
+  const b = 7 * s, t = 10 * s, g = 16 * s;   // a print's border, the room its tilt and shadow take, the gap between prints
+  const iw = Math.floor(W - 2 * cover - gutter - right);
+  const fs = Math.max(15, 15 * s), foot = one ? 36 : Math.ceil(Math.ceil(70 * fs / (iw - 8)) * fs * 1.35 + 14 * s);   // the desktop foot: the credit line (about 70 em) on as many lines as it takes
+  const ih = Math.floor(H - 2 * cover - top - foot - 6 * s);
+  const title = 26 * s, geo = 20 * s, capGap = 8 * s, capMin = 165 * s;
+  const capB = (w) => capGap + title + (w >= 430 * s ? 1 : 2) * geo;   // a caption beneath a print w wide
+  const hOf = (w) => w * 9 / 16 + 2 * b + t;   // a print's block, without its caption
+  const wFor = (h) => (h - 2 * b - t) * 16 / 9;   // the widest print a block h high takes
+  const full = iw - 2 * b - t;
+  const fl = (v) => Math.max(0, Math.floor(v));
+  // one print
+  const loneW = fl(Math.min(full, wFor(ih - capB(full))));
+  const sideW = fl(Math.min(iw - 2 * b - g - capMin, wFor(ih)));   // a phone: the caption beside it
+  const p1 = one ? { rows: [[{ w: sideW, at: 'l', cw: fl(iw - sideW - 2 * b - g) }]] } : { rows: [[{ w: loneW, at: 'below' }]] };
+  // two prints: a large one on top, the second beside its caption below; or the two down the page
+  const h1 = hOf(full) + capB(full), w2 = fl(Math.min(iw - 2 * b - g - capMin, wFor(ih - h1 - g)));
+  const heroSide = { rows: [[{ w: fl(full), at: 'below' }], [{ w: w2, at: 'l', cw: fl(iw - w2 - 2 * b - g) }]], area: full * full + w2 * w2 };
+  let ws = Math.min(full, wFor((ih - g) / 2 - capB(full))); ws = Math.min(full, wFor((ih - g) / 2 - capB(ws)));
+  const down = { rows: [[{ w: fl(ws), at: 'below', lean: 'l' }], [{ w: fl(ws), at: 'below', lean: 'r' }]], area: 2 * ws * ws };
+  const p2 = one ? null : (w2 >= 0.3 * full && heroSide.area >= down.area ? heroSide : down);
+  // three prints: the pair as wide as half the page allows, the top print as large as the height left
+  const pairCap = (w) => wFor(ih - g - (hOf(w) + capB(w)) - capB(full)) ;
+  let wp = (iw - g) / 2 - 2 * b - t;
+  let wh = Math.min(full, pairCap(wp));
+  if (wh < wp * 1.4) {   // a short page: shrink the pair until the top print is clearly the large one
+    for (let k = 0; k < 40 && wh < wp * 1.4; k++) { wp *= 0.97; wh = Math.min(full, pairCap(wp)); }
+  }
+  const p3 = one ? null : { rows: [[{ w: fl(wh), at: 'below' }], [{ w: fl(wp), at: 'below' }, { w: fl(wp), at: 'below' }]] };
+  return { one, s: +s.toFixed(4), x: Math.round(x), y: Math.round(y), W: Math.round(W), H: Math.round(H), tabH: Math.round(tabH), iw, ih,
+    foot, perPage: one ? 1 : 3, plans: { 1: p1, 2: p2, 3: p3 } };
+}
+
+// a place's pictures shared out over its pages, at most perPage a page and as even as it goes (5 → 3 + 2, 4 → 2 + 2), so no page is left
+// with a lone print while another is full
+export function pagesOf(list, perPage) {
+  if (!list.length) return [[]];
+  const n = Math.ceil(list.length / perPage), out = []; let i = 0;
+  for (let k = 0; k < n; k++) { const m = Math.ceil((list.length - i) / (n - k)); out.push(list.slice(i, i + m)); i += m; }
+  return out;
 }
 
 // a print's tilt and its nudge off the line, fixed by its id (the same every time the book opens)
@@ -70,7 +103,6 @@ export function printPose(id) {
 }
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o.length ? o : [[]]; };
 
 const ALBUM_CSS = `
 .lk-album.lb{z-index:calc(var(--lk-z-card,20) + 1);--al-paper:#EBE1CB;--al-paper2:#E3D7BD;--al-cloth:#1D3F78;--al-cloth2:#17345F;--al-print:#FBF8F1;--al-corner:#232A45;--al-ink:rgb(28 35 64/.9)}
@@ -79,21 +111,21 @@ const ALBUM_CSS = `
   box-shadow:0 18px 50px rgb(10 14 30/.5),0 2px 6px rgb(10 14 30/.35),inset 0 0 0 1px rgb(255 255 255/.08)}
 .lk-album .lb-spread{inset:calc(7px*var(--s));border-radius:calc(2px*var(--s))}
 /* the page: warm album paper, bent into the binding on the left */
-.lk-album .lb-page.one{padding:calc(14px*var(--s)) calc(22px*var(--s)) 0 calc(30px*var(--s));color:var(--al-ink);
+.lk-album .lb-page.one{padding:calc(12px*var(--s)) calc(18px*var(--s)) 0 calc(30px*var(--s));color:var(--al-ink);
   background:radial-gradient(130% 100% at 60% 35%,var(--al-paper) 0%,var(--al-paper2) 100%);
   box-shadow:inset calc(16px*var(--s)) 0 calc(16px*var(--s)) calc(-12px*var(--s)) rgb(60 44 20/.38),inset 0 0 calc(30px*var(--s)) rgb(90 70 40/.10)}
-.lk-album[data-form=one] .lb-page.one{padding-top:calc(10px*var(--s))}
 .lk-album .lb-page::after{left:calc(11px*var(--s));width:calc(2px*var(--s));background:linear-gradient(90deg,rgb(60 44 20/.22),rgb(255 255 255/.35))}
-.lk-album .lb-ph{min-height:calc(38px*var(--s));margin:0;align-items:center;padding-right:calc(40px*var(--s))}
-.lk-album .lb-script{font-size:calc(30px*var(--s));color:var(--al-ink)}
-.lk-album .lb-sc{color:rgb(28 35 64/.8)}
 .lk-album .lb-body{overflow:hidden}
 .lk-album .al-body{height:100%;display:flex;flex-direction:column;justify-content:space-evenly}
-/* a mount: the print and its caption beside it (the side alternates down the page), or beneath it on a page's only print */
+/* a row of the page's plan: one print, or a pair side by side */
+.lk-album .al-row{display:flex;justify-content:center;align-items:flex-start;gap:calc(26px*var(--s))}
+.lk-album .al-row:has(> [data-lean]){display:block}
+/* a mount: the print and its caption beside it, or beneath it */
 .lk-album .al-mount{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:calc(18px*var(--s));cursor:pointer;color:var(--al-ink);-webkit-tap-highlight-color:transparent;transform:translateY(var(--dy,0px))}
 .lk-album .al-mount[data-at=r]{flex-direction:row-reverse}
 .lk-album .al-mount[data-at=below]{flex-direction:column;align-items:center;gap:calc(10px*var(--s))}
-.lk-album .al-mount[data-lean=l]{align-self:flex-start}.lk-album .al-mount[data-lean=r]{align-self:flex-end}
+.lk-album .al-mount[data-lean=l]{margin-right:auto}.lk-album .al-mount[data-lean=r]{margin-left:auto}
+.lk-album .al-mount[data-lean]{display:flex;width:max-content}
 .lk-album .al-print{position:relative;flex:none;display:block;width:var(--pw);padding:calc(7px*var(--s));background:var(--al-print);transform:rotate(var(--tilt,0deg));
   box-shadow:0 1px 1.5px rgb(50 36 14/.35),0 calc(7px*var(--s)) calc(16px*var(--s)) calc(-5px*var(--s)) rgb(50 36 14/.45);transition:transform .18s ease,box-shadow .18s ease}
 .lk-album .al-print img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#D9CDB2}
@@ -110,22 +142,27 @@ const ALBUM_CSS = `
 .lk-album .al-mount[data-at=below] .al-words{width:var(--pw);text-align:center;align-items:center;gap:calc(2px*var(--s))}
 .lk-album .al-cap{font:italic 400 max(16px,calc(19px*var(--s)))/1.3 'Velia Hand',Georgia,serif;color:var(--al-ink)}
 .lk-album .al-geo{display:block;font:600 max(15px,calc(15px*var(--s)))/1.25 'Velia SC',Georgia,serif;letter-spacing:.06em;color:rgb(28 35 64/.8)}
-.lk-album .al-mount[data-at=below] .al-geos{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap}
+.lk-album .al-mount[data-at=below] .al-geos{display:flex;column-gap:.9em;justify-content:center;flex-wrap:wrap}
+.lk-album .al-note{margin-top:calc(14px*var(--s));font:italic 400 15px/1.4 'Velia Hand',Georgia,serif;color:rgb(28 35 64/.8)}
 /* the foot: the credit line, quiet, then the pager */
-.lk-album .lb-foot{height:auto;min-height:max(46px,calc(46px*var(--s)));align-items:center;white-space:normal}
-.lk-album[data-form=one] .lb-foot{min-height:42px}
+.lk-album .lb-foot{height:var(--al-foot,48px);align-items:center;white-space:normal;font-size:15px}
+.lk-album[data-form=one] .lb-foot{height:36px}
 /* a phone: the album is the page, on navy (the card it opens from sits under it) */
 .lk-album .lb-book{z-index:1}   /* its own layer, so the tabs tucked under the cover stay above the phone's backdrop */
 .lk-album[data-form=one]::before{content:'';position:fixed;inset:0;background:#1C2340;opacity:0;transition:opacity .25s ease}
 .lk-album[data-form=one]:is([data-state=open],[data-state=opening])::before{opacity:1;pointer-events:auto}
-.lk-album .al-credit{flex:1;min-width:0;font:italic 400 13px/1.35 'Velia Hand',Georgia,serif;color:rgb(28 35 64/.6)}
-.lk-album .al-cred{all:unset;cursor:pointer;font:500 13px/1 'Jost',sans-serif;font-style:normal;letter-spacing:.03em;color:rgb(28 35 64/.75);text-decoration:underline;text-decoration-color:rgb(28 35 64/.3);text-underline-offset:3px;margin-left:.5em}
+.lk-album .al-credit{flex:1;min-width:0;font:italic 400 max(15px,calc(15px*var(--s)))/1.35 'Velia Hand',Georgia,serif;color:rgb(28 35 64/.8)}
+.lk-album .al-cred{all:unset;cursor:pointer;font:500 max(15px,calc(15px*var(--s)))/1 'Jost',sans-serif;font-style:normal;letter-spacing:.03em;color:rgb(28 35 64/.75);text-decoration:underline;text-decoration-color:rgb(28 35 64/.3);text-underline-offset:3px;margin-left:.5em}
 .lk-album .al-cred:focus-visible{outline:2px solid var(--lb-focus);outline-offset:2px}
 .lk-album .lb-pg{flex:none;color:rgb(28 35 64/.8)}
 .lk-album .lb-pv{color:var(--al-ink)}
 .lk-album .lb-close{color:rgb(28 35 64/.75)}
+/* a desktop: the close is a round paper button at the tab row's right end, clear of the prints */
+.lk-album[data-form=page] .lb-close{top:auto;bottom:calc(100% + 2px*var(--s));right:calc(2px*var(--s));width:calc(var(--al-tabh) - 4px);height:calc(var(--al-tabh) - 4px);
+  background:#E4DAC6;color:#1C2340;box-shadow:inset 0 0 0 1px rgb(28 35 64/.4),0 1px 4px rgb(0 0 0/.18);font-size:calc(22px*var(--s))}
+.lk-album[data-form=page] .lb-close:hover{background:#EFE6D2}
 /* the index tabs out of the top edge: paper, the open one amber and lifted */
-.lk-album .lb-tabs{top:auto;bottom:calc(100% - 4px*var(--s));left:calc(30px*var(--s));right:calc(16px*var(--s));width:auto;height:var(--al-tabh);flex-direction:row;align-items:flex-end;gap:calc(4px*var(--s));overflow:hidden}
+.lk-album .lb-tabs{top:auto;bottom:calc(100% - 4px*var(--s));left:calc(30px*var(--s));right:calc(var(--al-tabh) + 12px*var(--s));width:auto;height:var(--al-tabh);flex-direction:row;align-items:flex-end;gap:calc(4px*var(--s));overflow:hidden}
 .lk-album .lb-tab{width:auto;min-height:0;height:calc(var(--al-tabh) - 2px);padding:0 calc(16px*var(--s)) calc(4px*var(--s));border-radius:calc(7px*var(--s)) calc(7px*var(--s)) 0 0;background:#E4DAC6;color:#1C2340;
   box-shadow:inset 0 0 0 1px rgb(28 35 64/.4),0 -1px 4px rgb(0 0 0/.15);transform:translateY(calc(6px*var(--s)))}
 .lk-album .lb-tab.common{background:#C6E6EA}
@@ -213,29 +250,29 @@ export function createAlbum({
   }
   function layout() {
     const w = win(), vw = w.innerWidth || 1280, vh = w.innerHeight || 720;
-    const L = albumLayout({ vw, vh, phone: narrow(), safe: safeArea() });
-    el.style.setProperty('--s', String(L.s)); el.style.setProperty('--al-tabh', `${L.tabH}px`); el.dataset.form = L.one ? 'one' : 'page';
+    const L = albumLayout({ vw, vh, phone: narrow(), touch: touch(), safe: safeArea() });
+    el.style.setProperty('--s', String(L.s)); el.style.setProperty('--al-tabh', `${L.tabH}px`); el.style.setProperty('--al-foot', `${L.foot}px`); el.dataset.form = L.one ? 'one' : 'page';
     Object.assign(bookEl.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.W}px`, height: `${L.H}px` });
     const changed = !lay || lay.one !== L.one || lay.W !== L.W || lay.H !== L.H;
     lay = L;
     return changed;
   }
-  function build() { built = tabs.map((t) => ({ id: t.id, name: t.name, n: t.stills.length, pages: chunk(t.stills, lay.perPage) })); }
-  const mountHtml = (row, i, alone) => {
-    const c = captionOf(row, region), p = printPose(row.id), at = (alone && !lay.one) || lay.stack ? 'below' : (i % 2 ? 'r' : 'l');
-    const pw = alone && !lay.one ? lay.lone : lay.side;
+  function build() { built = tabs.map((t) => ({ id: t.id, name: t.name, n: t.stills.length, pages: pagesOf(t.stills, lay.perPage) })); }
+  const mountHtml = (row, m) => {   // m: the slot's size and caption side from the page's plan
+    const c = captionOf(row, region), p = printPose(row.id), below = m.at === 'below';
     const geos = `<span class="al-geo">${esc(row.name)}</span><span class="al-geo">${esc(c.coords)}</span>`;
-    return `<button class="al-mount" type="button" data-pic="${esc(row.id)}" data-at="${at}"${lay.stack && !alone ? ` data-lean="${i % 2 ? 'r' : 'l'}"` : ''} style="--pw:${pw}px;--cw:${lay.cap}px;--tilt:${p.tilt}deg;--dy:${at === 'below' ? 0 : p.dy}px">`
-      + `<span class="al-print"><img src="${esc(thumbSrc(row.id))}" srcset="${esc(printSrcset(row.id))}" sizes="${pw}px" alt="" width="640" height="360" loading="lazy" decoding="async"></span>`
-      + `<span class="al-words"><span class="al-cap">${esc(c.title)}</span>${at === 'below' ? `<span class="al-geos">${geos}</span>` : geos}</span></button>`;
+    return `<button class="al-mount" type="button" data-pic="${esc(row.id)}" data-at="${m.at}"${m.lean ? ` data-lean="${m.lean}"` : ''} style="--pw:${m.w}px;--cw:${m.cw ?? m.w}px;--tilt:${p.tilt}deg;--dy:${below ? 0 : p.dy}px">`
+      + `<span class="al-print"><img src="${esc(thumbSrc(row.id))}" srcset="${esc(printSrcset(row.id))}" sizes="${m.w}px" alt="" width="640" height="360" loading="lazy" decoding="async"></span>`
+      + `<span class="al-words"><span class="al-cap">${esc(c.title)}</span>${below ? `<span class="al-geos">${geos}</span>` : geos}${lay.one ? `<span class="al-note">${esc(creditLine({ boats: tabs.some((x) => x.id === 'boats') }))}</span>` : ''}</span></button>`;
   };
   function pageHtml() {
-    const t = built[sec], n = t.pages.length, list = t.pages[pg];
-    const head = lay.one ? '' : `<div class="lb-ph"><span class="lb-script">${esc(t.name)}</span><span class="lb-sc">${t.n} ${t.n === 1 ? 'picture' : 'pictures'}</span></div>`;
+    const t = built[sec], n = t.pages.length, list = t.pages[pg], plan = lay.plans[Math.max(1, list.length)];
     const pager = n > 1 ? `<span class="lb-pg"><button class="lb-pv" type="button" data-step="-1" aria-label="previous page"${pg === 0 ? ' aria-disabled="true"' : ''}>‹</button><span>${pg + 1} of ${n}</span><button class="lb-pv" type="button" data-step="1" aria-label="next page"${pg === n - 1 ? ' aria-disabled="true"' : ''}>›</button></span>` : '';
-    const credit = `<span class="al-credit">${esc(creditLine({ boats: tabs.some((x) => x.id === 'boats') }))}<button class="al-cred" type="button" data-credits>Credits</button></span>`;
-    return `<div class="lb-page one">${head}<div class="lb-body"><div class="al-body">${list.map((r, i) => mountHtml(r, i, list.length === 1)).join('')}</div></div>`
-      + `<div class="lb-foot">${credit}${pager}</div></div>`;
+    const cred = '<button class="al-cred" type="button" data-credits>Credits</button>';
+    const credit = lay.one ? `<span class="al-credit">${cred}</span>` : `<span class="al-credit">${esc(creditLine({ boats: tabs.some((x) => x.id === 'boats') }))}${cred}</span>`;
+    let k = 0;
+    const rows = plan.rows.map((r) => `<div class="al-row">${r.map((m) => (list[k] ? mountHtml(list[k++], m) : '')).join('')}</div>`).join('');
+    return `<div class="lb-page one"><div class="lb-body"><div class="al-body">${rows}</div></div><div class="lb-foot">${credit}${pager}</div></div>`;
   }
   function drawTabs() {
     tabsEl.innerHTML = tabs.map((t, i) => `<button class="lb-tab${t.id === 'dark' || t.id === 'boats' ? ' common' : ''}" type="button" role="tab" id="al-tab-${t.id}" data-tab="${t.id}" aria-controls="al-pages" aria-selected="${i === sec}" tabindex="${i === sec ? 0 : -1}"><span class="lg">${esc(t.name)}</span><span class="sh">${esc(t.short)}</span></button>`).join('');

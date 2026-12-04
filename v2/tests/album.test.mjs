@@ -69,14 +69,29 @@ test('the book takes Setup\'s place on a desktop: left, the whole height, the ri
     assert.ok(L.x >= 24 && L.x <= 84, `${vw}x${vh}: Setup's left margin (${L.x})`);
     assert.ok((L.x + L.W) / vw <= 0.58, `${vw}x${vh}: at least 42 % of the width left to the lake (${L.x + L.W})`);
     assert.ok(L.y + L.H >= vh - 20 && L.y <= 60, `${vw}x${vh}: the whole height under the tabs (${L.y}, ${L.H})`);
-    assert.equal(L.perPage, 2);
-    assert.ok(L.side >= 0.55 * L.W && (L.stack || L.cap >= 165), `${vw}x${vh}: a print takes most of the page width, its caption the rest (${L.side}, ${L.cap} of ${L.W}, stack ${L.stack})`);
-    assert.ok(L.lone > L.side, `${vw}x${vh}: a page's only print is larger`);
+    assert.equal(L.perPage, 3);
+    const full = L.iw - 24 * L.s;   // a print across the page, inside its border and tilt room
+    const [one] = L.plans[1].rows[0], top2 = L.plans[2].rows[0][0], top3 = L.plans[3].rows[0][0], pair = L.plans[3].rows[1];
+    assert.ok(one.w >= 0.75 * full, `${vw}x${vh}: a lone print spans the page (${one.w} of ${L.iw})`);
+    assert.ok(top2.w >= 0.75 * full, `${vw}x${vh}: two prints: the top one large (${top2.w} of ${L.iw})`);
+    assert.ok(top3.w >= 0.62 * full && pair.length === 2 && pair.every((m) => m.w >= 0.4 * full && m.w < top3.w), `${vw}x${vh}: three prints: a large one on top, a pair beneath (${top3.w}, ${pair.map((m) => m.w)} of ${L.iw})`);
+    for (const k of [1, 2, 3]) for (const r of L.plans[k].rows) {
+      const used = r.reduce((a, m) => a + m.w + 14 * L.s + (m.at === 'below' ? 0 : m.cw + 16 * L.s), 0);
+      assert.ok(used <= L.iw + 1, `${vw}x${vh}: plan ${k} fits the page's width (${used} of ${L.iw})`);
+    }
   }
   const P = albumLayout({ vw: 844, vh: 390, phone: true, safe: { l: 47, r: 47, t: 0, b: 21 } });
   assert.equal(P.one, true); assert.equal(P.perPage, 1);
   assert.ok(P.x >= 47 && P.x + P.W <= 844 - 47, `the phone's notch is kept clear (${P.x}, ${P.W})`);
-  assert.ok(P.side >= 400, `a phone: one large print (${P.side})`);
+  const [m] = P.plans[1].rows[0];
+  assert.ok(m.w >= 440 && m.cw >= 165, `a phone: one large print, its caption beside it (${m.w}, ${m.cw})`);
+});
+
+test('a place\'s pictures share out over its pages with no lone print beside a full page', async () => {
+  const { pagesOf } = await import('../ui/album.js');
+  const n = (k, per = 3) => pagesOf([...Array(k).keys()], per).map((p) => p.length).join('+');
+  assert.equal(n(1), '1'); assert.equal(n(2), '2'); assert.equal(n(3), '3'); assert.equal(n(4), '2+2'); assert.equal(n(5), '3+2'); assert.equal(n(7), '3+2+2');
+  assert.equal(n(3, 1), '1+1+1'); assert.deepEqual(pagesOf([], 3), [[]]);
 });
 
 test('each print keeps its own small tilt, the same every time', async () => {
