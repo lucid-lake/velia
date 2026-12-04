@@ -65,7 +65,7 @@ import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomA
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
-import { LENSES, lensRows, sightingNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
+import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
@@ -400,9 +400,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (uxApi) rows = rows.filter((r) => r.lit || r.kind === 'second' || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
     // Tessie's sightings: notes written on the chart, never a point (no ring, no hover, no card, no hit: a tap there is the map's);
     // her lens only, hidden while another chip shows its kind alone
-    notes = lens.id === 'tessie' && (!uxApi || uxApi.notesOn?.() !== false) ? sightingNotes(src('seen', [])) : [];
+    notes = uxApi && uxApi.notesOn?.() === false ? [] : lens.id === 'tessie' ? sightingNotes(src('seen', [])) : lens === LENSES.sail ? showNotes(src('fireworks', [])) : [];
   }
-  let notes = [];
+  let notes = [], uxApi = null;   // uxApi: the layers' api (mapUx.js), made below
   const depthMemo = new Map();
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && lens.routes && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
@@ -455,7 +455,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
     { const sw = sailor.want(vv.mpp); if (sw?.levels.length && vv.mpp <= DEEPEST.mpp) out.push({ ...DEEPEST }); }   // the lake's deepest point, with the Depth layer on
     // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
-    for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: 'A', pri: -1, kind: 'water', note: true, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
+    for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: t.cls ?? 'A', pri: -1, kind: 'water', note: true, sym: !!t.sym, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
     return out;
   }
   const alphas = new Map();   // name id → its alpha now (the 0.2 s fades)
@@ -671,7 +671,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     g.save(); g.globalAlpha = a * NOTE_INK; g.lineCap = 'round';
     g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx + (ex > sx ? 4 : -4), sy + (ey > sy ? 4 : -4)); g.lineTo(ex, ey);
     g.strokeStyle = rgba(rimOf(k), 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
-    g.setLineDash([]); path(); g.strokeStyle = rgba(rimOf(k), 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke();
+    g.setLineDash([]); if (!n.sym) { path(); g.strokeStyle = rgba(rimOf(k), 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke(); }
     g.restore();
   }
   let lastT = now();
@@ -753,7 +753,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     drawn.pois = pois;
     firstPoiDraw = false;
-    for (const t of notes) if (inView(t.x, t.z, 0)) keep.push([P[0] - 4, P[1] - 4, P[0] + 4, P[1] + 4]);   // a note's spot (its small cross)
+    for (const t of notes) if (inView(t.x, t.z, 12)) { const r = t.sym ? 8 : 4; keep.push([P[0] - r, P[1] - r, P[0] + r, P[1] + r]); if (t.sym) drawBurst(g, P, NAVY, CREAM, rgba, NOTE_INK + 0.1); }   // spots kept clear; the starbursts   // a note's spot (its small cross)
     // the boat reserves no room: names, pins and anchorages keep their own spots; she and her words are drawn light over them
     const b = who(), pl = player();
     // the scale and north (bottom-right, drawn last) keep their corner clear of names too
@@ -1134,7 +1134,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest)
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0;
-  const { down: onPanDown, up: onPanUp } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
+  const { down: onPanDown, up: onPanUp, wants: wantsPanKey } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
   globalThis.addEventListener?.('keydown', onPanDown, true);
   globalThis.addEventListener?.('keyup', onPanUp, true);
   function stepKeys(dt) {
@@ -1237,7 +1237,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls
-  let uxApi = null, uxTimer = 0;
+  let uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, ctl, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
@@ -1301,7 +1301,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get lens() { return lens; },
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
-    recentre,
+    recentre, wantsPanKey,   // wantsPanKey: the menu's key stop asks (ui/front.js mapKeys) whether a key is the map's pan
     show,
     setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
