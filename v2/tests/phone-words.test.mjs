@@ -1,10 +1,11 @@
 // No desktop words on a phone (fix/v2-phone-desktop-text; owner 2026-11-15: "I feel we are showing lots of desktop version info on the
 // phone"; "binoculars is not needed for phone"; "I need the enter mode gone"). Behaviour of the pure parts: the hand, the keyless labels,
-// the phone's Controls page, the touch words of What's new, Setup's plain quality line.
+// the Keys page for a finger, the touch words of What's new, Setup's plain quality line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handOf, keyless, HAND_CSS, hand } from '../../src/ui/hand.js';
-import { keysPageHtml, TOUCH_ROWS } from '../../src/ui/keysContent.js';
+import { keysPageHtml } from '../ui/keysPage.js';
+import { KEY_FLAT, KEY_SCREEN } from '../ui/keyMap.js';
 import { NEWS } from '../ui/news.js';   // v2's What's new (its releases on top of v1's)
 import { byHand } from '../../src/ui/homePages.js';
 import { qualityStatus, QUALITY_WORDS } from '../ui/setup.js';
@@ -31,15 +32,16 @@ test('keyless: a label loses its bracketed key, nothing else', () => {
 test('binoculars: every way in is hidden for a finger (the PANEL cell, the cockpit target, the dock, the Locker and View rows)', () => {
   for (const sel of ['.c[data-id=binoculars]', '.lk-dock .it[data-id=binoculars]', '[data-id=binoculars]', '[data-id=glasses]']) assert.ok(HAND_CSS.includes(sel), sel);
   assert.match(HAND_CSS, /^:root\[data-f-binoculars=off\]/, 'only where the registry turns them off (a finger-only device: src/core/features.js)');
-  assert.ok(!TOUCH_ROWS.some(([a, b]) => /binoc|glasses/i.test(`${a} ${b}`)), 'no Controls row names them');
+  assert.ok(![...KEY_FLAT, ...KEY_SCREEN].some((c) => /binoc|glasses/i.test(`${c.name} ${c.touch}`)), 'no picture callout names them');
 });
 
-test('the phone\'s Controls page: the touch rows alone, no tab, no cap, no pad line; the keyboard\'s card is as before', () => {
-  const p = keysPageHtml({ phone: true, pro: true });
-  assert.doesNotMatch(p, /role="tab"/); assert.doesNotMatch(p, /class="cap/); assert.doesNotMatch(p, /d-pad/);
-  assert.equal((p.match(/class="tr"/g) ?? []).length, TOUCH_ROWS.length, 'one row per touch row');
+test('the Keys page for a finger: the picture alone, no tab, no cap; a keyboard keeps its tabs', () => {
+  const p = keysPageHtml({ hand: 'touch', layout: 'flat', pro: true });
+  assert.doesNotMatch(p, /role="tab"/); assert.doesNotMatch(p, /class="cap/);
+  assert.equal((p.match(/<li data-callout=/g) ?? []).length, KEY_FLAT.length, 'one legend line per flat control');
+  assert.match(text(p), /Double-tap the water/);
   const k = keysPageHtml({});
-  assert.deepEqual([...k.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['keys', 'boat', 'hand', 'pro']);
+  assert.deepEqual([...k.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['keys', 'screen']);
 });
 
 test('What\'s new: every line that names a key has a finger\'s words, which name none', () => {

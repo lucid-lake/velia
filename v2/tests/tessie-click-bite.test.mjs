@@ -7,9 +7,9 @@ import { createTessie, TESSIE } from '../sim/tessie.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { createTessiePlayer, createClickBite, TESSIE_KEYS } from '../living/tessiePlayer.js';
-import { KEY_TESSIE, keyTable } from '../ui/keyMap.js';
+import { KEY_TESSIE } from '../ui/keyMap.js';
 import { LEGEND } from '../ui/tessieHud.js';
-import { keysPageHtml } from '../../src/ui/keysContent.js';
+import { keysPageHtml } from '../ui/keysPage.js';
 
 const DT = 1 / 30, deep = () => 40;
 const cam = (x, z) => ({ pos: [x, 3, z + 20], target: [x, 1, z], fov: 55 });
@@ -136,7 +136,7 @@ test('the Keys page and her legend: bite is Space or click, no F', () => {
   const row = KEY_TESSIE.rows.find((r) => r.id === 't-bite');
   assert.deepEqual(row.k, ['Space', 'click']);
   assert.deepEqual(row.codes, ['Space']);
-  const html = keysPageHtml({ table: keyTable({ tessie: true }) });
+  const html = keysPageHtml({ tessie: true });
   const m = html.match(/<div class="kr2" data-row="t-bite"[^>]*>(.*?)<\/div>/);
   assert.ok(m, 'the t-bite row');
   const caps = [...m[1].matchAll(/data-k="([^"]+)"/g)].map((x) => x[1]);

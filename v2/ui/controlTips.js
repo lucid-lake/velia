@@ -39,7 +39,7 @@ export const CONTROL_TIPS = Object.freeze([
   { id: 'vang', sel: '.lk-pro .c[data-id=vang]', name: 'Vang', key: 'twist', pro: true },
   { id: 'backstay', sel: '.lk-pro .c[data-id=backstay]', name: 'Backstay', key: 'backstay', pro: true },
   // the fold tabs in the cockpit's corners (foldButton.js) and the chart dial (chartplotter.js)
-  { id: 'fold', sel: '.lk-helm .lk-fold', live: true, key: 'fold' },
+  { id: 'fold', sel: '.lk-helm .lk-fold', live: true, key: null },
   { id: 'chart', sel: '.lk-chart .small', name: 'Chart', key: null, side: 'down' },
 ]);
 

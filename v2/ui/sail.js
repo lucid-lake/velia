@@ -168,6 +168,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
   const firstHints = createFirstHints();
+  // ?stillui=1 (tools/keys-stills.mjs): the Keys page's stills show the controls alone: no skipper's line, key legend or hover pill, no glow
+  const stillUi = parseV2Flags(globalThis.location?.search ?? '').stillui === true;
+  if (stillUi && !document.getElementById('lk-stillui-css')) {
+    const st = document.createElement('style'); st.id = 'lk-stillui-css';
+    st.textContent = '.lk-hint,.lk-keys,.lk-ntag{visibility:hidden!important}'; document.head.appendChild(st);
+  }
   services.provide('firstHints', firstHints);   // the page tests read its clocks
   let firstAskAt = 2, navGlowFrom = -1, navGlowUntil = -1;   // s until the NAV and irons lines are next offered; the clock (t) NAV's lamp is lit from and until
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
@@ -207,7 +213,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the cockpit's switches (render/cockpit/rig.js): SAILS in the old key's recess, MOOR · ANCHOR · REEF on the panel; the engine's start / stop on
   // the lever's box. The control hints (ui/controlHints.js): each frame they say which switch is wanted (its lamp glows faintly) and when
   // the skipper's line should say so (once per situation)
-  const hints = sea ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
+  const hints = sea && !stillUi ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
   let hintCue = { sails: false, moor: false, anchor: false, engine: false };
   const eng = phys.engine;
   const furlWantNow = () => sea?.furlWant ?? ctl.furl ?? 0;
@@ -622,7 +628,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     hideTool: { binoculars: !feature('binoculars').on },   // a finger-only device has no binoculars (owner 2026-11-15; src/core/features.js): BINOS's button leaves the 3D cockpit too
     toggles: { sails: furlWantNow() < 0.5, moor: !!seaUi?.toggles().moor, anchor: !!seaUi?.toggles().anchor, reef: reefLever(B.reefSel) },   // ANCHOR: the windlass buttons (a pressed cap, the lower ring amber while she is held, the upper while the windlass hauls)
     reduced: reducedNow(),   // the hint glow holds steady under Reduce Motion (render/cockpit/rig.js HINT_STEADY)
-    cue: { ...hintCue, moor: hintCue.moor || !!sea?.moorAssist?.running, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
+    cue: { ...hintCue, moor: hintCue.moor || !!sea?.moorAssist?.running, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.() && !stillUi) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
     reefWarn: !!B.kdWarn?.(),   // K2: the knockdown's warning lights REEF's lamp amber (ease the sails or reef)
     moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the MOOR toggle's)
     engine: eng?.state ?? 'off', rpm: eng?.rpm ?? 0, lever: eng?.lever ?? 0,
@@ -756,7 +762,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
     if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
-    if (a.view) views.next();   // C: Chase → Helm → Action
+    if (a.view) views.next(a.view === 'back' ? -1 : 1);   // C: Chase → Helm → Action; Shift+C the other way
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
     else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
     used();
@@ -837,7 +843,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;
-      {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
+      if (!stillUi) {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
         const st = phys.state, pl = services.get('pilot'), touchH = touchHand();
         const want = firstHints.step(dt, { sailing: sailing(), race: !!world.raceOn?.(), pilot: !!pl?.engaged || !!world.sailOut?.()?.running || !!world.sailHome?.()?.running,
           steering: helmHeld || !!hands?.steer, open: !sea?.inBasin && !sea?.berthed, mark: !!world.sailMark?.()?.mark,

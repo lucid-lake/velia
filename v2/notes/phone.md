@@ -509,8 +509,8 @@ v2's phone now takes v1's hands. Measured on v1's own page under Playwright's to
   The drawer's pairs are 72 px wide (Trim reads Auto | Manual; every label whole at 375 and 390 px). The Calm HUD's one-time
   "Tap to show the helm" stays quiet on these controls (they never fade; `createCalmHud({ quiet })`); `?thumb=0` keeps it.
   The skipper's touch lines say their `thumb` wording here (`words.js` PHRASES `thumb`/`thumbSailor`, `skipper.js` NOTES
-  `thumb`/`thumbSpeak`: "drag down low on the screen", "Slide the rail up", "Tap ⋯, then Sails: Down"), and Keys › Touch shows
-  `THUMB_ROWS`; the cockpit and `?thumb=0` keep the wheel and winch words (`V2_TOUCH_ROWS`: no helm strip in v2).
+  `thumb`/`thumbSpeak`: "drag down low on the screen", "Slide the rail up", "Tap ⋯, then Sails: Down"); the cockpit and `?thumb=0`
+  keep the wheel and winch words. Menu › Keys on a finger is a picture of the controls (`ui/keysPage.js`).
 - **An upright phone with `?thumb=0`: the grid form (v1's portrait layout).** `stationForm()`: a desktop and a phone sideways keep the cockpit;
   an upright phone (`phone-port`) draws the wheel and the two winches each in its own small slot at v1's rects
   (`helmLayout.js portraitLayout`, used as it is: 402 × 874 → wheel 10,759 103², JIB 139,700 80², MAIN 229,700 80²; 390 × 844 →
