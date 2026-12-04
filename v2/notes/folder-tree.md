@@ -13,7 +13,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   engine/device.js     adapter + device; WebGPU only; the plain card (#nogpu, link to the current Velia) when absent
   engine/canvas.js     backing size = CSS × min(DPR, cap) × scale, shrunk to the pixel budget; a ResizeObserver
   engine/clock.js      the fixed-step sim clock (1/120 s, ≤ 10 steps a frame) and the day clock on it: v1's schedule or a constant
-                       rate, cuts and pace changes, the hour a pure function of sim time (§ The day clock and the key legend)
+                       rate, cuts and pace changes, the hour a pure function of sim time (§ The day clock and the keys panel)
   engine/uniforms.js   the one per-frame uniform block (Frame struct, 256 B) as a 3-slot ring; one writeBuffer a frame
   engine/pipelines.js  the registry: add() → buildAll() (all async) → seal(); anything later is a counted error
   engine/frame.js      the frame graph: render and compute passes, one encoder, one submit; GPU timestamps per pass (+ medians)

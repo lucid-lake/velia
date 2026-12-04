@@ -297,6 +297,7 @@ const KINDS = Object.freeze({
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
   second: { cls: 'A' },   // Tessie's lens: the boat as her quiet second mark
+  service: { cls: 'A' },   // the Services layer's sites (services.js): at every zoom while the layer is on, thinned where they would touch (placeServices)
 });
 // the one action each kind offers, by where the chart is open: 'entrance' (the first card: no lake yet), 'play' (Sail, Cruise), 'hub'
 // (Regatta's hub). At the entrance (no boat yet) an anchorage or a place offers one action, Start nearby and sail here (the nearest start,
@@ -305,7 +306,7 @@ export function actionFor(kind, mode = 'play') {
   switch (kind) {
     case 'birthplace': return mode === 'hub' ? null : 'sail';
     case 'anchorage': return mode === 'play' ? 'anchor' : mode === 'entrance' ? 'startNear' : null;
-    case 'place': case 'area': case 'channel': case 'barge': return mode === 'hub' ? null : mode === 'entrance' ? 'startNear' : 'target';
+    case 'place': case 'area': case 'channel': case 'barge': case 'service': return mode === 'hub' ? null : mode === 'entrance' ? 'startNear' : 'target';
     case 'raceMark': return mode === 'hub' ? 'race' : null;
     case 'racePin': return mode === 'entrance' ? null : 'raceHere';   // a place race's pin: Race here, in play and in the hub; the entrance has no lake yet
     default: return null;   // a buoy: a card only
@@ -315,7 +316,8 @@ export function actionFor(kind, mode = 'play') {
 // beTessie: true where she can be played (desktop and tablet, never in a race): the flagged pin's card (Off Fannette) adds "Be Tessie" in play
 // areas: [{ id, name, x, z, r, line }], aids: [{ id, x, z, number, lightText, colour }], channel: { pts, line } | null,
 // barges: [{ x, z, line, at: { x, z } }], raceMarks: [{ id, x, z, line }], racePins: [{ id, name, x, z, no, line }],
-// corners: [{ id, hunt, name, x, z, found, line }] (the cups' hunts, v2/regatta/hunts.js: ◇ until found, filled after; a card only) }
+// corners: [{ id, hunt, name, x, z, found, line }] (the cups' hunts, v2/regatta/hunts.js: ◇ until found, filled after; a card only),
+// services: [{ id, name, x, z, kinds, line, at? }] (services.js SERVICE_SITES with their approach, while the Services layer is on) }
 export function buildPois(src = {}, { mode = 'play' } = {}) {
   const rows = [];
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
@@ -335,6 +337,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   for (const [i, b] of (src.barges ?? []).entries()) add({ id: `bg-${i}`, kind: 'barge', x: b.x, z: b.z, name: 'The show barges', line: b.line ?? '', at: b.at ?? null });
   for (const m of src.racePins ?? []) add({ id: `rp-${m.id}`, ref: m.id, kind: 'racePin', x: m.x, z: m.z, name: m.name, no: m.no ?? null, line: m.line ?? '' });
   for (const m of src.raceMarks ?? []) add({ id: `rm-${m.id}`, ref: m.id, kind: 'raceMark', x: m.x, z: m.z, name: m.name ?? 'Mark', line: m.line ?? '' });
+  for (const m of src.services ?? []) add({ id: `sv-${m.id}`, ref: m.id, kind: 'service', x: m.x, z: m.z, name: m.name, line: m.line, kinds: m.kinds, ...(m.at ? { at: m.at } : {}) });
   for (const c of src.corners ?? []) add({ id: `cn-${c.id}`, ref: c.id, kind: 'corner', x: c.x, z: c.z, name: c.name, line: c.line ?? '', found: !!c.found, hunt: c.hunt ?? null });
   return rows;
 }

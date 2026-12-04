@@ -1,10 +1,9 @@
 // v2's keys and on-screen controls in one table: every key the v2 page acts on, read from its handlers, and the controls the Keys
-// page's picture points at. The Keys page (Menu › Keys, ui/keysPage.js), the cockpit's pills (ui/controlTips.js) and the tests read it,
-// so they say the same words. The LEAN set: a key stays only where a hand is already on the keyboard mid-manoeuvre. The handlers:
+// page's picture points at. The Keys page (Menu › Keys, ui/keysPage.js), the keys panel (ui/keyHelp.js, its rows by id: KEY_PANEL), the
+// cockpit's pills (ui/controlTips.js) and the tests read it, so they say the same words. The LEAN set: a key stays only where a hand is already on the keyboard mid-manoeuvre. The handlers:
 // sim/controls.js (A/D ←/→ the helm, W/S ↑/↓ both sheets; Pro only: R/F the jib's own sheet, Q/E, Z/X, Shift+Z/X the trims),
 // ui/keys.js (C, Shift+C, Space, P, 1–5), ui/seamanship.js (I, + −, 0, J, Y, M), ui/captain.js (B), src/ui/home.js (Esc),
-// engine/activitySwitch.js (T), cruise/index.js (Cruise's C, Shift+C, [ ], P). H still folds the cockpit (src/ui/calmHud.js) but is
-// not listed: it becomes the help key.
+// engine/activitySwitch.js (T), cruise/index.js (Cruise's C, Shift+C, [ ], P), ui/keyHelp.js (H, a global of the focus stack).
 // Off the keyboard, on the picture only: the round key, NAV, the winches, the switch panel and the throttle (KEY_SCREEN); a phone's
 // flat controls (KEY_FLAT); the double-click mark (KEY_MARK). Obvious ways (drag to look, the wheel to zoom, the top bar) are not listed.
 // A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyC' for a shifted one), alt more caps for the row's
@@ -62,6 +61,7 @@ const KEY_COLUMNS = Object.freeze([['helm', 'sails', 'pro'], ['engine', 'view', 
 // the foot of both key tabs: the menu, then the activity switch where more than one activity is offered
 const KEY_FOOT = [
   { id: 'menu', k: ['Esc'], codes: ['Escape'], v: 'menu', g: 'first it closes whatever is open on top; the menu and the chart are one screen', modes: ALL },
+  { id: 'help', k: ['H'], codes: ['KeyH'], v: 'keys panel', g: 'opens or closes the keys on the right edge, over any card; or click its tab', modes: ALL },
 ];
 // the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it
 export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'activity',
@@ -87,6 +87,24 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
   { id: 't-updown', k: ['E', 'Q'], codes: ['KeyE', 'KeyQ'], v: 'up, down', g: 'held', modes: ['tessie'] },
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
 ] };
+
+// The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
+// short word. gap: the 12 px group gap before it; lit: the moment that lights its cap ('bino' a landmark ahead, 'shore' the shore near);
+// pro: a Pro row, shown whether Pro is on or not (its PRO tag lights while on); feature: shown only where that feature is on. Eight
+// rows at most. The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card
+// (Esc closes it; a book and Setup open over the live lake, where the panel steps out of the boat's way).
+export const KEY_PANEL = Object.freeze({
+  boat: [{ ref: 'sheets', word: 'sails' }, { ref: 'tack', word: 'tack' }, { ref: 'view', word: 'view' },
+    { ref: 'bino', word: 'binoculars', gap: true, lit: 'bino' }, { ref: 'engine', word: 'engine', lit: 'shore' }, { ref: 'anchor', word: 'anchor', lit: 'shore' }, { ref: 'moor', word: 'moor' },
+    { ref: 'jib', word: 'jib', gap: true, pro: true }],
+  passenger: [{ ref: 'steer', word: 'helm' }, { ref: 'view', word: 'view' }, { ref: 'photo', word: 'photo', feature: 'photo' },
+    { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
+  tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
+    { ref: 'switch', word: 'Halcyon', gap: true }],
+  map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }, { ref: 'menu', word: 'close', gap: true }],
+  bino: [{ ref: 'bino', word: 'lower' }, { ref: 'menu', word: 'close' }],
+  dialog: [{ ref: 'menu', word: 'close' }],
+});
 
 // The picture (Keys › On screen): the desktop and tablet cockpit's five numbered controls. tip: the CONTROL_TIPS rows whose elements
 // the dot marks (one box round them all), or sel: a selector of its own (the winches carry no pill); side: where the dot stands off

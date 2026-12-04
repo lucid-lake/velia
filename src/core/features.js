@@ -383,6 +383,11 @@ export const POLICIES = Object.freeze({
   phoneClouds: { fixed: true, axes: 'form', aliases: '?phoneclouds=full|off, ?profile=form:phone',
     why: 'the clouds (the live march into the sky key: 5 compute pipelines, about 15 MB of textures) on a tablet or a desktop; a phone\'s sky stays clear',
     tier: (p, c) => (c.flags.phoneclouds === 'full' ? 'full' : c.flags.phoneclouds === 'off' ? 'off' : phoneOnly(p, c) ? 'off' : 'full') },
+  // v2's keys panel and its H tab (v2/ui/keyHelp.js) where a keyboard is the hand: keys or mixed input (an iPad with a keyboard too);
+  // never finger-only. Live: a keyboard that joins mid-visit brings the tab
+  keyHelp: { fixed: false, axes: 'input', aliases: '?keyhelp=0|1',
+    why: 'the keys panel and its H tab where a keyboard is the hand: keys or mixed input (an iPad with a keyboard too); never finger-only, never in a capture',
+    tier: (p, c) => (c.flags.keyhelp === '1' ? 'on' : c.flags.keyhelp === '0' || c.headless ? 'off' : p.input !== 'touch' ? 'on' : 'off') },
   // Photo (the top bar's button after Full, the P key, src/ui/photo.js's clean frame saved as a PNG) in Sail and in Cruise on a tablet or
   // a desktop; a phone has no button and no function
   photo: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',

@@ -13,7 +13,7 @@
 //   the wind             keys 1–4 and the bar's Wind picker → WindField.setLevel, as controllers/sail.js
 //   the day clock        v2/ui/dayClock.js: the bar's clock opens v1's time menu (src/ui/timeMenu.js), v1's night-sky line
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
-//   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; key hints always on; ?keylegend=0|1), v1's shell.js wiring
+//   the keys panel       v2/ui/keyHelp.js (H or its tab; the keys for what is on top: the boat, Cruise, Tessie, the map, a book, a card)
 //   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
 //                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
@@ -65,7 +65,8 @@ import { keyAction } from './keys.js';
 import { createTheme } from '../../src/ui/theme.js';   // M5e: the instruments' night palette after sunset (auto: −1° / +1° hysteresis)
 import { GAME_SPEED, parseV2Flags, liveChartOn as liveChartFlag } from '../engine/flags.js';
 import { createDayClock } from './dayClock.js';
-import { createKeyLegend } from '../../src/ui/keyLegend.js';
+import { createKeyHelp } from './keyHelp.js';
+import { readMoments } from '../../src/ui/keyLegend.js';
 import { createPassage } from '../../src/ui/passage.js';   // the 'passage' service: the mark in force and the leg to it (main.js's beacon reads it)
 import { mountSeamanship, seaKey, isLeverKey, SEA_NOTES, homeRefusal } from './seamanship.js';   // #8, #14: the engine's and the tackle's keys, switches and lines (v1's seamanship.js)
 import { createSkipperVoice } from '../../src/ui/skipperVoice.js';   // music: the old skipper speaks each hint line once (v1's controllers/sail.js)
@@ -97,7 +98,7 @@ import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the cour
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
 import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest place before the destination
 import { saveMute } from './settingsStore.js';   // Conditions' mute is saved
-import { forBase } from '../../src/ui/focusStack.js';   // the boat's keys: only those no layer above took
+import { forBase, pageFocus } from '../../src/ui/focusStack.js';   // the boat's keys: only those no layer above took
 import { LAKE_ATTR } from './lakePage.js';   // a page over the live lake: the bar and the cockpit step aside
 
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
@@ -170,18 +171,18 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
   const firstHints = createFirstHints();
-  // ?stillui=1 (tools/keys-stills.mjs): the Keys page's stills show the controls alone: no skipper's line, key legend or hover pill, no glow
+  // ?stillui=1 (tools/keys-stills.mjs): the Keys page's stills show the controls alone: no skipper's line, keys panel or hover pill, no glow
   const stillUi = parseV2Flags(globalThis.location?.search ?? '').stillui === true;
   if (stillUi && !document.getElementById('lk-stillui-css')) {
     const st = document.createElement('style'); st.id = 'lk-stillui-css';
-    st.textContent = '.lk-hint,.lk-keys,.lk-ntag{visibility:hidden!important}'; document.head.appendChild(st);
+    st.textContent = '.lk-hint,.lk-help,.lk-help-tab,.lk-ntag{visibility:hidden!important}'; document.head.appendChild(st);
   }
   services.provide('firstHints', firstHints);   // the page tests read its clocks
   let firstAskAt = 2, navGlowFrom = -1, navGlowUntil = -1;   // s until the NAV and irons lines are next offered; the clock (t) NAV's lamp is lit from and until
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
   services.provide('lean', lean);
   const hint = createControlsHint({ services, state: () => phys.state, once, skills, words, proKeys: () => pro, pilot: () => B.assists?.pilot !== false, voice, phoneQuiet: lean,
-    lean: true });   // the lean key set (owner 2026-11-20): no H list (the key legend always shows the keys; Menu › Keys has them all), no H+5/6/7, no "hold H" whisper
+    lean: true });   // the lean key set: no H list (the keys panel shows the keys; Menu › Keys has them all), no H+5/6/7 (Setup › Aids has them), no "hold H" whisper
   // a line with no kind (the shared modules: the bar, the Calm HUD, the logbook's find, the marks, the kayaks, Tessie) gets one from
   // its text before the row sees it (leanSkipper.js textKind: a few tips and refusals, else chatter)
   { const note0 = hint.note, flash0 = hint.flash;
@@ -574,12 +575,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let ckUp = false;   // the cockpit up this frame (ui/cockpitUp.js; ui.cockpitUp)
   const dashHidden = () => !sailing() || !!services.get('played')?.played || cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
   // quiet: the one-thumb controls (thumb.js) never fade, so "Tap to show the helm" is stale there; ?thumb=0's grid still fades and keeps it
-  const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-one-thumb') || document.documentElement.classList.contains('lk-flat'), foldOnDown: true });   // H only folds, on key-down
+  const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-one-thumb') || document.documentElement.classList.contains('lk-flat'), foldKey: false });   // H is the keys panel's (ui/keyHelp.js); the fold tabs fold
   if (dialMods) dialModules = createDialModules({ calm, inMode: () => showsDials(world.modeId?.() ?? homeId()), played: () => !!services.get('played')?.played, open: { chart: () => openChartPage(), log: () => openLogPage() } });
   services.provide('calm', calm);
-  services.provide('controls', { hint, get tools() { return { bino: { k: binoUp() ? 1 : 0 } }; }, ctl, get pro() { return pro; }, proKeys: 'pro-sheet' });   // proKeys: v2's Pro keys (R/F the jib sheet, the lead on the PRO panel; src/ui/keyLegend.js)   // tools.bino.k: v1's shape the key legend reads (it steps aside under the glasses)
-  // the key legend's moments read v1's terrain object (keyLegend.js sailFacts: the shore's distance, the depth; the landmarks for
-  // the binoculars' line): v2's heights and v1's baked lake and landmarks (the logbook's world, its own small chunk)
+  services.provide('controls', { hint, get tools() { return { bino: { k: binoUp() ? 1 : 0 } }; }, ctl, get pro() { return pro; } });   // tools.bino.k: v1's shape the Calm HUD reads (it steps aside under the glasses)
+  // the keys panel's moments read v1's terrain object (keyLegend.js readMoments: the shore's distance, the depth; the landmarks for
+  // the binoculars' row): v2's heights and v1's baked lake and landmarks (the logbook's world, its own small chunk)
   import('./logbookWorld.json').then((m) => {   // (no import attribute: Vite serves JSON as a JS module and refuses a json-typed dynamic import)
     const T = (m.default ?? m).terrain;
     services.provide('terrain', { heightAt: terrainShim.heightAt, lake: T.lake, landmarks: T.landmarks, mouth: T.mouth, waterfall: () => T.waterfall });
@@ -751,8 +752,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     level: () => windPick.level(), setLevel: (n) => windPick.set(n),
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });
   views.onChange(() => viewSwitch.used?.());
-  // the key legend (v1's shell.js): the sailor's few keys on the right edge while the cockpit is up, desktop only
-  const keyLegend = createKeyLegend({ services, settings, getMode: () => mode, words: { tack: 'tack · gybe · free' }, six: true, always: true });   // owner, 2026-11-20: learned rows dim, never all hidden   // Space is the assist key (ui/assist.js) services.provide('keyLegend', keyLegend);
+  // the keys panel: H or its tab, where a keyboard is the hand; the keys for what is on top of the focus stack. Out of the way while
+  // the page loads, on the first card, the attract reel and a page over the live lake (the boat framed beside it)
+  const loadState = () => { const l = document.getElementById('lk-load'); return !l || H.classList.contains('lk-nol') ? 'gone' : l.dataset.state ?? 'company'; };   // ?noload: no card
+  const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), raf: (f) => requestAnimationFrame(f),
+    hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR); },   // out: the loading card went straight to play
+    facts: () => ({ played: !!services.get('played')?.played, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
+  services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 
   // the keys this page owns beside the boat's (main.js: A/D ←/→, W/S ↑/↓): C and Space (H is the Calm HUD's own; the lean set)
@@ -816,7 +822,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   // the chart's grid needs the whole terrain: mounted when the stream is done (a capture: at once)
   const ui = {
-    services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyLegend, voice, grounding, music, seaUi,
+    services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyHelp, voice, grounding, music, seaUi,
     get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js)
     get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; },
     mountChart, setLevel, setPro, get pro() { return pro; }, weather, anchorages,   // anchorages: the chart's hints (the dial's nearest place reads them)
@@ -829,13 +835,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // clean layout never forces one
       calm.update(Math.min(0.1, dt));
       dialModules?.update();
-      // the cockpit up (ui/cockpitUp.js): the performance stats panel reads it (main.js) and
-      // the key legend follows it while a desktop cockpit sails (2026-11-25: folded, Clear, Instruments, Tessie take them; the helm view
-      // keeps the panels, the legend's own rule takes it there). Cruise, a tablet and a phone (no drawn cockpit) keep their own rules
+      // the cockpit up (ui/cockpitUp.js): the performance stats panel reads it (main.js)
       ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played });
-      keyLegend.hidden = station?.form === 'cockpit' && sailing() && !ckUp;   // the key legend too (its own rules stay: key hints, the helm view)
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
-      if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); keyLegend.update(); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
+      if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
       // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it
       // (after the first sail's intro, never mid-manoeuvre, its 20 s gap) and remembers it, so asking every 2 s costs nothing
       if (helmLineAsk({ cockpit: station?.form === 'cockpit', up: ckUp, race: !!world.race?.(), pilotRuns: !!world.sailOut?.()?.running || !!world.sailHome?.()?.running }) && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
@@ -886,7 +889,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       hint.update(dt);
       viewSwitch.update(dt);
       dayClock.update(dt);   // v1's night-sky line in the bar
-      keyLegend.update();    // v1's shell.js: each frame (it writes the DOM only when its lines change)
       if (navPulseWait && !dashHidden()) { navPulseWait = false; apHead?.pulse?.(); flat?.pulse?.(); }   // NAV's one calm pulse once the cockpit is in view
       captain?.update(dt, { sinceUse: t - lastUse, hands: B.hand.crew ? 'crew' : null, trend: null, nogo: false, cue: hint.current === 'pull' || hint.current === 'ease' ? 'sails' : null });
       pageWatch();   // the chart page and the logbook: one at a time

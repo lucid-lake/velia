@@ -572,7 +572,6 @@ async function boot() {
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { if (carriedAs && (activities.current === carriedAs || activities.stats().last === carriedAs)) carriedAs = null; if (carriedAs) return carriedAs; const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity
     picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; },   // carriedAs kept only while her chunk could not be made (the next close tries again), until she is played
-    used: (code) => activities.loaded('tessie')?.raw?.hud?.count?.(code),   // her legend's "Halcyon T" learns the switch's presses
     wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
@@ -2056,7 +2055,7 @@ async function boot() {
   hook.transomLowPx = () => { let m = null; for (const p of TRANSOM_PTS) { const q = hook.hullNdc(p); if (q) m = Math.max(m ?? -1e9, (1 - q[1]) / 2 * innerHeight); } return m; };
   hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
 
-  if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
+  if (B) m4.uiReady.then((u) => { u?.services?.provide?.('played', player); u?.services?.provide?.('activities', activities); }).catch(() => {});   // activities: the keys panel reads the T wheel   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
   if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); const shore = opening.stale(); if (shore && birthplaces?.current) birthplaces.moveTo(birthplaces.current, { instant: true, silent: true }); if (!shore && (own ? intro.start() : arrival.start(m)) && birthCam.active) birthCam.cancel(); }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her; a shore start's opening shot (off her water-side quarter, sim/birthplace.js alongCamYaw) is its camera move instead, the same at every visit, and the first input ends it   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)
   hook.night = night;   // M5e: the night's stats, its moon and loader

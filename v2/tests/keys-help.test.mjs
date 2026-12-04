@@ -1,6 +1,6 @@
 // The desktop key help, on the LEAN key set: every key v2's handlers act on is on the Keys page (Menu › Keys, v2/ui/keyMap.js through
 // v2/ui/keysPage.js), nothing on it is dead, Sail's table holds only the lean set (A D, W S, Space, 1–5, C Shift+C, P, B, Y, I + − 0, J, M,
-// Esc; Pro's R F, Q E, Z X, Shift+Z X), and every removed code does nothing. The handlers are probed through their pure halves.
+// Esc, H; Pro's R F, Q E, Z X, Shift+Z X), and every removed code does nothing. The handlers are probed through their pure halves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEY_ROWS, KEY_SCREEN, keyTable } from '../ui/keyMap.js';
@@ -14,7 +14,7 @@ import { keyClass } from '../../src/modes/chill/intent.js';
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => `Key${c}`), DIGITS = [...'0123456789'].map((d) => `Digit${d}`);
 const ALL = [...LETTERS, ...DIGITS, 'Space', 'Escape', 'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'BracketLeft', 'BracketRight',
   'Slash', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
-// the handlers with no pure half, each read in its module: B (ui/captain.js), H (src/ui/calmHud.js: a tap, on key-down), Esc (src/ui/home.js)
+// the handlers with no pure half, each read in its module: B (ui/captain.js), H (ui/keyHelp.js: the keys panel, a focus-stack global), Esc (src/ui/home.js)
 const LITERAL = ['KeyB', 'KeyH', 'Escape'];
 // Cruise's own passenger keys (cruise/index.js acts on these after keyClass says 'passenger')
 const CRUISE_OWN = ['KeyC', 'BracketLeft', 'BracketRight', 'KeyP'];   // cruise/index.js's own keys (V went with the Above camera)
@@ -37,8 +37,8 @@ function bound({ pro = true } = {}) {
   return out;
 }
 const listed = new Set(KEY_ROWS.flatMap((r) => r.codes));
-// bound but not listed: H still folds the cockpit (src/ui/calmHud.js) and becomes the help key; the Keys page lists it then
-const UNLISTED = ['KeyH'];
+// bound but not listed: none
+const UNLISTED = [];
 const PRO = keyTable().groups.find((g) => g.id === 'pro');
 
 test('every key the handlers act on is on the Keys page table, and every listed key acts', () => {
@@ -52,7 +52,7 @@ test('every key the handlers act on is on the Keys page table, and every listed 
 test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
-    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyM', 'Escape', 'KeyP', 'Shift+KeyC',
+    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyM', 'Escape', 'KeyH', 'KeyP', 'Shift+KeyC',
     'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
     'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());

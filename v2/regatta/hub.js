@@ -47,7 +47,7 @@ import { pageFocus } from '../../src/ui/focusStack.js';
 import { CARDS, BOARD, CARD_SIZES } from './cards.js';   // step D4: the course cards baked at 1× and 2× (tools/v2-regatta-cards.mjs)
 
 const CSS = `
-html.v2-rg-hub .lk-hint,html.v2-rg-hub .lk-nav,html.v2-rg-hub .lk-chart,html.v2-rg-hub .lk-cv,html.v2-rg-hub .lk-flat,html.v2-rg-hub .lk-keys,html.v2-rg-hub .lk-edgepair,html.v2-rg-hub .lk-fold,html.v2-rg-hub #rg{visibility:hidden!important}
+html.v2-rg-hub .lk-hint,html.v2-rg-hub .lk-nav,html.v2-rg-hub .lk-chart,html.v2-rg-hub .lk-cv,html.v2-rg-hub .lk-flat,html.v2-rg-hub .lk-fold,html.v2-rg-hub #rg{visibility:hidden!important}
 #rgh{--ink:rgb(var(--lk-cream) / .94);--soft:rgb(var(--lk-cream) / .84);--hair:rgb(var(--lk-cream) / .16);--edge:var(--lk-glass-edge,rgb(var(--lk-cream) / .25));--gap:clamp(10px,1.8vh,16px);
   position:fixed;inset:0;z-index:9;pointer-events:none;color:var(--ink);font:var(--lk-regular,400) 17px/1.3 var(--lk-ui);letter-spacing:var(--lk-track,.04em);
   display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr) minmax(0,444px);column-gap:24px;align-items:start;

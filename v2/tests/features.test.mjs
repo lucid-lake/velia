@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'perfHud', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature   // perfHud: the top-right panel beside the desktop's top bar and cockpit (v2/tests/perf-hud.test.mjs)
+const LAYOUT_ROWS = new Set(['keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'perfHud', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature   // perfHud: the top-right panel beside the desktop's top bar and cockpit (v2/tests/perf-hud.test.mjs)
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
@@ -238,7 +238,7 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
 });
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */, `${n}: add it to a six-device table`);
+    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'keyHelp' /* below */, `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });
@@ -314,6 +314,16 @@ test('the six devices: the near trees (meshes on a desktop or a tablet at L0-L1,
 });
 
 // Photo (Sail and Cruise) is off on a phone; the Action camera's spray drops
+test('keyHelp: the keys panel where a keyboard is the hand (keys or mixed, an iPad with a trackpad too); never finger-only, never in a capture', () => {
+  const W = { ipadTrackpad: 'on', touchLaptop: 'on', smallDesktop: 'on', iphoneTurned: 'off', androidSideways: 'off', desktop: 'on' };
+  for (const [dev, want] of Object.entries(W)) assert.equal(make(dev, LEVEL[dev]).f.feature('keyHelp').tier, want, dev);
+  assert.equal(make('ipadPro', 0).f.feature('keyHelp').tier, 'off', 'a finger-only tablet: no panel');
+  assert.equal(make('desktop', 0, { headless: true }).f.feature('keyHelp').tier, 'off', 'a capture keeps it off (the goldens)');
+  assert.equal(make('desktop', 0, { headless: true, flags: { keyhelp: '1' } }).f.feature('keyHelp').tier, 'on', '?keyhelp=1');
+  assert.equal(make('iphoneTurned', 1, { flags: { keyhelp: '1' } }).f.feature('keyHelp').tier, 'on', '?keyhelp=1 on a phone');
+  assert.equal(make('desktop', 0, { flags: { keyhelp: '0' } }).f.feature('keyHelp').tier, 'off', '?keyhelp=0');
+  assert.ok(!POLICIES.keyHelp.fixed && POLICIES.keyHelp.axes === 'input', 'live, on the input axis');
+});
 test('photo: a desktop and a tablet have the button and the P key (any GPU level); a phone has neither, in a capture too', () => {
   for (const dev of ['desktop', 'smallDesktop', 'touchLaptop', 'ipadTrackpad']) for (const lvl of [0, 1, 2, 3]) assert.equal(make(dev, lvl).f.feature('photo').tier, 'on', `${dev} L${lvl}`);
   for (const dev of ['iphoneTurned', 'androidSideways']) for (const lvl of [0, 1, 2, 3]) assert.equal(make(dev, lvl).f.feature('photo').tier, 'off', `${dev} L${lvl}`);

@@ -4,7 +4,7 @@
 //     VHF; the ends are a boat's quarters (the unit test holds their radius) and no point of them is higher on screen than the console's top line;
 //     the 3D binoculars on deck glow under the pointer and a click raises the glasses
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
-//     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the key legend, the
+//     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the keys panel, the
 //     performance panel, the throttle, the fold tabs; no left-edge column
 //   the Coach: the no-go wedge about the true wind (smoothed), its half-angle CAPTAIN.wedgeDeg; the point of sail (no tack chip); SPEED and
 //     WIND; no sector ring; no action word and no "feels N" ever (an eased jib: amber on the jib, nothing written, and the skipper's
@@ -50,7 +50,7 @@ async function open(q, { w = 1280, h = 720, profile = 'new', ctxOpts = {}, ready
 }
 // the boxes on screen (drawn: a size, visible, opacity > 0); the modules' opacity; the html classes
 const boxes = (page) => page.evaluate(() => {
-  const sel = { wind: '.lk-cv', chart: '.lk-chart .small', skipper: '.lk-hint .row.in', bar: '.nb .isl', nav: '.lk-nav', perf: '.lk-perf', keys: '.lk-keys:not(.tp-keys)', thr: '.lk-thr', fold: '.lk-ftab',
+  const sel = { wind: '.lk-cv', chart: '.lk-chart .small', skipper: '.lk-hint .row.in', bar: '.nb .isl', nav: '.lk-nav', perf: '.lk-perf', keys: '.lk-help', thr: '.lk-thr', fold: '.lk-ftab',
     more: '.lk-flat .b.more', sideL: '.lk-flat .side.l', sideR: '.lk-flat .side.r', rc: '.lk-flat .b.rc:not(.off)', sheet: '#hands .sheet', strip: '#hands .helm' };
   const out = {};
   const seen = (e) => { for (let p = e; p && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity === 0) return false; } return true; };
@@ -109,7 +109,7 @@ try {
     check(B.chart.x + B.chart.w <= w / 2 && B.wind.x >= w / 2 && Math.abs(B.chart.x - (w - B.wind.x - B.wind.w)) <= 2 && Math.abs(B.chart.y - B.wind.y) <= 1 && Math.abs(B.chart.w - B.wind.w) <= 1
       && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h),
       `${w}×${h}: the Chart top-left and the Coach top-right, mirrored, the same size and height, under the bar (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
-    // the two combinations: dials only, + perf: nothing overlaps among the dials, the panel, the bar, the skipper's line, the legend
+    // the two combinations: dials only, + perf: nothing overlaps among the dials, the panel, the bar, the skipper's line, the keys panel
     for (const perf of [false, true]) {
       await page.evaluate((b) => { const Q = document.querySelector('.lk-perf'); if (Q) Q.style.setProperty('display', b ? '' : 'none', b ? '' : 'important'); }, perf);
       await page.waitForTimeout(200);

@@ -1,0 +1,204 @@
+// The keys panel (v2/ui/keyHelp.js) and H, a global of the focus stack (src/ui/focusStack.js): the context follows the top layer (the T
+// wheel only once drawn), every row is a Keys page row (ui/keyMap.js) whose keys really go to the layer the context names, at most eight
+// rows, the Pro row always there; a card with no keys of its own shows Esc; H reaches the panel over every stack and no layer ever sees it (no repeat, no chord, no pad's or
+// dock's key, never typed into a field); a press on the tab closes no card; the remembered state; the DOM's open, close and click.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFocusStack, LAYER_ORDER } from '../../src/ui/focusStack.js';
+import { helpModel, contextOf, CONTEXT_OF, OWNER_OF, KNOWN_PLACES, HELP, loadOpen, saveOpen, createKeyHelp } from '../ui/keyHelp.js';
+import { KEY_PANEL, ALL_KEY_ROWS, BOOK_KEYS } from '../ui/keyMap.js';
+import { KEY_PAN } from '../ui/chart/edgePan.js';
+import { TESSIE_KEYS } from '../living/tessiePlayer.js';
+
+const ev = (code, o = {}) => ({ code, key: code, type: 'keydown', repeat: false, target: null, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false,
+  stopped: 0, prevented: 0, stopImmediatePropagation() { this.stopped++; }, stopPropagation() { this.stopped++; }, preventDefault() { this.prevented++; }, ...o });
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+// the layers as the page adds them (each module's own keys): enough to ask who(code) for every row
+const PAGE = {
+  base: { id: 'menu-open', at: 'base', keys: [] },
+  switchKey: { id: 'switchKey', at: 'base', keys: ['KeyT'] },
+  tessie: { id: 'tessie', at: 'base', keys: '*', chords: true },
+  binoculars: { id: 'binoculars', keys: [] },
+  'chart-play': { id: 'chart-play', keys: ['Enter'] },
+  switch: { id: 'switch', keys: '*', modal: true },
+  menu: { id: 'menu', keys: '*', modal: true },
+  map: { id: 'map', keys: Object.keys(KEY_PAN) },
+  conditions: { id: 'conditions', at: 'sheet', keys: [], modal: true },
+  barMenu: { id: 'barMenu', at: 'sheet', keys: [], modal: true },
+  book: { id: 'book', keys: [...Object.keys(BOOK_KEYS), ...ARROWS, 'Tab', 'Enter', 'Space'], modal: true },
+  photobook: { id: 'photobook', at: 'book', keys: [...Object.keys(BOOK_KEYS), ...ARROWS, 'Tab', 'Enter', 'Space'], modal: true },
+  hub: { id: 'hub', keys: ['ArrowUp', 'ArrowDown', 'Enter'], modal: true },
+  ask: { id: 'ask', keys: [], modal: true },
+  end: { id: 'end', keys: [], modal: true },
+};
+function stack(ids, { help = true } = {}) {
+  const F = createFocusStack({ win: null, fullscreen: () => false });
+  const got = [], toggles = [];
+  for (const id of ['base', 'switchKey', ...ids]) { const d = PAGE[id]; F.add({ ...d, onKey: (e) => { got.push([d.id, e.code]); } }); }
+  if (help) F.global({ id: 'keyHelp', code: HELP.code, onKey: (e) => toggles.push(e.code) });
+  return { F, got, toggles };
+}
+const codeOf = (c) => c.replace(/^Shift\+/, '');
+
+test('every id the page registers, and every place in LAYER_ORDER, has a context; an unknown id reads as a card', () => {
+  for (const id of Object.keys(PAGE)) assert.ok(PAGE[id].id in CONTEXT_OF, id);
+  assert.equal(KNOWN_PLACES, true, 'every LAYER_ORDER place');
+  for (const id of LAYER_ORDER) assert.ok(id in CONTEXT_OF, id);
+  assert.equal(contextOf(['base', 'something-new']), 'dialog');
+  assert.equal(contextOf(['base']), 'boat'); assert.equal(contextOf(['base'], { cruise: true }), 'passenger'); assert.equal(contextOf(['base', 'tessie'], { played: true }), 'tessie');
+  assert.equal(contextOf(['base', 'menu', 'map']), 'map');
+  for (const id of ['menu', 'book', 'photobook', 'chart-play', 'conditions', 'barMenu', 'hub', 'ask', 'end']) assert.equal(contextOf(['base', id]), 'dialog', id);
+  assert.equal(contextOf(['base', 'menu', 'map', 'book']), 'dialog', 'a book over the map');
+  assert.equal(contextOf(['base', 'binoculars']), 'bino');
+});
+
+test('a card with no keys of its own, a book or the menu card: Esc closes it', () => {
+  for (const ids of [['base', 'ask'], ['base', 'book'], ['base', 'menu']]) assert.deepEqual(helpModel(ids).rows.map((r) => `${r.word} ${r.caps.join(' ')}`), ['close Esc'], ids.join(' '));
+});
+
+test('the T wheel: a quick T tap never shows the card rows; the drawn wheel does; the release gives the new activity\'s rows', () => {
+  assert.equal(helpModel(['base', 'switchKey', 'switch'], { wheel: false }).ctx, 'boat', 'T down, under the hold time');
+  assert.equal(helpModel(['base', 'switchKey', 'switch'], { wheel: true }).ctx, 'dialog', 'the wheel drawn');
+  assert.equal(helpModel(['base', 'switchKey', 'tessie'], { played: true }).ctx, 'tessie', 'released on Tessie');
+});
+
+test('every row is a Keys page row: its caps and codes are that row\'s; at most eight rows a context', () => {
+  const byId = new Map(ALL_KEY_ROWS.map((r) => [r.id, r]));
+  for (const [ctx, list] of Object.entries(KEY_PANEL)) {
+    assert.ok(list.length <= HELP.maxRows, `${ctx}: ${list.length} rows`);
+    for (const p of list) assert.ok(byId.has(p.ref), `${ctx}: ${p.ref} is a Keys page row`);
+  }
+  for (const ctx of Object.keys(KEY_PANEL)) {
+    const facts = { boat: {}, passenger: { cruise: true }, tessie: { played: true } }[ctx] ?? {};
+    const ids = { map: ['base', 'menu', 'map'], bino: ['base', 'binoculars'], dialog: ['base', 'ask'] }[ctx] ?? ['base'];
+    const m = helpModel(ids, facts);
+    assert.equal(m.ctx, ctx);
+    for (const r of m.rows) {
+      const src = byId.get(r.id);
+      assert.deepEqual(r.codes, src.codes, `${ctx} ${r.id}: codes`);
+      assert.deepEqual(r.caps, src.k.map((k) => (k === 'Space' ? 'SPC' : k)), `${ctx} ${r.id}: caps (Space reads SPC)`);
+    }
+  }
+});
+
+test('the boat\'s rows: W S, Space, C, then B, I, J, then the Pro row R F, shown with Pro off and on; the moments light B and I, J', () => {
+  for (const pro of [false, true]) {
+    const m = helpModel(['base'], { pro });
+    assert.deepEqual(m.rows.map((r) => `${r.word} ${r.caps.join(' ')}`), ['sails W S', 'tack SPC', 'view C ⇧C', 'binoculars B', 'engine I', 'anchor J', 'moor M', 'jib R F'], `pro ${pro}`);
+    assert.deepEqual(m.rows.filter((r) => r.gap).map((r) => r.id), ['bino', 'jib']);
+    assert.deepEqual(m.rows.filter((r) => r.pro).map((r) => r.id), ['jib']);
+  }
+  assert.deepEqual(helpModel(['base'], { on: { bino: true } }).rows.filter((r) => r.lit).map((r) => r.id), ['bino']);
+  assert.deepEqual(helpModel(['base'], { on: { shore: true } }).rows.filter((r) => r.lit).map((r) => r.id), ['engine', 'anchor']);
+  assert.ok(!helpModel(['base'], { cruise: true, feature: () => false }).rows.some((r) => r.id === 'photo'), 'no Photo row where Photo is off');
+  assert.ok(helpModel(['base'], { cruise: true, feature: () => true }).rows.some((r) => r.id === 'photo'));
+});
+
+test('no drift: every row\'s keys go to the layer its context names on a real stack', () => {
+  const cases = { boat: [[], {}], passenger: [[], { cruise: true }], tessie: [['tessie'], { played: true }], map: [['menu', 'map'], {}], bino: [['binoculars'], {}] };
+  for (const [ctx, [ids, facts]] of Object.entries(cases)) {
+    const { F } = stack(ids);
+    const m = helpModel(F.stack(), facts);
+    assert.equal(m.ctx, ctx, `${ctx}: ${F.stack().join(' ')}`);
+    for (const r of m.rows) for (const c of r.codes) {
+      const who = F.who(codeOf(c));
+      if (c === 'Escape') continue;   // Esc closes the top layer (the stack's own walk)
+      assert.ok(OWNER_OF[ctx].includes(who), `${ctx} ${r.id} ${c}: who ${who}`);
+    }
+    if (ctx === 'tessie') for (const r of m.rows.filter((x) => x.id.startsWith('t-'))) for (const c of r.codes) assert.ok(TESSIE_KEYS.has(c), `${c} is hers`);
+  }
+});
+
+test('H is a global: over every stack of up to two layers it reaches the panel once and no layer', () => {
+  const ids = Object.keys(PAGE).filter((k) => !['base', 'switchKey'].includes(k));
+  const sets = [[]].concat(ids.map((a) => [a]), ids.flatMap((a, i) => ids.slice(i + 1).map((b) => [a, b])));
+  for (const s of sets) {
+    const { F, got, toggles } = stack(s);
+    const e = ev('KeyH'); F.keydown(e);
+    assert.deepEqual(toggles, ['KeyH'], s.join('+')); assert.deepEqual(got, [], `${s.join('+')}: no layer`);
+    assert.equal(e.focusLayer, 'keyHelp'); assert.ok(e.stopped > 0 && e.prevented > 0);
+    assert.equal(F.who('KeyH'), 'keyHelp');
+  }
+});
+
+test('H: no repeat, no chord, only the player\'s own press, never typed into a field; a layer cannot list it', () => {
+  const { F, got, toggles } = stack(['book']);
+  const rep = ev('KeyH', { repeat: true }); F.keydown(rep);
+  assert.deepEqual(toggles, [], 'a repeat does nothing'); assert.equal(rep.focusLayer, 'keyHelp', 'and reaches no layer');
+  for (const k of ['ctrlKey', 'metaKey', 'altKey']) { const e = ev('KeyH', { [k]: true }); F.keydown(e); assert.deepEqual(toggles, [], k); assert.notEqual(e.focusLayer, 'keyHelp', `${k}+H passes on (Cmd+H is the system's)`); }
+  F.keydown(ev('KeyH', { shiftKey: true })); assert.deepEqual(toggles, ['KeyH'], 'Shift+H opens it too');
+  for (const o of [{ isTrusted: false }, { lkVirtual: true }, { lkDock: true }]) { F.keydown(ev('KeyH', o)); assert.equal(toggles.length, 1, JSON.stringify(o)); }
+  const input = { tagName: 'INPUT', type: 'text' }, e = ev('KeyH', { target: input }); F.keydown(e);
+  assert.equal(toggles.length, 1, 'typed into a field'); assert.equal(e.focusLayer, 'field');
+  assert.notEqual(F.who('KeyH', { target: input }), 'keyHelp', 'a field keeps it');
+  assert.deepEqual(got, [], 'the book never saw H');
+  assert.throws(() => F.add({ id: 'map', keys: ['KeyH'] }), /global/);
+  const G = createFocusStack({ win: null }); G.add({ id: 'map', keys: ['KeyH'] });
+  assert.throws(() => G.global({ id: 'keyHelp', code: 'KeyH', onKey() {} }), /global/, 'a global over a layer that lists its key');
+  const g2 = createFocusStack({ win: null }), h = g2.global({ id: 'keyHelp', code: 'KeyH', onKey() {} });
+  assert.throws(() => g2.global({ id: 'x', code: 'KeyH', onKey() {} }), /already/); h.remove(); assert.equal(g2.who('KeyH'), 'base', 'removed');
+});
+
+test('a press on the tab (data-focus-global) closes no card and is not eaten', () => {
+  const F = createFocusStack({ win: null });
+  let closed = 0;
+  F.add({ id: 'book', modal: true, keys: [], close: () => { closed++; }, inside: () => false, outside: 'close' });
+  const tab = { closest: (sel) => (sel === '[data-focus-global]' ? tab : null) }, water = { closest: () => null };
+  const p = ev('', { type: 'pointerdown', target: tab }); F.press(p);
+  F.press(ev('', { type: 'click', target: tab }));
+  assert.equal(closed, 0, 'the book stays open'); assert.equal(p.stopped, 0, 'the press reaches the tab');
+  F.press(ev('', { type: 'pointerdown', target: water })); assert.equal(closed, 1, 'a press on the water still closes it');
+});
+
+test('the remembered state: first visit open; a stored state wins; Setup\'s old key hints off starts it closed, once; storage that throws: open', () => {
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
+  const a = mem(); assert.equal(loadOpen(a), true); assert.equal(JSON.parse(a.m.get(HELP.store)).open, true, 'stored');
+  saveOpen(a, false); assert.equal(loadOpen(a), false, 'a reload reads it');
+  const b = mem(); assert.equal(loadOpen(b, { get: (k) => (k === 'keyHints' ? false : undefined) }), false, 'key hints off: closed');
+  assert.equal(loadOpen(b, { get: () => true }), false, 'then the stored state, never the old row again');
+  const bad = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.equal(loadOpen(bad), true); saveOpen(bad, true);
+});
+
+// a small DOM: enough elements for createKeyHelp
+function fakeDoc() {
+  const mk = (tag) => {
+    const el = { tagName: tag.toUpperCase(), children: [], attrs: {}, style: { props: {}, setProperty(k, v) { this.props[k] = v; }, getPropertyValue(k) { return this.props[k] ?? ''; } }, listeners: {},
+      classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, on) { if (on ?? !this.set.has(c)) this.set.add(c); else this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+      setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, addEventListener(t, f) { (this.listeners[t] ??= []).push(f); },
+      append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, remove() {}, blur() {}, hidden: false, inert: false, _html: '',
+      get firstChild() { return this._first; }, get innerHTML() { return this._html; }, set innerHTML(v) { this._html = v; if (v === '<dl></dl>') this._first = mk('dl'); },
+      set className(v) { for (const c of v.split(' ')) this.classList.add(c); }, click() { for (const f of this.listeners.click ?? []) f({ stopPropagation() {} }); } };
+    return el;
+  };
+  const head = mk('head'), body = mk('body');
+  return { head, body, createElement: mk, getElementById: () => null, querySelector: () => null };
+}
+
+test('the DOM: H and the tab toggle it, the tab\'s glyph and label follow, it stays out of the Tab order; off: no element at all', () => {
+  const doc = fakeDoc(), F = createFocusStack({ win: null }), mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  let on = true;
+  const help = createKeyHelp({ focus: F, doc, storage, feature: () => ({ on }), facts: () => ({ stack: ['base'] }) });
+  help.update();
+  assert.equal(help.isOpen, true, 'first visit: open'); assert.equal(help.el.hidden, false); assert.equal(help.context, 'boat');
+  assert.match(help.el.firstChild.innerHTML, /data-row="sheets"/); assert.match(help.el.firstChild.innerHTML, /<kbd>SPC<\/kbd>/);
+  assert.equal(help.tab.tabIndex, -1, 'out of the Tab order: Space and Enter stay the game\'s'); assert.equal(help.tab.getAttribute('aria-expanded'), 'true');
+  assert.equal(help.tab.getAttribute('data-focus-global'), '');
+  F.keydown(ev('KeyH')); assert.equal(help.isOpen, false); assert.equal(help.el.hidden, true); assert.equal(help.el.inert, true);
+  assert.equal(help.tab.getAttribute('aria-label'), 'Open the keys panel (H)'); assert.equal(JSON.parse(mem.get(HELP.store)).open, false, 'stored');
+  help.tab.click(); assert.equal(help.isOpen, true, 'a click opens it'); assert.equal(help.tab.getAttribute('aria-label'), 'Close the keys panel (H)');
+  on = false; help.update(); assert.ok(help.el.classList.contains('gone') && help.tab.classList.contains('gone'), 'off: hidden');
+  F.keydown(ev('KeyH')); assert.equal(help.isOpen, true, 'H does nothing while off');
+  const doc2 = fakeDoc(), off = createKeyHelp({ focus: null, doc: doc2, storage, feature: () => ({ on: false }) });
+  off.update(); assert.equal(off.el, null, 'never on (a finger-only device): no plate, no tab'); assert.equal(doc2.body.children.length, 0);
+  help.dispose(); assert.equal(F.who('KeyH'), 'base', 'disposed: H is free');
+});
+
+test('hidden moments keep the state: loading, the first card, a page over the lake hide it and bring it back as it was', () => {
+  const doc = fakeDoc(); let hid = false;
+  const help = createKeyHelp({ doc, storage: null, feature: () => ({ on: true }), facts: () => ({ stack: ['base'] }), hidden: () => hid });
+  help.update(); help.close();
+  hid = true; help.update(); assert.ok(help.tab.classList.contains('gone'));
+  hid = false; help.update(); assert.ok(!help.tab.classList.contains('gone')); assert.equal(help.isOpen, false, 'still closed');
+});

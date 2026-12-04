@@ -2,7 +2,7 @@
 // bottom-left rim, where the folded strip ends up, so the same spot folds and raises it"; it was a chevron on the wheel's boss). Two
 // states only: up, the whole cockpit raised; folded, the whole cockpit lowered out of view (sink 1: no peek, no pucks; the dials' 2D modules stay, v2/ui/dials.js).
 //   up      a slim navy tab with a cream chevron on the screen's foot under the coaming's left end (left of the chart instrument);
-//           a click folds the cockpit. Focusable: Enter folds; H is its key.
+//           a click folds the cockpit. Focusable: Enter folds. H is not the fold's (it opens the keys panel, v2/ui/keyHelp.js).
 //   folded  the same tab in the same place (its chevron turned up); a click raises the cockpit.
 // The slide is about 0.4 s, eased, one way; the tab never vanishes or pops and has no CSS animation of its own.
 // Two corners (owner, 2026-11-18): the same tab mirrored under the coaming's right end; either one folds and raises, both show the state.
@@ -60,16 +60,15 @@ try {
   check(b.up && Math.abs(b.x - atUp.x) < 0.5 && Math.abs(b.y - atUp.y) < 0.5 && /raise/i.test(b.label), `folded: the same tab in the same spot, "${b.label}"`);
   const rows2 = await Promise.all([record(page, 1.0), (async () => { await page.waitForTimeout(60); await page.mouse.click(atUp.x, atUp.y); })()]).then(([r]) => r); await settle(page, false); st = await state(page);
   check(!st.folded && st.sink === 0 && st.opacity >= 0.99 && mono(rows2, 'sink', -1), `the same spot raises the whole cockpit (${JSON.stringify(st)})`);
-  // the keyboard: focus and Enter; then H
+  // the keyboard: focus and Enter; H is the keys panel's, never the fold's
   await page.focus('.lk-helm button.lk-ftab'); await page.keyboard.press('Enter'); await settle(page, true);
   const kbd = (await state(page)).folded;
   await page.mouse.move(640, 200);
-  await page.keyboard.press('KeyH'); await settle(page, false);
+  await page.keyboard.press('KeyH'); await page.waitForTimeout(700);
   const h1 = await state(page);
-  await page.keyboard.press('KeyH'); await settle(page, true);
-  const h2 = await state(page);
-  check(kbd && !h1.folded && h1.sink === 0 && h2.folded && h2.sink === 1, `Enter on the focused tab folds it; H raises it, H again folds it (${kbd}, ${h1.sink}, ${h2.sink})`);
-  await page.keyboard.press('KeyH'); await settle(page, false);
+  check(kbd && h1.folded && h1.sink === 1, `Enter on the focused tab folds it; H leaves the fold alone (${kbd}, sink ${h1.sink})`);
+  await page.keyboard.press('KeyH'); await page.waitForTimeout(300);
+  await page.focus('.lk-helm button.lk-ftab'); await page.keyboard.press('Enter'); await settle(page, false);
   // the two corners (owner, 2026-11-18: "In both corners, left and right, we should have the same button that can hide the cockpit"):
   // a second tab, the left one's mirror under the coaming's right end (right of the wind instrument); same size, look and state; it
   // folds and raises the same cockpit, by click and by Enter; both turn their chevron with the state

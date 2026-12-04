@@ -24,7 +24,7 @@ the view", `?mode=cruise` (or v1's `?mode=chill`) and the idle attract enter it.
 mode switch the card uses; the autopilot's step, the rig's camera and its hand-over ease in the frame; Cruise's 1 × game speed;
 no cockpit draw in Cruise; the capture's place, settle and `?chillsettle`; `__velia.cruise`, `__velia.mode`, `stats().cruise`);
 `ui/m4.js` (`overlay`: the binoculars over Cruise's camera; `onAfterFrame`: the photo); `ui/sail.js` (`setMode`: Sail's bar,
-keys, station, hints, legend and dial step aside in Cruise, the nav column and the key legend take the mode); `ui/front.js`,
+keys, station, hints, legend and dial step aside in Cruise, the nav column takes the mode, the keys panel shows Cruise's keys); `ui/front.js`,
 `ui/frontPlan.js` (Cruise plays; the attract).
 
 **The voyage on v2.** v1's sequence: the chart (a 10 m grid, the shore and depth from the lake terrain, v1's piers and harbour),

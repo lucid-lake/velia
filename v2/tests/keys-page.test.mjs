@@ -53,7 +53,7 @@ test('the stills match the cockpit they were shot from', () => {
 
 test('one table: every key a callout shows, and every id the first-sail hints and the help panel will read, resolves', () => {
   for (const c of KEY_SCREEN) for (const id of [c.key, ...(c.also ?? [])].filter(Boolean)) assert.ok(rowById(id).k.length, `callout ${c.n}: key row ${id}`);
-  // the planned readers: the first-sail hints (steer, sheets, nav, tack) and the help panel (menu, switch, the map's and the book's keys)
+  // the readers: the first-sail hints (steer, sheets, nav, tack), the keys panel (ui/keyHelp.js KEY_PANEL: menu, switch, the map's keys) and the Keys page's quiet line (the book's)
   for (const id of ['steer', 'sheets', 'nav', 'tack', 'menu', 'switch', 'map-move', 'map-zoom', 'book-page', 'book-tab', ...ESSENTIAL_IDS]) assert.ok(rowById(id), id);
   assert.throws(() => rowById('gybe'), /no row 'gybe'/);
 });
@@ -61,13 +61,14 @@ test('one table: every key a callout shows, and every id the first-sail hints an
 test('no removed key on any tab, and no key twice on one tab (Shift+C apart from C)', () => {
   const T = keyTable({ tessie: true });
   const tabs = { sail: [...T.groups.flatMap((g) => g.rows), ...T.foot], tessie: [...T.tessie.rows, ...T.foot] };
-  const GONE = ['KeyG', 'KeyN', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'KeyH', 'Backquote', 'Slash', 'Digit6', 'Digit7'];
+  const GONE = ['KeyG', 'KeyN', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit6', 'Digit7'];
   for (const [name, rows] of Object.entries(tabs)) {
     const codes = rows.flatMap((r) => r.codes);
     for (const c of GONE) assert.ok(!codes.includes(c), `${name}: no ${c}`);
     assert.deepEqual(codes.filter((c, i) => codes.indexOf(c) !== i), [], `${name}: each key once`);
   }
   assert.ok(tabs.sail.some((r) => r.codes.includes('KeyM')), 'M: the moor');
+  for (const rows of Object.values(tabs)) assert.ok(rows.some((r) => r.id === 'help' && r.codes.join() === 'KeyH'), 'H: the keys panel, in the foot of both key tabs');
 });
 
 test('the rendered page: no markup inside an attribute, no glossary braces in the text, underlines only on the Pro words', () => {

@@ -14,7 +14,8 @@ const str = (name, doc) => ({ name, type: 'string', default: null, doc, parse: (
 export const V2_ROWS = Object.freeze([
   on('terrainpack', 'the terrain\'s height and cover grids as .lsz (v2/terrain/pack.js: the same codes, lossless, about a third fewer bytes than the .lsh); ?terrainpack=0 fetches the gzip .lsh files: the A/B'),
   on('gov', 'the dynamic-resolution governor (?gov=0 pins the scale; off anyway under ?headless)'),
-  opt('stillui', 'the Keys page\'s stills (tools/keys-stills.mjs): ?stillui=1 keeps the skipper\'s line, the key legend, the hover pills and the control and first-sail glows off, so a still shows the controls alone'),
+  str('keyhelp', 'the keys panel (v2/ui/keyHelp.js; src/core/features.js keyHelp): ?keyhelp=1 on whatever the hand (a test or a capture), =0 off; unset: where a keyboard is the hand, never in a capture'),
+  opt('stillui', 'the Keys page\'s stills (tools/keys-stills.mjs): ?stillui=1 keeps the skipper\'s line, the keys panel, the hover pills and the control and first-sail glows off, so a still shows the controls alone'),
   on('pace', 'perf(v2) phone 30 fps: a phone or tablet held at 30 fps by the frame limiter (engine/pacer.js; ?pace=0: every vsync, the A/B; off anyway under ?headless and on a desk)'),
   num('maxpx', 3.4e6, 'the pixel budget of the backing canvas, px (Cold Smoke: 3.4 Mpx)'),
   str('genn', 'the gennaker\'s look (render/boat.js GK_LOOKS): unset, the tri-radial navy over cream (the default); ?genn=b the horizontal-cut navy-to-cream steps; =old the first look (navy, one brass stripe, a cream head)'),
@@ -65,7 +66,7 @@ export const V2_ROWS = Object.freeze([
   num('fwsited', 1000, 'the barges\' distance past the mouth (the channel\'s lake end), m (300–2500; 1,000 by default)'),
   str('birth', 'the birthplace this load starts from (v2/sim/birthplace.js): ?birth=<id> (tessie, fannette, narrows, lake, ski-run: South Lake, which loads its own detail level; zephyr-cove: Zephyr Cove on the east shore, its own level; harbour or lakeside: Lakeside Marina by Ski Run, tied up in a slip until the first throttle touch, whatever ?heading= says) (an unknown id reads as the default row); wins over the saved pick for one load and is never saved (with site data blocked, a first card\'s start on another level carries its pick here across the reload, and that load drops it from the address); ?start= / ?heading= without it pin today\'s fixed pose'),
   str('chartground', 'the live chart\'s ground (src/core/features.js chartGround): ?chartground=live bakes it from the terrain, =webp draws the shipped WebP (a phone\'s, and every capture\'s)'),
-  on('chartlayers', 'the map\'s Depth and Marks rows and their layers (v2/ui/chart/sailor.js: contours, soundings, the 5 mph line, buoys, rocks, moorings): on by default, ?chartlayers=0 turns the rows and the layers off'),
+  on('chartlayers', 'the map\'s Depth, Marks, Wind and Services rows and their layers (v2/ui/chart/sailor.js: contours, soundings, the 5 mph line, buoys, rocks, moorings; windStreaks.js; services.js): on by default, ?chartlayers=0 turns the rows and the layers off'),
   on('livechart','the live chart (v2/ui/chart/liveChart.js) as the voyage start and the in-game menu: the card is a slim panel over the full-window map; on by default, ?livechart=0 keeps today\'s card and enlarged chart for one release'),
   str('stage','the opening stage and its acts: ?stage=off no acts; =<act id> (kayaks, tessie, ospreyDive) that act alone, its opening then its cooldown (a capture too: captures have no stage without it)'),
   str('pipes', 'perf(v2) iOS pipelines: ?pipes=all builds every pipeline before the first frame (the A/B; a live page builds the first frame\'s set, then the rest one group at a time after it: main.js PIPE_ORDER)'),

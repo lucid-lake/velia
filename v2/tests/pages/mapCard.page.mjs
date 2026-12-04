@@ -405,6 +405,12 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   check(zr && zr.w >= 44 && zr.h >= 44, `${w}×${h}: the + and − buttons are thumb size (${zr?.w | 0}×${zr?.h | 0})`);
   check(await page.evaluate(() => document.querySelector('.lkc-hint').textContent === 'Pinch to zoom · drag to move'), `${w}×${h}: the hint says "Pinch to zoom · drag to move"`);
   check(!(await rect(page, '.lk-livechart .lkc-surprise')), `${w}×${h}: no Surprise me button on the map`);
+  // the layer column keeps to the box (the fit rule): toggles leave from the bottom, Services first; every toggle still shown inside the box
+  const col = await page.evaluate(() => { const box = document.querySelector('.lk-livechart').getBoundingClientRect(), tg = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')];
+    const shown = tg.filter((b) => b.offsetHeight > 0).map((b) => b.getBoundingClientRect());
+    return { order: tg.map((b) => b.dataset.sailor).join(), gone: tg.map((b) => b.hasAttribute('data-nofit') || b.offsetHeight === 0), inside: shown.every((r) => r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5) }; });
+  const firstGone = col.gone.indexOf(true);
+  check(col.order === 'depth,marks,wind,services' && col.inside && (firstGone < 0 || col.gone.slice(firstGone).every(Boolean)), `${w}×${h}: the layer column fits the box, toggles leaving from the bottom, Services first; any left inside the box (${JSON.stringify(col)})`);
   const pins = s.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace, Off Ski Run clear of the box's right column (layers, + and −); Zephyr Cove past the framed four
   check(pins.length === 4 && pins.every((p) => NEAR.includes(p.id)) && pins.every((p) => p.px >= 0 && p.px <= box.w - 56 && p.py >= 0 && p.py <= box.h), `${w}×${h}: the four near pins are in the box, clear of its buttons (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
   // a pin then Sail (two taps); the first visit's one tap is checked on desktop and below

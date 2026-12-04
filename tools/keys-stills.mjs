@@ -30,7 +30,7 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, autoReef: false };
 const Q = 'mode=sail&birth=fannette&hour=13&seed=1&wind=2&attract=0&kayaks=0&music=0&hud=full&stillui=1&once=0';
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const OVERLAYS = ['.lk-hint', '.lk-keys', '.lk-ntag'];   // what ?stillui=1 keeps off
+const OVERLAYS = ['.lk-hint', '.lk-help', '.lk-help-tab', '.lk-ntag'];   // what ?stillui=1 keeps off
 const CREAM = [239, 230, 210], NAVY = [28, 35, 64];   // the dot's ring and disc (keysPage.js .kdot)
 const MANIFEST = resolve(OUT, 'manifest.json');
 const old = (() => { try { return JSON.parse(readFileSync(MANIFEST, 'utf8')); } catch { return {}; } })();
