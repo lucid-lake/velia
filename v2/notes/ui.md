@@ -38,7 +38,7 @@ lake; `<html data-setup-scene>` is set. The camera turns about its own eye (ease
 middle of what the card leaves (`setupShift`: none when the card leaves under 30 % of the width); the eye, the boat and the sim are
 untouched, and the game runs on behind Setup exactly as under the Menu (it never paused). At home the top bar and the cockpit
 step aside as in the Menu (`cardUp` in sail.js). Every Setup tab gets the lake: no Setup row needs the map (your wake's Forget clears
-lines the chart draws, seen the next time it opens). Keys, Tutorials and the other Help pages keep the chart. A phone's Setup card
+lines the chart draws, seen the next time it opens). Keys and the other Help pages keep the chart. A phone's Setup card
 fills the screen, so the lake stays paused under it (`setupScene` off: no extra frames). No URL flag.
 
 **Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):

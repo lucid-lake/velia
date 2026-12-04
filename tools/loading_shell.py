@@ -523,10 +523,9 @@ def render(auto, v2=False):
         "__TOKENS__": "\n".join("    " + l if l else l for l in (ROOT / "src/ui/tokens.css").read_text().rstrip("\n").split("\n")),
     }
     if v2:   # v2 only (owner 2026-11-17): the row reads CHART LOG KEYS SETUP; the foot's right link is About, not What's new (it stays in the Help nav and About)
-        # owner 2026-11-18: Log reads Logbook (a voyage logbook, not a programmer's log); the desktop panel's row is SETUP · KEYS · TUTORIAL · LOGBOOK
-        # (CHART and TUTORIAL are hidden by CSS where they do not belong: v2/ui/menuCard.js, v2/ui/chart/panelPlan.js)
-        body = sub1(body, '<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button>', "v2 nav: Chart and Logbook")
-        body = sub1(body, '<button class="lk-link" type="button" data-go="settings">Setup</button>', '<button class="lk-link" type="button" data-go="settings">Setup</button><button class="lk-link lk-tut" type="button" data-go="tutorials">Tutorial</button>', "v2 nav: Tutorial")
+        # 2026-11-18: Log reads Logbook (a voyage logbook, not a programmer's log); the desktop panel's row is SETUP · KEYS · ALBUM · LOGBOOK
+        # (CHART and ALBUM are hidden by CSS where they do not belong: v2/ui/menuCard.js, v2/ui/chart/panelPlan.js, v2/ui/phoneCard.js)
+        body = sub1(body, '<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button><button class="lk-link lk-alb" type="button" data-go="album">Album</button>', "v2 nav: Chart, Logbook and Album")   # Album sits after Logbook in the source (the phone's list); the panel orders its own row
         body = sub1(body, '<button class="lk-link" type="button" data-go="about">About</button>', "", "v2 nav: About out")
         body = sub1(body, r'<button class="lk-news" type="button" data-go="news" data-from="home" aria-label="[^"]*"><span class="t">What’s new ', '<button class="lk-news" type="button" data-go="about" data-from="home" aria-label="About"><span class="t">About ', "v2 foot: About link", regex=True)
     if v2:   # v2 only (owner 2026-11-18): no hero line on the card (owner 2026-11-24: no "Free · no sign-up" on it either)

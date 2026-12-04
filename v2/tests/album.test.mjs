@@ -1,0 +1,62 @@
+// The Album's catalogue (v2/ui/albumData.js): its tabs and their order, each signature first, every picture's caption and files, the
+// download names and sizes, and what the book never holds. The book itself: v2/tests/pages/album.page.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { albumTabs, flatten, captionOf, wallpapersOf, waitingForUpload, thumbSrc, fullSrc, creditLine, TABS } from '../ui/albumData.js';
+import { LOAD_STILLS } from '../ui/loadStills.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const L = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')), ROWS = L.stillRows;
+const webpSize = (f) => { const b = readFileSync(f); return b.toString('ascii', 12, 16) === 'VP8 ' ? [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] : b.toString('ascii', 12, 16) === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : [1 + (b.readUInt32LE(21) & 0x3fff), 1 + ((b.readUInt32LE(21) >> 14) & 0x3fff)]; };
+
+test('the tabs: only places with a picture, in the book\'s order; Boats waits for its plates (no placeholder tabs)', () => {
+  const t = albumTabs(ROWS);
+  assert.deepEqual(t.map((x) => x.id), ['emerald', 'dark']);
+  assert.deepEqual(t.map((x) => x.id), TABS.map((x) => x.id).filter((id) => ['emerald', 'dark'].includes(id)));
+  assert.ok(t.every((x) => x.stills.length > 0));
+  assert.deepEqual(albumTabs(ROWS, { boats: true }).map((x) => x.id).at(-1), 'boats');
+  assert.deepEqual(albumTabs([]).map((x) => x.id), []);
+});
+
+test('each tab shows its signature stills first; every still is in exactly one tab', () => {
+  const t = albumTabs(ROWS);
+  for (const tab of t) { const sig = tab.stills.map((r) => r.signature); assert.deepEqual(sig, [...sig].sort((a, b) => b - a), `${tab.id}: signatures first`); }
+  assert.deepEqual(flatten(t).map((p) => p.row.id).sort(), [...LOAD_STILLS].sort());
+  assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
+  assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
+});
+
+test('every picture has a caption (title, place, coordinates), a thumb of 640 x 360 and its 1920 file on disk', () => {
+  for (const r of ROWS) {
+    const c = captionOf(r, L.region);
+    assert.ok(c.title && c.place.endsWith(L.region) && /^\d+°\d+′ N \d+°\d+′ W$/.test(c.coords), `${r.id}: ${JSON.stringify(c)}`);
+    assert.deepEqual(webpSize(resolve(ROOT, thumbSrc(r.id).slice(1))), [640, 360], `${r.id} thumb`);
+    assert.ok(existsSync(resolve(ROOT, fullSrc(r.id).slice(1))), `${r.id} 1920`);
+  }
+});
+
+test('the download files: the shipped 1920 until a wallpaper host is set, then the 3840 (and the phone file where one exists), each named with its size', () => {
+  for (const r of ROWS) {
+    const d = wallpapersOf(r).desktop;
+    assert.equal(d.name, `velia-${r.album.slug}-1920x1080.webp`); assert.ok(d.label.includes('1920') && d.aria.includes('1920 by 1080') && d.aria.startsWith('Download '));
+    assert.ok(existsSync(resolve(ROOT, d.url.slice(1))));
+    const w = wallpapersOf(r, { base: 'https://w.example/dl/' });
+    assert.equal(w.desktop.url, `https://w.example/dl/velia-${r.album.slug}-3840x2160.jpg`);
+    assert.match(w.desktop.aria, /desktop wallpaper, 3840 by 2160$/); assert.equal(w.phone, null, 'no portrait shot yet');
+  }
+  const p = wallpapersOf({ ...ROWS[0], album: { ...ROWS[0].album, phoneFile: true } }, { base: '/w' }).phone;
+  assert.equal(p.name, `velia-${ROWS[0].album.slug}-phone-1290x2796.jpg`); assert.match(p.aria, /phone wallpaper, 1290 by 2796$/);
+  assert.equal(wallpapersOf({ ...ROWS[0], album: { ...ROWS[0].album, phoneFile: true } }).phone, null, 'no host, no phone file');
+});
+
+test('the files waiting for the wallpaper host are named by the slug rule; no reference board or internal word is reachable', () => {
+  const w = waitingForUpload(ROWS);
+  assert.equal(w.length, ROWS.length); assert.ok(w.every((n) => /^velia-[a-z0-9-]+-3840x2160\.jpg$/.test(n)));
+  const all = JSON.stringify(ROWS) + creditLine({ boats: true }) + w.join();
+  assert.doesNotMatch(all, /research|phase|triangle|refs|\bLOD\b/i);
+  assert.ok(!existsSync(resolve(ROOT, 'brand/album')) || readdirSync(resolve(ROOT, 'brand/album')).every((f) => /^thumb-[a-z]+\.webp$/.test(f)), 'brand/album holds thumbs only');
+  assert.ok(!creditLine().includes('Boats'), 'the boats line joins with the Boats tab');
+});

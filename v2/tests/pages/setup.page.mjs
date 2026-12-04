@@ -4,7 +4,7 @@
 // music, effects, the boat's radio (the fireworks evening, ?fireworks=1 as v1), the skipper's voice, display, HUD, larger text, the
 // language and the quality ladder; no row is disabled "(soon)" except the language chip's Chinese. The rows with another on-screen path are
 // gone (owner, 2026-11-17; setup.js REMOVED_ROWS): wind, weather (the Conditions sheet), Pro (the cockpit's PRO), auto-reef (the
-// REEF selector), edge instruments (the column follows Pro), and Aids' duplicate "show the welcome again" (Help › Tutorials).
+// REEF selector), edge instruments (the column follows Pro), and Aids' duplicate "show the welcome again" (the welcome is gone from v2).
 // Every tab fits with no scroll at 1280 x 720 and 844 x 390.
 // Setup over the live lake (feature setupScene): on a desktop no chart behind Setup on any tab (it fades out and stops, no blur, the lake
 // drawn), the boat turned into view beside the card (ui/setupView.js); Keys brings the chart back, Setup takes it away again, and the

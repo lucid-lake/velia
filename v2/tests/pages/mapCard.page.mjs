@@ -75,7 +75,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
       ver: document.querySelector('#lk-load .lk-ver')?.dataset.short ?? null, mini: vis('#lk-load .lk-bp') };
   });
   check(parts.word && parts.hero && !parts.free && parts.sum && parts.picks && parts.sup && parts.gh && parts.about && !parts.mini, `desk: VELIA, the slogan (no "Free · no sign-up", 2026-11-24), the float plan, the mode pill and the foot are there; the card's mini chart is not (${JSON.stringify(parts)})`);
-  check(parts.links.join(' ').toLowerCase() === 'setup keys tutorial logbook' && parts.oneRow, `desk: SETUP KEYS TUTORIAL LOGBOOK in one row, no CHART (the screen is the chart; owner 2026-11-18) (${parts.links.join(' ')})`);
+  check(parts.links.join(' ').toLowerCase() === 'setup keys album logbook' && parts.oneRow, `desk: SETUP KEYS ALBUM LOGBOOK in one row, no CHART (the screen is the chart) (${parts.links.join(' ')})`);
   check(/^set sail$/i.test(parts.go ?? ''), `desk: Set sail is the panel's one primary action (${parts.go})`);
   const foot = await page.evaluate(() => { const f = document.querySelector('#lk-load .lk-foot'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(); return [...f.children].filter((e) => e.getClientRects().length).every((e) => e.getBoundingClientRect().right <= c.right + 1); });
   check(foot, 'desk: the foot is one row inside the panel');
@@ -371,7 +371,7 @@ const grouped = (g) => g.by.b <= g.sum.t && g.sum.b <= g.plan.t && g.plan.b <= g
 for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
   const { ctx, page, errors } = await open({ viewport: { width: w, height: h } });
   const g = await stack(page), st = await chartState(page);
-  check(grouped(g), `${w}×${h}: the header, the float plan, the pill, Set sail and SETUP KEYS TUTORIAL LOGBOOK are one block under it, nothing overlaps, the foot is at the bottom (${JSON.stringify(g)})`);
+  check(grouped(g), `${w}×${h}: the header, the float plan, the pill, Set sail and SETUP KEYS ALBUM LOGBOOK are one block under it, nothing overlaps, the foot is at the bottom (${JSON.stringify(g)})`);
   const row1 = await page.evaluate(() => { const r = [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect()), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect();
     return { n: r.length, one: r.every((x) => Math.abs(x.top - r[0].top) < 2 && x.height <= 44), inside: r.every((x) => x.left >= c.left && x.right <= c.right) }; });
   check(row1.n === 4 && row1.one && row1.inside, `${w}×${h}: the four extras fit one row inside the panel, no wrap (${JSON.stringify(row1)})`);
