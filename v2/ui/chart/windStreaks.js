@@ -259,7 +259,8 @@ export function drawStationArrow(g, x, y, [ux, uy], kn, k, { rgba, font, haloA =
   g.moveTo(hx - ux * 4.5 + px * 3.2, hy - uy * 4.5 + py * 3.2); g.lineTo(hx, hy); g.lineTo(hx - ux * 4.5 - px * 3.2, hy - uy * 4.5 - py * 3.2);
   g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.5; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.5; g.stroke();
   const tx = x - ux * 15, ty = y - uy * 15, t = String(Math.round(kn));
-  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = rgba(k.halo, haloA); g.strokeText(t, tx, ty); g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, tx, ty);
+  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = rgba(k.halo, haloA); g.strokeText(t, tx, ty);
+  g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, tx, ty);
   g.restore();
 }
 

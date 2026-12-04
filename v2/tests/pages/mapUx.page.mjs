@@ -97,7 +97,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
     const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
     const r0 = await rows();
-    check(r0.names.join() === 'Depth:true,Marks:true' && r0.shown, `sailor rows: Depth and Marks, both on, in the same vertical switch (${JSON.stringify(r0)})`);
+    check(r0.names.join() === 'Depth:true,Marks:true,Wind:false' && r0.shown, `sailor rows: Depth and Marks on, Wind off by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
     await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
     await wait(page, 600);
@@ -106,13 +106,43 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(a.w && a.w.segments > 500 && a.w.stamps > 5 && a.layers.depth && a.layers.marks, `sailor rows: both layers drew into the ground (${JSON.stringify(a)})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
     const b = await work(), rb = await rows();
-    check(rb.names.join() === 'Depth:true,Marks:false' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
+    check(rb.names.join() === 'Depth:true,Marks:false,Wind:false' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await wait(page, 500);
     const c = await work();
     check(c.w.segments === 0 && c.w.stamps === 0 && c.layers.depth === false, `sailor rows: both off draw nothing (${JSON.stringify(c)})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
     const d = await work();
     check(d.w.segments > 500 && d.w.stamps > 5, 'sailor rows: both back on');
+  }
+  {   // Wind: off by default; on, the streaks run over the water (at most the desktop's 300) and the four buoys carry arrows; off, nothing runs
+    const wst = () => page.evaluate(() => { const s = window.__velia.m4.ui.services.get('liveChart').stats(); return { w: s.wind, st: s.stations, layers: s.sailor.layers, stored: localStorage.getItem('lakeshore.chartLayers') }; });
+    const w0 = await wst();
+    check(w0.w && w0.w.running === false && w0.w.frames === 0 && w0.layers.wind === false, `wind: off by default, no loop and no frames (${JSON.stringify(w0.w)})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 5200, z: -19500 }, mpp: 20, animate: false }));
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 2500);
+    const w1 = await wst();
+    check(w1.w.running && w1.w.count > 100 && w1.w.count <= 300 && w1.w.drawn > 50 && w1.w.frames > 30 && w1.layers.wind === true && JSON.parse(w1.stored).wind === true, `wind: on, streaks run and are remembered (${JSON.stringify(w1.w)})`);
+    check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 20 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
+    await shot(page, 'wind-on');
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 600);
+    const w2 = await wst(); await wait(page, 500); const w3 = await wst();
+    check(w2.w.running === false && w3.w.frames === w2.w.frames && w3.layers.wind === false, 'wind: off again, the loop stops');
+  }
+  {   // the map pans left and right at every zoom: at the mid zoom (the lake's width, land on both sides) and at the widest, D moves the centre east
+    const cx = () => page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').state.view);
+    for (const mpp of [12, 24, 1000]) {   // 1000: the widest the window allows
+      await page.evaluate((m) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 3000, z: -9000 }, mpp: m, animate: false }), mpp);
+      await page.mouse.move(700, 400); await wait(page, 300);
+      const a = await cx();
+      await page.keyboard.down('KeyD'); await wait(page, 500); await page.keyboard.up('KeyD'); await wait(page, 100);
+      const b = await cx();
+      check(b.cx > a.cx + 50, `pan: holding D 0.5 s at ${a.mpp.toFixed(1)} m/px moves the centre east (${a.cx.toFixed(0)} to ${b.cx.toFixed(0)})`);
+    }
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 3000, z: -9000 }, mpp: 24, animate: false }));
+    await page.mouse.move(700, 400);
+    await page.keyboard.down('KeyD'); await wait(page, 6000); await page.keyboard.up('KeyD');
+    const e = await cx(), mid = e.cx + (await page.evaluate(() => window.__velia.m4.ui.services.get('mapScreen').panelWidth())) / 2 * e.mpp;   // the free part's middle, past the panel
+    check(mid > 14000 && mid < 16001, `pan: held long enough, D brings the east shore to the middle of the free view at 24 m/px (${mid.toFixed(0)})`);
   }
   {   // the keys: a radiogroup, one tab stop; the arrows move, Enter picks, Esc clears (the start screen stays)
     await page.focus('.lk-livechart .lkc-lsw button[data-layer=birthplaces]');
