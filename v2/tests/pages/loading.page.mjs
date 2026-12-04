@@ -3,7 +3,7 @@
 //   the stages: v2's boot tells v1's stages in order (gpu, terrain, water, sky, boat), the first frame (frame), then ready once the
 //     first view is drawn (engine/firstView.js); the bar never goes back; the card goes live ≥ 1 s after the first paint, never before ready
 //   no reel: no video element, no /reel/ request, no Skip or sound chip, no caption; the mark thins onto the golden still (the one
-//     still fetched), then the card stands over the live lake (data-reel-end=live), never the strip; nothing waits on a film clock
+//     still fetched; ?still=glassboat pins it, a person's first load would pick any of the turn and rotate on a slow load), then the card stands over the live lake (data-reel-end=live), never the strip; nothing waits on a film clock
 //   automation goes straight in (v1's rule: navigator.webdriver, no ?gate=1); a capture has the shell off
 //   a first visit (a new visitor: no stored settings; owner 2026-11-13, no staged minute in v2): the same door as a returning
 //     visit: the mark, the card over the live lake, no dissolve (data-first), the boat at Sail's own start, no opening camera,
@@ -33,7 +33,7 @@ try {
     page.on('request', (r) => { const u = new URL(r.url()).pathname; if (/\/reel\/|\/brand\/stills\/|\.mp4$/.test(u)) reqs.push(u); });
     await page.addInitScript(PERSON); await page.addInitScript(RETURNING);
     await page.addInitScript(() => { window.__bar = []; const tick = () => { const L = window.__veliaLoading; if (L?.live) window.__bar.push([L.progress, L.state, document.querySelector('#lk-load .lk-company')?.classList.contains('off') ?? null]); if (!L || L.state !== 'home') requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-    await page.goto(`${BASE}/?hour=15&seed=1&attract=0`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?hour=15&seed=1&attract=0&still=glassboat`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home', null, { timeout: 240000 });
     await page.waitForTimeout(2000);
     const r = await page.evaluate(() => { const R = document.getElementById('lk-load'); return { log: window.__veliaLoading.log, bar: window.__bar, ff: window.__velia._stats().firstFrameFromNavMs,
@@ -48,7 +48,7 @@ try {
     check(ready >= 0 && r.ff != null && frameAt != null && ready >= frameAt, `ready after the first frame, once the first view is drawn (frame ${frameAt} ms, ready ${ready} ms after the first paint, first frame ${r.ff} ms from navigation)`);
     check(r.bar.some((b) => b[2] === true) && r.bar.findIndex((b) => b[2] === true) <= homeAt, 'the mark thinned before the card (onto the still)');
     check(r.video === 0 && !r.chips && r.reel === 'none' && r.reelApi === 'none', `no reel: no video, no Skip, no sound chip, no caption (${JSON.stringify({ video: r.video, chips: r.chips, reel: r.reel })})`);
-    check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/load-glassboat-\d+\.webp$/.test(u)), `only the first still (the glass boat: an automated browser never rotates) is fetched, no film (${JSON.stringify(reqs)})`);
+    check(reqs.length > 0 && reqs.every((u) => /\/brand\/stills\/load-glassboat-\d+\.webp$/.test(u)), `only the one still (?still=glassboat pins it: a person's first load picks one at random and a slow one rotates; v2/tests/pages/stillsPick.page.mjs) is fetched, no film (${JSON.stringify(reqs)})`);
     check(r.end === 'live' && r.strip !== 'on' && r.card >= 299.5, `the card stands over the live lake, no strip (${JSON.stringify({ end: r.end, strip: r.strip, card: r.card, still: r.still })})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
