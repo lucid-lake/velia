@@ -201,7 +201,7 @@ test('the ink: navy over the pale shallows, cream over the dark water; the loop 
 });
 
 test('Wind is a row of the layer switch, on by default, remembered; the four lake buoys stand at their real moorings', () => {
-  assert.deepEqual(SAILOR_ROWS.map((r) => r.word), ['Depth', 'Marks', 'Wind']);
+  assert.deepEqual(SAILOR_ROWS.map((r) => r.word), ['Depth', 'Marks', 'Wind', 'Services']);
   assert.equal(readSailorRows(null).wind, true);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ wind: false }) }).wind, false);
   assert.deepEqual(WIND_STATIONS.map((s) => s.id), ['TB1', 'TB2', 'TB3', 'TB4']);
