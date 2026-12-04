@@ -50,7 +50,7 @@ import { isCoarse } from '../../src/ui/touchMap.js';
 import { touchInit } from '../../src/ui/touchUi.js';
 import { deviceKindNow, deviceClasses, ALL_DEVICE_CLASSES } from '../../src/ui/device.js';
 import { createControlPanel } from '../../src/stations/sloop/controlPanel.js';
-import { steadyOn, steadyUrl } from './steadyHands.js';   // steady hands: the let-go heading hold, on except in Pro and a race
+import { steadyOn, steadyUrl } from './steadyHands.js';   // steady hands: the let-go heading hold, on except in a race
 import { createPilot, createHelmHud } from './autopilot.js';   // the pilot pad in the cockpit's rudder-readout spot: the round assist key and AUTO's half-moon
 import { createAssist } from './assist.js';   // the one assist key: TACK, GYBE, FREE, REFLOAT by the boat's state (owner 2026-11-16)
 import { createThrottleColumn } from '../../src/stations/sloop/throttleLever.js';
@@ -195,16 +195,16 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let pro = flags.pro === '1';
   let sailCourse = null;   // U15: the practice marks (ui/course.js), once the chart has fetched them
   let chart = null;   // the small chart (mountChart, below): Pro's switch reaches it (v1's attachChart: cp.setPro on a change)
-  // Pro on and off (v1's controllers/sail.js setPro): the boat knows it (DRV-3: the let-fly hand-off, the pilot's course); the H list
-  // redraws (hint.setPro); the four trims stay as they are (Pro only shows the panel and the dial; who trims them
-  // is the crew-trim rule, v2/sim/boat.js owned); a player's own switch (the dock's pro, the PRO recess, the TRIM button: user)
+  // Pro on and off (v1's controllers/sail.js setPro): only what shows: the chart's Pro marks, the H list redraws (hint.setPro), the
+  // PRO recess and the dials read pro. The boat sails the same either way (v2/sim/boat.js reads no Pro), and the four trims stay as
+  // they are (who trims them is the crew-trim rule, v2/sim/boat.js owned); a player's own switch (the dock's pro, the PRO recess, the TRIM button: user)
   // tells the page, which saves Setup's proMode (lk-pro, front.js; CAP-2, U6)
   const setPro = (on, { user = false } = {}) => {
-    pro = !!on; B.pro = pro; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
+    pro = !!on; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
     if (user) dispatchEvent(new CustomEvent('lk-pro', { detail: { pro } }));
     return pro;
   };
-  if (pro) setPro(true); else B.pro = false;
+  if (pro) setPro(true);
   // the switches (seamanship.js's rows): #8, #14: the sails, the anchor, the engine, MOOR and DAWN are v1's seamanship on v2's
   // sim (v2/sim/seamanship.js: B.sea; its keys, dock rows and lines: ui/seamanship.js); the reef here
   const sea = B.sea;
@@ -863,8 +863,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         if (!glow && navGlowUntil > 0) navGlowUntil = -1;
         apHead?.glow?.(glow); flat?.glow?.(glow);
       }
-      // steady hands (ui/steadyHands.js): the let-go heading hold, on except in Pro and a race; AUTO keeps its own while on
-      if (!pilot?.engaged) { const sh = steadyOn({ pro, race: !!world.race?.(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
+      // steady hands (ui/steadyHands.js): the let-go heading hold, on except in a race; AUTO keeps its own while on
+      if (!pilot?.engaged) { const sh = steadyOn({ race: !!world.race?.(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
       if (assist) B.station({ free: assist.hands });

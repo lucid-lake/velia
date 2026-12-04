@@ -200,15 +200,13 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   let handN = 0;   // frames with a hand on the helm, a sheet or a winch (B.handCount)
   let holdHeading = heading0, sinceHand = Infinity, loadN = 0, pullRate = winchRate(0, trimRates?.winch ?? WINCH);
   const input = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
-  // Pro (DRV-3): the boat knows it (the let-fly hand-off, the pilot's course); the page's Pro switch sets it (ui/sail.js setPro)
-  let pro = false;
   // round 2 (owner, 2026-11-21): the crew flies the gennaker (gennakerCrew.js); Pro's hands too. gkCtx: the page's
   // Setup row and race (B.gennakerCrew); gkHold: R or F held at the sheet's end (s); a hand's call goes to the crew this frame
   const sloop = (vessel.craft ?? 'sloop') === 'sloop';
   let gkCrew = createGennakerCrew(), gkHoldF = 0, gkHoldR = 0;
   // The take-over (owner, 2026-11-21: "if assist on, and user do nothing we do auto crew; however if user start using WS RF it should
   // always take over, let user see the feedback"): with crew trim on, the crew trims until the player's first W/S (the main, and the
-  // gennaker while it flies) or R/F in Pro (the flying headsail). From that press the sheet is the player's: no hand-back on any idle
+  // gennaker while it flies) or R/F (the flying headsail). From that press the sheet is the player's: no hand-back on any idle
   // time (the crew's net is off for it). Handed back only by a fresh start (B.place: Start again, a birthplace pick, a race's start).
   // onTakeOver(which) hears the first press ('main' | 'head') for the skipper's one line.
   // The four trims (the traveller, the twist, the backstay, the jib lead) keep the same rule, each on its own: the crew's (ctl null)
@@ -222,7 +220,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const handMain = () => !assists.crewTrim || owned.main;
   const gkCtx = { mode: 'auto', race: false, card: false };   // card: the home card is up (the first sail has not begun: the crew's clocks wait)
   // the beginner's tack carry (DRV-5, v1's controllers/sail.js TackCarry): a tack let go mid-turn is kept through, the crew
-  // backs the jib when it slows; keep: the way to keep turning (the hint's line); off in Pro, at anchor and without autoTrim
+  // backs the jib when it slows; keep: the way to keep turning (the hint's line); off at anchor and without autoTrim. Pro on or off
+  // sails the same boat: the carry, the pilot's course and the let-fly hand-off read no Pro (Pro only shows the panel and the dial)
   let carry = new TackCarry(), carryJib = false, carryKeep = 0, freeHeld = false;
   // M4: the helm station's hands (v2/ui/station.js), as src/controllers/sail.js reads them: the wheel in the hand (a rudder
   // command, null when not held), the Tack button's assist (ext), each winch's change since the last frame (rad, + = in) and
@@ -259,7 +258,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const shoal = assists.shoal && !B.pilotHolds ? assists.shoal(dt, { steering: !!(steer || onHelm), windFrom: s.heading + (s.trueWind?.angle ?? 0) }) : null;
     if (shoal?.release && assists.pilot) holdHeading = s.heading;
     const fr = station.free;
-    const co = carry.update(dt, { steer: steer || (onHelm ? station.helm : 0), twa: s.trueWind?.angle ?? 0, sog: s.sog ?? 0, yawRate: s.yawRate ?? 0, enabled: !pro && !B.sea?.held && ctl.autoTrim !== false && !fr });
+    const co = carry.update(dt, { steer: steer || (onHelm ? station.helm : 0), twa: s.trueWind?.angle ?? 0, sog: s.sog ?? 0, yawRate: s.yawRate ?? 0, enabled: !B.sea?.held && ctl.autoTrim !== false && !fr });
     if (co.jibSide) { ctl.jibSide = co.jibSide; carryJib = true; } else if (carryJib) { ctl.jibSide = 0; carryJib = false; }   // the crew backs the jib, then lets it draw
     // FREE (v2/ui/assist.js): the crew backs the jib and the main by hand and the helm is the manoeuvre's; let go, they draw again
     if (fr) { ctl.jibSide = fr.jibSide ?? 0; ctl.jibBack = fr.jibBack ?? 0; ctl.mainBack = fr.mainBack ?? 0; ctl.pivot = fr.pivot ?? 0; freeHeld = true; }
@@ -274,7 +273,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     else if (co.helm != null) { ctl.rudder += (co.helm - ctl.rudder) * Math.min(1, dt / HELM.tau); holdHeading = null; }   // the tack let go mid-turn: kept through
     else if (fly.any) { ctl.rudder += (0 - ctl.rudder) * Math.min(1, dt / 0.4); holdHeading = null; }   // a sheet let fly: the helm let go, she rounds up and stops
     else if (assists.pilot) {   // steady hands (ui/steadyHands.js; AUTO's hold too): the heading she had when the hand let go
-      if (holdHeading == null) { const h = pro ? s.heading : s.heading + clamp((s.yawRate ?? 0) * STEADY_LEAD_S, -STEADY_LEAD_MAX, STEADY_LEAD_MAX); holdHeading = pro ? h : pilotHeading(h, (s.trueWind?.angle ?? 0) - (h - s.heading), s.trueWind?.speed ?? 0); pilot.i = 0; }   // where her swing would settle: the heading she had, not an overshoot back to it
+      if (holdHeading == null) { const h = s.heading + clamp((s.yawRate ?? 0) * STEADY_LEAD_S, -STEADY_LEAD_MAX, STEADY_LEAD_MAX); holdHeading = pilotHeading(h, (s.trueWind?.angle ?? 0) - (h - s.heading), s.trueWind?.speed ?? 0); pilot.i = 0; }   // where her swing would settle: the heading she had, not an overshoot back to it
       const want = pilot.toHeading(s, holdHeading, dt), w = Math.min(1, sinceHand / STEADY_RAMP_S);   // its grip eases in over STEADY_RAMP_S after a hand let go
       ctl.rudder = w >= 1 ? want : ctl.rudder + (want - ctl.rudder) * Math.min(1, w + dt / STEADY_RAMP_S);
     }
@@ -288,7 +287,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const jibKeys = gkHead ? 0 : rf;
     const jibDir0 = clamp(station.jibHold + jibKeys, -1, 1), jr0 = jibTrimRange(s);
     gennakerHands(dt, s, rf, gkHead, jr0);
-    const io = (toggles = {}) => ({ ctl, hand, handOn: handMain(), pro, state: s, pullRate, jr: jr0, toggles });   // v1's flyIO: handOn
+    const io = (toggles = {}) => ({ ctl, hand, handOn: handMain(), state: s, pullRate, jr: jr0, toggles });   // v1's flyIO: handOn; no pro, so LetFly's crew hand-off for everyone (v1 passes its own Pro)
     const inp = { pull, mainNow: station.main, mainHold: station.mainHold, jibDir: jibDir0, jibNow: station.jib, jibHold: station.jibHold };
     fly.before(dt, io(station.fly), inp); station.fly = { main: false, jib: false };
     if (assists.crewTrim && !owned.main && (pull || station.main)) takeOver('main', s);
@@ -388,8 +387,6 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     get fly() { return fly; }, get free() { return { main: !!fly.free?.main, jib: !!fly.free?.jib }; },
     station(o) { if ('free' in o) station.free = o.free ?? null; if (o.fly) station.fly = { main: station.fly.main || !!o.fly.main, jib: station.fly.jib || !!o.fly.jib }; if ('helm' in o) station.helm = o.helm; if ('ext' in o) station.ext = o.ext; station.main += o.main ?? 0; station.jib += o.jib ?? 0; station.mainHold = o.mainHold ?? 0; station.jibHold = o.jibHold ?? 0; return station; },
     input(o) { if (o.steer != null) input.steer = o.steer; if (o.pull != null) input.pull = o.pull; input.orbit = o.orbit ?? null; input.zoom = o.zoom ?? 0; if ('trim' in o) input.trim = o.trim ?? null; return input; },
-    // Pro on the boat (DRV-3): the let-fly hand-off and the pilot's course read it
-    get pro() { return pro; }, set pro(on) { pro = !!on; },
     // K1 (?knockdown=1): the knockdown watch's state ({ on, active, count, warnT, t, leadS, events … }) and its two hooks
     get knockdown() { return kd.state; }, onKnockdown: null, onKnockdownWarn: null,
     // K2: the knockdown's look this frame ({ k, mix, flog, wild, cam, cut }: v2/sim/knockdownFx.js); onKdCut(): the Helm view passed 45°

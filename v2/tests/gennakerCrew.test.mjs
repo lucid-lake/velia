@@ -114,7 +114,7 @@ test('on the boat: the crew hoists on a broad reach and says it once; no flight 
 });
 
 test('on the boat, Pro: F held 1 s at the jib\'s full ease hoists; R/F then trim the gennaker\'s own sheet; R held 1 s at its full trim douses', () => {
-  const B = boat({ heading: 120 }); B.gennakerCrew = { mode: 'off' }; B.pro = true;
+  const B = boat({ heading: 120 }); B.gennakerCrew = { mode: 'off' };
   let held = 0; while (!B.gennakerUp && held < 15) { step(B, 0.1, new Set(['KeyF'])); held += 0.1; }   // eases the jib to its end, then the hold
   assert.equal(B.gennakerUp, true, 'F held at full ease: hoisted');
   assert.ok(B.gennakerCrew.abaft >= 0 && held > GK_HAND_S, `after the ease and ${GK_HAND_S} s at its end (${held.toFixed(1)} s held)`);
@@ -132,7 +132,7 @@ test('on the boat, Pro: F held 1 s at the jib\'s full ease hoists; R/F then trim
   step(B, GENNAKER.douseS + 1);
   assert.equal(B.state.gk.sock, 0); assert.equal(B.ctl.gkTrim, null, 'stowed: the jib\'s winch again');
   // a short press never hoists, and basic's R/F are nobody's
-  const C = boat({ heading: 120 }); C.gennakerCrew = { mode: 'off' }; C.pro = true;
+  const C = boat({ heading: 120 }); C.gennakerCrew = { mode: 'off' };
   let n = 0; while (C.gennakerCrew.holdF === 0 && n++ < 200) step(C, 0.1, new Set(['KeyF']));
   step(C, 0.5, new Set(['KeyF'])); step(C, 2);
   assert.equal(C.gennakerUp, false, 'half a second at the end: nothing');
@@ -141,7 +141,7 @@ test('on the boat, Pro: F held 1 s at the jib\'s full ease hoists; R/F then trim
 });
 
 test('on the boat: a Pro douse holds against the auto crew until she heads up past 85° and bears away', () => {
-  const B = boat({ heading: 130 }); B.pro = true;
+  const B = boat({ heading: 130 });
   step(B, GK_CREW.hoistS + GENNAKER.hoistS + 2);
   assert.equal(B.state.gk.phase, 'flying');
   step(B, 8, new Set(['KeyR']));
@@ -212,7 +212,7 @@ test('downwind under the gennaker, W/S move the boom in every mode, and the genn
 
 // owner, 2026-11-21: "if assist on, and user do nothing we do auto crew; however if user start using WS RF it should always take over,
 // let user see the feedback". The take-over per sheet, no hand-back on any idle time, handed back by Setup's switch or a fresh start
-test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/F in Pro takes the headsail; a fresh start hands back', () => {
+test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/F takes the headsail; a fresh start hands back', () => {
   const B = createBoatSim({ water: flat, heightAt: null, wind: steady(15 * KN, 0), start: { x: 0, z: 0, headingDeg: 140, speed: 4 }, flags: { gennaker: '1' } });
   B.assists.crewTrim = true; const said = [];
   B.onTakeOver = (w) => said.push(w);
@@ -229,8 +229,8 @@ test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/
   hold(120, 0);
   assert.ok(Math.abs(B.ctl.sheet - sheetW) < 1e-9 && B.ctl.gkHand === gW, 'two minutes idle: no hand-back, the sheets stay where the player left them');
   assert.equal(B.owned.head, false, 'W/S take the main, not the headsail');
-  B.pro = true; hold(0.3, 0, new Set(['KeyR']));
-  assert.equal(B.owned.head, true, 'R in Pro takes the flying headsail'); assert.deepEqual(said, ['main', 'head']);
+  hold(0.3, 0, new Set(['KeyR']));
+  assert.equal(B.owned.head, true, 'R takes the flying headsail'); assert.deepEqual(said, ['main', 'head']);
   B.handBack(); hold(1, 0);
   assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }); assert.equal(B.ctl.sheet, null, 'Setup\'s switch: the crew trims again');
   hold(0.1, -1); assert.equal(B.owned.main, true);
