@@ -174,10 +174,8 @@ import { markCardLive } from './ui/loadReportDoor.js';
 import { reducedNow } from './sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
 import { createMenuDrift } from './ui/menuDrift.js';   // step D1: the Menu card's camera drift over the live lake
 import { createSetupView, setupShift } from './ui/setupView.js';   // Setup over the live lake: the boat beside the card
-import { installFocusStack, forBase } from '../src/ui/focusStack.js';   // one input focus stack: which layer has the keys and the pointer
-
+import { installFocusStack, forBase } from '../src/ui/focusStack.js'; const focus = installFocusStack({ win: globalThis });   // the input focus stack, first, so its capture listeners run before all others
 lmEnd('main');   // the engine's chunk and its imports are fetched and run (start.js began the span)
-const focus = installFocusStack({ win: globalThis });   // first: its capture listeners run before every other key and press listener
 const errors = [];
 const hook = createHook({ errors });
 let viewOpened = false;   // the first view open (firstViewOpen: the loading card's ready); the fireworks' idle build waits for it
