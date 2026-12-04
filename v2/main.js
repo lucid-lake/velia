@@ -513,7 +513,8 @@ async function boot() {
   tshadow.addCaster(harbourR.shadowCaster);
   // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
   // they ride the drawn water, the buoy boats lie to the wind
-  const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns') }));
+  const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
+    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's shade on the bed
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
@@ -728,6 +729,7 @@ async function boot() {
     if ((race || raceProps?.active || raceProps?.stats.lake) && PG.regatta) raceProps?.draw(pass, c); // Regatta: the committee boat, the pin, the marks, the computer boats (opaque, before the water); U15: Sail's practice marks
     plugins.run('scene.solid3', pass, c, S);                 // the glass boat: the pontoon, the kayaks' rims and seats, her paddlers (opaque, before the water)
     if (L.water) water.draw(pass, c, terrain.heightsBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
+    if (L.water && L.towns && !regatta?.on && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
     plugins.run('scene.water', pass, c, S);                  // birds: the low birds' soft shadows on the water; the glass boat's mirror in the surface (its Fresnel share: Tessie's way)
     if (boatR && L.boat && L.water && B && !uw) boatR.drawMirror(pass, c, { eye, helm: Math.hypot(eye[0] - B.state.x, eye[2] - B.state.z) < 7 });
     plugins.run('scene.mirror', pass, c, S);   // the kayakers' mirrors, then Tessie's (and the mist of her big splashes)   // the boats' mirrors: the player (her sails only from on board), the near rivals and the lake's boats
