@@ -109,3 +109,31 @@ test('the keys: wants() claims a pan key while the map is on (for the menu\'s ke
   assert.ok(h.wants(ev('keyup', 'KeyD')), 'the release of a held key is ours');
   open = false; assert.ok(!h.wants(ev('keydown', 'KeyW')), 'the map off (the cockpit dial): the helm\'s');
 });
+
+test('the widest zoom is the lesser of the whole lake and the zoom at which the drawn ground fills the box: no band on a phone, a desktop unchanged', () => {
+  const B = EXTENT.box, fillOf = (w, h, c) => Math.min((c.x1 - c.x0) / w, (c.z1 - c.z0) / h);
+  for (const [tier, bake, fade, boxes] of [['phone', WIDE_BAKE.phone.box, WIDE.fadeM, [[611, 228, 0], [844, 390, 0], [667, 375, 0]]], ['full', FAR_BAKE.full.box, FAR.fadeM, [[1280, 720, 300], [1920, 1080, 300]]]]) {
+    const cover = coverBox(bake, fade);
+    for (const [w, h, left] of boxes) {
+      const insets = { left }, size = left ? 'menu' : 'card', free = w - left;
+      const bare = zoomRange(w, h, size, B, insets), r = zoomRange(w, h, size, B, insets, cover);
+      assert.ok(Math.abs(r.max - Math.min(bare.max, fillOf(free, h, cover))) < 1e-9, `${tier} ${w}x${h}: min(whole-lake fit, coverage fill)`);
+      const cv = chartView({ ...clampView({ cx: 6000, cz: -2000, mpp: r.max }, { w, h, size, insets, pan: cover }), w, h });
+      const [x0] = cv.toWorld(left, 0), [x1] = cv.toWorld(w, h);
+      assert.ok(x0 >= cover.x0 - 1e-6 && x1 <= cover.x1 + 1e-6, `${tier} ${w}x${h}: the widest view lies inside the drawn ground, east and west`);
+      if (tier === 'full') assert.equal(r.max, bare.max, `${w}x${h}: desktop and tablet keep the whole-lake fit`);
+      else assert.ok(r.max < bare.max, `${w}x${h}: a phone zooms in past the whole lake`);
+    }
+  }
+});
+
+test('the card frame: starts too wide for the drawn ground open at the widest zoom, centred on the chosen start', async () => {
+  const { frameBirthplaces } = await import('../ui/chart/chartModel.js');
+  const cover = coverBox(WIDE_BAKE.phone.box, WIDE.fadeM), w = 613, h = 230, range = { min: 2.5, max: Math.min(20, zoomRange(w, h, 'card', undefined, {}, cover).max) };
+  const list = [{ x: 210, z: 50 }, { x: 800, z: -910 }, { x: 12000, z: -2000 }];   // the third is 12 km off: the frame wants about 27 m/px, a range's widest 20 holds less
+  const f = frameBirthplaces(list, { w, h, size: 'card', card: true, near: { x: 210, z: 50 }, range });
+  assert.equal(f.mpp, range.max, 'the widest zoom');
+  assert.ok(Math.abs(f.center.z - 50) < (h / 2) * f.mpp, 'on the chosen start, as far as the margins allow');
+  const two = frameBirthplaces(list.slice(0, 2), { w, h, size: 'card', card: true, near: { x: 210, z: 50 }, range });
+  assert.ok(two.mpp < range.max, 'two near starts frame closer than the widest');
+});

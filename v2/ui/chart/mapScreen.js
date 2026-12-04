@@ -18,7 +18,7 @@
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, chartActions, CHART_TIMING } from './liveChart.js';
-import { centreFor, zoomRange, frameBirthplaces } from './chartModel.js';
+import { centreFor, frameBirthplaces } from './chartModel.js';
 import { mountPanelPlan, DEEP_M } from './panelPlan.js';
 import { LENSES, lensOf, frameBox } from './chartLenses.js';   // the activity's lens: picking one glides the chart to its frame
 
@@ -88,7 +88,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function frameOf(L = chart.lens) {
     if (!L?.frame) return fitPins();
     const { w, h, size } = chart.state;
-    return frameBox(L.frame, { w, h, insets: insets(), range: zoomRange(w, h, size, undefined, insets()) });
+    return frameBox(L.frame, { w, h, insets: insets(), range: chart.range() });
   }
   // the activity picked: the chart takes its lens; at the entrance it glides to the lens's frame (0.9 s; a cut with reduced motion, the
   // chart's own glide). The page opens on Sail and nothing glides on load; a quiet pick (the play's swap) only sets the lens
@@ -104,7 +104,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   }
   function fitPins() {
     const { w, h, size } = chart.state, list = bp()?.list?.() ?? [], cur = list.find((r) => r.id === bp()?.current) ?? list.find((r) => r.id === bp()?.chosen) ?? null;
-    return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur });
+    return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur, range: chart.range() });
   }
   function toEntrance() {
     entrance = true;
@@ -126,7 +126,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function centreOnBoat(animate) {
     const b = me(), w = chart.state.w, h = chart.state.h;
     if (!b || !w) { const v = frameOf(); if (v) chart.setView({ ...v, animate: false }); return; }
-    const { min, max } = zoomRange(w, h, chart.state.size), mpp = clamp(lastMpp, min ?? 1.2, max ?? 6.5), c = centreFor(b.x, b.z, mpp, insets());
+    const { min, max } = chart.range(), mpp = clamp(lastMpp, min ?? 1.2, max ?? 6.5), c = centreFor(b.x, b.z, mpp, insets());
     chart.setView({ center: { x: c.cx, z: c.cz }, mpp, animate: false });
     chart.recentre();   // follows her from here (the chip returns after a pan); she is already where the glide ends: nothing moves
   }

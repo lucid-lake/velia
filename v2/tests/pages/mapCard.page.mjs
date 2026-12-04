@@ -13,6 +13,10 @@
 // Run by `npm run test:pages:v2 -- mapCard` (LAKESHORE_BASE set), or node v2/tests/pages/mapCard.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
+import { coverBox } from '../../ui/chart/chartModel.js';
+import { WIDE } from '../../ui/chart/ground.js';
+import { WIDE_BAKE } from '../../ui/chart/sheetData.js';
+const PHONE_COVER = coverBox(WIDE_BAKE.phone.box, WIDE.fadeM);   // the ground a phone draws (the far ground less its fade, the extent north and south)
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -413,6 +417,25 @@ for (const [w, h] of [[844, 390], [667, 375]]) {
   check(col.order === 'depth,marks,wind,services' && col.inside && (firstGone < 0 || col.gone.slice(firstGone).every(Boolean)), `${w}×${h}: the layer column fits the box, toggles leaving from the bottom, Services first; any left inside the box (${JSON.stringify(col)})`);
   const pins = s.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace, Off Ski Run clear of the box's right column (layers, + and −); Zephyr Cove past the framed four
   check(pins.length === 4 && pins.every((p) => NEAR.includes(p.id)) && pins.every((p) => p.px >= 0 && p.px <= box.w - 56 && p.py >= 0 && p.py <= box.h), `${w}×${h}: the four near pins are in the box, clear of its buttons (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
+  // the widest zoom is the one at which the drawn ground fills the box (2026-12-04): no sand band on any side, the opening view on the chosen start
+  {
+    const { ctx: c2, page: pg } = await open(phone(w, h), BAY);   // its own page: the probes move the view
+    const probe = (view) => pg.evaluate(([v, E]) => { const c = window.__velia.m4.ui.services.get('liveChart'), r = document.querySelector('.lk-livechart canvas').getBoundingClientRect(), cz = (E.z0 + E.z1) / 2, cx = (E.x0 + E.x1) / 2;
+      if (v) { c.setView({ center: v === 'north' ? { x: cx, z: E.z0 } : v === 'south' ? { x: cx, z: E.z1 } : { x: cx, z: cz }, mpp: 1e6, animate: false }); }
+      const w = c.toClient(E.x0, cz).x - r.left, e = c.toClient(E.x1, cz).x - r.left, n = c.toClient(cx, E.z0).y - r.top, so = c.toClient(cx, E.z1).y - r.top;
+      return { w, e, n, so, bw: r.width, bh: r.height, mpp: c.state.zoom.max }; }, [view, PHONE_COVER]);
+    const o = await probe(null), st = await pinAt(pg, 'fannette'), br = await rect(pg, '.lk-livechart');
+    check(o.w <= 0.5 && o.e >= o.bw - 0.5, `${w}×${h}: at the opening view the drawn ground reaches both sides of the box, no sand band (west ${o.w.toFixed(1)}, east ${(o.bw - o.e).toFixed(1)} px in)`);
+    check(st.x - br.l >= 0 && st.x - br.l <= br.w - 56 && st.y - br.t >= 0 && st.y - br.t <= br.h, `${w}×${h}: the opening view holds the chosen start, clear of the box's buttons (${(st.x - br.l) | 0}, ${(st.y - br.t) | 0} in ${br.w | 0}×${br.h | 0})`);
+    if (SHOTS) await pg.screenshot({ path: `${SHOTS}/${w}x${h}-opening.png` });
+    const wide = await probe('wide'); if (SHOTS) await pg.screenshot({ path: `${SHOTS}/${w}x${h}-widest.png` });
+    const nth = await probe('north'); if (SHOTS) await pg.screenshot({ path: `${SHOTS}/${w}x${h}-north.png` });
+    const sth = await probe('south');
+    check(wide.w <= 0.5 && wide.e >= wide.bw - 0.5 && wide.mpp > 40 && wide.mpp < 160, `${w}×${h}: the widest zoom (${wide.mpp.toFixed(1)} m/px) fills the box with the drawn ground`);
+    check(nth.n <= 0.5 && nth.w <= 0.5 && nth.e >= nth.bw - 0.5, `${w}×${h}: panned to the north end the ground still fills the box (top edge at ${nth.n.toFixed(1)} px)`);
+    check(sth.so >= sth.bh - 0.5 && sth.w <= 0.5 && sth.e >= sth.bw - 0.5, `${w}×${h}: panned to the south end the ground still fills the box (bottom edge at ${(sth.bh - sth.so).toFixed(1)} px in)`);
+    await c2.close();
+  }
   // a pin then Sail (two taps); the first visit's one tap is checked on desktop and below
   const at = await pinAt(page, 'narrows');
   await page.touchscreen.tap(at.x, at.y); await page.waitForTimeout(500);
