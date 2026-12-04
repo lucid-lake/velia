@@ -51,7 +51,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The nav column (2026-11-13: ui/nav.js, ui/sail.js) | `ui.md` |
 | The passage plan (2026-11-14: ui/plan.js, ui/planChart.js, ui/planChart.bin, ui/sail.js) | `ui.md` |
 | The front door (2026-11-13: ui/loading.js, ui/noReel.js, ui/frontPlan.js, ui/front.js, ui/settingsStore.js) | `ui.md` |
-| The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs) | `ui.md` |
+| The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/bootFail.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs) | `ui.md` |
 | Cruise (BACKLOG-v2 #11, 2026-11-14: cruise/*, a chunk of its own) | `cruise.md` |
 | The map moves at its edge (2026-11-28: ui/chart/edgePan.js, liveChart.js, mapUx.js) | `plan.md` |
 | Sail here from the chart (2026-11-25: ui/chart/liveChart.js, ui/sail.js, ui/chart/mapBoat.js) | `plan.md` |

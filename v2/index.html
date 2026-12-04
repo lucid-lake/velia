@@ -1188,6 +1188,8 @@ html[data-hand=touch] #lk-load .lk-cond .cells button,html[data-hand=touch] #lk-
     #nogpu .gate-works li { margin: 2px 0; }
     #nogpu small { display: block; margin-top: 14px; opacity: 0.6; font-size: 12px; overflow-wrap: anywhere; }
     #nogpu[data-kind=failed] .gate-works { display: none; }
+    #nogpu button.gate-go { width: 100%; cursor: pointer; }
+    #nogpu button.gate-go[hidden] { display: none; }
     /* the sea-sickness watermark on the loading screen: small, low contrast, no box; at the foot, centred, clear of the voyage
        bar and the mark; on every load while the loading screen is up (data-state=company), gone with it */
     #lk-sea { position: fixed; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 2.2vh); transform: translateX(-50%); z-index: 2147482000;
@@ -1222,6 +1224,7 @@ html[data-hand=touch] #lk-load .lk-cond .cells button,html[data-hand=touch] #lk-
       <p class="gate-by">by Lucid Lake Studio</p>
       <h1 id="nogpu-h" data-head>This browser can’t draw the lake</h1>
       <p data-msg>Velia draws the lake with WebGPU, the web’s new graphics engine. This browser doesn’t have it yet.</p>
+      <button class="gate-go" type="button" data-reload hidden>Reload</button>
       <a class="gate-go" href="/classic/" data-classic>Play the classic version</a>
       <p class="gate-go-n">The classic Velia runs in more browsers.</p>
       <div class="gate-works">
