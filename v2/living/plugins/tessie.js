@@ -1,5 +1,4 @@
 // Tessie's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
-import { pageSettings } from '../../ui/settingsStore.js';   // her sound's switches
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { DEG } from '../../engine/math.js';
 
@@ -109,7 +108,7 @@ export const TESSIE = {
       return playedTessie(side.play, t);   // the switch adds it to the played seam as 'tessie'
       });
     },
-    audio: (t, c, audio) => t.setAudio(audio, pageSettings()),   // her synthesised breath, water and splashes (living/tessie-sound.js)
+    audio: (t, c, audio) => t.setAudio(audio),   // her synthesised breath, water and splashes (living/tessie-sound.js)
     'sim.tessie': (t, c, dt) => t.step(dt, c.kView(), c.Q.level),
   },
   prime: { stage: 'tessie', paths: ['capture', 'filmui'], run: (t, c) => t.prime(c.kView()) },   // a capture only with ?tessie=

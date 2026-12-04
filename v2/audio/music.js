@@ -18,7 +18,7 @@
 //   music.player                              // what the top bar's Music drives (the beds in Sail, the playlist in Cruise)
 //   music.setMode('cruise' | 'sail', { finish })   // Cruise's music (v2/notes/audio.md § The music: the API for Cruise)
 //   music.core                                // v1's audio contract for v1's players: attach(fn, bus), claimMusic, yieldMusic, duck, …
-//   music.setPick('shuffle' | 'time')         // Setup › Sound › music (v2/ui/musicRow.js): the shuffle (default) or the beds by time of day
+//   music.setPick('shuffle' | 'time')         // the shuffle (the page's pick) or the beds by time of day
 //   music.pace({ pieceS })                    // a page test's fast clock: each shuffled piece cut at pieceS
 //
 // Shuffle (owner, 2026-11-14; v2/audio/shuffle.js): in Sail the pieces come from a seeded deck (all ten before any again, never the A
@@ -30,7 +30,7 @@ import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { decodeFile, streamFile, sourceFor, streamsMusic } from '../../src/audioFormat.js';
 import { songTitle, createBedMusic } from '../../src/musicControl.js';
 import { createMusic as createPlaylist, BEDS as CRUISE_BEDS } from '../../src/modes/chill/music.js';
-import { ShuffleScheduler, SHUFFLE, loadPick, pageStore, trackGain } from './shuffle.js';
+import { ShuffleScheduler, SHUFFLE, trackGain } from './shuffle.js';
 import { createShufflePlaylist } from './playlist.js';
 
 export const MODES = Object.freeze(['sail', 'cruise']);
@@ -50,19 +50,19 @@ export const MUSIC_FILES = Object.freeze([...new Set([...Object.values(SAIL_BEDS
 
 // audio: { ready: Promise<{ ctx, master }>, start(), master } (engine/audio.js; an offline render passes its own)
 // stream: play the pieces through media elements (default: src/audioFormat.js streamsMusic(): v2's live page sets it on)
-// pick: 'shuffle' | 'time' (default: the stored choice, loadPick(pickStore), else Shuffle); race: () => a race is on (main.js)
-export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed, base = '/audio/', stream = null, fetchFn = (u) => fetch(u), scheduler = null, setTimer, pick = null, pickStore = pageStore(), race = () => false, after = null } = {}) {   // after(): a promise the pieces' fetches wait for (feat/audio-defer: the beds' first files; null: none)
+// pick: 'shuffle' | 'time' (default: Shuffle; 'time' is the page tests' and captures' ?musicpick=time); race: () => a race is on (main.js)
+export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed, base = '/audio/', stream = null, fetchFn = (u) => fetch(u), scheduler = null, setTimer, pick = null, race = () => false, after = null } = {}) {   // after(): a promise the pieces' fetches wait for (feat/audio-defer: the beds' first files; null: none)
   const beds = sailBeds(base);
   const sched = scheduler ?? new BedScheduler({ seed, pieceSeed: musicSeed, pools: beds });
   const shuffle = new ShuffleScheduler({ seed: musicSeed, pieces: libraryPieces(base) });
-  let pickNow = SHUFFLE.picks.includes(pick) ? pick : loadPick(pickStore), capS = Infinity;
+  let pickNow = SHUFFLE.picks.includes(pick) ? pick : SHUFFLE.pick, capS = Infinity;
   const raceOn = () => { try { return !!race(); } catch { return false; } };
   const shuffling = () => pickNow === 'shuffle' && !raceOn();
   const active = () => (shuffling() ? shuffle : sched);
   const now = () => ctx?.currentTime ?? 0;   // the shuffle's clock: the audio's, real seconds
   let ctx = null, master = null, duckNode = null, duckDb = 0, lastT = 0, lastState = {}, muted = settings ? settings.get('sound') === false : false;
   let held = false, musicVol = 1, songSeq = 0, song = null, bedGen = 0, owner = null, mode = 'sail', playlist = null, arrivePending = false;
-  const buses = {}, busOn = { music: settings ? settings.get('music') !== false : true, effects: settings ? settings.get('effects') !== false : true };
+  const buses = {}, busOn = { music: true, effects: true };   // both buses on (no Setup switch; setBus is the bus API's own)
   const attached = [], bedBufs = {}, bedNodes = [], log = [], played = new WeakSet(), follows = [];
   const loads = { streamed: 0, decoded: 0, errors: 0, skipped: 0 };
   const streaming = () => (stream ?? streamsMusic());
@@ -201,7 +201,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     return c;
   }
   function vista(t, place) { if (held || !bedsOwn() || shuffling()) return null; const c = sched.vista(t, place); if (c) cue(c); return c; }
-  // Setup › Sound › music: the pick changes from the next piece on (the one playing plays out)
+  // the pick changes from the next piece on (the one playing plays out)
   function setPick(p) {
     if (!SHUFFLE.picks.includes(p) || p === pickNow) return pickNow;
     pickNow = p;
@@ -237,11 +237,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
   }
   function attach(fn, bus = 'effects') { attached.push([fn, bus]); if (ctx) fn({ ctx, master: busFor(bus) }); }
 
-  if (settings) settings.on?.((k, v) => {
-    if (k === 'sound') setMuted(v === false);
-    else if (k === 'music') setBus('music', v !== false);
-    else if (k === 'effects') setBus('effects', v !== false);
-  });
+  if (settings) settings.on?.((k, v) => { if (k === 'sound') setMuted(v === false); });
 
   // v1's audio contract (src/audio.js createAudio's api, the parts v1's players read)
   const core = {
@@ -299,16 +295,15 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
 // The fireworks' audio door before the music exists (v2/living/fireworksPlugin.js is built before the page's sound): v1's attach
 // contract, queued until bind(music) (main.js), then forwarded to the music's core: one context, one music bus with one owner.
 export function createLateCore() {
-  let core = null, music = null, settings = null;
+  let core = null, music = null;
   const waiting = [];
   return {
-    bind(m, s = null) { music = m; core = m.core; settings = s; for (const [fn, bus] of waiting.splice(0)) core.attach(fn, bus); return this; },
+    bind(m) { music = m; core = m.core; for (const [fn, bus] of waiting.splice(0)) core.attach(fn, bus); return this; },
     attach(fn, bus = 'effects') { if (core) core.attach(fn, bus); else waiting.push([fn, bus]); },
     claimMusic(p, s) { return core?.claimMusic(p, s) ?? false; },
     yieldMusic(p) { core?.yieldMusic(p); },
     start() { core?.start(); },
     get state() { return core?.state ?? 'none'; },
-    radioOn: () => settings?.get?.('boatRadio') === true,
     mode: () => music?.mode ?? 'sail',
   };
 }

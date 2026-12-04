@@ -31,7 +31,7 @@ export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, distMin
 // the flat controls' close pose (a phone): the desk's close pose
 export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
 // The Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed"): Close
-// (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by Setup › Screen › Boat camera (ui/boatCamRow.js) or ?boatcam=far.
+// (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:
 // the race's own cameras are overlays on it, regatta/raceCamera.js); Cruise keeps v1's pose (followPose('cruise')).
 // The marina view (2026-11-28: the sail-out's chase came in to 5.7 m of her and the crew went; the boat and her crew must read
@@ -254,11 +254,10 @@ export function guardPose(c, centre, G = CAM_GUARD) {
   const u = d > 1e-6 ? [dx / d, dy / d, dz / d] : [0, 0.25, 0.97], m = G.minM - d;
   return { ...c, pos: [c.pos[0] + u[0] * m, c.pos[1] + u[1] * m, c.pos[2] + u[2] * m], target: [c.target[0] + u[0] * m, c.target[1] + u[1] * m, c.target[2] + u[2] * m] };
 }
-export const BOAT_CAMS = Object.freeze(['close', 'far']);
-export const BOAT_CAM_DEFAULT = 'close';
-export function boatCamMode({ flag = null, stored = null } = {}) {
+const BOAT_CAMS = Object.freeze(['close', 'far']);
+const BOAT_CAM_DEFAULT = 'close';
+export function boatCamMode({ flag = null } = {}) {
   if (BOAT_CAMS.includes(flag)) return flag;
-  if (BOAT_CAMS.includes(stored)) return stored;
   return BOAT_CAM_DEFAULT;
 }
 export const boatViewPose = (mode, flat = false) => (mode === 'far' ? (flat ? BOAT_VIEW_FLAT : BOAT_VIEW) : (flat ? BOAT_VIEW_FLAT_CLOSE : BOAT_VIEW_CLOSE));

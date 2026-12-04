@@ -175,7 +175,6 @@ export function installRaceLoop(R) {
       if (live && !R.hand && !loadLevel(store).chosen) R.ui?.picker(true);   // the URL's first race: the level, never blocking (Beginner meanwhile)
       R.maybeFly();
     }
-    if (live) globalThis.addEventListener?.('velia:regatta-level', R.heard);   // Setup's race level row
     onMode('regatta');
     return R.api;
   }
@@ -190,7 +189,6 @@ export function installRaceLoop(R) {
     if (B.driven) B.drive(null);
     if (R.env && R.pageWind) R.env.windAt = R.pageWind;
     unpinWind();
-    globalThis.removeEventListener?.('velia:regatta-level', R.heard);
     if (windField.pattern) windField.pattern = null; R.pattern = null;   // the lake's own shifts again
     lines.setActive(false); props.setActive(false); boat?.setRivals(0); sailHud?.leave?.(); if (B.ctl) B.ctl.jibFree = false; lodN.near = lodN.mid = lodN.far = 0;
     R.ui?.dispose(); R.ui = null; R.hub?.dispose(); R.hub = null; R.hubOpen = false; stats.hub = false;

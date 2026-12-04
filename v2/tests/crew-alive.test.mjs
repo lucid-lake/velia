@@ -127,7 +127,7 @@ test('the jib sheet: she holds the tail on the high side; an ease runs her hand 
 
 test('a gust in the real sim: the boat\'s crew trim eases the jib and her hand eases it, within 4 s of the gust', () => {
   const w = new WindField({ seed: 1, base: { dirDeg: 0, speedMs: 6 }, gust: { strength: 0 }, shift: { deg: 0 } });
-  const B = createBoatSim({ water: waterFor(() => 0), wind: w, start: { x: 0, z: 0, headingDeg: 45, speed: 3 } });
+  const B = createBoatSim({ water: waterFor(() => 0), wind: w, start: { x: 0, z: 0, headingDeg: 45, speed: 3 }, flags: { hand: '1' } });
   const C = createBoatCrew(), dt = 1 / 60;
   B.setGust({ inS: 20, peakKn: 18, riseS: 3, holdS: 6, fallS: 3 });
   const frame = () => { const s = B.state; return { heel: s.heel, pitch: s.pitch, boom: s.boomAngle, rudder: s.rudderAngle, heave: s.heave, u: s.u, yawRate: s.yawRate, jibSheet: s.jibSheet, jibFill: s.jibFill, awa: s.apparentWind.angle, aws: s.apparentWind.speed }; };

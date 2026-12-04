@@ -1,5 +1,5 @@
 // The keys panel (v2/ui/keyHelp.js) and H, a global of the focus stack (src/ui/focusStack.js): the context follows the top layer (the T
-// wheel only once drawn), every row is a Keys page row (ui/keyMap.js) whose keys really go to the layer the context names, at most seven
+// wheel only once drawn), every row is a Keys page row (ui/keyMap.js) whose keys really go to the layer the context names, at most eight
 // rows, the Pro row always there; a card with no keys of its own shows Esc; H reaches the panel over every stack and no layer ever sees it (no repeat, no chord, no pad's or
 // dock's key, never typed into a field); a press on the tab closes no card; the remembered state; the DOM's open, close and click.
 import test from 'node:test';
@@ -62,7 +62,7 @@ test('the T wheel: a quick T tap never shows the card rows; the drawn wheel does
   assert.equal(helpModel(['base', 'switchKey', 'tessie'], { played: true }).ctx, 'tessie', 'released on Tessie');
 });
 
-test('every row is a Keys page row: its caps and codes are that row\'s; at most seven rows a context', () => {
+test('every row is a Keys page row: its caps and codes are that row\'s; at most eight rows a context', () => {
   const byId = new Map(ALL_KEY_ROWS.map((r) => [r.id, r]));
   for (const [ctx, list] of Object.entries(KEY_PANEL)) {
     assert.ok(list.length <= HELP.maxRows, `${ctx}: ${list.length} rows`);
@@ -84,7 +84,7 @@ test('every row is a Keys page row: its caps and codes are that row\'s; at most 
 test('the boat\'s rows: W S, Space, C, then B, I, J, then the Pro row R F, shown with Pro off and on; the moments light B and I, J', () => {
   for (const pro of [false, true]) {
     const m = helpModel(['base'], { pro });
-    assert.deepEqual(m.rows.map((r) => `${r.word} ${r.caps.join(' ')}`), ['sails W S', 'tack SPC', 'view C ⇧C', 'binoculars B', 'engine I', 'anchor J', 'jib R F'], `pro ${pro}`);
+    assert.deepEqual(m.rows.map((r) => `${r.word} ${r.caps.join(' ')}`), ['sails W S', 'tack SPC', 'view C ⇧C', 'binoculars B', 'engine I', 'anchor J', 'moor M', 'jib R F'], `pro ${pro}`);
     assert.deepEqual(m.rows.filter((r) => r.gap).map((r) => r.id), ['bino', 'jib']);
     assert.deepEqual(m.rows.filter((r) => r.pro).map((r) => r.id), ['jib']);
   }

@@ -112,18 +112,16 @@ test('Cruise keeps v1\'s follow pose (its astern view and director), Sail gets t
 });
 
 // the Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed")
-test('the Boat camera: Close by default; ?boatcam=far and ?boatcam=close win over the stored choice; a bad value is ignored', () => {
+test('the Boat camera: Close by default; ?boatcam=far and ?boatcam=close; a bad value is ignored', () => {
   assert.equal(boatCamMode(), 'close');
-  assert.equal(boatCamMode({ stored: 'far' }), 'far');
-  assert.equal(boatCamMode({ stored: 'nope' }), 'close');
-  assert.equal(boatCamMode({ flag: 'far', stored: 'close' }), 'far');
-  assert.equal(boatCamMode({ flag: 'close', stored: 'far' }), 'close');
-  assert.equal(boatCamMode({ flag: 'x', stored: 'far' }), 'far');
+  assert.equal(boatCamMode({ flag: 'far' }), 'far');
+  assert.equal(boatCamMode({ flag: 'close' }), 'close');
+  assert.equal(boatCamMode({ flag: 'x' }), 'close');
   assert.equal(boatViewPose('far'), BOAT_VIEW); assert.equal(boatViewPose('far', true), BOAT_VIEW_FLAT);
   assert.equal(boatViewPose('close'), BOAT_VIEW_CLOSE); assert.equal(boatViewPose('close', true), BOAT_VIEW_FLAT_CLOSE);
 });
 
-test('the sim: the default Boat view is the close chase; ?boatcam=far the view before; B.setBoatCam switches at once, a drag dropped, Cruise untouched', () => {
+test('the sim: the default Boat view is the close chase; ?boatcam=far the view before; Cruise keeps its own pose', () => {
   const wind = { sample: (x, z, t) => { const v = steadyWind(9, 161)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
   const mk = (flags) => { const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind, flags }); B.viewOf = () => 'follow'; B.settle(5); return B; };
   const off = (B) => { let c; for (let i = 0; i < 60; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); c = B.camera(1 / 60); } const s = B.state; return { d: Math.hypot(c.pos[0] - s.x, c.pos[2] - s.z), y: c.pos[1] }; };
@@ -133,13 +131,9 @@ test('the sim: the default Boat view is the close chase; ?boatcam=far the view b
   const a = off(A), f = off(F);
   assert.ok(a.d < 16 && a.y < 4, `close: ${a.d.toFixed(1)} m off, eye ${a.y.toFixed(2)} m`);
   assert.ok(f.d > 25 && f.y > 5, `far: ${f.d.toFixed(1)} m off, eye ${f.y.toFixed(2)} m`);
-  A.follow.dist = 2.5;   // a wheel's zoom
-  assert.equal(A.setBoatCam('far'), 'far'); assert.equal(A.follow.dist, BOAT_VIEW.dist); assert.equal(A.follow.pitch, BOAT_VIEW.pitch); assert.equal(A.follow.F.tiltDeg, BOAT_VIEW.tiltDeg);
-  assert.equal(A.setBoatCam('bogus'), 'far');
-  A.setBoatCam('close'); assert.equal(A.follow.dist, BOAT_VIEW_CLOSE.dist); assert.equal(A.follow.F.speedPull, 0);
-  A.followPose('cruise'); A.setBoatCam('far'); assert.equal(A.follow.F, FOLLOW, 'Cruise keeps its own pose'); assert.equal(A.follow.dist, FOLLOW.dist);
-  A.followPose('sail'); assert.equal(A.follow.dist, BOAT_VIEW.dist, 'back in Sail: the far view chosen meanwhile');
-  const P = mk({ camdist: '2' }); P.setBoatCam('far'); assert.equal(P.follow.dist, 2, '?camdist wins');
+  A.followPose('cruise'); assert.equal(A.follow.F, FOLLOW, 'Cruise keeps its own pose'); assert.equal(A.follow.dist, FOLLOW.dist);
+  A.followPose('sail'); assert.equal(A.follow.dist, BOAT_VIEW_CLOSE.dist, 'back in Sail: the close view');
+  const P = mk({ camdist: '2', boatcam: 'far' }); assert.equal(P.follow.dist, 2, '?camdist wins');
 });
 
 test('the close chase: a drag\'s look stays (the yaw does not snap back); it rejoins her heading once the chase brings it within 2°', () => {

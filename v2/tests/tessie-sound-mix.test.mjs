@@ -103,14 +103,13 @@ test('every voice builds on an offline context and renders finite, quiet audio (
   }
 });
 
-test('her sound obeys the effects switch and the master: a muted effects switch closes her door; a frame with her off builds nothing', async (t) => {
+test('her sound obeys the master: a frame with her off builds nothing', async (t) => {
   const Ctx = globalThis.OfflineAudioContext;
   if (!Ctx) { t.skip('no OfflineAudioContext in this node'); return; }
   const ctx = new Ctx({ numberOfChannels: 2, length: 48000, sampleRate: 48000 }), master = new GainNode(ctx, { gain: 1 }); master.connect(ctx.destination);
-  const on = {}; const settings = { get: (k) => (k === 'effects' ? false : true), on: (fn) => { on.fn = fn; } };
-  const S = createTessieSound({ audio: { ready: Promise.resolve({ ctx, master }), master }, settings });
+  const S = createTessieSound({ audio: { ready: Promise.resolve({ ctx, master }), master } });
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(S.play({ type: 'slap', x: 0, z: 0, s: 1 }, { x: 0, z: 0, yaw: 0 }), true, 'it plays into a closed door (nothing audible)');
+  assert.equal(S.play({ type: 'slap', x: 0, z: 0, s: 1 }, { x: 0, z: 0, yaw: 0 }), true, 'it plays');
   assert.equal(S.played({ on: false }), true);
   assert.equal(S.stats.cues ?? 0, 0, 'off: no cue');
   assert.equal(S.played({ on: true, speedK: 0.5, speed: 9, nose: 3, eyeDepth: 3, dt: 1 / 60, boats: [], her: { x: 0, z: 0, psi: 0 }, events: [{ type: 'dash' }], skill: { phase: 'active' } }), true);

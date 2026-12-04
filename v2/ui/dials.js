@@ -21,7 +21,6 @@ export const DIAL_MODULES = Object.freeze({
 const CSS = `
 :root.lk-dm{--lk-dmd:round(calc(var(--lk-d) * ${DIAL_MODULES.k}),1px)}
 :root.lk-dm[data-lk-view=helm]{--lk-dm:1}
-:root.lk-dm[data-lk-view=helm][data-lk-text=large]{--lk-dm:1.12}
 :root.lk-dm.lk-dm:not(.lk-flat){--lk-edge-foot:calc(var(--lk-by) + ${DIAL_MODULES.lift}px + var(--lk-dmd) + ${DIAL_MODULES.gap}px)}
 :root.lk-dm.lk-dm:not(.lk-flat):not(.lk-flat) .lk-chart .small{left:calc(var(--lk-dm-cx,calc(var(--lk-mx) + var(--lk-sal,0px) + var(--lk-dmd) / 2)) - var(--lk-dmd) / 2);bottom:calc(var(--lk-by) + ${DIAL_MODULES.lift}px);top:auto;right:auto;width:var(--lk-dmd);height:var(--lk-dmd);transform:none;
   box-shadow:0 0 0 3px #2A2E34,0 0 0 4.5px #9AA1A8,0 10px 20px rgb(0 0 0 / .4)}

@@ -1,25 +1,23 @@
 // Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; v2/audio/shuffle.js, playlist.js, music.js,
-// ui/musicRow.js): the deck plays all ten pieces before any repeats; no piece twice in a row and never the A and B of one song back to
+// ui/music.js, no Setup row): the deck plays all ten pieces before any repeats; no piece twice in a row and never the A and B of one song back to
 // back, inside a round or across the reshuffle; the music is continuous (each next card 5 s before the last one ends); Next song skips to the next card; a race keeps the beds'
-// scheduler (Regatta does not join the shuffle); Setup's row switches the pick and stores it; a fixed seed gives the same order.
+// scheduler (Regatta does not join the shuffle); the page always starts on the shuffle; a fixed seed gives the same order.
 // A stand-in Web Audio (node has none) runs the music's engine on a hand-set audio clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAudio as createV1Audio } from '../../src/audio.js';
 import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { URLS as RACE_URLS } from '../../classic/src/modes/regatta/raceMusic.js';
-import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, loadPick, savePick, TRACK_GAIN_DB, trackGain } from '../audio/shuffle.js';
+import { createDeck, ShuffleScheduler, favouredSong, songOf, SHUFFLE, TRACK_GAIN_DB, trackGain } from '../audio/shuffle.js';
 import { BED_LEVEL } from '../../src/audio.js';
 import { createMusic, cruiseBeds, libraryPieces, LIBRARY_EXTRA } from '../audio/music.js';
 import { BEDS as V1_CRUISE } from '../../src/modes/chill/music.js';
 import { songTitle } from '../../src/musicControl.js';
-import { mountMusicRow } from '../ui/musicRow.js';
 
 const PIECES = cruiseBeds('/audio/');
 // the song library Shuffle plays: v1's ten and "Full Moon" (the fireworks evening's score, the same file)
 const LIBRARY = libraryPieces('/audio/');
 const byName = (name) => LIBRARY.find((u) => u.endsWith(`/${name}`));
-const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 // the hour the deck sees as it draws: a day moving on, so the weighting changes through each sequence
 const hourAt = (k) => (5 + k * 0.7) % 24;
 
@@ -128,7 +126,7 @@ const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) =
 
 test('Sail on Shuffle: songs play whole, each next card 5 s before the last one ends (no lake-only gap), the deck\'s order (measured)', async () => {
   const F = fakeAudio();
-  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn });
   assert.equal(m.pick, 'shuffle', 'Shuffle by default');
   F.audio.open(); await settle();
   m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
@@ -155,7 +153,7 @@ test('Sail on Shuffle: songs play whole, each next card 5 s before the last one 
 
 test('Next song: the next card at once, the one playing fades; pause and play resumes with the next card', async () => {
   const F = fakeAudio();
-  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 11, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 11, base: '/audio/', stream: false, fetchFn: F.fetchFn });
   F.audio.open(); await settle();
   m.update(0, { hour: 13 }); m.arrive(); await settle();
   const ref = createDeck({ pieces: LIBRARY, seed: 11 });
@@ -180,7 +178,7 @@ test('Regatta is unaffected: a race keeps the beds\' scheduler, v1\'s cues, no s
   const { audio } = fakeAudio();
   for (const seed of [1, 7]) {
     const v1 = createV1Audio({ beds: SAIL_BEDS, seed, musicSeed: seed });
-    const v2 = createMusic({ audio, seed, musicSeed: seed, base: '/audio/', pickStore: memStore(), race: () => true });
+    const v2 = createMusic({ audio, seed, musicSeed: seed, base: '/audio/', race: () => true });
     assert.equal(v2.pick, 'shuffle'); assert.equal(v2.shuffling, false, 'the pick is Shuffle, but a race does not shuffle');
     for (let t = 0; t < 7200; t += 0.5) { const st = { hour: 5 + (t / 7200) * 18.5, windSpeed: 3 }; v1.update(t, st); v2.update(t, st); }
     assert.deepEqual(v2.core.scheduler.cues.map((c) => [c.bed, c.piece, c.t]), v1.scheduler.cues.map((c) => [c.bed, c.piece, c.t]), `seed ${seed}: v1's cues in the race`);
@@ -190,7 +188,7 @@ test('Regatta is unaffected: a race keeps the beds\' scheduler, v1\'s cues, no s
   // a race that starts mid-song: the song plays out; the beds wait for it
   const F = fakeAudio();
   let race = false;
-  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 3, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore(), race: () => race });
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 3, base: '/audio/', stream: false, fetchFn: F.fetchFn, race: () => race });
   F.audio.open(); await settle();
   m.update(0, { hour: 13 }); m.arrive(); await settle();
   race = true; F.advance(20); m.update(500, { hour: 13, windSpeed: 9 }); await settle();
@@ -202,7 +200,7 @@ test('Regatta is unaffected: a race keeps the beds\' scheduler, v1\'s cues, no s
 test('Cruise shuffles too, with no gap: the deck\'s order on Shuffle, v1\'s playlist By time of day', async () => {
   const F = fakeAudio();
   const timers = [];
-  const m = createMusic({ audio: F.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore(), setTimer: (f, ms) => timers.push([f, ms]) });
+  const m = createMusic({ audio: F.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: F.fetchFn, setTimer: (f, ms) => timers.push([f, ms]) });
   F.audio.open(); await settle();
   m.update(0, { hour: 13 });
   m.setMode('cruise'); await settle();
@@ -232,7 +230,7 @@ test('the library\'s trim: "Full Moon" plays at -2.4 dB in Sail\'s and Cruise\'s
   const peakDb = (src, ref) => 20 * Math.log10(Math.max(...src.to.gain.hist) / ref);
   // Sail: each card's gain peaks at BED_LEVEL times its trim
   const F = fakeAudio();
-  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore() });
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn });
   F.audio.open(); await settle();
   m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
   const sail = new Map();
@@ -243,7 +241,7 @@ test('the library\'s trim: "Full Moon" plays at -2.4 dB in Sail\'s and Cruise\'s
   }
   // Cruise: the playlist's piece gain peaks at its trim (1 = 0 dB)
   const G = fakeAudio(), timers = [];
-  const q = createMusic({ audio: G.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: G.fetchFn, pickStore: memStore(), setTimer: (f, ms) => timers.push([f, ms]) });
+  const q = createMusic({ audio: G.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: G.fetchFn, setTimer: (f, ms) => timers.push([f, ms]) });
   G.audio.open(); await settle();
   q.update(0, { hour: 13 }); q.setMode('cruise'); await settle();
   const cruise = new Map();
@@ -257,35 +255,3 @@ test('the library\'s trim: "Full Moon" plays at -2.4 dB in Sail\'s and Cruise\'s
   }
 });
 
-test('Setup\'s row: Shuffle and By time of day on the Sound tab, stored, and the music follows', async () => {
-  const el = (tag) => { const n = { tagName: tag, children: [], dataset: {}, attrs: {}, listeners: {}, parent: null, className: '', id: '',
-    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k]; }, addEventListener(t, f) { this.listeners[t] = f; }, removeEventListener() {},
-    appendChild(c) { c.parent = this; this.children.push(c); return c; }, insertBefore(c, ref) { c.parent = this; const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; },
-    remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); }, get nextSibling() { const p = this.parent; return p ? p.children[p.children.indexOf(this) + 1] ?? null : null; },
-    contains(x) { let c = x; while (c) { if (c === this) return true; c = c.parent; } return false; },
-    set innerHTML(h) { this.children = []; for (const m of h.matchAll(/<button[^>]*data-mp="([^"]+)"[^>]*>([^<]*)</g)) { const b = el('button'); b.dataset.mp = m[1]; b.text = m[2]; this.appendChild(b); } },
-    querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; },
-    querySelectorAll(sel) { const out = []; const walk = (x) => { for (const c of x.children) { if (match(c, sel)) out.push(c); walk(c); } }; walk(this); return out; } };
-    return n; };
-  const match = (n, sel) => { let m = sel.match(/^#([\w-]+)$/); if (m) return n.id === m[1]; m = sel.match(/^\[data-set="(\w+)"\]$/); if (m) return n.dataset.set === m[1]; if (sel === '[data-mp]') return n.dataset.mp != null; return false; };
-  const root = el('div'), panel = el('div'); panel.id = 'tp-set-sound'; root.appendChild(panel);
-  const soundRow = el('div'); soundRow.dataset.set = 'sound'; panel.appendChild(soundRow);
-  const voiceRow = el('div'); voiceRow.dataset.set = 'skipperVoice'; panel.appendChild(voiceRow);
-  const st = memStore();
-  const F = fakeAudio();
-  const music = createMusic({ audio: F.audio, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: st });
-  const row = mountMusicRow(root, { store: st, music, doc: { createElement: el } });
-  assert.ok(row && panel.children[1] === row.row, 'under the sound switches, above the skipper\'s voice');
-  const btn = (v) => row.row.querySelectorAll('[data-mp]').find((b) => b.dataset.mp === v);
-  assert.deepEqual(row.row.querySelectorAll('[data-mp]').map((b) => b.text), ['shuffle', 'by time of day']);
-  assert.equal(btn('shuffle').getAttribute('aria-checked'), 'true', 'Shuffle by default'); assert.equal(music.pick, 'shuffle');
-  row.row.listeners.click({ target: { closest: () => btn('time') }, stopPropagation() {} });
-  assert.equal(loadPick(st), 'time', 'stored'); assert.equal(music.pick, 'time', 'the music follows'); assert.equal(btn('time').getAttribute('aria-checked'), 'true');
-  assert.equal(createMusic({ audio: F.audio, base: '/audio/', pickStore: st }).pick, 'time', 'a new page starts By time of day');
-  row.row.listeners.click({ target: { closest: () => btn('shuffle') }, stopPropagation() {} });
-  assert.equal(loadPick(st), 'shuffle'); assert.equal(music.pick, 'shuffle');
-  assert.equal(mountMusicRow(root, { store: st, music, doc: { createElement: el } }), null, 'mounted once');
-  assert.equal(savePick(st, 'nonsense'), 'shuffle', 'an unknown pick is refused');
-  assert.equal(loadPick({ getItem: () => { throw new Error('blocked'); } }), 'shuffle', 'a blocked store: the default');
-  row.dispose(); assert.equal(panel.children.length, 2);
-});

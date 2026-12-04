@@ -1,5 +1,5 @@
 // The keys panel: the keys for what is on top now, on the right edge, opened and closed by H or a click on its tab. One navy glass
-// plate of at most seven rows (the word on the left, the caps on the right) hanging from a fixed top, and one slim tab standing on the
+// plate of at most eight rows (the word on the left, the caps on the right) hanging from a fixed top, and one slim tab standing on the
 // screen's right edge at the plate's top: × while the plate is open, H while it is closed, in the same spot. It is independent of the
 // cockpit: the fold, the Calm fade and the helm view never open, close or move it. Where a keyboard is the hand only (src/core/features.js
 // keyHelp: never finger-only). Open on the first visit, then as the player left it (per browser).
@@ -18,7 +18,7 @@ import { capFace, stepMoments } from '../../src/ui/keyLegend.js';
 import { feature as pageFeature } from '../../src/core/features.js';
 import { ensureTokens } from '../../src/ui/tokens.js';
 
-export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 7, row: 36, groupGap: 12, pad: 12, tab: Object.freeze({ w: 22, h: 52, hitW: 44, hitH: 64 }),
+export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 8, row: 36, groupGap: 12, pad: 12, tab: Object.freeze({ w: 22, h: 52, hitW: 44, hitH: 64 }),
   fadeMs: 240, swapMs: 120, momentS: 0.25, code: 'KeyH' });
 
 // each focus-stack id → the panel's context. 'base': the boat, Cruise or Tessie by the facts (ids that sit at the base place); the T
@@ -127,12 +127,11 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       return `<dt${g} data-row="${r.id}">${esc(r.word)}${tag}</dt><dd${g}>${r.caps.map((k) => `<kbd${r.lit ? ' class="lit"' : ''}>${esc(k)}</kbd>`).join('')}</dd>`;
     }).join('');
   }
-  // the top: the edge foot less seven rows and the padding, never over the top bar; a race's fleet board pushes it down
-  function place(rowsN) {
+  // the top: the edge foot less eight rows and the padding, never over the top bar; a race's fleet board pushes it down
+  function place() {
     const fleet = doc.querySelector?.('#rg .fleet'), fb = fleet && fleet.offsetParent !== null ? fleet.getBoundingClientRect().bottom : 0;
     const top = `max(${Math.ceil(fb) + 12}px, 70px, calc(100vh - var(--lk-edge-foot, 120px) - ${HELP.maxRows * HELP.row + 2 * HELP.pad}px))`;
     if (el.style.getPropertyValue('--lk-help-top') !== top) { el.style.setProperty('--lk-help-top', top); tab.style.setProperty('--lk-help-top', top); }
-    return rowsN;
   }
   const api = {
     get isOpen() { return open; }, get context() { return ctx; }, get el() { return el; }, get tab() { return tab; },
@@ -155,7 +154,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       if (key === last) return;
       const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
       last = key; ctx = m.ctx;
-      place(m.rows.length);
+      place();
       const html = rowsHtml(m.rows, !!f.pro);
       if (dl.innerHTML === html) return;
       if (swap && open && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {

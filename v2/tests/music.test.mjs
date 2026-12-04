@@ -10,12 +10,8 @@ import { readFileSync } from 'node:fs';
 import { createAudio as createV1Audio, BUS_LEVELS, MASTER, BED_LEVEL, GROOVE_SWELL } from '../../src/audio.js';
 import { SAIL_BEDS } from '../../src/core/sailMusic.js';
 import { createSettings } from '../../src/ui/settings.js';
-import { pagesHtml } from '../../src/ui/homePages.js';
-import { featureSettings } from '../../src/features/setup.js';
-import { WATERS, WATERS_SOON } from '../../src/sim/waters/index.js';
-import { VESSELS, VESSELS_SOON } from '../../src/sim/vessels/index.js';
 import { createMusic, createLateCore, sailBeds, cruiseBeds, libraryPieces, MUSIC_FILES, LIBRARY_EXTRA, CRUISE_HANDBACK_S } from '../audio/music.js';
-import { SETUP_ROWS, applySetup, qualityLevel, qualityStatus } from '../ui/setup.js';
+import { applySetup, qualityLevel, qualityStatus } from '../ui/setup.js';
 
 // ---- a stand-in Web Audio: params remember their last target; sources count their starts
 function fakeAudio() {
@@ -107,7 +103,7 @@ test('playback: nothing loads before the context (the first gesture); then the e
   delete globalThis.Audio;
 });
 
-test('buses: v1\'s levels, Settings\' sound, music and effects, M and the volume', async () => {
+test('buses: v1\'s levels, the music and effects buses, the sound setting, M and the volume', async () => {
   const F = fakeAudio();
   const settings = createSettings({ storage: memStore() });
   const m = createMusic({ audio: F.audio, settings, base: '/audio/', stream: false, fetchFn: F.fetchFn });
@@ -119,9 +115,9 @@ test('buses: v1\'s levels, Settings\' sound, music and effects, M and the volume
   m.core.attach(({ master }) => { buses.voice = master; }, 'voice');
   assert.equal(buses.music.gain.target, BUS_LEVELS.music); assert.equal(buses.effects.gain.target, BUS_LEVELS.effects); assert.equal(buses.voice.gain.target, 1);
   assert.equal(F.master.gain.target, MASTER);
-  settings.set('music', false); assert.equal(buses.music.gain.target, 0, 'music off: the music bus to 0');
-  settings.set('music', true); assert.equal(buses.music.gain.target, BUS_LEVELS.music);
-  settings.set('effects', false); assert.equal(buses.effects.gain.target, 0, 'effects off');
+  m.core.setBus('music', false); assert.equal(buses.music.gain.target, 0, 'music off: the music bus to 0');
+  m.core.setBus('music', true); assert.equal(buses.music.gain.target, BUS_LEVELS.music);
+  m.core.setBus('effects', false); assert.equal(buses.effects.gain.target, 0, 'effects off');
   settings.set('sound', false); assert.equal(F.master.gain.target, 0, 'sound off: the master to 0'); assert.equal(other.gain.target, 0, 'and the birds\' context');
   settings.set('sound', true); assert.equal(F.master.gain.target, MASTER); assert.equal(other.gain.target, 1);
   m.core.toggleMute(); assert.equal(F.master.gain.target, 0, 'M mutes'); m.core.toggleMute();
@@ -130,17 +126,17 @@ test('buses: v1\'s levels, Settings\' sound, music and effects, M and the volume
 });
 
 //, 2026-11-17: "the music bed downloads only when music is on"; every device)
-test('music off: a cue fetches no piece (Settings\' music, sound, M); back on, the next cue fetches and plays', async () => {
+test('music off: a cue fetches no piece (the music bus, sound, M); back on, the next cue fetches and plays', async () => {
   const F = fakeAudio();
   const settings = createSettings({ storage: memStore() });
-  settings.set('music', false);
   const m = createMusic({ audio: F.audio, settings, seed: 1, base: '/audio/', stream: false, fetchFn: F.fetchFn, pick: 'time' });
+  m.core.setBus('music', false);
   m.update(5, { hour: 19, windSpeed: 2 });
   F.audio.open(); await tick();
   m.arrive(); await tick(); await tick();
   assert.equal(F.log.fetched.length, 0, 'music off: no piece fetched');
   assert.equal(m.stats().loads.skipped, 1);
-  settings.set('music', true); settings.set('sound', false);
+  m.core.setBus('music', true); settings.set('sound', false);
   m.core.nextSong(); await tick(); await tick();
   assert.equal(F.log.fetched.length, 0, 'sound off: none either');
   settings.set('sound', true); m.core.toggleMute();
@@ -185,19 +181,17 @@ test('Cruise: setMode(\'cruise\') starts v1\'s playlist on the music bus, holds 
   assert.equal(m.core.scheduler.next, 300 + CRUISE_HANDBACK_S, 'the beds wait v1\'s 240 s after the hand-over');
 });
 
-test('fireworks: the late door queues the evening\'s players until the music exists, then shares its bus and owner; the radio follows Setup', async () => {
+test('fireworks: the late door queues the evening\'s players until the music exists, then shares its bus and owner', async () => {
   const F = fakeAudio();
   const settings = createSettings({ storage: memStore() });
   const door = createLateCore();
   let got = null; door.attach(({ master }) => { got = master; }, 'music');
-  assert.equal(door.radioOn(), false);
   const m = createMusic({ audio: F.audio, settings, base: '/audio/', stream: false, fetchFn: F.fetchFn });
-  door.bind(m, settings); F.audio.open(); await tick();
+  door.bind(m); F.audio.open(); await tick();
   assert.ok(got && got.gain.target === BUS_LEVELS.music, 'the fireworks\' music on v1\'s music bus');
   const fw = { name: 'fireworks', released: 0, release() { this.released++; } };
   door.claimMusic(fw); assert.equal(m.core.musicHolder, 'fireworks');
   m.player.next(); assert.equal(fw.released, 1, 'the bar\'s next song takes the bus back');
-  settings.set('boatRadio', true); assert.equal(door.radioOn(), true, 'Setup\'s radio row');
   assert.equal(door.mode(), 'sail');
 });
 
@@ -214,44 +208,14 @@ test('files: the pieces the music can play are the ones the build ships (vite.co
   assert.ok(Object.values(sailBeds('/x/')).flat().every((u) => u.startsWith('/x/music/')), 'v1\'s paths under the page\'s base');
 });
 
-// ---- Setup's rows
-test('Setup: every row of v1\'s Setup page is in v2\'s table, with a status', () => {
-  const html = pagesHtml({ waters: WATERS, vessels: VESSELS, wChosen: WATERS[0].id, vChosen: VESSELS[0].id, wSoon: WATERS_SOON, vSoon: VESSELS_SOON, features: featureSettings({ fireworks: true, kayaks: '1' }) });
-  const panel = html.slice(html.indexOf('data-page="settings"'), html.indexOf('data-page="about"'));
-  const keys = new Set([...panel.matchAll(/data-t="([a-zA-Z]+)"/g)].map((m) => `t:${m[1]}`).concat([...panel.matchAll(/data-r="([a-zA-Z]+):/g)].map((m) => `r:${m[1]}:`)));
-  for (const k of ['r:autoReef:', 'r:wind:', 'r:weather:', 'r:pro:', 'r:edgeInst:', 'r:steady:', 'r:kayakCam:', 'r:windLines:', 'r:keyHints:']) keys.delete(k);   // v1's rows v2 takes off its card (setup.js REMOVED_ROWS: each has another on-screen path, owner 2026-11-17)
-  const covered = new Set(SETUP_ROWS.map((r) => r.data));
-  for (const k of keys) assert.ok(covered.has(k), `${k} has a row in SETUP_ROWS`);
-  for (const r of SETUP_ROWS) assert.equal(r.acts, true, `${r.key}: every row on the page acts (owner 2026-11-19: no disabled "soon" rows)`);
-  for (const k of ['sound', 'effects', 'music', 'boatRadio', 'skipperVoice', 'words', 'display', 'hud', 'largeText', 'lang', 'quality', 'pilot', 'crewTrim', 'shoalAssist', 'hints', 'tips', 'profile'])
-    assert.ok(SETUP_ROWS.some((r) => r.key === k), `${k} listed`);
-});
-
-test('Setup: each row changes what it names on v2 (crew trim, auto-reef, shallow water, hints, words, voice, display, text, quality, profile)', () => {
+// ---- Setup's one row
+test('Setup: the quality row acts the moment it changes; no other key reaches the ladder', () => {
   const settings = createSettings({ storage: memStore() });
-  const B = { assists: { pilot: true, crewTrim: false, shoal: null }, ctl: {} };
   const pins = [];
-  let assist = true, voiceOn = true, iSail = false;
-  const theme = { mode: 'auto', large: false, set(m) { this.mode = m; }, setLargeText(v) { this.large = v; } };
-  const ui = { hint: { el: { style: { display: '' } } }, words: { mode: 'both' }, voice: { setEnabled: (v) => (voiceOn = v) }, theme,
-    grounding: { setAssist: (v) => (assist = v) }, skills: { get iSail() { return iSail; }, setISail: (v) => { iSail = v; } } };
-  const s = applySetup({ settings, ui: () => ui, B, quality: { pin: (k) => pins.push(k) }, flags: {}, root: null, doc: null });
-  s.wire();
-  const flip = [
-    ['crewTrim', true, () => B.assists.crewTrim === true],
-    ['shoalAssist', false, () => assist === false], ['hints', false, () => ui.hint.el.style.display === 'none'], ['words', 'sailor', () => ui.words.mode === 'sailor'],
-    ['skipperVoice', false, () => voiceOn === false], ['display', 'night', () => theme.mode === 'night'], ['largeText', true, () => theme.large === true],
-    ['quality', 'high', () => pins.at(-1) === 0], ['quality', 'balanced', () => pins.at(-1) === 1], ['quality', 'low', () => pins.at(-1) === 2], ['quality', 'auto', () => pins.at(-1) === null],
-  ];
-  for (const [k, v, ok] of flip) { settings.set(k, v); assert.ok(ok(), `${k} = ${v} acts (${JSON.stringify(s.applied)})`); }
-  settings.set('welcomed', true); settings.set('profile', 'sail'); assert.equal(iSail, true, 'profile "I sail": the skill model\'s iSail');
-  // the URL's own rows win at the start, as v1's shell
-  const B2 = { assists: { pilot: true, crewTrim: false }, ctl: {} };
-  settings.set('crewTrim', true);
-  applySetup({ settings, ui: () => ({}), B: B2, flags: { hand: '1' }, root: null, doc: null }).wire();
-  assert.equal(B2.assists.crewTrim, false, '?hand= keeps the sheet in the hand at the start');
-  // v1's stored pilot no longer acts on v2: steady hands (ui/steadyHands.js, applied by ui/sail.js) decides the let-go hold by profile
-  settings.set('pilot', false); assert.equal(B2.assists.pilot, true, 'the pilot key leaves the boat to steady hands');
+  const s = applySetup({ settings, quality: { pin: (k) => pins.push(k) } });
+  for (const [v, want] of [['high', 0], ['low', 2], ['auto', null], ['balanced', null]]) { settings.set('quality', v); assert.equal(pins.at(-1), want, `quality = ${v} holds ${want}`); }
+  const before = pins.length; settings.set('proMode', true); assert.equal(pins.length, before, 'another key does nothing');
+  s.dispose(); settings.set('quality', 'high'); assert.equal(pins.length, before, 'disposed: it stops');
 });
 
 test('Setup: quality maps to the ladder (auto ↔ the ladder, high L0, balanced L1, low L2), and its status line', () => {

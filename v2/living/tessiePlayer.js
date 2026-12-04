@@ -19,9 +19,9 @@
 //                 (desktop; settings "Dive by looking" is on there), the tablet's ▲ Up and ▼ Down (72 px beside Bite; the look drag only
 //                 looks), the dial 0–20 m with a ▲/▼ while she climbs or sinks faster than 0.2 m/s, the outline aid gone while the eye is
 //                 under, the first dive's line once ("Hold Q to dive. E comes up."), the first time past 6 m "Look up to see the boats.",
-//                 the key line with UP E · DOWN Q; settings (ui/tessieSettings.js): Invert up/down (off), Camera follows her (on)
+//                 the key line with UP E · DOWN Q; dragging up looks up, and the camera follows her
 //   const P = createTessiePlayer({ plugin, B, depthAt, busy, tour, kayaks, birthplaces, veil, project, focal, canvas, mode, race,
-//                                  knocked, reduced, services, touch, headless, waterAt, floorAt, underOn, settings })
+//                                  knocked, reduced, services, touch, headless, waterAt, floorAt, underOn })
 //   P.step(dt) after her plug-in's step; c = P.camera(dt, c, orbit) last in placeCamera; P.threat() for the busy lake's escape;
 //   P.become(entry) / P.back(); P.active; P.stats()
 //   the RPG       (rpg: ?tessierpg=1; v2/sim/tessieBounty.js) each knockdown she makes is scored into her bounty by its kind, the depth and
@@ -64,7 +64,6 @@ import { isRace } from '../engine/modes.js';   // a race: the mode table's race 
 import { createFlee } from '../sim/tessieFlee.js';
 import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
-import { tessieSettings } from '../ui/tessieSettings.js';   // phase 2a: Invert up/down, Camera follows her
 import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
 import { POUNCE, POUNCE_RANKS, pounceLeap, pounceSlap, leapLined } from '../sim/tessiePounce.js';   // skills v2: Pounce, a passive
@@ -283,7 +282,7 @@ export function createClickBite({ on = () => true, bite = () => {}, now = () => 
 export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () => null, tour = () => null, kayaks = () => null, sups = () => null, traffic = () => [], anchored = () => null, rivals = () => null, chatter = () => true, birthplaces = null, veil = null,
   project = null, focal = () => 600, canvas = null, mode = () => 'sail', race = () => false, knocked = () => false, reduced = () => false,
   services = () => null, touch = () => false, headless = false, storage = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })(),
-  waterAt = null, floorAt = null, underOn = true, settings = null, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
+  waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
@@ -291,7 +290,6 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
   const touchLook = [0, 0];   // the tablet's look drag this frame (rad)
   const held = new Set(), touchIn = { x: 0, y: 0, dive: false, lunge: false, up: false, down: false, dash: false, id: null, ox: 0, oy: 0 };
-  const prefs = settings ?? tessieSettings(storage);   // phase 2a: Invert up/down, Camera follows her
   let surfaceT = 0, tapDive = 0, dashPulse = false;
   const log = { knocks: [], spooks: 0, falls: 0, hits: 0, lastFall: null, swaps: [], tips: [], bounty: [] };
   const cheatOn = { v: !!rpg && !!cheat, said: false }, cheatCode = createCheatCode();
@@ -1230,8 +1228,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (W.as !== 'tessie') return glide.active && c ? (lastPose = glide.apply(dt, c)) : c;
       const n = nose(); if (!n) return c;
       // the look: the mouse's drag (the page's orbit) or the tablet's look drag; it follows in behind her while she swims and nobody drags
-      const inv = prefs.get('invert') ? -1 : 1;   // phase 2a: Invert up/down (Settings; off)
-      const lo = pinned ? [pinned.yaw != null ? Math.atan2(Math.sin(cam.yaw - (n.psi + pinned.yaw)), Math.cos(cam.yaw - (n.psi + pinned.yaw))) : 0, 0] : [(orbit?.[0] ?? 0) + touchLook[0], ((orbit?.[1] ?? 0) + touchLook[1]) * inv]; touchLook[0] = 0; touchLook[1] = 0;   // a pose's yaw: the camera held that far round her
+      const lo = pinned ? [pinned.yaw != null ? Math.atan2(Math.sin(cam.yaw - (n.psi + pinned.yaw)), Math.cos(cam.yaw - (n.psi + pinned.yaw))) : 0, 0] : [(orbit?.[0] ?? 0) + touchLook[0], (orbit?.[1] ?? 0) + touchLook[1]]; touchLook[0] = 0; touchLook[1] = 0;   // a pose's yaw: the camera held that far round her
       if (pinned?.look != null) cam.setLook(pinned.look);   // the pose's look, held (no assist)
       const dragging = !!(lo[0] || lo[1]); if (lo[0]) dragYaw -= lo[0];
       if (dragging && !pinned) focus.cancel('look');   // the player's look always wins, at once
@@ -1239,7 +1236,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const keysHeld = moving || has('KeyE', 'KeyQ') || touchIn.up || touchIn.down || !!pinned;
       //: one continuous camera: the controller's strike state shapes its goal, the lock pulls its aim (never a mode switch)
       const live = cam.step(dt, { spine: sim.state.spine, L: sim.L, psi: n.psi, nose: C.state.nose, speed: C.state.speed, strike: C.state.strike, lock: lastLock, view, reduced: reduced(), orbit: dragging ? lo : null, follow: moving, pull: clock < pullUntil ? pullShare : 0, focus: focus.view,
-        followOn: prefs.get('follow') !== false, limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn });
+        limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn });
       lastUnder = live.under;
       if (clock < holdCamUntil && lastBoatPose) return c;
       const out = glide.apply(dt, { ...live, pos: [...live.pos], target: [...live.target], near: live.under?.medium === 'water' || live.under?.crossing || live.viewK > 0.01 ? 0.1 : 0.5 });   // first person: the 0.1 m near plane (her crown is about 0.25 m under the eye)   // phase 2a: a near plane inside the lens's band while under or crossing

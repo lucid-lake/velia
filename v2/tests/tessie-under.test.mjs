@@ -18,7 +18,6 @@ import { createTessieCam, nextMedium, rigBlend, TCAM } from '../ui/tessieCam.js'
 import { sightM, sigmaAt, snellK, CRITICAL_DEG, windowRadius, UM_WIND, UNDER } from '../render/underMedium.js';
 import { SEEN } from '../render/underwater.js';
 import { lensSide, pixelSide, LENS } from '../render/underBack.js';
-import { tessieSettings, TESSIE_SETTINGS } from '../ui/tessieSettings.js';
 
 const DT = 1 / 30, DEG = Math.PI / 180;
 const make = (depthAt = () => 40) => { const sim = createTessie({ seed: 3, depthAt }); const C = createTessiePlay({ sim, depthAt }); C.begin({ x: 0, z: 0, heading: 0 }); return { sim, C }; };
@@ -214,16 +213,6 @@ test('the medium: Tahoe\'s sight (20.6 m green, 29.6 m blue), a storm\'s 5–8 m
   assert.equal(pixelSide(eye, up, {}), 'air'); assert.equal(pixelSide(eye, down, {}), 'water');
   assert.equal(pixelSide(eye, up, { h: 0.3 }), 'water', 'a crest at the lens: the line rises over that pixel');
   assert.equal(pixelSide([0, 0.6, 0], down, {}), 'air', '0.6 m up the frame is all air at a level look');
-});
-
-test('the settings: Invert up/down off and Camera follows her on by default, each remembered', () => {
-  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  const S = tessieSettings(store);
-  assert.equal(S.get('invert'), false); assert.equal(S.get('follow'), true);
-  S.set('invert', true); S.set('follow', false);
-  assert.deepEqual(JSON.parse(mem.get(TESSIE_SETTINGS.key)), { invert: true, follow: false });
-  S.forget(); assert.equal(S.get('invert'), true); assert.equal(S.get('follow'), false);
-  assert.equal(S.set('nope', true), false);
 });
 
 test('agile under the water (owner, 2026-11-20): Q and E at 4.5 m/s (6.75 running; the fast hunter\'s × 1.5), at speed in about 0.2 s, stopping as quick; sharper turns under the water; HIDDEN past 8 m', () => {

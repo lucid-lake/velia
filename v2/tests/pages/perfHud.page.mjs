@@ -4,8 +4,8 @@
 //     module and the keys panel at 1280 x 720 and 1920 x 1080; its text 2-4 times a second; its own cost
 //   - folded (the fold tab), Clear, Tessie played (the played seam), Cruise: the panel goes; raised, it comes back; the helm view keeps
 //     it. The keys panel (v2/ui/keyHelp.js) is independent of the cockpit: it stays through all of them
-//   - off by default on a fresh profile; Setup › Screen › performance stats on shows it; the panel's × hides it, the row reads off, and
-//     that survives a reload; ?perfhud=1 shows it whatever Setup holds
+//   - off on a fresh profile and no Setup row; ?perfhud=1 shows it for a load; the panel's x hides it for that load; a stored value from
+//     the retired row is ignored
 //   - the colours: normal play at 13:00 reads all cream; a lowered render scale reads amber with its ▲
 //   - an automated browser, a capture (?headless=1) and a tablet: no panel
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/perfHud.page.mjs --base http://127.0.0.1:<port>
@@ -59,12 +59,11 @@ try {
     const { ctx, page, errors } = await open(Q);
     await ready(page); await page.waitForTimeout(2500);
     let v = await vis(page);
-    const row0 = await page.evaluate(() => { const r = document.querySelector('#tp-set-screen [data-set="perfhud"]'); return r ? { k: r.querySelector('.k').textContent, on: r.querySelector('[data-ph=on]').getAttribute('aria-checked'), off: r.querySelector('[data-ph=off]').getAttribute('aria-checked') } : null; });
     check(!v.perf && v.up && v.keys, `a fresh profile: off by default, the cockpit up (${JSON.stringify(v)})`);
-    check(row0?.k === 'performance stats' && row0.off === 'true' && row0.on === 'false', `Setup › Screen has the row, reading off (${JSON.stringify(row0)})`);
-    await page.evaluate(() => document.querySelector('#tp-set-screen [data-ph=on]').click()); await page.waitForTimeout(800);
+    check(await page.evaluate(() => !document.querySelector('[data-set="perfhud"], [data-ph]')), 'no Setup row for it');
+    await page.goto(`${BASE}/?${Q}&perfhud=1`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(2500);
     v = await vis(page);
-    check(v.perf && v.keys && v.up, `Sail, the cockpit up, Pro on: the panel and the keys panel show (${JSON.stringify(v)})`);
+    check(v.perf && v.keys && v.up, `?perfhud=1, the cockpit up, Pro on: the panel and the keys panel show (${JSON.stringify(v)})`);
     const st = await page.evaluate(() => window.__velia.perfHud.state);
     st.lines = st.lines?.map(([k, v, l]) => [k, v.replace(/^▲ /, ''), l]);   // the load's own hitch may mark a line amber: read the values
     check(st.lines?.length === 6 && st.lines.map((l) => l[0]).join() === 'FPS,Worst,Quality,Draws,Memory,GPU', `six lines: ${JSON.stringify(st.lines)}`);
@@ -115,16 +114,14 @@ try {
     const steer0 = await page.evaluate(() => window.__velia.m4.ui.station.steer ?? null);
     await page.mouse.click(xc[0], xc[1]); await page.waitForTimeout(800);
     v = await vis(page);
-    const row1 = await page.evaluate(() => document.querySelector('#tp-set-screen [data-ph=off]')?.getAttribute('aria-checked'));
-    check(!v.perf && v.up && row1 === 'true', `a click on the × hides it with the cockpit up; the Setup row reads off (${JSON.stringify(v)}, off ${row1})`);
+    check(!v.perf && v.up, `a click on the × hides it with the cockpit up (${JSON.stringify(v)})`);
     check((await page.evaluate(() => window.__velia.m4.ui.station.steer ?? null)) === steer0, 'the click stayed on the ×');
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ') || 'none'})`);
-    await page.reload({ waitUntil: 'load' }); await ready(page); await page.waitForTimeout(2000);
+    await page.goto(`${BASE}/?${Q}`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(2000);
     v = await vis(page);
-    const row2 = await page.evaluate(() => document.querySelector('#tp-set-screen [data-ph=off]')?.getAttribute('aria-checked'));
-    check(!v.perf && row2 === 'true', `after a reload: still off, the row reads off (${JSON.stringify(v)}, the row's off ${row2})`);
+    check(!v.perf, `after a reload with no flag: off (${JSON.stringify(v)})`);
     await page.goto(`${BASE}/?${Q}&perfhud=1`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(2000);
-    v = await vis(page); check(v.perf, `?perfhud=1: shown whatever Setup holds (${JSON.stringify(v)})`);
+    v = await vis(page); check(v.perf, `?perfhud=1: shown (${JSON.stringify(v)})`);
     await page.evaluate(() => document.querySelector('.lk-perf button.x').click()); await page.waitForTimeout(800);
     check(!(await vis(page)).perf, '?perfhud=1: the × still closes it for this load');
     await page.goto(`${BASE}/?${Q}&perfhud=0`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(1500);
@@ -133,7 +130,7 @@ try {
   }
   // ---------------- 1920 x 1080: the layout ----------------
   {
-    const { ctx, page, errors } = await open(Q, { viewport: { width: 1920, height: 1080 }, keep: { fn: () => { try { localStorage.setItem('lakeshore.v2.perfhud', JSON.stringify({ on: true })); } catch {} }, arg: null } });   // Setup's on
+    const { ctx, page, errors } = await open(`${Q}&perfhud=1`, { viewport: { width: 1920, height: 1080 }, keep: { fn: () => { try { localStorage.setItem('lakeshore.v2.perfhud', JSON.stringify({ on: false })); } catch {} }, arg: null } });   // an old stored off: ?perfhud=1 still shows it
     await ready(page); await page.waitForTimeout(2500);
     await layout(page, '1920x1080');
     check(errors.length === 0, `1920x1080: no page errors (${errors.slice(0, 2).join(' | ') || 'none'})`);

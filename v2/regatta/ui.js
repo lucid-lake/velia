@@ -81,7 +81,7 @@ html.v2-regatta .lk-nav{display:none!important}
 #rg .coach.of{border-left-color:rgb(var(--lk-cream) / .8)}
 #rg .pick,#rg .res{z-index:3}
 #rg.rs .watch,#rg.rs .fleet,#rg.rs .coach,#rg.rs .tag,#rg.rs .edge,#rg.rs .pick{display:none!important}
-/* the first race's level picker: one strip under the clock (afterwards: Setup's race level row) */
+/* the first race's level picker: one strip under the clock */
 #rg .pick{position:absolute;left:var(--rm);top:calc(var(--rtop) + var(--rh) * 2 + 10px);padding:6px 10px;pointer-events:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100vw - 2 * var(--rm) - 210px)}
 #rg .pick[hidden]{display:none}
 #rg .pick .h{font-size:var(--rs);letter-spacing:.1em;text-transform:uppercase;opacity:.85}

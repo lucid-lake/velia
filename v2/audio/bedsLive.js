@@ -21,18 +21,18 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
   const WIN = 15, WINS = 32;
   let firstRes = null; const firstIn = new Promise((r) => { firstRes = r; });   // the boat's and the lap's files in (feat/audio-defer: the music waits for them)
   const visible = () => !doc || doc.visibilityState !== 'hidden';
-  const sw = (k) => (settings ? settings.get(k) !== false : true);
+  const soundOn = () => (settings ? settings.get('sound') !== false : true);
   audio.ready.then(({ ctx: c, master }) => {
     ctx = c;
     // the material and the graph after the first frame, in the gesture's task (≈ 1.3 M noise samples at 48 kHz: tens of ms once)
     beds = createBeds(c, { destination: master });
     rec = createRecorded(c, { effects: beds.inputs.effects, ambience: beds.inputs.ambience, base, seed, fetchFn, groove, waveHit, speedFeel, rain });
-    beds.sound(sw('sound')); beds.effects(sw('effects'));
+    beds.sound(soundOn()); beds.effects(true);
     beds.fade(visible() ? 1 : 0, c.currentTime, 0.5 / 3);   // up over ≈ 0.5 s
     for (const fn of attached) fn({ ctx: c, effects: beds.inputs.effects });
     rec.ready.then(firstRes, firstRes);
   });
-  settings?.on?.((k, v) => { if (k === 'sound') beds?.sound(v !== false); if (k === 'effects') beds?.effects(v !== false); });
+  settings?.on?.((k, v) => { if (k === 'sound') beds?.sound(v !== false); });
   // going to the background: fade first (a clock stopped dead leaves a click), then suspend; back: resume, then come up
   doc?.addEventListener?.('visibilitychange', () => {
     if (!ctx || !beds) return;

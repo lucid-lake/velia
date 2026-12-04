@@ -88,7 +88,7 @@ level and the governor's scale ("L1 · 0.85×"); draws · triangles · pipelines
 adapter, short. GPU time is a seventh line only with `?diag` (the timer stays diag and bench only). The frame feeds a ring of twenty
 250 ms buckets (typed arrays, no allocation); the text is rebuilt at 3 Hz and only while shown, each cell written only on a change.
 Measured on the M5 Pro Mac, 1280 × 720, headless Chrome under load (load average ≈ 49): **0.009-0.015 ms a frame** all in (meter, rule
-and the paints' share), 0.09-0.16 ms a paint. Setup › Screen › performance stats (on · off, **off by default**, its own key `lakeshore.v2.perfhud`); a small × in the plate's top-right corner (a 24 px target in its own gutter right of the numbers, "Close performance stats") is the same as Setup's off;
+and the paints' share), 0.09-0.16 ms a paint. `?perfhud=1` shows the performance stats for one load (**off by default**, no Setup row, no stored choice); a small × in the plate's top-right corner (a 24 px target in its own gutter right of the numbers, "Close performance stats") closes it for the load;
 `?perfhud=1` shows it for one load whatever Setup holds, `=0` never. Off in a capture, a `?filmui` film, a `?shot` and an automated
 browser unless `?perfhud=1`, so the goldens are unchanged. The keys panel (`ui/keyHelp.js`) is independent of the cockpit and stays. Tests: `v2/tests/perf-hud.test.mjs`,
 `v2/tests/pages/perfHud.page.mjs`.

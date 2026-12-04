@@ -20,7 +20,6 @@ import { LEVELS, aidsFor } from '../../sim/raceLevels.js';
 import { COURSE_SCALE } from '../../regatta/index.js';
 import { createMoments } from '../../regatta/moments.js';
 import { ladderGap, placeWord } from '../../regatta/ui.js';
-import { RACE_TAB_CSS } from '../../ui/raceLevelRow.js';
 
 const DEG = Math.PI / 180;
 const ISLAND = courseFor('tahoe-emerald', 'island-sprint');

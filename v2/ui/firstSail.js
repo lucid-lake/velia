@@ -3,7 +3,7 @@
 //   the lines        through Sail's hint row (sail.js 'controls'.hint, v1's controlsHint.js note()): a New player's
 //                    "Drag the wheel to steer — the crew handles the sails." (a keyboard hand: "Steer with A and D. W and S trim; the crew trims for you.", ui/firstHints.js H1) 1.5 s into the first quiet sail (the card gone,
 //                    no logbook open), gone after the hint row's 7 s; I sail's winch line; I race's Regatta line; the pro
-//                    offer. Setup's hints row hides them with the row (setup.js: the row's display), as v1's setHints
+//                    offer. Setup has no hints row now: they always show
 //   no goal          v1's "Sail to Fannette Island" chip (and so its arrival line, next suggestion and goal_reached) is not
 //                    set on v2, desktop or phone (owner ruling 2026-11-16: it distracted players and few followed it;
 //). The waymark beacon, the chart's marks and Cruise's destinations are their own modules

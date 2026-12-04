@@ -51,7 +51,7 @@ try {
   await wait(page, 2500);
   s = await snap(page);
   check(s.plate && s.tabShown && s.open === true && s.ctx === 'boat', `in play, first visit: open, the boat's rows (${s.ctx}: ${s.rows})`);
-  check(s.rows === 'sheets tack view bino engine anchor jib', `the rows: W S, Space, C, B, I, J, then the Pro row R F (${s.rows})`);
+  check(s.rows === 'sheets tack view bino engine anchor moor jib', `the rows: W S, Space, C, B, I, J, M, then the Pro row R F (${s.rows})`);
   check(/M2\.5 2\.5/.test(s.glyph ?? '') && s.label === 'Close the keys panel (H)', `the tab reads × while open ("${s.label}")`);
   check(s.plateBox && s.plateBox[2] <= 1280 - 52 && s.tabBox && s.tabBox[0] + s.tabBox[2] === 1280 && s.tabBox[2] === 22 && s.tabBox[3] === 52, `the plate clear of the tab's 44 px, the tab 22 x 52 on the right edge (${s.plateBox} | ${s.tabBox})`);
   const ink = await page.evaluate(() => { const dt = document.querySelector('#lk-help dt'), kbd = document.querySelector('#lk-help kbd'); return { dt: getComputedStyle(dt).color, kbd: getComputedStyle(kbd).color, fs: parseFloat(getComputedStyle(dt).fontSize), bg: getComputedStyle(document.getElementById('lk-help')).backgroundColor }; });

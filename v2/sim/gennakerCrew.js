@@ -1,6 +1,6 @@
 // The crew flies the gennaker (owner, 2026-11-21: option A, "automatic, like crew trim"; "this UX of G should
 // not exist"). No key and no button: the crew hoists it when the wind has been well behind the beam for a while and douses it when
-// she heads up, at anchor, on the lines, docking, in a race or with the sails down. Setup › Aids › Gennaker: Auto | Off (default Auto).
+// she heads up, at anchor, on the lines, docking, in a race or with the sails down. Always auto on v2 (a stored off reads auto).
 // Pro flies it by hand too (v2/sim/boat.js hands: F held at the jib's full ease hoists, R held at the gennaker's full trim douses); a
 // hand's call overrides the crew until the conditions change. Pure: v2/sim/boat.js steps it each frame; v2/tests/gennakerCrew.test.mjs.
 //   const C = createGennakerCrew();

@@ -50,7 +50,7 @@ try {
   // the keys panel: the lean rows, then the Pro row, with Pro off and on
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '));
   const leg = await rows();
-  check(leg === 'sheets tack view bino engine anchor jib', `keys panel (basic): W S, Space, C, B, I, J, then R F (${leg})`);
+  check(leg === 'sheets tack view bino engine anchor moor jib', `keys panel (basic): W S, Space, C, B, I, J, M, then R F (${leg})`);
   await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(400);
   const legP = await rows(), lit = await page.evaluate(() => !!document.querySelector('#lk-help .pro.lit'));
   check(legP === leg && lit, `keys panel (Pro): the same rows, the PRO tag lit (${legP}, ${lit})`);
@@ -135,11 +135,8 @@ try {
   check(moved.length === 0, `On screen: every dot's box still lies on its live control (${moved.join('; ') || 'all'})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(700);
 
-  // Setup › Aids: the crew's net, a button that steps auto · 12 s · 25 s · off
-  const net = await page.evaluate(() => { const b = document.querySelector('#lk-load [data-net=cycle]'); return b ? { text: b.textContent, in: !!b.closest('#tp-set-aids') } : null; });
-  check(net && net.in && /^crew’s net: auto/.test(net.text), `Setup › Aids has the crew's net button (${JSON.stringify(net)})`);
-  const netStep = await page.evaluate(() => { const b = document.querySelector('#lk-load [data-net=cycle]'); const sk = window.__velia.m4.ui.skills; const seen = [sk.net]; for (let i = 0; i < 4; i++) { b.click(); seen.push(sk.net); } return { seen, text: b.textContent }; });
-  check(JSON.stringify(netStep.seen) === JSON.stringify(['auto', 12, 25, 'off', 'auto']), `the net button steps the skill model auto → 12 → 25 → off → auto (${JSON.stringify(netStep.seen)})`);
+  // Setup has no crew's net button (a taken sheet stays with the player)
+  check(await page.evaluate(() => !document.querySelector('#lk-load [data-net]')), 'Setup: no crew\'s net button');
 
   // the reef with the sails down: REEF is the switch (K is no key)
   await page.evaluate(() => window.__velia.boat.sim.sea.actions.sails()); await page.waitForTimeout(12000);

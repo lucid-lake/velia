@@ -29,7 +29,6 @@ Osprey as props; DOM tags (the ends, the ghost, Osprey, the mark) and an edge ta
 | `regatta/fleet.js` | pure (R4): the fleet's minds, `FleetRival` (v1's `Rival` with no rubber band, the right of way, the windward mark, the penalty spin), `giveWay`, `cpa`, `skillFor`, `startLate` |
 | `regatta/moments.js` | pure (R4): the fleet's moments for the coach's card (a crossing, an overlap, a place, the leader, the last leg, a gust, a quiet board's status) |
 | `regatta/lod.js` | pure (R4; by size on the screen 2026-11-28): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop, 1 on a phone), `LOD_BANDS`, `lodState`, `lodDither`, `focalOf`; the lake's sailboats use it too |
-| `ui/raceLevelRow.js` | R3, tiny: Setup's fifth tab, Race, with the "race level" row (ui/front.js mounts it without the race's chunk) |
 | `render/raceLines.js` | **pipeline 1, `race-lines`**: screen-space quads on world segments, one instanced draw (`MAX_SEGMENTS` 1,024 × 48 B storage made at load), after the sky, depth-tested without depth write, premultiplied, the glow a falloff across the quad, the dash in metres along it; the exposure divided out (a cream line reads cream at noon and dusk) |
 | `render/raceProps.js` | **pipeline 2, `race-props`**: lit solid meshes made at load (the committee boat, the pin, W, I, the middle sailboat `render/boat/midSloop.js` and the far silhouette), ≤ 48 instances in a 3 kB buffer, 16 sail blocks (80 kB) for the middle boats, one draw per kind present (≤ 7), opaque before the water |
 
@@ -75,7 +74,7 @@ camera, the lines and props).
   the coach for mistakes only (over early, the layline, a penalty), penalties on, medium rivals; Pro no helper, no ghost, no coach,
   the line, the zone and the marks, the laylines an option (off), hard rivals. The rivals' tier (v1's TIERS) follows the level for
   every rival (R4's fleet). Picked on the first race (a picker under the card, never blocking: Beginner meanwhile; it goes at the
-  gun), from the watch's level chip, or in Setup's new Race tab ("race level", `setupRow.js`; the Sail and Aids tabs are full); stored; a new level puts the race back in
+  gun), from the watch's level chip (Setup has no race level row now); stored; a new level puts the race back in
   the box at −0:45 (the same level again, or Pro's laylines, changes nothing else).
 - **The results card** (`review.js`, `ui.js`): 2.5 s after she finishes: the place ("2nd of 2"), the time, the gap to the winner
   ("+12.4 s behind Osprey", "Won by 4.2 s"), the medal (gold the win, silver second, bronze third; second of two more than 30 s
@@ -146,8 +145,7 @@ camera, the lines and props).
 - **The ladder** (`ui.js`): place, chip, name, sail number and the gap to the leader (metres on a beat, seconds after it: `ladderGap`),
   the player's row amber; folded on an upright phone to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
   number, chip, the gap along the course ("12 m ahead"); placed once a frame so none lies over a plate (the watch and its level chip,
-  the ladder, the coach's card, the top bar) or over another tag (R3's start tags over the level chip). Setup's five tabs fit the
-  title's line on a phone (`setupRow.js RACE_TAB_CSS`).
+  the ladder, the coach's card, the top bar) or over another tag (R3's start tags over the level chip).
 - **The pace** (the owner, 2026-11-14: a race took several real minutes): the race runs at the level's game speed (`levels.js pace`:
   Beginner and Club 2 ×, Pro 1.5 ×; the clock, the rivals, the wind and the physics together, as Cruise's), on the Island Sprint at
   0.35 of its distance (`index.js COURSE_SCALE`: a 179 m beat to W, the rounding, a 92 m reach to I, a 128 m run home; `?course=full`
@@ -201,7 +199,7 @@ second run at load 20–27 read ±1–4 ms either way (noise). Calls: +1 (the li
 shared, load 9–13):** the lines' scene-pass cost Mac 2560 × 1600 +0.05 ms (−1.02…+0.25), phone path 570 × 1234 +0.02 ms
 (−0.01…+0.07): R2's numbers, inside's 0.15 / 0.03 ms budget (the pulse is a few ALU ops in the same draw; no new
 pipeline, no new buffer). The coach, the levels and the card are DOM written only when their text changes; off a race nothing of
-them runs (the chunk is not loaded; Setup's Race tab is one static row built with the card; the guard tests stand). The fair
+them runs (the chunk is not loaded; the guard tests stand). The fair
 course costs 20–35 ms once at entry (node, M5 Pro).
 
 **Off a race (Sail, Cruise), main (135882ee) against the branch, ABBA, the frame's GPU ms (median of the per-round b − a):**

@@ -122,11 +122,11 @@ test('settings: one store for the page (v1\'s format 2, only the chosen keys sav
     const { pageSettings } = await import('../ui/settingsStore.js');
     const a = pageSettings(), b = pageSettings();
     assert.equal(a, b, 'the same store for every chunk');
-    assert.equal(a.get('hud'), 'auto'); assert.equal(a.get('largeText'), false);
+    assert.equal(a.get('hud'), 'auto'); assert.equal(a.get('proMode'), false);
     let heard = null; a.on((k, v) => { heard = [k, v]; });
-    a.set('largeText', true);
-    assert.deepEqual(heard, ['largeText', true]);
-    assert.deepEqual(JSON.parse(saved.get('lakeshore.settings.v1')), { _v: 2, largeText: true }, 'format 2: the chosen key only');
+    a.set('proMode', true);
+    assert.deepEqual(heard, ['proMode', true]);
+    assert.deepEqual(JSON.parse(saved.get('lakeshore.settings.v1')), { _v: 2, proMode: true }, 'format 2: the chosen key only');
     assert.equal(a.set('hud', 'nonsense'), 'auto', 'a bad value is refused');
   } finally { delete globalThis.localStorage; }
 });

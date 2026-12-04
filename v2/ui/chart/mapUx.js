@@ -11,7 +11,7 @@
 //            the water, its own close; Esc on the switch). Desktop and phone share it (44 px wide on a finger).
 //   wake     (no chip: always drawn) the last 3 voyages sailed (newest full, then 60 %, 30 %), kept per device (localStorage, try/catch: a private window simply forgets), drawn
 //            as a soft wash with a fine core under today's track, on the start screen too: an exploring feeling, no fog of war.
-//            Setup › Sail › your wake › forget clears it (ui/wakeRow.js).
+//            no Forget button: the last 3 voyages are all it keeps.
 // Plain JS; the DOM and canvas parts take their host. The model parts (snapTo, readout, readingAt, layerOf, createWakeStore) have no
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';

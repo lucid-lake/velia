@@ -27,8 +27,8 @@ const KEY_GROUPS = [
     { id: 'sheets', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], alt: ['↑', '↓'], v: 'both sails in, out', g: 'both sheets together', modes: SR },
     { id: 'furl', k: ['Y'], codes: ['KeyY'], v: 'sails up, down', modes: SR },
   ] },
-  // Pro (Setup › Sail › Pro, or the PRO lever): always shown, so a player sees what Pro adds; the header's PRO tag lights while it is on
-  { id: 'pro', title: 'Pro trim', pro: true, note: 'Pro on: Setup › Sail › Pro, or the PRO lever', rows: [
+  // Pro (the PRO lever): always shown, so a player sees what Pro adds; the header's PRO tag lights while it is on
+  { id: 'pro', title: 'Pro trim', pro: true, note: 'Pro on: the PRO lever', rows: [
     { id: 'jib', k: ['R', 'F'], codes: ['KeyR', 'KeyF'], v: 'jib or gennaker in, out',
       g: 'Pro only: the jib alone, or the gennaker while it flies. Hold F 1 s at the jib\'s full ease to hoist the gennaker; hold R 1 s at its full trim to douse it', modes: SR, pro: true },
     { id: 'trav', k: ['Q', 'E'], codes: ['KeyQ', 'KeyE'], v: '{traveller} down, up', modes: SR, pro: true },
@@ -90,12 +90,12 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the 12 px group gap before it; lit: the moment that lights its cap ('bino' a landmark ahead, 'shore' the shore near);
-// pro: a Pro row, shown whether Pro is on or not (its PRO tag lights while on); feature: shown only where that feature is on. Seven
+// pro: a Pro row, shown whether Pro is on or not (its PRO tag lights while on); feature: shown only where that feature is on. Eight
 // rows at most. The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card
 // (Esc closes it; a book and Setup open over the live lake, where the panel steps out of the boat's way).
 export const KEY_PANEL = Object.freeze({
   boat: [{ ref: 'sheets', word: 'sails' }, { ref: 'tack', word: 'tack' }, { ref: 'view', word: 'view' },
-    { ref: 'bino', word: 'binoculars', gap: true, lit: 'bino' }, { ref: 'engine', word: 'engine', lit: 'shore' }, { ref: 'anchor', word: 'anchor', lit: 'shore' },
+    { ref: 'bino', word: 'binoculars', gap: true, lit: 'bino' }, { ref: 'engine', word: 'engine', lit: 'shore' }, { ref: 'anchor', word: 'anchor', lit: 'shore' }, { ref: 'moor', word: 'moor' },
     { ref: 'jib', word: 'jib', gap: true, pro: true }],
   passenger: [{ ref: 'steer', word: 'helm' }, { ref: 'view', word: 'view' }, { ref: 'photo', word: 'photo', feature: 'photo' },
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],

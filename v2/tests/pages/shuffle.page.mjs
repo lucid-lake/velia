@@ -1,8 +1,7 @@
 // Shuffle on the real v2 page (owner, 2026-11-14: "play songs randomly so users don't get bored"; v2/audio/shuffle.js, music.js,
-// ui/musicRow.js): ENTER starts the page's sound and the deck's first card; at a fast clock (music.pace: each piece cut at 9 s) the
+// no Setup row): ENTER starts the page's sound and the deck's first card; at a fast clock (music.pace: each piece cut at 9 s) the
 // page plays through three songs on its own, each a different song, each streamed, each starting inside the last one's fade-out
-// (no lake-only gap), and logs the titles. Next song skips to the next card. Setup › Sound › music shows Shuffle checked; By time of day
-// switches the music to the beds' scheduler and is stored; Shuffle again.
+// (no lake-only gap), and logs the titles. Next song skips to the next card. The page always starts on Shuffle (a stored pick is not read).
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/shuffle.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -63,23 +62,13 @@ try {
   check(m2.cues.length === n0 + 1 && songOf(m2.cues.at(-1).piece) !== songOf(m2.cues.at(-2).piece), `Next song: the next card (${m2.cues.slice(-2).map((c) => c.piece).join(' → ')})`);
   await page.keyboard.press('Escape').catch(() => {}); await page.mouse.click(640, 400); await page.waitForTimeout(200);
 
-  // Setup › Sound › music
-  await page.mouse.move(640, 20); await page.mouse.move(600, 30); await page.waitForTimeout(400);
-  if (await page.evaluate(() => window.__veliaLoading.state !== 'menu')) await page.click('.lk-view:not(.off) .mn', { timeout: 5000 }).catch(() => {});   // Setup is on the Menu card
-  await page.click('#lk-load .lk-link[data-go=settings]', { timeout: 5000 }).catch(() => {});
-  if (!(await page.evaluate(() => !!document.querySelector('#lk-load .pg[data-page=settings]:not([hidden])')))) await page.evaluate(() => { const h = window.__velia.m4.front.home; h.open(); h.show('settings'); });   // the card's own call, if the idle bar hid
-  await page.waitForFunction(() => document.querySelector('#lk-load .pg[data-page=settings]:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
-  await page.click('#lk-load .pg[data-page=settings] .tab[data-tab=sound]'); await page.waitForTimeout(100);
-  const row = await page.evaluate(() => { const b = [...document.querySelectorAll('#lk-load [data-set=musicPick] [data-mp]')]; return b.map((x) => { const r = x.getBoundingClientRect(); return { mp: x.dataset.mp, text: x.textContent, on: x.getAttribute('aria-checked'), shown: r.width > 0 && r.height > 0 }; }); });
-  check(row.length === 2 && row.every((b) => b.shown) && row[0].on === 'true' && row[1].text === 'by time of day', `the Sound tab's music row: ${JSON.stringify(row)}`);
-  const fits = await page.evaluate(() => { const p = document.querySelector('#tp-set-sound'); return p ? p.scrollHeight <= p.clientHeight + 1 : false; });
-  check(fits, 'the Sound tab still fits with no scroll');
-  await page.click('#lk-load [data-mp=time]'); await page.waitForTimeout(100);
-  const t = await page.evaluate(() => ({ pick: window.__velia.music.pick, shuffling: window.__velia.music.shuffling, stored: localStorage.getItem('velia.musicPick.v1'), on: document.querySelector('#lk-load [data-mp=time]').getAttribute('aria-checked') }));
-  check(t.pick === 'time' && !t.shuffling && t.stored === 'time' && t.on === 'true', `By time of day: the beds' scheduler, stored (${JSON.stringify(t)})`);
-  await page.click('#lk-load [data-mp=shuffle]'); await page.waitForTimeout(100);
-  const s2 = await page.evaluate(() => ({ pick: window.__velia.music.pick, stored: localStorage.getItem('velia.musicPick.v1') }));
-  check(s2.pick === 'shuffle' && s2.stored === 'shuffle', `Shuffle again (${JSON.stringify(s2)})`);
+  // no Setup row: the page always shuffles, and an old stored pick (the retired row's own key) is not read
+  const st = await page.evaluate(() => ({ pick: window.__velia.music.pick, shuffling: window.__velia.music.shuffling, stored: localStorage.getItem('velia.musicPick.v1') }));
+  check(st.pick === 'shuffle' && st.shuffling, `the page shuffles (${JSON.stringify(st)})`);
+  await page.evaluate(() => localStorage.setItem('velia.musicPick.v1', 'time'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.music, null, { timeout: 240000 });
+  check(await page.evaluate(() => window.__velia.music.pick === 'shuffle'), 'an old stored "by time of day" is ignored: Shuffle');
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
 } finally {
   await browser.close();
