@@ -16,7 +16,7 @@
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';
 import { HIT_PX } from './chartModel.js';
-import { layerIconSvg } from './layerIcons.js';
+import { layerIconSvg, LAYER_HINTS } from './layerIcons.js';
 
 export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
 // the bar's own chips (owner 2026-11-25: "the bar only keeps these two"): Birthplaces and Anchorages, what a sailor always finds: a place to
@@ -155,19 +155,25 @@ const CSS = `
 .lkc .lkc-lsw button svg{display:block;overflow:visible;transition:opacity .18s}
 .lkc .lkc-lsw button:focus-visible{outline:none}
 .lkc .lkc-ctl .lkc-lsw button[aria-checked=true]{color:#1c2340;background:#F7C060;border-color:rgb(28 35 64 / .55)}
-.lkc .lkc-ctl .lkc-lsw button[aria-pressed=true]{border-color:#F7C060;box-shadow:inset 0 0 0 1px #F7C060,0 2px 10px rgb(var(--lk-shade,0 0 0) / .3)}
-.lkc .lkc-lsw button[aria-pressed=false] svg{opacity:.5}
-.lkc .lkc-lsw button[aria-pressed=false]:is(:hover,:focus-visible) svg{opacity:.8}
+.lkc .lkc-lsw button[data-sailor]{position:relative}
+.lkc .lkc-lsw button[aria-pressed=true]::after{content:'';position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:50%;
+  background:#F7C060;box-shadow:0 0 0 1px rgb(28 35 64 / .7),0 0 4px rgb(247 192 96 / .55)}
+.lkc[data-touch] .lkc-lsw button[aria-pressed=true]::after{width:9px;height:9px;top:0;right:0}
+.lkc .lkc-lsw button[aria-pressed=false] svg{opacity:.55}
+.lkc .lkc-lsw button[aria-pressed=false]:is(:hover,:focus-visible) svg{opacity:.85}
 .lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit]{display:none}
 .lkc[data-touch] .lkc-lsw button{width:44px;height:44px}
 .lkc[data-touch] .lkc-lsw button{--lsw-ic:26px}
-/* the label: the layer's name and its state on a navy glass pill, to the left of the button, its middle on the button's; a 150 ms fade */
-.lkc .lkc-tip{position:absolute;z-index:3;top:0;right:0;display:flex;align-items:baseline;gap:6px;padding:7px 13px 8px;border-radius:999px;white-space:nowrap;pointer-events:none;
-  font:500 14px/1 var(--lk-font);letter-spacing:.03em;color:rgb(239 230 210);background:rgb(28 35 64 / .9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+/* the label: like a name on the chart. The layer's name in the chart's engraved small caps, what it shows in a quiet italic, its state
+   (amber when on); cream ink on the navy glass pill, to the left of the button, its middle on the button's; a 150 ms fade and a 4 px drift */
+.lkc .lkc-tip{position:absolute;z-index:3;top:0;right:0;display:flex;align-items:baseline;gap:7px;padding:7px 14px 8px 15px;border-radius:999px;white-space:nowrap;pointer-events:none;
+  color:rgb(239 230 210);background:rgb(28 35 64 / .9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   box-shadow:inset 0 0 0 1px rgb(239 230 210 / .16),0 6px 18px rgb(14 20 40 / .3);opacity:0;transform:translate(4px,-50%);transition:opacity .15s ease,transform .15s ease}
 .lkc .lkc-tip[data-on]{opacity:1;transform:translate(0,-50%)}
-.lkc .lkc-tip .sep{opacity:.45}
-.lkc .lkc-tip i{font:italic 400 13px/1 var(--lk-font);letter-spacing:.04em;color:rgb(239 230 210 / .7)}
+.lkc .lkc-tip b{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+.lkc .lkc-tip .d{font:italic 400 13px/1 var(--lk-font);letter-spacing:.02em;color:rgb(239 230 210 / .72)}
+.lkc .lkc-tip .d::before{content:'—';margin-right:7px;opacity:.45;font-style:normal}
+.lkc .lkc-tip i{font:italic 400 12px/1 var(--lk-font);letter-spacing:.05em;color:rgb(239 230 210 / .5);margin-left:2px}
 .lkc .lkc-tip i[data-lit]{color:#F7C060}
 @media (prefers-reduced-motion:reduce){.lkc .lkc-tip{transition:none}}
 `;
@@ -242,7 +248,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   function tipText(b) {
     if (!tip) return;
     const on = stateOf(b), w = tip.firstChild, st = tip.lastChild;
-    w.textContent = b.dataset.word ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
+    w.textContent = b.dataset.word ?? ''; tip.children[1].textContent = LAYER_HINTS[b.dataset.layer ?? b.dataset.sailor] ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
   }
   function showTip(b, ms = 0) {
     if (!tip || !b || b.hidden || !el.contains(b)) return;
@@ -315,7 +321,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     const host = ctx.ctl ?? el;
     host.insertBefore(sw, host.firstChild);
     tip = document.createElement('div'); tip.className = 'lkc-tip'; tip.setAttribute('aria-hidden', 'true');
-    tip.innerHTML = '<b></b><span class="sep">\u00b7</span><i></i>'; el.appendChild(tip);
+    tip.innerHTML = '<b></b><span class="d"></span><i></i>'; el.appendChild(tip);
     syncBar();
   }
   // ---- the cursor's reading: its own canvas over the chart's, so the chart's draw never runs for it ----

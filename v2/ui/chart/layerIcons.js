@@ -1,6 +1,6 @@
 // The layers switch's icons (mapUx.js): one small set on a 20-unit grid, drawn for 20 px (26 px on a finger), one stroke weight,
 // round caps and joins, the button's ink (currentColor). Each draws the thing a sailor knows from the chart: the start pin with
-// its pennant, an anchor, the water's depth between surface and bed, a red and a green lateral buoy (the only colour, the chart's muted port
+// its pennant, an anchor, the depth contours, a red and a green lateral buoy (the only colour, the chart's muted port
 // and starboard), the wind's streaming lines with their curls. Regatta's Races and Tessie's two chips share the same hand.
 const ink = 'currentColor';
 const PORT = '#B4574C', STBD = '#4E8A63';   // the chart's lateral colours, muted to sit inside a 32 px button
@@ -11,12 +11,14 @@ const START = '<path d="M10 18.2 5.25 10.56A5.6 5.6 0 1 1 14.75 10.56Z"/>'
 // a classic anchor: ring, stock, shank, crown and two flukes
 const ANCHOR = '<circle cx="10" cy="3.7" r="1.7"/><path d="M10 5.4V17.6M6.4 7.8H13.6"/>'
   + '<path d="M3.4 11.4Q4.4 17.6 10 17.6 15.6 17.6 16.6 11.4"/><path d="M2.2 13 3.4 11.4 5.2 12.3M17.8 13 16.6 11.4 14.8 12.3"/>';
-// depth: the water's surface, the bed, and the measure between them (a dimension line, a head at each end)
-const DEPTH = '<path d="M2 4.6Q4 3 6 4.6T10 4.6 14 4.6 18 4.6"/><path d="M10 7.4V15M7.9 9.5 10 7.4 12.1 9.5M7.9 12.9 10 15 12.1 12.9"/>'
-  + '<path d="M2.4 18Q6.2 16.4 10 17.6T17.6 17.2"/>';
-// marks: a green can and a red nun on the water line (red right returning)
-const MARKS = `<path d="M3.6 7.2H8.6L8.2 14.6H4Z" fill="${STBD}"/><path d="M11.4 14.6V10.2L13.9 5.4 16.4 10.2V14.6Z" fill="${PORT}"/>`
-  + '<path d="M2 17.2Q4 15.6 6 17.2T10 17.2 14 17.2 18 17.2"/>';
+// depth: the lake in section, a steep bank and a shelving one running down to the bed under the water's ripple, the deep water shaded darker (the layer's contours)
+const DEPTH = '<path d="M3.5 7.4C4.1 11 5.1 15.6 8 15.6 11 15.6 12 12 14 11 15.4 10.3 16.2 8.6 16.7 7.4Z" fill="currentColor" fill-opacity=".22" stroke="none"/>'
+  + '<path d="M4.5 11.4C5.2 14.2 6.3 15.6 8 15.6 9.8 15.6 11 14 11.8 11.4Z" fill="currentColor" fill-opacity=".6" stroke="none"/>'
+  + '<path d="M1 6.4H3.2C3.9 10.6 5 15.6 8 15.6 11 15.6 12 12 14 11 15.6 10.2 16.4 8 17 6.8L19 6.4"/>'
+  + '<path d="M3.6 7.4Q5.3 6 7 7.4T10.4 7.4 13.8 7.4 16.6 7.2"/>';
+// marks: a green can (flat top) and a red nun (pointed top) riding on the water line (red right returning)
+const MARKS = `<path d="M2.8 6.4H8.6V14.8H2.8Z" fill="${STBD}"/><path d="M11.2 14.8V9.8L14 4.2 16.8 9.8V14.8Z" fill="${PORT}"/>`
+  + '<path d="M1.6 17.4Q3.6 15.8 5.7 17.4T9.9 17.4 14.1 17.4 18.4 17.4"/>';
 // wind: three streaming lines, the outer two ending in a curl
 const WIND = '<path d="M2.4 7.4H12a2.6 2.6 0 1 0-2.6-2.6"/><path d="M2.4 11H15a2.6 2.6 0 1 1-2.6 2.6"/><path d="M2.4 14.6H7.6"/>';
 // Races: a swallowtail race flag on its staff
@@ -26,6 +28,10 @@ const DIVE = '<rect x="3" y="4.4" width="14" height="11.2" rx="1.2"/><path d="M3
 // Sightings: an eye
 const SEEN = '<path d="M1.8 10Q10 2.6 18.2 10 10 17.4 1.8 10Z"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/>';
 
+// what each button shows, in a few words: the label's second line of sense after the name (mapUx.js .lkc-tip)
+export const LAYER_HINTS = Object.freeze({ birthplaces: 'where you can set sail', anchorages: 'sheltered spots to drop anchor',
+  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys',
+  races: 'where each race starts', dive: 'spots 10 m or deeper', seen: 'where Tessie was seen' });
 export const LAYER_ICONS = Object.freeze({ birthplaces: START, anchorages: ANCHOR, depth: DEPTH, marks: MARKS, wind: WIND, races: RACES, dive: DIVE, seen: SEEN });
 // the icon's svg for a layer id (an unknown id: an empty svg; the button's label still names it). The drawings sit on the 24-unit grid
 // of the chart's other controls (scaled from 20 units), the stroke 1.7 on that grid. Size and fill are inline: the page shell's
