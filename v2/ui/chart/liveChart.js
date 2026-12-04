@@ -48,25 +48,28 @@
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
-import { createNameGround, createCtlKeep, rimOf, ANCHOR_SPOTS, routeLinePx, sameGround } from './nameRoom.js';
+import { createNameGround, createCtlKeep, rimOf, routeLinePx, sameGround } from './nameRoom.js';
 import { createGroundPix } from './groundPix.js';   // a name's ground (its ink, an even spot) and the controls' room
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
+import { RIVER_BAKE } from './riversData.js'; import { decodeRivers, drawRivers } from './rivers.js';   // the NHD's rivers, creeks and marshes
 import { createSailorLayer } from './sailorLayer.js';
 import { createFarLoad, thriftyNet } from './farLoad.js';   // the far ground: fetched when idle, small copy first, faded in
 import { createWindStreaks, drawStations, waterIn } from './windStreaks.js';   // the Wind row: streaks over the water (their own canvas) and the lake buoys' arrows
-import { drawSailorIcon, drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks (the layer switch's two rows)
+import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { SERVICE_SITES, placeServices, drawSite, nameDx, withApproach } from './services.js';   // the marks' buoys; the Services row's sites
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
-import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg } from './tessieGlyph.js';
-import { sailGlyphSvg } from './sailGlyph.js';
+import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg, drawTessieTop } from './tessieGlyph.js';
+import { sailGlyphSvg, sloopPath } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
-import { drawStartPin, startPinSize, startPinSpots, startPinSvg } from './startPin.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
-  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
+import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
+import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
+import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
+  fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
+import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
 import { pageFocus } from '../../../src/ui/focusStack.js';
@@ -78,15 +81,8 @@ import { CSS } from './chartCss.js';
 import { titleBlock, drawTitleBlock } from './titleBlock.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
-// the sheets past the bay (ground.js SHEETS), drawn under the bay's ground: the lake's at once, the south's when sheetWanted says
-const SHEET_URLS = Object.freeze({
-  lake: new URL('../../assets/chart/lake-sunlit.webp', import.meta.url).href,
-  south: new URL('../../assets/chart/south-sunlit.webp', import.meta.url).href,
-  rubicon: new URL('../../assets/chart/rubicon-sunlit.webp', import.meta.url).href,
-  north: new URL('../../assets/chart/north-sunlit.webp', import.meta.url).href,
-  tahoecity: new URL('../../assets/chart/tahoecity-sunlit.webp', import.meta.url).href,
-  incline: new URL('../../assets/chart/incline-sunlit.webp', import.meta.url).href,
-});
+// a chart file by its row's asset (the sheets: ground.js SHEETS; the resorts' patches: sheetData.js PATCH_BAKE), in v2/assets/chart
+const chartAsset = (name) => new URL(`../../assets/chart/${name}`, import.meta.url).href;
 // the far ground past the extent (src/core/features.js chartFarGround): a desktop the 160 km far ground at 48 m (ground.js FAR), a
 // tablet the same at 96 m, a phone the lake grid's 128 m copy (ground.js WIDE)
 const WIDE_URLS = Object.freeze({
@@ -94,20 +90,12 @@ const WIDE_URLS = Object.freeze({
   mid: new URL('../../assets/chart/far-tablet-sunlit.webp', import.meta.url).href,
   lite: new URL('../../assets/chart/wide-phone-sunlit.webp', import.meta.url).href,
 });
+const RIVERS = decodeRivers(RIVER_BAKE);
 const PISTES_URL = new URL('../../assets/chart/pistes.json', import.meta.url).href;
 // the seam bands (ground.js SEAM: the far ground fading over the sheets at the extent's west and east edges), fetched with the far ground
 const SEAM_URLS = Object.freeze({
   e: new URL('../../assets/chart/far-seam-e-sunlit.webp', import.meta.url).href,
   w: new URL('../../assets/chart/far-seam-w-sunlit.webp', import.meta.url).href,
-});
-// each resort's sharp ground (12 m: ground.js finishPatch), fetched once the view rests near that resort at the runs' zoom
-const PATCH_URLS = Object.freeze({
-  heavenly: new URL('../../assets/chart/patch-heavenly-sunlit.webp', import.meta.url).href,
-  homewood: new URL('../../assets/chart/patch-homewood-sunlit.webp', import.meta.url).href,
-  'diamond-peak': new URL('../../assets/chart/patch-diamond-peak-sunlit.webp', import.meta.url).href,
-  palisades: new URL('../../assets/chart/patch-palisades-sunlit.webp', import.meta.url).href,
-  alpine: new URL('../../assets/chart/patch-alpine-sunlit.webp', import.meta.url).href,
-  northstar: new URL('../../assets/chart/patch-northstar-sunlit.webp', import.meta.url).href,
 });
 const PATCH_MPP = 24;   // the patches drawn at this zoom or closer (twice their 12 m)   // the runs and lifts (pistes.js), fetched near a resort
 const FAR_INK = 0.66;   // the far ground's names: quieter than the lake's own
@@ -178,22 +166,6 @@ export function chartActions(services, mode = () => 'play') {
   };
 }
 
-// the sloop's outline about (0, 0), bow up, k px a unit (the player's mark and, at 0.7, the quiet second mark)
-function sloopPath(g, k) {
-  g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
-}
-// Tessie from above about (0, 0), head up: a head dot and three humps trailing behind it on her spine, about the sloop's length, amber
-// over the same dark under-stroke (a top view that turns with her heading; no ring, no notch)
-export function drawTessieTop(g, k, bg, A) {
-  const spine = () => { g.beginPath(); g.moveTo(0, -6.5 * k); g.quadraticCurveTo(0.9 * k, -1 * k, 0, 7.5 * k); };
-  const humps = [[-1.6, 1.9, 1.25], [2.3, 1.7, 1.1], [5.6, 1.35, 0.95]];
-  spine(); g.lineCap = 'round'; g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.4; g.stroke();
-  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke(); }
-  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke();
-  spine(); g.strokeStyle = A(0.95); g.lineWidth = 1.2; g.stroke();
-  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.fillStyle = A(0.35); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.4; g.stroke(); }
-  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.fillStyle = A(1); g.fill();
-}
 
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
   touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false, panKeys = () => true } = {}) {
@@ -301,11 +273,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const sheetImgs = Object.fromEntries(Object.keys(SHEETS).map((id) => [id, null]));
   function loadSheet(id) {
     if (sheetImgs[id] || typeof Image === 'undefined') return;
-    const im = new Image(); im.decoding = 'async'; im.src = SHEET_URLS[id];
+    const im = new Image(); im.decoding = 'async'; im.src = chartAsset(SHEETS[id].asset);
     sheetImgs[id] = im; if (id === 'north') fl.adopt(im); else im.onload = () => { dirty = true; };   // the north sheet fades in once decoded
   }
   const sheetOf = (id) => { const im = sheetImgs[id]; return im?.complete && im.naturalWidth && (id !== 'north' || fl.ready(im)) ? im : null; };
-  let inkReset = () => {};
+  let inkReset = () => {}, inkVer = 0;   // inkVer: the ground under the names changed (their inks and spots read again)
   const pix = createGroundPix({ canvas2d, img: () => img, sheetOf, onRead: () => inkReset() });   // the shipped ground's own pixels (groundPix.js)
   const litAt = () => { const r = rows.find((q) => q.kind === 'birthplace' && q.lit); return r ? (r.at ? { x: r.at[0], z: r.at[1] } : { x: r.x, z: r.z }) : null; };
   // the whole lake (src/core/features.js lakeHalf): a phone frees a detail sheet the view has left (its image dropped; the browser's
@@ -329,7 +301,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // sides, Palisades and Alpine Meadows west of the extent) at the zooms that show them; the zoom range stays the extent's; a phone
   // keeps the extent
   // (east and west only: north and south the far ground ends with the extent's strip, so the pan keeps the extent's)
-  const PAN = pistesOn ? Object.values(pisteBoxes).reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - 600), x1: Math.max(b.x1, B.x1 + 600) }), { ...EXTENT.box }) : null;
+  const PAN = panBoxFor(coverBox(wideBake?.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM), pistesOn ? Object.values(pisteBoxes) : []);   // the drawn ground's reach and the resorts': a pan stops there
   const farNamesOn = () => wideTier !== 'lite' && !!wideOf() && view.mpp >= FAR_NAME_MPP;
   function wantSheets() {
     const v = { ...view }, lit = litAt();
@@ -349,9 +321,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (pistesAsked && !anim && v.mpp <= PISTE.loadMpp && PATCH_BAKE) {
       const hw = (W / 2) * v.mpp, hh = (H / 2) * v.mpp;
       for (const [id, P2] of Object.entries(PATCH_BAKE)) {
-        if (patchImgs[id] || !PATCH_URLS[id]) continue;
+        if (patchImgs[id]) continue;
         const B = P2.box;
-        if (B.x1 > v.cx - hw && B.x0 < v.cx + hw && B.z1 > v.cz - hh && B.z0 < v.cz + hh) patchImgs[id] = newImg(PATCH_URLS[id]);
+        if (B.x1 > v.cx - hw && B.x0 < v.cx + hw && B.z1 > v.cz - hh && B.z0 < v.cz + hh) patchImgs[id] = newImg(chartAsset(P2.asset));   // each resort's sharp ground (12 m)
       }
     }
     if (!fl.asked && wideSince >= 0) { wideAt = { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H, t: Math.round(now()) }; fl.ask({ urgent: true }); }
@@ -409,31 +381,46 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
 
   // ---- the points of interest and the names ----
-  let rows = [];
-  function refreshRows() {
+  // the rows rebuild only when what they are read from changes (the sources' values, the lens, the mode, the boat as her second mark)
+  // or when asked (force: a layer, a lens, a mode, an action); a still frame reads the sources and builds nothing (stats().rowBuilds)
+  let rows = [], rowsKey = '', rowsVer = 0, notesVer = 0, notesKey = '';
+  function refreshRows(force = true) {
     const bp = services?.get?.('birthplace');
     const list = bp ? bp.list().filter((r) => !r.locked) : [];
-    rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
-      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) }, { mode: curMode });   // the corners of a hunt that is on (below), not at the entrance (no lake yet)
+    const sv = !!uxApi?.sailor?.services, b2 = lens !== LENSES.sail && secondOn() ? boat() : null;
+    const src0 = { birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
+      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []),
+      racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) };   // a hunt's corners while it is on, not at the entrance
+    const nt = uxApi?.notesOn?.() === false ? [] : lens.id === 'tessie' ? src('seen', []) : lens === LENSES.sail ? src('fireworks', []) : [];
+    let key;   // a source that will not serialise is rebuilt every time
+    try { key = JSON.stringify([src0, sv, lens.id, curMode, b2 ? [b2.x, b2.z, b2.heading] : 0, nt]); } catch { key = `${rowsVer}?`; }
+    if (!force && key === rowsKey) return;
+    rowsKey = key; rowsVer++; stats.rowBuilds++;
+    rows = buildPois({ ...src0, services: sv ? withApproach(SERVICE_SITES, sources.depth) : [] }, { mode: curMode });
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
     if (lens !== LENSES.sail) {
       const depth = sources.depth ? (x, z) => { const k = `${Math.round(x)}|${Math.round(z)}`; let d = depthMemo.get(k); if (d === undefined) { try { d = sources.depth(x, z); } catch { d = null; } if (depthMemo.size > 400) depthMemo.clear(); depthMemo.set(k, d); } return d; } : null;
       const env = { depth, deepM: src('deepM', 10) };
       rows = lensRows(rows, lens, env, curMode)
         .map((r) => (r.kind === 'birthplace' ? { ...r, mark: '', line: depth ? `${Math.round(depth(r.at ? r.at[0] : r.x, r.at ? r.at[1] : r.z))} m of water.` : r.line } : r));
-      const b = secondOn() ? boat() : null;
+      const b = b2;
       if (b) rows.push({ id: 'second', kind: 'second', x: b.x, z: b.z, heading: b.heading ?? 0, name: 'The boat', line: '', zoomClass: 'A', action: lens.actions('second', curMode) ?? null });
     }
     if (uxApi) rows = rows.filter((r) => r.lit || r.kind === 'second' || uxApi.visible(r)).map((r) => (uxApi.picked?.(r) ? { ...r, picked: true } : r));   // the layers (with ux); a lit point (the chosen pin, the cue) always shows
     // Tessie's sightings: notes written on the chart, never a point (no ring, no hover, no card, no hit: a tap there is the map's);
     // her lens only, hidden while another chip shows its kind alone
-    notes = uxApi && uxApi.notesOn?.() === false ? [] : lens.id === 'tessie' ? sightingNotes(src('seen', [])) : lens === LENSES.sail ? showNotes(src('fireworks', [])) : [];
+    notes = lens.id === 'tessie' ? sightingNotes(nt) : lens === LENSES.sail ? showNotes(nt) : [];
+    const nk = JSON.stringify(notes); if (nk !== notesKey) { notesKey = nk; notesVer++; }
+    named = labelled(rows, NAMES); nameOf = new Map([...named].map(([k, n]) => [n, k]));   // a place point that has one of the names, both ways
   }
   let windOv = null, windKey = '', windMask = [], windMaskKey = 0;
   // the Wind row's overlay follows the layer, the map being open and the view: told on each of those (cheap when nothing changed)
-  const windSync = () => { const k = `${shown}|${!!uxApi?.sailor?.wind}|${!!reduced()}|${size}|${W}x${H}|${view.cx | 0}|${view.cz | 0}|${view.mpp.toFixed(2)}`; if (k !== windKey || windOv?.running) { windKey = k; windOv?.sync(); } };
+  const windSync = () => {   // told only when one of these changes; its own loop runs the streaks between
+    const k = `${shown}|${!!uxApi?.sailor?.wind}|${!!src('windAt', null)}|${!!reduced()}|${size}|${W}x${H}|${view.cx | 0}|${view.cz | 0}|${view.mpp.toFixed(2)}`;
+    if (k !== windKey) { windKey = k; windOv?.sync(); }
+  };
   const waterAt = (x, z) => waterIn(EXTENT.box, sources.depth, x, z);
-  let notes = [], uxApi = null;   // uxApi: the layers' api (mapUx.js), made below
+  let notes = [], uxApi = null, named = new Map(), nameOf = new Map();   // uxApi: the layers' api (mapUx.js), made below
   const depthMemo = new Map();
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && lens.routes && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
   let ownBoat = true;   // the sloop glyph; setOwnBoat(false) while the Coach's boat is laid over the map (sail.js, mapBoat.js)
@@ -443,52 +430,32 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const destOf = (r) => { const a = aimOf(r, null); return { id: r.id, x: a.x, z: a.z, name: r.name }; };
   let waterRow = null;   // the open water's card (a click or a tap on the water in play): Set as target, Add waypoint (owner, 2026-11-18)
   const rowById = (id) => (id === 'water' ? waterRow : rows.find((r) => r.id === id || r.ref === id) ?? null);
-  // a point's name: its own label in NAMES when it has one (the area, the places), else set off its mark (a pin's)
-  const LABEL_OF = { 'pl-vikingsholm': 'n-vikingsholm', 'pl-falls': 'n-falls', 'pl-fannette': 'n-fannette' };
-  const POI_OF = Object.fromEntries(Object.entries(LABEL_OF).map(([k, n]) => [n, k]));   // a label id → its point (the inverse)
   // a start's name is a water name when its pin is on the water (every sailing start but a berth on the shore), else a land name; no terrain: land
   const kindAt = (x, z) => { if (!heightAt) return 'land'; let h; try { h = layoutHeight(x, z); } catch { return 'land'; } return h < 0 ? 'water' : 'land'; };
+  // the islands, sensed from the terrain over the chart's extent (chartNames.js): a slice of rows a frame while the chart is open; again once the
+  // full grids are in
+  let islandScan = null, islandReady = null, islandVer = 0;
+  function stepIslands() {
+    if (!heightAt) return;
+    const r = !!ground.ready?.();
+    if (!islandScan || r !== islandReady) { islandScan = createIslandScan(heightAt, EXTENT.box); islandReady = r; }
+    if (!islandScan.done && islandScan.step(CHART_TIMING.sliceMs, now)) { islandVer++; dirty = true; }
+  }
+  const islands = () => islandScan?.islands ?? [];
+  // the names (chartNames.js buildNames), rebuilt only when what they are built from changes: the rows, the zoom, the lens, the mode,
+  // the touch size, the islands, the notes and the far and resort names near the view
+  let nameKey = '', nameList = [];
   function names() {
-    const vv = visView(), overview = size !== 'play' && vv.mpp > OVERVIEW_MPP;
-    const out = namesFor(rows.filter((r) => r.kind === 'birthplace')).map((n) => ({ ...n }));
-    // the whole lake: each start named by its place (Tahoe City, Sand Harbor, Zephyr Cove; one name for a place's starts: Emerald Bay,
-    // South Lake Tahoe), set off the place's pins, before every other name; the place's static name gives way to it
-    if (overview) {
-      const pl = placeLabels(rows, vv.mpp, (r) => (lens.id === 'tessie' ? (r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : 10) : pinS().R), kindAt, lens.id === 'tessie' ? null : { s: pinS(), fs: fontSize({ must: true }) }), have = new Set(pl.map((n) => n.text));
-      for (let i = out.length - 1; i >= 0; i--) if (have.has(out[i].text)) out.splice(i, 1);
-      out.push(...pl);
-    }
-    for (const r of rows) {
-      if (LABEL_OF[r.id]) continue;
-      if (overview && r.kind === 'birthplace') continue;
-      // a pin's name: class A at the entrance (the pins are what the first view is for: every birthplace, so the far zoom keeps them), the
-      // lit one first; in play and the hub class B but the lit one
-      // its name off its own mark: 5 px past it to the side, a line's half height and the layout's pad past it above and below (her dive
-      // spot's ring and the harbour's are wider)
-      if (r.kind === 'birthplace') { const k = 10, o = k + 8 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17, tp = lens.id !== 'tessie', ps = pinS(), sp = tp ? startPinSpots(ps, fontSize({ must: true })) : null;
-        // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
-        const big = r.lit || curMode === 'entrance' || lens.id === 'tessie';
-        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: big ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR,
-          must: true, short: shortName(r.name), dx: tp ? sp[0][0] : o, dy: tp ? sp[0][1] : 0, ...(tp ? { nearDy: -(ps.H - ps.R) } : {}), align: 'left', poi: r.id,
-          altPx: tp ? sp : pinSpots(o, oy) }); }   // a pin's name: beside its head, else its other sides and further out (never under the tip); it moves a lesser name off before it shortens
-      else if (r.kind === 'corner') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'C', kind: 'water', dx: 9, dy: 0, align: 'left', poi: r.id, altPx: [[0, 13, 'center'], [0, -13, 'center'], [-9, 0, 'right']] });
-      else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id, altPx: ANCHOR_SPOTS });
-      else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
-      else if (r.kind === 'place') {   // the tea house's name stands round the island's rock, the others beside their point
-        const tea = r.id === 'pl-teahouse', sp = tea ? islandSpots(vv.mpp) : null;
-        out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.zoomClass, kind: 'land', dx: tea ? sp[0][0] : 9, dy: 0, align: 'left', poi: r.id, ...(tea ? { altPx: sp.slice(1) } : {}) });
-      }
-    }
-    // the far ground's names (a desktop's or a tablet's far ground, drawn; the whole-lake zooms only) and the resorts' (the overview
-    // and closer): each only while its spot lies in the view or within NEAR_PX of it; one name a place (the chart's own "Diamond Peak"
-    // stands where it shows)
-    if (farNamesOn()) for (const n of namesNear(FAR_NAMES, vv, W, H)) out.push({ ...n });
-    const rn = namesNear(resortLabels(PISTE_BAKE, vv.mpp, { box: wideOf() && wideBake?.box ? fullGround(wideBake.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM) : EXTENT.box, fs: fontSize({ cls: 'A' }) }), vv, W, H);   // a tick on each spot
-    if (rn.length) { const have = new Set(out.filter((n) => classVisible(n.cls, vv.mpp)).map((n) => String(n.text).toLowerCase())); for (const n of rn) if (!have.has(n.text.toLowerCase())) out.push(n); }
-    { const sw = sailor.want(vv.mpp); if (sw?.levels.length && vv.mpp <= DEEPEST.mpp) out.push({ ...DEEPEST }); }   // the lake's deepest point, with the Depth layer on
-    // a sighting's note: set off up and to the right of its spot (else the other corners), a dashed hairline back to the spot
-    for (const t of notes) out.push({ id: `n-${t.id}`, text: t.text, x: t.x, z: t.z, cls: t.cls ?? 'A', pri: -1, kind: 'water', note: true, sym: !!t.sym, dx: 20, dy: -18, align: 'left', altPx: [[20, 18, 'left'], [-20, -18, 'right'], [-20, 18, 'right']] });
-    return out;
+    const vv = visView(), overview = size !== 'play' && vv.mpp > OVERVIEW_MPP, sw = sailor.want(vv.mpp), tessie = lens.id === 'tessie';
+    const near = farNamesOn() ? namesNear(FAR_NAMES, vv, W, H) : [];
+    const rbox = wideOf() && wideBake?.box ? fullGround(wideBake.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM) : EXTENT.box;
+    const resorts = namesNear(resortLabels(PISTE_BAKE, vv.mpp, { box: rbox, fs: fontSize({ cls: 'A' }) }), vv, W, H);   // a tick on each spot
+    const deepest = !!sw?.levels.length && vv.mpp <= DEEPEST.mpp, ids = (l) => l.map((n) => n.id).join();
+    const key = `${rowsVer}|${vv.mpp}|${overview}|${lens.id}|${curMode}|${touchNow}|${islandVer}|${inkVer}|${deepest}|${notesVer}|${ids(near)}|${ids(resorts)}`;
+    if (key === nameKey) return nameList;
+    nameKey = key; stats.nameBuilds++;
+    return (nameList = buildNames({ rows, mpp: vv.mpp, overview, tessie, entrance: curMode === 'entrance', pin: pinS(), startFs: fontSize({ must: true }),
+      harbourR: Math.ceil(harbourRingR(HARBOUR_PX)), kindAt, islands: islands(), notes, near, resorts, deepest, serviceDx: nameDx }));
   }
   const alphas = new Map();   // name id → its alpha now (the 0.2 s fades)
   const poiAlpha = new Map();   // point id → its alpha now (the same fades); the first draw starts each at its target
@@ -497,9 +464,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0, sprites: 0 };   // work counts: inkSamples the inks' height reads, sprites the name sprites made   // smoothing: the last ground raster's image filtering
+  const stats = { rowBuilds: 0, nameBuilds: 0, layouts: 0, draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0, sprites: 0 };   // work counts: inkSamples (height reads), sprites (made); smoothing: the ground raster's filtering
   const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
-  inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); };   // a name's ink, and how well one ink reads at a spot
+  inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); inkVer++; };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
     let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
@@ -520,10 +487,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function fontSize(n, t = touchNow) {
     if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
     if (isStart(n)) return (t ? 15 : 14) * (n.scale ?? 1);   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
-    const rk = nameRank(n); if (rk) return rk.fs[t ? 1 : 0];
-    return n.resort ? (t ? 12 : 11) : n.id === 'n-bay' || n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a town; the minor names (B, C) with the resorts
+    const rk = nameRank(n); if (rk) return rk.fs[t ? 1 : 0];   // by place kind (chartNames.js RANK)
+    return n.cls === 'A' ? (t ? 13 : 12.5) : (t ? 12 : 11);   // a name with no place kind: by its class
   }
-  const isStart = (n) => !!n.must, weightOf = (n) => nameRank(n)?.w ?? (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
+  const isStart = (n) => !!n.must, weightOf = (n) => nameRank(n)?.w ?? (isStart(n) || n.cls === 'A' ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.scale ?? 1}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
     let s = sprites.get(key); if (!s) stats.sprites++;   // a miss makes a sprite (stats().sprites)
@@ -576,6 +543,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (v.mpp <= PATCH_MPP) for (const [id, b] of Object.entries(PATCH_BAKE ?? {})) { const im = imgOf(patchImgs[id]); if (im && raster(im, b.box, b.mpp)) patches++; }
     drawn.patches = patches;
     drawn.sheets = sheets;
+    drawn.rivers = drawRivers(g, v, RIVERS, { w, h, glass });   // the rivers and marshes over the ground, under the sailor layers and the names
     drawn.sailor = sailor.ground(g, v, w, h, glass, { ins, W, H });   // the sailor layers over the ground (their 5 mph words clear of the caption lines), under the runs, the names and the pins
 
     // the resorts' runs and lifts (close enough to read), under the state line, the names and the pins
@@ -671,6 +639,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         g.restore();
         break;
       }
+      case 'service': drawSite(g, r.kinds, x, y, K, visView().mpp, UI); break;   // a site's mark in its ground's ink, a fuel dock's pump beside it up close
       case 'raceMark': { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = rgba([255, 106, 26], 0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke(); break; }
       case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.setLineDash([3, 4]); cased(0.6, 1); g.setLineDash([]); return;
       case 'channel': if (!lifted) return; break;
@@ -693,21 +662,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (key !== sndKey) { sndKey = key; sndList = [...GROUND_BAKE.soundings, ...lazy.flatMap((S) => SHEET_BAKE[S.id]?.soundings ?? [])].map(([x, z, d]) => [x, z, String(d)]); }
     return sndList;
   }
-  // a note's hairline: a fine dashed line from its spot (a small cross, not a ring) to the note's near edge, in the note's ink on its outline
-  function drawNoteLeader(g, v, n, L, k, a) {
-    v.toPx(n.x, n.z, P);
-    const sx = P[0], sy = P[1], al = L.align ?? n.align, ex = al === 'right' ? L.x + 2 : L.x - 2, ey = L.y + (L.y < sy ? L.h * 0.3 : -L.h * 0.3);
-    const path = () => { g.beginPath(); g.moveTo(sx - 2.6, sy - 2.6); g.lineTo(sx + 2.6, sy + 2.6); g.moveTo(sx + 2.6, sy - 2.6); g.lineTo(sx - 2.6, sy + 2.6); };
-    g.save(); g.globalAlpha = a * NOTE_INK; g.lineCap = 'round';
-    g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx + (ex > sx ? 4 : -4), sy + (ey > sy ? 4 : -4)); g.lineTo(ex, ey);
-    g.strokeStyle = rgba(rimOf(k), 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
-    g.setLineDash([]); if (!n.sym) { path(); g.strokeStyle = rgba(rimOf(k), 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke(); }
-    g.restore();
-  }
+  // a list of boxes or points as one number (a layout's key: the room the names keep clear of)
+  const sig = (bs) => { let k = bs.length; for (const b of bs) for (let i = 0; i < b.length; i++) k = (k * 31 + Math.round(b[i] * 2)) | 0; return k; };
+  let layoutKey = '', layout0 = [];
   let lastT = now();
   function draw(dt, t0 = now()) {
     const v = visView(), g = cv.getContext('2d'), reads0 = touchReads;
-    if (t0 - touchAt >= 500) { touchNow = !!touch(); touchAt = t0; if (shown) showHint(); }
+    if (t0 - touchAt >= 500) { touchNow = !!touch(); touchAt = t0; if (shown) showHint(touchNow); }
     // the inks: the cream on a navy disc or edge (the pins, the route, the track: drawn the same on any ground); the names, the soundings,
     // the wind and the scale in the ink their ground picks (inkFor*), each on an outline of the other; the amber for a lit state
     const ink = CREAM, amber = TOKENS.amber, bg = NAVY;
@@ -769,11 +730,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const pois = [], keep = [];
     poiFading = false;
     const heads = rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 6, P[1] - ps.H - 6, P[0] + ps.R + 6, P[1] - ps.H + 2 * ps.R + 6]; });   // each pin's head: an anchorage glyph under it is not drawn (its name stays)
+    // the Services row's marks: one a site, none touching a start's pin (head to tip) or another
+    const svc = uxApi?.sailor?.services ? placeServices(rows, (x, z, o) => v.toPx(x, z, o), mpp, rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 3, P[1] - ps.H - 3, P[0] + ps.R + 3, P[1] + 3]; })) : null;
     for (const r of rows) {
       const want = poiShown(r, mpp, mc) ? 1 : 0, a0 = poiAlpha.get(r.id) ?? (firstPoiDraw ? want : 0), pa = reduced() ? want : fadeTo(a0, want, dt);
       poiAlpha.set(r.id, pa);
       if (pa !== want) poiFading = true;
-      if (pa <= 0 || !inView(r.x, r.z)) continue;
+      const sp = r.kind === 'service' ? svc?.get(r.id) : null;
+      if (pa <= 0 || (r.kind === 'service' && !sp) || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
       const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1, second: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
@@ -782,8 +746,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
       if (isPin(r)) { const ps = pinS(); keep.push([x - ps.R - 7, y - ps.H - 2, x + ps.R + 7, y + 2]); continue; }   // the teardrop's own box: the tip on the point, the head above it
-      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 8, second: 8 }[r.kind];   // a point's own mark, kept clear of names
-      if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
+      if (sp) { keep.push(sp.box); continue; }   // a site's mark and its companions: no name over them
+      const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : MARK[r.kind]?.r;   // its mark (chartNames.js)
+      if (kr && !named.has(r.id)) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
     drawn.pois = pois;
     firstPoiDraw = false;
@@ -794,7 +759,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const sc = scaleGeo(mpp);
     keep.push([sc.nx - 12, sc.y - 34, sc.x1 + 14, sc.y + 20]);
     if (showTitle()) keep.push(...titleBlock(ins, W, H).boxes);   // the datum line and the credit: no name over them
-    { const a = v.toPx(FANNETTE_BOX.x0, FANNETTE_BOX.z0, [0, 0]), z = v.toPx(FANNETTE_BOX.x1, FANNETTE_BOX.z1, [0, 0]); if (z[0] > 0 && a[0] < W && z[1] > 0 && a[1] < H) keep.push([a[0], a[1], z[0], z[1]]); }   // Fannette's rock: no name over it (its own, the tea house's, stand round it)
+    for (const B of islands()) {   // an island's rock: no name over it (its own and its place's stand round it)
+      const a = v.toPx(B.x0, B.z0, [0, 0]), z = v.toPx(B.x1, B.z1, [0, 0]);
+      if (z[0] > 0 && a[0] < W && z[1] > 0 && a[1] < H) keep.push([a[0], a[1], z[0], z[1]]);
+    }
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
@@ -802,15 +770,22 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     // left: past the panel; clear: a land name on land, a water name on water
-    const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz,
-      lines: routeLinePx(v, line), clear: heightAt && Object.assign(onLand(layoutHeight, v), { same: (b, pad) => sameGround(layoutHeight, v, b, pad) }), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
+    // laid out again only when the view, the names or the room they keep clear of change (stats().layouts); a still frame reuses it
+    const lines = routeLinePx(v, line), room = `${sig(keep)}|${lines.map(sig).join()}`;
+    const layKey = `${nameKey}|${v.cx}|${v.cz}|${mpp}|${W}|${H}|${ins.left}|${mc}|${dpr}|${inkVer}|${!!live}|${room}`;
+    if (layKey !== layoutKey) {
+      layoutKey = layKey; stats.layouts++;
+      layout0 = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz, lines,
+        clear: heightAt && Object.assign(onLand(layoutHeight, v), { same: (b, pad) => sameGround(layoutHeight, v, b, pad) }), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
+    }
+    const lay = layout0.map((L) => ({ ...L }));   // route.rest hides a minor name under a leg's label: on this frame's copy
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
     // the soundings (the closest zoom, or Depth's ring tier at B): numerals never under a name or a point (sailorLayer.js)
     sailor.stamp(g, v, W, H, mpp, { keep, lay, nById, closest: classVisible('C', mpp, mc) && !touchNow, out: wm });
     let fading = false;
     const out = [];
     for (const L of lay) {
-      const n0 = nById.get(L.id), n = L.text || L.scale ? { ...n0, ...(L.text ? { text: L.text } : {}), ...(L.scale ? { scale: L.scale } : {}) } : n0, poiId = n.poi ?? POI_OF[n.id], lit = !!n.lit || !!(n.poi && rowOf.get(n.poi)?.lit);
+      const n0 = nById.get(L.id), n = L.text || L.scale ? { ...n0, ...(L.text ? { text: L.text } : {}), ...(L.scale ? { scale: L.scale } : {}) } : n0, poiId = n.poi ?? nameOf.get(n.id), lit = !!n.lit || !!(n.poi && rowOf.get(n.poi)?.lit);
       const lifted = poiId ? hot(poiId) : !!n.pois?.some(hot);
       const target = L.shown || lifted ? 1 : 0, a0 = alphas.get(L.id) ?? 0, a = reduced() ? target : fadeTo(a0, target, dt);
       if (a !== target) fading = true;
@@ -821,7 +796,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       wm.push(labelBox(L, n));
       const k = n.lake ? LAKE_INK : inkForName(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0);
       const base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1) * (nameRank(n)?.ink ?? 1);
-      if (n.note) drawNoteLeader(g, v, n, L, k, a);
+      if (n.note || (L.lead && n.must)) {   // a sighting's dashed leader; a start's name past a narrow cove's ridge: a hairline from its pin's head
+        v.toPx(n.x, n.z, P);
+        const look = n.note ? { alpha: a * NOTE_INK, r: 4, dash: true, cross: !n.sym } : { alpha: a * INK.water, r: pinS().R + 2 };
+        drawLeader(g, [P[0], P[1] + (n.note ? 0 : n.nearDy ?? 0)], { ...L, align: L.align ?? n.align }, { ink: k.ink, rim: rimOf(k), ...look });
+      }
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);
@@ -830,7 +809,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     // a lifted point with no name of its own on the chart (a buoy, the channel, a race mark): its name beside it at 94 % while lifted
     for (const r of rows) {
-      if (!hot(r.id) || LABEL_OF[r.id] || nl.some((n) => n.poi === r.id)) continue;
+      if (!hot(r.id) || named.has(r.id) || nl.some((n) => n.poi === r.id)) continue;
       if (!inView(r.x, r.z, 0)) continue;
       const n = { id: `n-${r.id}`, text: r.name, cls: 'C', kind: r.kind === 'channel' || r.kind === 'buoy' ? 'water' : 'land' }, px = P[0], py = P[1];
       const s0 = spriteOf(n, NAVY), k = inkForName({ x: px + 12, y: py, w: s0.w, h: s0.h, align: 'left' }, { ...n, x: r.x, z: r.z }, v), s = spriteOf(n, k.ink, k.halo, false, k.glow ?? 0);
@@ -846,7 +825,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       v.toPx(b.x, b.z, P);
       const hd = b.heading ?? 0, [hx, hy] = v.dirPx(hd), [cx, cy] = v.dirPx(b.cog ?? hd), vv = ((b.sog ?? 0) * 60) / mpp;
       if (vv > 3 && ownBoat && lens.vector && !pl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
-      if (pl) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy)); drawTessieTop(g, touchNow ? 1.5 : 1.3, bg, A); g.restore(); }   // Tessie from above, turning with her heading
+      if (pl) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy)); drawTessieTop(g, touchNow ? 1.5 : 1.3, rgba(bg, 0.85), A); g.restore(); }   // Tessie from above, turning with her heading
       else if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
       const k = touchNow ? 1.5 : 1.3;
       sloopPath(g, k);
@@ -1185,14 +1164,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!shown || destroyed) return;
     const t = now(), dt = Math.min(0.1, (t - lastT) / 1000); lastT = t; since += dt;
     if (layout()) placeCard();
-    loadImg(); wantSheets(); bakeLive(); windSync(); farStep();
+    loadImg(); wantSheets(); bakeLive(); windSync(); farStep(); stepIslands();
     const animating = stepAnim();
     stepEdge(dt);
     stepKeys(dt);
     if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; } }
     const rcWant = !following && !!who();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
-    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
+    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(false); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
     if (t - tintAt >= CTL_TINT_MS) tintCtl(t);
     raf = requestAnimationFrame(frame);
   }
@@ -1254,9 +1233,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the usage line: on screen the whole time the map is open, never faded; in play with Sail here on, the line that teaches the click comes first
   const HINT_DESK = 'Scroll to zoom \u00b7 drag or W A S D to move', HINT_TOUCH = 'Pinch to zoom \u00b7 drag to move';
   const hideHint = () => {};   // the usage line stays: only the map closing hides it
-  function showHint() {
+  function showHint(t = touch()) {   // t: the draw's own touch answer (one read a draw)
     const sail = curMode === 'play' && sailHereOn();
-    const t = touch(), text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;
+    const text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;
     if (hintEl.textContent !== text) hintEl.textContent = text;
     hintEl.setAttribute('data-on', '');
   }
@@ -1268,10 +1247,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the first view: the caller's, else the boat, else the whole bay
   layout();
   {
-    const b = boat(), r = zoomRange(W, H, size, undefined, freeIns());
-    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
-    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
-    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
+    const b = boat(), r = zoomRange(W, H, size, undefined, freeIns(), PAN);
+    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls
@@ -1281,7 +1260,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; windSync(); }, whereTo,
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
-      closeCard: () => closeCard(), legendMark }, ux);   // legendMark: the layers switch's icons: each kind's mark as the chart draws it
+      closeCard: () => closeCard() }, ux);
     uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
     windOv = createWindStreaks({ el, after: cv, view: () => (W > 0 ? { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H } : null), water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
@@ -1290,27 +1269,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
   refreshRows();
-
-  // a legend row's mark at (x, y) on a small canvas, in the chart's own drawing (navy disc, cream ink, amber for you)
-  function legendMark(g, id, x, y) {
-    const I = (a) => rgba(NAVY, a), A = (a) => rgba([196, 128, 20], a), bg = SAND, row = { id: 'lg', x: 0, z: 0 };   // on the legend's paper: navy ink, the amber darkened to read on it
-    g.save();
-    if (id === 'you-sloop') { g.translate(x, y); sloopPath(g, 1.15); g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 3.4; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.5; g.stroke(); }
-    else if (id === 'you-tessie') { g.translate(x, y); drawTessieTop(g, 1.15, NAVY, (a) => rgba(TOKENS.amber, a)); }
-    else if (id === 'seen') {   // the note's mark: the small cross and its dashed hairline (the row's words are in the note's italic)
-      g.lineCap = 'round'; g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 1.1;
-      g.beginPath(); g.moveTo(x - 7.6, y + 2.4); g.lineTo(x - 2.4, y + 7.6); g.moveTo(x - 2.4, y + 2.4); g.lineTo(x - 7.6, y + 7.6); g.stroke();
-      g.setLineDash([2, 2.5]); g.beginPath(); g.moveTo(x - 1, y + 1); g.lineTo(x + 8, y - 8); g.stroke(); g.setLineDash([]);
-    }
-    else if (id === 'depth' || id === 'marks') drawSailorIcon(g, id, x, y, NAVY);
-    else {
-      const kind = id === 'dive' ? 'birthplace' : id, was = lens;
-      if (id === 'dive') lens = LENSES.tessie; else if (id === 'birthplace') lens = LENSES.sail;
-      drawPoi(g, { ...row, kind, r: 0, ref: 'boat', heading: 0, colour: 'green', no: 1 }, x, y, I, A, bg, false);
-      lens = was;
-    }
-    g.restore();
-  }
 
   const api = {
     el,
@@ -1349,7 +1307,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     peekDest() { return pendingDest ? { x: pendingDest.x, z: pendingDest.z, name: pendingDest.name } : null; },
     takeDest() { const d = pendingDest; pendingDest = null; return d ? { x: d.x, z: d.z, name: d.name } : null; },   // the entrance's pending destination, once: the map screen's Sail here when she is in play
     setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; },
-    setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },
+    setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },   range() { return zoomRange(W, H, size, undefined, freeIns(), PAN); },   // range: the zoom range held to the ground drawn
     get ux() { return uxApi; },
     resize() { layout(); placeCard(); dirty = true; },
     runAction: (id) => runAction(rowById(id) ?? rowById(selId)),
@@ -1377,12 +1335,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
       return { lens: lens.id, overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, gliding: !!anim, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
-        route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
+        route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns(), PAN),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-      return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
+      return { navLine: drawn.navLine, routeLine: drawn.routeLine, rowBuilds: stats.rowBuilds, nameBuilds: stats.nameBuilds, layouts: stats.layouts, islands: islands().length, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
         inkSamples: stats.inkSamples, sprites: stats.sprites, stations: stats.stations, wind: windOv?.stats() ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {

@@ -55,11 +55,12 @@ const gpuName = (g) => {
   const a = (g.architecture ?? '').replace(/-/g, ' ');
   return [v, a].filter(Boolean).join(' ') || g.description || 'WebGPU';
 };
-// facts: lmFacts() plus the counts main.js told (pipes: { built, n }, terrain: { files, bytes })
+// facts: lmFacts() plus the counts start.js and main.js told (gpuWait: { on }, pipes: { built, n }, terrain: { files, bytes })
 export function lineFor(stage, facts = {}) {
   const q = facts.quality?.name?.split(' ')[0];
   switch (stage) {
-    case 'js': return 'Your browser · checking WebGPU';   // the page's first module: start.js asks for WebGPU next
+    // start.js asks for WebGPU next; a slow driver's wait (engine/gpuCheck.js GATE_SLOW_MS) says so
+    case 'js': return facts.gpuWait?.on ? 'Your browser · starting graphics' : 'Your browser · checking WebGPU';
     case 'gate': return 'The game engine · downloading';
     case 'gpu': return fit(`Your GPU · ${gpuName(facts.gpu)}${q ? ` · quality ${q}` : ''}`);
     case 'terrain': {

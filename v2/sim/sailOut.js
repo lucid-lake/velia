@@ -316,6 +316,7 @@ export function createSailOut({ B, sea, route = MARINA_ROUTE, windDeg = () => 27
   };
   // while she runs the skipper's row carries the pilot's one line only (the seamanship's own lines held back: sim/seamanship.js hush)
   sea.hush = (id) => P.running && id !== 'pilotOut';   // (pilotStuck is said once it has let go)
+  sea.pilots.push(() => P.running);
   mine();   // the hands as they are now: only a change from here is the player's
   return P;
 }

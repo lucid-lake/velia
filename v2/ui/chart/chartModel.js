@@ -21,7 +21,7 @@
 //   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
 //   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
-//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
+//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown, lead }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
 //                                              o.clear(label, box): a spot's own test (a resort's name only on land)
 //                                              o.even(label, box, pad): its ink's worst contrast there; a spot under o.evenMin waits for the others
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
@@ -79,36 +79,37 @@ const fitMpp = (w, h, box = EXTENT.box) => Math.min((box.x1 - box.x0) / Math.max
 // insets (the menu's panel on the left: insets.left px): the free part of the map, the only part held inside the box (the panel's
 // side may show the navy paper under the panel, never past the extent where the eye is)
 const freeW = (w, insets) => Math.max(1, w - (insets?.left ?? 0) - (insets?.right ?? 0));
-export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) {
-  // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part, the paper's navy round it on the longer side;
+// cover: the box of ground the chart draws (coverBox, with the resorts'); the widest zoom is never wider than the one at which that box fills the
+// free part, so no paper shows on any side: min(the whole lake's fit, the cover's fill). Where the cover is wider than the lake's fit (a
+// desktop's far ground) the two agree and the range is as it was.
+export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null, cover = null) {
+  // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part; the far ground drawn past it fills the longer side;
   // in play (bayWide) the bay's ground fills the view as before
   const S = SIZES[size] ?? SIZES.play, whole = insets ? fitAll(freeW(w, insets), h, box) : fitMpp(w, h, box);
-  const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
+  const fill = cover ? fitMpp(freeW(w, insets), h, cover) : Infinity;
+  const hi = Math.min(S.maxMpp, fill, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
 // pan: a wider box the view may pan over at closer zooms (the resorts past the extent on a device with the far ground: liveChart.js);
 // the zoom range stays the extent's.
-// The view holds inside the pan box (no paper at its edge) while it is narrower than that box. A wider view (a zoom where the lake's
-// width, or all of it, fits the free part) still moves: its centre may reach the lake's shore (the extent inset by SHORE_INSET, where
-// every start and every shoreline lies) on every axis, so the west or east shore can be brought to the middle at any zoom, the whole-lake
-// one too; what lies past the drawn ground is the far ground and the paper. The hold and the reach meet without a step (the range's end is
-// the nearer of the two), and a view is never moved to the middle on its own. In play (a view that follows the boat) the hold alone
-// applies, as before, and so does it for a first view (hold: true).
-export const SHORE_INSET = 1200;   // m: the extent less this on every side is the shore's reach (the lake lies inside it)
-export const SHORE = Object.freeze({ x0: EXTENT.box.x0 + SHORE_INSET, z0: EXTENT.box.z0 + SHORE_INSET, x1: EXTENT.box.x1 - SHORE_INSET, z1: EXTENT.box.z1 - SHORE_INSET });
-export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null, hold = false } = {}) {
-  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max), P = pan ?? box;
+// The view always holds inside the pan box: the extent, widened to the ground the chart really draws (coverBox: the far ground; the resorts'
+// box too), so a pan stops at the drawn ground's edge on every side and no paper shows. A view wider than the box on an axis sits centred.
+// coverBox: the drawn coverage from a far-ground bake's box: its west and east edges less the fade, its north and south the extent's
+// (the far ground fades into the paper over the strip past them).
+export const coverBox = (bake, fadeM, E = EXTENT.box) => (bake ? { x0: Math.min(E.x0, bake.x0 + fadeM), z0: E.z0, x1: Math.max(E.x1, bake.x1 - fadeM), z1: E.z1 } : { ...E });
+// the pan box: the cover, widened east and west to take in each resort's box (m past it) where it lies outside
+export const panBoxFor = (cover, resorts = [], m = 600) => resorts.reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - m), x1: Math.max(b.x1, B.x1 + m) }), { ...cover });
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null } = {}) {
+  const P = pan ?? box, r = zoomRange(w, h, size, box, insets, pan), mpp = clamp(v.mpp, r.min, r.max);
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
-  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp, reach = !hold && !(SIZES[size]?.follow);   // hold: a first view (the entrance's frame) stays inside the pan box, centred when it is wider
-  // c: the centre now; half: the view's half size; [p0, p1]: the pan box; [s0, s1]: the shore's reach; mid: where a play view too wide for
-  // the box sits
-  const axis = (c, half, p0, p1, s0, s1, mid) => {
-    let lo = p0 + half, hi = p1 - half;
-    if (reach) { lo = Math.min(lo, s0); hi = Math.max(hi, s1); }
+  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
+  // c: the centre now; half: the view's half size; [p0, p1]: the pan box; mid: where a view too wide for the box sits
+  const axis = (c, half, p0, p1, mid) => {
+    const lo = p0 + half, hi = p1 - half;
     return lo <= hi ? clamp(c, lo, hi) : mid;
   };
-  const fx = axis(v.cx + off, hw, Math.min(box.x0, P.x0), Math.max(box.x1, P.x1), SHORE.x0, SHORE.x1, (box.x0 + box.x1) / 2);
-  const cz = axis(v.cz, hh, Math.min(box.z0, P.z0), Math.max(box.z1, P.z1), SHORE.z0, SHORE.z1, (box.z0 + box.z1) / 2);
+  const fx = axis(v.cx + off, hw, Math.min(box.x0, P.x0), Math.max(box.x1, P.x1), (box.x0 + box.x1) / 2);
+  const cz = axis(v.cz, hh, Math.min(box.z0, P.z0), Math.max(box.z1, P.z1), (box.z0 + box.z1) / 2);
   return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)
@@ -135,7 +136,7 @@ export function boatMark(b, box = EXTENT.box) {
 // view is the south half's (the bay's two, Off Ski Run and Lakeside Marina; Zephyr Cove, 13.9 km, past it); a north or east start frames
 // the starts near it (Off Tahoe City and Sand Harbor, 17 km apart, each alone); a zoom out shows the rest. No near: every start
 export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 13000 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null } = {}) {
+export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null, cover = null, range = null } = {}) {
   const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
   const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;
   const pts = (close.length ? close : ok).map((r) => edgePoint(r.x, r.z, box));
@@ -145,9 +146,13 @@ export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card 
   const freeW = Math.max(120, w - ins.left - ins.right), freeH = Math.max(120, h - ins.top - ins.bottom);
   const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  const { min, max } = zoomRange(w, h, size, box, insets);
-  const mpp = clamp(Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k, min, max);
-  const c = centreFor((x0 + x1) / 2, (z0 + z1) / 2, mpp, ins);
+  const { min, max } = range ?? zoomRange(w, h, size, box, insets, cover);
+  const want = Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k;
+  // the starts near the chosen one do not fit at the widest zoom (the drawn ground fills the box): the widest, centred on the chosen start
+  // (the view then holds inside the drawn ground)
+  const wide = !!near && Number.isFinite(near.x) && Number.isFinite(near.z) && want > max, mpp = clamp(want, min, max);
+  const at = wide ? edgePoint(near.x, near.z, box) : null;
+  const c = centreFor(at ? at.x : (x0 + x1) / 2, at ? at.z : (z0 + z1) / 2, mpp, ins);
   return { center: { x: c.cx, z: c.cz }, mpp };
 }
 
@@ -190,16 +195,16 @@ export const LAKE_NAME = Object.freeze({ id: 'n-tahoe', x: 4800, z: -15400, lake
 export const NAMES = Object.freeze([
   ...regionLabelsOf(CURRENT_WATERS).map((n) => (n.id === LAKE_NAME.id ? Object.freeze({ ...n, ...LAKE_NAME }) : n)),
   ...regionNamesOf(CURRENT_WATERS),   // the regions' towns and marinas (South Lake's: Ski Run, Tahoe Keys, Camp Richardson)
-  { id: 'n-fannette', text: 'Fannette Island', x: 0, z: 110, cls: 'A', kind: 'land', pri: -1, alt: [[0, -85], [-250, -110], [-40, 135], [40, -105], [-260, 120], [0, -175]] },   // the last, well north: the whole bay (6.5 m/px) with the boat at the Off Fannette start, where her box and the two pins cover the nearer spots
-  { id: 'n-vikingsholm', text: 'Vikingsholm', x: -640, z: 330, cls: 'B', kind: 'land' },
-  { id: 'n-falls', text: 'Eagle Falls', x: -960, z: 250, cls: 'B', kind: 'land' },
-  { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land' },
-  { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
+  { id: 'n-fannette', text: 'Fannette Island', x: 0, z: 110, cls: 'A', kind: 'land', place: 'sight', pri: -1, alt: [[0, -85], [-250, -110], [-40, 135], [40, -105], [-260, 120], [0, -175]] },   // the last, well north: the whole bay (6.5 m/px) with the boat at the Off Fannette start, where her box and the two pins cover the nearer spots
+  { id: 'n-vikingsholm', text: 'Vikingsholm', x: -640, z: 330, cls: 'B', kind: 'land', place: 'sight' },
+  { id: 'n-falls', text: 'Eagle Falls', x: -960, z: 250, cls: 'B', kind: 'land', place: 'sight' },
+  { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land', place: 'point' },
+  { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land', place: 'point' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   // the inland lakes the sailor layer draws as water (sailor.bin: NLCD still water above the lake): water names on their own surface
-  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', pond: true, alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
-  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', pond: true },
-  { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
+  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', place: 'pond', alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
+  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', place: 'pond' },
+  { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land', place: 'sight' },
 ]);
 
 // The far ground's names and the state line (the wide map, phase 3): set into the country past the lake's sheet, quieter than the
@@ -222,7 +227,7 @@ export const FAR_NAMES = Object.freeze([
   { id: 'f-sierra', text: 'Sierra Nevada', x: -42000, z: -19000 },
   { id: 'f-california', text: 'California', x: -32000, z: 4500 },
   { id: 'f-nevada', text: 'Nevada', x: 58000, z: -22000 },
-].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true })));
+].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true, place: 'country' })));
 // the California-Nevada line in the world frame: the 120th meridian north of 39° N, then the oblique line toward the Colorado River at
 // 35° N, 114° 38' W (a geodesic, sampled every 5 km), both past the far ground's edges
 export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, -27297], [8691, -16195], [8703, -5094], [12465, -1801], [16228, 1492],
@@ -256,22 +261,6 @@ export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land', pin 
   }
   return out;
 }
-// The land names' rank (Imhof: size and weight rank a place): a town 13 px at weight 500, a village or resort 12, a point, cape or sight 11
-// at a lighter ink; the far ground 11 (quieter still); the bay's name 13. A start's name (14) stays the largest after the lake's.
-// nameRank(n) → { fs: [desktop, touch], w: weight, ink: alpha scale } or null (the name keeps its old size)
-const TOWNS = new Set(['n-south-lake', 'n-tahoe-city', 'n-incline', 'n-kings-beach']);
-const POINTS = new Set(['n-rubicon', 'n-sugar-pine', 'n-dollar-point', 'n-emerald-pt', 'n-eagle-pt', 'n-cave-rock', 'n-vikingsholm', 'n-falls', 'n-beach', 'n-sand-harbor-park', 'n-fannette']);
-export function nameRank(n) {
-  if (n.lake || n.must || n.note) return null;
-  if (n.pond) return { fs: [14, 15], w: 500, ink: 1 };   // an inland lake's name: a size up, on its deep tone
-  if (n.far) return { fs: [11, 12], w: 400, ink: 1 };
-  if (n.id === 'n-bay') return { fs: [13, 14], w: 500, ink: 1 };
-  if (n.resort) return { fs: [12, 12.5], w: 400, ink: 1 };
-  if (TOWNS.has(n.id)) return { fs: [13, 14], w: 500, ink: 1 };
-  if (POINTS.has(n.id)) return { fs: [11, 12], w: 400, ink: 0.85 };
-  if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
-  return null;
-}
 // The lake's deepest point (the bed's deepest sounding, sailor.bin: 497 m on the game's grid; the lake's published maximum is 501 m, USGS
 // 1,645 ft, the number the lake fact gives): one quiet water note with the Depth layer on, from the Wide zoom in (24 m/px)
 export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24, alt: [[7616, -23750], [7616, -25250], [9100, -24512], [6100, -24512]] });   // the lake's own name stands on the same spot at the Wide zoom: the note slides below it, then above
@@ -281,13 +270,11 @@ export function activeCorners(cs, mode) {
   for (const c of cs) { const e = f.get(c.hunt) ?? [0, 0]; e[0] += c.found ? 1 : 0; e[1]++; f.set(c.hunt, e); }
   return cs.filter((c) => { const [a, n] = f.get(c.hunt); return mode === 'hub' || (a > 0 && a < n); });
 }
-// Fannette Island's rock, a world box (m; the island spans x -80 to 60, z -40 to 80): no other name sits over it; the tea house's own name
-// stands round it (islandSpots)
-export const FANNETTE_BOX = Object.freeze({ x0: -85, x1: 65, z0: -45, z1: 85 });
-// the spots (px: dx, dy, align) round the island for the name of its summit's tea house (at x 2, z 0): east, west, north, south of the rock
-export const islandSpots = (mpp) => [[(FANNETTE_BOX.x1 - 2) / mpp + 6, 0, 'left'], [-((2 - FANNETTE_BOX.x0) / mpp + 6), 0, 'right'], [0, -(-FANNETTE_BOX.z0 / mpp + 12), 'center'], [0, FANNETTE_BOX.z1 / mpp + 12, 'center']];
 // px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
 export const START_NEAR = 16;
+// a start's name's reaches, in START_NEAR: [scale, reach]: near (whole size, then 0.85, then twice as far), far (3 times), wide (5 times:
+// a narrow cove's name on its own ground past the ridge; it then carries a leader to its pin, out.lead, drawn by liveChart.js)
+export const START_TIERS = Object.freeze({ near: [[1, 1], [0.85, 1], [1, 2], [0.85, 2]], far: [[1, 3], [0.85, 3]], wide: [[1, 5]] });
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
 
 // ---- the points of interest: one list from what the page has ----
@@ -297,6 +284,7 @@ const KINDS = Object.freeze({
   place: { cls: 'B' }, area: { cls: 'B' }, channel: { cls: 'B' },
   buoy: { cls: 'C' }, barge: { cls: 'A' }, raceMark: { cls: 'A' }, racePin: { cls: 'A' }, corner: { cls: 'B' },
   second: { cls: 'A' },   // Tessie's lens: the boat as her quiet second mark
+  service: { cls: 'A' },   // the Services layer's sites (services.js): at every zoom while the layer is on, thinned where they would touch (placeServices)
 });
 // the one action each kind offers, by where the chart is open: 'entrance' (the first card: no lake yet), 'play' (Sail, Cruise), 'hub'
 // (Regatta's hub). At the entrance (no boat yet) an anchorage or a place offers one action, Start nearby and sail here (the nearest start,
@@ -305,7 +293,7 @@ export function actionFor(kind, mode = 'play') {
   switch (kind) {
     case 'birthplace': return mode === 'hub' ? null : 'sail';
     case 'anchorage': return mode === 'play' ? 'anchor' : mode === 'entrance' ? 'startNear' : null;
-    case 'place': case 'area': case 'channel': case 'barge': return mode === 'hub' ? null : mode === 'entrance' ? 'startNear' : 'target';
+    case 'place': case 'area': case 'channel': case 'barge': case 'service': return mode === 'hub' ? null : mode === 'entrance' ? 'startNear' : 'target';
     case 'raceMark': return mode === 'hub' ? 'race' : null;
     case 'racePin': return mode === 'entrance' ? null : 'raceHere';   // a place race's pin: Race here, in play and in the hub; the entrance has no lake yet
     default: return null;   // a buoy: a card only
@@ -315,7 +303,8 @@ export function actionFor(kind, mode = 'play') {
 // beTessie: true where she can be played (desktop and tablet, never in a race): the flagged pin's card (Off Fannette) adds "Be Tessie" in play
 // areas: [{ id, name, x, z, r, line }], aids: [{ id, x, z, number, lightText, colour }], channel: { pts, line } | null,
 // barges: [{ x, z, line, at: { x, z } }], raceMarks: [{ id, x, z, line }], racePins: [{ id, name, x, z, no, line }],
-// corners: [{ id, hunt, name, x, z, found, line }] (the cups' hunts, v2/regatta/hunts.js: ◇ until found, filled after; a card only) }
+// corners: [{ id, hunt, name, x, z, found, line }] (the cups' hunts, v2/regatta/hunts.js: ◇ until found, filled after; a card only),
+// services: [{ id, name, x, z, kinds, line, at? }] (services.js SERVICE_SITES with their approach, while the Services layer is on) }
 export function buildPois(src = {}, { mode = 'play' } = {}) {
   const rows = [];
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
@@ -335,6 +324,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   for (const [i, b] of (src.barges ?? []).entries()) add({ id: `bg-${i}`, kind: 'barge', x: b.x, z: b.z, name: 'The show barges', line: b.line ?? '', at: b.at ?? null });
   for (const m of src.racePins ?? []) add({ id: `rp-${m.id}`, ref: m.id, kind: 'racePin', x: m.x, z: m.z, name: m.name, no: m.no ?? null, line: m.line ?? '' });
   for (const m of src.raceMarks ?? []) add({ id: `rm-${m.id}`, ref: m.id, kind: 'raceMark', x: m.x, z: m.z, name: m.name ?? 'Mark', line: m.line ?? '' });
+  for (const m of src.services ?? []) add({ id: `sv-${m.id}`, ref: m.id, kind: 'service', x: m.x, z: m.z, name: m.name, line: m.line, kinds: m.kinds, ...(m.at ? { at: m.at } : {}) });
   for (const c of src.corners ?? []) add({ id: `cn-${c.id}`, ref: c.id, kind: 'corner', x: c.x, z: c.z, name: c.name, line: c.line ?? '', found: !!c.found, hunt: c.hunt ?? null });
   return rows;
 }
@@ -477,8 +467,9 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale; delete out[idx].lead;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}),
+      ...(r.lead ? { lead: true } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
@@ -512,20 +503,21 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
     // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
     // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
-    const nearTiers = (strict = false, far = false, ti = 0) => {
-      for (const mode of [0, 1]) for (const [sc, cap] of far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
-        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
-        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, r); return true; }
+    const nearTiers = (strict = false, reach = 'near', ti = 0) => {
+      for (const mode of [0, 1]) for (const [sc, k] of START_TIERS[reach]) {
+        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, l.near * k);
+        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, { ...r, lead: reach === 'wide' }); return true; }
       }
       return false;
     };
     if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
       if (even && nearTiers(true)) return true;   // on its own ground where the ink reads
-      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, false, t))) return true;   // else on any ground where the ink that fits it reads
-      if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
-      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, true, t))) return true;
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, 'near', t))) return true;   // else on any ground where the ink that fits it reads
+      if (even && nearTiers(true, 'far')) return true;   // else a little further out where it reads (3 times the reach)
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, 'far', t))) return true;
+      if (even && nearTiers(true, 'wide')) return true;   // a narrow cove: on its own ground past the ridge, where it reads, a leader to its pin
       if (nearTiers()) return true;
-      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, false, t))) return true;
+      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, 'near', t))) return true;
     }
     for (const [t, m] of sized) {
       for (const mode of l.must ? [0, 1] : [0]) {

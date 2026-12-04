@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const LONG = 300;
 const CEILING = {
-  'main.js': { lines: 2290, long: 72 },
+  'main.js': { lines: 2284, long: 72 },
   'living/tessiePlayer.js': { lines: 1461, long: 24 },
-  'ui/chart/liveChart.js': { lines: 1395, long: 10 },
+  'ui/chart/liveChart.js': { lines: 1353, long: 8 },
   'render/boat.js': { lines: 1418, long: 21 },
 };
 

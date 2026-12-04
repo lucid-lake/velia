@@ -280,20 +280,20 @@ test('Tessie: power and jetski are targets; a runabout is knocked down (heeled h
 });
 
 // ---- their drawing and sound ----
-test('the models: a runabout about 6.6 m with a figure at the helm; a detailed jet ski about 3.2 m under 3.5 k triangles (far under 600): a pointed bow, the sponson ledge, two-tone deck, raised bars, mirrors, the cushion, footwells, grab handle, the pump\'s nozzle, the rider in a buoyancy aid and a helmet', () => {
+test('the models: the runabout (render/runaboutMesh.js) under way at its four levels with a figure at the helm to L2; a detailed jet ski about 3.2 m under 3.5 k triangles (far under 600): a pointed bow, the sponson ledge, two-tone deck, raised bars, mirrors, the cushion, footwells, grab handle, the pump\'s nozzle, the rider in a buoyancy aid and a helmet', () => {
   const known = new Set(Object.values(SLOT));
   const tris = {};
-  for (const kind of ['power', 'jetski']) for (const lod of ['near', 'far']) {
-    const a = buildCraft(kind, { lod });
+  const look = (a, label, want, figure) => {
     assert.equal(a.length % (VF * 3), 0);
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], rider = 0;
-    for (let i = 0; i < a.length; i += VF) { for (let k = 0; k < 3; k++) { assert.ok(Number.isFinite(a[i + k])); lo[k] = Math.min(lo[k], a[i + k]); hi[k] = Math.max(hi[k], a[i + k]); } assert.ok(known.has(a[i + 6]), `slot ${a[i + 6]}`); if (a[i + 6] >= SLOT.rider) rider++; }
-    const L = hi[2] - lo[2], want = kind === 'power' ? [6.4, 7.5] : [3.1, 3.7];
-    assert.ok(L > want[0] && L < want[1], `${kind} ${lod}: ${L.toFixed(2)} m`);
-    assert.ok(rider > 0, `${kind} ${lod}: a figure aboard`);
-    tris[`${kind}-${lod}`] = a.length / VF / 3;
-  }
-  assert.ok(tris['power-near'] <= 8000 && tris['power-far'] <= 300, JSON.stringify(tris));   // near: the cockpit well, the moulded seats and console, the wheel, the outboard's cowling
+    for (let i = 0; i < a.length; i += VF) { for (let k = 0; k < 3; k++) { assert.ok(Number.isFinite(a[i + k])); lo[k] = Math.min(lo[k], a[i + k]); hi[k] = Math.max(hi[k], a[i + k]); } assert.ok(known.has(a[i + 6]), `slot ${a[i + 6]}`); if (a[i + 6] >= SLOT.rider && a[i + 6] <= SLOT.glove) rider++; }
+    const L = hi[2] - lo[2]; assert.ok(L > want[0] && L < want[1], `${label}: ${L.toFixed(2)} m`);
+    assert.equal(rider > 0, figure, `${label}: a figure aboard ${figure}`);
+    tris[label] = a.length / VF / 3;
+  };
+  for (const kit of ['bowrider', 'wake']) for (let l = 0; l < 4; l++) look(buildCraft('power', { lod: l, kit }), `${kit}-L${l}`, kit === 'wake' ? [6.9, 8.2] : [6.4, 7.8], l < 3);
+  for (const lod of ['near', 'far']) look(buildCraft('jetski', { lod }), `jetski-${lod}`, [3.1, 3.7], true);
+  assert.ok(tris['bowrider-L0'] <= 9000 && tris['bowrider-L3'] <= 40, JSON.stringify(tris));
   assert.ok(tris['jetski-near'] >= 1500 && tris['jetski-near'] <= 3500 && tris['jetski-far'] <= 600 && tris['jetski-far'] * 4 < tris['jetski-near'], JSON.stringify(tris));
   // the jet ski's parts by their slots and places
   const a = buildCraft('jetski', { lod: 'near' }), slots = new Set(); const at = (pred) => { for (let i = 0; i < a.length; i += VF) if (pred(a[i], a[i + 1], a[i + 2], a[i + 6])) return true; return false; };
@@ -306,8 +306,9 @@ test('the models: a runabout about 6.6 m with a figure at the helm; a detailed j
   assert.ok(at((x, y, z, s) => s === SLOT.glass && Math.abs(x) > 0.3 && y > 0.6), 'a mirror pair');
   assert.ok(at((x, y, z, s) => s === SLOT.glove && y > JET.barY - 0.1 && Math.abs(z - JET.barZ) < 0.1), 'hands on the bars');
   assert.ok(at((x, y, z, s) => s === SLOT.helmet && y > 1.2), 'a helmet');
-  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['power-near', 'power-far', 'jetski-near', 'jetski-far']);
-  assert.equal(lodFor('power', 100), 'near'); assert.equal(lodFor('power', 310, 'near'), 'near'); assert.equal(lodFor('power', 310), 'far');
+  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['power:bowrider-L0', 'power:bowrider-L1', 'power:bowrider-L2', 'power:bowrider-L3', 'power:wake-L0', 'power:wake-L1', 'power:wake-L2', 'power:wake-L3', 'jetski-near', 'jetski-far']);
+  assert.equal(lodFor('power', 40), 0); assert.equal(lodFor('power', 100), 1); assert.equal(lodFor('power', 310, 1), 1); assert.equal(lodFor('power', 310), 2); assert.equal(lodFor('power', 40, null, { noL0: true }), 1);
+  assert.equal(lodFor('jetski', 100), 'near'); assert.equal(lodFor('jetski', 210, 'near'), 'near'); assert.equal(lodFor('jetski', 210), 'far');
   assert.ok(DRAW_M.lite.power < DRAW_M.full.power);
   assert.ok(!Object.keys(SLOT).some((k) => /name|text|glyph|letter|logo|livery|brand/i.test(k)));
 });

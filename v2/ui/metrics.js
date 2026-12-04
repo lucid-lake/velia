@@ -8,11 +8,9 @@
 //   startPageMetrics()                       v2/start.js, first thing (js_error, session_end come with it)
 //   track(name, props)                       v1's
 //   sessionProps({ mode, signals, level, firstVisit, lang, display })   → session_start's fields (display: displayOf())
-export { startMetrics as startPageMetrics, track, gpuClass, errText } from '../../src/metrics.js';
-import { gpuClass, errText } from '../../src/metrics.js';
+export { startMetrics as startPageMetrics, track, gpuClass } from '../../src/metrics.js';
+import { gpuClass } from '../../src/metrics.js';
 import { formOf } from '../../src/core/profile.js';
-import { track } from '../../src/metrics.js';
-import { lmOpen, lmFacts } from '../engine/loadMarks.js';
 
 // v2's quality level → v1's tier labels (the server's enum: auto | high | balanced | low)
 export const tierOf = (level) => (level == null ? 'auto' : level <= 0 ? 'high' : level === 1 ? 'balanced' : 'low');
@@ -35,7 +33,7 @@ export function sessionProps({ mode = 'sail', signals = {}, level = null, firstV
     gpu: gpuClass({ vendor: signals.vendor ?? '', renderer: `${signals.architecture ?? ''} ${signals.description ?? ''}`, fallback: !!signals.fallback }) };
 }
 
-// --- load_fail (fix/load-fail): what failed, where, on what, taken before anything that can throw ---------------------------
+// --- load_fail's probe: what the page runs on, taken before anything that can throw (the fields: engine/bootFail.js failProps) ---
 // the GPU's coarse class from the gate's adapter (start.js reads it the moment the adapter answers, before main.js is fetched,
 // so a boot that throws later still says which GPU it ran on). adapter.info is a plain attribute (Chrome 127+, Safari 26,
 // Firefox 141); an older browser without it gives ''.
@@ -44,25 +42,4 @@ export function adapterGpu(adapter) {
     const info = adapter?.info ?? {};
     return gpuClass({ vendor: info.vendor ?? '', renderer: `${info.architecture ?? ''} ${info.description ?? ''}`, fallback: !!(adapter?.isFallbackAdapter ?? info.isFallbackAdapter) });
   } catch { return ''; }
-}
-// the gate's verdict as load_fail's why: a browser with no WebGPU API or no adapter is 'unsupported' (it gets the friendly card and
-// the classic link: not a failure of ours); a driver that never answered is 'timeout'; requestAdapter throwing is a real 'error'
-export const gateWhy = (kind) => (kind === 'no-api' || kind === 'no-adapter' ? 'unsupported' : kind === 'timeout' ? 'timeout' : 'error');
-export function gateFailProps(r = {}, { device = '', ms = 0 } = {}) {
-  const why = gateWhy(r.kind);
-  const p = { stage: `gpu:${r.kind ?? 'error'}`, why, ms, device };
-  if (why !== 'unsupported') p.err = errText(r.why ?? '');
-  return p;
-}
-// a load that failed after the gate passed: the stage it was in, the error, and the probe the gate took ({ device, gpu })
-export function bootFailProps({ stage = 'start', err = null, probe = null, why = 'error', ms = 0 } = {}) {
-  const p = { stage, why, backend: 'webgpu', ms, err: errText(err) };
-  if (probe?.device) p.device = probe.device;
-  if (probe?.gpu) p.gpu = probe.gpu;
-  return p;
-}
-// main.js: a start that failed after the gate passed, counted with the stage the boot was in (the open load-mark span), the error and
-// the gate's probe (lmFact 'probe', start.js). Never throws: the counts never break the card.
-export function trackStartFail(err, { send = track } = {}) {
-  try { return send('load_fail', bootFailProps({ stage: `start:${lmOpen() ?? 'boot'}`, err, probe: lmFacts().probe, ms: globalThis.performance?.now?.() ?? 0 })); } catch { return false; }
 }

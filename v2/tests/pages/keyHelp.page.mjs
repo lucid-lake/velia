@@ -28,7 +28,7 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 const snap = (page) => page.evaluate(() => {
   const el = document.getElementById('lk-help'), tab = document.querySelector('button.lk-help-tab');
   const shown = (e) => !!e && !e.classList.contains('gone') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-  const b = tab?.querySelector('b')?.getBoundingClientRect();
+  const b = tab?.getBoundingClientRect();
   const H = window.__velia.m4?.ui?.keyHelp;
   return { el: !!el, tab: !!tab, plate: shown(el) && !el.hidden, tabShown: shown(tab), open: H?.isOpen, ctx: H?.context, rows: el ? [...el.querySelectorAll('dt')].map((d) => d.dataset.row).join(' ') : '',
     tabBox: b ? [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)] : null, glyph: tab?.querySelector('path')?.getAttribute('d') ?? null, label: tab?.getAttribute('aria-label'),
@@ -53,9 +53,29 @@ try {
   check(s.plate && s.tabShown && s.open === true && s.ctx === 'boat', `in play, first visit: open, the boat's rows (${s.ctx}: ${s.rows})`);
   check(s.rows === 'sheets tack view bino engine anchor moor jib', `the rows: W S, Space, C, B, I, J, M, then the Pro row R F (${s.rows})`);
   check(/M2\.5 2\.5/.test(s.glyph ?? '') && s.label === 'Close the keys panel (H)', `the tab reads × while open ("${s.label}")`);
-  check(s.plateBox && s.plateBox[2] <= 1280 - 52 && s.tabBox && s.tabBox[0] + s.tabBox[2] === 1280 && s.tabBox[2] === 22 && s.tabBox[3] === 52, `the plate clear of the tab's 44 px, the tab 22 x 52 on the right edge (${s.plateBox} | ${s.tabBox})`);
+  const geo = () => page.evaluate(() => {
+    const W = innerWidth, pr = document.createElement('i'); pr.style.cssText = 'position:fixed;right:var(--lk-mx);top:0;width:1px;height:1px'; document.body.append(pr); const mx = W - pr.getBoundingClientRect().right; pr.remove();
+    const pl = document.getElementById('lk-help'), tb = document.querySelector('button.lk-help-tab');
+    const rc = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; };
+    const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
+    const dials = [...document.querySelectorAll('.lk-puck, .lk-windpick, .lk-wind, .lk-dial, .lk-edgepair.right, .lk-view, .lk-calm-mark')].filter(vis).map((e) => ({ ...rc(e), n: e.className }));
+    return { W, mx, plate: pl && vis(pl) ? rc(pl) : null, tab: rc(tb), dials };
+  });
+  const hit = (a, b) => a.x < b.r && a.r > b.x && a.y < b.b && a.b > b.y;
+  for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width: w, height: h }); await wait(page, 700);
+    const g = await geo();
+    const edge = g.W - g.tab.r, same = g.plate && Math.abs(g.plate.r - g.W) < 0.5 && Math.abs(g.tab.r - g.W) < 0.5, gap = g.plate ? g.plate.y - g.tab.b : null;
+    const caps = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#lk-help kbd')].map((k) => k.getBoundingClientRect().right)));
+    check(Math.abs(caps - (g.W - g.mx)) <= 2, `${w} x ${h}: the caps' right edge is where the old legend's was, ${g.mx} px in (${(g.W - caps).toFixed(1)})`);
+    const clash = g.dials.some((d) => hit(d, g.tab) || (g.plate && hit(d, g.plate)));
+    check(g.plate && same && Math.abs(edge) < 0.5 && gap >= 6 && gap <= 8 && !clash, `${w} x ${h}: the plate and the button flush to the screen's right edge (${edge} px in), the button ${gap} px above the plate, no overlap with the dials (${JSON.stringify({ plate: g.plate, tab: g.tab, hits: g.dials.filter((d) => hit(d, g.tab) || (g.plate && hit(d, g.plate))) })})`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 }); await wait(page, 600);
+  s = await snap(page);
+  check(s.tabBox && s.tabBox[2] === 36 && s.tabBox[3] === 36, `the button is 36 x 36 (${s.tabBox})`);
   const ink = await page.evaluate(() => { const dt = document.querySelector('#lk-help dt'), kbd = document.querySelector('#lk-help kbd'); return { dt: getComputedStyle(dt).color, kbd: getComputedStyle(kbd).color, fs: parseFloat(getComputedStyle(dt).fontSize), bg: getComputedStyle(document.getElementById('lk-help')).backgroundColor }; });
-  check(ink.fs >= 15 && /0\.84\)$/.test(ink.dt) && /0\.94\)$/.test(ink.kbd) && /0\.8\)$/.test(ink.bg), `legible: 15 px words at 84 % ink, caps at 94 %, on the 80 % navy glass (${JSON.stringify(ink)})`);
+  check(ink.fs >= 15 && /0\.84\)$/.test(ink.dt) && /0\.94\)$/.test(ink.kbd) && /0\.5\d*\)$/.test(ink.bg), `legible: 15 px words at 84 % ink, caps at 94 %, on the 52 % navy glass (${JSON.stringify(ink)})`);
   await shot(page, '1-open-sail');
   const tab0 = s.tabBox;
 

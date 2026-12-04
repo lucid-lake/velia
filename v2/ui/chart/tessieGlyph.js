@@ -24,3 +24,16 @@ export function drawTessieGlyph(g, x, y, hPx, style = null, lwPx = TESSIE_GLYPH.
   return w;
 }
 export const tessieGlyphWidth = (hPx) => (hPx * TESSIE_GLYPH.w) / TESSIE_GLYPH.h;
+
+// Tessie from above about (0, 0), head up: a head dot and three humps trailing behind it on her spine, about the sloop's length, amber
+// over the same dark under-stroke (edge: its colour) (a top view that turns with her heading; no ring, no notch)
+export function drawTessieTop(g, k, edge, A) {
+  const spine = () => { g.beginPath(); g.moveTo(0, -6.5 * k); g.quadraticCurveTo(0.9 * k, -1 * k, 0, 7.5 * k); };
+  const humps = [[-1.6, 1.9, 1.25], [2.3, 1.7, 1.1], [5.6, 1.35, 0.95]];
+  spine(); g.lineCap = 'round'; g.strokeStyle = edge; g.lineWidth = 3.4; g.stroke();
+  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke(); }
+  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.lineWidth = 3.2; g.stroke();
+  spine(); g.strokeStyle = A(0.95); g.lineWidth = 1.2; g.stroke();
+  for (const [y, w, hh] of humps) { g.beginPath(); g.ellipse(0.3 * k, y * k, w * k, hh * k * 1.25, 0, 0, Math.PI * 2); g.fillStyle = A(0.35); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.4; g.stroke(); }
+  g.beginPath(); g.arc(0, -6.6 * k, 1.7 * k, 0, Math.PI * 2); g.fillStyle = A(1); g.fill();
+}

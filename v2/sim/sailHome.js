@@ -172,5 +172,6 @@ export function createSailHome({ B, sea, route = MARINA_ROUTE, home = HOME_ROUTE
     },
   };
   sea.hush = ((prev) => (id) => (P.running && id !== 'pilotHome' && id !== 'pilotWait') || !!prev?.(id))(sea.hush);   // its one line while it runs (pilotHomeMiss is said once it has let go)
+  sea.pilots.push(() => P.running);
   return P;
 }

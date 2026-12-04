@@ -111,6 +111,8 @@ if (inPlay) {
     check(draws > 0 && ground === 0 && sprites === 0, `cost: ${draws} draws on still frames, ${ground} ground rasters, ${sprites} name sprites made (${(ink / Math.max(1, draws)).toFixed(1)} ink height reads a draw)`);
     h.budget(b.drawMsP95, 1.5, `cost: the draw's p95 over ${b.draws} draws (max ${b.drawMsMax} ms)`);
     h.ceiling(b.drawMsP95, COARSE_MS, 'cost: the draw\'s p95');
+    const work = `${b.layouts} layouts, ${b.nameBuilds} name builds and ${b.rowBuilds} row builds in ${b.draws} draws`;   // the names' work, counted since load (chartNames.js)
+    check(b.layouts < b.draws && b.nameBuilds <= b.layouts && b.rowBuilds < b.draws, `cost: ${work}`);
   }
   await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('second'));
   const back = !!await h.maybe(t.until(() => window.__velia.m4.ui.services.get('played')?.as === 'boat', null, { what: 'play: back to the boat', within: 10 }), 'play: back to the boat');

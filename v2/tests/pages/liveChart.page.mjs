@@ -66,7 +66,8 @@ await page.keyboard.press('Equal'); await page.waitForTimeout(450);
 const s2 = await st();
 check(s2.view.mpp < s.view.mpp * 0.75, `zoom: + zooms in (${s.view.mpp.toFixed(2)} → ${s2.view.mpp.toFixed(2)})`);
 const bayNames = s.labels.filter((l) => l.shown).map((l) => l.id);
-check(['n-bay', 'n-fannette', 'n-tahoe'].every((n) => bayNames.includes(n)) && !bayNames.includes('n-beach'), `names: the whole bay shows the class A names and no class C (${bayNames.join(', ')})`);
+// zoom 1 is the whole lake (the chart's full extent): the lake's own name and her start's show; the bay's small names (class C) do not
+check(['n-tahoe', 'n-bp-fannette'].every((n) => bayNames.includes(n)) && !bayNames.includes('n-beach'), `names: the whole lake shows the lake's name and her start's, no class C (${bayNames.join(', ')})`);
 
 // pan: a drag, the chip, back to the boat
 await page.keyboard.press('Home'); await page.waitForTimeout(500);
@@ -93,6 +94,14 @@ check(s.card?.name === 'The narrows' && s.card.action === 'Start here', `select:
 await page.keyboard.press('Escape'); await page.waitForTimeout(250);
 s = await st();
 check(!s.card && await lc(() => window.__velia.m4.ui.services.get('liveChart').shown), 'select: Esc closes the card first; the chart stays');
+// a still chart builds nothing again: redraws read the rows, the names and their layout as they were (work counts, gated always)
+{
+  const w0 = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());
+  for (let i = 0; i < 5; i++) { await lc(() => window.__velia.m4.ui.services.get('liveChart').resize()); await page.waitForTimeout(120); }
+  const w1 = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats()), d = (k) => w1[k] - w0[k];
+  check(d('draws') >= 4 && d('rowBuilds') === 0 && d('nameBuilds') === 0 && d('layouts') === 0, `still: ${d('draws')} redraws, ${d('rowBuilds')} row builds, ${d('nameBuilds')} name builds, ${d('layouts')} layouts`);
+  check(w1.islands === 1, `the island sensed from the terrain (${w1.islands})`);
+}
 await page.mouse.click(at.x + 3, at.y - 2); await page.waitForTimeout(300);
 const stats = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());
 await page.click('.lk-livechart .lkc-card .go');

@@ -88,7 +88,7 @@
   "regions": [
     {
       "id": "emerald-bay", "name": "Emerald Bay", "centre": [300, -400], "radiusM": 1500, "area": null, "neighbours": ["tahoe-west"], "keepOut": [[-12, 25, 120]],
-      "label": { "id": "n-bay", "text": "Emerald Bay", "x": 560, "z": -360, "cls": "A", "kind": "water", "angle": -33.5, "alt": [[740, -560], [380, -170]] },
+      "label": { "id": "n-bay", "text": "Emerald Bay", "x": 560, "z": -360, "cls": "A", "kind": "water", "place": "bay", "angle": -33.5, "alt": [[740, -560], [380, -170]] },
       "birthplaces": [
         { "id": "fannette", "name": "Off Fannette", "x": 210, "z": 50, "look": [2, 0], "mark": "Tessie", "camOffDeg": 10, "why": "The tea house on Fannette Island, 200 m ahead, over 60 m of Tessie's deep water. Vikingsholm and the falls beyond." },
         { "id": "narrows", "name": "The narrows", "x": 800, "z": -910, "look": [1495, -1281], "why": "Where Emerald Bay narrows. The channel buoys and the open lake ahead." }
@@ -119,12 +119,12 @@
       "id": "tahoe-west", "name": "Lake Tahoe", "centre": [1700, -2700], "radiusM": 3000, "area": [[1100, null, null, null], [null, null, null, -1000]], "neighbours": ["emerald-bay", "south-lake"],
       "label": { "id": "n-tahoe", "text": "Lake Tahoe", "x": 3050, "z": -2250, "cls": "A", "kind": "water", "alt": [[2900, -1700]] },
       "names": [
-        { "id": "n-rubicon", "text": "Rubicon Point", "x": 250, "z": -4880, "cls": "B", "kind": "land" },
-        { "id": "n-meeks-bay", "text": "Meeks Bay", "x": -1865, "z": -9086, "cls": "B", "kind": "land" },
-        { "id": "n-sugar-pine", "text": "Sugar Pine Point", "x": -1258, "z": -10973, "cls": "B", "kind": "land" },
-        { "id": "n-tahoma", "text": "Tahoma", "x": -2556, "z": -12528, "cls": "B", "kind": "land" },
-        { "id": "n-homewood", "text": "Homewood", "x": -5151, "z": -14527, "cls": "B", "kind": "land" },
-        { "id": "n-sunnyside", "text": "Sunnyside", "x": -4542, "z": -20189, "cls": "B", "kind": "land" }
+        { "id": "n-rubicon", "text": "Rubicon Point", "x": 250, "z": -4880, "cls": "B", "kind": "land", "place": "point" },
+        { "id": "n-meeks-bay", "text": "Meeks Bay", "x": -1865, "z": -9086, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-sugar-pine", "text": "Sugar Pine Point", "x": -1258, "z": -10973, "cls": "B", "kind": "land", "place": "point" },
+        { "id": "n-tahoma", "text": "Tahoma", "x": -2556, "z": -12528, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-homewood", "text": "Homewood", "x": -5151, "z": -14527, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-sunnyside", "text": "Sunnyside", "x": -4542, "z": -20189, "cls": "B", "kind": "land", "place": "village" }
       ],
       "level": { "dir": "rubicon", "full": "rubicon.json", "phone": "rubicon-phone.json", "photo": "photo/manifest.json", "life": "always" },
       "birthplaces": [],
@@ -148,13 +148,13 @@
     },
     {
       "id": "south-lake", "name": "South Lake Tahoe", "centre": [10500, 500], "radiusM": 4800, "neighbours": ["tahoe-west"],
-      "label": { "id": "n-south-lake", "text": "South Lake Tahoe", "x": 11200, "z": 1900, "cls": "A", "kind": "land", "alt": [[10600, 2300]] },
+      "label": { "id": "n-south-lake", "text": "South Lake Tahoe", "x": 11200, "z": 1900, "cls": "A", "kind": "land", "place": "town", "alt": [[10600, 2300]] },
       "names": [
-        { "id": "n-ski-run", "text": "Ski Run", "x": 12211, "z": 520, "cls": "B", "kind": "land" },
-        { "id": "n-tahoe-keys", "text": "Tahoe Keys", "x": 8100, "z": 2100, "cls": "B", "kind": "land" },
-        { "id": "n-camp-richardson", "text": "Camp Richardson", "x": 5300, "z": 1900, "cls": "B", "kind": "land" },
-        { "id": "n-zephyr-cove", "text": "Zephyr Cove", "x": 13293, "z": -5544, "cls": "B", "kind": "land" },
-        { "id": "n-cave-rock", "text": "Cave Rock", "x": 13199, "z": -10096, "cls": "B", "kind": "land" }
+        { "id": "n-ski-run", "text": "Ski Run", "x": 12211, "z": 520, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-tahoe-keys", "text": "Tahoe Keys", "x": 8100, "z": 2100, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-camp-richardson", "text": "Camp Richardson", "x": 5300, "z": 1900, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-zephyr-cove", "text": "Zephyr Cove", "x": 13293, "z": -5544, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-cave-rock", "text": "Cave Rock", "x": 13199, "z": -10096, "cls": "B", "kind": "land", "place": "point" }
       ],
       "kayaks": [
         { "id": "kayak-ski-run-timber", "lane": [[12130, 225], [11980, 335], [11840, 445], [11745, 545], [11700, 590], [11650, 560], [11700, 500], [11800, 410], [11930, 300], [12060, 190]], "colour": "yellow", "pfd": "red", "mate": { "colour": "red", "pfd": "blue" }},
@@ -198,12 +198,12 @@
     },
     {
       "id": "tahoe-city", "name": "Tahoe City", "centre": [-2900, -23700], "radiusM": 2000, "neighbours": [],
-      "label": { "id": "n-tahoe-city", "text": "Tahoe City", "x": -3676, "z": -23852, "cls": "A", "kind": "land" },
+      "label": { "id": "n-tahoe-city", "text": "Tahoe City", "x": -3676, "z": -23852, "cls": "A", "kind": "land", "place": "town" },
       "names": [
-        { "id": "n-lake-forest", "text": "Lake Forest", "x": -1515, "z": -25516, "cls": "B", "kind": "land" },
-        { "id": "n-dollar-point", "text": "Dollar Point", "x": -392, "z": -25627, "cls": "B", "kind": "land" },
-        { "id": "n-carnelian-bay", "text": "Carnelian Bay", "x": 1853, "z": -30290, "cls": "B", "kind": "land" },
-        { "id": "n-tahoe-vista", "text": "Tahoe Vista", "x": 4270, "z": -31734, "cls": "B", "kind": "land" }
+        { "id": "n-lake-forest", "text": "Lake Forest", "x": -1515, "z": -25516, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-dollar-point", "text": "Dollar Point", "x": -392, "z": -25627, "cls": "B", "kind": "land", "place": "point" },
+        { "id": "n-carnelian-bay", "text": "Carnelian Bay", "x": 1853, "z": -30290, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-tahoe-vista", "text": "Tahoe Vista", "x": 4270, "z": -31734, "cls": "B", "kind": "land", "place": "village" }
       ],
       "level": { "dir": "tahoecity", "full": "tahoecity.json", "phone": "tahoecity-phone.json", "photo": "photo/manifest.json" },
       "kayaks": [
@@ -221,7 +221,7 @@
       ],
       "traffic": [
         { "id": "tc-runabout-a", "kind": "power", "prio": 1, "hull": "#f3f1ea", "stripe": "#1d3557", "kn": [16, 23], "route": [[-2500, -23250], [-2250, -22900], [-1800, -22950], [-1700, -23400], [-2050, -23500]] },
-        { "id": "tc-runabout-b", "kind": "power", "prio": 0, "hull": "#f4f2ec", "stripe": "#8e2a1e", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },
+        { "id": "tc-runabout-b", "kind": "power", "kit": "wake", "length": 7.0, "beam": 2.59, "prio": 0, "hull": "#3a3d40", "stripe": "#c9c4b6", "kn": [15, 22], "route": [[-2900, -22850], [-2600, -22500], [-2250, -22450], [-2350, -22800]] },
         { "id": "tc-jetski", "kind": "jetski", "prio": 0, "hull": "#f2c230", "stripe": "#1b2a3a", "kn": [12, 18], "burst": [23, 25, 0.25], "weave": [20, 240], "route": [[-2150, -24100], [-1800, -24200], [-1650, -23850], [-2000, -23800]] }
       ],
       "birthplaces": [
@@ -230,20 +230,20 @@
     },
     {
       "id": "incline-village", "name": "Incline Village", "centre": [12800, -31600], "radiusM": 2200, "neighbours": [],
-      "label": { "id": "n-incline", "text": "Incline Village", "x": 13420, "z": -32855, "cls": "A", "kind": "land", "alt": [[11700, -34000]] },
+      "label": { "id": "n-incline", "text": "Incline Village", "x": 13420, "z": -32855, "cls": "A", "kind": "land", "place": "town", "alt": [[11700, -34000]] },
       "names": [
-        { "id": "n-kings-beach", "text": "Kings Beach", "x": 6343, "z": -31514, "cls": "A", "kind": "land" },
-        { "id": "n-crystal-bay", "text": "Crystal Bay", "x": 8416, "z": -30184, "cls": "B", "kind": "land" },
-        { "id": "n-diamond-peak", "text": "Diamond Peak", "x": 15232, "z": -33302, "cls": "B", "kind": "land" },
-        { "id": "n-sand-harbor", "text": "Sand Harbor", "x": 14812, "z": -27196, "cls": "B", "kind": "land" },
-        { "id": "n-glenbrook", "text": "Glenbrook", "x": 13970, "z": -14871, "cls": "B", "kind": "land" }
+        { "id": "n-kings-beach", "text": "Kings Beach", "x": 6343, "z": -31514, "cls": "A", "kind": "land", "place": "town" },
+        { "id": "n-crystal-bay", "text": "Crystal Bay", "x": 8416, "z": -30184, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-diamond-peak", "text": "Diamond Peak", "x": 15232, "z": -33302, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-sand-harbor", "text": "Sand Harbor", "x": 14812, "z": -27196, "cls": "B", "kind": "land", "place": "village" },
+        { "id": "n-glenbrook", "text": "Glenbrook", "x": 13970, "z": -14871, "cls": "B", "kind": "land", "place": "village" }
       ],
       "level": { "dir": "incline", "full": "incline.json", "phone": "incline-phone.json", "photo": "photo/manifest.json" },
       "birthplaces": []
     },
     {
       "id": "sand-harbor", "name": "Sand Harbor", "centre": [14500, -27100], "radiusM": 1500, "neighbours": [],
-      "label": { "id": "n-sand-harbor-park", "text": "Lake Tahoe Nevada State Park", "x": 15050, "z": -26700, "cls": "B", "kind": "land" },
+      "label": { "id": "n-sand-harbor-park", "text": "Lake Tahoe Nevada State Park", "x": 15050, "z": -26700, "cls": "B", "kind": "land", "place": "sight" },
       "level": { "dir": "sandharbor", "full": "sandharbor.json", "phone": "sandharbor-phone.json", "photo": "photo/manifest.json" },
       "birthplaces": [
         { "id": "sand-harbor", "name": "Sand Harbor", "x": 14223, "z": -27196, "look": [14370, -27080], "camHoldS": 40, "along": { "shoreDeg": 15, "standoffM": 140 }, "minDepthM": 4, "minClearM": 50, "why": "Off Sand Harbor on the east shore: clear turquoise water over the sand flats, Sand Point's round granite boulders and Jeffrey pines, the main beach ahead. The lake's favourite place to paddle." }
