@@ -90,7 +90,7 @@ test('Tahoe City: every slip boat lies in clear water: her hull box crosses no d
   const box = PLACES[1].box, boats = rowsOf(JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8')))
     .filter((r) => r.kind !== 'ball' && r.heading != null && r.x > box[0] && r.x < box[2] && r.z > box[1] && r.z < box[3]);
   const obs = obstaclesOf(T), hulls = boats.map((r) => hullBox(r));
-  assert.ok(boats.length > 100, `${boats.length} slip boats`);
+  assert.ok(boats.length >= 90, `${boats.length} slip boats`);
   hulls.forEach((R, i) => {
     const o = obs.find((q) => polysHit(R, q.poly));
     assert.ok(!o, `boat ${i} at ${boats[i].x}, ${boats[i].z} crosses a ${o?.kind}`);

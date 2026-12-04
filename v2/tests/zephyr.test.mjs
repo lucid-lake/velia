@@ -78,11 +78,11 @@ test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pie
 test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boats of the real mix on most, clear of the start and the paddle-wheeler\'s run', async () => {
   const { rowsOf } = await import('../sim/mooredFleet.js');
   const rows = rowsOf(JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8'))).filter((r) => r.x > 11000 && r.x < 14600 && r.z > -8400 && r.z < -4400);
-  assert.ok(rows.length > 200, `${rows.length} buoys`);
+  assert.ok(rows.length >= 70, `${rows.length} buoys and balls (the busy dusk's cove: 48 boats on their balls, 30 empty balls)`);
   const boats = rows.filter((r) => r.kind !== 'ball'), kinds = new Set(boats.map((r) => r.kind));
   for (const k of ['bowrider', 'wake', 'pontoon', 'cruiser']) assert.ok(kinds.has(k), `a ${k}`);
   const cove = boats.filter((r) => r.z > -6450 && r.z < -5600 && r.x > 12500);
-  assert.ok(cove.length > 50 && cove.length < 110, `${cove.length} boats in the cove (the aerial: about 70)`);
+  assert.ok(cove.length >= 40 && cove.length <= 60, `${cove.length} boats in the cove (48 on their balls)`);
   const route = paddleRoute(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove')).map((p) => p.at);
   for (const r of rows) {
     assert.ok(Math.hypot(r.x - ROW.x, r.z - ROW.z) >= 50, 'off the start (a boat\'s swing)');

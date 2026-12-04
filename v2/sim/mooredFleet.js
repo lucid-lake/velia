@@ -53,6 +53,18 @@ export const MOORED = Object.freeze({
   tauS: 22, sheerDeg: 14, sheerS: Object.freeze([46, 72]),
   // the ride on the drawn water: the share of its slope she follows (a heavy hull averages the short waves)
   pitchK: 0.7, rollK: 0.6,
+  // the lake's busy summer dusk (the busy dusk plan): fewer boats, where the starts see them. thinFleet() keeps `boats` of a place's boat rows
+  // and `balls` empty balls (the rest of its balls and boats are left out); a place's buoys rank by their distance to its `anchors` (m, with a
+  // hashed jitter, so a field reads as a field and not as a disc), none beyond `radiusM`; its slips thin by `homes`: slips left empty for the
+  // boats that live there (the cast's runabouts and charters), the preferred kinds first. A place keeps the boats it has when it has fewer.
+  thin: Object.freeze({
+    lakeside: Object.freeze({ homes: 1, prefer: Object.freeze(['wake']) }),                            // Lakeside Marina's wall rows: the wake boat's wall
+    skiRun: Object.freeze({ homes: 5, prefer: Object.freeze(['cruiser', 'bowrider']) }),               // Ski Run Marina's piers: two charters, an evening runabout or two, the day runabout
+    slip: Object.freeze({ boats: 100 }),                                                                // Tahoe City Marina: most of its slips full
+    south: Object.freeze({ boats: 30, balls: 40, radiusM: 1500, anchors: Object.freeze([[11800, -875], [12897, -553]]) }),   // the fields by the Ski Run and Lakeside starts
+    zephyr: Object.freeze({ box: Object.freeze([11000, -8400, 14600, -4400]), boats: 48, balls: 30, radiusM: 1500, anchors: Object.freeze([[12735, -6125]]) }),   // the balls nearest the beach and the pier
+    tahoeCity: Object.freeze({ boats: 40, balls: 40, radiusM: 1500, anchors: Object.freeze([[-2525, -24000], [-3340, -24010]]) }),   // the buoys by the start and the marina
+  }),
 });
 
 // a deterministic hash in [0, 1)
@@ -147,6 +159,34 @@ export function planFleet({ harbour = null, piers = null, moorings = [], heightA
     out.push({ x, z, heading: sl.heading, ...d });
   }
   return out;
+}
+
+// the plan thinned to the busy dusk's fleet (MOORED.thin; pure, deterministic: a row's own hash, never its place in the list, so a row keeps its look
+// and its water). Only rows are left out (a boat made an empty ball keeps her buoy): none moves, so every boat still lies in her slip or on her ball.
+export function thinFleet(rows, T = MOORED.thin) {
+  const key = (r) => hashM(Math.round(r.x * 10), Math.round(r.z * 10) + 31);
+  const drop = new Set(), place = (r) => (r.z < -20000 ? 'tahoeCity' : r.x > T.zephyr.box[0] && r.x < T.zephyr.box[2] && r.z > T.zephyr.box[1] && r.z < T.zephyr.box[3] ? 'zephyr' : 'south');
+  // slips: the homes' slips empty (preferred kinds first, then by hash), or a count kept (by hash)
+  for (const [src, R] of [['lakeside', T.lakeside], ['skiRun', T.skiRun], ['slip', T.slip]]) {
+    const L = rows.filter((r) => r.src === src && r.heading != null && r.kind !== 'ball'); if (!L.length) continue;
+    const n = R.homes != null ? Math.min(R.homes, L.length) : Math.max(0, L.length - R.boats);
+    L.sort((a, b) => (R.prefer ? (R.prefer.includes(a.kind) ? 0 : 1) - (R.prefer.includes(b.kind) ? 0 : 1) : 0) || key(a) - key(b));
+    // (a count kept: the hash alone, so the empty slips scatter as a marina's do)
+    for (const r of (R.prefer ? L : L.slice().sort((a, b) => key(b) - key(a))).slice(0, n)) drop.add(r);
+  }
+  // buoy fields: boats and empty balls by their rank from the anchors, within the radius
+  const made = new Map();
+  for (const name of ['south', 'zephyr', 'tahoeCity']) {
+    const R = T[name], F = rows.filter((r) => r.src === 'buoy' && place(r) === name);
+    const rank = (r) => { let d = Infinity; for (const [ax, az] of R.anchors) d = Math.min(d, Math.hypot(r.x - ax, r.z - az)); return d * (0.7 + 0.6 * key(r)); };
+    const inR = (r) => R.anchors.some(([ax, az]) => Math.hypot(r.x - ax, r.z - az) <= R.radiusM);
+    const boats = F.filter((r) => r.kind !== 'ball' && inR(r)).sort((a, b) => rank(a) - rank(b)), balls = F.filter((r) => r.kind === 'ball' && inR(r)).sort((a, b) => rank(a) - rank(b));
+    const keepB = new Set(boats.slice(0, R.boats)), keepE = new Set(balls.slice(0, R.balls));
+    // too few empty balls in range: the next boats' buoys carry no boat
+    for (const r of boats.slice(R.boats)) if (keepE.size < R.balls) { keepE.add(r); made.set(r, { ...r, kind: 'ball', scale: 1, hull: 0 }); }
+    for (const r of F) if (!keepB.has(r) && !keepE.has(r)) drop.add(r);
+  }
+  return rows.filter((r) => !drop.has(r)).map((r) => made.get(r) ?? r);
 }
 
 // the baked rows (moored.json's `boats`: [x, z, heading | -1, kind index, scale, hull, stripe, cover, phase]) → the plan's objects
