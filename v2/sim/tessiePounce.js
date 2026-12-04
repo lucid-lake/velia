@@ -28,7 +28,7 @@ export const POUNCE = Object.freeze({
   biteConeDeg: 35, biteM: 6,   // the bite's cone: a boat there is the mouth's, never Pounce's
   liftS: 0.6,           // s: her tail lifts before the slap (the Tail Surge's wind-up was 1.2 s)
   activeS: 2.0,         // s: the slot's ring amber as it fires (then the cooling wipe)
-  kinds: Object.freeze(['sail', 'halcyon', 'glass', 'power', 'jetski', 'paddle', 'anchored', 'rival']),   // never a kayak or a board
+  kinds: Object.freeze(['sail', 'halcyon', 'glass', 'power', 'pontoon', 'jetski', 'paddle', 'anchored', 'rival']),   // never a kayak or a board
 });
 // her ranks: leap reach 18/22/26/30 m, landing window 3/4/5/6 m, slap reach 8/10/12/14 m (the slap's knock radius too), heel
 // 35/38/41/45°, the slap's swell 40/48/56/64 m, cooldown 20/17/14/12 s; rank 3+ the landing spooks the kayaks within 30 m; rank 4 the

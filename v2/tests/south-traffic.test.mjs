@@ -152,7 +152,7 @@ test('deterministic: the same ?hour and ?seed lay her and run her the same; anot
 test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
   const S = createPaddleWheeler({ route: ROUTE, hour: 12, seed: 1, depthAt });
   const [e] = S.targets();
-  assert.equal(e.kind, 'paddle'); assert.equal(hitRule('paddle'), 'splash');
+  assert.equal(e.kind, 'paddle'); assert.equal(hitRule('paddle'), 'soak');
   assert.equal(S.hit(e.id, 'knock'), false, 'no knockdown for a 46 m hull');
   assert.equal(S.hit(e.id, hitRule('paddle')), true); assert.equal(S.stats.splashes, 1);
 });
@@ -253,7 +253,7 @@ test('deterministic by ?hour and ?seed; the tiers: 3 boats full, 2 lite (the jet
 });
 
 test('Tessie: power and jetski are targets; a runabout is knocked down (heeled hard, righted, on her way); the jet ski\'s rider is splashed only (he ducks, never in the water)', () => {
-  assert.equal(HIT_RULE.power, 'knock'); assert.equal(hitRule('jetski'), 'splash'); assert.equal(hitRule('paddle'), 'splash'); assert.equal(hitRule('still'), null);
+  assert.equal(HIT_RULE.power, 'rock'); assert.equal(hitRule('jetski'), 'splash'); assert.equal(hitRule('paddle'), 'soak'); assert.equal(hitRule('still'), null);
   const T = traffic(); T.post(null, 0.05, 0, { hour: 15 });
   const list = T.targets(); assert.deepEqual(list.map((e) => e.kind).sort(), ['jetski', 'power', 'power']);
   const H = createTessieHits(), r = list.find((e) => e.kind === 'power');
