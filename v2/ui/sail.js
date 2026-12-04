@@ -93,6 +93,7 @@ const HOME_WAIT = SAIL_HOME.waitAt;   // where NAV hands her to the harbour pilo
 import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the course tool's two kinds (the marks' sim is its own chunk: ui/course.js)
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
 import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest place before the destination
+import { forBase } from '../../src/ui/focusStack.js';   // the boat's keys: only those no layer above took
 
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
@@ -642,7 +643,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     throttle = createThrottleColumn({ lever: () => eng.lever, engineState: () => eng.state, step: (d) => { sea.actions.step(d); touch(); }, set: (v, o) => { sea.actions.lever(v, o); touch(); }, onUse: () => { used(); touch(); } });
     thrWord = createThrottleWord({ el: throttle.el });
     addEventListener('keydown', (e) => {
-      if (e.lkVirtual) return;
+      if (e.lkVirtual || !forBase(e)) return;
       const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
       if (a?.lever) thrWord.hold(true); else if (a?.neutral) thrWord.wake();
     });
@@ -731,7 +732,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
 
   // the keys this page owns beside the boat's (main.js: A/D ←/→, W/S ↑/↓): C and Space (H is the Calm HUD's own; the lean set)
   addEventListener('keydown', (e) => {
-    if (e.lkVirtual || !sailing()) return;
+    if (e.lkVirtual || !sailing() || !forBase(e)) return;
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
     if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
@@ -793,7 +794,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const ui = {
     services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyLegend, voice, grounding, music, seaUi,
     get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js)
-    get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; }, chartEsc: () => !!chart?.chart?.toggle?.pinned,   // U8: the card's Esc waits while the enlarged chart is pinned (the card listens in the capture phase, the chart's own Esc unpins after it)
+    get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; },
     mountChart, setLevel, setPro, get pro() { return pro; }, weather,
     get mode() { return mode; }, setMode(m) { mode = m === 'cruise' ? 'cruise' : 'sail'; if (mode === 'cruise') { assist?.cancel(); B.station({ free: null }); } H.dataset.lkPlay = mode; /* data-lk-play: Cruise's autopilot sails, so the Tack pill stands down (tackButton.js CSS; owner 2026-11-15) */ services.provide('modeOptions', { hud: 'calm' }); chart?.setMode(mode); if (mode === 'cruise' && sailCourse) { sailCourse.clear(); sailCourse.update(0); } },   // U15: Cruise has no practice marks (v1's Cruise chart has no course tool)   // v2/cruise
     // before the boat steps: the station's hands into the sim (B.station), the Tack pill's frame

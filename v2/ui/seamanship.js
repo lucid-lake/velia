@@ -8,6 +8,7 @@
 import { KEY } from '../../src/sail/keys.js';
 import { NOTES } from '../../src/ui/skipper.js';
 import { ICONS as SEA_ICONS } from '../../src/sail/seamanshipRules.js';
+import { forBase } from '../../src/ui/focusStack.js';
 
 // v2's own anchor lines (the anchor seen, owner 2026-11-17; src/ui/skipper.js NOTES' shape, v1's table untouched): the crew stops
 // her for it, the nearest charted anchorage when it is too deep ({d}: the depth and the spot, "38 m here. Shallows by the narrows,
@@ -149,7 +150,7 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   dock.register({ id: 'dawn', key: '', name: 'wait for dawn', icon: icon('dawn'), order: 45.5, action: () => { sea.actions.sunrise(); used(); }, visible: () => sea.dawnUp() });
   const typing = () => /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   addEventListener('keydown', (e) => {
-    if (e.lkVirtual) return;
+    if (e.lkVirtual || !forBase(e)) return;   // a key a card or the map took or swallowed (the focus stack) is not the boat's
     if (!e.lkDock) sea.touched();
     const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: typing() });
     if (!a) return;

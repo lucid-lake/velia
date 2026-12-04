@@ -181,8 +181,7 @@ const focus = installFocusStack({ win: globalThis });   // first: its capture li
 const errors = [];
 const hook = createHook({ errors });
 let viewOpened = false;   // the first view open (firstViewOpen: the loading card's ready); the fireworks' idle build waits for it
-window.__velia = hook;
-hook.focus = focus;   // the page tests read the stack (top(), stack(), owner(code), who(code))
+window.__velia = hook; hook.focus = focus;   // hook.focus: the page tests read the stack (top(), stack(), owner(code), who(code))
 let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a pin, the race's next mark, Cruise's, Sail's mark): the Chart's nearest place reads it
 const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:
@@ -570,7 +569,7 @@ async function boot() {
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
   let actButton = null;   // the top bar's activity button (made with the hooks below)
   const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
-  const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null,
+  const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null, focus: P.headless ? null : focus,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { if (carriedAs && (activities.current === carriedAs || activities.stats().last === carriedAs)) carriedAs = null; if (carriedAs) return carriedAs; const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity
@@ -1071,7 +1070,7 @@ async function boot() {
   // the hands: v1's keys (A/D ←/→ the helm, W/S ↑/↓ the sheets), the phone's strip and buttons, v1's one-finger tiller and rope on the water
   const keys = new Set();
   if (B && !P.headless) {
-    addEventListener('keydown', (e) => { if (CODES.includes(e.code)) { keys.add(e.code); e.preventDefault(); } else if (HELD_CODES.includes(e.code) && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) keys.add(e.code); });   // DRV-1: the trim keys and Shift held too (not the page's own: no preventDefault)
+    addEventListener('keydown', (e) => { if (!forBase(e)) return; if (CODES.includes(e.code)) { keys.add(e.code); e.preventDefault(); } else if (HELD_CODES.includes(e.code) && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) keys.add(e.code); });   // DRV-1: the trim keys and Shift held too (not the page's own: no preventDefault)
     addEventListener('keyup', (e) => { keys.delete(e.code); });
     addEventListener('blur', () => keys.clear());
   }
@@ -1301,7 +1300,7 @@ async function boot() {
     B.place({ x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg ?? START.headingDeg ?? 0, speed: startPose.berth ? 0 : START.speed ?? 0, berth: startPose.berth ?? null });   // the harbour: back in the slip
   }
   const kdModes = kdGame ? new Proxy(modes, { get: (t, k) => (k === 'go' ? (id) => { if (kdGame.state !== 'sailing') { if (id === t.current) { kdAgain(); return true; } kdGame.again(); endCard?.hide(); m4.ui?.hint?.hush?.(false); } return t.go(id); } : t[k]) }) : modes;   // the menu card after a knockdown: the current mode starts again
-  if (kdGame && !P.headless) for (const ty of ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(ty, (e) => { if (endCard?.press(e)) e.stopImmediatePropagation(); }, true);   // the end card's own presses, before the menu card's outside-press closer (registered later) eats them
+  if (kdGame && !P.headless) for (const ty of ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(ty, (e) => { if (endCard?.press(e)) e.stopImmediatePropagation(); }, true);   // the end card's own presses (the focus stack's 'end' layer counts them inside, so no layer under it closes on them)
   if (kdGame) {
     B.kdWarn = () => kdGame.warnOn;
     B.onKnockdownWarn = (e) => { if (tessie?.revengeCause?.()) return; kdSay(kdGame.warn(e, modes.current)); };   // TK: her tail sweep gives no warning to act on
@@ -1373,7 +1372,7 @@ async function boot() {
   // Menu on the end card (its button, or Esc): the menu card opens and the end card goes (owner 2026-11-17: the card alone; the menu
   // card only when asked for)
   function kdMenu() { endCard?.hide(); m4.front?.home?.open?.(); }
-  if (kdGame && !P.headless) addEventListener('keydown', (e) => { if ((e.code === 'Escape' || e.key === 'Escape') && !e.repeat && endCard?.isOpen) { e.stopImmediatePropagation(); e.preventDefault(); kdMenu(); } }, true);   // before the home card's own Esc (registered later)
+  if (kdGame && !P.headless) focus.add({ id: 'end', modal: true, keys: [], active: () => !!endCard?.isOpen, inside: (t) => !!endCard?.el?.contains(t), onEsc: () => { kdMenu(); return true; } });   // the end card up: the focus stack's modal 'end' layer, Esc is its Menu
   let cardGraceS = 0;   // seconds since the home card went (0 while it is up)
   function kdFrame(dt) {   // each frame before the boat's step: the time scale, the card and the menu when due
     // the first card up, and the first 10 s after it: the gennaker crew's clocks wait for the player, so the first sail's intro line (1.5 s in,
@@ -2021,7 +2020,7 @@ async function boot() {
   // the top bar's one activity button (every activity's bar): the wheel in click mode; hidden where one activity is listed (a phone)
   actButton = P.headless ? null : mountActivityButton({ current: () => activityRow(activities.current), listed: () => activities.list(), onOpen: () => activities.openWheel() });
   hook.actButton = actButton;
-  m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});   // the card's Esc waits while T is held (ui/front.js escFirst)
+  m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});
   // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over
   m4.uiReady.then((u) => { const S = u?.services; if (S && !S.get?.('tessiePlay') && plug('tessie')) S.provide('tessiePlay', { stub: true, active: false, back: () => false, async fromChart(ref) { const real = (await activities.load('tessie'))?.raw; return real?.fromChart ? real.fromChart(ref) : { ok: false, why: 'unknown' }; } }); }).catch(() => {});
   // what the binoculars can name on the water (ui/captain.js): the busy lake's sailboats, the kayakers, Tessie while she is up

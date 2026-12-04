@@ -33,6 +33,7 @@
 import { isCoarse } from './touchMap.js';
 import { ensureTokens } from './tokens.js';
 import { FLAGS } from '../sim/core/flags.js';
+import { forBase } from './focusStack.js';
 
 export const CALM = { idleS: 5, fadeMs: 600, needHoldS: 5, wheelFaint: 0.35, foldMs: 400, tapS: 0.35 };
 export const HUD_MODES = ['full', 'calm', 'instruments', 'clear'];
@@ -310,7 +311,7 @@ export function createCalmHud({ services, settings = null, getOptions = () => se
   addEventListener('blur', () => { held = 0; hDownAt = -1; }, { signal });
   addEventListener('wheel', (e) => { if (inDash(e.clientX, e.clientY)) clock.wake('dash'); }, { capture: true, passive: true, signal });
   // H: a tap is the fold button (a hold is the keys list, controlsHint.js); only the player's own key (not the dock's or a pad's)
-  const ownH = (e) => e.code === 'KeyH' && e.isTrusted !== false && !e.lkVirtual && !e.lkDock && !e.ctrlKey && !e.metaKey && !e.altKey;
+  const ownH = (e) => e.code === 'KeyH' && forBase(e) && e.isTrusted !== false && !e.lkVirtual && !e.lkDock && !e.ctrlKey && !e.metaKey && !e.altKey;
   const fold = () => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(doc.activeElement?.tagName ?? '') && !services.get('menu')?.isOpen) { if (clock.foldable || clock.mode === 'instruments' || clock.mode === 'clear') tab(); else cycle(); } };
   addEventListener('keydown', (e) => {
     if (ownH(e) && !e.repeat) { if (foldOnDown) fold(); else hDownAt = e.timeStamp; }   // the key's own times (ms): a long frame does not turn a tap into a hold

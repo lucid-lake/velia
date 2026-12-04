@@ -125,8 +125,7 @@ export function createKeyPan({ rampS = EDGE.rampS, maxPxS = EDGE.maxPxS, minFrac
 // other key pass; a release always passes (a key held before the map opened lets go honestly); Esc stops the pan
 export function keyPanHandlers(pan, on, { moved = null } = {}) {
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') || !!e.target?.isContentEditable || !!e.target?.closest?.('[role=radiogroup]');   // a radiogroup (the layers switch) keeps its own arrows
-  // wants(e): this key is the map's (the menu's own key stop, ui/front.js mapKeys, lets it through to down/up): a pan key while the map is on,
-  // and the release of one held, so no release is swallowed and no key sticks
+  // wants(e): this key is the map's: a pan key while the map is on, and the release of one held, so no release is swallowed and no key sticks
   const wants = (e) => e.type === 'keyup' ? pan.held.includes(e.code) : !!KEY_PAN[e.code] && on() && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e);
   return {
     wants,
