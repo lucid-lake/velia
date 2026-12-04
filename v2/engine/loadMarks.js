@@ -16,6 +16,19 @@ export const lmStart = (name) => mark(`${name}:s`);
 export const lmEnd = (name) => { if (!has(`${name}:e`)) mark(`${name}:e`); };   // once: a stage ends where it first ended
 export const lmPoint = (name) => { if (!has(name)) mark(name); };
 export const lmHas = has;
+// the stage a load is in: the latest span started and not yet ended (null: none open), for load_fail's stage when the boot throws
+export function lmOpen() {
+  try {
+    const marks = perf()?.getEntriesByType?.('mark') ?? [];
+    for (let i = marks.length - 1; i >= 0; i--) {
+      const n = marks[i].name;
+      if (!n.startsWith(LM_PREFIX) || !n.endsWith(':s')) continue;
+      const stage = n.slice(LM_PREFIX.length, -2);
+      if (!has(`${stage}:e`)) return stage;
+    }
+  } catch { /* no User Timing */ }
+  return null;
+}
 export function lmSpan(name, p) {
   lmStart(name);
   Promise.resolve(p).then(() => lmEnd(name), () => lmEnd(name));

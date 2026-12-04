@@ -25,9 +25,10 @@ export const EVENTS = {
   support_click: ['source'],   // a press on a Support Velia link (Ko-fi, a plain link): where it was (SUPPORT_SOURCES); nothing about the player
   regatta_finish: ['place', 'level'],
   session_end: ['duration_s'],
-  // device, backend, gpu: which visitors fail (perf/shader-warmup). why: left | timeout | error | killed | reload (LOAD_WHY);
-  // ms: since navigation; steps: each loading stage's and boot step's seconds (loadSteps) (perf/phone-load)
-  load_fail: ['stage', 'device', 'backend', 'gpu', 'why', 'ms', 'steps'],
+  // device, backend, gpu: which visitors fail (perf/shader-warmup). why: left | timeout | error | killed | reload | unsupported
+  // (LOAD_WHY); ms: since navigation; steps: each loading stage's and boot step's seconds (loadSteps) (perf/phone-load);
+  // err: the error's name and message, scrubbed (errText: no origins, no query strings, no emails) (fix/load-fail)
+  load_fail: ['stage', 'device', 'backend', 'gpu', 'why', 'ms', 'steps', 'err'],
   load_late: ['ms'],   // a load told as 'left' (the tab hidden) that still reached its first frame: subtract it from the leavers
   sky_fallback: ['reason'],   // the sky's LUTs failed or overran: the game loaded on the plain sky (src/core/skyGuard.js); not a load failure
   gpu_lost: ['reason', 'backend'],
@@ -41,6 +42,17 @@ export const clean = (s, n = LIMITS.str) => String(s ?? '')
   .replace(/https?:\/\/[^\s)'"]+/g, (u) => u.replace(/[?#].*$/, ''))        // no query strings or fragments in a URL
   .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')                              // nor an email address
   .replace(/\s+/g, ' ').trim().slice(0, n);
+// an error as load_fail's `err`: "Name: message", every URL cut to its path (no scheme, host, query or fragment: an extension's
+// id or a signed link never leaves the page), emails out (clean), 120 characters. A string is taken as the message.
+export function errText(e) {
+  let t = '';
+  try {
+    if (e == null) return '';
+    if (typeof e === 'object') { const n = String(e.name ?? ''), m = String(e.message ?? ''); t = n && m ? `${n}: ${m}` : (m || n || String(e)); }
+    else t = String(e);
+  } catch { return ''; }
+  return clean(t.replace(/\b[a-z][\w+.-]*:\/\/[^\s/)'"]*/gi, '').replace(/(?<=[\w/.-])[?#][^\s)'"]*/g, ''));
+}
 export const fileOf = (u) => String(u ?? '').replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]+/, '').slice(-LIMITS.file);
 
 export function tracking(env = {}) {
@@ -111,9 +123,10 @@ export function gpuClass({ vendor = '', renderer = '', fallback = false } = {}) 
 }
 
 // Why a load never reached its first frame (load_fail's `why`): the visitor left (the page hidden or closed), the 90 s
-// timeout, a boot error, the last load ended without a word (iOS killed the tab: the boot guard's mark), or a module that
-// failed to import, so the page reloads itself once (src/core/importRetry.js)
-export const LOAD_WHY = ['left', 'timeout', 'error', 'killed', 'reload'];
+// timeout, a boot error, the last load ended without a word (iOS killed the tab: the boot guard's mark), a module that
+// failed to import, so the page reloads itself once (src/core/importRetry.js), or a browser that cannot run the page at all
+// (unsupported: v2's launch gate, no WebGPU API or no adapter; the friendly card, not a failure of ours)
+export const LOAD_WHY = ['left', 'timeout', 'error', 'killed', 'reload', 'unsupported'];
 // Each loading stage's and boot step's seconds, in order, for load_fail: "modules 11.9 gpu 1.3 … warm 3.8 probe 1.9 compile 4.6+".
 // stages: the loading card's log ([name, fraction, ms since t0], src/ui/loading.js); steps: the boot's [name, ms from
 // navigation] (src/ui/diag.js D.steps); the sky and boat stages are told by their boot steps. The last one is still

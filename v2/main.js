@@ -8,7 +8,7 @@
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice, showNoGpu } from './engine/device.js';
-import { track, sessionProps, displayOf } from './ui/metrics.js';
+import { track, sessionProps, displayOf, trackStartFail } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
@@ -229,7 +229,7 @@ async function boot() {
   lmStart('device');
   let frames = null;   // the frame loop's guard (set at the end of start); the device's onLost stops it, so it is declared before the device
   const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else { track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`); } } });   // the phone pass: a device lost before the first frame shows the card; after it, the loop stops on the 'failed' card (frames below)
-  if (!gpu) { diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // the plain card is up (v2's own: it links the WebGL Velia); the loading card steps aside
+  if (!gpu) { trackStartFail(errors.at(-1)); diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // counted; the card links the WebGL Velia
   gpuRef = gpu;
   lmEnd('device'); lmFact('gpu', gpu.info);
   const signals = readSignals({ adapterInfo: gpu.info, fallback: gpu.info.fallback, ua: navigator.userAgent, platform: navigator.platform ?? '', touch: navigator.maxTouchPoints ?? 0,
@@ -2280,11 +2280,11 @@ async function boot() {
   requestAnimationFrame(frames.tick);
 }
 
-function showError(msg) {
+function showError(msg, err = msg) {
+  trackStartFail(err);   // first, while the stage is still open: load_fail with that stage, the error and the gate's probe (ui/metrics.js)
   lmPoint('fail');
-  track('load_fail', { stage: 'start', why: 'error', backend: 'webgpu', ms: performance.now() });   // v1's event: a failed start (the gate's 'failed' page)
   showNoGpu(msg, 'failed');   // the phone pass: the card says v2 could not start (not "no WebGPU"); the diag panel has the full message
   window.__veliaLoading?.dispose?.();   // front door: the loading card steps aside for the plain card
 }
 
-boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); showError(String(e?.message ?? e)); });
+boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); showError(String(e?.message ?? e), e); });
