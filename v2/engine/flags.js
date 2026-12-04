@@ -145,6 +145,10 @@ export function parseV2Flags(search = '') {
 
 // ?livechart, one rule for both readers (ui/loading.js, ui/sail.js): on with ?livechart=1 (a page with no shell too), off with
 // ?livechart=0, otherwise on when the page has the shell (the #lk-load card).
+// the stills tool's cloud rows (?cloudkey=W,H the key's texels, ?cloudsteps=n the march's samples) → createClouds' keySize and steps
+export function cloudStills(f) {
+  return { keySize: /^\d+,\d+$/.test(f.cloudkey ?? '') ? f.cloudkey.split(',').map(Number) : null, steps: f.cloudsteps > 0 ? Math.round(f.cloudsteps) : undefined };
+}
 export function liveChartOn(search = '', hasShell = false) {
   const v = (typeof search === 'string' ? new URLSearchParams(search) : search).get('livechart');
   return v === '1' || (v !== '0' && !!hasShell);

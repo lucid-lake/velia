@@ -244,6 +244,8 @@ const CSS = `
 .lk-helm .rd.ap .hov{opacity:0;transition:opacity .15s linear}
 /* the mark set and NAV off: NAV's cap brightens once, slow and calm (the key's cue, in one beat), then rests */
 .lk-helm .rd.ap .mglow{opacity:0;mix-blend-mode:screen}
+/* the first-sail line that points at NAV (ui/firstHints.js): a faint amber lamp on the crescent while the line is up */
+.lk-helm .rd.ap .pp.navh .mglow{opacity:.4;fill:rgb(var(--lk-amber))}
 .lk-helm .rd.ap .pp.pulse .mglow{animation:lk-nav-pulse 1.8s cubic-bezier(.4,0,.6,1) 1 both}
 .lk-helm .rd.ap .pp.pulse g.moon{animation:lk-nav-halo 1.8s cubic-bezier(.4,0,.6,1) 1 both}
 @keyframes lk-nav-pulse{0%{opacity:0}35%{opacity:.85}100%{opacity:0}}
@@ -388,5 +390,7 @@ export function createHelmHud({ el, pilot, assist = null, onUse = () => {}, doc 
     win.clearTimeout?.(pulseT); pulseT = win.setTimeout?.(() => pp.classList.remove('pulse'), 2000);
     return true;
   };
-  return { update, pulse, get pulses() { return pulseN; }, get state() { return { ...st }; }, get buttons() { return btn; }, get geometry() { return G; }, get offsetY() { return dyAt ?? 0; } };
+  // the first-sail line that points at NAV: the crescent's faint amber lamp while the line is up
+  const glow = (on) => { if (!pp) return false; pp.classList.toggle('navh', !!on); return true; };
+  return { update, pulse, glow, get glowing() { return !!pp?.classList.contains('navh'); }, get pulses() { return pulseN; }, get state() { return { ...st }; }, get buttons() { return btn; }, get geometry() { return G; }, get offsetY() { return dyAt ?? 0; } };
 }

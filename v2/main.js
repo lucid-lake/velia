@@ -6,7 +6,7 @@
 // pipelines (async, all) → the sky bake → the terrain's first stage → first frame → seal the registry → ready → stream.
 // M3: the sloop (v1's physics on src/sim, v2/sim/boat.js) floats on the readback surface and sails on the shared wind
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
-import { parseV2Flags, sceneParams } from './engine/flags.js';
+import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice, showNoGpu } from './engine/device.js';
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
@@ -394,8 +394,7 @@ async function boot() {
   const deckRow = (k, n) => (flags[k] != null && Number.isFinite(flags[k]) ? { [n]: flags[k] } : {});
   const cloudMode = feature('phoneClouds').tier;   // ?phoneclouds=full | off (a phone: off; src/core/features.js phoneClouds)
   const clouds = createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, seed: P.seed, on: flags.clouds !== false, errors, mode: cloudMode,
-    keySize: /^\d+,\d+$/.test(flags.cloudkey ?? '') ? flags.cloudkey.split(',').map(Number) : null, steps: flags.cloudsteps > 0 ? Math.round(flags.cloudsteps) : undefined,   // stills only: ?cloudkey=W,H and ?cloudsteps=n (the key's texels and the march's samples)
-    pixels: cloudPixels(Q.level, P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2)),   // the phone pass: L1 and L2 take the 1024 × 256 key
+    ...cloudStills(flags), pixels: cloudPixels(Q.level, P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2)),   // the phone pass: L1 and L2 take the 1024 × 256 key
     deck: { ...deckRow('cloudcov', 'coverage'), ...deckRow('cloudtype', 'type'), ...deckRow('cloudbase', 'base'), ...deckRow('cloudthick', 'thickness') } });
   // M5e: the night (render/night.js): the Milky Way's maps and the night record (the sky draw's group 2, the water's
   // mirror), the stars, the towns' lights and the boat's nav lights; its data streams after the first frame

@@ -84,8 +84,9 @@ const CSS = `
 // switchMode, filmNow); menu: the home card (its state 'gone' while playing); getOptions(): the mode's options ({ firstSail });
 // beacon: v1's 3D island marker, { set(on, dist, island), dispose() }, or null (v2: none); stage: v1's staged first visit
 // ({ t }) or null, with introLineS (the line waits that long) and stagedLine (its short text); goal: false sets no island goal
-// (v2, owner 2026-11-16: the chip distracted and few followed it), so no chip, no arrival line and no goal_reached
-export function attachFirstSailGuide({ settings, services, getOptions = () => services.get('modeOptions') ?? {}, menu, beacon = null, stage = null, introLineS = 0, stagedLine = null, goal = true, now = () => performance.now() }) {
+// (v2, owner 2026-11-16: the chip distracted and few followed it), so no chip, no arrival line and no goal_reached; introFor(profile): the
+// intro line's words when the page words it itself (a string), else null: the profile's own line (v2/ui/firstSail.js: the keyboard's line)
+export function attachFirstSailGuide({ settings, services, getOptions = () => services.get('modeOptions') ?? {}, menu, beacon = null, stage = null, introLineS = 0, stagedLine = null, introFor = null, goal = true, now = () => performance.now() }) {
   if (!document.getElementById('lk-guide-css')) { const st = document.createElement('style'); st.id = 'lk-guide-css'; st.textContent = CSS; document.head.appendChild(st); }
   const root = document.createElement('div'); root.className = 'lk-guide'; root.setAttribute('role', 'status');
   const goalEl = document.createElement('div'); goalEl.className = 'chip goal'; goalEl.hidden = true;
@@ -134,7 +135,7 @@ export function attachFirstSailGuide({ settings, services, getOptions = () => se
       firstSail, ready: !!(c && s && c.hint), quiet: menu?.state === 'gone' && !log?.isOpen,
       boat: s ? { x: s.x, z: s.z, heading: s.heading } : null,
       islandFound: !!log?.found?.('island'), proDetected: !!services.get('skills')?.pro,
-      holdIntro: (!!stage && stage.t < introLineS) || !!services.get('introHold')?.(), noGoal: !!stage || !goal, introText: stage ? stagedLine : null,   // introHold: a page's own hold (v2: the marina's pilot motoring her out)
+      holdIntro: (!!stage && stage.t < introLineS) || !!services.get('introHold')?.(), noGoal: !!stage || !goal, introText: stage ? stagedLine : introFor?.(settings.get('profile')) ?? null,   // introHold: a page's own hold (v2: the marina's pilot motoring her out)
     });
   }
   function dispose() { root.remove(); beacon?.dispose?.(); }
