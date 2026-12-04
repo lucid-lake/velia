@@ -84,7 +84,7 @@ const CSS = `
 // switchMode, filmNow); menu: the home card (its state 'gone' while playing); getOptions(): the mode's options ({ firstSail });
 // beacon: v1's 3D island marker, { set(on, dist, island), dispose() }, or null (v2: none); stage: v1's staged first visit
 // ({ t }) or null, with introLineS (the line waits that long) and stagedLine (its short text); goal: false sets no island goal
-// (v2, owner 2026-11-16: the chip distracted and few followed it), so no chip, no arrival line and no goal_reached; introFor(profile): the
+// (v2, 2026-11-16: the chip distracted and few followed it), so no chip, no arrival line and no goal_reached; introFor(profile): the
 // intro line's words when the page words it itself (a string), else null: the profile's own line (v2/ui/firstSail.js: the keyboard's line)
 export function attachFirstSailGuide({ settings, services, getOptions = () => services.get('modeOptions') ?? {}, menu, beacon = null, stage = null, introLineS = 0, stagedLine = null, introFor = null, goal = true, now = () => performance.now() }) {
   if (!document.getElementById('lk-guide-css')) { const st = document.createElement('style'); st.id = 'lk-guide-css'; st.textContent = CSS; document.head.appendChild(st); }
