@@ -16,6 +16,7 @@
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';
 import { HIT_PX } from './chartModel.js';
+import { layerIconSvg, LAYER_HINTS } from './layerIcons.js';
 
 export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
 // the bar's own chips (owner 2026-11-25: "the bar only keeps these two"): Birthplaces and Anchorages, what a sailor always finds: a place to
@@ -141,43 +142,47 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 
 const CSS = `
 .lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-/* the layers switch: one vertical track the + button's width, its two choices stacked, the lit one on a thumb that slides (the top
-   bar's camera switch, stood on end); the colours follow what is under it (liveChart.js tintCtl: .lkc-ctl [data-under]) */
-.lkc .lkc-lsw{position:relative;display:flex;flex-direction:column;width:32px;box-sizing:border-box;padding:0;border-radius:16px;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge)}
-.lkc .lkc-lsw[hidden]{display:none}
-.lkc .lkc-lsw button{position:relative;z-index:1;appearance:none;width:30px;height:30px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;
-  background:none;border:0;border-radius:50%;cursor:pointer;color:inherit;transition:color .18s}
-.lkc .lkc-lsw button i{display:block;width:20px;height:20px;background:currentColor;-webkit-mask:var(--m) center / contain no-repeat;mask:var(--m) center / contain no-repeat}
-.lkc .lkc-lsw button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
-.lkc .lkc-lsw .thumb{position:absolute;z-index:0;left:1px;top:1px;width:28px;height:28px;border-radius:50%;background:currentColor;opacity:0;
-  transition:transform .18s cubic-bezier(.2,0,0,1),opacity .12s;pointer-events:none}
-.lkc .lkc-lsw[data-on] .thumb{opacity:1}
-.lkc .lkc-lsw button[aria-checked=true]{color:rgb(var(--lk-brand-navy,28 35 64))}   /* before the first tint: navy on the cream thumb */
-.lkc .lkc-lsw[data-on] .thumb{transform:translateY(calc(var(--i,0) * 30px))}
-.lkc[data-touch] .lkc-lsw{width:44px;border-radius:22px}
-.lkc[data-touch] .lkc-lsw button{width:42px;height:42px}
-.lkc[data-touch] .lkc-lsw button i{width:24px;height:24px}
-.lkc[data-touch] .lkc-lsw .thumb{width:40px;height:40px}
-.lkc[data-touch] .lkc-lsw[data-on] .thumb{transform:translateY(calc(var(--i,0) * 42px))}
-@media (prefers-reduced-motion:reduce){.lkc .lkc-lsw .thumb{transition:none}}
-/* the layer rows under the two choices (Depth, Marks): each a toggle, lit (ringed) when on, its icon at rest when off */
-.lkc .lkc-lsw .lkc-tg{position:relative;z-index:1;display:flex;flex-direction:column;margin-top:2px;padding-top:2px}
-.lkc .lkc-lsw .lkc-tg[hidden]{display:none}
-.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
-.lkc .lkc-lsw .lkc-tg button[aria-pressed=false]{opacity:.5}
-.lkc .lkc-lsw .lkc-tg button[hidden]{display:none}
+/* the layers switch: a column of round buttons in the + / − buttons' family (32 px, 44 on a finger; their ring, glass and shadow), 8 px
+   apart: Starts · Anchorages (a choice: one lit at most, amber fill and navy ink), then Depth · Marks · Wind (toggles: an amber ring when
+   on, the icon at rest when off). Each button is its icon (layerIcons.js); its name and state sit in the label to its left (.lkc-tip). The
+   colours follow what is under each button (liveChart.js tintCtl: .lkc-ctl button[data-under]) */
+.lkc .lkc-lsw,.lkc .lkc-lsw .lkc-tg{display:flex;flex-direction:column;align-items:center;gap:8px}
+.lkc .lkc-lsw{margin-bottom:4px}
+.lkc .lkc-lsw[hidden],.lkc .lkc-lsw .lkc-tg[hidden],.lkc .lkc-lsw .lkc-tg[data-nofit]{display:none}
+.lkc .lkc-lsw button{appearance:none;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;cursor:pointer;
+  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%;box-shadow:0 2px 10px rgb(var(--lk-shade,0 0 0) / .3);
+  transition:color .25s,background-color .25s,border-color .25s,box-shadow .2s}
+.lkc .lkc-lsw button svg{display:block;overflow:visible;transition:opacity .18s}
+.lkc .lkc-lsw button:focus-visible{outline:none}
+.lkc .lkc-ctl .lkc-lsw button[aria-checked=true]{color:#1c2340;background:#F7C060;border-color:rgb(28 35 64 / .55)}
+.lkc .lkc-lsw button[data-sailor]{position:relative}
+.lkc .lkc-lsw button[aria-pressed=true]::after{content:'';position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:50%;
+  background:#F7C060;box-shadow:0 0 0 1px rgb(28 35 64 / .7),0 0 4px rgb(247 192 96 / .55)}
+.lkc[data-touch] .lkc-lsw button[aria-pressed=true]::after{width:9px;height:9px;top:0;right:0}
+.lkc .lkc-lsw button[aria-pressed=false] svg{opacity:.55}
+.lkc .lkc-lsw button[aria-pressed=false]:is(:hover,:focus-visible) svg{opacity:.85}
+.lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit]{display:none}
+.lkc[data-touch] .lkc-lsw button{width:44px;height:44px}
+.lkc[data-touch] .lkc-lsw button{--lsw-ic:26px}
+/* the label: like a name on the chart. The layer's name in the chart's engraved small caps, what it shows in a quiet italic, its state
+   (amber when on); cream ink on the navy glass pill, to the left of the button, its middle on the button's; a 150 ms fade and a 4 px drift */
+.lkc .lkc-tip{position:absolute;z-index:3;top:0;right:0;display:flex;align-items:baseline;gap:7px;padding:7px 14px 8px 15px;border-radius:999px;white-space:nowrap;pointer-events:none;
+  color:rgb(239 230 210);background:rgb(28 35 64 / .9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  box-shadow:inset 0 0 0 1px rgb(239 230 210 / .16),0 6px 18px rgb(14 20 40 / .3);opacity:0;transform:translate(4px,-50%);transition:opacity .15s ease,transform .15s ease}
+.lkc .lkc-tip[data-on]{opacity:1;transform:translate(0,-50%)}
+.lkc .lkc-tip b{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+.lkc .lkc-tip .d{font:italic 400 13px/1 var(--lk-font);letter-spacing:.02em;color:rgb(239 230 210 / .72)}
+.lkc .lkc-tip .d::before{content:'—';margin-right:7px;opacity:.45;font-style:normal}
+.lkc .lkc-tip i{font:italic 400 12px/1 var(--lk-font);letter-spacing:.05em;color:rgb(239 230 210 / .5);margin-left:2px}
+.lkc .lkc-tip i[data-lit]{color:#F7C060}
+@media (prefers-reduced-motion:reduce){.lkc .lkc-tip{transition:none}}
 `;
-// a choice's mark: the chart's own mark for the kind it shows
-// the anchorage's chart glyph is small (it sits beside a name): drawn larger in the switch, as the other marks' size
-const MARK_SCALE = Object.freeze({ anchorage: 1.7 });
 // the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
-export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }]);
+export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }, { id: 'wind', word: 'Wind' }]);
 export const SAILOR_KEY = 'lakeshore.chartLayers';
-export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true });
+export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true, wind: false });
 // the remembered rows (storage may throw or hold rubbish: the defaults)
-export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false }; } catch { return { ...SAILOR_DEFAULT }; } }
-const ROW_MARK = Object.freeze({ birthplaces: 'birthplace', anchorages: 'anchorage', races: 'racePin', dive: 'dive', seen: 'seen' });
+export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false, wind: v?.wind === true }; } catch { return { ...SAILOR_DEFAULT }; } }
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
 //   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n), legendMark(g, id, x, y) }
@@ -188,32 +193,14 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   let active = barLayers(false);   // the choices now: Birthplaces, Anchorages; Regatta adds Races
   let only = null;   // null: the normal view; else the one choice's id (a layer alone); n: how many times it was tapped in a row (the nearest, the next nearest)
   let n = 0;
-  // ---- the layers: one vertical switch over + and − (desktop and phone alike), the lens's two choices stacked, each its chart mark (the
-  // word in its tooltip and name: no room for words in the column); no bar over the map, no popover (2026-12-02) ----
-  let sw = null, thumb = null, tgBox = null;
+  // ---- the layers: a column of round buttons over + and − (desktop and phone alike), the lens's two choices then the toggles
+  // Depth · Marks · Wind, each its icon; the name and state in a label beside it (hover, keyboard focus, a tap's flash); no bar, no popover ----
+  let sw = null, tgBox = null, tip = null, tipFor = null, tipTimer = 0, lastPtr = 'mouse';
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
-  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks }, tg = new Map();   // cur: the rows now (one object, never replaced)
+  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks, wind: rows.wind }, tg = new Map();   // cur: the rows now (one object, never replaced)
   let tessie = false;   // Tessie's lens shows Depth alone
-  const btns = new Map(), masks = new Map();
+  const btns = new Map();
   const stop = (node) => { for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) node.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' }); };
-  // the mark as a mask (drawn once per kind): its ink is the alpha, so the icon takes the switch's colour (cream on navy, navy on sand)
-  function maskOf(id) {
-    if (masks.has(id)) return masks.get(id);
-    let url = 'none';
-    try {
-      const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
-      if (g && ctx.legendMark) {
-        const k = MARK_SCALE[id] ?? 1; g.setTransform(2 * k, 0, 0, 2 * k, 0, 0); ctx.legendMark(g, id, 12 / k, 12 / k);
-        const im = g.getImageData(0, 0, 48, 48), d = im.data;
-        for (let i = 0; i < d.length; i += 4) {   // dark ink stays, the paper's sand halo goes
-          const L = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
-          d[i + 3] = Math.round(d[i + 3] * Math.max(0, Math.min(1, (0.8 - L) / 0.55))); d[i] = d[i + 1] = d[i + 2] = 0;
-        }
-        g.putImageData(im, 0, 0); url = `url(${c.toDataURL()})`;
-      }
-    } catch { url = 'none'; }
-    masks.set(id, url); return url;
-  }
   function syncBar() {
     const i = active.findIndex((l) => l.id === only);
     for (const [id, b] of btns) b.setAttribute('aria-checked', String(only === id));
@@ -221,6 +208,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // one tab stop: the lit choice, else the first
     const lit = btns.get(only) ?? btns.values().next().value;
     for (const b of btns.values()) b.tabIndex = b === lit ? 0 : -1;
+    if (tipFor) tipText(tipFor);
   }
   function fillBar() {
     if (!sw) return;
@@ -229,8 +217,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     btns.clear();
     for (const l of active) {   // the lens's two, stacked (Regatta adds Races as a third)
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.layer = l.id;
-      b.setAttribute('aria-label', l.word); b.title = l.word;
-      const ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); ic.style.setProperty('--m', maskOf(ROW_MARK[l.id] ?? l.id)); b.appendChild(ic);
+      b.setAttribute('aria-label', l.word); b.dataset.word = l.word;
+      b.innerHTML = layerIconSvg(l.id);
       btns.set(l.id, b); sw.appendChild(b);
     }
     if (tgBox) sw.appendChild(tgBox);
@@ -238,16 +226,45 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (had) (btns.get(only) ?? btns.values().next().value)?.focus();
   }
   function syncSailor() {
-    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = id === 'marks' && tessie; }
+    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = (id === 'marks' || id === 'wind') && tessie; }
+    fit();
+    if (tipFor) tipText(tipFor);
   }
-  // the rows keep to what fits: a small map box (the phone card, 230 px tall) has room for the two choices and + / − alone, so the rows
-  // leave it (their layers keep drawing as set); the full-screen map has room for all
+  // the toggle rows keep to what fits: a small map box (the phone card, 230 px tall) has room for the two choices and + / − first, so rows
+  // leave from the bottom (Wind, then Marks, then Depth) until the column fits (their layers keep drawing as set); the full-screen map has room for all
   function fit() {
     if (!tgBox || !ctx.ctl) return;
-    tgBox.hidden = false;
-    const room = el.clientHeight - (parseFloat(getComputedStyle(ctx.ctl).bottom) || 0);
-    if (el.clientHeight > 0 && ctx.ctl.offsetHeight > room) tgBox.hidden = true;
+    for (const b of tg.values()) b.removeAttribute('data-nofit');
+    if (!(el.clientHeight > 0)) return;
+    const room = el.clientHeight - (parseFloat(getComputedStyle(ctx.ctl).bottom) || 0), shown = [...tg.values()].filter((b) => !b.hidden);
+    tgBox.removeAttribute('data-nofit');
+    for (let i = shown.length - 1; i >= 0 && ctx.ctl.offsetHeight > room; i--) {
+      shown[i].setAttribute('data-nofit', '');
+      if (i === 0) tgBox.setAttribute('data-nofit', '');   // no row left: the hairline goes too
+    }
   }
+  // the label: one pill for the column, beside the button it names (its right edge 10 px left of the column, its middle on the button's)
+  const stateOf = (b) => (b.dataset.sailor ? b.getAttribute('aria-pressed') === 'true' : b.getAttribute('aria-checked') === 'true');
+  function tipText(b) {
+    if (!tip) return;
+    const on = stateOf(b), w = tip.firstChild, st = tip.lastChild;
+    w.textContent = b.dataset.word ?? ''; tip.children[1].textContent = LAYER_HINTS[b.dataset.layer ?? b.dataset.sailor] ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
+  }
+  function showTip(b, ms = 0) {
+    if (!tip || !b || b.hidden || !el.contains(b)) return;
+    clearTimeout(tipTimer); tipTimer = 0;
+    tipText(b); tipFor = b;
+    const er = el.getBoundingClientRect(), br = b.getBoundingClientRect(), col = (ctx.ctl ?? sw).getBoundingClientRect();
+    tip.style.top = `${(br.top + br.height / 2 - er.top).toFixed(1)}px`;
+    tip.style.right = `${(er.right - Math.min(col.left, br.left) + 10).toFixed(1)}px`;
+    tip.setAttribute('data-on', '');
+    if (ms > 0) tipTimer = setTimeout(() => hideTip(b), ms);
+  }
+  function hideTip(b = null) {
+    if (!tip || (b && tipFor !== b)) return;
+    clearTimeout(tipTimer); tipTimer = 0; tipFor = null; tip.removeAttribute('data-on');
+  }
+  const btnOf = (e) => e.target?.closest?.('button[data-layer],button[data-sailor]') ?? null;
   function toggle(id) {
     cur[id] = !cur[id]; syncSailor();
     try { store?.setItem(SAILOR_KEY, JSON.stringify(cur)); } catch { /* blocked or full: the rows last for this visit */ }
@@ -263,26 +280,35 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   function clear() { if (!only) return false; only = null; n = 0; syncBar(); ctx.closeCard?.(); ctx.redraw(); return true; }   // the choice's card goes with it
   if (layers) {
     sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Chart layers');
-    thumb = document.createElement('span'); thumb.className = 'thumb'; thumb.setAttribute('aria-hidden', 'true'); sw.appendChild(thumb);
     if (sailor) {
       tgBox = document.createElement('div'); tgBox.className = 'lkc-tg'; tgBox.setAttribute('role', 'group'); tgBox.setAttribute('aria-label', 'Chart marks');
       for (const r of SAILOR_ROWS) {
-        const b = document.createElement('button'); b.type = 'button'; b.dataset.sailor = r.id; b.setAttribute('aria-label', r.word); b.title = r.word; b.tabIndex = -1;
-        const ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); ic.style.setProperty('--m', maskOf(r.id)); b.appendChild(ic);
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.sailor = r.id; b.setAttribute('aria-label', r.word); b.dataset.word = r.word; b.tabIndex = -1;
+        b.innerHTML = layerIconSvg(r.id);
         tg.set(r.id, b); tgBox.appendChild(b);
       }
       syncSailor();
     }
     fillBar();
     sw.addEventListener('click', (e) => {
-      const sid = e.target?.closest?.('[data-sailor]')?.dataset?.sailor;
-      if (sid) { e.stopPropagation(); toggle(sid); return; }
-      const id = e.target?.closest?.('[data-layer]')?.dataset?.layer; if (!id) return; e.stopPropagation(); pick(id);
+      const b = btnOf(e), sid = b?.dataset?.sailor, id = b?.dataset?.layer;
+      if (!b) return;
+      e.stopPropagation();
+      if (sid) toggle(sid); else pick(id);
+      if (lastPtr === 'touch' || ctx.touch()) showTip(b, 1200);   // a finger has no hover: the label flashes
+      else if (tipFor === b) tipText(b);
+      lastPtr = 'mouse';
     });
+    // the label on a pointer that hovers, and on keyboard focus
+    sw.addEventListener('pointerdown', (e) => { lastPtr = e.pointerType || 'mouse'; }, { capture: true, passive: true });
+    sw.addEventListener('pointerover', (e) => { const b = btnOf(e); if (b && e.pointerType !== 'touch' && !ctx.touch()) showTip(b); });
+    sw.addEventListener('pointerout', (e) => { const b = btnOf(e); if (b && e.pointerType !== 'touch' && !b.contains(e.relatedTarget) && !b.matches(':focus-visible')) hideTip(b); });
+    sw.addEventListener('focusin', (e) => { const b = btnOf(e); if (b && b.matches(':focus-visible')) showTip(b); });
+    sw.addEventListener('focusout', (e) => { const b = btnOf(e); if (b && !b.matches(':hover')) hideTip(b); });
     // the keys: the arrows move between the two (focus only), Enter or Space picks (the button's own click), Esc clears (back to the
     // normal view; with nothing lit it goes on to the chart: the card's close, then the screen's)
     sw.addEventListener('keydown', (e) => {
-      const list = [...btns.values(), ...[...tg.values()].filter((b) => !b.hidden && !tgBox.hidden)], at = list.indexOf(document.activeElement);
+      const list = [...btns.values(), ...[...tg.values()].filter((b) => !b.hidden && !b.hasAttribute('data-nofit'))], at = list.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault(); e.stopPropagation();
         const k = (at + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
@@ -294,6 +320,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     stop(sw);
     const host = ctx.ctl ?? el;
     host.insertBefore(sw, host.firstChild);
+    tip = document.createElement('div'); tip.className = 'lkc-tip'; tip.setAttribute('aria-hidden', 'true');
+    tip.innerHTML = '<b></b><span class="d"></span><i></i>'; el.appendChild(tip);
     syncBar();
   }
   // ---- the cursor's reading: its own canvas over the chart's, so the chart's draw never runs for it ----
@@ -344,7 +372,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
     // the sailor rows (Depth, Marks): null when the switch has none (?chartlayers=0); Marks off in Tessie's lens
-    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie } : null; },
+    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie, wind: cur.wind && !tessie } : null; },
     setSailor(id, on) { if (id in cur && cur[id] !== !!on) toggle(id); },
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     notesOn: () => !only || only === 'seen',   // Tessie's sighting notes: in the normal view and under Sightings
@@ -373,8 +401,9 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // where the reading points (the snapped point, else the pointer) and its lines; null while hidden (no pointer, a finger, the edge pan)
     get cursor() { const at = snap ? { x: snap.px, y: snap.py } : ptr; return at && lines ? { x: +at.x.toFixed(1), y: +at.y.toFixed(1), pointer: { ...ptr }, lines: [...lines] } : null; },
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
-    show(v) { shown = !!v; if (sw) sw.hidden = !shown; if (shown) { fit(); kick(); } else { ptr = null; snap = null; drawReading(); } },
-    destroy() { ro?.disconnect(); shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); sw?.remove(); },
+    show(v) { shown = !!v; if (sw) sw.hidden = !shown; if (shown) { fit(); kick(); } else { hideTip(); ptr = null; snap = null; drawReading(); } },
+    get tip() { return tip?.hasAttribute('data-on') ? `${tip.firstChild.textContent} \u00b7 ${tip.lastChild.textContent}` : null; },   // the label's words while it shows
+    destroy() { ro?.disconnect(); shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); sw?.remove(); hideTip(); tip?.remove(); },
   };
 }
 

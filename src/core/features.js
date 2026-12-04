@@ -327,6 +327,11 @@ export const POLICIES = Object.freeze({
   chartFarGround: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
     why: 'the chart\'s far ground past the lake\'s extent, fetched on the first view that shows it: a phone the lake grid\'s 128 m copy (about 10 kB); a tablet the 160 km far ground at 96 m (about 42 kB); a desktop at 48 m (about 127 kB). A MEMORY row: a tablet keeps the 96 m one',
     tier: (p, c) => (phoneOnly(p, c) ? 'lite' : p.form === 'tablet' && (!c.headless || !!p.forced) ? 'mid' : 'full') },
+  // --- the chart's wind streaks (v2/ui/chart/windStreaks.js): an animated overlay while the map is open with Wind on; a CPU cost, so its count
+  // follows the screen: 300 on a desktop, 200 on a tablet, 150 on a phone (like chartFarGround, a tablet does not take the desktop's) ---
+  chartStreaks: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
+    why: 'the most wind streaks the chart draws over the water while the map is open with Wind on: 300 on a desktop, 200 on a tablet, 150 on a phone (about 0.6 ms a frame at 300)',
+    tier: (p, c) => (phoneOnly(p, c) ? 'lite' : p.form === 'tablet' && (!c.headless || !!p.forced) ? 'mid' : 'full') },
   buildingsTier: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'the buildings\' far mesh everywhere (walls, slopes, gables and the wing; no fascia, soffit or chimney) on a phone forced on or at L2-L3 (a tablet by its level); the full mesh within 800 m on a desktop or a strong tablet; never lite in a capture',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },

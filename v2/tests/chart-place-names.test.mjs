@@ -23,7 +23,7 @@ const LITE = { x0: WIDE.box.x0 + WIDE.fadeM, x1: WIDE.box.x1 - WIDE.fadeM, z0: W
 // the chart's whole-lake names as liveChart.js names() sets them: the place names first, a place's static name giving way to it
 function wholeLake(w, h, left, { size = 'menu', ground = FULL, far = true } = {}) {
   const ins = { left, right: 0, top: 0, bottom: 0 };
-  const mpp = zoomRange(w, h, size, undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size, insets: ins });
+  const mpp = zoomRange(w, h, size, undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size, insets: ins, hold: true });
   const v = chartView({ ...c, w, h }), q = [0, 0];
   const rows = buildPois({ birthplaces: starts, current: 'fannette' }, { mode: 'entrance' });
   const keep = rows.map((r) => { v.toPx(r.x, r.z, q); const k = kr(r); return [q[0] - k, q[1] - k, q[0] + k, q[1] + k]; });

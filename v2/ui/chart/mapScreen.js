@@ -21,7 +21,6 @@ import { createChart, chartActions, CHART_TIMING } from './liveChart.js';
 import { centreFor, zoomRange, frameBirthplaces } from './chartModel.js';
 import { mountPanelPlan, DEEP_M } from './panelPlan.js';
 import { LENSES, lensOf, frameBox } from './chartLenses.js';   // the activity's lens: picking one glides the chart to its frame
-import { mountChartFact } from './chartFact.js';
 
 const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: the map's pending destination across a start's reload (main.js writes it)
 const ZOOM_IN_S = 0.9;       // the entrance's zoom into the pin
@@ -77,7 +76,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, onLens: (b, o) => pickLens(b, o) });   // showTessie: feature('playTessie').on; deepAt: her deep pins
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
-  const fact = mountChartFact(box ? (card() ?? host) : host, { doc, date: factDate });
+  const fact = null;   // the lake fact left the map: nothing prints over the pins
 
   const panelPx = () => (box ? 0 : (card()?.offsetWidth ?? 0));
   const insets = () => ({ left: panelPx(), right: 0, top: 0, bottom: 0 });
