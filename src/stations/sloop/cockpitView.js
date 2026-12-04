@@ -37,7 +37,7 @@ export const COCKPIT = {
   well: { d: 0.32, below: 0.05 },
   // the PRO recess (look C3): only the trim controls and PRO's own button; BINOS and VHF are push-buttons by the instruments, LOG is the menu's
   pro: { buttons: [['pro', 'PRO']],
-    sliders: [['traveller', 'TRAVELLER'], ['jibLead', 'JIB LEAD'], ['vang', 'VANG'], ['backstay', 'BACKSTAY']],
+    sliders: [['traveller', 'TRAVELLER'], ['jibLead', 'JIB LEAD'], ['vang', 'TWIST'], ['backstay', 'BACKSTAY']],
     btnY: 0.203, trackY: 0.132, wordY: 0.071, track: 0.22, openS: 0.4, px: 13 },
   fold: { tilt: 0.22, sink: 2.0 },          // the fold-away: the top tips away 0.22 rad as the object sinks 2 m
   toggles: [['sails', 'SAILS', 1.532], ['anchor', 'ANCHOR', 1.855], ['reef', 'REEF', 2.178]],

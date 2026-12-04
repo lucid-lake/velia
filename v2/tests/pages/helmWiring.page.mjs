@@ -104,7 +104,7 @@ try {
     await page.mouse.move(5, 5); await frames(page, 3); gw = await glow();
     check(Object.values(gw).every((x) => x === 0), `off the panel every car at rest (${JSON.stringify(gw)})`);
     await page.focus('.lk-pro .c[data-id=vang]'); await frames(page, 3); gw = await glow();
-    check(gw.vang > 0 && gw.jibLead === 0, `focus on VANG brightens its car (${JSON.stringify(gw)})`);
+    check(gw.vang > 0 && gw.jibLead === 0, `focus on TWIST brightens its car (${JSON.stringify(gw)})`);
     await page.evaluate(() => document.activeElement?.blur()); await frames(page, 2);
     check(!(await page.evaluate(() => window.__velia.m4.ui.proRecess.demoing)), 'no demo on an automated page');
     // a press anywhere along the track grabs the car: well outboard of the car, near the track's far end
@@ -125,10 +125,10 @@ try {
     await page.keyboard.press('ArrowLeft'); await frames(page, 3);
     v = { bs: await page.evaluate(() => window.__velia.boat.sim.ctl.backstay), car: await carF('backstay') };
     check(Math.abs(v.bs - 0.9) < 1e-6 && Math.abs(v.car - 0.9) < 0.01, `an arrow steps it 10 % (v2's doubled Pro step) and the car follows (${JSON.stringify(v)})`);
-    // VANG reads the twist from the vang's side
+    // TWIST: the car right is the twist closed
     await page.focus('.lk-pro .c[data-id=vang]'); await page.keyboard.press('End'); await frames(page, 2);
     v = await page.evaluate(() => window.__velia.boat.sim.ctl.twist);
-    check(v === -1, `VANG on: the twist closed (${v})`);
+    check(v === -1, `TWIST right: the twist closed (${v})`);
     await page.evaluate(() => document.activeElement?.blur());
 
     // dropped: VHF (the captain's radio on and off, saved), BINOS and B (the binoculars raised and lowered, latched): v2 has no

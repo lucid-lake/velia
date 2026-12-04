@@ -2,9 +2,9 @@
  "shot": "2026-12-04",
  "url": "/?mode=sail&birth=fannette&hour=13&seed=1&wind=2&attract=0&kayaks=0&music=0&hud=full&stillui=1&once=0",
  "bake": {
-  "desktop.ckb.gz": "f3a7e61e0f307e2800ee7c19c79d34860bb042d81fcd9ee5f3f52b9f46669464"
+  "desktop.ckb.gz": "875224fd88e4f6b8b3b310cae7d0a3470cde5160e109215782d9cc5fbf4ae382"
  },
- "commit": "da8a80c0",
+ "commit": "43367ecb",
  "viewport": {
   "desktop": [
    1280,
@@ -75,7 +75,7 @@
   "contrast": [
    {
     "n": 1,
-    "edge": 4.02
+    "edge": 4.03
    },
    {
     "n": 2,
@@ -83,7 +83,7 @@
    },
    {
     "n": 3,
-    "edge": 9.31
+    "edge": 9.68
    },
    {
     "n": 4,
@@ -99,7 +99,7 @@
    },
    {
     "n": 7,
-    "edge": 4.32
+    "edge": 4.06
    }
   ]
  },
@@ -115,7 +115,7 @@
    "h": 192
   },
   "at": [
-   0.501,
+   0.5,
    0.349
   ]
  },
@@ -165,23 +165,23 @@
   "contrast": [
    {
     "n": 1,
-    "edge": 8.29
+    "edge": 8.39
    },
    {
     "n": 2,
-    "edge": 13.06
+    "edge": 13.63
    },
    {
     "n": 3,
-    "edge": 14.09
+    "edge": 13.01
    },
    {
     "n": 4,
-    "edge": 4.99
+    "edge": 9.08
    },
    {
     "n": 5,
-    "edge": 6.38
+    "edge": 6.75
    }
   ]
  },
@@ -191,13 +191,13 @@
    288
   ],
   "crop": {
-   "x": 114,
+   "x": 107,
    "y": 126,
    "w": 225,
    "h": 144
   },
   "at": [
-   0.499,
+   0.5,
    0.279
   ]
  }
