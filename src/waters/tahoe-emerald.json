@@ -8,14 +8,14 @@
   "description": "A Lake Tahoe simulator in your browser: real terrain, wind and water. Sail, or swim as Tahoe Tessie, the lake monster. Free, no sign-up.",
   "place": "Emerald Bay",
   "region": "Lake Tahoe",
-  "stillPlaces": {
-    "glassboat": "Emerald Bay",
-    "emerald": "Emerald Bay",
-    "fireworks": "Emerald Bay",
-    "tessie": "Off Eagle Point",
-    "milkyway": "Off Emerald Bay",
-    "rainbow": "Off Rubicon Point"
-  },
+  "stillRows": [
+    {"id": "glassboat", "name": "Velia Travel", "lat": 38.9542, "lon": -120.1005, "signature": false, "phone": true, "theme": "glass boat"},
+    {"id": "emerald", "name": "Emerald Bay", "lat": 38.9519, "lon": -120.1057, "start": "fannette", "signature": true, "phone": true, "theme": "day"},
+    {"id": "fireworks", "name": "The narrows", "lat": 38.9623, "lon": -120.0912, "start": "narrows", "signature": true, "phone": false, "theme": "July 4th"},
+    {"id": "tessie", "name": "Off Baldwin Beach", "lat": 38.9688, "lon": -120.0548, "signature": false, "phone": false, "theme": "Tessie"},
+    {"id": "milkyway", "name": "Off Emerald Bay", "lat": 38.9684, "lon": -120.0655, "signature": false, "phone": false, "theme": "night"},
+    {"id": "rainbow", "name": "Off Rubicon Point", "lat": 39.0002, "lon": -120.0697, "signature": false, "phone": false, "theme": "storm"}
+  ],
   "stills": {
     "hero": "/brand/stills/reel-golden-1920.webp",
     "hero960": "/brand/stills/reel-golden-960.webp"

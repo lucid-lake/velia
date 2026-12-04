@@ -86,7 +86,7 @@ export const POLICIES = Object.freeze({
     tier: (p) => (p.form === 'phone' ? 'on' : 'off') },
   // owner, 2026-11-21: the loading page tells a phone to add Velia to the Home Screen or use a computer (v2/ui/loadWords.js)
   loadStillFireworks: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat alone',
+    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat and Emerald Bay only',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   loadPhoneAdvice: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'the loading page\'s advice on a phone: Add to Home Screen, or a computer for the best performance and every feature',
