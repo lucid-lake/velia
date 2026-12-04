@@ -5,9 +5,9 @@
 // Visit Lake Tahoe pages, and the state's CEQA record of the Coast Guard station, where the State Parks list has no row). Names as the sources give them; no logos.
 //   SERVICE_SITES: [{ id, name, x, z, kinds, line, osm, src }]   kinds: the main mark first ('marina' | 'ramp' | 'cg'), then 'fuel', 'ramp', 'pumpout'
 //   placeServices(rows, toPx, mpp, avoid) → Map(row id → { x, y, main, extra, box }): the marks to draw this frame, one per site, a far one
-//     left out where it would touch a nearer-ranked one (the whole lake: Tahoe Vista's ramp under North Tahoe Marina); companions (fuel, ramp,
-//     pump-out) beside the main mark only at the closest zoom (mpp <= SERVICES.extraMpp)
-//   drawSite(g, kinds, x, y, k, mpp, font): the main mark and, up close, its companions; nameDx(kinds): the name's spot past them
+//     left out where it would touch a nearer-ranked one (the whole lake: Tahoe Vista's ramp under North Tahoe Marina); a fuel dock's pump
+//     beside a marina's mark only at the closest zoom (mpp <= SERVICES.extraMpp). A marina's ramp and pump-out are in its card, not on the chart
+//   drawSite(g, kinds, x, y, k, mpp, font): the main mark and, up close, its pump; nameDx(kinds): the name's spot past them
 //   withApproach(sites, depth): each site with `at`, the nearest water SERVICES.approachM deep off it (where Sail here and Set as target aim)
 import { lonLatToWorld } from '../../../src/sim/geo.js';
 import { drawService } from './sailorGlyphs.js';
@@ -68,24 +68,26 @@ export function placeServices(rows, toPx, mpp, avoid = []) {
     if (avoid.some((b) => x + h > b[0] && x - h < b[2] && y + h > b[1] && y - h < b[3])) continue;   // the mark's own square clear of a pin
     if (placed.some((q) => Math.hypot(q[0] - x, q[1] - y) < S.minPx)) continue;
     placed.push([x, y]);
-    const extra = extraOn ? r.kinds.slice(1) : [];
+    const extra = extraOn ? companions(r.kinds) : [];
     const right = x + h + (extra.length ? S.gapPx + extra.length * (S.extraPx + S.gapPx) : 0);
     out.set(r.id, { x, y, main: r.kinds[0], extra, box: [x - h - 2, y - h - 2, right + 2, y + h + 2] });
   }
   return out;
 }
 
+// what stands beside a site's mark up close: its fuel pump, the one service a skipper looks for on the chart
+export const companions = (kinds) => (kinds.slice(1).includes('fuel') ? ['fuel'] : []);
 // where the companions sit: the i-th one's centre, px right of the site's point
 const extraAt = (i) => SERVICES.mainPx / 2 + SERVICES.gapPx + i * (SERVICES.extraPx + SERVICES.gapPx) + SERVICES.extraPx / 2;
 export function drawSite(g, kinds, x, y, k, mpp, font) {
   drawService(g, kinds[0], x, y, k, 1, font);
-  if (mpp <= SERVICES.extraMpp) for (let i = 1; i < kinds.length; i++) drawService(g, kinds[i], x + extraAt(i - 1), y, k, SERVICES.extraPx / 12, font);
+  if (mpp <= SERVICES.extraMpp) companions(kinds).forEach((c, i) => drawService(g, c, x + extraAt(i), y, k, SERVICES.extraPx / 12, font));
 }
 // a name's spot, set into the land as the chart's land names are (wholly on land, so it never sits over the water's marks): past the
 // companions (the names show at the closest zoom, where they are drawn), else left of the mark, over it, under it, then one step further
 // out on each side and the corners
 export function nameDx(kinds) {
-  const h = SERVICES.mainPx / 2, r = (kinds.length > 1 ? extraAt(kinds.length - 2) + SERVICES.extraPx / 2 : h) + 5, l = -(h + 5);
+  const n = companions(kinds).length, h = SERVICES.mainPx / 2, r = (n ? extraAt(n - 1) + SERVICES.extraPx / 2 : h) + 5, l = -(h + 5);
   return { kind: 'land', dx: r, dy: 0, align: 'left', altPx: [[l, 0, 'right'], [0, -(h + 9), 'center'], [0, h + 9, 'center'], [r, -14, 'left'], [r, 14, 'left'], [l, -14, 'right'], [l, 14, 'right'],
     [0, -(h + 25), 'center'], [0, h + 25, 'center'], [r + 16, 0, 'left'], [l - 16, 0, 'right']] };
 }

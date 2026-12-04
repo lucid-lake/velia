@@ -170,8 +170,8 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const w4 = await wst();
     check(w4.w.running && w4.w.frames > 0 && w4.layers.wind === true, `wind: on again, the streaks run (${JSON.stringify({ running: w4.w.running, frames: w4.w.frames })})`);
   }
-  {   // Services: off by default, its round button last in the column with its icon and label; on, South Lake's sites draw (a mark each, the
-      // fuel, ramp and pump-out beside it up close) and their names stand clear of every other name and pin; remembered; off again, gone (the reload is the wake's, below)
+  {   // Services: off by default, its round button last in the column with its icon and label; on, South Lake's sites draw (a mark each, a
+      // fuel dock's pump beside it up close) and their names stand clear of every other name and pin; remembered; off again, gone (the reload is the wake's, below)
     const SV = '.lk-livechart .lkc-lsw [data-sailor=services]';
     const svState = () => page.evaluate(() => { const st = window.__velia.m4.ui.services.get('liveChart').state;
       const box = (l) => { const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2; return [x0, l.y - l.h / 2, x0 + l.w, l.y + l.h / 2]; };
@@ -188,7 +188,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(off.pois.length === 0 && off.names.length === 0, `services: off, no site is drawn (${JSON.stringify(off.pois)})`);
     await page.mouse.move(btn.x - 120, btn.y); await page.mouse.move(btn.x, btn.y, { steps: 3 }); await wait(page, 300);
     const tip = await page.evaluate(() => { const t = document.querySelector('.lk-livechart .lkc-tip'); return { words: window.__velia.m4.ui.services.get('liveChart').ux.tip, name: t.querySelector('b').textContent, caps: getComputedStyle(t.querySelector('b')).fontVariantCaps, d: t.querySelector('.d').textContent, st: t.querySelector('i').textContent, op: getComputedStyle(t).opacity }; });
-    check(tip.words === 'Services · off' && tip.caps === 'small-caps' && tip.d === 'fuel, ramps, pump-outs' && tip.st === 'off' && tip.op === '1', `services: the hover label "SERVICES — fuel, ramps, pump-outs · off" in the chart's small caps (${JSON.stringify(tip)})`);
+    check(tip.words === 'Services · off' && tip.caps === 'small-caps' && tip.d === 'marinas, fuel and ramps' && tip.st === 'off' && tip.op === '1', `services: the hover label "SERVICES — marinas, fuel and ramps · off" in the chart's small caps (${JSON.stringify(tip)})`);
     await shot(page, 'services-label');
     await page.mouse.down(); await page.mouse.up(); await wait(page, 700);
     const on = await svState(), tipOn = await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').ux.tip);

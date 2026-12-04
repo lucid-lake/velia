@@ -61,8 +61,8 @@ export function drawMooring(g, x, y, k) {
 }
 
 // the Services layer's marks (services.js), one hand with the rest: a marina, a pier's spine with three fingers (14 px); a boat ramp, the slip
-// running down into a wave (12 px); fuel, a pump with its hose (12 px); a pump-out, a hose from a boat's hull over to the shore's tank pipe (12 px); the Coast
-// Guard station, "CG" as US charts print it. Each in the ground's ink on its halo; s scales a companion (fuel, ramp, pump-out beside a marina)
+// running down into a wave (12 px); fuel, the filled pump of a road sign with its window and hose (12 px), the one companion a marina's mark
+// carries up close; the Coast Guard station, "CG" as US charts print it. Each in the ground's ink on its halo; s scales the mark
 export function drawService(g, kind, x, y, k, s = 1, font = 'sans-serif') {
   g.save(); g.translate(x, y); g.scale(s, s);
   g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
@@ -70,9 +70,16 @@ export function drawService(g, kind, x, y, k, s = 1, font = 'sans-serif') {
   g.beginPath();
   if (kind === 'marina') { g.moveTo(-7, 4); g.lineTo(7, 4); for (const fx of [-5, 0, 5]) { g.moveTo(fx, 4); g.lineTo(fx, -5); } }
   else if (kind === 'ramp') { g.moveTo(-6, -4.5); g.lineTo(2, 1.5); g.moveTo(-6, -1); g.lineTo(-1, 2.8); g.moveTo(-6, 4.2); g.bezierCurveTo(-4, 2.6, -2, 2.6, 0, 4.2); g.bezierCurveTo(2, 5.8, 4, 5.8, 6, 4.2); }
-  else if (kind === 'fuel') { g.rect(-5, -5, 6.4, 10.5); g.moveTo(-3.4, -2.6); g.lineTo(-0.2, -2.6); g.moveTo(1.4, -3.6); g.lineTo(3.6, -3.6); g.lineTo(4.6, -1.8); g.lineTo(4.6, 2.6); g.quadraticCurveTo(4.6, 4.2, 3.2, 3.6); g.moveTo(-6.2, 5.5); g.lineTo(2.6, 5.5); }
-  else if (kind === 'pumpout') { g.moveTo(-6, 2); g.lineTo(1, 2); g.lineTo(-0.4, 5.4); g.lineTo(-4.8, 5.4); g.closePath(); g.moveTo(-2.4, 2); g.bezierCurveTo(-2.4, -6.5, 5.6, -6.5, 5.6, -1); g.lineTo(5.6, 5.4); g.moveTo(3.8, 5.4); g.lineTo(7.4, 5.4); }
-  if (kind === 'cg') {
+  if (kind === 'fuel') {   // the pump's body filled, its window knocked out in the halo, the hose up its side to the nozzle, on a base
+    g.moveTo(-5, 6); g.lineTo(-5, -4.6); g.quadraticCurveTo(-5, -6, -3.6, -6); g.lineTo(-0.4, -6); g.quadraticCurveTo(1, -6, 1, -4.6); g.lineTo(1, 6); g.closePath();
+    g.moveTo(-6.2, 6); g.lineTo(2.2, 6);
+    g.moveTo(1, 0); g.lineTo(2.6, 0); g.lineTo(2.6, 3.4); g.quadraticCurveTo(2.6, 4.6, 3.7, 4.6); g.quadraticCurveTo(4.8, 4.6, 4.8, 3.4); g.lineTo(4.8, -3); g.lineTo(3.4, -4.6);
+    g.strokeStyle = rgba(k.halo, 0.65); g.lineWidth = lw + 2.4 / s; g.stroke();
+    g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = lw; g.stroke();
+    g.beginPath(); g.moveTo(-5, 6); g.lineTo(-5, -4.6); g.quadraticCurveTo(-5, -6, -3.6, -6); g.lineTo(-0.4, -6); g.quadraticCurveTo(1, -6, 1, -4.6); g.lineTo(1, 6); g.closePath();
+    g.fillStyle = rgba(k.ink, 0.92); g.fill();
+    g.fillStyle = rgba(k.halo, 0.95); g.fillRect(-3.6, -4.5, 3.2, 2.8);
+  } else if (kind === 'cg') {
     g.font = `500 ${11 / s}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 3 / s; g.strokeStyle = rgba(k.halo, 0.7); g.strokeText('CG', 0, 0.5); g.fillStyle = rgba(k.ink, 0.92); g.fillText('CG', 0, 0.5);
   } else { g.strokeStyle = rgba(k.halo, 0.65); g.lineWidth = lw + 2.4 / s; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = lw; g.stroke(); }

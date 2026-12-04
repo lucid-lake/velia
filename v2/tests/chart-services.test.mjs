@@ -1,5 +1,5 @@
 // The chart's Services layer (v2/ui/chart/services.js): real sites with a source each, one mark a site, thinned where marks would touch,
-// companions only up close, names clear of the companions; its row in the layer switch is off by default and remembered.
+// a fuel dock's pump only up close (a marina's ramp and pump-out stay in its card), names clear of the companions; its row in the layer switch is off by default and remembered.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SERVICE_SITES, SERVICES, placeServices, serviceLine, nameDx, drawSite, withApproach } from '../ui/chart/services.js';
@@ -65,30 +65,37 @@ test('placement: one mark a site, none touching at the whole lake, none under a 
   const close = chartView({ cx: -2900, cz: -24400, mpp: 2, w: 1280, h: 720 });
   const near = placeServices(rows, (x, z, o) => close.toPx(x, z, o), 2);
   const tc = near.get('sv-tahoe-city');
-  assert.deepEqual(tc.extra, ['fuel', 'ramp', 'pumpout']);
-  assert.ok(tc.box[2] - tc.box[0] >= SERVICES.mainPx + 3 * SERVICES.extraPx, 'the box covers the companions');
+  assert.deepEqual(tc.extra, ['fuel'], 'a fuel dock: its pump, nothing more');
+  assert.ok(tc.box[2] - tc.box[0] >= SERVICES.mainPx + SERVICES.extraPx, 'the box covers the pump');
+  assert.deepEqual(near.get('sv-lake-forest').extra, [], 'a ramp alone: no companion');
+  const sk = placeServices(rows, (x, z, o) => chartView({ cx: 12229, cz: 395, mpp: 2, w: 1280, h: 720 }).toPx(x, z, o), 2).get('sv-ski-run');
+  assert.deepEqual(sk.extra, [], 'a marina without fuel: no companion (its pump-out is in the card)');
   assert.ok(near.has('sv-lake-forest') && near.has('sv-coast-guard'), 'up close both stand');
   const head = [tc.x - 5, tc.y - 5, tc.x + 5, tc.y + 5];
   assert.ok(!placeServices(rows, (x, z, o) => close.toPx(x, z, o), 2, [head]).has('sv-tahoe-city'), 'under a pin\'s head: not drawn');
   assert.equal(placeServices([], (x, z, o) => close.toPx(x, z, o), 2).size, 0);
 });
 
-test('a name stands past the companions, else beside or above or below the mark', () => {
-  const n4 = nameDx(['marina', 'fuel', 'ramp', 'pumpout']), n1 = nameDx(['ramp']);
-  assert.ok(n4.dx >= SERVICES.mainPx / 2 + 3 * (SERVICES.extraPx + SERVICES.gapPx), `past three companions: ${n4.dx}`);
+test('a name stands past the pump, else beside or above or below the mark', () => {
+  const n4 = nameDx(['marina', 'fuel', 'ramp', 'pumpout']), n1 = nameDx(['ramp']), np = nameDx(['marina', 'ramp', 'pumpout']);
+  assert.ok(n4.dx >= SERVICES.mainPx / 2 + SERVICES.gapPx + SERVICES.extraPx, `past the pump: ${n4.dx}`);
   assert.ok(n1.dx > SERVICES.mainPx / 2 && n1.dx < n4.dx);
+  assert.equal(np.dx, n1.dx, 'no fuel: the name sits by the mark itself');
   assert.equal(n4.align, 'left');
   assert.ok(n4.kind === 'land' && n4.altPx.length >= 8 && n4.altPx.every((s) => s.length === 3));
 });
 
-test('drawing: the main mark always, the companions only at the closest zoom', () => {
+test('drawing: the main mark always, a fuel dock pump only at the closest zoom', () => {
   const calls = [];
   const g = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => { calls.push(k); }), set: (t, k, v) => { t[k] = v; return true; } });
   const k = { ink: [28, 35, 64], halo: [244, 236, 220] };
-  drawSite(g, ['marina', 'fuel', 'pumpout'], 100, 100, k, 6, 'serif');
+  drawSite(g, ['marina', 'fuel', 'ramp', 'pumpout'], 100, 100, k, 6, 'serif');
   const far = calls.filter((c) => c === 'save').length;
-  calls.length = 0; drawSite(g, ['marina', 'fuel', 'pumpout'], 100, 100, k, 2, 'serif');
-  assert.deepEqual([far, calls.filter((c) => c === 'save').length], [1, 3]);
+  calls.length = 0; drawSite(g, ['marina', 'fuel', 'ramp', 'pumpout'], 100, 100, k, 2, 'serif');
+  const close = calls.filter((c) => c === 'save').length, filled = calls.filter((c) => c === 'fill').length;
+  calls.length = 0; drawSite(g, ['marina', 'ramp', 'pumpout'], 100, 100, k, 2, 'serif');
+  assert.deepEqual([far, close, calls.filter((c) => c === 'save').length], [1, 2, 1]);
+  assert.ok(filled >= 1, 'the pump is a filled shape');
   calls.length = 0; drawSite(g, ['cg'], 100, 100, k, 2, 'serif');
   assert.ok(calls.includes('fillText') && calls.includes('strokeText'), 'CG in letters on a halo');
 });
@@ -98,7 +105,7 @@ test('the Services row: last in the switch, off by default, its label, a stored 
   assert.equal(readSailorRows(null).services, false);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ services: true }) }).services, true);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ depth: false }) }).services, false, 'a stored set from before the row: off');
-  assert.equal(LAYER_HINTS.services, 'fuel, ramps, pump-outs');
+  assert.equal(LAYER_HINTS.services, 'marinas, fuel and ramps');
   assert.match(LAYER_ICONS.services, /<path d="/);
 });
 

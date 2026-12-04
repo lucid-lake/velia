@@ -33,7 +33,7 @@ const SEEN = '<path d="M1.8 10Q10 2.6 18.2 10 10 17.4 1.8 10Z"/><circle cx="10" 
 
 // what each button shows, in a few words: the label's second line of sense after the name (mapUx.js .lkc-tip)
 export const LAYER_HINTS = Object.freeze({ birthplaces: 'where you can set sail', anchorages: 'sheltered spots to drop anchor',
-  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys', services: 'fuel, ramps, pump-outs',
+  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys', services: 'marinas, fuel and ramps',
   races: 'where each race starts', dive: 'spots 10 m or deeper', seen: 'where Tessie was seen' });
 export const LAYER_ICONS = Object.freeze({ birthplaces: START, anchorages: ANCHOR, depth: DEPTH, marks: MARKS, wind: WIND, services: SERVICES, races: RACES, dive: DIVE, seen: SEEN });
 // the icon's svg for a layer id (an unknown id: an empty svg; the button's label still names it). The drawings sit on the 24-unit grid

@@ -672,7 +672,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         g.restore();
         break;
       }
-      case 'service': drawSite(g, r.kinds, x, y, K, visView().mpp, UI); break;   // a site's mark in its ground's ink, its fuel, ramp and pump-out beside it up close
+      case 'service': drawSite(g, r.kinds, x, y, K, visView().mpp, UI); break;   // a site's mark in its ground's ink, a fuel dock's pump beside it up close
       case 'raceMark': { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = rgba([255, 106, 26], 0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke(); break; }
       case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.setLineDash([3, 4]); cased(0.6, 1); g.setLineDash([]); return;
       case 'channel': if (!lifted) return; break;
