@@ -30,7 +30,7 @@ import { uniqueFaces } from '../../src/ui/fontFaces.js';
 import { BOOK, bookLayout } from './bookFrame.js';
 
 const KN = 0.514444, NM = 1852;
-export { BOOK, bookLayout };   // the frame lives in bookFrame.js (the Album shares it)
+export { BOOK, bookLayout };   // the frame lives in bookFrame.js
 
 // ---- the sections ----
 export const SECTIONS = Object.freeze({
