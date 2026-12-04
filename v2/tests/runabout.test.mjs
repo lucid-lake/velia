@@ -10,7 +10,10 @@ import { buildRunabout, KITS, RUN_KITS, HULLS, HULL_OF, MOTOR, RUNABOUT_LOD, lod
 import { rbFlags, RB_FLAG } from '../render/runaboutShade.js';
 import { buildMooredMeshes, levelFor, capL0, RUNABOUT_KINDS, MOORED_KINDS } from '../render/mooredCraftMesh.js';
 import { buildCraftMeshes, craftKey, kitOf } from '../render/smallCraftMesh.js';
-import { rowsOf } from '../sim/mooredFleet.js';
+import { rowsOf, PALETTE } from '../sim/mooredFleet.js';
+import { hull as loftHull } from '../render/loft.js';
+import MOORED_JSON from '../assets/towns/moored.json' with { type: 'json' };
+import { SLOOP_STAY, buildMoored } from '../render/mooredCraftMesh.js';
 import { trafficOf } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { startTriangles, TODAY_START_TRIS } from '../../tools/v2-moored-pack.mjs';
@@ -112,4 +115,40 @@ test('the cost bound: the moored triangles at every start pose with the runabout
   const rows = rowsOf(JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/moored.json'), 'utf8')));
   const T = await startTriangles(rows);
   for (const [id, t] of Object.entries(T)) assert.ok(t.tris <= (TODAY_START_TRIS[id] ?? 0), `${id}: ${t.tris} > ${TODAY_START_TRIS[id]}`);
+});
+
+// the hull's skin half-width at (y, z) from its lofted sections (render/loft.js hull's rows), for the fit checks
+function skinAt(H) {
+  const B = { quad() {}, squad() {}, tri() {}, tube() {}, norm: (v) => v }, { port } = loftHull(B, H, { n: 28, detail: 2 });
+  const x = (pts, y) => { for (let j = 0; j < pts.length - 1; j++) { const a = pts[j], b = pts[j + 1]; if ((a[1] - y) * (b[1] - y) <= 0) { const t = (y - a[1]) / ((b[1] - a[1]) || 1e-6); return Math.abs(a[0] + (b[0] - a[0]) * t); } } return 0; };
+  return (y, z) => { let i = 0; while (i < port.length - 2 && port[i + 1][0][2] < z) i++; const a = port[i], b = port[i + 1], t = Math.max(0, Math.min(1, (z - a[0][2]) / ((b[0][2] - a[0][2]) || 1e-6))); return x(a, y) + (x(b, y) - x(a, y)) * t; };
+}
+
+test('the open bows\' seat bases stand inside the topsides along their length (no corner through the skin near the stem)', () => {
+  for (const kit of ['bowrider', 'wake']) {
+    const H = HULLS[HULL_OF[kit]], skin = skinAt(H);
+    const out = verts(buildRunabout(kit, { lod: 0 })).filter(([x, y, z, s]) => (s === SLOT.liner || s === SLOT.seat) && z < 0 && y > 0.05 && y < H.sheer - 0.05 && Math.abs(x) > skin(y, z) + 0.01);
+    assert.equal(out.length, 0, `${kit}: ${out.length} liner or seat points outside the skin, e.g. ${out.slice(0, 2).map((p) => p.map((c) => c.toFixed(2)).join(',')).join(' ')}`);
+  }
+});
+
+test('the cruiser: a moulded coachroof (rounded shoulders, a crowned top) and a curved wrap screen at L0, an off-white, ivory or sand hull', () => {
+  const v = verts(buildRunabout('cruiser', { lod: 0 })), H = HULLS.cruiser;
+  const glass = v.filter((p) => p[3] === SLOT.glass && p[1] > H.sheer + 0.3);
+  const xs = [...new Set(glass.map((p) => p[0].toFixed(2)))];
+  assert.ok(xs.length >= 12, `the screen's panes round its arc (${xs.length} distinct x)`);
+  const roofTop = v.filter((p) => p[3] === SLOT.deck && p[1] > H.sheer + 0.4);
+  assert.ok(new Set(roofTop.map((p) => p[1].toFixed(2))).size >= 6, 'the coachroof top crowned (many heights), not a flat lid');
+  const light = new Set([0, 1, 2, 7]), cruisers = MOORED_JSON.boats.filter((b) => MOORED_JSON.kinds[b[3]] === 'cruiser');
+  assert.ok(cruisers.length > 0 && cruisers.every((b) => light.has(b[5])), `every cruiser's gelcoat light (${cruisers.map((b) => PALETTE.hull[b[5]]).join(' ')})`);
+});
+
+test('the sloop\'s furled jib: a slim roll round the forestay, thickest over the drum, tapering to its head', () => {
+  const v = verts(buildMoored('sloop', { lod: 'near' })).filter((p) => p[3] === SLOT.sail);
+  assert.ok(v.length > 100, 'the jib is its own sail part');
+  const a = SLOOP_STAY.stem, b = SLOOP_STAY.head, e = b.map((c, i) => c - a[i]), L = Math.hypot(...e), u = e.map((c) => c / L);
+  const radius = (lo, hi) => Math.max(...v.map((p) => { const d = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], t = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / L; if (t < lo || t > hi) return 0; const r = d.map((c, i) => c - t * L * u[i]); return Math.hypot(...r); }));
+  const foot = radius(0.05, 0.15), head = radius(0.8, 0.92);
+  assert.ok(foot < 0.075 && foot > 0.04, `the foot's roll ${foot.toFixed(3)} m`);
+  assert.ok(head < 0.03 && head < foot / 2, `the head ${head.toFixed(3)} m, tapering`);
 });

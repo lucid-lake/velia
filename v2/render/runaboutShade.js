@@ -4,6 +4,7 @@
 // stay each pipeline's own (the moored fleet's wear).
 //   instance vec4 m: (the drive's pivot y, z; its tilt in rad; flags): RB_FLAG
 import { BOAT_SLOT as S } from './loft.js';
+import { COWL } from './runaboutMesh.js';
 
 // slip: fenders and dock lines; ball: the pennant; bimini up; bimini folded in its boot; tilt: the drive tilted (moored)
 export const RB_FLAG = Object.freeze({ slip: 1, ball: 2, up: 4, folded: 8, tilt: 16 });
@@ -22,11 +23,19 @@ export const SUBMERGED = Object.freeze({ k: Object.freeze([0.42, 0.075, 0.05]), 
   keep: Object.freeze([S.hull, S.tube, S.leg, S.prop]) });
 export const RB_WGSL = `
 fn rbKeepUnder(sl: u32) -> bool { return ${SUBMERGED.keep.map((k) => `sl == ${k}u`).join(' || ')}; }
+// the apparent depth's share for a point under the surface at w0 (the surface over it) seen from the eye: d cos(view) / (n cos(the
+// refracted ray)), Snell's law at a flat surface (n 1.333): 0.75 looking straight down, falling toward 0 at a grazing view
+fn apparentK(w0: vec3f) -> f32 {
+  let e = F.cam.xyz - w0; let c = clamp(e.y / max(length(e), 1e-3), 0.0, 1.0);
+  let sw = sqrt(1.0 - c * c) / 1.333;
+  return clamp(c / (1.333 * sqrt(1.0 - sw * sw)), 0.12, 0.75);
+}
 // the colour col of a part dw m under the drawn water, seen along V (to the eye)
 fn rbUnderwater(col: vec3f, dw: f32, V: vec3f) -> vec3f {
   if (dw <= 0.0) { return col; }
   let s = normalize(F.sun.xyz);
-  let path = dw * (1.0 / max(s.y, 0.2) + 1.0 / max(abs(V.y), 0.15));
+  let cw = sqrt(1.0 - (1.0 - V.y * V.y) / 1.777);   // the view's ray in the water (refracted: never flatter than 48.6°)
+  let path = dw * (1.0 / max(s.y, 0.2) + 1.0 / max(cw, 0.66));
   let T = exp(-vec3f(${SUBMERGED.k.join(', ')}) * path);
   let body = vec3f(${SUBMERGED.body.join(', ')}) * (sunPerp() * max(s.y, 0.0) + ambientAt(vec3f(0.0, 1.0, 0.0))) / PI;
   return col * T + body * (1.0 - T);
@@ -52,6 +61,17 @@ fn rbPose(p: vec3f, n: vec3f, sl: u32, m: vec4f) -> RbV {
   return o;
 }
 struct RbS { alb: vec3f, rough: f32, metal: f32, spK: f32 }
+// an outboard's paint by the boat's own number: the cowl, its graphic band, the band's pin line, the lower cowl and leg (a black
+// motor's all black and charcoal; a white or a grey one's leg a mid grey)
+struct RbCowl { paint: vec3f, band: vec3f, pin: vec3f, leg: vec3f }
+fn rbCowl(own: f32) -> RbCowl {
+  var c: RbCowl; let k = fract(own * 7.9);
+  if (k < 0.3) { c.paint = vec3f(0.016, 0.017, 0.019); c.band = vec3f(0.3, 0.31, 0.32); c.pin = vec3f(0.36, 0.05, 0.03); c.leg = vec3f(0.04, 0.041, 0.044); }
+  else if (k < 0.4) { c.paint = vec3f(0.05, 0.052, 0.058); c.band = vec3f(0.018, 0.018, 0.02); c.pin = vec3f(0.3, 0.3, 0.31); c.leg = vec3f(0.03, 0.031, 0.034); }
+  else if (k < 0.8) { c.paint = vec3f(0.6, 0.6, 0.58); c.band = vec3f(0.05, 0.055, 0.065); c.pin = vec3f(0.03, 0.1, 0.3); c.leg = vec3f(0.2, 0.205, 0.21); }
+  else { c.paint = vec3f(0.24, 0.245, 0.25); c.band = vec3f(0.55, 0.55, 0.54); c.pin = vec3f(0.02, 0.022, 0.025); c.leg = vec3f(0.11, 0.112, 0.118); }
+  return c;
+}
 fn rbH(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn rbN(p: vec3f) -> f32 { let i = floor(p); let u = fract(p); let s = u * u * (3.0 - 2.0 * u);
   return mix(mix(mix(rbH(i), rbH(i + vec3f(1.0, 0.0, 0.0)), s.x), mix(rbH(i + vec3f(0.0, 1.0, 0.0)), rbH(i + vec3f(1.0, 1.0, 0.0)), s.x), s.y),
@@ -70,15 +90,21 @@ fn rbSurf(sl: u32, lp: vec3f, oy: f32, wear: f32, own: f32) -> RbS {
       if (sl == ${S.pennant}u) { r.alb = mix(r.alb, vec3f(0.12, 0.13, 0.08), smoothstep(0.75, 0.45, lp.y) * 0.7); }
       r.rough = 0.88; r.spK = 0.18;
     }
-    case ${S.cowl}u: {   // the cowling's satin paint: black, a charcoal, a maker's grey or an old off-white; orange peel in the highlight, chalked by the sun
-      let k = fract(own * 3.7);
-      r.alb = select(select(select(vec3f(0.018, 0.019, 0.021), vec3f(0.045, 0.047, 0.052), k > 0.45), vec3f(0.2, 0.205, 0.21), k > 0.75), vec3f(0.55, 0.55, 0.52), k > 0.93);
-      r.alb *= 0.94 + 0.1 * rbN(lp * 14.0);
-      r.rough = mix(0.22, 0.48, wear * smoothstep(0.3, 0.8, rbN(lp * 4.0 + vec3f(own * 9.0)))); r.spK = mix(0.95, 0.55, wear);
-      r.alb = mix(r.alb, r.alb + vec3f(0.05), wear * 0.6 * smoothstep(0.6, 1.0, rbN(lp * 2.5)));
+    case ${S.cowl}u: {   // the cowling's clear-coated paint (rbCowl: black, charcoal, a maker's white or grey), the wrap-round graphic band under
+                         // its crown (a pale or dark band and a thin coloured pin line, no lettering), the split line's shadow at its foot; the
+                         // clear coat still glossy, chalked in patches by the sun
+      let c = rbCowl(own); let hs = (oy - ${COWL.y0.toFixed(3)}) / ${COWL.h.toFixed(3)};
+      r.alb = c.paint * (0.95 + 0.08 * rbN(lp * 14.0));
+      let band = smoothstep(0.52, 0.535, hs) * (1.0 - smoothstep(0.68, 0.695, hs));
+      let pin = smoothstep(0.495, 0.505, hs) * (1.0 - smoothstep(0.515, 0.525, hs));
+      r.alb = mix(mix(r.alb, c.band, band), c.pin, pin);
+      r.alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.06, hs));   // the split line onto the lower cowl
+      r.rough = mix(0.16, 0.42, wear * smoothstep(0.35, 0.8, rbN(lp * 4.0 + vec3f(own * 9.0)))); r.spK = mix(1.1, 0.7, wear);
+      r.alb = mix(r.alb, r.alb * 0.85 + vec3f(0.04), wear * 0.5 * smoothstep(0.6, 1.0, rbN(lp * 2.5)));
     }
-    case ${S.leg}u: {   // the lower cowl, the midsection and the gearcase: flat dark grey, scaled white and slimed where the lake has sat on it
-      r.alb = vec3f(0.035, 0.037, 0.04) * (0.9 + 0.2 * rbN(lp * 20.0)); r.rough = 0.55; r.spK = 0.5;
+    case ${S.leg}u: {   // the lower cowl, the midsection and the gearcase in the motor's second colour (rbCowl), scaled white and slimed where
+                        // the lake has sat on it
+      r.alb = rbCowl(own).leg * (0.9 + 0.2 * rbN(lp * 20.0)); r.rough = 0.45; r.spK = 0.6;
       let wet = 1.0 - smoothstep(-0.02, 0.12, oy);
       r.alb = mix(r.alb, vec3f(0.17, 0.16, 0.12), wet * (0.35 + 0.4 * wear) * (0.6 + 0.4 * rbN(lp * 18.0)));
       r.alb = mix(r.alb, vec3f(0.34, 0.33, 0.3), (1.0 - smoothstep(0.0, 0.035, abs(oy - 0.04))) * 0.6 * (0.3 + wear));

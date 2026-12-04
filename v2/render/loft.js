@@ -68,6 +68,16 @@ export function linerInset(H, u, depth, cap) {
 // a section's half width at height y (its points from the sheer down)
 function skinX(pts, y) { for (let j = 0; j < pts.length - 1; j++) { const a = pts[j], b = pts[j + 1]; if ((a[1] - y) * (b[1] - y) <= 0) { const t = (y - a[1]) / ((b[1] - a[1]) || 1e-6); return Math.abs(a[0] + (b[0] - a[0]) * t); } } return Math.abs(pts[pts.length - 1][0]); }
 
+// the hull's waterplane: n + 1 stations from the stem to the transom, each [z, half-beam, sheer height] where her skin crosses her
+// waterline (y 0; the stem's rake moves the bow's crossing aft); a half-beam 0 where the keel is over the water
+export function waterplane(H, n = 16) {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = i / n, pts = section(H, u, 1, 2).pts, ys = hullAt(H, u).ys;
+    for (let j = 0; j < pts.length - 1; j++) { const a = pts[j], b = pts[j + 1]; if (a[1] >= 0 && b[1] < 0) { const t = a[1] / ((a[1] - b[1]) || 1e-6); return [a[2] + (b[2] - a[2]) * t, Math.abs(a[0] + (b[0] - a[0]) * t), ys]; } }
+    return [zAt(H, u), 0, ys];
+  });
+}
+
 // the hull at a detail (2, 1 or 0) with n rows from the stem to the transom: each side a smooth sheet (sharp at the keel and the sheer),
 // the cove band in its own slot; the deck between the sheers (crowned), the wells (each { u0, u1, depth, cap }: a gunwale cap along
 // each side, the liner's walls down to the sole, a bulkhead at each end); the rubrail (detail ≥ 1): a dark vinyl rail along each sheer

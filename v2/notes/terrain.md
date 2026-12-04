@@ -1078,7 +1078,16 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
   keel and spade rudder, the drive's leg and the pontoon's tubes are drawn under the waterline, seen through the lake (the red lost
   first, the water's blue-green in-scatter in its place, no gloss); every other part is cut 4 cm under it. Within 300 m of the eye,
   over a bed 0.3 to 16 m down, each boat's plan drops along the sun onto the bed as a soft shade (the terrain's 2.4 m shadow map
-  cannot hold a hull), fainter and softer the deeper the bed; one 2-triangle draw per group.
+  cannot hold a hull), fainter and softer the deeper the bed; one 2-triangle draw per group. The scene has no refraction, so the
+  submerged parts and the shade are raised to their apparent depth (Snell at a flat surface: 0.75 of it looking down, less the flatter
+  the view, `apparentK`), and the sun's ray to the bed is bent at the surface: she sits in the water and her shade lies under her.
+- **The moored boats' contact with the surface** (`mooredCraft.js` `MOORED_CONTACT`, desktop and tablet): after the water, one quad
+  per boat within 220 m, laid on her waterline by the eye's ray: a dark line where hull meets water, the skylight her flare takes off
+  the water beside her, her topsides in the surface by Fresnel (marched across her plan, `WATERPLANES`; fading up her side and
+  broken by the wavelets: a contact, not a mirror), a slow ring of ripples. The hull's lower topsides mirror the near water, not the
+  sky, so they darken toward the wet band and its scum line.
+- **A level change cross-fades** (`mooredCraft.js` `MOORED_FADE`): 0.5 s, both levels drawn with a screen-door dither, opaque; an old
+  L0 is drawn only while the L0s stay within the cap of six.
 - **The aspens** (only Tahoe City's rules grow them): grey-green leaves about 1.1 x the pine's needles; the crown is six loose
   masses of leaves up the stem, each on its own side of it, the stem and the sky between them, the top a narrow spire (one oval
   of leaves on a stem read as a lollipop).

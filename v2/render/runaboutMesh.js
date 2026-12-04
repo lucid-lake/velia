@@ -85,6 +85,8 @@ function windscreen(B, H, uf, { h = 0.42, walk = 0.16, lod = 0 } = {}) {
 // the outboard on her transom, leg down (the moored tilt is the shader's, about MOTOR.pivot): the fixed clamp bracket; the cowling (a
 // 150 hp class: 0.82 long, 0.48 wide, 0.62 high) lofted through superellipse rings, its lower cowl a hair inside it (the split line),
 // the midsection and its shaft, the anti-ventilation plate, the gearcase with its skeg, a three-blade stainless prop (0.34 m)
+// the outboard's cowling (the bowrider hull's, mesh m): its foot's height and its height (render/runaboutShade.js paints its band by them)
+export const COWL = Object.freeze({ y0: hullAt(HULLS.bowrider, 1).ys + 0.08, h: 0.56 });
 function outboard(B, H, lod) {
   const zt = H.L / 2, ys1 = hullAt(H, 1).ys, yb = ys1 + 0.08, zc = zt + 0.43, n = lod === 0 ? 20 : lod === 1 ? 10 : 4;
   if (lod >= 2) {
@@ -290,7 +292,10 @@ function lounges(B, H, W, u0, u1, lod) {
 // the bow's seating round the open bow well: a cushion and a backrest each side
 function bowSeats(B, H, W, lod) {
   for (const sx of [-1, 1]) {
-    const um = (W.u0 + W.u1) / 2 + 0.02, q = hullAt(H, um), sole = q.ys - W.depth, wall = q.hb - Math.max(linerInset(H, W.u0 + 0.03, W.depth, W.cap), linerInset(H, um, W.depth, W.cap)), x = sx * (wall - 0.26), len = (W.u1 - W.u0) * H.L * 0.4, z = zAt(H, um);
+    // the seat's base stands inside the liner's wall along its whole length: the wall taken where the bow is narrowest under it (its
+    // forward end), so the base's outboard corner never shows through the topsides
+    const um = (W.u0 + W.u1) / 2 + 0.02, q = hullAt(H, um), sole = q.ys - W.depth, len = (W.u1 - W.u0) * H.L * 0.4, z = zAt(H, um);
+    const wall = Math.min(...[0, 0.33, 0.66, 1].map((t) => { const u = uAt(H, z - len + 2 * len * t); return hullAt(H, u).hb - linerInset(H, u, W.depth, W.cap); })), x = sx * (wall - 0.26);
     if (lod === 1) { B.box(x - 0.2, sole, z - len, x + 0.2, sole + 0.4, z + len, SLOT.seat, { bottom: false }); continue; }
     B.box(x - 0.2, sole, z - len, x + 0.2, sole + 0.28, z + len, SLOT.liner, { bottom: false });
     pillow(B, [x, sole + 0.34, z], [0.2, 0.06, len], SLOT.seat, { e: 4, n: 12, m: 5, pipe: SLOT.seatDark });
@@ -340,21 +345,37 @@ function wakeGear(B, H, lod) {
 // pulpit on six stanchions a side, the swim platform; returns the arch's top (the bimini's after end)
 function cruiserKit(B, H, lod) {
   const W = WELLS.cruiser[0], u0 = 0.12, u1 = W.u0, up = 0.58, n = [12, 5, 2, 1][lod], rows = [];
+  // the coachroof's section: its sides leaning in a little (tumblehome), a rounded shoulder, a crowned top; smooth-shaded (a moulding,
+  // not a box) above L1; P: the profile's points by (half-width share, height share), its normals by the profile's slope
+  const P = lod <= 1 ? [[1, 0], [0.95, 0.55], [0.9, 0.84], [0.8, 0.97], [0.6, 1.02], [0, 1.06]] : lod === 2 ? [[1, 0], [0.9, 1], [0, 1]] : [[1, 0], [0, 1]];
+  const side = lod <= 1 ? 3 : 1;   // the profile's first segments are the sides (gelcoat); the rest the top (non-skid panels)
   for (let i = 0; i <= n; i++) {
     const u = u0 + (u1 - u0) * i / n, q = hullAt(H, u), z = zAt(H, u), f = Math.min(1, (u - u0) / 0.14), w = (q.hb - 0.34) * (0.55 + 0.45 * f), h = up * (0.3 + 0.7 * Math.sqrt(f));
-    rows.push([[-w, q.ys, z], [-w * 0.9, q.ys + h, z], [w * 0.9, q.ys + h, z], [w, q.ys, z]]);
+    const half = P.map(([a, b]) => [-w * a, q.ys + h * b, z]);
+    rows.push([...half, ...half.slice(0, -1).reverse().map((p) => [-p[0], p[1], p[2]])]);
   }
-  for (let i = 0; i < n; i++) { const a = rows[i], b = rows[i + 1]; B.quad(a[0], b[0], b[1], a[1], SLOT.hull); B.quad(a[2], b[2], b[3], a[3], SLOT.hull); B.quad(a[1], b[1], b[2], a[2], SLOT.deck); }
-  B.quad(rows[0][0], rows[0][1], rows[0][2], rows[0][3], SLOT.hull);
-  const ql = hullAt(H, u1), zs = zAt(H, u1), wl = rows[n][3][0], top = rows[n][1][1];
-  const aft = rows[n]; B.quad(aft[1], aft[2], [wl, ql.ys - W.depth, zs], [-wl, ql.ys - W.depth, zs], SLOT.liner);
+  const M = rows[0].length, nrmAt = (r, j) => { const a = r[Math.max(0, j - 1)], b = r[Math.min(M - 1, j + 1)]; return B.norm([b[1] - a[1], -(b[0] - a[0]), 0]); };
+  for (let i = 0; i < n; i++) for (let j = 0; j < M - 1; j++) {
+    const a = rows[i], b = rows[i + 1], sl = j < side || j >= M - 1 - side ? SLOT.hull : SLOT.deck;
+    if (lod <= 1) B.squad(a[j], b[j], b[j + 1], a[j + 1], nrmAt(a, j), nrmAt(b, j), nrmAt(b, j + 1), nrmAt(a, j + 1), sl); else B.quad(a[j], b[j], b[j + 1], a[j + 1], sl);
+  }
+  { const r0 = rows[0], c = [0, r0[(M - 1) / 2][1] * 0.5 + r0[0][1] * 0.5, r0[0][2]]; for (let j = 0; j < M - 1; j++) B.tri(c, r0[j], r0[j + 1], SLOT.hull); }
+  const ql = hullAt(H, u1), zs = zAt(H, u1), wl = -rows[n][0][0], top = rows[n][(M - 1) / 2][1];
+  const aft = rows[n]; for (let j = 0; j < M - 1; j++) B.quad(aft[j], aft[j + 1], [aft[j + 1][0], ql.ys - W.depth, zs], [aft[j][0], ql.ys - W.depth, zs], SLOT.liner);
   if (lod < 3) for (let i = Math.round(n * 0.4); i < n - (lod === 0 ? 1 : 0); i++) for (const s of [-1, 1]) {   // the side windows: a long swept band
-    const a = rows[i], b = rows[i + 1], k = s < 0 ? 0 : 3, kk = s < 0 ? 1 : 2, L = (p, q, t) => [p[0] + (q[0] - p[0]) * t + s * 0.01, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-    B.quad(L(a[k], a[kk], 0.44), L(b[k], b[kk], 0.44), L(b[k], b[kk], 0.7), L(a[k], a[kk], 0.7), SLOT.glass);
+    const a = rows[i], b = rows[i + 1], k = s < 0 ? 0 : M - 1, kk = s < 0 ? 1 : M - 2, L = (p, q, t) => [p[0] + (q[0] - p[0]) * t + s * 0.008, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    const t0 = lod <= 1 ? 0.3 : 0.25, t1 = lod <= 1 ? 0.92 : 0.5;
+    B.quad(L(a[k], a[kk], t0), L(b[k], b[kk], t0), L(b[k], b[kk], t1), L(a[k], a[kk], t1), SLOT.glass);
   }
-  // the wrap screen on the coachroof's after edge: 0.46 m high, raked 32°, in three panes, a black frame
-  const bot = [[-wl * 0.92, top, zs - 0.5], [-0.32, top, zs - 0.68], [0.32, top, zs - 0.68], [wl * 0.92, top, zs - 0.5]], tp = bot.map((p) => [p[0] * 0.97, p[1] + 0.46 * Math.cos(32 * DEG), p[2] + 0.46 * Math.sin(58 * DEG) * 0.62]);
-  if (lod >= 2) B.quad(bot[0], bot[3], tp[3], tp[0], SLOT.glass); else { for (let k = 0; k < 3; k++) B.quad(bot[k], bot[k + 1], tp[k + 1], tp[k], SLOT.glass); B.tube(tp, 0.02, lod === 0 ? 6 : 3, SLOT.dark); }
+  // the wrap screen on the coachroof's after edge: 0.46 m high, raked 32°, curved round in one sweep (its panes the arc's facets), its
+  // black frame along the top and the foot, the corner posts and two mullions at L0
+  const na = [16, 8, 4, 1][lod], arc = Array.from({ length: na + 1 }, (_, k) => { const th = -Math.PI / 2 + Math.PI * k / na; return [Math.sin(th) * wl * 0.92, top, zs - 0.5 - 0.2 * Math.cos(th) ** 0.7]; });
+  const tp = arc.map((p) => [p[0] * 0.95, p[1] + 0.46 * Math.cos(32 * DEG), p[2] + 0.46 * Math.sin(32 * DEG) * 0.9]);
+  for (let k = 0; k < na; k++) B.quad(arc[k], arc[k + 1], tp[k + 1], tp[k], SLOT.glass);
+  if (lod < 2) {
+    B.tube(tp, 0.022, lod === 0 ? 6 : 3, SLOT.dark);
+    if (lod === 0) { B.tube(arc.map((p) => [p[0], p[1] + 0.012, p[2]]), 0.018, 4, SLOT.dark); for (const k of [0, na / 2 - 2, na / 2 + 2, na]) B.cyl(arc[k], tp[k], k === 0 || k === na ? 0.022 : 0.012, 5, SLOT.dark); }
+  }
   // the radar arch (moulded, the deck's colour) and its radome
   const ua = 0.64, qa = hullAt(H, ua), za = zAt(H, ua), ya = qa.ys + 1.38;
   if (lod === 3) return { top, ya, ua, zs };
@@ -374,7 +395,7 @@ function cruiserKit(B, H, lod) {
   bench(B, H, W, 0.88, lod, { back: true });
   if (lod === 1) return { top, ya, ua, zs };
   // the berth hatch on the coachroof (framed, tinted) and two portlights a side in the hull
-  const uq = 0.24, qq = hullAt(H, uq), zq = zAt(H, uq), yq = qq.ys + up * (0.3 + 0.7 * Math.sqrt(Math.min(1, (uq - u0) / 0.14))) + 0.005;
+  const uq = 0.24, qq = hullAt(H, uq), zq = zAt(H, uq), yq = qq.ys + 1.06 * up * (0.3 + 0.7 * Math.sqrt(Math.min(1, (uq - u0) / 0.14))) + 0.005;
   B.box(-0.27, yq, zq - 0.27, 0.27, yq + 0.04, zq + 0.27, SLOT.dark); B.box(-0.23, yq + 0.041, zq - 0.23, 0.23, yq + 0.045, zq + 0.23, SLOT.glass);
   for (const sx of [-1, 1]) for (const u of [0.19, 0.29]) {
     const s = hullAt(H, u), y = s.ys - 0.42, z = zAt(H, u), x = sx * (s.hb + 0.004);

@@ -111,6 +111,26 @@ function foil(B, [y0, z0, c0], [y1, z1, c1], t, near) {
 // the sloop's fin (a 25 ft sloop's 1.4 m draft) and her spade rudder (m, the hull frame)
 export const SLOOP_FOILS = Object.freeze({ fin: Object.freeze([[-0.36, 0.05, 1.25], [-1.4, 0.32, 0.8], 0.12]), rudder: Object.freeze([[-0.18, 3.05, 0.42], [-1.05, 3.12, 0.3], 0.05]) });
 
+// the sloop's forestay (m, the hull frame): from the stem head to the hounds; the furled jib wraps it (render/mooredCraft.js paints
+// its UV strip and the leech's spiral)
+const SH = HULLS.sloop;
+export const SLOOP_STAY = Object.freeze({ stem: Object.freeze([0, hullAt(SH, 0).ys + 0.05, zAt(SH, 0) - 0.05]), head: Object.freeze([0, RIG.top - 0.5, zAt(SH, RIG.mastU)]) });
+// the jib rolled on its furler round the forestay from t0 to t1 of its length: thickest a hand over the drum (r0, the foot's rolls),
+// tapering to the head (r1), the wraps lying a little off the stay's axis in a slow spiral (each turn of the cloth a lump), n rings
+function furledJib(B, a, b, { t0 = 0.03, t1 = 0.93, r0 = 0.05, r1 = 0.011, n = 18, seg = 7 } = {}) {
+  const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...e), ax = e.map((c) => c / L), u = [1, 0, 0], w = [0, ax[2], -ax[1]];
+  const rings = [];
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + (t1 - t0) * i / n, k = (t - t0) / (t1 - t0), r = r1 + (r0 - r1) * (1 - k) ** 1.3 * (0.75 + 0.25 * Math.min(1, k * 12)), sp = k * 9.0, off = r * 0.22;
+    const c = [a[0] + e[0] * t + (u[0] * Math.cos(sp) + w[0] * Math.sin(sp)) * off, a[1] + e[1] * t + (u[1] * Math.cos(sp) + w[1] * Math.sin(sp)) * off, a[2] + e[2] * t + (u[2] * Math.cos(sp) + w[2] * Math.sin(sp)) * off];
+    rings.push(Array.from({ length: seg }, (_, j) => { const th = j / seg * Math.PI * 2, rr = r * (1 + 0.12 * Math.cos(th * 2 - sp)); return [c[0] + (u[0] * Math.cos(th) + w[0] * Math.sin(th)) * rr, c[1] + (u[1] * Math.cos(th) + w[1] * Math.sin(th)) * rr, c[2] + (u[2] * Math.cos(th) + w[2] * Math.sin(th)) * rr]; }));
+  }
+  B.loft(rings, SLOT.sail, { capEnd: true });
+  // the furling drum at the tack
+  const d = [a[0] + e[0] * (t0 - 0.012), a[1] + e[1] * (t0 - 0.012), a[2] + e[2] * (t0 - 0.012)], d1 = [a[0] + e[0] * (t0 + 0.004), a[1] + e[1] * (t0 + 0.004), a[2] + e[2] * (t0 + 0.004)];
+  B.cyl(d, d1, 0.055, seg + 1, SLOT.spar, { cap: true });
+}
+
 function sloop(B, near) {
   const H = HULLS.sloop, R = RIG;
   hull(B, H, { n: near ? 26 : 6, detail: near ? 2 : 0, wells: near ? [H.well] : [] });
@@ -136,11 +156,11 @@ function sloop(B, near) {
   const yb = y0 + R.boomY, zb1 = zm + R.boomL;
   B.cyl([0, yb, zm + 0.08], [0, yb, zb1], 0.05, seg, SLOT.spar, { cap: true });
   B.cyl([0, yb + 0.16, zm + 0.12], [0, yb + 0.08, zb1 - 0.2], 0.17, near ? 12 : 4, SLOT.canvas, { cap: true, r1: 0.1 });
-  const stem = [0, hullAt(H, 0).ys + 0.05, zAt(H, 0) - 0.05], head = [0, R.top - 0.5, zm], stern = [0, hullAt(H, 1).ys, H.L / 2 - 0.05];
+  const stem = [...SLOOP_STAY.stem], head = [...SLOOP_STAY.head], stern = [0, hullAt(H, 1).ys, H.L / 2 - 0.05];
   if (near) {
     B.cyl(stem, head, R.stayR, 4, SLOT.stay); B.cyl(stern, [0, R.top - 0.05, zm + 0.02], R.stayR, 4, SLOT.stay);
     const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    B.cyl(lerp(stem, head, 0.03), lerp(stem, head, 0.93), 0.065, 8, SLOT.canvas, { cap: true, r1: 0.02 });
+    furledJib(B, stem, head);
     const ys = y0 + (R.top - y0) * R.spreader;
     B.cyl([-0.75, ys, zm], [0.75, ys, zm], 0.022, 5, SLOT.spar);
     for (const sx of [-1, 1]) { const cp = [sx * (qm.hb - 0.08), qm.ys, zm + 0.1]; B.cyl(cp, [sx * 0.75, ys, zm], R.stayR, 4, SLOT.stay); B.cyl([sx * 0.75, ys, zm], [0, R.top - 0.6, zm], R.stayR, 4, SLOT.stay); }
@@ -149,7 +169,7 @@ function sloop(B, near) {
     outboard(B, H.sheer - 0.25, H.L / 2, 0.55);
     cleats(B, H);
   } else {
-    B.cyl(stem, head, 0.03, 3, SLOT.canvas);
+    B.cyl(stem, head, 0.024, 3, SLOT.sail, { r1: 0.01 });
   }
 }
 

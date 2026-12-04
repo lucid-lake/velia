@@ -1,9 +1,11 @@
 // The moored fleet's runabouts on a live headless page (render/mooredCraft.js, render/runaboutMesh.js), what the node tests cannot reach.
 //   Lakeside     at the berth, looking at the wall row: the runabouts within 60 m draw at L0 (at most six); every group a kit and
-//                level (no near/far runabout left); no page error, 0 pipelines late
+//                level (no near/far runabout left); one contact draw a group after the water; no page error, 0 pipelines late
+//   a step back  the eye moved from 50 to 75 m off a wall-row runabout: her L0 cross-fades into L1 over half a second (both drawn, the
+//                L0s within the cap), then only L1
 //   Zephyr Cove  the nearest boat 129 m off: no L0, the buoy field at L1 and beyond
 //   Tahoe City   the buoys 350 m and more off: L2 and L3 only
-//   a phone      ?profile=form:phone at the berth: never L0
+//   a phone      ?profile=form:phone at the berth: never L0, no contact pass
 //   off          ?moored=0: none drawn
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/mooredFleet.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -36,6 +38,15 @@ try {
     check(l0 >= 1 && l0 <= 6 && m.l0 === l0, `the wall row's runabouts at L0, at most six (${l0}; stats ${m.l0})`);
     check(m.triangles > 0 && m.calls === keys.length, `one draw a group (${m.calls} draws, ${m.triangles} triangles)`);
     check(m.shadeCalls === keys.filter((k) => !k.startsWith("ball")).length, `one shade draw a boat group, none for the balls (${m.shadeCalls})`);
+    check(m.contactCalls === keys.length, `one contact draw a group, after the water (${m.contactCalls})`);
+    check(m.fading === 0, `a still camera: no boat mid cross-fade (${m.fading})`);
+    const f = await page.evaluate(() => {
+      const M = window.__velia.moored, row = M.fleet.rows.find((q) => q.kind === 'bowrider' && Math.hypot(q.x - 12870, q.z + 542.8) < 40);
+      const at = (d, t) => { M.update({ eye: [row.x - d, 3, row.z], t, dt: 0.016 }); return { l0: M.stats.l0, fading: M.stats.fading }; };
+      return [at(50, 100), at(50, 100.016), at(75, 100.032), at(75, 100.3), at(75, 100.6)];
+    });
+    check(f[1].fading === 0 && f[2].fading > 0 && f[3].fading === f[2].fading && f[2].l0 <= 6, `a step back: the L0s cross-fade into L1, within the cap (${JSON.stringify(f.slice(1, 4))})`);
+    check(f[4].fading === 0 && f[4].l0 === 0, `half a second later: only L1 (${JSON.stringify(f[4])})`);
     await page.close();
   }
   {
@@ -53,6 +64,7 @@ try {
   {
     const { page, m } = await open('birth=harbour&campos=12870.0,3.4,-542.8&camlook=12875.6,0.55,-535.6&camfov=40&profile=form:phone');
     check(levels(m, /-L0$/) === 0 && levels(m, /-L1$/) > 0, `a phone: never L0, the near runabouts at L1 (${JSON.stringify(m?.groups)})`);
+    check(!m.contactCalls, `a phone: no contact pass (${m.contactCalls})`);
     await page.close();
   }
   {

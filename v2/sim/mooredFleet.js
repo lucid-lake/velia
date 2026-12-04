@@ -73,9 +73,11 @@ const OUTBOARD_KINDS = ['bowrider', 'covered', 'pontoon'];
 const pick = (mix, u) => { let a = 0; for (const [k, s] of mix) { a += s; if (u < a) return k; } return mix[mix.length - 1][0]; };
 const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / L2)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
 
+// an express cruiser's hull is an off-white or an ivory gelcoat, now and then a sand one (the eighth colour), never a dark paint
+const cruiserHull = (k) => (hashM(k, 5) < 0.85 ? Math.floor(hashM(k, 4) * 3) : 7);
 function dress(k, kind, src) {
   const D = KIND_DIMS[kind], white = hashM(k, 3) < (kind === 'wake' ? MOORED.wakeWhiteShare : MOORED.whiteShare);
-  const hull = kind === 'ball' ? 0 : white ? Math.floor(hashM(k, 4) * 3) : 3 + Math.floor(hashM(k, 5) * 4);
+  const hull = kind === 'ball' ? 0 : kind === 'cruiser' ? cruiserHull(k) : white ? Math.floor(hashM(k, 4) * 3) : 3 + Math.floor(hashM(k, 5) * 4);
   return { kind, scale: +(D.scale[0] + (D.scale[1] - D.scale[0]) * hashM(k, 6)).toFixed(3), hull, stripe: Math.floor(hashM(k, 7) * PALETTE.stripe.length), cover: Math.floor(hashM(k, 8) * PALETTE.cover.length), phase: +hashM(k, 9).toFixed(3), src };
 }
 
@@ -143,7 +145,7 @@ export function planFleet({ harbour = null, piers = null, moorings = [], heightA
     if (hashM(i, 1) > MOORED.slipFill) continue;
     let kind = pick(MOORED.marinaMix, hashM(i, 2)); if (KIND_DIMS[kind].L * KIND_DIMS[kind].scale[0] > sl.maxL) kind = 'bowrider';
     const D = KIND_DIMS[kind], d = dress(i, kind, 'slip');
-    d.hull = hashM(i, 3) < MOORED.marinaWhiteShare ? Math.floor(hashM(i, 4) * 3) : 3 + Math.floor(hashM(i, 5) * (PALETTE.hull.length - 3)); if (D.L * d.scale > sl.maxL) d.scale = +Math.max(D.scale[0], sl.maxL / D.L).toFixed(3);
+    d.hull = kind === 'cruiser' ? cruiserHull(i) : hashM(i, 3) < MOORED.marinaWhiteShare ? Math.floor(hashM(i, 4) * 3) : 3 + Math.floor(hashM(i, 5) * (PALETTE.hull.length - 3)); if (D.L * d.scale > sl.maxL) d.scale = +Math.max(D.scale[0], sl.maxL / D.L).toFixed(3);
     if (!clearOf(sl.x, sl.z, D.B * d.scale / 2 + 0.2)) continue;
     let x = sl.x, z = sl.z;
     if (sl.bowM != null) {
