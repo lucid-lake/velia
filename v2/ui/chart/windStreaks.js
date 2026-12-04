@@ -4,22 +4,24 @@
 // the Wind row on (open() && on()); closed or off, the loop stops and the canvas gives its pixels back. Under reduced motion the field is
 // still (short ticks, redrawn at most once a second).
 //
-//   createWindStreaks({ el, after, view, windAt, water, tier, on, open, reduced, now, raf, caf, dpr, ink }) → { sync(), stats(), field, destroy() }
+//   createWindStreaks({ el, after, view, windAt, water, tier, on, open, reduced, now, time, raf, caf, dpr, ink }) → { sync(), stats(lastSlices), field, destroy() }
 //     view() → { cx, cz, mpp, w, h }   the chart's view now (css px)
 //     ready() → bool   the page has a wind to read
 //     windAt(x, z) → { vx, vz, speed } | null   the wind module's sample at a world point (m/s; vx east, vz south); null: no wind to read
 //     water(x, z) → bool   a streak is born only on water
 //     tier() → 'full' | 'mid' | 'lite'   src/core/features.js chartStreaks: the cap (300, 200, 150)
+//     now() the cost's clock (a slice's budget, a paint's ms); time() the frames' clock (their pace and dt); raf, caf the frames
 //   createStreakField({ seed, cap })   the particles (pure: no DOM); createWindGrid(...)   the coarse field they read, sliced
 // What a streak shows, over 6 to 30 kn (a breeze to a gale, so 17 and 23 kn read apart): it drifts downwind at a rate that grows with the
 // knots and does not depend on the zoom (4 to 70 px/s), its trail is 8 to 28 px, its alpha rises, and it is born less often where the wind is
 // light (the lee), so a gust runs bright and long and a lee goes sparse. Cream over the dark water, navy over the pale shallows.
 export const STREAK = Object.freeze({
   caps: Object.freeze({ full: 300, mid: 200, lite: 150 }),
-  fps: Object.freeze({ full: 30, mid: 30, lite: 30 }),
+  hz: Object.freeze([20, 30]), stepPx: 1,   // the loop's rate: a frame for each stepPx a streak drifts at the view's mean wind, within 20 to 30 Hz
   areaPx: 3000,                       // one streak for this many px² of free water
   nx: 32, nz: 20,                     // the wind grid's samples over the view (640)
-  sliceMs: 4, refreshS: 0.5,          // the grid is sampled in slices of at most sliceMs, a fresh one every refreshS (2 Hz)
+  sliceMs: 0.5, refreshS: 0.5,        // the grid is sampled in slices of at most sliceMs (a frame's share), looked at every refreshS (2 Hz)
+  movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s)
   lifeS: Object.freeze([2, 4]), fadeS: 0.4,
   kn: Object.freeze([6, 30]),         // the knots the look runs over: below the first it is faint and slow, above the last it is full
   pxS: Object.freeze([10, 70]), pxSMin: 4,   // drift (px/s) at 6 and at 30 kn; below 6 kn it falls in step with the knots down to pxSMin
@@ -44,6 +46,8 @@ export function prng(seed) {
 // how many streaks a view holds: one per areaPx of free water, never more than the cap
 export const streakTarget = (cap, w, h, waterFrac = 1) => Math.max(0, Math.min(cap, Math.floor((w * h * clamp(waterFrac, 0, 1)) / STREAK.areaPx)));
 export const streakCap = (tier) => STREAK.caps[tier] ?? STREAK.caps.full;
+// the loop's rate for a wind (m/s): a frame for each stepPx the streaks drift on screen, within STREAK.hz
+export const loopHz = (speed) => clamp(streakLook(speed).pxS / STREAK.stepPx, STREAK.hz[0], STREAK.hz[1]);
 // a streak's look from the wind's speed (m/s): its alpha, trail (px) and the px/s it drifts at (the same at any zoom: the wind's strength
 // shows as speed on the screen, the map moving under it as it zooms)
 export function streakLook(speed) {
@@ -75,12 +79,12 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
     step(budgetMs = STREAK.sliceMs) {
       if (next >= N || !pend) return false;
       const t0 = now(), P = pend;
-      while (next < N && now() - t0 < budgetMs) {
+      do {
         const i = (next++ * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
         const ok = !water || water(x, z), w = windAt ? windAt(x, z) : null;
         P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.vx[i] = w ? w.vx : 0; P.vz[i] = w ? w.vz : 0; P.have[i] = 1; P.n++; P.wetN += ok ? 1 : 0; P.sx += P.vx[i]; P.sz += P.vz[i];
         nowSamples++; samples++;
-      }
+      } while (next < N && now() - t0 < budgetMs);
       const ms = now() - t0; slices++; lastRefreshMs += ms; maxSliceMs = Math.max(maxSliceMs, ms);
       if (next >= N) { cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
       stats.samples = samples; stats.slices = slices; stats.maxSliceMs = maxSliceMs;
@@ -112,6 +116,7 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
       return g.pale[iz * STREAK.nx + ix];
     },
     waterFrac() { return cur.n ? cur.wetN / cur.n : 0; },
+    meanSpeed() { return cur.n ? Math.hypot(cur.sx, cur.sz) / cur.n : 0; },   // the view's mean wind (m/s)
     stats: () => ({ ...stats }),
     // a view's grid for the tests: filled at once
     fill(view) { this.refresh(view); while (this.step(1e9)); },
@@ -183,7 +188,7 @@ export function createStreakField({ seed = 1, cap = STREAK.caps.full } = {}) {
 // mask() → [[x0, y0, x1, y1]] in css px: the drawn names, soundings and station arrows; streaks are cleared from them (plus maskPad), so the
 // layer never runs over a word. tone(x, z) → bool: the ground there is pale (a navy streak, not cream).
 export function createWindStreaks({ el, after = null, view, windAt = null, ready = () => true, water = null, tone = null, mask = null, tier = () => 'full', on = () => false, open = () => true, reduced = () => false,
-  now = () => performance.now(), raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), dpr = () => globalThis.devicePixelRatio || 1, ink = [244, 236, 220], inkDark = STREAK.inkDark, seed = 7, makeCanvas = () => globalThis.document?.createElement?.('canvas') ?? null } = {}) {
+  now = () => performance.now(), time = now, raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), dpr = () => globalThis.devicePixelRatio || 1, ink = [244, 236, 220], inkDark = STREAK.inkDark, seed = 7, makeCanvas = () => globalThis.document?.createElement?.('canvas') ?? null } = {}) {
   const cv = makeCanvas();
   if (cv) {
     cv.className = 'lkc-wind'; cv.setAttribute('aria-hidden', 'true'); cv.width = 0; cv.height = 0;
@@ -194,14 +199,20 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   const grid = createWindGrid({ windAt: windAt ? (x, z) => windAt(x, z) : null, water, tone, now });
   const field = createStreakField({ seed, cap: STREAK.caps.full });
   const ms = [], gridMs = [], st = { frames: 0, loops: 0, drawn: 0, maxDrawn: 0, stills: 0, stillSlices: 0, masked: 0, sleeps: 0 };
-  let h = 0, running = false, last = 0, sinceRefresh = 1e9, size = '', g2 = null;
+  let h = 0, running = false, last = 0, next = 0, sinceRefresh = 1e9, size = '', g2 = null;
   let sh = 0, stillKey = '', stillDone = false;   // reduced motion: the frame asked for the next slice, the view the still field is for, whether its grid is whole
   const push = (a, v, nmax = 120) => { a.push(v); if (a.length > nmax) a.shift(); };
-  // the view and the wind at its middle and two corners (to 0.01 m/s): unchanged, the last grid still holds and is not sampled again
-  let lastGrid = '';
-  const gridKey = (v) => {
-    const hw = (v.w / 2) * v.mpp, hh = (v.h / 2) * v.mpp, at = (x, z) => { const w = windAt(x, z); return w ? `${w.vx.toFixed(2)},${w.vz.toFixed(2)}` : '-'; };
-    return `${v.cx}|${v.cz}|${v.mpp}|${v.w}|${v.h}|${at(v.cx, v.cz)}|${at(v.cx - hw, v.cz - hh)}|${at(v.cx + hw, v.cz + hh)}`;
+  // the view the grid was sampled over and the wind then at its middle and two corners: the grid holds (it is read in world metres) until
+  // the view moves movePx, zooms or resizes, or the wind at one of those three changes windMs; a follow's slow drift samples nothing
+  let lastGrid = null;
+  const probes = (v) => {
+    const hw = (v.w / 2) * v.mpp, hh = (v.h / 2) * v.mpp;
+    return [[v.cx, v.cz], [v.cx - hw, v.cz - hh], [v.cx + hw, v.cz + hh]].map(([x, z]) => { const w = windAt(x, z); return w ? [w.vx, w.vz] : null; });
+  };
+  const stale = (v) => {
+    const g = lastGrid;
+    if (!g || v.mpp !== g.v.mpp || v.w !== g.v.w || v.h !== g.v.h || Math.hypot(v.cx - g.v.cx, v.cz - g.v.cz) / v.mpp >= STREAK.movePx) return true;
+    return probes(g.v).some((w, i) => { const o = g.wind[i]; return !w !== !o || (w && Math.hypot(w[0] - o[0], w[1] - o[1]) >= STREAK.windMs); });
   };
   const want = () => !!cv && !!windAt && !!ready() && !!on() && !!open();
   function fit(v) {
@@ -236,16 +247,15 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   function frame() {
     h = 0;
     if (!want()) { running = false; release(); return; }
-    const t = now(), v = view();
+    const t = time(), v = view();
     if (!v || !(v.w > 0)) { h = raf(frame); return; }
-    const gap = 1000 / (STREAK.fps[tier()] ?? 30);
-    if (t - last < gap - 3) { h = raf(frame); return; }
+    if (last && t < next - 3) { h = raf(frame); return; }
+    next = Math.max(next + 1000 / loopHz(grid.meanSpeed()), t);
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 30; last = t;
     sinceRefresh += dt;
     if (!grid.refreshing && (!grid.ready || sinceRefresh >= STREAK.refreshS)) {   // the grid sleeps while the view and the wind are still
       sinceRefresh = 0;
-      const k = gridKey(v);
-      if (k !== lastGrid || !grid.ready) { lastGrid = k; grid.refresh(v); } else st.sleeps++;
+      if (!grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: probes(v) }; grid.refresh(v); } else st.sleeps++;
     }
     const g0 = now(); if (grid.step(STREAK.sliceMs)) push(gridMs, now() - g0);
     if (grid.usable) {
@@ -290,16 +300,20 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
       if (!want()) { if (h) { caf(h); h = 0; } stopStill(); running = false; stillKey = ''; stillDone = false; release(); return; }
       if (reduced()) { if (h) { caf(h); h = 0; } running = false; still(); return; }
       stopStill(); stillKey = ''; stillDone = false;
-      if (!running) { running = true; last = 0; sinceRefresh = 1e9; st.loops++; h = raf(frame); }
+      if (!running) { running = true; last = 0; next = 0; sinceRefresh = 1e9; st.loops++; h = raf(frame); }
     },
     // the chart's drawn words moved (a name faded in, a pan): a still field is painted again round them; the loop paints every frame anyway
     remask() { if (cv && stillDone && !running && want()) { const v = view(); if (v && v.w > 0) paint(v, true); } },
     get running() { return running; },
     canvas: cv,
     field, grid,
-    stats: () => ({ running, cap: cap(), count: field.count, drawn: st.drawn, maxDrawn: st.maxDrawn, frames: st.frames, loops: st.loops, sleeps: st.sleeps, stills: st.stills, stillSlices: st.stillSlices, masked: st.masked,
+    // the slices' times over the last lastSlices of them (at most 120)
+    stats(lastSlices = 120) {
+      const sl = gridMs.slice(-lastSlices);
+      return { running, cap: cap(), count: field.count, drawn: st.drawn, maxDrawn: st.maxDrawn, frames: st.frames, loops: st.loops, sleeps: st.sleeps, stills: st.stills, stillSlices: st.stillSlices, masked: st.masked,
       streakMs: { last: +(ms.at(-1) ?? 0).toFixed(2), max: +Math.max(0, ...ms).toFixed(2), mean: +(ms.reduce((p, x) => p + x, 0) / Math.max(1, ms.length)).toFixed(3) },
-      windSampleMs: { max: +Math.max(0, ...gridMs).toFixed(2), mean: +(gridMs.reduce((p, x) => p + x, 0) / Math.max(1, gridMs.length)).toFixed(3) }, grid: grid.stats() }),
+      windSampleMs: { max: +Math.max(0, ...sl).toFixed(2), p95: +([...sl].sort((x, y) => x - y)[Math.floor(0.95 * sl.length)] ?? 0).toFixed(2), mean: +(sl.reduce((p, x) => p + x, 0) / Math.max(1, sl.length)).toFixed(3) }, grid: grid.stats() };
+    },
     destroy() { if (h) caf(h); stopStill(); h = 0; running = false; cv?.remove(); },
   };
 }

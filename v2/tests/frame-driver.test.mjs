@@ -78,3 +78,22 @@ test('a frame time reads as text and refuses to be a check', () => {
   assert.throws(() => v < 1.5, /budget/);
   assert.equal(`${frameMs(null)}`, 'n/a');
 });
+
+test('side loops (the chart\'s) run on the same test frames after the main tick, at the same time; caf drops one; live: the display\'s', async () => {
+  const d = createFrameDriver({ test: true, settle: async () => {}, clock: () => 0 });
+  const order = [];
+  let mainT = 0;
+  d.schedule(function tick() { mainT = d.now(); order.push('main'); d.schedule(tick); });
+  let sideN = 0;
+  const side = (t) => { sideN++; order.push(t === mainT && d.side.now() === mainT ? 'side' : 'side?'); d.side.raf(side); };
+  d.side.raf(side);
+  const dropped = d.side.raf(() => order.push('dropped')); d.side.caf(dropped);
+  const r = await d.advance(1);
+  assert.equal(sideN, r.frames, 'one side tick a frame');
+  assert.deepEqual(order.slice(0, 4), ['main', 'side', 'main', 'side']);
+  assert.ok(!order.includes('dropped') && !order.includes('side?'));
+  const ticks = [];
+  const live = createFrameDriver({ settle: async () => {}, raf: (f) => { ticks.push(f); return 7; }, caf: (h) => ticks.push(`caf ${h}`), clock: () => 42 });
+  assert.equal(live.side.raf(() => {}), 7); live.side.caf(7);
+  assert.equal(ticks.at(-1), 'caf 7'); assert.equal(live.side.now(), 42);
+});

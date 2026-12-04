@@ -3,6 +3,37 @@
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
 
+## The chart following the boat (2026-12-04: ui/chart/chartFollow.js, liveChart.js, windStreaks.js, engine/frameDriver.js)
+
+The in-play chart used to redraw and lay its names out on every frame while it followed her, and the Wind row's grid sampled
+640 points every 0.5 s in one slice. Now one policy (`chartFollow.js` `FOLLOW`) decides: between redraws the drawn layer (the
+chart's canvas and the streaks' over it) slides by the view's offset (a CSS translate); a redraw comes when that offset or the
+boat's own motion on screen passes 0.5 px or she turns 0.02 rad, at most 10 and at least 4 times a second; the names keep
+their layout and slide with the map until it has moved 24 px, at most twice a second. The wind grid is sampled again only when
+the view moves 20 px, zooms or resizes, or the wind at its three probes changes 1 m/s, in slices of 0.5 ms; the streaks run at
+20 to 30 Hz by their drift on screen (`loopHz`). The chart's loop and the streaks' run on the page's frame driver
+(`display`), so a page test measures them on the test clock. The chart's labels (the knots, the scale, the title block) are
+sprites: a text draw on the chart's own canvas costs 3 to 7 ms now and then. The host's size is read after a ResizeObserver
+says it changed, the touch policy at most twice a second, the edge pan's only while a pointer is on the map.
+
+Measured with `liveChart.page.mjs`'s follow cases (30 s of test frames at 30 fps under NAV, 5.6 kn, the chart open in play,
+1280 × 720), ABBA at load 8 to 21 on the M5 Pro Mac:
+
+| | Before (game speed 1 · 2) | After (game speed 1 · 2) |
+|---|---|---|
+| Redraws | 900 · 900 | 116 · 117–119 |
+| Name layouts | 900 · 900 | 2 · 3 |
+| Name builds, row builds | 1, 1 | 1, 1 |
+| Chart frame p95 | 1.2–1.3 · 4.3–4.4 ms | 0.5–0.6 · 0.5 ms |
+| Draw p95 | 0.7–0.9 ms | 0.7 ms |
+| Wind samples | 37 760 · 37 760 (59 fields) | 5 760 · 10 880 (9 · 17 fields: gusts) |
+| Longest wind slice | 8.5–9.4 ms | 0.5–0.8 ms |
+| Streak frames | 900 (30 Hz) | 900 (30 Hz at 17–20 kn) |
+| Chart hidden, 10 s | 0 work | 0 work |
+
+A cold sample can still run past its slice: `src/sim/wind.js` builds a lee tile the first time a 5° bin is read in a tile
+(2 to 30 ms for one sample, mostly at the chart's first fill). The page test gates the slices' p95, not their maximum.
+
 ## Look trims from the performance round (2026-11-29: render/night.js, ui/chart/liveChart.js, ui/chart/mapScreen.js)
 
 Three trims the 2026-11-28 round found, each a slight look change. Measured on the M5 Pro Mac, headless Chrome, the built page,

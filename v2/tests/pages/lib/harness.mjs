@@ -13,11 +13,11 @@
 //                                   t.page.evaluate has the same budget, named by the function's first characters, and every
 //                                   other Playwright wait on t.page (click, waitForFunction) times out at STEP_MS
 //   t.wait(ms)                      ms of test time (t.sailFor(ms / 1000)): the frames a fixed wall wait used to hope for
-//   t.pause(ms)                     ms of test time and at least ms of wall time: for what runs on the display's own frames
-//                                   (the chart's loop, its glides and edge pan, CSS) beside what runs on the sim
+//   t.pause(ms)                     ms of test time and at least ms of wall time: for what runs on the wall clock (CSS, timers,
+//                                   the pointer) beside what runs on the test frames (the sim, the chart's loop: frameDriver side)
 //   t.until(pred, arg, { what, within, timeout, step, alsoWall })
 //                                   polls pred in the page; between polls it sails `step` s (0.1 by default) of test time
-//                                   (alsoWall: each step also waits its own wall time, as pause() does: music, CSS, the chart).
+//                                   (alsoWall: each step also waits its own wall time, as pause() does: music, CSS, timers).
 //                                   pred's value comes back through page.evaluate: a function, a DOM node or a service object
 //                                   reads as undefined (falsy), so end a predicate on a boolean (!!x), never on the object itself.
 //                                   within: the test-time budget (s; a sim-paced wait), timeout: the wall budget (ms; loads,

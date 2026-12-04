@@ -24,7 +24,7 @@ import { createFrameUniforms } from './engine/uniforms.js';
 import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
 import { createFrameGraph } from './engine/frame.js';
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
-import { createPacer } from './engine/pacer.js'; import { createFrameDriver } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
+import { createPacer } from './engine/pacer.js'; import { createFrameDriver, useDisplay } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
 import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
@@ -203,6 +203,7 @@ let idleStop = false;
 
 async function boot() {
   const flags = parseV2Flags(location.search);
+  const driver = useDisplay(createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() }));   // ?testclock=1: engine/frameDriver.js; the chart's loops on its frames too
   features.configure({ headless: flags.headless != null, flags });   // the registry reads the page's flags (its aliases) and knows a capture
   // fix(v2) frame look: v1's camera (AgX, v1's noon LUT and sky polariser, v1's day exposure);
   // v1's ?grade=0 | lut | sky (src/core/grade.js gradeMode) drops the LUT, the polariser or both
@@ -2138,7 +2139,6 @@ async function boot() {
   // --- end M4 ---
 
   // --- the live loop: wall dt → fixed steps; the governor fed with the GPU time when it exists, else the frame time ---
-  const driver = createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() });   // ?testclock=1: engine/frameDriver.js
   let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // the page test steps the loop
   stream.active = true; stream.startMs = performance.now() - t0;
   // M3b: the boat's models start after the first frame, beside the terrain's stream (a worker fetches, builds, decodes)

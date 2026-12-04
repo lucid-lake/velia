@@ -12,8 +12,8 @@
 //             open water offer no Sail verb); Sail picked again: Sail's lens
 //   cost      work counts on still frames with her lens: the chart draws, but makes no ground raster and no name sprite (the ink
 //             height reads a draw are printed); the draw's p95 against 1.5 ms is reported (gated with --strict), with one coarse ceiling
-// The page runs on the test clock (lib/harness.mjs); the chart's own loop runs on the display's frames, so its glides are waited
-// for by state (gliding, lens, card), never by a fixed time.
+// The page runs on the test clock (lib/harness.mjs), the chart's own loop on the same frames; its glides are waited for by state
+// (gliding, lens, card), never by a fixed time.
 // Run by `npm run test:pages:v2 -- chartLens` (LAKESHORE_BASE set), or node v2/tests/pages/chartLens.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
 
@@ -109,6 +109,7 @@ if (inPlay) {
   await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null));
   {   // the cost: work counts over 3 s of still frames (the view held, the sim running), then the draw's times
     await chartUntil('cost: the view still', '(s) => !s.gliding');
+    await t.wait(200);   // the chart draws the card's close (its loop runs on the test frames: nothing is drawn between two evaluates)
     const a = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());
     await t.wait(3000);
     const b = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());

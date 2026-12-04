@@ -7,7 +7,7 @@
 // a drag pans (and un-follows the boat; the ⌖ chip, Home or a double-tap re-centres); hover or focus lifts a name and rings its point; a
 // click, a tap or Enter selects it: a small glass card with its name, one line and one action (Sail from here · Set as target · Start nearby and sail here · Anchor
 // here · Start a race here), wired to the page's services. The boat, her track and the wind (one quiet arrow) are drawn over it all.
-// Cost: the dynamic layer under 1.5 ms a frame while open at 1280 × 720 (stats()), nothing while hidden (no frame loop).
+// Cost: the dynamic layer under 1.5 ms a draw at 1280 × 720 (stats()); following her, a few draws a second (chartFollow.js); none hidden.
 //
 // API (Phase 2a; the Phase 2b panel, the entrance zoom-in, the in-game menu's glass and the phone layout build on it):
 //   const chart = createChart({
@@ -45,7 +45,7 @@
 //   chart.setGlass(a)               the ground at opacity a (0.9: the menu over the live lake; the host blurs what is behind, mapScreen.js)
 //   chart.recentre()                follow the boat again (0.4 s glide)
 //   chart.show(on), chart.setMode(mode), chart.setInsets(insets), chart.resize()
-//   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
+//   chart.state, chart.stats(last), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
 import { createNameGround, createCtlKeep, rimOf, routeLinePx, sameGround } from './nameRoom.js';
@@ -63,7 +63,7 @@ import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone 
 import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg, drawTessieTop } from './tessieGlyph.js';
 import { sailGlyphSvg, sloopPath } from './sailGlyph.js';
-import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
+import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
@@ -78,6 +78,8 @@ import { routeLine } from '../routeLine.js';   // the route's line: each leg alo
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
 import { CSS } from './chartCss.js';
+import { display } from '../../engine/frameDriver.js';   // the page's frames: the display's, or the test clock's under ?testclock=1
+import { createFollow, createSlide, watchSize, pctOf } from './chartFollow.js';   // the drawn layer while the view follows: when to redraw, lay out, slide
 import { titleBlock, drawTitleBlock } from './titleBlock.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -105,73 +107,23 @@ const WHITE = Object.freeze([255, 255, 255]), LAKE_INK = Object.freeze({ ink: WH
 const WATER_WORDS = Object.freeze({ planRoute: 'Plan route', addStop: 'Add stop', makeDest: 'Make this the destination', newDest: 'New destination', removeStop: 'Remove stop', endRoute: 'End route', legStop: 'Add stop here', skipTo: 'Skip to this leg', sailHere: 'Sail here', waterTarget: 'Set as target', waypoint: 'Add waypoint', setCourse: 'Sail route', sailRoute: 'Sail route', clearRoute: 'Clear route', clearTarget: 'Clear target' });
 const NOTE_INK = 0.8;   // a sighting's note: quieter than a name (0.92), a pencilled line on the chart
 const HARBOUR_PX = 16;   // the harbour pin's cleat, px (its ring 9.5 px: the birthplace pin's reach and a little more, a phone's too)
-export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, hz: 10, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
+export const CHART_TIMING = Object.freeze({ zoomS: 0.25, glideS: 0.4, focusS: 0.5, sliceMs: 4, tapPx: 6, dblMs: 320, trackMin: 20 });
 
 const RC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;width:18px;height:18px"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 const rgba = (c, a) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0} / ${(+a).toFixed(3)})`;
-const now = () => performance.now();
+const now = () => performance.now();   // a cost's clock (a draw's ms, a slice's budget); the frames' own time is display.now()
 const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
-// the default service calls behind the four actions; mode() reads where the chart is open
-// two track points further apart than she can sail between samples (a point every 1.5 s, thinned to one per 20 m): a jump, not a passage
-export const TRACK_JUMP_M = 250;
-export const trackJump = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > TRACK_JUMP_M;
-
-export function chartActions(services, mode = () => 'play') {
-  const get = (n) => services?.get?.(n) ?? null;
-  const spot = (row, aim) => (row.kind === 'water' || !aim ? { x: row.x, z: row.z } : { ...aim, name: row.name });   // a place: the water by it (its aim)
-  return {
-    async sail(row) {
-      const s = get('birthplace');
-      if (!s) return { ok: false, why: 'unknown' };
-      if (mode() === 'entrance') return s.pick(row.ref) ? { ok: true, picked: row.ref } : { ok: false, why: 'unknown' };
-      return (await s.moveTo(row.ref)) ?? { ok: false, why: 'unknown' };
-    },
-    // the entrance (no boat yet): the start nearest the spot, picked and started as Sail from here; the chart keeps the spot as its one
-    // pending destination, and the map screen runs Sail here to it once she is in play (mapScreen.js takeDest)
-    async startNear(row, aim) {
-      const s = get('birthplace'), b = nearestStart(s?.list?.() ?? [], aim ?? row);
-      if (!b) return { ok: false, why: 'unknown' };
-      const r = await this.sail({ id: `bp-${b.id}`, ref: b.id, kind: 'birthplace' });
-      return r?.ok ? { ...r, ok: true, picked: b.id } : (r ?? { ok: false, why: 'unknown' });
-    },
-    target(row, aim) { const t = get('chartTarget'); return t?.set ? (t.set({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
-    anchor(row, aim) { const t = get('chartTarget'); return t?.anchor ? (t.anchor({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
-    async raceHere(row) { const f = get('raceHere'); return f ? ((await f(row.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // a place race's pin: the page's raceHere(id) → R.racePlace(id)
-    // Tessie's lens: "Dive in here" on a deep start (her way in from the chart, at that start); the boat's card goes back to the boat;
-    async swim(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
-    backToBoat() { const t = get('tessiePlay'); if (!t?.back) return { ok: false, why: 'unknown' }; t.back(); return { ok: true }; },
-    async beTessie(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // play as Tessie: the veil, the boat moved to the flagged pin's water, then you are her there
-    race() { const c = get('chart')?.course; if (!c?.lay) return { ok: false, why: 'unknown' }; c.lay('windward-leeward'); return { ok: true }; },
-    // the open water's card (sail.js's chartTarget: the checks and their plain refusals are its own)
-    // Sail here (the chart's routing, 2026-11-25): the target and the pilot on it at once, the chart left open (sail.js chartTarget.sailHere)
-    sailHere(row, aim) { const t = get('chartTarget'); const p = row.kind === 'water' ? { x: row.x, z: row.z } : { ...aim, name: row.name }; return t?.sailHere ? (t.sailHere(p) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
-    waterTarget(row) { const t = get('chartTarget'); return t?.setWater ? t.setWater({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
-    waypoint(row) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint({ x: row.x, z: row.z }) : { ok: false, why: 'unknown' }; },
-    setCourse() { const t = get('chartTarget'); return t?.setCourse ? t.setCourse() : { ok: false, why: 'unknown' }; },
-    clearRoute() { const t = get('chartTarget'); return t?.clearRoute ? t.clearRoute() : { ok: false, why: 'unknown' }; },
-    // the route, Google-Maps-like (owner, 2026-12-01)
-    planRoute(row, aim) { const t = get('chartTarget'); return t?.planRoute ? t.planRoute(spot(row, aim)) : { ok: false, why: 'unknown' }; },
-    addStop(row, aim) { const t = get('chartTarget'); return t?.addStop ? t.addStop(spot(row, aim)) : { ok: false, why: 'unknown' }; },
-    makeDest(row, aim) { const t = get('chartTarget'); return t?.addWaypoint ? t.addWaypoint(spot(row, aim)) : { ok: false, why: 'unknown' }; },
-    newDest(row, aim) { const t = get('chartTarget'); return t?.newDestination ? t.newDestination(spot(row, aim)) : { ok: false, why: 'unknown' }; },
-    removeStop(row) { const t = get('chartTarget'); return t?.removeStop ? t.removeStop(row.index) : { ok: false, why: 'unknown' }; },
-    endRoute() { const t = get('chartTarget'); return t?.endRoute ? t.endRoute() : { ok: false, why: 'unknown' }; },
-    legStop(row) { const t = get('chartTarget'); return t?.addStop ? t.addStop({ x: row.x, z: row.z }, row.index) : { ok: false, why: 'unknown' }; },
-    skipTo(row) { const t = get('chartTarget'); return t?.skipTo ? t.skipTo(row.index) : { ok: false, why: 'unknown' }; },
-    sailRoute() { const t = get('chartTarget'); return t?.sailRoute ? t.sailRoute() : { ok: false, why: 'unknown' }; },
-    clearTarget() { const t = get('chartTarget'); return t?.clearTarget ? t.clearTarget() : { ok: false, why: 'unknown' }; },
-  };
-}
-
+export { chartActions, TRACK_JUMP_M, trackJump } from './chartActions.js';   // the default service calls behind the actions; her track's jumps
+import { chartActions, trackJump } from './chartActions.js';
 
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
   touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false, panKeys = () => true } = {}) {
   if (!el) throw new Error('createChart: an el is needed');
   let touchReads = 0;
-  const touch = () => { touchReads++; return touchRead(); };   // counted: a draw reads it once at most (stats().touchReadsMax, a work count)
+  const touch = () => { touchReads++; return touchRead(); };   // counted: a frame reads it once at most (stats().touchReadsMax, a work count)
   ensureTokens();
   if (!document.getElementById('lk-livechart-css')) { const st = document.createElement('style'); st.id = 'lk-livechart-css'; st.textContent = CSS + ROUTE_CSS; document.head.appendChild(st); }
   el.classList.add('lkc');
@@ -210,14 +162,26 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let W = 0, H = 0, dpr = 1;
   let view = { cx: 700, cz: -500, mpp: 6.5 }, following = S.follow, anim = null, dirty = true;
   const visView = () => chartView({ ...view, w: W, h: H });
+  const sized = watchSize(el);   // the host's size read only after it changed
   function layout() {
-    const w = el.clientWidth || 1, h = el.clientHeight || 1, d = Math.min(2, globalThis.devicePixelRatio || 1);
+    const d = Math.min(2, globalThis.devicePixelRatio || 1);
+    if (sized.fresh() && d === dpr) return false;
+    const w = el.clientWidth || 1, h = el.clientHeight || 1;
+    sized.read();
     if (w === W && h === H && d === dpr) return false;
     W = w; H = h; dpr = d; touchAt = -Infinity; cv.width = Math.round(w * d); cv.height = Math.round(h * d); sprites.clear(); dirty = true;
     view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     return true;
   }
   const sprites = new Map();
+  // a short haloed label from its sprite (nameSprite.js labelSprite; kept apart from the names'), its baseline at (x, y); o: its look, align
+  const labels = new Map();
+  function stamp(g, t, k, o, x, y) {
+    const key = `${t}|${JSON.stringify(o)}|${k.ink}|${k.halo}|${dpr}`; if (labels.size > 64 && !labels.has(key)) labels.clear();
+    const s = labels.get(key) ?? labels.set(key, labelSprite(t, { haloA: GROUND_INK.haloA, ...o, ink: k.ink, halo: k.halo, dpr })).get(key);
+    if (g) g.drawImage(s.cv, x - (o.align === 'center' ? s.w / 2 : o.align === 'right' ? s.w - s.pad : s.pad), y - s.pad - o.size, s.w, s.h);
+    return s.tw;
+  }
   let glass = 1;   // glass: the ground's opacity (1 opaque; 0.9 over the live lake,: the host blurs what is behind)
   function setViewNow(v, { user = false } = {}) {
     view = clampView(v, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true;
@@ -228,12 +192,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function glide(v, s = CHART_TIMING.zoomS, smoothing = null) {
     const to = clampView(v, { w: W, h: H, size, insets: freeIns(), pan: PAN });
     if (reduced() || s <= 0 || !W) { setViewNow(to); anim = null; return; }
-    anim = { from: { ...view }, to, t0: now(), dur: s * 1000, smoothing };
+    anim = { from: { ...view }, to, t0: display.now(), dur: s * 1000, smoothing };
     dirty = true;
   }
   function stepAnim() {
     if (!anim) return false;
-    const k = ease(clamp((now() - anim.t0) / anim.dur, 0, 1)), f = anim.from, t = anim.to;
+    const k = ease(clamp((display.now() - anim.t0) / anim.dur, 0, 1)), f = anim.from, t = anim.to;
     // zoom in log space, the centre so the zoom's own fixed point stays (a plain lerp of both reads well at these spans)
     const mpp = Math.exp(Math.log(f.mpp) + (Math.log(t.mpp) - Math.log(f.mpp)) * k);
     view = clampView({ cx: f.cx + (t.cx - f.cx) * k, cz: f.cz + (t.cz - f.cz) * k, mpp }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
@@ -464,7 +428,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { rowBuilds: 0, nameBuilds: 0, layouts: 0, draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0, sprites: 0 };   // work counts: inkSamples (height reads), sprites (made); smoothing: the ground raster's filtering
+  // work counts: inkSamples (height reads), sprites (made), slides (the drawn layer moved, no draw); smoothing: the ground raster's filtering
+  const stats = { rowBuilds: 0, nameBuilds: 0, layouts: 0, draws: 0, groundDraws: 0, frames: 0, slides: 0, frameMs: [], ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0, sprites: 0 };
   const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
   inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); inkVer++; };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
@@ -478,8 +443,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   const P = [0, 0];
   // touch() is a live feature read (features.js publishes every policy on each call: 0.1 ms or more under load; about 80 reads a draw
-  // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
-  // the names' sizes, sprite keys, classes and the boat use that one answer
+  // pushed the draw past 1.5 ms). The frame reads it at most twice a second, outside the draw (and at once after show or a resize:
+  // touchAt = -Infinity); the names' sizes, sprite keys, classes, the boat and the edge pan use that one answer
   let touchNow = false, touchAt = -Infinity;
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}|${hintEl.textContent.length}`);   // no name under the controls
   const pinS = () => startPinSize(touchNow);   // a start's pin now: 22 px tall on a pointer, 26 on a finger
@@ -664,11 +629,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   // a list of boxes or points as one number (a layout's key: the room the names keep clear of)
   const sig = (bs) => { let k = bs.length; for (const b of bs) for (let i = 0; i < b.length; i++) k = (k * 31 + Math.round(b[i] * 2)) | 0; return k; };
-  let layoutKey = '', layout0 = [];
-  let lastT = now();
+  let layoutKey = '', layoutFix = '', layout0 = [];
+  const follow = createFollow();
+  let lastT = display.now();
   function draw(dt, t0 = now()) {
-    const v = visView(), g = cv.getContext('2d'), reads0 = touchReads;
-    if (t0 - touchAt >= 500) { touchNow = !!touch(); touchAt = t0; if (shown) showHint(touchNow); }
+    const v = visView(), g = cv.getContext('2d');
     // the inks: the cream on a navy disc or edge (the pins, the route, the track: drawn the same on any ground); the names, the soundings,
     // the wind and the scale in the ink their ground picks (inkFor*), each on an outline of the other; the amber for a lit state
     const ink = CREAM, amber = TOKENS.amber, bg = NAVY;
@@ -772,13 +737,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // left: past the panel; clear: a land name on land, a water name on water
     // laid out again only when the view, the names or the room they keep clear of change (stats().layouts); a still frame reuses it
     const lines = routeLinePx(v, line), room = `${sig(keep)}|${lines.map(sig).join()}`;
-    const layKey = `${nameKey}|${v.cx}|${v.cz}|${mpp}|${W}|${H}|${ins.left}|${mc}|${dpr}|${inkVer}|${!!live}|${room}`;
-    if (layKey !== layoutKey) {
-      layoutKey = layKey; stats.layouts++;
+    // following, the names slide with the map until it has moved far enough (chartFollow.js); a change in what else they depend on lays them out
+    const fix = `${nameKey}|${mpp}|${W}|${H}|${ins.left}|${mc}|${dpr}|${inkVer}|${!!live}|${keep.length}|${lines.length}`;
+    const layKey = `${fix}|${v.cx}|${v.cz}|${room}`, sliding = following && !anim && fix === layoutFix, tf = display.now();
+    if (sliding ? follow.layoutDue(v, tf) : layKey !== layoutKey) {
+      layoutKey = layKey; layoutFix = fix; follow.laidOut(v, tf); stats.layouts++;
       layout0 = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz, lines,
         clear: heightAt && Object.assign(onLand(layoutHeight, v), { same: (b, pad) => sameGround(layoutHeight, v, b, pad) }), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
     }
-    const lay = layout0.map((L) => ({ ...L }));   // route.rest hides a minor name under a leg's label: on this frame's copy
+    const [sx, sy] = sliding ? follow.shift(v) : [0, 0];
+    const lay = layout0.map((L) => ({ ...L, x: L.x - sx, y: L.y - sy }));   // route.rest hides a minor name under a leg's label: on this frame's copy
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
     // the soundings (the closest zoom, or Depth's ring tier at B): numerals never under a name or a point (sailorLayer.js)
     sailor.stamp(g, v, W, H, mpp, { keep, lay, nById, closest: classVisible('C', mpp, mc) && !touchNow, out: wm });
@@ -841,27 +809,24 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.beginPath(); g.moveTo(bx, by); g.lineTo(hx, hy); g.moveTo(hx + ux * 4.5 + px * 3.2, hy + uy * 4.5 + py * 3.2); g.lineTo(hx, hy); g.lineTo(hx + ux * 4.5 - px * 3.2, hy + uy * 4.5 - py * 3.2);
       const k = inkOver([[ax - 8, ay - 8], [ax + 8, ay + 8], [ax + 28, ay], [ax + 48, ay]], v);
       g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.5; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.5; g.stroke();
-      g.font = `500 13px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; const kt = `${Math.round(wind.kn)} kn`;
-      g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(kt, ax + 18, ay + 0.5); g.fillStyle = rgba(k.ink, 0.95); g.fillText(kt, ax + 18, ay + 0.5);
+      stamp(g, `${Math.round(wind.kn)} kn`, k, { size: 13, base: 'middle' }, ax + 18, ay + 0.5);
     }
     // the scale in nautical miles and north, bottom-right
     {
       const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
       const line = () => { g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.2; g.stroke(); };
-      const text = (t, x, ty) => { g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(t, x, ty); g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, x, ty); };
+      const text = (t, x, ty, align = 'center') => stamp(g, t, k, { size: 11, align }, x, ty);
       // the bar with ticks at 0, half and the end; '0' under its left end, the length under its right (11 px)
       g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); g.moveTo((x0 + x1) / 2, y); g.lineTo((x0 + x1) / 2, y - 3); line();
-      g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      text('0', x0, y + 13); g.textAlign = 'right'; text(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x1 + 6, y + 13); g.textAlign = 'center';
+      text('0', x0, y + 13); text(`${nm === 0.25 ? '¼' : nm === 0.5 ? '½' : nm} nm`, x1 + 6, y + 13, 'right');
       // north: a half-filled arrow (the compass rose's hand), the N above it
       const ny = y + 2, tip = [nx, ny - 14], bl = [nx - 4.5, ny], br = [nx + 4.5, ny], nt = [nx, ny - 4.5];
       g.beginPath(); g.moveTo(...tip); g.lineTo(...bl); g.lineTo(...nt); g.lineTo(...br); g.closePath(); line();
       g.beginPath(); g.moveTo(...tip); g.lineTo(...bl); g.lineTo(...nt); g.closePath(); g.fillStyle = rgba(k.ink, 0.92); g.fill();
       text('N', nx, ny - 17);
     }
-    if (showTitle()) drawTitleBlock(g, titleBlock(ins, W, H), inkOver, v, rgba);   // the chart's own title block: depth unit and datum, the data's credit
+    if (showTitle()) drawTitleBlock(titleBlock(ins, W, H), inkOver, v, (t, k, o, x, y) => stamp(g, t, k, o, x, y), (t, o) => stamp(null, t, INK_DARK, o));   // the chart's own title block: depth unit and datum, the data's credit
     const ms = now() - t0;
-    stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
     stats.draws++; stats.ms.push(ms); if (stats.ms.length > 300) stats.ms.shift(); stats.max = Math.max(stats.max, ms);
     return fading || poiFading;
   }
@@ -1132,8 +1097,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); hideHint(); }
     else { delete el.dataset.edge; cv.style.cursor = ''; }
   }
-  function stepEdge(dt) {
-    const on = shown && !destroyed && !!edgePan() && !touch() && W > 0;
+  function stepEdge(dt) {   // the edge pan's policy (a live feature read) only while a pointer is on the map or gone out past an edge
+    const on = shown && !destroyed && W > 0 && !!(ptrAt || ptrOut || ptrWest) && !!edgePan() && !touchNow;
     const v = edge.step(dt, { x: ptrAt?.x ?? null, y: ptrAt?.y ?? null, out: ptrOut ?? (ptrWest && !ptrAt ? { sx: -1, sy: 0 } : null), w: W - ins.right, h: H, left: ins.left, held: !!press || !!pinch, on });
     if (!v.dir) { setEdge(null); return; }
     const before = view;
@@ -1155,23 +1120,31 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
 
   // ---- the frame loop: only while shown ----
-  let shown = false, raf = 0, since = 1;
+  let shown = false, raf = 0;
   function frame() {
     raf = 0;
     if (!shown || destroyed) return;
-    const t = now(), dt = Math.min(0.1, (t - lastT) / 1000); lastT = t; since += dt;
+    const t0 = now(), t = display.now(), dt = Math.min(0.1, (t - lastT) / 1000), reads0 = touchReads; lastT = t;
     if (layout()) placeCard();
+    if (t0 - touchAt >= 500) { touchNow = !!touch(); touchAt = t0; showHint(touchNow); }
     loadImg(); wantSheets(); bakeLive(); windSync(); farStep(); stepIslands();
     const animating = stepAnim();
     stepEdge(dt);
     stepKeys(dt);
-    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) { view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; } }
+    if (following && !animating && !press && !pinch) { const f = followTarget(); if (f && (Math.abs(f.cx - view.cx) > 0.01 || Math.abs(f.cz - view.cz) > 0.01)) view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); }
     const rcWant = !following && !!who();
     if (rc.hidden === rcWant) rc.hidden = !rcWant;
-    if (dirty || animating || fadingNow || (who() && since >= 1 / CHART_TIMING.hz)) { since = 0; dirty = false; const t0 = now(); refreshRows(false); fadingNow = draw(dt, t0); placeCard(); }   // the frame's whole cost (the points, the draw) in stats()
+    // a redraw when something changed or the view or the mark moved on screen (chartFollow.js); between, the drawn layer slides
+    const mark = who();
+    if (dirty || animating || fadingNow || ((following || mark) && follow.drawDue(view, mark, t))) {
+      dirty = false; refreshRows(false); fadingNow = draw(dt); placeCard(); follow.drew(view, mark, t); slide(null);
+    } else if (slide(follow.offset(view))) stats.slides++;
     if (t - tintAt >= CTL_TINT_MS) tintCtl(t);
-    raf = requestAnimationFrame(frame);
+    stats.touchMax = Math.max(stats.touchMax, touchReads - reads0); stats.touchSum += touchReads - reads0;
+    stats.frames++; stats.frameMs.push(now() - t0); if (stats.frameMs.length > 300) stats.frameMs.shift();
+    raf = display.raf(frame);
   }
+  const slide = createSlide(() => [cv, windOv?.canvas]);   // the drawn layer: the chart's canvas and the streaks' over it
   // ---- the controls' tint: land or water under each round button (the chart's depth source, a few reads), at most every
   // CTL_TINT_MS and only when the view or the column moved; never inside the draw ----
   const CTL_TINT_MS = 200;
@@ -1195,7 +1168,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     return ctlPts;
   }
-  function tintCtl(t = now(), force = false) {
+  function tintCtl(t = display.now(), force = false) {
     tintAt = t;
     const pts = ctlCentres();
     const key = `${view.cx.toFixed(1)}|${view.cz.toFixed(1)}|${view.mpp.toFixed(3)}|${ctlPosKey}`;
@@ -1221,16 +1194,16 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     shown = on; keyPan.clear();
     uxApi?.show(on); windSync();
     if (on) {
-      lastT = now(); touchAt = -Infinity; layout(); refreshRows();
+      lastT = display.now(); touchAt = -Infinity; sized.stale(); layout(); refreshRows();
       if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); }
-      dirty = true; tintAt = -Infinity; tintKey = ''; ctlPosKey = ''; raf = requestAnimationFrame(frame); showHint();
-    } else { hintEl.removeAttribute('data-on'); if (raf) cancelAnimationFrame(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
+      dirty = true; tintAt = -Infinity; tintKey = ''; ctlPosKey = ''; raf = display.raf(frame); showHint();
+    } else { hintEl.removeAttribute('data-on'); if (raf) display.caf(raf); raf = 0; closeCard(); setHover(null); focusId = null; press = null; pinch = null; fingers.clear(); ptrAt = null; ptrOut = null; edge.reset(); setEdge(null); }
   }
 
   // the usage line: on screen the whole time the map is open, never faded; in play with Sail here on, the line that teaches the click comes first
   const HINT_DESK = 'Scroll to zoom \u00b7 drag or W A S D to move', HINT_TOUCH = 'Pinch to zoom \u00b7 drag to move';
   const hideHint = () => {};   // the usage line stays: only the map closing hides it
-  function showHint(t = touch()) {   // t: the draw's own touch answer (one read a draw)
+  function showHint(t = touch()) {   // t: the frame's own touch answer (one read a frame)
     const sail = curMode === 'play' && sailHereOn();
     const text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;
     if (hintEl.textContent !== text) hintEl.textContent = text;
@@ -1260,9 +1233,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       closeCard: () => closeCard() }, ux);
     uxApi.setLens?.(lens.id);
     uxApi.setInset(ins.left);
-    windOv = createWindStreaks({ el, after: cv, view: () => (W > 0 ? { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H } : null), water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
+    const drawnView = () => { const a = follow.drawn ?? view; return W > 0 ? { cx: a.cx, cz: a.cz, mpp: a.mpp, w: W, h: H } : null; };   // the streaks paint in the drawn layer's view: they slide with it
+    windOv = createWindStreaks({ el, after: cv, view: drawnView, water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
       windAt: (x, z) => { const f = src('windAt', null); return f ? f(x, z) : null; }, ready: () => !!src('windAt', null),
-      tier: () => feature('chartStreaks').tier, on: () => !!uxApi?.sailor?.wind, open: () => shown && size !== 'play', reduced: () => !!reduced() });
+      tier: () => feature('chartStreaks').tier, on: () => !!uxApi?.sailor?.wind, open: () => shown && size !== 'play', reduced: () => !!reduced(),
+      time: () => display.now(), raf: (f) => display.raf(f), caf: (h) => display.caf(h) });
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
   refreshRows();
@@ -1306,7 +1281,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     setSize(s) { size = s; S = SIZES[s] ?? SIZES.play; view = clampView(view, { w: W, h: H, size, insets: freeIns(), pan: PAN }); dirty = true; },
     setInsets(o = {}) { ins = { ...ins, ...o }; uxApi?.setInset(ins.left); dirty = true; },   range() { return zoomRange(W, H, size, undefined, freeIns(), PAN); },   // range: the zoom range held to the ground drawn
     get ux() { return uxApi; },
-    resize() { layout(); placeCard(); dirty = true; },
+    resize() { sized.stale(); layout(); placeCard(); dirty = true; },
     runAction: (id) => runAction(rowById(id) ?? rowById(selId)),
     // what the map shows that the boat's words must not cover: each shown name's box and each point's mark, in client px [x0, y0, x1, y1]
     // (built only when asked: the map boat's layer reads it a frame, the draw never does)
@@ -1335,15 +1310,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns(), PAN),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
-    stats() {
-      const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-      return { navLine: drawn.navLine, routeLine: drawn.routeLine, rowBuilds: stats.rowBuilds, nameBuilds: stats.nameBuilds, layouts: stats.layouts, islands: islands().length, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
-        inkSamples: stats.inkSamples, sprites: stats.sprites, stations: stats.stations, wind: windOv?.stats() ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
+    stats(last = 300, slices = 120) {   // the draws' times over the last `last` draws (at most 300), the frames' over the last 300, the wind's last `slices`
+      const ms = stats.ms.slice(-last), a = [...ms].sort((x, y) => x - y), pct = (p) => pctOf(ms, p);
+      return { navLine: drawn.navLine, routeLine: drawn.routeLine, rowBuilds: stats.rowBuilds, nameBuilds: stats.nameBuilds, layouts: stats.layouts, islands: islands().length, draws: stats.draws, groundDraws: stats.groundDraws, frames: stats.frames, slides: stats.slides, frameMsP95: +pctOf(stats.frameMs, 0.95).toFixed(3), drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
+        inkSamples: stats.inkSamples, sprites: stats.sprites, stations: stats.stations, wind: windOv?.stats(slices) ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
       destroyed = true; show(false);
       el.removeEventListener('keydown', onKey); panCtl.detach(); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
-      clearInterval(uxTimer); windOv?.destroy(); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); route.destroy(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
+      clearInterval(uxTimer); sized.stop(); windOv?.destroy(); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); route.destroy(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };
   return api;

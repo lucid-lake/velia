@@ -16,9 +16,9 @@
 //             no list in the menu card; a pin's card removes its stop; Space on the pill's focused Sail route sails it (the map keeps its
 //             keys off the pill); the pill's Clear clears it; on land both refuse
 //   phone     the same switch (44 px wide) in the same place; a choice works
-// Every page runs on the test clock (lib/harness.mjs). A wait is test time and at least as much wall time (pause): the chart's
-// own loop (its glides, the edge pan, the flashes) runs on the display's frames, the boat on the test clock. A sim-paced wait
-// (the short sail, NAV) is bounded in test time. Frame gaps are reported, not gated (budget); the far ground is counted in frames.
+// Every page runs on the test clock (lib/harness.mjs), the chart's own loop (its glides, the edge pan) on the same frames. A wait is
+// test time and at least as much wall time (pause: CSS and the flashes' timers). A sim-paced wait (the short sail, NAV) is bounded in
+// test time. Frame times are reported, not gated (budget); the far ground is counted in frames.
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
 import { pickMode } from './pick.mjs';
 import { mkdirSync } from 'node:fs';
@@ -35,6 +35,14 @@ const T = new WeakMap();   // page → its harness page
 const wait = (page, ms) => T.get(page).pause(ms);
 // a page wait on the test clock: pred holds within `within` s of test time (the sim) and the step's wall budget (loads)
 const until = (page, what, pred, arg = null, within = 30) => T.get(page).until(pred, arg, { what, within });
+// the pointer moved in steps with a test frame after each, as a hand moves over a running display (the chart's loop, and its edge
+// pan's arming, step on the test frames: a move with no frame between its steps would reach the chart as one jump)
+const mouseAt = new WeakMap();
+const glideMouse = async (page, x, y, steps = 1) => {
+  const [x0, y0] = mouseAt.get(page) ?? [x, y];
+  for (let i = 1; i <= steps; i++) { await page.mouse.move(x0 + ((x - x0) * i) / steps, y0 + ((y - y0) * i) / steps); await T.get(page).sailFor(1 / 30); }
+  mouseAt.set(page, [x, y]);
+};
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
 // ready: the home card, built, and the cold load's hold lifted (ui/loadWords.js: the card stays hidden under the still, the facts
@@ -245,23 +253,23 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   s = await lc(page);
   const v0 = s.view, panelR = s.insets.left;
   check(Math.abs(panelR - 300) < 2, `panel: the narrow 300 px at 1280 px (${panelR})`);
-  await page.mouse.move(800, 360, { steps: 3 }); await page.mouse.move(200, 380, { steps: 6 }); await wait(page, 1000); s = await lc(page);
+  await glideMouse(page, 800, 360, 3); await glideMouse(page, 200, 380, 6); await wait(page, 1000); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: crossing the west band to the panel moves nothing (${JSON.stringify(s.edge)}; moved ${(s.view.cx - v0.cx).toFixed(1)} m)`);
   await shot(page, 'edge-1-to-the-panel-no-scroll');
   const chip = await page.evaluate(() => { const r = document.querySelector('.lk-livechart .lkc-lsw').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(chip.x, chip.y, { steps: 6 }); await wait(page, 1000); s = await lc(page);
+  await glideMouse(page, 800, 360, 4); await glideMouse(page, chip.x, chip.y, 6); await wait(page, 1000); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cx - v0.cx) < 0.01 && Math.abs(s.view.cz - v0.cz) < 0.01, `edge: over the layers switch near the right edge the map stays (${JSON.stringify(s.edge)})`);
-  await page.mouse.move(800, 360, { steps: 4 }); await page.mouse.move(1278, 360, { steps: 6 }); await wait(page, 60); s = await lc(page);
+  await glideMouse(page, 800, 360, 4); await glideMouse(page, 1278, 360, 6); await wait(page, 60); s = await lc(page);
   const passing = s.view.cx - v0.cx;
   await wait(page, 440); s = await lc(page);
   const moving = s.edge.dir, chevron = /^url\("data:image\/svg\+xml/.test(await cursorCss(page));
   await wait(page, 600); s = await lc(page);   // the whole bay's view reaches the paper's east edge soon: there it stops and the cue goes
   check(moving === 'e' && s.view.cx - v0.cx > 50 && Math.abs(passing) < 0.01, `edge: at the right edge the map moves east after the delay (still at 0.06 s: ${passing.toFixed(1)} m; then ${(s.view.cx - v0.cx).toFixed(0)} m, ${moving})`);
   check(chevron, 'edge: the chevron cursor while it moves');
-  await page.mouse.move(800, 360, { steps: 3 }); await wait(page, 120); s = await lc(page);
+  await glideMouse(page, 800, 360, 3); await wait(page, 120); s = await lc(page);
   const vStop = s.view.cx; await wait(page, 300); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cx - vStop) < 0.01 && await cursorCss(page) === 'crosshair', 'edge: back on the middle it stops at once, the crosshair again');
-  await page.mouse.down(); await page.mouse.move(980, 360, { steps: 5 });
+  await page.mouse.down(); await glideMouse(page, 980, 360, 5);
   check(await cursorCss(page) === 'grabbing', `cursor: the hand only while a drag holds the map (${await cursorCss(page)})`);
   await page.mouse.up(); await wait(page, 200);
   check(await cursorCss(page) === 'crosshair', 'cursor: back to the crosshair on release');
@@ -280,12 +288,12 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 700);
 
   // the west band, just right of the always-open panel: resting there moves the map west, like the other edges
-  await page.mouse.move(700, 400, { steps: 4 }); await wait(page, 200); s = await lc(page);
+  await glideMouse(page, 700, 400, 4); await wait(page, 200); s = await lc(page);
   const vL = s.view, west = s.insets.left + 6;
-  await page.mouse.move(west, 410, { steps: 6 }); await wait(page, 1100); s = await lc(page);
+  await glideMouse(page, west, 410, 6); await wait(page, 1100); s = await lc(page);
   check(s.edge.dir === 'w' && vL.cx - s.view.cx > 50 && s.insets.left >= 298, `edge: resting at the panel's edge (x ${west}) moves the map west; the panel stays (${(vL.cx - s.view.cx).toFixed(0)} m, ${s.edge.dir})`);
   await shot(page, 'edge-2-west-band-scrolling');
-  await page.mouse.move(160, 450, { steps: 3 }); await wait(page, 300); s = await lc(page);
+  await glideMouse(page, 160, 450, 3); await wait(page, 300); s = await lc(page);
   const vP = s.view.cx; await wait(page, 300); s = await lc(page);
   check(!s.edge.dir && Math.abs(s.view.cx - vP) < 0.01, 'edge: onto the panel it stops at once');
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ mpp: 3.2, animate: false }); c.recentre(); }); await wait(page, 700);
@@ -552,15 +560,16 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
 }
 // ---------------- zooming out on a first load: the far ground is in before the view gets there, faded in, no wait and no hard pop ----------------
 {
+  // the zoom over 3.5 s of test frames (the chart's loop runs on them): each mark's first frame and its time; each frame's wall time
   const zoomOut = (page) => page.evaluate(async () => {
-    const c = window.__velia.m4.ui.services.get('liveChart'), far0 = c.state.wide.far, out = { gaps: [], ev: [], far0 };
-    const t0 = performance.now(); let last = t0, stop = false;
-    const loop = (t) => { out.gaps.push(t - last); last = t; if (!stop) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    const c = window.__velia.m4.ui.services.get('liveChart'), far0 = c.state.wide.far, out = { gaps: [], far0 }, step = 1 / 30;
     c.setView({ center: { x: 4600, z: -14050 }, mpp: 1000, animate: true, duration: 0.6 });
-    const seen = {}, mark = (k) => { if (!(k in seen)) seen[k] = { ms: Math.round(performance.now() - t0), frame: out.gaps.length }; };
-    const iv = setInterval(() => { const s = c.state; if (s.view.mpp > 50) mark('widest'); if (s.wide.drawn) mark('farDrawn'); if (s.wide.far.fade >= 1) mark('faded'); }, 8);
-    await new Promise((r) => setTimeout(r, 3500)); stop = true; clearInterval(iv);
-    const g = out.gaps.slice(2); out.seen = seen; out.over50 = g.filter((x) => x > 50).length; out.max = Math.max(...g); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
+    const seen = {}, mark = (k, frame) => { if (!(k in seen)) seen[k] = { ms: Math.round(frame * step * 1000), frame }; };
+    for (let frame = 1; frame <= 105; frame++) {
+      const w0 = performance.now(); await window.__velia.advance(step); out.gaps.push(performance.now() - w0);
+      const s = c.state; if (s.view.mpp > 50) mark('widest', frame); if (s.wide.drawn) mark('farDrawn', frame); if (s.wide.far.fade >= 1) mark('faded', frame);
+    }
+    out.seen = seen; out.over50 = out.gaps.filter((x) => x > 50).length; out.max = Math.max(...out.gaps); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
     return out;
   });
   const a = await open({ viewport: { width: 1280, height: 720 } }, Q);

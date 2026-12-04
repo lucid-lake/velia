@@ -24,8 +24,8 @@ removes all three.
 2. Each `waitForTimeout(ms)` becomes one of:
    - `t.wait(ms)`: test time. Use it for anything that runs on the sim (the boat, the crew, the flat controls' timers, the
      race clock, the pilot).
-   - `t.pause(ms)`: test time and at least the same wall time. Use it where the display's own frames matter too: the chart's
-     loop (its glides, edge pan, flashes), CSS transitions.
+   - `t.pause(ms)`: test time and at least the same wall time. Use it where the wall clock matters too: CSS transitions,
+     `setTimeout` timers (the chart's flashes), the pointer.
    - Better, a `t.until(pred, arg, { what, within })` on the state you wanted.
 3. Each `waitForFunction` becomes `t.until(pred, arg, { what, within, timeout })`. `within` is the test-time budget (seconds of
    sim), `timeout` the wall budget (ms; loads, module imports). A wait the page cannot go on without throws. An optional one is
@@ -56,8 +56,9 @@ pilot's way out), `beaconTarget`, `tessieRpg`, `regatta`, `cruise`. When the las
 
 ## Limits
 
-- The test clock steps the main loop only. The chart's own loop, CSS and `setTimeout` timers still run on wall time; wait on
-  their state, or use `pause`.
+- The test clock steps the main loop and the side loops that read `display` (`v2/engine/frameDriver.js`: the live chart's and
+  its wind streaks'), each side tick after the main tick of the frame. CSS, `setTimeout` timers and the other UI loops (the
+  map's boat layer, the cursor's reading) still run on wall time; wait on their state, or use `pause`.
 - A frame is 1/30 s. At a game speed over 2.5 (a Regatta at `speed=6`) a frame meets the sim clock's 10-step cap and loses
   sim time, as a 30 fps display would.
 - `?filmui=1` (the goldens' live UI frames) keeps its own `filmFrame(dt)` on Playwright's fake clock.
