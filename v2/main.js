@@ -8,7 +8,7 @@
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice } from './engine/device.js';
-import { fail, startStage } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
+import { fail, startStage, saveResume as saveResumeKeys } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
@@ -24,7 +24,7 @@ import { createFrameUniforms } from './engine/uniforms.js';
 import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
 import { createFrameGraph } from './engine/frame.js';
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
-import { createPacer } from './engine/pacer.js';   // perf(v2) phone 30 fps: the frame limiter
+import { createPacer } from './engine/pacer.js'; import { createFrameDriver } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
 import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
@@ -2138,7 +2138,8 @@ async function boot() {
   // --- end M4 ---
 
   // --- the live loop: wall dt → fixed steps; the governor fed with the GPU time when it exists, else the frame time ---
-  let prev = performance.now();
+  const driver = createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() });   // ?testclock=1: engine/frameDriver.js
+  let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // the page test steps the loop
   stream.active = true; stream.startMs = performance.now() - t0;
   // M3b: the boat's models start after the first frame, beside the terrain's stream (a worker fetches, builds, decodes)
   // perf/v2-phone-load: both after the cockpit's asset (cockpitGate above)
@@ -2171,7 +2172,7 @@ async function boot() {
   let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
   const frame = (ts) => {
     if (pacer && !pacer.due(ts ?? performance.now())) return false;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames); false: a skipped callback, neutral to the guard's count
-    const now = performance.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
+    const now = driver.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)
@@ -2224,21 +2225,15 @@ async function boot() {
   // the loop's end (the device lost after the first frame, or frames that keep throwing: engine/plugins.js guardFrames): the sound
   // muted, the pick, mode and hour saved through the start's reload keys (PICK_KEY, ENTER_KEY), then the 'failed' card; a reload
   // comes back at the same pick (or in the same mode) and hour
-  const saveResume = () => {
-    const mode = modes.current, hour = clock?.hour ?? null;
-    if (mode === CRUISE.id || isRace(mode)) { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour })); return; }
-    const pick = birthplaces?.current;
-    if (typeof pick !== 'string') return;
-    let weather = null, wind = null;
-    try { weather = wx?.current?.() ?? null; } catch { /* none */ }
-    try { wind = windField.level ?? null; } catch { /* none */ }
-    sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go: null, hour, weather, wind, as: null }));
-  };
-  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why, kind) => {
+  const saveResume = () => saveResumeKeys(sessionStorage, { pickKey: PICK_KEY, enterKey: ENTER_KEY, mode: modes.current,
+    whole: modes.current === CRUISE.id || isRace(modes.current), hour: clock?.hour ?? null, pick: birthplaces?.current,
+    weather: () => wx?.current?.() ?? null, wind: () => windField.level ?? null });
+
+  frames = guardFrames({ frame, schedule: driver.schedule, errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
     fail({ stage: 'frame', kind, err: why, save: saveResume });   // 'frame' (throwing frames) or 'lost': the failed card, the voyage saved
   } });
-  requestAnimationFrame(frames.tick);
+  driver.schedule(frames.tick);
 }
 
 boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); fail({ stage: startStage(), kind: 'error', err: e }); });   // the stage still open, the error itself

@@ -195,7 +195,7 @@ The ones used most (all in `tools/`):
 | `node tools/capture.mjs --app v2 --name <n> --hour <h> --cam A` | a headless WebGPU capture: a PNG and a stats JSON |
 | `node tools/diff.mjs --a <png> --b <png>` | the share of pixels that differ between two captures |
 | `npm run goldens:v2` (`tools/goldens.mjs`) | the golden frames: capture each, diff it, a contact sheet of failures |
-| `npm run test:pages:v2` (`tools/test_pages.mjs`) | the page tests on a private Vite (`-- --strict` makes the budgets fail too) |
+| `npm run test:pages:v2` (`tools/test_pages.mjs`) | the page tests on a private Vite (`-- --strict` makes the budgets fail too); new and moved files run on the test clock (`v2/notes/page-harness.md`) |
 | `bash tools/gate.sh` | the local gate set in one command, one line of result |
 | `node tools/chunk_report.mjs` | the built page's chunk graph and the first paint's bytes |
 

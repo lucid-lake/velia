@@ -17,19 +17,16 @@
 //     finger lifts the view eases back behind the boat; a tap on a button never moves the camera
 //   - layouts (bounding shapes, ui/flat.js overlaps): Sail, Sail with Pro and the motor, Regatta's pre-start, racing and its results
 //     card, Cruise, and Cruise with the Conditions sheet open (the sheet over the controls): nothing over anything else, the top bar too
+// Every page runs on the test clock (lib/harness.mjs): a wait is test time, so a loaded machine is slower, never different.
 // Run by `npm run test:pages:v2 -- phoneButtons`, or node v2/tests/pages/phoneButtons.page.mjs --base http://127.0.0.1:<port>
-import { chromium } from 'playwright-core';
 import { overlaps } from '../../ui/flat.js';
+import { harness } from './lib/harness.mjs';
 
 const argv = process.argv.slice(2);
-const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;   // a folder: the layout stills
-if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
-let fails = 0;
-const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+const h = await harness();
+const { check } = h;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // [name, W, H, standalone, status bar px, safe-area insets]
 const MODES = [
   ['sideways 844x390', 844, 390, true, 0, { top: 0, bottom: 21, left: 47, right: 47 }],
@@ -37,24 +34,22 @@ const MODES = [
   ['turned standalone 390x844', 390, 844, true, 59, { top: 59, bottom: 34, left: 0, right: 0 }],
 ];
 
-const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
+const SHORT_BAR = (b) => { for (let p = window; p; p = Object.getPrototypeOf(p)) { const d = Object.getOwnPropertyDescriptor(p, 'innerHeight'); if (d?.get) { Object.defineProperty(window, 'innerHeight', { configurable: true, enumerable: true, get: () => d.get.call(window) - b }); break; } } };
 async function open([name, W, H, standalone, bar, insets], query) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
-  const page = await ctx.newPage();
-  const cdp = await ctx.newCDPSession(page);
-  if (insets) await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets }).catch(() => {});
-  if (standalone) await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] }).catch(() => {});
-  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-  if (bar) await page.addInitScript((b) => { for (let p = window; p; p = Object.getPrototypeOf(p)) { const d = Object.getOwnPropertyDescriptor(p, 'innerHeight'); if (d?.get) { Object.defineProperty(window, 'innerHeight', { configurable: true, enumerable: true, get: () => d.get.call(window) - b }); break; } } }, bar);
-  await page.goto(`${BASE}/?${query}&once=0&noload=1&quality=1&kayaks=0&hud=full`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.flat?.on && window.__velia.m4.ui.flat.shown, null, { timeout: 240000 });
-  await page.waitForTimeout(2500);
+  const t = await h.boot({
+    viewport: [W, H], context: { deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA }, init: bar ? [[SHORT_BAR, bar]] : [],
+    cdp: async (cdp) => {
+      if (insets) await h.maybe(cdp.send('Emulation.setSafeAreaInsetsOverride', { insets }), `${name}: the safe-area insets`);
+      if (standalone) await h.maybe(cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] }), `${name}: display-mode standalone`);
+    },
+    query: `${query}&once=0&noload=1&quality=1&kayaks=0&hud=full`, ready: () => window.__velia.m4?.ui?.flat?.on && window.__velia.m4.ui.flat.shown, warm: 2.5,
+  });
+  const { page, cdp, wait } = t;
   const scr = (pts) => page.evaluate((p) => p.map(([x, y]) => (window.__veliaTurn ? window.__veliaTurn.toScreen(x, y) : [x, y])), pts);
   const touch = async (type, pts) => { const sp = pts.length ? await scr(pts) : []; await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: sp.map(([x, y], i) => ({ x, y, id: i })) }); };
   const tap = async (p, holdMs = 70) => { await touch('touchStart', [p]); await wait(holdMs); await touch('touchEnd', []); await wait(350); };
   const drag = async (pts, holdMs = 0) => { await touch('touchStart', [pts[0]]); for (const p of pts.slice(1)) { await touch('touchMove', [p]); await wait(16); } if (holdMs) await wait(holdMs); return async () => { await touch('touchEnd', []); await wait(300); }; };
-  return { ctx, page, cdp, errors, tap, drag, touch, name };
+  return { ...t, tap, drag, touch, name };
 }
 const line = (x0, y0, x1, y1, n = 10) => Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]);
 const DEG = Math.PI / 180;
@@ -90,7 +85,7 @@ async function layoutCheck(t, what, { allow = [] } = {}) {
 try {
   for (const mode of MODES) {
     const t = await open(mode, 'mode=sail&hour=13&seed=1&windspeed=7.7&birth=fannette');   // an open-water start under way, the first visit's default before the marina's (the marina starts tied up: no sheet to pull)
-    const { page, tap, drag, touch, name } = t;
+    const { page, tap, drag, touch, name, wait, until } = t;
     const F = () => page.evaluate(() => { const u = window.__velia.m4.ui, f = u.flat, B = window.__velia.boat.sim, r = window.__velia.boat.row(); return { helm: f.helm, hold: f.hold, auto: f.auto, pilot: B.assists.pilot, holding: B.holding, rudder: r.rudder, sheet: r.sheetDeg, drawer: f.drawer, cam: f.camera, yaw: B.follow.yaw, pitch: B.follow.pitch, heading: B.state.heading, tack: !!u.tackBtn?.active, offer: u.tackBtn?.offer ?? null, crew: B.assists.crewTrim }; });
     const L = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
     const nc = await page.evaluate(() => ({ cockpit: !!window.__velia.m4.cockpit, cls: document.documentElement.classList.contains('lk-cockpit'), station: !!window.__velia.m4.ui.station, turned: !!window.__veliaTurn?.rotated() }));
@@ -156,7 +151,7 @@ try {
     await page.evaluate(() => { const sea = window.__velia.sea, say = sea.hooks.say; window.__seaSaid = []; sea.hooks.say = (id, k, d) => { window.__seaSaid.push(id); return say(id, k, d); }; });
     await tap((await rowBtn('anchor', 1)).slice(0, 2));
     check((await page.evaluate(() => window.__runs.filter((x) => x === 'anchor').length)) === 1, `${name}: Anchor down runs the anchor`);
-    await page.waitForFunction(() => window.__seaSaid.length || window.__velia.sea.stopping || window.__velia.sea.state.mode === 'anchor', null, { timeout: 5000 }).catch(() => {});   // the first press loads the crew's module
+    await h.maybe(until(() => window.__seaSaid.length || window.__velia.sea.stopping || window.__velia.sea.state.mode === 'anchor', null, { what: `${name}: the anchor acts`, within: 5 }), `${name}: the anchor acts`);   // the first press loads the crew's module
     const an = await page.evaluate(() => ({ stopping: !!window.__velia.sea.stopping, mode: window.__velia.sea.state.mode, why: window.__velia.sea.state.why, said: window.__seaSaid, lever: window.__velia.sea.engine.lever, depth: window.__velia.sea.state.depth }));
     check(an.stopping || an.mode === 'anchor' || an.said.some((id) => ['rounding', 'anchorGo', 'anchorDeep', 'anchorShallow', 'anchorRoom', 'anchorSteep'].includes(id)), `${name}: the anchor acts on the finger's tap: the crew looks at the bottom, then stops her, lets go or says why (${JSON.stringify(an)})`);
     // MOOR: always on the flat controls in Sail, as the anchor's control (the crew looks round on the press)
@@ -198,7 +193,7 @@ try {
     const trav = await page.evaluate(() => window.__velia.boat.sim.ctl.traveller);
     check(trav > (pr.trav ?? 0) + 0.3, `${name}: a drag on Traveller moves it (${pr.trav?.toFixed?.(2)} → ${trav.toFixed(2)})`);
     await tap([L.w / 2, L.h - 12]);
-    const motorTo = async (want) => { await page.evaluate((w) => { const B = window.__velia.boat.sim; if (!!B.phys.engine.on !== w) B.sea.actions.engine(); }, want); await page.waitForFunction((w) => window.__velia.m4.ui.flat.motor === w, want, { timeout: 8000 }).catch(() => {}); await wait(400); };
+    const motorTo = async (want) => { await page.evaluate((w) => { const B = window.__velia.boat.sim; if (!!B.phys.engine.on !== w) B.sea.actions.engine(); }, want); await h.maybe(until((w) => window.__velia.m4.ui.flat.motor === w, want, { what: `${name}: the motor ${want ? 'on' : 'off'}`, within: 8 }), `${name}: the motor`); await wait(400); };
     await motorTo(false);   // the motor off: the sheet rings
     const L2 = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
     const jr = await page.evaluate((p) => { const n = window.__velia.m4.ui.flat.el.querySelector('.ring.jibring'); return !!n && getComputedStyle(n).display !== 'none' && document.elementFromPoint(p[0], p[1]) === n; }, ptAt(L2.pr, 30, L2.jib.r));
@@ -229,11 +224,11 @@ try {
     if (tk.offer) { await tap([L.pr.x - L.q * 0.35, L.pr.y - L.q * 0.35]); check((await F()).tack, `${name}: Tack starts the offered ${tk.offer}`); }
     else check(true, `${name}: no tack offered on this heading (Tack shown at rest)`);
     // the assist corner (v2/ui/assist.js): in irons it reads Free with the bow-and-wind icon and one soft brighten; a tap runs FREE (amber)
-    await page.waitForFunction(() => !window.__velia.m4.ui.tackBtn?.active, null, { timeout: 25000 }).catch(() => {});
+    await h.maybe(until(() => !window.__velia.m4.ui.tackBtn?.active, null, { what: `${name}: the tack done`, within: 25 }), `${name}: the tack done`);
     await page.evaluate(() => { const B = window.__velia.boat.sim, s = B.phys.state, from = s.heading + (s.trueWind?.angle ?? 0); B.place({ x: s.x, z: s.z, headingDeg: (from - 0.06) * 180 / Math.PI, speed: 0 }); });
     const frNow = () => page.evaluate(() => { const n = window.__velia.m4.ui.flat.el.querySelector('.tack'), a = window.__velia.m4.ui.assist; return { w: n.querySelector('.w').textContent, k: n.dataset.word, lit: n.classList.contains('lit'), dim: n.classList.contains('dim'), cues: a.cues, word: a.word, stuck: +a.stuckS.toFixed(1) }; });
     let fr = await frNow();
-    for (let i = 0; i < 150 && fr.w !== 'Free'; i++) { await wait(100); fr = await frNow(); }   // FREE after 3 s stuck
+    if (fr.w !== 'Free') { await h.maybe(until(() => window.__velia.m4.ui.flat.el.querySelector('.tack .w').textContent === 'Free', null, { what: `${name}: Free offered`, within: 15 }), `${name}: Free offered`); fr = await frNow(); }   // FREE after 3 s stuck
     check(fr.w === 'Free' && fr.k === 'free' && !fr.lit && !fr.dim && fr.cues >= 1, `${name}: in irons the corner reads Free, full ink, one brighten (${JSON.stringify(fr)})`);
     await tap([L.pr.x - L.q * 0.35, L.pr.y - L.q * 0.35]); await wait(300);
     const fr2 = await page.evaluate(() => ({ lit: window.__velia.m4.ui.flat.el.querySelector('.tack').classList.contains('lit'), on: !!window.__velia.m4.ui.assist.free.active }));
@@ -248,30 +243,30 @@ try {
     await layoutCheck(t, 'Regatta pre-start');
     const pre = await t.page.evaluate(() => ({ clk: window.__velia.m4.ui.flat.el.querySelector('.clk').textContent, ro: window.__velia.m4.ui.flat.el.querySelector('.ro').textContent }));
     check(/\d:\d\d/.test(pre.clk) && pre.ro.length > 0, `${t.name}: the race clock in the wind dial (${pre.clk}), the line in the readout ("${pre.ro}")`);
-    await t.page.waitForFunction(() => (window.__velia.m4.ui.flat.el.querySelector('.clk').textContent || '').length && !window.__velia.m4.ui.flat.el.querySelector('.mk').hidden, null, { timeout: 90000 }).catch(() => {});
-    await t.page.waitForTimeout(1500);
+    await h.maybe(t.until(() => (window.__velia.m4.ui.flat.el.querySelector('.clk').textContent || '').length && !window.__velia.m4.ui.flat.el.querySelector('.mk').hidden, null, { what: `${t.name}: racing`, within: 90, step: 0.5 }), `${t.name}: racing`);
+    await t.wait(1500);
     const mk = await t.page.evaluate(() => !window.__velia.m4.ui.flat.el.querySelector('.mk').hidden);
     check(mk, `${t.name}: racing: the next mark's bearing on the chart dial`);
     await layoutCheck(t, 'Regatta racing');
     // the race chip opens the tower and closes it again
-    await t.page.evaluate(() => document.querySelector('#rg .fleet')?.click()); await t.page.waitForTimeout(300);
+    await t.page.evaluate(() => document.querySelector('#rg .fleet')?.click()); await t.wait(300);
     await layoutCheck(t, 'Regatta tower open', { allow: [['race-chip', 'readout']] });
     await t.page.evaluate(() => document.querySelector('#rg .fleet')?.click());
     // the results card (the race's own card, a sample result)
     await t.page.evaluate(() => window.__velia.regatta.r.ui.results({ finished: true, place: 4, medal: null, ord: '4th', boats: 6, time: '5:12', level: 'beginner', gap: '+12 s behind the winner', tip: { text: 'Start at the gun with speed: the ghost boat shows where.' } }));
-    await t.page.waitForTimeout(800);
+    await t.wait(800);
     const res = await t.page.evaluate(() => !!document.querySelector('#rg .res:not([hidden])'));
     check(res, `${t.name}: the results card shows`);
     await layoutCheck(t, 'Regatta results');
     check(t.errors.length === 0, `${t.name}: Regatta, no page error (${t.errors.join('; ')})`);
     await t.ctx.close();
     const c = await open(mode, 'mode=cruise&hour=13&seed=1');
-    await c.page.waitForTimeout(2000);
+    await c.wait(2000);
     const cv = await c.page.evaluate(() => { const el = window.__velia.m4.ui.flat.el, v = (q) => { const n = el.querySelector(q); return !!n && !n.hidden && getComputedStyle(n).display !== 'none'; }; return { take: v('.take'), auto: v('.auto'), tack: v('.tack'), arcs: v('.side.l') || v('.side.r') }; });
     check(cv.take && !cv.auto && !cv.tack && !cv.arcs, `${c.name}: Cruise: "Take the helm" in the left corner, nothing else (${JSON.stringify(cv)})`);
     await layoutCheck(c, 'Cruise');
     const cond = await c.page.evaluate(() => { const b = document.querySelector('.lk-view:not(.off) .xt[data-x=cond]'); b?.click(); return !!b; });
-    await c.page.waitForTimeout(600);
+    await c.wait(600);
     const over = await c.page.evaluate(() => {
       const sh = document.querySelector('.lk-cond:not([hidden])'); if (!sh) return null;
       const r = sh.getBoundingClientRect(), bad = [];
@@ -282,17 +277,16 @@ try {
     if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/${c.name.replace(/\W+/g, '-')}-Cruise-Conditions.png` });
     // Take the helm hands her over: Sail's controls back
     await c.page.evaluate(() => document.querySelector('.lk-view .xt[data-x=cond]')?.click());
-    await c.page.waitForTimeout(400);
+    await c.wait(400);
     const L = await c.page.evaluate(() => window.__velia.m4.ui.flat.layout);
     await c.tap([L.pl.x + L.q * 0.35, L.pl.y - L.q * 0.35]);
-    await c.page.waitForFunction(() => { const el = window.__velia.m4.ui.flat.el; return !el.querySelector('.auto').hidden && getComputedStyle(el.querySelector('.side.l')).display !== 'none'; }, null, { timeout: 15000 }).catch(() => {});
+    await h.maybe(c.until(() => { const el = window.__velia.m4.ui.flat.el; return !el.querySelector('.auto').hidden && getComputedStyle(el.querySelector('.side.l')).display !== 'none'; }, null, { what: `${c.name}: Sail's controls back`, within: 15 }), `${c.name}: Sail's controls back`);
     const back = await c.page.evaluate(() => window.__velia.m4.ui.mode);
     check(back === 'sail', `${c.name}: Take the helm hands her over to Sail (${back})`);
     check(c.errors.length === 0, `${c.name}: Cruise, no page error (${c.errors.join('; ')})`);
     await c.ctx.close();
   }
-} finally {
-  await browser.close();
+} catch (e) {
+  check(false, `run: ${String(e?.message ?? e).split('\n')[0]}`);
 }
-console.log(fails ? `\n${fails} failed` : '\nall passed');
-process.exit(fails ? 1 : 0);
+await h.done();

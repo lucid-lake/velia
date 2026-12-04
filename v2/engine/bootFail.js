@@ -57,6 +57,17 @@ export function fail({ stage = 'start', kind = 'error', err = null, line = null,
   return { card: k.card, why, reload };
 }
 
+// The voyage's resume (fail's save): Cruise or a race (whole: true) through the mode key ({ mode, hour }); Sail through the pick key,
+// with the weather and the wind read at the call (each may throw: null). A reload comes back at the same pick (or mode) and hour.
+export function saveResume(storage, { pickKey, enterKey, mode, whole, hour, pick, weather, wind }) {
+  if (whole) { storage.setItem(enterKey, JSON.stringify({ mode, hour })); return; }
+  if (typeof pick !== 'string') return;
+  let w = null, wd = null;
+  try { w = weather(); } catch { /* none */ }
+  try { wd = wind(); } catch { /* none */ }
+  storage.setItem(pickKey, JSON.stringify({ pick, go: null, hour, weather: w, wind: wd, as: null }));
+}
+
 // The gate page (#nogpu in v2/index.html): navy, cream, the front door's type, the link to the classic Velia (/classic/: v1, which
 // runs on WebGL2), chosen by the visitor (nothing redirects on its own). Never a black screen. 'failed' adds
 // Reload (a frame-loop end saved the voyage: the reload comes back at the same pick). `why` is the small print (the diag panel has more).
