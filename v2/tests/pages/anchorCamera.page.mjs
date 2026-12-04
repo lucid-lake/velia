@@ -1,12 +1,10 @@
-// The anchor's bow look in real play (owner, 2026-11-18: "I just tested anchor in Sail mode, I did not see the camera move"). On
-// the live Sail page at 1280 × 720 in the Boat view, as a player does it: J under way (the crew rounds her up first), the cockpit's
-// ANCHOR switch clicked with the mouse under way, and J when she is already stopped with Reduce Motion on (the OS's).
+// The anchor's bow look in real play, on the live Sail page at 1280 × 720 in the Boat view: J under way (the crew rounds her up first),
+// the cockpit's ANCHOR switch clicked under way, and J when she is already stopped with Reduce Motion on (the OS's).
 // Each frame the probe reads the anchor's own turn (the views' pose in, v2/sim/seamanship.js camera() out) and the frame's camera
-// (window.__velia.camera, after every later stage: the binoculars, Tessie's assist, the menu drift). Checks:
-//   the frame's camera turns toward the bow within 7 s (the eye at least 5 m nearer the bow, aimed nearer it than the Boat view
-//   is), the view on screen never turning faster than 15°/s while it runs (0.25 s windows), and no later stage pulls the frame's camera off it;
-//   it holds while she lies to it (the anchor held, 10 s on), through a click on the water and a key (neither is a look);
-//   a drag on the view hands it back (eased out).
+// (window.__velia.camera, after every later stage). Checks: the frame's camera turns toward the bow, never faster than 15°/s (0.25 s
+// windows), no later stage pulls it off; a click on the water or a key is no look; the shot ends at the splash (easing back from it,
+// gone within seconds) and is never held at anchor; before the splash a drag on the view or a steering key takes the camera within
+// 2 frames, and the shot does not come back at the let-go.
 // Run by `npm run test:pages:v2 -- anchorCamera` (LAKESHORE_BASE set), or node v2/tests/pages/anchorCamera.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -69,7 +67,7 @@ function maxRate(log, key = 'F') {
   return max;
 }
 
-// one way of dropping it: drop(page) after the probe is on; then the ease, its rate, the hold, and the hand-back
+// one way of dropping it: drop(page) after the probe is on; then the ease, its rate, its end at the splash, and no hold at anchor
 async function anchorCase(browser, name, { reduce = false, under = true, drop }) {
   const { ctx, page, errors } = await open(browser, { reduce });
   if (reduce) check(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), `${name}: Reduce Motion on (the OS's)`);
@@ -78,33 +76,51 @@ async function anchorCase(browser, name, { reduce = false, under = true, drop })
   await frames(page);
   const t0 = await page.evaluate(() => performance.now() / 1000);
   await drop(page);
-  check(await until(page, () => !!window.__velia.sea.bowLook || window.__velia.sea.state.mode === 'anchor', 20000), `${name}: the anchor is on its way (${JSON.stringify(await page.evaluate(() => ({ mode: window.__velia.sea.state.mode, stopping: window.__velia.sea.stopping })))})`);
-  if (!under) check(await until(page, () => !!window.__velia.sea.bowLook, 15000), `${name}: the bow look starts as it lets go`);
-  await page.waitForTimeout(under ? 7500 : 7000);
-  let log = await frames(page);
-  const on = log.filter((f) => f.bow), at = log.at(-1) ?? {};
-  const firstOn = on[0]?.t ?? null;
-  check(on.length > 0 && firstOn - t0 < 8, `${name}: the bow look runs (from ${firstOn == null ? '-' : (firstOn - t0).toFixed(1)} s)`);
-  check(at.turn > 20, `${name}: within 7 s of starting the view has turned toward the bow (${(at.turn ?? 0).toFixed(1)}° off the Boat view)`);
-  check(at.aim < at.aimIn && at.d < at.dIn - 5, `${name}: aimed nearer the bow (${(at.aim ?? 0).toFixed(1)}° vs the Boat view's ${(at.aimIn ?? 0).toFixed(1)}°), the eye nearer it (${(at.d ?? 0).toFixed(1)} m vs ${(at.dIn ?? 0).toFixed(1)} m)`);
-  const r1 = maxRate(log.filter((f) => f.bow));
-  check(r1 <= MAX_DEG_S, `${name}: the view on screen never turns faster than ${MAX_DEG_S}°/s while it runs (max ${r1.toFixed(1)}°/s; the Boat view's own ${maxRate(log.filter((f) => f.bow), 'I').toFixed(1)}°/s)`);
+  check(await until(page, () => !!window.__velia.sea.bowLook, 15000), `${name}: the bow look starts (${JSON.stringify(await page.evaluate(() => ({ mode: window.__velia.sea.state.mode, stopping: window.__velia.sea.stopping })))})`);
+  // a click on the water and a key (Q: no boat key in basic) while it runs are no look: it keeps going
+  await page.waitForTimeout(800);
+  await page.mouse.click(640, 260); await page.keyboard.press('KeyQ'); await page.waitForTimeout(300);
+  check(await page.evaluate(() => { const b = window.__velia.sea.bowLook; return !b || !b.yielding; }), `${name}: a click on the water and a key do not take the camera`);
+  // the shot ends the moment the anchor is in the water: the ease back from the splash, gone within its few seconds
+  check(await until(page, () => !['stowed', 'falling'].includes(window.__velia.sea.state.anchor.phase) || (window.__velia.sea.bowLook?.out ?? null) != null, 30000), `${name}: the anchor reaches the water`);
+  const atSplash = await page.evaluate(() => ({ phase: window.__velia.sea.state.anchor.phase, out: window.__velia.sea.bowLook?.out ?? null, on: !!window.__velia.sea.bowLook }));
+  check(!atSplash.on || atSplash.out != null, `${name}: at the splash the bow look is already easing back (${JSON.stringify(atSplash)})`);
+  check(await until(page, () => !window.__velia.sea.bowLook, 12000), `${name}: back to the Boat view within seconds of the splash`);
+  const log = await frames(page);
+  const on = log.filter((f) => f.bow), firstOn = on[0]?.t ?? null;
+  check(on.length > 0 && firstOn - t0 < 8, `${name}: the bow look ran (from ${firstOn == null ? '-' : (firstOn - t0).toFixed(1)} s)`);
+  const peak = Math.max(0, ...on.map((f) => f.turn));
+  check(peak > (under ? 8 : 0.5), `${name}: it turned toward the bow (${peak.toFixed(1)}° off the Boat view at most)`);
+  const r1 = maxRate(on);
+  check(r1 <= MAX_DEG_S, `${name}: the view on screen never turns faster than ${MAX_DEG_S}°/s while it runs (max ${r1.toFixed(1)}°/s)`);
   const gap1 = Math.max(0, ...log.map((f) => f.gap));
   check(gap1 < 1, `${name}: no later camera stage pulls the frame off it (max ${gap1.toFixed(2)}°)`);
-  // it holds while she lies to it: held, then 10 s more; a click on the water and a key (C is the view: a harmless one is Digit0, N) are no look
-  check(await until(page, () => window.__velia.sea.state.anchor.phase === 'held', 60000), `${name}: the anchor holds`);
-  await page.mouse.click(640, 260);
-  await page.keyboard.press('Digit0');
-  await page.waitForTimeout(10000);
-  log = log.concat(await frames(page));
-  const hold = log.filter((f) => f.t > log.at(-1).t - 10);
-  const minTurn = Math.min(...hold.map((f) => f.turn));
-  check(hold.every((f) => f.bow && f.out == null) && minTurn > 20, `${name}: it stays at the bow while anchored, through a click on the water and a key (min ${minTurn.toFixed(1)}° over 10 s)`);
-  const r2 = maxRate(log.filter((f) => f.bow)), gap2 = Math.max(0, ...log.map((f) => f.gap));
-  check(r2 <= MAX_DEG_S && gap2 < 1, `${name}: still never faster than ${MAX_DEG_S}°/s (${r2.toFixed(1)}°/s), nothing over it (${gap2.toFixed(2)}°)`);
-  // a drag on the view: the player's look, eased back
-  await page.mouse.move(640, 300); await page.mouse.down(); await page.mouse.move(700, 300, { steps: 8 }); await page.mouse.up();
-  check(await until(page, () => window.__velia.sea.bowLook?.out != null || !window.__velia.sea.bowLook, 3000), `${name}: a drag on the view hands it back`);
+  // at anchor the camera is the player's: no bow look while she lies to it
+  await until(page, () => window.__velia.sea.state.anchor.phase === 'held', 60000);
+  await page.waitForTimeout(3000);
+  check(await page.evaluate(() => !window.__velia.sea.bowLook && !window.__velia.sea.arrival), `${name}: not held at the bow while she lies to it, no wide shot`);
+  check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
+  await ctx.close();
+}
+
+// before the splash a hand on the camera takes it at once: a drag (and in another run a steering key) while the crew stops her
+async function handCase(browser, name, hand) {
+  const { ctx, page, errors } = await open(browser);
+  await page.evaluate(() => { window.__velia.boat.sim.phys.state.u = 2.5; });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('KeyJ');
+  check(await until(page, () => !!window.__velia.sea.bowLook, 15000), `${name}: the bow look starts`);
+  await page.waitForTimeout(1500);
+  await frames(page);
+  const before = await page.evaluate(() => ({ phase: window.__velia.sea.state.anchor.phase, k: window.__velia.sea.bowLook?.k ?? 0 }));
+  await hand(page);
+  // within two frames: two animation frames after the hand, the bow look is letting go (or gone)
+  const two = await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const b = window.__velia.sea.bowLook; ok(!b ? { gone: true } : { yielding: b.yielding, k: b.k }); }))));
+  check(two.gone || two.yielding, `${name}: within 2 frames the camera is the player's (${JSON.stringify(two)}, before: ${JSON.stringify(before)})`);
+  check(['stowed', 'falling'].includes(before.phase), `${name}: that was before the splash (${before.phase})`);
+  check(await until(page, () => !window.__velia.sea.bowLook, 1500), `${name}: the bow look is gone within the yield`);
+  await page.waitForTimeout(6000);
+  check(await page.evaluate(() => !window.__velia.sea.bowLook), `${name}: and it does not come back at the let-go`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
 }
@@ -121,6 +137,8 @@ try {
     await page.evaluate(() => { const s = window.__velia.boat.sim.phys.state; Object.assign(s, { u: 0, v: 0, yawRate: 0, sog: 0 }); });
     await page.keyboard.press('KeyJ');
   } });
+  await handCase(browser, 'a drag on the view before the splash', async (page) => { await page.mouse.move(640, 300); await page.mouse.down(); await page.mouse.move(700, 300, { steps: 2 }); });
+  await handCase(browser, 'a steering key before the splash', (page) => page.keyboard.down('KeyA'));
 } finally {
   await browser.close();
 }

@@ -99,7 +99,7 @@ try {
   const h0 = await S(page);
   await page.keyboard.down('h'); await page.waitForTimeout(300); await page.keyboard.press('6'); await page.waitForTimeout(100); await page.keyboard.up('h');
   const h1 = await S(page);
-  check(h1.pilot === h0.pilot, `: H + 6 does nothing (steady hands is Setup › Aids: ${h0.pilot} → ${h1.pilot})`);
+  check(h1.pilot === h0.pilot, `: H + 6 does nothing (steady hands is the code\'s rule: ${h0.pilot} → ${h1.pilot})`);
   if (h1.pilot !== h0.pilot) { await page.keyboard.down('h'); await page.waitForTimeout(300); await page.keyboard.press('6'); await page.waitForTimeout(100); await page.keyboard.up('h'); }
 
   // ---------------- Cruise, where she is (the button; the ` key went) ----------------

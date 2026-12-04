@@ -163,6 +163,14 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   let closeHold = false, marinaK = null, marinaE = 0, marinaHeld = null, marinaOkNow = true, nearSrc = null, nearAt = null, nearPiers = [], nearWalls = [];   // marinaK: the marina view's weight, 0..1 linear (sim/camTilt.js BOAT_MARINA; marinaE eased; marinaHeld its bearing and elevation); null: take its target at once
   let sailPose = boatViewPose(camMode, flat);   // the Boat view's pose: the desk's, or the flat controls' (B.setFlat: a phone's bigger top bar)
   const follow = new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x: start.x, z: start.z, heading: heading0, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose });
+  // the Boat view takes a pose on screen as its own (yaw, pitch, distance from her centre), so a hand on the view moves it from there:
+  // the marina view's exit and the anchor's bow look hand back through it
+  function takeView(p) {
+    const f = follow, cx = f.c[0], cz = f.c[2], dx = p.pos[0] - cx, dz = p.pos[2] - cz, hz = Math.hypot(dx, dz), dy = p.pos[1] - (f.c[1] + FOLLOW.aimUp);
+    f.yaw = Math.atan2(-dx, dz); f.pitch = Math.min(f.F.pitchMax, Math.max(f.F.pitchMin, Math.atan2(dy, hz)));
+    f.dist = Math.min(f.F.distMax ?? FOLLOW.distMax, Math.max(f.F.distMin ?? FOLLOW.distMin, Math.hypot(hz, dy) / f.hull - f.F.speedPull * (f.speed ?? 0)));
+    f.look = 0; closeHold = true;
+  }
   if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = heading0 + num(flags.camyaw) * DEG; follow.chase = false; }
   // step D3: the follow (and chase) camera reads the heave high-passed out: its slow part only, solved
   // per step (sim/ease.js), so the eye does not bob with every wave and 30 fps and 120 Hz follow the same curve
@@ -437,7 +445,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // B.viewOf() → 'follow' | 'helm' | 'action' (the views, v2/ui/m4.js), and the helm's share waits in B.helmLook for the views' pose
     camera(dt) {
       const r = routeLook(B.viewOf?.() ?? 'follow', input.orbit, input.zoom);
-      if (r.orbit || r.followZoom) B.sea?.looked?.();   // the player's own look on the Boat view (a drag past its slop, the wheel's zoom): the anchor's bow look hands the camera back (a click on a control, a tap or a key never does)
+      // the player's own look on the Boat view (a drag past its slop, the wheel's zoom) or a hand on the helm (a steering key, the wheel, the
+      // phone's steer ring): the anchor's bow look hands the camera back at once (a click on a control, a tap or another key never does).
+      // The Boat view takes the eye on screen as its own first (takeView), so the hand moves the view from where it is, never a jump
+      if (r.orbit || r.followZoom || input.steer || station.helm != null) { const was = B.sea?.looked?.(); if (was && chaseView()) takeView(was); }
       const o = {};
       if (r.orbit) o.orbit = r.orbit;
       if (r.followZoom) o.zoom = r.followZoom;
@@ -445,12 +456,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (camMode === 'close' && !closeHold && follow.chase && follow.F !== FOLLOW && !B.sea?.bowLook && chaseView()) { const h = phys.state.heading ?? 0, d = Math.atan2(Math.sin(h - follow.yaw), Math.cos(h - follow.yaw)); follow.yaw += d * (1 - Math.exp(-Math.max(0, dt) / CLOSE_YAW_TAU)) * (1 - marinaE); }   // (the marina view: its own bearing)   // the close chase: its yaw follows her heading (not while a hold has the chase off: the start's hero glance, ?camyaw; not under the anchor's bow look, which caps its own turn at 15°/s; never Cruise's pose)
       // the player's own drag or zoom while the marina view has the camera (the exit from the slip): the Boat view takes the view on screen
       // as its own (yaw, pitch, distance), so it follows the hand at once, and the marina view fades out over FREE_S and stays off until she is clear of the basin
-      if ((r.orbit || r.followZoom) && !marinaFree && marinaE > 0 && marinaLast && follow.F !== FOLLOW && chaseView()) {
-        const f = follow, cx = f.c[0], cz = f.c[2], dx = marinaLast.pos[0] - cx, dz = marinaLast.pos[2] - cz, hz = Math.hypot(dx, dz), dy = marinaLast.pos[1] - (f.c[1] + FOLLOW.aimUp);
-        f.yaw = Math.atan2(-dx, dz); f.pitch = Math.min(f.F.pitchMax, Math.max(f.F.pitchMin, Math.atan2(dy, hz)));
-        f.dist = Math.min(f.F.distMax ?? FOLLOW.distMax, Math.max(f.F.distMin ?? FOLLOW.distMin, Math.hypot(hz, dy) / f.hull - f.F.speedPull * (f.speed ?? 0)));
-        f.look = 0; closeHold = true; marinaFree = true;
-      }
+      if ((r.orbit || r.followZoom) && !marinaFree && marinaE > 0 && marinaLast && follow.F !== FOLLOW && chaseView()) { takeView(marinaLast); marinaFree = true; }
       let c = follow.update(dt, camPose(calmPose(pose, reducedNow()), dt), o);   // Reduce Motion (sim/steadyCamera.js): less heave, no surf breath
       // the marina view (camTilt.js BOAT_MARINA): either Boat camera, tied up, in the basin or near it; on her side of the walls, eased in and out
       { const sea = B.sea, basin = sea?.basin, st = phys.state, piers = sea?.tackle?.piers;

@@ -10,6 +10,8 @@
 //   createMetrics({ env, send, ... })  the pure core (tests/metrics.test.mjs)
 
 import { toFlags } from './sim/core/flags.js';
+import { browserFamily, pageOf, BROWSERS, PAGES } from './browserFamily.js';
+export { BROWSERS, PAGES };
 const ENDPOINT = '/api/e';
 export const LIMITS = { bodyBytes: 4096, batch: 20, queue: 40, flushMs: 5000, str: 120, file: 80, steps: 200 };
 // event -> the props it may carry (the server drops the rest). Every field is a coarse label or a number: no ids, no text the player typed.
@@ -25,9 +27,10 @@ export const EVENTS = {
   support_click: ['source'],   // a press on a Support Velia link (Ko-fi, a plain link): where it was (SUPPORT_SOURCES); nothing about the player
   regatta_finish: ['place', 'level'],
   session_end: ['duration_s'],
-  // device, backend, gpu: which visitors fail (perf/shader-warmup). why: left | timeout | error | killed | reload (LOAD_WHY);
-  // ms: since navigation; steps: each loading stage's and boot step's seconds (loadSteps) (perf/phone-load)
-  load_fail: ['stage', 'device', 'backend', 'gpu', 'why', 'ms', 'steps'],
+  // device, backend, gpu: which visitors fail (perf/shader-warmup). why: left | timeout | error | killed | reload | unsupported
+  // (LOAD_WHY); ms: since navigation; steps: each loading stage's and boot step's seconds (loadSteps) (perf/phone-load);
+  // err: the error's name and message, scrubbed (errText: no origins, no query strings, no emails) (fix/load-fail)
+  load_fail: ['stage', 'device', 'backend', 'gpu', 'why', 'ms', 'steps', 'err'],
   load_late: ['ms'],   // a load told as 'left' (the tab hidden) that still reached its first frame: subtract it from the leavers
   sky_fallback: ['reason'],   // the sky's LUTs failed or overran: the game loaded on the plain sky (src/core/skyGuard.js); not a load failure
   gpu_lost: ['reason', 'backend'],
@@ -41,6 +44,17 @@ export const clean = (s, n = LIMITS.str) => String(s ?? '')
   .replace(/https?:\/\/[^\s)'"]+/g, (u) => u.replace(/[?#].*$/, ''))        // no query strings or fragments in a URL
   .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')                              // nor an email address
   .replace(/\s+/g, ' ').trim().slice(0, n);
+// an error as load_fail's `err`: "Name: message", every URL cut to its path (no scheme, host, query or fragment: an extension's
+// id or a signed link never leaves the page), emails out (clean), 120 characters. A string is taken as the message.
+export function errText(e) {
+  let t = '';
+  try {
+    if (e == null) return '';
+    if (typeof e === 'object') { const n = String(e.name ?? ''), m = String(e.message ?? ''); t = n && m ? `${n}: ${m}` : (m || n || String(e)); }
+    else t = String(e);
+  } catch { return ''; }
+  return clean(t.replace(/\b[a-z][\w+.-]*:\/\/[^\s/)'"]*/gi, '').replace(/(?<=[\w/.-])[?#][^\s)'"]*/g, ''));
+}
 export const fileOf = (u) => String(u ?? '').replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]+/, '').slice(-LIMITS.file);
 
 export function tracking(env = {}) {
@@ -52,6 +66,8 @@ export function tracking(env = {}) {
   return !/^(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|.*\.local$)/.test(env.hostname ?? '');
 }
 
+// Every event also carries `browser` (a coarse family: BROWSERS) and `page` (v2 | classic), added by track() from the env, never from a
+// caller's props: reporting only, so the failures can be told apart (people or crawlers). Nothing in the game may read them.
 export function createMetrics({ env = {}, send = null, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = clearTimeout } = {}) {
   const on = tracking(env) && typeof send === 'function';
   let queue = [], timer = null, jsErrors = 0;
@@ -78,6 +94,8 @@ export function createMetrics({ env = {}, send = null, now = () => Date.now(), s
       else if (typeof v === 'boolean') p[k] = v;
       else p[k] = k === 'file' ? fileOf(v) : clean(v, k === 'steps' ? LIMITS.steps : LIMITS.str);
     }
+    if (BROWSERS.includes(env.browser)) p.browser = env.browser;
+    if (PAGES.includes(env.page)) p.page = env.page;
     queue.push({ n: name, p });
     if (queue.length > LIMITS.queue) queue.shift();
     if (URGENT.has(name) || queue.length >= LIMITS.batch) flush();
@@ -111,9 +129,10 @@ export function gpuClass({ vendor = '', renderer = '', fallback = false } = {}) 
 }
 
 // Why a load never reached its first frame (load_fail's `why`): the visitor left (the page hidden or closed), the 90 s
-// timeout, a boot error, the last load ended without a word (iOS killed the tab: the boot guard's mark), or a module that
-// failed to import, so the page reloads itself once (src/core/importRetry.js)
-export const LOAD_WHY = ['left', 'timeout', 'error', 'killed', 'reload'];
+// timeout, a boot error, the last load ended without a word (iOS killed the tab: the boot guard's mark), a module that
+// failed to import, so the page reloads itself once (src/core/importRetry.js), or a browser that cannot run the page at all
+// (unsupported: v2's launch gate, no WebGPU API or no adapter; the friendly card, not a failure of ours)
+export const LOAD_WHY = ['left', 'timeout', 'error', 'killed', 'reload', 'unsupported'];
 // Each loading stage's and boot step's seconds, in order, for load_fail: "modules 11.9 gpu 1.3 … warm 3.8 probe 1.9 compile 4.6+".
 // stages: the loading card's log ([name, fraction, ms since t0], src/ui/loading.js); steps: the boot's [name, ms from
 // navigation] (src/ui/diag.js D.steps); the sky and boat stages are told by their boot steps. The last one is still
@@ -145,7 +164,7 @@ export function startMetrics({ g = globalThis } = {}) {
     g.fetch?.(url, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {});
   };
   M = createMetrics({
-    env: { search: g.location?.search, hostname: g.location?.hostname, webdriver: !!nav.webdriver, dnt: nav.doNotTrack ?? g.doNotTrack ?? nav.msDoNotTrack, gpc: nav.globalPrivacyControl === true },
+    env: { browser: browserFamily(nav), page: pageOf(g.location?.pathname), search: g.location?.search, hostname: g.location?.hostname, webdriver: !!nav.webdriver, dnt: nav.doNotTrack ?? g.doNotTrack ?? nav.msDoNotTrack, gpc: nav.globalPrivacyControl === true },
     send,
   });
   if (!M.enabled) return M;

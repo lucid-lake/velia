@@ -16,8 +16,7 @@
 import { createHome, MODES, boatLine } from '../../src/ui/home.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { installDesktopNote } from '../../src/ui/desktopNote.js';
-import { keysPageHtml, V2_TOUCH_ROWS, THUMB_ROWS } from '../../src/ui/keysContent.js';
-import { keyTable, FLAT_ROWS } from './keyMap.js';   // v2's own desktop keys (every handler's binding)
+import { keysPageHtml, KEYS_CSS } from './keysPage.js';   // Menu › Keys: the key tabs and the picture (ui/keyMap.js)
 import { createWords } from '../../src/ui/words.js';
 import { touchHand } from '../../src/ui/hand.js';
 import { feature } from '../../src/core/features.js';
@@ -34,7 +33,6 @@ import { mountMenuCard } from './menuCard.js';   // the in-play Menu card: a mod
 import { enterLandscape } from './landscape.js';   // phones are landscape-only
 import { applySetup, qualityStatus, removeRows } from './setup.js';   // Setup's rows on v2's systems (BACKLOG-v2 #9)
 import { V2_NEWS } from './news.js';
-import { mountTutorials } from './tutorials.js';   // Help › Tutorials: twelve short chapters (owner 2026-11-18: "a true tutorial")
 import { mountAbout } from './aboutPage.js';   // Help › About: Contact, Support and About as one page (owner 2026-11-18)
 import { parseV2Flags } from '../engine/flags.js';   // ?livechart: the phone card drops its engraving when the live map takes its box
 import { buildGate } from '../engine/buildGate.js';   // a phone: the modes wait for every pipeline (owner 2026-11-17: "build the shaders, then present")
@@ -62,7 +60,7 @@ export function logLinks(getUi) {
   const chart = () => getUi()?.services.get('chart')?.chart?.toggle ?? null;   // mounted once the terrain has streamed
   return {
     go: { logbook: () => log()?.logbook?.open(), chart: () => { const ms = getUi()?.services.get('mapScreen'); if (ms) { ms.showAll(); return; } if (document.documentElement?.classList?.contains?.('lk-livechart-on')) { let k = 0; const wait = () => { const m = getUi()?.services.get('mapScreen'); if (m) m.showAll(); else if (++k < 40) setTimeout(wait, 250); }; wait(); return; }   // the map screen: CHART shows the whole bay at the entrance, the boat in the menu
- let n = 0; const open = () => { const tg = chart(); if (tg) { tg.shown = true; if (tg.pinned) tg.unpin(); else tg.pin(); } else if (++n < 40) setTimeout(open, 250); }; open(); } },   // the chart mounts once the terrain has streamed: wait up to 10 s   // CHART: the top bar's Chart button and the N key (sail.js)
+ let n = 0; const open = () => { const tg = chart(); if (tg) { tg.shown = true; if (tg.pinned) tg.unpin(); else tg.pin(); } else if (++n < 40) setTimeout(open, 250); }; open(); } },   // the chart mounts once the terrain has streamed: wait up to 10 s   // CHART: the top bar's Chart button (sail.js)
     can: { logbook: () => !!log(), chart: () => true, wind: () => !!getUi(), assists: () => !!getUi() },
   };
 }
@@ -73,16 +71,6 @@ const SOON_CSS = `
 #lk-load .lk-soon small.lk-soon-w{font-family:var(--lk-font);font-style:italic;font-size:max(.74em,12.5px);margin-left:.35em;letter-spacing:.05em}
 #lk-load .lk-card .lk-pick.lk-soon{cursor:not-allowed}
 #lk-load .choice.lk-soon{cursor:not-allowed;opacity:.72}
-/* the Keys page fits the card at 1280 × 720 and at a short 1280 × 650 window with no scroll (the 15 px type floor of the help pages left it 11 and 85 px over): tighter rows and gaps */
-#lk-load[data-help] .keys .kcol{gap:.18em}
-#lk-load[data-help] .keys .kr2,#lk-load[data-help] .keys .hr{min-height:1.3em;padding:0;line-height:1.12}
-#lk-load[data-help] .keys .kh{margin:0 0 .05em;padding-bottom:.05em}
-#lk-load[data-help] .keys .kfoot{margin:.25em 0 0;padding-top:.22em}
-/* the first five's filled caps on the sunlit card's paper: a navy fill with the card's ink-on-fill (--onink) letters (the shared rule's
-   brand navy is navy here too, so they read as blank boxes) */
-/* Tessie's tab: a wider caps column, so her bite's Space and click stand side by side (they sat on top of each other in 4.1em) */
-#lk-load .keys #tp-keys-tessie .kr2{grid-template-columns:6.8em 1fr}
-html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--navy);border-color:var(--navy);color:var(--onink,#efe6d2)}
 #lk-load .set .k small.lk-soon-w{font-family:var(--lk-font);font-style:italic;text-transform:none;letter-spacing:.04em;font-size:max(.9em,12.5px);margin-left:.5em}
 #lk-load .set .opt.lk-soon{cursor:not-allowed}
 `;
@@ -91,7 +79,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   const root = document.getElementById('lk-load');
   if (!root) return null;
   let ui = null;
-  if (!document.getElementById('lk-front-v2-css')) { const st = document.createElement('style'); st.id = 'lk-front-v2-css'; st.textContent = SOON_CSS; document.head.appendChild(st); }
+  if (!document.getElementById('lk-front-v2-css')) { const st = document.createElement('style'); st.id = 'lk-front-v2-css'; st.textContent = SOON_CSS + KEYS_CSS; document.head.appendChild(st); }
 
   let bp = null;   // the birthplaces' service once main.js mounts it (mountBirthplaces below): the voyage line's place
   const plainWords = createWords();
@@ -108,6 +96,18 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       open() { const l = book(); if (!l) return false; if (!document.getElementById('lk-logover-css')) { const st = document.createElement('style'); st.id = 'lk-logover-css'; st.textContent = 'html[data-log-over] .lk-log{z-index:calc(var(--lk-z-card) + 1)}'; document.head.appendChild(st); } H.dataset.logOver = ''; if (asTessie() && l.show) l.show('tessie'); else l.open(); clearInterval(watch); watch = setInterval(() => { if (!book()?.isOpen) setTimeout(clear, 0); }, 250); return true; },
     };
   })();
+  // the photobook over the menu (2026-12-03): its own chunk, fetched on the first press (ui/photobook.js); the same page layer as the Logbook:
+  // it opens over the card, Esc closes it back to the menu
+  const photobookOver = (() => {
+    let book = null, loading = null;
+    return {
+      open() {
+        if (book) { book.open(); return true; }
+        loading ??= import('./photobook.js').then(({ createPhotobook }) => { book = createPhotobook({ onCredits: () => home.show('credits') }); book?.open(); }).catch((e) => { loading = null; console.error(e); });
+        return true;
+      },
+    };
+  })();
   const home = createHome({
     current: modes?.current ?? 'sail',
     voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
@@ -115,7 +115,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
     focus: pageFocus(),   // the page's focus stack: the card is its 'menu' layer; the map, the book, sheets and dialogs sit above it (src/ui/focusStack.js)
-    menuGo: { logbook: logOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu
+    menuGo: { logbook: logOver.open, photobook: photobookOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu; the Photobook (2026-12-03) the same
     menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
     handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)
@@ -133,8 +133,8 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     sail: () => (ui ? { get pro() { return ui.pro; }, setPro: (on) => { ui.setPro(on); if (!urlPro) settings.set('proMode', !!on); } } : null),
     wind: { get: () => windField?.level ?? null, set: (n) => ui?.setLevel(n) },
     weather: weather ? { get: () => weather.current(), set: (id) => weather.pick(id) } : null,   // M5e: Setup's Weather row on the same state as the top bar's menu
-    keysHtml: () => (ui?.words ?? plainWords).expand(keysPageHtml({ pro: !!ui?.pro, phone: touchHand(), table: keyTable({ tessie: feature('playTessie').on }), cruise: ui?.mode === 'cruise',   // a finger: the Controls page alone (src/ui/hand.js; owner 2026-11-15)
-      rows: document.documentElement.classList.contains('lk-one-thumb') ? THUMB_ROWS : feature('flatControls').on ? FLAT_ROWS : V2_TOUCH_ROWS })),   // a phone's flat controls: their own rows (keyMap.js FLAT_ROWS); an iPad's cockpit keeps the wheel and winch   // the finger's sheet for the layout on screen (thumb.js)
+    keysHtml: () => (ui?.words ?? plainWords).expand(keysPageHtml({ hand: touchHand() ? 'touch' : 'keys', layout: feature('flatControls').on ? 'flat' : 'cockpit',
+      pro: !!ui?.pro, mode: ui?.mode ?? null, tessie: feature('playTessie').on, played: asTessie(), photo: feature('photo').on })),   // a finger: the picture alone (src/ui/hand.js); as Tessie her tab opens first
     scene: () => {
       const s = B?.phys?.state;
       return { mode: modes?.now?.() ?? 'sail', windLevel: windField?.level ?? null, hour: clock?.hour, x: s?.x, z: s?.z, headingDeg: s ? ((s.heading * 180 / Math.PI) % 360 + 360) % 360 : undefined,
@@ -157,16 +157,6 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
-  const tutorials = mountTutorials(root);   // v1 keeps its Tutorials list; v2's page is the chaptered sheet
-  // the links row follows the current activity (the one lit on the card; in play, the one played): as Tessie, Keys opens her tab and
-  // Tutorial her chapter (the Logbook her page: logOver.open). Sail: as before
-  root.addEventListener('click', (e) => {
-    const t = e.target?.closest?.('.lk-links > [data-go=keys], .lk-links > [data-go=tutorials]'); if (!t || !asTessie()) return;
-    setTimeout(() => {
-      if (t.dataset.go === 'keys') root.querySelector('.pg[data-page=keys] [role=tab][data-tab=tessie]')?.click();
-      else { const c = root.querySelector('.tu-c[aria-labelledby=tu-h-tessie]'); if (c) tutorials.show(+c.dataset.ch); }
-    }, 0);
-  });
   mountAbout(root, { versionLine: V2_NEWS.versionLine });
   // owner 2026-11-19: About has no classic link and no loading report link (the no-WebGPU page, v2/start.js, still links /classic/; ?loadreport=1 and the long press still open the report)
   const menuCard = mountMenuCard(root, home, { race: modes?.race ? { now: () => modes.race(), leave: () => modes.leaveRace() } : null });   // Leave race (owner 2026-11-20): the row in play during a race
@@ -182,7 +172,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   addEventListener('lk-pro', (e) => { if (!urlPro) settings.set('proMode', !!e.detail?.pro); });
 
   return {
-    home, soon, phoneCard, tutorials,
+    home, soon, phoneCard,
     // the birthplaces' service is up (main.js): the card's pins and the voyage line's place
     mountBirthplaces(service) {
       const row = () => service.list().find((x) => x.id === (service.current ?? service.chosen));

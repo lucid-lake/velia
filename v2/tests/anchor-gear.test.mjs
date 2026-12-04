@@ -147,13 +147,13 @@ test('the bow camera close in: the eye about 5 m from the roller, aimed at the b
     const c = sea.camera(dt, follow(B.state)), d = dir(c);
     if (prev) maxRate = Math.max(maxRate, Math.acos(Math.min(1, prev[0] * d[0] + prev[1] * d[1] + prev[2] * d[2])) * 180 / Math.PI / dt);
     prev = d;
-    if (i > 12 * 60 && sea.bowLook) {   // eased in: the eye near the roller and aimed by the bow
+    if (sea.bowLook && sea.bowLook.out == null && sea.bowLook.k > 0.98) {   // eased in (before the splash ends the shot): the eye near the roller and aimed by the bow
       const R = hullToWorld(B.pose, DEFAULT_DIMS.HULL.anchorRoller);
       const eyeD = Math.hypot(c.pos[0] - R[0], c.pos[2] - R[2]), aimD = Math.hypot(c.target[0] - R[0], c.target[2] - R[2]);
       worst = Math.max(worst, Math.abs(eyeD - ANCHORING.bow.near.dist), aimD); held++;
     }
   }
-  assert.ok(held > 60, 'the bow look held');
+  assert.ok(held > 30, `the bow look held (${held} frames eased in)`);
   assert.ok(maxRate <= ANCHORING.bow.maxDegS, `max turn ${maxRate.toFixed(1)}°/s`);
   assert.ok(worst < 1.5, `with her: the eye's distance and the aim within ${worst.toFixed(2)} m of the frame`);
 });

@@ -309,7 +309,6 @@ export const PAGES_CSS = `
 :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .ka{white-space:normal}
   :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .tab .lw{display:none}:where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .tab .ln{display:inline}:where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .tab.phone{display:inline-flex}
   :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load #tp-keys-keys .kcol + .kcol{display:none}
-  :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load #tp-keys-keys .kcols.t2 .kcol + .kcol{display:flex}   /* a page's own table (v2) has no Boat tab: its columns stack */
   :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .kcols{grid-template-columns:1fr}
   :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load textarea{min-height:0;height:2.9em}
   :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .pg[data-page=feedback] .note{margin-bottom:.25em}

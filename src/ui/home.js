@@ -160,7 +160,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
 
   // ---- pages ----
   function show(v, focus = true) {
-    if (v === 'help' && !isPhone()) v = HELP[0][0];   // a wide screen: the nav stands beside the first section
+    if (v === 'help' && !isPhone()) v = HELP.find(([k]) => root.querySelector(`.pg[data-page=${k}]`))?.[0] ?? HELP[0][0];   // a wide screen: the nav stands beside the first section
     view = v;
     const onHome = v === 'home';
     if (onHome) delete root.dataset.pg; else root.dataset.pg = v;
@@ -388,6 +388,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
       return;
     }
     const g = t.dataset.go;
+    if (g === 'photobook') { menuGo.photobook?.(); return; }   // v2: the Photobook opens over the card, as the Logbook does (v1's card has no such link)
     if (g === 'logbook' || g === 'chart') {
       if (t.getAttribute('aria-disabled') === 'true') return;
       if (menuGo[g]?.()) return;   // v2: over the card; Esc closes it back to the card

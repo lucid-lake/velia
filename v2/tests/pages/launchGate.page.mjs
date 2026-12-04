@@ -6,6 +6,7 @@
 //     of the bar and the brand; gone with the loading screen; no plate on the card; never on a capture
 //   Reduce Motion (the OS's): the views hold the calm values; no Calm row on Setup; an old stored value is ignored
 //   About: the line with the link to the classic Velia; no classic row on the home card or the in-play Menu card (owner 2026-11-15)
+//   load_fail: no WebGPU counts as 'unsupported'; a chunk served as HTML and a device that fails count as errors with stage and message
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/launchGate.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -187,7 +188,34 @@ try {
     await g.goto(`${BASE}/?hour=15&seed=1&metrics=1`, { waitUntil: 'load' });
     await g.waitForFunction(() => !document.getElementById('nogpu').hidden, null, { timeout: 60000 }); await g.waitForTimeout(6000);   // the 5 s batch
     const lf = sent.find((e) => e.n === 'load_fail');
-    check(lf && lf.p.stage === 'gpu:no-api' && lf.p.why === 'error' && lf.p.device === 'desktop', `the gate counts as v1's load_fail (${JSON.stringify(lf?.p)})`);
+    check(lf && lf.p.stage === 'gpu:no-api' && lf.p.why === 'unsupported' && lf.p.device === 'desktop' && !('err' in lf.p), `the gate counts as v1's load_fail, why unsupported (no WebGPU is not a failure) (${JSON.stringify(lf?.p)})`);
+    await ctx.close();
+  }
+
+  // 6. load_fail on a real failure (fix/load-fail): (a) the engine's chunk answered with HTML (a stale edge cache's SPA fallback, as on
+  //    2026-12-02): one reload ('reload'), then the Couldn't-load card ('error'), each with the error and stage 'main'; (b) a device
+  //    that fails after the gate passed: stage start:device, the error, and the gate's probe (device and GPU class)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const sent = [];
+    await ctx.route('**/api/e', async (r) => { try { sent.push(...JSON.parse(r.request().postData() ?? '{}').e); } catch {} await r.fulfill({ status: 204 }); });
+    await ctx.route(/\/main\.js(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Velia</title>' }));
+    const page = await ctx.newPage(); await page.addInitScript(PERSON);
+    await page.goto(`${BASE}/?hour=15&seed=1&metrics=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.getElementById('lk-load')?.hasAttribute('data-load-failed'), null, { timeout: 60000 }); await page.waitForTimeout(800);
+    const lfs = sent.filter((e) => e.n === 'load_fail');
+    check(lfs.length === 2 && lfs[0].p.why === 'reload' && lfs[1].p.why === 'error' && lfs.every((e) => e.p.stage === 'main' && /module|MIME|script/i.test(e.p.err ?? '') && !/[?]|https?:/.test(e.p.err) && e.p.device === 'desktop'),
+      `a chunk served as HTML: reload, then error, each with its scrubbed error (${JSON.stringify(lfs.map((e) => e.p))})`);
+    await page.close();
+    await ctx.unroute(/\/main\.js(\?|$)/);
+    sent.length = 0;
+    const d = await ctx.newPage(); await d.addInitScript(PERSON);
+    await d.addInitScript(() => { if (globalThis.GPUAdapter) GPUAdapter.prototype.requestDevice = async () => { throw new DOMException('test: no device for you', 'OperationError'); }; });
+    await d.goto(`${BASE}/?hour=15&seed=1&metrics=1`, { waitUntil: 'load' });
+    await d.waitForFunction(() => !document.getElementById('nogpu')?.hidden, null, { timeout: 120000 }); await d.waitForTimeout(800);
+    const lf = sent.find((e) => e.n === 'load_fail');
+    check(lf && lf.p.stage === 'start:device' && lf.p.why === 'error' && /requestDevice threw: test: no device for you/.test(lf.p.err ?? '') && lf.p.device === 'desktop' && !!lf.p.gpu && lf.p.backend === 'webgpu',
+      `a device that fails after the gate: stage, error and the gate's probe (${JSON.stringify(lf?.p)})`);
     await ctx.close();
   }
 } finally { await browser.close(); }

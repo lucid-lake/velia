@@ -21,7 +21,7 @@ import { wordShown } from '../../src/ui/nameTag.js';
 export const CONTROL_TIPS = Object.freeze([
   // the switch panel (controlPanel.js, the cockpit form)
   { id: 'sails', sel: '.lk-cp .c[data-id=sails]', name: 'Sails up / down', key: 'furl', hold: true, word: true },
-  { id: 'moorSwitch', sel: '.lk-cp .c[data-id=moor]', name: 'Moor: ball or pier', key: null, hold: true, word: true },   // the cockpit's MOOR toggle (2026-11-28; no key: U left the lean set)
+  { id: 'moorSwitch', sel: '.lk-cp .c[data-id=moor]', name: 'Moor: ball or pier', key: 'moor', hold: true, word: true },   // the cockpit's MOOR toggle (M: the assisted moor)
   { id: 'anchor', sel: '.lk-cp .c[data-id=anchor]', name: 'Anchor', key: 'anchor', hold: true, word: true },
   { id: 'reef', sel: '.lk-cp .c[data-id=reef]', live: true, key: null, hold: true, word: true },
   { id: 'engine', sel: '.lk-cp .c[data-id=engine]', name: 'Engine start / stop', key: 'engine', hold: true, word: true },   // the push-button on the lever's box (2026-11-28)
@@ -39,8 +39,8 @@ export const CONTROL_TIPS = Object.freeze([
   { id: 'vang', sel: '.lk-pro .c[data-id=vang]', name: 'Vang', key: 'twist', pro: true },
   { id: 'backstay', sel: '.lk-pro .c[data-id=backstay]', name: 'Backstay', key: 'backstay', pro: true },
   // the fold tabs in the cockpit's corners (foldButton.js) and the chart dial (chartplotter.js)
-  { id: 'fold', sel: '.lk-helm .lk-fold', live: true, key: 'fold' },
-  { id: 'chart', sel: '.lk-chart .small', name: 'Chart', key: 'chart', side: 'down' },
+  { id: 'fold', sel: '.lk-helm .lk-fold', live: true, key: null },
+  { id: 'chart', sel: '.lk-chart .small', name: 'Chart', key: null, side: 'down' },
 ]);
 
 // the key a row names, as the Keys page shows its caps ("Q / E"); '' for a keyless row; an unknown id throws (a stale row)

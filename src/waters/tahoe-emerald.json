@@ -8,14 +8,14 @@
   "description": "A Lake Tahoe simulator in your browser: real terrain, wind and water. Sail, or swim as Tahoe Tessie, the lake monster. Free, no sign-up.",
   "place": "Emerald Bay",
   "region": "Lake Tahoe",
-  "stillPlaces": {
-    "glassboat": "Emerald Bay",
-    "emerald": "Emerald Bay",
-    "fireworks": "Emerald Bay",
-    "tessie": "Off Eagle Point",
-    "milkyway": "Off Emerald Bay",
-    "rainbow": "Off Rubicon Point"
-  },
+  "stillRows": [
+    {"id": "glassboat", "name": "Velia Travel", "lat": 38.9542, "lon": -120.1005, "signature": false, "phone": true, "theme": "glass boat", "photobook": {"tab": "dark", "slug": "glass-boat-night", "title": "Velia Travel, the glass-bottom boat, at night"}},
+    {"id": "emerald", "name": "Emerald Bay", "lat": 38.9519, "lon": -120.1057, "start": "fannette", "signature": true, "phone": true, "theme": "day", "photobook": {"tab": "emerald", "slug": "emerald-bay-fannette", "title": "Emerald Bay from the slope"}},
+    {"id": "fireworks", "name": "The narrows", "lat": 38.9623, "lon": -120.0912, "start": "narrows", "signature": true, "phone": false, "theme": "July 4th", "photobook": {"tab": "dark", "slug": "narrows-fireworks", "title": "The July 4th fireworks over the narrows"}},
+    {"id": "tessie", "name": "Off Baldwin Beach", "lat": 38.9688, "lon": -120.0548, "signature": false, "phone": false, "theme": "Tessie", "photobook": {"tab": "emerald", "slug": "tessie-last-light", "title": "Tessie at last light"}},
+    {"id": "milkyway", "name": "Off Emerald Bay", "lat": 38.9684, "lon": -120.0655, "signature": false, "phone": false, "theme": "night", "photobook": {"tab": "dark", "slug": "milky-way", "title": "The Milky Way over the water"}},
+    {"id": "rainbow", "name": "Off Rubicon Point", "lat": 39.0002, "lon": -120.0697, "signature": false, "phone": false, "theme": "storm", "photobook": {"tab": "emerald", "slug": "double-rainbow", "title": "A double rainbow"}}
+  ],
   "stills": {
     "hero": "/brand/stills/reel-golden-1920.webp",
     "hero960": "/brand/stills/reel-golden-960.webp"

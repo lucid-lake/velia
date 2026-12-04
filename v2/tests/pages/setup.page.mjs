@@ -67,7 +67,7 @@ try {
   const clear = await page.waitForFunction(() => !document.querySelector('.lk-cond:not([hidden])') && window.__veliaLoading.state === 'gone', null, { timeout: 5000 }).then(() => true, () => false);
   const mutedIs = (want) => page.waitForFunction((w) => window.__velia.music.stats().muted === w, want, { timeout: 5000, polling: 20 }).then(() => true, () => false);
   await page.keyboard.press('KeyM'); await page.waitForTimeout(400);
-  check(await page.evaluate(() => window.__velia.music.stats().muted === false), 'M is no key any more: the sound stays on');
+  check(await page.evaluate(() => window.__velia.music.stats().muted === false), 'M is the moor now, never the sound: the sound stays on');
   check(clear, `the picker closed and no card (${clear})`);
 
   // Setup: open it from the Menu card's Setup row (Setup left the bar, owner 2026-11-15), each tab

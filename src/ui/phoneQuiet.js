@@ -36,7 +36,7 @@ export const PHONE_KEEP = Object.freeze({
   // the skipper's notes (src/ui/skipper.js NOTES) by id, as 'sea.<id>': aground is stuck; the warnings once each (repeatS); the
   // rest answer the Anchor tap (the anchor seen, 2026-11-17: the crew rounding up, the nearest anchorage, holding, dragging) and the
   // first throttle touch at the harbour start ("Lines off.", v2/ui/seamanship.js DOCK_NOTES) and the harbour pilot's one line
-  sea: Object.freeze(['aground', 'shoal', 'rocks', 'shore', 'shoalAuto', 'rocksAuto', 'shoreAuto', 'boxed', 'fast', 'deep', 'shallow', 'tied', 'ballFast', 'ball', 'pierFast', 'pier', 'kedge', 'noKedge', 'rounding', 'deepSpot', 'holding', 'dragging', 'castOff', 'pilotOut', 'pilotStuck', 'pilotHome', 'pilotWait', 'pilotHomeMiss', 'docked', 'up', 'anchorage']),
+  sea: Object.freeze(['aground', 'shoal', 'rocks', 'shore', 'shoalAuto', 'rocksAuto', 'shoreAuto', 'boxed', 'fast', 'deep', 'shallow', 'tied', 'ballFast', 'ball', 'pierFast', 'pier', 'kedge', 'noKedge', 'rounding', 'deepSpot', 'holding', 'dragging', 'castOff', 'pilotOut', 'pilotStuck', 'pilotHome', 'moorFar', 'moorFast', 'moorBlocked', 'moorRace', 'moorMode', 'moorHeld', 'moorBall', 'moorPier', 'moorStopped', 'moorMiss', 'pilotWait', 'pilotHomeMiss', 'docked', 'up', 'anchorage']),
   // the bottom's warnings before aground (src/sail/grounding.js): the plain ones, the ones the shallow-water assist says as it bears
   // away (Setup's default), and the no-way-round one
   warn: Object.freeze(['shoal', 'rocks', 'shore', 'shoalAuto', 'rocksAuto', 'shoreAuto', 'boxed']),

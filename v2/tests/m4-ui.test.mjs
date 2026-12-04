@@ -20,14 +20,15 @@ const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(m
 test('keys: every code the UI owns is bound in v1\'s KEYMAP with the same meaning; the lean set has no wind keys, no reef, no wing, no chase', () => {
   const bound = new Set(KEYMAP.map((k) => k.code));
   for (const c of [UI_KEYS.view, UI_KEYS.tack, UI_KEYS.fold]) assert.ok(bound.has(c), `${c} in v1's KEYMAP`);
-  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['fold', 'gybe', 'photo', 'tack', 'view'], 'C, Space, H and G (the gybe) only');
+  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['fold', 'photo', 'tack', 'view'], 'C, Space, H and P only: no gybe key (Space is the round key), no chart key');
   assert.equal(keyAction({ code: 'KeyK' }), null, 'K: no key');
   // 1–5 are Sail's points of sail now, never the wind level (the Conditions sheet keeps it)
   assert.deepEqual(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].map((code) => keyAction({ code })?.point), ['close', 'beam', 'broad', 'heaveTo', 'holdAngle']);
-  assert.deepEqual(keyAction({ code: 'KeyG' }), { gybe: true });
+  assert.equal(keyAction({ code: 'KeyG' }), null, 'G: no key (the round key gybes downwind)');
+  assert.equal(keyAction({ code: 'KeyN' }), null, 'N: no key (Menu opens the chart)');
   assert.equal(keyAction({ code: 'KeyT' }), null, 'T is the activity switch\'s, not Sail\'s');
-  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: 'toggle' });
-  assert.equal(keyAction({ code: 'KeyC', shiftKey: true }), null, 'Shift+C: no chase camera');
+  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: 'next' });
+  assert.deepEqual(keyAction({ code: 'KeyC', shiftKey: true }), { view: 'back' }, 'Shift+C: the last camera');
   assert.equal(keyAction({ code: 'KeyC', repeat: true }), null, 'a held C does not flap the view');
   assert.deepEqual(keyAction({ code: 'Space' }), { tack: true });
   assert.equal(keyAction({ code: 'Space', typing: true }), null, 'Space on a focused button is the button\'s');

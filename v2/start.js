@@ -5,7 +5,7 @@
 // fallback to v1). On a pass the adapter goes to main.js (engine/device.js reads globalThis.__veliaGate once).
 import { checkGpu } from './engine/gpuCheck.js';
 import { showNoGpu } from './engine/device.js';
-import { startPageMetrics, track } from './ui/metrics.js';
+import { startPageMetrics, track, adapterGpu, gateFailProps, bootFailProps } from './ui/metrics.js';
 import { profile } from '../src/core/profile.js';
 import { feature } from '../src/core/features.js';
 import { recoverFromChunkError, chunkRecoverOk, watchPreloadErrors, showLoadFailed } from './engine/chunkRecover.js';
@@ -20,19 +20,26 @@ startPageMetrics();   // js_error and session_end from here; nothing on a headle
 lmStart('gate');
 const r = new URLSearchParams(location.search).get('webgpu') === '0' ? await checkGpu({ nav: {} }) : await checkGpu({ nav: navigator });
 lmEnd('gate'); lmFact('gate', { ok: !!r.ok, kind: r.kind ?? '', why: r.ok ? '' : String(r.why ?? '').slice(0, 120) });
+// the probe for load_fail, taken now (the device form and the adapter's GPU class), before main.js or anything else can throw
+const probe = { device: profile.get().form, gpu: r.ok ? adapterGpu(r.adapter) : '' };
+lmFact('probe', probe);   // main.js showError reads it (engine/loadMarks.js lmFacts)
 if (r.ok) {
-  globalThis.__veliaGate = { adapter: r.adapter, kind: r.kind };
+  globalThis.__veliaGate = { adapter: r.adapter, kind: r.kind, gpu: probe.gpu };
   window.__veliaLoading?.bar?.mark('gate');   // the voyage bar's milestone (ui/loadBar.js): the engine's chunk is on its way
   lmStart('main');   // the engine's chunk fetched and run (main.js ends it at its first line)
   watchPreloadErrors();
   try { await import('./main.js'); chunkRecoverOk(); }
-  catch (e) { if (!recoverFromChunkError(e)) { showLoadFailed(); throw e; } }   // a chunk that failed to load: one reload with a cache-busting query; past that try (or a broken module), the card with its Reload line (engine/chunkRecover.js)
+  catch (e) {   // a chunk that failed to load: one reload with a cache-busting query; past that try (or a broken module), the card with its Reload line (engine/chunkRecover.js)
+    const again = recoverFromChunkError(e);
+    track('load_fail', bootFailProps({ stage: 'main', why: again ? 'reload' : 'error', err: e, probe, ms: performance.now() }));   // counted either way (a stale cache's HTML for a chunk lands here)
+    if (!again) { showLoadFailed(); throw e; }
+  }
 } else {
   lmPoint('fail');
   globalThis.__veliaGate = { adapter: null, kind: r.kind, why: r.why };   // tests and the diag read why the gate shut
   showNoGpu(r.why, 'nogpu');
-  // v1's load_fail (stage, why, device, ms): how many visitors meet the gate; no new field
-  track('load_fail', { stage: `gpu:${r.kind}`, why: 'error', ms: performance.now(),
-    device: profile.get().form });   // the device profile's form (src/core/profile.js): phone | tablet | desktop
+  // v1's load_fail (stage, why, device, ms): how many visitors meet the gate. why: 'unsupported' for no WebGPU (the card, not a
+  // failure), 'timeout' or 'error' (with err) for a driver that hung or threw (ui/metrics.js gateFailProps)
+  track('load_fail', gateFailProps(r, { device: probe.device, ms: performance.now() }));
   window.__veliaLoading?.dispose?.();   // the loading card steps aside for the gate page (as main.js does on a failed start)
 }

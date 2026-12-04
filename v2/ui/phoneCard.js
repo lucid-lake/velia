@@ -4,7 +4,7 @@
 //                     under them says the place and why (tap, no hover); the voyage line over it
 //   right, the thumb  the modes stacked in the right thumb's reach: Cruise and Regatta, and Sail, the filled one, in the bottom corner;
 //                     pills sized to their words (46 px, Sail 52 px; owner, 2026-11-19: "the 3 big buttons on the right side are too big")
-//   the ⋯ menu        Chart, Log, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
+//   the ⋯ menu        Chart, Log, Photobook, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
 //   the edges         safe areas at both sides (a notch), nothing under 44 px, the text 15 px and up
 // First visit: one tap (Sail). Pick a place: two taps (a pin, Sail). In play: a pin (shows it), "Sail from here" (moves her).
 // The desktop card and the loading shell are untouched: every rule is under :root[data-f-phone-card=on].
@@ -49,7 +49,7 @@ ${P} .lk-card .lk-bp{left:12px;right:auto;top:100px;bottom:12px;width:calc(100% 
 ${P}[data-build=wait] .lk-card .lk-bp{bottom:86px}
 ${P}[data-build] .lk-card .lk-bld{left:20px;right:auto;width:calc(100% - var(--lk-rc) - 56px);top:auto;bottom:12px;height:auto;padding:6px 10px 7px}
 ${P}[data-build=ready] .lk-card .lk-bld,${P} .lk-card .lk-bld-tag{display:none}
-/* a Help page (Tutorials, Controls, Setup, About …) covers the whole card: opaque and above the live chart, the modes and the ⋯ button (the live map's
+/* a Help page (Controls, Setup, About …) covers the whole card: opaque and above the live chart, the modes and the ⋯ button (the live map's
    host sits in the card at z 3 since the map card, phase 2b, and showed through the pages' clear layer) */
 ${P}[data-pg] .lk-pg{z-index:8;background:var(--paper,rgb(var(--lk-brand-navy)))}   /* the page on the card's paper (sand: its ink is navy) */
 ${P}[data-pg] .lk-card .lk-pmore{display:none}
@@ -65,7 +65,7 @@ ${P}[data-pmore] .lk-card .lk-links{display:grid;opacity:1;animation:none}
 ${P} .lk-card .lk-link{height:44px;min-height:44px;justify-content:flex-start;padding:0 14px;border:0;background:none;font-size:16px;letter-spacing:.06em;text-align:left}
 ${P} .lk-card .lk-link + .lk-link{padding-left:14px;border-left:0}
 ${P} .lk-card .lk-links > .lk-link{grid-column:1}
-${P} .lk-card .lk-foot{grid-column:2;grid-row:1 / span 4;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0 0 0 8px;background:none;border-top:0;border-left:1px solid var(--hair);border-radius:0}
+${P} .lk-card .lk-foot{grid-column:2;grid-row:1 / span 5;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0 0 0 8px;background:none;border-top:0;border-left:1px solid var(--hair);border-radius:0}
 ${P} .lk-card .lk-sup{height:44px;min-height:44px;border:0;border-radius:8px;padding:0 14px;background:none;justify-self:stretch}
 ${P} .lk-card .lk-news{height:44px;min-height:44px;justify-content:flex-start;justify-self:stretch;grid-area:auto;margin:0;padding:0 14px;text-align:left}
 ${P} .lk-card .lk-supl,${P} .lk-card .lk-ver{display:none}
@@ -75,7 +75,7 @@ ${P} .lk-card .lk-word{left:16px;top:10px;height:44px;display:flex;align-items:c
 ${P} .lk-card .lk-row.lk-sum{left:16px;top:56px;min-height:44px;font-size:15px;letter-spacing:.01em;padding:0;margin:0;max-width:calc(100% - var(--lk-rc) - 48px)}
 ${P} .lk-card .lk-row.lk-sum .ch{font-size:20px;opacity:.8}
 :root[data-f-phone-card=on][data-map-card=box] #lk-load .lk-card .lk-livechart{left:16px;top:108px;bottom:36px;width:calc(100% - var(--lk-rc) - 48px)}   /* 36: the chart's caption, the day's lake fact, sits under it (ui/chart/chartFact.js) */
-${P} .lk-card .lk-livechart .lkc-ctl{right:12px;bottom:40px;gap:4px}   /* the layers switch over + and − fits the box (230 px at 390 px tall), 10 px clear of the scale */
+${P} .lk-card .lk-livechart :is(.lkc-ctl,.lkc-lsw,.lkc-tg){gap:4px;margin:0}${P} .lk-card .lk-livechart .lkc-ctl{right:12px;bottom:40px}   /* the two layer choices over + and − fit the box (230 px at 390 px tall), 10 px clear of the scale */
 ${P} .lk-card .lk-livechart .lkc-hint{display:none}   /* "Pinch to zoom" crossed the north arrow and the scale; the controls say it */
 ${P} .lk-card .lk-row.plan{right:16px;bottom:16px;width:var(--lk-rc);padding:0}
 ${P} .lk-card .lk-row .v.picks{gap:8px}
@@ -87,6 +87,7 @@ ${P} .lk-card .lk-pmore{top:10px;right:16px;width:44px;height:44px;background:va
 ${P}[data-state=menu] .lk-card .lk-pmore{right:68px}
 ${P}[data-state=menu]:not([data-pg]) .lk-card .lk-x{top:10px;right:16px;width:44px;height:44px}
 ${P} .lk-card .lk-links .lk-go{display:none!important}
+${P} .lk-card .lk-links .lk-link.lk-pb{display:inline-flex!important}   /* Photobook, after Logbook in the ⋯ list */
 ${P} .lk-card .lk-sup .lk-cup{display:none!important}
 ${P} .lk-card .lk-sup::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--brass);margin-right:8px}
 ${P} .lk-card .lk-news .t i{display:none!important}

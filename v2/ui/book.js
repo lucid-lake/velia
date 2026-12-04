@@ -27,9 +27,11 @@ import { closeOnOutside } from '../../src/ui/cardClose.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { shipClock } from '../../src/ui/shipClock.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
+import { BOOK, bookLayout } from './bookFrame.js';
+import { BOOK_KEYS } from './keyMap.js';   // W A S D are the book's arrows (the Keys page lists them from the same table)
 
 const KN = 0.514444, NM = 1852;
-export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 112, tabWOne: 92, minSpreadW: 680 });   // tabW, tabWOne: the level index tabs out of the fore-edge; under minSpreadW a page is too narrow for the log's five columns: one page
+export { BOOK, bookLayout };   // the frame lives in bookFrame.js
 
 // ---- the sections ----
 export const SECTIONS = Object.freeze({
@@ -47,29 +49,6 @@ export function resolveShow(p, has = { tessie: true }) {
   if (id === 'bounty' || id === 'boats' && has.tessie || (p === 'skills' && has.tessie)) return has.tessie ? { book: 'tessie', section: id } : { book: 'boat', section: 'voyages' };
   if (SECTIONS[id]) return { book: COMMON.includes(id) ? null : 'boat', section: id };
   return { book: null, section: null };
-}
-
-// ---- the layout: from the window, live ----
-// narrow: the device's screen is a phone's (data-screen~=narrow); menuRight: the Menu card's right edge when the book opens over it
-export function bookLayout({ vw, vh, narrow = false, menuRight = null } = {}) {
-  const B = BOOK, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  let one = narrow || vw < B.oneBelowW || vh < B.oneBelowH, s, W, H;
-  if (!one) {
-    s = clamp(Math.min(vw / 1280, vh / 720), 0.86, 1);   // the type at 1 on a large window: the book is capped, its type with it
-    W = Math.min(B.wFrac * vw, B.maxW * s); H = Math.min(B.hFrac * vh, B.maxH * s);
-    if (W / H > B.ratio) W = H * B.ratio; else H = W / B.ratio;
-    if (W < B.minSpreadW) one = true;
-  }
-  if (one) {
-    s = clamp(Math.min(vw / 860, vh / 520), 0.84, 1);
-    const tab = B.tabWOne * s;
-    W = Math.max(240, Math.min(vw - 24 - tab, B.oneMaxW)); H = Math.max(220, Math.min(vh - 20, B.oneMaxH));
-  }
-  const tab = (one ? B.tabWOne : B.tabW) * s, total = W + tab;
-  let x = (vw - total) / 2;
-  if (menuRight != null && !one) { const room = vw - menuRight - 16 - 16; if (room >= total) x = menuRight + 16 + (room - total) / 2; }
-  const y = Math.max(10, (vh - H) / 2);
-  return { one, s: +s.toFixed(4), W: Math.round(W), H: Math.round(H), x: Math.round(Math.max(8, x)), y: Math.round(y) };
 }
 
 // ---- words for the page ----
@@ -465,7 +444,7 @@ export function createLogBook({
   function press(id) { let ok = false; try { ok = !!tessie?.press?.(id); } catch { ok = false; } if (ok) refresh(); }
   const focusables = () => [...bookEl.querySelectorAll('[data-press],.lb-pv:not([aria-disabled=true]),.lb-close')];
   // W A S D are the arrows here: A ← and D → turn inside a section, W ↑ and S ↓ move between sections (or walk the focus on a page)
-  const AS_ARROW = { KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' };
+  const AS_ARROW = BOOK_KEYS;
   const onKey = (e) => {
     if (!(state === 'open' || state === 'opening') || e.metaKey || e.ctrlKey || e.altKey) return;
     const a = doc.activeElement, onTab = !!a?.closest?.('.lb-tab'), code = AS_ARROW[e.code] ?? e.code;

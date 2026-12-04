@@ -162,7 +162,7 @@ try {
       if (s.state === 'done' && seen.length > 1 && i > 8) break;
       await page.waitForTimeout(500);
     }
-    const iPilot = seen.findIndex((h) => /Heading out to open water/.test(h)), iIntro = seen.findIndex((h) => /Drag the wheel to steer/.test(h));
+    const iPilot = seen.findIndex((h) => /Heading out to open water/.test(h)), iIntro = seen.findIndex((h) => /Steer with A and D|Drag the wheel to steer/.test(h));
     check(iPilot === 0 && iIntro > iPilot, `person: the pilot's line first, then the first sail's intro (${seen.join(' | ')})`);
     await ctx.close();
   }

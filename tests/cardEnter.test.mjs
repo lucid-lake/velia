@@ -129,7 +129,7 @@ test('metrics: set_sail fires on entering any mode, with the mode as its prop', 
     const c = await mountHome({ clock: t, state: how === 'queued tap' ? 'company' : 'home' });
     if (how === 'ENTER') c.q('.lk-go').click(); else c.q(`.lk-pick[data-mode=${m}]`).click();
     if (how === 'queued tap') { assert.deepEqual(await sent(), [], 'not before it enters'); c.root.dataset.state = 'home'; await c.D.settle(); }
-    assert.deepEqual(await sent(), [{ n: 'set_sail', p: { mode: m } }], `${how}: one set_sail, the mode its only prop`);
+    assert.deepEqual(await sent(), [{ n: 'set_sail', p: { mode: m, browser: 'other', page: 'v2' } }], `${how}: one set_sail, the mode its only game prop (browser and page are reporting labels)`);
     c.q('.lk-go').click(); c.q('.lk-pick[data-mode=cruise]').click();
     assert.deepEqual(await sent(), [], `${how}: once a page load`);
     c.home.dispose();

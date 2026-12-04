@@ -7,8 +7,8 @@
 //             west band (just right of the panel) moves it west; the phone has none
 //   wake      a short sail leaves a wake; Setup has no wake row (no forget); reload voyages: only the last 3 are kept and drawn
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
-//   layers    one vertical switch tops the + / − column (its width, tinted to land or water under it): a radiogroup, the arrows move,
-//             Enter picks, Esc clears; no bar over the map
+//   layers    round icon buttons top the + / − column (their size and style, each tinted to land or water under it): the choices a
+//             radiogroup, the arrows move, Enter picks, Esc clears; no bar over the map; a hover or focus label names each, a tap flashes it
 //   where to  the switch's choices are Birthplaces · Anchorages; a choice shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
 //             card, Sail here first; a second tap the next nearest, never the card open now; the card's close restores; the wake needs no chip
 //   water     a click on open water opens its card (Sail here, Plan route) and the menu stays open; Sail here sets Sail's
@@ -36,11 +36,11 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 const wait = (page, ms) => page.waitForTimeout(ms);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-async function open(opt, q = Q) {
+async function open(opt, q = Q, init = null) {
   const ctx = await browser.newContext(opt);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED); if (init) await page.addInitScript(init);
   await page.goto(`${BASE}/${q}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
@@ -71,7 +71,7 @@ const clickAt = async (page, p) => { if ((await lc(page)).card) { await page.key
 const cardState = (page) => lc(page).then((s) => s.card);
 const menuOpen = (page) => page.evaluate(() => window.__veliaLoading.state === 'menu' && !document.getElementById('lk-load').hasAttribute('data-off'));
 const openMenu = async (page) => {
-  await page.keyboard.press('KeyN');
+  await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial's pin (no N key on v2)
   await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; }, null, { timeout: 30000 });
   await wait(page, 900);
 };
@@ -86,18 +86,32 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
   // the entrance: the system crosshair is the pointer; the reading sits beside it at once (no drawn crosshair, no lag)
   check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lsw:first-child[role=radiogroup]') && !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-lyb') && !!document.querySelector('.lk-livechart .lkc-rd') && !document.querySelector('.lk-livechart .lkc-xh')), 'entrance: one vertical layers switch tops the + / − column (no bar over the map, no popover) and the cursor reading is on; no drawn crosshair');
-  {   // the switch: the + button's width, its two choices stacked (each a 30 px icon, the word as its name and tooltip), just over +; tinted to what is under it
-    const g = await page.evaluate(() => { const l = document.querySelector('.lk-livechart .lkc-lsw'), z = document.querySelector('.lk-livechart .lkc-zb'), a = l.getBoundingClientRect(), b = z.getBoundingClientRect();
-      const bs = [...l.querySelectorAll('button[data-layer]')];
-      return { lw: a.width, zw: b.width, dx: Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), gap: b.y - (a.y + a.height), n: bs.length, names: bs.map((x) => `${x.getAttribute('role')}:${x.getAttribute('aria-label')}:${x.title}`), stacked: bs.length === 2 && bs[1].getBoundingClientRect().y > bs[0].getBoundingClientRect().y + 20,
-        icons: bs.every((x) => /^url\(/.test(getComputedStyle(x.querySelector('i')).getPropertyValue('--m').trim())),
-        under: [...document.querySelectorAll('.lk-livechart .lkc-ctl > :not([hidden])')].map((x) => x.dataset.under) }; });
-    check(g.lw === g.zw && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.n === 2 && g.stacked && g.icons && g.names.join() === 'radio:Starts:Starts,radio:Anchorages:Anchorages' && g.under.every((u) => u === 'water' || u === 'land'), `layers: one vertical switch, the + button's width, Starts over Anchorages as marks named by their words, just over +; every control tinted (${JSON.stringify(g)})`);
+  {   // the usage line stays: on screen, full ink, the same words after zooming, dragging and a long wait; never marked seen
+    const hv = () => page.evaluate(() => { const h = document.querySelector('.lk-livechart .lkc-hint'), cs = getComputedStyle(h); return { t: h.textContent, on: h.hasAttribute('data-on'), op: cs.opacity, tr: cs.transitionDuration }; });
+    const h0 = await hv();
+    check(h0.t === 'Scroll to zoom · drag or W A S D to move' && h0.on && h0.op === '1', `usage line: shown at once, full ink (${JSON.stringify(h0)})`);
+    await page.mouse.move(640, 360); await page.mouse.wheel(0, -300); await page.mouse.down(); await page.mouse.move(600, 340, { steps: 4 }); await page.mouse.up(); await wait(page, 5000);
+    const h1 = await hv();
+    check(h1.t === h0.t && h1.on && h1.op === '1', `usage line: still there after a zoom, a drag and 5 s (${JSON.stringify(h1)})`);
+  }
+  {   // the switch: round buttons in the + / − family (same size, ring, glass, shadow), each its icon (no words on them), evenly stacked over +; each tinted
+    const g = await page.evaluate(() => { const l = document.querySelector('.lk-livechart .lkc-lsw'), z = document.querySelector('.lk-livechart .lkc-zb'), zr = z.getBoundingClientRect(), zs = getComputedStyle(z);
+      const bs = [...l.querySelectorAll('button')].filter((x) => x.offsetHeight > 0), rs = bs.map((x) => x.getBoundingClientRect()), cs = bs.map((x) => getComputedStyle(x));
+      const gaps = rs.slice(1).map((r, i) => +(r.y - rs[i].bottom).toFixed(1));
+      return { n: bs.length, sizes: rs.map((r) => `${r.width}x${r.height}`), zw: zr.width, dx: Math.max(...rs.map((r) => Math.abs((r.x + r.width / 2) - (zr.x + zr.width / 2)))),
+        family: cs.every((c) => c.borderRadius === zs.borderRadius && c.boxShadow.includes('10px') && c.borderTopWidth === zs.borderTopWidth), gaps, toZoom: +(zr.y - rs.at(-1).bottom).toFixed(1),
+        icons: bs.every((x) => x.querySelector('svg') && !x.textContent.trim()), names: bs.map((x) => `${x.getAttribute('role') ?? ''}:${x.getAttribute('aria-label')}`), titles: bs.filter((x) => x.title).length,
+        radios: bs.filter((x) => x.dataset.layer).map((x) => x.getAttribute('aria-checked')).join(), under: [...document.querySelectorAll('.lk-livechart .lkc-ctl button')].filter((x) => x.offsetHeight > 0).map((x) => x.dataset.under) }; });
+    check(g.n === 5 && g.sizes.every((q) => q === `${g.zw}x${g.zw}`) && g.dx < 0.5 && g.family && g.gaps.every((x) => x === g.gaps[0]) && g.toZoom >= g.gaps[0] && g.toZoom <= 16 && g.icons && g.titles === 0
+      && g.names.join() === 'radio:Starts,radio:Anchorages,:Depth,:Marks,:Wind' && g.radios === 'false,false' && g.under.every((u) => u === 'water' || u === 'land'),
+      `layers: five round icon buttons the zoom buttons' size and style, evenly stacked over +, named for screen readers, every one tinted (${JSON.stringify(g)})`);
   }
   {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
     const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
     const r0 = await rows();
-    check(r0.names.join() === 'Depth:true,Marks:true' && r0.shown, `sailor rows: Depth and Marks, both on, in the same vertical switch (${JSON.stringify(r0)})`);
+    const tw = await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.getAttribute('aria-label')).join(' · '));
+    check(tw === 'Starts · Anchorages · Depth · Marks · Wind', `the layer buttons, in order: ${tw}`);
+    check(r0.names.join() === 'Depth:true,Marks:true,Wind:true' && r0.shown, `sailor rows: Depth and Marks on, Wind on by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
     await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
     await wait(page, 600);
@@ -106,7 +120,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(a.w && a.w.segments > 500 && a.w.stamps > 5 && a.layers.depth && a.layers.marks, `sailor rows: both layers drew into the ground (${JSON.stringify(a)})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
     const b = await work(), rb = await rows();
-    check(rb.names.join() === 'Depth:true,Marks:false' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
+    check(rb.names.join() === 'Depth:true,Marks:false,Wind:true' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await wait(page, 500);
     const c = await work();
     check(c.w.segments === 0 && c.w.stamps === 0 && c.layers.depth === false, `sailor rows: both off draw nothing (${JSON.stringify(c)})`);
@@ -114,10 +128,69 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const d = await work();
     check(d.w.segments > 500 && d.w.stamps > 5, 'sailor rows: both back on');
   }
+  {   // the hover label: resting on a button shows its name and state on a pill to its left (centred on it, clear of every control), a 150 ms fade; a click updates it; leaving hides it
+    const tipAt = (sel) => page.evaluate((q) => { const t = document.querySelector('.lk-livechart .lkc-tip'), b = document.querySelector(q), tr = t.getBoundingClientRect(), br = b.getBoundingClientRect(), cs = getComputedStyle(t);
+      const ctl = [...document.querySelectorAll('.lk-livechart .lkc-ctl button')].filter((x) => x.offsetHeight > 0).map((x) => x.getBoundingClientRect());
+      return { words: window.__velia.m4.ui.services.get('liveChart').ux.tip, op: cs.opacity, fade: cs.transitionDuration, dy: Math.abs((tr.top + tr.height / 2) - (br.top + br.height / 2)), left: tr.right <= br.left - 6,
+        clear: ctl.every((r) => tr.right <= r.left || tr.left >= r.right || tr.bottom <= r.top || tr.top >= r.bottom), hidden: t.getAttribute('aria-hidden') }; }, sel);
+    const D = '.lk-livechart .lkc-lsw [data-sailor=depth]';
+    const r = await page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, D);
+    await page.mouse.move(r.x - 120, r.y); await page.mouse.move(r.x, r.y, { steps: 3 }); await wait(page, 300);
+    const t0 = await tipAt(D);
+    check(t0.words === 'Depth · on' && t0.op === '1' && /^0\.15s/.test(t0.fade) && t0.dy < 1 && t0.left && t0.clear && t0.hidden === 'true', `hover label: "Depth · on" to the left of the button, centred on it, clear of the controls, 150 ms fade (${JSON.stringify(t0)})`);
+    await page.mouse.down(); await page.mouse.up(); await wait(page, 200);
+    const t1 = await tipAt(D);
+    check(t1.words === 'Depth · off' && t1.op === '1', `hover label: a click turns Depth off and the label says so (${JSON.stringify(t1)})`);
+    await page.mouse.down(); await page.mouse.up(); await wait(page, 200);
+    await page.mouse.move(r.x - 300, r.y + 40, { steps: 3 }); await wait(page, 300);
+    const t2 = await tipAt(D);
+    check(t2.words === null && t2.op === '0', `hover label: gone when the pointer leaves (${JSON.stringify(t2)})`);
+  }
+  {   // Wind: on by default, the streaks run over the water (at most the desktop's 300) and the four buoys carry arrows; off, nothing runs and it is remembered; on again, they run
+    const wst = () => page.evaluate(() => { const s = window.__velia.m4.ui.services.get('liveChart').stats(); return { w: s.wind, st: s.stations, layers: s.sailor.layers, stored: localStorage.getItem('lakeshore.chartLayers') }; });
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 5200, z: -19500 }, mpp: 20, animate: false }));
+    await wait(page, 2500);
+    const w1 = await wst();
+    check(w1.w.running && w1.w.count > 100 && w1.w.count <= 300 && w1.w.drawn > 50 && w1.w.frames > 30 && w1.layers.wind === true, `wind: on by default, streaks run (${JSON.stringify(w1.w)})`);
+    check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 40 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
+    {   // the streaks keep clear of the drawn names: no streak pixel inside a shown name's box
+      const m = await page.evaluate(() => { const c = document.querySelector('.lk-livechart .lkc-wind'), g = c.getContext('2d'), k = c.width / c.clientWidth, st = window.__velia.m4.ui.services.get('liveChart').state;
+        let boxes = 0, ink = 0, streaks = 0;
+        for (const l of st.labels) { if (!l.shown || l.alpha < 0.9 || l.angle || !(l.w > 8)) continue; const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2, y0 = l.y - l.h / 2;
+          const d = g.getImageData(Math.max(0, Math.round((x0 + 2) * k)), Math.max(0, Math.round((y0 + 2) * k)), Math.max(1, Math.round((l.w - 4) * k)), Math.max(1, Math.round((l.h - 4) * k))).data; boxes++; for (let i = 3; i < d.length; i += 4) if (d[i]) ink++; }
+        const all = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < all.length; i += 4) if (all[i]) streaks++;
+        return { boxes, ink, streaks, masked: window.__velia.m4.ui.services.get('liveChart').stats().wind.masked }; });
+      check(m.boxes > 0 && m.ink === 0 && m.streaks > 500 && m.masked >= m.boxes, `wind: no streak inside any of ${m.boxes} drawn names (${JSON.stringify(m)})`);
+    }
+    await shot(page, 'wind-on');
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 600);
+    const w2 = await wst(); await wait(page, 500); const w3 = await wst();
+    check(w2.w.running === false && w3.w.frames === w2.w.frames && w3.layers.wind === false && JSON.parse(w3.stored).wind === false, 'wind: off, the loop and the frames stop, and off is remembered');
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 1500);
+    const w4 = await wst();
+    check(w4.w.running && w4.w.frames > 0 && w4.layers.wind === true, `wind: on again, the streaks run (${JSON.stringify({ running: w4.w.running, frames: w4.w.frames })})`);
+  }
+  {   // the map pans left and right at every zoom: at the mid zoom (the lake's width, land on both sides) and at the widest, D moves the centre east
+    const cx = () => page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').state.view);
+    for (const mpp of [12, 24, 1000]) {   // 1000: the widest the window allows
+      await page.evaluate((m) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 3000, z: -9000 }, mpp: m, animate: false }), mpp);
+      await page.mouse.move(700, 400); await wait(page, 300);
+      const a = await cx();
+      await page.keyboard.down('KeyD'); await wait(page, 500); await page.keyboard.up('KeyD'); await wait(page, 100);
+      const b = await cx();
+      check(b.cx > a.cx + 50, `pan: holding D 0.5 s at ${a.mpp.toFixed(1)} m/px moves the centre east (${a.cx.toFixed(0)} to ${b.cx.toFixed(0)})`);
+    }
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 3000, z: -9000 }, mpp: 24, animate: false }));
+    await page.mouse.move(700, 400);
+    await page.keyboard.down('KeyD'); await wait(page, 6000); await page.keyboard.up('KeyD');
+    const e = await cx(), mid = e.cx + (await page.evaluate(() => window.__velia.m4.ui.services.get('mapScreen').panelWidth())) / 2 * e.mpp;   // the free part's middle, past the panel
+    check(mid > 14000 && mid < 16001, `pan: held long enough, D brings the east shore to the middle of the free view at 24 m/px (${mid.toFixed(0)})`);
+  }
   {   // the keys: a radiogroup, one tab stop; the arrows move, Enter picks, Esc clears (the start screen stays)
     await page.focus('.lk-livechart .lkc-lsw button[data-layer=birthplaces]');
     await page.keyboard.press('ArrowDown'); await wait(page, 100);
-    const k0 = await page.evaluate(() => ({ focus: document.activeElement?.dataset?.layer, tabs: [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.tabIndex) }));
+    const k0 = await page.evaluate(() => ({ focus: document.activeElement?.dataset?.layer, tabs: [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.tabIndex), tip: window.__velia.m4.ui.services.get('liveChart').ux.tip }));
+    check(k0.tip === 'Anchorages · off', `keys: the label follows keyboard focus (${k0.tip})`);
     await page.keyboard.press('Enter'); await wait(page, 700);
     const k1 = await page.evaluate(() => ({ checked: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[aria-checked=true]')].map((b) => b.dataset.layer), on: document.querySelector('.lk-livechart .lkc-lsw').hasAttribute('data-on'), layers: window.__velia.m4.ui.services.get('liveChart').ux.layers }));
     await page.keyboard.press('Escape'); await wait(page, 300);
@@ -423,6 +496,40 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(errors.length === 0, `keys: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
+// ---------------- zooming out on a first load: the far ground is in before the view gets there, faded in, no wait and no hard pop ----------------
+{
+  const zoomOut = (page) => page.evaluate(async () => {
+    const c = window.__velia.m4.ui.services.get('liveChart'), far0 = c.state.wide.far, out = { gaps: [], ev: [], far0 };
+    const t0 = performance.now(); let last = t0, stop = false;
+    const loop = (t) => { out.gaps.push(t - last); last = t; if (!stop) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    c.setView({ center: { x: 4600, z: -14050 }, mpp: 1000, animate: true, duration: 0.6 });
+    const seen = {}, mark = (k) => { if (!(k in seen)) seen[k] = Math.round(performance.now() - t0); };
+    const iv = setInterval(() => { const s = c.state; if (s.view.mpp > 50) mark('widest'); if (s.wide.drawn) mark('farDrawn'); if (s.wide.far.fade >= 1) mark('faded'); }, 8);
+    await new Promise((r) => setTimeout(r, 3500)); stop = true; clearInterval(iv);
+    const g = out.gaps.slice(2); out.seen = seen; out.over50 = g.filter((x) => x > 50).length; out.max = Math.round(Math.max(...g)); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
+    return out;
+  });
+  const a = await open({ viewport: { width: 1280, height: 720 } }, Q);
+  const reqA = []; a.page.on('response', (r) => { if (/far-sunlit|wide-phone|far-seam|north-sunlit/.test(r.url())) reqA.push(r.url().split('/').pop().split('?')[0]); });
+  await wait(a.page, 3500);   // the page is idle after its first paint: the far ground comes in by itself
+  const z = await zoomOut(a.page);
+  check(z.far0.asked && z.far0.wide && z.far0.low, `zoom out: the far ground (small copy, then full) was fetched and decoded before the zoom (${JSON.stringify(z.far0)})`);
+  check(z.seen.farDrawn != null && z.seen.farDrawn < 100, `zoom out: the far ground is on the chart within ${z.seen.farDrawn} ms of the first frame of the zoom (was about 1,200 ms after it ended)`);
+  check(z.seen.faded != null && z.seen.faded <= 1700 && z.far.fade === 1, `zoom out: the full copy has faded in by ${z.seen.faded} ms (the glide ends at ${z.seen.widest} ms)`);
+  check(z.over50 <= 2, `zoom out: no stalled frame (${z.over50} over 50 ms, longest ${z.max} ms)`);
+  await a.ctx.close();
+  // as it is asked for with no idle time first: a zoom straight after the first paint asks as it starts, both copies together
+  const b = await open({ viewport: { width: 1280, height: 720 } }, Q);
+  const z2 = await zoomOut(b.page);
+  check(z2.seen.faded != null && z2.seen.faded <= 2500 && z2.far.wide, `zoom out at once: the far ground is in and faded by ${z2.seen.faded} ms (${JSON.stringify(z2.far)})`);
+  await b.ctx.close();
+  // Save-Data keeps the small copy
+  const c = await open({ viewport: { width: 1280, height: 720 } }, Q, () => { Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true, effectiveType: '4g' }) }); });
+  const reqC = []; c.page.on('response', (r) => { if (/far-sunlit|far-tablet|wide-phone|far-seam|north-sunlit/.test(r.url())) reqC.push(r.url().split('/').pop().split('?')[0]); });
+  await wait(c.page, 3500); const z3 = await zoomOut(c.page);
+  check(z3.tier === 'lite' && z3.far.wide && !reqC.some((u) => /far-sunlit|far-tablet|far-seam/.test(u)), `zoom out on Save-Data: the small copy alone (${z3.tier}; fetched ${reqC.join(',')})`);
+  await c.ctx.close();
+}
 // ---------------- a phone: the box's layers switch ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
@@ -436,6 +543,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const t = await page.evaluate(() => { const r = document.querySelector('.lkc-lsw button[data-layer=anchorages]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.touchscreen.tap(t.x, t.y); await wait(page, 400);
   check((await lc(page)).ux.layers.join() === 'anchorages', 'phone: a choice works (Anchorages alone)');
+  const ft = () => page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').ux.tip);
+  const f0 = await ft(); await wait(page, 1200); const f1 = await ft();
+  check(f0 === 'Anchorages · on' && f1 === null, `phone: a tap flashes the label about 1.2 s (${f0}, then ${f1})`);
   const pc = await lc(page);
   check(/^an-/.test(pc.selected ?? '') && pc.card?.action != null, `phone: a choice opens the nearest card too (${pc.selected}, ${JSON.stringify(pc.card)})`);
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 3).join(' | ')})`);

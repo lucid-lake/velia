@@ -75,7 +75,7 @@ the top bar's Music, Settings' music, the boat radio's marches on the fireworks 
 | the groove's swell | v1's boat engine fires `swell` after 8 s in the groove; `grooveSwell` (an open D chord, 8 s), once per 240 s, never over a piece | the engine in `recorded.js` now gets `audio: { groove }`, so the same event reaches the same scheduler |
 | the bar's Music | `src/musicControl.js` createBedMusic: Next song (a different piece now, 1.5 s fade), pause, the volume, the title in the bar | `music.player` to `createViewSwitch({ music })` |
 | Settings | sound (the master), music (the music bus 1.8), effects (the effects bus 0.6), M | `setMuted`, `setBus` on v2's context; the beds' own switches (bedsLive.js) as before; the birds' own context follows sound and M |
-| the boat radio | `src/fireworks/music.js` radioOn, Setup › Sound › radio (shows with `?fireworks=1`, as v1) | the fireworks' audio now joins the page's music bus through `createLateCore` (was its own context and a 0.9 music gain) |
+| the boat radio | `src/fireworks/music.js` radioOn, the radio is off on v2 (no row) | the fireworks' audio now joins the page's music bus through `createLateCore` (was its own context and a 0.9 music gain) |
 | the skipper's voice | `src/ui/skipperVoice.js`: each hint line spoken once, the music ducked −8 dB | on the music's voice bus, passed to the hint line (sail.js); Setup's row turns it off |
 | Cruise | `src/modes/chill/music.js` createMusic: the ten pieces as a seeded playlist, 4 s in, 6 s out, 6–18 s apart | `music.setMode('cruise')` (below) |
 

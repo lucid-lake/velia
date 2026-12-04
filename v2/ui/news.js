@@ -5,6 +5,7 @@
 import { NEWS as NEWS_V1, newsMeta } from '../../src/ui/news.js';
 
 export const NEWS_V2 = [
+  { date: '2026-12-03', text: 'A photobook of the lake: the best views, to keep as wallpapers.', see: 'Open the menu and choose Photobook.' },
   { date: '2026-12-02', text: 'A new name: Velia, Lake Tahoe Sim, now on the menu card, the share picture and every page.', see: 'Open the menu and read the top of the card.' },
   { date: '2026-12-02', text: 'Tour helicopters fly the real Emerald Bay and Zephyr Cove tours, and your sailor looks up as one passes. Phones get a simpler one.', see: 'Sail near Emerald Bay or the south shore and listen.' },
   { date: '2026-12-02', text: 'The south shore looks like the real one: low cabins under tall pines, the real marina buildings, the motels and the hotel.', see: 'Start at Ski Run or the marina and look at the shore.' },
@@ -26,7 +27,7 @@ export const NEWS_V2 = [
   { date: '2026-11-19', text: 'The map has layers and shows your wake, every water you have sailed. A crosshair follows the mouse and reads bearing and distance.', see: 'Open the chart and look along its top edge.', touchText: 'The map has layers and shows your wake, every water you have sailed.', touchSee: 'Open the chart and tap Layers.' },
   { date: '2026-11-19', text: 'A Sail and Cruise switch sits on the top bar: same boat, same course, same clock.', see: 'Tap the switch on the top bar while you sail.' },
   { date: '2026-11-19', text: 'A new panel: set the waters, boat, start, time of day, weather and wind, then Set sail. Resume takes you back.', see: 'Open the menu.' },
-  { date: '2026-11-19', text: 'Real tutorials: twelve short chapters for a newcomer, each with a Try it line.', see: 'Open Tutorial from the menu.' },
+  { date: '2026-11-19', text: 'A newcomer\'s guide: twelve short chapters, each with a Try it line.', see: 'Replaced since by short tips on the water and the Keys page.' },
   { date: '2026-11-19', text: 'The lake is busy: sailboats cruise around each place you can start.', see: 'Start from a pin and look around.', touchText: 'A sailboat cruises near the place you start.', touchSee: 'Start from a pin and look around.' },
   { date: '2026-11-19', text: 'Kayakers paddle along the shores near each place you start. On a computer or tablet.', see: 'Start from a pin and look along the shore.', touchText: 'Kayakers paddle along the shores.', touchSee: 'Look along the shore while you sail.' },
   { date: '2026-11-19', text: 'Velia Travel, the glass-bottom tour boat, runs in from the open lake through the narrows, with clear LED kayaks. On a computer or tablet.', see: 'Start from any pin and look around in daylight.' },

@@ -1,7 +1,7 @@
 // The first sail's lines, with no island goal (BACKLOG-v2 #4: v2/ui/firstSail.js on v1's src/ui/firstSailGuide.js) and today's track
 // on the small chart (#44: sail.js's chartplotter reads the logbook's line), on the real v2 page:
 //   a fresh Sail start (the store as the welcome's "New to it" leaves it): nothing before ENTER; 1.5 s into the quiet sail the hint
-//   row says v1's line, "Drag the wheel to steer — the crew handles the sails.", under the top bar; introShown is saved; no goal
+//   row says the keyboard's line, "Steer with A and D. W and S trim; the crew trims for you.", under the top bar; introShown is saved; no goal
 //   chip ("Sail to Fannette Island" is gone on v2, owner ruling 2026-11-16) at any point; the line clears on v1's rule (a
 //   note with no key: gone after the hint row's 7 s); then ≈ 60 s of game time sailed: the logbook's line has a point every 1.5 s,
 //   each on the boat's own path, and the chart draws it: the big chart's track strokes pass through exactly those points
@@ -21,7 +21,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 // the store as v1's welcome leaves it after "New to it" (src/ui/profile.js applyProfile('new')), the pro offer already made
 const NEW = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch {} };   // (the Calm HUD's one-time line already told: it would cut the note at its first fade)
-const LINE = 'Drag the wheel to steer — the crew handles the sails.';
+const LINE = 'Steer with A and D. W and S trim; the crew trims for you.';   // a keyboard hand's line (ui/firstHints.js H1); a finger keeps "Drag the wheel to steer — the crew handles the sails."
 const URL_ = `${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0&sailout=0`;   // sailout=0: the intro on its own (the marina's pilot holds it till she is out: sailOut.page.mjs)
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}'));
 const state = (page) => page.evaluate(() => {
