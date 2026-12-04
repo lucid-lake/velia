@@ -60,8 +60,8 @@ try {
   // ---- U9: the big chart takes the screen ----
   const bar = () => page.evaluate(() => { const n = document.querySelector('.lk-view'); return n ? { off: n.classList.contains('off'), aria: n.getAttribute('aria-hidden'), pe: getComputedStyle(n).pointerEvents } : null; });
   check(!(await bar()).off && await page.evaluate(() => window.__velia.m4.ui.station.shown), 'before: the bar and the cockpit are up');
-  await page.keyboard.press('KeyN');
-  check(await until(page, () => window.__velia.m4.ui.chart.chart.toggle.pinned && window.__velia.m4.ui.chart.chart.toggle.big, null, 2000), 'N: the chart pinned and enlarged');
+  await page.evaluate(() => document.querySelector('.lk-chart .small')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));   // the chart dial (no N key on v2)
+  check(await until(page, () => window.__velia.m4.ui.chart.chart.toggle.pinned && window.__velia.m4.ui.chart.chart.toggle.big, null, 2000), 'the chart dial: the chart pinned and enlarged');
   await page.waitForTimeout(400);
   const b1 = await bar(), st1 = await page.evaluate(() => window.__velia.m4.ui.station.shown);
   check(b1.off && b1.aria === 'true' && b1.pe === 'none', `the top bar fades out and goes inert (${JSON.stringify(b1)})`);
@@ -111,13 +111,13 @@ try {
   check(await until(page, () => !window.__velia.m4.ui.chart.chart.toggle.pinned && window.__velia.m4.ui.station.shown, null, 2000), 'Escape closes it');
   await page.mouse.move(640, 300); await page.waitForTimeout(500);
 
-  // ---- U14: N in Cruise ----
+  // ---- U14: the chart in Cruise (the tool dock's chart) ----
   await page.evaluate(() => window.__velia.mode.go('cruise'));
   check(await until(page, () => window.__velia.mode.now() === 'cruise' && document.querySelector('.cruisecam'), null, 120000), 'Cruise has the page');
   await page.mouse.click(640, 300); await page.waitForTimeout(400);
-  await page.keyboard.press('KeyN'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.__velia.m4.ui.services.get('toolDock')?.run?.('chart') || (() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); })()); await page.waitForTimeout(400);
   const cz = await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; return { pinned: t.pinned, big: t.big }; });
-  check(cz.pinned && cz.big, `N in Cruise: the chart pinned once (${JSON.stringify(cz)})`);
+  check(cz.pinned && cz.big, `the chart in Cruise: pinned once (${JSON.stringify(cz)})`);
   check(await page.evaluate(() => [...document.querySelectorAll('.lk-chart .big .tools button')].every((b) => b.hidden || getComputedStyle(b).display === 'none' || !/^(Lay|Clear course)/.test(b.textContent))), 'Cruise\'s chart has no course tool (v1\'s)');
   check(!errors.length, `no page errors (${errors.slice(0, 3).join(' | ')})`);
   await page.close();
@@ -136,8 +136,8 @@ try {
   const w = await open(`${Q}&hour=13&start=1900,-1900&heading=60`);
   const wp = w.page, cp = () => wp.evaluate(() => window.__velia.m4.ui.chart.chart.state);
   await wp.mouse.click(640, 300); await wp.waitForTimeout(300);
-  await wp.keyboard.press('KeyN');
-  check(await until(wp, () => window.__velia.m4.ui.chart.chart.toggle.pinned, null, 2000), 'lake: N pins the chart');
+  await wp.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial's pin (no N key on v2)
+  check(await until(wp, () => window.__velia.m4.ui.chart.chart.toggle.pinned, null, 2000), 'lake: the chart pinned');
   await until(wp, () => !!window.__velia.m4.ui.chart.planner, null, 30000);
   const box = await wp.evaluate(() => { const r = document.querySelector('.lk-chart .big canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await wp.mouse.move(box.x, box.y);
@@ -178,7 +178,7 @@ try {
   await wp.evaluate(() => window.__velia.mode.go('cruise'));
   check(await until(wp, () => window.__velia.mode.now() === 'cruise' && document.querySelector('.cruisecam'), null, 120000), 'lake: Cruise has the page');
   await wp.mouse.click(640, 300); await wp.waitForTimeout(400);
-  await wp.keyboard.press('KeyN'); await wp.waitForTimeout(600);
+  await wp.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); }); await wp.waitForTimeout(600);
   const south = await wp.evaluate(() => window.__velia.m4.ui.chart.chart.toClient(9000, 200));
   if (south) await wp.mouse.click(south.x, south.y);
   check(await until(wp, () => !!window.__velia.m4.ui.chart.chart.state.dest, null, 5000), `lake: in Cruise a chart tap off the south shore (past the old chart) is Cruise's mark (${JSON.stringify((await cp()).dest)})`);

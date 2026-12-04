@@ -1,6 +1,6 @@
 // The desktop key help, on the LEAN key set (owner, 2026-11-20): every key v2's handlers act on is on the Keys page
 // (Menu › Keys, v2/ui/keyMap.js KEY_TABLE through src/ui/keysContent.js keysPageHtml), nothing on it is dead, Sail's table holds only the
-// lean set (A D, W S, Space, C, B, Y, I + − 0, J, N, Esc, H; Pro's R F, Q E, Z X, Shift+Z X), and every removed code does nothing.
+// lean set (A D, W S, Space, C, B, Y, I + − 0, J, M, Esc, H; Pro's R F, Q E, Z X, Shift+Z X), and every removed code does nothing.
 // The handlers are probed through their pure halves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,15 +15,15 @@ import { keyClass } from '../../src/modes/chill/intent.js';
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => `Key${c}`), DIGITS = [...'0123456789'].map((d) => `Digit${d}`);
 const ALL = [...LETTERS, ...DIGITS, 'Space', 'Escape', 'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'BracketLeft', 'BracketRight',
   'Slash', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
-// the handlers with no pure half, each read in its module: B (ui/captain.js), N (src/ui/chartplotter.js), H (src/ui/calmHud.js: a tap,
-// on key-down), Esc (src/ui/home.js)
-const LITERAL = ['KeyB', 'KeyN', 'KeyH', 'Escape'];
+// the handlers with no pure half, each read in its module: B (ui/captain.js), H (src/ui/calmHud.js: a tap, on key-down), Esc (src/ui/home.js)
+const LITERAL = ['KeyB', 'KeyH', 'Escape'];
 // Cruise's own passenger keys (cruise/index.js acts on these after keyClass says 'passenger')
 const CRUISE_OWN = ['KeyC', 'BracketLeft', 'BracketRight', 'KeyP'];   // cruise/index.js's own keys (V went with the Above camera)
 // what took off the keyboard: Shift+C chase, L, O, M, `, 1–4, K, G, U, ?, Shift+F, V in Sail, the H list and H+5/6/7
 // G came back for the gennaker and went again the same day (round 2, owner: "this UX of G should not exist")
 // G is back as the gybe and 1–5 as Sail's points of sail (engine/activities.js); T is the activity switch's (its own tab row, KEY_SWITCH)
-const REMOVED = ['KeyL', 'KeyO', 'KeyM', 'Backquote', 'KeyK', 'KeyU', 'KeyV', 'Slash', 'Digit6', 'Digit7'];
+// G (the gybe) and N (the chart) went too: Space is the round key (the gybe downwind), Menu opens the chart; M is the moor now
+const REMOVED = ['KeyL', 'KeyO', 'KeyG', 'KeyN', 'Backquote', 'KeyK', 'KeyU', 'KeyV', 'Slash', 'Digit6', 'Digit7'];
 
 function bound({ pro = true } = {}) {
   const out = new Set(LITERAL);
@@ -52,9 +52,9 @@ test('every key the handlers act on is on the Keys page table, and every listed 
 test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
-    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyN', 'Escape', 'KeyH', 'KeyP',
+    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyM', 'Escape', 'KeyH', 'KeyP',
     'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
-    'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // G the gybe, 1–5 the points of sail
+    'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());
   // no chord in basic: the only Shift codes are the Pro trims'
   assert.deepEqual([...sail].filter((c) => c.startsWith('Shift+')).sort(), ['Shift+KeyX', 'Shift+KeyZ']);
@@ -103,6 +103,8 @@ test('every function the audit took off the keyboard has its on-screen way on th
     const r = hands.get(id); assert.ok(r, id); assert.deepEqual(r.codes, [], `${id}: no key`); assert.ok(r.a && r.v, `${id}: a way and a verb`);
   }
   assert.match(hands.get('mark').g, /NAV/, 'the mark says NAV comes next');
+  const menu = KEY_ROWS.find((r) => r.id === 'menu');
+  assert.match(menu.v, /chart/); assert.match(menu.a, /Menu on the top bar/, 'the chart\'s on-screen way: Menu (no N key)');
 });
 
 test('the page shows every row and its caps; the Pro tab carries R F; the key table has no H list', () => {
@@ -114,5 +116,5 @@ test('the page shows every row and its caps; the Pro tab carries R F; the key ta
   assert.deepEqual([...html.matchAll(/role="tab"[^>]*data-tab="(\w+)"/g)].map((m) => m[1]), ['keys', 'cruise', 'hand', 'pro']);
   const proRows = KEY_PRO.rows.map((r) => r.k.join(' '));
   assert.ok(proRows.includes('R F'), 'R F on the Pro tab');
-  assert.ok(!KEY_ROWS.some((r) => /^(hint|held|list|chase|wind|reef|wing|moor|log|vhf|sound)$/.test(r.id)), 'the removed rows are gone');
+  assert.ok(!KEY_ROWS.some((r) => /^(hint|held|list|chase|wind|reef|wing|gybe|chart|log|vhf|sound)$/.test(r.id)), 'the removed rows are gone');
 });

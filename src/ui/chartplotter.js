@@ -32,6 +32,7 @@
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
 // cp.setDestination({ x, z, name, label }): label is a short name the small round chart prints beside the mark.
+// chartKey: the KeyboardEvent code that opens it ('KeyN', v1's N); null: no key (v2: Menu on the top bar and the chart dial open it)
 // glance: (boat) => { rimM, ringNm, label, up: 'north' | 'head', place } (v2's Chart dial, v2/ui/chart/chartGlance.js): the small chart's
 // scale, its card (north-up: an amber N on the band, no lubber mark), a bold boat mark with a short heading line, the place line in its
 // foot, a set mark's row in place of the depth; without it the small chart is v1's (head-up, 1 km, the nearest place's row).
@@ -215,7 +216,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], sailor = null, pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], sailor = null, pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null, chartKey = 'KeyN' } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -368,15 +369,15 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     onKey: (e) => { if (!setCourseKey(e)) return false; routePick({ op: 'set' }); } }) : null;
   const onKeyDown = (e) => {
     if (!forBase(e)) return;
-    if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) tog.down(now()); }
+    if (chartKey && e.code === chartKey && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) tog.down(now()); }
     else if (pinLayer) return;
     else if (e.code === 'Escape') chartEsc();
     else if (e.code === 'Enter' && setCourseKey(e)) routePick({ op: 'set' });   // Set course
   };
-  const onKeyUp = (e) => { if (e.code === 'KeyN') tog.up(now()); };
+  const onKeyUp = (e) => { if (chartKey && e.code === chartKey) tog.up(now()); };
   const onBlur = () => { if (tog.downAt != null) { tog.downAt = null; tog.held = false; } };
   addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp); addEventListener('blur', onBlur);
-  small.title = 'Open the chart (N)'; small.setAttribute('aria-label', 'chart: open it large');   // round 4: the circle is a button for the big chart
+  small.title = chartKey ? `Open the chart (${chartKey.replace(/^Key/, '')})` : 'Open the chart'; small.setAttribute('aria-label', 'chart: open it large');   // round 4: the circle is a button for the big chart
   small.addEventListener('pointerdown', (e) => { e.stopPropagation(); tog.pin(); dirty = true; });
   const touchUi = () => document.documentElement.dataset.input === 'touch';   // a finger: the opener opens the enlarged chart (the small one has no room; a tap outside closes both)
   opener.addEventListener('pointerdown', (e) => { e.stopPropagation(); tog.shown = true; if (touchUi()) tog.pin(); dirty = true; });

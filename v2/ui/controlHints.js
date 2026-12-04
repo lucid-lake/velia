@@ -4,8 +4,9 @@
 //   const h = createControlHints({ sea, B, now, pilot: () => bool, race: () => bool });
 //   h.step() → { cue: { sails, moor, anchor, engine }, say: 'moorHint' | 'pierHint' | 'anchorHint' | 'sailsHint' | 'engineHint' | null }
 // The situations (each a condition that holds while the control is wanted):
-//   moor    free (not the crew stopping her), a free mooring ball within BALL_M of the bow (the pick-up's own cue reach) → "flip MOOR"
-//   pier    free, a pier within PIER_M and under PIER_MS (coming alongside) → "flip MOOR to tie up"
+//   moor    free (not the crew stopping her), the assisted moor offers a ball (v2/sim/moorAssist.js offer(): slow, a free ball within its
+//           reach of the bow; without the assist, a free ball within BALL_M) → "flip MOOR"
+//   pier    free, the assisted moor offers a pier (without it: a pier within PIER_M and under PIER_MS) → "flip MOOR to tie up"
 //   anchor  free, inside a charted anchorage (sea.cue.spot), no ball near → "flip ANCHOR"
 //   sails   free, the sails down, the engine off or on, clear of the harbour basin, no pilot, under way or drifting, for SAILS_WAIT_S → "flip SAILS"
 //   engine  free, the sails down, the engine off, no way on (under DRIFT_MS) for DRIFT_S, no pilot → "start the engine, or flip SAILS" (the
@@ -23,9 +24,13 @@ export function hintWants({ sea, B, pilot = false, race = false }) {
   const tk = sea?.tackle; if (!tk || race || pilot) return out;
   const s = B.phys?.state ?? B.state ?? {}, free = tk.mode === 'free' && !sea.stopping && !sea.berthed && !sea.weighing;
   if (!free) return out;
-  const ball = (sea.ballNear?.() ?? Infinity) < HINT.BALL_M, gap = tk.state?.pierGap ?? Infinity, sog = s.sog ?? 0;
+  const gap = tk.state?.pierGap ?? Infinity, sog = s.sog ?? 0;
+  // MOOR glows where it works: the assisted moor's offer (v2/sim/moorAssist.js: a free ball or a pier in its reach, slow), else the old reach
+  const MA = sea.moorAssist, o = MA?.offer?.();
+  if (MA?.running) return out;   // the crew is bringing her in
+  const ball = o ? o.ok && o.kind === 'ball' : (sea.ballNear?.() ?? Infinity) < HINT.BALL_M;
   out.moor = ball;
-  out.pier = !ball && gap < HINT.PIER_M && sog < HINT.PIER_MS;
+  out.pier = o ? o.ok && o.kind === 'pier' : !ball && gap < HINT.PIER_M && sog < HINT.PIER_MS;
   out.anchor = !ball && !!sea.cue?.spot;
   const down = (sea.furlWant ?? B.ctl?.furl ?? 0) >= 0.5 && (s.furl ?? B.ctl?.furl ?? 0) >= 0.5, engineOn = !!sea.engine?.on, basin = !!sea.inBasin;
   out.sails = down && !basin && !out.pier;

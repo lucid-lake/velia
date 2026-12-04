@@ -88,7 +88,7 @@ try {
   // "held" on v2 and 26.6 s on v1), so the moment depends on the swing's slow phase; the check waits for the rule to hold, then
   // the camera must rise at once (a 30 s window from the logbook's find caught that phase 2 runs in 4)
   check(await until(() => window.__velia.sea.holding, null, 90000), 'v1\'s rule: held and under 0.3 m/s for 10 s');
-  check(!!(await page.evaluate(() => window.__velia.sea.bowLook)) && !(await page.evaluate(() => window.__velia.sea.arrival)), 'the camera stays at the bow while she lies to it, no wide arrival shot (owner 2026-11-17: "then stay there")');
+  check(!(await page.evaluate(() => window.__velia.sea.bowLook)) && !(await page.evaluate(() => window.__velia.sea.arrival)), 'the camera is the player\'s while she lies to it: the bow look ended at the splash, no wide arrival shot');
   await page.keyboard.press('KeyJ');
   check(await until(() => window.__velia.sea.state.anchor.phase === 'stowed', null, 90000), 'J weighs it: hauled in, stowed');
 

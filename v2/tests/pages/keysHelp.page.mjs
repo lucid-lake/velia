@@ -62,10 +62,10 @@ try {
   // the removed keys do nothing
   const snap = () => page.evaluate(() => { const V = window.__velia, B = V.boat.sim, U = V.m4.ui; return { reef: B.reefSel, level: V.boat.wind?.level ?? null, wing: !!B.ctl.jibSide, view: U.views?.view, log: !!U.services.get('logbook')?.logbook?.isOpen, ch: U.services.get('captainTools')?.channel ?? null, muted: !!window.__velia.music?.core?.muted, mode: document.querySelector('.lk-view .xt[data-x=mode] .w')?.textContent ?? null, lines: V.boat.sim.sea?.tackle?.mode ?? null, chase: !!B.follow?.chase }; });
   const s0 = await snap();
-  for (const code of ['KeyK', 'KeyG', 'KeyL', 'KeyO', 'KeyM', 'KeyU', 'Digit1', 'Digit4', 'Backquote', 'Shift+KeyC', 'Shift+Slash']) { await page.keyboard.press(code); await page.waitForTimeout(150); }
+  for (const code of ['KeyK', 'KeyG', 'KeyN', 'KeyL', 'KeyO', 'KeyU', 'Digit1', 'Digit4', 'Backquote', 'Shift+KeyC', 'Shift+Slash']) { await page.keyboard.press(code); await page.waitForTimeout(150); }
   await page.waitForTimeout(500);
   const s1 = await snap();
-  check(JSON.stringify(s0) === JSON.stringify(s1), `K G L O M U 1 4 \` Shift+C ?: nothing changes (${JSON.stringify(s0)} → ${JSON.stringify(s1)})`);
+  check(JSON.stringify(s0) === JSON.stringify(s1), `K G N L O U 1 4 \` Shift+C ?: nothing changes (${JSON.stringify(s0)} → ${JSON.stringify(s1)})`);
   check(await page.evaluate(() => document.querySelectorAll('.lk-hint .list').length === 0 && !document.querySelector('.lk-load[data-state=menu]')), '? shows nothing');
 
   // Menu › Keys
@@ -76,8 +76,8 @@ try {
     return { tabs: [...pg.querySelectorAll('[role=tab]')].map((t) => t.dataset.tab), rows: [...(tp ?? pg).querySelectorAll('[data-row]')].map((r) => r.dataset.row), over: b.scrollHeight - b.clientHeight, tpOver: tp ? tp.scrollHeight - tp.clientHeight : 0, footIn: tab !== 'keys' || (foot && foot.bottom <= c.bottom + 1) }; }, tab);
   const k = await fit('keys');
   check(JSON.stringify(k.tabs) === JSON.stringify(['keys', 'cruise', 'tessie', 'hand', 'pro']), `Keys: the tabs, Tessie's on a desktop (playTessie) (${k.tabs.join(' ')})`);
-  check(['steer', 'tack', 'gybe', 'points', 'auto', 'sheets', 'furl', 'engine', 'throttle', 'neutral', 'anchor', 'view', 'photo', 'bino', 'fold', 'chart', 'switch', 'menu'].every((r) => k.rows.includes(r)), `Keys: the lean rows, G the gybe, 1–5 the points of sail, T the activity switch under Tools (${k.rows.join(' ')})`);
-  check(!['jib', 'chase', 'reef', 'wing', 'moor', 'log', 'vhf', 'sound', 'cruise', 'hints', 'held', 'list', 'wind'].some((r) => k.rows.includes(r)), 'Keys: none of the removed rows');
+  check(['steer', 'tack', 'points', 'auto', 'sheets', 'furl', 'engine', 'throttle', 'neutral', 'anchor', 'moor', 'view', 'photo', 'bino', 'fold', 'switch', 'menu'].every((r) => k.rows.includes(r)), `Keys: the lean rows, M the moor, 1–5 the points of sail, T the activity switch (${k.rows.join(' ')})`);
+  check(!['jib', 'chase', 'reef', 'wing', 'gybe', 'chart', 'log', 'vhf', 'sound', 'cruise', 'hints', 'held', 'list', 'wind'].some((r) => k.rows.includes(r)), 'Keys: none of the removed rows');
   check(k.over <= 1 && k.footIn, `Keys: no scroll at 1280 × 720, the foot inside the card (${JSON.stringify({ over: k.over, footIn: k.footIn })})`);
   await page.click('#lk-load .pg.on [data-tab=cruise]'); await page.waitForTimeout(200);
   const cr = (await fit('cruise')).rows;
@@ -113,7 +113,7 @@ try {
 
   // the audit's open check: the live chart's focus never double-fires a key
   await page.evaluate(() => window.__velia.boat.sim.sea.actions.sails()); await page.waitForTimeout(500);
-  await page.keyboard.press('KeyN');
+  await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial's pin (no N key on v2)
   await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; }, null, { timeout: 30000 });
   await page.focus('.lk-livechart'); await page.waitForTimeout(400);
   const c0 = await page.evaluate(() => { const B = window.__velia.boat.sim, e = B.sea.engine; return { rudder: B.ctl.rudder, sheet: B.hand.sheet, lever: e.lever, on: e.on, view: window.__velia.m4.ui.services.get('liveChart').state.view }; });

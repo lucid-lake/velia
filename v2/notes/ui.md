@@ -59,7 +59,7 @@ chart; mounted once the terrain is whole), the station's `controlPanel.js`, `thr
 | `ui/sail.js` | what v1's deck, controllers/sail.js, stations/sloop/index.js and shell.js mount on a Sail page, wired to v2's sim and the shared WindField (services registry: `src/sim/core/services.js`) |
 | `ui/station.js` | v1's `helmStation.js` in its cockpit form, without three: the same DOM, gestures, let fly, readouts, instruments' raised views, fold mark; `cockpitRects()` the hit layer from the rig (pure; within 2 px of v1's rects, `tests/station.test.mjs`) |
 | `ui/views.js` | the follow and helm views and v1's ≈ 1 s move (`HelmCamera`, `ViewBlend`, `blendPose`); `main.js` now takes the pose's `up` (the helm view's horizon tilts) |
-| `ui/keys.js` | the UI's keys (1–4 the wind, C the view, Shift+C the chase, K reef, Space tack; H is calmHud's), held to v1's KEYMAP |
+| `ui/keys.js` | the UI's keys (C the view, Space the round key, P Photo, 1–5 the points of sail; H is calmHud's, M the seamanship's moor; no gybe or chart key), held to v1's KEYMAP |
 | `ui/nav.js` | the nav column on the left edge: v1's `navColumn.js` and its `passage` service as v1's shell wires them (§ The nav column) |
 | `ui/plan.js`, `ui/planChart.js`, `ui/lakeBox.js` | the passage plan on the enlarged chart: v1's planner and course as v1's attachChart wires them, on the whole-lake chart from the baked grid `ui/planChart.bin` (the bay level v1's navigator chart; § The passage plan) |
 | `render/cockpit.js` | the cockpit on the GPU (below) |
@@ -119,9 +119,11 @@ layer's `key` anchor stands a little above it and the throttle column's own rect
 cream gap between two switches): SAILS · MOOR · ANCHOR · REEF in one black recess `[1.01, 2.29]` m: the three toggles at one pitch (0.28 m: 1.19,
 1.47, 1.75; about 40 px apart at 1280 × 720), REEF's rotary at 2.12 with its ring of glyphs tightened to 0.13 m (`COCKPIT.reefRing`) so its A
 stands off ANCHOR's placard by the same clear space the placards keep between them, the same margin at both ends, the toggles at one
-height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row: down, the lines to a free ball within 6 m under 0.8 m/s or a pier
-within 1 m under 0.3 m/s, else the skipper's "Bow to the ball" / "Within a metre of the pier"; up, let go, or cast off in the slip; lit
-while she is made fast), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
+height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row, and the M key: down, the assisted moor, `sim/moorAssist.js`: slow and within
+25 m of a free ball (the Boat Camp's and the moored fleet's empty ones) or a pier, the crew brings her in on the engine and the helm and the
+tackle picks up the pennant or makes the lines fast (`MOOR_V2`: 6 m hook; `DOCK_V2`: 3 m lines); a hand on the helm or the lever stops
+them; else the skipper's reason, "Get closer to a ball or a pier", "Too fast to pick up"; up, let go, or cast off in the slip; its lamp
+glows while it would work, lit while she is made fast or coming in; a phone's flat controls show a Moor pill left of "⋯" only then), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
 cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the

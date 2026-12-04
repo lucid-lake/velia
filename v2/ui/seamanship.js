@@ -1,6 +1,6 @@
 // The engine and the ground tackle's live half on v2 (#8, #14): what v1's src/sail/seamanship.js wires on a Sail page around
 // its pure rules (v2/sim/seamanship.js): the keys (I the engine, + − the lever a notch, held a notch every 0.3 s, 0 N, J the anchor,
-// Y the sails: v1's KEY table, src/sail/keys.js; the lean set: U, the lines, is the cockpit's MOOR toggle), the dock's switches the cockpit's panel reads (SAILS, MOOR, ANCHOR, the
+// Y the sails: v1's KEY table, src/sail/keys.js; M the moor: the cockpit's MOOR toggle and the assisted moor, v2/sim/moorAssist.js), the dock's switches the cockpit's panel reads (SAILS, MOOR, ANCHOR, the
 // engine, MOOR while a pier is near, DAWN at anchor after dark), the skipper's lines (src/ui/skipper.js NOTES, a finger's
 // wording on a touch screen), the sunrise veil, the arrival's hand-back on any input, and the 'seamanship' service v1's logbook
 // ("at anchor") and the VHF read.
@@ -35,6 +35,21 @@ export const HINT_NOTES = Object.freeze({
   anchorHint: { text: 'Good spot to anchor — flip ANCHOR', speak: null, lean: 'tip', hint: 'anchor' },
   sailsHint:  { text: 'Clear of the harbour — flip SAILS to hoist', speak: null, lean: 'tip', hint: 'sails' },
   engineHint: { text: 'No way on — start the engine on the lever, or flip SAILS', speak: null, lean: 'tip', hint: 'engine' },
+});
+
+// The assisted moor's lines (v2/sim/moorAssist.js; MOOR_WHY_NOTE names them): why MOOR does nothing now, and the crew's word as they
+// bring her in. Text only (speak: null); a refusal is the answer to the press (MUST), the crew's words are statuses (CREW)
+export const MOOR_NOTES = Object.freeze({
+  moorFar:     { text: 'Get closer to a ball or a pier', speak: null, lean: 'must' },
+  moorFast:    { text: 'Too fast to pick up. Slow down first', speak: null, lean: 'must' },
+  moorBlocked: { text: 'No clear way in from here', speak: null, lean: 'must' },
+  moorRace:    { text: 'No mooring in a race', speak: null, lean: 'must' },
+  moorMode:    { text: 'Take the helm first', speak: null, lean: 'must' },
+  moorHeld:    { text: 'Weigh the anchor first', speak: null, lean: 'must' },
+  moorBall:    { text: 'Picking up the ball', speak: null, lean: 'crew' },
+  moorPier:    { text: 'Bringing her alongside', speak: null, lean: 'crew' },
+  moorStopped: { text: 'Something in the way. She’s yours', speak: null, lean: 'must' },
+  moorMiss:    { text: 'She won’t come up to it. She’s yours', speak: null, lean: 'must' },
 });
 
 // The anchor's voice speaks a line only once the skipper's row really shows it (a line the row drops is never spoken over another):
@@ -80,7 +95,7 @@ export const HOME_REFUSALS = Object.freeze({
   wind: 'Too much wind in the basin for me to lay her alongside. She’s yours: motor her in, slow.',   // at the waiting spot in a fresh wind
 });
 export const homeRefusal = (why) => HOME_REFUSALS[why] ?? null;
-const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? HINT_NOTES[id] ?? NOTES[id];
+const noteOf = (id) => SEA_NOTES[id] ?? DOCK_NOTES[id] ?? HINT_NOTES[id] ?? MOOR_NOTES[id] ?? NOTES[id];
 // A pilot's one line, asked for again until the row shows it: the row keeps a waiting note only 4 s, so a status line up at the
 // moment (a first find's, a gust's) dropped "Bringing her in…" and the player never learned the pilot had her or why she waits
 // outside. Each poll: shown, the pilot gone (live() false) or forS over → done; else the line again every everyS.
@@ -99,6 +114,8 @@ export function createLineKeeper({ say = () => {}, shownText = () => '', now = (
   };
 }
 
+// M: the moor (v2 only; v1's M is its sound): a free ball or a pier in reach, the crew brings her in; moored or alongside, it lets go
+export const MOOR_KEY = 'KeyM';
 const LEVER_KEYS = { [KEY.ahead]: 1, NumpadAdd: 1, [KEY.astern]: -1, NumpadSubtract: -1 };
 
 // the keys (pure): e → an action name or null (v1's seamanship keydown, the codes from src/sail/keys.js KEY)
@@ -109,6 +126,7 @@ export function seaKey({ code, repeat = false, ctrlKey = false, metaKey = false,
   if (code === KEY.neutral) return { neutral: true };
   if (code === KEY.anchor) return { anchor: true };
   if (code === KEY.sails) return { sails: true };
+  if (code === MOOR_KEY) return { moor: true };
   return null;
 }
 export const isLeverKey = (code) => !!LEVER_KEYS[code];
@@ -159,6 +177,7 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
     else if (a.neutral) sea.actions.neutral();
     else if (a.anchor) sea.actions.anchor();
     else if (a.sails) sea.actions.sails();
+    else if (a.moor) sea.actions.lines();
     used();
   });
   addEventListener('keyup', (e) => { if (isLeverKey(e.code)) sea.release(); });

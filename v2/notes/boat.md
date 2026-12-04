@@ -666,8 +666,11 @@ already shared (`src/sim/boat/engine.js` inside BoatPhysics); what v2 lacked was
   telltales' 2.2 px floor. The chart draws the anchorages (`src/ui/chartplotter.js` `anchorages`, `onAnchorage`); a tap sets Sail's
   mark, so AUTO's target. Film: `tools/v2-anchor-film.mjs`. Tests: `v2/tests/anchor-seen.test.mjs`.
   Round 2 (owner: "Do another round"): full astern at once, the drop as her way comes off, 2 m/s chain, 3 : 1 scope, a 1.5 s set
-  (`ANCHORING`): 14.6 s of real play to "Anchor's holding." over 10 m. The bow look holds while anchored (out on `sea.looked()`: a
-  pointer or the wheel on the canvas; a view change; 1.5 s after the weighing) and no wide arrival shot. The rode is the whole chain
+  (`ANCHORING`): 14.6 s of real play to "Anchor's holding." over 10 m. The bow look runs while the crew stops her and the anchor falls,
+  and ends at the splash (`ANCHORING.bow.splashOutS`, 3 s, the turn still capped at 12°/s); a hand on the camera or the helm takes it at
+  once, before the splash too (`sea.looked()` from `sim/boat.js camera()`: a drag, the wheel's zoom, a steering key, the wheel; the
+  Boat view takes the eye on screen as its own, `takeView`, and the bow's share goes over `yieldS`, 0.5 s, fast at first); a view change
+  drops it at once; no wide arrival shot after it. Tests: `v2/tests/anchor-seen.test.mjs`, `v2/tests/pages/anchorCamera.page.mjs`. The rode is the whole chain
   (its catenary for the pull, then along the bottom). `pose.anchorLight` lights `render/night.js`'s fourth nav slot at the masthead
   (`v2/sim/night.js navLights({ anchored, mastHead })`, rule 30). Weighing (`startWeigh`/`stepWeigh`): the crew steers for the
   anchor and motors slow ahead so the windlass (1.2 m/s, `haulN` 450) hauls slack chain, then restores the sails or the idling engine

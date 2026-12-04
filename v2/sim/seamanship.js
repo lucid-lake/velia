@@ -30,6 +30,7 @@ import { blendPose } from '../../src/boat/binoculars.js';
 import { analyticSun } from '../../src/sim/timeOfDay.js';
 import { nearestAnchorage, spotLine, anchorageCue, ballCue } from './anchorages.js';
 import { BALL_USE_M } from './moorings.js';
+import { MOOR_WHY_NOTE } from './moorAssist.js';
 
 // The harbour start (docking phase 1): the skipper's two lines inside the breakwaters. slowMs: over this inside the
 // basin, "Slow." (the harbour's own speed rule; MUST); again only after she came under slowAgainMs and slowGapS passed.
@@ -68,13 +69,15 @@ export const ANCHORING = Object.freeze({
   dragM: 3, reholdS: 8,              // m dragged after it held before "We're dragging"; s still again before it holds again
   weighLever: 0.5, weighN: 80,       // weighing: slow ahead while the rode pulls over weighN (the crew motors up to the anchor)
   upS2: 1.5,                         // s after it is stowed before the camera eases back (the sails going up, or the engine at idle)
-  // the Boat view's look at the bow (owner, 2026-11-17: "zoom in to view the anchor animation, fine, then stay there"; "too fast and
-  // too sharp"): a smootherstep over inS (and outS back), to the Boat view's own spot swung swingDeg about the boat and brought in
+  // the Boat view's look at the bow (not too fast, not too sharp): a smootherstep over inS (and outS back; splashOutS from the splash), to the Boat view's own spot swung swingDeg about the boat and brought in
   // (closer, lift, at least minUp high), aimed at the water under the roller (aimY); her swing at anchor followed through a tauS
   // low-pass; the view turns no faster than maxDegS (v2/tests/anchor-seen.test.mjs, v2/tests/pages/anchorCamera.page.mjs): on the live
   // Boat view the ease's middle alone reached 16–20°/s (2026-11-18), so the aim is held to capDegS per second, a margin under it
   // (12, was 14: the close chase, 10 m off, turned 15.3–15.6°/s at 14 as she rounded up; 2026-11-27)
-  bow: { inS: 6, outS: 6, swingDeg: 45, closer: 0.8, lift: 3.5, minUp: 6, aimY: 0.2, tauS: 2.0, maxDegS: 15, capDegS: 12,
+  // The shot ends at the splash: once the anchor is in the water the view eases back over splashOutS (the turn still capped), and any
+  // hand on the camera or the helm (sim/boat.js camera: a drag, the wheel's zoom, a steering key, the wheel) takes it back at once,
+  // before the splash too: the bow look lets go over yieldS, fast at first (the aim (1 − u)², u the yield's share of yieldS), uncapped
+  bow: { inS: 6, outS: 6, splashOutS: 3, yieldS: 0.5, swingDeg: 45, closer: 0.8, lift: 3.5, minUp: 6, aimY: 0.2, tauS: 2.0, maxDegS: 15, capDegS: 12,
     // with the gear drawn close (desktop and tablet, owner 2026-11-18: "The anchor line is too thin to be noticed"; sea.hang): the eye
     // dist m from the roller on her own side, bearingDeg off the bow, up m over the water, aimed ahead m forward of the roller at aimY
     // (the water under the roller, where the chain goes in): the anchor on the roller, its splash and the chain hanging into the clear water all in frame
@@ -106,12 +109,12 @@ export function hullToWorld(pose, p, out = [0, 0, 0]) {
 // id); cue(name, o): a control's click (v1's sfx.cue); veil(opacity, seconds): the sunrise's fade (the UI's element)
 // anchorages: the chart's anchorages ([{ x, z, depth, name }], v2/sim/anchorages.js), the 'deep' line names the nearest;
 // A: the anchor's numbers (v2's by default; v1's ANCHOR for a parity check)
-export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = [], clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, muted = () => false, timeScale = 2, anchorages = [], A: AN = null, M: MO = null }) {
+export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = [], clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, muted = () => false, timeScale = 2, anchorages = [], A: AN = null, M: MO = null, D: DO = null }) {
   const phys = B.phys, ctl = B.ctl, eng = phys.engine, dims = B.dims;
   const AN0 = AN ?? anchorNumbers(dims);
   // the piers and balls the tackle reads (setPiers swaps them in; reset builds on them); M: the mooring's numbers (v2/sim/moorings.js
-  // MOOR_V2 on the live page; v1's MOORING by default)
-  let tackleIn = { balls, piers, ...(MO ? { M: MO } : {}) };
+  // MOOR_V2 on the live page; v1's MOORING by default); D: the dock's (DOCK_V2 on the live page; v1's DOCK by default)
+  let tackleIn = { balls, piers, ...(MO ? { M: MO } : {}), ...(DO ? { D: DO } : {}) };
   let tk = createTackle({ dims, depthAt, A: AN0, ...tackleIn });
   const posts = [];
   // the env: the tackle's forces with the bottom's (v1's tackleEnv on the boat's env object; the original hooks kept for a re-wire)
@@ -154,8 +157,11 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     lines() {
       if (berthed) { const was = tk.mode; castOff(); if (was === 'docked') return 'lines'; }
       const rel = tk.release(); if (rel) return rel;
+      const MA = api.moorAssist;   // the assisted moor (v2/sim/moorAssist.js; the page sets it): MOOR again while the crew brings her in stops them
+      if (MA?.running) { MA.stop('lines'); return 'cancel'; }
       const m = tk.moor(phys.state); if (m.ok) return 'moored';
       const d = tk.tieUp(phys.state); if (d.ok) return 'docked';
+      if (MA) { const r = MA.start(); if (r.ok) return 'assist'; sayIt(MOOR_WHY_NOTE[r.why] ?? 'moorFar', ''); return r.why ?? 'none'; }
       if (m.d != null && m.d < 25) sayIt(m.why === 'fast' ? 'ballFast' : 'ball', '');
       else if (d.gap != null && d.gap < 12) sayIt(d.why === 'fast' ? 'pierFast' : 'pier', '');
       return 'none';
@@ -274,21 +280,22 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     const s = phys.state, cp = camNow?.pos ?? [s.x + 10, 3, s.z + 10], cx = cp[0] - s.x, cz = cp[2] - s.z, l = Math.hypot(cx, cz) || 1;
     arrival = { t0: t, dir: [cx / l, cz / l], k: 0, phase: 'rise' };
   }
-  // ---- the drop's look: the Boat view eases toward the bow and stays there while she lies to it (owner, 2026-11-17: "That camera
-  // movement is too fast and too sharp; it will make people dizzy"): a 4.5 s smootherstep in and out (zero speed and acceleration at
-  // both ends, no overshoot), on the camera's own clock (framerate-independent); the spot is the Boat view's own position swung
+  // ---- the drop's look: the Boat view eases toward the bow while the crew stops her and the anchor falls, and eases back from the
+  // splash (a hand on the camera or the helm takes it back at once, before that too): a smootherstep in and out (zero speed and
+  // acceleration at both ends, no overshoot), on the camera's own clock (framerate-independent); the spot is the Boat view's own position swung
   // swingDeg about the boat toward its side and brought in, aimed at the water under the bow, so the turn is small and the boat stays
   // in view; while she swings at anchor the spot and the aim follow through a tauS low-pass (no jitter, no quick yaw) ----
-  let bowLook = null, lookedAt = -9, bowRan = false;
-  const bowIn = () => { if (!bowLook) { bowLook = { t0: t, age: 0, outAge: null, S: null, side: null, dir: null }; bowRan = true; } };   // bowRan: no wide arrival shot after it either, this anchoring (the owner: no camera moves of its own)
-  function bowOut() { if (bowLook && bowLook.outAge == null) bowLook.outAge = 0; }
+  let bowLook = null, lookedAt = -9, bowRan = false, splashed = false;
+  const bowIn = () => { if (!bowLook && !splashed) { bowLook = { t0: t, age: 0, outAge: null, outS: ANCHORING.bow.outS, yAge: null, yK: 1, S: null, side: null, dir: null, last: null }; bowRan = true; } };   // bowRan: no wide arrival shot after it either, this anchoring (no camera moves of its own)
+  // the ease back (outS: its length; the splash's is shorter); splashed: the anchor is in the water, so a later let-go starts no shot
+  function bowOut(outS = ANCHORING.bow.outS) { if (outS === ANCHORING.bow.splashOutS) splashed = true; if (bowLook && bowLook.outAge == null) { bowLook.outAge = 0; bowLook.outS = outS; } }
   const smoother = (x) => { const u = clamp(x, 0, 1); return u * u * u * (u * (u * 6 - 15) + 10); };
   function bowPose(normal, dt = 1 / 60) {
     const W = ANCHORING.bow;
     if (!bowLook) return normal;
     if ((B.viewOf?.() ?? 'follow') !== 'follow') { bowLook = null; return normal; }   // the helm view: at once
-    if (lookedAt > bowLook.t0 + 0.2) bowOut();   // the player's own look (a drag on the view, the wheel's zoom: B.camera calls looked()): eased back
     const step = clamp(dt, 0, 0.25);
+    if (lookedAt >= bowLook.t0 && bowLook.yAge == null) { bowLook.yAge = 0; bowLook.yK = bowLook.k ?? 0; }   // a hand on the camera or the helm (B.camera calls looked()): it lets go at once
     // the spot: the Boat view's position swung about the boat's centre toward its own side (it never crosses over her), brought in
     const s = phys.state, b = roller, p = normal.pos, cx = s.x, cz = s.z, rx = p[0] - cx, rz = p[2] - cz;
     if (bowLook.side == null) { const h = s.heading; bowLook.side = (rx * Math.cos(h) + rz * Math.sin(h)) >= 0 ? 1 : -1; }   // starboard of her: +1
@@ -312,7 +319,15 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     // the ease's clock held back so the view never turns faster than capDegS (the swing's middle on the live Boat view reached
     // 16-20 deg/s, 2026-11-18): the pose at a full step and at none; if the full step turns the view too far from the last frame's
     // aim, the clock moves only the share that keeps the turn at the cap. The pose stays on the eased path (no lag to catch up: no kink)
-    const kAt = (age, outAge) => smoother(age / W.inS) * (outAge == null ? 1 : 1 - smoother(outAge / W.outS));
+    if (bowLook.yAge != null) {   // the yield: no cap (the player's hand moves the view), the bow's share gone over yieldS
+      bowLook.yAge += step;
+      const u = clamp(bowLook.yAge / W.yieldS, 0, 1), k = bowLook.yK * (1 - u) * (1 - u);
+      if (u >= 1 || k <= 1e-4) { bowLook = null; return normal; }
+      const out = blendPose(normal, bowP, k);
+      bowLook.k = k; bowLook.dir = dirOf(out); bowLook.last = out;
+      return out;
+    }
+    const kAt = (age, outAge) => smoother(age / W.inS) * (outAge == null ? 1 : 1 - smoother(outAge / bowLook.outS));
     const out1 = (x) => outAt(normal, bowP, kAt(bowLook.age + step * x, bowLook.outAge == null ? null : bowLook.outAge + step * x));
     let x = 1;
     const prev = bowLook.dir, cap = W.capDegS * Math.PI / 180 * step;
@@ -321,9 +336,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
       if (a1 > cap && a1 > a0 + 1e-9) x = clamp((cap - a0) / (a1 - a0), 0, 1);
     }
     bowLook.age += step * x; if (bowLook.outAge != null) bowLook.outAge += step * x;
-    if (bowLook.outAge != null && bowLook.outAge >= W.outS) { bowLook = null; return normal; }
-    const out = outAt(normal, bowP, kAt(bowLook.age, bowLook.outAge));
-    bowLook.dir = dirOf(out);
+    if (bowLook.outAge != null && bowLook.outAge >= bowLook.outS) { bowLook = null; return normal; }
+    bowLook.k = kAt(bowLook.age, bowLook.outAge);
+    const out = outAt(normal, bowP, bowLook.k);
+    bowLook.dir = dirOf(out); bowLook.last = out;
     return out;
   }
   const dirOf = (q) => { const d = [q.target[0] - q.pos[0], q.target[1] - q.pos[1], q.target[2] - q.pos[2]], L = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / L, d[1] / L, d[2] / L]; };
@@ -388,6 +404,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   // ---- each frame, before the physics (v1's pre) ----
   function pre(dt) {
     t += dt;
+    api.moorAssist?.tick(dt);   // the assisted moor's lever and helm for this frame (v2/sim/moorAssist.js), before the rules read them
     if (berthed) tieBerth();
     if (stopping && stopping.lever != null && Math.abs(eng.lever - stopping.lever) > 1e-6) { stopping.furl0 = furlWant; stopping = null; }   // a hand on the lever: the player stops her
     if (stopping) {
@@ -412,12 +429,12 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     const s = phys.state, mode = tk.mode;
     const heldNow = (mode === 'anchor' && ['down', 'held'].includes(tk.state.anchor.phase)) || mode === 'moored' || mode === 'docked' || !!berthed;   // berthed: in the slip before the piers are in
     s.held = heldNow;
-    if (mode !== lastMode) { if (mode === 'free' && !weighing) furlWant = 0; if (mode === 'free') bowRan = false; lastMode = mode; }
+    if (mode !== lastMode) { if (mode === 'free' && !weighing) furlWant = 0; if (mode === 'free') { bowRan = false; splashed = false; } lastMode = mode; }
     ctl.furl = heldNow ? 1 : furlWant;
     holding = mode === 'anchor' && tk.state.anchor.phase === 'held' && !tk.state.anchor.dragging;
     lines(dt);
     slowFor = holding && s.sog < A.slowMs ? slowFor + dt : 0;
-    if (slowFor >= A.holdS && !arrived && !api.arrivalOff && !bowLook && !bowRan) { arrived = true; startArrival(); }   // not while the bow look holds (owner: stay there)
+    if (slowFor >= A.holdS && !arrived && !api.arrivalOff && !bowLook && !bowRan) { arrived = true; startArrival(); }   // not after the bow look (no camera moves of its own)
     if (!holding) arrived = false;
     if (eng.state === 'running' && !talk.started) { talk.started = true; talk.motorAt = t; }
     if (talk.started && !talk.keys && eng.on && t - talk.motorAt > 1.5) { talk.keys = true; sayIt('motorKeys', '+'); }
@@ -469,7 +486,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     const at = api.hang ? (HULL.anchorRoller ?? pin) : pin;
     hullToWorld(pose, [at[0], y0 - drop, at[2]], anchorAt);
     if (lastDrop <= 0 && drop > 0 && an.phase === 'falling') { events.push({ kind: 'letgo', at: [anchorAt[0], anchorAt[1], anchorAt[2]] }); bowIn(); }
-    if (lastDrop < y0 && drop >= y0 && an.phase === 'falling') events.push({ kind: 'splash', at: [anchorAt[0], 0, anchorAt[2]] });
+    if (lastDrop < y0 && drop >= y0 && an.phase === 'falling') { events.push({ kind: 'splash', at: [anchorAt[0], 0, anchorAt[2]] }); bowOut(ANCHORING.bow.splashOutS); }   // the shot ends at the splash
     if (lastDrop >= y0 && drop < y0 && (an.phase === 'up' || an.phase === 'weighing')) events.push({ kind: 'break', at: [anchorAt[0], 0, anchorAt[2]] });
     lastDrop = drop;
     // the rode (the anchor seen, round 2: "the chain catenary visible at anchor as she swings"): the whole chain, in v2's clear
@@ -513,7 +530,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   }
 
   const api = {
-    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null,
+    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null,
     get tackle() { return tk; }, get t() { return t; },
     // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
     addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) { posts.splice(i, 1); wire(); } }; },
@@ -531,7 +548,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
       slowFor = 0; holding = false; arrival = null; arrived = false;
       if (waking) { waking = null; hooks.veil?.(0, 0.3); }
       berthed = null; basin = null; castAt = null; walkSaid = false; slowArmed = true; slowSaidAt = -1e9;
-      stopping = null; setting = null; weighing = null; before = null; crewEngine = false; bowLook = null; events.length = 0; lastDrop = 0; said.hold = false; said.drag = false; said.heldS = 0;
+      stopping = null; setting = null; weighing = null; before = null; crewEngine = false; bowLook = null; splashed = false; events.length = 0; lastDrop = 0; said.hold = false; said.drag = false; said.heldS = 0;
       lastOut = 0; chainMs = 0; draw.anchorDrop = 0; draw.anchorShown = true; draw.rode = null; draw.pennant = null;
       return api;
     },
@@ -554,7 +571,9 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     hold(dir) { if (!dir) return; actions.step(dir); leverHeldDir = dir; leverHeldAt = t; },
     release() { leverHeldDir = 0; },
     touched() { inputAt = t; },
-    looked() { lookedAt = t; inputAt = t; },   // the player's own look (v2/sim/boat.js camera(): the follow camera moved by a drag or the wheel; never a click or a key): the bow look eases back
+    // a hand on the camera or the helm (v2/sim/boat.js camera(): a drag, the wheel's zoom, a steering key, the wheel; never a click or
+    // another key): the bow look lets go at once. → the pose on screen while the bow look held it (the Boat view takes it as its own), or null
+    looked() { lookedAt = t; inputAt = t; return bowLook && bowLook.yAge == null ? bowLook.last : null; },
     camera(dt, pose) { return arrivalPose(bowPose(pose, dt)); },
     get motoring() { return motoring(); },
     get furlWant() { return furlWant; },
@@ -565,7 +584,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     get waking() { return waking; }, get chainMs() { return chainMs; },
     // the anchor seen: the crew stopping her (the boat's helm rounds her up to sea.rounding), the drop's bow look, the events
     get stopping() { return stopping ? { age: stopping.age } : null; }, get rounding() { return stopping?.rounding ?? (weighing?.lever != null ? weighing.steer ?? null : null); },
-    get bowLook() { return bowLook ? { age: bowLook.age, out: bowLook.outAge } : null; },
+    get bowLook() { return bowLook ? { age: bowLook.age, out: bowLook.outAge, yielding: bowLook.yAge != null, k: bowLook.k ?? 0 } : null; },
     get inBasin() { return !!basin && insidePoly(basin, phys.state.x, phys.state.z); },   // inside the berth's harbour basin (the close chase's marina far view: sim/boat.js)
     get basin() { return basin; },   // the berth's basin ([[x, z] …] or null): the marina's far view holds until she is clear of it
     // the crew has the lever (stopping her, setting the anchor) or runs the engine it started: the status line stays quiet on them

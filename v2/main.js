@@ -144,7 +144,7 @@ import { CHANNEL } from './terrain/channel.js';
 import { createNavAids } from './render/navAids.js';
 import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the anchorage cues: the Boat Camp's mooring balls
-import { resolveMoorings, MOOR_V2 } from './sim/moorings.js';
+import { resolveMoorings, MOOR_V2, DOCK_V2, fleetBalls, createMoorAssist, moorObstacles } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { createPlaceParts } from './render/places/placeParts.js';   // the tea house, the Rubicon light, a level's granite boulders
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
@@ -911,7 +911,7 @@ async function boot() {
   const anchorages = (ANCHORAGES.spots ?? []).map(([x, z, depth, shelter, name]) => ({ x, z, depth, shelter, name }));   // the anchor seen: the chart's anchorages
   // the mooring balls as bodies (they bob, a bump shoves them; the tackle picks one up: v2/sim/moorings.js MOOR_V2, J or U near one)
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
-  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: ballBodies.bodies, M: MOOR_V2 }) : null;   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
+  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: [...ballBodies.bodies, ...(flags.moored ? fleetBalls(mooredRows(MOORED_FLEET)) : [])], M: MOOR_V2, D: DOCK_V2 }) : null;   // the balls: the Boat Camp's and the moored fleet's empty ones where it is drawn   // the bow look runs with Calm camera too (a slow ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
   // the marina's way out (src/core/features.js sailOut): a berth start casts off by itself after the arrival and the harbour pilot motors
@@ -932,14 +932,14 @@ async function boot() {
   let sailOut = sailOutOn && sea.berthed ? makeSailOut() : null, sailOutBerthed = !!sea?.berthed;
   if (B && sea?.berthed && !cruiseBoot && !raceBoot && !reducedNow()) intro.arm();   // the slip: the overview first (ui/marinaIntro.js)
   // a calm start: Tessie's first sighting and any strike wait while the pilot motors her out and for SAIL_OUT.calmS after the hand-over
-  const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS));
-  let sailOutDoneAt = -Infinity;
+  const calmStart = () => !!sailOut && (sailOut.running || (sailOut.state === 'done' && B.t - sailOutDoneAt < SAIL_OUT.calmS)); let sailOutDoneAt = -Infinity;
   // the harbour pilot home (sim/sailHome.js): Sail here to Lakeside Marina (ui/sail.js) brings her in to her berth; any hand on her hands her over
   const sailHome = sea ? createSailHome({ B, sea, windMsAt: (x, z) => windField.sample(x, z, B.t).speed, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
   const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.refused ?? 'far' }; };   // why: 'in' (tied up or alongside), 'far', 'wind' (too fresh, at the waiting spot), 'busy'
+  const moorAssist = sea ? createMoorAssist({ B, sea, depthAt: (x, z) => -terrain.field.height(x, z), race: () => !!regatta?.on, busy: () => !!(cruise?.on || player.played || sailHome?.running || sailOut?.running),
+    others: moorObstacles({ fleetOn: () => flags.moored && !regatta?.on, mooredBodies, balls: ballBodies.bodies, anchored: () => (feature('anchoredBoats').on ? ANCHORED_BOATS : []) }) }) : null;   // MOOR by a ball or a pier (sim/moorAssist.js)
   // the skipper's row while a pilot runs: its own line only (both pilots: the sail-out and the way home)
-  const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); };
-  pilotHush();
+  const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); }; pilotHush();
   const sailOutFrame = (dt) => {
     pilotLine?.poll();
     if (sailHome && dt > 0) { if (sailHome.running && (regatta?.on || cruise?.on || player.played || B.driven)) sailHome.stop('off'); sailHome.tick(dt); }
