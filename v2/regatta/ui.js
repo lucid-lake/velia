@@ -18,6 +18,7 @@
 // (createRaceUi({ …, onCupNext, onCupNew }): Next race ›, Start a new Cup)
 import { profile, LIMITS } from '../../src/core/profile.js';
 import { LEVELS, LEVEL_IDS } from '../sim/raceLevels.js';
+import { pageFocus } from '../../src/ui/focusStack.js';
 
 const CSS = `
 html.v2-regatta .lk-hint{display:none!important}
@@ -250,11 +251,14 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   const lq = $('.lq'), lqYes = $('.lq .y'), lqNo = $('.lq .n');
   const win = doc.defaultView ?? globalThis;
   const onLqKey = (e) => { if (e.key === 'Escape' && !lq.hidden) { e.preventDefault(); e.stopImmediatePropagation(); ask(false); } };
+  // the question up: the focus stack's modal 'ask' layer (Esc is No; Enter on the focused Yes or No is its click); no stack: a window listener
+  const focus = pageFocus();
+  const askLayer = focus ? focus.add({ id: 'ask', modal: true, keys: [], active: () => !lq.hidden, inside: (t) => lq.contains(t), onEsc: () => { ask(false); return true; } }) : null;
   function ask(show) {
     if (show === !lq.hidden) return;
-    lq.hidden = !show; doc.documentElement.classList.toggle('v2-rg-ask', !!show);   // the page's Esc waits (front.js escFirst): it is No here
-    if (show) { win.addEventListener?.('keydown', onLqKey, true); try { lqYes.focus({ preventScroll: true }); } catch { /* */ } }
-    else win.removeEventListener?.('keydown', onLqKey, true);
+    lq.hidden = !show; doc.documentElement.classList.toggle('v2-rg-ask', !!show);
+    if (show) { if (!askLayer) win.addEventListener?.('keydown', onLqKey, true); try { lqYes.focus({ preventScroll: true }); } catch { /* */ } }
+    else if (!askLayer) win.removeEventListener?.('keydown', onLqKey, true);
   }
   function leave() { ask(false); onLeave(); }
   $('.watch .lvr').addEventListener('click', (e) => { e.stopPropagation(); if (inProgress()) ask(lq.hidden); else leave(); });
@@ -432,7 +436,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     get pickerOpen() { return !pick.hidden; }, get resultsOpen() { return !res.hidden; },
     helperButton(show) { help.hidden = !show; },
     preview(on) { root.classList.toggle('pv', !!on); },   // the course preview playing: the tags, the fleet and the picker stand aside
-    dispose() { ask(false); root.remove(); doc.documentElement.classList.remove('v2-regatta'); },
+    dispose() { ask(false); askLayer?.remove(); root.remove(); doc.documentElement.classList.remove('v2-regatta'); },
     ask, get asking() { return !lq.hidden; },   // Leave race? shown (the watch's Leave while the race is in progress)
   };
 }

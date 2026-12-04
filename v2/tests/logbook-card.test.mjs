@@ -1,7 +1,7 @@
 // LOG on v2's card (fix(v2): LOG, owner 2026-11-13: "click Log button nothing happen"): v1's home card (src/ui/home.js) with
 // front.js's links (logLinks) on the stub DOM and the real loading-shell markup. Until Sail's logbook is up LOG is v1's quiet
 // italic "in Sail" and does nothing; once it is (ui/logbook.js provides Sail's 'logbook' service) LOG is lit, the card closes
-// first (from home: ENTER's hand-off) and the logbook opens, as v1's shell; an open logbook takes Esc first. The browser half:
+// first (from home: ENTER's hand-off) and the logbook opens, as v1's shell (Esc's order is the focus stack's). The browser half:
 // v2/tests/pages/logbook.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,8 +33,6 @@ test('LOG: "in Sail" until the logbook is up; then lit, and a press closes the c
   assert.equal(c.log.entering, 1, 'the card closes first');
   t.mock.timers.tick(699); assert.equal(opened.length, 0);
   t.mock.timers.tick(2); assert.equal(opened.length, 1, 'then the logbook opens');
-  assert.equal(links.escFirst(), true, 'an open logbook takes Esc first');
-  book.isOpen = false; assert.equal(links.escFirst(), false);
   assert.equal(links.can.chart(), true, 'CHART is always live (owner 2026-11-17); its go opens the enlarged chart once mounted');
   const tg = { pinned: false, shown: false, pin() { this.pinned = true; }, unpin() { this.pinned = false; } };
   ui.services.provide('chart', { chart: { toggle: tg } });
