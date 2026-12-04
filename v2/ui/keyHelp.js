@@ -1,6 +1,6 @@
-// The keys panel: the keys for what is on top now, on the right edge, opened and closed by H or a click on its tab. One navy glass
+// The keys panel: the keys for what is on top now, flush to the screen's right edge, opened and closed by H or a click on its tab. One navy glass
 // plate of at most eight rows (the word on the left, the caps on the right) hanging from a fixed top, and one small glass button above the
-// plate's top-right corner, its right edge on the plate's: × while the plate is open, H while it is closed, in the same spot. It is independent of the
+// plate's top-right corner, flush to the screen's right edge like the plate: × while the plate is open, H while it is closed, in the same spot. It is independent of the
 // cockpit: the fold, the Calm fade and the helm view never open, close or move it. Where a keyboard is the hand only (src/core/features.js
 // keyHelp: never finger-only). Open on the first visit, then as the player left it (per browser).
 //   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, pro }] }
@@ -73,8 +73,8 @@ const LABEL = { open: 'Close the keys panel (H)', closed: 'Open the keys panel (
 const CSS = `
 :root{--lk-help-glass:rgb(var(--lk-brand-navy) / .52);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .66);--lk-help-blur:blur(14px) saturate(1.2);--lk-help-edge:rgb(var(--lk-cream) / .18)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .9);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .96)}}
-.lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:var(--lk-mx);top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px 16px;
-  background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-radius:var(--lk-glass-r);box-shadow:var(--lk-glass-shadow);
+.lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px var(--lk-mx) ${HELP.pad}px 16px;
+  background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-right:0;border-radius:var(--lk-glass-r) 0 0 var(--lk-glass-r);box-shadow:var(--lk-glass-shadow);
   font:var(--lk-medium) 15px/1.2 var(--lk-ui);letter-spacing:var(--lk-track-caps);text-transform:uppercase;-webkit-font-smoothing:antialiased;user-select:none;
   transform-origin:100% 0;transition:opacity ${HELP.fadeMs}ms var(--lk-ease),transform ${HELP.fadeMs}ms var(--lk-ease),visibility 0s}
 .lk-help[hidden]{display:block;opacity:0;transform:scaleX(.92);visibility:hidden;pointer-events:none;
@@ -90,9 +90,9 @@ const CSS = `
 .lk-help kbd.lit{border-color:var(--lk-lit);box-shadow:inset 0 0 0 1px var(--lk-lit)}
 .lk-help .pro{margin-left:.5em;padding:0 .35em;border:var(--lk-line) solid rgb(var(--lk-cream) / .5);border-radius:var(--lk-radius);font-size:.86em;line-height:1.35}
 .lk-help .pro.lit{border-color:var(--lk-lit)}
-button.lk-help-tab{all:unset;position:fixed;z-index:calc(var(--lk-z-card) + 2);right:var(--lk-mx);top:calc(var(--lk-help-top) - ${HELP.tab.gap}px - ${HELP.tab.h}px);width:${HELP.tab.w}px;height:${HELP.tab.h}px;box-sizing:border-box;
+button.lk-help-tab{all:unset;position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:calc(var(--lk-help-top) - ${HELP.tab.gap}px - ${HELP.tab.h}px);width:${HELP.tab.w}px;height:${HELP.tab.h}px;box-sizing:border-box;
   display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
-  background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-radius:10px;box-shadow:var(--lk-glass-shadow);
+  background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-right:0;border-radius:10px 0 0 10px;box-shadow:var(--lk-glass-shadow);
   transition:background-color .15s linear,border-color .15s linear}
 button.lk-help-tab svg{display:block;width:12px;height:12px;fill:none;stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 button.lk-help-tab:hover{background:var(--lk-help-glass-hi);border-color:rgb(var(--lk-cream) / .4)}
@@ -129,10 +129,10 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       return `<dt${g} data-row="${r.id}">${esc(r.word)}${tag}</dt><dd${g}>${r.caps.map((k) => `<kbd${r.lit ? ' class="lit"' : ''}>${esc(k)}</kbd>`).join('')}</dd>`;
     }).join('');
   }
-  // the top: the edge foot less eight rows and the padding, never over the top bar; a race's fleet board pushes it down
+  // the top: the edge foot (where the old legend's last row ended) less eight rows, their two group gaps and the padding, never over the top bar; a race's fleet board pushes it down
   function place() {
     const fleet = doc.querySelector?.('#rg .fleet'), fb = fleet && fleet.offsetParent !== null ? fleet.getBoundingClientRect().bottom : 0;
-    const top = `max(${Math.ceil(fb) + 12 + HELP.tab.h + HELP.tab.gap}px, ${70 + HELP.tab.h + HELP.tab.gap}px, calc(100vh - var(--lk-edge-foot, 120px) - ${HELP.maxRows * HELP.row + 2 * HELP.pad}px))`;
+    const top = `max(${Math.ceil(fb) + 12 + HELP.tab.h + HELP.tab.gap}px, ${70 + HELP.tab.h + HELP.tab.gap}px, calc(100vh - var(--lk-edge-foot, 120px) - ${HELP.maxRows * HELP.row + 2 * HELP.groupGap + HELP.pad}px))`;
     if (el.style.getPropertyValue('--lk-help-top') !== top) { el.style.setProperty('--lk-help-top', top); tab.style.setProperty('--lk-help-top', top); }
   }
   const api = {

@@ -65,9 +65,11 @@ try {
   for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({ width: w, height: h }); await wait(page, 700);
     const g = await geo();
-    const edge = g.W - g.tab.r, same = g.plate && Math.abs(g.plate.r - g.tab.r) < 0.5, gap = g.plate ? g.plate.y - g.tab.b : null;
+    const edge = g.W - g.tab.r, same = g.plate && Math.abs(g.plate.r - g.W) < 0.5 && Math.abs(g.tab.r - g.W) < 0.5, gap = g.plate ? g.plate.y - g.tab.b : null;
+    const caps = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#lk-help kbd')].map((k) => k.getBoundingClientRect().right)));
+    check(Math.abs(caps - (g.W - g.mx)) <= 2, `${w} x ${h}: the caps' right edge is where the old legend's was, ${g.mx} px in (${(g.W - caps).toFixed(1)})`);
     const clash = g.dials.some((d) => hit(d, g.tab) || (g.plate && hit(d, g.plate)));
-    check(g.plate && same && Math.abs(edge - g.mx) < 0.5 && gap >= 6 && gap <= 8 && !clash, `${w} x ${h}: the plate's right edge and the button's on one line (${edge} px in = the right-edge inset ${g.mx}), the button ${gap} px above the plate, no overlap with the dials (${JSON.stringify({ plate: g.plate, tab: g.tab, hits: g.dials.filter((d) => hit(d, g.tab) || (g.plate && hit(d, g.plate))) })})`);
+    check(g.plate && same && Math.abs(edge) < 0.5 && gap >= 6 && gap <= 8 && !clash, `${w} x ${h}: the plate and the button flush to the screen's right edge (${edge} px in), the button ${gap} px above the plate, no overlap with the dials (${JSON.stringify({ plate: g.plate, tab: g.tab, hits: g.dials.filter((d) => hit(d, g.tab) || (g.plate && hit(d, g.plate))) })})`);
   }
   await page.setViewportSize({ width: 1280, height: 720 }); await wait(page, 600);
   s = await snap(page);
