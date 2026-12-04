@@ -43,15 +43,17 @@ export const GROUND = Object.freeze({
 // past the old south edge). World m (x east, z south; Fannette Island's summit 0, 0). The sheets stay whole; the live chart crops
 // every raster to it and clamps the view to it.
 export const EXTENT = Object.freeze({ box: Object.freeze({ x0: -6800, z0: -35200, x1: 16000, z1: 7100 }) });
+// each sheet's row: its id, its file in v2/assets/chart (asset), its box and m a pixel, lazy (fetched only when wanted: chartModel.js
+// sheetWanted at loadMpp)
 export const SHEETS = Object.freeze({
-  lake: Object.freeze({ id: 'lake', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
-  south: Object.freeze({ id: 'south', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
-  rubicon: Object.freeze({ id: 'rubicon', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  lake: Object.freeze({ id: 'lake', asset: 'lake-sunlit.webp', box: Object.freeze({ x0: -9600, z0: -9600, x1: 16000, z1: 8000 }), mpp: 16, lazy: false }),
+  south: Object.freeze({ id: 'south', asset: 'south-sunlit.webp', box: Object.freeze({ x0: 4000, z0: -1600, x1: 14600, z1: 3200 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  rubicon: Object.freeze({ id: 'rubicon', asset: 'rubicon-sunlit.webp', box: Object.freeze({ x0: -1600, z0: -6600, x1: 2400, z1: -3000 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
   // the whole lake (2026-12-02): the north half at the overview's scale, 64 m over the lake sheet's edge (no seam), fetched when the view reaches it (no soundings: the detail
   // sheets carry them), and the north shore's two starts at the bay's scale, by the south's rule
-  north: Object.freeze({ id: 'north', box: Object.freeze({ x0: -9600, z0: -35200, x1: 16000, z1: -9536 }), mpp: 16, lazy: true, soundings: false }),
-  tahoecity: Object.freeze({ id: 'tahoecity', box: Object.freeze({ x0: -4600, z0: -25000, x1: -1400, z1: -22400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
-  incline: Object.freeze({ id: 'incline', box: Object.freeze({ x0: 11000, z0: -33000, x1: 14600, z1: -30400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  north: Object.freeze({ id: 'north', asset: 'north-sunlit.webp', box: Object.freeze({ x0: -9600, z0: -35200, x1: 16000, z1: -9536 }), mpp: 16, lazy: true, soundings: false }),
+  tahoecity: Object.freeze({ id: 'tahoecity', asset: 'tahoecity-sunlit.webp', box: Object.freeze({ x0: -4600, z0: -25000, x1: -1400, z1: -22400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
+  incline: Object.freeze({ id: 'incline', asset: 'incline-sunlit.webp', box: Object.freeze({ x0: 11000, z0: -33000, x1: 14600, z1: -30400 }), mpp: 6.25, lazy: true, loadMpp: 12 }),
 });
 // the paper: the widest box the chart covers, every sheet and the extent (the view's clamp, the zoom-out's limit, where a pin counts as
 // past the chart: edge.js)
@@ -328,6 +330,23 @@ export function* groundSteps({ heightAt, mpp = GROUND.liveMpp, palette = PALETTE
     if ((y + 1) % rowsPerStep === 0) yield y + 1;
   }
   return h;
+}
+// The lake's unsurveyed shelf (the survey's gaps near the north shore, filled in the lake grid by fans of straight triangles: pale
+// wedges in a sheet): the bed under shelfM of water, where no finer level than the lake grid holds it (coarse(x, z)), averaged over
+// r m round each point (25 samples, land counted as 0 m), fading back to the bed's own height by fadeM; water stays water (under
+// -0.05 m) and land stays land. Only the sheets' paint reads it; the game's bed, the soundings and the contours keep their heights.
+export const SHELF = Object.freeze({ shelfM: 12, fadeM: 20, r: 220 });
+export function smoothShelf(heightAt, coarse, { shelfM = SHELF.shelfM, fadeM = SHELF.fadeM, r = SHELF.r } = {}) {
+  const ring = [[0, 0]];
+  for (const k of [1 / 3, 2 / 3, 1]) for (let a = 0; a < 8; a++) ring.push([Math.cos((a * Math.PI) / 4) * r * k, Math.sin((a * Math.PI) / 4) * r * k]);
+  return (x, z) => {
+    const h = heightAt(x, z);
+    if (!(h < 0) || -h >= fadeM || !coarse(x, z)) return h;
+    let s = 0;
+    for (const [dx, dz] of ring) s += Math.min(0, heightAt(x + dx, z + dz));
+    const t = smooth(fadeM, shelfM, -h);   // 1 under shelfM, 0 at fadeM
+    return Math.min(-0.05, h + (s / ring.length - h) * t);
+  };
 }
 export function bakeGround({ heightAt, mpp = GROUND.liveMpp, palette = PALETTE, box = GROUND.box } = {}) {
   const { w, h } = groundSize(mpp, box), data = new Uint8ClampedArray(w * h * 4);

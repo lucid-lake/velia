@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GROUND, SHEETS, WIDE, FAR, EXTENT, PALETTE, bakeGround, bakeFar, groundSize, soundings, muteFar, shrink, seamBand, finishPatch } from '../v2/ui/chart/ground.js';
+import { GROUND, SHEETS, WIDE, FAR, EXTENT, PALETTE, bakeGround, smoothShelf, bakeFar, groundSize, soundings, muteFar, shrink, seamBand, finishPatch } from '../v2/ui/chart/ground.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = resolve(ROOT, 'v2/ui/chart/groundData.js');
@@ -57,8 +57,13 @@ export async function sheetSampler() {
     const r = await loadTerrain('full', { ...CURRENT_WATERS, terrain: { ...CURRENT_WATERS.terrain, dir, full: L.full } });
     levels.splice(levels.findIndex((q) => q.step > r.levels[0].step), 0, ...r.levels);
   }
-  return makeSampler({ manifest: base.manifest, levels });
+  return { ...makeSampler({ manifest: base.manifest, levels }), levels };
 }
+// true where no level finer than the lake grid (32 m) holds the point: the lake grid's own bed, with the survey's filled gaps
+export const coarseOnly = (levels, step = 32) => {
+  const fine = levels.filter((L) => L.step < step);
+  return (x, z) => !fine.some((L) => x > L.x0 && x < L.x0 + (L.w - 1) * L.step && z > L.z0 && z < L.z0 + (L.h - 1) * L.step);
+};
 // the detail sheets' edges: alpha ramps from 0 at the sheet's edge to 1 over px pixels (smoothstep), so no rectangle shows on the sheet under it
 export const FEATHER_PX = 48;
 export function featherEdges(data, w, h, px) {
@@ -70,11 +75,11 @@ export function featherEdges(data, w, h, px) {
 }
 // the raw bake of every sheet (the south's soundings with it)
 export async function bakeSheetsRaw() {
-  const heightAt = await sheetHeightAt(), out = {};
+  const smp = await sheetSampler(), heightAt = smp.height, paint = smoothShelf(heightAt, coarseOnly(smp.levels)), out = {};
   for (const S of Object.values(SHEETS)) {
     out[S.id] = { soundings: S.lazy && S.soundings !== false ? soundings(heightAt, { box: S.box }) : [] };
     for (const p of PALETTES) {
-      const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box });
+      const g = bakeGround({ heightAt: paint, mpp: S.mpp, palette: p, box: S.box });   // the lake grid's filled shelf smoothed (ground.js smoothShelf)
       if (S.mpp < SHEETS.lake.mpp) featherEdges(g.data, g.w, g.h, FEATHER_PX);   // a detail sheet melts into the coarser sheet under it
       out[S.id][p] = { ...g, sha: sha(g.data) };
     }
@@ -197,6 +202,7 @@ export async function staleSheets(raw = null) {
   return bad;
 }
 
+export const patchAsset = (id) => `patch-${id}-${PALETTE}.webp`;   // a resort's patch file in v2/assets/chart
 // one raster with alpha (a seam band, a patch) to its WebP: { box, w, h, mpp, sha, webp, bytes }
 function encodeRaw(g, id, PNG, tmp) {
   const png = new PNG({ width: g.w, height: g.h });
@@ -314,8 +320,8 @@ async function main() {
   }
   // the resorts' patches (only those with grids; the others keep their files and rows)
   const prev = (await import(`${SHEET_DATA}?t=${Date.now()}`)).PATCH_BAKE ?? {};
-  swebps.patchBake = { ...prev };
-  for (const [id, g] of Object.entries(sraw.patches)) swebps.patchBake[id] = encodeRaw(g, `patch-${id}`, PNG, tmp);
+  swebps.patchBake = Object.fromEntries(Object.entries(prev).map(([id, b]) => [id, { ...b, asset: patchAsset(id) }]));   // asset: its file (liveChart.js loads it by the row)
+  for (const [id, g] of Object.entries(sraw.patches)) swebps.patchBake[id] = { ...encodeRaw(g, `patch-${id}`, PNG, tmp), asset: patchAsset(id) };
   if (process.argv.includes('--keep-png')) console.log(`PNGs kept in ${tmp}`); else rmSync(tmp, { recursive: true, force: true });
   writeFileSync(SHEET_DATA, sheetText(sraw, swebps));
   console.log(`wrote ${SHEET_DATA}: ${Object.keys(sraw).join(', ')}`);

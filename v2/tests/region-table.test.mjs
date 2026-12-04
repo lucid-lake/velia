@@ -49,7 +49,8 @@ test('region table: the chart names are the old ones (the regions\' names first)
   const was = BEFORE.NAMES.find((n) => n.id === 'n-tahoe');
   assert.deepEqual(plain(NAMES.find((n) => n.id === 'n-tahoe')), plain({ ...was, ...LAKE_NAME }));
   const lakeName = (n) => (n.id !== 'n-tahoe' ? n : was);
-  assert.deepEqual(byId(plain(NAMES).filter((n) => !ADDED.names.includes(n.id)).map(lastAlt).map(lakeName)), byId(BEFORE.NAMES));
+  const unranked = ({ place, ...n }) => n;   // each name now carries its place kind (chartNames.js RANK); the rest digit for digit
+  assert.deepEqual(byId(plain(NAMES).filter((n) => !ADDED.names.includes(n.id)).map(unranked).map(lastAlt).map(lakeName)), byId(BEFORE.NAMES));
   const { x0, z0, step, rows, nan } = BEFORE.cupAt;
   rows.forEach((row, j) => { let s = ''; for (let i = 0; i < row.length; i++) { const c = cupAt(x0 + i * step, z0 + j * step); s += c === 'the-mouth' ? 'm' : c === 'emerald-bay' ? 'e' : '?'; } assert.equal(s, row, `z ${z0 + j * step}`); });
   assert.equal(cupAt(NaN, 0), nan);

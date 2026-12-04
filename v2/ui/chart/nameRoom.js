@@ -88,8 +88,6 @@ export function createCtlKeep(ctl, sizeKey, pad = CTL_PAD) {
   };
 }
 
-// an anchorage's name beside its glyph (right first), then the other sides and slid along them, so a pin's or a route's room costs it one spot, not the name
-export const ANCHOR_SPOTS = Object.freeze([[-11, 0, 'right'], [0, 14, 'center'], [0, -14, 'center'], [11, -12, 'left'], [11, 12, 'left'], [-11, -12, 'right'], [-11, 12, 'right'], [22, 0, 'left'], [-22, 0, 'right'], [0, 26, 'center'], [0, -26, 'center'], [11, 24, 'left'], [11, 34, 'left'], [-11, 24, 'right'], [11, 44, 'left']].map((e) => Object.freeze(e)));
 // a box wholly on water or wholly on land (the heights under 18 points over it)
 export function sameGround(hAt, v, b, pad) {
   let w = 0, k = 0;

@@ -190,16 +190,16 @@ export const LAKE_NAME = Object.freeze({ id: 'n-tahoe', x: 4800, z: -15400, lake
 export const NAMES = Object.freeze([
   ...regionLabelsOf(CURRENT_WATERS).map((n) => (n.id === LAKE_NAME.id ? Object.freeze({ ...n, ...LAKE_NAME }) : n)),
   ...regionNamesOf(CURRENT_WATERS),   // the regions' towns and marinas (South Lake's: Ski Run, Tahoe Keys, Camp Richardson)
-  { id: 'n-fannette', text: 'Fannette Island', x: 0, z: 110, cls: 'A', kind: 'land', pri: -1, alt: [[0, -85], [-250, -110], [-40, 135], [40, -105], [-260, 120], [0, -175]] },   // the last, well north: the whole bay (6.5 m/px) with the boat at the Off Fannette start, where her box and the two pins cover the nearer spots
-  { id: 'n-vikingsholm', text: 'Vikingsholm', x: -640, z: 330, cls: 'B', kind: 'land' },
-  { id: 'n-falls', text: 'Eagle Falls', x: -960, z: 250, cls: 'B', kind: 'land' },
-  { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land' },
-  { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
+  { id: 'n-fannette', text: 'Fannette Island', x: 0, z: 110, cls: 'A', kind: 'land', place: 'sight', pri: -1, alt: [[0, -85], [-250, -110], [-40, 135], [40, -105], [-260, 120], [0, -175]] },   // the last, well north: the whole bay (6.5 m/px) with the boat at the Off Fannette start, where her box and the two pins cover the nearer spots
+  { id: 'n-vikingsholm', text: 'Vikingsholm', x: -640, z: 330, cls: 'B', kind: 'land', place: 'sight' },
+  { id: 'n-falls', text: 'Eagle Falls', x: -960, z: 250, cls: 'B', kind: 'land', place: 'sight' },
+  { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land', place: 'point' },
+  { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land', place: 'point' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
   // the inland lakes the sailor layer draws as water (sailor.bin: NLCD still water above the lake): water names on their own surface
-  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', pond: true, alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
-  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', pond: true },
-  { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
+  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', place: 'pond', alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
+  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', place: 'pond' },
+  { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land', place: 'sight' },
 ]);
 
 // The far ground's names and the state line (the wide map, phase 3): set into the country past the lake's sheet, quieter than the
@@ -222,7 +222,7 @@ export const FAR_NAMES = Object.freeze([
   { id: 'f-sierra', text: 'Sierra Nevada', x: -42000, z: -19000 },
   { id: 'f-california', text: 'California', x: -32000, z: 4500 },
   { id: 'f-nevada', text: 'Nevada', x: 58000, z: -22000 },
-].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true })));
+].map((n) => Object.freeze({ kind: 'land', ...n, cls: 'A', pri: 3, far: true, place: 'country' })));
 // the California-Nevada line in the world frame: the 120th meridian north of 39° N, then the oblique line toward the Colorado River at
 // 35° N, 114° 38' W (a geodesic, sampled every 5 km), both past the far ground's edges
 export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, -27297], [8691, -16195], [8703, -5094], [12465, -1801], [16228, 1492],
@@ -256,22 +256,6 @@ export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land', pin 
   }
   return out;
 }
-// The land names' rank (Imhof: size and weight rank a place): a town 13 px at weight 500, a village or resort 12, a point, cape or sight 11
-// at a lighter ink; the far ground 11 (quieter still); the bay's name 13. A start's name (14) stays the largest after the lake's.
-// nameRank(n) → { fs: [desktop, touch], w: weight, ink: alpha scale } or null (the name keeps its old size)
-const TOWNS = new Set(['n-south-lake', 'n-tahoe-city', 'n-incline', 'n-kings-beach']);
-const POINTS = new Set(['n-rubicon', 'n-sugar-pine', 'n-dollar-point', 'n-emerald-pt', 'n-eagle-pt', 'n-cave-rock', 'n-vikingsholm', 'n-falls', 'n-beach', 'n-sand-harbor-park', 'n-fannette']);
-export function nameRank(n) {
-  if (n.lake || n.must || n.note) return null;
-  if (n.pond) return { fs: [14, 15], w: 500, ink: 1 };   // an inland lake's name: a size up, on its deep tone
-  if (n.far) return { fs: [11, 12], w: 400, ink: 1 };
-  if (n.id === 'n-bay') return { fs: [13, 14], w: 500, ink: 1 };
-  if (n.resort) return { fs: [12, 12.5], w: 400, ink: 1 };
-  if (TOWNS.has(n.id)) return { fs: [13, 14], w: 500, ink: 1 };
-  if (POINTS.has(n.id)) return { fs: [11, 12], w: 400, ink: 0.85 };
-  if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
-  return null;
-}
 // The lake's deepest point (the bed's deepest sounding, sailor.bin: 497 m on the game's grid; the lake's published maximum is 501 m, USGS
 // 1,645 ft, the number the lake fact gives): one quiet water note with the Depth layer on, from the Wide zoom in (24 m/px)
 export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24, alt: [[7616, -23750], [7616, -25250], [9100, -24512], [6100, -24512]] });   // the lake's own name stands on the same spot at the Wide zoom: the note slides below it, then above
@@ -281,11 +265,6 @@ export function activeCorners(cs, mode) {
   for (const c of cs) { const e = f.get(c.hunt) ?? [0, 0]; e[0] += c.found ? 1 : 0; e[1]++; f.set(c.hunt, e); }
   return cs.filter((c) => { const [a, n] = f.get(c.hunt); return mode === 'hub' || (a > 0 && a < n); });
 }
-// Fannette Island's rock, a world box (m; the island spans x -80 to 60, z -40 to 80): no other name sits over it; the tea house's own name
-// stands round it (islandSpots)
-export const FANNETTE_BOX = Object.freeze({ x0: -85, x1: 65, z0: -45, z1: 85 });
-// the spots (px: dx, dy, align) round the island for the name of its summit's tea house (at x 2, z 0): east, west, north, south of the rock
-export const islandSpots = (mpp) => [[(FANNETTE_BOX.x1 - 2) / mpp + 6, 0, 'left'], [-((2 - FANNETTE_BOX.x0) / mpp + 6), 0, 'right'], [0, -(-FANNETTE_BOX.z0 / mpp + 12), 'center'], [0, FANNETTE_BOX.z1 / mpp + 12, 'center']];
 // px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
 export const START_NEAR = 16;
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
@@ -516,7 +495,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
     // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
     const nearTiers = (strict = false, far = false, ti = 0) => {
-      for (const mode of [0, 1]) for (const [sc, cap] of far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
+      const tiers = far === 'wide' ? [[1, l.near * 5]] : far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]];
+      for (const mode of [0, 1]) for (const [sc, cap] of tiers) {
         const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
         if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, r); return true; }
       }
@@ -527,6 +507,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, false, t))) return true;   // else on any ground where the ink that fits it reads
       if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
       if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, true, t))) return true;
+      if (even && nearTiers(true, 'wide')) return true;   // a narrow cove: on its own ground on the head's row past the ridge, where it reads
       if (nearTiers()) return true;
       if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, false, t))) return true;
     }
