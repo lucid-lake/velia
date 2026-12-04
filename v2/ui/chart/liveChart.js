@@ -54,6 +54,7 @@ import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
 import { createSailorLayer } from './sailorLayer.js';
+import { createWindStreaks, drawStations, waterIn } from './windStreaks.js';   // the Wind row: streaks over the water (their own canvas) and the lake buoys' arrows
 import { drawSailorIcon, drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks (the layer switch's two rows)
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
@@ -430,6 +431,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // her lens only, hidden while another chip shows its kind alone
     notes = uxApi && uxApi.notesOn?.() === false ? [] : lens.id === 'tessie' ? sightingNotes(src('seen', [])) : lens === LENSES.sail ? showNotes(src('fireworks', [])) : [];
   }
+  let windOv = null, windKey = '';
+  // the Wind row's overlay follows the layer, the map being open and the view: told on each of those (cheap when nothing changed)
+  const windSync = () => { const k = `${shown}|${!!uxApi?.sailor?.wind}|${!!reduced()}|${size}|${W}x${H}|${view.cx | 0}|${view.cz | 0}|${view.mpp.toFixed(2)}`; if (k !== windKey || windOv?.running) { windKey = k; windOv?.sync(); } };
+  const waterAt = (x, z) => waterIn(EXTENT.box, sources.depth, x, z);
   let notes = [], uxApi = null;   // uxApi: the layers' api (mapUx.js), made below
   const depthMemo = new Map();
   const sailHereOn = () => { const ct = services?.get?.('chartTarget'); return curMode === 'play' && lens.routes && !!ct?.sailHere && ct.mode?.() !== 'cruise'; };   // Sail here: Sail only (Cruise keeps its one mark)
@@ -494,7 +499,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
+  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
   const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
   inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
@@ -857,6 +862,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.font = `500 13px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; const kt = `${Math.round(wind.kn)} kn`;
       g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(kt, ax + 18, ay + 0.5); g.fillStyle = rgba(k.ink, 0.95); g.fillText(kt, ax + 18, ay + 0.5);
     }
+    if (uxApi?.sailor?.wind) stats.stations += drawStations(g, v, src('windAt', null), { inView, inkOver, rgba, font: `500 13px ${UI}`, haloA: GROUND_INK.haloA });   // the Wind row: the lake buoys' arrows
     // the scale in nautical miles and north, bottom-right
     {
       const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
@@ -1177,7 +1183,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (!shown || destroyed) return;
     const t = now(), dt = Math.min(0.1, (t - lastT) / 1000); lastT = t; since += dt;
     if (layout()) placeCard();
-    loadImg(); wantSheets(); bakeLive();
+    loadImg(); wantSheets(); bakeLive(); windSync();
     const animating = stepAnim();
     stepEdge(dt);
     stepKeys(dt);
@@ -1228,7 +1234,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     on = !!on;
     if (on === shown) return;
     shown = on; keyPan.clear();
-    uxApi?.show(on);
+    uxApi?.show(on); windSync();
     if (on) {
       lastT = now(); touchAt = -Infinity; layout(); refreshRows();
       if (S.follow && following) { const f = followTarget(); if (f) view = clampView(f, { w: W, h: H, size, insets: freeIns(), pan: PAN }); }
@@ -1266,12 +1272,15 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   let uxTimer = 0;
   if (ux) {
     uxApi = mountMapUx({ el, ctl, rgba, uiFont: UI, touch, reduced, insets: () => ins, boat, panning: () => !!edgeDir, cardOpen: () => !card.hidden, toWorld: (px, py) => visView().toWorld(px, py), points: () => drawn.pois,
-      ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; }, whereTo,
+      ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; windSync(); }, whereTo,
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
       closeCard: () => closeCard(), legendMark }, ux);   // legendMark: the layers switch's icons: each kind's mark as the chart draws it
     uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
+    windOv = createWindStreaks({ el, after: cv, view: () => (W > 0 ? { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H } : null), water: waterAt, ink: CREAM,
+      windAt: (x, z) => { const f = src('windAt', null); return f ? f(x, z) : null; }, ready: () => !!src('windAt', null),
+      tier: () => feature('chartStreaks').tier, on: () => !!uxApi?.sailor?.wind, open: () => shown && size !== 'play', reduced: () => !!reduced() });
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
   refreshRows();
@@ -1368,12 +1377,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
       return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
-        inkSamples: stats.inkSamples, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
+        inkSamples: stats.inkSamples, stations: stats.stations, wind: windOv?.stats() ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
       destroyed = true; show(false);
       el.removeEventListener('keydown', onKey); panCtl.detach(); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
-      clearInterval(uxTimer); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); route.destroy(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
+      clearInterval(uxTimer); windOv?.destroy(); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); route.destroy(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };
   return api;

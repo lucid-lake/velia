@@ -475,6 +475,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       };
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true, sailor: parseV2Flags(globalThis.location?.search ?? '').chartlayers !== false } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track,
+          windAt: () => (windField?.sample ? (x, z) => windField.sample(x, z, B.t) : null),   // the Wind row's streaks and the lake buoys' arrows read the one wind module
           // the played thing while it is not the boat (Tessie: { x, z, heading, depth }): her lens draws her mark, the boat a quiet second one
           player: () => { const pl = services.get('played'); return pl?.played && pl.as === 'tessie' ? pl.pose?.() ?? null : null; },
           // Tessie's Sightings (her lens's second pill): the last time the sailor saw her, else her water (stage/areas.js); the form is

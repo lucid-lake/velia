@@ -61,7 +61,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
 const LAYOUT_ROWS = new Set(['chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'perfHud', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature   // perfHud: the top-right panel beside the desktop's top bar and cockpit (v2/tests/perf-hud.test.mjs)
-const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
+const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
     const t = make(tab, lvl).f, d = make('desktop', lvl).f;
@@ -224,6 +224,12 @@ test('lakeHalf: a phone holds one half of the lake, a tablet or a desktop both',
 });
 // the wide map (2026-12-02): the chart's far ground, a phone's raster a quarter the scale
 const WANT_FG = { ipadTrackpad: 'mid', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'lite', androidSideways: 'lite', desktop: 'full' };
+test('chartStreaks: the wind streaks\' cap follows the screen: a desktop full (300), a tablet mid (200), a phone lite (150)', async () => {
+  const { streakCap } = await import('../ui/chart/windStreaks.js');
+  const WANT = { ipadTrackpad: 'mid', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'lite', androidSideways: 'lite', desktop: 'full' };
+  for (const [dev, want] of Object.entries(WANT)) assert.equal(make(dev, LEVEL[dev]).f.feature('chartStreaks').tier, want, `${dev} chartStreaks`);
+  assert.deepEqual(['full', 'mid', 'lite'].map(streakCap), [300, 200, 150]);
+});
 test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96 m far ground, a desktop the 48 m one', () => {
   for (const [dev, want] of Object.entries(WANT_FG)) assert.equal(make(dev, LEVEL[dev]).f.feature('chartFarGround').tier, want, `${dev} chartFarGround`);
   assert.equal(make('desktop', 0, { headless: true }, '?profile=form:phone').f.feature('chartFarGround').tier, 'lite', '?profile=form:phone');
@@ -232,7 +238,7 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
 });
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'lensSpray' || n === 'chartFarGround' || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */, `${n}: add it to a six-device table`);
+    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'perfHud' /* v2/tests/perf-hud.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */, `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });

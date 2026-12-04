@@ -172,11 +172,11 @@ const CSS = `
 // the anchorage's chart glyph is small (it sits beside a name): drawn larger in the switch, as the other marks' size
 const MARK_SCALE = Object.freeze({ anchorage: 1.7 });
 // the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
-export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }]);
+export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }, { id: 'wind', word: 'Wind' }]);
 export const SAILOR_KEY = 'lakeshore.chartLayers';
-export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true });
+export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true, wind: false });
 // the remembered rows (storage may throw or hold rubbish: the defaults)
-export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false }; } catch { return { ...SAILOR_DEFAULT }; } }
+export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false, wind: v?.wind === true }; } catch { return { ...SAILOR_DEFAULT }; } }
 const ROW_MARK = Object.freeze({ birthplaces: 'birthplace', anchorages: 'anchorage', races: 'racePin', dive: 'dive', seen: 'seen' });
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
@@ -192,7 +192,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   // word in its tooltip and name: no room for words in the column); no bar over the map, no popover (2026-12-02) ----
   let sw = null, thumb = null, tgBox = null;
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
-  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks }, tg = new Map();   // cur: the rows now (one object, never replaced)
+  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks, wind: rows.wind }, tg = new Map();   // cur: the rows now (one object, never replaced)
   let tessie = false;   // Tessie's lens shows Depth alone
   const btns = new Map(), masks = new Map();
   const stop = (node) => { for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) node.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' }); };
@@ -238,7 +238,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (had) (btns.get(only) ?? btns.values().next().value)?.focus();
   }
   function syncSailor() {
-    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = id === 'marks' && tessie; }
+    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = (id === 'marks' || id === 'wind') && tessie; }
   }
   // the rows keep to what fits: a small map box (the phone card, 230 px tall) has room for the two choices and + / − alone, so the rows
   // leave it (their layers keep drawing as set); the full-screen map has room for all
@@ -344,7 +344,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
     // the sailor rows (Depth, Marks): null when the switch has none (?chartlayers=0); Marks off in Tessie's lens
-    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie } : null; },
+    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie, wind: cur.wind && !tessie } : null; },
     setSailor(id, on) { if (id in cur && cur[id] !== !!on) toggle(id); },
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     notesOn: () => !only || only === 'seen',   // Tessie's sighting notes: in the normal view and under Sightings
