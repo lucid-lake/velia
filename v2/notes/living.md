@@ -157,11 +157,12 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   boat while the glass boat's is live.
 - Tessie: kind `paddle` (sim/tessieHits.js HIT_RULE): a target, splashed only (a 46 m hull is never knocked down).
 
-## South Lake's power traffic (living/powerTraffic.js, living/powerBoats.js, living/powerBoats-sound.js, render/smallCraft.js, render/smallCraftMesh.js)
+## South Lake's power traffic (living/powerTraffic.js, living/powerBoats.js, living/powerBoats-sound.js, render/smallCraft.js, render/smallCraftMesh.js, render/runaboutMesh.js)
 
 - Two runabouts out of the Tahoe Keys and a jet ski off Ski Run, the south-lake region's `traffic` rows of kind `power` and `jetski`.
-  Generic, by code: a 6.6 m bowrider (hull colour and one stripe from the row, a windscreen, console, seats, outboard, a skipper at the
-  helm) and a 3.2 m sit-down ski (render/smallCraftMesh.js jetSki: a raked pointed bow, a chine and a sponson ledge, two-tone topsides,
+  Generic, by code: the runabout (render/runaboutMesh.js, the moored fleet's own model: the bowrider kit, or the row's `kit`, the
+  wake boat; hull colour and its cove stripe from the row; a skipper at the helm, the leg down; four levels, L0 within 60 m, a phone
+  never L0) and a 3.2 m sit-down ski (render/smallCraftMesh.js jetSki: a raked pointed bow, a chine and a sponson ledge, two-tone topsides,
   the hood and pedestal in the row's colour, black footwell mats, a grey rear deck, a raised bar on a steering column with grips and a
   mirror pair, a piped cushion, a grab handle, the pump's nozzle; the rider seated with bent knees, hands on the grips, an orange
   buoyancy aid and a helmet). No names or liveries.

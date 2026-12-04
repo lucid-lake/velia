@@ -1,60 +1,50 @@
 // The boats lying in the marinas' slips and on the buoy fields (render/mooredCraft.js draws them; v2/sim/mooredFleet.js places them),
-// all by code: the July fleet of a Tahoe marina and its buoy field, as the public photos and the slip limits show it (16 to 25 ft):
-// mostly bowriders and runabouts in white gelcoat with one coloured stripe, some under their snap-on mooring cover, wake boats with a
-// tower, pontoon boats with a fence and the bimini folded, a few express cruisers, and small sloops on the buoys (the mast is what
-// the eye finds first). Pure: plain arrays, no GPU (the tests and render/mooredCraft.js build them once). Two LODs each in one
-// vertex set: near (the lofted hull of render/smallCraftMesh.js with its rubrail, deck, cockpit well and fittings) and far (a few
-// dozen triangles: the hull, a deck block, the screen, the mast). No names, no lettering: the hull's, the stripe's and the cover's
-// colours are the instance's.
-// Frame (every boat's, as render/smallCraftMesh.js): x starboard, y up from her waterline, z aft (the bow at −z), metres; a boat
-// is drawn at her kind's own length and scaled per instance. A vertex: position (3), normal (3), the material slot (1).
+// all by code. The runabouts (bowrider, covered, wake, cruiser) are render/runaboutMesh.js's kits at its four levels (L0 to L3); the
+// pontoon boats, the small sloops and the mooring balls are built here in two levels (near and far). No names, no lettering: the
+// hull's, the stripe's and the cover's colours are the instance's. Pure: plain arrays, no GPU.
+// Frame (every boat's): x starboard, y up from her waterline, z aft (the bow at −z), metres; a boat is drawn at her kind's own length
+// and scaled per instance. A vertex: position (3), normal (3), the material slot (1).
 import { builder, VF } from './tourBoatMesh.js';
-import { SLOT as CRAFT_SLOT, HULLS as CRAFT_HULLS, hull, hullAt, pillow, sring, buildCraft } from './smallCraftMesh.js';
+import { BOAT_SLOT, hull, hullAt, zAt, pillow, sring } from './loft.js';
+import { buildRunabout, DIMS as RB_DIMS, RUNABOUT_LOD, lodBand } from './runaboutMesh.js';
 
 export { VF };
-// the slots: the runabout's (render/smallCraftMesh.js SLOT), then the canvas (the instance's cover colour), the spars (anodised
-// aluminium), the furled sail's cloth, the standing rigging, the mooring ball, the pontoon's tubes
-export const SLOT = Object.freeze({ ...CRAFT_SLOT, canvas: 17, spar: 18, sail: 19, stay: 20, ball: 21, tube: 22 });
+export const SLOT = BOAT_SLOT;
 export const MOORED_KINDS = Object.freeze(['bowrider', 'covered', 'wake', 'pontoon', 'cruiser', 'sloop', 'ball']);
-export const LOD_M = 260;   // m: the near mesh within this (hysteresis in render/mooredCraft.js)
+export const RUNABOUT_KINDS = Object.freeze(['bowrider', 'covered', 'wake', 'cruiser']);   // the kinds that are runabout kits
+export const LOD_M = 260, LOD_HYST = 0.08;   // m: the near mesh of the pontoon, the sloop and the ball within this; its hysteresis (a share)
+// each kind's levels (their run keys' suffixes, nearest first)
+export const levelsOf = (kind) => (RUNABOUT_KINDS.includes(kind) ? ['L0', 'L1', 'L2', 'L3'] : ['near', 'far']);
 
-// the hulls (render/smallCraftMesh.js hullAt's shape; L, B in m): a 21 ft bowrider is the runabout's own; a 23 ft wake boat (a
-// fuller, higher bow, a deeper well, an inboard's swim platform); a 29 ft express cruiser (a deep hull, the cabin forward, the
-// cockpit aft); a 25 ft sloop (a round bilge, a low freeboard, a cabin trunk). stripe: the band's heights (m over the waterline)
+// the sloop's hull (render/loft.js hullAt's shape): a 25 ft sloop (a round bilge, a low freeboard, a cabin trunk); stripe: the band's
+// heights (m over the waterline)
 export const HULLS = Object.freeze({
-  bowrider: CRAFT_HULLS.power,
-  wake: Object.freeze({ L: 7.0, B: 2.6, sheer: 0.96, sheerBow: 0.22, sheerRun: 0.55, keel: -0.4, forefoot: 0.42, footRun: 0.3, deadrise: 21, deadriseBow: 46, chine: 0.9, entry: 0.5, chineEntry: 0.62, rake: 0.45, round: 0.12, crown: 0.06, stripe: Object.freeze([0.3, 0.62]), well: Object.freeze({ u0: 0.2, u1: 0.86, depth: 0.56, cap: 0.14 }) }),
-  cruiser: Object.freeze({ L: 8.9, B: 2.95, sheer: 1.2, sheerBow: 0.3, sheerRun: 0.6, keel: -0.55, forefoot: 0.62, footRun: 0.32, deadrise: 18, deadriseBow: 50, chine: 0.88, entry: 0.42, chineEntry: 0.58, rake: 0.7, round: 0.13, crown: 0.08, stripe: Object.freeze([0.78, 0.9]), well: Object.freeze({ u0: 0.6, u1: 0.9, depth: 0.66, cap: 0.18 }) }),
   sloop: Object.freeze({ L: 7.6, B: 2.5, sheer: 0.74, sheerBow: 0.24, sheerRun: 0.7, keel: -0.45, forefoot: 0.4, footRun: 0.25, deadrise: 14, deadriseBow: 40, chine: 0.78, entry: 0.48, chineEntry: 0.62, rake: 0.6, round: 0.28, crown: 0.07, stripe: Object.freeze([0.56, 0.64]), well: Object.freeze({ u0: 0.7, u1: 0.95, depth: 0.42, cap: 0.16 }) }),
 });
 // the pontoon: two 25 in aluminium tubes, a deck at 0.5 m, a fence to 0.78 m over it (its panels the hull's colour, a stripe band)
 export const PONTOON = Object.freeze({ L: 7.2, B: 2.55, tubeR: 0.32, tubeX: 0.86, tubeY: 0.08, deckY: 0.5, fenceH: 0.78, stripe: Object.freeze([0.78, 0.98]) });
 // the sloop's rig: the mast (step at u, top over the water), the boom's height over the deck and its length, the spreaders
 export const RIG = Object.freeze({ mastU: 0.36, top: 10.4, mastR: 0.07, boomY: 1.05, boomL: 3.1, spreader: 0.62, stayR: 0.009 });
-// each kind's length (m, the mesh's), its beam, and the stripe band the shader paints (m over the waterline)
+// each kind's length (m, the mesh's), its beam, and the band the shader paints (m over the waterline; a runabout's stripe is its own
+// slot, the cruiser's band her boot stripe)
 export const DIMS = Object.freeze({
-  bowrider: Object.freeze({ L: HULLS.bowrider.L, B: HULLS.bowrider.B, stripe: HULLS.bowrider.stripe }),
-  covered: Object.freeze({ L: HULLS.bowrider.L, B: HULLS.bowrider.B, stripe: HULLS.bowrider.stripe }),
-  wake: Object.freeze({ L: HULLS.wake.L, B: HULLS.wake.B, stripe: HULLS.wake.stripe }),
+  ...Object.fromEntries(RUNABOUT_KINDS.map((k) => [k, Object.freeze({ L: RB_DIMS[k].L, B: RB_DIMS[k].B, stripe: RB_DIMS[k].band })])),
   pontoon: Object.freeze({ L: PONTOON.L, B: PONTOON.B, stripe: PONTOON.stripe }),
-  cruiser: Object.freeze({ L: HULLS.cruiser.L, B: HULLS.cruiser.B, stripe: HULLS.cruiser.stripe }),
   sloop: Object.freeze({ L: HULLS.sloop.L, B: HULLS.sloop.B, stripe: HULLS.sloop.stripe }),
   ball: Object.freeze({ L: 0.6, B: 0.6, stripe: Object.freeze([0.1, 0.25]) }),
 });
-
-const zAt = (H, u) => -H.L / 2 + u * H.L;
-const uAt = (H, z) => (z + H.L / 2) / H.L;
-
-// a wrap-around windscreen at z (its front panes' foot), in two halves either side of the walk-through (render/smallCraftMesh.js's)
-function windscreen(B, H, zf, { h = 0.4, walk = 0.14 } = {}) {
-  for (const sx of [-1, 1]) {
-    const base = [[walk, zf], [0.55, zf + 0.06], [0.9, zf + 0.24], [0.97, zf + 0.64]], hs = [h, h * 0.95, h * 0.8, h * 0.5];
-    const bot = base.map(([f, z]) => { const q = hullAt(H, uAt(H, z)); return [sx * Math.min(f * q.hb, q.hb - 0.05), q.ys + 0.01, z]; });
-    const top = bot.map((p, k) => [p[0] - sx * 0.05 * k / 3, p[1] + hs[k], p[2] + hs[k] * (0.85 - 0.35 * k / 3)]);
-    for (let k = 0; k < 3; k++) B.quad(bot[k], bot[k + 1], top[k + 1], top[k], SLOT.glass);
-    B.tube(top, 0.016, 6, SLOT.metal); B.tube(bot, 0.022, 4, SLOT.dark);
-  }
+// a moored boat's level at d m (its last one for the hysteresis; noL0: a device that never draws L0): a runabout's band, else near/far
+export function levelFor(kind, d, last = null, noL0 = false) {
+  if (RUNABOUT_KINDS.includes(kind)) return lodBand(d, last, { noL0 });
+  return d < LOD_M * (last === 0 ? 1 + LOD_HYST : last == null ? 1 : 1 - LOD_HYST) ? 0 : 1;
 }
+// the L0 cap: of the runabouts that want L0 (cands: row indices, d their distances), only the nearest RUNABOUT_LOD.cap0 keep it; the rest
+// draw at L1. Sorts cands in place by distance; returns how many keep L0
+export function capL0(cands, d) {
+  cands.sort((a, b) => d[a] - d[b]);
+  return Math.min(cands.length, RUNABOUT_LOD.cap0);
+}
+
 // an outboard on the transom (zt: the transom's z, y0 its mounting height), s its size (1: a 150 hp)
 function outboard(B, y0, zt, s = 1) {
   const yo = y0 + 0.05 * s, zo = zt + 0.36 * s;
@@ -68,82 +58,6 @@ function outboard(B, y0, zt, s = 1) {
 function cleats(B, H) {
   for (const sx of [-1, 1]) for (const u of [0.1, 0.93]) { const q = hullAt(H, u), c = [sx * (q.hb - 0.07), q.ys + 0.01, zAt(H, u)]; B.box(c[0] - 0.015, c[1], c[2] - 0.08, c[0] + 0.015, c[1] + 0.04, c[2] + 0.08, SLOT.metal); }
 }
-// the stern bench and its backrest across the well's after end (u at its middle), the cushions' piping
-function bench(B, H, u, { back = true } = {}) {
-  const W = H.well, z = zAt(H, u), q = hullAt(H, u), sole = q.ys - W.depth, hb = q.hb - W.cap - 0.04;
-  B.box(-hb, sole, z - 0.3, hb, sole + 0.3, z + 0.3, SLOT.liner);
-  pillow(B, [0, sole + 0.36, z], [hb, 0.065, 0.29], SLOT.seat, { e: 4, n: 16, m: 6, pipe: SLOT.seatDark });
-  if (back) pillow(B, [0, sole + 0.66, z + 0.3], [hb - 0.04, 0.22, 0.07], SLOT.seat, { e: 4, n: 16, m: 5, tilt: -0.18, pipe: SLOT.seatDark });
-}
-// side lounges along the well (u0 to u1) each side: a seat cushion and a backrest against the liner
-function lounges(B, H, u0, u1) {
-  const W = H.well;
-  for (const sx of [-1, 1]) {
-    const um = (u0 + u1) / 2, q = hullAt(H, um), sole = q.ys - W.depth, x = sx * (q.hb - W.cap - 0.3), len = (u1 - u0) * H.L / 2;
-    B.box(x - 0.24, sole, zAt(H, um) - len, x + 0.24, sole + 0.3, zAt(H, um) + len, SLOT.liner, { bottom: false });
-    pillow(B, [x, sole + 0.36, zAt(H, um)], [0.24, 0.06, len], SLOT.seat, { e: 4, n: 14, m: 6, pipe: SLOT.seatDark });
-    pillow(B, [x + sx * 0.24, sole + 0.62, zAt(H, um)], [0.06, 0.2, len - 0.04], SLOT.seat, { e: 4, n: 12, m: 5 });
-  }
-}
-// a snap-on mooring cover over the open boat from the bow to the transom: hugging the sheer, peaked over the windscreen and a pole
-// aft (the rain runs off), sagging a little between; slot canvas
-function cover(B, H, { zPeak = -0.5, peak = 0.5, u0 = 0.04, n = 18, m = 9 } = {}) {
-  const rows = [];
-  for (let i = 0; i <= n; i++) {
-    const u = u0 + (1 - u0) * i / n, q = hullAt(H, u), z = zAt(H, u), dz = (z - zPeak) / H.L;
-    const rise = peak * Math.exp(-dz * dz * 9) + 0.32 * Math.exp(-((u - 0.78) ** 2) * 160) + 0.06;   // over the screen; the support pole aft
-    const sag = 0.025 * Math.sin(i * 1.7) ** 2;
-    rows.push(Array.from({ length: m + 1 }, (_, j) => { const a = Math.PI * j / m, cx = -Math.cos(a), w = (q.hb + 0.03) * cx, lift = Math.sin(a) ** 0.7; return [w, q.ys - 0.03 + (rise - sag) * lift + 0.02 * (1 - lift), z]; }));
-  }
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) B.quad(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1], SLOT.canvas);
-  // its hem down the topsides (the snaps under the rubrail) and the transom's end
-  for (const j of [0, m]) for (let i = 0; i < n; i++) { const a = rows[i][j], b = rows[i + 1][j]; B.quad(a, b, [b[0] * 0.995, b[1] - 0.07, b[2]], [a[0] * 0.995, a[1] - 0.07, a[2]], SLOT.canvas); }
-  const t = rows[n], c = [0, t[0][1], t[0][2]];
-  for (let j = 0; j < m; j++) B.tri(c, t[j], t[j + 1], SLOT.canvas);
-}
-
-function bowrider(B, near, covered) {
-  const H = HULLS.bowrider;
-  if (!covered) { for (const x of buildCraft('power', { lod: near ? 'near' : 'far', figure: false })) B.v.push(x); return; }
-  hull(B, H, near ? 24 : 6, near);
-  cover(B, H, { zPeak: -0.55, peak: 0.52, n: near ? 18 : 5, m: near ? 9 : 3 });
-  if (near) { outboard(B, H.sheer + 0.05, H.L / 2); cleats(B, H); }
-  else B.box(-0.25, H.sheer, H.L / 2, 0.25, H.sheer + 0.8, H.L / 2 + 0.6, SLOT.dark);
-}
-
-function wakeBoat(B, near) {
-  const H = HULLS.wake, W = H.well;
-  hull(B, H, near ? 26 : 6, near);
-  const ut = 0.44, qt = hullAt(H, ut), zt = zAt(H, ut);
-  if (near) {
-    windscreen(B, H, zAt(H, 0.34), { h: 0.42 });
-    // the helm console (starboard): moulded, its dark dash; the observer's seat to port
-    const zc = zAt(H, 0.38), ys0 = hullAt(H, 0.38).ys, s0 = ys0 - W.depth;
-    pillow(B, [0.62, (s0 + ys0 + 0.2) / 2, zc], [0.3, (ys0 + 0.2 - s0) / 2, 0.3], SLOT.hull, { e: 7, n: 14, m: 6 });
-    B.quad([0.36, ys0 + 0.22, zc - 0.16], [0.88, ys0 + 0.22, zc - 0.16], [0.88, ys0 + 0.1, zc + 0.12], [0.36, ys0 + 0.1, zc + 0.12], SLOT.dark);
-    lounges(B, H, 0.5, 0.78); bench(B, H, 0.82);
-    const qb = hullAt(H, 0.17); pillow(B, [0, qb.ys - 0.18, zAt(H, 0.17)], [qb.hb * 0.55, 0.07, 0.42], SLOT.seat, { e: 4, n: 14, m: 6, pipe: SLOT.seatDark });   // the bow's lounge
-    // the tower: two raked legs each side from the gunwale amidships to a crown 2.05 m over the sheer, a rack and two speaker cans
-    const yTop = qt.ys + 2.05, zf = zt - 0.45, za = zt + 0.55, xw = qt.hb - 0.08, xt = 0.62;
-    for (const sx of [-1, 1]) {
-      B.tube([[sx * xw, qt.ys, zf], [sx * (xw - 0.12), qt.ys + 1.2, zf + 0.25], [sx * xt, yTop, zt]], 0.045, 8, SLOT.dark);
-      B.tube([[sx * xw, qt.ys, za], [sx * (xw - 0.12), qt.ys + 1.2, za - 0.2], [sx * xt, yTop, zt]], 0.045, 8, SLOT.dark);
-      B.cyl([sx * (xt - 0.05), yTop - 0.05, zt + 0.05], [sx * (xt - 0.05), yTop - 0.28, zt + 0.32], 0.11, 10, SLOT.dark, { cap: true });
-    }
-    B.cyl([-xt, yTop, zt], [xt, yTop, zt], 0.05, 8, SLOT.dark);
-    B.box(-0.5, yTop + 0.03, zt - 0.32, 0.5, yTop + 0.07, zt + 0.12, SLOT.dark);
-    // the swim platform aft (teak-look mat on it) and the inboard's rudder under it
-    B.box(-1.05, 0.2, H.L / 2, 1.05, 0.28, H.L / 2 + 0.75, SLOT.deck);
-    B.box(-1.0, 0.281, H.L / 2 + 0.05, 1.0, 0.285, H.L / 2 + 0.7, SLOT.mat);
-    cleats(B, H);
-  } else {
-    B.box(-0.95, qt.ys, zAt(H, 0.34), 0.95, qt.ys + 0.36, zAt(H, 0.34) + 0.12, SLOT.glass);
-    for (const sx of [-1, 1]) { B.cyl([sx * (qt.hb - 0.1), qt.ys, zt - 0.4], [sx * 0.62, qt.ys + 2.05, zt], 0.07, 3, SLOT.dark); B.cyl([sx * (qt.hb - 0.1), qt.ys, zt + 0.5], [sx * 0.62, qt.ys + 2.05, zt], 0.07, 3, SLOT.dark); }
-    B.box(-0.65, qt.ys + 2.0, zt - 0.1, 0.65, qt.ys + 2.1, zt + 0.1, SLOT.dark);
-    B.box(-1.0, 0.2, H.L / 2, 1.0, 0.28, H.L / 2 + 0.7, SLOT.deck);
-  }
-}
-
 function pontoon(B, near) {
   const P = PONTOON, z0 = -P.L / 2, z1 = P.L / 2, seg = near ? 14 : 5;
   // the tubes: a long cylinder each, a raked nose cone rising to the deck at the bow, a cap at the stern
@@ -186,57 +100,9 @@ function pontoon(B, near) {
   }
 }
 
-function cruiser(B, near) {
-  const H = HULLS.cruiser;
-  hull(B, H, near ? 30 : 6, near);
-  // the cabin's trunk forward: from u 0.17 to the well's front, its sides rising inside the sheer and drawn in to the top, a sloped
-  // front; a band of dark windows along each side; the windscreen on its after end; a radar arch over the cockpit
-  const u0 = 0.17, u1 = HULLS.cruiser.well.u0, n = near ? 10 : 3, up = 0.5, rows = [];
-  for (let i = 0; i <= n; i++) {
-    const u = u0 + (u1 - u0) * i / n, q = hullAt(H, u), z = zAt(H, u), f = Math.min(1, (u - u0) / 0.12), w = (q.hb - 0.32) * (0.6 + 0.4 * f), h = up * (0.35 + 0.65 * f);
-    rows.push([[-w, q.ys, z], [-w * 0.92, q.ys + h, z], [w * 0.92, q.ys + h, z], [w, q.ys, z]]);
-  }
-  for (let i = 0; i < n; i++) {
-    const a = rows[i], b = rows[i + 1];
-    B.quad(a[0], b[0], b[1], a[1], SLOT.hull); B.quad(a[2], b[2], b[3], a[3], SLOT.hull); B.quad(a[1], b[1], b[2], a[2], SLOT.deck);
-  }
-  B.quad(rows[0][0], rows[0][1], rows[0][2], rows[0][3], SLOT.hull);
-  // the windows: a dark band on each side a little proud of the trunk, long and swept
-  const wi0 = Math.round(n * 0.3), wi1 = n;
-  for (let i = wi0; i < wi1; i++) for (const s of [-1, 1]) {
-    const a = rows[i], b = rows[i + 1], k = s < 0 ? 0 : 3, kk = s < 0 ? 1 : 2, lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t + s * 0.012, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-    B.quad(lerp(a[k], a[kk], 0.38), lerp(b[k], b[kk], 0.38), lerp(b[k], b[kk], 0.78), lerp(a[k], a[kk], 0.78), SLOT.glass);
-  }
-  const ql = hullAt(H, u1), zs = zAt(H, u1), wl = (ql.hb - 0.32), top = ql.ys + up;
-  if (near) {
-    // the windscreen: raked, in three panes, from the trunk's top at its after end; a bright frame
-    const bot = [[-wl * 0.92, top, zs - 0.55], [-0.3, top, zs - 0.75], [0.3, top, zs - 0.75], [wl * 0.92, top, zs - 0.55]], tp = bot.map((p) => [p[0] * 0.98, p[1] + 0.42, p[2] + 0.38]);
-    for (let k = 0; k < 3; k++) B.quad(bot[k], bot[k + 1], tp[k + 1], tp[k], SLOT.glass);
-    B.tube(tp, 0.018, 6, SLOT.metal);
-    B.quad(rows[n][1], rows[n][2], [wl * 0.92, ql.ys - 0.1, zs], [-wl * 0.92, ql.ys - 0.1, zs], SLOT.liner);   // the trunk's after face into the well
-    // the helm and its seat, the cockpit's lounge; the radar arch (moulded, the hull's colour); the swim platform and the stern drive
-    const W = H.well, sole = ql.ys - W.depth;
-    B.box(0.35, sole, zs + 0.1, 1.0, ql.ys + 0.25, zs + 0.6, SLOT.liner); B.quad([0.37, ql.ys + 0.26, zs + 0.15], [0.98, ql.ys + 0.26, zs + 0.15], [0.98, ql.ys + 0.12, zs + 0.5], [0.37, ql.ys + 0.12, zs + 0.5], SLOT.dark);
-    pillow(B, [0.65, sole + 0.55, zs + 1.1], [0.3, 0.07, 0.25], SLOT.seat, { e: 4, n: 12, m: 5, pipe: SLOT.seatDark });
-    bench(B, H, 0.86); lounges(B, H, 0.66, 0.8);
-    const ua = 0.7, qa = hullAt(H, ua), za = zAt(H, ua), ya = qa.ys + 1.35;
-    for (const sx of [-1, 1]) B.tube([[sx * (qa.hb - 0.12), qa.ys, za + 0.35], [sx * (qa.hb - 0.2), qa.ys + 0.9, za + 0.1], [sx * (qa.hb - 0.45), ya, za]], 0.08, 8, SLOT.liner);
-    B.box(-(qa.hb - 0.45), ya - 0.07, za - 0.18, qa.hb - 0.45, ya + 0.07, za + 0.18, SLOT.liner);
-    B.box(-1.2, 0.22, H.L / 2, 1.2, 0.3, H.L / 2 + 0.8, SLOT.deck);
-    B.box(-0.12, -0.04, H.L / 2 + 0.05, 0.12, 0.22, H.L / 2 + 0.45, SLOT.dark);
-    // a rail round the foredeck
-    for (const sx of [-1, 1]) { const pts = [0.04, 0.1, 0.18, 0.28, 0.4].map((u) => { const q = hullAt(H, u); return [sx * (q.hb - 0.07), q.ys + 0.55, zAt(H, u)]; }); B.tube(pts, 0.015, 6, SLOT.metal); for (const p of pts) B.cyl([p[0], p[1] - 0.55, p[2]], p, 0.012, 5, SLOT.metal); }
-    cleats(B, H);
-  } else {
-    B.box(-wl * 0.9, top, zs - 0.7, wl * 0.9, top + 0.38, zs - 0.4, SLOT.glass);
-    const qa = hullAt(H, 0.7); B.box(-(qa.hb - 0.3), qa.ys + 1.25, zAt(H, 0.7) - 0.15, qa.hb - 0.3, qa.ys + 1.38, zAt(H, 0.7) + 0.15, SLOT.liner);
-    B.box(-1.2, 0.22, H.L / 2, 1.2, 0.3, H.L / 2 + 0.8, SLOT.deck);
-  }
-}
-
 function sloop(B, near) {
   const H = HULLS.sloop, R = RIG;
-  hull(B, H, near ? 26 : 6, near);
+  hull(B, H, { n: near ? 26 : 6, detail: near ? 2 : 0, wells: near ? [H.well] : [] });
   // the cabin trunk (u 0.28 to the well), low, with its ports; the hatch and the companionway
   const u0 = 0.28, u1 = H.well.u0, n = near ? 8 : 2, up = 0.42, rows = [];
   for (let i = 0; i <= n; i++) {
@@ -287,18 +153,16 @@ function ball(B, near) {
 }
 
 export function buildMoored(kind, { lod = 'near' } = {}) {
+  if (RUNABOUT_KINDS.includes(kind)) return buildRunabout(kind, { lod: +String(lod).slice(1), use: 'moored' });
   const B = builder(), near = lod === 'near';
-  if (kind === 'bowrider' || kind === 'covered') bowrider(B, near, kind === 'covered');
-  else if (kind === 'wake') wakeBoat(B, near);
-  else if (kind === 'pontoon') pontoon(B, near);
-  else if (kind === 'cruiser') cruiser(B, near);
+  if (kind === 'pontoon') pontoon(B, near);
   else if (kind === 'sloop') sloop(B, near);
   else ball(B, near);
   return new Float32Array(B.v);
 }
 
 export function buildMooredMeshes() {
-  const parts = {}; for (const k of MOORED_KINDS) for (const lod of ['near', 'far']) parts[`${k}-${lod}`] = buildMoored(k, { lod });
+  const parts = {}; for (const k of MOORED_KINDS) for (const lod of levelsOf(k)) parts[`${k}-${lod}`] = buildMoored(k, { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
