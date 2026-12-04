@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planFleet, packRow, MOORED_KINDS } from '../v2/sim/mooredFleet.js';
+import { planFleet, packRow, thinFleet, MOORED_KINDS } from '../v2/sim/mooredFleet.js';
 import { fitSlips } from '../v2/sim/slipFit.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,9 +44,32 @@ export async function packMoored(I = null) {
   // Tahoe City's slip boats are then settled against the marina's decks (the place plan, v2/assets/towns/place-tahoecity.json: it does not
   // read the fleet): none across a dock or a walkway, none floating off the dock she lies by, none in another's water (v2/sim/slipFit.js)
   const TC = [-3660, -24320, -3020, -23700], plan = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/place-tahoecity.json'), 'utf8'));
-  const boats = fitSlips(planFleet(I), plan, { inBox: (r) => r.x > TC[0] && r.x < TC[2] && r.z > TC[1] && r.z < TC[3], heightAt: I.heightAt });
+  const boats = thinFleet(fitSlips(planFleet(I), plan, { inBox: (r) => r.x > TC[0] && r.x < TC[2] && r.z > TC[1] && r.z < TC[3], heightAt: I.heightAt }));   // then the busy dusk's fleet: fewer boats, none moved
   const json = { v: 1, note: 'the moored fleet: Lakeside Marina\'s wall rows, Ski Run Marina\'s piers, Tahoe City Marina\'s slips, the buoy fields (TRPA 2016 survey); tools/v2-moored-pack.mjs', kinds: MOORED_KINDS, boats: boats.map(packRow) };
   return { json, text: JSON.stringify(json).replace(/\],\[/g, '],\n['), boats };
+}
+
+// The cost bound (the busy dusk plan): the moored triangles submitted at each start pose (before the frustum's culling: the near mesh inside LOD_M,
+// the far mesh to the draw distance, balls included), never above today's (the plan of 2026-12-03, before the thinning: 146's § 1 table).
+export const TODAY_START_TRIS = Object.freeze({ fannette: 0, narrows: 0, 'ski-run': 23872, harbour: 84424, 'zephyr-cove': 99263, 'tahoe-city': 62238, 'sand-harbor': 0 });
+export async function startTriangles(rows) {
+  const { buildMooredMeshes, LOD_M } = await import('../v2/render/mooredCraftMesh.js');
+  const { MOORED_DRAW } = await import('../v2/render/mooredCraft.js');
+  const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
+  const { listBirthplaces } = await import('../v2/sim/birthplace.js');
+  const { runs } = buildMooredMeshes(), out = {};
+  for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) {
+    const p = b.berth ? [b.berth.x, b.berth.z] : [b.x, b.z], band = { b60: 0, b300: 0, b1200: 0, b3500: 0 };
+    let tris = 0, balls = 0;
+    for (const r of rows) {
+      const d = Math.hypot(r.x - p[0], r.z - p[1]); if (d > MOORED_DRAW.full) continue;
+      tris += runs[`${r.kind}-${d < LOD_M ? 'near' : 'far'}`].count / 3;
+      if (r.kind === 'ball') { balls++; continue; }
+      band[d <= 60 ? 'b60' : d <= 300 ? 'b300' : d <= 1200 ? 'b1200' : 'b3500']++;
+    }
+    out[b.id] = { tris: Math.round(tris), balls, ...band };
+  }
+  return out;
 }
 
 async function main() {
@@ -58,5 +81,13 @@ async function main() {
     console.log(`moored.json: ${same ? 'matches' : 'DIFFERS'}`); if (!same) process.exit(1);
   } else { writeFileSync(MOORED_FILE, text + '\n'); console.log(`moored.json: ${boats.length} rows`); }
   console.log(JSON.stringify(tally));
+  // the per-start triangle check (the pack's cost bound): each start's moored triangles against today's
+  const T = await startTriangles(boats.map((b) => ({ x: b.x, z: b.z, kind: b.kind }))), bad = [];
+  console.log('start            tris(now / today)   boats <=60 / 60-300 / 300-1200 / 1200-3500   balls');
+  for (const [id, t] of Object.entries(T)) {
+    const today = TODAY_START_TRIS[id] ?? 0; if (t.tris > today) bad.push(id);
+    console.log(`${id.padEnd(14)} ${String(t.tris).padStart(8)} / ${String(today).padStart(6)}   ${t.b60} / ${t.b300} / ${t.b1200} / ${t.b3500}   ${t.balls}${t.tris > today ? '   OVER' : ''}`);
+  }
+  if (bad.length) { console.log(`moored triangles above today's at: ${bad.join(', ')}`); process.exit(1); }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -516,7 +516,7 @@ async function boot() {
   // they ride the drawn water, the buoy boats lie to the wind
   const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns') }));
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
-  let mooredT = null, mooredOn = true;   // mooredOn: the in-page A/B (hook.setMooredDraw)
+  let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
   // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
@@ -1012,7 +1012,7 @@ async function boot() {
   const aidBodies = createMarkBodies(aids, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
   if (B?.sea?.addPost && aids.length) B.sea.addPost((st, dt, t) => aidBodies.post(st, dt, t));
   if (B?.sea?.addPost && moorings.length) B.sea.addPost((st, dt, t) => ballBodies.post(st, dt, t));
-  if (B?.sea?.addPost) B.sea.addPost((st, dt, t) => { if (!regatta?.on) mooredBodies.post(st, dt, t); });   // the moored fleet's bodies (a race cuts them with the boats)
+  if (B?.sea?.addPost) B.sea.addPost((st, dt, t) => { if (!regatta?.on && flags.moored) mooredBodies.post(st, dt, t); });   // the moored fleet's bodies (a race cuts them with the boats)
   // the boats at anchor and the busy lake (living/lakePlugins.js ANCHORED, BUSY_LAKE): made here, in the boat's tick below (the posts in
   // their old order: the anchored boats, the glass boat, the busy lake), on the rival slots in fill.boats
   plugins.create('anchorage');
