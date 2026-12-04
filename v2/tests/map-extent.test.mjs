@@ -134,6 +134,7 @@ test('the card frame: starts too wide for the drawn ground open at the widest zo
   const f = frameBirthplaces(list, { w, h, size: 'card', card: true, near: { x: 210, z: 50 }, range });
   assert.equal(f.mpp, range.max, 'the widest zoom');
   assert.ok(Math.abs(f.center.z - 50) < (h / 2) * f.mpp, 'on the chosen start, as far as the margins allow');
+  assert.ok(Math.abs(f.center.x - 210) < (w / 2) * f.mpp, 'and east-west on the chosen start (not the middle of the far one 12 km off)');
   const two = frameBirthplaces(list.slice(0, 2), { w, h, size: 'card', card: true, near: { x: 210, z: 50 }, range });
   assert.ok(two.mpp < range.max, 'two near starts frame closer than the widest');
 });
