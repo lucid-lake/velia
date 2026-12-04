@@ -18,7 +18,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // old rows still read digit for digit; the added rows have their own test (region-level.test.mjs)
 // the whole lake (2026-12-02): the north shore's two rows (Tahoe City, Incline Village), their pins and names, the west and east shores' names
 const ADDED = { regions: ['south-lake', 'zephyr-cove', 'tahoe-city', 'incline-village', 'sand-harbor'], birthplaces: ['ski-run', 'harbour', 'zephyr-cove', 'tahoe-city', 'incline', 'sand-harbor'],
-  names: ['n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon', 'n-meeks-bay', 'n-sugar-pine', 'n-tahoma', 'n-homewood', 'n-sunnyside',
+  names: ['n-fallen-leaf', 'n-cascade-lake', 'n-south-lake', 'n-ski-run', 'n-tahoe-keys', 'n-camp-richardson', 'n-rubicon', 'n-meeks-bay', 'n-sugar-pine', 'n-tahoma', 'n-homewood', 'n-sunnyside',
     'n-zephyr-cove', 'n-cave-rock', 'n-tahoe-city', 'n-lake-forest', 'n-dollar-point', 'n-carnelian-bay', 'n-tahoe-vista', 'n-incline', 'n-kings-beach',
     'n-crystal-bay', 'n-diamond-peak', 'n-sand-harbor', 'n-glenbrook', 'n-sand-harbor-park'] };
 // the rows taken out since (two starts a region with the whole lake: Vikingsholm stays a name and an anchorage, its saved pick reads Off Fannette;

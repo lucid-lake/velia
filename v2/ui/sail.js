@@ -35,6 +35,7 @@ import { createSkills } from '../../src/sail/skills.js';
 import { createWords } from '../../src/ui/words.js';
 import { createCaptainView } from '../../src/ui/captainView.js';
 import { createChartplotter } from '../../src/ui/chartplotter.js';
+import { sharedSailor, SAILOR_URL, drawSailorDial } from './chart/sailor.js';   // the dial's share of the sailor layers
 import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance stats panel follows it
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
@@ -299,6 +300,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       lake: { bounds: LAKE_CHART, keep: LAKE_BOX, gridM: 40, baseM: 30 },   // the whole lake: two far zooms over its coarse base (the planner charts it all)
       mark: () => world.sailMark?.()?.mark ?? null,   // Sail's double-tap mark on the chart (main.js: the beacon's)
       aids: () => world.navAids?.() ?? [],   // channel markers (v2/sim/channelMarks.js): the buoys' chart symbols
+      // the sailor layers' share of the dial (chart/sailor.js drawSailorDial): the 2 m and 5 m lines, rocks, the wreck, the 5 mph line; the file loads at the dial's first draw
+      sailor: parseV2Flags(globalThis.location?.search ?? '').chartlayers === false ? null : (g, view, c) => { const st = sharedSailor(SAILOR_URL); st.ask(); return drawSailorDial(g, view, st.data, c); },
       // the anchor seen (2026-11-17): the good anchoring spots (v2/sim/anchorages.js); a tap on one sets it as Sail's mark, the
       // beacon and AUTO's target (main.js navTarget), so AUTO can take her there
       // the anchorage cue: the one she is inside is drawn lifted (lit)
@@ -470,7 +473,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         if (s) return [{ x: s.x, z: s.z, when: 'today' }];   // a note on the chart, not a point (ui/chart/chartLenses.js sightingNotes)
         return w ? [{ x: w.x, z: w.z, text: 'Tessie often seen here' }] : [];
       };
-      screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
+      screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true, sailor: parseV2Flags(globalThis.location?.search ?? '').chartlayers !== false } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track,
           // the played thing while it is not the boat (Tessie: { x, z, heading, depth }): her lens draws her mark, the boat a quiet second one
           player: () => { const pl = services.get('played'); return pl?.played && pl.as === 'tessie' ? pl.pose?.() ?? null : null; },

@@ -349,3 +349,19 @@ test('the page\'s CPU: the radio\'s frame without a job is a few µs; a forecast
   budget(steps[steps.length >> 1], 8, 'forecast step, median'); budget(steps.at(-1), 20, 'forecast step, worst');
   assert.equal(dirOf(0, 0)[2], -1);
 });
+
+test('a move to another start is a new sail: the call on air stops, channel 16, the forecast comes again 20 s into the new sail', () => {
+  const log = [], B = boat(), w = wind();
+  const cap = createCaptain({ B, windField: w, terrain, settings: settingsMem(), live: true, dom: false, makeRadio: fakeRadio(log), flags: { chatter: false, hm: true } });
+  const run = (s) => { for (let i = 0; i < s * 60; i++) { cap.update(1 / 60); B.t += 2 / 60; } };
+  run(AUTO_FORECAST_S + 1);
+  assert.ok(cap.radio.state.playing && cap.channel === 'WX 1', 'the first start\'s forecast on air');
+  cap.newStart();
+  assert.ok(log.some((x) => x.stop), 'the radio\'s own stop');
+  assert.equal(cap.radio.state.playing, false); assert.equal(cap.job, null); assert.equal(cap.channel, '16'); assert.equal(cap.forecast, null);
+  const n = log.filter((x) => x.play).length;
+  run(AUTO_FORECAST_S - 1);
+  assert.equal(log.filter((x) => x.play).length, n, 'nothing on air in the new sail\'s first 19 s');
+  run(2);
+  assert.ok(cap.job || log.filter((x) => x.play).length > n, 'the forecast comes again at 20 s, as on a fresh load');
+});

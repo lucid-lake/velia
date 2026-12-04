@@ -13,8 +13,8 @@
 // level the page started with; the lake-wide levels answer there. A later swap would: fetch the other level's manifest
 // (fetchLevel), stream composeLevel(...)'s height and cover grids into the bay's slot (render/terrain.js swapOne: let a grid of
 // another `region` replace a finer one), point render/ground.js's layer 0 at regionPhotoLevel(...) on a fresh photo texture, and
-// reload the living lake's shore grids (shoreManifest). A home-card pick of another level's birthplace reloads the page instead
-// (main.js), so every level a page holds is its start's.
+// reload the living lake's shore grids (shoreManifest). A start on another level's birthplace (the home card's, or a move in play)
+// reloads the page instead (main.js handOff, farMove), so every level a page holds is its start's.
 // Plain JS, no DOM: main.js, the Vite config, the tests.
 import { regionsOf, birthplaceRows } from '../sim/regions.js';
 
@@ -89,4 +89,23 @@ export function startFiles({ lake, variant, region = null, photoSets, tilesOf, t
   const tiles = Object.values(set).flatMap((L) => tilesOf(L).map((tt) => tileUrl(variant, L, tt)));
   const manifests = region ? [t(manifestFile(region.level, variant)), t(photoManifestFile(region.level))] : [];
   return [...new Set([...manifests, ...grids, ...shore, ...tiles])].sort();
+}
+
+// A move in play to a start on another level (the menu's pin, the chart's Start here) reloads the page into it, sailing there in
+// the same mode (main.js reloadForPick): a page holds only its start's level, and its forest, rocks, shore, place parts, granite,
+// traffic and their sounds are all chosen at boot from it, so the reload is what a fresh load there draws and the old start's world
+// is let go whole. → (id) => { ok, id, reload } when it reloads, or null (the same level, an unknown id, a move under way, or a
+// refusal the service gives itself: a race, a knockdown)
+//   blocked() → true while the service refuses a move; mode() → the mode in play; enter(mode) → false when Cruise's entry cannot be
+//   saved for the new load (then no reload); pick(id) saves the pick; reload(id, go) reloads (go: the mode to enter, null for Cruise)
+export function farMoveOf({ waters, levelKey, birthplaces, cruiseId, blocked = () => false, mode = () => null, enter = () => true, reload }) {
+  return (id) => {
+    if (!birthplaces || birthplaces.moving || birthplaces.current === id || blocked()) return null;
+    if (!birthplaces.list().some((r) => r.id === id) || levelKeyOfBirth(waters, id) === levelKey) return null;
+    const m = mode();
+    if (m === cruiseId && !enter(m)) return null;
+    birthplaces.pick(id);   // the saved pick: the new load starts there (the service's 'pick' event is the first card's; in play it does nothing)
+    reload(id, m === cruiseId ? null : m);
+    return { ok: true, id, reload: true };
+  };
 }

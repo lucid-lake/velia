@@ -155,6 +155,10 @@ try {
   await wp.evaluate(() => [...document.querySelectorAll('.lk-chart .tools button')].find((b) => b.textContent.trim() === 'Clear')?.click());
   const m = await wp.evaluate(() => { const b = window.__velia.boat.state, M = window.__velia.beacon.mark; for (const a of [2.2, 2.0, 2.4, 1.8]) if (M.place({ x: b.x + Math.sin(a) * 6000, z: b.z - Math.cos(a) * 6000 }) === 'set') return M.mark; return null; });
   check(await until(wp, () => !!window.__velia.m4.ui.chart.chart.state.mark, null, 3000), `lake: Sail's mark 6 km off is drawn on the chart (${JSON.stringify(m)}; ${JSON.stringify((await cp()).mark)})`);
+  { // the dial's share of the sailor layers: the hook ran on the enlarged chart (a count of what it traced), the file came in once
+    const sd = await until(wp, () => typeof window.__velia.m4.ui.chart.chart.state.sailorBig === 'number', null, 6000);
+    check(sd, `dial: the sailor layers' hook runs on the enlarged chart (${JSON.stringify(await wp.evaluate(() => ({ big: window.__velia.m4.ui.chart.chart.state.sailorBig, small: window.__velia.m4.ui.chart.chart.state.sailorSmall })))})`);
+  }
   await wp.evaluate(() => window.__velia.beacon.mark.clear());
   // the anchorages: drawn on the whole-lake chart; a tap on the one by the narrows (Emerald Bay) is AUTO's target
   await wp.waitForTimeout(600);

@@ -52,6 +52,25 @@ export const SKI_FOREST = Object.freeze({
   rock: Object.freeze({ ridge: 0.3, share: 0.55 }),
   floor: Object.freeze([0.034, 0.042, 0.028]),
 });
+// A start's own far stand (the terrain's canopy and ground on the slopes its default camera sees, past the cards' reach or where
+// they thin), by the level key a page starts on (v2/terrain/region.js levelKeyOfBirth): the ski areas' stand rule (a closed canopy
+// in crowns, clumps and glades, granite on the ridges, needle duff between the crowns) in boxes [x0, z0, x1, z1, out, k, lowM]:
+// faded in from `out` m past the rim to the box's weight k, none under lowM m above the lake (the beaches and the shore keep their
+// look). A page that starts elsewhere compiles none of it. The Carson Range above Sand Harbor and behind Zephyr Cove: Jeffrey and
+// ponderosa pine with white fir, granite outcrops and boulder fields, manzanita between (USFS Lake Tahoe Basin, NRCS F022AE);
+// the ridge behind Tahoe City: a denser mixed conifer stand, Jeffrey pine, white and red fir, granite on the crests.
+export const START_STAND = Object.freeze({
+  'sand-harbor': Object.freeze([Object.freeze([14700, -31500, 20500, -23500, 1100, 0.6, 12])]),
+  'zephyr-cove': Object.freeze([Object.freeze([13600, -12500, 20500, -1000, 900, 0.7, 12])]),
+  'tahoe-city': Object.freeze([Object.freeze([-7600, -33500, 2600, -24900, 900, 0.7, 12])]),
+});
+export const startStandOf = (levelKey) => START_STAND[levelKey] ?? [];
+// the stand's weight at (x, z), h m above the lake (the terrain's WGSL twin: towns/wgsl.js startStandWgsl)
+export function startStandW(boxes, x, z, h, n = 0) {
+  let w = 0;
+  for (const [x0, z0, x1, z1, out, k, lowM] of boxes) w = Math.max(w, k * sstep(-out, SKI_FOREST.edge, skiD([x0, z0, x1, z1], x, z, n)) * sstep(lowM, lowM + 15, h));
+  return w;
+}
 // the runs' July grass: its paint's colour scaled by this (linear rgb) to the grass's shaded green-tan read from the lake, a
 // step lighter than the stand; edge: the mark's share over which a run's edge goes from forest to grass (the 25 m mask, sharper)
 export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.13, 0.17, 0.075]), edge: Object.freeze([0.3, 0.6]) });

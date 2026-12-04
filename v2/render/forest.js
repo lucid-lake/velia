@@ -36,7 +36,7 @@ import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
 import { NEAR, NEAR_CAP_MAX, SLOT_BITS, LAYER_SHIFT, DIST_Q, mergeMeshes } from '../forest/near.js';   // the near trees (LOD0): the real meshes for the trees big on the screen   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
-import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
+import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL, yardVary } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
@@ -70,6 +70,12 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   // the aspens inside the two places' boxes: grey-green leaves (a summer aspen at midday, about 0.95 x the pine's needles: a greyer crown among the
   // pines, never a lime ball), a white stem; forest/trees.js's lobed crown
   { id: 'aspen-place', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.029, 0.039, 0.027], bark: [0.42, 0.42, 0.38] },
+  // the Jeffrey pines (forest/trees.js): the pine's needles, a thicker stem (an old Jeffrey's trunk is 1 m and more), its bark a
+  // weathered grey red-brown (the plates' deep fissures and their grey bloom: the bare stems read dark red-brown in the stand's
+  // shade, never orange poles)
+  { id: 'jeffrey', cb: 0.39, rho: 0.22, R: 0.28, kind: 0, tiers: 11, droop: 0.12, trunk: 0.024, needle: [0.030, 0.043, 0.036], bark: [0.098, 0.079, 0.07] },
+  { id: 'jeffrey-old', cb: 0.49, rho: 0.25, R: 0.32, kind: 0, tiers: 9, droop: 0.12, trunk: 0.026, needle: [0.030, 0.043, 0.036], bark: [0.098, 0.079, 0.07] },
+  { id: 'jeffrey-young', cb: 0.05, rho: 0.2, R: 0.25, kind: 0, tiers: 13, droop: 0.12, trunk: 0.02, needle: [0.030, 0.043, 0.036], bark: [0.098, 0.079, 0.07] },
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
@@ -560,7 +566,12 @@ ${WIND_READ_WGSL(8)}
 ${SWAY_WGSL}
 ${TREE_OF_WGSL}
 ${varietyDrawWgsl(V)}
-${STAND_TONE_WGSL}
+${STAND_TONE_WGSL}${V.bark ? `
+// a region's bark (forest/variety.js bark): × the pines', firs' and cedars' bark; the Jeffrey pines keep their own, the aspens theirs
+fn barkK(layer: u32) -> vec3f {
+  if (${SHAPES.map((s, l) => (s.id.startsWith('jeffrey') || s.id.startsWith('aspen') ? `layer == ${l}u` : null)).filter(Boolean).join(' || ')}) { return vec3f(1.0); }
+  return vec3f(${V.bark.map((x) => x.toFixed(3)).join(', ')});
+}` : ''}
 fn rotY(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 fn sunAt(h: f32, s: vec3f) -> vec3f {
   let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
@@ -702,7 +713,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.dW = vec4f(rotY(vec3f(d.x * sxz, d.y * h, d.z * sxz), cy, sy), S.rho * sxz);
   // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy), 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too)
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list (bit 23 cleared by the cull) hands over to its mesh by its size on the screen;
   // wholly the mesh: the card is not drawn at all (its 4 vertices off the screen)
   o.nf = 0.0;
@@ -748,7 +759,7 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let dz = (B.x - 0.5) * 2.0 * (S.R + 0.5);   // (the bake's range: the frame's half-width + half the height, for the raised rows)
   let rel = v.ofs.xyz + v.dW.xyz * dz;   // from the stem's foot (world m)
   let wt = v.world + v.dW.xyz * dz;
-  let col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, vec3f(1.0));
+  let col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
@@ -895,7 +906,7 @@ struct NV {
   o.bp = a.pos; o.n = a.nrm; o.mat = a.mat; o.tx = a.tx; o.rel = ofs;
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy), 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too)
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), smoothstep(U.sway.y, U.sway.z, px), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
@@ -980,7 +991,7 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let B = vec4f(0.5, ao, tone, select(0.0, 1.0, bark));
   let selfS = v.sunK * mix(1.0, smoothstep(0.12, 0.55, B.y), ${f(NEAR_LIGHT.aoMix)});
   let V = normalize(F.cam.xyz - v.world);
-  let col = treeColor(n0, B, v.rel, v.world, v.world, V, h, v.misc.z, v.hue.w, v.hue.xyz, v.misc.x, layer, selfS, select(select(vec3f(1.0), vec3f(${NEAR_LIGHT.dead.join(', ')}), sd < -1.5), vec3f(${NEAR_LIGHT.bough.join(', ')}), sd >= 0.0));
+  let col = treeColor(n0, B, v.rel, v.world, v.world, V, h, v.misc.z, v.hue.w, v.hue.xyz, v.misc.x, layer, selfS, select(select(vec3f(1.0), vec3f(${NEAR_LIGHT.dead.join(', ')}), sd < -1.5), vec3f(${NEAR_LIGHT.bough.join(', ')}), sd >= 0.0)${V.bark ? ' * barkK(layer)' : ''});
   var out = aerialLand(col, v.pos.xy, v.world);
   let toP = v.world - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let kc = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * kc.a + kc.rgb; }
@@ -1327,11 +1338,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // the yard trees (render/buildings.js yardTrees): records { x, z, h, r, layer } in cells ([{ x0, z0, x1, z1, recs }]), drawn as the
     // forest's own trees (the same cards, species, cull, thinning, cap and tier); the place pass grounds them (none in the lake)
     setYard(cells) {
-      const out = new Float32Array(CAP.yard * 4), u = new Uint32Array(out.buffer), list = [];
+      const out = new Float32Array(CAP.yard * 4), u = new Uint32Array(out.buffer), list = [], YV = varietyOf(region);   // (a region's yard rule: forest/variety.js yardVary)
       let n = 0;
       for (const c of cells) {
         const first = n;
-        for (const r of c.recs) { if (n >= CAP.yard) break; out[4 * n] = r.x; out[4 * n + 1] = r.z; out[4 * n + 2] = 0; u[4 * n + 3] = packBits(r.h, r.r, r.layer, false); n++; }
+        for (const r0 of c.recs) { if (n >= CAP.yard) break; const r = yardVary(r0, YV); if (!r) continue; out[4 * n] = r.x; out[4 * n + 1] = r.z; out[4 * n + 2] = 0; u[4 * n + 3] = packBits(r.h, r.r, r.layer, false); n++; }
         if (n > first) list.push({ x0: c.x0, z0: c.z0, x1: c.x1, z1: c.z1, first: OFF.yard + first, count: n - first });
       }
       if (n) device.queue.writeBuffer(inst, OFF.yard * 16, out, 0, n * 4);

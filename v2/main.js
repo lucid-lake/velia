@@ -14,7 +14,7 @@ import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, gue
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
-import { withVarietyFlag } from './forest/variety.js';
+import { withVarietyFlag, startGroundOf } from './forest/variety.js';
 import { NEAR, nearAt } from './forest/near.js';   // the near trees' band and cap, per quality level   // forestRegion: the rules' trees' box follows the start's level (South Lake)
 import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
@@ -99,7 +99,7 @@ import { streamPlan, pickVariant, packStages } from './terrain/levels.js';
 import { LENGTHS, SEA, fetchAt } from './sim/spectrum.js';
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
 import { pickDay, dayChoice, isHighlightDay } from '../src/sim/day.js';
-import { startRegionLevel, fetchLevel, shoreManifest, levelKeyOfBirth } from './terrain/region.js';   // a region's own detail level, fetched only for a start there
+import { startRegionLevel, fetchLevel, shoreManifest, levelKeyOfBirth, farMoveOf } from './terrain/region.js';   // a region's own detail level, fetched only for a start there
 import { showOn } from '../src/fireworks/share.js';
 import { inShowScene } from './sim/fireworksSite.js';
 import { CANVAS_VARIANTS, canvasVariant } from '../src/sim/boat/canvasHex.js';
@@ -130,7 +130,7 @@ import MOORED_FLEET from './assets/towns/moored.json';
 import { rowsOf as mooredRows } from './sim/mooredFleet.js';
 import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
-import { shoreSetsFor } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
+import { shoreSetsFor, startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
@@ -412,7 +412,7 @@ async function boot() {
   const underBack = underOn ? createUnderBack({ device, reg, frameBGL, sky, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, hdrFormat: graph.hdrFormat }) : null;   // phase 2a: the background under the water, the waterline's lens
   clouds.attach(sky); inGroup('night', () => night.attach(sky));   // perf(v2) iOS pipelines: the night's two draws are a group
   const terrain = createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, H: fullM.height, season: day.season,
-    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, under: underOn });   // the bed's big boulders; Fannette's granite: the detailed rock on a desktop, the colours on a phone (src/core/features.js)
+    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, under: underOn, stand: startStandOf(startLvl?.id ?? 'bay'), ground: startGroundOf(forestRegion(startLvl?.id ?? 'bay', pickVariant(flags))) });   // the bed's big boulders; Fannette's granite: the detailed rock on a desktop, the colours on a phone (src/core/features.js)
   inGroup('night', () => night.attachTerrain(terrain.hbgl));   // the town lights' glitter streaks: their shore test reads the heights
   // perf/v2-phone-load: the terrain's first stage (1.36 MB on a phone) asked for now, and one yield so the requests and its
   // worker leave before the world build below holds the main thread (requests made inside it went out only at its end)
@@ -1340,20 +1340,22 @@ async function boot() {
       if (cruise?.on && cruise.voyage) cruise.voyage.place(p.berth ? undefined : { ...p, speed: 2.5 }); else B.place(p);   // Cruise never motors: at the harbour it keeps its own start
       birthCam.set(pose); opening.set(cruise?.on ? null : pose);   // the hero on screen, then the chase eases back; a shore start sails along its shore again from here (Cruise keeps its own)
       if (!cruise?.on) relayGust(windField, p, { t: B.t, flags });   // the first gust ahead of the new pose (Sail's wind has one; Cruise's none)
-      plug('kayaks')?.relay(p);
-      stage?.quiet(BIRTH.quietS);
+      plug('kayaks')?.relay(p); stage?.quiet(BIRTH.quietS);
       const svc = m4.ui?.services;
       svc?.get?.('passage')?.replan?.();   // the leg to the player's own target from here (the target itself stays)
       svc?.get?.('captainTools')?.setLatch?.(false);   // the binoculars down
       Object.assign(startPose, p);   // Start again (after a knockdown) goes back here
       if (buildingsLoad) loadBuildings(p.x, p.z);   // a move into the south loads its buildings and lights (a set is fetched once)
-    },
+      m4.captain?.newStart?.(); },   // the radio: a new sail (the old start's call stops, the forecast comes again 20 s in)
   }) : null;
   // Cruise takes the player's own pick as the voyage's first pose; a first visit with no pick keeps Cruise's chooseStart
   cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   // the UI's view of the service: at the entrance a far pick is the start the card names and lights (current), though she has not moved
-  const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current) : t[k]) }) : null;
+  const farMove = farMoveOf({ waters: CURRENT_WATERS, levelKey, birthplaces, cruiseId: CRUISE.id, blocked: () => !!regatta?.on || (kdGame && kdGame.state !== 'sailing'), mode: () => modes.current, reload: reloadForPick,   // in play: another level's start reloads into it
+    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
+  const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current)
+    : k === 'moveTo' ? (id, opts) => { const st = m4.front?.home?.state, far = st === 'home' || st === 'company' ? null : farMove(id); return far ? Promise.resolve(far) : t.moveTo(id, opts); } : t[k]) }) : null;
   if (birthplaces) {
     // the card's pins (Phase 1b): a pick on the first card (the loading shell still over the lake) moves her there at once, no
     // veil; a move in play (the card's pins, the chart's Sail from here) is the veiled moveTo and leaves one logbook line

@@ -5,7 +5,7 @@
 //   granite   warm granite where the slope is steep (over about 30°) or above the tree line (the island, the north wall, the points)
 //   forest    a muted sage elsewhere on the land (no dot pattern)
 //   sand      pale sand on the low, flat land at the water's edge (the bay's head beach, the coves)
-//   water     depth as soft tone from pale aqua over the sand through cobalt to a deep blue; faint pale contours at 3, 10 and 30 m;
+//   water     depth as soft tone from pale aqua over the sand through cobalt to a deep blue; no contour lines (the sailor layer draws them as vectors: sailor.js);
 //             the carved entrance channel a little lighter than its banks; the coast a navy line; faint land contours every 100 m
 // The ground is baked into an RGBA raster over GROUND.box at a fixed metres-per-pixel: the phones ship it as a WebP (GROUND.shipW
 // wide; tools/v2-chart-bake.mjs); a desktop bakes it live at GROUND.liveMpp in ≤ 4 ms slices.
@@ -205,7 +205,7 @@ export const GROUND_PALETTES = Object.freeze({
     soft: 3, lightDir: Object.freeze([-0.5, 0.70710678, -0.5]),
     water: [[0, [198, 230, 234]], [1.5, [164, 214, 228]], [5, [104, 174, 212]], [14, [46, 108, 178]], [40, [38, 90, 160]], [120, [34, 78, 144]], [300, [33, 72, 136]]],
     granite: [204, 194, 176], forest: [178, 179, 156], sand: [228, 218, 198], alpine: [214, 207, 194],
-    relief: 0.75, reliefAdd: 24, shore: [28, 35, 64], shoreA: 0.55, contour: [236, 244, 246], contourA: 0.28, landContour: [120, 112, 98], landContourA: 0.1,
+    relief: 0.75, reliefAdd: 24, shore: [28, 35, 64], shoreA: 0.55, contour: [236, 244, 246], contourA: 0, landContour: [120, 112, 98], landContourA: 0.1,
     channelLift: 10,
   }),
 });
@@ -235,7 +235,13 @@ export const inkFor = (L) => (L > GROUND_INK.split ? { ink: GROUND_INK.dark, hal
 export const NAME_EVEN_C = 3;
 const LUM_DARK = relLum(GROUND_INK.dark), LUM_LIGHT = relLum(GROUND_INK.light);
 const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-export function nameInk(ls) {
+// only: 'light' or 'dark' reads the one ink alone (a start's name by its kind): its worst contrast in min
+export function nameInk(ls, only = null) {
+  if (only && ls?.length) {
+    let m = Infinity;
+    for (const L of ls) m = Math.min(m, contrast(L, only === 'light' ? LUM_LIGHT : LUM_DARK));
+    return only === 'light' ? { ink: GROUND_INK.light, halo: GROUND_INK.dark, min: m } : { ink: GROUND_INK.dark, halo: GROUND_INK.light, min: m };
+  }
   if (!ls?.length) return { ink: GROUND_INK.dark, halo: GROUND_INK.light, min: Infinity };
   let sd = 0, sl = 0, md = Infinity, ml = Infinity;
   for (const L of ls) { const d = contrast(L, LUM_DARK), l = contrast(L, LUM_LIGHT); sd += Math.min(d, NAME_EVEN_C); sl += Math.min(l, NAME_EVEN_C); md = Math.min(md, d); ml = Math.min(ml, l); }

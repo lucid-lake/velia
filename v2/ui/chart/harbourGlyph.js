@@ -7,8 +7,8 @@ export const HARBOUR_GLYPH = Object.freeze({
   stroke: 1.3,         // px at any size (the anchorage's and the birthplace's weight)
   ring: 1,             // px: the ring round it (the birthplace pin's tick weight)
   title: 'Harbour',
-  // the cleat seen from the side: the horns' bar curling up at both ends, its two legs, the deck under it (centred on 12, 12)
-  d: 'M3.2 8.8 Q4.6 11.6 8.6 11.6 H15.4 Q19.4 11.6 20.8 8.8 M9.4 11.6 L8.4 15.2 M14.6 11.6 L15.6 15.2 M5.6 15.2 H18.4',
+  // the cleat seen from the side: the horns' bar curling up at both ends on one stem (centred on 12, 12): a T, never read as lines
+  d: 'M3.6 8.2 Q5 11.8 9 11.8 H15 Q19 11.8 20.4 8.2 M12 11.8 V18',
 });
 // the ring's radius for a glyph px tall (the disc and the ring sit 1.5 px outside the drawing's box)
 export const harbourRingR = (px) => px / 2 + 1.5;
