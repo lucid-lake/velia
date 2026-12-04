@@ -1,10 +1,9 @@
 // Help › About on v2 (2026-11-18: "Contact, Support and About should be consolidated into one page"). Behaviour of the pure
-// parts: the page's hooks (the address, copy, Send feedback, the Ko-fi link), and the phone's Controls rows.
+// parts: the page's hooks (the address, copy, Send feedback, the Ko-fi link).
 // The page itself: v2/tests/pages/about.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aboutHtml, ABOUT } from '../ui/aboutPage.js';
-import { FLAT_ROWS } from '../ui/keyMap.js';
 
 const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -21,11 +20,4 @@ test('About: Velia, Get in touch, Support Velia, Privacy and the version, with t
   assert.match(h, /data-go="news"/, 'What\'s new from the version line');
   assert.match(h, /role="tab"[^>]*data-tab="velia"/); assert.match(h, /data-tab="touch"/);
   assert.match(h, /data-tp="velia"[^>]*>[\s\S]*Privacy[\s\S]*stamp-b[\s\S]*data-tp="touch"[^>]*hidden>[\s\S]*Get in touch[\s\S]*Support Velia/, 'Velia, Privacy and the version in one panel; contact and support in the other');
-});
-
-
-test('the phone\'s Controls rows name its flat controls, never the cockpit\'s wheel, winch or lever', () => {
-  const t = FLAT_ROWS.map(([a, b]) => `${a} ${b}`).join(' | ');
-  assert.doesNotMatch(t, /wheel|winch|lever|helm strip/i);
-  for (const s of ['left ring', 'right ring', 'bottom-left corner', 'bottom-right corner', '⋯', 'Cruise ⇄', 'Menu', 'chart']) assert.ok(t.includes(s), s);
 });

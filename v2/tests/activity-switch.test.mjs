@@ -65,7 +65,8 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
   assert.ok(Object.values(keysToTrim(new Set([SWITCH_KEY]), { pro: true })).every((v) => !v), 'Pro\'s trims');
   // the page level: no handler takes a number key without an activity (Sail's come from its row, through keyAction)
   for (const c of NUMBER_KEYS) assert.equal(keyAction({ code: c })?.point, numberAction('sail', c));
-  assert.ok(keyTable({ tessie: true }).groups.some((g) => g.rows.includes(KEY_SWITCH)));
+  assert.ok(keyTable({ tessie: true }).foot.includes(KEY_SWITCH), 'T in the Keys page\'s foot where Tessie is playable');
+  assert.ok(!keyTable({ tessie: false }).foot.includes(KEY_SWITCH), 'one activity: no T');
 });
 
 // a page stand-in: window's keydown and keyup in the capture phase, a clock the test moves

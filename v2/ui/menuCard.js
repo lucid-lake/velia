@@ -8,7 +8,7 @@
 // (home.js deskEnter). Phones and tablets: no lit mode, no Enter-key start; only a tap on a mode (or a tabbed-to mode's own Enter
 // or Space) enters it (home.js createEnter; a tap while loading still queues and lights it). The status line says to pick one.
 // The idle attract stays.
-// By the hand (src/ui/hand.js): a finger's KEYS link reads Controls (it opens the touch rows alone, front.js keysPageHtml phone).
+// By the hand (src/ui/hand.js): a finger's KEYS link reads Controls (it opens the controls' picture alone, ui/keysPage.js).
 // The way in: the card leaves with the loading shell by fading from full, never by coming back first (data-out-from below).
 // Step D1 (owner 2026-11-17: "the menu over the live scene, polished … same for the home menu card"): in play a soft scrim behind the
 // card's side of the screen (a navy radial wash, no blur; the world past it stays clear, as the 2026-10-30 ruling wants) fades in and out

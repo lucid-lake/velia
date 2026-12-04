@@ -64,6 +64,8 @@ export const FLAT = Object.freeze({
 });
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 import { wrap } from '../../src/sim/core/math.js';
+// the four controls the Keys page's phone picture numbers (ui/keyMap.js KEY_FLAT), by id: the capture reads their boxes, the tests resolve them
+export const FLAT_TARGETS = Object.freeze({ tack: '.lk-flat .qd.r.tack', auto: '.lk-flat .qd.l.auto', steer: '.lk-flat .side.l', sheet: '.lk-flat .side.r' });
 export const smootherstep = (k) => { const x = clamp(k, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };
 // the steer ring's helm (pure): the sweep since the press (degrees, + = anticlockwise, toward port) on top of the helm at the press
 export const arcHelm = (h0, a0, a, steerDeg = FLAT.steerDeg) => clamp(h0 + (a0 - a) / steerDeg);

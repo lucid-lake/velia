@@ -27,7 +27,6 @@ import { ICONS } from '../../src/ui/toolDock.js';
 import { sharedTips } from '../../src/ui/tips.js';
 import { shipClock } from '../../src/ui/shipClock.js';
 import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
-import { setTouchRow } from '../../src/ui/keysContent.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 
@@ -187,7 +186,6 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   setTouchLine('wind', 'Want a different breeze? Tap the weather and time, top bar');
   setHintLine('wind', 'Want a different breeze? Open the weather and time, top bar');   // no 1–4 keys any more
   setTouchLine('chart', 'Lost? Tap Menu, top bar');   // Menu opens the chart (owner, 2026-11-18)
-  setTouchRow('Chart', 'tap Menu on the top bar');
   const q = (s) => lay.querySelector(s);
   const park = doc.createElement('div'); park.className = 'nb-park'; park.setAttribute('aria-hidden', 'true'); el.appendChild(park);
   // the old buttons that leave the bar: parked, so their own code (the clock's ticks, the music's song caption) runs on unseen

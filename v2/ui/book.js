@@ -28,6 +28,7 @@ import { pageFocus } from '../../src/ui/focusStack.js';
 import { shipClock } from '../../src/ui/shipClock.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
 import { BOOK, bookLayout } from './bookFrame.js';
+import { BOOK_KEYS } from './keyMap.js';   // W A S D are the book's arrows (the Keys page lists them from the same table)
 
 const KN = 0.514444, NM = 1852;
 export { BOOK, bookLayout };   // the frame lives in bookFrame.js (the Album shares it)
@@ -443,7 +444,7 @@ export function createLogBook({
   function press(id) { let ok = false; try { ok = !!tessie?.press?.(id); } catch { ok = false; } if (ok) refresh(); }
   const focusables = () => [...bookEl.querySelectorAll('[data-press],.lb-pv:not([aria-disabled=true]),.lb-close')];
   // W A S D are the arrows here: A ← and D → turn inside a section, W ↑ and S ↓ move between sections (or walk the focus on a page)
-  const AS_ARROW = { KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' };
+  const AS_ARROW = BOOK_KEYS;
   const onKey = (e) => {
     if (!(state === 'open' || state === 'opening') || e.metaKey || e.ctrlKey || e.altKey) return;
     const a = doc.activeElement, onTab = !!a?.closest?.('.lb-tab'), code = AS_ARROW[e.code] ?? e.code;
