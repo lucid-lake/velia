@@ -215,7 +215,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const zb = (txt, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lkc-zb'; b.textContent = txt; b.setAttribute('aria-label', label); b.title = label; return b; };
   const zin = zb('+', 'Zoom in'), zout = zb('\u2212', 'Zoom out');
   const ctl = document.createElement('div'); ctl.className = 'lkc-ctl'; ctl.append(zin, zout, rc); el.appendChild(ctl);   // + and − stacked over the recentre chip (bottom right)
-  const hintEl = document.createElement('p'); hintEl.className = 'lkc-hint'; hintEl.setAttribute('role', 'status'); el.appendChild(hintEl);
+  const hintEl = document.createElement('p'); hintEl.className = 'lkc-hint'; hintEl.setAttribute('role', 'status'); ctl.appendChild(hintEl);   // the usage line's fixed home: two lines above the layers switch, in the control column (its box is kept like the buttons')
   const cardT = card.querySelector('.t'), cardW = card.querySelector('.w'), cardLg = card.querySelector('.lg'), cardGo = card.querySelector('.go'), cardSay = card.querySelector('.say'), cardMore = card.querySelector('.more');
 
   let S = SIZES[size] ?? SIZES.play, curMode = mode, ins = { left: 0, right: 0, top: 0, bottom: 0, ...insets };
@@ -514,7 +514,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // pushed the draw past 1.5 ms). The draw reads it at most twice a second (and at once after show or a resize: touchAt = -Infinity);
   // the names' sizes, sprite keys, classes and the boat use that one answer
   let touchNow = false, touchAt = -Infinity;
-  const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
+  const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}|${hintEl.textContent.length}`);   // no name under the controls
   const pinS = () => startPinSize(touchNow);   // a start's pin now: 22 px tall on a pointer, 26 on a finger
   const isPin = (r) => r.kind === 'birthplace' && (r.harbour || lens.id !== 'tessie');   // Tessie's view keeps her dive spots' ring and logo
   function fontSize(n, t = touchNow) {
@@ -796,7 +796,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (showTitle()) keep.push(...titleBlock(ins, W, H).boxes);   // the datum line and the credit: no name over them
     { const a = v.toPx(FANNETTE_BOX.x0, FANNETTE_BOX.z0, [0, 0]), z = v.toPx(FANNETTE_BOX.x1, FANNETTE_BOX.z1, [0, 0]); if (z[0] > 0 && a[0] < W && z[1] > 0 && a[1] < H) keep.push([a[0], a[1], z[0], z[1]]); }   // Fannette's rock: no name over it (its own, the tea house's, stand round it)
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
-    if (hintEl.hasAttribute('data-on')) { const hr = touchNow ? 112 : 100, hw = hintEl.offsetWidth || 260, hb = touchNow ? 18 : 40; keep.push([W - hr - hw - 6, H - hb - 22, W - hr + 6, H - hb + 8]); }   // the usage line: no name under it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
     const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);

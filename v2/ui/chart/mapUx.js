@@ -141,31 +141,26 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 
 const CSS = `
 .lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-/* the layers switch (text rows, no icons): one vertical track of text rows, Starts · Anchorages
-   (a choice: the lit one on a thumb that slides) then Depth · Marks · Wind (toggles: lit, ringed, when on); the colours follow what is under it
-   (liveChart.js tintCtl: .lkc-ctl [data-under]) */
-.lkc .lkc-lsw{position:relative;display:flex;flex-direction:column;width:92px;box-sizing:border-box;padding:0;border-radius:16px;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge)}
+/* the layers switch: one plate (radius 14, a hairline, the zoom buttons' shadow) of five rows in one style: 30 px (42 on a finger), 13 px
+   Jost 500, a 12 px mark then the word. Starts · Anchorages are a choice (round marks, one lit at most); under a hairline, Depth · Marks · Wind
+   are toggles (square marks, a tick when on). The lit mark is amber (#F7C060) in a ring of the plate's ink; the colours follow what is under
+   it (liveChart.js tintCtl: .lkc-ctl [data-under]) */
+.lkc .lkc-lsw{position:relative;display:flex;flex-direction:column;width:116px;box-sizing:border-box;padding:4px;border-radius:14px;
+  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);box-shadow:0 2px 10px rgb(var(--lk-shade,0 0 0) / .3)}
 .lkc .lkc-lsw[hidden]{display:none}
-.lkc .lkc-lsw button{position:relative;z-index:1;appearance:none;width:100%;height:30px;display:flex;align-items:center;justify-content:center;padding:0 6px;margin:0;
-  background:none;border:0;border-radius:15px;cursor:pointer;color:inherit;font:500 13px/1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;transition:color .18s}
-.lkc .lkc-lsw button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
-.lkc .lkc-lsw .thumb{position:absolute;z-index:0;left:1px;right:1px;top:1px;height:28px;border-radius:14px;background:currentColor;opacity:0;
-  transition:transform .18s cubic-bezier(.2,0,0,1),opacity .12s;pointer-events:none}
-.lkc .lkc-lsw[data-on] .thumb{opacity:1}
-.lkc .lkc-lsw button[aria-checked=true]{color:rgb(var(--lk-brand-navy,28 35 64))}   /* before the first tint: navy on the cream thumb */
-.lkc .lkc-lsw[data-on] .thumb{transform:translateY(calc(var(--i,0) * 30px))}
-.lkc[data-touch] .lkc-lsw{width:104px;border-radius:21px}
-.lkc[data-touch] .lkc-lsw button{height:42px;border-radius:21px;font-size:14px}
-.lkc[data-touch] .lkc-lsw .thumb{height:40px;border-radius:20px}
-.lkc[data-touch] .lkc-lsw[data-on] .thumb{transform:translateY(calc(var(--i,0) * 42px))}
-@media (prefers-reduced-motion:reduce){.lkc .lkc-lsw .thumb{transition:none}}
-/* the toggle rows under the choices (Depth, Marks, Wind): lit (ringed) when on, at rest when off */
-.lkc .lkc-lsw .lkc-tg{position:relative;z-index:1;display:flex;flex-direction:column;margin-top:2px;padding-top:2px}
+.lkc .lkc-lsw button{position:relative;appearance:none;width:100%;height:30px;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:0 8px;margin:0;
+  background:none;border:0;border-radius:10px;cursor:pointer;color:inherit;font:500 13px/1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;transition:color .18s,opacity .18s}
+.lkc .lkc-lsw button::before{content:'';flex:none;width:12px;height:12px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%;background:transparent;transition:background-color .18s}
+.lkc .lkc-lsw button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.lkc .lkc-lsw button[role=radio][aria-checked=true]::before{background:radial-gradient(circle,#F7C060 0 40%,transparent 46%)}
+.lkc .lkc-lsw .lkc-tg{display:flex;flex-direction:column;margin-top:3px;padding-top:3px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent)}
 .lkc .lkc-lsw .lkc-tg[hidden]{display:none}
-.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
-.lkc .lkc-lsw .lkc-tg button[aria-pressed=false]{opacity:.55}
-.lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit]{display:none}
+.lkc .lkc-lsw .lkc-tg button::before{border-radius:3px}
+.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]::before{background:#F7C060 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.2l2.2 2.2 4.4-4.6' fill='none' stroke='%231c2340' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat}
+.lkc .lkc-lsw .lkc-tg button[aria-pressed=false]{opacity:.78}
+.lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit],.lkc .lkc-lsw .lkc-tg[data-nofit]{display:none}
+.lkc[data-touch] .lkc-lsw{width:132px;padding:2px}
+.lkc[data-touch] .lkc-lsw button{height:40px;font-size:14px}
 `;
 // the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
 export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }, { id: 'wind', word: 'Wind' }]);
@@ -185,7 +180,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   let n = 0;
   // ---- the layers: one vertical switch over + and − (desktop and phone alike), the lens's two choices stacked, each a word
   // (the toggle rows Depth · Marks · Wind under them, also words); no bar over the map, no popover ----
-  let sw = null, thumb = null, tgBox = null;
+  let sw = null, tgBox = null;
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
   const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks, wind: rows.wind }, tg = new Map();   // cur: the rows now (one object, never replaced)
   let tessie = false;   // Tessie's lens shows Depth alone
@@ -225,7 +220,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     for (const b of tg.values()) b.removeAttribute('data-nofit');
     if (!(el.clientHeight > 0)) return;
     const room = el.clientHeight - (parseFloat(getComputedStyle(ctx.ctl).bottom) || 0), shown = [...tg.values()].filter((b) => !b.hidden);
-    for (let i = shown.length - 1; i >= 0 && ctx.ctl.offsetHeight > room; i--) shown[i].setAttribute('data-nofit', '');
+    tgBox.removeAttribute('data-nofit');
+    for (let i = shown.length - 1; i >= 0 && ctx.ctl.offsetHeight > room; i--) { shown[i].setAttribute('data-nofit', ''); if (i === 0) tgBox.setAttribute('data-nofit', ''); }   // no row left: the hairline goes too
   }
   function toggle(id) {
     cur[id] = !cur[id]; syncSailor();
@@ -242,7 +238,6 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   function clear() { if (!only) return false; only = null; n = 0; syncBar(); ctx.closeCard?.(); ctx.redraw(); return true; }   // the choice's card goes with it
   if (layers) {
     sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Chart layers');
-    thumb = document.createElement('span'); thumb.className = 'thumb'; thumb.setAttribute('aria-hidden', 'true'); sw.appendChild(thumb);
     if (sailor) {
       tgBox = document.createElement('div'); tgBox.className = 'lkc-tg'; tgBox.setAttribute('role', 'group'); tgBox.setAttribute('aria-label', 'Chart marks');
       for (const r of SAILOR_ROWS) {
