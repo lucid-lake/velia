@@ -27,8 +27,8 @@ test('keys: every code the UI owns is bound in v1\'s KEYMAP with the same meanin
   assert.equal(keyAction({ code: 'KeyG' }), null, 'G: no key (the round key gybes downwind)');
   assert.equal(keyAction({ code: 'KeyN' }), null, 'N: no key (Menu opens the chart)');
   assert.equal(keyAction({ code: 'KeyT' }), null, 'T is the activity switch\'s, not Sail\'s');
-  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: 'next' });
-  assert.deepEqual(keyAction({ code: 'KeyC', shiftKey: true }), { view: 'back' }, 'Shift+C: the last camera');
+  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: true });
+  assert.equal(keyAction({ code: 'KeyC', shiftKey: true }), null, 'Shift+C: nothing (C alone steps the cameras)');
   assert.equal(keyAction({ code: 'KeyC', repeat: true }), null, 'a held C does not flap the view');
   assert.deepEqual(keyAction({ code: 'Space' }), { tack: true });
   assert.equal(keyAction({ code: 'Space', typing: true }), null, 'Space on a focused button is the button\'s');

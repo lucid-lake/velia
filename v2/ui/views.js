@@ -68,7 +68,7 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
       return view;
     },
     // C: the next camera, Chase → Helm → Action → Chase
-    next(dir = 1) { const i = VIEWS.indexOf(view); return V.set(VIEWS[(i + (dir < 0 ? VIEWS.length - 1 : 1)) % VIEWS.length]); },
+    next() { return V.set(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]); },
     toggle() { return V.next(1); },
     // a cut, no move (K2: knocked down past 45° the Helm and Action views cut to Chase: a 90° horizon makes people sick)
     cut(v) {

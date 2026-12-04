@@ -5,7 +5,7 @@
 //     the 3D binoculars on deck glow under the pointer and a click raises the glasses
 //   desktop 1280 x 720 and 1920 x 1080: both modules at 0.8 x --lk-d, side by side top-left in the sky under the bar (the Chart, then the Coach), the
 //     cockpit's faces plain; nothing overlaps them: the top bar, the skipper's line, the keys panel, the
-//     performance panel, the throttle, the fold tabs; no left-edge column
+//     system stats (the keys panel's place), the throttle, the fold tabs; no left-edge column
 //   the Coach: the no-go wedge about the true wind (smoothed), its half-angle CAPTAIN.wedgeDeg; the point of sail (no tack chip); SPEED and
 //     WIND; no sector ring; no action word and no "feels N" ever (an eased jib: amber on the jib, nothing written, and the skipper's
 //     trim tip is not held); PRO's layer (2026-11-28) adds TWA by the point of sail and a watch bezel round each dial (the Coach's TWA
@@ -50,7 +50,7 @@ async function open(q, { w = 1280, h = 720, profile = 'new', ctxOpts = {}, ready
 }
 // the boxes on screen (drawn: a size, visible, opacity > 0); the modules' opacity; the html classes
 const boxes = (page) => page.evaluate(() => {
-  const sel = { wind: '.lk-cv', chart: '.lk-chart .small', skipper: '.lk-hint .row.in', bar: '.nb .isl', nav: '.lk-nav', perf: '.lk-perf', keys: '.lk-help', thr: '.lk-thr', fold: '.lk-ftab',
+  const sel = { wind: '.lk-cv', chart: '.lk-chart .small', skipper: '.lk-hint .row.in', bar: '.nb .isl', nav: '.lk-nav', perf: '#lk-stats', keys: '#lk-help', thr: '.lk-thr', fold: '.lk-ftab',
     more: '.lk-flat .b.more', sideL: '.lk-flat .side.l', sideR: '.lk-flat .side.r', rc: '.lk-flat .b.rc:not(.off)', sheet: '#hands .sheet', strip: '#hands .helm' };
   const out = {};
   const seen = (e) => { for (let p = e; p && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity === 0) return false; } return true; };
@@ -94,7 +94,7 @@ function noHits(B, others, label) {
 try {
   // ---------------- desktop, two sizes ----------------
   for (const [w, h] of [[1280, 720], [1920, 1080]]) {
-    const { ctx, page, errors } = await open(`${Q}&hud=full&perfhud=1&winddir=180&windspeed=7&heading=232`, { w, h });
+    const { ctx, page, errors } = await open(`${Q}&hud=full&winddir=180&windspeed=7&heading=232`, { w, h });
     let B = await boxes(page);
     const D = Math.round(0.8 * await probeD(page));
     check(B.chart && B.wind && Math.abs(B.chart.w - D) <= 1 && Math.abs(B.wind.w - D) <= 1, `${w}×${h}: both modules at 0.8 × --lk-d, ${D} px (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
@@ -105,20 +105,21 @@ try {
     check(G.boat && G.boat.len >= Math.max(28, G.size * 0.14) && G.boat.head >= G.size * 0.15, `${w}×${h}: the bold boat mark (${G.boat?.len} px long) and its heading line (${G.boat?.head} px)`);
     check([1600, 3200, 6400, 12800].includes(G.rimM) && /nm$/.test(G.label), `${w}×${h}: a fixed zoom (${G.rimM} m to the rim, the ring "${G.label}")`);
     check(G.place && G.place === G.placeEl && G.place.length <= 18 && G.rows.length <= 3 && G.rows.includes(G.place), `${w}×${h}: the place line "${G.place}"; ${G.rows.length} lines of text (${G.rows.join(' | ')})`);
-    check(!B.nav && !!B.perf && !(await page.evaluate(() => !!document.querySelector('.lk-proi'))), `${w}×${h}: no left-edge column, no Pro panel; the perf panel (?perfhud=1) up (${fmt(B.perf)})`);
+    check(!B.nav && !(await page.evaluate(() => !!document.querySelector('.lk-proi'))), `${w}×${h}: no left-edge column, no Pro panel`);
     check(B.chart.x + B.chart.w <= w / 2 && B.wind.x >= w / 2 && Math.abs(B.chart.x - (w - B.wind.x - B.wind.w)) <= 2 && Math.abs(B.chart.y - B.wind.y) <= 1 && Math.abs(B.chart.w - B.wind.w) <= 1
       && [B.chart, B.wind].every((c) => c.y >= B.bar.y + B.bar.h + 4 && c.y + c.h <= 0.6 * h),
       `${w}×${h}: the Chart top-left and the Coach top-right, mirrored, the same size and height, under the bar (chart ${fmt(B.chart)}, wind ${fmt(B.wind)})`);
-    // the two combinations: dials only, + perf: nothing overlaps among the dials, the panel, the bar, the skipper's line, the keys panel
-    for (const perf of [false, true]) {
-      await page.evaluate((b) => { const Q = document.querySelector('.lk-perf'); if (Q) Q.style.setProperty('display', b ? '' : 'none', b ? '' : 'important'); }, perf);
-      await page.waitForTimeout(200);
+    // the two panels of the right edge in turn (the keys, then the system stats in its place): nothing overlaps among the dials, the
+    // panel, the bar and the skipper's line
+    for (const stats of [false, true]) {
+      await page.evaluate((b) => { const K = window.__velia.m4.ui.keyHelp; if (b) K.openStats(); else K.open(); }, stats);
+      await page.waitForTimeout(500);
       const C = await boxes(page), ks = ['chart', 'wind', 'bar', 'skipper', 'keys', 'perf'].filter((k) => C[k]), hits = [];
       for (let a = 0; a < ks.length; a++) for (let b2 = a + 1; b2 < ks.length; b2++) if (rectHits(C[ks[a]], C[ks[b2]])) hits.push(`${ks[a]}×${ks[b2]}`);
-      check(!hits.length && (!perf || !!C.perf) && (!C.perf || C.perf.x + C.perf.w <= C.wind.x),
-        `${w}×${h} ${perf ? '+perf' : 'dials only'}: nothing overlaps; the perf panel inboard of the Coach (${hits.join(', ') || `perf ${fmt(C.perf)}`})`);
+      check(!hits.length && (stats ? !!C.perf && !C.keys : !!C.keys && !C.perf),
+        `${w}×${h} ${stats ? 'the stats' : 'the keys'}: nothing overlaps (${hits.join(', ') || `keys ${fmt(C.keys)}, stats ${fmt(C.perf)}`})`);
     }
-    await page.evaluate(() => { document.querySelector('.lk-perf')?.style.removeProperty('display'); });
+    await page.evaluate(() => window.__velia.m4.ui.keyHelp.open());
     const E = await coamingEnds(page);
     check(E.pods === false, `${w}×${h}: no dial pods`);
     check(E.endTop >= E.top - 0.5, `${w}×${h}: the ends never rise above the console's top line (highest end point y ${E.endTop.toFixed(0)} px, the console's top ${E.top.toFixed(0)} px)`);

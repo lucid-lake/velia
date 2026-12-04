@@ -58,7 +58,7 @@ test('one table: every key a callout shows, and every id the first-sail hints an
   assert.throws(() => rowById('gybe'), /no row 'gybe'/);
 });
 
-test('no removed key on any tab, and no key twice on one tab (Shift+C apart from C)', () => {
+test('no removed key on any tab, and no key twice on one tab', () => {
   const T = keyTable({ tessie: true });
   const tabs = { sail: [...T.groups.flatMap((g) => g.rows), ...T.foot], tessie: [...T.tessie.rows, ...T.foot] };
   const GONE = ['KeyG', 'KeyN', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit6', 'Digit7'];

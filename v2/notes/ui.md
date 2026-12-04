@@ -9,7 +9,7 @@ the default size and Tessie's invert is off (a stored value of either is ignored
 row, the tab strip and the other panels off the card (v1's page at `/classic/` is untouched); a quality change acts at once
 (`applySetup`, `main.js quality.pin`). `v2/tests/setup-dedupe.test.mjs` checks the card keeps only `quality`;
 `v2/tests/pages/setup.page.mjs` reads the page at 1280 x 720, 844 x 390 and 390 x 844 and presses the row.
-The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?perfhud=`, `?musicpick=`).
+The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?musicpick=`).
 
 | Was | v2 now |
 |---|---|
@@ -22,7 +22,7 @@ The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?wor
 | key hints | no row: the keys panel (H or its tab) shows the keys; a stored off starts it closed, once |
 | sound, music, effects, music pick, boat radio | no rows: Conditions › Sound has mute (saved: `saveMute` in `ui/settingsStore.js`), play, next, volume; music always shuffles (`pickStore: null`); the buses are on; the boat's radio is off |
 | display, HUD, language | always auto, auto, English |
-| boat camera, performance stats | always close (`?boatcam=far` stays, no stored choice); off (`?perfhud=1` for a load) |
+| boat camera, performance stats | always close (`?boatcam=far` stays, no stored choice); the stats button above the keys panel's H |
 | larger text, Tessie's invert | the default text size; invert off (no row, no stored key) |
 | race level | the race hub's aids dial |
 | quality | kept; a v1 `balanced` reads as Auto |
@@ -271,16 +271,25 @@ band (the frames at those hours are 0 px moved).
 
 **The keys panel** (`ui/keyHelp.js`, mounted by `ui/sail.js`; it replaced v1's key legend on v2, which v1 keeps): the keys for what is
 on top of the focus stack, on the right edge. One navy glass plate (`--lk-glass`, 15 px caps, words at 84 % ink, caps at 94 %) of at
-most eight rows hanging from a fixed top, and a 22 × 52 px tab on the screen's right edge at the plate's top: × while open, H while
+most nine rows hanging from a fixed top, and a 36 px glass button on the screen's right edge above the plate's top: × while open, H while
 closed, the same spot. H (a focus-stack global: over every card, never typed into a field, no repeat, no chord, no pad or dock key) or a
 click on the tab opens and closes it; the tab is out of the Tab order, so Space stays the round key. Rows by context, each a Keys page
-row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C; B, I, J lit by the moments of `src/ui/keyLegend.js` `readMoments`, M moor always;
+row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C, TARGET (the double-click on the water, `KEY_MARK`: a mouse cap "2×"); B, I, J lit by the moments of `src/ui/keyLegend.js` `readMoments`, M moor always;
 then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the Menu's map, the binoculars, and Esc for any
 other card (the T wheel only once drawn). Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
 Out of the way while loading, on the first card and on a page over the live lake (Setup, Keys, the Logbook: the boat beside the card).
 Open on the first visit, then as left (`lakeshore.keyhelp.v1`; a stored key hints off starts it closed once). Where a keyboard is the
 hand (`src/core/features.js` `keyHelp`, live; `?keyhelp=0|1`; off in a capture). H no longer folds the cockpit on v2 (`calmHud.js`
 `foldKey: false`); the fold tabs do. Tests: `v2/tests/keyHelp.test.mjs`, `v2/tests/pages/keyHelp.page.mjs`.
+
+**The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button
+directly above H, the same size and style (a small bar chart; "System stats"), opens the performance numbers in the keys panel's place
+and glass, as rows like the keys panel's (the label on the left, the value in a cap): FPS, frame, worst (5 s), GPU time (where the
+device has the timer), quality, draws, triangles, memory, device. One panel at a time: opening one closes the other; the open panel's
+button shows ×, the other its icon; both closed, both icons. No key. The area remembers keys, stats or neither (`lakeshore.keyhelp.v1`
+`{ panel }`). Only where the keys panel is (no phone, no tablet without a keyboard, no capture). The numbers are sampled only while the
+panel is open and on screen: closed, `tick` returns at once. Tests: `v2/tests/perf-hud.test.mjs`, `v2/tests/keyHelp.test.mjs`,
+`v2/tests/pages/perfHud.page.mjs`.
 
 **Proof** (2026-11-13, the M5 Pro Mac, headless Chrome): `renders/clock/v2-clock-golden-dusk-helm.mp4` (15 s, 960 × 540, the
 helm view, `tools/v2-film.mjs --timerate 440`: 19:06 → 20:56, golden hour into dusk), `renders/clock/v2-clock-golden-dusk.mp4`
@@ -781,6 +790,6 @@ Tests: `v2/tests/action-cam.test.mjs`, `v2/tests/pages/topBar.page.mjs`.
 
 Cruise's camera drop-down lists Auto · Cinematic · Chase · Helm · Action, nothing else (no Glasses, no Photo, no Above). Auto is
 the director's cut among Chase, Cinematic and Action (Action only by its breeze and heel thresholds), never Helm; Cinematic is the
-director's shots alone; Chase, Helm and Action hold. C and Shift+C loop the five. Photo sits on the top bar right after Full, in
+director's shots alone; Chase, Helm and Action hold. C loops the five. Photo sits on the top bar right after Full, in
 Full's style (an icon and the word), on a phone too (after Menu there, where Full is hidden); the activity button follows it.
 Tests: `v2/tests/cruise.test.mjs`, `v2/tests/top-bar.test.mjs`, `v2/tests/pages/topBar.page.mjs`, `v2/tests/pages/cruise.page.mjs`.

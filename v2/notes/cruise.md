@@ -51,7 +51,7 @@ pacing is unchanged (`v2/tests/action-cam.test.mjs`). The rig stays on its Boat 
 Chase (the Boat view, with no look at her bow), Helm and Action (the pole held, eased in over 1.8 s). Picking any but Auto stops
 Auto; picking Auto resumes it on Chase. Above, Stars and Island left the list, and so did the Glasses and Photo rows (B keeps the
 binoculars; Photo is on the top bar after Full); V does nothing in Cruise. `?cruisecam=` opens on any of the five (astern and boat
-→ chase); anything else (above, deck, stars, island, none) → Auto. C and Shift+C, the bar's menu, the pad's Y and d-pad step the
+→ chase); anything else (above, deck, stars, island, none) → Auto. C, the bar's menu, the pad's Y and d-pad step the
 five; a manual switch is v1's 1 s eased move; a drag looks and the wheel or a pinch zooms (v2's `ui/touch.js` hands).
 
 **The UI:** one bar, v1's `viewSwitch` with Cruise's slots, laid out by `v2/ui/topBar.js`: Menu · Full · Photo │ Sail │ Cruise │

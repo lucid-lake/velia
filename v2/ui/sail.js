@@ -36,7 +36,7 @@ import { createWords } from '../../src/ui/words.js';
 import { createCaptainView } from '../../src/ui/captainView.js';
 import { createChartplotter } from '../../src/ui/chartplotter.js';
 import { sharedSailor, SAILOR_URL, drawSailorDial } from './chart/sailor.js';   // the dial's share of the sailor layers
-import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the performance stats panel follows it
+import { cockpitUp } from './cockpitUp.js';   // the cockpit up: the helm line asks for it
 import { createDialModules } from './dials.js';
 import { mountDialsSky } from './dialsSky.js';   // the two dials as 2D modules (?dials=cockpit: the old dials in the cockpit, one release)
 import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIALS_V2 } from './dialsV2.js';   // the dials' north star: the Chart and the Coach
@@ -752,10 +752,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     level: () => windPick.level(), setLevel: (n) => windPick.set(n),
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });
   views.onChange(() => viewSwitch.used?.());
-  // the keys panel: H or its tab, where a keyboard is the hand; the keys for what is on top of the focus stack. Out of the way while
-  // the page loads, on the first card, the attract reel and a page over the live lake (the boat framed beside it)
+  // the keys panel: H or its tab, where a keyboard is the hand; the keys for what is on top of the focus stack. The stats button above
+  // it opens the system stats in its place (main.js provides 'perfStats', ui/perfHud.js). Out of the way while the page loads, on the
+  // first card, the attract reel and a page over the live lake (the boat framed beside it)
   const loadState = () => { const l = document.getElementById('lk-load'); return !l || H.classList.contains('lk-nol') ? 'gone' : l.dataset.state ?? 'company'; };   // ?noload: no card
-  const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), raf: (f) => requestAnimationFrame(f),
+  const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), raf: (f) => requestAnimationFrame(f), stats: () => services.get('perfStats') ?? null,
     hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR); },   // out: the loading card went straight to play
     facts: () => ({ played: !!services.get('played')?.played, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
@@ -767,7 +768,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
     if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
-    if (a.view) views.next(a.view === 'back' ? -1 : 1);   // C: Chase → Helm → Action; Shift+C the other way
+    if (a.view) views.next();   // C: Chase → Helm → Action
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
     else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
     used();
@@ -823,7 +824,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the chart's grid needs the whole terrain: mounted when the stream is done (a capture: at once)
   const ui = {
     services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyHelp, voice, grounding, music, seaUi,
-    get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js)
+    get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the cockpit up this frame
     get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; },
     mountChart, setLevel, setPro, get pro() { return pro; }, weather, anchorages,   // anchorages: the chart's hints (the dial's nearest place reads them)
     get mode() { return mode; }, setMode(m) { mode = m === 'cruise' ? 'cruise' : 'sail'; if (mode === 'cruise') { assist?.cancel(); B.station({ free: null }); } H.dataset.lkPlay = mode; /* data-lk-play: Cruise's autopilot sails, so the Tack pill stands down (tackButton.js CSS; owner 2026-11-15) */ services.provide('modeOptions', { hud: 'calm' }); chart?.setMode(mode); if (mode === 'cruise' && sailCourse) { sailCourse.clear(); sailCourse.update(0); } },   // U15: Cruise has no practice marks (v1's Cruise chart has no course tool)   // v2/cruise
@@ -835,7 +836,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // clean layout never forces one
       calm.update(Math.min(0.1, dt));
       dialModules?.update();
-      // the cockpit up (ui/cockpitUp.js): the performance stats panel reads it (main.js)
+      // the cockpit up (ui/cockpitUp.js): the helm line reads it
       ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played });
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
       if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart

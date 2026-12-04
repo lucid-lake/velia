@@ -1,32 +1,28 @@
-// The performance stats panel (v2/ui/perfHud.js) and the cockpit-up rule it shares with the Pro nav column (v2/ui/cockpitUp.js):
-// the meter's FPS and worst frame, the lines and their amber cue, when the page may show it (the policy, ?perfhud, Setup), the rule
-// per state, Setup's stored choice, the update rate and the per-frame cost. The live page: v2/tests/pages/perfHud.page.mjs.
+// The system stats (v2/ui/perfHud.js), the rows the keys panel's stats button opens (v2/ui/keyHelp.js): the meter's FPS and worst
+// frame, the rows and their amber cue, the hysteresis, the update rate, nothing at all while closed, and the per-frame cost. The live
+// page: v2/tests/pages/perfHud.page.mjs; the button and the one-panel rule: v2/tests/keyHelp.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
-import { PERF_HUD, PERF_LEVELS, MARK, createFrameMeter, perfLines, perfLevels, createLevelHold, createPipeWatch, perfHudAllowed, adapterName, createPerfHud } from '../ui/perfHud.js';
-import { cockpitUp } from '../ui/cockpitUp.js';
+import { PERF_LEVELS, PERF_ROWS, MARK, createFrameMeter, perfLines, perfLevels, createLevelHold, createPipeWatch, adapterName, createPerfHud } from '../ui/perfHud.js';
 import { POLICIES } from '../../src/core/features.js';
-import { V2_ROWS, parseV2Flags } from '../engine/flags.js';
+import { V2_ROWS } from '../engine/flags.js';
 
 // a tiny DOM: what the panel and the row touch
 function el(tag) {
   const cls = new Set();
   const e = { tagName: tag, children: [], dataset: {}, attrs: {}, listeners: {}, _text: '', style: {},
-    get textContent() { return this._text; }, set textContent(v) { this._text = String(v); this.writes = (this.writes ?? 0) + 1; },
+    get textContent() { return this._text; }, set textContent(v) { this._text = String(v); this.writes = (this.writes ?? 0) + 1; if (v === '') this.children.length = 0; },
     set className(v) { cls.clear(); for (const c of String(v).split(/\s+/).filter(Boolean)) cls.add(c); }, get className() { return [...cls].join(' '); },
     classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => { const v = on ?? !cls.has(c); if (v) cls.add(c); else cls.delete(c); return v; } },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
     append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
     insertBefore(c) { this.children.push(c); return c; }, remove() { this.removed = true; },
     addEventListener(k, f) { this.listeners[k] = f; }, removeEventListener(k) { delete this.listeners[k]; },
-    set innerHTML(h) { this._html = h; for (const m of h.matchAll(/data-ph="(\w+)"/g)) { const b = el('button'); b.dataset.ph = m[1]; b.closest = () => b; this.children.push(b); } },
-    querySelectorAll(sel) { return sel === '[data-ph]' ? this.children.filter((c) => c.dataset.ph) : []; },
     querySelector() { return null; } };
   return e;
 }
 const fakeDoc = () => { const head = el('head'), body = el('body'); return { head, body, getElementById: () => null, createElement: el }; };
-const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
 
 test('the meter: FPS over about the last second, the mean interval, the worst frame of the last 5 s', () => {
   const M = createFrameMeter();
@@ -44,37 +40,42 @@ test('the meter: FPS over about the last second, the mean interval, the worst fr
   M.feed(t + 9000, 9000); assert.ok(M.read(t + 9000).worst < 50, 'a hidden tab\'s gap is not a frame');
 });
 
-test('the lines: six short ones, cream at today\'s normal; a ▲ before an amber or coral value; GPU time only with the diag timer', () => {
+test('the rows: short ones, cream at today\'s normal; a ▲ before an amber or coral value; GPU time only where the device has the timer', () => {
   const n = { fps: 59.6, ms: 16.8, worst: 24.12, level: 0, scale: 1, draws: 238, tris: 1.8e6, pipes: 233, mb: 718.4, adapter: 'Apple metal-3', gpuMs: null };
   const L = perfLines(n);
-  assert.deepEqual(L.map((l) => l[0]), ['FPS', 'Worst', 'Quality', 'Draws', 'Memory', 'GPU']);
-  assert.deepEqual(L.map((l) => l[1]), ['60 fps · 16.8 ms', '24.1 ms', 'L0 · 1.00×', '238 · 1.8M tri · 233 pl', '718 MB', 'Apple metal-3']);
-  assert.deepEqual(L.map((l) => l[2]), [0, 0, 0, 0, 0, 0], 'today\'s typical numbers read all cream');
+  assert.deepEqual(L.map((l) => l[0]), ['FPS', 'Frame', 'Worst', 'Quality', 'Draws', 'Triangles', 'Memory', 'Device']);
+  assert.deepEqual(L.map((l) => l[1]), ['60', '16.8 ms', '24.1 ms', 'L0 · 1.00×', '238', '1.8M', '718 MB', 'Apple metal-3']);
+  assert.deepEqual(L.map((l) => l[2]), [0, 0, 0, 0, 0, 0, 0, 0], 'today\'s typical numbers read all cream');
   const A = perfLines({ ...n, fps: 42 });
-  assert.equal(A[0][2], 1); assert.equal(A[0][1], `${MARK}42 fps · 16.8 ms`, 'the ▲ marks it (colour-blind safe)');
-  assert.ok(A.slice(1).every((l) => !l[1].startsWith(MARK)), 'only the line that warns');
+  assert.equal(A[0][2], 1); assert.equal(A[0][1], `${MARK}42`, 'the ▲ marks it (colour-blind safe)'); assert.equal(A[1][1], `${MARK}16.8 ms`, 'the frame time follows the FPS');
+  assert.ok(A.slice(2).every((l) => !l[1].startsWith(MARK)), 'only the rows that warn');
   const D = perfLines({ ...n, gpuMs: 2.56 });
-  assert.deepEqual(D.at(-1), ['GPU time', '2.6 ms', 0]);
-  assert.equal(perfLines(n, [2, 0, 0, 0, 0, 0])[0][2], 2, 'the shown levels (after the hold) win over the raw ones');
+  assert.deepEqual(D[3], ['GPU time', '2.6 ms', 0], 'after Worst'); assert.equal(D.length, 9);
+  assert.ok(D.length <= 9 && PERF_ROWS.length === 9, 'nine rows at most: the keys panel\'s height');
+  assert.equal(perfLines(n, [2, 0, 0, 0, 0, 0, 0, 0, 0])[0][2], 2, 'the shown levels (after the hold) win over the raw ones');
 });
 
 test('the colour table: cream, amber, coral per threshold', () => {
   const base = { fps: 60, worst: 20, level: 0, scale: 1, draws: 240, tris: 1.5e6, mb: 720, pinned: false, pipeLate: false, gpuMs: null };
   const lv = (o) => perfLevels({ ...base, ...o });
-  // FPS: >= 50 cream, 30-50 amber, < 30 coral; no data yet: cream
-  assert.equal(lv({ fps: 50 })[0], 0); assert.equal(lv({ fps: 49.9 })[0], 1); assert.equal(lv({ fps: 30 })[0], 1); assert.equal(lv({ fps: 29.9 })[0], 2); assert.equal(lv({ fps: 0 })[0], 0);
+  const at = Object.fromEntries(PERF_ROWS.map(([id], i) => [id, i]));
+  // FPS: >= 50 cream, 30-50 amber, < 30 coral; no data yet: cream; the frame time takes its colour
+  assert.equal(lv({ fps: 50 })[at.fps], 0); assert.equal(lv({ fps: 49.9 })[at.fps], 1); assert.equal(lv({ fps: 30 })[at.fps], 1); assert.equal(lv({ fps: 29.9 })[at.fps], 2); assert.equal(lv({ fps: 0 })[at.fps], 0);
+  assert.equal(lv({ fps: 29.9 })[at.frame], 2);
   // the worst frame: <= 50 cream, 50-100 amber, > 100 coral
-  assert.equal(lv({ worst: 50 })[1], 0); assert.equal(lv({ worst: 50.1 })[1], 1); assert.equal(lv({ worst: 100 })[1], 1); assert.equal(lv({ worst: 100.1 })[1], 2);
+  assert.equal(lv({ worst: 50 })[at.worst], 0); assert.equal(lv({ worst: 50.1 })[at.worst], 1); assert.equal(lv({ worst: 100 })[at.worst], 1); assert.equal(lv({ worst: 100.1 })[at.worst], 2);
   // quality: L0 at 1.0 cream; the governor's lower level or scale amber; L3 or scale < 0.7 coral; a level the player holds is not the governor's
-  assert.equal(lv({})[2], 0); assert.equal(lv({ scale: 0.92 })[2], 1); assert.equal(lv({ level: 1 })[2], 1); assert.equal(lv({ level: 1, pinned: true })[2], 0);
-  assert.equal(lv({ level: 3, pinned: true })[2], 2); assert.equal(lv({ scale: 0.69 })[2], 2); assert.equal(lv({ level: 2, scale: 0.7 })[2], 1);
-  // draws, triangles, a late pipeline
-  assert.equal(lv({ draws: 400 })[3], 0); assert.equal(lv({ draws: 401 })[3], 1); assert.equal(lv({ draws: 701 })[3], 2);
-  assert.equal(lv({ tris: 6.1e6 })[3], 1); assert.equal(lv({ tris: 10.1e6 })[3], 2); assert.equal(lv({ pipeLate: true })[3], 1); assert.equal(lv({ pipeLate: true, draws: 800 })[3], 2);
+  const q = (o) => lv(o)[at.quality];
+  assert.equal(q({}), 0); assert.equal(q({ scale: 0.92 }), 1); assert.equal(q({ level: 1 }), 1); assert.equal(q({ level: 1, pinned: true }), 0);
+  assert.equal(q({ level: 3, pinned: true }), 2); assert.equal(q({ scale: 0.69 }), 2); assert.equal(q({ level: 2, scale: 0.7 }), 1);
+  // draws (a late pipeline too), triangles
+  assert.equal(lv({ draws: 400 })[at.draws], 0); assert.equal(lv({ draws: 401 })[at.draws], 1); assert.equal(lv({ draws: 701 })[at.draws], 2);
+  assert.equal(lv({ pipeLate: true })[at.draws], 1); assert.equal(lv({ pipeLate: true, draws: 800 })[at.draws], 2);
+  assert.equal(lv({ tris: 6.1e6 })[at.tris], 1); assert.equal(lv({ tris: 10.1e6 })[at.tris], 2);
   // GPU memory: > 1.5 GB amber, > 2.5 GB coral
-  assert.equal(lv({ mb: 1536 })[4], 0); assert.equal(lv({ mb: 1600 })[4], 1); assert.equal(lv({ mb: 2600 })[4], 2);
-  // GPU time (diag): > 16.7 amber, > 33 coral; no line without it
-  assert.equal(lv({}).length, 6); assert.equal(lv({ gpuMs: 16 })[6], 0); assert.equal(lv({ gpuMs: 17 })[6], 1); assert.equal(lv({ gpuMs: 34 })[6], 2);
+  assert.equal(lv({ mb: 1536 })[at.memory], 0); assert.equal(lv({ mb: 1600 })[at.memory], 1); assert.equal(lv({ mb: 2600 })[at.memory], 2);
+  // GPU time: > 16.7 amber, > 33 coral; cream without the timer
+  assert.equal(lv({}).length, 9); assert.equal(lv({})[at.gpu], 0); assert.equal(lv({ gpuMs: 16 })[at.gpu], 0); assert.equal(lv({ gpuMs: 17 })[at.gpu], 1); assert.equal(lv({ gpuMs: 34 })[at.gpu], 2);
   assert.equal(PERF_LEVELS.fps.amber, 50); assert.equal(PERF_LEVELS.mb.coral, 2560);
 });
 
@@ -106,85 +107,53 @@ test('the adapter, short: the description, else vendor and architecture', () => 
   assert.equal(adapterName({}), 'GPU name hidden');
 });
 
-test('the policy: a desktop only; never a capture, a film, a shot or an automated browser unless ?perfhud=1; ?perfhud=0 never', () => {
-  const tier = (form, flags = {}, headless = false) => POLICIES.perfHud.tier({ form }, { headless, flags });
-  const wd = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  Object.defineProperty(globalThis, 'navigator', { value: { webdriver: false }, configurable: true });
-  try {
-    assert.equal(tier('desktop'), 'on');
-    assert.equal(tier('tablet'), 'off', 'not a tablet'); assert.equal(tier('phone'), 'off');
-    assert.equal(tier('desktop', {}, true), 'off', 'a capture'); assert.equal(tier('desktop', { filmui: true }), 'off', 'a ?filmui film (the goldens)');
-    assert.equal(tier('desktop', { shot: 'cockpit-astern' }), 'off', 'a ?shot');
-    assert.equal(tier('desktop', { perfhud: '1' }, true), 'on', '?perfhud=1 in a capture'); assert.equal(tier('desktop', { perfhud: '0' }), 'off');
-    assert.equal(tier('tablet', { perfhud: '1' }), 'off', 'never a tablet');
-    Object.defineProperty(globalThis, 'navigator', { value: { webdriver: true }, configurable: true });
-    assert.equal(tier('desktop'), 'off', 'an automated browser'); assert.equal(tier('desktop', { perfhud: '1' }), 'on');
-  } finally { if (wd) Object.defineProperty(globalThis, 'navigator', wd); else delete globalThis.navigator; }
-  assert.ok(V2_ROWS.some((r) => r.name === 'perfhud'), 'the flag has a row');
-  assert.equal(parseV2Flags('?perfhud=1').perfhud, '1'); assert.equal(parseV2Flags('').perfhud, null);
+test('no flag and no policy of its own: the stats button is where the keys panel is (src/core/features.js keyHelp)', () => {
+  assert.ok(!('perfHud' in POLICIES), 'no perfHud row'); assert.ok(!V2_ROWS.some((r) => r.name === 'perfhud'), 'no ?perfhud');
 });
 
-test('allowed: the policy and ?perfhud=1 only (no Setup row, no stored choice: a dev tool)', () => {
-  assert.equal(perfHudAllowed({ policy: true }), false);
-  assert.equal(perfHudAllowed({ policy: true, flag: '1' }), true);
-  assert.equal(perfHudAllowed({ policy: true, flag: '0' }), false);
-  assert.equal(perfHudAllowed({ policy: false, flag: '1' }), false);
-});
+const reader = () => { let reads = 0; return { get reads() { return reads; }, read: () => { reads++; return { level: 0, scale: 1, draws: 250, tris: 1.1e6, pipes: 103, mb: 718, adapter: 'Apple metal-3', gpuMs: null }; } }; };
 
-test('the cockpit up: Sail and Regatta with the drawn cockpit; not folded, Clear, Instruments, Cruise, Tessie, under a menu; the helm view keeps it', () => {
-  const up = { form: 'cockpit', stationShown: true, fold: false, preset: 'full', modeDials: true, played: false };
-  assert.equal(cockpitUp(up), true, 'Full');
-  assert.equal(cockpitUp({ ...up, preset: 'calm' }), true, 'Calm');
-  assert.equal(cockpitUp({ ...up, fold: true }), false, 'folded (the tab, H)');
-  assert.equal(cockpitUp({ ...up, preset: 'clear' }), false, 'Clear');
-  assert.equal(cockpitUp({ ...up, preset: 'instruments' }), false, 'Instruments');
-  assert.equal(cockpitUp({ ...up, modeDials: false }), false, 'Cruise');
-  assert.equal(cockpitUp({ ...up, played: true }), false, 'Tessie');
-  assert.equal(cockpitUp({ ...up, stationShown: false }), false, 'a menu or a page over it');
-  assert.equal(cockpitUp({ ...up, form: 'thumb' }), false, 'a phone (no drawn cockpit)');
-  assert.equal(cockpitUp({ ...up, form: 'grid' }), false, 'the grid form');
-});
-
-test('the panel: shown with the rule, hidden at once without it; the text at 3 Hz, never every frame; nothing painted while hidden', () => {
-  const doc = fakeDoc();
-  let show = true, reads = 0;
-  const H = createPerfHud({ doc, shown: () => show, read: () => { reads++; return { level: 0, scale: 1, draws: 250, tris: 1.1e6, pipes: 103, mb: 718, adapter: 'Apple metal-3', gpuMs: null }; } });
-  assert.equal(doc.body.children[0], H.el); assert.equal(H.el.classList.contains('gone'), true, 'starts hidden');
+test('the rows: shown while open, the text at 3 Hz, never every frame; closed: nothing runs at all (no meter, no read, no paint)', () => {
+  const R = reader(), H = createPerfHud({ doc: fakeDoc(), read: R.read });
+  assert.equal(H.el.tagName, 'dl'); assert.equal(H.shown, false, 'starts closed');
   let t = 0;
+  for (let i = 0; i < 300; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
+  assert.deepEqual([H.state.ticks, H.state.paints, R.reads], [0, 0, 0], 'closed: zero cost');
+  H.show(true);
   for (let i = 0; i < 600; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }   // 10 s at 60 fps
   let s = H.state;
-  assert.equal(H.el.classList.contains('gone'), false);
-  assert.ok(s.paints >= 29 && s.paints <= 31, `about 3 paints a second (${s.paints} in 10 s, ${s.ticks} frames)`);
-  assert.equal(reads, s.paints, 'the numbers are read only for a paint');
-  assert.equal(s.lines[0][1], '60 fps · 16.7 ms');
-  show = false; const p0 = s.paints;
+  assert.equal(s.shown, true); assert.equal(s.ticks, 600, 'the open frames only');
+  assert.ok(s.paints >= 29 && s.paints <= 31, `about 3 paints a second (${s.paints} in 10 s)`);
+  assert.equal(R.reads, s.paints, 'the numbers are read only for a paint');
+  assert.equal(s.lines[0][1], '60'); assert.equal(s.lines[1][1], '16.7 ms');
+  assert.equal(H.el.children.length, 16, 'eight rows (no GPU timer here): a label and a value each');
+  H.show(false); const p0 = s.paints, r0 = R.reads;
   for (let i = 0; i < 300; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   s = H.state;
-  assert.equal(H.el.classList.contains('gone'), true, 'hidden'); assert.equal(s.paints, p0, 'no paint while hidden');
-  show = true; t += 1000 / 60; H.tick(t, 1000 / 60);
-  assert.equal(H.state.paints, p0 + 1, 'painted at once when it shows again');
+  assert.deepEqual([s.shown, s.ticks, s.paints, R.reads], [false, 600, p0, r0], 'closed again: the sampling stops');
+  H.show(true); t += 1000 / 60; H.tick(t, 1000 / 60);
+  assert.equal(H.state.paints, p0 + 1, 'painted at once when it opens again');
   // the same text is not written twice (a DOM write only on a change)
-  const fpsCell = H.el.children[1], w0 = fpsCell.writes;
+  const fpsCell = H.el.children[1].children[0], w0 = fpsCell.writes;
   for (let i = 0; i < 120; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   assert.equal(fpsCell.writes, w0, 'a steady 60 fps writes nothing new');
-  assert.equal(H.el.children.length, 13, 'six rows (no GPU time without ?diag) and the ×');
-  assert.equal(createPerfHud({ doc: fakeDoc(), diag: true, read: () => ({}) }).el.children.length, 15, 'seven with ?diag');
 });
 
-test('the cost: the frame\'s part (meter and rule) stays far under 0.05 ms', () => {
-  const H = createPerfHud({ doc: fakeDoc(), shown: () => true, read: () => ({ level: 1, scale: 0.85, draws: 300, tris: 4e6, pipes: 90, mb: 400, adapter: 'Apple metal-3', gpuMs: null }) });
+test('GPU time: a ninth row where the device has the timer', () => {
+  let g = null;
+  const H = createPerfHud({ doc: fakeDoc(), read: () => ({ level: 0, scale: 1, draws: 1, tris: 1, pipes: 1, mb: 1, adapter: 'x', gpuMs: g }) });
+  H.show(true); let t = 0;
+  for (let i = 0; i < 30; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
+  assert.equal(H.el.children.length, 16);
+  g = 3.21; for (let i = 0; i < 30; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
+  assert.equal(H.el.children.length, 18); assert.deepEqual(H.state.lines[3].slice(0, 2), ['GPU time', '3.2 ms']);
+});
+
+test('the cost: the open frame\'s part (the meter) stays far under 0.05 ms', () => {
+  const H = createPerfHud({ doc: fakeDoc(), read: () => ({ level: 1, scale: 0.85, draws: 300, tris: 4e6, pipes: 90, mb: 400, adapter: 'Apple metal-3', gpuMs: null }) });
+  H.show(true);
   let t = 0;
   for (let i = 0; i < 3000; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   const s = H.state;
-  budget(s.msPerTick, 0.05, 'the hud a frame'); budget(s.msPerPaint, 0.5, 'the hud a paint');
-});
-
-test('the ×: a labelled button that calls onClose; its click never reaches the page', () => {
-  let closed = 0, stopped = 0;
-  const H = createPerfHud({ doc: fakeDoc(), shown: () => true, onClose: () => { closed++; }, read: () => ({ level: 0, scale: 1, draws: 0, tris: 0, pipes: 0, mb: 0, adapter: 'x', gpuMs: null }) });
-  assert.equal(H.close.tagName, 'button'); assert.equal(H.close.attrs['aria-label'], 'Close performance stats');
-  H.close.listeners.click({ stopPropagation() { stopped++; } });
-  H.close.listeners.pointerdown({ stopPropagation() { stopped++; } });
-  assert.equal(closed, 1); assert.equal(stopped, 2);
-  assert.ok(PERF_HUD.closePx >= 24, 'a 24 px target or more');
+  budget(s.msPerTick, 0.05, 'the stats a frame'); budget(s.msPerPaint, 0.5, 'the stats a paint');
 });

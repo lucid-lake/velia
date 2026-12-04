@@ -81,11 +81,13 @@ export const CRUISE_KEYMAP = [
   { code: 'KeyJ', modes: CRUISE, kind: 'intent', action: 'the anchor' }, { code: 'KeyU', modes: CRUISE, kind: 'intent', action: 'the lines' }, { code: 'KeyY', modes: CRUISE, kind: 'intent', action: 'the sails: down / up' },
 ];
 // The lean key set: on v2 these Cruise keys have no handler (L the logbook, O the VHF, M sound (M is Sail's moor on v2), ` the
-// mode switch, G wing, K reef, U the lines, N the chart: each has its on-screen control); v1 keeps them all
+// mode switch, G wing, K reef, U the lines, N the chart: each has its on-screen control), and Shift+C none (C alone steps the
+// cameras); v1 keeps them all
 export const LEAN_OFF = Object.freeze(['KeyL', 'KeyO', 'KeyM', 'Backquote', 'KeyG', 'KeyK', 'KeyU', 'KeyN']);
+const LEAN_OFF_SHIFT = Object.freeze(['KeyC']);
 // what a key does in Cruise: 'intent' (take the helm), 'passenger' (handled, no helm) or 'none' (ignored); lean: v2's lean set
 export function cruiseKind(code, shift = false, lean = false) {
-  if (lean && LEAN_OFF.includes(code)) return 'none';
+  if (lean && (LEAN_OFF.includes(code) || (shift && LEAN_OFF_SHIFT.includes(code)))) return 'none';
   const hit = CRUISE_KEYMAP.find((k) => k.code === code && (k.shift === undefined || k.shift === !!shift));
   return hit ? hit.kind : 'none';
 }

@@ -1,5 +1,5 @@
 // The desktop key help, on the LEAN key set: every key v2's handlers act on is on the Keys page (Menu › Keys, v2/ui/keyMap.js through
-// v2/ui/keysPage.js), nothing on it is dead, Sail's table holds only the lean set (A D, W S, Space, 1–5, C Shift+C, P, B, Y, I + − 0, J, M,
+// v2/ui/keysPage.js), nothing on it is dead, Sail's table holds only the lean set (A D, W S, Space, 1–5, C, P, B, Y, I + − 0, J, M,
 // Esc, H; Pro's R F, Q E, Z X, Shift+Z X), and every removed code does nothing. The handlers are probed through their pure halves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,12 +52,12 @@ test('every key the handlers act on is on the Keys page table, and every listed 
 test('Sail\'s table is the lean set, and only it', () => {
   const sail = new Set(KEY_ROWS.filter((r) => r.modes.includes('sail')).flatMap((r) => r.codes));
   const lean = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space', 'KeyC', 'KeyB', 'KeyY', 'KeyI',
-    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyM', 'Escape', 'KeyH', 'KeyP', 'Shift+KeyC',
+    'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyJ', 'KeyM', 'Escape', 'KeyH', 'KeyP',
     'KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'Shift+KeyZ', 'Shift+KeyX',   // the last two rows: Pro's
     'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];   // 1–5 the points of sail
   assert.deepEqual([...sail].sort(), lean.sort());
-  // the only chords: Shift+C (the last camera) and the Pro trims'
-  assert.deepEqual([...sail].filter((c) => c.startsWith('Shift+')).sort(), ['Shift+KeyC', 'Shift+KeyX', 'Shift+KeyZ']);
+  // the only chords: the Pro trims' (C alone steps the cameras)
+  assert.deepEqual([...sail].filter((c) => c.startsWith('Shift+')).sort(), ['Shift+KeyX', 'Shift+KeyZ']);
   for (const r of KEY_ROWS.filter((x) => x.pro)) assert.ok(PRO.rows.includes(r), `${r.id}: a Pro row is in the Pro trim group`);
 });
 
@@ -73,11 +73,13 @@ test('the removed keys do nothing: no Sail handler, no Cruise intent, no chord',
     if (code !== 'KeyV') assert.equal(cruiseKind(code, false, true), 'none', `Cruise ${code}`);
     assert.ok(!listed.has(code) && !listed.has(`Shift+${code}`) || code === 'KeyV', `${code} is not on the Keys page`);
   }
-  assert.deepEqual(keyAction({ code: 'KeyC', shiftKey: true }), { view: 'back' }, 'Shift+C: the last camera, in Sail as in Cruise');
-  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: 'next' });
+  assert.equal(keyAction({ code: 'KeyC', shiftKey: true }), null, 'Shift+C: nothing, in Sail as in Cruise');
+  assert.deepEqual(keyAction({ code: 'KeyC' }), { view: true });
   assert.equal(keyClass({ code: 'KeyK', key: 'k' }, true), 'none', 'K takes no helm in Cruise any more');
   assert.equal(keyClass({ code: 'KeyI', key: 'i' }, true), 'intent', 'I still does');
-  assert.equal(cruiseKind('KeyC', true, true), 'passenger', 'Cruise keeps its own Shift+C (the previous camera)');
+  assert.equal(cruiseKind('KeyC', true, true), 'none', 'no Shift+C in Cruise either (C alone steps the cameras)');
+  assert.equal(cruiseKind('KeyC', false, true), 'passenger', 'C does');
+  assert.equal(cruiseKind('KeyC', true), 'passenger', 'v1 keeps its Shift+C');
   assert.equal(cruiseKind('KeyV', false, true), 'passenger', 'and its V');
   assert.equal(cruiseKind('KeyK', false), 'intent', 'v1 (no lean flag) is unchanged');
 });

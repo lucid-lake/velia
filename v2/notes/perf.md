@@ -78,20 +78,16 @@ holds 1x. `gov.state()` adds `held` and `heldWins`.
 
 A time limit in a fast test reads the machine's load as much as the code (load average 20-45 on this Mac failed the forest pick, the long-route planner and the wind texture with the code unchanged). So every wall-clock limit goes through `budget(value, limit, what, unit)` in `tests/helpers/budget.mjs`: the test's correctness part always runs; the limit asserts only with `LAKESHORE_STRICT=1` (run it on a quiet machine: `LAKESHORE_STRICT=1 npm run test:v2`); otherwise one line (`time: ...` or `over budget, not gated: ...`) is logged so drift stays visible. A budget about work done is a count, asserted always (the forest pick: 1000 < box tests < 5500; 3982 on the desktop set on 2026-11-25). `tests/budget-lint.test.mjs` fails a test file that asserts on a clock read, or times with `bestOf` without importing `budget`. The page suite has the same switch (`--strict`).
 
-## The performance stats panel (2026-11-25: ui/perfHud.js, main.js; ui/cockpitUp.js)
+## The system stats (ui/perfHud.js; its button and plate in ui/keyHelp.js; main.js)
 
-A small glass plate at the top-right (16 px in, at the top bar's 14 px top; 16.8 em wide, 15 px tabular type), desktop only
-(`src/core/features.js` perfHud: not a tablet or a phone), while the cockpit is up in Sail and Regatta (`ui/cockpitUp.js`: not folded,
-not Clear or Instruments, not Cruise, nothing played in the boat's place, no menu or page over it; the helm view keeps it). Lines: FPS
-over the last ~1 s and the mean interval (amber under 30 fps, never red, never flashing); the worst interval of the last 5 s; the
-level and the governor's scale ("L1 · 0.85×"); draws · triangles · pipelines built; the GPU memory tally (engine/device.js); the
-adapter, short. GPU time is a seventh line only with `?diag` (the timer stays diag and bench only). The frame feeds a ring of twenty
-250 ms buckets (typed arrays, no allocation); the text is rebuilt at 3 Hz and only while shown, each cell written only on a change.
-Measured on the M5 Pro Mac, 1280 × 720, headless Chrome under load (load average ≈ 49): **0.009-0.015 ms a frame** all in (meter, rule
-and the paints' share), 0.09-0.16 ms a paint. `?perfhud=1` shows the performance stats for one load (**off by default**, no Setup row, no stored choice); a small × in the plate's top-right corner (a 24 px target in its own gutter right of the numbers, "Close performance stats") closes it for the load;
-`?perfhud=1` shows it for one load whatever Setup holds, `=0` never. Off in a capture, a `?filmui` film, a `?shot` and an automated
-browser unless `?perfhud=1`, so the goldens are unchanged. The keys panel (`ui/keyHelp.js`) is independent of the cockpit and stays. Tests: `v2/tests/perf-hud.test.mjs`,
-`v2/tests/pages/perfHud.page.mjs`.
+The stats button (a small bar chart, directly above the keys panel's H button, the same glass) opens the numbers in the keys panel's
+place and style, one panel at a time, no key, only where the keys panel is (a desktop keyboard; never a phone or a capture). Rows: FPS
+over the last ~1 s; the frame's mean interval; the worst interval of the last 5 s; GPU time where the device has the timer; the level
+and the governor's scale ("L1 · 0.85×"); draws; triangles; the GPU memory tally (engine/device.js); the device (the adapter, short).
+**Closed, it costs nothing**: `tick` returns at once (no meter, no read, no paint). Open, the frame feeds a ring of twenty 250 ms
+buckets (typed arrays, no allocation; a fresh ring at each open) and the text is rebuilt at 3 Hz, each cell written only on a change.
+The open frame's part measured 0.009-0.015 ms on the M5 Pro Mac (the old overlay's meter, the same code). Tests:
+`v2/tests/perf-hud.test.mjs`, `v2/tests/keyHelp.test.mjs`, `v2/tests/pages/perfHud.page.mjs`.
 
 **Colours (2026-11-25; `PERF_LEVELS` in ui/perfHud.js).** Three calm levels, never flashing: cream (normal), amber (watch), a soft
 coral rgb(240 140 120) (a problem; not the port red). An amber or coral value starts with a small ▲ (colour-blind safe). A line
@@ -99,12 +95,13 @@ changes colour only once its new level has held 1 s (a value at a threshold keep
 
 | Line | Cream | Amber | Coral |
 |---|---|---|---|
-| FPS (and its frame time) | ≥ 50 fps | 30–50 fps | < 30 fps |
+| FPS (and the frame) | ≥ 50 fps | 30–50 fps | < 30 fps |
 | Worst frame (5 s) | ≤ 50 ms | 50–100 ms | > 100 ms (a stutter) |
 | Quality | L0 at 1.00×, or a level the player or URL holds | the governor lowered the level or the scale | L3, or scale < 0.7× |
-| Draws · tris · pipelines | ≤ 400 draws, ≤ 6 M tris | > 400 draws, > 6 M tris, or a pipeline built after the load settled (the count held 10 s), for 5 s | > 700 draws, > 10 M tris |
+| Draws | ≤ 400 | > 400, or a pipeline built after the load settled (the count held 10 s), for 5 s | > 700 |
+| Triangles | ≤ 6 M | > 6 M | > 10 M |
 | GPU memory | ≤ 1.5 GB | > 1.5 GB | > 2.5 GB |
-| GPU time (`?diag`) | ≤ 16.7 ms | > 16.7 ms | > 33 ms |
+| GPU time (where the device has the timer) | ≤ 16.7 ms | > 16.7 ms | > 33 ms |
 
 Typical today (M5 Pro Mac, headless Chrome, load average about 15; Sail at 13:00 at 1280 × 720 and 1920 × 1080, and Regatta): 52–60
 fps with a busy machine's dips, the worst frame 18–35 ms once loaded (110–320 ms in the first 10 s of the load), L0 at 1.00×,

@@ -2,11 +2,11 @@
 // page's picture points at. The Keys page (Menu › Keys, ui/keysPage.js), the keys panel (ui/keyHelp.js, its rows by id: KEY_PANEL), the
 // cockpit's pills (ui/controlTips.js) and the tests read it, so they say the same words. The LEAN set: a key stays only where a hand is already on the keyboard mid-manoeuvre. The handlers:
 // sim/controls.js (A/D ←/→ the helm, W/S ↑/↓ both sheets; Pro only: R/F the jib's own sheet, Q/E, Z/X, Shift+Z/X the trims),
-// ui/keys.js (C, Shift+C, Space, P, 1–5), ui/seamanship.js (I, + −, 0, J, Y, M), ui/captain.js (B), src/ui/home.js (Esc),
-// engine/activitySwitch.js (T), cruise/index.js (Cruise's C, Shift+C, [ ], P), ui/keyHelp.js (H, a global of the focus stack).
+// ui/keys.js (C, Space, P, 1–5), ui/seamanship.js (I, + −, 0, J, Y, M), ui/captain.js (B), src/ui/home.js (Esc),
+// engine/activitySwitch.js (T), cruise/index.js (Cruise's C, [ ], P), ui/keyHelp.js (H, a global of the focus stack).
 // Off the keyboard, on the picture only: the round key, NAV, the winches, the switch panel and the throttle (KEY_SCREEN); a phone's
 // flat controls (KEY_FLAT); the double-click mark (KEY_MARK). Obvious ways (drag to look, the wheel to zoom, the top bar) are not listed.
-// A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyC' for a shifted one), alt more caps for the row's
+// A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyZ' for a shifted one), alt more caps for the row's
 // title (the arrows), v a short verb (plain words; only the Pro trims carry words.js glossary markup), g a plain note on the row's title.
 // modes: where it acts ('sail' covers Regatta); pro: true only in Pro; act: the activity whose own number keys the row is
 // (engine/activities.js keys): 1–5 belong to an activity, never to the whole page, and T to the switch alone.
@@ -46,7 +46,7 @@ const KEY_GROUPS = [
         + 'farther, the skipper names the nearest ball; a hand on the helm or the lever stops them', modes: SR },
   ] },
   { id: 'view', title: 'View', rows: [
-    { id: 'view', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', cams: CAMERAS, modes: ALL },
+    { id: 'view', k: ['C'], codes: ['KeyC'], v: 'next camera', cams: CAMERAS, modes: ALL },
     { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG', modes: ALL, feature: 'photo' },
     { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there', modes: ALL },
   ] },
@@ -90,14 +90,14 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the 12 px group gap before it; lit: the moment that lights its cap ('bino' a landmark ahead, 'shore' the shore near);
-// pro: a Pro row, shown whether Pro is on or not (its PRO tag lights while on); feature: shown only where that feature is on. Eight
-// rows at most. The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card
+// pro: a Pro row, shown whether Pro is on or not (its PRO tag lights while on); feature: shown only where that feature is on; 'mark':
+// the double-click (KEY_MARK), the one mouse row. Nine rows at most. The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card
 // (Esc closes it; a book and Setup open over the live lake, where the panel steps out of the boat's way).
 export const KEY_PANEL = Object.freeze({
-  boat: [{ ref: 'sheets', word: 'sails' }, { ref: 'tack', word: 'tack' }, { ref: 'view', word: 'view' },
+  boat: [{ ref: 'sheets', word: 'sails' }, { ref: 'tack', word: 'tack' }, { ref: 'view', word: 'view' }, { ref: 'mark', word: 'target' },
     { ref: 'bino', word: 'binoculars', gap: true, lit: 'bino' }, { ref: 'engine', word: 'engine', lit: 'shore' }, { ref: 'anchor', word: 'anchor', lit: 'shore' }, { ref: 'moor', word: 'moor' },
     { ref: 'jib', word: 'jib', gap: true, pro: true }],
-  passenger: [{ ref: 'steer', word: 'helm' }, { ref: 'view', word: 'view' }, { ref: 'photo', word: 'photo', feature: 'photo' },
+  passenger: [{ ref: 'steer', word: 'helm' }, { ref: 'view', word: 'view' }, { ref: 'mark', word: 'target' }, { ref: 'photo', word: 'photo', feature: 'photo' },
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'Halcyon', gap: true }],
@@ -128,8 +128,9 @@ export const KEY_FLAT = Object.freeze([
   { n: 3, id: 'flat-steer', side: 'r', tip: ['steer'], name: 'Steer ring', touch: 'Drag round the corner.' },
   { n: 4, id: 'flat-sheet', side: 'l', tip: ['sheet'], name: 'Sheet ring', touch: 'Drag up to pull in, down to ease. Under engine it is the throttle.' },
 ]);
-// the double-click inset's caption, by hand
-export const KEY_MARK = Object.freeze({ mouse: `Double-click the water or the chart: a mark. ${NAV} sails there.`, touch: `Double-tap the water or the chart: a mark. ${NAV} sails there.` });
+// the double-click: the inset's caption, by hand, and its row on the keys panel (TARGET: a mouse cap "2×", no key code)
+export const KEY_MARK = Object.freeze({ id: 'mark', k: ['2×'], codes: [], gesture: 'dblclick', mouse: `Double-click the water or the chart: a mark. ${NAV} sails there.`,
+  touch: `Double-tap the water or the chart: a mark. ${NAV} sails there.` });
 // the filled caps: the first keys a new sailor learns
 export const ESSENTIAL_IDS = Object.freeze(['steer', 'sheets', 'tack', 'menu']);
 
@@ -142,7 +143,7 @@ export const KEY_ROWS = [...KEY_GROUPS.flatMap((g) => g.rows), ...KEY_FOOT];
 export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows, ...KEY_MAP.rows, ...KEY_BOOK.rows];
 // one lookup over every key row and every picture callout; an unknown id throws (a stale reader)
 const BY_ID = new Map();
-for (const r of [...ALL_KEY_ROWS, ...KEY_SCREEN, ...KEY_FLAT]) { if (BY_ID.has(r.id)) throw new Error(`keyMap: '${r.id}' twice`); BY_ID.set(r.id, r); }
+for (const r of [...ALL_KEY_ROWS, ...KEY_SCREEN, ...KEY_FLAT, KEY_MARK]) { if (BY_ID.has(r.id)) throw new Error(`keyMap: '${r.id}' twice`); BY_ID.set(r.id, r); }
 export function rowById(id) {
   const r = BY_ID.get(id);
   if (!r) throw new Error(`keyMap: no row '${id}'`);

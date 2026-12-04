@@ -1,7 +1,7 @@
 // The desktop key help on the LEAN key set on the real v2 page: Menu › Keys has the tabs Sail · Tessie · On screen; Sail lists the lean
 // keys (Pro trim under Sails, Cruise's two keys, the foot), no scroll at 1280 × 720 on any tab; On screen is the cockpit still with its five
 // dots, each still on its live control (the manifest's box against the control's rect now), and the stills load only when the tab
-// opens. H opens and closes the keys panel (never the fold) and holds no list; Shift+C steps the cameras back; the removed keys do nothing
+// opens. H opens and closes the keys panel (never the fold) and holds no list; C steps the cameras and Shift+C does nothing; the removed keys do nothing
 // (K: the REEF switch is the reef's, with the sails down it still says nothing on the skipper's line; L, O, `, 1–4, U, G, N, ?); the
 // crew's net has its Setup button; Shift+F has no v2 handler (the top bar's Full button is full screen); the live chart's focus never
 // double-fires a key. Keys sits over the live lake as Setup does (ui/lakePage.js): no chart behind the card, the boat framed on the right.
@@ -50,7 +50,7 @@ try {
   // the keys panel: the lean rows, then the Pro row, with Pro off and on
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '));
   const leg = await rows();
-  check(leg === 'sheets tack view bino engine anchor moor jib', `keys panel (basic): W S, Space, C, B, I, J, M, then R F (${leg})`);
+  check(leg === 'sheets tack view mark bino engine anchor moor jib', `keys panel (basic): W S, Space, C, TARGET, B, I, J, M, then R F (${leg})`);
   await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(400);
   const legP = await rows(), lit = await page.evaluate(() => !!document.querySelector('#lk-help .pro.lit'));
   check(legP === leg && lit, `keys panel (Pro): the same rows, the PRO tag lit (${legP}, ${lit})`);
@@ -73,13 +73,13 @@ try {
   await page.waitForTimeout(500);
   const s1 = await snap();
   check(JSON.stringify(s0) === JSON.stringify(s1), `K G N L O U 1 4 \` ?: nothing changes (${JSON.stringify(s0)} → ${JSON.stringify(s1)})`);
-  // C the next camera, Shift+C the last: one step each way comes back to the camera it left
-  const v0 = await page.evaluate(() => window.__velia.m4.ui.views.view);
-  await page.keyboard.press('KeyC'); await page.waitForTimeout(300);
-  const v1 = await page.evaluate(() => window.__velia.m4.ui.views.view);
+  // C the next camera, three steps round to the camera it left; Shift+C does nothing (C alone steps them)
+  const view = () => page.evaluate(() => window.__velia.m4.ui.views.view);
+  const v0 = await view(), seen = [];
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(300); seen.push(await view()); }
   await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(300);
-  const v2 = await page.evaluate(() => window.__velia.m4.ui.views.view);
-  check(v1 !== v0 && v2 === v0, `C next camera, Shift+C back (${v0} → ${v1} → ${v2})`);
+  const v4 = await view();
+  check(seen[0] !== v0 && seen[2] === v0 && v4 === v0, `C next camera round the three, Shift+C nothing (${v0} → ${seen.join(' → ')} → ${v4})`);
   await page.waitForTimeout(1200);
   check(await page.evaluate(() => document.querySelectorAll('.lk-hint .list').length === 0 && !document.querySelector('.lk-load[data-state=menu]')), '? shows nothing');
 

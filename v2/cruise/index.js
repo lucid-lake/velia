@@ -231,7 +231,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       if (k === 'intent') { takeHelm({ key: e }); return; }   // steering hands over directly (the key acts in Sail: main.js's keys hold it)
       if (!e.ctrlKey && !e.metaKey && !e.altKey) u.services.get('calm')?.wake?.('bar');
       if (k !== 'passenger') return;
-      if (e.code === 'KeyC' && !e.repeat) V.choose(nextCamera(V.choice, e.shiftKey ? -1 : 1));
+      if (e.code === 'KeyC' && !e.repeat) V.choose(nextCamera(V.choice, 1));
       else if (e.code === 'KeyP' && !e.repeat && shot.on) photo();
       else if (e.code === 'BracketRight' && !e.repeat) music.next();
       else if (e.code === 'BracketLeft' && !e.repeat) music.toggle();
