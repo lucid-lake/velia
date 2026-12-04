@@ -38,7 +38,11 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
     // the lines and symbols into the ground layer g
     ground(g, v, w, h, glass, room = null) {
       // reserve: the datum, credit and lake-fact lines (screen css px; the cached layer's own margin on each side), kept clear of the 5 mph words
-      const m = room ? (w - room.W) / 2 : 0, reserve = room ? [...titleBlock(room.ins, room.W, room.H).boxes, [room.ins.left + 10, room.H - room.ins.bottom - 36, room.ins.left + 420, room.H - room.ins.bottom + 2]].map((b) => b.map((c) => c + m)) : [];
+      const m = room ? (w - room.W) / 2 : 0, reserve = [];
+      if (room) {
+        const { ins, W, H } = room;
+        for (const b of [...titleBlock(ins, W, H).boxes, [ins.left + 10, H - ins.bottom - 36, ins.left + 420, H - ins.bottom + 2]]) reserve.push(b.map((c) => c + m));
+      }
       const sw = want(v.mpp), t = performance.now();
       if (!sw) return null;
       st.work = drawSailorGround(g, v, w, h, store.data, sw, { glass, touch: touch(), reserve }); push(ms.lines, performance.now() - t);

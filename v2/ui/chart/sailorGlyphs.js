@@ -28,7 +28,10 @@ export function drawWreck(g, x, y, k) {
 // a lateral buoy: the chart's leaning body, 9 px tall and 3.5 wide, in port red or starboard green with an edge of its own darker colour (no
 // hard outline), on a 1.4 px position ring at its base
 const darker = (c, f = 0.55) => [c[0] * f, c[1] * f, c[2] * f];
-const buoyBody = (g, x, y) => { g.beginPath(); g.moveTo(x - 2.1, y - 0.4); g.lineTo(x + 2.7, y - 0.4); g.lineTo(x + 3.1, y - 9.2); g.lineTo(x - 0.2, y - 9.2); g.closePath(); };   // 9 px tall, 4.8 wide at the foot, 3.3 at the head
+// 9 px tall, 4.8 wide at the foot, 3.3 at the head
+const buoyBody = (g, x, y) => {
+  g.beginPath(); g.moveTo(x - 2.1, y - 0.4); g.lineTo(x + 2.7, y - 0.4); g.lineTo(x + 3.1, y - 9.2); g.lineTo(x - 0.2, y - 9.2); g.closePath();
+};
 export function drawLateralBuoy(g, x, y, green, k, lit = false) {
   const col = green ? TOKENS.stbd : TOKENS.port;
   buoyBody(g, x, y); g.strokeStyle = rgba(k.halo, 0.85); g.lineWidth = 3.4; g.lineJoin = 'round'; g.stroke();

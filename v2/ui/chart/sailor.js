@@ -203,7 +203,13 @@ export function drawSailorGround(g, v, w, h, S, want, { glass = 1, touch = false
 }
 
 // a world point inside a flat ring (x, z pairs)?
-function inPoly(p, x, z) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; }
+function inPoly(p, x, z) {
+  let c = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+  }
+  return c;
+}
 // a closed ring into the path for a fill: points outside the view by more than 24 px on the same side are dropped from a run (the fill's shape
 // inside the view is unchanged); returns the segments traced
 function ring(g, p, wx0, wz0, k, w, h) {
