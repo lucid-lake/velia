@@ -3,8 +3,8 @@
 // left thumb). A brushed-stainless escutcheon with a dark slot and a chunky black ball knob (inline SVG and CSS, as the
 // mock-up drew it); only AHEAD, a bold N and ASTERN engraved, six tick marks for the notches; ONE lit word beside the knob at
 // its height (SLOW AHEAD … FULL ASTERN in binnacle amber while the engine runs, no word when it is stopped: the lever at N says it).
-// No ENGINE button: the engine starts when the lever leaves N (autoStart) and stops by state, never by a timer (autoStop:
-// the sails drawing at N, or the anchor holding or the boat made fast at N). The keyboard's I stays a plain start / stop.
+// No ENGINE button: the engine starts when the lever leaves N (autoStart) and stops by autoStop (v1: the sails drawing at N,
+// or the anchor holding or the boat made fast at N; v2: any time the lever stays at N for AUTO_STOP.settleS). The keyboard's I stays a plain start / stop.
 // It is a detent lever: it stays where it is put. A drag moves it and the release snaps it to the nearest notch; a scroll,
 // or + − move it a notch (no ▲ ▼ steps: owner 2026-10-31, the lever explains itself) (held + −: a notch every 0.3 s), 0 is N. It always draws the engine's own
 // lever (src/boat/engine.js: −1 astern … +1 ahead), whatever moved it. W / S never touch it: they trim (owner, 2026-10-30).
@@ -59,18 +59,19 @@ export const knobY = (v) => LEVER.y0 - LEVER.amp * Math.sin(Math.max(-1, Math.mi
 // a drag's lever value from the knob's height (the inverse of knobY), clamped
 export const leverAtY = (y) => { const s = Math.max(-1, Math.min(1, (LEVER.y0 - y) / LEVER.amp * S40)); return Math.max(-1, Math.min(1, Math.asin(s) / (LEVER.maxDeg * Math.PI / 180))); };
 
-// The stop rule, by state and never by a timer: with the lever at N for settleS, the engine stops when the sails
-// draw ('sails': "the sails have her") or when the anchor holds or the boat is made fast ('held'). With the sails down or
-// luffing it idles at N for as long as the skipper likes (hoisting, dropping, waiting off a mooring). In gear it never stops.
+// The stop rule: with the lever at N for settleS (long enough that a pass through N during a shift does not stop it) the
+// engine stops when the sails draw ('sails': "the sails have her") or when the anchor holds or the boat is made fast
+// ('held'). With `any` (v2: the engine follows the lever) it stops at N whatever the sails do ('neutral'); without it, the
+// sails down or luffing idle at N for as long as the skipper likes (v1). In gear it never stops.
 export const AUTO_STOP = { settleS: 3, fill: 0.6, furl: 0.2 };
 export function sailsDrawing(s = {}, A = AUTO_STOP) {
   return (s.furl ?? 1) < A.furl && Math.max(s.mainFill ?? 0, s.jibFill ?? 0) >= A.fill;
 }
-export function autoStop({ engineOn = false, lever = 0, atNeutralS = 0, drawing = false, held = false, detent = 0.08 } = {}, A = AUTO_STOP) {
+export function autoStop({ engineOn = false, lever = 0, atNeutralS = 0, drawing = false, held = false, any = false, detent = 0.08 } = {}, A = AUTO_STOP) {
   if (!engineOn || Math.abs(lever) >= detent || atNeutralS < A.settleS) return null;
   if (held) return 'held';
   if (drawing) return 'sails';
-  return null;
+  return any ? 'neutral' : null;
 }
 // the one lit word: the notch while the engine runs (or cranks); nothing when it is stopped (owner, 2026-11-05: the lever at N says it; aria-valuetext still names the engine)
 export function litWord(lever, state) {
