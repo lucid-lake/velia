@@ -297,6 +297,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: courseTool,
       onPick: (p) => { planLoad().then(() => { return plan?.pick(p); }); }, plan: true,   // v1's: every tap and button of the plan to the planner (the planner loads on the first pick or opening)
       windAt: windField?.sample ? (x, z, t) => windField.sample(x, z, t) : null, time: () => clock?.t ?? 0,   // the barbs: the wind field's 60 s mean
+      chartKey: null,   // no N on v2: Menu on the top bar and the chart dial open it
       lake: { bounds: LAKE_CHART, keep: LAKE_BOX, gridM: 40, baseM: 30 },   // the whole lake: two far zooms over its coarse base (the planner charts it all)
       mark: () => world.sailMark?.()?.mark ?? null,   // Sail's double-tap mark on the chart (main.js: the beacon's)
       aids: () => world.navAids?.() ?? [],   // channel markers (v2/sim/channelMarks.js): the buoys' chart symbols
@@ -615,7 +616,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     hideTool: { binoculars: !feature('binoculars').on },   // a finger-only device has no binoculars (owner 2026-11-15; src/core/features.js): BINOS's button leaves the 3D cockpit too
     toggles: { sails: furlWantNow() < 0.5, moor: !!seaUi?.toggles().moor, anchor: !!seaUi?.toggles().anchor, reef: reefLever(B.reefSel) },   // ANCHOR: the windlass buttons (a pressed cap, the lower ring amber while she is held, the upper while the windlass hauls)
     reduced: reducedNow(),   // the hint glow holds steady under Reduce Motion (render/cockpit/rig.js HINT_STEADY)
-    cue: { ...hintCue, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
+    cue: { ...hintCue, moor: hintCue.moor || !!sea?.moorAssist?.running, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
     reefWarn: !!B.kdWarn?.(),   // K2: the knockdown's warning lights REEF's lamp amber (ease the sails or reef)
     moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the MOOR toggle's)
     engine: eng?.state ?? 'off', rpm: eng?.rpm ?? 0, lever: eng?.lever ?? 0,
@@ -663,6 +664,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         run: (id) => dock.run(id), settings, onUse: used,
         lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A' },
         cue: { anchor: () => !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: the anchor control (and More) glow faintly
+      // MOOR: shown only by a free ball or a pier in the assisted moor's reach (v2/sim/moorAssist.js offer), while moored or alongside
+      // (it lets go) and while the crew brings her in (it stops them)
+      moor: { shown: () => { const MA = sea?.moorAssist, m = sea?.tackle?.mode; return !!MA && (MA.running || m === 'moored' || m === 'docked' || !!MA.offer().kind); },
+        lit: () => { const m = sea?.tackle?.mode; return m === 'moored' || m === 'docked' || !!sea?.moorAssist?.running; },
+        cue: () => !!sea?.moorAssist?.offer().ok, press: () => { sea?.actions.lines(); used(); } },
         moor: () => seaUi?.moor() ?? null,
         chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
            if (tg) { tg.shown = true; tg.pin(); } },
@@ -688,6 +694,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
       cue: { anchor: () => !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: the anchor control (and More) glow faintly
+      // MOOR: shown only by a free ball or a pier in the assisted moor's reach (v2/sim/moorAssist.js offer), while moored or alongside
+      // (it lets go) and while the crew brings her in (it stops them)
+      moor: { shown: () => { const MA = sea?.moorAssist, m = sea?.tackle?.mode; return !!MA && (MA.running || m === 'moored' || m === 'docked' || !!MA.offer().kind); },
+        lit: () => { const m = sea?.tackle?.mode; return m === 'moored' || m === 'docked' || !!sea?.moorAssist?.running; },
+        cue: () => !!sea?.moorAssist?.offer().ok, press: () => { sea?.actions.lines(); used(); } },
       pro: { on: () => pro, set: (v) => setPro(v, { user: true }) },
       chart: () => { const tg = chart?.chart?.toggle; if (tg) { tg.shown = true; tg.pin(); } },
       takeHelm: () => world.takeHelm?.() });
@@ -741,7 +752,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
     if (a.view) views.next();   // C: Chase → Helm → Action
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
-    else if (a.gybe) { e.preventDefault(); if (assist?.offer === 'gybe' || assist?.active) assist.press(); else hint.note?.('Bear away to gybe: the wind well aft.', null, null, { kind: 'helm.point' }); }   // G: the gybe (downwind only; never a tack)
     else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
     used();
   });

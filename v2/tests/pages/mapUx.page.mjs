@@ -71,7 +71,7 @@ const clickAt = async (page, p) => { if ((await lc(page)).card) { await page.key
 const cardState = (page) => lc(page).then((s) => s.card);
 const menuOpen = (page) => page.evaluate(() => window.__veliaLoading.state === 'menu' && !document.getElementById('lk-load').hasAttribute('data-off'));
 const openMenu = async (page) => {
-  await page.keyboard.press('KeyN');
+  await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial's pin (no N key on v2)
   await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; }, null, { timeout: 30000 });
   await wait(page, 900);
 };

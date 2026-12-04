@@ -8,7 +8,7 @@ import { createFocusStack, LAYER_ORDER, forBase, isField, ownsKey } from '../../
 const WASD = ['KeyW', 'KeyA', 'KeyS', 'KeyD'], ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 // the declared keys of each layer, as the game declares them (the doc's table)
 const LAYERS = {
-  boat: { at: 'base', modal: false, keys: [...WASD, ...ARROWS, 'Space', 'KeyG', 'Digit1', 'Digit2', 'KeyC', 'KeyP', 'KeyH', 'KeyN', 'KeyB', 'KeyT', 'Equal', 'Minus', 'KeyF', 'KeyR'] },
+  boat: { at: 'base', modal: false, keys: [...WASD, ...ARROWS, 'Space', 'KeyM', 'Digit1', 'Digit2', 'KeyC', 'KeyP', 'KeyH', 'KeyJ', 'KeyB', 'KeyT', 'Equal', 'Minus', 'KeyF', 'KeyR'] },
   binoculars: { modal: false, keys: [], esc: true },
   'chart-play': { modal: false, keys: ['Enter'], esc: true },
   switch: { modal: true, keys: ['Digit1', 'Digit2', ...ARROWS, 'Enter', 'Space', 'KeyT'], esc: true },
@@ -228,8 +228,8 @@ test('bug 3: the book over the chart: the arrows and W A S D turn the book, the 
   for (const c of [...ARROWS, ...WASD]) F.keydown(ev(c));
   assert.ok(log.every((r) => r[1] === 'book'), JSON.stringify(log));
   const p = build(['map', 'book']);
-  for (const c of [...ARROWS, ...WASD, 'Space', 'KeyG']) p.F.keydown(ev(c));
-  assert.ok(p.log.every((r) => r[1] === 'book'), 'in play too; Space and G are swallowed, the boat never tacks under the book');
+  for (const c of [...ARROWS, ...WASD, 'Space', 'KeyM']) p.F.keydown(ev(c));
+  assert.ok(p.log.every((r) => r[1] === 'book'), 'in play too; Space and M are swallowed, the boat never tacks or moors under the book');
 });
 test('bug 4: Esc reaches exactly one layer, from the top', () => {
   const { F, log } = build(['binoculars', 'menu', 'book']);

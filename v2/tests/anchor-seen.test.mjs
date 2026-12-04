@@ -2,7 +2,8 @@
 // on v2's boat, v2/sim/anchorages.js on the planner's depth grid. Too fast, the crew stops her and it goes; too deep, the skipper
 // names the nearest charted anchorage, really 3–20 m deep; the chart's anchorages are 3–20 m and the baked file is a fresh bake;
 // the splash where the anchor meets the water and the break-out on the way up; the Boat view's ease toward the bow (Calm camera
-// too), handed back only by the player's own look (a drag or the wheel through the follow camera, never a click or a key); "Anchor's holding." once the chain is taut and still, "We're dragging" once it moves after that.
+// too), ended at the splash and handed back at once by the player's own look or a hand on the helm (a drag, the wheel, a steering
+// key; never a click or another key); "Anchor's holding." once the chain is taut and still, "We're dragging" once it moves after that.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -118,54 +119,70 @@ test('the splash where the anchor meets the water, the break-out with drips on t
   assert.ok(up.some((e) => e.kind === 'break'), `the anchor breaks the surface: ${up.map((e) => e.kind).join(',')}`);
 });
 
-test('the Boat view eases toward the bow and stays there while she lies to it; back on the player\'s own look or after the weighing', () => {
+test('the Boat view eases toward the bow for the drop and back from the splash; a hand on the camera or the helm takes it back at once', () => {
   const pose = () => ({ pos: [0, 4, 14], target: [0, 1, -10], fov: 50, near: 0.5 });
   const look = (sea) => sea.camera(1 / 60, pose());
   const dirTo = (q) => { const d = [q.target[0] - q.pos[0], q.target[1] - q.pos[1], q.target[2] - q.pos[2]], n = Math.hypot(...d); return d.map((v) => v / n); };
   {
     const { B, sea, run } = boat({ wind: { kn: 6, from: 0 }, heading: 0 });
     B.viewOf = () => 'follow';
-    globalThis.matchMedia = (q) => ({ matches: /reduce/.test(q) });   // Reduce Motion: the bow look still runs (owner 2026-11-18: "I did not see the camera move")
-    sea.actions.anchor(); run(5, () => { look(sea); });
-    const c = look(sea), p0 = pose();
-    assert.ok(sea.bowLook, 'the bow look runs');
-    assert.ok(dirTo(c)[1] < dirTo(p0)[1] - 0.02, 'it looks down toward the bow');
-    assert.ok(Math.abs(c.fov - 50) < 1e-9, 'no zoom, no shake: one smooth blend');
-    // it stays: 40 s at anchor, the camera still at the bow (the wide arrival shot never takes over)
-    run(40, () => { look(sea); });
-    assert.ok(sea.bowLook && dirTo(look(sea))[1] < dirTo(p0)[1] - 0.02, 'still at the bow while she lies to it');
-    assert.equal(sea.arrival, null, 'no wide shot');
-    // a key or a click (sea.touched: the page's keydown and pointerdown) is not a look: it stays
-    sea.touched(); run(0.5, () => { look(sea); });
-    assert.ok(sea.bowLook && sea.bowLook.out == null, 'a key or a click is not a hand on the camera: it stays');
-    // the follow camera with no hands on it: still no look
-    B.camera(1 / 60); run(0.5, () => { look(sea); });
-    assert.ok(sea.bowLook && sea.bowLook.out == null, 'the follow camera alone hands nothing back');
-    // a drag on the view (the follow camera's orbit): eased back over 6 s, a little longer where the 14°/s cap holds the ease's clock
-    B.input({ orbit: [0.02, 0] }); B.camera(1 / 60); run(14, () => { look(sea); });
-    assert.deepEqual(look(sea), pose(), 'back to the Boat view after a drag on the view');
-    assert.equal(sea.bowLook, null);
+    globalThis.matchMedia = (q) => ({ matches: /reduce/.test(q) });   // Reduce Motion: the bow look still runs
+    sea.actions.anchor();
+    let splashAt = null, outAt = null;
+    run(3, (s) => { look(sea); for (const e of sea.drain()) if (e.kind === 'splash') splashAt = s; if (sea.bowLook?.out != null && outAt == null) outAt = s; });
+    assert.ok(splashAt != null, 'the anchor reached the water');
+    assert.ok(outAt != null && Math.abs(outAt - splashAt) < 0.05, `the shot ends at the splash (the ease back from ${outAt?.toFixed(2)} s, the splash at ${splashAt?.toFixed(2)} s)`);
+    run(0, () => {});
+    // back within the splash's ease (the turn cap may hold its clock a little): never held at anchor
+    run(ANCHORING.bow.splashOutS + 6, () => { look(sea); return sea.bowLook == null; });
+    assert.equal(sea.bowLook, null, 'back to the Boat view after the splash');
+    run(30, () => { look(sea); });
+    assert.equal(sea.bowLook, null, 'not held while she lies to it');
+    assert.deepEqual(look(sea), pose(), 'the Boat view\'s own pose');
+    assert.equal(sea.arrival, null, 'no wide shot either');
     delete globalThis.matchMedia;
   }
   {
-    // the wheel's zoom on the view is a look too
-    const { B, sea, run } = boat({ wind: { kn: 6, from: 0 }, heading: 0 });
+    // under way: the crew stops her first (the look runs); a key or a click is not a hand on the camera, a drag is: it yields at once
+    const { B, sea, run } = boat({ wind: { kn: 6, from: 0 }, heading: 0, speed: 2.6 });
     B.viewOf = () => 'follow';
-    sea.actions.anchor(); run(8, () => { look(sea); });
-    assert.ok(sea.bowLook);
-    B.input({ zoom: 1.1 }); B.camera(1 / 60); run(1, () => { look(sea); });
-    assert.ok(sea.bowLook?.out != null, 'the wheel on the view: easing back');
+    sea.actions.anchor(); run(3, () => { look(sea); });
+    assert.ok(sea.stopping && sea.bowLook, 'the look runs while the crew stops her');
+    const before = dirTo(look(sea));
+    assert.ok(before[1] < dirTo(pose())[1] - 0.02, 'it looks down toward the bow');
+    sea.touched(); run(0.5, () => { look(sea); });
+    assert.ok(sea.bowLook && !sea.bowLook.yielding && sea.bowLook.out == null, 'a key or a click is not a hand on the camera');
+    B.camera(1 / 60); run(0.5, () => { look(sea); });
+    assert.ok(sea.bowLook && !sea.bowLook.yielding, 'the follow camera alone hands nothing back');
+    const k0 = sea.bowLook.k;
+    B.input({ orbit: [0.02, 0] }); B.camera(1 / 60); B.input({ orbit: null });
+    const f1 = look(sea), f2 = look(sea);
+    assert.ok(sea.bowLook?.yielding, 'within a frame the bow look is letting go');
+    assert.ok(sea.bowLook.k < k0 * 0.92, `within 2 frames the bow's share is down (${k0.toFixed(2)} to ${sea.bowLook.k.toFixed(2)})`);
+    assert.ok(dirTo(f2)[1] > dirTo(f1)[1], 'the view swings back toward the Boat view\'s, frame by frame');
+    run(ANCHORING.bow.yieldS + 0.05, () => { look(sea); });
+    assert.equal(sea.bowLook, null, `gone within ${ANCHORING.bow.yieldS} s`);
+    assert.deepEqual(look(sea), pose(), 'the Boat view\'s own pose');
+    // it does not come back at the splash: the drop goes on, the camera stays the player's
+    run(10, () => { look(sea); });
+    assert.equal(sea.bowLook, null, 'no second shot at the let-go');
   }
-  // after the weighing: it holds through the weighing shot, then eases back
+  for (const [what, hand] of [['a steering key', (B) => B.input({ steer: 1 })], ['the wheel\'s zoom on the view', (B) => B.input({ zoom: 1.1 })]]) {
+    const { B, sea, run } = boat({ wind: { kn: 6, from: 0 }, heading: 0, speed: 2.6 });
+    B.viewOf = () => 'follow';
+    sea.actions.anchor(); run(3, () => { look(sea); });
+    assert.ok(sea.bowLook && !sea.bowLook.yielding);
+    hand(B); B.camera(1 / 60); look(sea); look(sea);
+    assert.ok(sea.bowLook?.yielding, `${what}: lets go within 2 frames`);
+    B.input({ steer: 0, zoom: 0 });
+  }
+  // the weighing starts no shot of its own
   const { B, sea, run } = boat({ wind: { kn: 6, from: 0 }, heading: 0 });
   B.viewOf = () => 'follow';
   sea.actions.anchor(); run(30, () => { look(sea); });
   sea.actions.anchor();
   run(10, () => { look(sea); });
-  assert.ok(sea.bowLook, 'the weighing in view');
-  run(120, () => { look(sea); return sea.bowLook == null; });
-  assert.equal(sea.tackle.state.anchor.phase, 'stowed');
-  assert.deepEqual(look(sea), pose(), 'back after the anchor is up');
+  assert.equal(sea.bowLook, null, 'no camera move for the weighing');
 });
 
 test('"Anchor\'s holding." once the chain is taut and still; "We\'re dragging" when it moves after that', () => {
@@ -323,7 +340,6 @@ function bowRun(fps, secs = 60, { speed = 2.6, kn = 10 } = {}) {
   let prev = null, bowSeen = false;
   for (let i = 0; i < secs * fps; i++) {
     B.step(dt, { steer: 0, pull: 0 }, dt);
-    if (i === Math.round(40 * fps)) sea.looked();   // the player's hand on the view at 40 s: eased back
     const c = sea.camera(dt, followPose(B.state)), d = dirOf(c);
     bowSeen ||= !!sea.bowLook;
     if (prev) rates.push(angDeg(prev, d) / dt);
@@ -342,7 +358,7 @@ test('the bow camera is slow and smooth: the view turns at most 15°/s, no jolt,
   let jerk = 0;
   for (let i = 1; i < a.rates.length; i++) jerk = Math.max(jerk, Math.abs(a.rates[i] - a.rates[i - 1]) * 60);
   assert.ok(jerk <= 40, `the turn rate changes at most ${jerk.toFixed(1)}°/s²`);
-  assert.equal(a.sea.bowLook, null, 'back to the Boat view after the hand on the view');
+  assert.equal(a.sea.bowLook, null, 'back to the Boat view after the splash');
   // framerate-independent: the pose at the same moment within a few cm and a fraction of a degree
   const b = bowRun(30, 12, { speed: 0, kn: 3 }), c = bowRun(144, 12, { speed: 0, kn: 3 });   // from rest: the boat's own path the same at both rates
   for (const T of [2, 5, 8, 11]) {

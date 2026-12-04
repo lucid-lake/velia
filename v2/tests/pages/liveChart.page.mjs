@@ -33,7 +33,7 @@ await page.waitForTimeout(1000);
 
 const lc = (f) => page.evaluate(f);
 const st = () => lc(() => window.__velia.m4.ui.services.get('liveChart')?.state ?? null);
-await page.keyboard.press('KeyN');   // N opens the menu: the same screen (Phase 2b); the chart takes the keys once it is focused
+await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial opens the menu: the same screen; the chart takes the keys once it is focused
 await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.ground !== 'none' && l.state.mode === 'play'; }, null, { timeout: 30000 });
 await page.focus('.lk-livechart');
 await page.waitForTimeout(400);

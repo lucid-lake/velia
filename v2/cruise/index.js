@@ -175,7 +175,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     dock = createToolDock({ ready: () => !loadingUp() && on, hidden: () => true });   // the passenger's gear (the Locker's rows; v1's dock shows no row of its own here)
     const tools = () => m4?.captain ?? null, log = () => u.services.get('logbook') ?? null, chart = () => u.chart?.chart ?? null;
     dock.register({ id: 'camera', key: 'C', name: 'next camera', icon: VIEW_ICONS.cinematic, order: 5, action: () => V.choose(nextCamera(V.choice, 1)) });
-    dock.register({ id: 'chart', key: 'N', name: 'chart', icon: ICONS.chart, order: 10, visible: () => !!chart(), action: () => { const t = chart()?.toggle; if (t) { t.shown = true; t.pinned ? t.unpin() : t.pin(); } } });
+    dock.register({ id: 'chart', key: '', name: 'chart', icon: ICONS.chart, order: 10, visible: () => !!chart(), action: () => { const t = chart()?.toggle; if (t) { t.shown = true; t.pinned ? t.unpin() : t.pin(); } } });
     dock.register({ id: 'logbook', key: '', name: 'logbook', icon: ICONS.logbook, order: 20, visible: () => !!log(), action: () => { const l = log()?.logbook; if (l) (l.isOpen ? l.close?.() : l.open?.()); } });
     dock.register({ id: 'binoculars', key: 'B', name: 'binoculars', icon: ICONS.binoculars ?? ICONS.pro, order: 40, visible: () => !!tools(), action: () => { const T = tools(); T?.setLatch(!T.latched); } });
     // no 'radio' tool: the VHF speaks by itself (owner, 2026-11-27)

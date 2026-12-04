@@ -35,12 +35,12 @@ test('every key cap named is one of its key-map row\'s caps (v2/ui/keyMap.js)', 
     assert.ok(r, `a key-map row "${row}"`);
     assert.ok(r.k.includes(k), `"${k}" is a cap of ${row} (${r.k.join(' ')})`);
   }
-  // the keys the owner named: the chart N, the menu Esc, steering A D, the turn Space, anchor J (the lean set: no ` and no K any more)
+  // the keys the owner named: the menu Esc, steering A D, the turn Space, anchor J, moor M (the lean set: no `, K, G or N)
   const named = new Set(caps.map((c) => `${c.row}:${c.k}`));
-  for (const want of ['chart:N', 'menu:Esc', 'steer:A', 'steer:D', 'tack:Space', 'anchor:J', 'sheets:W', 'sheets:S', 'fold:H']) assert.ok(named.has(want), want);
+  for (const want of ['moor:M', 'menu:Esc', 'steer:A', 'steer:D', 'tack:Space', 'anchor:J', 'sheets:W', 'sheets:S', 'fold:H']) assert.ok(named.has(want), want);
   // NAV has no key: the chapters never draw one for it; none for a key that went
   assert.ok(!caps.some((c) => c.row === 'auto'), 'no cap for NAV');
-  assert.ok(!caps.some((c) => ['K', 'G', 'U', 'L', 'O', 'M', '`', '1', '2', '3', '4', '?'].includes(c.k)), 'no cap for a removed key');
+  assert.ok(!caps.some((c) => ['K', 'G', 'N', 'U', 'L', 'O', '`', '1', '2', '3', '4', '?'].includes(c.k)), 'no cap for a removed key');
   const all = text(tutorialsHtml());
   assert.doesNotMatch(all, /hold H|Hold H|press K|\[K\]/, 'no hold-H list, no reef key');
   assert.ok(all.includes('NAV takes her there.') && !all.includes('Set as target'), 'Sail here, one step (owner, 2026-12-01)');
@@ -48,7 +48,7 @@ test('every key cap named is one of its key-map row\'s caps (v2/ui/keyMap.js)', 
 
 test('a cap that is not in the key map cannot be written', async () => {
   const { CHAPTERS: C, tutorialsHtml: render } = await import('../ui/tutorials.js');
-  assert.throws(() => render([{ ...C[0], lines: ['Press {key:chart:M}.'] }]), /not a cap of key-map row "chart"/);
+  assert.throws(() => render([{ ...C[0], lines: ['Press {key:moor:N}.'] }]), /not a cap of key-map row "moor"/);
   assert.throws(() => render([{ ...C[0], lines: ['Press {key:nope}.'] }]), /no key-map row/);
 });
 

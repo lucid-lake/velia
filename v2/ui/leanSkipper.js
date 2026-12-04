@@ -46,6 +46,10 @@ export const LEAN_CLASS = Object.freeze({
   // "Rounding up to anchor…", "Anchor's up." and the anchorage tap's "… the mark is set." are statuses
   'sea.holding': TIP, 'sea.rounding': CHAT, 'sea.up': CHAT, 'sea.anchorage': CHAT,
   // the control hints (v2/ui/controlHints.js, 2026-11-28): the switch to flip now, a tip that may come back (LEAN_REPEAT) as the situation returns
+  // the assisted moor (v2/sim/moorAssist.js, v2/ui/seamanship.js MOOR_NOTES): MOOR refused, with what to do, at once; the crew's word
+  // as they bring her in; her given back (something in the way, or she would not come up to it)
+  'sea.moorFar': MUST, 'sea.moorFast': MUST, 'sea.moorBlocked': MUST, 'sea.moorRace': MUST, 'sea.moorMode': MUST, 'sea.moorHeld': MUST,
+  'sea.moorBall': CREW, 'sea.moorPier': CREW, 'sea.moorStopped': MUST, 'sea.moorMiss': MUST,
   'sea.moorHint': TIP, 'sea.pierHint': TIP, 'sea.anchorHint': TIP, 'sea.sailsHint': TIP, 'sea.engineHint': TIP,
   // a knockdown on its way (v2/main.js kdSay, v2/sim/knockdownGame.js: "Overpowered — ease the sails or reef"); once she is over the
   // row is hushed (notes only) until Start again, and the end card is its own UI, not a line

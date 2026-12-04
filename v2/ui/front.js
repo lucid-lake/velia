@@ -71,7 +71,7 @@ export function logLinks(getUi) {
   const chart = () => getUi()?.services.get('chart')?.chart?.toggle ?? null;   // mounted once the terrain has streamed
   return {
     go: { logbook: () => log()?.logbook?.open(), chart: () => { const ms = getUi()?.services.get('mapScreen'); if (ms) { ms.showAll(); return; } if (document.documentElement?.classList?.contains?.('lk-livechart-on')) { let k = 0; const wait = () => { const m = getUi()?.services.get('mapScreen'); if (m) m.showAll(); else if (++k < 40) setTimeout(wait, 250); }; wait(); return; }   // the map screen: CHART shows the whole bay at the entrance, the boat in the menu
- let n = 0; const open = () => { const tg = chart(); if (tg) { tg.shown = true; if (tg.pinned) tg.unpin(); else tg.pin(); } else if (++n < 40) setTimeout(open, 250); }; open(); } },   // the chart mounts once the terrain has streamed: wait up to 10 s   // CHART: the top bar's Chart button and the N key (sail.js)
+ let n = 0; const open = () => { const tg = chart(); if (tg) { tg.shown = true; if (tg.pinned) tg.unpin(); else tg.pin(); } else if (++n < 40) setTimeout(open, 250); }; open(); } },   // the chart mounts once the terrain has streamed: wait up to 10 s   // CHART: the top bar's Chart button (sail.js)
     can: { logbook: () => !!log(), chart: () => true, wind: () => !!getUi(), assists: () => !!getUi() },
   };
 }
