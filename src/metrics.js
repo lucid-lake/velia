@@ -10,6 +10,8 @@
 //   createMetrics({ env, send, ... })  the pure core (tests/metrics.test.mjs)
 
 import { toFlags } from './sim/core/flags.js';
+import { browserFamily, pageOf, BROWSERS, PAGES } from './browserFamily.js';
+export { BROWSERS, PAGES };
 const ENDPOINT = '/api/e';
 export const LIMITS = { bodyBytes: 4096, batch: 20, queue: 40, flushMs: 5000, str: 120, file: 80, steps: 200 };
 // event -> the props it may carry (the server drops the rest). Every field is a coarse label or a number: no ids, no text the player typed.
@@ -64,6 +66,8 @@ export function tracking(env = {}) {
   return !/^(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|.*\.local$)/.test(env.hostname ?? '');
 }
 
+// Every event also carries `browser` (a coarse family: BROWSERS) and `page` (v2 | classic), added by track() from the env, never from a
+// caller's props: reporting only, so the failures can be told apart (people or crawlers). Nothing in the game may read them.
 export function createMetrics({ env = {}, send = null, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = clearTimeout } = {}) {
   const on = tracking(env) && typeof send === 'function';
   let queue = [], timer = null, jsErrors = 0;
@@ -90,6 +94,8 @@ export function createMetrics({ env = {}, send = null, now = () => Date.now(), s
       else if (typeof v === 'boolean') p[k] = v;
       else p[k] = k === 'file' ? fileOf(v) : clean(v, k === 'steps' ? LIMITS.steps : LIMITS.str);
     }
+    if (BROWSERS.includes(env.browser)) p.browser = env.browser;
+    if (PAGES.includes(env.page)) p.page = env.page;
     queue.push({ n: name, p });
     if (queue.length > LIMITS.queue) queue.shift();
     if (URGENT.has(name) || queue.length >= LIMITS.batch) flush();
@@ -158,7 +164,7 @@ export function startMetrics({ g = globalThis } = {}) {
     g.fetch?.(url, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {});
   };
   M = createMetrics({
-    env: { search: g.location?.search, hostname: g.location?.hostname, webdriver: !!nav.webdriver, dnt: nav.doNotTrack ?? g.doNotTrack ?? nav.msDoNotTrack, gpc: nav.globalPrivacyControl === true },
+    env: { browser: browserFamily(nav), page: pageOf(g.location?.pathname), search: g.location?.search, hostname: g.location?.hostname, webdriver: !!nav.webdriver, dnt: nav.doNotTrack ?? g.doNotTrack ?? nav.msDoNotTrack, gpc: nav.globalPrivacyControl === true },
     send,
   });
   if (!M.enabled) return M;
