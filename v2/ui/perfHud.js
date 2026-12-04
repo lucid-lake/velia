@@ -1,39 +1,31 @@
-// The performance stats panel (2026-11-25): a small glass plate at the top-right, desktop only, while the cockpit is up in Sail and
-// Regatta, so the player notices a slow frame as it happens. Calm, not shouting: the top bar's glass, cream ink, tabular numbers,
-// six short lines. It follows ui/cockpitUp.js: hidden when the cockpit is folded (the tab, H), in Clear and Instruments, in Cruise,
-// as Tessie, under a menu or a page; the helm view keeps it. Never on a tablet or a phone (src/core/features.js perfHud).
-//   FPS      60 fps · 16.7 ms        the frames over the last second, and their mean interval
-//   Worst    24.1 ms                 the longest frame interval of the last 5 s
-//   Quality  L1 · 0.85×              the ladder's level and the governor's render scale (engine/quality.js, engine/governor.js)
-//   Draws    312 · 4.4M tri · 86 pl  the last frame's draw calls and triangles (engine/frame.js counters), the pipelines built
-//   Memory   412 MB                  the GPU memory v2 asked for (engine/device.js tallyMemory: an estimate, the swap chain aside)
-//   GPU      Apple metal-3           the adapter (its description, else vendor and architecture), short
-//   GPU time 2.6 ms                  only with ?diag (the GPU timer stays a diag and bench tool: v2/notes/perf.md)
-// Colour (2026-11-25): each line is cream (normal), amber (watch) or a soft coral (a problem), by PERF_LEVELS below; an amber or
-// coral value carries a small ▲ before it (colour-blind safe). A colour changes only once the new level has held for 1 s (no
-// flicker at a threshold); never flashing.
-// Cost: the frame feeds a fixed ring of 250 ms buckets (no allocation); the text is rebuilt 3 times a second, and only while shown.
-// The performance stats: a dev tool, off unless ?perfhud=1 shows it for one load (?perfhud=0 never; no Setup row, no stored choice). Off in a
-// capture, a ?filmui film, a ?shot and an automated browser unless ?perfhud=1 (the goldens never see it). A small × in the plate's
-// top-right corner closes it for this load. It sits in its own gutter right of the numbers.
-//   const hud = createPerfHud({ read, shown, diag, onClose })   hud.tick(now, dtMs) each drawn frame; hud.state; hud.el; hud.dispose()
-export const PERF_HUD = Object.freeze({
+// The system stats: the numbers the stats button (ui/keyHelp.js, above the keys panel's H button) shows in the keys panel's place and
+// glass, as rows like the keys panel's (the label on the left, the value on the right in a cap). Desktop only, where the keys panel is
+// (src/core/features.js keyHelp); no key. Calm, not shouting: cream ink, tabular numbers.
+//   FPS        60                the frames over the last second
+//   Frame      16.7 ms           their mean interval
+//   Worst      24.1 ms           the longest frame interval of the last 5 s
+//   GPU time   2.6 ms            the GPU timer's last frame, where the device has timestamps
+//   Quality    L1 · 0.85×        the ladder's level and the governor's render scale (engine/quality.js, engine/governor.js)
+//   Draws      312               the last frame's draw calls (engine/frame.js counters)
+//   Triangles  4.4M              its triangles
+//   Memory     412 MB            the GPU memory v2 asked for (engine/device.js tallyMemory: an estimate, the swap chain aside)
+//   Device     Apple metal-3     the adapter (its description, else vendor and architecture), short
+// Colour: each value is cream (normal), amber (watch) or a soft coral (a problem), by PERF_LEVELS below; an amber or coral value
+// carries a small ▲ before it (colour-blind safe). A colour changes only once the new level has held for 1 s (no flicker at a
+// threshold); never flashing.
+// Cost: nothing while the panel is closed (no meter, no read, no paint). Open: the frame feeds a fixed ring of 250 ms buckets (no
+// allocation) and the text is rebuilt 3 times a second, each cell written only on a change.
+//   const hud = createPerfHud({ read })   hud.el (the rows: a <dl> the keys panel's stats plate holds); hud.show(on) (the keys panel);
+//   hud.tick(now, dtMs) each drawn frame (returns at once while closed); hud.shown; hud.state; hud.dispose()
+const PERF_HUD = Object.freeze({
   hz: 3,            // text updates a second (2-4 asked)
   bucketMs: 250,    // the ring's bucket
   buckets: 20,      // 20 × 250 ms: the worst frame's 5 s
   fpsBuckets: 4,    // the last 4 closed buckets: about 1 s for the FPS
-  holdMs: 1000,     // a line's colour changes only once its new level has held this long (hysteresis)
-  top: 14,          // px: the top bar's own top (its island stands at 14 px at 1280 x 720)
-  widthEm: 16.8,    // the plate's fixed width (it never breathes as the digits change), the × gutter aside
-  closePx: 24,      // the ×'s hit area (a desktop pointer: 24 px or more); its gutter right of the numbers
-  edge: 16,         // px from the right edge (the page's side gutter)
+  holdMs: 1000,     // a value's colour changes only once its new level has held this long (hysteresis)
   adapterMax: 22,   // characters of the adapter's name
 });
 
-// whether the page may show it at all: the policy (desktop, not a capture) and ?perfhud=1; no setting, off otherwise
-export function perfHudAllowed({ policy = false, flag = null } = {}) {
-  return !!policy && flag === '1';
-}
 // the frame meter: fixed buckets of 250 ms (frames, the intervals' sum, the longest); no allocation in feed()
 export function createFrameMeter({ bucketMs = PERF_HUD.bucketMs, buckets = PERF_HUD.buckets } = {}) {
   const n = new Uint16Array(buckets), sum = new Float64Array(buckets), max = new Float32Array(buckets);
@@ -79,20 +71,21 @@ export const PERF_LEVELS = Object.freeze({
   tris: { amber: 6e6, coral: 10e6 },
   pipeSettleMs: 10000, pipeWarnMs: 5000,     // a pipeline built after the count held 10 s (the load's done): amber for 5 s (a stall)
   mb: { amber: 1536, coral: 2560 },          // GPU memory, MB (1.5 GB, 2.5 GB)
-  gpuMs: { amber: 1000 / 60, coral: 33 },    // GPU time (?diag only)
+  gpuMs: { amber: 1000 / 60, coral: 33 },    // GPU time (where the device has the timer)
 });
 const over = (v, t) => (v > t.coral ? 2 : v > t.amber ? 1 : 0);
-// the raw level of each line (pure): n as perfLines' plus pinned (the player or the URL holds the level: not the governor's) and
-// pipeLate (a pipeline built after the load settled, within the last 5 s)
+// the rows, in order (GPU time only where the device has the timer)
+export const PERF_ROWS = Object.freeze([['fps', 'FPS'], ['frame', 'Frame'], ['worst', 'Worst'], ['gpu', 'GPU time'], ['quality', 'Quality'],
+  ['draws', 'Draws'], ['tris', 'Triangles'], ['memory', 'Memory'], ['device', 'Device']]);
+// the raw level of each row, by PERF_ROWS' order (pure): n as perfLines' plus pinned (the player or the URL holds the level: not the
+// governor's) and pipeLate (a pipeline built after the load settled, within the last 5 s: the draws' amber)
 export function perfLevels(n, T = PERF_LEVELS) {
   const fps = !(n.fps > 0) ? 0 : n.fps < T.fps.coral ? 2 : n.fps < T.fps.amber ? 1 : 0;
   const q = n.level >= 3 || n.scale < T.scale.coral ? 2 : n.scale < 0.995 || (!n.pinned && n.level > 0) ? 1 : 0;
-  const d = Math.max(over(n.draws, T.draws), over(n.tris, T.tris), n.pipeLate ? 1 : 0);
-  const out = [fps, over(n.worst, T.worstMs), q, d, over(n.mb, T.mb), 0];
-  if (Number.isFinite(n.gpuMs)) out.push(over(n.gpuMs, T.gpuMs));
-  return out;
+  const gpu = Number.isFinite(n.gpuMs) ? over(n.gpuMs, T.gpuMs) : 0;
+  return [fps, fps, over(n.worst, T.worstMs), gpu, q, Math.max(over(n.draws, T.draws), n.pipeLate ? 1 : 0), over(n.tris, T.tris), over(n.mb, T.mb), 0];
 }
-// the colour's hysteresis: a line shows a new level only after the raw level has held it holdMs (pure state, no allocation)
+// the colour's hysteresis: a row shows a new level only after the raw level has held it holdMs (pure state, no allocation)
 export function createLevelHold(rows, holdMs = PERF_HUD.holdMs) {
   const shown = new Int8Array(rows).fill(-1), pend = new Int8Array(rows), since = new Float64Array(rows);
   return {
@@ -122,91 +115,68 @@ export function createPipeWatch({ settleMs = PERF_LEVELS.pipeSettleMs, warnMs = 
   };
 }
 const big = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `${Math.round(x / 1e3)}k` : String(Math.round(x)));
-// the lines as [label, value, level]: pure (the tests read it). n: { fps, ms, worst, level, scale, draws, tris, pipes, mb, adapter,
-// gpuMs, pinned, pipeLate }; levels: the shown levels (after the hold), else the raw ones. An amber or coral value starts with "▲ "
+// the rows as [label, value, level]: pure (the tests read it). n: { fps, ms, worst, level, scale, draws, tris, pipes, mb, adapter,
+// gpuMs, pinned, pipeLate }; levels: the shown levels by PERF_ROWS' order (after the hold), else the raw ones. An amber or coral value
+// starts with "▲ "
 export const MARK = '▲ ';
 export function perfLines(n, levels = perfLevels(n)) {
-  const out = [
-    ['FPS', `${Math.round(n.fps)} fps · ${n.ms.toFixed(1)} ms`],
-    ['Worst', `${n.worst.toFixed(1)} ms`],
-    ['Quality', `L${n.level} · ${n.scale.toFixed(2)}×`],
-    ['Draws', `${n.draws} · ${big(n.tris)} tri · ${n.pipes} pl`],
-    ['Memory', `${Math.round(n.mb)} MB`],
-    ['GPU', n.adapter],
-  ];
-  if (Number.isFinite(n.gpuMs)) out.push(['GPU time', `${n.gpuMs.toFixed(1)} ms`]);
-  for (let i = 0; i < out.length; i++) { const lv = levels[i] ?? 0; out[i].push(lv); if (lv > 0) out[i][1] = MARK + out[i][1]; }
+  const value = { fps: String(Math.round(n.fps)), frame: `${n.ms.toFixed(1)} ms`, worst: `${n.worst.toFixed(1)} ms`,
+    gpu: Number.isFinite(n.gpuMs) ? `${n.gpuMs.toFixed(1)} ms` : null, quality: `L${n.level} · ${n.scale.toFixed(2)}×`,
+    draws: String(n.draws), tris: big(n.tris), memory: `${Math.round(n.mb)} MB`, device: n.adapter };
+  const out = [];
+  PERF_ROWS.forEach(([id, label], i) => { const v = value[id]; if (v == null) return; const lv = levels[i] ?? 0; out.push([label, lv > 0 ? MARK + v : v, lv]); });
   return out;
 }
 
-const CSS = `
-.lk-perf{position:fixed;top:${PERF_HUD.top}px;right:calc(${PERF_HUD.edge}px + var(--lk-sar,0px));z-index:var(--lk-z-hud,10);pointer-events:none;user-select:none;
-  display:grid;grid-template-columns:auto minmax(0,1fr);width:calc(${PERF_HUD.widthEm}em + ${PERF_HUD.closePx}px);column-gap:.7em;row-gap:.05em;padding:.5em calc(.8em + ${PERF_HUD.closePx}px - 6px) .5em .8em;box-sizing:border-box;
-  font:var(--lk-regular,400) var(--lk-fs-caption,15px)/1.25 var(--lk-ui,sans-serif);font-variant-numeric:tabular-nums;letter-spacing:.01em;
-  color:var(--lk-ink,rgb(244 244 242 / .94));background:var(--lk-glass,rgb(28 35 64 / .8));-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);
-  border:var(--lk-line,1px) solid var(--lk-glass-edge,rgb(244 244 242 / .25));border-radius:var(--lk-glass-r,14px);box-shadow:var(--lk-glass-shadow);
-  transition:opacity .3s linear,visibility 0s}
-.lk-perf.gone{opacity:0;visibility:hidden;transition:opacity .3s linear,visibility 0s linear .3s}
-.lk-perf .k{color:rgb(var(--lk-cream,244 244 242) / .8)}
-.lk-perf .v{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lk-perf .v.amber{color:rgb(var(--lk-amber,247 192 96))}
-.lk-perf .v.coral{color:rgb(240 140 120)}   /* a soft coral: a muted red, never the port red or an alarm */
-.lk-perf button.x{all:unset;position:absolute;top:3px;right:3px;width:${PERF_HUD.closePx}px;height:${PERF_HUD.closePx}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
-  border-radius:6px;cursor:pointer;pointer-events:auto;color:rgb(var(--lk-cream,244 244 242) / .7);transition:background-color .15s linear,color .15s linear}
-.lk-perf.gone button.x{pointer-events:none}
-.lk-perf button.x svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;fill:none}
-.lk-perf button.x:is(:hover,:focus-visible){color:rgb(var(--lk-cream,244 244 242) / .95);background:rgb(var(--lk-cream,244 244 242) / .12)}
-.lk-perf button.x:focus-visible{outline:2px solid rgb(var(--lk-amber,232 168 56) / .9);outline-offset:0}
-@media (prefers-reduced-motion:reduce){.lk-perf,.lk-perf.gone,.lk-perf button.x{transition:none}}
-`;
-
-// read(): the live numbers (main.js), called only when the text is due; shown(): this frame's rule (cheap: booleans)
-export function createPerfHud({ read, shown = () => false, onClose = () => {}, diag = false, hz = PERF_HUD.hz, doc = globalThis.document, clock = () => performance.now() } = {}) {
-  if (!doc.getElementById('lk-perf-css')) { const st = doc.createElement('style'); st.id = 'lk-perf-css'; st.textContent = CSS; doc.head.appendChild(st); }
-  const el = doc.createElement('div');
-  el.className = 'lk-perf gone'; el.dataset.perf = '';
-  const rows = diag ? 7 : 6, ks = [], vs = [];
-  for (let r = 0; r < rows; r++) { const k = doc.createElement('span'), v = doc.createElement('span'); k.className = 'k'; v.className = 'v'; k.setAttribute('aria-hidden', 'true'); v.setAttribute('aria-hidden', 'true'); el.append(k, v); ks.push(k); vs.push(v); }
-  // the ×: closes the panel (the caller stores it as Setup's off); its own gutter, never over a number
-  const x = doc.createElement('button');
-  x.type = 'button'; x.className = 'x'; x.setAttribute('aria-label', 'Close performance stats');
-  x.innerHTML = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5"/></svg>';
-  x.addEventListener('pointerdown', (e) => e.stopPropagation());
-  x.addEventListener('click', (e) => { e.stopPropagation(); x.blur?.(); onClose(); });
-  el.appendChild(x);
-  doc.body.appendChild(el);
-  const meter = createFrameMeter();
-  const every = 1000 / hz;
-  const hold = createLevelHold(rows), pipes = createPipeWatch(), CLS = ['', 'amber', 'coral'];
-  let on = false, due = 0, paints = 0, ticks = 0, costMs = 0, paintMs = 0, last = null;
+// read(): the live numbers (main.js), called only when the text is due, and only while the panel is open
+export function createPerfHud({ read, hz = PERF_HUD.hz, doc = globalThis.document, clock = () => performance.now() } = {}) {
+  const el = doc.createElement('dl');
+  el.className = 'lk-stats-rows'; el.dataset.perf = '';
+  const every = 1000 / hz, CLS = ['', 'amber', 'coral'], cells = [];
+  let on = false, meter = null, hold = null, pipes = null, due = 0, paints = 0, ticks = 0, costMs = 0, paintMs = 0, last = null;
+  // a row each line: the label, and the value in a cap; built again only when the count changes (the GPU timer's row comes or goes)
+  function rows(k) {
+    if (cells.length === k) return;
+    el.textContent = ''; cells.length = 0;
+    for (let r = 0; r < k; r++) {
+      const dt = doc.createElement('dt'), dd = doc.createElement('dd'), v = doc.createElement('kbd');
+      dd.appendChild(v); el.append(dt, dd); cells.push({ dt, v });
+    }
+  }
   function paint(now) {
     const n = read(); const m = meter.read(now);
     n.fps = m.fps; n.ms = m.ms; n.worst = m.worst;
     n.pipeLate = pipes.feed(now, n.pipes);
     const lines = perfLines(n, hold.step(now, perfLevels(n)));
-    for (let r = 0; r < rows; r++) {
-      const L = lines[r];
-      const kt = L ? L[0] : '', vt = L ? L[1] : '', c = CLS[L?.[2] ?? 0];
-      if (ks[r].textContent !== kt) ks[r].textContent = kt;
-      if (vs[r].textContent !== vt) vs[r].textContent = vt;
-      if (vs[r].dataset.level !== c) { vs[r].dataset.level = c; vs[r].classList.toggle('amber', c === 'amber'); vs[r].classList.toggle('coral', c === 'coral'); }
+    rows(lines.length);
+    for (let r = 0; r < lines.length; r++) {
+      const [kt, vt, lv] = lines[r], c = cells[r], cl = CLS[lv];
+      if (c.dt.textContent !== kt) c.dt.textContent = kt;
+      if (c.v.textContent !== vt) c.v.textContent = vt;
+      if (c.v.dataset.level !== cl) { c.v.dataset.level = cl; c.v.classList.toggle('amber', cl === 'amber'); c.v.classList.toggle('coral', cl === 'coral'); }
     }
     last = lines; paints++;
   }
   return {
-    el, close: x,
+    el,
+    // open: a fresh meter and hold (the numbers start from the open); closed: nothing runs
+    show(s) {
+      s = !!s;
+      if (s === on) return;
+      on = s;
+      if (s) { meter = createFrameMeter(); hold = createLevelHold(PERF_ROWS.length); pipes = createPipeWatch(); due = 0; }
+      else meter = hold = pipes = null;
+    },
     tick(now, dtMs) {
+      if (!on) return;
       const t0 = clock();
       meter.feed(now, dtMs);
-      const s = !!shown();
-      if (s !== on) { on = s; el.classList.toggle('gone', !s); if (s) due = 0; }
-      if (s && now >= due) { const p0 = clock(); paint(now); paintMs += clock() - p0; due = now + every; }
+      if (now >= due) { const p0 = clock(); paint(now); paintMs += clock() - p0; due = now + every; }
       ticks++; costMs += clock() - t0;
     },
     get shown() { return on; },
-    // the panel's own cost: the mean ms a frame (the meter and the rule) and a paint (the text)
+    // the panel's own cost: the mean ms a frame while open (the meter) and a paint (the text); ticks counts the open frames only
     get state() { return { shown: on, paints, ticks, msPerTick: ticks ? costMs / ticks : 0, msPerPaint: paints ? paintMs / paints : 0, hz, lines: last ? last.map((l) => [...l]) : null }; },
-    dispose() { el.remove(); },
+    dispose() { on = false; el.remove(); },
   };
 }
-

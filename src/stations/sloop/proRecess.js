@@ -1,11 +1,12 @@
 // The PRO recess's hit and accessibility layer (owner, 2026-11-06, the cockpit's stage 2; the picture is cockpit3d.js's third
 // recess): invisible DOM over the 3D parts, each ≥ 44 css px, keyboard focusable, placed each frame by the helm station.
 //   closed   one button over the whole smoked-glass cover: PRO (opens it: Pro mode on, the same switch as Settings → Sailing)
-//   open     PRO (closes it); TRAVELLER, JIB LEAD, VANG and BACKSTAY, each a car on its track: each a slider (drag along the
+//   open     PRO (closes it); TRAVELLER, JIB LEAD, TWIST and BACKSTAY, each a car on its track: each a slider (drag along the
 //            coaming, scroll, ← → ↑ ↓, Home / End), each driving the controls' own values (src/boat.js PRO)
 //   always   the cockpit's two tool buttons (look C3, owner 2026-11-12): BINOS by the chart (a click raises the glasses, as B) and
 //            VHF by the wind (a click turns the radio on and off); LOG left the cockpit (the Menu's Logbook, L)
-// VANG is the twist control seen from the vang's side: more vang, less twist (the car right = twist closed).
+// TWIST (the car id 'vang': the vang sets the twist) reads open at the left, closed at the right (more vang, less twist), as the
+// keys say it (Z open, X closed).
 //
 //   const pr = createProRecess({ get, set, open: () => bool, onPro, onTool: (id) => …, lit: { binoculars, radio } });
 //   pr.place(rects | null)   // { cover, pro, binoculars, radio, traveller, jibLead, vang, backstay } css px; sliders carry { a, b } (the drag's ends, x)
@@ -25,13 +26,13 @@ import { sharedTips } from '../../ui/tips.js';
 // id (the 3D car), key (the controls' value), the value at the track's left and right ends, the aria name
 export const PRO_SLIDERS = [
   { id: 'traveller', key: 'traveller', lo: -1, hi: 1, name: 'traveller (down, up)' },
-  { id: 'jibLead', key: 'jibLead', lo: -1, hi: 1, name: 'jib lead (forward, aft)' },
-  { id: 'vang', key: 'twist', lo: 1, hi: -1, name: 'vang (eased: twist open; on: twist closed)' },
+  { id: 'jibLead', key: 'jibLead', lo: -1, hi: 1, name: 'jib lead (fore, aft)' },
+  { id: 'vang', key: 'twist', lo: 1, hi: -1, name: 'twist (open, closed)' },
   { id: 'backstay', key: 'backstay', lo: 0, hi: 1, name: 'backstay (ease, on)' },
 ];
 export const PRO_BUTTONS = [['pro', 'PRO trim']];
 export const PRO_TOOLS = [['binoculars', 'binoculars (B)'], ['radio', 'VHF radio']];   // shown open or closed: real objects on the cockpit
-// the recess's grid of targets (look C3): TRAVELLER and JIB LEAD over VANG and BACKSTAY; PRO's toggle a column of its own
+// the recess's grid of targets (look C3): TRAVELLER and JIB LEAD over TWIST and BACKSTAY; PRO's toggle a column of its own
 export const PRO_ROWS = [['traveller', 'jibLead'], ['vang', 'backstay']];
 
 // The hit rects (css px, each ≥ 44) from the projected anchors: pts { 'p:<id>:a', 'p:<id>:b' (a slider's drag ends), 'p:btn:pro',

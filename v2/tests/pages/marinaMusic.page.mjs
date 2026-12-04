@@ -5,7 +5,8 @@
 //                                                                document reads hasBeenActive before anything else runs), and it keeps
 //                                                                playing through the pilot's whole way out: the context running, a
 //                                                                song on, its element playing and sounding in every sample
-//   a first visit, Sail and Set sail on the card                 the music from that one press, and playing through the way out
+//   a first visit with the marina picked (?birth=harbour: a     the music from that one press, and playing through the way out
+//   fresh profile starts Off Fannette), Sail and Set sail
 // The pages run on the test clock (lib/harness.mjs). The music plays on the wall clock, so the way out is sailed with alsoWall:
 // every step of test time also takes its wall time, and the music's samples see a way out at least as long as on a quiet machine.
 // Run by `npm run test:pages:v2 -- marinaMusic` (LAKESHORE_BASE set), or node v2/tests/pages/marinaMusic.page.mjs --base http://127.0.0.1:<port>
@@ -80,11 +81,18 @@ try {
     await t.close();
   }
   {
-    // a first visit: one press of Sail and Set sail on the card; the music through the way out
+    // a first visit with the marina picked (?birth=harbour; a fresh profile's default is Off Fannette, under way, with no pilot): one
+    // press of Sail and Set sail on the card; the music through the way out
     const SEED = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', hints: true, introShown: false, goalDone: false, proOffered: true, cruiseOffered: false })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } };
-    const t = await h.boot({ person: true, settings: null, init: [[EAR], [SEED]], query: 'mode=sail&hour=13&seed=1&attract=0&arrival=0&tessie=0&speed=4', warm: 0,
+    const t = await h.boot({ person: true, settings: null, init: [[EAR], [SEED]], query: 'mode=sail&hour=13&seed=1&attract=0&arrival=0&tessie=0&speed=4&birth=harbour', warm: 0,
       ready: () => window.__veliaLoading?.state === 'home' && !!window.__velia.m4?.front && !!window.__velia.sailOut });
     await t.pause(1500);
+    const f = await t.page.evaluate(() => {
+      const v = window.__velia, b = v.boat.state;
+      return { key: v.terrainLevel.key, x: b.x, z: b.z, berthed: !!v.sea?.berthed, pilot: v.sailOut()?.state ?? null };
+    });
+    check(f.key === 'south-lake' && near(f, ...HARBOUR, 40) && f.berthed && f.pilot === 'armed',
+      `first visit: tied up in the marina's slip, the pilot armed (${f.key}, berthed ${f.berthed}, the pilot ${f.pilot})`);
     await pickMode(t.page, 'sail');
     check(await heard(t, 'first visit: the music starts'), 'first visit: the music starts from the one press');
     check(await outside(t, 'first visit: the way out'), 'first visit: the pilot takes her out to open water');

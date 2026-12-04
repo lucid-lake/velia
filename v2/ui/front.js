@@ -127,7 +127,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     wind: { get: () => windField?.level ?? null, set: (n) => ui?.setLevel(n) },
     weather: weather ? { get: () => weather.current(), set: (id) => weather.pick(id) } : null,   // M5e: Setup's Weather row on the same state as the top bar's menu
     keysHtml: () => (ui?.words ?? plainWords).expand(keysPageHtml({ hand: touchHand() ? 'touch' : 'keys', layout: feature('flatControls').on ? 'flat' : 'cockpit',
-      pro: !!ui?.pro, mode: ui?.mode ?? null, tessie: feature('playTessie').on, played: asTessie(), photo: feature('photo').on })),   // a finger: the picture alone (src/ui/hand.js); as Tessie her tab opens first
+      tessie: feature('playTessie').on, played: asTessie(), photo: feature('photo').on })),   // a finger: the picture alone (src/ui/hand.js); as Tessie her tab opens first
     scene: () => {
       const s = B?.phys?.state;
       return { mode: modes?.now?.() ?? 'sail', windLevel: windField?.level ?? null, hour: clock?.hour, x: s?.x, z: s?.z, headingDeg: s ? ((s.heading * 180 / Math.PI) % 360 + 360) % 360 : undefined,

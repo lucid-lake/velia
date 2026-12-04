@@ -1,5 +1,5 @@
 // The first sail's new lines in play (v2/ui/firstHints.js, wired in v2/ui/sail.js), on the real v2 page with a keyboard hand:
-//   H3  head to wind for 4 s (placed there at rest): "In irons. Bear away, or press Space to tack through." in the hint row, once ever
+//   H3  head to wind for 4 s (placed there at rest): "In irons. Press Space (FREE), or bear away." (the round key's word by then) in the hint row, once ever
 //       (the lean store remembers it; she bears away and stalls again: no second line)
 //   H2  after 90 s of her own steering in open water with no mark: "Tired of steering? Click NAV on the wheel and she holds her course."
 //       and NAV's crescent glows faintly amber while the line is up; the glow goes with the line; the line is said once ever
@@ -18,7 +18,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 // a New player whose intro and the other once-ever lines are already said (introShown, the lean store), so the first lines are the new ones; the 20 s gap between lines would else hold H3 until she has drifted out of irons
 const NEW = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, profile: 'new', crewTrim: true, pilot: true, shoalAssist: true, autoReef: true, hints: true, words: 'both', proMode: false, introShown: true, goalDone: true, proOffered: true, cruiseOffered: true })); localStorage.setItem('lakeshore.calm.v1', '{"told":true}'); localStorage.setItem('lakeshore.v2.tips.v1', JSON.stringify(['first', 'tip.logbook', 'tip.helm.halcyon', 'tip.calm', 'tip.helm', 'tip.plan', 'hint.pull', 'hint.ease', 'hint.irons', 'hint.tack', 'hint.gybe', 'hint.heavy', 'hint.gusts', 'hint.chart'])); sessionStorage.setItem('seeded', '1'); } } catch {} };
-const H3 = 'In irons. Bear away, or press Space to tack through.';
+const H3 = 'In irons. Press Space (FREE), or bear away.';
 const H2 = 'Tired of steering? Click NAV on the wheel and she holds her course.';
 const hint = (page) => page.evaluate(() => { const h = window.__velia.m4.ui.hint; return { cur: h.current, txt: h.current === 'none' ? '' : h.el.textContent }; });   // the row keeps its last words when it is hidden
 const tips = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.v2.tips.v1') ?? '[]'));

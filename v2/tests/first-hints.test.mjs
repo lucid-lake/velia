@@ -3,18 +3,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h1Line, h2Line, h3Line, headToWind, createFirstHints, FIRST, KIND } from '../ui/firstHints.js';
+import { assistState } from '../ui/assist.js';
 import { createLeanSkipper, classOf, TIP } from '../ui/leanSkipper.js';
 import { LINES } from '../sim/tessiePlay.js';
 import { KEY_ROWS } from '../ui/keyMap.js';
 
 test('the words: the caps come from the key map, a finger reads Tap', () => {
-  assert.equal(h1Line(), 'Steer with A and D. W and S trim; the crew trims for you.');
+  assert.equal(h1Line(), 'Steer with A and D. W and S trim the main; the crew trims for you.');
   assert.equal(h2Line(), 'Tired of steering? Click NAV on the wheel and she holds her course.');
   assert.equal(h2Line({ touch: true }), 'Tap NAV and she holds her course.');
-  assert.equal(h3Line(), 'In irons. Bear away, or press Space to tack through.');
-  assert.equal(h3Line({ touch: true }), 'In irons. Tap FREE, or steer away.');
+  // in irons long enough for this line, the round key says FREE (ui/assist.js): Space runs FREE, so the line says so
+  const word = assistState({ trueWind: { angle: 0, speed: 6 }, sog: 0, furl: 0 }, { stuckS: FIRST.ironsS }).word;
+  assert.equal(word, 'FREE');
+  assert.equal(h3Line({ word }), 'In irons. Press Space (FREE), or bear away.');
+  assert.doesNotMatch(h3Line({ word }), /tack/i, 'never "tack" while Space frees her');
+  assert.equal(h3Line({ touch: true, word }), 'In irons. Tap FREE, or steer away.');
   const row = (id) => KEY_ROWS.find((r) => r.id === id).k;
-  assert.deepEqual(row('steer'), ['A', 'D']); assert.deepEqual(row('sheets'), ['W', 'S']); assert.deepEqual(row('tack'), ['Space']);
+  assert.deepEqual(row('steer'), ['A', 'D']); assert.deepEqual(row('main'), ['W', 'S']); assert.deepEqual(row('tack'), ['Space']);
   assert.equal(LINES.story, 'Locals call her Tessie. Nobody has proved she’s real. Stay out of sight.');
 });
 

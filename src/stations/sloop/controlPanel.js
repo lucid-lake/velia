@@ -186,17 +186,17 @@ const CSS = `
 // knobs (v2): { cell id: () => void } a cockpit cell that is a rotary there, not a toggle: a click (or a finger's tap) turns it
 // (v2's anchor rotary UP · ANCHOR · MOOR: v2/ui/anchorKnob.js); the grid and the phone keep the cell's own kind. dawnFirst: MOOR's slot
 // is DAWN whenever DAWN is up (the cockpit's MOOR button is DAWN's alone there: the lines are the knob's)
-export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false, knobs = {}, dawnFirst = false } = {}) {
+export function createControlPanel({ dock, lit = {}, progress = {}, onPress = null, root = document.body, hidden = () => false, knobs = {}, dawnFirst = false, words = {} } = {}) {   // words: { id: word } a cell's own word (v2: PRO for TRIM)
   ensureTokens();
   if (!document.getElementById('lk-cp-css')) { const st = document.createElement('style'); st.id = 'lk-cp-css'; st.textContent = CSS; document.head.appendChild(st); }
   document.documentElement.classList.add('lk-cpanel');
   if (!document.getElementById('lk-cp-defs')) document.body.insertAdjacentHTML('beforeend', DEFS);   // the caps' shared gradients
   const el = document.createElement('div'); el.className = 'lk-cp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'control panel');
-  const cellHtml = ([id, word, kind, wt, extra]) => (kind === 'rocker'
+  const cellHtml = ([id, word0, kind, wt, extra]) => { const word = words[id] ?? word0; return (kind === 'rocker'
     ? `<div class="c" data-id="${id}" data-k="rocker" data-wt="${wt}" role="group" aria-label="${word.toLowerCase()}"><span class="w">${word}</span><span class="rk">`
       + `<button type="button" data-h="up" aria-label="${extra.up}"><b aria-hidden="true">UP</b></button><button type="button" data-h="down" aria-label="${extra.down}"><b aria-hidden="true">DOWN</b></button></span><span class="pg"><i></i></span></div>`
     : `<button type="button" class="c" data-id="${id}" data-k="push" data-wt="${wt}"><span class="w">${word}</span>`
-      + `<span class="o" aria-hidden="true">${capSvg(CAP_ICONS[extra] ?? '')}</span><span class="pg"><i></i></span></button>`);
+      + `<span class="o" aria-hidden="true">${capSvg(CAP_ICONS[extra] ?? '')}</span><span class="pg"><i></i></span></button>`); };
   const SPEC = Object.fromEntries([...PANEL, ...PHONE_CELLS].map((p) => [p[0], p]));
   el.innerHTML = PANEL.map(cellHtml).join('') + PHONE_CELLS.slice(0, 2).map(cellHtml).join('') + cellHtml(SPEC.engine) + COCKPIT_ONLY.map(cellHtml).join('');
   root.appendChild(el);

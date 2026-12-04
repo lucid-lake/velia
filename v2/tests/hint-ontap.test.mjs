@@ -24,12 +24,12 @@ test('the skipper\'s row: a note with onTap is its own tap target (data-tap, a b
   row.fire('click'); row.fire('click');
   assert.equal(taps, 1, 'one tap, once');
   assert.equal(hint.current, 'none', 'the line goes');
-  // a plain note carries no tap; a point of sail's answer (a MUST) shows and drop() takes it down
-  hint.note('Close-hauled', '', null, { kind: 'helm.point' });
+  // a plain note carries no tap; a refusal (a MUST) shows and drop() takes it down
+  hint.note('No mooring ball near.', '', null, { kind: 'refuse.mark' });
   for (let i = 0; i < 60; i++) { lean.update(1 / 30); hint.update(1 / 30); }
   const plain = hint.el.querySelectorAll('.row').at(-1);
-  assert.match(plain?.innerHTML ?? '', /Close-hauled/);
+  assert.match(plain?.innerHTML ?? '', /No mooring ball near/);
   assert.equal(plain.dataset.tap, undefined);
-  assert.equal(hint.drop('helm.point'), true, 'drop(kind) takes a line of that kind down');
+  assert.equal(hint.drop('refuse.mark'), true, 'drop(kind) takes a line of that kind down');
   assert.equal(hint.current, 'none');
 });

@@ -89,7 +89,7 @@ import { areaOf, distToArea } from './stage/areas.js';   // the stage's named ar
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
 import { actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
-import { createPerfHud, perfHudAllowed, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
+import { createPerfHud, adapterName } from './ui/perfHud.js';   // the system stats (the keys panel's stats button)
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -1044,7 +1044,7 @@ async function boot() {
   if (!P.headless) for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   const hands = B ? createTouch({ canvas, show: touchOn, oneLook: () => document.documentElement.classList.contains('lk-flat') }) : null;   // a phone's flat controls: one finger on the water looks
   const handsNow = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
-  function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys, { pro: !!B.pro }); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F and the Pro trim keys (the boat reads them with Pro)   // #5: the drag aims the binoculars while they are up
+  function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
   // the camera: the follow camera on the boat unless the URL pins v1's preset or a viewpoint (?cam, ?campos: the goldens)
   const pose = cameraPose(flags);
   const followOn = !!B && flags.cam == null && flags.campos == null;
@@ -2157,16 +2157,14 @@ async function boot() {
   let sweepSeq = -1;
   hook.sweep = { start() { sweep = makeSweep(); sweep.start(performance.now()); }, get running() { return !!sweep?.running; }, get done() { return !!sweep?.done; }, results: () => sweep?.results() ?? null, lines: () => sweep?.lines() ?? [] };   // perf(v2) phone: tools/v2-phone-sweep.mjs
   if (raceBoot) modes.go(bootId).catch((e) => errors.push(`regatta: ${e?.stack ?? e}`));   // a page opened in Regatta: in the box at −0:45 from the first frames
-  // the performance stats panel (ui/perfHud.js): a desktop with the cockpit up (ui/cockpitUp.js, read off Sail's UI); the frame feeds
-  // its meter, the text is rebuilt 3 times a second while it shows. GPU time only with ?diag (the timer is a diag and bench tool)
-  const perfPolicy = feature('perfHud').on, perfDiag = flags.diag != null && flags.diag !== '0';
+  // the system stats (ui/perfHud.js): the keys panel's stats button (ui/keyHelp.js, through the UI's 'perfStats' service) opens them in
+  // its place; the frame feeds the meter and the text is rebuilt 3 times a second only while they are open. GPU time where the device has the timer
   const perfNow = { fps: 0, ms: 0, worst: 0, level: 0, pinned: false, pipeLate: false, scale: 1, draws: 0, tris: 0, pipes: 0, mb: 0, adapter: adapterName(gpu.info), gpuMs: null };
-  let perfClosed = false;   // the panel's ×: closed for this load even under ?perfhud=1
-  const perfHud = perfPolicy ? createPerfHud({ diag: perfDiag, onClose: () => { perfClosed = true; },
-    shown: () => !perfClosed && perfHudAllowed({ policy: perfPolicy, flag: flags.perfhud }) && !!m4.ui?.cockpitUp,
-    read: () => { const g = perfDiag ? graph.gpuMs() : null;
+  const perfHud = P.headless ? null : createPerfHud({
+    read: () => { const g = graph.gpuMs();
       perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || Q.source === 'setup'; perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
-      perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } }) : null;
+      perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } });
+  if (perfHud) m4.uiReady.then((u) => u?.services?.provide?.('perfStats', perfHud)).catch(() => {});
   hook.perfHud = perfHud;
   idleStop = true; probe.setIdle(idleBudget(idleDts));   // perf(v2) phone round 2: the refresh as measured during the load
   let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
@@ -2180,7 +2178,7 @@ async function boot() {
     graph.setTag(sweep?.running ? sweep.next(now) : 0);   // perf(v2) phone round 2: the sweep's case and state ride this frame's timestamps
     if (document.documentElement.hasAttribute('data-lake-paused')) return;   // a phone's menu map is opaque over the lake: the lake sleeps under it, the sim runs on (ui/chart/mapScreen.js)
     drawFrame();
-    perfHud?.tick(now, dtMs);   // ui/perfHud.js: the meter each frame, the text at 3 Hz while it shows
+    perfHud?.tick(now, dtMs);   // ui/perfHud.js: nothing while closed; open, the meter each frame and the text at 3 Hz
     busyProbe?.sample();   // #32: no GPU timer: submit → the queue's work done (one in flight)
     const g = graph.gpuMs();
     if (MS.switches.length) { const s = MS.switches.at(-1); if (g?.tag === MSAA_TAG && s.gpuMs == null) s.gpuMs = +g.work.toFixed(3); }   // #31: the switch frame's GPU work

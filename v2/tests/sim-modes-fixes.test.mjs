@@ -25,17 +25,18 @@ const keys = (...c) => new Set(c);
 // s seconds of the hands with these keys held (the page: main.js readHands → B.step's input)
 function hold(B, s, held, o = {}) { const trim = keysToTrim(held); for (let i = 0; i < Math.round(s * 60); i++) B.step(1 / 60, { steer: o.steer ?? 0, pull: 0, trim }); }
 
-test('keys: the trim keys are v1\'s (R/F the jib sheet in Pro, Q/E the traveller, Z/X the twist, Shift+Z/X the backstay) and are held; G is no key (the crew flies the gennaker), not wing on wing', () => {
+test('keys: the trim keys are v1\'s (R/F the jib sheet, Shift+R/F the lead, Q/E the traveller, Z/X the twist, Shift+Z/X the backstay) and are held; G is no key (the crew flies the gennaker), not wing on wing', () => {
   const bound = new Set(KEYMAP.map((k) => k.code));
   for (const c of HELD_CODES) assert.ok(bound.has(c) || /^Shift/.test(c), `${c} in v1's KEYMAP`);
   for (const c of CODES) assert.ok(HELD_CODES.includes(c));
-  assert.deepEqual(keysToTrim(keys('KeyR')), { jib: 1, lead: 0, trav: 0, twist: 0, backstay: 0 }, 'v2: R/F the jib sheet, no lead key (owner 2026-11-16)');
+  assert.deepEqual(keysToTrim(keys('KeyR')), { jib: 1, lead: 0, trav: 0, twist: 0, backstay: 0 }, 'v2: R/F the jib sheet');
   assert.deepEqual(keysToTrim(keys('KeyE', 'KeyZ')), { jib: 0, lead: 0, trav: 1, twist: 1, backstay: 0 });
-  assert.deepEqual(keysToTrim(keys('ShiftLeft', 'KeyX', 'KeyF')), { jib: 0, lead: 0, trav: 0, twist: 0, backstay: 1 }, 'Shift: Z/X the backstay; Shift+F is full screen');
+  assert.deepEqual(keysToTrim(keys('ShiftLeft', 'KeyX', 'KeyF')), { jib: 0, lead: 1, trav: 0, twist: 0, backstay: 1 }, 'Shift: Z/X the backstay, R/F the lead (aft on F)');
+  assert.deepEqual(keysToTrim(keys('ShiftRight', 'KeyR')), { jib: 0, lead: -1, trav: 0, twist: 0, backstay: 0 }, 'Shift+R: the lead forward');
   assert.equal(UI_KEYS.wing, undefined);
 });
 
-test('DRV-1, U2: in Pro, Q and Z move the traveller and the twist at v2\'s PRO_RATE (twice v1\'s PRO.rate: −0.60, +0.60 in 0.6 s); without Pro they do nothing', () => {
+test('DRV-1, U2: Q and Z move the traveller and the twist at v2\'s PRO_RATE (twice v1\'s PRO.rate: −0.60, +0.60 in 0.6 s), with PRO on or off; Shift+R/F the lead', () => {
   const B = boat(); hold(B, 1, keys());
   B.pro = true; B.ctl.traveller = 0; B.ctl.twist = 0; B.ctl.backstay = 0; B.ctl.jibLead = 0;
   assert.equal(PRO_RATE, 2 * PRO.rate);
@@ -46,10 +47,29 @@ test('DRV-1, U2: in Pro, Q and Z move the traveller and the twist at v2\'s PRO_R
   hold(B, 1, keys('ShiftRight', 'KeyX'));
   assert.ok(B.ctl.backstay > 0.3, `backstay ${B.ctl.backstay}`);
   const jl = B.ctl.jibLead; hold(B, 1, keys('KeyF'));
-  assert.equal(B.ctl.jibLead, jl, 'v2: F eases the jib sheet in Pro, the lead stays (the PRO panel\'s)');
-  const C = boat(); hold(C, 1, keys()); C.ctl.traveller = null;
-  hold(C, 1.2, keys('KeyQ'));
-  assert.equal(C.ctl.traveller, null, 'basic: Q is not bound');
+  assert.equal(B.ctl.jibLead, jl, 'F alone eases the jib sheet; the lead stays');
+  hold(B, 0.3, keys('ShiftLeft', 'KeyF')); assert.ok(B.ctl.jibLead > jl + 0.2, `Shift+F: the lead aft (${B.ctl.jibLead})`);
+  hold(B, 0.6, keys('ShiftLeft', 'KeyR')); assert.ok(B.ctl.jibLead < jl, `Shift+R: the lead forward (${B.ctl.jibLead})`);
+  const C = boat(); hold(C, 1, keys()); C.ctl.traveller = null; assert.equal(C.pro, false);
+  hold(C, 0.6, keys('KeyQ'));
+  assert.ok(Math.abs(C.ctl.traveller + PRO_RATE * 0.6) < 0.03, `PRO off: Q moves the traveller too (${C.ctl.traveller})`);
+});
+
+test('the four trims keep the sheets\' crew-trim rule, one each, and Pro never moves them (Pro only shows the panel and the dial)', () => {
+  const B = boat(); hold(B, 0.5, keys());
+  const T = ['traveller', 'twist', 'backstay', 'jibLead'], snap = () => JSON.stringify(T.map((k) => [k, B.ctl[k], B.owned[k]]));
+  assert.ok(B.assists.crewTrim, 'crew trim on by default');
+  for (const k of T) assert.equal(B.ctl[k], null, `${k}: the crew's from the start`);
+  B.ctl.twist = 0.7; hold(B, 0.1, keys()); assert.equal(B.ctl.twist, null, 'an untouched trim stays the crew\'s');
+  hold(B, 0.5, keys('KeyQ')); assert.ok(B.owned.traveller && B.ctl.traveller < -0.3, `Q: the traveller is the hand's (${B.ctl.traveller})`);
+  B.setTrim('jibLead', 0.4); hold(B, 0.2, keys()); assert.ok(B.owned.jibLead && B.ctl.jibLead === 0.4, 'the PRO recess or the panel: the lead is the hand\'s, held');
+  assert.ok(!B.owned.twist && !B.owned.backstay, 'the other two still the crew\'s');
+  const s0 = snap();
+  for (const on of [true, false, true, false]) { B.pro = on; hold(B, 0.2, keys()); assert.equal(snap(), s0, `Pro ${on ? 'on' : 'off'}: every trim and holder unchanged`); }
+  B.assists.crewTrim = false; B.setTrim('twist', -0.5); B.assists.crewTrim = true; hold(B, 0.1, keys());
+  assert.equal(B.ctl.twist, null, 'set with crew trim off, the twist goes back to the crew when crew trim is on again, as the sheets do');
+  B.handBack(); hold(B, 0.1, keys());
+  for (const k of T) assert.ok(B.ctl[k] == null && !B.owned[k], `handBack: ${k} the crew's again`);
 });
 
 test('DRV-2, U1, U3: R pulls the jib\'s own sheet in basic and Pro (v1: 0 → −0.51 in 1.2 s), F eases it; G and WING toggle wing on wing', () => {

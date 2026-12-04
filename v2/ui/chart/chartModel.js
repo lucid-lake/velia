@@ -46,8 +46,6 @@ export const SIZES = Object.freeze({
   menu: Object.freeze({ minMpp: 1.2, maxMpp: 160, maxClass: 'C', follow: false }),
   play: Object.freeze({ minMpp: 1.2, maxMpp: 6.5, maxClass: 'C', follow: true, bayWide: true }),
 });
-// the bookmarks (keys 1 · 2 · 3): the whole bay, mid, a cove
-export const BOOKMARKS = Object.freeze([6.5, 3, 1.4]);
 // the names' alphas over their outline (ground.js GROUND_INK: navy on cream or cream on navy, picked by the ground under the name): 92 %
 // on the water and the land, 100 % when lifted (hover or focus) or lit; the soundings at 82 % on a 60 % outline (quieter than the names);
 // v2/tests/live-chart.test.mjs checks every one at 4.5:1 or better against its outline

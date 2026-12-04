@@ -1,13 +1,14 @@
 // The Keys page of the menu card (Menu › Keys), v2's own: tabs Sail · Tessie · On screen.
-//   Sail       every boat key in two columns (ui/keyMap.js KEY_COLUMNS): Helm, Sails, Pro trim | Engine, moor, View, Cruise
+//   Sail       every boat key in two columns (ui/keyMap.js KEY_COLUMNS): Helm, Sails, PRO | Engine, moor, View, Cruise; a row's note is
+//              one quiet line under it (no hover titles)
 //   Tessie     her keys and one line about her Book, where she is playable
-//   On screen  a picture, not a table: a captured cockpit still with numbered dots on five controls and a legend, beside a second still
-//              of a double-click mark on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)
+//   On screen  a picture, not a table: a captured cockpit still with numbered dots on its controls and a legend, beside a second still
+//              of a double-click target on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)
 // Both key tabs share a foot: Esc menu, H keys panel (and T activity), then a quiet line with the map's and the book's keys. A touch hand gets the
 // picture alone, with no tab strip and no key caps: an iPad its cockpit, a phone its flat controls. The stills load only when the
 // picture is on screen (lazy images inside a hidden panel are not fetched).
-//   keysPageHtml({ hand: 'keys' | 'touch', layout: 'cockpit' | 'flat', pro, mode (the mode in play: the cameras C steps through), tessie, played, photo }) → HTML
-//   (front.js runs it through words.expand, which turns the Pro trims' {term} into its glossed word)
+//   keysPageHtml({ hand: 'keys' | 'touch', layout: 'cockpit' | 'flat', tessie, played, photo }) → HTML
+//   (front.js runs it through words.expand, which turns the trims' {term} into its glossed word)
 import { keyTable, KEY_SCREEN, KEY_FLAT, KEY_MARK, ESSENTIAL_IDS, rowById } from './keyMap.js';
 import SHOTS from '../assets/keys/manifest.json' with { type: 'json' };
 
@@ -26,28 +27,22 @@ const tab = (k, name, on) => `<button class="tab" type="button" role="tab" id="t
 const panel = (k, body, on) => `<div class="tp" role="tabpanel" id="tp-keys-${k}" aria-labelledby="tab-keys-${k}" data-tp="${k}"${on ? '' : ' hidden'}>${body}</div>`;
 const two = (wide, narrow) => `<span class="lw">${wide}</span><span class="ln">${narrow}</span>`;
 
-// a row's title: its other caps (the arrows), then its note, then (the view row) the cameras C steps through in this mode
-function note(r, mode) {
-  const cams = r.cams ? `${(r.cams[mode] ?? r.cams.sail).join(', ')} in turn` : null;
-  return [r.alt ? `or ${r.alt.join(' ')}` : null, r.g ?? null, cams].filter(Boolean).join('; ');
+// a row: its caps, its verb, and its note (only what a player would not guess) as one quiet line under the verb
+const row = (r) => `<div class="kr2" data-row="${r.id}">${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span class="kt"><span class="kv">${r.v}</span>${r.g ? `<span class="kg">${esc(r.g)}</span>` : ''}</span></div>`;
+function group(g) {
+  const head = `<h3 class="kh">${g.title}</h3>${g.note ? `<p class="kg kgh">${esc(g.note)}</p>` : ''}`;
+  return `<section class="ks${g.id === 'pro' ? ' kpro-g' : ''}" data-group="${g.id}">${head}${g.rows.map(row).join('')}</section>`;
 }
-const row = (r, mode) => { const t = note(r, mode);
-  return `<div class="kr2" data-row="${r.id}"${t ? ` title="${esc(t)}"` : ''}>${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span class="kv">${r.v}</span></div>`; };
-function group(g, { mode, pro }) {
-  const tag = g.pro ? ` <span class="kpro-tag${pro ? ' lit' : ''}">PRO</span>` : '';
-  const head = `<h3 class="kh"${g.note ? ` title="${esc(g.note)}"` : ''}>${g.title}${tag}</h3>`;
-  return `<section class="ks${g.pro ? ' kpro-g' : ''}" data-group="${g.id}">${head}${g.rows.map((r) => row(r, mode)).join('')}</section>`;
-}
-function foot(T, mode) {
-  const keys = T.foot.map((r) => `${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span data-row="${r.id}"${r.g ? ` title="${esc(note(r, mode))}"` : ''}>${r.v}</span>`).join('');
+function foot(T) {
+  const keys = T.foot.map((r) => `<span class="kfi">${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span data-row="${r.id}">${r.v}</span></span>`).join('');   // a cap and its word wrap as one
   const quiet = T.quiet.map((g) => `${g.title}: ${g.rows.map((r) => `${r.k.join(' ')} ${r.v}`).join(', ')}`).join(' · ');
   return `<div class="kfoot"><p class="kf1">${keys}</p><p class="kf2" data-quiet="${T.quiet.map((g) => g.id).join(' ')}">${quiet}.</p></div>`;
 }
 
 // the picture: the still, a dot per callout from the manifest's boxes, the legend; then the double-click inset
 const pct = (v) => `${(v * 100).toFixed(2)}%`;
-// the point of a box (x, y, w, h fractions) the dot stands off: the middle of its left or right side, or the middle of its top
-export const dotAnchor = ([x, y, w, h], side, at = 1) => (side === 'l' ? [x, y + h / 2] : side === 'r' ? [x + w * at, y + h / 2] : [x + w / 2, y]);   // at: how far along the box's width the right-hand dot stands (1 = its edge)
+// the point of a box (x, y, w, h fractions) the dot stands off: the middle of its left or right side, or a point of its top
+export const dotAnchor = ([x, y, w, h], side, at = null) => (side === 'l' ? [x, y + h / 2] : side === 'r' ? [x + w * (at ?? 1), y + h / 2] : [x + w * (at ?? 0.5), y]);   // at: how far along the box's width the dot stands (right: 1 its edge; top: 0.5 its middle)
 function dots(callouts, boxes) {
   return callouts.map((c) => { const b = boxes?.[c.id]; if (!b) return '';
     const [ax, ay] = dotAnchor(b, c.side, c.at);   // the box in the still's fractions; the dot stands off its side (keyMap.js side)
@@ -70,12 +65,12 @@ function gesture(at, hand) {
   return `<svg class="kgest" viewBox="0 0 150 96" aria-hidden="true"><g class="krings">${rings}</g>${hand1}<text x="${cx + 15}" y="${cy - 8}">2×</text></svg>`;
 }
 function screenHtml(hand, layout) {
-  const flat = layout === 'flat', cs = flat ? KEY_FLAT : KEY_SCREEN, S = SHOTS[flat ? 'phone' : 'desktop'] ?? {};
+  const flat = layout === 'flat', cs = (flat ? KEY_FLAT : KEY_SCREEN).filter((c) => hand === 'keys' || !c.keysOnly), S = SHOTS[flat ? 'phone' : 'desktop'] ?? {};
   const [w, h] = S.size ?? [16, 5], src = flat ? SHOT_URL.phone : SHOT_URL.cockpit;
-  const alt = flat ? 'The phone\'s controls on the lake, numbered' : 'The cockpit, numbered: the round key, NAV, a winch, the switch panel, the throttle';
+  const alt = flat ? 'The phone\'s controls on the lake, numbered' : 'The cockpit, numbered: the round key, NAV, the winches, the switch panel, the throttle, PRO, the binoculars';
   const [col1, col2] = legend(cs, flat ? 'touch' : hand);
   const mark = flat ? SHOTS.markPhone : SHOTS.mark, msrc = flat ? SHOT_URL.markPhone : SHOT_URL.mark;
-  const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A mark's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">`
+  const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A target's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">`
     + `${gesture(mark?.at, flat ? 'touch' : hand)}</span>`
     + `<figcaption>${KEY_MARK[flat || hand === 'touch' ? 'touch' : 'mouse']}</figcaption></figure>`;
   const shot = `<figure class="kshot" style="aspect-ratio:${w} / ${h}"><img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`;
@@ -85,17 +80,17 @@ function screenHtml(hand, layout) {
     + `<div class="kunder"><ol class="klegend">${col1}</ol><div class="kcol2"><ol class="klegend" start="${Math.ceil(cs.length / 2) + 1}">${col2}</ol>${inset}</div></div></div>`;
 }
 
-export function keysPageHtml({ hand = 'keys', layout = 'cockpit', pro = false, mode = null, tessie = false, played = false, photo = true } = {}) {
+export function keysPageHtml({ hand = 'keys', layout = 'cockpit', tessie = false, played = false, photo = true } = {}) {
   if (hand === 'touch') return `<div class="kpage">${screenHtml('touch', layout)}</div>`;   // a finger: the picture alone, no tabs, no caps
   const T = keyTable({ tessie });
   const byId = Object.fromEntries(T.groups.map((g) => [g.id, { ...g, rows: g.rows.filter((r) => photo || r.feature !== 'photo') }]));
-  const cols = T.columns.map((c) => `<div class="kcol">${c.map((id) => group(byId[id], { mode, pro })).join('')}</div>`).join('');
+  const cols = T.columns.map((c) => `<div class="kcol">${c.map((id) => group(byId[id])).join('')}</div>`).join('');
   const first = played && T.tessie ? 'tessie' : 'keys';
-  const her = T.tessie ? `<div class="kcols"><div class="kcol"><section class="ks"><h3 class="kh">${T.tessie.title}</h3>${T.tessie.rows.map((r) => row(r, 'tessie')).join('')}</section></div>`
-    + `<div class="kcol"><section class="ks"><h3 class="kh">Her Book</h3><p class="kbook">${T.tessie.book}</p></section></div></div>${foot(T, 'tessie')}` : '';
+  const her = T.tessie ? `<div class="kcols"><div class="kcol"><section class="ks"><h3 class="kh">${T.tessie.title}</h3>${T.tessie.rows.map(row).join('')}</section></div>`
+    + `<div class="kcol"><section class="ks"><h3 class="kh">Her Book</h3><p class="kbook">${T.tessie.book}</p></section></div></div>${foot(T)}` : '';
   const tabs = tab('keys', 'Sail', first === 'keys') + (T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : '') + tab('screen', two('On screen', 'Screen'), false);
   return `<span class="tabs" role="tablist" aria-label="Keys">${tabs}</span>`
-    + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T, mode)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}`
+    + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}`
     + `${panel('screen', screenHtml(hand, layout), false)}</div>`;
 }
 
@@ -106,13 +101,11 @@ export const KEYS_CSS = `
 #lk-load[data-help] .keys .kh{margin:0 0 .05em;padding-bottom:.05em}
 #lk-load .keys .term{border-bottom:0}
 #lk-load .keys .kpro-g .term{border-bottom:1px dotted var(--navy)}
-#lk-load .keys .kh[title]{cursor:help}
-#lk-load .keys .kpro-tag{display:inline-block;margin-left:.5em;padding:0 .4em;border:1px solid rgb(var(--lk-cream) / .22);border-radius:.25em;
-  font-size:.86em;letter-spacing:.12em;line-height:1.35;vertical-align:.05em}
-#lk-load .keys .kpro-tag.lit{border-color:var(--lk-lit,rgb(var(--lk-amber)))}
+#lk-load .keys .kt .kg{display:block;color:var(--ink2);font-size:max(.8em,15px);line-height:1.15}
+#lk-load .keys .kgh{margin:0 0 .1em;color:var(--ink2);font-size:max(.8em,15px)}
 #lk-load .keys .kfoot{margin:.25em 0 0;padding-top:.22em;border-top:1px solid rgb(var(--lk-cream) / .22)}
 #lk-load .keys .kf1{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .45em;margin:0;font-size:.92em}
-#lk-load .keys .kf1 > span:not(.caps){margin-right:.7em}
+#lk-load .keys .kf1 .kfi{display:inline-flex;align-items:center;gap:.45em;margin-right:.7em;white-space:nowrap}
 #lk-load .keys .kf2{margin:.2em 0 0;color:var(--ink2);font-size:max(.86em,15px);line-height:1.3}
 #lk-load .keys .kbook{margin:.2em 0 0;font-size:max(.86em,15px);line-height:1.35}
 #lk-load .keys #tp-keys-tessie .kr2{grid-template-columns:6.8em 1fr}

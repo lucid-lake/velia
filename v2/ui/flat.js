@@ -11,7 +11,8 @@
 //   - the rings: concentric round each quarter, FLAT.gap away, like an instrument's bezel, engraved cream ticks.
 //     Steer ring (left): a slim cream needle rides it at the rudder (the centre tick is amidships); a drag takes the wheel at the
 //     rudder she has, FLAT.steerDeg of sweep is full helm, clockwise = starboard.
-//     Sheet ring (right): a needle at the main's sheet (the top end sheeted in, the bottom end eased out) and a soft band where the
+//     Sheet ring (right): a needle at the main's sheet (the bottom end sheeted in, the top end eased out: down pulls in, as a sailor hauls
+//     a sheet down and as the desktop's winch drags) and a soft band where the
 //     crew would trim it for this wind (the boat's crewSheet); a drag sets the sheet (relative, past a slop), a tap on either half
 //     nudges one step. Sheets Split: the ring is the main's, a small inner ring the jib's; both end at FLAT.splitDeg, clear of "⋯".
 //     Under motor the same ring crossfades (0.3 s) into the throttle ring: Ahead the upper half, Astern the lower, N the detent at
@@ -19,7 +20,7 @@
 //     trims the sails meanwhile. Tied up at the harbour start (sea.berthed) the ring is the throttle ring too: its first touch casts off.
 //   - "⋯": a round button of its own at the right edge under the wind dial, FLAT.moreClear from either ring (owner, 2026-11-16:
 //     a drag on a ring never reaches it); the drawer (Sails, Engine, Anchor, Pro; Restart in a race instead of Anchor); Pro on opens the Pro panel (Reef, Sheets
-//     Both | Split, Crew, Traveller, Vang, Jib lead, Backstay). A tap outside closes them.
+//     Both | Split, Crew, Traveller, Twist, Jib lead, Backstay). A tap outside closes them.
 //   - the dials: the game's own chart and wind dials shrunk into the top corners; no speed or heading readout (the chart dial shows both), and Recentre
 //     is a round button like "⋯", mirrored on the left edge under the chart dial, shown only while the view is off-centre (owner, 2026-11-17).
 //   - the camera: one finger on the water looks round, two pinch (ui/touch.js oneLook); FLAT.returnS after the last finger it eases
@@ -64,16 +65,16 @@ export const FLAT = Object.freeze({
 });
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 import { wrap } from '../../src/sim/core/math.js';
-// the four controls the Keys page's phone picture numbers (ui/keyMap.js KEY_FLAT), by id: the capture reads their boxes, the tests resolve them
-export const FLAT_TARGETS = Object.freeze({ tack: '.lk-flat .qd.r.tack', auto: '.lk-flat .qd.l.auto', steer: '.lk-flat .side.l', sheet: '.lk-flat .side.r' });
+// the controls the Keys page's phone picture numbers (ui/keyMap.js KEY_FLAT), by id: the capture reads their boxes, the tests resolve them
+export const FLAT_TARGETS = Object.freeze({ tack: '.lk-flat .qd.r.tack', auto: '.lk-flat .qd.l.auto', steer: '.lk-flat .side.l', sheet: '.lk-flat .side.r', more: '.lk-flat .b.more' });
 export const smootherstep = (k) => { const x = clamp(k, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };
 // the steer ring's helm (pure): the sweep since the press (degrees, + = anticlockwise, toward port) on top of the helm at the press
 export const arcHelm = (h0, a0, a, steerDeg = FLAT.steerDeg) => clamp(h0 + (a0 - a) / steerDeg);
 // the steer needle's angle for a rudder (pure): amidships 45°, full port 76°, full starboard 14°
 export const knobDeg = (rudder, max = HELM_IN.rudderMax, steerDeg = FLAT.steerDeg) => 45 - clamp(rudder / max) * steerDeg;
-// the sheet ring (pure): a sheet (rad) ↔ its angle on the ring, the top end (span) sheeted in, 0 eased out
-export const sheetDeg = (sheet, span, range = FLAT.sheet) => span * clamp((range[1] - sheet) / (range[1] - range[0]), 0, 1);
-export const sheetAt = (a, span, range = FLAT.sheet) => range[1] - clamp(a / span, 0, 1) * (range[1] - range[0]);
+// the sheet ring (pure): a sheet (rad) ↔ its angle on the ring, 0 (the bottom end) sheeted in, the top end (span) eased out: down pulls in
+export const sheetDeg = (sheet, span, range = FLAT.sheet) => span * clamp((sheet - range[0]) / (range[1] - range[0]), 0, 1);
+export const sheetAt = (a, span, range = FLAT.sheet) => range[0] + clamp(a / span, 0, 1) * (range[1] - range[0]);
 // the throttle ring (pure): the lever ↔ its angle (Astern 0 … N span/2 … Ahead span), N a detent; the notch a released lever snaps to
 export const leverDeg = (v, span) => span / 2 + clamp(v) * span / 2;
 export function leverFromDeg(a, span, detent = FLAT.detent) { const v = clamp((a - span / 2) / (span / 2)); return Math.abs(v) < detent ? 0 : v; }
@@ -241,7 +242,7 @@ const WORD = { tack: 'Tack', gybe: 'Gybe', free: 'Free', refloat: 'Refloat' };
 const LABEL = { tack: 'Tack', gybe: 'Gybe', free: 'Free: get her out of irons', refloat: 'Refloat: kedge her off' };
 const SLIDERS = [   // ui/proRecess.js PRO_SLIDERS: the value at the track's left and right ends
   { id: 'traveller', key: 'traveller', lo: -1, hi: 1, word: 'Traveller' },
-  { id: 'vang', key: 'twist', lo: 1, hi: -1, word: 'Vang' },
+  { id: 'vang', key: 'twist', lo: 1, hi: -1, word: 'Twist' },   // the vang sets the twist: one word for it everywhere
   { id: 'jibLead', key: 'jibLead', lo: -1, hi: 1, word: 'Jib lead' },
   { id: 'backstay', key: 'backstay', lo: 0, hi: 1, word: 'Backstay' },
 ];
@@ -505,7 +506,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   const crewOff = () => { if (B?.assists?.crewTrim) B.assists.crewTrim = false; crewByMotor = false; };   // the sheet in the player's hand: the trim is theirs
   function sliderWire(r) {
     const spec = SLIDERS.find((s) => s.id === r.dataset.sl), n = r.querySelector('.sl'); let id = null, box = null;
-    const setAt = (x) => { const f = clamp((x - box.left - 15) / Math.max(1, box.width - 30), 0, 1); if (pro?.on()) { ctl[spec.key] = spec.lo + (spec.hi - spec.lo) * f; onUse(); } };
+    const setAt = (x) => { const f = clamp((x - box.left - 15) / Math.max(1, box.width - 30), 0, 1); B.setTrim(spec.key, spec.lo + (spec.hi - spec.lo) * f); onUse(); };   // the hand's from here (the crew-trim rule: v2/sim/boat.js)
     n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; box = n.getBoundingClientRect(); try { n.setPointerCapture(e.pointerId); } catch { /* synthetic */ } setAt(e.clientX); });
     n.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.preventDefault(); setAt(e.clientX); } });
     for (const ev of ['pointerup', 'pointercancel']) n.addEventListener(ev, (e) => { if (e.pointerId === id) id = null; });
@@ -591,14 +592,14 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     const o = br, span = R.a1 - R.a0;
     let sg = '', tg = '';
     for (let k = 0; k <= 6; k++) sg += tick(L.pr, o, R.r1 - 7, R.r1 - 2, R.a0 + span * k / 6);
-    sg += txt(L.pr, o, R.a0 + span * 0.82, R.r, split ? 'Main' : 'In') + txt(L.pr, o, R.a0 + span * 0.16, R.r, 'Ease');
+    sg += txt(L.pr, o, R.a0 + span * 0.82, R.r, split ? 'Main' : 'Ease') + txt(L.pr, o, R.a0 + span * 0.16, R.r, 'In');   // down pulls in: In at the bottom end
     sg += '<path class="ib main"/><line class="nd main"/>';
     if (L.jib) { const J = L.jib; sg += hl(L.pr, o, J.r0, J.r1, J.a0, J.a1) + txt(L.pr, o, J.a1 * 0.5, J.r, 'Jib') + '<path class="ib jib"/><line class="nd jib"/>'; }
     for (const nt of NOTCHES) tg += tick(L.pr, o, R.r1 - (nt.v === 0 ? 14 : 8), R.r1 - 2, R.a0 + leverDeg(nt.v, span), nt.v === 0 ? 'z' : '');
     tg += txt(L.pr, o, R.a0 + span * 0.8, R.r - 4, 'Ahead') + txt(L.pr, o, R.a0 + span * 0.5, R.r - 6, 'N') + txt(L.pr, o, R.a0 + span * 0.18, R.r - 4, 'Astern') + '<line class="nd thr"/>';
     // one ring for the main's sheet and, under motor, the throttle (its aria follows: see update)
     E.sr.innerHTML = ring('sheet', L.pr, o, R.r0, R.r1, R.a0, R.a1, 'role="slider" tabindex="0"')
-      + (L.jib ? ring('jibring sg', L.pr, o, L.jib.r0, L.jib.r1, L.jib.a0, L.jib.a1, 'role="slider" aria-label="jib sheet: drag up to pull in, down to ease" aria-valuemin="0" aria-valuemax="100" tabindex="0"') : '')
+      + (L.jib ? ring('jibring sg', L.pr, o, L.jib.r0, L.jib.r1, L.jib.a0, L.jib.a1, 'role="slider" aria-label="jib sheet: drag down to pull in, up to ease" aria-valuemin="0" aria-valuemax="100" tabindex="0"') : '')
       + `<svg class="eng" width="${o.w}" height="${o.h}" viewBox="0 0 ${o.w} ${o.h}">${hl(L.pr, o, R.r0, R.r1, R.a0, R.a1)}`
       + `<g class="sg">${sg}</g><g class="tg">${tg}</g></svg>`;
     E.steerRing = E.sl.querySelector('.ring.steer'); E.steerNd = E.sl.querySelector('.nd');
@@ -628,7 +629,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       return ringWire(n, pr, {
         down: () => { s0 = side === 'main' ? (state()?.mainSheet ?? range[1]) : (state()?.jibSheet ?? range[1]); sent = 0; crewOff(); },
         drag: (a0, a) => { const want = sheetAt(sheetDeg(s0, span, range) + (a - a0), span, range), d = s0 - want; pend[side] += d - sent; sent = d; },
-        tap: (a0) => { pend[side] += (a0 >= mid ? 1 : -1) * HELM_IN.step; },
+        tap: (a0) => { pend[side] += (a0 >= mid ? -1 : 1) * HELM_IN.step; },   // the lower half pulls in a step, the upper eases
       });
     };
     // the main's ring: the sheet, or under motor the throttle (a drag moves the lever, the release on a notch; a tap steps a notch)
@@ -640,7 +641,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
         if (thr) { sea?.actions.lever(leverFromDeg(a - R.a0, span)); return; }
         const want = sheetAt(sheetDeg(s0, span) + (a - a0), span), d = s0 - want; pend.main += d - sent; sent = d;
       },
-      tap: (a0) => { if (thr) sea?.actions.step(a0 >= mid ? 1 : -1); else pend.main += (a0 >= mid ? 1 : -1) * HELM_IN.step; },
+      tap: (a0) => { if (thr) sea?.actions.step(a0 >= mid ? 1 : -1); else pend.main += (a0 >= mid ? -1 : 1) * HELM_IN.step; },   // the sheet: the lower half pulls in
       end: (dragged) => { if (thr && dragged && eng) sea?.actions.lever(leverSnap(eng.lever), { snap: true }); },
     });
     E.ctl.jib = E.jibRing ? sheetWire(E.jibRing, 'jib', L.jib, FLAT.jib) : null;
@@ -708,7 +709,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   function trimNow(s) {
     const R = L.main, span = R.a1 - R.a0, ideal = s?.crewSheet ?? null;
     return { main: R.a0 + sheetDeg(s?.mainSheet ?? FLAT.sheet[1], span), jib: L.jib ? L.jib.a0 + sheetDeg(s?.jibSheet ?? FLAT.jib[1], L.jib.a1 - L.jib.a0, FLAT.jib) : null,
-      band: ideal == null ? null : [R.a0 + sheetDeg(ideal + FLAT.ideal, span), R.a0 + sheetDeg(ideal - FLAT.ideal, span)] };
+      band: ideal == null ? null : [R.a0 + sheetDeg(ideal - FLAT.ideal, span), R.a0 + sheetDeg(ideal + FLAT.ideal, span)] };
   }
 
   // each frame, before the boat's step
@@ -749,7 +750,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       H.classList.toggle('lk-fl-race', m === 'race'); H.classList.toggle('lk-fl-res', results);
       if (!ctrls) setDrawer(false);
     }
-    if (motor !== shown.motor) { shown.motor = motor; cls(E.sr, 'motor', motor); E.sheetRing.setAttribute('aria-label', motor ? 'throttle: drag up for ahead, down for astern; N in the middle; tap an end for a notch' : `${split ? 'main sheet' : 'sheets'}: drag up to pull in, down to ease; tap an end for a step`); E.sheetRing.setAttribute('aria-valuemin', motor ? '-1' : '0'); E.sheetRing.setAttribute('aria-valuemax', motor ? '1' : '100'); cls(E.tack, 'gone', motor); cls(E.stop, 'gone', !motor); E.tack.setAttribute('aria-hidden', String(motor)); E.stop.setAttribute('aria-hidden', String(!motor)); }
+    if (motor !== shown.motor) { shown.motor = motor; cls(E.sr, 'motor', motor); E.sheetRing.setAttribute('aria-label', motor ? 'throttle: drag up for ahead, down for astern; N in the middle; tap an end for a notch' : `${split ? 'main sheet' : 'sheets'}: drag down to pull in, up to ease; tap an end for a step`); E.sheetRing.setAttribute('aria-valuemin', motor ? '-1' : '0'); E.sheetRing.setAttribute('aria-valuemax', motor ? '1' : '100'); cls(E.tack, 'gone', motor); cls(E.stop, 'gone', !motor); E.tack.setAttribute('aria-hidden', String(motor)); E.stop.setAttribute('aria-hidden', String(!motor)); }
     // MOOR: always there outside a race; lit while made fast or coming in
     const mo = ctrls && m !== 'race' && !!moor, mk = mo ? String(!!moor.lit?.()) : '';
     if (mk !== shown.moor) { shown.moor = mk; E.moor.style.display = mo ? '' : 'none'; if (mo) { cls(E.moor, 'lit', !!moor.lit?.()); E.moor.setAttribute('aria-pressed', String(!!moor.lit?.())); } }

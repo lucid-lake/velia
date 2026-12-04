@@ -5,7 +5,7 @@
 //     it (elementFromPoint at its middle is the control): Auto, Tack, the steer ring, the sheet ring, "⋯"
 //   - the steer arc: a hold and a clockwise sweep turns the rudder to starboard; let go and the hand is off the helm; Auto: a tap holds
 //     the course (the pilot on), a steer hands it back (the pilot off)
-//   - the sheet ring: a drag up pulls the main in, down eases it; a tap on either half nudges 2°; a drag past its end never opens the
+//   - the sheet ring: a drag down pulls the main in, up eases it; a tap on either half nudges 2°; a drag past its end never opens the
 //     drawer, a tap on ⋯ always does; the ideal-trim band moves with the wind angle; Tack: a tap starts the offered tack or gybe; in irons
 //     the corner reads Free (one brighten) and a tap runs FREE, amber while it runs
 //   - the motor: the right ring becomes the throttle ring (a drag goes ahead on a notch, a tap on its foot steps astern) and the right
@@ -113,19 +113,19 @@ try {
     check(s3.pilot && s3.holding != null && s3.auto, `${name}: Auto holds the course (pilot ${s3.pilot}, holding ${s3.holding?.toFixed(3)})`);
     up = await drag(Array.from({ length: 6 }, (_, i) => ptAt(L.pl, 45 + 2 * i, L.steer.r))); await up();
     { const f = await F(); check(!f.auto && f.helm === null, `${name}: a steer on the arc hands the helm back (NAV off; steady hands ${f.pilot})`); }
-    // the sheet ring: a drag up pulls the main in, down eases it (relative, the needle follows); a tap on either half nudges a step;
-    // a drag that runs past the ring's end never opens the drawer
+    // the sheet ring: a drag down pulls the main in, up eases it (relative, the needle follows; the desktop winch's direction); a tap on
+    // either half nudges a step; a drag that runs past the ring's end never opens the drawer
     const M = L.main, sh = async () => page.evaluate(() => window.__velia.boat.state.mainSheet * 180 / Math.PI);
     const sa = await sh();
-    up = await drag(Array.from({ length: 11 }, (_, i) => ptAt(L.pr, 30 + 3 * i, M.r))); await wait(200); const sb = await sh(); await up();
-    check(sb < sa - 10, `${name}: a drag up the sheet ring pulls the main in (${sa.toFixed(1)}° → ${sb.toFixed(1)}°)`);
-    up = await drag(Array.from({ length: 11 }, (_, i) => ptAt(L.pr, 55 - 3 * i, M.r))); await wait(200); const sc = await sh(); await up();
-    check(sc > sb + 10, `${name}: a drag down eases it (${sb.toFixed(1)}° → ${sc.toFixed(1)}°)`);
-    // the drag down ends at the ring's eased stop (FLAT.sheet 80°: Sail starts fully eased, so the drags return there) and a tap past
+    up = await drag(Array.from({ length: 11 }, (_, i) => ptAt(L.pr, 60 - 3 * i, M.r))); await wait(200); const sb = await sh(); await up();
+    check(sb < sa - 10, `${name}: a drag down the sheet ring pulls the main in (${sa.toFixed(1)}° → ${sb.toFixed(1)}°)`);
+    up = await drag(Array.from({ length: 11 }, (_, i) => ptAt(L.pr, 25 + 3 * i, M.r))); await wait(200); const sc = await sh(); await up();
+    check(sc > sb + 10, `${name}: a drag up eases it (${sb.toFixed(1)}° → ${sc.toFixed(1)}°)`);
+    // the drag up ends at the ring's eased stop (FLAT.sheet 80°: Sail starts fully eased, so the drags return there) and a tap past
     // the stop moves nothing: pull in about 11° first, so both nudges have room
-    up = await drag(Array.from({ length: 6 }, (_, i) => ptAt(L.pr, 30 + 3 * i, M.r))); await wait(200); await up();
-    const n0 = await sh(); await tap(ptAt(L.pr, M.a1 - 6, M.r)); const n1 = await sh(); await tap(ptAt(L.pr, M.a0 + 6, M.r)); await tap(ptAt(L.pr, M.a0 + 6, M.r)); const n2 = await sh();
-    check(Math.abs(n0 - n1 - 2) < 0.6 && Math.abs(n2 - n1 - 4) < 0.6, `${name}: a tap on the top nudges in 2°, two on the foot ease 4° (${n0.toFixed(1)} → ${n1.toFixed(1)} → ${n2.toFixed(1)})`);
+    up = await drag(Array.from({ length: 6 }, (_, i) => ptAt(L.pr, 60 - 3 * i, M.r))); await wait(200); await up();
+    const n0 = await sh(); await tap(ptAt(L.pr, M.a0 + 6, M.r)); const n1 = await sh(); await tap(ptAt(L.pr, M.a1 - 6, M.r)); await tap(ptAt(L.pr, M.a1 - 6, M.r)); const n2 = await sh();
+    check(Math.abs(n0 - n1 - 2) < 0.6 && Math.abs(n2 - n1 - 4) < 0.6, `${name}: a tap on the foot nudges in 2°, two on the top ease 4° (${n0.toFixed(1)} → ${n1.toFixed(1)} → ${n2.toFixed(1)})`);
     up = await drag(Array.from({ length: 16 }, (_, i) => { const a = M.a1 - 30 + 4 * i; return a <= 90 ? ptAt(L.pr, a, M.r) : [L.pr.x - 10, L.pr.y - M.r - (a - 90) * 3]; })); await up();
     check(!(await F()).drawer, `${name}: a drag on the sheet ring past its end never opens the drawer`);
     // the ideal-trim band follows the wind angle: a reach eases it against close-hauled
@@ -133,7 +133,7 @@ try {
     const bandUp = await page.evaluate(() => window.__velia.m4.ui.flat.trim?.band?.[0]);
     await page.evaluate(() => { const B = window.__velia.boat.sim, s = B.state; B.place({ x: s.x, z: s.z, headingDeg: 160, speed: 3 }); }); await wait(2500);
     const bandReach = await page.evaluate(() => window.__velia.m4.ui.flat.trim?.band?.[0]);
-    check(bandUp != null && bandReach != null && bandReach < bandUp - 5, `${name}: the ideal band moves down the ring (eased) from close-hauled to a reach (${bandUp?.toFixed(1)}° → ${bandReach?.toFixed(1)}°)`);
+    check(bandUp != null && bandReach != null && bandReach > bandUp + 5, `${name}: the ideal band moves up the ring (eased) from close-hauled to a reach (${bandUp?.toFixed(1)}° → ${bandReach?.toFixed(1)}°)`);
     // a button tap never moves the camera
     const c0 = await F(); await tap([L.more.x, L.more.y]); await tap([L.more.x, L.more.y]); const c1 = await F();
     check(!c1.cam.moved && Math.abs(c1.pitch - c0.pitch) < 1e-6, `${name}: two taps on ⋯ never move the camera (moved ${c1.cam.moved})`);
@@ -200,7 +200,7 @@ try {
     const j0 = await page.evaluate(() => window.__velia.boat.sim.ctl.jibTrim ?? 0);
     up = await drag(Array.from({ length: 9 }, (_, i) => ptAt(L2.pr, 45 - 4 * i, L2.jib.r))); await up();
     const j1 = await page.evaluate(() => window.__velia.boat.sim.ctl.jibTrim ?? 0);
-    check(jr && L2.jib && j1 > j0 + 0.02, `${name}: Split: the inner jib ring (reached ${jr}); a drag down it eases the jib (jibTrim ${j0.toFixed(3)} → ${j1.toFixed(3)})`);
+    check(jr && L2.jib && j1 < j0 - 0.02, `${name}: Split: the inner jib ring (reached ${jr}); a drag down it pulls the jib in (jibTrim ${j0.toFixed(3)} → ${j1.toFixed(3)})`);
     await motorTo(true);
     await layoutCheck(t, 'Sail, Split and the motor');
     await motorTo(false);

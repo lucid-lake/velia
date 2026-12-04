@@ -1,15 +1,25 @@
 // Key caps that follow the player's keyboard. The game binds by event.code (the physical key), so ` (autopilot) and
 // + / - (throttle) work on every layout; but a cap that says "`" or "+" can name a key that is somewhere else, or says
 // something else, on a German or French board. Where the browser can tell (navigator.keyboard.getLayoutMap: Chromium),
-// the three caps are relabelled with what that key prints; elsewhere they keep the US names.
+// the three caps are relabelled with what that key prints; elsewhere they keep the US names. The + cap stays "+" where the key
+// prints "=" (a US board: + is its shifted face), so the Keys page, the keys panel and the cockpit's pills say one throttle cap.
 // Safe to call on any element, any number of times; it never throws.
 const BY_TOKEN = { '`': 'Backquote', '+': 'Equal', '−': 'Minus' };
 let map = null, asked = null;
+const ask = () => { try { asked ??= navigator.keyboard?.getLayoutMap?.().then((m) => { map = m; }, () => {}); } catch { /* the US caps stay */ } return asked; };
 
 export function layoutLabel(code, fallback) {
   const v = map?.get?.(code);
   if (!v || v === fallback || v.length > 2 || v.charCodeAt(0) < 33) return fallback;   // a dead key or a long name: keep the US cap
+  if (code === 'Equal' && v === '=') return fallback;   // the US board's + key: its cap is +
   return v === '-' ? '−' : v;
+}
+// one cap's face (a key row's k: "+", "W"): the layout's where it differs, else as written; the first call asks the browser once
+export function capLabel(k) {
+  const code = BY_TOKEN[k];
+  if (!code) return k;
+  if (!map) ask();
+  return layoutLabel(code, k);
 }
 
 export function relabelCaps(root) {
@@ -21,7 +31,6 @@ export function relabelCaps(root) {
       }
     };
     if (map) { apply(); return; }
-    asked ??= navigator.keyboard?.getLayoutMap?.().then((m) => { map = m; }, () => {});
-    asked?.then(apply);
+    ask()?.then(apply);
   } catch { /* the US caps stay */ }
 }

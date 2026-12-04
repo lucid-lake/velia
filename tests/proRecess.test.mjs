@@ -1,5 +1,5 @@
 // The PRO recess's pure parts (src/stations/sloop/proRecess.js; owner 2026-11-06, the cockpit's stage 2): the four sliders map the controls'
-// own values (src/boat.js PRO) onto the track and back, VANG reads the twist from the vang's side, and a step stays on the track.
+// own values (src/boat.js PRO) onto the track and back, TWIST reads open at the left, closed at the right, and a step stays on the track.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRO_SLIDERS, PRO_BUTTONS, PRO_TOOLS, PRO_ROWS, proLayout, fOf, valueOf, stepF, demoNudge, demoAllowed, DEMO, DEMO_S } from '../src/stations/sloop/proRecess.js';
@@ -10,7 +10,7 @@ const S = Object.fromEntries(PRO_SLIDERS.map((t) => [t.id, t]));
 test('the recess carries the four trim controls and PRO (look C3), the 3D and the hit layer naming the same parts; BINOS and VHF are the tools', () => {
   assert.deepEqual(PRO_SLIDERS.map((t) => t.id), COCKPIT.pro.sliders.map(([id]) => id));
   assert.deepEqual(PRO_BUTTONS.map(([id]) => id), COCKPIT.pro.buttons.map(([id]) => id));
-  assert.deepEqual(COCKPIT.pro.sliders.map(([, w]) => w), ['TRAVELLER', 'JIB LEAD', 'VANG', 'BACKSTAY']);
+  assert.deepEqual(COCKPIT.pro.sliders.map(([, w]) => w), ['TRAVELLER', 'JIB LEAD', 'TWIST', 'BACKSTAY']);
   assert.deepEqual(COCKPIT.pro.buttons.map(([, w]) => w), ['PRO']);
   assert.deepEqual(PRO_TOOLS.map(([id]) => id), ['binoculars', 'radio']);
   assert.deepEqual(PRO_ROWS, [['traveller', 'jibLead'], ['vang', 'backstay']], 'a 2 x 2 grid; PRO a toggle in its own column');
@@ -23,7 +23,7 @@ test('a value and its car: the ends, the middle, null at the middle, out of rang
   for (const t of PRO_SLIDERS) for (const f of [0, 0.25, 0.5, 1]) assert.ok(Math.abs(fOf(t, valueOf(t, f)) - f) < 1e-9, `${t.id} ${f}`);
 });
 
-test('VANG: more vang, less twist (the car right is the twist closed)', () => {
+test('TWIST: the car right is the twist closed (more vang, less twist)', () => {
   assert.equal(valueOf(S.vang, 1), -1); assert.equal(valueOf(S.vang, 0), 1); assert.equal(fOf(S.vang, -1), 1);
 });
 

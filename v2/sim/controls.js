@@ -1,5 +1,5 @@
 // Sail's two verbs from the hands (M3): the helm (steer −1 port … +1 starboard) and the sheet (pull +1 in … −1 ease),
-// from v1's keys (src/sail/keys.js KEYMAP: A/D or ←/→ steer, W/S or ↑/↓ the sheets) and a phone's on-screen helm and
+// from v1's keys (src/sail/keys.js KEYMAP: A/D or ←/→ steer; W/S or ↑/↓ the main's sheet) and a phone's on-screen helm and
 // sheet buttons (v2/ui/touch.js), summed and clamped as v1's controls.js does with its pads. Pure: the tests feed key
 // sets and touch states. The page's DOM listeners live in v2/ui/touch.js and main.js.
 export const KEYS = Object.freeze({
@@ -8,22 +8,20 @@ export const KEYS = Object.freeze({
 });
 // every code the page listens for (the keys test holds it to v1's table)
 export const CODES = Object.freeze([...KEYS.port, ...KEYS.starboard, ...KEYS.pullIn, ...KEYS.ease]);
-// the trim keys held (v1's src/sail/keys.js KEYMAP; src/controllers/sail.js): R/F the jib's own sheet (Pro only since 2026-11-20; v1
-// makes them the jib lead; v2's lead is the PRO panel's), Q/E the traveller, Z/X the twist, Shift+Z/X the backstay (Pro)
+// the trim keys held (v1's src/sail/keys.js KEYMAP; src/controllers/sail.js), every one with Pro on or off (Pro only shows the PRO
+// panel and its dial): R/F the jib's own sheet, Shift+R/F the jib lead (forward, aft), Q/E the traveller, Z/X the twist, Shift+Z/X the
+// backstay. W/S (KEYS above) are the main's sheet alone
 export const TRIM_KEYS = Object.freeze({ jibIn: 'KeyR', jibOut: 'KeyF', travDown: 'KeyQ', travUp: 'KeyE', twistOpen: 'KeyZ', twistClosed: 'KeyX', shift: Object.freeze(['ShiftLeft', 'ShiftRight']) });
 // every code held for the hands (main.js tracks these; only CODES are the page's own, preventDefault)
 export const HELD_CODES = Object.freeze([...CODES, TRIM_KEYS.jibIn, TRIM_KEYS.jibOut, TRIM_KEYS.travDown, TRIM_KEYS.travUp, TRIM_KEYS.twistOpen, TRIM_KEYS.twistClosed, ...TRIM_KEYS.shift]);
-// keys: the held Set → { jib, trav, twist, backstay, lead } axes (−1…+1): jib + = in (R), in Pro; lead 0 (no key:
-// the PRO panel's slider); the traveller + = up (E); the twist + = open (Z) without Shift; the
-// backstay + = on (Shift+X)
-// pro (default true): R/F the jib's own sheet are Pro keys only since the lean key set (owner 2026-11-20); in basic the jib
-// has its winch alone. The page passes B.pro; the pure callers (tests) keep the default
-export function keysToTrim(keys, { pro = true } = {}) {
+// keys: the held Set → { jib, lead, trav, twist, backstay } axes (−1…+1): jib + = in (R) without Shift; the lead + = aft (Shift+F;
+// v1's sign: Shift+R moves it forward); the traveller + = up (E); the twist + = open (Z) without Shift; the backstay + = on (Shift+X)
+export function keysToTrim(keys) {
   const k = (c) => (keys.has(c) ? 1 : 0), sh = TRIM_KEYS.shift.some((c) => keys.has(c));
   const T = TRIM_KEYS;
   return {
-    jib: sh || !pro ? 0 : k(T.jibIn) - k(T.jibOut),
-    lead: 0,
+    jib: sh ? 0 : k(T.jibIn) - k(T.jibOut),
+    lead: sh ? k(T.jibOut) - k(T.jibIn) : 0,
     trav: k(T.travUp) - k(T.travDown),
     twist: sh ? 0 : k(T.twistOpen) - k(T.twistClosed),
     backstay: sh ? k(T.twistClosed) - k(T.twistOpen) : 0,

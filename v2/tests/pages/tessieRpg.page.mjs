@@ -142,7 +142,7 @@ try {
     check(lg.badgeLeft && lg.barAbove && lg.barEnds && lg.throughBadge, `the badge left of the slots, the bar over them to the row's end, through the badge's middle (${JSON.stringify(lg)})`);
     const keyRows = await page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row));
     const legTxt = await page.evaluate(() => document.querySelector('#lk-help')?.textContent ?? '');
-    check(keyRows.join() === 't-swim,t-bite,t-updown,t-view,switch' && !/Tessie|Lv\b|Level/i.test(legTxt), `the keys panel: no level line, no title, no skill rows (${keyRows.join()} | ${legTxt})`);
+    check(keyRows.join() === 't-swim,t-dash,t-bite,t-updown,t-view,switch' && !/Tessie|Lv\b|Level/i.test(legTxt), `the keys panel: no level line, no title, no skill rows (${keyRows.join()} | ${legTxt})`);
     for (const w of [1280, 1100, 1024]) {
       await page.setViewportSize({ width: w, height: 720 }); await page.waitForTimeout(300);
       const nx = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-lv'); g.setAttribute('data-open', ''); const r = g.querySelector('.nx').getBoundingClientRect(), s = document.querySelector('#lk-tplay .tp-slot[data-skill=dash]').getBoundingClientRect(); g.removeAttribute('data-open'); return { l: Math.round(r.left), r: Math.round(r.right), slot: Math.round(s.left), vw: innerWidth }; });
@@ -219,7 +219,7 @@ try {
     const gb = await page.evaluate(() => { const g = document.querySelector('#lk-tplay .tp-grow[data-grow=sonar]'), s = document.querySelector('#lk-tplay .tp-slot[data-skill=sonar]'), a = getComputedStyle(g, '::after'), r = g.getBoundingClientRect(), t = s.getBoundingClientRect(); return { label: g.getAttribute('aria-label'), w: r.width + 2 * Math.abs(parseFloat(a.top)), above: r.bottom <= t.top, mid: Math.abs(r.x + r.width / 2 - (t.x + t.width / 2)) < 2 }; });
     check(c00.join() === 'dash,sonar' && gb.label === 'Grow Sonar' && gb.above && gb.mid, `a ▲ above Dash and Sonar only, labelled "Grow Sonar", centred above its slot (${JSON.stringify({ c00, gb })})`);
     const lines0 = await page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row));
-    check(lines0.join() === 't-swim,t-bite,t-updown,t-view,switch', `the keys panel: only the keys the slots don't show, no level, no skill or number-key lines (${lines0.join()})`);
+    check(lines0.join() === 't-swim,t-dash,t-bite,t-updown,t-view,switch', `the keys panel: her keys and dash (⇧ is on no slot), no level, no skill or number-key lines (${lines0.join()})`);
     // a passive's slot (5): nothing happens, no trial spent; its one line asked
     const open0 = await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.open);
     await page.keyboard.press('Digit5'); await page.waitForTimeout(250);
@@ -506,7 +506,7 @@ try {
     const off = await page.evaluate(() => ({ level: !!document.querySelector('#lk-tplay .tp-lv'), doors: document.querySelectorAll('#lk-tplay [data-door]').length, pe: getComputedStyle(document.querySelector('#lk-tplay .tp-sonar')).pointerEvents, bounty: window.__velia.tessiePlay.bounty }));
     check(!off.level && off.doors === 0 && off.pe === 'none' && off.bounty === null, `flag off: no level badge, no door, no bounty (${JSON.stringify(off)})`);
     const four = await page.evaluate(() => ({ slots: [...document.querySelectorAll('#lk-tplay .tp-skills .tp-slot')].map((s) => s.dataset.skill ?? `empty${s.dataset.slot}`), lv: document.querySelector('#lk-tplay .tp-slot[data-skill=dash] .lv')?.textContent, pips: document.querySelectorAll('#lk-tplay .tp-slot .pp').length, halo: document.querySelectorAll('#lk-tplay [data-halo]').length, lines: document.querySelectorAll('#lk-help dt').length }));
-    check(four.slots.join() === 'dash,empty2,empty3,empty4' && four.lv === 'Lv 1' && four.pips === 0 && four.halo === 0 && four.lines === 5, `flag off: today's four slots, "Lv 1" on the dash, five legend lines (${JSON.stringify(four)})`);
+    check(four.slots.join() === 'dash,empty2,empty3,empty4' && four.lv === 'Lv 1' && four.pips === 0 && four.halo === 0 && four.lines === 6, `flag off: today's four slots, "Lv 1" on the dash, six legend lines (${JSON.stringify(four)})`);
     await page.keyboard.press('Digit2'); await page.keyboard.press('Digit3'); await page.keyboard.press('Digit4'); await page.waitForTimeout(1500);
     const off3 = await page.evaluate(() => ({ world: !!document.querySelector('#lk-tplay .tp-world'), rim: document.querySelectorAll('#lk-tplay .tp-sonar .rim line').length, lure: window.__velia.tessiePlay.stats().log.lure ?? null, sonar: window.__velia.tessiePlay.stats().log.sonar ?? null }));
     check(!off3.world && off3.rim === 0 && off3.lure === null && off3.sonar === null, `flag off: 2, 3 and 4 do nothing, no world marks (${JSON.stringify(off3)})`);

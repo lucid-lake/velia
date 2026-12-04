@@ -28,7 +28,7 @@ test('every callout names a control the game has: a CONTROL_TIPS row or a select
     if (c.sel) assert.match(c.sel, /^\.lk-helm /, `callout ${c.n}: a selector inside the helm station`);
   }
   for (const c of KEY_FLAT) for (const id of c.tip) assert.ok(FLAT_TARGETS[id], `phone callout ${c.n} names '${id}', not in FLAT_TARGETS`);
-  assert.deepEqual(KEY_SCREEN.map((c) => c.n), [1, 2, 3, 4, 5]); assert.deepEqual(KEY_FLAT.map((c) => c.n), [1, 2, 3, 4]);
+  assert.deepEqual(KEY_SCREEN.map((c) => c.n), [1, 2, 3, 4, 5, 6, 7]); assert.deepEqual(KEY_FLAT.map((c) => c.n), [1, 2, 3, 4, 5]);
   for (const c of [...KEY_SCREEN, ...KEY_FLAT]) assert.ok(['l', 'r', 't'].includes(c.side), `callout ${c.id}: a side for its dot`);
 });
 
@@ -53,51 +53,59 @@ test('the stills match the cockpit they were shot from', () => {
 
 test('one table: every key a callout shows, and every id the first-sail hints and the help panel will read, resolves', () => {
   for (const c of KEY_SCREEN) for (const id of [c.key, ...(c.also ?? [])].filter(Boolean)) assert.ok(rowById(id).k.length, `callout ${c.n}: key row ${id}`);
-  // the readers: the first-sail hints (steer, sheets, nav, tack), the keys panel (ui/keyHelp.js KEY_PANEL: menu, switch, the map's keys) and the Keys page's quiet line (the book's)
-  for (const id of ['steer', 'sheets', 'nav', 'tack', 'menu', 'switch', 'map-move', 'map-zoom', 'book-page', 'book-tab', ...ESSENTIAL_IDS]) assert.ok(rowById(id), id);
-  assert.throws(() => rowById('gybe'), /no row 'gybe'/);
+  // the readers: the first-sail hints (steer, main, tack), the keys panel (ui/keyHelp.js KEY_PANEL: menu, switch, the map's keys), the
+  // cockpit's pills (nav, lead) and the Keys page's quiet line (the book's)
+  for (const id of ['steer', 'main', 'jib', 'nav', 'lead', 'tack', 'menu', 'switch', 'map-move', 'map-zoom', 'book-page', 'book-tab', ...ESSENTIAL_IDS]) assert.ok(rowById(id), id);
+  for (const id of ['gybe', 'sheets', 'points', 'neutral']) assert.throws(() => rowById(id), new RegExp(`no row '${id}'`));
 });
 
-test('no removed key on any tab, and no key twice on one tab (Shift+C apart from C)', () => {
+test('no removed key on any tab, and no key twice on one tab', () => {
   const T = keyTable({ tessie: true });
   const tabs = { sail: [...T.groups.flatMap((g) => g.rows), ...T.foot], tessie: [...T.tessie.rows, ...T.foot] };
-  const GONE = ['KeyG', 'KeyN', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit6', 'Digit7'];
+  const GONE = ['KeyG', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit0', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
   for (const [name, rows] of Object.entries(tabs)) {
     const codes = rows.flatMap((r) => r.codes);
     for (const c of GONE) assert.ok(!codes.includes(c), `${name}: no ${c}`);
     assert.deepEqual(codes.filter((c, i) => codes.indexOf(c) !== i), [], `${name}: each key once`);
   }
   assert.ok(tabs.sail.some((r) => r.codes.includes('KeyM')), 'M: the moor');
+  assert.ok(tabs.sail.some((r) => r.id === 'nav' && r.codes.join() === 'KeyN'), 'N: NAV');
+  assert.ok(!tabs.sail.some((r) => r.codes.includes('Digit1')), 'no 1 in Sail (1 is her dash)');
   for (const rows of Object.values(tabs)) assert.ok(rows.some((r) => r.id === 'help' && r.codes.join() === 'KeyH'), 'H: the keys panel, in the foot of both key tabs');
 });
 
-test('the rendered page: no markup inside an attribute, no glossary braces in the text, underlines only on the Pro words', () => {
-  for (const o of [{ tessie: true }, { tessie: true, pro: true, mode: 'cruise' }, { hand: 'touch' }, { hand: 'touch', layout: 'flat' }]) {
+test('the rendered page: no markup inside an attribute, no glossary braces in the text, underlines only on the PRO trims\' words', () => {
+  for (const o of [{ tessie: true }, { hand: 'touch' }, { hand: 'touch', layout: 'flat' }]) {
     const h = expand(keysPageHtml(o));
     for (const [, v] of h.matchAll(/="([^"]*)"/g)) assert.doesNotMatch(v, /[<>]/, `an attribute holds markup: ${v}`);
     assert.doesNotMatch(text(h), /[{}|]/, 'glossary markup left in the text');
     const terms = [...h.matchAll(/class="term"/g)].map((m) => m.index);
     const pro = h.indexOf('kpro-g'), end = h.indexOf('</section>', pro);
-    for (const i of terms) assert.ok(i > pro && i < end, 'a glossed word outside the Pro trim group');
-    if (o.hand !== 'touch') assert.equal(terms.length, 3, 'traveller, twist, backstay');
-  }
-  assert.match(keysPageHtml({ mode: 'cruise' }), /title="Auto, Cinematic, Chase, Helm, Action in turn"/, 'Cruise\'s cameras on the camera row');
-  assert.match(keysPageHtml({}), /title="Chase, Helm, Action in turn"/);
-});
-
-test('the Pro rows always show; the PRO tag is lit only while Pro is on', () => {
-  for (const pro of [false, true]) {
-    const h = keysPageHtml({ pro });
-    for (const id of ['jib', 'trav', 'twist', 'backstay']) assert.match(h, new RegExp(`data-row="${id}"`), `${id} with pro ${pro}`);
-    assert.equal(/kpro-tag lit/.test(h), pro);
+    for (const i of terms) assert.ok(i > pro && i < end, 'a glossed word outside the PRO group');
+    if (o.hand !== 'touch') assert.equal(terms.length, 4, 'traveller, twist, backstay, jib lead');
   }
 });
 
-test('a finger: the picture alone, no caps; a phone its four flat controls and the double-tap', () => {
+test('the PRO trims always show, under one PRO heading; no PRO tag; the notes worth keeping are quiet lines, never hover titles', () => {
+  const h = keysPageHtml({});
+  for (const id of ['trav', 'twist', 'backstay', 'lead']) assert.match(h, new RegExp(`data-group="pro">.*data-row="${id}"`), `${id} in the PRO group`);
+  assert.match(h, /data-group="pro"><h3 class="kh">PRO<\/h3>/);
+  assert.doesNotMatch(h, /kpro-tag|\stitle="/);
+  const line = (id) => h.match(new RegExp(`data-row="${id}">.*?</div>`))?.[0] ?? '';
+  assert.match(line('jib'), /class="kg">[^<]*gennaker/, 'the gennaker hold');
+  assert.match(line('tack'), /class="kg">[^<]*again cancels/);
+  assert.match(line('moor'), /class="kg">[^<]*crew/, 'what the crew does');
+  for (const id of ['furl', 'steer', 'main', 'view', 'throttle', 'anchor', 'bino']) assert.doesNotMatch(line(id), /class="kg"/, `${id}: an obvious row has no line`);
+});
+
+test('a finger: the picture alone, no caps; a phone its five flat controls and the double-tap; one pull-in direction', () => {
   const ipad = keysPageHtml({ hand: 'touch', layout: 'cockpit' }), phone = keysPageHtml({ hand: 'touch', layout: 'flat' });
   for (const h of [ipad, phone]) { assert.doesNotMatch(h, /class="caps|class="cap/); assert.doesNotMatch(h, /role="tab"/); assert.match(text(h), new RegExp(KEY_MARK.touch.slice(0, 20))); }
-  assert.equal((ipad.match(/class="kdot/g) ?? []).length, 5); assert.match(text(ipad), /Slide it\./);
-  assert.equal((phone.match(/class="kdot/g) ?? []).length, 4);
+  assert.equal((ipad.match(/class="kdot/g) ?? []).length, 6, 'the iPad: no binoculars dot (a finger has none)'); assert.match(text(ipad), /Slide it\./);
+  assert.equal((keysPageHtml({}).match(/class="kdot/g) ?? []).length, 7, 'a keyboard: seven');
+  assert.equal((phone.match(/class="kdot/g) ?? []).length, 5);
+  assert.match(text(phone), /Drag down to pull in/); assert.match(text(ipad), /Drag down to pull in/);
+  for (const h of [ipad, phone, keysPageHtml({})]) assert.doesNotMatch(text(h), /drag up to pull in/i, 'one drag direction');
   for (const c of KEY_FLAT) { assert.match(phone, new RegExp(`data-callout="${c.id}"`)); assert.doesNotMatch(c.touch, /wheel|winch|lever/i, `${c.id}: the phone's own controls`); }
   const desk = keysPageHtml({});
   assert.match(text(desk), new RegExp(KEY_MARK.mouse.slice(0, 20))); assert.match(desk, /class="caps"><span class="cap[^"]*" data-k="Space"/, 'a keyboard sees the round key\'s cap');

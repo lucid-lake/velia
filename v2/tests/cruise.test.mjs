@@ -71,7 +71,7 @@ test('v2\'s camera list: Auto, Cinematic, Chase, Helm, Action (no Above, Stars, 
   assert.deepEqual(seen, ['cinematic', 'chase', 'helm', 'action', 'auto'], 'C: round the five, back to Auto');
   v = 'auto'; const back = [];
   for (let i = 0; i < 5; i++) { v = nextCamera(v, -1); back.push(v); }
-  assert.deepEqual(back, ['action', 'helm', 'chase', 'cinematic', 'auto'], 'Shift+C: the other way');
+  assert.deepEqual(back, ['action', 'helm', 'chase', 'cinematic', 'auto'], 'the pad\'s d-pad left: the other way');
   assert.equal(nextCamera('astern'), 'helm', 'an old Boat choice steps as Chase');
   for (const old of ['above', 'stars', 'island', 'nonsense']) assert.equal(nextCamera(old), 'auto', `${old}: on to Auto`);
   assert.equal(v1Next('island', 1), 'cinematic', 'v1 keeps its own order (Cinematic first)');

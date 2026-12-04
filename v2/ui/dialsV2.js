@@ -8,8 +8,6 @@
 // The experts' numbers are PRO's layer on the two dials (2026-11-28; src/ui/captainView.js coachPro: the Coach's bezel marks, its VMG
 // and TGT subdials; the Chart's COG, bearing and laylines to a set mark). Pure helpers, exported for the tests.
 import { DIAL_MODULES } from './dials.js';
-import { BEZEL } from '../../src/ui/proBezel.js';
-const BZ = BEZEL.widthPx;
 
 const DEG = Math.PI / 180;
 export const DIALS_V2 = Object.freeze({
@@ -72,7 +70,6 @@ const CSS = `
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro{overflow:visible}
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-chart .small.pro canvas{clip-path:circle(50%)}
 :root.lk-flat .lk-bz{display:none}
-:root.lk-dm.lk-dv2.lk-sky:not(.lk-flat):not(.v2-regatta):has(.lk-cv.pro) .lk-perf{translate:-${BZ}px 0}
 /* the Coach's face (round 3): the boat the hero; SPEED (label over number) at the lower left beside the stern, WIND at the lower
    right, on a navy halo, no scrim band; the point of sail one small word at the foot (PRO drops it); windward and leeward by the rim */
 :root.lk-dm.lk-dv2:not(.lk-flat) .lk-cv.coach .dial::after{display:none}

@@ -274,7 +274,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   modality = () => 'mouse', once = true, storage = globalThis.localStorage ?? null, moveS = 1,
   segments = SEGS, label = 'view', tip = null, nudge: nudgeOn = true, cruise = null, log = null, windPick = null, music = null, subtitle = null, fullscreen = createFullscreen(),
   services = null, titles = false, extras: only = null, fullscreenOnPhone = false, fullKey = true,
-  clock = null, clockMenu = null, weatherMenu = null, views = null, primary = null, locker = null } = {}) {   // locker: lockerMenu() (toolDock.js): a mode with no cockpit keeps the passenger's gear in one menu after the view slot (Cruise)
+  clock = null, clockMenu = null, weatherMenu = null, views = null, primary = null, locker = null, keyCap = (k) => k, sound = null } = {}) {   // keyCap(k): the cap a label's "(K)" names, '' where the page binds no such key (v2: ui/keyMap.js barCap); sound: { toggle } the Music menu's mute (v2; v1's mute presses M)   // locker: lockerMenu() (toolDock.js): a mode with no cockpit keeps the passenger's gear in one menu after the view slot (Cruise)
    // views: { cameras: [[id, icon, word], …], get, set }: more views than a pill holds (Cruise's five cameras), one button named for the one on screen and a menu under it; primary: { word, icon, label, go }: the one pill beside it (Cruise's Take the helm)   // weatherMenu: { rows, current, pick } (src/weather/weatherMenu.js): a Weather button after Wind, its symbol the weather now, the same menu under it   // clockMenu: { rows: [{ id, name }], current: () => id | null, pick: (id) => … } (timeMenu.js): the clock opens it; without it the clock is a plain readout   // clock: { hour: () => the game's hour of day (or null), date: () => 'YYYY-MM-DD' (the map's day) }: the ship's clock at the bar's end (shipClock.js)   // services: the page's registry (src/core/services.js): the shell's menu, the mode for the metrics; titles: kept for the callers, unused since Solaria stage 1 (no browser tooltip on any button: the page's one tip names each, tips.js)
   // Sail (owner, 2026-10-30): Cruise (a mode: its own segment) after the views, Log among the tools before Full
   ensureTokens();
@@ -288,6 +288,8 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
     ['fullscreen', FS_IN, 'Full'], ['settings', '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>', 'Setup']];
   const NOTE = '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>';
   const tt = () => '';   // no browser titles (they floated over the sky): tips.js names every button
+  const kx = (k) => { const c = keyCap(k); return c ? ` (${c})` : ''; };   // a label's key, only where the page binds it
+  const muteK = sound ? '' : ' (M)';   // v1's M is the sound; v2's mute is the bar's own (M moors the boat there)
   const ibtn = (id, ic, name) => `<button type="button" class="xt" data-x="${id}" aria-label="${name}"${tt(name)}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></button>`;
   // the music segment: Music (its menu holds Next song, pause and the volume; owner, 2026-11-11: ⏭ folded into the menu everywhere, the ] key stays)
   const musicSeg = `<span class="mus" role="group" aria-label="music">${ibtn('sound', NOTE, 'music').replace('</svg>', '</svg><span class="w">Music</span>')}<span class="ttl" aria-hidden="true"></span></span>`;
@@ -301,20 +303,20 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   XT.push(...XT.splice(0, XT.length).sort((a, b) => WORLD.has(a[0]) - WORLD.has(b[0])));
   const xts = XT.filter(([id]) => (!only || only.includes(id)));
   const pillHtml = segments.length ? `<div class="pill" role="group" aria-label="${label}">${segments.map(([id, ic, word]) =>
-      `<button type="button" class="seg" data-view="${id}" aria-pressed="false" aria-label="${word} ${label} (C)"${tt(word)}>`
+      `<button type="button" class="seg" data-view="${id}" aria-pressed="false" aria-label="${word} ${label}${kx('C')}"${tt(word)}>`
       + `${id === 'helm' && nudgeOn ? '<span class="ring"></span>' : ''}<svg viewBox="0 0 24 24" aria-hidden="true">${VIEW_ICONS[ic]}</svg><span class="w">${word}</span></button>`).join('')}</div>` : '';
   // the where slot (Menu | where you are | the app | the world | the clock): Sail's Boat | Helm pill, or Cruise's camera menu and Take the helm
   const cam0 = views ? (views.cameras.find((c) => c[0] === views.get()) ?? views.cameras[0]) : null;
   const whereHtml = segments.length ? pillHtml : views
-    ? `<button type="button" class="xt vw" data-x="views" aria-haspopup="menu" aria-expanded="false" aria-label="View · ${cam0[2]} (C)"><svg viewBox="0 0 24 24" aria-hidden="true">${cam0[1]}</svg><span class="w">${cam0[2]}</span></button>`
+    ? `<button type="button" class="xt vw" data-x="views" aria-haspopup="menu" aria-expanded="false" aria-label="View · ${cam0[2]}${kx('C')}"><svg viewBox="0 0 24 24" aria-hidden="true">${cam0[1]}</svg><span class="w">${cam0[2]}</span></button>`
       + (primary ? btn('xt', primary.icon, primary.word, `data-x="take" aria-label="${primary.label ?? primary.word}"`) : '')
     : '';
   const lockerHtml = locker ? `<span class="dv"></span>${btn('xt', ICONS.locker, 'Locker', 'data-x="locker" aria-label="Locker" aria-haspopup="menu" aria-expanded="false"')}` : '';
   const where = !!whereHtml;
   el.innerHTML = `<div class="isl" role="group" aria-label="${label}">`
-    + `<div class="lay full">${btn('mn', MENU_ICON, 'Menu', 'aria-label="Menu (Esc)"')}${where ? `<span class="dv"></span>${whereHtml}` : ''}${lockerHtml}`
-    + (cruise ? `<span class="dv xt"></span>${btn('xt cr', CRUISE_ICON, 'Cruise', 'data-x="cruise" aria-label="Cruise: let her sail herself (`)"')}` : '')
-    + `<span class="dv xt"></span>${xts.map(([id, ic, word], i) => (WORLD.has(id) && i > 0 && !WORLD.has(xts[i - 1][0]) ? '<span class="dv xt"></span>' : '') + (id === 'sound' ? musicSeg + (!where && i < xts.length - 1 ? '<span class="dv xt"></span>' : '') : id === 'weather' ? btn('xt', ic, 'Fair', `data-x="${id}" aria-label="${word}" aria-haspopup="menu" aria-expanded="false"`) : btn('xt', ic, word, `data-x="${id}" aria-label="${id === 'log' ? 'Log (L)' : word}"`))).join('')}`
+    + `<div class="lay full">${btn('mn', MENU_ICON, 'Menu', `aria-label="Menu${kx('Esc')}"`)}${where ? `<span class="dv"></span>${whereHtml}` : ''}${lockerHtml}`
+    + (cruise ? `<span class="dv xt"></span>${btn('xt cr', CRUISE_ICON, 'Cruise', `data-x="cruise" aria-label="Cruise: let her sail herself${kx('`')}"`)}` : '')
+    + `<span class="dv xt"></span>${xts.map(([id, ic, word], i) => (WORLD.has(id) && i > 0 && !WORLD.has(xts[i - 1][0]) ? '<span class="dv xt"></span>' : '') + (id === 'sound' ? musicSeg + (!where && i < xts.length - 1 ? '<span class="dv xt"></span>' : '') : id === 'weather' ? btn('xt', ic, 'Fair', `data-x="${id}" aria-label="${word}" aria-haspopup="menu" aria-expanded="false"`) : btn('xt', ic, word, `data-x="${id}" aria-label="${id === 'log' ? `Log${kx('L')}` : word}"`))).join('')}`
     + (clock ? `<span class="dv clkdv"></span><button type="button" class="clk" data-tip="Time of day"${clockMenu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${CLOCK_ICON}</svg><i class="gh" aria-hidden="true"></i><b class="tx"></b></button>` : '')
     + '</div></div>'
     + `<div class="tip" aria-hidden="true">${tip ?? ''}</div>`;
@@ -377,7 +379,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   const extras = {
     wind: () => (windPick ? toggleWind() : document.querySelector('.lk-dock .it[data-id=wind]')?.click()),
     fullscreen: () => fullscreen.toggle(),
-    sound: () => { if (snd) toggleSnd(); else { press('KeyM'); say('Sound toggled'); } },
+    sound: () => { if (snd) toggleSnd(); else if (sound) { sound.toggle(); say('Sound toggled'); } else { press('KeyM'); say('Sound toggled'); } },
     next: () => nextSong(),
     keys: () => { menu()?.open?.(); menu()?.show?.('keys'); },   // the Keys page of the home card (the same card, the same frame), not the H list
     settings: () => { menu()?.open?.(); menu()?.show?.('settings'); },
@@ -439,15 +441,15 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   if (music && sndBtn) {
     sndBtn.setAttribute('aria-haspopup', 'true'); sndBtn.setAttribute('aria-expanded', 'false');
     snd = document.createElement('div'); snd.className = 'lk-sndpick'; snd.hidden = true; snd.setAttribute('role', 'group'); snd.setAttribute('aria-label', 'Sound');
-    snd.innerHTML = `<button type="button" class="nx" aria-label="next song (])">${si('next')}Next song</button>`
+    snd.innerHTML = `<button type="button" class="nx" aria-label="next song${kx(']')}">${si('next')}Next song</button>`
       + `<div class="row"><button type="button" class="pp" aria-label="pause music"${tt('pause music')}>${si('pause')}</button>`
-      + `<span class="ti">&nbsp;</span><button type="button" class="mu" aria-label="sound on or off (M)"${tt('sound on or off (M)')} aria-pressed="false">${si('vol')}</button><input type="range" min="0" max="100" step="1" value="100" aria-label="music volume"></div>`;
+      + `<span class="ti">&nbsp;</span><button type="button" class="mu" aria-label="sound on or off${muteK}"${tt('sound on or off')} aria-pressed="false">${si('vol')}</button><input type="range" min="0" max="100" step="1" value="100" aria-label="music volume"></div>`;
     const vol = snd.querySelector('input'), paintVol = () => vol.style.setProperty('--v', `${vol.value}%`); paintVol();
     snd.addEventListener('pointerdown', (e) => e.stopPropagation()); snd.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     snd.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation(); });
     snd.querySelector('.nx').addEventListener('click', (e) => { e.stopPropagation(); nextSong(); e.currentTarget.blur(); });   // the menu stays: a second song is one more tap
     snd.querySelector('.pp').addEventListener('click', (e) => { e.stopPropagation(); music()?.toggle(); paintSnd(); e.currentTarget.blur(); });
-    snd.querySelector('.mu').addEventListener('click', (e) => { e.stopPropagation(); press('KeyM'); const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); b.blur(); });
+    snd.querySelector('.mu').addEventListener('click', (e) => { e.stopPropagation(); if (sound) sound.toggle(); else press('KeyM'); const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); b.blur(); });
     vol.addEventListener('input', () => { music()?.setVolume(vol.value / 100); paintVol(); }); vol.addEventListener('change', () => vol.blur());
     el.appendChild(snd);
     addEventListener('pointerdown', (e) => { if (snd && !snd.hidden && !snd.contains(e.target) && !sndBtn.contains(e.target)) closeSnd(); });
@@ -584,7 +586,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
     if (!vwBtn) return;
     const now = views.get(); if (now === vwNow) return;
     const cam = views.cameras.find((c) => c[0] === now); if (!cam) return;
-    vwNow = now; vwBtn.querySelector('svg').innerHTML = cam[1]; vwBtn.querySelector('.w').textContent = cam[2]; vwBtn.setAttribute('aria-label', `View · ${cam[2]} (C)`);
+    vwNow = now; vwBtn.querySelector('svg').innerHTML = cam[1]; vwBtn.querySelector('.w').textContent = cam[2]; vwBtn.setAttribute('aria-label', `View · ${cam[2]}${kx('C')}`);
   };
   // the Locker (owner, 2026-11-11): Chart · Glasses · VHF · Logbook │ Photo, each with its icon; a row lit (amber,
   // the bar's on state) while its thing is on, the chart with the mark's name ("Chart · Fannette"); a dead row (no live tool) is dim

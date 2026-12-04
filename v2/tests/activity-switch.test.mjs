@@ -1,8 +1,8 @@
-// The activity table and its switch (v2/engine/activities.js, v2/engine/activitySwitch.js), T reserved for the switch, and Sail's
-// number keys (v2/ui/sailPoints.js). Behaviour only: the modules are called and their output read.
+// The activity table and its switch (v2/engine/activities.js, v2/engine/activitySwitch.js), T reserved for the switch, and no number
+// keys in Sail (the points of sail went). Behaviour only: the modules are called and their output read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activityRows, activityRow, addActivity, checkActivity, listed, lensOf, numberAction, homeActivity, activityOf, NUMBER_KEYS, SWITCH_KEY } from '../engine/activities.js';
+import { activityRows, activityRow, addActivity, checkActivity, listed, lensOf, homeActivity, activityOf, NUMBER_KEYS, SWITCH_KEY } from '../engine/activities.js';
 import { createActivitySwitch, SWITCH } from '../engine/activitySwitch.js';
 import { createPlayer } from '../engine/player.js';
 import { ALL_KEY_ROWS, KEY_SWITCH, keyTable } from '../ui/keyMap.js';
@@ -13,12 +13,11 @@ import { cruiseKind } from '../../src/sail/keys.js';
 import { TESSIE_KEYS } from '../living/tessiePlayer.js';
 import { helpModel } from '../ui/keyHelp.js';
 import { SKILLS } from '../sim/tessieSkills.js';
-import { classOf, MUST } from '../ui/leanSkipper.js';
-import { createSailPoints, PRESET } from '../ui/sailPoints.js';
+import { classOf } from '../ui/leanSkipper.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 
-const KN = 0.514444, DEG = Math.PI / 180;
+const own = (id, code) => activityRow(id)?.keys?.[code] ?? null;   // an activity's own number key
 const desk = (n) => ({ on: n === 'playTessie' }), phone = () => ({ on: false });
 
 test('the table: Sail (no chunk, every device) and Tessie (her own chunk, her policy); a phone lists Sail alone; lenses for the chart', () => {
@@ -31,8 +30,8 @@ test('the table: Sail (no chunk, every device) and Tessie (her own chunk, her po
   assert.deepEqual(listed(phone).map((r) => r.id), ['sail'], 'phones: Sail only (no Tessie code fetched)');
   assert.equal(lensOf('tessie'), 'tessie'); assert.equal(lensOf('sail'), 'sail'); assert.equal(lensOf('nope'), 'sail');
   assert.equal(activityOf('regatta'), activityRow('sail')); assert.equal(activityOf('cruise'), activityRow('sail'));
-  assert.equal(numberAction('sail', 'Digit1'), 'close'); assert.equal(numberAction('tessie', 'Digit2'), 'sonar');
-  assert.equal(numberAction('sail', 'Digit6'), null);
+  assert.deepEqual(activityRow('sail').keys, {}, 'Sail has no number keys (the points of sail went)'); assert.equal(own('tessie', 'Digit2'), 'sonar');
+  assert.equal(own('tessie', 'Digit6'), null);
   for (const r of activityRows()) assert.ok(r.dials?.left && r.dials?.right, `${r.id}: the two top-corner dials`);
 });
 
@@ -51,7 +50,7 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
   assert.deepEqual(tRows, [KEY_SWITCH], 'the Keys page: T is the switch row alone');
   for (const r of ALL_KEY_ROWS) if (r.codes.some((c) => NUMBER_KEYS.includes(c))) {
     assert.ok(r.act, `${r.id}: a number key belongs to an activity`);
-    for (const c of r.codes.filter((x) => NUMBER_KEYS.includes(x))) assert.ok(numberAction(r.act, c), `${r.id}: ${c} is in ${r.act}'s own keys`);
+    for (const c of r.codes.filter((x) => NUMBER_KEYS.includes(x))) assert.ok(own(r.act, c), `${r.id}: ${c} is in ${r.act}'s own keys`);
   }
   assert.ok(!TESSIE_KEYS.has(SWITCH_KEY), 'her hands do not take T');
   assert.deepEqual(helpModel(['base', 'tessie'], { played: true }).rows.filter((r) => r.codes.includes(SWITCH_KEY)).map((r) => r.id), ['switch'], 'her keys panel: T is the switch\'s row alone');
@@ -62,9 +61,9 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
   }
   assert.equal(seaKey({ code: SWITCH_KEY }), null, 'the seamanship\'s');
   assert.deepEqual(keysToAxes(new Set([SWITCH_KEY])), { steer: 0, pull: 0 }, 'the helm and the sheets');
-  assert.ok(Object.values(keysToTrim(new Set([SWITCH_KEY]), { pro: true })).every((v) => !v), 'Pro\'s trims');
-  // the page level: no handler takes a number key without an activity (Sail's come from its row, through keyAction)
-  for (const c of NUMBER_KEYS) assert.equal(keyAction({ code: c })?.point, numberAction('sail', c));
+  assert.ok(Object.values(keysToTrim(new Set([SWITCH_KEY]))).every((v) => !v), 'the trims');
+  // the page level: no Sail handler takes a number key (1–5 are Tessie's own)
+  for (const c of NUMBER_KEYS) { assert.equal(keyAction({ code: c }), null, `Sail: ${c}`); assert.equal(seaKey({ code: c }), null, `the seamanship: ${c}`); }
   assert.ok(keyTable({ tessie: true }).foot.includes(KEY_SWITCH), 'T in the Keys page\'s foot where Tessie is playable');
   assert.ok(!keyTable({ tessie: false }).foot.includes(KEY_SWITCH), 'one activity: no T');
 });
@@ -322,55 +321,6 @@ test('a far pin\'s reload: its activity is kept through an \'unloaded\' refusal 
   } finally { activityRow('tessie').chunk = real; }
 });
 
-test('a point of sail is a MUST line (shown at once, as the answer to a press)', () => {
-  assert.equal(classOf('helm.point'), MUST);
-  assert.equal(classOf('tip.tessie.be'), 'chat', 'the old "Tessie\'s up." line is gone');
-});
-
-// Sail's number keys on the real boat: a steady 12 kn breeze from the north
-function boat(headingDeg) {
-  return createBoatSim({ water: waterFor(() => 0), heightAt: () => -30, wind: { sample: (px, pz, t) => steadyWind(12 * KN, 0)(px, pz, t) }, start: { x: 0, z: 0, headingDeg, speed: 2.5 } });
-}
-const twaDeg = (B) => (B.phys.state.trueWind?.angle ?? 0) / DEG;
-const sail = (B, S, secs, inp = null) => { for (let i = 0; i < secs * 60; i++) { S.update(1 / 60); B.step(1 / 60, inp, 1 / 60); } };
-
-test('1 close-hauled, 2 beam reach, 3 broad reach: the angle off the wind held on her tack; never past 150° (no gybe by accident)', () => {
-  const B = boat(100), said = [], S = createSailPoints({ B, say: (t) => said.push(t) });   // a reach on starboard tack (wind from her left: heading 100°, wind from 0°)
-  sail(B, S, 2);
-  const side = Math.sign(twaDeg(B));
-  for (const [id, want] of [['close', PRESET.closeDeg], ['beam', PRESET.beamDeg], ['broad', PRESET.broadDeg]]) {
-    assert.equal(S.press(id).ok, true);
-    sail(B, S, 40);
-    const a = twaDeg(B);
-    assert.equal(Math.sign(a), side, `${id}: the same tack`);
-    assert.ok(Math.abs(Math.abs(a) - want) < 8, `${id}: |TWA| ${Math.abs(a).toFixed(1)}° near ${want}°`);
-  }
-  assert.deepEqual(said, ['Close-hauled', 'Beam reach', 'Broad reach']);
-  // 5: the angle she is on now
-  assert.equal(S.press('holdAngle').ok, true);
-  const a0 = Math.abs(twaDeg(B)); sail(B, S, 20);
-  assert.ok(Math.abs(Math.abs(twaDeg(B)) - Math.min(PRESET.maxDeg, a0)) < 8);
-  // a hand on the helm takes over at once
-  sail(B, S, 0.2, { steer: 1 });
-  assert.equal(S.active, null);
-});
-
-test('4 heave to: both sheets let fly, the helm keeps her across the wind, she drifts (from a reach and a broad reach); a hand on the helm sheets them in again', () => {
-  for (const h of [60, 130]) {
-    const B = boat(h), S = createSailPoints({ B });
-    sail(B, S, 20);
-    const u0 = B.phys.state.u;
-    assert.equal(S.press('heaveTo').ok, true);
-    sail(B, S, 90);
-    assert.deepEqual(B.free, { main: true, jib: true });
-    assert.ok(B.phys.state.u < 0.3 * u0, `${h}°: a drift, ${B.phys.state.u.toFixed(2)} m/s from ${u0.toFixed(2)}`);
-    const a = Math.abs(twaDeg(B));
-    assert.ok(a > 45 && a < 110, `${h}°: across the wind, never bearing away (|TWA| ${a.toFixed(0)}°)`);
-  }
-  const B = boat(90), S = createSailPoints({ B });
-  sail(B, S, 5); S.press('heaveTo'); sail(B, S, 10);
-  sail(B, S, 0.2, { steer: 0.5 });
-  assert.equal(S.heave, false);
-  sail(B, S, 1);
-  assert.deepEqual(B.free, { main: false, jib: false });
+test('the old "Tessie\'s up." line is gone', () => {
+  assert.equal(classOf('tip.tessie.be'), 'chat');
 });

@@ -4,12 +4,12 @@
 // Chase (Sail's close chase with its slow look at her bow, ./frontSwing.js) and main's Cinematic director
 // (src/modes/chill/director.js), both unchanged, and takes Action only in a good breeze; it only sequences them. Picking another
 // camera stops it; picking Auto again resumes it from Chase.
-//   CAMERAS            the player's five, in the order the menu, C, Shift+C and the gamepad step them
+//   CAMERAS            the player's five, in the order the menu, C and the gamepad step them
 //   RIG_VIEW           each choice's rig view under it (Chase and Action ride the rig's 'astern'; Action draws the pulpit camera over it)
 //   START_CAMERA       the choice Cruise opens with ('auto')
 //   startChoice(flags) ?cruisecam= → one of CAMERAS (astern and boat → chase; anything else, old Above, Stars, Island and Deck links
 //                      included, → auto)
-//   nextCamera(cur, dir)   C (dir 1) and Shift+C (dir −1) round the five; an unknown choice steps to Auto
+//   nextCamera(cur, dir)   C and the pad's Y or d-pad right (dir 1), the d-pad left (dir −1) round the five; an unknown choice steps to Auto
 //   AUTO               the sequencing's numbers (seconds, metres per second)
 //   createAutoCams({ seed }) → the pure sequencer (no DOM, no wall clock, no Math.random): v2/tests/cruise-route.test.mjs drives it
 //     a.step(dt, { swingIdle, drag, shotAge, shotLeft }) → null, or the rig view to switch to now ('astern' | 'cinematic')
