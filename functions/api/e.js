@@ -36,7 +36,7 @@ const SOURCES = new Set(SUPPORT_SOURCES);
 const DISPLAYS = new Set(DISPLAY_MODES);
 const PAGE_SET = new Set(PAGES);
 const BROWSER_SET = new Set(BROWSERS);
-// reporting labels, any event: a value outside the list is 'other' (browser) or v2 (page); a missing one stays empty (an old client)
+// reporting labels, any event: a value outside the list is 'other' (browser and page); a missing one stays empty (an old client)
 export const browserLabel = (v) => (v == null ? '' : typeof v === 'string' && BROWSER_SET.has(v) ? v : 'other');
 export const pageLabel = (v) => (v == null ? '' : typeof v === 'string' && PAGE_SET.has(v) ? v : 'other');
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python-requests/i;
