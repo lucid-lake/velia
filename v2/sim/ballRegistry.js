@@ -3,13 +3,13 @@
 // source) adds it here as it loads; nothing else keeps a list of balls or of places. A grid of cellM squares keyed by each ball's station
 // (x0, z0 when its body swings on a rode, else x, z) answers what lies near a point by reading only the cells round it (a coarser grid of
 // coarseM squares answers the wide look), so a question costs what is near, never how many balls the lake holds. A ball is free until a
-// boat lies on it (ball.boat: the tackle never picks a taken one up, src/sim/boat/tackle.js; v2/sim/anchoredBoats.js takes one).
+// boat lies on it (ball.boat set: the tackle never picks a taken one up, src/sim/boat/tackle.js; v2/sim/anchoredBoats.js sets it).
 // Pure: no DOM, no GPU; no work of its own (no tick).
 //   const R = createBallRegistry()
 //   R.add(ball) → ball   ball: { x, z, x0?, z0?, id? } (a body's own object: its live x, z are read, never copied)
 //   R.near(x, z, r, out) → out: the balls (free and taken) whose live centre is within r, into out (cleared; no allocation once warm)
 //   R.nearest(x, z, r, free) → { ball, d } | null: the nearest within r (free only by default)   (the tackle's nearestBall)
-//   R.take(ball) / R.free(ball)   R.size   R.cellsRead (the last query's cells: the scale test)
+//   R.size   R.cellsRead (the last query's cells: the scale test)
 export const BALLS = Object.freeze({ cellM: 32, coarseM: 256, reachM: 60 });   // a question wider than coarseM / 2 reads the coarse grid
 
 // one grid of square cells of side m: buckets keyed by a 32-bit hash of the cell (a collision only shares a bucket: every ball is checked
@@ -47,8 +47,6 @@ export function createBallRegistry({ cellM = BALLS.cellM, coarseM = BALLS.coarse
       cellsRead = gridFor(r).each(x, z, r, keepNearest);
       return hit.ball ? { ball: hit.ball, d: hit.d } : null;
     },
-    take(ball) { ball.boat = true; },
-    free(ball) { ball.boat = false; },
     get size() { return size; },
     get cellsRead() { return cellsRead; },
   };

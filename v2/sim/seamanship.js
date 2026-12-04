@@ -59,6 +59,7 @@ export const ANCHORING = Object.freeze({
   astern: -1, dropAheadMs: 0.2,      // full astern, and the crew lets go as her way comes off (under 0.2 m/s ahead, under 1 kn),
                                      // the engine kept astern to lay the chain out as she gathers sternway
   scope: 3,                          // the crew's scope (v1: 5): 3 : 1 of the depth and the bow's height, a short stop in a sheltered spot in a lake breeze (it holds to about 16 kn steady; past that "We're dragging")
+  minScope: 3,                       // never less: deeper than the rode reaches at 3 : 1 (45 m: about 14 m of water) is too deep, at the press and while the crew stops her
   // setting it: with the chain going out the crew backs her down astern (sternway kept under maxSternMs: the chain's own pace), slow
   // astern once the rode pulls (over tautN), until the anchor bites (the rode's pull over biteN, not dragging, for biteS); then N:
   // the engine stops by itself at anchor (v1's rule), quietly
@@ -82,7 +83,7 @@ export const ANCHORING = Object.freeze({
     near: { dist: 5.5, up: 2.8, bearingDeg: 105, ahead: 0, aimY: 0.2 } },
 });
 // v2's anchor numbers for a boat's dims: v1's (src/sim/boat/tackle.js anchorFor) with v2's fall and pay
-export const anchorNumbers = (dims) => ({ ...anchorFor(dims), scope: ANCHORING.scope, fallMs: ANCHORING.fallMs, payMs: ANCHORING.payMs, setS: ANCHORING.setS, haulMs: ANCHORING.haulMs, haulN: ANCHORING.haulN, maxN: 4000 });   // maxN: the rode's pull capped (the snub of a 7 kg anchor's 1 kN hold and the boat's surge)
+export const anchorNumbers = (dims) => ({ ...anchorFor(dims), scope: ANCHORING.scope, minScope: ANCHORING.minScope, fallMs: ANCHORING.fallMs, payMs: ANCHORING.payMs, setS: ANCHORING.setS, haulMs: ANCHORING.haulMs, haulN: ANCHORING.haulN, maxN: 4000 });   // maxN: the rode's pull capped (the snub of a 7 kg anchor's 1 kN hold and the boat's surge)
 
 // v2/assets/towns/piers.json (tools/v2-tackle-bake.mjs: v1's piersFrom) → v1's pier records
 export function piersOf(json) {
@@ -189,8 +190,9 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
     if (inside && slowArmed && s.sog > BERTH.slowMs && now.t - slowSaidAt >= BERTH.slowGapS) { slowArmed = false; slowSaidAt = now.t; sayIt('slow', ''); }
   }
   const motoring = () => eng.on && Math.max(ctl.furl ?? 0, furlWant) >= 0.5;
-  // the depth's own refusal (null: 3–20 m)
-  function depthWhy(d) { const R = AN0.dropDepth; return !(d >= R[0]) ? 'shallow' : d > R[1] ? 'deep' : null; }
+  // the depth's own refusal (null: 3 m to the deepest the rode reaches at minScope; v1's numbers, A: ANCHOR, take v2's minScope)
+  const minScope = AN0.minScope ?? ANCHORING.minScope, deepest = Math.min(AN0.dropDepth[1], AN0.rodeM / minScope - AN0.bowY);
+  function depthWhy(d) { return !(d >= AN0.dropDepth[0]) ? 'shallow' : d > deepest ? 'deep' : null; }
   const refuse = (why, depth) => api.crew.refuse(why, depth);   // the crew's words for a stop that ran her off the depth or out of time
   // the crew (v2/sim/seaCrew.js), made on the first press of ANCHOR or MOOR once its module is in (nothing of it loads or runs while she
   // simply sails): f(crew) at once, or once the module has loaded
@@ -415,7 +417,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
       stopping.lever = eng.lever;
    // the camera on its way to the bow as she slows: there for the splash
       const dNow = depthAt(...bowXZ(s)), w = depthWhy(dNow);
-      if (w) { endStop(); refuse(w, dNow); }   // she ran off the 3–20 m while stopping
+      if (w) { endStop(); refuse(w, dNow); }   // she ran off a good depth while stopping (deeper than minScope reaches)
       else if (s.u <= ANCHORING.dropAheadMs && s.sog <= AN0.dropMs * 0.95) { const scope = stopping.scope; stopping = null; const r = tk.drop(s, { scope }); if (!r.ok) { eng.setLever(0); refuse(r.why, r.depth); } else startSet(); }   // let go as she gathers sternway, still astern
       else if (stopping.age > ANCHORING.stopS) { endStop(); refuse('fast'); }
     }
@@ -523,7 +525,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
 
   const api = {
     actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null, crew: null,
-    letGo, balls,
+    letGo, balls,   // balls: the world's ball registry (the page test reads it through window.__velia.sea)
     get tackle() { return tk; }, get t() { return now.t; },
     // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
     addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) { posts.splice(i, 1); wire(); } }; },
@@ -585,7 +587,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
     get holdSaid() { return said.hold; },
     get anchorAt() { return anchorAt; },
     drain() { return events.length ? events.splice(0) : NO_EVENTS; },
-    A: AN0,
+    A: AN0, minScope, deepest,   // the least scope the crew lays out, and so the deepest water she anchors in (m)
     // the dock's DAWN rule (v1's dock.register visible())
     dawnUp() { return tk.mode === 'anchor' && tk.state.anchor.phase === 'held' && !waking && sun() < 0; },
     get state() { const s = phys.state; return { engine: eng.state, rpm: Math.round(eng.rpm), lever: +eng.lever.toFixed(2), gear: eng.gear ?? 0, thrust: Math.round(s.thrust), mode: tk.mode, anchor: { ...tk.state.anchor }, fenders: tk.state.fenders, furl: +(s.furl ?? 0).toFixed(2), sog: +s.sog.toFixed(2), depth: depthAt(s.x, s.z), why: tk.state.why, exhaust: exhaust.stats(), chainMs: +chainMs.toFixed(3), arrival: api.arrival }; },

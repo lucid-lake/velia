@@ -661,8 +661,11 @@ already shared (`src/sim/boat/engine.js` inside BoatPhysics); what v2 lacked was
   a ball behind a hull or the land is not in sight): one within 60 m, or a pier within 25 m, the crew drops the sails, rounds her up and
   backs her way off if she is fast, then brings her in (`sim/moorAssist.js`); farther, within 800 m, the skipper names the nearest by
   distance and bearing; none, "No free ball in sight"; on the way her ball taken (she goes for the next or gives her back), a nearer one
-  clear, or drifted off her way: she plans again. ANCHOR: the bottom under the bow and round her swing (scope 3, 4 or 5 : 1 by the wind
-  on the 45 m rode, never under 3 : 1, so at most about 14 m deep; the shore all round the swing; a drop-off downwind; other hulls and
+  clear, or drifted off her way: she plans again (her own ball stays hers while it is free and no land hides it, even carried past 60 m
+  as her way comes off). The crew's time for a way in grows with its length (120 s up to 30 m, the rest at half the 0.9 m/s crawl: a
+  ball dead downwind is reached by turning below it to come up head to wind). ANCHOR: the bottom under the bow and round her swing (scope 3, 4 or 5 : 1 by the wind
+  on the 45 m rode, never under 3 : 1, so at most about 14 m deep (`ANCHORING.minScope`, `sea.deepest`: the press and the crew's stop
+  check the same limit, so she never lets go deeper after carrying on while they stop her); the shore all round the swing; a drop-off downwind; other hulls and
   balls in it): a good spot, she lets go (or the crew stops her first); too deep or shallow, the nearest good depth found on rays round
   her; no room, the reason. The charted anchorages are the chart's hints only.
 - **The anchor seen (2026-11-17, owner: "I have never seen the anchor work once"):** `anchor` no longer refuses for speed: the crew

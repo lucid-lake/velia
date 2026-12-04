@@ -26,9 +26,9 @@ export const SENSE = Object.freeze({
   ballR: 0.4,            // m: a ball as an obstacle
   closerK: 0.6, closerFromM: 15,   // a free ball under closerK of her ball's distance (hers still over closerFromM off): she goes for it
   offM: 12,              // m off her planned way: she plans again from there
-  // the anchor: the crew's scope by the wind (kn at or over → scope), never under minScope; the keel's water; a drop-off (dropM deeper)
+  // the anchor: the crew's scope by the wind (kn at or over → scope), never under the seamanship's minScope (sea.deepest); the keel's water; a drop-off (dropM deeper)
   // looked for within dropDeg of downwind; the nearest good depth searched round her on rays every rayDeg, stepM apart, out to searchM, goodDepth at the spot
-  scopeByKn: Object.freeze([[15, 5], [10, 4], [0, 3]]), minScope: 3, keelM: 2.1, dropM: 8, dropDeg: 60,
+  scopeByKn: Object.freeze([[15, 5], [10, 4], [0, 3]]), keelM: 2.1, dropM: 8, dropDeg: 60,
   rayDeg: 15, rayStepM: 20, searchM: 1500, goodDepth: Object.freeze([4, 12]), spotRingM: 30,
 });
 const KN = 0.5144;
@@ -119,7 +119,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     if (A.kind !== 'ball' || !A.running) return;
     const s = st(), [bx, bz] = sea.tackle.bow(s), mine = A.ball, dMine = Math.hypot(mine.x - bx, mine.z - bz);
     const seen = senseBalls(s, K.bringM);
-    const still = !mine.boat && seen.some((q) => q.ball === mine);
+    const still = !mine.boat && inSight(s.x, s.z, mine, null);   // hers: not taken and no land between (she may carry past bringM while her way comes off)
     if (!still) {
       for (const q of seen) if (A.retarget(q.ball)) { say('moorTaken', `That ball’s gone. Going for the next, ${where(s, q.ball.x, q.ball.z)}`); return; }
       A.give('taken'); say('moorTaken', 'That ball’s gone and no other is in reach. She’s yours'); return;
@@ -141,8 +141,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
 
   // ---- the anchor ----
   const AN = sea.A;
-  const maxDepthFor = (scope) => AN.rodeM / scope - AN.bowY;   // the deepest water a scope of the rode reaches
-  const deepest = () => Math.min(AN.dropDepth[1], maxDepthFor(K.minScope));
+  const { minScope, deepest } = sea;   // the deepest water she anchors in: the rode at minScope (v2/sim/seamanship.js; its stop checks the same)
   // the nearest good depth round (x, z): on rays every rayDeg, stopped at the land, the first point goodDepth deep with water fit to
   // anchor in spotRingM round it → { x, z, depth } | null
   function goodSpot(x, z) {
@@ -154,7 +153,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
         if (d <= 0.5) break;
         if (d < K.goodDepth[0] || d > K.goodDepth[1]) continue;
         let ok = true;
-        for (let k = 0; k < 8 && ok; k++) { const q = depthAt(px + Math.sin(k * Math.PI / 4) * K.spotRingM, pz - Math.cos(k * Math.PI / 4) * K.spotRingM); if (q < K.keelM || q > deepest()) ok = false; }
+        for (let k = 0; k < 8 && ok; k++) { const q = depthAt(px + Math.sin(k * Math.PI / 4) * K.spotRingM, pz - Math.cos(k * Math.PI / 4) * K.spotRingM); if (q < K.keelM || q > deepest) ok = false; }
         if (ok) { best = { x: px, z: pz, depth: d }; bd = r; break; }
       }
     }
@@ -165,8 +164,8 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
   function senseBottom(s) {
     const [bx, bz] = sea.tackle.bow(s), d = depthAt(bx, bz), w = windKn(s);
     if (!(d >= AN.dropDepth[0])) { const spot = goodSpot(bx, bz); return { ok: false, why: 'shallow', id: 'anchorShallow', spot, depth: d, line: spotWords(s, spot, `Too shallow to anchor here (${metres(Math.max(0, d))} m). Deeper water`) }; }
-    if (d > deepest()) { const spot = goodSpot(bx, bz); return { ok: false, why: 'deep', id: 'anchorDeep', spot, depth: d, line: spotWords(s, spot, `Too deep to anchor here (${metres(d)} m). Try nearer shore`) }; }
-    const want = K.scopeByKn.find(([kn]) => w >= kn)[1], scope = Math.max(K.minScope, Math.min(want, AN.rodeM / (d + AN.bowY)));
+    if (d > deepest) { const spot = goodSpot(bx, bz); return { ok: false, why: 'deep', id: 'anchorDeep', spot, depth: d, line: spotWords(s, spot, `Too deep to anchor here (${metres(d)} m). Try nearer shore`) }; }
+    const want = K.scopeByKn.find(([kn]) => w >= kn)[1], scope = Math.max(minScope, Math.min(want, AN.rodeM / (d + AN.bowY)));
     const rode = Math.min(AN.rodeM, scope * (d + AN.bowY)), h = d + AN.bowY, R = Math.sqrt(Math.max(0, rode * rode - h * h)) + HULL.loa;
     // her swing: the shore on 16 bearings at half and all of it (the wind may swing her any way); a drop-off where she lies, downwind
     // (within dropDeg of it): dropM deeper than at the bow and deeper than the chain holds at minScope, so a drag takes her off into the deep
@@ -175,7 +174,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     for (let k = 0; k < 16; k++) for (const f of [0.5, 1]) {
       const a = k * Math.PI / 8, px = bx + Math.sin(a) * R * f, pz = bz - Math.cos(a) * R * f, q = depthAt(px, pz);
       if (q < K.keelM) { let e = 0; while (e < R * f && depthAt(bx + Math.sin(a) * e, bz - Math.cos(a) * e) >= K.keelM) e += 2; shoreAt = Math.min(shoreAt, e); }   // the edge along that bearing
-      else if (q > Math.max(deepest(), d + K.dropM) && (down == null || Math.abs(Math.atan2(Math.sin(a - down), Math.cos(a - down))) <= K.dropDeg * DEG)) steep = true;
+      else if (q > Math.max(deepest, d + K.dropM) && (down == null || Math.abs(Math.atan2(Math.sin(a - down), Math.cos(a - down))) <= K.dropDeg * DEG)) steep = true;
     }
     const chain = `${Math.round(rode)} m of chain`;
     if (shoreAt < Infinity) return { ok: false, why: 'shore', id: 'anchorRoom', line: `Too close to shore to swing on ${chain}. Move ${Math.ceil((R - shoreAt + 5) / 10) * 10} m out and try again` };

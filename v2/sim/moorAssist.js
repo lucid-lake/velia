@@ -43,7 +43,8 @@ export const MOOR_ASSIST = Object.freeze({
   lookS: 3,              // s: the bow's path ahead checked for shallows and hulls on the way
   stopS: 20,             // s stopped without being made fast: the crew gives up
   tries: 2, backMs: -0.5,   // stopped short of the face: astern along it at backMs and in again, this many times
-  timeoutS: 120,         // s in all before the crew gives up
+  timeoutS: 120,         // s before the crew gives up on a way in of timeoutM or less; a longer one (a press up to 60 m off, a
+  timeoutM: 30,          // turn below a ball to come up head to wind) gets its extra metres at half the crawl on top
   kLever: 0.7, baseLever: 0.2, maxLever: 0.6, brakeLever: -0.45, nudge: 0.22,
   turnLever: 0.5,        // a burst ahead while she turns toward a ball well off her bow (the prop wash on the rudder: a tighter turn)
 });
@@ -54,7 +55,7 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
   const eng = sea.engine, halfB = HULL.beam / 2, halfL = HULL.loa / 2;
   const st = () => B.phys.state;
   const tk = () => sea.tackle;
-  let state = 'idle', why = null, kind = null, t = 0, startT = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null;
+  let state = 'idle', why = null, kind = null, t = 0, startT = 0, limitS = S.timeoutS, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null;
   let ball = null, route = null, wp = 0, final = null, tries = 0, blockedBy = null, ahead = null;   // ahead: the last look's 'shallow' | 'hull' | 'pier' | null   // blockedBy: what stopped her on the way ('shallow' | 'hull' | 'pier')   // final: { x, z, dir (heading, rad), n: [nx, nz] toward the boat, pier }
   const bowXZ = (s) => [s.x + Math.sin(s.heading) * (halfL - 0.2), s.z - Math.cos(s.heading) * (halfL - 0.2)];
   const deep = (x, z) => depthAt(x, z) >= S.keelM + S.depthMarginM;
@@ -158,6 +159,8 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
     route = p.route; final = p.final ?? null; wp = 0;
     return true;
   }
+  // the time the way in may take, from its length (set as she starts in; a re-plan on the way keeps it)
+  const timeFor = (R) => { let m = 0; for (let i = 0; i < R.length - 1; i++) m += Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][1] - R[i][1]); return S.timeoutS + Math.max(0, m - S.timeoutM) / (S.crawlMs / 2); };
   function give(w, line = true) { if (!A.running) return; state = 'gave'; why = w; eng.setLever(0); handBack(); if (line) say(w === 'blocked' ? 'moorStopped' : 'moorMiss'); }
   const rounding = (s) => ((s.trueWind?.speed ?? 0) >= S.lightMs ? s.heading + (s.trueWind?.angle ?? 0) : s.heading);   // head to wind (the wind's from); in a calm, straight on
   function made() { state = 'done'; why = null; eng.setLever(0); handBack(); }
@@ -172,7 +175,7 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
       kind = target.kind; wp = 0; why = null; startT = t; stopT = 0; tries = 0; route = null;
       if (Math.max(0, s.u) > S.slowToMs) state = 'slow';   // her way off first (rounded up, astern), then the way in from where she stops
       else if (!planNow(s)) { why = 'blocked'; ball = null; return { ok: false, why: 'blocked', kind }; }
-      else state = 'prep';
+      else { state = 'prep'; limitS = timeFor(route); }
       if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down: she slows and creeps in under engine
       if (!eng.on) eng.start();
       setLever(0); steerTo(s.heading);
@@ -199,10 +202,10 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
       if (T.mode === 'moored' || T.mode === 'docked') { made(); return state; }
       if (touched()) { A.stop('hand'); return state; }
       if (race() || busy() || B.driven) { A.stop('off'); return state; }   // a race, Cruise, Tessie, a pilot or AUTO took her
-      if (t - startT > S.timeoutS) { give('time'); return state; }
+      if (state !== 'slow' && t - startT > limitS) { give('time'); return state; }
       if (state === 'slow') {   // rounded up head to wind, full astern once the engine runs, until her way is down to a crawl: then the way in
         steerTo(rounding(s)); setLever(eng.state === 'running' ? S.slowLever : 0);
-        if (s.u <= S.slowToMs * 0.6) { setLever(0); startT = t; if (planNow(s)) state = 'in'; else give('blocked'); }
+        if (s.u <= S.slowToMs * 0.6) { setLever(0); startT = t; if (planNow(s)) { state = 'in'; limitS = timeFor(route); } else give('blocked'); }
         else if (t - startT > S.slowS) give('time');
         mine(); return state;
       }

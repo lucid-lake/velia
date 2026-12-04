@@ -95,7 +95,7 @@ test('a ball taken on the way: she goes for the next one in reach with a line; n
     const balls = createBallRegistry(), a = balls.add({ x: 0, z: -40 }), b = balls.add({ x: 25, z: -45 });
     const { sea, said, run } = boat({ x: 0, z: 0, heading: 0, speed: 0.6, world: { balls, hulls: () => [] }, depth: flat });
     assert.equal(sea.actions.lines(), 'assist'); assert.equal(sea.moorAssist.ball, a);
-    run(4); balls.take(a);   // another boat picks it up
+    run(4); a.boat = true;   // another boat picks it up
     run(1);
     assert.equal(sea.moorAssist.ball, b, 'the next ball');
     assert.match(said.find((q) => q.id === 'moorTaken').d, /^That ball’s gone\. Going for the next, \d+ m /);
@@ -105,10 +105,43 @@ test('a ball taken on the way: she goes for the next one in reach with a line; n
   {
     const balls = createBallRegistry(), a = balls.add({ x: 0, z: -40 });
     const { sea, said, run } = boat({ x: 0, z: 0, heading: 0, speed: 0.6, world: { balls, hulls: () => [] }, depth: flat });
-    sea.actions.lines(); run(4); balls.take(a); run(1);
+    sea.actions.lines(); run(4); a.boat = true; run(1);
     assert.equal(sea.moorAssist.state, 'gave'); assert.equal(sea.engine.lever, 0, 'the engine in neutral');
     assert.equal(said.filter((q) => q.id === 'moorTaken').at(-1).d, 'That ball’s gone and no other is in reach. She’s yours');
   }
+});
+
+test('a press at sailing speed with a free ball in reach on any bearing (downwind and astern too) moors her; carried past the look while her way comes off, her ball is still hers', async () => {
+  await loadCrewModule();
+  const flat = () => 8, fails = [];
+  for (const head of [0, 90]) for (let b = 0; b < 360; b += 45) {
+    const a = (head + b) * DEG, balls = createBallRegistry();
+    balls.add({ x: Math.sin(a) * 45, z: -Math.cos(a) * 45 });
+    const { sea, said, run } = boat({ x: 0, z: 0, heading: head, speed: 3, from: 0, world: { balls, hulls: () => [] }, depth: flat });
+    const r = sea.actions.lines();
+    if (r !== 'assist') { fails.push(`h${head} b${b}: ${r}`); continue; }
+    if (!run(400, () => sea.tackle.mode === 'moored')) fails.push(`h${head} b${b}: ${sea.moorAssist.state}/${sea.moorAssist.why} ${said.map((q) => q.d || q.id).join(' | ')}`);
+  }
+  assert.deepEqual(fails, [], 'every bearing moored');
+  {   // 56 m off the bow's quarter at 3 m/s: she carries on past 60 m while she rounds up; no "That ball’s gone"
+    const balls = createBallRegistry(); balls.add({ x: 50, z: 20 });
+    const { sea, said, run } = boat({ x: 0, z: 0, heading: 0, speed: 3, from: 270, world: { balls, hulls: () => [] }, depth: flat });
+    assert.equal(sea.actions.lines(), 'assist');
+    assert.ok(run(400, () => sea.tackle.mode === 'moored'), said.map((q) => q.d || q.id).join(' | '));
+    assert.ok(!said.some((q) => q.id === 'moorTaken'), 'her ball never counted gone');
+  }
+});
+
+test('ANCHOR at speed over a bottom that deepens ahead: the crew never lets go deeper than the chain reaches at 3 to 1', async () => {
+  await loadCrewModule();
+  const none = { balls: createBallRegistry(), hulls: () => [] };
+  const { sea, said, run } = boat({ x: 0, z: 0, heading: 0, speed: 3, from: 90, world: none, depth: (x, z) => 12.5 + Math.max(0, -z - 6) * 0.2 });
+  assert.equal(sea.actions.anchor(), 'stopping');
+  run(60, () => sea.tackle.mode === 'anchor' || said.some((q) => q.id === 'anchorDeep'));
+  const an = sea.tackle.state.anchor;
+  if (sea.tackle.mode === 'anchor') assert.ok(an.target / (an.depth + sea.A.bowY) >= 3 - 1e-6, `let go at ${(an.target / (an.depth + sea.A.bowY)).toFixed(2)} : 1 in ${an.depth.toFixed(1)} m`);
+  else assert.match(said.find((q) => q.id === 'anchorDeep').d, /^Too deep to anchor here \(1[45] m\)/);
+  assert.ok(sea.deepest < 14.5 && sea.deepest > 13.5, `the deepest: ${sea.deepest.toFixed(1)} m`);
 });
 
 test('ANCHOR looks at the bottom: a good spot lets go with the scope by the depth; too deep names a good depth; too near the shore or the boats says why', async () => {
