@@ -249,7 +249,7 @@ export function drawTessieTop(g, k, bg, A) {
 }
 
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
-  touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false } = {}) {
+  touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false, panKeys = () => true } = {}) {
   if (!el) throw new Error('createChart: an el is needed');
   let touchReads = 0;
   const touch = () => { touchReads++; return touchRead(); };   // counted: a draw reads it once at most (stats().touchReadsMax, a work count)
@@ -1192,9 +1192,10 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   }
   // ---- the keys (edgePan.js createKeyPan): W A S D or the arrows, held, move the map while the map screen is open (the menu's and the
   // entrance's chart; the in-play chart leaves them to the helm). One key map a screen: while it is open those keys are the map's, so the
-  // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest)
+  // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest).
+  // panKeys() false (the card on its way out: the map still drawn under the fade, the boat already the player's): the keys are the helm's
   const keyPan = createKeyPan();
-  const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0;
+  const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0 && !!panKeys();
   const { down: onPanDown, up: onPanUp, wants: wantsPanKey } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
   globalThis.addEventListener?.('keydown', onPanDown, true);
   globalThis.addEventListener?.('keyup', onPanUp, true);
