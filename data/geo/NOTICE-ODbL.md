@@ -6,6 +6,7 @@
 - `v2/assets/towns/` (`shore.vsh.gz`, `shore-phone.vsh.gz`, `mask.vtm.gz`, `mask-phone.vtm.gz`, `piers.json`, `landmarks.json`, `buildings-lake.vbd.gz`, `buildings-south.vbd.gz`, `buildings-north.vbd.gz`, `buildings-tahoecity.vbd.gz`)
 - `v2/assets/night/lights-south.bin` (the south shore's facade and dock lights)
 - `v2/assets/chart/sailor.bin` (the chart's marks and hazards, with the bed's contours and soundings and TRPA's buoy positions in the same file)
+- `v2/ui/chart/services.js` (the chart's Services layer: 20 marinas, ramps and the Coast Guard station, their positions from OpenStreetMap features read 2026-12-04 through the Overpass API, each row naming its feature; what each offers is from public facility lists)
 
 Map data © OpenStreetMap contributors, available under the Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/ (copyright and licence: https://www.openstreetmap.org/copyright).
 

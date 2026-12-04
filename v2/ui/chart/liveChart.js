@@ -56,7 +56,7 @@ import { PISTE_BAKE } from './pistesData.js';
 import { createSailorLayer } from './sailorLayer.js';
 import { createFarLoad, thriftyNet } from './farLoad.js';   // the far ground: fetched when idle, small copy first, faded in
 import { createWindStreaks, drawStations, waterIn } from './windStreaks.js';   // the Wind row: streaks over the water (their own canvas) and the lake buoys' arrows
-import { drawSailorIcon, drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js';   // Depth and Marks: contours, soundings, the 5 mph line, marks (the layer switch's two rows)
+import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { SERVICE_SITES, placeServices, drawSite, nameDx } from './services.js';   // the marks' buoys; the Services row's sites
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
@@ -414,7 +414,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const bp = services?.get?.('birthplace');
     const list = bp ? bp.list().filter((r) => !r.locked) : [];
     rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
-      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) }, { mode: curMode });   // the corners of a hunt that is on (below), not at the entrance (no lake yet)
+      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), services: uxApi?.sailor?.services ? SERVICE_SITES : [], corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) }, { mode: curMode });   // the corners of a hunt that is on (below), not at the entrance (no lake yet)
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
     if (lens !== LENSES.sail) {
       const depth = sources.depth ? (x, z) => { const k = `${Math.round(x)}|${Math.round(z)}`; let d = depthMemo.get(k); if (d === undefined) { try { d = sources.depth(x, z); } catch { d = null; } if (depthMemo.size > 400) depthMemo.clear(); depthMemo.set(k, d); } return d; } : null;
@@ -473,6 +473,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
           altPx: tp ? sp : pinSpots(o, oy) }); }   // a pin's name: beside its head, else its other sides and further out (never under the tip); it moves a lesser name off before it shortens
       else if (r.kind === 'corner') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'C', kind: 'water', dx: 9, dy: 0, align: 'left', poi: r.id, altPx: [[0, 13, 'center'], [0, -13, 'center'], [-9, 0, 'right']] });
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id, altPx: ANCHOR_SPOTS });
+      else if (r.kind === 'service' && !rows.some((b) => b.kind === 'birthplace' && b.name === r.name)) out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'C', pri: 2, ...nameDx(r.kinds), poi: r.id });   // a start that is the site names it
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') {   // the tea house's name stands round the island's rock, the others beside their point
         const tea = r.id === 'pl-teahouse', sp = tea ? islandSpots(vv.mpp) : null;
@@ -671,6 +672,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         g.restore();
         break;
       }
+      case 'service': drawSite(g, r.kinds, x, y, K, visView().mpp, UI); break;   // a site's mark in its ground's ink, its fuel, ramp and pump-out beside it up close
       case 'raceMark': { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fillStyle = rgba([255, 106, 26], 0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke(); break; }
       case 'area': if (!lifted) return; g.beginPath(); g.arc(x, y, Math.max(10, r.r / visView().mpp), 0, Math.PI * 2); g.setLineDash([3, 4]); cased(0.6, 1); g.setLineDash([]); return;
       case 'channel': if (!lifted) return; break;
@@ -769,11 +771,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const pois = [], keep = [];
     poiFading = false;
     const heads = rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 6, P[1] - ps.H - 6, P[0] + ps.R + 6, P[1] - ps.H + 2 * ps.R + 6]; });   // each pin's head: an anchorage glyph under it is not drawn (its name stays)
+    // the Services row's marks: one a site, none touching a start's pin (head to tip) or another
+    const svc = uxApi?.sailor?.services ? placeServices(rows, (x, z, o) => v.toPx(x, z, o), mpp, rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 3, P[1] - ps.H - 3, P[0] + ps.R + 3, P[1] + 3]; })) : null;
     for (const r of rows) {
       const want = poiShown(r, mpp, mc) ? 1 : 0, a0 = poiAlpha.get(r.id) ?? (firstPoiDraw ? want : 0), pa = reduced() ? want : fadeTo(a0, want, dt);
       poiAlpha.set(r.id, pa);
       if (pa !== want) poiFading = true;
-      if (pa <= 0 || !inView(r.x, r.z)) continue;
+      const sp = r.kind === 'service' ? svc?.get(r.id) : null;
+      if (pa <= 0 || (r.kind === 'service' && !sp) || !inView(r.x, r.z)) continue;
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
       const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1, second: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
@@ -782,6 +787,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
       if (isPin(r)) { const ps = pinS(); keep.push([x - ps.R - 7, y - ps.H - 2, x + ps.R + 7, y + 2]); continue; }   // the teardrop's own box: the tip on the point, the head above it
+      if (sp) { keep.push(sp.box); continue; }   // a site's mark and its companions: no name over them
       const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 8, second: 8 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
@@ -1281,7 +1287,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       ink: () => CREAM, halo: () => NAVY, hover: () => {}, redraw: () => { refreshRows(); dirty = true; windSync(); }, whereTo,
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
-      closeCard: () => closeCard(), legendMark }, ux);   // legendMark: the layers switch's icons: each kind's mark as the chart draws it
+      closeCard: () => closeCard() }, ux);
     uxApi.setPills?.(lens.pills);
     uxApi.setInset(ins.left);
     windOv = createWindStreaks({ el, after: cv, view: () => (W > 0 ? { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H } : null), water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
@@ -1290,27 +1296,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
   }
   refreshRows();
-
-  // a legend row's mark at (x, y) on a small canvas, in the chart's own drawing (navy disc, cream ink, amber for you)
-  function legendMark(g, id, x, y) {
-    const I = (a) => rgba(NAVY, a), A = (a) => rgba([196, 128, 20], a), bg = SAND, row = { id: 'lg', x: 0, z: 0 };   // on the legend's paper: navy ink, the amber darkened to read on it
-    g.save();
-    if (id === 'you-sloop') { g.translate(x, y); sloopPath(g, 1.15); g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 3.4; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.5; g.stroke(); }
-    else if (id === 'you-tessie') { g.translate(x, y); drawTessieTop(g, 1.15, NAVY, (a) => rgba(TOKENS.amber, a)); }
-    else if (id === 'seen') {   // the note's mark: the small cross and its dashed hairline (the row's words are in the note's italic)
-      g.lineCap = 'round'; g.strokeStyle = rgba(NAVY, 0.85); g.lineWidth = 1.1;
-      g.beginPath(); g.moveTo(x - 7.6, y + 2.4); g.lineTo(x - 2.4, y + 7.6); g.moveTo(x - 2.4, y + 2.4); g.lineTo(x - 7.6, y + 7.6); g.stroke();
-      g.setLineDash([2, 2.5]); g.beginPath(); g.moveTo(x - 1, y + 1); g.lineTo(x + 8, y - 8); g.stroke(); g.setLineDash([]);
-    }
-    else if (id === 'depth' || id === 'marks') drawSailorIcon(g, id, x, y, NAVY);
-    else {
-      const kind = id === 'dive' ? 'birthplace' : id, was = lens;
-      if (id === 'dive') lens = LENSES.tessie; else if (id === 'birthplace') lens = LENSES.sail;
-      drawPoi(g, { ...row, kind, r: 0, ref: 'boat', heading: 0, colour: 'green', no: 1 }, x, y, I, A, bg, false);
-      lens = was;
-    }
-    g.restore();
-  }
 
   const api = {
     el,

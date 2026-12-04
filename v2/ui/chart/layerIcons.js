@@ -1,7 +1,7 @@
 // The layers switch's icons (mapUx.js): one small set on a 20-unit grid, drawn for 20 px (26 px on a finger), one stroke weight,
 // round caps and joins, the button's ink (currentColor). Each draws the thing a sailor knows from the chart: the start pin with
 // its pennant, an anchor, the depth contours, a red and a green lateral buoy (the only colour, the chart's muted port
-// and starboard), the wind's streaming lines with their curls. Regatta's Races and Tessie's two chips share the same hand.
+// and starboard), the wind's streaming lines with their curls, the services' fuel pump. Regatta's Races and Tessie's two chips share the same hand.
 const ink = 'currentColor';
 const PORT = '#B4574C', STBD = '#4E8A63';   // the chart's lateral colours, muted to sit inside a 32 px button
 
@@ -21,6 +21,9 @@ const MARKS = `<path d="M2.8 6.4H8.6V14.8H2.8Z" fill="${STBD}"/><path d="M11.2 1
   + '<path d="M1.6 17.4Q3.6 15.8 5.7 17.4T9.9 17.4 14.1 17.4 18.4 17.4"/>';
 // wind: three streaming lines, the outer two ending in a curl
 const WIND = '<path d="M2.4 7.4H12a2.6 2.6 0 1 0-2.6-2.6"/><path d="M2.4 11H15a2.6 2.6 0 1 1-2.6 2.6"/><path d="M2.4 14.6H7.6"/>';
+// services: the fuel pump of the chart's services mark, its window, its hose up and over to the nozzle hung on its side, on its base
+const SERVICES = '<path d="M4.4 17.4V4.4A1.4 1.4 0 0 1 5.8 3H10.6A1.4 1.4 0 0 1 12 4.4V17.4"/><path d="M6.4 5.6H10V8.6H6.4Z"/>'
+  + '<path d="M2.8 17.4H13.6"/><path d="M12 10.4H13.6A1.2 1.2 0 0 1 14.8 11.6V14.6A1.3 1.3 0 0 0 17.4 14.6V7.4L15.4 5.2"/>';
 // Races: a swallowtail race flag on its staff
 const RACES = '<path d="M5 18V2.6"/><path d="M5 3.4H15.4L12.8 6.8 15.4 10.2H5"/>';
 // Dive spots: the diver-down flag (its diagonal band)
@@ -30,9 +33,9 @@ const SEEN = '<path d="M1.8 10Q10 2.6 18.2 10 10 17.4 1.8 10Z"/><circle cx="10" 
 
 // what each button shows, in a few words: the label's second line of sense after the name (mapUx.js .lkc-tip)
 export const LAYER_HINTS = Object.freeze({ birthplaces: 'where you can set sail', anchorages: 'sheltered spots to drop anchor',
-  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys',
+  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys', services: 'fuel, ramps, pump-outs',
   races: 'where each race starts', dive: 'spots 10 m or deeper', seen: 'where Tessie was seen' });
-export const LAYER_ICONS = Object.freeze({ birthplaces: START, anchorages: ANCHOR, depth: DEPTH, marks: MARKS, wind: WIND, races: RACES, dive: DIVE, seen: SEEN });
+export const LAYER_ICONS = Object.freeze({ birthplaces: START, anchorages: ANCHOR, depth: DEPTH, marks: MARKS, wind: WIND, services: SERVICES, races: RACES, dive: DIVE, seen: SEEN });
 // the icon's svg for a layer id (an unknown id: an empty svg; the button's label still names it). The drawings sit on the 24-unit grid
 // of the chart's other controls (scaled from 20 units), the stroke 1.7 on that grid. Size and fill are inline: the page shell's
 // "#lk-load svg" rule (fill and width) would win over a class

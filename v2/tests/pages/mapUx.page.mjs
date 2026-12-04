@@ -102,16 +102,16 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
         family: cs.every((c) => c.borderRadius === zs.borderRadius && c.boxShadow.includes('10px') && c.borderTopWidth === zs.borderTopWidth), gaps, toZoom: +(zr.y - rs.at(-1).bottom).toFixed(1),
         icons: bs.every((x) => x.querySelector('svg') && !x.textContent.trim()), names: bs.map((x) => `${x.getAttribute('role') ?? ''}:${x.getAttribute('aria-label')}`), titles: bs.filter((x) => x.title).length,
         radios: bs.filter((x) => x.dataset.layer).map((x) => x.getAttribute('aria-checked')).join(), under: [...document.querySelectorAll('.lk-livechart .lkc-ctl button')].filter((x) => x.offsetHeight > 0).map((x) => x.dataset.under) }; });
-    check(g.n === 5 && g.sizes.every((q) => q === `${g.zw}x${g.zw}`) && g.dx < 0.5 && g.family && g.gaps.every((x) => x === g.gaps[0]) && g.toZoom >= g.gaps[0] && g.toZoom <= 16 && g.icons && g.titles === 0
-      && g.names.join() === 'radio:Starts,radio:Anchorages,:Depth,:Marks,:Wind' && g.radios === 'false,false' && g.under.every((u) => u === 'water' || u === 'land'),
-      `layers: five round icon buttons the zoom buttons' size and style, evenly stacked over +, named for screen readers, every one tinted (${JSON.stringify(g)})`);
+    check(g.n === 6 && g.sizes.every((q) => q === `${g.zw}x${g.zw}`) && g.dx < 0.5 && g.family && g.gaps.every((x) => x === g.gaps[0]) && g.toZoom >= g.gaps[0] && g.toZoom <= 16 && g.icons && g.titles === 0
+      && g.names.join() === 'radio:Starts,radio:Anchorages,:Depth,:Marks,:Wind,:Services' && g.radios === 'false,false' && g.under.every((u) => u === 'water' || u === 'land'),
+      `layers: six round icon buttons the zoom buttons' size and style, evenly stacked over +, named for screen readers, every one tinted (${JSON.stringify(g)})`);
   }
   {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
     const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
     const r0 = await rows();
     const tw = await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.getAttribute('aria-label')).join(' · '));
-    check(tw === 'Starts · Anchorages · Depth · Marks · Wind', `the layer buttons, in order: ${tw}`);
-    check(r0.names.join() === 'Depth:true,Marks:true,Wind:true' && r0.shown, `sailor rows: Depth and Marks on, Wind on by default, in the same vertical switch (${JSON.stringify(r0)})`);
+    check(tw === 'Starts · Anchorages · Depth · Marks · Wind · Services', `the layer buttons, in order: ${tw}`);
+    check(r0.names.join() === 'Depth:true,Marks:true,Wind:true,Services:false' && r0.shown, `sailor rows: Depth and Marks on, Wind on, Services off by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
     await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
     await wait(page, 600);
@@ -120,7 +120,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(a.w && a.w.segments > 500 && a.w.stamps > 5 && a.layers.depth && a.layers.marks, `sailor rows: both layers drew into the ground (${JSON.stringify(a)})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=marks]'); await wait(page, 500);
     const b = await work(), rb = await rows();
-    check(rb.names.join() === 'Depth:true,Marks:false,Wind:true' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
+    check(rb.names.join() === 'Depth:true,Marks:false,Wind:true,Services:false' && b.gd > a.gd && b.w.stamps === 0 && b.w.segments > 0 && JSON.parse(rb.stored).marks === false, `sailor rows: Marks off hides the marks and keeps the contours; remembered (${JSON.stringify([b, rb])})`);
     await page.click('.lk-livechart .lkc-lsw [data-sailor=depth]'); await wait(page, 500);
     const c = await work();
     check(c.w.segments === 0 && c.w.stamps === 0 && c.layers.depth === false, `sailor rows: both off draw nothing (${JSON.stringify(c)})`);
@@ -169,6 +169,44 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 1500);
     const w4 = await wst();
     check(w4.w.running && w4.w.frames > 0 && w4.layers.wind === true, `wind: on again, the streaks run (${JSON.stringify({ running: w4.w.running, frames: w4.w.frames })})`);
+  }
+  {   // Services: off by default, its round button last in the column with its icon and label; on, South Lake's sites draw (a mark each, the
+      // fuel, ramp and pump-out beside it up close) and their names stand clear of every other name and pin; remembered across a reload; off again, gone
+    const SV = '.lk-livechart .lkc-lsw [data-sailor=services]';
+    const svState = () => page.evaluate(() => { const st = window.__velia.m4.ui.services.get('liveChart').state;
+      const box = (l) => { const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2; return [x0, l.y - l.h / 2, x0 + l.w, l.y + l.h / 2]; };
+      const shown = st.labels.filter((l) => l.shown && l.alpha > 0.5 && Number.isFinite(l.x) && !l.angle && l.w), sv = shown.filter((l) => l.id.startsWith('n-sv-')), other = shown.filter((l) => !l.id.startsWith('n-sv-'));
+      const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      const pins = st.pois.filter((p) => p.kind === 'birthplace' || p.kind === 'buoy').map((p) => [p.px - 6, p.py - 6, p.px + 6, p.py + 6]);
+      return { pois: st.pois.filter((p) => p.kind === 'service').map((p) => p.id), names: sv.map((l) => l.id), clashes: sv.flatMap((l) => [...other.filter((o) => hit(box(l), box(o))).map((o) => `${l.id}/${o.id}`), ...pins.filter((q) => hit(box(l), q)).map(() => `${l.id}/pin`)]),
+        stored: localStorage.getItem('lakeshore.chartLayers'), pressed: document.querySelector('.lk-livechart .lkc-lsw [data-sailor=services]').getAttribute('aria-pressed') }; });
+    const btn = await page.evaluate((q) => { const b = document.querySelector(q), r = b.getBoundingClientRect(), all = [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].filter((x) => x.offsetHeight > 0);
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, last: all.at(-1) === b, svg: !!b.querySelector('svg path'), words: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }; }, SV);
+    check(btn.last && btn.svg && btn.words === '' && btn.pressed === 'false', `services: the last round button, an icon and no words, off by default (${JSON.stringify(btn)})`);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 11000, z: 300 }, mpp: 2.2, animate: false })); await wait(page, 600);
+    const off = await svState();
+    check(off.pois.length === 0 && off.names.length === 0, `services: off, no site is drawn (${JSON.stringify(off.pois)})`);
+    await page.mouse.move(btn.x - 120, btn.y); await page.mouse.move(btn.x, btn.y, { steps: 3 }); await wait(page, 300);
+    const tip = await page.evaluate(() => { const t = document.querySelector('.lk-livechart .lkc-tip'); return { words: window.__velia.m4.ui.services.get('liveChart').ux.tip, name: t.querySelector('b').textContent, caps: getComputedStyle(t.querySelector('b')).fontVariantCaps, d: t.querySelector('.d').textContent, st: t.querySelector('i').textContent, op: getComputedStyle(t).opacity }; });
+    check(tip.words === 'Services · off' && tip.caps === 'small-caps' && tip.d === 'fuel, ramps, pump-outs' && tip.st === 'off' && tip.op === '1', `services: the hover label "SERVICES — fuel, ramps, pump-outs · off" in the chart's small caps (${JSON.stringify(tip)})`);
+    await shot(page, 'services-label');
+    await page.mouse.down(); await page.mouse.up(); await wait(page, 700);
+    const on = await svState(), tipOn = await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').ux.tip);
+    check(on.pressed === 'true' && tipOn === 'Services · on' && JSON.parse(on.stored).services === true, `services: a click turns it on, the label says so, it is remembered (${on.stored})`);
+    check(['sv-timber-cove', 'sv-ski-run', 'sv-el-dorado'].every((id) => on.pois.includes(id)) && on.names.length >= 2, `services: South Lake's sites drawn, named (${on.pois.join()} | ${on.names.join()})`);
+    check(on.clashes.length === 0, `services: no site's name over another name, a pin or a buoy (${on.clashes.join(' ')})`);
+    await page.mouse.move(700, 400); await wait(page, 300);
+    await shot(page, 'services-south-lake');
+    // a reload keeps it on
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 60000 }); await wait(page, 1500);
+    const re = await svState();
+    check(re.pressed === 'true', `services: still on after a reload (${re.stored})`);
+    await page.click(SV); await wait(page, 500);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 11000, z: 300 }, mpp: 2.2, animate: false })); await wait(page, 500);
+    const gone = await svState();
+    check(gone.pressed === 'false' && gone.pois.length === 0 && JSON.parse(gone.stored).services === false, 'services: off again, every site goes and off is remembered');
   }
   {   // the map pans left and right at every zoom: at the mid zoom (the lake's width, land on both sides) and at the widest, D moves the centre east
     const cx = () => page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').state.view);
@@ -354,6 +392,23 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await auto(page); await wait(page, 300);   // NAV off: the helm is the player's again
   await page.evaluate(() => window.__velia.beacon?.mark?.clear?.());
 
+  {   // a site's card in play (Services on): its name, what it offers and Sail here (Sail's route actions stand in for Set as target); Sail's mark goes to the site
+    await openMenu(page);
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=services]'); await wait(page, 400);
+    await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').focus('sv-camp-richardson')); await wait(page, 1500);
+    const sc = await cardState(page);
+    check(sc?.name === 'Camp Richardson Marina' && sc.action === 'Sail here', `services: in play a site's card offers Sail here (${JSON.stringify(sc)})`);
+    const line = await page.evaluate(() => document.querySelector('.lk-livechart .lkc-card .w')?.textContent ?? '');
+    check(line === 'Marina. Fuel, a boat ramp and a pump-out.', `services: the card says what the site offers ("${line}")`);
+    await page.click('.lk-livechart .lkc-card .go'); await wait(page, 500);
+    const tk = await page.evaluate(() => window.__velia.beacon?.mark?.mark ?? null);
+    check(!!tk && Math.hypot(tk.x - 5261, tk.z - 1752) < 400, `services: Sail here puts Sail's mark at the marina (${tk ? `${tk.x.toFixed(0)}, ${tk.z.toFixed(0)}` : 'none'})`);
+    await page.evaluate(() => window.__velia.beacon?.mark?.clear?.());
+    if ((await lc(page)).card) await escCard(page);
+    await page.click('.lk-livechart .lkc-lsw [data-sailor=services]'); await wait(page, 300);
+    await closeMenu(page);
+    if (await page.evaluate(() => window.__velia.m4.ui.services.get('pilot').mode === 'to')) await auto(page);   // NAV off: the helm is the player's again
+  }
   // Plan route, then Make this the destination: the route draws (dashed, numbered pins, a label on each leg); the pill at the map's foot
   // holds its totals with Sail route and Clear; the menu card keeps no route list
   await openMenu(page);

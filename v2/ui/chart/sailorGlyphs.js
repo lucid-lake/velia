@@ -60,20 +60,21 @@ export function drawMooring(g, x, y, k) {
   g.strokeStyle = rgba(k.ink, 0.6); g.lineWidth = 1; g.lineCap = 'round'; g.stroke();
 }
 
-// the layer switch's two icons (liveChart.js legendMark): Depth, a contour's bends with the keel line dotted over a solid one; Marks, the
-// lateral buoy's leaning body on its ring; Wind, three streaks
-export function drawSailorIcon(g, id, x, y, ink) {
-  g.lineCap = 'round'; g.strokeStyle = rgba(ink, 0.92); g.fillStyle = rgba(ink, 0.95);
-  if (id === 'depth') {
-    g.lineWidth = 1.3; g.beginPath(); g.moveTo(x - 9, y + 5); g.bezierCurveTo(x - 5, y - 1, x + 1, y + 7, x + 9, y + 1); g.stroke();
-    g.setLineDash([1.8, 2.6]); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - 9, y - 2); g.bezierCurveTo(x - 5, y - 8, x + 1, y, x + 9, y - 6); g.stroke(); g.setLineDash([]);
-  } else if (id === 'wind') {   // three streaks of unequal length, the longest bent
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(x - 9, y - 5); g.lineTo(x + 5, y - 5); g.bezierCurveTo(x + 9, y - 5, x + 9, y - 10, x + 5, y - 10); g.stroke();
-    g.beginPath(); g.moveTo(x - 9, y); g.lineTo(x + 9, y); g.stroke();
-    g.beginPath(); g.moveTo(x - 9, y + 5); g.lineTo(x + 2, y + 5); g.stroke();
-  } else {
-    g.beginPath(); g.moveTo(x - 2, y + 7); g.lineTo(x + 3, y - 8); g.lineTo(x + 6.5, y - 6.6); g.lineTo(x + 1.6, y + 7.4); g.closePath(); g.fill();
-    g.lineWidth = 1.4; g.beginPath(); g.arc(x - 3, y + 7.5, 2.6, 0, Math.PI * 2); g.stroke();
-  }
+// the Services layer's marks (services.js), one hand with the rest: a marina, a pier's spine with three fingers (14 px); a boat ramp, the slip
+// running down into a wave (12 px); fuel, a pump with its hose (12 px); a pump-out, a hose from a boat's hull over to the shore's tank pipe (12 px); the Coast
+// Guard station, "CG" as US charts print it. Each in the ground's ink on its halo; s scales a companion (fuel, ramp, pump-out beside a marina)
+export function drawService(g, kind, x, y, k, s = 1, font = 'sans-serif') {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+  const lw = 1.3 / s;
+  g.beginPath();
+  if (kind === 'marina') { g.moveTo(-7, 4); g.lineTo(7, 4); for (const fx of [-5, 0, 5]) { g.moveTo(fx, 4); g.lineTo(fx, -5); } }
+  else if (kind === 'ramp') { g.moveTo(-6, -4.5); g.lineTo(2, 1.5); g.moveTo(-6, -1); g.lineTo(-1, 2.8); g.moveTo(-6, 4.2); g.bezierCurveTo(-4, 2.6, -2, 2.6, 0, 4.2); g.bezierCurveTo(2, 5.8, 4, 5.8, 6, 4.2); }
+  else if (kind === 'fuel') { g.rect(-5, -5, 6.4, 10.5); g.moveTo(-3.4, -2.6); g.lineTo(-0.2, -2.6); g.moveTo(1.4, -3.6); g.lineTo(3.6, -3.6); g.lineTo(4.6, -1.8); g.lineTo(4.6, 2.6); g.quadraticCurveTo(4.6, 4.2, 3.2, 3.6); g.moveTo(-6.2, 5.5); g.lineTo(2.6, 5.5); }
+  else if (kind === 'pumpout') { g.moveTo(-6, 2); g.lineTo(1, 2); g.lineTo(-0.4, 5.4); g.lineTo(-4.8, 5.4); g.closePath(); g.moveTo(-2.4, 2); g.bezierCurveTo(-2.4, -6.5, 5.6, -6.5, 5.6, -1); g.lineTo(5.6, 5.4); g.moveTo(3.8, 5.4); g.lineTo(7.4, 5.4); }
+  if (kind === 'cg') {
+    g.font = `500 ${11 / s}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3 / s; g.strokeStyle = rgba(k.halo, 0.7); g.strokeText('CG', 0, 0.5); g.fillStyle = rgba(k.ink, 0.92); g.fillText('CG', 0, 0.5);
+  } else { g.strokeStyle = rgba(k.halo, 0.65); g.lineWidth = lw + 2.4 / s; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = lw; g.stroke(); }
+  g.restore();
 }
