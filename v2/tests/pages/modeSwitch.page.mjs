@@ -22,6 +22,7 @@ const S = (page) => page.evaluate(() => {
   return { mode: V.mode.now(), speed: V.mode.speed(), rate: V.clock.rate, pro: ui.pro, boatPro: B.pro, engineSame: V.sea.engine === B.phys.engine,
     stormS0: V.weatherMenu?.stormS0 ?? null, cruiseOn: !!c?.on, handed: !!c?.handed, raceOn: !!r?.on, driven: B.driven, pilot: B.assists.pilot, x: s.x, z: s.z, t: B.t,
     line: c?.line?.text ?? '', jibTrim: B.ctl.jibTrim ?? 0, jibSide: B.ctl.jibSide, traveller: B.ctl.traveller, stored,
+    trims: JSON.stringify(['traveller', 'twist', 'backstay', 'jibLead'].map((k) => [k, B.ctl[k], B.owned[k]])),
     counts: ui.skills.counts };
 });
 const barBtn = (page) => page.locator('.lk-view:not(.off) .xt[data-x=mode]').filter({ visible: true });
@@ -87,7 +88,11 @@ try {
   check(p1.traveller < (p0.traveller ?? 0) - 0.2, `DRV-1, U2: Q moves the traveller in Pro (${p0.traveller} → ${p1.traveller?.toFixed(2)})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
   const p2 = await S(page);
-  check(!p2.pro && p2.traveller == null && p2.stored === false, `DRV-4, U5: Pro off hands the trim back to the crew (traveller ${p2.traveller}), saved off`);
+  check(!p2.pro && p2.traveller === p1.traveller && p2.stored === false, `Pro off keeps the player's trim (traveller ${p1.traveller?.toFixed(2)} → ${p2.traveller?.toFixed(2)}), saved off`);
+  check(p2.trims === p1.trims, `Pro off moves no trim and no trim's holder (${p1.trims} → ${p2.trims})`);
+  await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro')); const p2on = await S(page);
+  await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro')); const p2off = await S(page);
+  check(p2on.pro && !p2off.pro && p2on.trims === p2.trims && p2off.trims === p2.trims, `Pro on and off again: every trim and holder unchanged (${p2on.trims} · ${p2off.trims})`);
   await page.evaluate(() => window.__velia.settings().set('proMode', true));
   await page.waitForTimeout(100);
   const p3 = await S(page);

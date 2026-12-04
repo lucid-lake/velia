@@ -195,13 +195,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let pro = flags.pro === '1';
   let sailCourse = null;   // U15: the practice marks (ui/course.js), once the chart has fetched them
   let chart = null;   // the small chart (mountChart, below): Pro's switch reaches it (v1's attachChart: cp.setPro on a change)
-  // Pro on and off (v1's controllers/sail.js setPro): the boat knows it (DRV-3: the let-fly hand-off, the pilot's course); off hands
-  // the four controls back to the crew (DRV-4, U5: null); the H list redraws (hint.setPro); a player's own switch (the dock's pro,
-  // the PRO recess, the TRIM button: user) tells the page, which saves Setup's proMode (lk-pro, front.js; CAP-2, U6)
-  const TRIMS = ['traveller', 'twist', 'backstay', 'jibLead'];
+  // Pro on and off (v1's controllers/sail.js setPro): the boat knows it (DRV-3: the let-fly hand-off, the pilot's course); the H list
+  // redraws (hint.setPro); the four trims stay as they are (Pro only shows the panel and the dial; who trims them
+  // is the crew-trim rule, v2/sim/boat.js owned); a player's own switch (the dock's pro, the PRO recess, the TRIM button: user)
+  // tells the page, which saves Setup's proMode (lk-pro, front.js; CAP-2, U6)
   const setPro = (on, { user = false } = {}) => {
     pro = !!on; B.pro = pro; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
-    if (pro) { for (const k of TRIMS) ctl[k] ??= phys.state[k] ?? 0; } else { for (const k of TRIMS) ctl[k] = null; }
     if (user) dispatchEvent(new CustomEvent('lk-pro', { detail: { pro } }));
     return pro;
   };
@@ -546,7 +545,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let trimLay = null;
   const trimPlaced = () => { const r = station?.rects; return !!r && r === trimLay && r.form !== 'cockpit' && !!r.trim; };
   const trimPanel = createTrimPanel({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay, jibLead: ctl.jibLead, wing: !!ctl.jibSide }),
-    set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP, wingKey: '' });   // Pro's steps twice v1's; no G on v2
+    set: (k, v) => { B.setTrim(k, v); used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP, wingKey: '' });   // Pro's steps twice v1's; no G on v2
   const logOpen = () => !!services.get('logbook')?.logbook?.isOpen;   // the logbook's card (ui/logbook.js): v1's stations and bar step aside under it
   // the card is up: the in-play Menu card, or a page over the live lake (ui/lakePage.js: Setup and the Help pages from the home card,
   // a book over the card or in play; ui/chart/mapScreen.js sets the attribute): the bar and the cockpit step aside under it
@@ -619,7 +618,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const rig = new Proxy(rigIn, { get: (t, k) => (k in fns ? fns[k] : t[k]) });
   const proLit = { binoculars: binoLit, radio: radioLit };
   proRecess = rig ? createProRecess({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay ?? phys.state.backstay, jibLead: ctl.jibLead }),
-    set: (k, v) => { if (!pro) return; ctl[k] = v; used(); }, open: () => pro, onPro: () => dock.run('pro'),
+    set: (k, v) => { B.setTrim(k, v); used(); }, open: () => pro, onPro: () => dock.run('pro'),
     onTool: (id) => { if (id !== 'radio') dock.run(id); }, lit: proLit, onUse: () => used(),
     demo: demoAllowed({ flags, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), storage: tabStore() }),
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)

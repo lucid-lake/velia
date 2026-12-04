@@ -218,7 +218,7 @@ test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/
   B.onTakeOver = (w) => said.push(w);
   const hold = (s, pull, held = new Set()) => { const trim = keysToTrim(held); for (let i = 0; i < Math.round(s * 60); i++) B.step(dt, { steer: 0, pull, trim }); };
   hold(10, 0);
-  assert.equal(B.ctl.sheet, null, 'hands off: the crew trims'); assert.deepEqual(B.owned, { main: false, head: false, jib: false });
+  assert.equal(B.ctl.sheet, null, 'hands off: the crew trims'); assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false });
   const b0 = Math.abs(B.state.boomAngle);
   hold(1 / 60, 1);
   assert.equal(B.owned.main, true, 'the first W press takes the main'); assert.deepEqual(said, ['main']);
@@ -232,10 +232,10 @@ test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/
   B.pro = true; hold(0.3, 0, new Set(['KeyR']));
   assert.equal(B.owned.head, true, 'R in Pro takes the flying headsail'); assert.deepEqual(said, ['main', 'head']);
   B.handBack(); hold(1, 0);
-  assert.deepEqual(B.owned, { main: false, head: false, jib: false }); assert.equal(B.ctl.sheet, null, 'Setup\'s switch: the crew trims again');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }); assert.equal(B.ctl.sheet, null, 'Setup\'s switch: the crew trims again');
   hold(0.1, -1); assert.equal(B.owned.main, true);
   B.place({ x: 0, z: 0, headingDeg: 140, speed: 4 }); hold(0.5, 0);
-  assert.deepEqual(B.owned, { main: false, head: false, jib: false }, 'a fresh start (a new sail, a rebirth): the crew has the sheets');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }, 'a fresh start (a new sail, a rebirth): the crew has the sheets');
 });
 
 test('the crew\'s ease in a hard heel only while it holds the sheets: taken over and held in a gust, the gennaker lays her far over (toward the broach)', () => {

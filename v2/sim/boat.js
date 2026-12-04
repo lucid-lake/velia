@@ -211,7 +211,13 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // gennaker while it flies) or R/F in Pro (the flying headsail). From that press the sheet is the player's: no hand-back on any idle
   // time (the crew's net is off for it). Handed back only by a fresh start (B.place: Start again, a birthplace pick, a race's start).
   // onTakeOver(which) hears the first press ('main' | 'head') for the skipper's one line.
-  const owned = { main: false, head: false, jib: false };
+  // The four trims (the traveller, the twist, the backstay, the jib lead) keep the same rule, each on its own: the crew's (ctl null)
+  // with crew trim on until the player first moves that one (its keys, the PRO recess, the trim panel: B.setTrim); then the hand's,
+  // where the hand left it. Pro on or off never moves them: Pro only shows the panel and the dial.
+  const owned = { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false };
+  const TRIMS = ['traveller', 'twist', 'backstay', 'jibLead'];
+  const touchTrim = (k) => { if (assists.crewTrim) owned[k] = true; };
+  const crewTrims = () => { if (assists.crewTrim) for (const k of TRIMS) if (!owned[k]) ctl[k] = null; };
   let jibAbs = null;   // the jib's sheet (rad) where the hand left it, once owned.jib
   const handMain = () => !assists.crewTrim || owned.main;
   const gkCtx = { mode: 'auto', race: false, card: false };   // card: the home card is up (the first sail has not begun: the crew's clocks wait)
@@ -311,11 +317,12 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     } else jibAbs = null;
     if (tr) {
       const r = PRO_RATE * dt, add = (v, d, lo = -1) => Math.max(lo, Math.min(1, (v ?? 0) + d * r));
-      if (tr.trav) ctl.traveller = add(ctl.traveller, tr.trav);
-      if (tr.twist) ctl.twist = add(ctl.twist, tr.twist);
-      if (tr.backstay) ctl.backstay = add(ctl.backstay ?? s.backstay, tr.backstay, 0);
-      if (tr.lead) ctl.jibLead = add(ctl.jibLead, tr.lead);
+      if (tr.trav) { touchTrim('traveller'); ctl.traveller = add(ctl.traveller, tr.trav); }
+      if (tr.twist) { touchTrim('twist'); ctl.twist = add(ctl.twist, tr.twist); }
+      if (tr.backstay) { touchTrim('backstay'); ctl.backstay = add(ctl.backstay ?? s.backstay, tr.backstay, 0); }
+      if (tr.lead) { touchTrim('jibLead'); ctl.jibLead = add(ctl.jibLead, tr.lead); }
     }
+    crewTrims();   // the trims the player has not touched stay the crew's (crew trim on)
     trimHand = !!pull || !!station.main || !!station.jib || !!jibDir;   // the nudge: the sheet in the player's hand
     if (steer || onHelm || fr || trimHand || rf || (tr && (tr.trav || tr.twist || tr.backstay || tr.lead))) handN++;   // a hand on the helm, a sheet or a winch this frame (the harbour pilot's take-over: sim/sailOut.js)
     station.main = 0; station.jib = 0;
@@ -418,7 +425,9 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     get gennakerUp() { return !!ctl.gennaker; }, onGennaker: null,
     // the take-over (above): which sheets the player holds with crew trim on; handBack() gives them to the crew
     get owned() { return { ...owned }; }, onTakeOver: null,
-    handBack() { owned.main = false; owned.head = false; owned.jib = false; ctl.sheet = null; ctl.gkHand = null; ctl.gkTrim = null; hand.netAfter = HAND.netAfter; return true; },
+    // a trim set by the PRO recess or the trim panel (k of TRIMS): that trim is the hand's from here, as its keys make it
+    setTrim(k, v) { if (!TRIMS.includes(k)) return; touchTrim(k); ctl[k] = v; },
+    handBack() { owned.main = false; owned.head = false; owned.jib = false; for (const k of TRIMS) { owned[k] = false; ctl[k] = null; } ctl.sheet = null; ctl.gkHand = null; ctl.gkTrim = null; hand.netAfter = HAND.netAfter; return true; },
     // the page's context for the crew: a race running, the first card up; mode 'off' (tests only) stops the crew
     set gennakerCrew(o) { if (o?.mode) gkCtx.mode = o.mode === 'off' ? 'off' : 'auto'; if (o && 'race' in o) gkCtx.race = !!o.race; if (o && 'card' in o) gkCtx.card = !!o.card; },
     get gennakerCrew() { return { ...gkCtx, ...gkCrew.state, holdF: gkHoldF, holdR: gkHoldR }; },
@@ -563,7 +572,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
       const keep = { autoReef: ctl.autoReef, reef: ctl.reef };
-      Object.assign(ctl, CONTROLS, keep); delete ctl.gennaker; delete ctl.gkTrim; delete ctl.gkHand; delete phys.gk; owned.main = false; owned.head = false; owned.jib = false; gkCrew = createGennakerCrew(); gkHoldF = 0; gkHoldR = 0; hand.sheet = null; holdHeading = h; loadN = 0; hand.netAfter = HAND.netAfter;   //: a fresh start, the gennaker in its bag
+      Object.assign(ctl, CONTROLS, keep); delete ctl.gennaker; delete ctl.gkTrim; delete ctl.gkHand; delete phys.gk; owned.main = false; owned.head = false; owned.jib = false; for (const k of TRIMS) owned[k] = false; gkCrew = createGennakerCrew(); gkHoldF = 0; gkHoldR = 0; hand.sheet = null; holdHeading = h; loadN = 0; hand.netAfter = HAND.netAfter;   //: a fresh start, the gennaker in its bag
       fly = new LetFly({ storage: null, once: false }); carry = new TackCarry(); carryJib = false; carryKeep = 0;
       ground?.reset();
       B.sea?.reset();   // #8, #14: the tackle back aboard, the lever and the furl as new (the engine is fresh inside, above)
