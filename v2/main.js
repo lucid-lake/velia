@@ -2056,7 +2056,7 @@ async function boot() {
   hook.bowNdcY = () => { const q = hook.hullNdc([0, 0, DEFAULT_DIMS.HULL.stemZ]); return q ? Math.abs(q[1]) : null; };
 
   if (B) m4.uiReady.then((u) => u?.services?.provide?.('played', player)).catch(() => {});   // the played seam for the UI (the Calm HUD, Sail's dash)   // the station's cockpit hold (sail.js)
-  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); if (opening.stale() && birthplaces?.current) birthplaces.moveTo(birthplaces.current, { instant: true, silent: true }); if ((own ? intro.start() : arrival.start(m)) && birthCam.active) birthCam.cancel(); }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her   // the home card's first entry (src/ui/home.js); later entries are mode switches
+  if (B && !P.headless) addEventListener('lakeshore:entered', () => { const m = m4.front?.home?.mode ?? modeNow(); const own = m === homeId() && intro.active && !!sea?.berthed; if (!own) intro.disarm(); const shore = opening.stale(); if (shore && birthplaces?.current) birthplaces.moveTo(birthplaces.current, { instant: true, silent: true }); if (!shore && (own ? intro.start() : arrival.start(m)) && birthCam.active) birthCam.cancel(); }, { once: true });   // the arrival is the start's camera move: the hero glance's hold (birthCam) gives way to it, so it eases into the Boat view behind her; a shore start's opening shot (off her water-side quarter, sim/birthplace.js alongCamYaw) is its camera move instead, the same at every visit, and the first input ends it   // the home card's first entry (src/ui/home.js); later entries are mode switches
   hook.camera = { eye, fwd, get fov() { return fovDeg; }, set fov(v) { fovDeg = v; } };   // kayaks: a pinned view's eye and aim, for the paddlers' tracking film (tools/v2-kayak-film.mjs)
   hook.night = night;   // M5e: the night's stats, its moon and loader
   hook.landmarks = landmarks;   // G1, G2: the landmarks' stats, the flags' sim (flight(i), sites)
@@ -2070,7 +2070,7 @@ async function boot() {
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // the berth outlined now (shown), the free berths
   hook.docking = { get last() { return lastDocking; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
-  hook.opening = opening; hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
+  hook.opening = opening; hook.birthCam = birthCam; hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
   hook.calmStart = () => calmStart();   // Tessie held quiet: the pilot running, or under SAIL_OUT.calmS since the hand-over
   hook.sailHome = () => sailHome;   // the harbour pilot home (sim/sailHome.js): state, why
   hook.sailHomeStart = () => sailHomeStart();

@@ -1,5 +1,6 @@
-// A shore start (Off Tahoe City, Zephyr Cove, Sand Harbor): born on a beam reach along its shore, the scene beside her; when the wind
-// runs along the shore, a reach off it. The approved starts keep main's reach rule bit for bit. The opening yields its camera to any
+// A shore start (Off Tahoe City, Zephyr Cove, Sand Harbor): born sailing along its shore's line in every wind, a reach or a run (the
+// direction 50° or more off the wind nearest a reach), never close-hauled or in irons; the opening camera off her water-side quarter,
+// the shore beyond her, the same angle at every shore start. The approved starts keep main's reach rule bit for bit. The opening yields its camera to any
 // input at once. The sweeps over every wind in Sail's own wind: birth-along-<start>.test.mjs (fast), v2/tests/slow/birth-along.slow.mjs (every speed).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ test('the three shore starts carry `along` with their shore line and stand-off; 
 });
 
 test('the approved starts: main\'s reach rule, every wind (5° steps), and no new field in the pose', () => {
-  const KEYS = new Set(['id', 'x', 'z', 'headingDeg', 'speed', 'tack', 'offWindDeg', 'blocked', 'camYawDeg', 'rule', 'camHoldS', 'camShot']);
+  const KEYS = new Set(['id', 'x', 'z', 'headingDeg', 'speed', 'tack', 'offWindDeg', 'blocked', 'camYawDeg', 'rule', 'camHoldS']);
   for (const [id, rows] of Object.entries(MAIN)) {
     const r = ROWS.find((q) => q.id === id);
     WINDS.forEach((w, i) => {
@@ -32,34 +33,32 @@ test('the approved starts: main\'s reach rule, every wind (5° steps), and no ne
   }
 });
 
-test('a shore start: a beam reach (75 to 110° off the wind) along the shore, else the away reach; the shore on the camera side', () => {
+test('a shore start: along the shore\'s line in every wind, 90° or more off it (a reach or a run); the camera off her water-side quarter', () => {
   const seen = {};
   for (const id of SHORE) for (const w of WINDS) {
     const row = ROWS.find((r) => r.id === id), p = birthPose(row, { windDeg: w, depthAt: depthOf[id] }), toLook = bearing(row.x, row.z, row.look[0], row.look[1]);
-    seen[id] ??= { along: 0, away: 0 }; seen[id][p.rule]++;
-    assert.ok(['along', 'away'].includes(p.rule), `${id} ${w}°: rule ${p.rule}`);
-    assert.ok(off(p.headingDeg, w) >= BIRTH.along.minOffDeg - 1e-6 && off(p.headingDeg, w) <= BIRTH.along.maxOffDeg + 1e-6, `${id} ${w}°: ${off(p.headingDeg, w).toFixed(0)}° off`);
+    assert.equal(p.rule, 'along', `${id} ${w}°`);
+    const o = off(p.headingDeg, w); seen[id] ??= { reach: 0, run: 0 }; seen[id][o <= 130 ? 'reach' : 'run']++;
+    assert.ok(o >= 90 - 1e-6 && o >= BIRTH.along.minOffDeg, `${id} ${w}°: ${o.toFixed(0)}° off the wind`);
     const line = Math.min(off(p.headingDeg, row.along.shoreDeg), off(p.headingDeg, row.along.shoreDeg + 180));
-    if (p.rule === 'along') assert.ok(line <= BIRTH.along.alongDeg + 1e-6, `${id} ${w}°: ${line.toFixed(0)}° off the shore's line`);
-    // the shore is where the scene is: the camera turns to it, whichever side; never a heading at the shore
+    assert.ok(line < 1e-6, `${id} ${w}°: ${line.toFixed(0)}° off the shore's line`);
+    // the shore beside her, the camera turned camDeg toward it: off her water-side quarter, she in front of the shore
     const d = wrap180(toLook - p.headingDeg);
-    if (p.rule === 'along') assert.ok(Math.abs(d) >= 45, `${id} ${w}°: the scene ${d.toFixed(0)}° off the bow`);
-    if (Math.abs(d) > (row.camOffDeg ?? BIRTH.camOffDeg)) assert.equal(Math.sign(p.camYawDeg), Math.sign(d), `${id} ${w}°: the camera turns to the shore`);
-    else assert.equal(p.camYawDeg, 0);
-    assert.ok(Math.abs(d) >= 25, `${id} ${w}°: the bow ${d.toFixed(0)}° from the scene`);   // never at the shore
+    assert.ok(Math.abs(d) >= 45, `${id} ${w}°: the scene ${d.toFixed(0)}° off the bow`);
+    assert.equal(p.camYawDeg, Math.sign(d) * BIRTH.along.camDeg, `${id} ${w}°: the camera ${p.camYawDeg}° toward the shore (${d.toFixed(0)}°)`);
     assert.equal(p.blocked, false);
   }
-  for (const id of SHORE) assert.ok(seen[id].along >= 20 && seen[id].away >= 20, `${id}: ${JSON.stringify(seen[id])}`);
+  for (const id of SHORE) assert.ok(seen[id].reach >= 20 && seen[id].run >= 10, `${id}: ${JSON.stringify(seen[id])}`);
 });
 
-test('alongHeading: the shore\'s line nearest a beam reach; the wind along the shore gives the away reach; never toward the shore', () => {
-  // a shore running north-south (line 0°), the scene to the east (bearing 90)
-  const at = (w) => alongHeading(w, 0, 90);
-  for (const w of [90, 270]) { const a = at(w); assert.equal(a.rule, 'along'); assert.ok([0, 180].includes(a.headingDeg), `wind ${w}: ${a.headingDeg}°, a beam reach on the shore's line`); }
-  assert.deepEqual(at(60), { headingDeg: 345, rule: 'along' }, 'wind from 60°: north is only 60° off; 345° is 75° off, 15° from the line and off the shore');
-  assert.equal(at(0).rule, 'away'); assert.equal(at(180).rule, 'away');
-  for (const w of [0, 180]) { const h = at(w).headingDeg; assert.ok(Math.cos((h - 90) * Math.PI / 180) <= -0.5, `wind ${w}: ${h}° points away from the east shore`); }
-  for (let w = 0; w < 360; w += 5) { const a = at(w); assert.ok(off(a.headingDeg, w) >= 75 - 1e-6 && off(a.headingDeg, w) <= 110 + 1e-6, `wind ${w}`); assert.ok(Math.cos((a.headingDeg - 90) * Math.PI / 180) <= Math.sin(BIRTH.along.towardDeg * Math.PI / 180) + 1e-9, `wind ${w}: toward the shore`); }
+test('alongHeading: of the shore\'s two directions the one 50° or more off the wind nearest a reach; one always exists', () => {
+  const at = (w) => alongHeading(w, 0);   // a shore running north-south (line 0°)
+  assert.deepEqual(at(90), { headingDeg: 0, rule: 'along' }, 'the wind across the shore, from the east: both 90° off; the first of the line');
+  assert.deepEqual(at(60), { headingDeg: 180, rule: 'along' }, 'wind from 60°: south is 120° off (a reach), north only 60°');
+  assert.deepEqual(at(180), { headingDeg: 0, rule: 'along' }, 'the wind along the shore from the south: a run north, never into it');
+  assert.deepEqual(at(0), { headingDeg: 180, rule: 'along' });
+  assert.deepEqual(at(130), { headingDeg: 0, rule: 'along' }, 'wind from 130°: north 130° off, south only 50°');
+  for (let w = 0; w < 360; w += 1) { const a = at(w); assert.ok([0, 180].includes(a.headingDeg) && off(a.headingDeg, w) >= 90, `wind ${w}: ${a.headingDeg}°`); }
 });
 
 test('the stand-off each start records is its distance to the 2.6 m line, to the nearest 10 m', () => {
@@ -102,23 +101,17 @@ test('the page\'s own re-place of a start is silent: its moved event says so (ma
   assert.equal(!!seen[1].silent, false);
 });
 
-test('the opening camera yields to input at once: the follow chase on, a framed shot handed over within 0.35 s', () => {
+test('the opening camera yields to input at once: the follow chase on, the glance ended, on the frame of the input', () => {
   const row = ROWS.find((r) => r.id === 'sand-harbor'), pose = birthPose(row, { windDeg: 15, depthAt: depthOf['sand-harbor'] });
-  assert.ok(pose.camYawDeg && pose.camShot, 'Sand Harbor frames its shot');
+  assert.equal(Math.abs(pose.camYawDeg), BIRTH.along.camDeg, 'Sand Harbor opens off her water-side quarter');
+  assert.equal(pose.camShot, undefined, 'one framing at every shore start: no row of its own');
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind: { sample: (x, z, t) => steadyWind(4, 15)(x, z, t) }, start: pose });
   const cam = createBirthCam({ B, holdS: 3, headless: true });
   cam.set(pose);
-  const c = { pos: [0, 5, 0], target: [0, 0, -10], fov: 50 };
   for (let i = 0; i < 60; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); cam.step(null); }
   assert.ok(cam.active && !B.follow.chase, 'the glance holds with no input');
-  assert.notDeepEqual(cam.frame(c).pos, c.pos, 'the framed shot is on screen');
+  assert.ok(Math.abs(wrap180(B.follow.yaw * 180 / Math.PI - pose.headingDeg - pose.camYawDeg)) < 2, 'the camera off her quarter');
   assert.equal(cam.yieldTo(), true);
   assert.equal(B.follow.chase, true, 'the chase is on the frame of the input');
-  for (let i = 0; i < 22; i++) { B.step(1 / 60, { steer: 0, pull: 0 }); cam.step(null); }
-  assert.equal(cam.active, false, 'the shot gone within 0.37 s');
-  assert.deepEqual(cam.frame(c), c, 'the follow view untouched');
-  const B2 = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind: { sample: (x, z, t) => steadyWind(4, 15)(x, z, t) }, start: pose });
-  const cam2 = createBirthCam({ B: B2, holdS: 30, headless: true });
-  cam2.set({ ...pose, camShot: undefined, camYawDeg: 40, camHoldS: 30 });
-  assert.ok(cam2.active); cam2.yieldTo(); assert.equal(cam2.active, false); assert.equal(B2.follow.chase, true);
+  assert.equal(cam.active, false, 'the glance ended at once');
 });

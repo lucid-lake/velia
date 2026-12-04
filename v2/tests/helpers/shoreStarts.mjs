@@ -67,20 +67,22 @@ export function sail(id, windFrom, ms, { kind = 'real', seed = 1, assist = true,
 }
 
 // the sweep for one start: every wind (winds) at every speed (speeds), in each kind of wind, the assist on and off → { rows, bad }
-// (bad: each run that broke a rule: aground; under the keel's water (keelM + keelMarginM); inside clearM of a mark; a heading not 75 to
-// 110° off the wind at birth; the rule neither along nor away)
+// (bad: each run that broke a rule: aground; under the keel's water (keelM + keelMarginM); inside clearM of a mark; a heading off the
+// shore's line or under minOffDeg off the wind at birth; the rule not along)
 export function sweepStart(id, { winds = SWEEP.winds, speeds = SWEEP.speeds, kinds = ['real', 'up', 'down'] } = {}) {
   const rows = [], bad = [], floor = BIRTH.keelM + SWEEP.keelMarginM;
   for (const assist of [true, false]) for (const kind of kinds) for (const ws of speeds) for (const w of winds) {
     const r = sail(id, w, ws, { kind, assist }), tag = `${id} assist ${assist ? 'on' : 'off'} ${kind} ${ws} m/s ${w}°`, o = Math.abs(wrap180(r.pose.headingDeg - r.wind0));
     rows.push({ id, assist, kind, ws, w, rule: r.pose.rule, minDepth: r.minDepth, minMark: r.minMark, aground: r.aground });
-    if (!['along', 'away'].includes(r.pose.rule)) bad.push(`${tag}: rule ${r.pose.rule}`);
-    if (!(o >= BIRTH.along.minOffDeg - 1e-6 && o <= BIRTH.along.maxOffDeg + 1e-6)) bad.push(`${tag}: ${o.toFixed(0)}° off the wind`);
+    if (r.pose.rule !== 'along') bad.push(`${tag}: rule ${r.pose.rule}`);
+    if (!(o >= BIRTH.along.minOffDeg - 1e-6)) bad.push(`${tag}: ${o.toFixed(0)}° off the wind`);
+    const sd = r.row.along.shoreDeg, line = Math.min(Math.abs(wrap180(r.pose.headingDeg - sd)), Math.abs(wrap180(r.pose.headingDeg - sd - 180)));
+    if (line > 1e-6) bad.push(`${tag}: ${line.toFixed(0)}° off the shore's line`);
     if (r.aground || !(r.minDepth >= floor) || !(r.minMark >= SWEEP.clearM)) bad.push(`${tag} (${r.pose.rule} ${r.pose.headingDeg.toFixed(0)}°): least depth ${r.minDepth.toFixed(1)} m${r.aground ? ', AGROUND' : ''}, nearest mark ${r.minMark.toFixed(0)} m`);
   }
   return { rows, bad };
 }
 export const summary = (rows, id, assist) => {
   const g = rows.filter((x) => x.id === id && x.assist === assist), f = (k) => Math.min(...g.map((x) => x[k]));
-  return `${id} assist ${assist ? 'on ' : 'off'}: ${g.length} runs (${g.filter((x) => x.rule === 'along').length} along, ${g.filter((x) => x.rule === 'away').length} away); least depth ${f('minDepth').toFixed(1)} m, nearest moored boat, ball or boulder ${f('minMark').toFixed(0)} m, ${g.filter((x) => x.aground).length} aground`;
+  return `${id} assist ${assist ? 'on ' : 'off'}: ${g.length} runs (${g.filter((x) => x.rule === 'along').length} along); least depth ${f('minDepth').toFixed(1)} m, nearest moored boat, ball or boulder ${f('minMark').toFixed(0)} m, ${g.filter((x) => x.aground).length} aground`;
 };
