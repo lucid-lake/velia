@@ -5,7 +5,8 @@
 //   per draw:   R.pins(g, v, rt, I, bg) → the pins' and badges' boxes
 //               R.place(v, rt, boat, { on, sc, ins, W, H, legs, pins, mark, glyph }) → the pill's box (chart px) or null (what it keeps
 //               off, then R.pill(rt, boat, { on, sc, ins, W, H, avoid, lines }))
-//               R.next(legs, opts, keep), R.rest(legs, opts, keep, lay, nById, labelBox) (hides the minor names a label covers)
+//               R.next(legs, opts, keep), R.rest(legs, opts, keep, lay, nById, labelBox) (hides the minor names a label covers; no label
+//               over the boat's room that R.place read)
 //               R.draw(g, v, dt) → true while a label fades
 //   R.stops, R.legs (the last draw's), R.state(), R.legAt(px, py) → a leg label's key, R.badgeAt(px, py, hit) → its group
 import { ROUTE_UI, routeTotals, totalsText, clusterStops, layoutLegLabels, legRun } from './routeLabels.js';
@@ -144,15 +145,15 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
       .map((r) => [r.left - r0.left - 4, r.top - r0.top - 4, r.right - r0.left + 4, r.bottom - r0.top + 4]);
   };
   const weigh = (b, w) => Object.assign(b, { w });
+  // the boat's own room (the boat layer's hull and words, or the sloop glyph about her mark): no leg's label over it (next, rest)
+  let boatRoom = [];
   function place(v, rt, boat, { on, sc, ins, W, H, legs, pins, mark, glyph }) {
+    const P = [0, 0], toPx = (x, z, o) => v.toPx(x, z, o), lb = mark && rt?.pts?.length && !glyph ? boatLayer() : [];
+    if (mark && rt?.pts?.length && !lb.length) v.toPx(mark.x, mark.z, P);
+    boatRoom = !mark || !rt?.pts?.length ? [] : lb.length ? lb : [[P[0] - 40, P[1] - 26, P[0] + 40, P[1] + 44]];
     if (!on || !rt?.pts?.length) return pill(rt, boat, { on: false, sc, ins, W, H });
-    const P = [0, 0], toPx = (x, z, o) => v.toPx(x, z, o);
     const avoid = [...pins, [ins.left + 8, ins.top + 8, ins.left + 116, ins.top + 52], weigh([sc.nx - 12, sc.y - 32, sc.x1 + 4, sc.y + 6], 4)];
-    if (mark) {
-      const lb = glyph ? [] : boatLayer();
-      if (lb.length) for (const b of lb) avoid.push(weigh(b, 2));
-      else { v.toPx(mark.x, mark.z, P); avoid.push(weigh([P[0] - 40, P[1] - 26, P[0] + 40, P[1] + 44], 2)); }
-    }
+    for (const b of boatRoom) avoid.push(weigh([...b], 2));
     for (const l of legs) { if (l.next) continue; const r = legRun(l, toPx, [ins.left, 0, W, H]); if (Number.isFinite(r.x)) avoid.push(weigh([r.x - 50, r.y - 22, r.x + 50, r.y + 22], 0.5)); }
     const nl = legs.find((l) => l.next), lines = nl ? [nl.path.map(([x, z]) => { v.toPx(x, z, P); return [P[0], P[1]]; })] : [];
     return pill(rt, boat, { on, sc, ins, W, H, avoid, lines });
@@ -161,7 +162,7 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
   // the next leg's label, before the names (a start's name finds another of its spots, a lesser name gives way); then the rest,
   // longest first: never over a start's name, a major name or the lake's; a minor name under one is hidden
   function next(legs, opts, keep) {
-    lay = layoutLegLabels(legs, { ...opts, measure, prev, hard: keep, only: 'next' });
+    lay = layoutLegLabels(legs, { ...opts, measure, prev, hard: [...keep, ...boatRoom], only: 'next' });
     for (const l of lay) if (l.parts) keep.push(...l.parts);
   }
   function rest(legs, opts, keep, names, nById, labelBox) {
@@ -173,7 +174,7 @@ export function createRouteLayer({ el, rgba, uiFont, nameSprite, sprites, dpr, i
         const b = labelBox(L, n);
         if (!n.must && !n.lake && !n.note && (n.cls !== 'A' || n.far || n.resort)) soft.push({ id: L.id, box: b }); else hard.push(b);
       }
-      const more = layoutLegLabels(legs, { ...opts, measure, prev, hard: [...keep, ...hard], soft, only: 'rest' });
+      const more = layoutLegLabels(legs, { ...opts, measure, prev, hard: [...keep, ...boatRoom, ...hard], soft, only: 'rest' });
       const gone = new Set(more.flatMap((l) => l.covers ?? []));
       if (gone.size) for (const L of names) if (gone.has(L.id)) L.shown = false;
       for (const l of more) if (l.parts) keep.push(...l.parts);

@@ -112,8 +112,8 @@ function rig({ on = true, open = true, reduced = false, tier = 'full' } = {}) {
   const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
   const el = { appendChild() {} };
   const q = []; let t = 0;
-  const S = { on, open, reduced };
-  const o = createWindStreaks({ el, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: 4, vz: 1, speed: 4.1 }), tier: () => tier, on: () => S.on, open: () => S.open, reduced: () => S.reduced,
+  const S = { on, open, reduced, vx: 4, view: { ...V } };
+  const o = createWindStreaks({ el, makeCanvas: () => cv, view: () => ({ ...S.view }), windAt: () => ({ vx: S.vx, vz: 1, speed: 4.1 }), tier: () => tier, on: () => S.on, open: () => S.open, reduced: () => S.reduced,
     now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
   const run = (n = 1) => { for (let i = 0; i < n; i++) { t += 17; const f = q.shift(); f?.(); } };
   return { o, cv, ctx, q, S, run };
@@ -133,6 +133,14 @@ test('no animation while the map is closed or Wind is off: no loop, no pixels', 
   assert.equal(r.o.running, false, 'the map closes: the loop stops'); assert.equal(r.q.length, 0); assert.equal(r.cv.width, 0, 'and gives its canvas back');
   const frames = r.o.stats().frames; r.run(5); assert.equal(r.o.stats().frames, frames, 'no frame after it');
   r.S.open = true; r.o.sync(); assert.equal(r.o.running, true, 'it starts again on opening');
+});
+
+test('the wind grid sleeps while the view and the wind are still: one sampling, then none until either changes', () => {
+  const r = rig(); r.o.sync(); r.run(240);   // about 4 s of frames: eight refresh ticks
+  const s = r.o.stats(), n = s.grid.samples;
+  assert.equal(n, 640, `sampled once (${n})`); assert.ok(s.sleeps >= 6, `slept ${s.sleeps} times`); assert.ok(s.frames > 100, 'the streaks still move');
+  r.S.vx = 6; r.run(40); assert.equal(r.o.stats().grid.samples, 1280, 'the wind changed: sampled again');
+  r.S.view = { ...V, cx: V.cx + 300 }; r.run(40); assert.equal(r.o.stats().grid.samples, 1920, 'the view moved: sampled again');
 });
 
 test('the caps by device: a phone runs at most 150, a tablet 200, a desktop 300', () => {

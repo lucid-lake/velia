@@ -22,3 +22,8 @@ export const sailGlyphSvg = (cls = 'sg', hPx = 16) => {
   const G = SAIL_GLYPH;
   return `<svg class="${cls}" viewBox="0 0 ${G.w} ${G.h}" width="${+(hPx * G.w / G.h).toFixed(1)}" height="${hPx}" role="img" aria-label="${G.title}" focusable="false"><path d="${G.d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 };
+
+// the sloop's outline about (0, 0), bow up, k px a unit (the player's mark and, at 0.7, the quiet second mark)
+export function sloopPath(g, k) {
+  g.beginPath(); g.moveTo(0, -7.5 * k); g.bezierCurveTo(3.6 * k, -3.5 * k, 3.4 * k, 3 * k, 2.4 * k, 5.5 * k); g.lineTo(-2.4 * k, 5.5 * k); g.bezierCurveTo(-3.4 * k, 3 * k, -3.6 * k, -3.5 * k, 0, -7.5 * k); g.closePath();
+}

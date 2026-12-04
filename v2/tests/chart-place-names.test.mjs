@@ -1,9 +1,11 @@
-// The whole lake's pin names (chartModel.js placeLabels, LAKE_NAME, layoutLabels): on a 1280 and a 1920 window (the menu's panel on the
+// The whole lake's pin names (chartNames.js buildNames: chartModel.js placeLabels, LAKE_NAME; layoutLabels): on a 1280 and a 1920 window (the menu's panel on the
 // left) and a phone's small chart, every start's pin has its place's name beside it (Tahoe City, Sand Harbor, Zephyr Cove, Emerald Bay,
 // South Lake Tahoe), clear of every pin, the resorts' names and each other; the lake's own name sits at the lake's middle.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutLabels, namesFor, chartView, zoomRange, clampView, buildPois, placeLabels, FAR_NAMES, NAMES, LAKE_NAME } from '../ui/chart/chartModel.js';
+import { buildNames } from '../ui/chart/chartNames.js';
+import { startPinSize } from '../ui/chart/startPin.js';
+import { layoutLabels, chartView, zoomRange, clampView, buildPois, placeLabels, FAR_NAMES, NAMES, LAKE_NAME } from '../ui/chart/chartModel.js';
 import { resortLabels, onLand } from '../ui/chart/pistes.js';
 import { PISTE_BAKE } from '../ui/chart/pistesData.js';
 import { WIDE, FAR } from '../ui/chart/ground.js';
@@ -21,14 +23,16 @@ const FULL = { x0: FAR.box.x0 + FAR.fadeM, x1: FAR.box.x1 - FAR.fadeM, z0: FAR.b
 const LITE = { x0: WIDE.box.x0 + WIDE.fadeM, x1: WIDE.box.x1 - WIDE.fadeM, z0: WIDE.box.z0, z1: WIDE.box.z1 };
 
 // the chart's whole-lake names as liveChart.js names() sets them: the place names first, a place's static name giving way to it
-function wholeLake(w, h, left, { size = 'menu', ground = FULL, far = true } = {}) {
+function wholeLake(w, h, left, { size = 'menu', ground = FULL, far = true, touch = false } = {}) {
   const ins = { left, right: 0, top: 0, bottom: 0 };
   const mpp = zoomRange(w, h, size, undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size, insets: ins });
   const v = chartView({ ...c, w, h }), q = [0, 0];
   const rows = buildPois({ birthplaces: starts, current: 'fannette' }, { mode: 'entrance' });
   const keep = rows.map((r) => { v.toPx(r.x, r.z, q); const k = kr(r); return [q[0] - k, q[1] - k, q[0] + k, q[1] + k]; });
-  const places = placeLabels(rows, mpp, kr), have = new Set(places.map((n) => n.text));
-  const names = [...namesFor(starts), ...resortLabels(PISTE_BAKE, mpp, { box: ground, fs: FS }), ...(far ? FAR_NAMES : [])].filter((n) => !have.has(n.text)).concat(places);
+  // the ring marks (Tessie's lens: no teardrop pins), the names a start's place names (the real builder)
+  const names = buildNames({ rows, mpp, overview: true, tessie: true, harbourR: 10, pin: startPinSize(touch), startFs: touch ? 15 : 14, near: far ? FAR_NAMES : [],
+    resorts: resortLabels(PISTE_BAKE, mpp, { box: ground, fs: FS }) });
+  const places = names.filter((n) => n.id.startsWith('n-place-'));
   const lay = layoutLabels(names, (x, z, o) => v.toPx(x, z, o), measure, { w, h, left, mpp, keep, cx: c.cx, cz: c.cz, clear: onLand(heightAt, v) });
   return { v, mpp, rows, keep, lay, shown: lay.filter((L) => L.shown), places };
 }
@@ -73,7 +77,7 @@ test('the whole lake on a 1280 x 800 and a 1920 x 1080 window: every pin named b
 });
 
 test('a phone\'s small chart (611 x 228, the whole lake): every pin named by its place, South Lake where the whole name has no room', () => {
-  const r = wholeLake(611, 228, 0, { size: 'card', ground: LITE, far: false });
+  const r = wholeLake(611, 228, 0, { size: 'card', ground: LITE, far: false, touch: true });
   assert.ok(r.mpp > 100, `the whole lake (${r.mpp.toFixed(0)} m a pixel)`);
   const got = checkPins(r, 'phone');
   assert.equal(got.length, 5, got.join(', '));
