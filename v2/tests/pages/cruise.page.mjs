@@ -58,7 +58,7 @@ try {
     check(a.words[0] === 'Menu' && a.words.includes('Sail') && a.slots.indexOf('mode') >= 0 && a.slots.indexOf('mode') < a.slots.indexOf('views') && a.slots.indexOf('views') < a.slots.indexOf('cond')
       && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the mode button) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
     check(!a.station, 'no cockpit station in Cruise (v1: Sail\'s station comes with the hand-over)');
-    check(a.keys === 'steer view photo c-play c-next bino', `the keys panel shows Cruise's keys (${a.keys})`);
+    check(a.keys === 'steer view mark photo c-play c-next bino', `the keys panel shows Cruise's keys, TARGET too (${a.keys})`);
     check(a.music?.mode === 'cruise' && a.music.playlist && a.music.player, `music: Cruise's playlist from the start, the bar's Music drives it (${JSON.stringify(a.music)})`);
     // Cruise opens on Auto (Chase first, Cinematic in turn), the bar's camera button says so
     const vw = await page.evaluate(() => document.querySelector('.lk-view.cruisecam [data-x=views]')?.textContent.trim() ?? '');
@@ -72,9 +72,9 @@ try {
     await page.keyboard.press('KeyV'); await page.waitForTimeout(300);
     const cv = (await S(page)).c;
     check(cv.cam === 'chase' && cv.view === 'astern' && (await S(page)).mode === 'cruise', `V does nothing in Cruise (${cv.cam}/${cv.view})`);
-    await page.keyboard.press('Shift+KeyC'); await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(1300);
+    await page.keyboard.press('Shift+KeyC'); await page.waitForTimeout(300);
     const c3 = (await S(page)).c;
-    check(c3.cam === 'auto' && c3.view === 'astern', `Shift+C steps back (chase → cinematic → auto, on Chase; ${c3.cam}/${c3.view})`);
+    check(c3.cam === 'chase' && c3.view === 'astern', `Shift+C does nothing (C alone steps the cameras; ${c3.cam}/${c3.view})`);
     // the camera menu: the five cameras only (no Glasses, no Photo: Photo is on the bar); the VHF speaks by itself (no switch in the Conditions sheet)
     await wake(page);
     await page.click('.lk-view.cruisecam [data-x=views]'); await page.waitForTimeout(250);

@@ -178,11 +178,12 @@ test('the actions call the right services: Start here (pick at the entrance, mov
 });
 
 test('the whole bay keeps "Fannette Island": the island\'s name before the pins\' labels, clear of the pins and the boat round it', async () => {
-  const { NAMES: N, BOOKMARKS: BM } = await import('../ui/chart/chartModel.js');
-  // the chart at its widest at 1280 × 720 (5 m a pixel) and at the 1 bookmark (6.5 m a pixel, the menu's whole bay), the pins' marks and the
+  const { NAMES: N } = await import('../ui/chart/chartModel.js');
+  const BAY = 6.5;   // m a pixel: the menu's whole bay
+  // the chart at its widest at 1280 × 720 (5 m a pixel) and at the menu's whole bay (6.5 m a pixel), the pins' marks and the
   // anchorage kept clear, the boat at the old start (460, -50) and at the Off Fannette start (she spawns about (187, 23), by the pin)
   const wide = zoomRange(1280, 720, 'play').max;
-  for (const [cx, cz, mpp, bx, bz] of [[800, -400, wide, 460, -50], [620, -560, wide, 460, -50], [500, -300, wide, 460, -50], [800, -400, wide, 187, 23], [240, -110, BM[0], 187, 23], [500, -300, BM[0], 187, 23]]) {
+  for (const [cx, cz, mpp, bx, bz] of [[800, -400, wide, 460, -50], [620, -560, wide, 460, -50], [500, -300, wide, 460, -50], [800, -400, wide, 187, 23], [240, -110, BAY, 187, 23], [500, -300, BAY, 187, 23]]) {
     const v = chartView({ cx, cz, mpp, w: 1280, h: 720 }), q = [0, 0];
     const box = (x, z, r) => { v.toPx(x, z, q); return [q[0] - r, q[1] - r, q[0] + r, q[1] + r]; };
     const keep = [...pins.map((p) => box(p.x, p.z, 8)), box(-400, 0, 6), box(bx, bz, 13)];

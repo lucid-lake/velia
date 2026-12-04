@@ -1,7 +1,7 @@
 // The live chart on the real v2 page (on by default since Phase 2b) (Phase 2a; v2/ui/chart/liveChart.js), 1280 × 720, mouse:
 //   open      N opens the menu, the same screen (Phase 2b): the full-window chart behind the panel in place of the enlarged one; the ground
 //             drawn (the shipped WebP under ?chartground=webp); the view follows the boat, centred in what the panel leaves
-//   zoom      the wheel zooms about the pointer (the world point under it stays), + zooms in, 1 is the whole bay
+//   zoom      the wheel zooms about the pointer (the world point under it stays), − zooms out, + in
 //   pan       a drag pans and un-follows the boat; the ⌖ chip shows; a click on it follows again
 //   hover     the pointer over a pin rings it and lifts its name
 //   select    a click opens the small card with one action, "Start here"; Esc closes the card first, the chart stays
@@ -52,9 +52,12 @@ s = await st();
 const under = { x: s.view.cx + (900 - 640) * s.view.mpp, z: s.view.cz + (250 - 360) * s.view.mpp };
 check(s.view.mpp < before.mpp * 0.6 && Math.hypot(under.x - before.wx, under.z - before.wz) < 3 * s.view.mpp, `zoom: the wheel zooms in about the pointer (${before.mpp.toFixed(2)} → ${s.view.mpp.toFixed(2)} m/px; the point under it moved ${Math.hypot(under.x - before.wx, under.z - before.wz).toFixed(1)} m)`);
 check(!s.following, 'zoom: a zoom about the pointer leaves the boat');
-await page.focus('.lk-livechart'); await page.keyboard.press('Digit1'); await page.waitForTimeout(450);
+await page.focus('.lk-livechart'); { const m0 = s.view.mpp; await page.keyboard.press('Minus'); await page.waitForTimeout(450);
+  s = await st(); check(s.view.mpp > m0 * 1.3, `zoom: − zooms out a step (${m0.toFixed(2)} → ${s.view.mpp.toFixed(2)} m/px)`); }
+// the whole bay (the map's 1-3 keys went: the wheel, + − and the buttons zoom)
+await lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'), v = c.state.view; c.setView({ center: { x: v.cx, z: v.cz }, mpp: 6.5, animate: false }); });
+await page.waitForTimeout(450);
 s = await st();
-check(Math.abs(s.view.mpp - s.zoom.max) < 0.01 || Math.abs(s.view.mpp - 6.5) < 0.01, `zoom: 1 is the whole bay (${s.view.mpp.toFixed(2)} m/px)`);
 // the boat over the map: her words are plain haloed text (no plate) and never sit at full strength on a name or a pin; she reserves no room
 await page.waitForTimeout(400);
 const bw = await lc(() => { const el = document.querySelector('.lk-livechart .lkp-cb'), w = el?.querySelector('.inr'); if (!w) return null; const cs = getComputedStyle(w), r = w.getBoundingClientRect(), a = +cs.opacity;
@@ -70,7 +73,6 @@ const bayNames = s.labels.filter((l) => l.shown).map((l) => l.id);
 check(['n-tahoe', 'n-bp-fannette'].every((n) => bayNames.includes(n)) && !bayNames.includes('n-beach'), `names: the whole lake shows the lake's name and her start's, no class C (${bayNames.join(', ')})`);
 
 // pan: a drag, the chip, back to the boat
-await page.keyboard.press('Home'); await page.waitForTimeout(500);
 const p0 = (await st()).view;
 await page.mouse.move(700, 400); await page.mouse.down(); await page.mouse.move(600, 380, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200);
 s = await st();

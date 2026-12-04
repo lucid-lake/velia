@@ -104,7 +104,7 @@ try {
     await page.mouse.move(5, 5); await frames(page, 3); gw = await glow();
     check(Object.values(gw).every((x) => x === 0), `off the panel every car at rest (${JSON.stringify(gw)})`);
     await page.focus('.lk-pro .c[data-id=vang]'); await frames(page, 3); gw = await glow();
-    check(gw.vang > 0 && gw.jibLead === 0, `focus on VANG brightens its car (${JSON.stringify(gw)})`);
+    check(gw.vang > 0 && gw.jibLead === 0, `focus on TWIST brightens its car (${JSON.stringify(gw)})`);
     await page.evaluate(() => document.activeElement?.blur()); await frames(page, 2);
     check(!(await page.evaluate(() => window.__lakeshore.controls.proRecess.demoing)), 'no demo on an automated page');
     // a press anywhere along the track grabs the car: well outboard of the car, near the track's far end
@@ -125,10 +125,10 @@ try {
     await page.keyboard.press('ArrowLeft'); await frames(page, 3);
     v = await page.evaluate(() => ({ bs: window.__lakeshore.controls.ctl.backstay, car: window.__lakeshore.station.cockpit.parts.pro.sliders.backstay.f }));
     check(Math.abs(v.bs - 0.95) < 1e-6 && Math.abs(v.car - 0.95) < 0.01, `an arrow steps it 5 % and the car follows (${JSON.stringify(v)})`);
-    // VANG reads the twist from the vang's side
+    // TWIST: the car right is the twist closed
     await page.focus('.lk-pro .c[data-id=vang]'); await page.keyboard.press('End'); await frames(page, 2);
     v = await page.evaluate(() => window.__lakeshore.controls.ctl.twist);
-    check(v === -1, `VANG on: the twist closed (${v})`);
+    check(v === -1, `TWIST right: the twist closed (${v})`);
     await page.evaluate(() => document.activeElement?.blur());
 
     // VHF (look C3: a push-button by the wind instrument, its ring amber while on): the captain's radio on and off, saved

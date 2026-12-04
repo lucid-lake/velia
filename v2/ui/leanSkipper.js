@@ -84,7 +84,6 @@ export const LEAN_CLASS = Object.freeze({
   'tip.tessie.marked': TIP,   // a boat Sonar marked or Lure called pays half again (v2/sim/tessieBounty.js marked), once ever
   'tip.tessie.locked': TIP,   // the same boat wrecked again within 2 min pays half (v2/sim/tessieBounty.js repeatS)
   // a press or a tap refused, with the way out (the planner, the double-tap mark, the pilot)
-  'helm.point': MUST,   // a point of sail set (1–5, ui/sailPoints.js) or G refused: the answer to the press, at once
   'mark.set': MUST,   // "Mark set. Click NAV to sail there.": the answer to a double-click; said at once
   'tessie.cheat': MUST,
   'tessie.paddle': MUST,   // the paddle-wheeler soaked: "Paddle-wheeler soaked. +10 XP" (v2/living/tessiePlayer.js PADDLE_LINE), the answer to the player's own strike (she never goes over, so the line says it counted)

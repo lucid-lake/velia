@@ -120,8 +120,9 @@ test('the steer ring: a sweep of FLAT.steerDeg is full helm from amidships, cloc
   assert.ok(Math.abs(arcAngle(pr, r.x, r.y) - 60) < 1e-9 && r.x < pr.x, 'the right corner mirrors');
 });
 
-test('the sheet ring: the top end sheeted in, the bottom eased out, and back; the throttle ring: Ahead up, Astern down, N a detent', () => {
-  assert.equal(sheetDeg(FLAT.sheet[0], 90), 90); assert.equal(sheetDeg(FLAT.sheet[1], 90), 0);
+test('the sheet ring: the bottom end sheeted in, the top eased out (down pulls in, as the desktop winch), and back; the throttle ring: Ahead up, Astern down, N a detent', () => {
+  assert.equal(sheetDeg(FLAT.sheet[0], 90), 0); assert.equal(sheetDeg(FLAT.sheet[1], 90), 90);
+  assert.ok(sheetAt(20, 90) < sheetAt(70, 90), 'lower on the ring: sheeted harder');
   assert.ok(Math.abs(sheetAt(sheetDeg(40 * DEG, 90), 90) - 40 * DEG) < 1e-9, 'a sheet and its angle round-trip');
   assert.equal(leverDeg(0, 90), 45); assert.equal(leverDeg(1, 90), 90); assert.equal(leverDeg(-1, 90), 0);
   assert.equal(leverFromDeg(46, 90), 0, 'N holds within the detent');

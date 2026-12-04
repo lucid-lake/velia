@@ -10,7 +10,6 @@ export const ACTIVITY_DIALS = Object.freeze({
   gap: 12,    // px between the two dials, and beside a panel next to them
   edge: 16,   // px from the left and right edges (and the safe areas)
   lift: 4,    // px above the top bar's foot (--lk-cap-top)
-  drop: 0.3,  // x the dial: a panel beside the dials sits this far below the dials' top, clear of the skipper's line under the bar
   capTop: 58, // px: --lk-cap-top's fallback
 });
 // the spots as CSS values (strings): size (a var name holding the dial's diameter), top, the left dial's left, the right dial's left,

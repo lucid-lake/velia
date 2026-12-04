@@ -81,18 +81,17 @@ try {
     await until(page, () => window.__velia.sea.tackle.mode === 'docked', null, 60000);
     await page.mouse.click(640, 300); await page.keyboard.press('Minus');
     check(await until(page, () => window.__velia.sea.tackle.mode === 'free', null, 5000), 'hand: cast off');
-    await page.keyboard.press('Digit0').catch(() => {});
     // her own approach, slow, a metre and a half astern of her berth on its line: she glides onto it and stops
     await page.evaluate(() => { const sea = window.__velia.sea; sea.engine.setLever(0); });
     await placeAt(page, -2.5, 0.3, BERTH.headingDeg, 0.3);
     await page.evaluate(() => { const sea = window.__velia.sea; if (sea.furlWant < 0.5) sea.actions.sails(); window.__velia.boat.sim.phys.furlPos = 1; });   // a new place puts the sails up: a docking is under bare poles
-    // the hand: astern as her middle reaches the berth's (the − key), then the lever back to N (0) as her way comes off
+    // the hand: astern as her middle reaches the berth's (the − key), then the lever back to N (+) as her way comes off
     const said = []; let phase = 'glide';
     for (let i = 0; i < 120 && !said.includes('Docked.'); i++) {
       const q = await page.evaluate((b) => { const V = window.__velia, s = V.boat.sim.state, h = b.headingDeg * Math.PI / 180; return { along: (s.x - b.x) * Math.sin(h) - (s.z - b.z) * Math.cos(h), u: s.u, hint: V.m4.ui.hint?.el?.textContent ?? '' }; }, BERTH);
       if (q.hint) said.push(q.hint);
       if (phase === 'glide' && q.along > -0.8) { await page.keyboard.press('Minus'); phase = 'astern'; }
-      else if (phase === 'astern' && q.u < 0.05) { await page.keyboard.press('Digit0'); phase = 'still'; }
+      else if (phase === 'astern' && q.u < 0.05) { await page.keyboard.press('Equal'); phase = 'still'; }
       await page.waitForTimeout(150);
     }
     const d = await page.evaluate(() => ({ last: window.__velia.docking.last, mode: window.__velia.sea.tackle.mode, engine: window.__velia.sea.state.engine, tile: window.__velia.m4.logbook?.api?.challenges?.bests?.moor?.label ?? null }));

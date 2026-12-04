@@ -58,7 +58,7 @@ try {
 
   // the cockpit: whole or gone. The pointer leaves the dashboard; over 9 s the idle takes it (a luffing sail at the stop calls its winch:
   // v1's peek would rest it half sunk). Its one value may sit between 0 and 1 only during a transition (0.4 s, allowed 0.6 s).
-  await page.keyboard.press('Digit0');   // N: the sails shake at a stop, so a winch is called
+  for (let i = 0; i < 6 && (await word()).lever > 0; i++) { await page.keyboard.press('Minus'); await page.waitForTimeout(120); }   // − to N: the sails shake at a stop, so a winch is called
   await page.mouse.move(640, 300);
   const run = await page.evaluate(() => new Promise((ok) => {
     const ui = window.__velia.m4.ui, t0 = performance.now(); let midSince = null, longest = 0, peeked = false, mismatch = 0, last = null;

@@ -118,9 +118,9 @@ test('on the boat, Pro: F held 1 s at the jib\'s full ease hoists; R/F then trim
   let held = 0; while (!B.gennakerUp && held < 15) { step(B, 0.1, new Set(['KeyF'])); held += 0.1; }   // eases the jib to its end, then the hold
   assert.equal(B.gennakerUp, true, 'F held at full ease: hoisted');
   assert.ok(B.gennakerCrew.abaft >= 0 && held > GK_HAND_S, `after the ease and ${GK_HAND_S} s at its end (${held.toFixed(1)} s held)`);
-  const jib0 = B.ctl.jibTrim;
   step(B, GENNAKER.hoistS + 1);
   assert.equal(B.state.gk.phase, 'flying');
+  const jib0 = B.ctl.jibTrim;   // the jib rolled away, where the hand left it
   step(B, 0.5, new Set(['KeyR']));
   assert.ok(B.ctl.gkTrim < -4 * DEG && B.ctl.jibTrim === jib0, `R trims the gennaker's sheet (${(B.ctl.gkTrim / DEG).toFixed(1)}°), the rolled jib's untouched`);
   step(B, 0.3, new Set(['KeyF']));
@@ -136,8 +136,8 @@ test('on the boat, Pro: F held 1 s at the jib\'s full ease hoists; R/F then trim
   let n = 0; while (C.gennakerCrew.holdF === 0 && n++ < 200) step(C, 0.1, new Set(['KeyF']));
   step(C, 0.5, new Set(['KeyF'])); step(C, 2);
   assert.equal(C.gennakerUp, false, 'half a second at the end: nothing');
-  const D = boat({ heading: 120 }); D.gennakerCrew = { mode: 'off' }; step(D, 15, new Set(['KeyF']));
-  assert.equal(D.gennakerUp, false, 'basic: R/F are not the gennaker\'s');
+  const D = boat({ heading: 120 }); D.gennakerCrew = { mode: 'off' }; let m = 0; while (!D.gennakerUp && m < 15) { step(D, 0.1, new Set(['KeyF'])); m += 0.1; }
+  assert.equal(D.gennakerUp, true, 'PRO off: F held at full ease hoists too (every key works without PRO)');
 });
 
 test('on the boat: a Pro douse holds against the auto crew until she heads up past 85° and bears away', () => {
@@ -152,7 +152,7 @@ test('on the boat: a Pro douse holds against the auto crew until she heads up pa
 
 test('the Keys page says R/F trim the flying headsail (no G key: keys-help.test.mjs REMOVED)', () => {
   const rf = KEY_ROWS.find((r) => r.id === 'jib');
-  assert.ok(/gennaker/.test(rf.g) && rf.pro === true, 'R/F: Pro, the gennaker named');
+  assert.ok(/gennaker/.test(rf.g) && !('pro' in rf), 'R/F: the gennaker named, no PRO gate');
 });
 
 test('the quiet lines: "Gennaker up!" and "Gennaker down." show on a desktop; a phone shows each once a session', () => {
@@ -218,7 +218,7 @@ test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/
   B.onTakeOver = (w) => said.push(w);
   const hold = (s, pull, held = new Set()) => { const trim = keysToTrim(held); for (let i = 0; i < Math.round(s * 60); i++) B.step(dt, { steer: 0, pull, trim }); };
   hold(10, 0);
-  assert.equal(B.ctl.sheet, null, 'hands off: the crew trims'); assert.deepEqual(B.owned, { main: false, head: false });
+  assert.equal(B.ctl.sheet, null, 'hands off: the crew trims'); assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false });
   const b0 = Math.abs(B.state.boomAngle);
   hold(1 / 60, 1);
   assert.equal(B.owned.main, true, 'the first W press takes the main'); assert.deepEqual(said, ['main']);
@@ -232,10 +232,10 @@ test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/
   B.pro = true; hold(0.3, 0, new Set(['KeyR']));
   assert.equal(B.owned.head, true, 'R in Pro takes the flying headsail'); assert.deepEqual(said, ['main', 'head']);
   B.handBack(); hold(1, 0);
-  assert.deepEqual(B.owned, { main: false, head: false }); assert.equal(B.ctl.sheet, null, 'Setup\'s switch: the crew trims again');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }); assert.equal(B.ctl.sheet, null, 'Setup\'s switch: the crew trims again');
   hold(0.1, -1); assert.equal(B.owned.main, true);
   B.place({ x: 0, z: 0, headingDeg: 140, speed: 4 }); hold(0.5, 0);
-  assert.deepEqual(B.owned, { main: false, head: false }, 'a fresh start (a new sail, a rebirth): the crew has the sheets');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }, 'a fresh start (a new sail, a rebirth): the crew has the sheets');
 });
 
 test('the crew\'s ease in a hard heel only while it holds the sheets: taken over and held in a gust, the gennaker lays her far over (toward the broach)', () => {

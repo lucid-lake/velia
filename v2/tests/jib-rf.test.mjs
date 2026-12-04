@@ -44,11 +44,23 @@ test('the desk\'s held jib winch: faster than v1\'s (a phone keeps v1\'s)', () =
   assert.ok(desk > phone * 1.25, `0.4 s of R: desk ${desk.toFixed(1)}°, phone ${phone.toFixed(1)}°`);
 });
 
-test('the keys panel: R F the jib, a Pro row, shown whether Pro is on or not; no jib-lead row', () => {
+test('the keys panel: R F the jib, shown with PRO on or off, no PRO tag; the jib lead (Shift+R F) only while PRO is on', () => {
   for (const pro of [false, true]) {
     const rows = helpModel(['base'], { pro }).rows;
     const jib = rows.find((r) => r.id === 'jib');
-    assert.deepEqual([jib?.caps, jib?.pro], [['R', 'F'], true], `pro ${pro}`);
-    assert.ok(!rows.some((r) => /lead/.test(r.word)), 'no jib-lead row');
+    assert.deepEqual([jib?.caps, jib?.word, 'pro' in (jib ?? {})], [['R', 'F'], 'jib', false], `pro ${pro}`);
+    assert.equal(rows.some((r) => r.id === 'lead'), pro, `the jib-lead row with PRO ${pro ? 'on' : 'off'}`);
   }
+});
+
+test('the jib follows the main\'s W/S until R/F first works it; from then W/S move the main alone', () => {
+  const B = boat(false);
+  const pull = (s, p) => { for (let i = 0; i < Math.round(s / DT); i++) B.step(DT, { steer: 0, pull: p, trim: null }); };   // the hands let go of R/F
+  const j0 = B.state.jibSheet; pull(1.5, -1);
+  assert.ok(B.state.jibSheet > j0 + 3 * DEG, `before R/F: S eases the jib with the main (${(j0 / DEG).toFixed(1)}° → ${(B.state.jibSheet / DEG).toFixed(1)}°)`);
+  hold(B, 0.3, K('KeyR')); assert.equal(B.owned.jib, true, 'R takes the jib');
+  pull(0.3, 0);
+  const j1 = B.state.jibSheet, m1 = B.state.mainSheet; pull(1.5, 1);
+  assert.ok(B.state.mainSheet < m1 - 3 * DEG, `W pulls the main in (${(m1 / DEG).toFixed(1)}° → ${(B.state.mainSheet / DEG).toFixed(1)}°)`);
+  assert.ok(Math.abs(B.state.jibSheet - j1) < 1 * DEG, `the jib stays where R/F left it (${(j1 / DEG).toFixed(1)}° → ${(B.state.jibSheet / DEG).toFixed(1)}°)`);
 });

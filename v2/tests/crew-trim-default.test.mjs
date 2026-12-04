@@ -26,7 +26,7 @@ test('no flag: the crew trims the main; one W press takes it; 60 s idle does not
   assert.equal(B.assists.crewTrim, true, 'on from the start');
   const taken = []; B.onTakeOver = (w) => taken.push(w);
   run(B, 5);
-  assert.deepEqual(B.owned, { main: false, head: false }); assert.equal(B.ctl.sheet, null, 'the crew\'s sheet: no hand value');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }); assert.equal(B.ctl.sheet, null, 'the crew\'s sheet: no hand value');
   run(B, 0.3, { steer: 0, pull: 1 });
   assert.equal(B.owned.main, true, 'the first W takes the main'); assert.deepEqual(taken, ['main'], 'the skipper hears it once');
   assert.equal(typeof B.ctl.sheet, 'number', 'from here the sheet is the player\'s');
@@ -35,7 +35,7 @@ test('no flag: the crew trims the main; one W press takes it; 60 s idle does not
   assert.equal(B.owned.main, true, '60 s idle: still the player\'s'); assert.ok(Math.abs(B.ctl.sheet - sheet) < 1e-9, 'the sheet stays where it was left');
   run(B, 0.3, { steer: 0, pull: -1 }); assert.deepEqual(taken, ['main'], 'no second take-over line');
   B.place({ x: START.x, z: START.z, headingDeg: 0, speed: 0 });
-  assert.deepEqual(B.owned, { main: false, head: false }, 'a fresh start gives it back');
+  assert.deepEqual(B.owned, { main: false, head: false, jib: false, traveller: false, twist: false, backstay: false, jibLead: false }, 'a fresh start gives it back');
   run(B, 2); assert.equal(B.ctl.sheet, null, 'the crew trims again');
 });
 

@@ -32,7 +32,8 @@ test('keyless: a label loses its bracketed key, nothing else', () => {
 test('binoculars: every way in is hidden for a finger (the PANEL cell, the cockpit target, the dock, the Locker and View rows)', () => {
   for (const sel of ['.c[data-id=binoculars]', '.lk-dock .it[data-id=binoculars]', '[data-id=binoculars]', '[data-id=glasses]']) assert.ok(HAND_CSS.includes(sel), sel);
   assert.match(HAND_CSS, /^:root\[data-f-binoculars=off\]/, 'only where the registry turns them off (a finger-only device: src/core/features.js)');
-  assert.ok(![...KEY_FLAT, ...KEY_SCREEN].some((c) => /binoc|glasses/i.test(`${c.name} ${c.touch}`)), 'no picture callout names them');
+  assert.ok(![...KEY_FLAT, ...KEY_SCREEN.filter((c) => !c.keysOnly)].some((c) => /binoc|glasses/i.test(`${c.name} ${c.touch}`)), 'no picture callout a finger sees names them');
+  assert.doesNotMatch(keysPageHtml({ hand: 'touch', layout: 'cockpit' }), /data-callout="binos"/, 'the iPad picture has no binoculars dot');
 });
 
 test('the Keys page for a finger: the picture alone, no tab, no cap; a keyboard keeps its tabs', () => {

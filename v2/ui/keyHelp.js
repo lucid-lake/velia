@@ -1,24 +1,34 @@
-// The keys panel: the keys for what is on top now, flush to the screen's right edge, opened and closed by H or a click on its tab. One navy glass
-// plate of at most eight rows (the word on the left, the caps on the right) hanging from a fixed top, and one small glass button above the
-// plate's top-right corner, flush to the screen's right edge like the plate: × while the plate is open, H while it is closed, in the same spot. It is independent of the
-// cockpit: the fold, the Calm fade and the helm view never open, close or move it. Where a keyboard is the hand only (src/core/features.js
-// keyHelp: never finger-only). Open on the first visit, then as the player left it (per browser).
-//   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, pro }] }
-//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { bino, shore }, feature(name) }
-//   loadOpen(storage, settings) / saveOpen(storage, open)   the remembered state (a stored key hints off starts it closed, once)
-//   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, doc, raf });   ui/sail.js; raf: it updates itself each
-//   animation frame (a card over a paused lake still gets its rows); without raf the host calls help.update()
-//   help.open() / close() / toggle(); help.isOpen, help.context, help.el (the plate), help.tab, help.dispose()
+// The keys panel and the system stats: two panels in one place, flush to the screen's right edge, one open at a time. The keys panel
+// shows the keys for what is on top now (H or a click on its button); the stats panel the performance numbers (ui/perfHud.js; its
+// button only, no key). Each is one navy glass plate (the word on the left, the caps on the right) hanging from a fixed top, and each
+// has one small glass button, flush to the screen's right edge like the plates: the stats button directly above the H button, above
+// the plates' top-right corner. The open panel's button shows ×, the other its own icon (H, a small bar chart); both closed: both
+// icons. Opening one closes the other. It is independent of the cockpit: the fold, the Calm fade and the helm view never open, close
+// or move it. Where a keyboard is the hand only (src/core/features.js keyHelp: never finger-only). The keys panel is open on the first
+// visit, then the area is as the player left it (per browser: keys, stats or neither).
+//   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse }] }; the
+//                             PRO rows only while facts.pro (the keys work either way); more than HELP.maxRows throws
+//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
+//   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
+//   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc, raf });   ui/sail.js; raf: it updates itself each
+//   animation frame (a card over a paused lake still gets its rows); without raf the host calls help.update(). stats(): the stats
+//   panel's rows (ui/perfHud.js createPerfHud: el, show(on)) or null (no stats button until it is there)
+//   help.open() / close() / toggle() (the keys panel); help.openStats() / closeStats() / toggleStats(); help.panel, help.isOpen,
+//   help.statsOpen, help.context, help.el (the keys plate), help.tab, help.statsEl, help.statsTab, help.dispose()
 // H arrives through the focus stack as a global (src/ui/focusStack.js global): over the book, the menu and the wheel; never typed into a
 // field, never a repeat or a chord. The tab is a plain clickable control, out of the Tab order, so Space and Enter stay the game's.
 // Every row is the Keys page's row by id (ui/keyMap.js KEY_PANEL): one table, no copies.
 import { KEY_PANEL, rowById } from './keyMap.js';
 import { LAYER_ORDER } from '../../src/ui/focusStack.js';
 import { capFace, stepMoments } from '../../src/ui/keyLegend.js';
+import { capLabel } from '../../src/ui/keyLabels.js';
+import { sharedTips } from '../../src/ui/tips.js';
 import { feature as pageFeature } from '../../src/core/features.js';
 import { ensureTokens } from '../../src/ui/tokens.js';
 
-export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 8, row: 36, groupGap: 12, pad: 12, tab: Object.freeze({ w: 36, h: 36, gap: 8 }),
+// row: the row pitch where there is room, minRow the tightest it goes (place(): the most rows, PRO's too, fit between the Coach's dial
+// and the screen's bottom margin); the caps are 4 px under the pitch, at most 1.9em
+export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 15, row: 36, minRow: 23, groupGap: 8, pad: 10, tab: Object.freeze({ w: 36, h: 36, gap: 8 }),
   fadeMs: 240, swapMs: 120, momentS: 0.25, code: 'KeyH' });
 
 // each focus-stack id → the panel's context. 'base': the boat, Cruise or Tessie by the facts (ids that sit at the base place); the T
@@ -43,130 +53,194 @@ export function contextOf(stack = [], facts = {}) {
   }
   return baseCtx(facts);
 }
-export function helpModel(stack = [], facts = {}) {
+export function helpModel(stack = [], facts = {}, panel = KEY_PANEL) {   // panel: the rows by context (a test's own)
   const ctx = contextOf(stack, facts), on = facts.on ?? {}, has = facts.feature ?? (() => true);
-  const rows = KEY_PANEL[ctx].filter((p) => !p.feature || has(p.feature)).slice(0, HELP.maxRows).map((p) => {
+  const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (!p.pro || !!facts.pro));
+  if (shown.length > HELP.maxRows) throw new Error(`keyHelp: ${shown.length} rows for '${ctx}', over HELP.maxRows (${HELP.maxRows})`);
+  const rows = shown.map((p) => {
     const r = rowById(p.ref);
-    return { id: p.ref, word: p.word, caps: r.k.map((k) => capFace(k)), codes: r.codes, lit: !!(p.lit && on[p.lit]), gap: !!p.gap, pro: !!p.pro };
+    return { id: p.ref, word: p.word, caps: r.k.map((k) => capLabel(capFace(k))), codes: r.codes, lit: !!(p.lit && on[p.lit]), gap: !!p.gap, mouse: !!r.gesture };
   });
   return { ctx, rows };
 }
 // the ids LAYER_ORDER names are all known here (a new place in the stack needs its context)
 export const KNOWN_PLACES = LAYER_ORDER.every((id) => id in CONTEXT_OF);
 
-// the remembered state: { open }. Nothing stored: open, unless Setup's old key hints row was set off (then closed, stored once)
-export function loadOpen(storage, settings = null) {
+// the remembered state: { panel: 'help' | 'stats' | 'none' } (a { open } stored before the stats panel reads as the keys panel's).
+// Nothing stored: the keys panel, unless Setup's old key hints row was set off (then neither, stored once)
+const PANELS = ['help', 'stats'];
+export function loadPanel(storage, settings = null) {
   try {
     const o = JSON.parse(storage?.getItem(HELP.store) ?? 'null');
-    if (o && typeof o.open === 'boolean') return o.open;
-    const open = settings?.get?.('keyHints') !== false;
-    storage?.setItem(HELP.store, JSON.stringify({ open }));
-    return open;
-  } catch { return true; }
+    if (o && (PANELS.includes(o.panel) || o.panel === 'none')) return o.panel === 'none' ? null : o.panel;
+    if (o && typeof o.open === 'boolean') return o.open ? 'help' : null;
+    const panel = settings?.get?.('keyHints') !== false ? 'help' : null;
+    savePanel(storage, panel);
+    return panel;
+  } catch { return 'help'; }
 }
-export const saveOpen = (storage, open) => { try { storage?.setItem(HELP.store, JSON.stringify({ open: !!open })); } catch { /* memory only */ } };
+export const savePanel = (storage, panel) => { try { storage?.setItem(HELP.store, JSON.stringify({ panel: PANELS.includes(panel) ? panel : 'none' })); } catch { /* memory only */ } };
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// the tab's glyph: the fold tab's 2.2 px cream stroke; × open, H closed
-const GLYPH = { x: '<path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>', h: '<path d="M3 2v8M9 2v8M3 6h6"/>' };
-const LABEL = { open: 'Close the keys panel (H)', closed: 'Open the keys panel (H)' };
+// the buttons' glyphs: the fold tab's 2.2 px cream stroke; × for the open panel, H and a small bar chart (the stats) closed
+const GLYPH = { x: '<path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>', h: '<path d="M3 2v8M9 2v8M3 6h6"/>', stats: '<path d="M2.5 10V7.5M6 10V2M9.5 10V5"/>' };
+const LABEL = { open: 'Close the keys panel (H)', closed: 'Open the keys panel (H)', stats: 'System stats' };
+const TIP = { help: 'Keys', stats: 'System stats' };   // the two buttons' hover pills (src/ui/tips.js): "Keys · H", "System stats"
+// the mouse cap (the double-click row): a small mouse outline before its count, in the caps' stroke
+const MOUSE = '<svg class="ms" viewBox="0 0 10 14" aria-hidden="true"><rect x="1.2" y="1.2" width="7.6" height="11.6" rx="3.8"/><path d="M5 1.2v4.2"/></svg>';
 const CSS = `
-:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .52);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .66);--lk-help-blur:blur(14px) saturate(1.2);--lk-help-edge:rgb(var(--lk-cream) / .18)}
+:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .35);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .49);--lk-help-blur:blur(20px) saturate(1.2);--lk-help-edge:rgb(var(--lk-cream) / .18)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .9);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .96)}}
-.lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px var(--lk-mx) ${HELP.pad}px 16px;
+.lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px var(--lk-mx) ${HELP.pad}px 12px;
   background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-right:0;border-radius:var(--lk-glass-r) 0 0 var(--lk-glass-r);box-shadow:var(--lk-glass-shadow);
   font:var(--lk-medium) 15px/1.2 var(--lk-ui);letter-spacing:var(--lk-track-caps);text-transform:uppercase;-webkit-font-smoothing:antialiased;user-select:none;
   transform-origin:100% 0;transition:opacity ${HELP.fadeMs}ms var(--lk-ease),transform ${HELP.fadeMs}ms var(--lk-ease),visibility 0s}
 .lk-help[hidden]{display:block;opacity:0;transform:scaleX(.92);visibility:hidden;pointer-events:none;
   transition:opacity ${HELP.fadeMs}ms var(--lk-ease-out),transform ${HELP.fadeMs}ms var(--lk-ease-out),visibility 0s linear ${HELP.fadeMs}ms}
-.lk-help dl{margin:0;display:grid;grid-template-columns:max-content max-content;column-gap:1.4em;transition:opacity ${HELP.swapMs}ms linear}
+.lk-help dl{margin:0;display:grid;grid-template-columns:max-content max-content;column-gap:.8em;transition:opacity ${HELP.swapMs}ms linear}
 .lk-help.swap dl{opacity:0}
-.lk-help dt,.lk-help dd{margin:0;height:${HELP.row}px;display:flex;align-items:center}
+.lk-help dt,.lk-help dd{margin:0;height:var(--lk-help-row,${HELP.row}px);display:flex;align-items:center}
 .lk-help dt{color:var(--lk-ink-soft)}
 .lk-help dd{justify-content:flex-end;gap:.2em;color:var(--lk-ink)}
 .lk-help .gap{margin-top:${HELP.groupGap}px}
-.lk-help kbd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.5em;height:1.9em;padding:0 .3em;font:inherit;font-size:15px;
+.lk-help kbd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.5em;height:min(1.9em,calc(var(--lk-help-row,${HELP.row}px) - 4px));padding:0 .3em;font:inherit;font-size:15px;
   border:var(--lk-line) solid rgb(var(--lk-cream) / .7);border-radius:var(--lk-radius)}
 .lk-help kbd.lit{border-color:var(--lk-lit);box-shadow:inset 0 0 0 1px var(--lk-lit)}
-.lk-help .pro{margin-left:.5em;padding:0 .35em;border:var(--lk-line) solid rgb(var(--lk-cream) / .5);border-radius:var(--lk-radius);font-size:.86em;line-height:1.35}
-.lk-help .pro.lit{border-color:var(--lk-lit)}
+.lk-help kbd.ch{padding:0 .2em;letter-spacing:0}
+.lk-help kbd.ch i{font-style:normal;font-size:.8em;margin-right:.06em}
 button.lk-help-tab{all:unset;position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:calc(var(--lk-help-top) - ${HELP.tab.gap}px - ${HELP.tab.h}px);width:${HELP.tab.w}px;height:${HELP.tab.h}px;box-sizing:border-box;
   display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
   background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-right:0;border-radius:10px 0 0 10px;box-shadow:var(--lk-glass-shadow);
   transition:background-color .15s linear,border-color .15s linear}
 button.lk-help-tab svg{display:block;width:12px;height:12px;fill:none;stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 button.lk-help-tab:hover{background:var(--lk-help-glass-hi);border-color:rgb(var(--lk-cream) / .4)}
+button.lk-help-tab.st{top:calc(var(--lk-help-top) - ${2 * (HELP.tab.gap + HELP.tab.h)}px)}
+.lk-help kbd svg.ms{width:.62em;height:.86em;margin-right:.22em;fill:none;stroke:currentColor;stroke-width:1.3}
+.lk-help.stats kbd{display:block;width:8.6em;padding:0 .4em;line-height:calc(min(1.9em,calc(var(--lk-help-row,${HELP.row}px) - 4px)) - 2 * var(--lk-line));text-align:center;text-transform:none;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-help.stats kbd.amber{color:rgb(var(--lk-amber));border-color:rgb(var(--lk-amber) / .8)}
+.lk-help.stats kbd.coral{color:rgb(240 140 120);border-color:rgb(240 140 120 / .8)}
 :is(.lk-help,button.lk-help-tab).gone{display:none!important}
 @media (prefers-reduced-motion:reduce){.lk-help,.lk-help[hidden]{transform:none;transition:opacity ${HELP.fadeMs / 2}ms linear,visibility 0s linear ${HELP.fadeMs / 2}ms}.lk-help dl{transition:none}}`;
 
 // facts(): { played, cruise, pro, wheel, sailing (the boat's moments are read), stack } (the page's live facts); hidden(): nothing
 // should be on screen (loading, the attract reel, a page over the live lake); moments(t): the boat's moment facts (keyLegend.js readMoments)
-export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () => false, moments = null, storage, settings = null, doc = globalThis.document,
-  feature = pageFeature, now = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000, raf = null } = {}) {
+export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () => false, moments = null, storage, settings = null, stats = () => null, doc = globalThis.document,
+  feature = pageFeature, now = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000, raf = null, tips = null } = {}) {
   if (storage === undefined) { try { storage = globalThis.localStorage; } catch { storage = null; } }
-  let open = loadOpen(storage, settings), el = null, tab = null, dl = null, last = '', ctx = null, mom = { on: {}, since: {} }, momAt = -1e9, swapT = 0;
+  let panel = loadPanel(storage, settings), el = null, tab = null, dl = null, last = '', ctx = null, mom = { on: {}, since: {} }, momAt = -1e9, swapT = 0;
+  let sEl = null, sTab = null, S = null, gone = true, painted = false;   // the stats plate, its button, its rows (ui/perfHud.js); gone: the area is out of the way
   const live = () => { try { return feature('keyHelp').on; } catch { return false; } };
   function build() {
     ensureTokens();
+    tips ??= doc === globalThis.document ? sharedTips(doc) : null;   // the page's one hover pill (the cockpit's and the top bar's); none for a test's own document
     if (!doc.getElementById('lk-help-css')) { const st = doc.createElement('style'); st.id = 'lk-help-css'; st.textContent = CSS; doc.head.appendChild(st); }
     el = doc.createElement('div'); el.className = 'lk-help'; el.id = 'lk-help'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Keys');
     el.innerHTML = '<dl></dl>'; dl = el.firstChild;
-    tab = doc.createElement('button'); tab.type = 'button'; tab.className = 'lk-help-tab'; tab.tabIndex = -1;
-    tab.setAttribute('aria-controls', 'lk-help'); tab.setAttribute('data-focus-global', '');
-    tab.addEventListener('mousedown', (e) => e.preventDefault());   // a click never takes the focus: Space stays the round key's
-    tab.addEventListener('click', (e) => { e.stopPropagation(); tab.blur(); api.toggle(); });
+    tab = button('lk-help', () => api.toggle());
+    tab.setAttribute('data-tip-key', 'H');   // the pill names the key: "Keys · H"
+    tips?.add(tab, { side: 'down', name: () => `${TIP.help} · H` });
     doc.body.append(el, tab);
+  }
+  // a button of the area: out of the Tab order, never takes the focus (Space stays the round key's), its press closes no card
+  function button(controls, act) {
+    const b = doc.createElement('button'); b.type = 'button'; b.className = 'lk-help-tab'; b.tabIndex = -1;
+    b.setAttribute('aria-controls', controls); b.setAttribute('data-focus-global', '');
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); act(); });
+    return b;
+  }
+  // the stats plate and its button, once the stats rows are there: the keys plate's glass and place
+  function buildStats() {
+    sEl = doc.createElement('div'); sEl.className = 'lk-help stats'; sEl.id = 'lk-stats'; sEl.setAttribute('role', 'region'); sEl.setAttribute('aria-label', LABEL.stats);
+    sEl.appendChild(S.el);
+    sTab = button('lk-stats', () => api.toggleStats()); sTab.classList.add('st');
+    sTab.setAttribute('aria-label', LABEL.stats);
+    tips?.add(sTab, { side: 'down', name: () => TIP.stats });
+    doc.body.append(sEl, sTab);
+    if (el) for (const v of ['--lk-help-top', '--lk-help-row']) { const x = el.style.getPropertyValue(v); if (x) { sEl.style.setProperty(v, x); sTab.style.setProperty(v, x); } }
   }
   function paintState() {
     if (!el) return;
+    const open = panel === 'help';
     el.hidden = !open; el.inert = !open;
     tab.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true">${open ? GLYPH.x : GLYPH.h}</svg>`;
-    tab.setAttribute('aria-expanded', String(open)); tab.setAttribute('aria-label', open ? LABEL.open : LABEL.closed); tab.title = open ? LABEL.open : LABEL.closed;
+    tab.setAttribute('aria-expanded', String(open)); tab.setAttribute('aria-label', open ? LABEL.open : LABEL.closed);
+    if (sEl) {
+      const so = panel === 'stats';
+      sEl.hidden = !so; sEl.inert = !so;
+      sTab.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true">${so ? GLYPH.x : GLYPH.stats}</svg>`;
+      sTab.setAttribute('aria-expanded', String(so));
+    }
+    S?.show(panel === 'stats' && !gone);   // the stats sample only while their panel is open and on screen
   }
-  function rowsHtml(rows, pro) {
+  function setPanel(p) { if (p === panel) return; panel = p; savePanel(storage, p); paintState(); }
+  function rowsHtml(rows) {
     return rows.map((r) => {
-      const g = r.gap ? ' class="gap"' : '', tag = r.pro ? `<span class="pro${pro ? ' lit' : ''}">PRO</span>` : '';
-      return `<dt${g} data-row="${r.id}">${esc(r.word)}${tag}</dt><dd${g}>${r.caps.map((k) => `<kbd${r.lit ? ' class="lit"' : ''}>${esc(k)}</kbd>`).join('')}</dd>`;
+      const g = r.gap ? ' class="gap"' : '';
+      const cap = (k) => { const ch = k.startsWith('⇧'), cls = [r.lit ? 'lit' : '', ch ? 'ch' : ''].filter(Boolean).join(' ');   // a chord cap: a small ⇧ before its letter
+        return `<kbd${cls ? ` class="${cls}"` : ''}>${r.mouse ? MOUSE : ''}${ch ? `<i>⇧</i>${esc(k.slice(1))}` : esc(k)}</kbd>`; };
+      return `<dt${g} data-row="${r.id}">${esc(r.word)}</dt><dd${g}>${r.caps.map(cap).join('')}</dd>`;
     }).join('');
   }
-  // the top: the edge foot (where the old legend's last row ended) less eight rows, their two group gaps and the padding, never over the top bar; a race's fleet board pushes it down
+  // the top: the edge foot (where the old legend's last row ended) less the most rows, their two group gaps and the padding, never over
+  // the top bar; a race's fleet board pushes it down; the two buttons stay under the Coach in the sky (ui/dialsSky.js: --lk-skd wide,
+  // 16 px from the right edge, its top 4 px above --lk-cap-top). The buttons' inner edge is 36 px in, so the dial's rim (its radius r
+  // plus 6 px) clears it at cy + sqrt(26 (2r - 14)); over r = 56-136 px (--lk-d's range) that is at most cap-top - 4 + r + 50.5 +
+  // 0.3925 (r - 56) + 2, and 8 px of air: cap-top + 34.5 px + 0.696 × --lk-skd. A race (no dials in the sky): --lk-skd unset, no bound.
+  // Its foot: the edge foot where the most rows (PRO's too) fit above it at HELP.row; else the rows tighten, to HELP.minRow, so the most
+  // of them end above the screen's bottom margin (the right column below the dial; the cockpit is the middle's)
+  const probe = (expr) => { const p = doc.createElement('i'); p.style.cssText = `position:fixed;left:0;width:0;height:0;top:${expr}`; doc.body.appendChild(p); const y = p.getBoundingClientRect?.().top ?? 0; p.remove(); return y; };
   function place() {
     const fleet = doc.querySelector?.('#rg .fleet'), fb = fleet && fleet.offsetParent !== null ? fleet.getBoundingClientRect().bottom : 0;
-    const top = `max(${Math.ceil(fb) + 12 + HELP.tab.h + HELP.tab.gap}px, ${70 + HELP.tab.h + HELP.tab.gap}px, calc(100vh - var(--lk-edge-foot, 120px) - ${HELP.maxRows * HELP.row + 2 * HELP.groupGap + HELP.pad}px))`;
-    if (el.style.getPropertyValue('--lk-help-top') !== top) { el.style.setProperty('--lk-help-top', top); tab.style.setProperty('--lk-help-top', top); }
+    const tabs = 2 * (HELP.tab.h + HELP.tab.gap);   // the two buttons above the plates
+    const coach = `calc(var(--lk-cap-top, 58px) + ${34.5 + tabs}px + 0.696 * var(--lk-skd, -200px))`;
+    const floor = Math.max(Math.ceil(fb) + 12 + tabs, 70 + tabs, Math.ceil(probe(coach))), foot = probe('calc(100vh - var(--lk-edge-foot, 120px))');
+    const bottom = probe('calc(100vh - var(--lk-my, 14px))'), fixed = 2 * HELP.groupGap + 2 * HELP.pad + 2;   // the plate's gaps, padding and border
+    const row = Math.max(HELP.minRow, Math.min(HELP.row, Math.floor((Math.max(foot, bottom) - floor - fixed) / HELP.maxRows)));
+    const top = `${Math.round(Math.max(floor, foot - HELP.maxRows * row - fixed))}px`;
+    if (el.style.getPropertyValue('--lk-help-top') !== top || el.style.getPropertyValue('--lk-help-row') !== `${row}px`) {
+      for (const e of [el, tab, sEl, sTab]) { e?.style.setProperty('--lk-help-top', top); e?.style.setProperty('--lk-help-row', `${row}px`); }
+    }
   }
   const api = {
-    get isOpen() { return open; }, get context() { return ctx; }, get el() { return el; }, get tab() { return tab; },
-    open() { if (!open) { open = true; saveOpen(storage, true); paintState(); } },
-    close() { if (open) { open = false; saveOpen(storage, false); paintState(); } },
-    toggle() { if (open) api.close(); else api.open(); },
+    get panel() { return panel; }, get isOpen() { return panel === 'help'; }, get statsOpen() { return panel === 'stats'; },
+    get context() { return ctx; }, get el() { return el; }, get tab() { return tab; }, get statsEl() { return sEl; }, get statsTab() { return sTab; },
+    open() { setPanel('help'); },
+    close() { if (panel === 'help') setPanel(null); },
+    toggle() { setPanel(panel === 'help' ? null : 'help'); },
+    openStats() { if (sEl) setPanel('stats'); },
+    closeStats() { if (panel === 'stats') setPanel(null); },
+    toggleStats() { if (sEl) setPanel(panel === 'stats' ? null : 'stats'); },
     update() {
       const on = live();
       if (!on && !el) return;
-      if (on && !el) { build(); paintState(); }
-      const gone = !on || !!hidden();
-      el.classList.toggle('gone', gone); tab.classList.toggle('gone', gone);
+      if (on && !el) build();
+      if (on && !S) { S = stats?.() ?? null; if (S) { buildStats(); painted = false; } }
+      const g = !on || !!hidden();
+      for (const e of [el, tab, sEl, sTab]) e?.classList.toggle('gone', g);
+      if (g !== gone || !painted) { gone = g; painted = true; paintState(); }
       if (gone) { last = ''; return; }
       const f = facts() ?? {}, t = now();
       if (f.sailing && moments && t - momAt >= HELP.momentS) { momAt = t; const m = moments(); if (m) mom = stepMoments(mom, m, t); }
       if (!f.sailing) mom = { on: {}, since: {} };
       const m = helpModel(f.stack ?? focus?.stack?.() ?? [], { ...f, on: mom.on, feature: (n) => { try { return feature(n).on; } catch { return false; } } });
       const fleetKey = doc.querySelector?.('#rg .fleet') ? Math.round((t * 4)) : 0;   // a race: the fleet board grows, so the top is checked at 4 Hz
-      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${fleetKey}`;
+      const win = doc.defaultView ?? globalThis, size = `${win.innerWidth ?? 0}x${win.innerHeight ?? 0}`;   // a resize places it again (the row pitch is px)
+      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${fleetKey}|${size}`;
       if (key === last) return;
       const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
       last = key; ctx = m.ctx;
       place();
-      const html = rowsHtml(m.rows, !!f.pro);
+      const html = rowsHtml(m.rows);
       if (dl.innerHTML === html) return;
-      if (swap && open && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      if (swap && panel === 'help' && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
         el.classList.add('swap'); clearTimeout(swapT);
         swapT = setTimeout(() => { dl.innerHTML = html; el.classList.remove('swap'); }, HELP.swapMs);
       } else dl.innerHTML = html;
     },
-    dispose() { ended = true; clearTimeout(swapT); reg?.remove(); el?.remove(); tab?.remove(); el = tab = null; },
+    dispose() { ended = true; clearTimeout(swapT); reg?.remove(); S?.show(false); for (const e of [el, tab, sEl, sTab]) e?.remove(); el = tab = sEl = sTab = null; },
   };
-  const reg = focus?.global?.({ id: 'keyHelp', code: HELP.code, onKey: () => { if (live()) api.toggle(); } }) ?? null;
+  const reg = focus?.global?.({ id: 'keyHelp', code: HELP.code, onKey: () => { if (live() && !hidden()) api.toggle(); } }) ?? null;   // hidden (loading, a page over the lake): H changes nothing
   let ended = false;
   const tick = () => { if (ended) return; try { api.update(); } catch (e) { globalThis.console?.error?.(e); } raf(tick); };
   if (raf) raf(tick);
