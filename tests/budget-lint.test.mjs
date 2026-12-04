@@ -27,7 +27,7 @@ const NOT_MOVED = new Set([
   'v2/tests/pages/captain.page.mjs', 'v2/tests/pages/cruise.page.mjs', 'v2/tests/pages/cockpitDrawn.page.mjs', 'v2/tests/pages/diagQuality.page.mjs',
   'v2/tests/pages/firstHints.page.mjs', 'v2/tests/pages/focusStack.page.mjs', 'v2/tests/pages/foldTab.page.mjs', 'v2/tests/pages/iosAudio.page.mjs',
   'v2/tests/pages/keyHelp.page.mjs', 'v2/tests/pages/keysHelp.page.mjs', 'v2/tests/pages/modeSwitch.page.mjs', 'v2/tests/pages/nightPages.page.mjs',
-  'v2/tests/pages/menuCard.page.mjs', 'v2/tests/pages/perfHud.page.mjs', 'v2/tests/pages/logbook.page.mjs', 'v2/tests/pages/msaaLive.page.mjs',
+  'v2/tests/pages/menuCard.page.mjs', 'v2/tests/pages/logbook.page.mjs', 'v2/tests/pages/msaaLive.page.mjs',
   'v2/tests/pages/phoneScreen.page.mjs', 'v2/tests/pages/phoneControls.page.mjs', 'v2/tests/pages/phoneBuildFirst.page.mjs', 'v2/tests/pages/regattaPlaces.page.mjs',
   'v2/tests/pages/routeCold.page.mjs', 'v2/tests/pages/regatta.page.mjs', 'v2/tests/pages/setup.page.mjs', 'v2/tests/pages/regattaHub.page.mjs',
   'v2/tests/pages/southStart.page.mjs', 'v2/tests/pages/regionMove.page.mjs', 'v2/tests/pages/sailHere.page.mjs', 'v2/tests/pages/tessiePlay.page.mjs',
