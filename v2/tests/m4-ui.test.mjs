@@ -19,8 +19,8 @@ const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(m
 
 test('keys: every code the UI owns is bound in v1\'s KEYMAP with the same meaning; the lean set has no wind keys, no reef, no wing, no chase', () => {
   const bound = new Set(KEYMAP.map((k) => k.code));
-  for (const c of [UI_KEYS.view, UI_KEYS.tack, UI_KEYS.fold]) assert.ok(bound.has(c), `${c} in v1's KEYMAP`);
-  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['fold', 'photo', 'tack', 'view'], 'C, Space, H and P only: no gybe key (Space is the round key), no chart key');
+  for (const c of [UI_KEYS.view, UI_KEYS.tack]) assert.ok(bound.has(c), `${c} in v1's KEYMAP`);
+  assert.deepEqual(Object.keys(UI_KEYS).sort(), ['photo', 'tack', 'view'], 'C, Space and P only: no gybe key (Space is the round key), no chart key; H is the keys panel\'s (ui/keyHelp.js)');
   assert.equal(keyAction({ code: 'KeyK' }), null, 'K: no key');
   // 1–5 are Sail's points of sail now, never the wind level (the Conditions sheet keeps it)
   assert.deepEqual(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].map((code) => keyAction({ code })?.point), ['close', 'beam', 'broad', 'heaveTo', 'holdAngle']);

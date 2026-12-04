@@ -1,11 +1,8 @@
-// The day clock and the key legend on a live v2 page (v2/engine/clock.js, v2/ui/dayClock.js, v2/ui/sail.js; v1's
-// src/ui/timeMenu.js and src/ui/keyLegend.js as they are):
+// The day clock on a live v2 page (v2/engine/clock.js, v2/ui/dayClock.js, v2/ui/sail.js; v1's src/ui/timeMenu.js as it is):
 //   the clock    a page with no ?hour starts at v1 Sail's 18:45 and runs (v1's day clock); the top bar's clock reads it; a click
 //                opens the time menu, a pick (Night) cuts the clock forward, the sun and the theme follow; the night runs at the
 //                day's rate with v1's night-sky line, never "The night passes…"; ?hour sets the start and it runs (v1), ?timerate=0
 //                keeps it still
-//   the legend   v1's edge pair on the right: on with the cockpit up (?keylegend=1 stands in for the desktop facts), W S ·
-//                Space · C, then B · I · J (the lean set); three uses dim a line; off in the helm view and under Setup's key hints off
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/dayClock.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -27,14 +24,10 @@ async function open(query, settings = {}) {
 }
 const frames = (page, n = 3) => page.evaluate((k) => new Promise((ok) => { let i = 0; const f = () => (++i >= k ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const clockNow = (page) => page.evaluate(() => { const V = window.__velia, s = V.stats(); return { hour: s.hour, ...s.clock, sun: s.sunElevationDeg, bar: document.querySelector('.lk-view:not(.off) .xt[data-x=cond] .ct')?.textContent ?? '', theme: document.documentElement.dataset.lkTheme ?? null }; });
-const legend = (page) => page.evaluate(() => { const el = document.querySelector('.lk-keys:not(.tp-keys)'); if (!el) return null;
-  const rows = [...el.querySelectorAll('.kl')].filter((r) => !r.classList.contains('off') && !r.classList.contains('fade'));
-  return { on: el.classList.contains('on'), op: +getComputedStyle(el).opacity, rows: rows.map((r) => ({ caps: r.dataset.caps, word: r.querySelector('.w').textContent, learned: r.classList.contains('learned') })) }; });
-
 try {
   // ---------------- the running clock, the bar, the menu ----------------
   {
-    const { page, errors } = await open('mode=sail&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full&keylegend=1');
+    const { page, errors } = await open('mode=sail&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full');
     let c = await clockNow(page);
     check(c.mode === 'day' && c.running && Math.abs(c.hour - 18.75) < 0.05, `no ?hour: v1 Sail's day clock from 18:45 (${JSON.stringify(c)})`);
     check(/18:4\d|18:5\d/.test(c.bar), `the top bar's clock reads it ("${c.bar}")`);
@@ -82,30 +75,6 @@ try {
     check(a.mode === 'frozen' && !a.running && a.hour === 15 && b.hour === 15, `?hour=15&timerate=0: the time stands (${a.hour} → ${b.hour}, ${a.mode})`);
     check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
     await page.close();
-  }
-  // ---------------- the key legend ----------------
-  {
-    const { page, errors } = await open('mode=sail&hour=15&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full&keylegend=1');
-    await frames(page, 30); await page.waitForTimeout(500);
-    let L = await legend(page);
-    check(!!L && L.on && L.op > 0.9, `the legend is on with the cockpit up (${JSON.stringify(L && { on: L.on, op: L.op })})`);
-    check(L && L.rows.length === 6 && L.rows.slice(0, 3).map((r) => r.caps).join(' ') === 'WS Space C' && L.rows.slice(3).every((r) => ['B', 'I', 'J'].includes(r.caps)), `the lean set: W S, Space, C, then B, I, J: ${L?.rows.map((r) => `${r.caps} ${r.word}`).join(' · ')}`);
-    for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(1300); }   // Chase → Helm → Action → Chase: 3 uses
-    await page.waitForTimeout(500);
-    L = await legend(page);
-    check(L.rows.find((r) => r.caps === 'C')?.learned === true && L.rows.find((r) => r.caps === 'WS')?.learned === false, 'three uses of C dim its line, W S stays full');
-    await page.evaluate(() => window.__velia.m4.ui.views.set('helm')); await page.waitForTimeout(1500);
-    L = await legend(page);
-    check(L.on === false, 'off in the helm view');
-    await page.evaluate(() => window.__velia.m4.ui.views.set('follow')); await page.waitForTimeout(1500);
-    check((await legend(page)).on === true, 'back with the cockpit');
-    await page.close();
-    // Setup's key hints off: no legend (v1's Settings > Screen > key hints)
-    const off = await open('mode=sail&hour=15&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full', { keyHints: false });
-    await frames(off.page, 30); await off.page.waitForTimeout(500);
-    check((await legend(off.page))?.on === false, 'Setup\'s key hints off: no legend');
-    await off.page.close();
-    check(errors.length === 0 && off.errors.length === 0, `no page errors (${[...errors, ...off.errors].join(' | ')})`);
   }
 } finally {
   await browser.close();

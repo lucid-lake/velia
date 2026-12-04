@@ -1,10 +1,10 @@
 // Setup's rows on the real v2 page (BACKLOG-v2 #9) and the music (#7): v1's home card Setup page (src/ui/homePages.js) mounted by
 // v2/ui/front.js, each tab opened, each row pressed, and the system it names read back from the page (v2/ui/setup.js SETUP_ROWS):
-// crew trim, shallow water, the steady horizon, the pilot, hints, the profile, words, key hints, button tips, sound,
+// crew trim, shallow water, the steady horizon, the pilot, hints, the profile, words, button tips, sound,
 // music, effects, the boat's radio (the fireworks evening, ?fireworks=1 as v1), the skipper's voice, display, HUD, larger text, the
 // language and the quality ladder; no row is disabled "(soon)" except the language chip's Chinese. The rows with another on-screen path are
 // gone (owner, 2026-11-17; setup.js REMOVED_ROWS): wind, weather (the Conditions sheet), Pro (the cockpit's PRO), auto-reef (the
-// REEF selector), edge instruments (the column follows Pro), and Aids' duplicate "show the welcome again" (the welcome is gone from v2).
+// REEF selector), edge instruments (the column follows Pro), key hints (the keys panel's own tab and H), and Aids' duplicate "show the welcome again" (the welcome is gone from v2).
 // Every tab fits with no scroll at 1280 x 720 and 844 x 390.
 // Setup over the live lake (feature setupScene, ui/lakePage.js): on a desktop no chart behind Setup on any tab (it fades out and stops,
 // no blur, the lake drawn), the boat turned into view beside the card; Keys, its neighbour in the Help nav, keeps the lake too, the card's
@@ -130,8 +130,7 @@ try {
   await row('[data-r="words:sailor"]', () => window.__velia.m4.ui.words.mode === 'sailor', 'words: sailor\'s only');
   await row('[data-r="words:both"]', () => window.__velia.m4.ui.words.mode === 'both', 'words: plain + sailor\'s');
   check(await v(() => !document.querySelector('#lk-load [data-set=windlines], #lk-load [data-r^="windLines:"]')), 'no wind lines row on Setup (owner 2026-11-19)');
-  await row('[data-r="keyHints:off"]', () => !window.__velia.m4.ui.keyLegend.el.classList.contains('on') || window.__velia.m4.ui.keyLegend.el.offsetParent === null, 'key hints off: the legend goes');
-  await press('[data-r="keyHints:on"]');
+  check(await v(() => !document.querySelector('#lk-load [data-set=keyHints], #lk-load [data-r^="keyHints:"]')), 'no key hints row on Setup (the keys panel\'s own tab and H)');
   await row('[data-r="tips:off"]', () => document.documentElement.dataset.lkTips === 'off', 'button tips off');
   await row('[data-r="tips:on"]', () => document.documentElement.dataset.lkTips !== 'off', 'button tips on');
 

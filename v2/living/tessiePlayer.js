@@ -147,9 +147,9 @@ export const PLAYER = Object.freeze({ offM: 150, veilOut: 0.22, veilIn: 0.4, rea
 // the boat's own HUD, gone while you are her and back when you give her back (owner, 2026-11-21: the instrument plate's COG, TWS, TWA,
 // VMG, HEEL, RUD showed while playing as Tessie): the nav column's instruments, the cockpit's DOM (its 3D station folds by sail.js
 // dashHidden), the chart, the trim readouts and the Pro recess, the throttle's word, the dock, the first sail's coaching chips, the
-// Calm HUD's "show the helm" mark and fold tab, the hands, Sail's key legend, the bar's mode pills
+// Calm HUD's "show the helm" mark and fold tab, the hands, the bar's mode pills
 const BOAT_HUD = Object.freeze(['#hands', '.lk-nav', '.lk-chart', '.lk-cv', '.lk-puck', '.lk-tackb', '.lk-cp', '.lk-cpx', '.lk-thr', '.lk-dock', '.lk-tp',
-  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill', '.lk-view .xt[data-x=mode]', '.lk-keys.lk-edgepair:not(.tp-keys)']);   // Sail's legend, not hers (tp-keys: the same component)
+  '.lk-pro', '.lk-inst', '.lk-guide', '.lk-calm-mark', '.lk-fold', '.lk-view .pill', '.lk-view .xt[data-x=mode]']);
 const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:none;font:400 15px/1.2 var(--lk-ui,system-ui);color:var(--lk-ink,#f3ecdc)}
 #lk-tplay [hidden]{display:none!important}
 #lk-tplay .tp-aim{position:absolute;left:0;top:0;width:0;height:0}
@@ -283,7 +283,7 @@ export function createClickBite({ on = () => true, bite = () => {}, now = () => 
 export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () => null, tour = () => null, kayaks = () => null, sups = () => null, traffic = () => [], anchored = () => null, rivals = () => null, chatter = () => true, birthplaces = null, veil = null,
   project = null, focal = () => 600, canvas = null, mode = () => 'sail', race = () => false, knocked = () => false, reduced = () => false,
   services = () => null, touch = () => false, headless = false, storage = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })(),
-  waterAt = null, floorAt = null, underOn = true, settings = null, keyHints = () => true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
+  waterAt = null, floorAt = null, underOn = true, settings = null, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
@@ -366,8 +366,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       world = { el: w, mk: [...w.querySelectorAll('.mk')], tl: [...w.querySelectorAll('.tl')], lu: [...w.querySelectorAll('.lu')], sp: w.querySelector('.sp'), sa: w.querySelector('.sa'), cut: w.querySelector('.cut'), cutT: -1, on: new Uint8Array(SONAR.max * 2 + LURE_LINES + 2) };
     }
     doc.body.appendChild(el);
-    //: the sonar, the skills row (a tablet taps DASH to dash), her keys on the right edge
-    hud = mountHud({ root: el, skills: C.skills.list(), storage, keyHints, rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); },
+    //: the sonar, the skills row (a tablet taps DASH to dash)
+    hud = mountHud({ root: el, skills: C.skills.list(), rpg: !!bounty, reduced, onSlot: (id) => { if (bounty) pressSlot(id); else if (id === 'dash') touchIn.dash = true; }, onSlotUp: (id) => { if (bounty) releaseSlot(id); }, onGrow: (id) => { if (bounty) growSkill(id); },
       map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? false });   // the sonar's ground: Sail's chart (src/ui/chartplotter.js drawMap)
     hud?.show(false);
     if (bounty) {
@@ -415,11 +415,11 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (e.target?.classList?.contains?.('tp-grow') && (e.code === 'Enter' || e.code === 'Space')) return false;   // a focused "+": Enter and Space press it, not the game
     if (bounty && !e.repeat && cheatCode.feed(e.code)) setCheat(!cheatOn.v);   // the typed code (its letters are inert below)
     if (bounty && RPG.slotCodes[e.code]) {   // the RPG: the five slots' number keys (always the skill)
-      take(e); if (!e.repeat) { hud?.count(e.code); pressSlot(RPG.slotCodes[e.code]); } return true;
+      take(e); if (!e.repeat) { pressSlot(RPG.slotCodes[e.code]); } return true;
     }
     if (TESSIE_KEYS.has(e.code)) {
       take(e); if (e.repeat) return true;
-      held.add(e.code); hud?.count(e.code);   // the legend learns
+      held.add(e.code);
       if (e.code === 'Space') pulse = true;   // the bite: a tap shorter than a frame still bites
       if (skillOfCode(e.code) === 'dash') dashPulse = true;   // the dash: Shift or the slot's 1 (owner, 2026-11-21: the skills row is an RPG bar)   // the dash: a press, even one shorter than a frame
       if (e.code === 'KeyC') view = view === 'first' ? 'third' : 'first';   //: C toggles her eyes and the view behind her; kept for the visit
@@ -430,7 +430,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const onKeyUp = (e) => { held.delete(e.code); };
   // the left click on the water bites, as Space (owner, 2026-11-24; desktop only: a tablet has its Bite button); the same pulse, so
   // the same buffer, cooldown, lunge, events and sound
-  const clickBite = createClickBite({ on: () => W.as === 'tessie' && !touch() && !cardUp(), bite: () => { pulse = true; hud?.count('Space'); } });   // the legend's Bite line learns
+  const clickBite = createClickBite({ on: () => W.as === 'tessie' && !touch() && !cardUp(), bite: () => { pulse = true; } });
   if (doc && canvas?.addEventListener) clickBite.attach(canvas);
   const keyFocus = doc ? pageFocus() : null;   // the page's focus stack: her 'tessie' base layer; else the window's capture listeners
   if (keyFocus) keyFocus.add({ id: 'tessie', at: 'base', keys: '*', chords: true, active: () => W.as === 'tessie', onKey, onKeyUp, release: () => held.clear() }); else if (doc) { globalThis.addEventListener('keydown', onKey, true); globalThis.addEventListener('keyup', onKeyUp, true); }
@@ -1298,7 +1298,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     return true;
   }
   // the HUD's boxes cut out of the marks' mask, read twice a second while a mark shows (a few rects; the HUD moves only on a resize)
-  const HUD_BOXES = '#lk-tplay .tp-keys:not([hidden]) .kl, #lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, #lk-tplay .tp-lv:not([hidden]) .bd, #lk-tplay .tp-lv:not([hidden]) .bar, .lk-view, .lk-hint .row.in';
+  const HUD_BOXES = '#lk-tplay .tp-sonar, #lk-tplay .tp-dial, #lk-tplay .tp-skills .tp-slot, #lk-tplay .tp-skills .nm, #lk-tplay .tp-lv:not([hidden]) .bd, #lk-tplay .tp-lv:not([hidden]) .bar, .lk-view, .lk-hint .row.in';
   function cutHud() {
     if (clock - world.cutT < 0.5 && world.cutT >= 0) return;
     world.cutT = clock;

@@ -14,7 +14,8 @@ const str = (name, doc) => ({ name, type: 'string', default: null, doc, parse: (
 export const V2_ROWS = Object.freeze([
   on('terrainpack', 'the terrain\'s height and cover grids as .lsz (v2/terrain/pack.js: the same codes, lossless, about a third fewer bytes than the .lsh); ?terrainpack=0 fetches the gzip .lsh files: the A/B'),
   on('gov', 'the dynamic-resolution governor (?gov=0 pins the scale; off anyway under ?headless)'),
-  opt('stillui', 'the Keys page\'s stills (tools/keys-stills.mjs): ?stillui=1 keeps the skipper\'s line, the key legend, the hover pills and the control and first-sail glows off, so a still shows the controls alone'),
+  str('keyhelp', 'the keys panel (v2/ui/keyHelp.js; src/core/features.js keyHelp): ?keyhelp=1 on whatever the hand (a test or a capture), =0 off; unset: where a keyboard is the hand, never in a capture'),
+  opt('stillui', 'the Keys page\'s stills (tools/keys-stills.mjs): ?stillui=1 keeps the skipper\'s line, the keys panel, the hover pills and the control and first-sail glows off, so a still shows the controls alone'),
   on('pace', 'perf(v2) phone 30 fps: a phone or tablet held at 30 fps by the frame limiter (engine/pacer.js; ?pace=0: every vsync, the A/B; off anyway under ?headless and on a desk)'),
   num('maxpx', 3.4e6, 'the pixel budget of the backing canvas, px (Cold Smoke: 3.4 Mpx)'),
   str('genn', 'the gennaker\'s look (render/boat.js GK_LOOKS): unset, the tri-radial navy over cream (the default); ?genn=b the horizontal-cut navy-to-cream steps; =old the first look (navy, one brass stripe, a cream head)'),

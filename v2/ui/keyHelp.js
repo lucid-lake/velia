@@ -1,0 +1,173 @@
+// The keys panel: the keys for what is on top now, on the right edge, opened and closed by H or a click on its tab. One navy glass
+// plate of at most seven rows (the word on the left, the caps on the right) hanging from a fixed top, and one slim tab standing on the
+// screen's right edge at the plate's top: × while the plate is open, H while it is closed, in the same spot. It is independent of the
+// cockpit: the fold, the Calm fade and the helm view never open, close or move it. Where a keyboard is the hand only (src/core/features.js
+// keyHelp: never finger-only). Open on the first visit, then as the player left it (per browser).
+//   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, pro }] }
+//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { bino, shore }, feature(name) }
+//   loadOpen(storage, settings) / saveOpen(storage, open)   the remembered state (a stored key hints off starts it closed, once)
+//   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, doc, raf });   ui/sail.js; raf: it updates itself each
+//   animation frame (a card over a paused lake still gets its rows); without raf the host calls help.update()
+//   help.open() / close() / toggle(); help.isOpen, help.context, help.el (the plate), help.tab, help.dispose()
+// H arrives through the focus stack as a global (src/ui/focusStack.js global): over the book, the menu and the wheel; never typed into a
+// field, never a repeat or a chord. The tab is a plain clickable control, out of the Tab order, so Space and Enter stay the game's.
+// Every row is the Keys page's row by id (ui/keyMap.js KEY_PANEL): one table, no copies.
+import { KEY_PANEL, rowById } from './keyMap.js';
+import { LAYER_ORDER } from '../../src/ui/focusStack.js';
+import { capFace, stepMoments } from '../../src/ui/keyLegend.js';
+import { feature as pageFeature } from '../../src/core/features.js';
+import { ensureTokens } from '../../src/ui/tokens.js';
+
+export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 7, row: 36, groupGap: 12, pad: 12, tab: Object.freeze({ w: 22, h: 52, hitW: 44, hitH: 64 }),
+  fadeMs: 240, swapMs: 120, momentS: 0.25, code: 'KeyH' });
+
+// each focus-stack id → the panel's context. 'base': the boat, Cruise or Tessie by the facts (ids that sit at the base place); the T
+// wheel ('switch') counts only while it is drawn, so a quick T tap never flashes the dialog rows. An id missing here reads as a dialog
+// (Esc closes it); the unit test lists every id the page registers, so a new layer cannot ship without its rows.
+export const CONTEXT_OF = Object.freeze({
+  base: 'base', 'menu-open': 'base', switchKey: 'base', tessie: 'base',
+  binoculars: 'bino', 'chart-play': 'dialog', switch: 'dialog', menu: 'dialog', map: 'map',
+  sheet: 'dialog', conditions: 'dialog', barMenu: 'dialog', book: 'dialog', photobook: 'dialog', hub: 'dialog', ask: 'dialog', end: 'dialog',
+});
+// the layer each context's keys go to (the drift test asks the real stack's who(code) for every row)
+export const OWNER_OF = Object.freeze({ boat: ['base'], passenger: ['base'], tessie: ['tessie', 'switchKey'], map: ['map', 'menu'],
+  bino: ['base', 'binoculars'], dialog: null });
+
+const baseCtx = (f) => (f.played ? 'tessie' : f.cruise ? 'passenger' : 'boat');
+export function contextOf(stack = [], facts = {}) {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const id = stack[i];
+    if (id === 'switch' && !facts.wheel) continue;   // T held under the wheel's hold time: not a card yet
+    const c = CONTEXT_OF[id] ?? 'dialog';
+    return c === 'base' ? baseCtx(facts) : c;
+  }
+  return baseCtx(facts);
+}
+export function helpModel(stack = [], facts = {}) {
+  const ctx = contextOf(stack, facts), on = facts.on ?? {}, has = facts.feature ?? (() => true);
+  const rows = KEY_PANEL[ctx].filter((p) => !p.feature || has(p.feature)).slice(0, HELP.maxRows).map((p) => {
+    const r = rowById(p.ref);
+    return { id: p.ref, word: p.word, caps: r.k.map((k) => capFace(k)), codes: r.codes, lit: !!(p.lit && on[p.lit]), gap: !!p.gap, pro: !!p.pro };
+  });
+  return { ctx, rows };
+}
+// the ids LAYER_ORDER names are all known here (a new place in the stack needs its context)
+export const KNOWN_PLACES = LAYER_ORDER.every((id) => id in CONTEXT_OF);
+
+// the remembered state: { open }. Nothing stored: open, unless Setup's old key hints row was set off (then closed, stored once)
+export function loadOpen(storage, settings = null) {
+  try {
+    const o = JSON.parse(storage?.getItem(HELP.store) ?? 'null');
+    if (o && typeof o.open === 'boolean') return o.open;
+    const open = settings?.get?.('keyHints') !== false;
+    storage?.setItem(HELP.store, JSON.stringify({ open }));
+    return open;
+  } catch { return true; }
+}
+export const saveOpen = (storage, open) => { try { storage?.setItem(HELP.store, JSON.stringify({ open: !!open })); } catch { /* memory only */ } };
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// the tab's glyph: the fold tab's 2.2 px cream stroke; × open, H closed
+const GLYPH = { x: '<path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>', h: '<path d="M3 2v8M9 2v8M3 6h6"/>' };
+const LABEL = { open: 'Close the keys panel (H)', closed: 'Open the keys panel (H)' };
+const CSS = `
+.lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:max(var(--lk-mx),52px);top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px 16px;
+  background:var(--lk-glass);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:var(--lk-line) solid var(--lk-glass-edge);border-radius:var(--lk-glass-r);
+  font:var(--lk-medium) 15px/1.2 var(--lk-ui);letter-spacing:var(--lk-track-caps);text-transform:uppercase;-webkit-font-smoothing:antialiased;user-select:none;
+  transform-origin:100% 0;transition:opacity ${HELP.fadeMs}ms var(--lk-ease),transform ${HELP.fadeMs}ms var(--lk-ease),visibility 0s}
+.lk-help[hidden]{display:block;opacity:0;transform:scaleX(.92);visibility:hidden;pointer-events:none;
+  transition:opacity ${HELP.fadeMs}ms var(--lk-ease-out),transform ${HELP.fadeMs}ms var(--lk-ease-out),visibility 0s linear ${HELP.fadeMs}ms}
+.lk-help dl{margin:0;display:grid;grid-template-columns:max-content max-content;column-gap:1.4em;transition:opacity ${HELP.swapMs}ms linear}
+.lk-help.swap dl{opacity:0}
+.lk-help dt,.lk-help dd{margin:0;height:${HELP.row}px;display:flex;align-items:center}
+.lk-help dt{color:var(--lk-ink-soft)}
+.lk-help dd{justify-content:flex-end;gap:.2em;color:var(--lk-ink)}
+.lk-help .gap{margin-top:${HELP.groupGap}px}
+.lk-help kbd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.5em;height:1.9em;padding:0 .3em;font:inherit;font-size:15px;
+  border:var(--lk-line) solid rgb(var(--lk-cream) / .7);border-radius:var(--lk-radius)}
+.lk-help kbd.lit{border-color:var(--lk-lit);box-shadow:inset 0 0 0 1px var(--lk-lit)}
+.lk-help .pro{margin-left:.5em;padding:0 .35em;border:var(--lk-line) solid rgb(var(--lk-cream) / .5);border-radius:var(--lk-radius);font-size:.86em;line-height:1.35}
+.lk-help .pro.lit{border-color:var(--lk-lit)}
+button.lk-help-tab{all:unset;position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:calc(var(--lk-help-top) - ${(HELP.tab.hitH - HELP.tab.h) / 2}px);width:${HELP.tab.hitW}px;height:${HELP.tab.hitH}px;
+  display:flex;align-items:center;justify-content:flex-end;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button.lk-help-tab b{display:flex;align-items:center;justify-content:center;width:${HELP.tab.w}px;height:${HELP.tab.h}px;border-radius:9px 0 0 9px;
+  background:rgb(var(--lk-brand-navy) / .88);box-shadow:0 0 0 1px rgb(var(--lk-cream) / .22),-1px 0 6px rgb(0 0 0 / .3);transition:background-color .15s linear,box-shadow .15s linear}
+button.lk-help-tab svg{display:block;width:12px;height:12px;fill:none;stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+button.lk-help-tab:hover b{background:rgb(var(--lk-brand-navy) / .97);box-shadow:0 0 0 1px rgb(var(--lk-cream) / .5),-1px 0 8px rgb(0 0 0 / .35)}
+:is(.lk-help,button.lk-help-tab).gone{display:none!important}
+@media (prefers-reduced-motion:reduce){.lk-help,.lk-help[hidden]{transform:none;transition:opacity ${HELP.fadeMs / 2}ms linear,visibility 0s linear ${HELP.fadeMs / 2}ms}.lk-help dl{transition:none}}`;
+
+// facts(): { played, cruise, pro, wheel, sailing (the boat's moments are read), stack } (the page's live facts); hidden(): nothing
+// should be on screen (loading, the attract reel, a page over the live lake); moments(t): the boat's moment facts (keyLegend.js readMoments)
+export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () => false, moments = null, storage, settings = null, doc = globalThis.document,
+  feature = pageFeature, now = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000, raf = null } = {}) {
+  if (storage === undefined) { try { storage = globalThis.localStorage; } catch { storage = null; } }
+  let open = loadOpen(storage, settings), el = null, tab = null, dl = null, last = '', ctx = null, mom = { on: {}, since: {} }, momAt = -1e9, swapT = 0;
+  const live = () => { try { return feature('keyHelp').on; } catch { return false; } };
+  function build() {
+    ensureTokens();
+    if (!doc.getElementById('lk-help-css')) { const st = doc.createElement('style'); st.id = 'lk-help-css'; st.textContent = CSS; doc.head.appendChild(st); }
+    el = doc.createElement('div'); el.className = 'lk-help'; el.id = 'lk-help'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Keys');
+    el.innerHTML = '<dl></dl>'; dl = el.firstChild;
+    tab = doc.createElement('button'); tab.type = 'button'; tab.className = 'lk-help-tab'; tab.tabIndex = -1;
+    tab.setAttribute('aria-controls', 'lk-help'); tab.setAttribute('data-focus-global', '');
+    tab.addEventListener('mousedown', (e) => e.preventDefault());   // a click never takes the focus: Space stays the round key's
+    tab.addEventListener('click', (e) => { e.stopPropagation(); tab.blur(); api.toggle(); });
+    doc.body.append(el, tab);
+  }
+  function paintState() {
+    if (!el) return;
+    el.hidden = !open; el.inert = !open;
+    tab.innerHTML = `<b><svg viewBox="0 0 12 12" aria-hidden="true">${open ? GLYPH.x : GLYPH.h}</svg></b>`;
+    tab.setAttribute('aria-expanded', String(open)); tab.setAttribute('aria-label', open ? LABEL.open : LABEL.closed); tab.title = open ? LABEL.open : LABEL.closed;
+  }
+  function rowsHtml(rows, pro) {
+    return rows.map((r) => {
+      const g = r.gap ? ' class="gap"' : '', tag = r.pro ? `<span class="pro${pro ? ' lit' : ''}">PRO</span>` : '';
+      return `<dt${g} data-row="${r.id}">${esc(r.word)}${tag}</dt><dd${g}>${r.caps.map((k) => `<kbd${r.lit ? ' class="lit"' : ''}>${esc(k)}</kbd>`).join('')}</dd>`;
+    }).join('');
+  }
+  // the top: the edge foot less seven rows and the padding, never over the top bar; a race's fleet board pushes it down
+  function place(rowsN) {
+    const fleet = doc.querySelector?.('#rg .fleet'), fb = fleet && fleet.offsetParent !== null ? fleet.getBoundingClientRect().bottom : 0;
+    const top = `max(${Math.ceil(fb) + 12}px, 70px, calc(100vh - var(--lk-edge-foot, 120px) - ${HELP.maxRows * HELP.row + 2 * HELP.pad}px))`;
+    if (el.style.getPropertyValue('--lk-help-top') !== top) { el.style.setProperty('--lk-help-top', top); tab.style.setProperty('--lk-help-top', top); }
+    return rowsN;
+  }
+  const api = {
+    get isOpen() { return open; }, get context() { return ctx; }, get el() { return el; }, get tab() { return tab; },
+    open() { if (!open) { open = true; saveOpen(storage, true); paintState(); } },
+    close() { if (open) { open = false; saveOpen(storage, false); paintState(); } },
+    toggle() { if (open) api.close(); else api.open(); },
+    update() {
+      const on = live();
+      if (!on && !el) return;
+      if (on && !el) { build(); paintState(); }
+      const gone = !on || !!hidden();
+      el.classList.toggle('gone', gone); tab.classList.toggle('gone', gone);
+      if (gone) { last = ''; return; }
+      const f = facts() ?? {}, t = now();
+      if (f.sailing && moments && t - momAt >= HELP.momentS) { momAt = t; const m = moments(); if (m) mom = stepMoments(mom, m, t); }
+      if (!f.sailing) mom = { on: {}, since: {} };
+      const m = helpModel(f.stack ?? focus?.stack?.() ?? [], { ...f, on: mom.on, feature: (n) => { try { return feature(n).on; } catch { return false; } } });
+      const fleetKey = doc.querySelector?.('#rg .fleet') ? Math.round((t * 4)) : 0;   // a race: the fleet board grows, so the top is checked at 4 Hz
+      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${fleetKey}`;
+      if (key === last) return;
+      const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
+      last = key; ctx = m.ctx;
+      place(m.rows.length);
+      const html = rowsHtml(m.rows, !!f.pro);
+      if (dl.innerHTML === html) return;
+      if (swap && open && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        el.classList.add('swap'); clearTimeout(swapT);
+        swapT = setTimeout(() => { dl.innerHTML = html; el.classList.remove('swap'); }, HELP.swapMs);
+      } else dl.innerHTML = html;
+    },
+    dispose() { ended = true; clearTimeout(swapT); reg?.remove(); el?.remove(); tab?.remove(); el = tab = null; },
+  };
+  const reg = focus?.global?.({ id: 'keyHelp', code: HELP.code, onKey: () => { if (live()) api.toggle(); } }) ?? null;
+  let ended = false;
+  const tick = () => { if (ended) return; try { api.update(); } catch (e) { globalThis.console?.error?.(e); } raf(tick); };
+  if (raf) raf(tick);
+  return api;
+}

@@ -195,10 +195,13 @@ try {
     await page.mouse.move(640, 200, { steps: 5 }); await page.waitForTimeout(1000);
     iw = await ins();
     check(raised.up && raised.vis && !iw.up && !iw.vis, `hovering the wind instrument raises its full view; away, it sinks (${JSON.stringify([raised.up, raised.vis, iw.up, iw.vis])})`);
-    // H is the fold button's key: a tap lowers the whole cockpit, a tap raises it (the presets stay Full)
+    // the fold tab lowers the whole cockpit, a click raises it (the presets stay Full); H is the keys panel's and leaves the cockpit alone
     const seq = [];
-    for (let i = 0; i < 2; i++) { await page.keyboard.press('KeyH'); await page.waitForTimeout(900); seq.push(await page.evaluate(() => ({ m: window.__velia.m4.ui.calm.mode, sink: +window.__velia.m4.ui.station.cockpit.sink.toFixed(2) }))); seq.at(-1).down = (await fold()).down; }
-    check(seq.map((x) => x.m).join() === 'full,full' && seq[0].down && seq[0].sink === 1 && seq[1].sink < 0.02, `H: ${JSON.stringify(seq)}`);
+    await page.keyboard.press('KeyH'); await page.waitForTimeout(900);
+    const hSink = await page.evaluate(() => +window.__velia.m4.ui.station.cockpit.sink.toFixed(2));
+    await page.keyboard.press('KeyH'); await page.waitForTimeout(300);
+    for (let i = 0; i < 2; i++) { await page.evaluate(() => window.__velia.m4.ui.station.foldTabs[0].click()); await page.waitForTimeout(900); seq.push(await page.evaluate(() => ({ m: window.__velia.m4.ui.calm.mode, sink: +window.__velia.m4.ui.station.cockpit.sink.toFixed(2) }))); seq.at(-1).down = (await fold()).down; }
+    check(hSink < 0.02 && seq.map((x) => x.m).join() === 'full,full' && seq[0].down && seq[0].sink === 1 && seq[1].sink < 0.02, `H leaves the cockpit (sink ${hSink}); the fold tab: ${JSON.stringify(seq)}`);
 
     // the helm view: no gloss for the wheel, the winches or the sheets. The sail-plan glyph (captainView.js, a DOM dial at the bottom
     // right) glosses its own hit areas on purpose: a gloss whose point lies on the glyph is told apart (glyph: true) and left out.

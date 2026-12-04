@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { visible, legendLevels, countUse, loadCounts, linesFor, lineOf, LINES, LINE_OF, LEARN_AT, STORE_KEY, MIN_WIDTH,
-  legendLines, sixLines, sixLevels, SIX_IDS, stepMoments, landmarkSignal, shoreDistance, ALL_LINES, CONTEXT_LINES } from '../src/ui/keyLegend.js';
+  legendLines, stepMoments, readMoments, momentFlags, landmarkSignal, shoreDistance, ALL_LINES, CONTEXT_LINES } from '../src/ui/keyLegend.js';
 import { KEYMAP, MODES } from '../src/sail/keys.js';
 import { SETTINGS, createSettings } from '../src/ui/settings.js';
 
@@ -197,27 +197,12 @@ test('every Pro cap is the key keys.js binds to that action in that mode', () =>
   }
 });
 
-test('v2\'s six (the lean set): W S, Space, C, B, I, J in that order; in Pro R F takes B\'s place after W S (still six rows); no K, no G, no Pro trim line', () => {
-  for (const keys of MODES.concat('pro-sheet')) {
-    const ids = sixLines(keys).map((l) => l.id);
-    assert.equal(ids.length, 6, `${keys}: six rows`);
-    if (keys.startsWith('pro')) assert.deepEqual(ids, ['main', 'jib', 'tack', 'view', 'engine', 'anchor'], keys);
-    else assert.deepEqual(ids, SIX_IDS, keys);
-    assert.equal(ids.includes('jib'), keys.startsWith('pro'), `${keys}: R F only in Pro`);
-  }
-  assert.deepEqual(sixLines('basic').map((l) => l.caps.join('')), ['WS', 'Space', 'C', 'B', 'I', 'J']);
-  assert.deepEqual(sixLines('pro-sheet').map((l) => l.caps.join('')), ['WS', 'RF', 'Space', 'C', 'I', 'J']);
-  assert.deepEqual(sixLines('basic').map((l) => l.word), ['sails', 'tack', 'view', 'binoculars', 'engine', 'anchor']);   // one short word a row
-  assert.ok(!sixLines('basic').some((l) => ['K', 'G'].includes(l.caps[0])), 'no reef and no wing row');
-});
-
-test('the six\'s levels: B lit while a landmark is ahead, I and J while the shore is near, idle (35 %) otherwise; a learned row dims; "?" lights all', () => {
-  const lv = (counts, rec, on) => Object.fromEntries(sixLevels(counts, rec, on).lines.map((l) => [l.id, l.level]));
-  assert.deepEqual(lv({}, false, {}), { main: 'full', tack: 'full', view: 'full', bino: 'idle', engine: 'idle', anchor: 'idle' });
-  assert.equal(lv({}, false, { bino: true }).bino, 'full');
-  assert.equal(lv({}, false, { shore: true }).anchor, 'full'); assert.equal(lv({}, false, { shore: true }).engine, 'full');
-  assert.equal(lv({ anchor: 3 }, false, { shore: true }).anchor, 'learned');
-  assert.equal(lv({ main: 3 }, false, {}).main, 'learned');
-  assert.ok(Object.values(lv({ main: 3, anchor: 3 }, true, {})).every((x) => x === 'full'));
-  assert.equal(sixLevels({ main: 3, tack: 3, view: 3 }, false, {}).show, false);   // all learned, no moment: the legend fades (v1 only; v2 passes always)
+test('readMoments: the boat\'s moment facts from the live boat and the lake; null while either is missing', () => {
+  const svc = (m) => ({ get: (k) => m[k] });
+  assert.equal(readMoments(svc({}))(), null, 'no boat, no lake');
+  const state = { x: 0, z: 0, heading: 0, trueWind: { speed: 10 * 0.514444, angle: Math.PI / 2 }, reef: 0 };
+  const f = readMoments(svc({ player: { phys: { state } }, terrain: { heightAt: (x) => (x > 100 ? 5 : -20), landmarks: [] } }))();
+  assert.ok(Math.abs(f.windKn - 10) < 1e-6 && Math.abs(f.twaDeg - 90) < 1e-6 && f.reefed === false);
+  assert.equal(f.shoreM, 120, 'the first ring that reaches land'); assert.equal(f.depthM, 20); assert.equal(f.harbour, false);
+  assert.equal(momentFlags(f).shore, true, 'the shore near lights the anchor and the engine');
 });

@@ -3,7 +3,7 @@
 //   Tessie     her keys and one line about her Book, where she is playable
 //   On screen  a picture, not a table: a captured cockpit still with numbered dots on five controls and a legend, beside a second still
 //              of a double-click mark on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)
-// Both key tabs share a foot: Esc menu (and T activity), then a quiet line with the map's and the book's keys. A touch hand gets the
+// Both key tabs share a foot: Esc menu, H keys panel (and T activity), then a quiet line with the map's and the book's keys. A touch hand gets the
 // picture alone, with no tab strip and no key caps: an iPad its cockpit, a phone its flat controls. The stills load only when the
 // picture is on screen (lazy images inside a hidden panel are not fetched).
 //   keysPageHtml({ hand: 'keys' | 'touch', layout: 'cockpit' | 'flat', pro, mode (the mode in play: the cameras C steps through), tessie, played, photo }) → HTML

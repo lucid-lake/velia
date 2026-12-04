@@ -1,7 +1,7 @@
 // Play as Tessie, her HUD as a family of instruments (owner, 2026-11-20: "keep the depth dial; a sonar dial for nearby
-// boats; a skill dial for the dash as the first slot of a skills row; her keys on the right edge in Sail's legend style"). Cockpit
+// boats; a skill dial for the dash as the first slot of a skills row"). Her keys are the keys panel's (ui/keyHelp.js). Cockpit
 // instruments, calm: navy glass at 72 %, a cream 2 px bezel, cream ink, amber only while something is lit (the dash, the lock); no flash,
-// no pulse; the only motion a ping's one wave on the SONAR dial and a cooling slot's wipe (THE ICONS, THE PING below). The pure parts (the layout, the sonar's blips, the legend's levels, the ring) are exported for the tests; the DOM
+// no pulse; the only motion a ping's one wave on the SONAR dial and a cooling slot's wipe (THE ICONS, THE PING below). The pure parts (the layout, the sonar's blips, the ring) are exported for the tests; the DOM
 // is built by mountHud into the play's own layer (#lk-tplay, living/tessiePlayer.js) and painted each frame.
 //   DEPTH  (kept: living/tessiePlayer.js .tp-dial) the top-right spot (a tablet: stacked under the sonar)
 //   SONAR  the top-left spot (2026-12-02: the dials swapped), over Sail's chart map at the sonar's own scale and turn (the chartplotter's
@@ -16,10 +16,6 @@
 //   SKILLS bottom centre: one slot per skill (v2/sim/tessieSkills.js SKILLS order), then quiet empty slots to four; the DASH slot's ring
 //          full cream when ready, emptying in amber while it runs, refilling in dim cream as it cools, brightening once when ready again;
 //          "Lv 1" at its lower right, "DASH ⇧" under it; a tablet taps it to dash
-//   KEYS   the right edge above the sonar: Sail's key legend itself (the UI audit, owner 2026-11-21: src/ui/keyLegend.js's classes and CSS,
-//          lk-keys lk-edgepair six: its ink 60 % / 15 % learned, the --lk-mx margin, the edge foot (raised clear of the sonar), its one cap,
-//          SPC): Swim, Bite, Up / Down, View, Halcyon only (the skills' keys are on their slots; no level line, no title); each line
-//          dims after 3 uses and never hides; Setup › key hints off hides it, as Sail's; a desktop 1100 px wide or more only;
 //   LEVEL  the Tessie RPG (rpg): the action-bar pattern: a 6 px XP bar just over the skills row, as wide as the row, a round level badge
 //          ("LV" over the number) at its left with the bar through its middle (xpLayout); the points waiting an amber count on the badge;
 //          "7 / 25 XP" under the badge on hover, on a tap, and for 2.5 s after a gain (the fill flashing amber then); a new level pulses
@@ -30,7 +26,7 @@
 //   THE RPG, phase 2 (rpg): five slots (v2/sim/tessieBounty.js SKILL_ORDER), each with four 4 px
 //          rank pips at its foot (filled cream 90 % to its rank, empty outlined 28 %) in place of the "Lv 1" tag; a locked skill keeps the
 //          empty slot's look (its glyph at 25 %, no pips, its number key); the slots a point can go to carry a soft steady amber halo and a small amber up-chevron button above it (hud.grow(ids), onGrow(id))
-//          (hud.halo(ids)); the legend keeps its five lines (hud.ranks(ranks, trials)). The free trials: a locked skill
+//          (hud.halo(ids)) (hud.ranks(ranks, trials)). The free trials: a locked skill
 //          with uses left shows its glyph at 60 % and the uses left in the pips' place; at 0 the locked look
 //   THE RPG, phase 3 (rpg): a Sonar ping marks the boats within its range: while the marks last, a short cream tick on the SONAR
 //          dial's rim at each marked boat's bearing and the dial's word reads the ping's range ("480 M"; HIDDEN still wins); a free trial's
@@ -49,28 +45,16 @@
 import { SLOT_COUNT, slotLabel } from '../sim/tessieSkills.js';
 import { BOUNTY, BOUNTY_KIND } from '../sim/tessieBounty.js';
 import { dialSpotCss, dialSpotsPx } from './activityDials.js';
-import { CAP_RULE, capFace, ensureLegendStyle } from '../../src/ui/keyLegend.js';
-export { CAP_RULE };
+import { capFace } from '../../src/ui/keyLegend.js';
 export const HUD = Object.freeze({
-  margin: 22, dial: 132, slot: 64, gap: 12, slots: 4, legendGap: 22,   // legendGap: the legend's foot this far over the sonar's top
+  margin: 22, dial: 132, slot: 64, gap: 12, slots: 4,
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
   tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
   sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, foundHiddenY: 36 }),   // foundHiddenY: a ping's N FOUND plate under the HIDDEN word over the map (the word sits 16.5 to 26 in the 132 box)
   ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
-  learnAt: 3,   // uses before a line dims (Sail's LEARN_AT); the ink is Sail's (keyLegend.js OPACITY)
-  storeKey: 'lakeshore.tessie.keys.v1',
 });
-// her keys, in the legend's order: only the keys nothing else on screen shows (the skills' number keys and the Dash's Shift are on
-// their slots, so they have no line)
-export const LEGEND = Object.freeze([
-  Object.freeze({ id: 'swim', word: 'Swim', caps: Object.freeze(['W', 'A', 'S', 'D']), codes: Object.freeze(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) }),
-  Object.freeze({ id: 'bite', word: 'Bite', caps: Object.freeze(['Space', 'click']), sep: '/', codes: Object.freeze(['Space']) }),   // or a left click on the water (living/tessiePlayer.js createClickBite)
-  Object.freeze({ id: 'updown', word: 'Up / Down', caps: Object.freeze(['E', 'Q']), codes: Object.freeze(['KeyE', 'KeyQ']) }),
-  Object.freeze({ id: 'view', word: 'View', caps: Object.freeze(['C']), codes: Object.freeze(['KeyC']) }),
-  Object.freeze({ id: 'boat', word: 'Halcyon', caps: Object.freeze(['T']), codes: Object.freeze(['KeyT']), switch: true }),   // back to your boat: its name, as the top bar's switch; T is the activity switch's (engine/activitySwitch.js: a tap, back to Sail)
-]);
 // the RPG's skills after the dash, in their slots' order (skills v2): the actives Sonar and Lure (keys 2, 3), then the passives Nimble
 // and Pounce (round tiles marked AUTO, no key)
 export const RPG_SKILLS = Object.freeze([
@@ -79,8 +63,6 @@ export const RPG_SKILLS = Object.freeze([
   Object.freeze({ id: 'nimble', name: 'Nimble', short: 'NIMBLE', word: 'Nimble', caps: Object.freeze([]), codes: Object.freeze([]), slot: 4, passive: true }),
   Object.freeze({ id: 'pounce', name: 'Pounce', short: 'POUNCE', word: 'Pounce', caps: Object.freeze([]), codes: Object.freeze([]), slot: 5, passive: true }),
 ]);
-// the RPG's legend: the same lines (each skill's number key is on its slot)
-export const RPG_LEGEND = LEGEND;
 // a slot pip row's state (pure): rank → four pips, true = filled; a locked skill (rank 0) shows none
 export const pipsOf = (rank) => (rank > 0 ? [0, 1, 2, 3].map((i) => i < rank) : []);
 // a slot's state (pure): 'unlocked' (pips), 'trial' (locked, free uses left: glyph 60 %, the count), 'locked' (glyph 25 %)
@@ -101,12 +83,12 @@ export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots 
     const free0 = w * T.stickShare, free1 = w - T.buttonsW, cx = (free0 + free1) / 2;   // the free band between the stick's zone and the buttons
     const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, pslot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
     return { tablet: true, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
-      skills, xp: xpLayout(skills, H.xp.tablet), legend: { show: false } };
+      skills, xp: xpLayout(skills, H.xp.tablet) };
   }
   const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap + extra;
   const skills = { left: Math.round((w - row) / 2), bottom: H.margin, slot, pslot: slot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, capTop: barB });
   return { tablet: false, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
-    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp), legend: { show: !narrow, minBottom: H.margin } };   // the edge foot (--lk-edge-foot); both dials are up in their top corners
+    skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp) };   // both dials are up in their top corners
 }
 
 // a slot's left edge and width in the row (pure; i from 0): the passives after the wider gap, each its own size (a tablet's smaller)
@@ -169,13 +151,6 @@ export function sonarBlips(her, list = [], { rangeM = HUD.sonar.rangeM, max = HU
   return out.slice(0, max);
 }
 
-// the legend's levels (pure): counts { id: uses } → [{ id, word, caps, level ('full' | 'learned') }]; a learned line stays (never hidden)
-export function legendLevels(counts = {}, lines = LEGEND) {
-  return lines.map((l) => ({ ...l, level: (counts[l.id] ?? 0) >= HUD.learnAt ? 'learned' : 'full' }));
-}
-// is her legend on screen (pure): she is played, the layout has room (a desktop 1100 px or wider), Setup › key hints is on (Sail's rule)
-export const legendVisible = ({ shown = false, layout = null, keyHints = true } = {}) => !!shown && !!layout?.legend?.show && keyHints !== false;
-export const legendLineOf = (code, lines = LEGEND) => lines.find((l) => l.codes.includes(code))?.id ?? null;
 
 // a skill slot's look (pure) for its state ({ phase, k }): the ring's share and its ink
 export function slotLook(state) {
@@ -576,8 +551,8 @@ export function paintDive(el, R, { on = [false, false, false], dash = false } = 
   return true;
 }
 
-// the DOM: the sonar, the skills row, the legend, made in the play's layer; returns { paint(frame), place(layout), count(code), el }
-export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false, map = null } = {}) {
+// the DOM: the sonar, the skills row, made in the play's layer; returns { paint(frame), place(layout), el }
+export function mountHud({ root, doc = globalThis.document, skills = [], onSlot = null, onSlotUp = null, onGrow = null, rpg = false, reduced = () => false, map = null } = {}) {
   if (!root || !doc) return null;
   if (!doc.getElementById('lk-thud-css')) { const st = doc.createElement('style'); st.id = 'lk-thud-css'; st.textContent = HUD_CSS; doc.head.appendChild(st); }
   const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-rd tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
@@ -597,11 +572,6 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
   const dashRow = bySlot[1] ?? { id: 'dash', name: 'Dash', slot: 1 };
   row.innerHTML = rpg ? [{ ...dashRow, short: 'DASH' }, ...RPG_SKILLS].map(rpgSlot).join('')
     : Array.from({ length: SLOT_COUNT }, (_, i) => slot(bySlot[i + 1], i + 1)).join('');
-  const lines = rpg ? RPG_LEGEND : LEGEND;
-  ensureLegendStyle(doc);   // Sail's legend: the edge pair, the rows, the cap
-  const legend = doc.createElement('div'); legend.className = 'lk-keys lk-edgepair right six tp-keys tp-hud'; legend.setAttribute('aria-hidden', 'true');
-  const cap = (k) => { const f = capFace(k); return `<span class="cap${f.length > 2 ? ' wide' : ''}">${f}</span>`; };
-  legend.innerHTML = lines.map((l) => `<div class="kl" data-id="${l.id}"><span class="caps">${l.caps.map(cap).join(l.sep ? `<span class="sep">${l.sep}</span>` : '')}</span><span class="w">${l.word}</span></div>`).join('');
   // the RPG's level badge and XP bar over the skills row (xpLayout, xpBar)
   let xpEl = null;
   if (rpg) {
@@ -610,7 +580,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     // a tap shows the numbers until the next tap (a tablet has no hover)
     xpEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.pointerType !== 'mouse') xpEl.toggleAttribute('data-open'); });
   }
-  root.append(sonar, row, legend, ...(xpEl ? [xpEl] : []));
+  root.append(sonar, row, ...(xpEl ? [xpEl] : []));
   // the RPG's grow chevron: one small button per skill, a sibling of its slot (a button may not hold a button), shown while a point can go there
   const growBtns = {};
   if (rpg) {
@@ -627,8 +597,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     // the press lifted (onSlotUp: the RPG's Breach is held on its slot and launches on the release)
     for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, (e) => { e.stopPropagation(); onSlotUp?.(b.dataset.skill); });
   }
-  let counts = {}; try { counts = JSON.parse(storage?.getItem(HUD.storeKey) ?? '{}') ?? {}; } catch { counts = {}; }
-  let lastBlips = 0, lay = null, shown = false, pingAt = null, pingRange = null, lastXp = null, gainT = null, upT = null, keyIds = '';
+  let lastBlips = 0, lay = null, pingAt = null, pingRange = null, lastXp = null, gainT = null, upT = null, keyIds = '';
   const px = (v) => (v == null ? '' : `${Math.round(v)}px`);
   // the sonar over Sail's chart dial (sonarFrame): the chart's map, her mark where Sail's boat mark is, the place line and DPT in its foot
   const mapCv = sonar.querySelector('.mp'), ov = sonar.querySelector('.ov'), mk = sonar.querySelector('.mk'), placeEl = sonar.querySelector('.place'), depEl = sonar.querySelector('.dep');
@@ -664,10 +633,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
     rect.setAttribute('x', f1(x0)); rect.setAttribute('y', f1(y - fs * 0.86)); rect.setAttribute('width', f1(w)); rect.setAttribute('height', f1(h));
   }
   const api = {
-    el: { sonar, row, legend, xp: xpEl },
-    get counts() { return { ...counts }; },
-    // a key used while she is played (one count per press): its line learns
-    count(code) { const id = legendLineOf(code, lines); if (!id) return; counts[id] = Math.min(99, (counts[id] ?? 0) + 1); try { storage?.setItem(HUD.storeKey, JSON.stringify(counts)); } catch { /* memory only */ } },
+    el: { sonar, row, xp: xpEl },
     place(L, depthEl = null) {
       lay = L;
       const put = (el, p) => { el.style.left = px(p.left); el.style.right = px(p.right); el.style.top = px(p.top); el.style.bottom = px(p.bottom); if (p.size) { el.style.width = px(p.size); el.style.height = px(p.size); } };
@@ -684,8 +650,6 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         xpEl.toggleAttribute('data-edge', X.badge.left < 72);   // too near the frame's left edge for the numbers to run left of the badge: they start at it
         Object.assign(bar.style, { left: px(X.bar.left - X.badge.left), bottom: px(X.bar.bottom - X.badge.bottom), width: px(X.bar.width), height: px(X.bar.h) });
       }
-      if (L.legend.show) legend.style.bottom = `max(var(--lk-edge-foot), ${px(L.legend.minBottom)})`;
-      api.legendOn();
     },
     // each frame: t (s), skill states by id, the sonar's input (her, the boats, the corners' and the locked ids, seen(b, d)), hidden
     // ping (the RPG's Sonar, while its marks last): { rangeM, marks: [{ a }] (a: rad clockwise from her heading), at, until (s, her
@@ -704,9 +668,6 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
         const cd = s.querySelector('.cd'), wd = look.wipe ? wipePath(look.wipe) : ''; if (cd && cd.getAttribute('d') !== wd) cd.setAttribute('d', wd);   // the cooldown's wipe
         const ch = s.querySelector('.ch'), hd = look.wipe ? wipeHand(look.wipe) : null; if (ch) { ch.setAttribute('x2', hd ? hd[0] : 32); ch.setAttribute('y2', hd ? hd[1] : 32); }   // and its hand
       }
-      const lv = legendLevels(counts, lines);
-      for (const k of legend.querySelectorAll('.kl')) k.classList.toggle('learned', lv.find((l) => l.id === k.dataset.id)?.level === 'learned');
-      api.legendOn();
       sonar.toggleAttribute('data-hidden', !!hidden); const sw = sonar.querySelector('.sw'); const word = hidden ? 'HIDDEN' : ping ? `${Math.round(ping.rangeM)} M` : 'SONAR'; if (sw.textContent !== word) sw.textContent = word;
       if (t - lastBlips < 1 / HUD.sonar.hz && t >= lastBlips) return;
       lastBlips = t;
@@ -758,9 +719,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       const K = sonarKey(kinds, rpg), kid = K.map((r) => r.kind).join();
       if (kid !== keyIds) { keyIds = kid; sonar.querySelector('.sk').innerHTML = K.map((r) => `<svg viewBox="-9 -9 18 18"><path class="bl${r.hollow ? ' o' : ''}" d="${blipPath(r.shape)}" transform="scale(${r.s})"/></svg><span>${r.label}</span>`).join(''); }
     },
-    show(on) { shown = !!on; const els = [sonar, row, ...(xpEl ? [xpEl] : [])]; for (const e of [...els, legend]) e.toggleAttribute('data-off', !on); for (const e of els) e.hidden = !on; api.legendOn(); },
-    // the legend shows while she is played, on a wide desktop, with Setup › key hints on (Sail's legend's own setting)
-    legendOn() { let hints = true; try { hints = keyHints() !== false; } catch { /* */ } const on = legendVisible({ shown, layout: lay, keyHints: hints }); legend.hidden = !on; legend.classList.toggle('on', on); return on; },
+    show(on) { const els = [sonar, row, ...(xpEl ? [xpEl] : [])]; for (const e of els) { e.toggleAttribute('data-off', !on); e.hidden = !on; } },
     get layout() { return lay; },
     // the RPG's level badge and XP bar (rpg only), from the bounty's legend ({ level, k, xp, at, next, points }): the badge's number,
     // the fill at the share of this level, the points waiting on the badge; a gain flashes the fill amber and shows the numbers

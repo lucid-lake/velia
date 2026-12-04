@@ -11,7 +11,7 @@ import { seaKey } from '../ui/seamanship.js';
 import { keysToAxes, keysToTrim } from '../sim/controls.js';
 import { cruiseKind } from '../../src/sail/keys.js';
 import { TESSIE_KEYS } from '../living/tessiePlayer.js';
-import { LEGEND } from '../ui/tessieHud.js';
+import { helpModel } from '../ui/keyHelp.js';
 import { SKILLS } from '../sim/tessieSkills.js';
 import { classOf, MUST } from '../ui/leanSkipper.js';
 import { createSailPoints, PRESET } from '../ui/sailPoints.js';
@@ -54,7 +54,7 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
     for (const c of r.codes.filter((x) => NUMBER_KEYS.includes(x))) assert.ok(numberAction(r.act, c), `${r.id}: ${c} is in ${r.act}'s own keys`);
   }
   assert.ok(!TESSIE_KEYS.has(SWITCH_KEY), 'her hands do not take T');
-  for (const l of LEGEND) if (l.codes.includes(SWITCH_KEY)) assert.equal(l.switch, true, `her legend's ${l.id}: shows the switch, binds nothing`);
+  assert.deepEqual(helpModel(['base', 'tessie'], { played: true }).rows.filter((r) => r.codes.includes(SWITCH_KEY)).map((r) => r.id), ['switch'], 'her keys panel: T is the switch\'s row alone');
   for (const s of Object.values(SKILLS)) assert.ok(!(s.keys ?? []).includes(SWITCH_KEY), `skill ${s.id}`);
   for (const shift of [false, true]) {
     assert.equal(keyAction({ code: SWITCH_KEY, shiftKey: shift }), null, 'Sail\'s own keys');
@@ -78,13 +78,12 @@ function rig({ feature = desk, race = false, card = false, chunk = null } = {}) 
   const wheel = { opened: [], closed: 0, lit: null, open(rows, cur, o = {}) { wheel.opened.push({ ids: rows.map((r) => r.id), cur, ...(o.click ? { click: true } : {}) }); wheel.isOpen = true; }, close() { wheel.closed++; wheel.isOpen = false; wheel.lit = null; }, move(d) { wheel.lit = wheel.lit == null ? (d > 0 ? 0 : 1) : (wheel.lit + d + 2) % 2; } };
   const player = createPlayer({ boat: () => ({ x: 0, z: 0 }) });
   const her = { active: false, swap(entry) { her.active = true; her.entry = entry; return { ok: true, entry }; }, back() { her.active = false; return true; } };
-  const usedKeys = [];
-  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, used: (c) => usedKeys.push(c), now: () => t });
+  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, now: () => t });
   S.maker('tessie', (mod) => { assert.equal(mod.chunk, 'tessie'); return her; });
   const real = activityRow('tessie').chunk;
   activityRow('tessie').chunk = async () => { loads++; return chunk ? chunk() : { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's); chunk: one the test resolves
   const restore = () => { activityRow('tessie').chunk = real; };
-  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, wheel, usedKeys, restore };
+  return { S, player, her, fire, step: (s) => { t += s; S.step(); }, get loads() { return loads; }, wheel, restore };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -101,7 +100,6 @@ test('the switch: her chunk fetched once on the first pick, the thing added to t
     const d = R.fire('keydown', 'KeyT'); R.step(0.1); R.fire('keyup', 'KeyT'); await tick(); await tick();
     assert.equal(d.stopped, true, 'T stops at the switch');
     assert.equal(R.S.current, 'tessie'); assert.equal(R.loads, 1, 'fetched once');
-    assert.deepEqual(R.usedKeys, ['KeyT', 'KeyT'], 'each switch by T counted (her legend\'s T line learns)');
   } finally { R.restore(); }
   const Q = rig({ race: true });
   try {

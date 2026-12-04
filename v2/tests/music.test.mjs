@@ -219,7 +219,7 @@ test('Setup: every row of v1\'s Setup page is in v2\'s table, with a status', ()
   const html = pagesHtml({ waters: WATERS, vessels: VESSELS, wChosen: WATERS[0].id, vChosen: VESSELS[0].id, wSoon: WATERS_SOON, vSoon: VESSELS_SOON, features: featureSettings({ fireworks: true, kayaks: '1' }) });
   const panel = html.slice(html.indexOf('data-page="settings"'), html.indexOf('data-page="about"'));
   const keys = new Set([...panel.matchAll(/data-t="([a-zA-Z]+)"/g)].map((m) => `t:${m[1]}`).concat([...panel.matchAll(/data-r="([a-zA-Z]+):/g)].map((m) => `r:${m[1]}:`)));
-  for (const k of ['r:autoReef:', 'r:wind:', 'r:weather:', 'r:pro:', 'r:edgeInst:', 'r:steady:', 'r:kayakCam:', 'r:windLines:']) keys.delete(k);   // v1's rows v2 takes off its card (setup.js REMOVED_ROWS: each has another on-screen path, owner 2026-11-17)
+  for (const k of ['r:autoReef:', 'r:wind:', 'r:weather:', 'r:pro:', 'r:edgeInst:', 'r:steady:', 'r:kayakCam:', 'r:windLines:', 'r:keyHints:']) keys.delete(k);   // v1's rows v2 takes off its card (setup.js REMOVED_ROWS: each has another on-screen path, owner 2026-11-17)
   const covered = new Set(SETUP_ROWS.map((r) => r.data));
   for (const k of keys) assert.ok(covered.has(k), `${k} has a row in SETUP_ROWS`);
   for (const r of SETUP_ROWS) assert.equal(r.acts, true, `${r.key}: every row on the page acts (owner 2026-11-19: no disabled "soon" rows)`);

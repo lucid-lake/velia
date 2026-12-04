@@ -23,7 +23,6 @@ export const SETUP_ROWS = Object.freeze([
   { key: 'hints', tab: 'aids', data: 't:hints', acts: true, how: 'the skipper\'s line shown or hidden (v1\'s setHints)' },
   { key: 'profile', tab: 'aids', data: 'r:profile:', acts: true, how: 'v1\'s applyProfile, and the skill model\'s "I sail" (skills.setISail)' },
   { key: 'words', tab: 'aids', data: 'r:words:', acts: true, how: 'the sailor\'s words (words.mode)' },
-  { key: 'keyHints', tab: 'aids', data: 'r:keyHints:', acts: true, how: 'the key legend reads it each frame (src/ui/keyLegend.js)' },
   { key: 'tips', tab: 'aids', data: 'r:tips:', acts: true, how: 'button tips (src/ui/tips.js setTipsOn, front.js)' },
   { key: 'sound', tab: 'sound', data: 't:sound', acts: true, how: 'the page\'s master (beds, music, voice, thunder, VHF, fireworks) and the birds\' context (music.js setMuted)' },
   { key: 'music', tab: 'sound', data: 't:music', acts: true, how: 'the music bus: the pieces, the groove, Cruise\'s playlist, the fireworks\' music (music.js setBus)' },
@@ -52,6 +51,7 @@ export const REMOVED_ROWS = Object.freeze([
   // owner 2026-11-19: both were disabled "(soon)" rows for v1 features v2 does not have; v1 (/classic/) keeps them
   { set: 'kayakCam', key: 'kayakCam', other: 'none: v2 has no kayak camera notice (v1 only, at /classic/)' },
   { set: 'windlines', key: 'windLines', other: 'none: v2 has no wind lines (v1 only, at /classic/)' },
+  { set: 'keyHints', key: 'keyHints', other: "the keys panel's own tab and H (ui/keyHelp.js); a stored off starts the panel closed, once" },
 ]);
 // v1's single buttons v2 takes off a row it keeps: Aids' pilot toggle (owner, 2026-11-17: steady hands, a switch in its place, is the let-go
 // hold now, by profile; the assists row keeps hints)

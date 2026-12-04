@@ -1,7 +1,7 @@
 // The desktop key help on the LEAN key set on the real v2 page: Menu › Keys has the tabs Sail · Tessie · On screen; Sail lists the lean
 // keys (Pro trim under Sails, Cruise's two keys, the foot), no scroll at 1280 × 720 on any tab; On screen is the cockpit still with its five
 // dots, each still on its live control (the manifest's box against the control's rect now), and the stills load only when the tab
-// opens. H is a tap that folds the cockpit on key-down and holds no list; Shift+C steps the cameras back; the removed keys do nothing
+// opens. H opens and closes the keys panel (never the fold) and holds no list; Shift+C steps the cameras back; the removed keys do nothing
 // (K: the REEF switch is the reef's, with the sails down it still says nothing on the skipper's line; L, O, `, 1–4, U, G, N, ?); the
 // crew's net has its Setup button; Shift+F has no v2 handler (the top bar's Full button is full screen); the live chart's focus never
 // double-fires a key. Keys sits over the live lake as Setup does (ui/lakePage.js): no chart behind the card, the boat framed on the right.
@@ -35,26 +35,25 @@ try {
   await page.waitForTimeout(2000);
   const folded = () => page.evaluate(() => !!window.__velia.m4.ui.services.get('calm')?.folded);
 
-  // H: no list (held for a second shows nothing), and a tap folds the cockpit on key-down, again unfolds
+  // H: no list (held for a second shows nothing); a tap opens or closes the keys panel and never folds the cockpit
+  const helpOpen = () => page.evaluate(() => !!window.__velia.m4.ui.keyHelp.isOpen);
+  const o0 = await helpOpen(), f0 = await folded();
   await page.keyboard.down('KeyH'); await page.waitForTimeout(1000);
   const h = await page.evaluate(() => { const U = window.__velia.m4.ui.hint; return { cur: U.current, caps: U.el.querySelectorAll('.list .cap').length }; });
   check(h.cur !== 'keys' && h.caps === 0, `H held 1 s: no key list (hint ${h.cur}, ${h.caps} caps)`);
   await page.keyboard.up('KeyH'); await page.waitForTimeout(300);
-  await page.keyboard.press('KeyH'); await page.waitForTimeout(150);
-  const f1 = await folded();
-  await page.keyboard.down('KeyH'); await page.waitForTimeout(60);
-  const f2 = await folded();   // the fold is on key-down: before the key is up
-  await page.keyboard.up('KeyH'); await page.waitForTimeout(500);
-  const f3 = await folded();
-  check(f2 !== f1 && f3 === f2, `H folds on key-down, once per press (${f1} → ${f2} → ${f3} after the key came up)`);
-  if (f3) { await page.keyboard.press('KeyH'); await page.waitForTimeout(500); }
+  const o1 = await helpOpen(), f1 = await folded();
+  await page.keyboard.press('KeyH'); await page.waitForTimeout(300);
+  const o2 = await helpOpen(), f2 = await folded();
+  check(o1 !== o0 && o2 === o0 && f1 === f0 && f2 === f0, `H toggles the keys panel once per press (${o0} → ${o1} → ${o2}); the cockpit's fold never moves (${f0}, ${f1}, ${f2})`);
 
-  // the key legend: the lean rows, no R F in basic
-  const leg = await page.evaluate(() => [...document.querySelectorAll('.lk-keys:not(.tp-keys) .kl:not(.off):not(.fade)')].sort((a, b) => +a.style.order - +b.style.order).map((r) => r.dataset.id));
-  check(leg.join(' ') === 'main tack view bino engine anchor', `legend (basic): W S, Space, C, B, I, J (${leg.join(' ')})`);
+  // the keys panel: the lean rows, then the Pro row, with Pro off and on
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '));
+  const leg = await rows();
+  check(leg === 'sheets tack view bino engine anchor jib', `keys panel (basic): W S, Space, C, B, I, J, then R F (${leg})`);
   await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(400);
-  const legP = await page.evaluate(() => [...document.querySelectorAll('.lk-keys:not(.tp-keys) .kl:not(.off):not(.fade)')].sort((a, b) => +a.style.order - +b.style.order).map((r) => r.dataset.id));
-  check(legP.join(' ') === 'main jib tack view engine anchor', `legend (Pro): R F takes B's place after W S, still six rows (${legP.join(' ')})`);
+  const legP = await rows(), lit = await page.evaluate(() => !!document.querySelector('#lk-help .pro.lit'));
+  check(legP === leg && lit, `keys panel (Pro): the same rows, the PRO tag lit (${legP}, ${lit})`);
   await page.evaluate(() => window.__velia.m4.ui.setPro(false)); await page.waitForTimeout(300);
 
   // Shift+F: no v2 handler; the top bar's Full button is the way (and the probe sees it)

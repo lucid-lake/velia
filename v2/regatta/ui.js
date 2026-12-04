@@ -372,8 +372,8 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     // an upright phone: the band above the clock row holds the two dials too (a tag pushed up went over them)
     const pu = profile.get(), band = pu.h > pu.w && pu.tokens.includes('slim') ? Math.max(cap, watchEl.getBoundingClientRect().top - 4) : cap;
     plates.push({ l: -1e4, r: 1e5, t: -1e4, b: band });
-    // Sail's own pieces the race keeps (the key legend, the chart and wind dials; a phone's flat controls, ui/flat.js): a tag keeps off them too
-    for (const e of doc.querySelectorAll('.lk-keys, .lk-chart .pane, .lk-inst, div.lk-flat:not([hidden]) .fl-plate:not([hidden])')) { const r = e.getBoundingClientRect(); if (r.width && r.height && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.05) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
+    // Sail's own pieces the race keeps (the keys panel, the chart and wind dials; a phone's flat controls, ui/flat.js): a tag keeps off them too
+    for (const e of doc.querySelectorAll('.lk-help:not([hidden]), .lk-chart .pane, .lk-inst, div.lk-flat:not([hidden]) .fl-plate:not([hidden])')) { const r = e.getBoundingClientRect(); if (r.width && r.height && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.05) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
     for (const p of [fleetEl, watchEl, coach, pick, ccard]) { if (p.classList.contains('off') || p.hidden || root.classList.contains('rs')) continue; const r = p.getBoundingClientRect(); if (r.width) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
     pendTags.sort((a, b) => b.prio - a.prio);
     boxes.length = 0;

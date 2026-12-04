@@ -202,7 +202,7 @@ try {
     await page.waitForFunction(() => window.__velia.regatta?.r?.on, null, { timeout: 60000 });
     const sample = () => page.evaluate(() => {
       const vis = (e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 && r.width > 0 && r.height > 0 ? { c: e.className, x: r.x, y: r.y, w: r.width, h: r.height } : null; };
-      const sail = [...document.querySelectorAll('.lk-keys, .lk-hint, .lk-calm-mark, .lk-guide, .lk-ntag, .lk-chart .pane, .lk-inst, .lk-hudc')].map(vis).filter(Boolean);
+      const sail = [...document.querySelectorAll('.lk-help:not([hidden]), .lk-help-tab, .lk-hint, .lk-calm-mark, .lk-guide, .lk-ntag, .lk-chart .pane, .lk-inst, .lk-hudc')].map(vis).filter(Boolean);
       const race = [...document.querySelectorAll('#rg .watch, #rg .fleet, #rg .coach:not(.off), #rg .tag:not([hidden]), #rg .edge:not([hidden]), #rg .pick:not([hidden])')].map(vis).filter(Boolean);
       const nav = document.querySelector('.lk-nav'); return { sail, race, navShown: !!nav && vis(nav) !== null, route: window.__velia.m4.ui.services.get('chart')?.plan?.route?.length ?? null };
     });

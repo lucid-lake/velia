@@ -134,10 +134,10 @@ try {
     const hud1 = await boatHud();
     check(hud1.length === 0, `as Tessie: no boat instrument, trim readout, cockpit plate or coaching on screen (${JSON.stringify(hud1)})`);
     await page.evaluate(() => window.__velia.m4.ui.setPro(false));   // her own checks below run as before (Pro back on before she is given back)
-    //: the HUD family at 1280 × 720: her two dials in Sail's two top-corner spots, the skills row bottom centre, her keys on the right edge
+    //: the HUD family at 1280 × 720: her two dials in Sail's two top-corner spots, the skills row bottom centre, her keys in the keys panel
     await page.waitForTimeout(400);
     const hud = await page.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e || e.hidden || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(innerWidth - b.right), b: Math.round(innerHeight - b.bottom) }; };
-      return { vw: innerWidth, vh: innerHeight, depth: r('#lk-tplay .tp-dial'), sonar: r('#lk-tplay .tp-sonar'), skills: r('#lk-tplay .tp-skills'), legend: r('#lk-tplay .tp-keys'), legendCls: document.querySelector('#lk-tplay .tp-keys')?.className, rowOp: +getComputedStyle(document.querySelector('#lk-tplay .tp-keys .kl') ?? document.body).opacity, slots: document.querySelectorAll('#lk-tplay .tp-slot').length, dash: document.querySelector('#lk-tplay .tp-slot.sk .nm')?.textContent, lv: document.querySelector('#lk-tplay .tp-slot.sk .lv')?.textContent, empty: document.querySelectorAll('#lk-tplay .tp-slot.empty').length, rows: document.querySelectorAll('#lk-tplay .tp-keys .kl').length }; });
+      return { vw: innerWidth, vh: innerHeight, depth: r('#lk-tplay .tp-dial'), sonar: r('#lk-tplay .tp-sonar'), skills: r('#lk-tplay .tp-skills'), panel: r('#lk-help'), rows: [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '), slots: document.querySelectorAll('#lk-tplay .tp-slot').length, dash: document.querySelector('#lk-tplay .tp-slot.sk .nm')?.textContent, lv: document.querySelector('#lk-tplay .tp-slot.sk .lv')?.textContent, empty: document.querySelectorAll('#lk-tplay .tp-slot.empty').length }; });
     const at = (o) => o && [o.x, o.y, o.w, o.h];
     check(same(at(hud.sonar), sail?.chart), `HUD: her sonar in Sail's Chart spot, top left, the same size (${JSON.stringify({ sonar: at(hud.sonar), chart: sail?.chart })})`);
     check(same(at(hud.depth), sail?.coach), `HUD: her dive dial in Sail's Coach spot, top right, the same size (${JSON.stringify({ depth: at(hud.depth), coach: sail?.coach })})`);
@@ -146,17 +146,11 @@ try {
     const mpi = await page.evaluate(() => { const so = document.querySelector('#lk-tplay .tp-sonar'), cv = so.querySelector('canvas.mp'), b = cv.getBoundingClientRect();
       return { m: so.dataset.mapM, range: so.dataset.rangeM, up: so.dataset.up, place: so.querySelector('.place')?.textContent, dep: so.querySelector('.dep')?.textContent, sail: window.__velia.m4.ui.services.get('chart')?.chart?.stats?.().glance?.rimM ?? null, cw: cv.width, w: Math.round(b.width), sw: so.clientWidth, shown: getComputedStyle(cv).display !== 'none', maps: window.__velia.m4.ui.services.get('chart')?.chart?.stats?.().maps ?? 0 }; });
     check(mp && mpi.shown && mpi.m === '196' && mpi.up === 'head' && mpi.range === '160' && !!mpi.place && /^\d/.test(mpi.dep ?? '') && mpi.w === mpi.sw && mpi.cw >= mpi.sw && mpi.maps > 0, `HUD: the sonar over Sail's chart drawing at its own scale (160 m at its ring, her heading up, the place line and DPT) (${JSON.stringify(mpi)})`);
-    const tops = await page.evaluate(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const bar = b('.lk-view'), d = b('#lk-tplay .tp-dial'), so = b('#lk-tplay .tp-sonar'), k = b('#lk-tplay .tp-keys'), sk = b('#lk-tplay .tp-skills'), xp = b('#lk-tplay .tp-lv');
+    const tops = await page.evaluate(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const bar = b('.lk-view'), d = b('#lk-tplay .tp-dial'), so = b('#lk-tplay .tp-sonar'), k = b('#lk-help'), sk = b('#lk-tplay .tp-skills'), xp = b('#lk-tplay .tp-lv');
       const hit = (a, c) => !!a && !!c && !(a.right <= c.left || a.left >= c.right || a.bottom <= c.top || a.top >= c.bottom); return { underBar: d.top >= bar.bottom && so.top >= bar.bottom, keys: hit(so, k) || hit(d, k), row: hit(d, sk) || hit(so, sk) || hit(d, xp) || hit(so, xp) }; });
-    check(tops.underBar && !tops.keys && !tops.row, `HUD: the dials under the top bar, clear of the key legend, the skills row and the XP bar (${JSON.stringify(tops)})`);
+    check(tops.underBar && !tops.keys && !tops.row, `HUD: the dials under the top bar, clear of the keys panel, the skills row and the XP bar (${JSON.stringify(tops)})`);
     check(hud.skills && Math.abs(hud.skills.x + hud.skills.w / 2 - hud.vw / 2) <= 2 && hud.skills.b <= 40 && hud.slots === 4 && hud.empty === 3 && /DASH/.test(hud.dash ?? '') && hud.lv === 'Lv 1', `HUD: the skills row bottom centre, DASH ⇧ Lv 1 and three empty slots (${JSON.stringify({ s: hud.skills, d: hud.dash, lv: hud.lv })})`);
-    check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 && hud.rows === 5 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, five lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
-    // Setup › key hints off hides her legend, as Sail's
-    await page.evaluate(() => window.__velia.settings().set('keyHints', false)); await page.waitForTimeout(300);
-    const hintsOff = await page.evaluate(() => { const e = document.querySelector('#lk-tplay .tp-keys'); return !!e && (e.hidden || !e.classList.contains('on')); });
-    await page.evaluate(() => window.__velia.settings().set('keyHints', true)); await page.waitForTimeout(300);
-    const hintsOn = await page.evaluate(() => document.querySelector('#lk-tplay .tp-keys')?.classList.contains('on'));
-    check(hintsOff && hintsOn, `key hints off hides her legend, on shows it (${hintsOff}, ${hintsOn})`);
+    check(!!hud.panel && hud.rows === 't-swim t-bite t-updown t-view switch', `HUD: her keys in the keys panel on the right edge, five rows (${JSON.stringify({ p: hud.panel, rows: hud.rows })})`);
     // the dash: Shift's press runs the ring amber, then it cools
     await page.keyboard.down('KeyW'); await page.waitForTimeout(800); await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(400);
     const d1 = await page.evaluate(() => ({ ink: document.querySelector('#lk-tplay .tp-slot.sk')?.dataset.ink, dash: window.__velia.tessiePlay.stats().ctl.dash }));
@@ -205,8 +199,8 @@ try {
     const q1 = await look();
     await page.keyboard.down('KeyE'); await page.waitForFunction(() => window.__velia.tessiePlay.stats().ctl.nose < 1.2, null, { timeout: 12000 }).catch(() => {}); await page.keyboard.up('KeyE');
     const e1 = await look();
-    const legend = await page.evaluate(() => [...document.querySelectorAll('#lk-tplay .tp-keys .kl')].map((k) => `${k.querySelector('.w').textContent} ${[...k.querySelectorAll('.cap')].map((c) => c.textContent).join(' ')}${k.classList.contains('learned') ? '~' : ''}`).join(' · '));
-    check(q1.nose > 1.8 && e1.nose < 1.2 && /Up \/ Down E Q/.test(legend), `keys: Q dives (${q1.nose.toFixed(1)} m), E comes up (${e1.nose.toFixed(1)} m); the legend "${legend}"`);
+    const legend = await page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => `${d.textContent} ${[...d.nextElementSibling.querySelectorAll('kbd')].map((c) => c.textContent).join(' ')}`).join(' · '));
+    check(q1.nose > 1.8 && e1.nose < 1.2 && /up, down E Q/.test(legend), `keys: Q dives (${q1.nose.toFixed(1)} m), E comes up (${e1.nose.toFixed(1)} m); the keys panel "${legend}"`);
     // the gradual crossing (owner, 2026-11-20): Q at a drift takes the eye through the surface slowly; with it at the waterline the frame is
     // split per pixel (the split pass on), the pixels over the line by the air's path (the land and the sky), under it by the water's (its
     // blue); the eye's side flips once down, never flip-flopping

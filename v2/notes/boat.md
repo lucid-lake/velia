@@ -520,7 +520,7 @@ CPU); `waterFor.waveAt` is v1's unit normal. Not ported: the per-pixel mix (v2's
 past the mouth builds bigger in the distance), the depth damping (v1's long tile dies under 14 m, its chop under 2 m), BAY_SLOPE
 (v1 draws the bay's slopes × 2: a shading term), v1's orbital current on the hull (`orbitAt`), the readback's carry-forward,
 v1's short-wave fades 0.012 / 0.015 (v2 keeps 0.025 / 0.05: the M5c flicker ruling). (The day clock runs since 2026-11-13: § The
-day clock and the key legend.)
+day clock and the keys panel.)
 
 **The numbers** (`tools/v2-sea-compare.mjs`, headless, v1's Sail start, seed 1, the 20 s settle, the film contract's helm on
 the start heading; sail: 60 s of sim, means over 10–60 s, σ over the 60 s; sea: the boat held at the start, the drawn surface
