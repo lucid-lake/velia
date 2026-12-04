@@ -215,7 +215,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const zb = (txt, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lkc-zb'; b.textContent = txt; b.setAttribute('aria-label', label); b.title = label; return b; };
   const zin = zb('+', 'Zoom in'), zout = zb('\u2212', 'Zoom out');
   const ctl = document.createElement('div'); ctl.className = 'lkc-ctl'; ctl.append(zin, zout, rc); el.appendChild(ctl);   // + and − stacked over the recentre chip (bottom right)
-  const hintEl = document.createElement('p'); hintEl.className = 'lkc-hint'; hintEl.setAttribute('role', 'status'); ctl.appendChild(hintEl);   // the usage line's fixed home: two lines above the layers switch, in the control column (its box is kept like the buttons')
+  const hintEl = document.createElement('p'); hintEl.className = 'lkc-hint'; hintEl.setAttribute('role', 'status'); ctl.appendChild(hintEl);   // the usage line's fixed home: beside the foot of the control column, right-aligned to it
   const cardT = card.querySelector('.t'), cardW = card.querySelector('.w'), cardLg = card.querySelector('.lg'), cardGo = card.querySelector('.go'), cardSay = card.querySelector('.say'), cardMore = card.querySelector('.more');
 
   let S = SIZES[size] ?? SIZES.play, curMode = mode, ins = { left: 0, right: 0, top: 0, bottom: 0, ...insets };
@@ -1210,11 +1210,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // read on the other ticks)
   let ctlPts = [], ctlPosKey = '';
   function ctlCentres() {
-    const bs = [...ctl.children].filter((b) => b.tagName === 'BUTTON' || b.classList.contains('lkc-lsw'));
-    const key = `${W}|${H}|${bs.map((b) => (b.hidden ? 0 : 1)).join('')}`;
+    const bs = [...ctl.querySelectorAll('button')], off = (b) => !!b.closest('[hidden],[data-nofit]');   // the layers' round buttons too
+    const key = `${W}|${H}|${bs.map((b) => (off(b) ? 0 : 1)).join('')}`;
     if (key !== ctlPosKey) {
       ctlPosKey = key;
-      ctlPts = bs.filter((b) => !b.hidden).map((b) => ({ b, x: ctl.offsetLeft + b.offsetLeft + b.offsetWidth / 2, y: ctl.offsetTop + b.offsetTop + b.offsetHeight / 2 }));
+      const er = el.getBoundingClientRect();
+      ctlPts = bs.filter((b) => !off(b)).map((b) => { const r = b.getBoundingClientRect(); return { b, x: r.left - er.left + r.width / 2, y: r.top - er.top + r.height / 2 }; });
     }
     return ctlPts;
   }

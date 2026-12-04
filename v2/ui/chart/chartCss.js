@@ -44,7 +44,7 @@ export const CSS = `
   color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%;box-shadow:0 2px 10px rgb(var(--lk-shade,0 0 0) / .3)}
 .lkc .lkc-zb:hover,.lkc .lkc-zb:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-zb{width:44px;height:44px;font-size:24px}
-.lkc .lkc-hint{position:absolute;right:0;bottom:100%;margin:0 0 10px;width:max-content;max-width:150px;text-align:right;pointer-events:none;font:italic 400 14px/1.25 var(--lk-font);letter-spacing:.02em;
+.lkc .lkc-hint{position:absolute;right:calc(100% + 12px);bottom:6px;margin:0;width:max-content;max-width:320px;text-align:right;pointer-events:none;font:italic 400 13px/1.3 var(--lk-font);letter-spacing:.02em;
   color:rgb(28 35 64);text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8);opacity:0}
 .lkc .lkc-hint[data-on]{opacity:1}
 .lkc .lkc-rc{position:static;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
@@ -55,9 +55,9 @@ export const CSS = `
 .lkc[data-touch] .lkc-rc{width:44px;height:44px}
 /* the controls (the layers switch, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water,
    the chart's sand and navy over the land and the paper past the chart's edge (tintCtl: a depth read under each, a few a second) */
-.lkc .lkc-ctl>[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
-.lkc .lkc-ctl>button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
-.lkc .lkc-ctl>[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
-.lkc .lkc-ctl>button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
-.lkc .lkc-ctl>*{transition:color .25s,background-color .25s,border-color .25s}
+.lkc .lkc-ctl [data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
+.lkc .lkc-ctl button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
+.lkc .lkc-ctl [data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
+.lkc .lkc-ctl button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
+.lkc .lkc-ctl>*,.lkc .lkc-ctl button{transition:color .25s,background-color .25s,border-color .25s}
 `;
