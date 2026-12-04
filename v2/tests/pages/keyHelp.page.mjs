@@ -51,7 +51,7 @@ try {
   await wait(page, 2500);
   s = await snap(page);
   check(s.plate && s.tabShown && s.open === true && s.ctx === 'boat', `in play, first visit: open, the boat's rows (${s.ctx}: ${s.rows})`);
-  check(s.rows === 'main jib furl tack view throttle nav bino anchor moor mark', `the rows: MAIN JIB SAILS UP TACK/GYBE VIEW THROTTLE NAV BINOCULARS ANCHOR MOOR TARGET (${s.rows})`);
+  check(s.rows === 'steer main jib furl tack view throttle nav anchor moor mark', `the rows: STEER MAIN JIB SAILS UP TACK/GYBE VIEW THROTTLE NAV ANCHOR MOOR TARGET (${s.rows})`);
   { const r = await page.evaluate(() => { const el = document.getElementById('lk-help'), tab = document.querySelector('button.lk-help-tab:not(.st)'), st = document.querySelector('button.lk-help-tab.st');
     return { title: tab?.hasAttribute('title') || st?.hasAttribute('title'), tag: /PRO/.test(el.textContent) }; });
     check(!r.title && !r.tag, `no browser title on the two buttons (the page's pill names them), no PRO tag (${JSON.stringify(r)})`);

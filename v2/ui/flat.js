@@ -506,7 +506,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   const crewOff = () => { if (B?.assists?.crewTrim) B.assists.crewTrim = false; crewByMotor = false; };   // the sheet in the player's hand: the trim is theirs
   function sliderWire(r) {
     const spec = SLIDERS.find((s) => s.id === r.dataset.sl), n = r.querySelector('.sl'); let id = null, box = null;
-    const setAt = (x) => { const f = clamp((x - box.left - 15) / Math.max(1, box.width - 30), 0, 1); if (pro?.on()) { ctl[spec.key] = spec.lo + (spec.hi - spec.lo) * f; onUse(); } };
+    const setAt = (x) => { const f = clamp((x - box.left - 15) / Math.max(1, box.width - 30), 0, 1); B.setTrim(spec.key, spec.lo + (spec.hi - spec.lo) * f); onUse(); };   // the hand's from here (the crew-trim rule: v2/sim/boat.js)
     n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; box = n.getBoundingClientRect(); try { n.setPointerCapture(e.pointerId); } catch { /* synthetic */ } setAt(e.clientX); });
     n.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.preventDefault(); setAt(e.clientX); } });
     for (const ev of ['pointerup', 'pointercancel']) n.addEventListener(ev, (e) => { if (e.pointerId === id) id = null; });
