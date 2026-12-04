@@ -36,11 +36,11 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 const wait = (page, ms) => page.waitForTimeout(ms);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-async function open(opt, q = Q) {
+async function open(opt, q = Q, init = null) {
   const ctx = await browser.newContext(opt);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED); if (init) await page.addInitScript(init);
   await page.goto(`${BASE}/${q}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
@@ -458,6 +458,40 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check((await snap()).size === 'menu', 'keys: the menu chart is the menu size (the pan is on there only)');
   check(errors.length === 0, `keys: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
+}
+// ---------------- zooming out on a first load: the far ground is in before the view gets there, faded in, no wait and no hard pop ----------------
+{
+  const zoomOut = (page) => page.evaluate(async () => {
+    const c = window.__velia.m4.ui.services.get('liveChart'), far0 = c.state.wide.far, out = { gaps: [], ev: [], far0 };
+    const t0 = performance.now(); let last = t0, stop = false;
+    const loop = (t) => { out.gaps.push(t - last); last = t; if (!stop) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    c.setView({ center: { x: 4600, z: -14050 }, mpp: 1000, animate: true, duration: 0.6 });
+    const seen = {}, mark = (k) => { if (!(k in seen)) seen[k] = Math.round(performance.now() - t0); };
+    const iv = setInterval(() => { const s = c.state; if (s.view.mpp > 50) mark('widest'); if (s.wide.drawn) mark('farDrawn'); if (s.wide.far.fade >= 1) mark('faded'); }, 8);
+    await new Promise((r) => setTimeout(r, 3500)); stop = true; clearInterval(iv);
+    const g = out.gaps.slice(2); out.seen = seen; out.over50 = g.filter((x) => x > 50).length; out.max = Math.round(Math.max(...g)); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
+    return out;
+  });
+  const a = await open({ viewport: { width: 1280, height: 720 } }, Q);
+  const reqA = []; a.page.on('response', (r) => { if (/far-sunlit|wide-phone|far-seam|north-sunlit/.test(r.url())) reqA.push(r.url().split('/').pop().split('?')[0]); });
+  await wait(a.page, 3500);   // the page is idle after its first paint: the far ground comes in by itself
+  const z = await zoomOut(a.page);
+  check(z.far0.asked && z.far0.wide && z.far0.low, `zoom out: the far ground (small copy, then full) was fetched and decoded before the zoom (${JSON.stringify(z.far0)})`);
+  check(z.seen.farDrawn != null && z.seen.farDrawn < 100, `zoom out: the far ground is on the chart within ${z.seen.farDrawn} ms of the first frame of the zoom (was about 1,200 ms after it ended)`);
+  check(z.seen.faded != null && z.seen.faded <= 1700 && z.far.fade === 1, `zoom out: the full copy has faded in by ${z.seen.faded} ms (the glide ends at ${z.seen.widest} ms)`);
+  check(z.over50 <= 2, `zoom out: no stalled frame (${z.over50} over 50 ms, longest ${z.max} ms)`);
+  await a.ctx.close();
+  // as it is asked for with no idle time first: a zoom straight after the first paint asks as it starts, both copies together
+  const b = await open({ viewport: { width: 1280, height: 720 } }, Q);
+  const z2 = await zoomOut(b.page);
+  check(z2.seen.faded != null && z2.seen.faded <= 2500 && z2.far.wide, `zoom out at once: the far ground is in and faded by ${z2.seen.faded} ms (${JSON.stringify(z2.far)})`);
+  await b.ctx.close();
+  // Save-Data keeps the small copy
+  const c = await open({ viewport: { width: 1280, height: 720 } }, Q, () => { Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true, effectiveType: '4g' }) }); });
+  const reqC = []; c.page.on('response', (r) => { if (/far-sunlit|far-tablet|wide-phone|far-seam|north-sunlit/.test(r.url())) reqC.push(r.url().split('/').pop().split('?')[0]); });
+  await wait(c.page, 3500); const z3 = await zoomOut(c.page);
+  check(z3.tier === 'lite' && z3.far.wide && !reqC.some((u) => /far-sunlit|far-tablet|far-seam/.test(u)), `zoom out on Save-Data: the small copy alone (${z3.tier}; fetched ${reqC.join(',')})`);
+  await c.ctx.close();
 }
 // ---------------- a phone: the box's layers switch ----------------
 {
