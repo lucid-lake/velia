@@ -150,13 +150,16 @@ const CSS = `
 .lkc .lkc-lsw[hidden]{display:none}
 .lkc .lkc-lsw button{position:relative;appearance:none;width:100%;height:30px;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:0 8px;margin:0;
   background:none;border:0;border-radius:10px;cursor:pointer;color:inherit;font:500 13px/1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;transition:color .18s,opacity .18s}
-.lkc .lkc-lsw button::before{content:'';flex:none;width:12px;height:12px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%;background:transparent;transition:background-color .18s}
+.lkc .lkc-lsw button::before{content:'';flex:none;width:12px;height:12px;box-sizing:border-box;
+  border:1.5px solid currentColor;border-radius:50%;background:transparent;transition:background-color .18s}
 .lkc .lkc-lsw button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .lkc .lkc-lsw button[role=radio][aria-checked=true]::before{background:radial-gradient(circle,#F7C060 0 40%,transparent 46%)}
 .lkc .lkc-lsw .lkc-tg{display:flex;flex-direction:column;margin-top:3px;padding-top:3px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent)}
 .lkc .lkc-lsw .lkc-tg[hidden]{display:none}
 .lkc .lkc-lsw .lkc-tg button::before{border-radius:3px}
-.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]::before{background:#F7C060 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.2l2.2 2.2 4.4-4.6' fill='none' stroke='%231c2340' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat}
+.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]::before{background:#F7C060
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.2l2.2 2.2 4.4-4.6' fill='none' stroke='%231c2340' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  center/10px no-repeat}
 .lkc .lkc-lsw .lkc-tg button[aria-pressed=false]{opacity:.78}
 .lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit],.lkc .lkc-lsw .lkc-tg[data-nofit]{display:none}
 .lkc[data-touch] .lkc-lsw{width:132px;padding:2px}
@@ -221,7 +224,10 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (!(el.clientHeight > 0)) return;
     const room = el.clientHeight - (parseFloat(getComputedStyle(ctx.ctl).bottom) || 0), shown = [...tg.values()].filter((b) => !b.hidden);
     tgBox.removeAttribute('data-nofit');
-    for (let i = shown.length - 1; i >= 0 && ctx.ctl.offsetHeight > room; i--) { shown[i].setAttribute('data-nofit', ''); if (i === 0) tgBox.setAttribute('data-nofit', ''); }   // no row left: the hairline goes too
+    for (let i = shown.length - 1; i >= 0 && ctx.ctl.offsetHeight > room; i--) {
+      shown[i].setAttribute('data-nofit', '');
+      if (i === 0) tgBox.setAttribute('data-nofit', '');   // no row left: the hairline goes too
+    }
   }
   function toggle(id) {
     cur[id] = !cur[id]; syncSailor();

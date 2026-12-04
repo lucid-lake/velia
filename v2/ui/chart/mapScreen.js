@@ -76,7 +76,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, onLens: (b, o) => pickLens(b, o) });   // showTessie: feature('playTessie').on; deepAt: her deep pins
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
-  const fact = null;   // the lake fact left the map (2026-12-03): nothing prints over the pins
+  const fact = null;   // the lake fact left the map: nothing prints over the pins
 
   const panelPx = () => (box ? 0 : (card()?.offsetWidth ?? 0));
   const insets = () => ({ left: panelPx(), right: 0, top: 0, bottom: 0 });
