@@ -292,6 +292,7 @@ div.lk-flat .qd.gone{opacity:0;pointer-events:none}
 /* the mark set and NAV off: the corner's glow rises once, slow and calm */
 div.lk-flat .qd.pulse{animation:lk-fl-pulse 1.8s cubic-bezier(.4,0,.6,1) 1}
 @keyframes lk-fl-pulse{0%,100%{box-shadow:var(--fl-shadow)}35%{box-shadow:var(--fl-shadow),0 0 22px rgb(255 255 255 / .55)}}
+div.lk-flat .qd.navh{box-shadow:var(--fl-shadow),0 0 16px rgb(var(--lk-amber) / .55)}   /* the first-sail line that points at NAV (ui/firstHints.js): a faint amber lamp while it is up */
 @media (prefers-reduced-motion:reduce){div.lk-flat .qd.pulse{animation:none;box-shadow:var(--fl-shadow),0 0 14px rgb(255 255 255 / .4)}}
 div.lk-flat .qd.tack::after{content:'';position:absolute;inset:0;border-radius:inherit;background:rgb(var(--lk-cream) / .18);opacity:var(--cue,0);pointer-events:none}
 div.lk-flat .dl{border-radius:50%;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -796,7 +797,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   let pulseT = null;
   const pulse = () => { const n = E?.auto; if (!n) return false; n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse'); clearTimeout(pulseT); pulseT = setTimeout(() => n.classList.remove('pulse'), 2000); return true; };
   return {
-    update, pulse,
+    update, pulse, glow(on) { const n = E?.auto; if (!n) return false; n.classList.toggle('navh', !!on); return true; },
     get el() { return el; }, get on() { return on; }, get shown() { return !!shownNow; },
     get helm() { return on && shownNow ? helm : null; }, get steering() { return helm != null; },
     take(side) { const d = pend[side]; pend[side] = 0; return d; },

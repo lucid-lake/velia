@@ -43,7 +43,6 @@ import { mountPerfRow } from './perfHud.js';
 import { mountBoatCamRow } from './boatCamRow.js';
 import { mountMusicRow } from './musicRow.js';   // Setup › Sound › music: Shuffle or By time of day (v2/audio/shuffle.js)   // Regatta R3: Setup's race level row (tiny; the race's chunk stays out)
 import { V2_NEWS } from './news.js';
-import { mountTutorials } from './tutorials.js';   // Help › Tutorials: twelve short chapters (owner 2026-11-18: "a true tutorial")
 import { mountAbout } from './aboutPage.js';   // Help › About: Contact, Support and About as one page (owner 2026-11-18)
 import { parseV2Flags } from '../engine/flags.js';   // ?livechart: the phone card drops its engraving when the live map takes its box
 import { buildGate } from '../engine/buildGate.js';   // a phone: the modes wait for every pipeline (owner 2026-11-17: "build the shaders, then present")
@@ -118,6 +117,18 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       open() { const l = book(); if (!l) return false; if (!document.getElementById('lk-logover-css')) { const st = document.createElement('style'); st.id = 'lk-logover-css'; st.textContent = 'html[data-log-over] .lk-log{z-index:calc(var(--lk-z-card) + 1)}'; document.head.appendChild(st); } H.dataset.logOver = ''; if (asTessie() && l.show) l.show('tessie'); else l.open(); clearInterval(watch); watch = setInterval(() => { if (!book()?.isOpen) setTimeout(clear, 0); }, 250); return true; },
     };
   })();
+  // the album over the menu (2026-12-03): its own chunk, fetched on the first press (ui/album.js); the same page layer as the Logbook:
+  // it opens over the card, Esc closes it back to the menu
+  const albumOver = (() => {
+    let book = null, loading = null;
+    return {
+      open() {
+        if (book) { book.open(); return true; }
+        loading ??= import('./album.js').then(({ createAlbum }) => { book = createAlbum({ onCredits: () => home.show('credits') }); book?.open(); }).catch((e) => { loading = null; console.error(e); });
+        return true;
+      },
+    };
+  })();
   const home = createHome({
     current: modes?.current ?? 'sail',
     voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
@@ -125,7 +136,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
     focus: pageFocus(),   // the page's focus stack: the card is its 'menu' layer; the map, the book, sheets and dialogs sit above it (src/ui/focusStack.js)
-    menuGo: { logbook: logOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu
+    menuGo: { logbook: logOver.open, album: albumOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu; the Album (2026-12-03) the same
     menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
     handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)
@@ -175,16 +186,11 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
-  // the settings v2 can apply now
-  const tutorials = mountTutorials(root);   // v1 keeps its Tutorials list; v2's page is the chaptered sheet
-  // the links row follows the current activity (the one lit on the card; in play, the one played): as Tessie, Keys opens her tab and
-  // Tutorial her chapter (the Logbook her page: logOver.open). Sail: as before
+  // the links row follows the current activity (the one lit on the card; in play, the one played): as Tessie, Keys opens her tab
+  // (the Logbook her page: logOver.open). Sail: as before
   root.addEventListener('click', (e) => {
-    const t = e.target?.closest?.('.lk-links > [data-go=keys], .lk-links > [data-go=tutorials]'); if (!t || !asTessie()) return;
-    setTimeout(() => {
-      if (t.dataset.go === 'keys') root.querySelector('.pg[data-page=keys] [role=tab][data-tab=tessie]')?.click();
-      else { const c = root.querySelector('.tu-c[aria-labelledby=tu-h-tessie]'); if (c) tutorials.show(+c.dataset.ch); }
-    }, 0);
+    const t = e.target?.closest?.('.lk-links > [data-go=keys]'); if (!t || !asTessie()) return;
+    setTimeout(() => root.querySelector('.pg[data-page=keys] [role=tab][data-tab=tessie]')?.click(), 0);
   });
   mountAbout(root, { versionLine: V2_NEWS.versionLine });
   // owner 2026-11-19: About has no classic link and no loading report link (the no-WebGPU page, v2/start.js, still links /classic/; ?loadreport=1 and the long press still open the report)
@@ -202,7 +208,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   addEventListener('lk-pro', (e) => { if (!urlPro) settings.set('proMode', !!e.detail?.pro); });
 
   return {
-    home, soon, setup, phoneCard, tutorials,
+    home, soon, setup, phoneCard,
     // the birthplaces' service is up (main.js): the card's pins and the voyage line's place
     mountBirthplaces(service) {
       const row = () => service.list().find((x) => x.id === (service.current ?? service.chosen));

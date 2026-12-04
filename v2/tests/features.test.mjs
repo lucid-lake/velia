@@ -40,15 +40,15 @@ test('the six devices: every feature\'s tier', () => {
 
 // step 3: the behaviours
 const WANT_B = {
-  //                deskTrim binoculars deskEnter quietSkipper shoreSpray pipelineDeferral levelRetry fingerTargets tessie ospreyDive buildAllFirst teaHouse islandGranite fleetDetail chartGround arrival tessieArt
-  ipadTrackpad:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'on', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'on', 'full', 'full', 'on'],
-  touchLaptop:     ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'on', 'full', 'full', 'on'],
-  smallDesktop:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'off', 'full', 'full', 'on'],
-  iphoneTurned:    ['off', 'off', 'off', 'off', 'full', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'off', 'none', 'none', 'on'],
-  androidSideways: ['off', 'off', 'off', 'off', 'lite', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'off', 'none', 'none', 'on'],
-  desktop:         ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'off', 'full', 'full', 'on'],
+  //                deskTrim binoculars deskEnter quietSkipper shoreSpray pipelineDeferral levelRetry fingerTargets tessie ospreyDive buildAllFirst teaHouse islandGranite fleetDetail chartGround arrival
+  ipadTrackpad:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'on', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on'],
+  touchLaptop:     ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on'],
+  smallDesktop:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on'],
+  iphoneTurned:    ['off', 'off', 'off', 'off', 'full', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on'],
+  androidSideways: ['off', 'off', 'off', 'off', 'lite', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on'],
+  desktop:         ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on'],
 };
-const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'islandGranite', 'fleetDetail', 'chartGround', 'arrival', 'tessieArt', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx', 'sailOut'];
+const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'islandGranite', 'fleetDetail', 'chartGround', 'arrival', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx', 'sailOut'];
 
 test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, the quiet skipper, the shore, the load)', () => {
   for (const [dev, want] of Object.entries(WANT_B)) {

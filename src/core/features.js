@@ -86,7 +86,7 @@ export const POLICIES = Object.freeze({
     tier: (p) => (p.form === 'phone' ? 'on' : 'off') },
   // owner, 2026-11-21: the loading page tells a phone to add Velia to the Home Screen or use a computer (v2/ui/loadWords.js)
   loadStillFireworks: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat alone',
+    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat and Emerald Bay only',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   loadPhoneAdvice: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'the loading page\'s advice on a phone: Add to Home Screen, or a computer for the best performance and every feature',
@@ -119,11 +119,6 @@ export const POLICIES = Object.freeze({
   tessieTouch: { fixed: false, axes: 'input', aliases: '?touch=1 (on), ?touch=0 (off)',
     why: 'play as Tessie\'s thumbstick, Lunge and Dive buttons on a touch or mixed input (a tablet, a touch laptop); keys only: the keys',
     tier: (p, c, m, decide) => (decide('playTessie') !== 'on' ? 'off' : c.flags.touch === '1' ? 'on' : c.flags.touch === '0' ? 'off' : p.input === 'keys' ? 'off' : 'on') },
-  // her engraved mark in Help › Tutorials (v2/ui/tutorials.js): tessieMark.js is her code, so a phone never fetches it (the chapter keeps
-  // its photo and words); a capture keeps the drawing (it is a picture, not her model)
-  tessieArt: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'Tessie\'s engraved chart mark in the Tutorials chapter on a desktop or a tablet (her tessieMark.js chunk); a phone never fetches her code',
-    tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   // --- Fannette Island's tea house (owner, 2026-11-18: "build it, desktop only"): its mesh is a separate chunk,
   // fetched and built only when this is on; a phone never fetches it (and draws no ruin: main.js hides it where no tea house replaces it) ---
   teaHouse: { fixed: true, axes: 'form', aliases: '?teahouse=0 (off), ?profile=form:phone',

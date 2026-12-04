@@ -1,12 +1,12 @@
 // No desktop words on a phone (fix/v2-phone-desktop-text; owner 2026-11-15: "I feel we are showing lots of desktop version info on the
 // phone"; "binoculars is not needed for phone"; "I need the enter mode gone"). Behaviour of the pure parts: the hand, the keyless labels,
-// the phone's Controls page, the touch words of What's new and Tutorials, Setup's plain quality line.
+// the phone's Controls page, the touch words of What's new, Setup's plain quality line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handOf, keyless, HAND_CSS, hand } from '../../src/ui/hand.js';
 import { keysPageHtml, TOUCH_ROWS } from '../../src/ui/keysContent.js';
 import { NEWS } from '../ui/news.js';   // v2's What's new (its releases on top of v1's)
-import { TUTORIALS, TUTORIALS_TOUCH, byHand } from '../../src/ui/homePages.js';
+import { byHand } from '../../src/ui/homePages.js';
 import { qualityStatus, QUALITY_WORDS } from '../ui/setup.js';
 import { FAIL_LINE } from '../ui/loading.js';
 
@@ -42,14 +42,13 @@ test('the phone\'s Controls page: the touch rows alone, no tab, no cap, no pad l
   assert.deepEqual([...k.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['keys', 'boat', 'hand', 'pro']);
 });
 
-test('What\'s new and Tutorials: every line that names a key has a finger\'s words, which name none', () => {
+test('What\'s new: every line that names a key has a finger\'s words, which name none', () => {
   const KEYED = /\b(press|Space|Esc|Hold H)\b|^[A-Z] opens/;
   for (const n of NEWS) {
     if (KEYED.test(n.text)) { assert.ok(n.touchText, `touchText for "${n.text}"`); assert.doesNotMatch(n.touchText, KEYED); }
     if (KEYED.test(n.see)) { assert.ok(n.touchSee, `touchSee for "${n.see}"`); assert.doesNotMatch(n.touchSee, KEYED); }
     if (/Binoculars/.test(n.text)) assert.doesNotMatch(n.touchText ?? '', /Binoculars/, 'a phone has no binoculars');
   }
-  for (const [w, , d] of TUTORIALS) if (KEYED.test(d)) { assert.ok(TUTORIALS_TOUCH[w], w); assert.doesNotMatch(TUTORIALS_TOUCH[w].join(' '), KEYED); }
   assert.equal(byHand('Keys', 'Controls'), '<span class="hk-k">Keys</span><span class="hk-t">Controls</span>');
 });
 

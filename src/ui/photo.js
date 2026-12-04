@@ -18,6 +18,23 @@ export function photoName(place, hourOfDay) {
   return `velia-${slug ? `${slug}-` : ''}${String(hh).padStart(2, '0')}-${String(mm).padStart(2, '0')}.png`;
 }
 
+// The save, shared with the Album's wallpaper buttons (v2/ui/album.js): the share sheet first when asked and the device can share this file,
+// else a download through a link. The blob must be in hand (Safari wants share() inside the tap's user activation).
+// → { how: 'share' | 'download' }; a dismissed share sheet counts as shared (the player chose to cancel).
+export async function saveFile(blob, name, { share = false, doc = globalThis.document, nav = globalThis.navigator } = {}) {
+  if (share && typeof File === 'function' && nav?.canShare && nav?.share) {
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    try {
+      if (nav.canShare({ files: [file] })) { await nav.share({ files: [file] }); return { how: 'share' }; }
+    } catch (e) { if (e?.name === 'AbortError') return { how: 'share' }; /* else: the download below */ }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = doc.createElement('a'); a.href = url; a.download = name; a.style.display = 'none';
+  doc.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return { how: 'download' };
+}
+
 const frames = (n) => new Promise((ok) => { const step = (k) => (k <= 0 ? ok() : requestAnimationFrame(() => step(k - 1))); step(n); });
 
 // afterFrame(fn): fn(canvas) right after the next frame is drawn (src/core/loop.js); share: try the share sheet first
@@ -41,18 +58,8 @@ export async function takePhoto({ afterFrame, canvas: scene = null, name = 'veli
     if (!copy) return null;
     const blob = await new Promise((ok) => copy.toBlob(ok, 'image/png'));
     if (!blob) return null;
-    const out = { name, w: copy.width, h: copy.height, how: 'download' };
-    if (share && typeof File === 'function' && nav?.canShare && nav?.share) {
-      const file = new File([blob], name, { type: 'image/png' });
-      try {
-        if (nav.canShare({ files: [file] })) { await nav.share({ files: [file] }); return { ...out, how: 'share' }; }
-      } catch (e) { if (e?.name === 'AbortError') return { ...out, how: 'share' }; /* else: the download below */ }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = doc.createElement('a'); a.href = url; a.download = name; a.style.display = 'none';
-    doc.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return out;
+    const saved = await saveFile(blob, name, { share, doc, nav });
+    return { name, w: copy.width, h: copy.height, how: saved.how };
   } finally {
     setTimeout(() => H.classList.remove('lk-photo'), PHOTO.holdMs);
   }

@@ -20,7 +20,7 @@ import { installLoadWords } from './loadWords.js';   // a phone's advice lines i
 import { lineFor, viewLine, createCaption, createViewCycle, viewFraction, viewNext, VIEW_WEIGHTS } from './loadLines.js';   // the caption's honest lines (the real stage, live counts) and the bar's measured weights
 import { lmFacts } from '../engine/loadMarks.js';
 import { feature } from '../../src/core/features.js';
-import { installLoadStills } from './loadStills.js';   // one still per load, a new one each visit; a slow load rotates the rest   // the load report (?loadreport=1, a long press on the bar or the version, Setup › Screen)
+import { installLoadStills } from './loadStills.js';   // one still per load: a start's signature, any still on a session's first load; a slow first load rotates the rest   // the load report (?loadreport=1, a long press on the bar or the version, Setup › Screen)
 
 // the load's marks start here (engine/loadMarks.js): the page's first module; the recorder only with ?loadreport=1
 if (typeof document !== 'undefined') installLoadReportDoor();
@@ -54,8 +54,7 @@ if (root) {
   const reel = off ? null : installNoReel({ root });   // a first visit and a returning one alike: no staged minute in v2
   const L = installLoading({ gate: frontGate({ flags: FLAGS, webdriver, resumeAt, now: Date.now() }), home: true, prefetch: false, stageLines: false, reel });
   if (!off) {
-    let store = null; try { store = localStorage; } catch { /* blocked: no next still */ }
-    installLoadStills({ root, store, fireworks: feature('loadStillFireworks').on, automated: webdriver,
+    installLoadStills({ root, fireworks: feature('loadStillFireworks').on, automated: webdriver,
       reducedMotion: !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches });
   }
   // the voyage bar's motion (loadBar.js: compositor-driven, a creep between the real milestones): the boot's stages and

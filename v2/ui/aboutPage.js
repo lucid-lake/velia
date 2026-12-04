@@ -1,5 +1,5 @@
 // Help › About on v2: Contact, Support and About in one page (owner, 2026-11-18: "Contact, Support and About should be consolidated
-// into one page — About must be kept — and rewrite the content to be well designed"). The Help nav reads Tutorials · Keys · Setup ·
+// into one page — About must be kept — and rewrite the content to be well designed"). The Help nav reads Keys · Setup ·
 // What's new · Credits · About. v1 (/classic/) keeps its three pages (src/ui/homePages.js): this rebuilds only v2's About and takes
 // Contact and Support off v2's card, as setup.js already shape v2's pages after src/ui/home.js builds them.
 //   ABOUT                     the page's words (one source for the tests and)
@@ -25,7 +25,7 @@ export const ABOUT = Object.freeze({
   privacyLine: 'Velia counts anonymous plays to improve the game. No cookies, no personal data.',
   news: 'What’s new',
 });
-const GONE = ['contact', 'support'];   // the pages About now holds (v2's card only)
+const KEPT = ['keys', 'settings', 'news', 'credits', 'about'];   // v2's Help nav; every other page of v1's list is gone from v2's card (Contact and Support live in About; v1 keeps its list)
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ic = (paths) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -96,9 +96,10 @@ export function mountAbout(root, { versionLine = '', doc = globalThis.document }
   const vl = versionLine || about.querySelector('.stamp-b')?.textContent || '';
   if (!doc.getElementById('lk-about-css')) { const st = doc.createElement('style'); st.id = 'lk-about-css'; st.textContent = ABOUT_CSS; doc.head.appendChild(st); }
   about.innerHTML = aboutHtml({ mark, playtest, versionLine: vl });
-  // Contact and Support leave v2's sheet: their nav rows and pages; Send feedback steps back to About
-  for (const k of GONE) for (const n of root.querySelectorAll(`.hnav .hn[data-go=${k}], .pg[data-page=${k}]`)) n.remove();
+  // the pages v2 does not keep leave its sheet: their nav rows and pages; Send feedback steps back to About
+  const gone = [...root.querySelectorAll('.hnav .hn')].map((n) => n.dataset.go).filter((k) => !KEPT.includes(k));
+  for (const k of gone) for (const n of root.querySelectorAll(`.hnav .hn[data-go=${k}], .pg[data-page=${k}]`)) n.remove();
   const back = root.querySelector('.pg[data-page=feedback] .pg-back');
   if (back) { back.dataset.go = 'about'; const t = [...back.childNodes].find((n) => n.nodeType === 3); if (t) t.textContent = 'About'; }
-  return { el: about, removed: GONE };
+  return { el: about, removed: gone };
 }

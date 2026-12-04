@@ -86,6 +86,8 @@ import { TEA_HOUSE } from '../sim/teaHouse.js';   // the tea house's spot and na
 import { setTouchLine } from '../../src/ui/controlsHint.js';   // a phone's flat controls in place of the 3D cockpit (C, owner 2026-11-16)
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';   // a phone's quiet skipper (owner 2026-11-16)
 import { createLeanSkipper, textKind, helmLineAsk } from './leanSkipper.js';
+import { touchHand } from '../../src/ui/hand.js';
+import { createFirstHints, FIRST, KIND as FIRST_KIND, h2Line, h3Line } from './firstHints.js';   // the first sail's NAV and irons lines
 export const HELM_LINE = 'That\u2019s her ahead \u2014 the Halcyon. You\u2019re at her helm.';   // the two-boats cue's once-ever line (leanSkipper.js 'tip.helm.halcyon')   // the lean skipper (owner 2026-11-17): MUST at once, a tip once ever, no chatter, one line per 20 s
 import { PILOT_SAY, navForPoint, LATER_LINE } from './autopilot.js';
 import { MARINA_ROUTE } from '../sim/sailOut.js';   // Lakeside Marina's mouth (Sail here home)
@@ -165,6 +167,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the first sail's intro is due (v2/ui/firstSail.js: Sail, welcomed, not yet said; never on a ?filmui=1 film, which builds no first sail)
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
+  const firstHints = createFirstHints();
+  services.provide('firstHints', firstHints);   // the page tests read its clocks
+  let firstAskAt = 2, navGlowFrom = -1, navGlowUntil = -1;   // s until the NAV and irons lines are next offered; the clock (t) NAV's lamp is lit from and until
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
   services.provide('lean', lean);
   const hint = createControlsHint({ services, state: () => phys.state, once, skills, words, proKeys: () => pro, pilot: () => B.assists?.pilot !== false, voice, phoneQuiet: lean,
@@ -821,6 +826,23 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;
+      {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
+        const st = phys.state, pl = services.get('pilot'), touchH = touchHand();
+        const want = firstHints.step(dt, { sailing: sailing(), race: !!world.raceOn?.(), pilot: !!pl?.engaged || !!world.sailOut?.()?.running || !!world.sailHome?.()?.running,
+          steering: helmHeld || !!hands?.steer, open: !sea?.inBasin && !sea?.berthed, mark: !!world.sailMark?.()?.mark,
+          wind: { s: st, engine: !!sea?.engine?.on, aground: !!sea?.aground, held: !!B.driven } });
+        if ((firstAskAt -= dt) <= 0) {
+          firstAskAt = 2;   // asked every 2 s: the lean skipper's TIP rule places each line and remembers it, so asking costs nothing
+          if (want.irons) hint.flash?.(h3Line({ touch: touchH }), { secs: 6, kind: FIRST_KIND.irons });
+          if (want.nav && !lean.state.seen.includes(FIRST_KIND.nav)) {
+            hint.flash?.(h2Line({ touch: touchH }), { secs: 8, kind: FIRST_KIND.nav });
+            if (lean.state.seen.includes(FIRST_KIND.nav)) { navGlowFrom = t; navGlowUntil = t + FIRST.glowS; }   // said: NAV glows faintly while the line is up
+          }
+        }
+        const glow = t < navGlowUntil && (t - navGlowFrom < 0.5 || hint.current === 'flash') && !pl?.engaged && !world.sailMark?.()?.mark;   // the row shows the flash a frame after it is asked
+        if (!glow && navGlowUntil > 0) navGlowUntil = -1;
+        apHead?.glow?.(glow); flat?.glow?.(glow);
+      }
       // steady hands (ui/steadyHands.js): the let-go heading hold as the profile, its choice and Pro say; AUTO keeps its own while on,
       // a race its aids
       if (!world.race?.() && !pilot?.engaged && !points.active) { const sh = steadyOn({ profile: settings?.get?.('profile') ?? 'new', pro, choice: steadyChoice(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
