@@ -97,6 +97,8 @@ crew's furl) and REEF, PRO and its four sliders (the traveller, the jib lead, th
 mark, the bottom strip and H, the instruments' raised views, C and the bar's Boat | Helm, 1–4 and the bar's wind picker
 (`WindField.setLevel`, blown in over 25 s). A phone held sideways gets the phone bake and v1's thumb-slide steering zone.
 
+**Photobook downloads:** the buttons save the full files from the wallpaper host named at build by `VITE_WALLPAPER_BASE` (no trailing slash); until it is set they save the 1920 file the page ships. `node tools/stills/wallpaper_host.mjs <dir>` lists the files the host must hold (3840 x 2160 for each picture, 1290 x 2796 where a row has `phoneFile`) and which a folder lacks; `--cors` prints the bucket's CORS rules (`tools/stills/wallpaper-host-cors.json`: GET and HEAD for the site's origin). A touch device fetches the file into a blob so the share sheet can save it inside the tap, and a desktop does the same for a file on another host: both need those rules. A host with none still works, as the button then opens the file in a new tab. Set `phoneFile` on a row only after its portrait file is on the host.
+
 **Budgets (2026-11-13, M5 Pro, headless Chrome, 2560 × 1600, live page, `?gputime=1&gov=0`):** the cockpit's GPU cost,
 interleaved A/B in one page (shown | hidden every 2 s, 3 windows each, per-frame totals): +0.13 ms total, +0.05 ms in the scene
 pass (its 146 draws cost about what the world it hides would have). Worst frame while the cockpit folds and rises and the view

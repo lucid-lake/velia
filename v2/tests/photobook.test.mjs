@@ -101,3 +101,10 @@ test('each print keeps its own small tilt, the same every time', async () => {
   assert.ok(poses.every((p) => Math.abs(p.tilt) <= PHOTOBOOK.maxTilt && PHOTOBOOK.maxTilt <= 1.5 && Math.abs(p.dy) <= 5));
   assert.ok(new Set(poses.map((p) => p.tilt)).size > 1, 'not one tilt for all');
 });
+
+test('the wallpaper host\'s CORS rules let the site read the files (GET and HEAD, the public origin, no wildcard origin)', () => {
+  const rules = JSON.parse(readFileSync(resolve(ROOT, 'tools/stills/wallpaper-host-cors.json'), 'utf8'));
+  assert.equal(rules.length, 1);
+  assert.deepEqual(rules[0].AllowedMethods, ['GET', 'HEAD']);
+  assert.ok(rules[0].AllowedOrigins.includes('https://velia.lucidlakelabs.com') && !rules[0].AllowedOrigins.includes('*'));
+});
