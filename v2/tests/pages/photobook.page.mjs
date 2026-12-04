@@ -102,8 +102,17 @@ try {
     check(s.form === 'one' && s.tabs.length === 2 && s.mounts.length === 1 && s.prints[0]?.h >= 230, `phone: the Photobook is one large print a page (${s.form}; ${s.mounts}; ${s.prints.map((p) => `${p.w}x${p.h}`)})`);
     check(s.book && s.book[0] >= 0 && s.book[2] <= 844 && s.book[3] <= 390 && s.book[2] - s.book[0] > 780, `phone: the book fills the screen (${s.book?.map(Math.round)})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-phone.png` });
+    const swipe = (sel, dx, dy = 0) => page.evaluate(([q, x, y]) => { const n = document.querySelector(q), mk = (type, cx, cy) => { const t = new Touch({ identifier: 1, target: n, clientX: cx, clientY: cy }); n.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); }; mk('touchstart', 400, 200); mk('touchend', 400 + x, 200 + y); }, [sel, dx, dy]);
+    await swipe('.lk-photobook .lb-spread', -120); await wait(500);
+    s = await st(page); check(s.mounts.join() === 'tessie', `phone: a swipe left turns to the next page (${s.mounts})`);
+    await swipe('.lk-photobook .lb-spread', 20, 150); await wait(300);
+    s = await st(page); check(s.mounts.join() === 'tessie', `phone: a vertical drag turns nothing (${s.mounts})`);
+    await swipe('.lk-photobook .lb-spread', 120); await wait(500);
+    s = await st(page); check(s.mounts.join() === 'emerald', `phone: a swipe right turns back (${s.mounts})`);
     await page.tap('.lk-photobook [data-pic=emerald]'); await wait(500);
     s = await st(page); check(s.full && s.pills.length === 1 && s.pills[0][0] === 'desktop', `phone: a still with no phone file shows the Desktop pill only (${JSON.stringify(s.pills)})`);
+    await swipe('.lk-photobook .pb-full', -120); await wait(500);
+    s = await st(page); check(/tessie/.test(s.shown), `phone: a swipe left in the full-screen view shows the next picture (${s.shown})`);
     check(errors.length === 0, `phone: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

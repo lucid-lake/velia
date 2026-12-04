@@ -377,10 +377,18 @@ export function createPhotobook({
   });
   bookEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   full.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-  // a swipe through the pictures on a touch device
-  let sx = null;
-  full.addEventListener('touchstart', (e) => { sx = e.touches?.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-  full.addEventListener('touchend', (e) => { if (sx == null) return; const dx = (e.changedTouches?.[0]?.clientX ?? sx) - sx; sx = null; if (Math.abs(dx) > 48) turn(dx < 0 ? 1 : -1); }, { passive: true });
+  // a swipe on a touch device: through the pictures full screen, through the pages in the book (a swipe left is the next one)
+  const swipe = (node, turnBy) => {
+    let sx = null, sy = null;
+    node.addEventListener('touchstart', (e) => { const t = e.touches?.length === 1 ? e.touches[0] : null; sx = t ? t.clientX : null; sy = t ? t.clientY : null; }, { passive: true });
+    node.addEventListener('touchend', (e) => {
+      if (sx == null) return;
+      const t = e.changedTouches?.[0], dx = (t?.clientX ?? sx) - sx, dy = (t?.clientY ?? sy) - sy; sx = null;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(dy)) turnBy(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  };
+  swipe(full, turn);
+  swipe(spread, step);
 
   const AS_ARROW = { KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' };
   const focusables = () => [...(el.hasAttribute('data-full') ? full : bookEl).querySelectorAll('.pb-mount,.lb-pv:not([aria-disabled=true]),.lb-close,.pb-cred,.pb-pill,.pb-nav:not([hidden]),.pb-x')];
