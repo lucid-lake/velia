@@ -2,7 +2,7 @@
 //   - Zephyr Cove's buoy field (the moored fleet's empty balls, laid in the world's ball registry): sailing at 3 m/s, 30 m from a free
 //     ball, no MOOR lamp asks for a press and the crew's module is not loaded; M loads it, the crew drops the sails, slows her and picks
 //     the ball up: moored, MOOR lit; M again lets go
-//   - 340 m off the field M names the nearest free ball by distance and bearing; in the open lake far from any, "No free ball in sight"
+//   - about 390 m off the field M names the nearest free ball by distance and bearing; in the open lake far from any, "No free ball in sight"
 //   - Lakeside Marina: slow by a pier, MOOR (the switch) has the crew lay her alongside and make the lines fast
 //   - a phone (844 × 390, touch): the flat controls' MOOR pill is always there, as the anchor's; a tap on it by the field moors her
 // --shots <dir>: the skipper's line on a far press, the boat moored at Zephyr Cove from a sailing-speed press, the phone's controls.
@@ -19,8 +19,8 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 // a free ball in Zephyr Cove's field (v2/assets/towns/moored.json, an empty ball) and a start 28 m south of it, heading for it; a start
-// 340 m south of it (the field in sight, out of the crew's reach)
-const BALL = [12904.25, -6088.75], ZEPHYR = 'start=12904,-6056&heading=0&windspeed=3&winddir=200', OFF_ZEPHYR = 'start=12904,-5750&heading=0&windspeed=3&winddir=200';
+// about 390 m west of the field (in sight, out of the crew's reach)
+const BALL = [12904.25, -6088.75], ZEPHYR = 'start=12904,-6056&heading=0&windspeed=3&winddir=200', OFF_ZEPHYR = 'start=12500,-6100&heading=90&windspeed=3&winddir=200';
 const until = (page, fn, ms, arg) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 

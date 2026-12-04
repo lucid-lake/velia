@@ -26,9 +26,9 @@ export const SENSE = Object.freeze({
   ballR: 0.4,            // m: a ball as an obstacle
   closerK: 0.6, closerFromM: 15,   // a free ball under closerK of her ball's distance (hers still over closerFromM off): she goes for it
   offM: 12,              // m off her planned way: she plans again from there
-  // the anchor: the crew's scope by the wind (kn at or over → scope), never under minScope; the keel's water; a drop-off looked for within
-  // dropDeg of downwind; the nearest good depth searched round her on rays every rayDeg, stepM apart, out to searchM, goodDepth at the spot
-  scopeByKn: Object.freeze([[15, 5], [10, 4], [0, 3]]), minScope: 3, keelM: 2.1, dropDeg: 60,
+  // the anchor: the crew's scope by the wind (kn at or over → scope), never under minScope; the keel's water; a drop-off (dropM deeper)
+  // looked for within dropDeg of downwind; the nearest good depth searched round her on rays every rayDeg, stepM apart, out to searchM, goodDepth at the spot
+  scopeByKn: Object.freeze([[15, 5], [10, 4], [0, 3]]), minScope: 3, keelM: 2.1, dropM: 8, dropDeg: 60,
   rayDeg: 15, rayStepM: 20, searchM: 1500, goodDepth: Object.freeze([4, 12]), spotRingM: 30,
 });
 const KN = 0.5144;
@@ -106,7 +106,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     }
     if (seen.length) {
       const b = seen[0].ball, w = windKn(s);
-      const how = (s.sog ?? 0) > 2.5 ? 'bear away for it' : w >= 15 ? 'reach down to it' : 'steer for it';
+      const how = w < 4 ? 'motor over to it' : (s.sog ?? 0) > 2.5 ? 'steer for it and I’ll take her way off there' : w >= 15 ? 'steer for it, she’ll want slowing early' : 'steer for it';
       say('moorFar', `Nearest free ball ${where(s, b.x, b.z)}: ${how}, then Moor again`);
       return 'far';
     }
@@ -169,13 +169,13 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     const want = K.scopeByKn.find(([kn]) => w >= kn)[1], scope = Math.max(K.minScope, Math.min(want, AN.rodeM / (d + AN.bowY)));
     const rode = Math.min(AN.rodeM, scope * (d + AN.bowY)), h = d + AN.bowY, R = Math.sqrt(Math.max(0, rode * rode - h * h)) + HULL.loa;
     // her swing: the shore on 16 bearings at half and all of it (the wind may swing her any way); a drop-off where she lies, downwind
-    // (within 60° of it): water there deeper than the chain holds at minScope, so a drag would take her off into the deep
+    // (within dropDeg of it): dropM deeper than at the bow and deeper than the chain holds at minScope, so a drag takes her off into the deep
     const down = (s.trueWind?.speed ?? 0) > 1 ? s.heading + (s.trueWind?.angle ?? 0) + Math.PI : null;
     let shoreAt = Infinity, steep = false;
     for (let k = 0; k < 16; k++) for (const f of [0.5, 1]) {
       const a = k * Math.PI / 8, px = bx + Math.sin(a) * R * f, pz = bz - Math.cos(a) * R * f, q = depthAt(px, pz);
       if (q < K.keelM) { let e = 0; while (e < R * f && depthAt(bx + Math.sin(a) * e, bz - Math.cos(a) * e) >= K.keelM) e += 2; shoreAt = Math.min(shoreAt, e); }   // the edge along that bearing
-      else if (q > deepest() && (down == null || Math.abs(Math.atan2(Math.sin(a - down), Math.cos(a - down))) <= K.dropDeg * DEG)) steep = true;
+      else if (q > Math.max(deepest(), d + K.dropM) && (down == null || Math.abs(Math.atan2(Math.sin(a - down), Math.cos(a - down))) <= K.dropDeg * DEG)) steep = true;
     }
     const chain = `${Math.round(rode)} m of chain`;
     if (shoreAt < Infinity) return { ok: false, why: 'shore', id: 'anchorRoom', line: `Too close to shore to swing on ${chain}. Move ${Math.ceil((R - shoreAt + 5) / 10) * 10} m out and try again` };

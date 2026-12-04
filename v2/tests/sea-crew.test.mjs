@@ -83,7 +83,7 @@ test('every start: a press from the start names the nearest free ball in sight b
     const r = sea.actions.lines(), q = said.at(-1);
     if (id === 'sand-harbor') { assert.equal(r, 'none', id); assert.equal(q.d, 'No free ball in sight'); continue; }
     assert.equal(r, 'far', `${id}: ${q?.d}`);
-    assert.match(q.d, /^Nearest free ball (\d+ m|\d\.\d km) (ahead|astern|to (port|starboard)|off the (port|starboard) (bow|quarter)): (steer for it|bear away for it|reach down to it), then Moor again$/, q.d);
+    assert.match(q.d, /^Nearest free ball (\d+ m|\d\.\d km) (ahead|astern|to (port|starboard)|off the (port|starboard) (bow|quarter)): (motor over to it|steer for it|steer for it and I’ll take her way off there|steer for it, she’ll want slowing early), then Moor again$/, q.d);
     assert.ok(sea.crew.lastLook.nearest > SENSE.bringM && sea.crew.lastLook.nearest <= SENSE.sightM, `${id}: ${sea.crew.lastLook.nearest.toFixed(0)} m`);
   }
 });
@@ -131,6 +131,12 @@ test('ANCHOR looks at the bottom: a good spot lets go with the scope by the dept
     const { sea, said } = boat({ x: 0, z: 0, heading: 0, speed: 0, world: none, depth: (x) => shelf(x) });
     assert.equal(sea.actions.anchor(), 'deep');
     assert.equal(said.find((q) => q.id === 'anchorDeep').d, 'Too deep to anchor here (85 m). Try nearer shore: 9.0 m 440 m to starboard');   // the first point with 30 m of good water round it
+  }
+  {
+    const ledge = (x) => (x < -20 ? 40 : 8);   // a ledge: 40 m of water from 20 m west, downwind (the wind from the east)
+    const { sea, said } = boat({ x: 0, z: 0, heading: 0, speed: 0, from: 90, world: none, depth: (x) => ledge(x) });
+    assert.equal(sea.actions.anchor(), 'steep');
+    assert.match(said.find((q) => q.id === 'anchorSteep').d, /^The bottom drops away here: she would drag off into the deep\. Try: 8\.0 m \d+ m /);
   }
   {
     const shore = (x) => (x > 25 ? 0 : 7);   // the beach 25 m east
