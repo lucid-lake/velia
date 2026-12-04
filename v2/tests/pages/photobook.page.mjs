@@ -102,7 +102,14 @@ try {
     check(s.form === 'one' && s.tabs.length === 2 && s.mounts.length === 1 && s.prints[0]?.h >= 230, `phone: the Photobook is one large print a page (${s.form}; ${s.mounts}; ${s.prints.map((p) => `${p.w}x${p.h}`)})`);
     check(s.book && s.book[0] >= 0 && s.book[2] <= 844 && s.book[3] <= 390 && s.book[2] - s.book[0] > 780, `phone: the book fills the screen (${s.book?.map(Math.round)})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-phone.png` });
-    const swipe = (sel, dx, dy = 0) => page.evaluate(([q, x, y]) => { const n = document.querySelector(q), mk = (type, cx, cy) => { const t = new Touch({ identifier: 1, target: n, clientX: cx, clientY: cy }); n.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); }; mk('touchstart', 400, 200); mk('touchend', 400 + x, 200 + y); }, [sel, dx, dy]);
+    const swipe = (sel, dx, dy = 0) => page.evaluate(([q, x, y]) => {   // one finger down at (400, 200), up at (400 + x, 200 + y)
+      const n = document.querySelector(q);
+      const send = (type, cx, cy) => {
+        const t = new Touch({ identifier: 1, target: n, clientX: cx, clientY: cy });
+        n.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+      };
+      send('touchstart', 400, 200); send('touchend', 400 + x, 200 + y);
+    }, [sel, dx, dy]);
     await swipe('.lk-photobook .lb-spread', -120); await wait(500);
     s = await st(page); check(s.mounts.join() === 'tessie', `phone: a swipe left turns to the next page (${s.mounts})`);
     await swipe('.lk-photobook .lb-spread', 20, 150); await wait(300);
