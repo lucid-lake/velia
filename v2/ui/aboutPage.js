@@ -46,9 +46,9 @@ export function aboutHtml({ mark = '', playtest = false, versionLine = '' } = {}
 }
 
 const ABOUT_CSS = `
-#lk-load[data-pg=about] .lk-card,#lk-load[data-pg=feedback] .lk-card{width:min(calc(var(--cw) + var(--hnw) + var(--F) * 8),calc(100vw - 2 * clamp(24px,5vw,84px)))}
+#lk-load[data-pg=about] .lk-card,#lk-load[data-pg=feedback] .lk-card{width:min(calc(var(--cw) + var(--hnw) + var(--F) * 4),calc(100vw - 2 * clamp(24px,5vw,84px)))}
 #lk-load .pg[data-page=about] .kofib .pbtn{white-space:nowrap}
-#lk-load .pg[data-page=about] .ab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'v v' 't s' 't p' 'st st';column-gap:1.6em;row-gap:.45em}
+#lk-load .pg[data-page=about] .ab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'v v' 't s' 't p' 'st st';column-gap:1.6em;row-gap:.15em}
 #lk-load .pg[data-page=about] .ab > .tp,#lk-load .pg[data-page=about] .ab > .tp[hidden]{display:contents}
 #lk-load .pg[data-page=about] .tabs{display:none}
 #lk-load .pg[data-page=about] .stamp-b{grid-area:st}
@@ -57,7 +57,7 @@ const ABOUT_CSS = `
 #lk-load .pg[data-page=about] .ab-s{min-width:0}
 #lk-load .pg[data-page=about] .ab-v{grid-area:v}
 #lk-load .pg[data-page=about] .ab-p{grid-area:p}
-#lk-load .pg[data-page=about] .ab-v{display:flex;align-items:center;gap:1em;padding-bottom:.45em;border-bottom:1px solid rgb(var(--lk-cream) / .22)}
+#lk-load .pg[data-page=about] .ab-v{display:flex;align-items:center;gap:1em;padding-bottom:.3em;border-bottom:1px solid rgb(var(--lk-cream) / .22)}
 #lk-load .pg[data-page=about] .ab-mk{flex:none;width:3.2em;color:var(--navy)}
 #lk-load .pg[data-page=about] .ab-mk svg{display:block;width:100%;height:auto}
 #lk-load .pg[data-page=about] .ab-lead{font-family:'Velia Sub A',var(--lk-font);font-size:1.12em;line-height:1.4;margin:0 0 .25em}

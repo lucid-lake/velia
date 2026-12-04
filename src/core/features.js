@@ -134,16 +134,16 @@ export const POLICIES = Object.freeze({
   chartGlass: { fixed: true, axes: 'form', aliases: '?profile=form:phone (opaque)',
     why: 'the in-game menu map as glass (90 % over the live lake, blur 14 px) on a desktop and a tablet; opaque with the lake paused on a phone',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
-  // Setup over the live scene: a change shows at once. A desktop and a tablet take the chart away while Setup is open and show the
-  // lake behind the card, the camera turned so the boat sits in what the card leaves; a phone's Setup card fills the screen, so the
-  // lake stays paused under it (no frame drawn, as the menu)
+  // pages over the live scene (v2/ui/lakePage.js): a change shows at once. A desktop and a tablet take the chart away while a Help page
+  // (Setup, Keys, What's new, Credits, About) or a book (the Photobook, the Logbook) is open and show the lake beside it, the camera turned
+  // so the boat sits in what the page leaves; a phone's pages fill the screen, so the lake stays paused under them (no frame drawn, as the menu)
   // the map moves while the pointer rests at its edge (v2/ui/chart/edgePan.js): it needs a hovering pointer, so a desktop with a mouse
   // or a trackpad (a touch laptop too); a finger has no hover, and a tablet's map takes a finger's targets (fingerTargets), so neither
   chartEdgePan: { fixed: false, axes: 'input, form', aliases: '?touch=1|0',
     why: 'the chart pans while a mouse rests in a band at its edge (after 0.3 s; none beside the open panel) on a desktop with a mouse or trackpad; never on a finger device or a tablet',
     tier: (p) => (p.input !== 'touch' && p.form === 'desktop' ? 'on' : 'off') },
   setupScene: { fixed: true, axes: 'form', aliases: '',
-    why: 'Setup over the live lake (no chart behind it, the boat beside the card) on a desktop and a tablet; a phone keeps its full-screen card and the paused lake',
+    why: 'the Help pages and the books over the live lake (no chart behind them, the boat beside them) on a desktop and a tablet; a phone keeps its full-screen pages and the paused lake',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
   // Fannette Island's granite (owner, 2026-11-18: "our island is not close to the photo"): the terrain's island look; a desktop and a tablet the
   // detailed rock (boulders, cracks, lichen, the boulders' relief), a phone the same colours on their cheap path

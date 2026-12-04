@@ -31,17 +31,19 @@ button on v1's page; `v2/tests/pages/setup.page.mjs` presses each row on the rea
 | Screen | language | acts: English; Chinese disabled "(soon)", as v1 |
 | Screen | quality | acts: auto (the ladder), High L0, Battery L2 (a saved Balanced: L1), held by `quality.pin(k)` in main.js (the ladder's public level and `applyLevel`; quality.js untouched); MSAA follows live (#31: § MSAA live); the cloud key and the boat's shadow wait for a reload; a saved pin starts the page at its level |
 
-**Setup over the live lake (2026-11-28: ui/chart/mapScreen.js, ui/setupView.js, main.js, ui/sail.js; feature `setupScene`).** While
-Setup is the card's page, at home or from the in-play Menu, a desktop and a tablet show the live lake behind it, not the chart, so a
-change is seen at once (boat camera, quality, display, HUD). The chart fades out (0.35 s) and stops its frame loop; nothing blurs the
-lake; `<html data-setup-scene>` is set. The camera turns about its own eye (eased, a cut under Reduce Motion) so the boat sits in the
-middle of what the card leaves (`setupShift`: none when the card leaves under 30 % of the width); the eye, the boat and the sim are
-untouched, and the game runs on behind Setup exactly as under the Menu (it never paused). At home the top bar and the cockpit
-step aside as in the Menu (`cardUp` in sail.js). Every Setup tab gets the lake: no Setup row needs the map (your wake's Forget clears
-lines the chart draws, seen the next time it opens). Keys and the other Help pages keep the chart. A phone's Setup card
-fills the screen, so the lake stays paused under it (`setupScene` off: no extra frames). No URL flag.
-The Photobook (`ui/photobook.js`) opens in Setup's place over the same live lake: it sets `#lk-load[data-over=photobook]`, which
-`behind()` treats as Setup's page; the camera frames the boat beside the book's right edge, and the Menu card steps aside until it closes.
+**Pages over the live lake (ui/lakePage.js, ui/chart/mapScreen.js, main.js, ui/sail.js; feature `setupScene`).** On a desktop and
+a tablet every Help page on the card (Setup, Keys, What's new, Credits, About and its Send feedback) and the books that open in their
+place (the Photobook, the Logbook) show the live lake beside them, not the chart, so a change is seen at once and the boat is in view.
+One path for all of them: a book opens with `openOver(id, box)` (`#lk-load[data-over=<id>]`, the Menu card steps aside); `lakePageWanted`
+says when a page is over the lake; the map screen then fades the chart out (0.35 s), stops its frame loop and sets `<html data-lake-page>`
+(nothing blurs the lake). The camera turns about its own eye (eased, a cut under Reduce Motion) so the boat sits in the middle of what
+the page leaves (`frameRight`: the open book's right edge, else the card's; `lakeShift`: none when the page leaves under 34 % of the
+width); the eye, the boat and the sim are untouched, and the game runs on behind the page exactly as under the Menu. At home the top bar
+and the cockpit step aside as in the Menu (`cardUp` in sail.js). A page takes Setup's place (`pagePlace`: Setup's card's left edge, its
+right edge kept left of 70 % of the width less 16 px): the Photobook fills that place's height; the Logbook keeps its proportion there
+(a spread at 1280 x 720, its type scaled with its width; one page on a tablet) and opens there in play too, the boat framed beside it,
+so it has one look: navy pages with cream ink. A phone's pages fill the screen, so the lake stays paused under them (`setupScene` off:
+no extra frames). No URL flag.
 
 **Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):
 the same card, rows and order; v2 adds only the two "soon" marks.

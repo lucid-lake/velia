@@ -29,6 +29,8 @@ import { CHALLENGES } from '../../src/sail/challenges.js';
 import { PLACE } from '../../src/sim/place.js';
 import { FACTS } from './loadFacts.js';
 import { NAMES } from './chart/chartModel.js';
+import { feature } from '../../src/core/features.js';
+import { openOver, pagePlace } from './lakePage.js';   // the book opens as a page over the live lake
 
 export { WORLD };
 
@@ -111,16 +113,11 @@ export function createV2Logbook({ ui, B, terrain, clock, windField = null, view 
 // The card v1 draws (src/ui/logbook.js) keeps the records (the finds, the save, the line) and leaves the page: the book draws them.
 // The service's logbook becomes the book's face with the records' calls behind it, so every opener (the Menu, the dock, the wind
 // dial, Tessie's door) opens the book.
-// the Menu card is up (the home card or the in-play Menu), or the book was opened over it
+// the Menu card is up (the home card or the in-play Menu): the voyage log rests while it is
 export function cardUp(services, doc = globalThis.document) {
-  const H = doc?.documentElement, ld = doc?.getElementById?.('lk-load');
-  if (H?.hasAttribute?.('data-log-over') || H?.hasAttribute?.('data-setup-scene')) return true;
+  const ld = doc?.getElementById?.('lk-load');
   if (services?.get?.('menu')?.isOpen) return true;
   return !!ld && !ld.hasAttribute('data-off') && ld.dataset.state !== 'gone';   // the loading card, the home card, the in-play Menu (closing: data-off)
-}
-// the skin: sand over the Menu card or the chart, navy over the live lake
-export function skinFor(services, chart = null, doc = globalThis.document) {
-  return cardUp(services, doc) || !!chart?.toggle?.pinned || !!chart?.toggle?.big ? 'sand' : 'navy';
 }
 // the activity: the card's pick while it is up, else the one played
 export function activityFor(services, doc = globalThis.document) {
@@ -128,14 +125,12 @@ export function activityFor(services, doc = globalThis.document) {
   if (cardUp(services, doc) && pick != null) return pick === 'tessie' ? 'tessie' : 'boat';
   return services?.get?.('played')?.as === 'tessie' ? 'tessie' : 'boat';
 }
-function menuRightOf(services, doc = globalThis.document) {
-  if (!cardUp(services, doc)) return null;
-  const c = doc.querySelector('#lk-load .lk-card');
-  const r = c?.getBoundingClientRect?.();
-  return r && r.width > 0 && r.right < (doc.defaultView?.innerWidth ?? 1280) * 0.5 ? r.right : null;
-}
+// where the book opens: Setup's place on a desktop and a tablet, the live lake and the boat on its right (ui/lakePage.js); a phone's
+// book fills its screen
+const bookPlace = (doc = globalThis.document) => (feature('setupScene').on ? pagePlace(doc?.defaultView?.innerWidth ?? 1280) : null);
 export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
   const L = api.logbook, S = ui.services;
+  let endOver = null;
   const bests = () => Object.fromEntries(Object.entries(api.challenges?.bests ?? {}).map(([k, v]) => [k, v?.label ?? v]));
   // what v2 cannot give yet (no night-sky aim, no far sailboats in the glasses, no show or kayak moments, no AI sloop to race): never
   // listed until found, so no page asks for the impossible
@@ -146,9 +141,11 @@ export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
     seamanship: { skills: SKILLS, get challenges() { const b = bests(); return CHALLENGES.filter((c) => c.id !== 'sloop' || b.sloop != null); }, state: () => ({ mastered: ui.skills?.masteredAll ?? {}, bests: bests() }) },
     words: ui.words ?? null, corners: () => S.get('hunts')?.pages?.() ?? [], tessie, voyages,
     facts: FACTS, names: NAMES.filter((n) => n.cls !== 'C' && !(n.cls === 'A' && n.kind === 'water')), notes: () => L.lines,
-    activity: () => activityFor(S), skin: () => skinFor(S, ui.chart?.chart ?? null), menuRight: () => menuRightOf(S),
+    activity: () => activityFor(S), place: () => bookPlace(),
     date: () => PLACE.date,
-    onOpen: () => api.opened?.(), onClose: () => api.closed?.(),
+    // the page over the live lake while it is open (the Menu card aside, the boat framed right of its fore-edge tabs)
+    onOpen: () => { endOver?.(); endOver = openOver('logbook', view.el.querySelector('.lb-tabs')); api.opened?.(); },
+    onClose: () => { endOver?.(); endOver = null; api.closed?.(); },
   });
   L.el?.remove();   // v1's card stays as the records' keeper, off the page
   api.logbook = {
@@ -159,7 +156,7 @@ export function mountBook({ ui, B, api, tessie = null, voyages = null }) {
     pin(what) { if (what === 'sea' || what === 'words' || what === 'tessie') view.show(what); else view.open(); },
     record: (...a) => L.record(...a), note: (t) => L.note(t), get lines() { return L.lines; }, setTrack: (p) => L.setTrack(p), endSession: () => L.endSession(),
     found: (id) => L.found(id), get entries() { return L.entries; }, get memoryOnly() { return L.memoryOnly; }, get lastTrack() { return L.lastTrack; },
-    data: (k) => L.data(k), setData: (k, v) => L.setData(k, v), play: () => {}, dispose: () => view.dispose(),
+    data: (k) => L.data(k), setData: (k, v) => L.setData(k, v), play: () => {}, dispose: () => { endOver?.(); endOver = null; view.dispose(); },
     records: L, book: view,
   };
   return view;
