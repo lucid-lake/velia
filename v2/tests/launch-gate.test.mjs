@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
-import { checkGpu, gateKind, GATE_TIMEOUT_MS } from '../engine/gpuCheck.js';
-import { GATE_TEXT, CLASSIC_URL } from '../engine/device.js';
+import { checkGpu, GATE_SLOW_MS, GATE_GIVE_UP_MS } from '../engine/gpuCheck.js';
+import { GATE_TEXT, CLASSIC_URL, FAIL_KINDS } from '../engine/bootFail.js';
 import { CALM, HORIZON, HORIZON_REDUCED, calmPose, reducedNow } from '../sim/steadyCamera.js';
 import { SEA_TEXT } from '../ui/seaText.js';
 import { V2_ROWS } from '../engine/flags.js';
@@ -21,7 +21,7 @@ import { prefixAssetUrls, CLASSIC_DIRS } from '../../tools/build/base-path.mjs';
 test('gate: no navigator.gpu → the page (no-api), without asking for an adapter', async () => {
   const r = await checkGpu({ nav: {} });
   assert.equal(r.ok, false); assert.equal(r.kind, 'no-api'); assert.match(r.why, /navigator\.gpu is missing/);
-  assert.equal(gateKind(r.kind), 'nogpu');
+  assert.equal(FAIL_KINDS[r.kind].card, 'nogpu');
   assert.equal((await checkGpu({ nav: { gpu: {} } })).kind, 'no-api', 'a gpu object without requestAdapter is no API');
 });
 
@@ -33,11 +33,46 @@ test('gate: a null adapter → the page (no-adapter); a throw → the page (erro
   assert.equal(s.kind, 'error', 'a synchronous throw is caught too');
 });
 
-test('gate: an adapter that never answers stops at the timeout (no blank page)', async () => {
+// a hand-run timer: the gate's two timers fire only when the test says so
+function fakeTimers() {
+  const t = new Map(); let id = 0;
+  return { setTimer: (f, ms) => { t.set(++id, { f, ms }); return id; }, clearTimer: (i) => t.delete(i),
+    fire: (ms) => { for (const [i, x] of [...t]) if (x.ms === ms) { t.delete(i); x.f(); } }, get pending() { return [...t.values()].map((x) => x.ms).sort((a, b) => a - b); } };
+}
+const tick = () => new Promise((ok) => setImmediate(ok));
+
+test('gate: a slow adapter is still waiting at GATE_SLOW_MS: onSlow runs, no verdict, no card; a late answer passes', async () => {
+  const T = fakeTimers(); let answer = null, slow = 0, verdict = null;
+  const adapter = { features: new Set() };
+  const p = checkGpu({ nav: { gpu: { requestAdapter: () => new Promise((ok) => { answer = ok; }) } }, onSlow: () => slow++, ...T }).then((r) => { verdict = r; });
+  await tick();
+  assert.deepEqual(T.pending, [GATE_SLOW_MS, GATE_GIVE_UP_MS]);
+  T.fire(GATE_SLOW_MS); await tick();
+  assert.equal(slow, 1, 'the "starting graphics" line');
+  assert.equal(verdict, null, 'no verdict at the slow mark: no card, no load_fail');
+  answer(adapter); await p;
+  assert.equal(verdict.ok, true); assert.equal(verdict.adapter, adapter);
+  assert.deepEqual(T.pending, [], 'both timers cleared');
+});
+
+test('gate: a slow null adapter is still no-WebGPU; only the give-up is a timeout, and its card is "failed", never "nogpu"', async () => {
+  const T = fakeTimers(); let answer = null;
+  const p = checkGpu({ nav: { gpu: { requestAdapter: () => new Promise((ok) => { answer = ok; }) } }, ...T });
+  await tick(); T.fire(GATE_SLOW_MS); answer(null);
+  assert.equal((await p).kind, 'no-adapter');
+  const U = fakeTimers();
+  const q = checkGpu({ nav: { gpu: { requestAdapter: () => new Promise(() => {}) } }, ...U });
+  await tick(); U.fire(GATE_SLOW_MS); U.fire(GATE_GIVE_UP_MS);
+  const r = await q;
+  assert.equal(r.kind, 'timeout'); assert.equal(r.why, `requestAdapter did not answer in ${GATE_GIVE_UP_MS / 1000} s`);
+  assert.equal(FAIL_KINDS[r.kind].card, 'failed');
+  assert.ok(GATE_SLOW_MS <= 5000 && GATE_GIVE_UP_MS >= 6 * GATE_SLOW_MS, `slow ${GATE_SLOW_MS} ms, give up ${GATE_GIVE_UP_MS} ms`);
+});
+
+test('gate: an adapter that never answers stops at the give-up on real timers (no blank page)', async () => {
   const t0 = Date.now();
-  const r = await checkGpu({ nav: { gpu: { requestAdapter: () => new Promise(() => {}) } }, timeoutMs: 60 });
-  assert.equal(r.kind, 'timeout'); budget(Date.now() - t0, 1000, 'stopped near the timeout (60 ms asked)');
-  assert.ok(GATE_TIMEOUT_MS >= 2000 && GATE_TIMEOUT_MS <= 8000, `the page's timeout ${GATE_TIMEOUT_MS} ms`);
+  const r = await checkGpu({ nav: { gpu: { requestAdapter: () => new Promise(() => {}) } }, slowMs: 20, giveUpMs: 60 });
+  assert.equal(r.kind, 'timeout'); budget(Date.now() - t0, 1000, 'stopped near the give-up (60 ms asked)');
 });
 
 test('gate: an adapter passes it on, asked with the device\'s own options', async () => {
@@ -46,11 +81,11 @@ test('gate: an adapter passes it on, asked with the device\'s own options', asyn
   assert.equal(r.ok, true); assert.equal(r.adapter, adapter); assert.deepEqual(opts, { powerPreference: 'high-performance' });
 });
 
-test('gate page: both texts are short and calm; the link is the classic page; a lost device is the failed text', () => {
+test('gate page: both texts are short and calm; the link is the classic page; a lost device is the failed card', () => {
   assert.equal(CLASSIC_URL, '/classic/');
   for (const k of ['nogpu', 'failed']) { assert.ok(GATE_TEXT[k].head.length <= 40, k); assert.ok(GATE_TEXT[k].msg.length <= 120, k); }
   assert.match(GATE_TEXT.failed.msg, /could not start/);
-  assert.equal(gateKind('lost'), 'failed'); assert.equal(gateKind('failed'), 'failed'); assert.equal(gateKind('timeout'), 'nogpu');
+  assert.equal(FAIL_KINDS.lost.card, 'failed'); assert.equal(FAIL_KINDS.frame.card, 'failed'); assert.equal(FAIL_KINDS.timeout.card, 'failed');
 });
 
 // --- the sea-sickness watermark --------------------------------------------------------------------------------------------

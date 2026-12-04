@@ -2,6 +2,7 @@
 //   no WebGPU (navigator.gpu missing): the gate page with the classic link (/classic/), the loading card gone, the engine
 //     (main.js) never fetched, no terrain, model or audio request, no page error
 //   no adapter (requestAdapter → null): the same page, its small print says why
+//   a slow adapter (answers after GATE_SLOW_MS): no card, the "starting graphics" line, then the engine loads
 //   the sea-sickness watermark: on the loading screen of every load (desktop and phone upright), small, low contrast, no box, clear
 //     of the bar and the brand; gone with the loading screen; no plate on the card; never on a capture
 //   Reduce Motion (the OS's): the views hold the calm values; no Calm row on Setup; an old stored value is ignored
@@ -40,10 +41,12 @@ try {
         const g = document.getElementById('nogpu'), a = g.querySelector('[data-classic]'), b = g.querySelector('.gate')?.getBoundingClientRect();
         return { kind: g.dataset.kind, head: g.querySelector('[data-head]')?.textContent, link: a?.getAttribute('href'), text: a?.textContent, why: g.querySelector('[data-why]')?.textContent,
           works: [...g.querySelectorAll('.gate-works li')].map((li) => li.textContent), load: !!document.getElementById('lk-load'), bg: getComputedStyle(g).backgroundColor,
-          fits: b && b.left >= 0 && b.right <= innerWidth + 0.5, font: getComputedStyle(g.querySelector('.gate-word')).fontFamily, gate: window.__veliaGate?.kind, title: document.title };
+          fits: b && b.left >= 0 && b.right <= innerWidth + 0.5, font: getComputedStyle(g.querySelector('.gate-word')).fontFamily, gate: window.__veliaGate?.kind, title: document.title,
+          reload: !g.querySelector('[data-reload]')?.hidden };
       });
       const tag = `${name}, ${vp.width} px`;
-      check(r.kind === 'nogpu' && r.link === '/classic/' && /classic version/i.test(r.text ?? '') && !r.load, `${tag}: the gate page with the classic link, the loading card gone (${r.head} → ${r.link})`);
+      check(r.kind === 'nogpu' && r.link === '/classic/' && /classic version/i.test(r.text ?? '') && !r.load && !r.reload,
+        `${tag}: the gate page with the classic link (no Reload), the loading card gone (${r.head} → ${r.link})`);
       check(r.works.length >= 4 && r.works.some((w) => /Safari 26/.test(w)) && r.works.some((w) => /Chrome/.test(w)), `${tag}: the browsers that work (${r.works.join(' | ')})`);
       check(r.fits && /Jost/.test(r.font) && r.bg !== 'rgb(0, 0, 0)', `${tag}: inside the screen, the front door's type, never black (${r.font.split(',')[0]})`);
       check(name !== 'a null adapter' || (/null/.test(r.why) && r.gate === 'no-adapter'), `${tag}: the small print says why (${r.why}; ${r.gate})`);
@@ -59,6 +62,27 @@ try {
       }
       await page.close();
     }
+  }
+
+  // 1b. a slow driver is still waiting, not "no WebGPU": the adapter answers 7 s late; past GATE_SLOW_MS the caption says it is
+  //     starting graphics, no card shows and no verdict is out; then the engine loads as usual
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(PERSON);
+    await page.addInitScript(() => {
+      if (!globalThis.GPU) return;
+      const ask = GPU.prototype.requestAdapter;
+      GPU.prototype.requestAdapter = function (o) { return new Promise((ok) => setTimeout(() => ok(ask.call(this, o)), 7000)); };
+    });
+    await page.goto(`${BASE}/?hour=15&seed=1`, { waitUntil: 'load' });
+    const said = await page.waitForFunction(() => /starting graphics/.test(document.querySelector('#lk-load .lk-psay')?.textContent ?? ''), null, { timeout: 15000 }).then(() => true, () => false);
+    const w = await page.evaluate(() => ({ card: !document.getElementById('nogpu').hidden, gate: window.__veliaGate?.kind ?? null, line: document.querySelector('#lk-load .lk-psay')?.textContent }));
+    check(said && !w.card && w.gate === null, `a slow adapter: the "starting graphics" line, no card, no verdict yet (${JSON.stringify(w)})`);
+    const went = await page.waitForFunction(() => !!window.__velia, null, { timeout: 60000 }).then(() => true, () => false);
+    const after = await page.evaluate(() => ({ card: !document.getElementById('nogpu').hidden }));
+    check(went && !after.card && errors.length === 0, `then the engine loads, never the card (${JSON.stringify(after)}; ${errors.slice(0, 2).join(' | ')})`);
+    await page.close();
   }
 
   // 2. the sea-sickness watermark (owner 2026-11-14): on the loading screen of every load, quiet, no box, clear of the bar and the
@@ -212,6 +236,8 @@ try {
     await d.addInitScript(() => { if (globalThis.GPUAdapter) GPUAdapter.prototype.requestDevice = async () => { throw new DOMException('test: no device for you', 'OperationError'); }; });
     await d.goto(`${BASE}/?hour=15&seed=1&metrics=1`, { waitUntil: 'load' });
     await d.waitForFunction(() => !document.getElementById('nogpu')?.hidden, null, { timeout: 120000 }); await d.waitForTimeout(800);
+    const card = await d.evaluate(() => ({ kind: document.getElementById('nogpu').dataset.kind, reload: !document.querySelector('#nogpu [data-reload]').hidden }));
+    check(card.kind === 'failed' && card.reload, `a device that fails after the gate passed: the failed card with Reload, not "no WebGPU" (${JSON.stringify(card)})`);
     const lf = sent.find((e) => e.n === 'load_fail');
     check(lf && lf.p.stage === 'start:device' && lf.p.why === 'error' && /requestDevice threw: test: no device for you/.test(lf.p.err ?? '') && lf.p.device === 'desktop' && !!lf.p.gpu && lf.p.backend === 'webgpu',
       `a device that fails after the gate: stage, error and the gate's probe (${JSON.stringify(lf?.p)})`);

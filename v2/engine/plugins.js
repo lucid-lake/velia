@@ -119,17 +119,18 @@ export function createPluginList(defs, order, ctx) {
 // The frame loop's guard (main.js tick), next to the runner's own per-plug-in isolation: frame(ts) runs inside try/finally, so the
 // next frame is always scheduled; each distinct throw is logged once to errors (never hidden: the page tests assert the list is
 // empty); FRAME_FAIL_LIMIT throwing frames in a row, or stop(why) (the device lost after the first frame), end the loop and call
-// onFail(why) once (main.js: the 'failed' card). GPU validation errors are not exceptions: they still reach errors on their own.
+// onFail(why, kind) once, kind 'frame' for the throws and 'lost' for stop() (main.js: engine/bootFail.js fail, the 'failed' card).
+// GPU validation errors are not exceptions: they still reach errors on their own.
 // A frame that returns false skipped its work (the phone's 30 fps pacer): it neither resets the count nor adds to it, so
 // throwing drawn frames with skipped callbacks between them still reach the limit.
 export const FRAME_FAIL_LIMIT = 30;
 export function guardFrames({ frame, schedule, errors = [], onFail = null, limit = FRAME_FAIL_LIMIT }) {
   let stopped = false, bad = 0;
   const seen = new Set();
-  const stop = (why) => {
+  const stop = (why, kind = 'lost') => {
     if (stopped) return false;
     stopped = true;
-    try { onFail?.(why); } catch (e) { errors.push(`frame stop: ${e?.message ?? e}`); }
+    try { onFail?.(why, kind); } catch (e) { errors.push(`frame stop: ${e?.message ?? e}`); }
     return true;
   };
   const tick = (ts) => {
@@ -137,7 +138,7 @@ export function guardFrames({ frame, schedule, errors = [], onFail = null, limit
     try { if (frame(ts) !== false) bad = 0; } catch (e) {
       const msg = String(e?.message ?? e);
       if (seen.size < 20 && !seen.has(msg)) { seen.add(msg); errors.push(`frame: ${e?.stack ?? msg}`); }
-      if (++bad >= limit) stop(`frame error: ${msg}`);
+      if (++bad >= limit) stop(`frame error: ${msg}`, 'frame');
     } finally { if (!stopped) schedule(tick); }
   };
   return { tick, stop, get stopped() { return stopped; }, get bad() { return bad; } };

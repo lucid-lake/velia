@@ -84,11 +84,11 @@ test('the guard: a throwing frame still schedules the next; a good frame resets 
 
 test('the guard: FRAME_FAIL_LIMIT throwing frames in a row end the loop on onFail, once', () => {
   const raf = fakeRaf(), errors = [], fails = [];
-  const g = guardFrames({ frame: () => { throw new Error('nan'); }, schedule: raf.schedule, errors, onFail: (w) => fails.push(w) });
+  const g = guardFrames({ frame: () => { throw new Error('nan'); }, schedule: raf.schedule, errors, onFail: (w, kind) => fails.push([w, kind]) });
   raf.schedule(g.tick);
   let n = 0; while (raf.step()) n++;
   assert.equal(n, FRAME_FAIL_LIMIT);
-  assert.deepEqual(fails, ['frame error: nan']);
+  assert.deepEqual(fails, [['frame error: nan', 'frame']], 'the throws end as kind frame (engine/bootFail.js)');
   assert.equal(g.stopped, true);
   assert.equal(raf.size, 0, 'no frame after the end');
 });
@@ -110,14 +110,14 @@ test('the guard: a device lost after the first frame stops the loop on the faile
   const wire = (reason) => {
     let resolve; const device = { lost: new Promise((r) => { resolve = r; }) };
     const raf = fakeRaf(), fails = [], errors = [];
-    const g = guardFrames({ frame: () => {}, schedule: raf.schedule, errors, onFail: (w) => fails.push(w) });
+    const g = guardFrames({ frame: () => {}, schedule: raf.schedule, errors, onFail: (w, kind) => fails.push(`${kind}: ${w}`) });
     device.lost.then((info) => { errors.push(`device lost: ${info.reason}: ${info.message}`); if (info?.reason !== 'destroyed') g.stop(`device lost: ${info?.message || info?.reason || ''}`); });
     raf.schedule(g.tick); raf.step(); raf.step();
     resolve({ reason, message: reason === 'unknown' ? 'GPU process crashed' : '' });
     return { g, raf, fails, errors };
   };
   const lost = wire('unknown'); await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(lost.fails, ['device lost: GPU process crashed']);
+  assert.deepEqual(lost.fails, ['lost: device lost: GPU process crashed'], 'a stop() ends as kind lost (engine/bootFail.js)');
   lost.raf.step();
   assert.equal(lost.raf.size, 0, 'the loop schedules nothing after the loss');
   assert.equal(lost.g.stop('again'), false, 'onFail runs once');
