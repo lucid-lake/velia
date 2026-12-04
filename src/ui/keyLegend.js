@@ -15,7 +15,8 @@
 //   landmarkSignal(boat, places, was, los)   // pure: is a named landmark ahead at a useful distance
 //   legendLevels(counts, recalling, keys, lines)   // pure: { show, lines: [{ id, level: 'full' | 'learned' }] }
 //   countUse(counts, code, shift, keys)     // pure: the counts after one key press
-//   createKeyLegend({ services, settings, getMode, doc, storage })   // shell.js; .update() each frame, .dispose()
+//   readMoments(services)             // () => the boat's moment facts now (or null), read from the live boat and the lake (v2's keys panel too)
+//   createKeyLegend({ services, settings, getMode, doc, storage })   // v1's shell.js; .update() each frame, .dispose()
 import { profileFor } from '../core/profile.js';
 import { forBase } from './focusStack.js';
 import { ensureTokens } from './tokens.js';
@@ -27,7 +28,7 @@ export const LEARN_AT = 3;        // uses of an action before its line dims
 export const RECALL_S = 8;        // "?" shows the legend at full this long
 export const FADE_MS = EDGE.fadeMs;   // 400 ms, the edge pair's one fade
 export const MIN_WIDTH = 1100;    // a desktop window; narrower: no legend
-export const OPACITY = { full: 0.6, learned: 0.15, idle: 0.35 };   // full: .6 since 2026-11-12 (owner: the edge pair's labels at 60 %; was .45)
+export const OPACITY = { full: 0.6, learned: 0.15 };   // full: .6 since 2026-11-12 (owner: the edge pair's labels at 60 %; was .45)
 export const STORE_KEY = 'lakeshore.keylegend.v1';
 const KN = 0.514444;              // m/s per knot
 
@@ -48,7 +49,6 @@ const MODE_LINES = {
   basic: [MAIN, JIB, TACK, VIEW], raw: [MAIN_RAW, JIB, TACK, VIEW],
   'pro-basic': [MAIN, L.lead, TACK, VIEW, L.traveller, L.twist, L.backstay],                 // R/F move the lead; the crew has the jib sheet
   'pro-raw': [MAIN_RAW, JIB, TACK, VIEW, L.leadShift, L.traveller, L.twist, L.backstay],     // R/F stay the jib sheet; the lead on Shift
-  'pro-sheet': [MAIN, JIB, TACK, VIEW, L.traveller, L.twist, L.backstay],                    // v2's Pro: R/F the jib sheet, the lead on the PRO panel only
 };
 export const linesFor = (keys = 'basic') => MODE_LINES[keys] ?? LINES;
 export const CONTEXT_LINES = Object.values(C);
@@ -97,33 +97,11 @@ export function stepMoments(state, f, now) {
   return { on, since };
 }
 // the lines to show: the always lines, then the moments (at most MOMENT.maxContext, the order a sailor needs them), then Pro's trims
-export function assembleLines(keys, on = {}) {
+function assembleLines(keys, on = {}) {
   const base = linesFor(keys), nPro = keys.startsWith('pro') ? (keys.endsWith('raw') ? 4 : 3) : 0, cut = base.length - nPro;
   const ctx = [on.reef && C.reef, on.shake && C.shake, on.shore && C.anchor, on.shore && C.engine, on.wing && C.wing, on.bino && C.bino]
     .filter(Boolean).slice(0, MOMENT.maxContext);
   return [...base.slice(0, cut), ...ctx, ...base.slice(cut)];
-}
-// v2's six (owner, 2026-11-17: "show only 6 rows like the left Pro status, the same height and width"): the in-the-moment keys, the
-// same rows in the same order, whatever the wind. The lean set (owner 2026-11-20): W S, Space, C, then B (binoculars), I
-// (engine) and J (anchor); in Pro R F, the jib's own sheet, takes B's place after W S (six rows still: the column it mirrors has six
-// in Pro; B works all the same, it is on the Keys page). K (reef) and G (wing) have no key on v2. Pro's other trims stay on the Keys
-// page. Same 36 px row and 12 px gap as the nav column.
-export const SIX_IDS = ['main', 'tack', 'view', 'bino', 'engine', 'anchor'];
-// One short label a row, the column's own small-caps style (the H list and the Keys page keep the full words); the caps stand at the row's
-// outer end where the column's number stands.
-const SIX_WORD = { main: 'sails', jib: 'jib', tack: 'tack', view: 'view', bino: 'binoculars', engine: 'engine', anchor: 'anchor' };
-export function sixLines(keys = 'basic', on = {}) {
-  const raw = keys.endsWith('raw') && !keys.startsWith('pro-sheet'), pro = keys.startsWith('pro');
-  return (pro ? [raw ? MAIN_RAW : MAIN, JIB, TACK, VIEW, C.engine, C.anchor] : [raw ? MAIN_RAW : MAIN, TACK, VIEW, C.bino, C.engine, C.anchor]).map((l) => ({ ...l, word: SIX_WORD[l.id] }));
-}
-// the six's levels: an always row is full (dimmed once learned); B, I and J are full while their moment is on (a landmark ahead, the
-// shore near) and not yet learned, else idle (35 %)
-export function sixLevels(counts, recalling = false, on = {}, lines = sixLines()) {
-  const out = lines.map(({ id }) => {
-    const moment = id === 'bino' ? on.bino : id === 'anchor' || id === 'engine' ? on.shore : true;
-    return { id, level: recalling ? 'full' : learned(counts, id) ? 'learned' : moment ? 'full' : 'idle' };   // idle: a moment row waiting (35 %), readable but quiet
-  });
-  return { show: recalling || out.some((l) => l.level === 'full'), lines: out };
 }
 export const legendLines = (f = {}, was = {}) => assembleLines(f.keys ?? 'basic', momentFlags(f, was));
 
@@ -168,7 +146,6 @@ export function legendLevels(counts, recalling = false, keys = 'basic', lines = 
 // the line a press teaches in a key mode (src/sail/keys.js): Q E traveller, Z X twist, Shift+Z X backstay; R F the sheet or the lead
 export function lineOf(code, shift = false, keys = 'basic') {
   const pro = keys.startsWith('pro'), raw = keys.endsWith('raw');
-  if (keys === 'pro-sheet' && (code === 'KeyR' || code === 'KeyF')) return shift ? null : 'jib';
   if (pro && (code === 'KeyQ' || code === 'KeyE')) return 'traveller';
   if (pro && (code === 'KeyZ' || code === 'KeyX')) return shift ? 'backstay' : 'twist';
   if (code === 'KeyR' || code === 'KeyF') return pro && shift === raw ? 'lead' : shift ? null : 'jib';
@@ -188,10 +165,10 @@ export const loadCounts = (storage) => {
   } catch { return zero(); }
 };
 
-// the one key cap (the UI audit, 2026-11-21: v2's other caps, Tessie's legend, use this rule, not their own)
-export const CAP_RULE = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.9em;height:1.9em;padding:0 .45em;border:var(--lk-line) solid currentColor;border-radius:var(--lk-radius)';
-// a cap's face (v2's six rows: Space reads SPC)
-export const capFace = (k, six = true) => (six && k === 'Space' ? 'SPC' : k);
+// the one key cap
+const CAP_RULE = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.9em;height:1.9em;padding:0 .45em;border:var(--lk-line) solid currentColor;border-radius:var(--lk-radius)';
+// a cap's face on v2's edge rows (the keys panel, Tessie's skill slots): Space reads SPC
+export const capFace = (k) => (k === 'Space' ? 'SPC' : k);
 // the block itself (anchor, foot, type, shadow, the 400 ms fade) is the edge pair's shared style (edgeStyle.js); here only the
 // legend's own: the .5 em row gap (a 1.9 em cap + .5 em = the 36 px edge row), the lines, the caps and their levels
 const CSS = `
@@ -200,40 +177,38 @@ const CSS = `
 .lk-keys .kl.learned{opacity:${OPACITY.learned}}
 .lk-keys .kl.off{display:none}
 .lk-keys .kl.fade{opacity:0}   /* a line eases in and out; it leaves the layout only once faded */
-.lk-keys.six{row-gap:0}
-.lk-keys.six .kl{height:var(--lk-edge-row)}
-.lk-keys.six .kl.gap{margin-top:12px}   /* the nav column's gap between its groups */
-/* the column's format, mirrored: label (the column's own style) on the left, the caps its value on the outer right, small and tight */
-.lk-keys.six{column-gap:.4em}
-.lk-keys.six .kl{grid-template-columns:subgrid;justify-items:start}
-.lk-keys.six .kl .w{grid-column:1;grid-row:1}
-.lk-keys.six .kl .caps{grid-column:2;grid-row:1;justify-self:end;gap:.2em}
-.lk-keys.six .cap,.lk-keys.six .cap.wide{min-width:1.5em;padding:0 .3em}
-.lk-keys .kl.idle{opacity:${OPACITY.idle}}
 .lk-keys .caps{display:inline-flex;gap:.35em}   /* the block keeps the right margin; inside it two columns, both left-aligned (owner, 2026-11-07: align left, each line the same length) */
 .lk-keys .cap{${CAP_RULE};font-size:15px}
-.lk-keys .sep{align-self:center;padding:0 .1em}   /* "1 / ⇧": two keys for one thing (v2's Tessie legend) */
 .lk-keys .cap.wide{padding:0 .6em}
 @media (prefers-reduced-motion:reduce){.lk-keys,.lk-keys .kl{transition:none}}`;
 
-// the legend's whole look (tokens, the edge pair, the legend's own CSS), for another block built as a legend (v2's Tessie legend)
-export function ensureLegendStyle(doc = globalThis.document) {
+function ensureLegendStyle(doc) {
   ensureTokens(); ensureEdgeStyle(doc);   // the tokens on the page document (as before)
   if (doc?.head && !doc.getElementById('lk-keys-css')) { const st = doc.createElement('style'); st.id = 'lk-keys-css'; st.textContent = CSS; doc.head.appendChild(st); }
 }
-// words: a page's own word for a line by id (v2: Space is the assist key, { tack: … }); absent, the lines' own
-// six: v2's fixed six rows (sixLines), the nav column's 36 px rows, 12 px gap and foot
-export function createKeyLegend({ services, settings, getMode, doc = globalThis.document, storage, win = globalThis, words = null, six = false, always = false } = {}) {   // always (v2; owner, 2026-11-20): learned rows dim, the legend never hides itself; only Setup's key hints turn it off
-  const wordOf = (l) => (six ? l.word : words?.[l.id] ?? l.word);
-  const capText = (k) => capFace(k, six);
+// the boat's moment facts (momentFlags' input), read from the live boat and the lake; null while either is missing
+export function readMoments(services) {
+  let places, los, bino = false;
+  return () => {
+    const s = services.get('player')?.phys?.state, terrain = services.get('terrain');
+    if (!s || !terrain?.heightAt) return null;
+    if (places === undefined) { try { places = placesFrom({ terrain, shoreline: null, harbour: null }); los = terrainLos(terrain.heightAt); } catch { places = null; } }
+    const tk = services.get('seamanship')?.tackle;
+    const ball = tk?.nearestBall?.(s)?.d ?? 1e9, pier = tk?.state?.pierGap ?? 1e9;
+    bino = places ? landmarkSignal(s, places, bino, los) : false;
+    return { windKn: (s.trueWind?.speed ?? 0) / KN, reefed: (s.reef ?? 0) > 0, twaDeg: (s.trueWind?.angle ?? 0) * 180 / Math.PI,
+      shoreM: shoreDistance(terrain.heightAt, s.x, s.z), depthM: -terrain.heightAt(s.x, s.z), harbour: Math.min(ball, pier) < MOMENT.harbourM, landmarkInView: bino };
+  };
+}
+export function createKeyLegend({ services, settings, getMode, doc = globalThis.document, storage, win = globalThis } = {}) {
   if (storage === undefined) { try { storage = globalThis.localStorage; } catch { storage = null; } }
   ensureLegendStyle(doc);
-  const el = doc.createElement('div'); el.className = `lk-keys lk-edgepair right${six ? ' six' : ''}`; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = ALL_LINES.map((l) => `<div class="kl off fade" data-id="${l.id}" data-caps="${l.caps.join('')}"><span class="caps">${l.caps.map((k) => `<span class="cap${k.length > 2 ? ' wide' : ''}">${capText(k)}</span>`).join('')}</span><span class="w">${wordOf(l)}</span></div>`).join('');
+  const el = doc.createElement('div'); el.className = 'lk-keys lk-edgepair right'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = ALL_LINES.map((l) => `<div class="kl off fade" data-id="${l.id}" data-caps="${l.caps.join('')}"><span class="caps">${l.caps.map((k) => `<span class="cap${k.length > 2 ? ' wide' : ''}">${k}</span>`).join('')}</span><span class="w">${l.word}</span></div>`).join('');
   doc.body.appendChild(el);
   const rows = [...el.querySelectorAll('.kl')];
-  const keyMode = () => { const c = services.get('controls'); if (c?.pro && c?.proKeys) return c.proKeys; return `${c?.pro ? 'pro-' : ''}${c?.ctl?.autoTrim === false ? 'raw' : 'basic'}`; };   // proKeys: a page's own Pro key mode (v2: 'pro-sheet')
-  let counts = loadCounts(storage), recallUntil = 0, last = '', moments = { on: {}, since: {} }, factsAt = -1e9, mf = {}, bino = false, places, los;
+  const keyMode = () => { const c = services.get('controls'); return `${c?.pro ? 'pro-' : ''}${c?.ctl?.autoTrim === false ? 'raw' : 'basic'}`; };
+  let counts = loadCounts(storage), recallUntil = 0, last = '', moments = { on: {}, since: {} }, factsAt = -1e9;
   const now = () => (win.performance?.now?.() ?? Date.now());
   const loadingUp = () => { const l = doc.getElementById('lk-load'); return !!l && l.isConnected && l.dataset.state !== 'gone' && !doc.documentElement.classList.contains('lk-nol'); };
   const menuOpen = () => !!services.get('menu')?.isOpen;
@@ -248,19 +223,9 @@ export function createKeyLegend({ services, settings, getMode, doc = globalThis.
       mode: getMode(), cockpit: !!st?.cockpit && st.el?.isConnected !== false && !calm?.folded, helm: !!st?.helmView, blocked: blocked(), loading: loadingUp(),
     };
   };
-  // the sailing facts for the moments, read from the live boat and the lake, 4 times a second
-  const sailFacts = (t) => {
-    const s = services.get('player')?.phys?.state, terrain = services.get('terrain');
-    if (!s || !terrain?.heightAt) return null;
-    if (places === undefined) { try { places = placesFrom({ terrain, shoreline: null, harbour: null }); los = terrainLos(terrain.heightAt); } catch { places = null; } }
-    const tk = services.get('seamanship')?.tackle;
-    const ball = tk?.nearestBall?.(s)?.d ?? 1e9, pier = tk?.state?.pierGap ?? 1e9;
-    bino = places ? landmarkSignal(s, places, bino, los) : false;
-    return { windKn: (s.trueWind?.speed ?? 0) / KN, reefed: (s.reef ?? 0) > 0, twaDeg: (s.trueWind?.angle ?? 0) * 180 / Math.PI,
-      shoreM: shoreDistance(terrain.heightAt, s.x, s.z), depthM: -terrain.heightAt(s.x, s.z), harbour: Math.min(ball, pier) < MOMENT.harbourM, landmarkInView: bino };
-  };
+  const sailFacts = readMoments(services);   // 4 times a second
   const onKey = (e) => {
-    if (e.key === '?' && !e.repeat && !six) { if (settings?.get?.('keyHints') !== false) recallUntil = now() + RECALL_S * 1000; return; }   // v2's six has no recall: the legend is always on
+    if (e.key === '?' && !e.repeat) { if (settings?.get?.('keyHints') !== false) recallUntil = now() + RECALL_S * 1000; return; }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !lineOf(e.code, e.shiftKey, keyMode())) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(doc.activeElement?.tagName ?? '')) return;
     if (getMode() !== 'sail' || loadingUp() || !forBase(e) || (menuOpen() && e.code !== 'Escape')) return;
@@ -271,30 +236,27 @@ export function createKeyLegend({ services, settings, getMode, doc = globalThis.
   const api = { el, update, get counts() { return { ...counts }; }, recall: () => { recallUntil = now() + RECALL_S * 1000; },
     // a test or a capture may stand in for the live sailing facts (windKn, reefed, twaDeg, shoreM, depthM, harbour, landmarkInView); null clears
     override: null,
-    // the host's own veto on top of the rules (v2's cockpit-up rule: v2/ui/cockpitUp.js through v2/ui/sail.js); v1 never sets it
-    hidden: false,
     dispose() { win.removeEventListener('keydown', onKey, true); el.remove(); doc.getElementById('lk-keys-css')?.remove(); } };
   function update() {
-    const keys = keyMode(), recalling = now() < recallUntil, vis = !api.hidden && visible(facts());
+    const keys = keyMode(), recalling = now() < recallUntil, vis = visible(facts());
     if (vis) {
       const t = now() / 1000;
-      if (api.override) { mf = api.override; factsAt = t; moments = stepMoments(moments, mf, t); }
-      else if (t - factsAt >= 0.25) { factsAt = t; const f = sailFacts(t); if (f) { mf = f; moments = stepMoments(moments, f, t); } }
-    } else { moments = { on: {}, since: {} }; bino = false; }
-    const lines = six ? sixLines(keys, moments.on) : assembleLines(keys, moments.on), lv = six ? sixLevels(counts, recalling, moments.on, lines) : legendLevels(counts, recalling, keys, lines);
-    const on = vis && (always || lv.show);
-    const key = `${keys}|${on}|${lv.lines.map((l) => l.id + l.level[0]).join('')}|${six ? lines.map(wordOf).join() : ''}`;
+      if (api.override) { factsAt = t; moments = stepMoments(moments, api.override, t); }
+      else if (t - factsAt >= 0.25) { factsAt = t; const f = sailFacts(); if (f) moments = stepMoments(moments, f, t); }
+    } else moments = { on: {}, since: {} };
+    const lines = assembleLines(keys, moments.on), lv = legendLevels(counts, recalling, keys, lines);
+    const on = vis && lv.show;
+    const key = `${keys}|${on}|${lv.lines.map((l) => l.id + l.level[0]).join('')}`;
     if (key === last) return;
     last = key;
     el.classList.toggle('on', on);
-    const gapId = six ? lines.find((l) => l.ctx)?.id : null;   // v2's six: the column's gap before the first moment row
-    const pos = new Map(lv.lines.map((l, i) => [l.id, i])), level = Object.fromEntries(lv.lines.map((l) => [l.id, l.level])), word = new Map(lines.map((l) => [`${l.id}|${l.caps.join('')}`, wordOf(l)]));
+    const pos = new Map(lv.lines.map((l, i) => [l.id, i])), level = Object.fromEntries(lv.lines.map((l) => [l.id, l.level]));
     const shown = new Set(lines.filter((l) => pos.has(l.id)).map((l) => `${l.id}|${l.caps.join('')}`));
     for (const r of rows) {
       const id = r.dataset.id, k = `${id}|${r.dataset.caps}`;
-      r.classList.toggle('learned', level[id] === 'learned'); r.classList.toggle('idle', level[id] === 'idle'); r.classList.toggle('gap', six && id === gapId);
+      r.classList.toggle('learned', level[id] === 'learned');
       if (shown.has(k)) {
-        r.style.order = String(pos.get(id)); const w = r.querySelector('.w'); if (w.textContent !== word.get(k)) w.textContent = word.get(k);
+        r.style.order = String(pos.get(id));
         win.clearTimeout?.(r._t);
         if (r.classList.contains('off')) { r.classList.remove('off'); void r.offsetWidth; }
         r.classList.remove('fade');

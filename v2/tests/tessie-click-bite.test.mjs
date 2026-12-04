@@ -8,7 +8,7 @@ import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { createTessiePlayer, createClickBite, TESSIE_KEYS } from '../living/tessiePlayer.js';
 import { KEY_TESSIE } from '../ui/keyMap.js';
-import { LEGEND } from '../ui/tessieHud.js';
+import { helpModel } from '../ui/keyHelp.js';
 import { keysPageHtml } from '../ui/keysPage.js';
 
 const DT = 1 / 30, deep = () => 40;
@@ -141,7 +141,7 @@ test('the Keys page and her legend: bite is Space or click, no F', () => {
   assert.ok(m, 'the t-bite row');
   const caps = [...m[1].matchAll(/data-k="([^"]+)"/g)].map((x) => x[1]);
   assert.deepEqual(caps, ['Space', 'click'], 'the row shows Space and click only');
-  const bite = LEGEND.find((l) => l.id === 'bite');
-  assert.deepEqual(bite.caps, ['Space', 'click']);
+  const bite = helpModel(['base', 'tessie'], { played: true }).rows.find((r) => r.id === 't-bite');
+  assert.deepEqual(bite.caps, ['SPC', 'click'], 'the keys panel: SPC or click');
   assert.ok(!bite.codes.includes('KeyF'));
 });

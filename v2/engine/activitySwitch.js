@@ -13,7 +13,6 @@
 //   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.pickSlot(i) (a click on the wheel)   S.current   S.loaded(id)   S.stats()
 //   S.openWheel()  the top bar's activity button: the wheel in click mode (up until a slot is picked, a click outside it or Esc; the
 //                  arrows light a slot, Enter picks it)   S.cancelWheel()
-//   used(code)     after T (or T and a number) did its switch: the legends count the press (the line fades once learned)
 //   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
 // One generation counts the picks: every enter and leave takes the next number, and an enter still waiting on its chunk when a later
 // pick came returns { ok: false, why: 'superseded' } (the later pick wins). A leave, or an enter of another activity, calls back() on
@@ -25,7 +24,7 @@ import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITC
 export const SWITCH = Object.freeze({ holdS: 0.15 });
 const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, used = () => {}, errors = null,
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, errors = null,
   win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
   let last = null, held = null, cardWasUp = false, clickOpen = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
@@ -33,7 +32,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
   const closeWheel = () => { if (held?.open) wheel?.close?.(); if (held) held.open = false; };
-  const pickAt = (i) => { const r = list()[i]; if (r) self.enter(r.id, { entry: 'swap' }).catch(failed(r.id)).then(() => used(SWITCH_KEY), () => {}); return !!r; };
+  const pickAt = (i) => { const r = list()[i]; if (r) self.enter(r.id, { entry: 'swap' }).catch(failed(r.id)).catch(() => {}); return !!r; };
   // a thrown enter: logged; the page's errors list, else thrown on (the page's unhandled-rejection line logs it)
   const failed = (id) => (e) => { const m = `activity switch: ${id}: ${e?.message ?? e}`; log.errors.push(m); if (!errors) throw e; errors.push(m); return { ok: false, why: 'error' }; };
   // the waiting entries of the made things other than `keep` dropped (their back() when not played)
@@ -150,7 +149,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     const h = held;
     if (h.open) { const i = wheel?.lit ?? null; closeWheel(); held = null; if (i != null) pickAt(i); return; }
     held = null;
-    if (!h.picked && !blocked(e)) self.quick().then(() => used(SWITCH_KEY), () => {});
+    if (!h.picked && !blocked(e)) self.quick().catch(() => {});
   }
   function onBlur() { closeWheel(); held = null; }   // (a click-opened wheel stays: a click outside or Esc closes it)
   // the page's focus stack: T is a base key (the boat's or Tessie's, under every card); while T is held or the wheel is open the 'switch'

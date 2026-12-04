@@ -175,7 +175,7 @@ her helm): a Beginner race 143–154 s of real time (R3: 708–823 s), the card'
   TWA, VMG, heel and the passage's WP, DTW, BTW, TTG, XTE) hidden (the clock pill and the tower carry the race's mark and readings;
   it sat under the clock); the passage plan's route and waypoints step aside (the chart's plan suspended, `sailHud`, restored on
   leaving); the practice marks off (R3); the skipper's hint line hidden (R1); kept: the top bar and its status line, the chart and wind
-  dials, the key legend (the tags keep off them), the Pro trim panel and recess, the binoculars and the VHF. **No race key:** R was
+  dials, the keys panel (the tags keep off them), the Pro trim panel and recess, the binoculars and the VHF. **No race key:** R was
   "Race again" and also v1's jib sheet; R is the jib in every mode now, and restart is the clock pill's ↺ button and the results card's
   Race again (Enter on the focused button). Regatta binds no other key. Page tests: a plan laid, then the race, at the 4 sizes: the nav
   column hidden, no Sail piece under a race one, the plan back after; R in a race trims the jib and never restarts; ↺ restarts in the box.

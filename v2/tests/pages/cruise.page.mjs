@@ -1,6 +1,6 @@
 // Cruise on a live v2 page (BACKLOG-v2 #11: v2/cruise; v1's src/modes/chill/ and tests/pages/cruiseHelm.page.mjs):
 //   ?mode=cruise    she sails herself: the autopilot ticks, the boat moves at Cruise's 1 ×, the clock runs at Cruise's pace;
-//                   one bar (Menu · Full · Photo │ Sail │ Cruise │ Auto ▾ │ Conditions), Sail's bar, cockpit, hints and key legend
+//                   one bar (Menu · Full · Photo │ Sail │ Cruise │ Auto ▾ │ Conditions), Sail's bar, cockpit and hints
 //                   away; C steps the five cameras (Auto · Cinematic · Chase · Helm · Action, the camera menu's only rows), V does nothing,
 //                   no VHF switch in the Conditions sheet; a double-tap on the water
 //                   sets your mark (the navigator makes for it, the quiet line says so), a double-tap on its ring clears it
@@ -37,7 +37,7 @@ const S = (page) => page.evaluate(() => {
   return { mode: V._stats().mode, c: V.cruise.stats(), t: V.boat.sim.t, wall: performance.now() / 1000, x: s.x, z: s.z, hour: V.clock.hour, rate: V.clock.rate,
     cruiseBar: vis(cv), sailBar: vis(sv), slots: cv ? [...cv.querySelectorAll('button')].filter(vis).map((b) => b.dataset.x ?? b.className.split(' ')[0]) : [],
     words: cv ? [...cv.querySelectorAll('button .w')].filter(vis).map((w) => w.textContent) : [],
-    station: !!V.m4.ui?.station?.shown, legend: vis(document.querySelector('.lk-keys, .lk-legend, .lk-edgepair .r')),
+    station: !!V.m4.ui?.station?.shown, keys: [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '),
     line: document.querySelector('.lk-chill.in')?.textContent ?? '', theme: document.documentElement.classList.contains('v2-cruise'),
     music: V.music ? { mode: V.music.mode, playlist: !!V.music.playlist, holder: V.music.stats().holder, started: V.music.stats().started, player: V.music.player === V.music.playlist } : null };
 });
@@ -58,6 +58,7 @@ try {
     check(a.words[0] === 'Menu' && a.words.includes('Sail') && a.slots.indexOf('mode') >= 0 && a.slots.indexOf('mode') < a.slots.indexOf('views') && a.slots.indexOf('views') < a.slots.indexOf('cond')
       && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the mode button) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
     check(!a.station, 'no cockpit station in Cruise (v1: Sail\'s station comes with the hand-over)');
+    check(a.keys === 'steer view photo c-play c-next bino', `the keys panel shows Cruise's keys (${a.keys})`);
     check(a.music?.mode === 'cruise' && a.music.playlist && a.music.player, `music: Cruise's playlist from the start, the bar's Music drives it (${JSON.stringify(a.music)})`);
     // Cruise opens on Auto (Chase first, Cinematic in turn), the bar's camera button says so
     const vw = await page.evaluate(() => document.querySelector('.lk-view.cruisecam [data-x=views]')?.textContent.trim() ?? '');

@@ -1,7 +1,7 @@
 // R/F trim the jib (owner, 2026-11-16: "W/S I can clearly see the mainsail change; R/F I don't see anything"): in v2, basic and
 // Pro alike, R pulls the jib's own sheet in and F eases it (v1's Pro made them the jib lead, a few cm of cloth); the desk's
-// held jib winch runs at its faster rates; the drawn clew moves by a visible amount at 15 kn; the key legend reads R/F as the
-// jib sheet in v2's Pro.
+// held jib winch runs at its faster rates; the drawn clew moves by a visible amount at 15 kn; the keys panel shows R/F as the
+// jib, a Pro row.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBoatSim, waterFor, KN, DESK_TRIM } from '../sim/boat.js';
@@ -9,7 +9,7 @@ import { keysToTrim } from '../sim/controls.js';
 import { steadyWind } from '../../src/sim/boat.js';
 import { sailParams, jibPoint } from '../../src/boat/rig.js';
 import { drawnPose } from '../render/boat/drawnTrim.js';
-import { lineOf, assembleLines } from '../../src/ui/keyLegend.js';
+import { helpModel } from '../ui/keyHelp.js';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
 const steady = (ms, d) => ({ sample: (x, z, t) => { const v = steadyWind(ms, d)(x, z, t); return { vx: v.vx, vz: v.vz }; } });
@@ -44,9 +44,11 @@ test('the desk\'s held jib winch: faster than v1\'s (a phone keeps v1\'s)', () =
   assert.ok(desk > phone * 1.25, `0.4 s of R: desk ${desk.toFixed(1)}°, phone ${phone.toFixed(1)}°`);
 });
 
-test('the legend in v2\'s Pro: R/F the jib sheet, no jib-lead line; v1\'s modes unchanged', () => {
-  assert.equal(lineOf('KeyR', false, 'pro-sheet'), 'jib');
-  assert.equal(lineOf('KeyR', false, 'pro-basic'), 'lead', 'v1\'s Pro');
-  const ids = assembleLines('pro-sheet').lines?.map((l) => l.id) ?? assembleLines('pro-sheet').map((l) => l.id);
-  assert.ok(ids.includes('jib') && !ids.includes('lead'), JSON.stringify(ids));
+test('the keys panel: R F the jib, a Pro row, shown whether Pro is on or not; no jib-lead row', () => {
+  for (const pro of [false, true]) {
+    const rows = helpModel(['base'], { pro }).rows;
+    const jib = rows.find((r) => r.id === 'jib');
+    assert.deepEqual([jib?.caps, jib?.pro], [['R', 'F'], true], `pro ${pro}`);
+    assert.ok(!rows.some((r) => /lead/.test(r.word)), 'no jib-lead row');
+  }
 });

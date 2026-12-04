@@ -19,7 +19,7 @@ The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?wor
 | steady hands | on except in Pro and a race (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
 | hints, words, button tips, skipper's voice | always on; the skill model quiets a learned line; `?words=` stays |
 | crew's net, gennaker, your sailing | no rows: a taken sheet stays with the player; the gennaker is auto; the skill model learns the player, PRO is "I race" |
-| key hints | the key legend, always on, until the H help panel replaces it |
+| key hints | no row: the keys panel (H or its tab) shows the keys; a stored off starts it closed, once |
 | sound, music, effects, music pick, boat radio | no rows: Conditions › Sound has mute (saved: `saveMute` in `ui/settingsStore.js`), play, next, volume; music always shuffles (`pickStore: null`); the buses are on; the boat's radio is off |
 | display, HUD, language | always auto, auto, English |
 | boat camera, performance stats | always close (`?boatcam=far` stays, no stored choice); off (`?perfhud=1` for a load) |
@@ -61,7 +61,7 @@ chart; mounted once the terrain is whole), the station's `controlPanel.js`, `thr
 | `ui/sail.js` | what v1's deck, controllers/sail.js, stations/sloop/index.js and shell.js mount on a Sail page, wired to v2's sim and the shared WindField (services registry: `src/sim/core/services.js`) |
 | `ui/station.js` | v1's `helmStation.js` in its cockpit form, without three: the same DOM, gestures, let fly, readouts, instruments' raised views, fold mark; `cockpitRects()` the hit layer from the rig (pure; within 2 px of v1's rects, `tests/station.test.mjs`) |
 | `ui/views.js` | the follow and helm views and v1's ≈ 1 s move (`HelmCamera`, `ViewBlend`, `blendPose`); `main.js` now takes the pose's `up` (the helm view's horizon tilts) |
-| `ui/keys.js` | the UI's keys (C the view, Space the round key, P Photo, 1–5 the points of sail; H is calmHud's, M the seamanship's moor; no gybe or chart key), held to v1's KEYMAP |
+| `ui/keys.js` | the UI's keys (C the view, Space the round key, P Photo, 1–5 the points of sail; H is the keys panel's, M the seamanship's moor; no gybe or chart key), held to v1's KEYMAP |
 | `ui/nav.js` | the nav column on the left edge: v1's `navColumn.js` and its `passage` service as v1's shell wires them (§ The nav column) |
 | `ui/plan.js`, `ui/planChart.js`, `ui/lakeBox.js` | the passage plan on the enlarged chart: v1's planner and course as v1's attachChart wires them, on the whole-lake chart from the baked grid `ui/planChart.bin` (the bay level v1's navigator chart; § The passage plan) |
 | `render/cockpit.js` | the cockpit on the GPU (below) |
@@ -109,7 +109,7 @@ Layout reads: none in v2's own code; v1's calmHud reads the bar's box each frame
 `calm.update` first in the frame, before any DOM write (a read on a clean layout forces none).
 
 **Still different from v1's UI:** (the home card, the loading reel, the first visit, the Menu card and Setup: § The front door
-below) the Music menu drives v1's beds (§ The music) (the binoculars and the VHF: § The binoculars and the VHF; the clock menu: § The day clock and the key legend); the anchor and MOOR need v1's ground tackle (the switch is drawn, a press says
+below) the Music menu drives v1's beds (§ The music) (the binoculars and the VHF: § The binoculars and the VHF; the clock menu: § The day clock and the keys panel); the anchor and MOOR need v1's ground tackle (the switch is drawn, a press says
 so); an upright phone draws v1's grid form since #2 (§ The phone's controls);
 the cockpit is
 drawn at the scene's resolution (v1's crisp second canvas on dense phones is not ported: left, #46).
@@ -205,7 +205,7 @@ default (`?dials=cockpit`: the old dials in the coaming's ends with their raised
 
 **The Coach's boat, shared (2026-11-25):** `src/ui/captainView.js coachBoat({ svg, scale, coach, rows })` draws the boat group (the wedge, the plan, the arrow, the words) into any 100-unit SVG; the cockpit's dial mounts it inside its ring and adds its own hit strokes; the live map lays the same group turned to her heading (`v2/ui/chart/mapBoat.js`, `v2/notes/plan.md`). The plan's size is per drawing (the dial's three sizes, the map's own).
 
-## The day clock and the key legend (2026-11-13: engine/clock.js, engine/flags.js clockParams, ui/dayClock.js, ui/sail.js)
+## The day clock and the keys panel (2026-11-13: engine/clock.js, engine/flags.js clockParams, ui/dayClock.js, ui/sail.js)
 The owner, 2026-11-13: "clock + legend" (v1's first-sail hint lines are not wanted in v2). BACKLOG-v2 #10 and #3.
 
 **The day clock runs as v1's Sail.** A live page starts at `?hour` (v1 Sail's 18:45, `SAIL_HOUR`, when absent) and runs v1's day clock
@@ -269,13 +269,18 @@ ground). On a setting sun every ridge and wall lit at once at 20:21 and the cock
 sun is 2° down, when no surface sees it (`renders/clock/hours-shadow.jpg`: +1.1°, +0.3°, −0.5°, −1.2°). No golden sits in that
 band (the frames at those hours are 0 px moved).
 
-**The key legend** (`src/ui/keyLegend.js` as it is, three-free with `src/ui/edgeStyle.js`; wired in `ui/sail.js` as v1's
-`shell.js`): the edge pair's right block, the sailor's few keys in cream with no plate. v1's rules: desktop
-only (a fine pointer, ≥ 1100 px), Sail, the cockpit up (off in the helm view, under the menu, the logbook or the keys list); the
-always lines W S · R F · Space · C; the moments (K reef, G wing on wing, J anchor and I engine near the shore, B binoculars with a
-landmark ahead: v1's landmarks from the logbook's baked world, `ui/logbookWorld.json`); a line dims after 3 uses, "?" recalls it
-for 8 s; always on (Setup has no row); `?keylegend=0|1`. v1 over v2 at the same pose: `renders/clock/legend-v1-over-v2.jpg`
-(the same five lines, the same box: 1041, 428, 198 × 173 px).
+**The keys panel** (`ui/keyHelp.js`, mounted by `ui/sail.js`; it replaced v1's key legend on v2, which v1 keeps): the keys for what is
+on top of the focus stack, on the right edge. One navy glass plate (`--lk-glass`, 15 px caps, words at 84 % ink, caps at 94 %) of at
+most eight rows hanging from a fixed top, and a 22 × 52 px tab on the screen's right edge at the plate's top: × while open, H while
+closed, the same spot. H (a focus-stack global: over every card, never typed into a field, no repeat, no chord, no pad or dock key) or a
+click on the tab opens and closes it; the tab is out of the Tab order, so Space stays the round key. Rows by context, each a Keys page
+row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C; B, I, J lit by the moments of `src/ui/keyLegend.js` `readMoments`, M moor always;
+then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the Menu's map, the binoculars, and Esc for any
+other card (the T wheel only once drawn). Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
+Out of the way while loading, on the first card and on a page over the live lake (Setup, Keys, the Logbook: the boat beside the card).
+Open on the first visit, then as left (`lakeshore.keyhelp.v1`; a stored key hints off starts it closed once). Where a keyboard is the
+hand (`src/core/features.js` `keyHelp`, live; `?keyhelp=0|1`; off in a capture). H no longer folds the cockpit on v2 (`calmHud.js`
+`foldKey: false`); the fold tabs do. Tests: `v2/tests/keyHelp.test.mjs`, `v2/tests/pages/keyHelp.page.mjs`.
 
 **Proof** (2026-11-13, the M5 Pro Mac, headless Chrome): `renders/clock/v2-clock-golden-dusk-helm.mp4` (15 s, 960 × 540, the
 helm view, `tools/v2-film.mjs --timerate 440`: 19:06 → 20:56, golden hour into dusk), `renders/clock/v2-clock-golden-dusk.mp4`
@@ -306,9 +311,9 @@ sun and the theme, `?hour` frozen, the legend's lines, learning, the helm view a
 
 ## The nav column (2026-11-13: ui/nav.js, ui/sail.js)
 The owner, 2026-11-13: "In v1 desktop on the left side screen we have the pro data, on the right side we have the keys info, can
-we bring them back in v2?" The right side is the key legend (above); this is the left. **v1's `src/ui/navColumn.js` and
+we bring them back in v2?" The right side is the keys panel (above); this is the left. **v1's `src/ui/navColumn.js` and
 `src/ui/passage.js` run as they are** (three-free with `edgeStyle.js`; no `src/` edit), wired by `ui/nav.js` as v1's `shell.js`
-wires them: the `passage` service first, then the column; `ui/sail.js` calls `update()` each frame after the key legend.
+wires them: the `passage` service first, then the column; `ui/sail.js` calls `update()` each frame.
 v1's rules: **empty for a regular player** (Pro off, no mark); Pro on (the PRO recess, the trim panel, `?pro=1`)
 brings COG · TWS · TWA | VMG · HEEL · RUD; a mark brings the passage block (MARK, DTW, BTW, TTG, XTE); the nav column follows Pro (Setup has no row), `?navcol=0|1`; kept in the helm view and Instruments, gone under Clear,
 the menu, the logbook, the big chart, the keys list and the binoculars; fades with the Calm dashboard (calmHud.js's CSS). The

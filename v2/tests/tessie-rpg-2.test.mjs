@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createLevelUp, LEVEL_UP, pickable } from '../sim/tessieLevelUp.js';
 import { createTessieBounty, scoreInto, blankSave, normalise, BOUNTY, BOUNTY_KIND, SETS, TYPES } from '../sim/tessieBounty.js';
 import { createSkills, SKILLS, DASH_RANKS, SLOT_COUNT, RPG_SLOT_COUNT } from '../sim/tessieSkills.js';
-import { hudLayout, pipsOf, RPG_LEGEND, LEGEND, legendLineOf, legendLevels, HUD } from '../ui/tessieHud.js';
+import { hudLayout, pipsOf, HUD } from '../ui/tessieHud.js';
 import { classOf, LEAN_REPEAT, TIP } from '../ui/leanSkipper.js';
 
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -172,12 +172,8 @@ test('five slots fit at the foot under the top-corner dials: 1280, 1180 and 1100
   assert.equal(hudLayout({ w: 1280 }).skills.width, 4 * 64 + 3 * 12, 'four slots by default');
 });
 
-test('the pips: four by rank, none on a locked skill; the legend has no skill lines (their keys are on the slots)', () => {
+test('the pips: four by rank, none on a locked skill', () => {
   assert.deepEqual(pipsOf(0), []); assert.deepEqual(pipsOf(1), [true, false, false, false]); assert.deepEqual(pipsOf(4), [true, true, true, true]);
-  assert.deepEqual(RPG_LEGEND.map((l) => l.id), ['swim', 'bite', 'updown', 'view', 'boat'], 'no skill lines: each number key is on its slot');
-  assert.equal(legendLineOf('Digit3', RPG_LEGEND), null); assert.equal(legendLineOf('Digit1', RPG_LEGEND), null);
-  assert.equal(legendLevels({ view: 3 }, RPG_LEGEND).find((l) => l.id === 'view').level, 'learned');
-  assert.equal(LEGEND.length, 5);
 });
 
 // ---- the free trials (v2/sim/tessieTrials.js, the bounty's trials) ----

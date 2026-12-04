@@ -17,6 +17,8 @@
 //     release() {},                     // a modal layer came up above it: drop held keys
 //   });
 //   h.remove();
+//   const g = focus.global({ id: 'keyHelp', code: 'KeyH', onKey(e) {} });   // a page-wide key above every layer (v2's keys panel)
+//   g.remove();
 //   focus.top(), focus.has(id), focus.holder(code), focus.stack()   // the Keys page and the tests
 //   pageFocus()                         // the page's stack, or null (v1, unit tests): a module falls back to its own listener
 //   forBase(e)                          // a base listener (the boat's keys) acts on this key: no layer above took or swallowed it
@@ -24,6 +26,9 @@
 // Dispatch of a keydown, in the window's capture phase before every other listener:
 //   1. A key typed into a field (input, select, textarea, contentEditable) or a widget that keeps the key (data-own-keys="ArrowUp …",
 //      a radiogroup's arrows) reaches no layer, except Esc. The widget's own listener gets it.
+//   1b. A global's key goes to the global and to no layer, over every card: only the player's own press (trusted, not a pad's virtual
+//      key or the tool dock's), never a repeat (swallowed), never under Ctrl, Cmd or Alt (those pass on: Cmd+H is the system's). A layer
+//      that lists a global's key throws at add(); a '*' or function-keyed layer never sees it, as the global runs first.
 //   2. Esc: the browser's first Esc in full screen; else the top layer's onEsc, else its close(); a layer with neither passes it down.
 //   3. Any other key walks from the top down: the first layer that declares it gets onKey. A layer whose ownTarget holds the target
 //      lets the element have the keys it does not declare. A modal layer stops the walk (it swallows the key).
@@ -34,7 +39,8 @@
 //
 // The pointer rule: one capture pointerdown (and that press's touch, mouse, ups and click). Walk from the top: a press inside a layer
 // stops the walk (the layer's own elements have it); outside, the layer's rule: 'pass' (look below), 'dismiss' (close it; the press
-// goes on), 'close' (close it and eat the whole press), 'block' (eat it).
+// goes on), 'close' (close it and eat the whole press), 'block' (eat it). A press on an element marked data-focus-global (a global's
+// own control, the keys panel's tab) skips the walk: it closes nothing and reaches its element.
 import { escIsBrowsers } from './fullscreen.js';
 
 // bottom to top; 'base' holds the boat, Cruise and Tessie (one at a time) and the T key
@@ -61,9 +67,12 @@ export function ownsKey(t, code) {
   return code.startsWith('Arrow') && !!t?.closest?.('[role=radiogroup]');
 }
 export const forBase = (e) => !e?.focusLayer || e.focusLayer === 'base';
+// the player's own press of a key: not a script's, a pad's virtual key (src/sail/pads.js lkVirtual) or the tool dock's (lkDock)
+const own = (e) => e.isTrusted !== false && !e.lkVirtual && !e.lkDock;
 
 export function createFocusStack({ win = globalThis, fullscreen = () => escIsBrowsers() } = {}) {
   const layers = [];   // every added layer, in add order
+  const globals = new Map();   // code → { id, onKey }: a page-wide key above every layer
   const takers = new Map();   // code → the layer that took its keydown
   const watchers = new Set();
   let seq = 0, lastModal = null, installed = false, eat = false;
@@ -102,6 +111,12 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
     syncRelease();
     const t = e.target;
     if (!isEsc(e) && (isField(t) || ownsKey(t, e.code ?? ''))) { mark(e, isField(t) ? 'field' : 'own'); return; }
+    const g = globals.get(e.code);
+    if (g && own(e) && !chord(e)) {
+      mark(e, g.id); e.preventDefault?.(); e.stopImmediatePropagation?.();
+      if (!e.repeat) { try { g.onKey?.(e); } catch (err) { globalThis.console?.error?.(err); } }
+      return;
+    }
     const r = reach();
     if (isEsc(e)) {
       if (fullscreen()) { mark(e, 'browser'); return; }
@@ -142,6 +157,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
   function press(e) {
     if (e.type === 'pointerdown') {
       eat = false;
+      if (e.target?.closest?.('[data-focus-global]')) return;
       for (const l of reach()) {
         if (rank(l) === 0) break;   // the base: the water and the cockpit
         let ins = false; try { ins = !!l.inside?.(e.target); } catch { ins = false; }
@@ -165,6 +181,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
       const l = { ...spec, at: spec.at ?? spec.id, n: ++seq };
       if (rank(l) < 0) throw new Error(`focusStack: unknown layer ${l.at}`);
       if (Array.isArray(spec.keys) || spec.keys instanceof Set) l.keys = new Set(spec.keys);
+      for (const c of globals.keys()) if (l.keys?.has?.(c)) throw new Error(`focusStack: ${l.id} lists ${c}, a global's key`);
       layers.push(l);
       return {
         id: l.id,
@@ -172,15 +189,23 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
         get present() { return layers.includes(l) && present(l); },
       };
     },
+    global({ id, code, onKey }) {
+      if (globals.has(code)) throw new Error(`focusStack: ${code} is ${globals.get(code).id}'s already`);
+      for (const l of layers) if (l.keys?.has?.(code)) throw new Error(`focusStack: ${l.id} lists ${code}, a global's key`);
+      const g = { id, onKey };
+      globals.set(code, g);
+      return { id, remove() { if (globals.get(code) === g) globals.delete(code); } };
+    },
     watch(fn) { watchers.add(fn); return () => watchers.delete(fn); },   // a passive observer: sees every keydown first, takes none
     keydown, keyup, press, blur: onBlur,
     top() { return stack().at(-1)?.id ?? null; },
     has(id) { return stack().some((l) => l.id === id); },
     stack() { return stack().map((l) => l.id); },
     holder(code) { return takers.get(code)?.id ?? null; },
-    // who would take this keydown now (the Keys page, the tests): a layer's id, 'base', or the swallowing modal's id
+    // who would take this keydown now (the Keys page, the tests): a global's id, a layer's id, 'base', or the swallowing modal's id
     who(code, { target = null, shift = false } = {}) {
       const e = { code, key: code === 'Escape' ? 'Escape' : '', target, shiftKey: shift, type: 'keydown', repeat: false };
+      if (globals.has(code) && !(target && (isField(target) || ownsKey(target, code)))) return globals.get(code).id;
       for (const l of reach()) { if (declares(l, e)) return l.id; if (modal(l)) return l.id; }
       return 'base';
     },

@@ -2,7 +2,7 @@
 // strip ends up, so the same spot folds and raises it"; it was a chevron on the wheel's boss, src/stations/sloop/foldButton.js).
 // One slim navy tab with a cream chevron, standing on the screen's foot under the coaming's left end: up, the chevron points down
 // (fold); folded, the cockpit gone below the foot, the same tab stays where it was and its chevron points up (raise). Same place, one
-// target (≥ 44 px), one focusable button: Enter folds and raises; H stays its key (calmHud.js). It never pops: it fades aside in place
+// target (≥ 44 px), one focusable button: Enter folds and raises. It never pops: it fades aside in place
 // (the helm view, Clear, a camera shot) as the old mark did, and with the Calm HUD while the cockpit is up.
 // Two tabs, one in each corner (owner, 2026-11-18: "In both corners, left and right, we should have the same button that can hide the
 // cockpit"): the same tab mirrored under the coaming's right end (right of the wind instrument's rim); both fold and raise the same
@@ -56,7 +56,7 @@ export function createFoldTab({ parent, onPress = () => {}, side = 'l', doc = do
     el.hidden = !show;
     el.classList.toggle('up', folded);
     el.style.left = `${Math.round(x)}px`;
-    el.setAttribute('aria-label', folded ? 'Raise the cockpit (H)' : 'Lower the cockpit (H)');
+    el.setAttribute('aria-label', folded ? 'Raise the cockpit' : 'Lower the cockpit');
     el.setAttribute('aria-expanded', String(!folded));
     return true;
   }

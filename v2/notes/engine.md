@@ -95,9 +95,9 @@ plain JS, it reaches `src/water-spectrum.js`, a re-export of the sim's) and `src
 the bundle (Cruise's own chunk reaches the registry through v1's director, for the helm eye: § Cruise). The tests also reach `src/sim/terrain-data.js` and `src/sim/terrain.js` (v1's sampler and `heightAt`, the
 reference) and `src/sail/keys.js` (the key table). `v2/tests/no-three.test.mjs` pins this list and walks every import
 for three.
-**The day clock and the key legend (2026-11-13):** `src/ui/timeMenu.js` (the time menu) with `src/features/timeRows.js` (the
+**The day clock and the keys panel (2026-11-13):** `src/ui/timeMenu.js` (the time menu) with `src/features/timeRows.js` (the
 features' clock rows, the pure half of `src/features/index.js`), `src/fireworks/evening.js` (v1's night-sky words only: v2 runs no evening), `src/ui/keyLegend.js`
-and `src/ui/edgeStyle.js` (the edge pair); `src/sim/timeOfDay.js` was already in (now its `RateTable`, `dayClockSchedule`, `SAIL_HOUR`).
+(its moments, `readMoments`, for the keys panel); `src/sim/timeOfDay.js` was already in (now its `RateTable`, `dayClockSchedule`, `SAIL_HOUR`).
 **The quiet skipper on phones (2026-11-16):** `src/ui/phoneQuiet.js` (the one rule for which skipper lines a flat phone keeps; pure).
 **The nav column (2026-11-13):** `src/ui/navColumn.js` (the left edge); `src/ui/passage.js` and `src/ui/shipClock.js` were already in (the chart).
 **The spume (2026-11-14):** `src/sim/windCues.js` (v1's wind-cue onsets and Monahan's whitecap coverage, the sim's half of
