@@ -1,10 +1,10 @@
-// The chart's lenses: one chart of the whole lake, and each activity a lens on it (its key area, its two pills, its pins and its one card
+// The chart's lenses: one chart of the whole lake, and each activity a lens on it (its key area, its pins and its one card
 // verb). Picking an activity glides the chart to its frame (mapScreen.js setLens); the page still opens on Sail with nothing gliding.
 // Pure data and small reads: no DOM, no canvas, no imports from the activities (the chart gets a lens as data through its sources).
-//   LENSES[id]          { id, name, line, frame, pills, kinds, glyph, vector, wind, routes, second, deepOnly, actions }
+//   LENSES[id]          { id, name, line, frame, kinds, glyph, vector, wind, routes, second, deepOnly, actions }
 //     frame             null: the starts near the chosen one (chartModel.js frameBirthplaces, today's first view); else a world box
 //                       { x0, x1, z0, z1 } (m) fitted into what the panel leaves
-//     pills             the bar's two chips (mapUx.js): { id, word, kinds }
+//     (the bar's chips and toggles are not here: the layer table, layerIcons.js LAYERS, lists the lens ids each layer shows in)
 //     kinds             the point kinds the lens draws (null: every kind, as before lenses); a lit point always shows
 //     glyph             the player's mark: 'sloop' (today's) or 'tessie' (a top view: a head and three humps, turning with her heading)
 //     vector, wind      the one-minute vector and the wind arrow
@@ -27,19 +27,11 @@ const deepEnough = (row, env) => {
 export const LENSES = Object.freeze({
   sail: Object.freeze({
     id: 'boat', name: 'Sail', frame: null,
-    pills: Object.freeze([
-      Object.freeze({ id: 'birthplaces', word: 'Starts', kinds: Object.freeze(['birthplace']) }),
-      Object.freeze({ id: 'anchorages', word: 'Anchorages', kinds: Object.freeze(['anchorage']) }),
-    ]),
     kinds: null, glyph: 'sloop', vector: true, wind: true, routes: true, second: null, deepOnly: false,
     actions: () => undefined,
   }),
   tessie: Object.freeze({
     id: 'tessie', name: 'Tessie', frame: Object.freeze({ x0: -900, x1: 1700, z0: -1300, z1: 500 }),   // Emerald Bay, about 3.3 m a pixel beside the panel
-    pills: Object.freeze([
-      Object.freeze({ id: 'dive', word: 'Dive spots', kinds: Object.freeze(['birthplace']) }),
-      Object.freeze({ id: 'seen', word: 'Sightings', kinds: Object.freeze([]) }),   // her sightings are notes on the chart, not points: the chip shows them alone
-    ]),
     kinds: Object.freeze(['birthplace', 'place', 'second']),
     glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true,
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back

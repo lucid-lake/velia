@@ -5,6 +5,7 @@
 //             Sail pressed: back to the starts' frame
 //   card      her dive spot's card: one action, "Dive in here", and no Sail word
 //   overview  zoomed past 30 m a pixel: no activity disc, each start named by its place; Sail picked on the panel glides to its starts
+//   toggles   after the trip through Tessie's lens, Sail's Depth · Marks · Wind are all back
 //   legend    the key at the bar's end lists only what the chart draws
 //   play      as Tessie in play: her mark, the boat a quiet second mark whose card reads "Back to the boat"; the map's boat layer off
 //   menu      on the boat in play, Tessie picked on the menu's panel: her lens at once (her dive spot reads "Dive in here"; a place and the
@@ -83,6 +84,10 @@ check(s.overview && !s.pois.some((p) => p.kind === 'hub') && named.includes('n-p
 await page.click('#lk-load button[data-vb=halcyon]'); await page.waitForTimeout(1300);
 s = await st();
 check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Sail picked on the panel glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
+// the round trip: Sail's toggles (Depth · Marks · Wind) are all back after Tessie's lens, and the chart draws them
+const tgs = () => lc(() => ({ shown: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-sailor]')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')), sailor: window.__velia.m4.ui.services.get('liveChart').ux?.sailor }));
+const back = await tgs();
+check(back.shown.join(' · ') === 'Depth · Marks · Wind' && back.sailor?.marks === true && back.sailor?.wind === true, `round trip: Marks and Wind are back on Sail (${back.shown.join(' · ')}; ${JSON.stringify(back.sailor)})`);
 
 // no legend on the map (2026-12-02): the layers switch's choices are named by their words
 check(s.legend === null && await lc(() => !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-legend')), 'switch: no legend panel and no popover on the map');

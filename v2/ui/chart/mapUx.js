@@ -16,25 +16,16 @@
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them.
 import { worldToLonLat } from '../../../src/sim/geo.js';
 import { HIT_PX } from './chartModel.js';
-import { layerIconSvg, LAYER_HINTS } from './layerIcons.js';
+import { layerIconSvg, layerRow, layersFor, LAYERS } from './layerIcons.js';
 
 export const UX = Object.freeze({ snapPx: 22, wakeStepM: 12, wakeJumpM: 90, wakeMaxPts: 8000, wakeSaveEvery: 20, wakeVoyages: 3, wakeFade: [1, 0.6, 0.3] });
-// the bar's own chips (owner 2026-11-25: "the bar only keeps these two"): Birthplaces and Anchorages, what a sailor always finds: a place to
-// explore and a place to rest. Both draw at every zoom (chartModel KINDS: zoom class A). The other points (places, buoys, barges, Tessie's
-// water...) draw as they did, by the zoom rules, and are in no chip. Your wake has no chip: it is always drawn.
-export const LAYERS = Object.freeze([
-  { id: 'birthplaces', word: 'Starts', kinds: ['birthplace'] },   // the words (2026-12-02): Starts · Anchorages; the ids stay
-  { id: 'anchorages', word: 'Anchorages', kinds: ['anchorage'] },
-]);
-// the Races chip (owner 2026-11-19: only in Regatta): each place race's pin; it joins the bar while Regatta is the mode (setRaces(true))
-export const RACES_LAYER = Object.freeze({ id: 'races', word: 'Races', kinds: ['racePin'] });
-const KIND_LAYER = Object.fromEntries([...LAYERS, RACES_LAYER].flatMap((l) => l.kinds.map((k) => [k, l.id])));
-export const layerOf = (kind, layers = null) => (layers ? layers.find((l) => l.kinds.includes(kind))?.id ?? null : KIND_LAYER[kind] ?? null);
-// the chips in the bar, by mode: Sail and Cruise Birthplaces · Anchorages; Regatta adds Races. pills: the lens's two chips
-// (chartLenses.js: Sail's Starts · Anchorages, Tessie's Dive spots · Sightings); Races joins only Sail's
-export const barLayers = (regatta = false, pills = LAYERS) => (regatta && pills === LAYERS ? [...pills, RACES_LAYER] : [...pills]);
-// "where to?": a tap on these chips also opens the nearest point's card
-export const WHERE_TO = Object.freeze(['birthplaces', 'anchorages', 'races', 'dive']);   // Sightings opens no card: her notes alone (a second tap: the normal view)
+// The layers are one table (layerIcons.js LAYERS): the bar's chips are the lens's choices (Sail: Starts · Anchorages, Regatta adds Races;
+// Tessie: Dive spots · Sightings), the toggles under them the lens's toggles. Both draw at every zoom (chartModel KINDS: zoom class A);
+// the other points (places, buoys, barges, Tessie's water...) draw by the zoom rules and are in no chip. Your wake has no chip.
+// the id of the choice a point kind belongs to; layers: the bar's choices now (none: the first row of the kind)
+export const layerOf = (kind, layers = LAYERS.filter((l) => l.kind === 'choice')) => layers.find((l) => l.kind === 'choice' && l.kinds.includes(kind))?.id ?? null;
+// the chips in the bar: the lens's choices (Regatta adds Races to Sail's)
+export const barLayers = (lensId = 'boat', regatta = false) => layersFor(lensId, regatta, 'choice');
 // the nth nearest point of these kinds to ref (the boat, else the current start, else the map's centre): rows are the chart's, n wraps
 // round (the second tap on a chip is the next one). Left out: the one she is at (lit), a place past the paper (far), the hunts' corners
 // (a card only, nowhere to sail) and Tessie's water (a Place on the bar, never the first suggestion), and any row without a position.
@@ -177,28 +168,31 @@ const CSS = `
 .lkc .lkc-tip i[data-lit]{color:#F7C060}
 @media (prefers-reduced-motion:reduce){.lkc .lkc-tip{transition:none}}
 `;
-// the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
-export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }, { id: 'wind', word: 'Wind' }]);
+// the chart's own sailor layers (sailor.js): the table's toggles (Depth, Marks, Wind), under the choices
+const TOGGLES = LAYERS.filter((l) => l.kind === 'toggle');
 export const SAILOR_KEY = 'lakeshore.chartLayers';
-export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true, wind: true });
 // the remembered rows (storage may throw or hold rubbish: the defaults)
-export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false, wind: v?.wind !== false }; } catch { return { ...SAILOR_DEFAULT }; } }
+export function readSailorRows(storage) {
+  let v = null;
+  try { v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); } catch { /* rubbish: the defaults */ }
+  return Object.fromEntries(TOGGLES.map((l) => [l.id, typeof v?.[l.id] === 'boolean' ? v[l.id] : l.default]));
+}
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
 //   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n), legendMark(g, id, x, y) }
 export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sailor = true, storage = undefined } = {}) {
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
-  let pills = LAYERS, races = false;   // the lens's two choices (chartLenses.js); races: Regatta's Races joins Sail's
-  let active = barLayers(false);   // the choices now: Birthplaces, Anchorages; Regatta adds Races
+  let lensId = 'boat', races = false;   // the lens (chartLenses.js) and whether Regatta is the mode (the table's `regatta` rows join)
+  let active = barLayers(lensId, races);   // the choices now: the lens's, Regatta adding Races to Sail's
   let only = null;   // null: the normal view; else the one choice's id (a layer alone); n: how many times it was tapped in a row (the nearest, the next nearest)
   let n = 0;
   // ---- the layers: a column of round buttons over + and − (desktop and phone alike), the lens's two choices then the toggles
   // Depth · Marks · Wind, each its icon; the name and state in a label beside it (hover, keyboard focus, a tap's flash); no bar, no popover ----
   let sw = null, tgBox = null, tip = null, tipFor = null, tipTimer = 0, lastPtr = 'mouse';
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
-  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks, wind: rows.wind }, tg = new Map();   // cur: the rows now (one object, never replaced)
-  let tessie = false;   // Tessie's lens shows Depth alone
+  const cur = readSailorRows(store), tg = new Map();   // cur: the toggles now, by id (one object, never replaced)
+  const inLens = (id) => layersFor(lensId, races).some((l) => l.id === id);   // a toggle the lens does not show is hidden and off the chart, its state kept
   const btns = new Map();
   const stop = (node) => { for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) node.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' }); };
   function syncBar() {
@@ -226,7 +220,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (had) (btns.get(only) ?? btns.values().next().value)?.focus();
   }
   function syncSailor() {
-    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = (id === 'marks' || id === 'wind') && tessie; }
+    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = !inLens(id); }
     fit();
     if (tipFor) tipText(tipFor);
   }
@@ -248,7 +242,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   function tipText(b) {
     if (!tip) return;
     const on = stateOf(b), w = tip.firstChild, st = tip.lastChild;
-    w.textContent = b.dataset.word ?? ''; tip.children[1].textContent = LAYER_HINTS[b.dataset.layer ?? b.dataset.sailor] ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
+    w.textContent = b.dataset.word ?? ''; tip.children[1].textContent = layerRow(b.dataset.layer ?? b.dataset.sailor)?.hint ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
   }
   function showTip(b, ms = 0) {
     if (!tip || !b || b.hidden || !el.contains(b)) return;
@@ -271,10 +265,11 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     ctx.redraw();
   }
   function pick(id) {
-    if (!WHERE_TO.includes(id) && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a choice with no card (Sightings): a second tap ends it
+    const row = active.find((l) => l.id === id);
+    if (!row.opensCard && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a choice with no card (Sightings): a second tap ends it
     n = only === id ? n + 1 : 0; only = id;   // a choice shows its kind alone and opens the nearest card; the same one again is the next nearest
     syncBar(); ctx.redraw();
-    if (WHERE_TO.includes(id)) ctx.whereTo?.(active.find((l) => l.id === id).kinds, n, id !== 'races');   // Races: Race here, not Sail here
+    if (row.opensCard) ctx.whereTo?.(row.kinds, n, row.opensCard === 'start');   // Races: Race here, not Sail here
     else ctx.showNotes?.();   // Sightings: her notes alone, glided into view
   }
   function clear() { if (!only) return false; only = null; n = 0; syncBar(); ctx.closeCard?.(); ctx.redraw(); return true; }   // the choice's card goes with it
@@ -282,7 +277,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Chart layers');
     if (sailor) {
       tgBox = document.createElement('div'); tgBox.className = 'lkc-tg'; tgBox.setAttribute('role', 'group'); tgBox.setAttribute('aria-label', 'Chart marks');
-      for (const r of SAILOR_ROWS) {
+      for (const r of TOGGLES) {
         const b = document.createElement('button'); b.type = 'button'; b.dataset.sailor = r.id; b.setAttribute('aria-label', r.word); b.dataset.word = r.word; b.tabIndex = -1;
         b.innerHTML = layerIconSvg(r.id);
         tg.set(r.id, b); tgBox.appendChild(b);
@@ -371,8 +366,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // the chart's filter: false hides a point (and its name)
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
-    // the sailor rows (Depth, Marks): null when the switch has none (?chartlayers=0); Marks off in Tessie's lens
-    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie, wind: cur.wind && !tessie } : null; },
+    // the sailor rows (Depth, Marks, Wind): null when the switch has none (?chartlayers=0); a row the lens does not show is off
+    get sailor() { return sailor ? Object.fromEntries(TOGGLES.map((l) => [l.id, cur[l.id] && inLens(l.id)])) : null; },
     setSailor(id, on) { if (id in cur && cur[id] !== !!on) toggle(id); },
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     notesOn: () => !only || only === 'seen',   // Tessie's sighting notes: in the normal view and under Sightings
@@ -385,15 +380,14 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // Regatta only: Races joins the bar (Birthplaces · Anchorages · Races); out of Regatta it leaves, and a view of it ends
     setRaces(yes) {
       yes = !!yes; if (yes === races) return;
-      races = yes; active = barLayers(races, pills);
+      races = yes; active = barLayers(lensId, races);
       if (only && !active.some((l) => l.id === only)) { only = null; n = 0; }
-      fillBar();
+      fillBar(); syncSailor();
     },
-    // the lens's two chips (chartLenses.js): Sail's Starts · Anchorages (Regatta adds Races), Tessie's Dive spots · Sightings
-    setPills(p) {
-      const next = p?.length ? p : LAYERS;
-      if (next === pills || (next.length === pills.length && next.every((l, i) => l.id === pills[i].id))) return;
-      pills = next; tessie = next !== LAYERS; active = barLayers(races, pills); only = null; n = 0; fillBar(); syncSailor(); ctx.redraw();
+    // the lens (its id, chartLenses.js): its choices and toggles come from the table: Sail's Starts · Anchorages (Regatta adds Races), Tessie's Dive spots · Sightings
+    setLens(id) {
+      if (id === lensId) return;
+      lensId = id; active = barLayers(lensId, races); only = null; n = 0; fillBar(); syncSailor(); ctx.redraw();
     },
     // Esc from the screen's own key listener (home.js takes Esc in the capture phase): with focus on the switch and a layer lit, it clears
     escape() { if (!sw || !sw.contains(document.activeElement)) return false; return clear(); },

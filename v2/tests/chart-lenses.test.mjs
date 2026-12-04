@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LENSES, lensOf, lensRows, frameBox, legendRows, sightingNotes } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS } from '../ui/chart/chartModel.js';
-import { barLayers, layerOf, LAYERS } from '../ui/chart/mapUx.js';
+import { barLayers, layerOf } from '../ui/chart/mapUx.js';
+import { LAYERS, layersFor } from '../ui/chart/layerIcons.js';
 
 const births = [
   { id: 'fannette', name: 'Off Fannette', x: 210, z: 50, mark: 'tessie' },
@@ -20,9 +21,9 @@ test('lensOf: the panel\'s activity ids map to a lens; Sail is the default', () 
   assert.equal(lensOf('boat'), LENSES.sail);
   assert.equal(lensOf('tessie'), LENSES.tessie);
   assert.equal(lensOf(undefined), LENSES.sail);
-  for (const L of Object.values(LENSES)) assert.equal(L.pills.length, 2, `${L.id} has two pills`);
-  assert.deepEqual(LENSES.tessie.pills.map((p) => p.word), ['Dive spots', 'Sightings']);
-  assert.deepEqual(LENSES.sail.pills.map((p) => p.word), ['Starts', 'Anchorages']);
+  for (const L of Object.values(LENSES)) assert.equal(barLayers(L.id).length, 2, `${L.id} has two chips`);
+  assert.deepEqual(barLayers(LENSES.tessie.id).map((l) => l.word), ['Dive spots', 'Sightings']);
+  assert.deepEqual(barLayers(LENSES.sail.id).map((l) => l.word), ['Starts', 'Anchorages']);
 });
 
 test('the Sail lens leaves the chart\'s rows as they were', () => {
@@ -57,7 +58,7 @@ test('the boat as her quiet second mark: "Back to the boat" in play, a card only
 
 test('Sightings: a note on the chart, never a point (no row, so no ring, card or hit)', () => {
   assert.equal(buildPois({ seen: [{ x: 300, z: -130 }] }).length, 0, 'no point of interest for a sighting');
-  assert.ok(!LENSES.tessie.kinds.includes('seen') && LENSES.tessie.pills.find((p) => p.id === 'seen').kinds.length === 0, 'the Sightings chip selects no point kind');
+  assert.ok(!LENSES.tessie.kinds.includes('seen') && LAYERS.find((l) => l.id === 'seen').kinds.length === 0, 'the Sightings chip selects no point kind');
   assert.deepEqual(sightingNotes([{ x: 300, z: -130, when: 'today' }, { x: 1, z: 2, text: 'Tessie often seen here' }, { x: NaN, z: 0 }]),
     [{ id: 'note-0', x: 300, z: -130, text: 'Tessie seen here · today' }, { id: 'note-1', x: 1, z: 2, text: 'Tessie often seen here' }]);
   const rows = lensRows(buildPois(src, { mode: 'play' }), LENSES.tessie, env());
@@ -81,11 +82,14 @@ test('the legend lists only what is drawn, in the lens\'s words', () => {
   assert.deepEqual(legendRows({ kinds: [], lens: LENSES.sail }), []);
 });
 
-test('the bar\'s chips follow the lens; Races joins only Sail\'s', () => {
-  assert.deepEqual(barLayers(true).map((l) => l.id), ['birthplaces', 'anchorages', 'races']);
-  assert.deepEqual(barLayers(true, LENSES.tessie.pills).map((l) => l.id), ['dive', 'seen']);
-  assert.equal(barLayers(false, LAYERS).length, 2);
-  assert.equal(layerOf('seen', LENSES.tessie.pills), null, 'a sighting is no point kind');
-  assert.equal(layerOf('anchorage', LENSES.tessie.pills), null);
+test('the bar\'s chips follow the lens; Races joins only Sail\'s, in Regatta', () => {
+  assert.deepEqual(barLayers('boat', true).map((l) => l.id), ['birthplaces', 'anchorages', 'races']);
+  assert.deepEqual(barLayers('boat', false).map((l) => l.id), ['birthplaces', 'anchorages']);
+  assert.deepEqual(barLayers('tessie', true).map((l) => l.id), ['dive', 'seen']);
+  assert.deepEqual(layersFor('tessie').map((l) => l.id), ['dive', 'seen', 'depth'], 'Tessie hides Marks and Wind');
+  assert.deepEqual(layersFor('boat').map((l) => l.id), ['birthplaces', 'anchorages', 'depth', 'marks', 'wind']);
+  assert.equal(layerOf('seen', barLayers('tessie')), null, 'a sighting is no point kind');
+  assert.equal(layerOf('anchorage', barLayers('tessie')), null);
   assert.equal(layerOf('anchorage'), 'anchorages');
+  assert.equal(layerOf('racePin', barLayers('boat', true)), 'races');
 });
