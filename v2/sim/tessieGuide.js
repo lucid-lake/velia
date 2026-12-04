@@ -1,10 +1,10 @@
 // Tessie's Boats tab (the book's field guide; behind ?tessierpg=1), phase G1: one entry per boat type on the water today, plus the
-// cruiser kit and the pontoon, which have no craft yet. Pure data and text, no DOM: ui/tessieLog.js draws it.
+// cruiser kit, which has no craft yet. Pure data and text, no DOM: ui/tessieLog.js draws it.
 //   An entry is unseen (a dashed outline, its timetable hint, no position: she finds a boat by Sonar, never by this page), seen
 //   (the story shows) or met (she has wrecked or splashed one: the count and the records, moved here from the Bounty tab).
 //   `type` is the bounty type the entry reads its counts from (null: no craft of its own yet).
 //   seen ids are kept in the bounty save (`seen`, additive); SEEN_KIND maps a target's kind to the entry it marks.
-export const SEEN_KIND = Object.freeze({ sail: 'sail', halcyon: 'halcyon', anchored: 'still', power: 'runabout', glass: 'glass', paddle: 'paddle', kayak: 'kayak', jetski: 'jetski' });
+export const SEEN_KIND = Object.freeze({ sail: 'sail', halcyon: 'halcyon', anchored: 'still', power: 'runabout', glass: 'glass', paddle: 'paddle', kayak: 'kayak', jetski: 'jetski', pontoon: 'pontoon', sup: 'sup' });
 export const NEAR_SEEN_M = 60;   // m: a boat this close, with her at the surface, is seen (the aim corners' reach)
 export const ENTRIES = Object.freeze([
   { id: 'sail', name: 'Lake sailboats', kind: 'Sailboat · Catalina 28 class', size: '8.5 m', sketch: 'sailboat', type: 'sail',
@@ -17,7 +17,7 @@ export const ENTRIES = Object.freeze([
     hint: 'Out 10:30–17:00 · South Lake, Tahoe City', can: 'Rock her: she heels up to 22°', story: 'Day boats with the engine loud and the bimini up.' },
   { id: 'cruiser', name: 'Cruiser kit', kind: 'Runabout · charter', size: '8.8 m', sketch: 'cruiser', type: null,
     hint: 'Out 06:00–20:30 · Ski Run', can: 'Rock her: she heels up to 15°', story: 'Rods out at first light, drinks out at sunset.' },
-  { id: 'pontoon', name: 'Pontoons', kind: 'Pontoon · rental', size: '7.2 m', sketch: 'pontoon', type: null, ph: true,
+  { id: 'pontoon', name: 'Pontoons', kind: 'Pontoon · rental', size: '7.2 m', sketch: 'pontoon', type: 'pontoon', ph: true,
     hint: 'Out 10:00–19:30 · Zephyr Cove', can: 'Soak her: her bow deck scoops a sheet, up to 10°', story: 'Three tubes, one cooler, no hurry at all.' },
   { id: 'glass', name: 'Velia Travel', kind: 'Tour pontoon', size: '12.2 m', sketch: 'pontoon', type: 'glass', ph: true,
     hint: 'Tours 09:00 · 12:15 · 15:30, sunset run 18:45 · Emerald Bay', can: 'Soak her: a sheet over the bow, up to 5°', story: 'Glass-bottomed and glowing after dark.' },
@@ -25,6 +25,8 @@ export const ENTRIES = Object.freeze([
     hint: 'Out 11:00–20:00 · Zephyr Cove', can: 'Soak her: water over the lower deck, the horn, 4°', story: 'Three decks of dinner, and a wheel that never stops.' },
   { id: 'kayak', name: 'Kayak pairs', kind: 'Kayak', size: '3.4 m', sketch: 'kayak', type: 'kayak',
     hint: 'Out 09:00–19:45 · every start', can: 'Tip her over, or splash a guided group', story: 'Two paddles in step, until they are not.' },
+  { id: 'sup', name: 'Paddleboards', kind: 'Stand-up paddleboard', size: '3.4 m', sketch: 'sup', type: 'sup',
+    hint: 'Slow loops off the beaches · Ski Run, Tahoe City', can: 'Splash her: the paddler kneels, never in the water', story: 'One paddle, one pose, and a firm opinion about balance.' },
   { id: 'jetski', name: 'Jet skis', kind: 'Jet ski', size: '3.2 m', sketch: 'jetski', type: 'jetski', ph: true,
     hint: 'Out 09:00–18:00 · South Lake', can: 'Splash the rider (never in the water)', story: 'One hour on the hire sheet, all of it at full throttle.' },
 ]);

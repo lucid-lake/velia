@@ -554,7 +554,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       bump = { px: dx / dl * (under ? 0.2 : 0.45) * mult, pz: dz / dl * (under ? 0.2 : 0.45) * mult, roll: away * (under ? 0.22 : 0.14) * mult, pitch: Math.max(-1, Math.min(1, along / 4)) * (e.where === 'stern' ? 0.12 : 0.05), heave: under ? 0.55 : 0 };
     }
     if (b.kind === 'sail') ok = !!busy()?.knock(b.id, { K: H.rollK(b.ref.phys.P, away) * mult, holdS: H.K.holdS, bump });
-    else if (b.kind === 'glass') ok = !!tour()?.knock(away);
+    else if (b.kind === 'glass' || b.kind === 'sup') ok = b.kind === 'glass' ? !!tour()?.knock(away, H.K.glassDeg) : (sups()?.spook?.(b.x, b.z, 6), !!sups());   // Velia Travel is soaked (a sheet over the bow, 5 degrees), never knocked down; a paddleboard splashed: the paddler kneels
     else if (b.kind === 'halcyon') { const P = B.phys?.P; if (P) { B.shove({ K: H.rollK(P, away) * mult }); ok = true; } }
     else if (b.kind === 'kayak' && b.bite) ok = !!kayaks()?.bite?.(b.id.slice(2), e ? { x: e.x, z: e.z } : {});   // round B: over, a swim, righted, away
     else if (b.kind === 'anchored') ok = !!anchored()?.knock?.(b.id, away);   // the RPG, phase 6: knocked down at anchor
@@ -612,7 +612,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const st = ctx ?? strike ?? { depthM: C.state.nose, hidden: !!C.state.hidden, seen: null, skill: null };
     const splash = splashType(kind);   // the jet ski's rider and the paddle-wheeler's decks are splashed, never wrecked
     const times = (wreckAt.get(b.id) ?? []).filter((t) => clock - t < BOUNTY.repeatS); times.push(clock); wreckAt.set(b.id, times);   // the same boat again
-    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedNow(b.id) }, { day: day() });
+    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, home: b.home, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedNow(b.id) }, { day: day() });
     if (r?.repeat) tip(REPEAT_LINE.kind, REPEAT_LINE.text);   // the first time the same boat pays less: why (once ever)
     if (r?.marked) tip(MARKED_LINE.kind, MARKED_LINE.text);   // the first time a marked or lured boat pays more: why (once ever)
     if (r?.first && FIRST_LINES[kind]) firstWait.push(kind);   // its first of a type: a line once ever (after a level line it reached)
@@ -885,7 +885,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const heel = h.side * h.heelDeg * DEG;
       if (b.kind === 'sail') busy()?.wave?.(b.id, { heel });
       else if (b.kind === 'halcyon') B.wave?.({ heel });
-      else if (b.kind === 'glass') tour()?.knock?.(h.side, h.heelDeg);
+      else if (b.kind === 'glass') tour()?.knock?.(h.side, Math.min(h.heelDeg, H.K.glassDeg));
     }
     if (b.kind !== 'kayak' && b.kind !== 'sup') sawAt.set(b.id, clock);   // the slap reveals her
   }
@@ -939,7 +939,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
         const heel = beside.side * beside.heelDeg * DEG;
         if (b.kind === 'sail') busy()?.wave?.(b.id, { heel });
         else if (b.kind === 'halcyon') B.wave?.({ heel });
-        else if (b.kind === 'glass') tour()?.knock?.(beside.side, beside.heelDeg);
+        else if (b.kind === 'glass') tour()?.knock?.(beside.side, Math.min(beside.heelDeg, H.K.glassDeg));
       }
       if (b) sawAt.set(b.id, clock);
     }

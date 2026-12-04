@@ -145,7 +145,7 @@ test('the Dash by rank: burst/cooldown 1.8/4.5 → 2.4/3.8 → 3.0/3.1 → 3.6/2
 
 test('South Lake: a runabout knocked down 3 XP, the jet ski rider splashed 2 XP, both in the South Lake set', () => {
   assert.equal(BOUNTY_KIND.power, 'runabout'); assert.equal(BOUNTY_KIND.jetski, 'jetski');
-  assert.deepEqual(TYPES.filter((t) => t.live).map((t) => t.id), ['sail', 'halcyon', 'glass', 'kayak', 'still', 'paddle', 'runabout', 'jetski'], 'phase 6: the boats at anchor and the paddle-wheeler too');
+  assert.deepEqual(TYPES.filter((t) => t.live).map((t) => t.id), ['sail', 'halcyon', 'glass', 'kayak', 'still', 'paddle', 'runabout', 'jetski', 'pontoon', 'sup'], 'phase 6: the boats at anchor and the paddle-wheeler too');
   assert.deepEqual(SETS.find((x) => x.id === 'south').types, ['paddle', 'still', 'kayak', 'runabout', 'jetski']);
   const s = blankSave();
   let r = scoreInto(s, { kind: 'runabout', depthM: 1 }); assert.equal(r.xp, 9, 'the first runabout: 3 × 3');
@@ -191,12 +191,12 @@ test('the trials: 5 free uses of each locked skill but the Dash; a _v 1 save mig
   assert.deepEqual(blankSave().trials, { sonar: 5, lure: 5, pounce: 5 });
   const v1 = { _v: 1, xp: 52, ranks: { dash: 2 }, byType: { sail: { wrecked: 9 } }, sets: [] };
   const m = migrate(JSON.stringify(v1), null);
-  assert.equal(m.migrated, true); assert.equal(m.save._v, 3);
+  assert.equal(m.migrated, true); assert.equal(m.save._v, 4);
   assert.deepEqual(m.save.trials, { sonar: 5, lure: 5, pounce: 5 });
   assert.deepEqual([m.save.xp, m.save.ranks.dash, m.save.byType.sail.wrecked, m.save.points], [52, 2, 9, 2]);
   const st = memStore({ [BOUNTY.key]: JSON.stringify(v1) }), T = createTessieBounty({ storage: st });
   T.state();
-  assert.equal(JSON.parse(st.getItem(BOUNTY.key))._v, 3, 'the first read writes the migrated save');
+  assert.equal(JSON.parse(st.getItem(BOUNTY.key))._v, 4, 'the first read writes the migrated save');
   assert.deepEqual(normalise({ _v: 3, trials: { sonar: 9, lure: -3, pounce: 'x' } }).trials, { sonar: 5, lure: 0, pounce: 5 }, 'clamped 0 … 5');
 });
 

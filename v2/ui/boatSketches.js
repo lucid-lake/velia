@@ -9,5 +9,6 @@ export const SKETCHES = Object.freeze({
   kayak: svg('', '<path class="hull" d="M8 36Q40 29 82 30Q124 29 152 36Q124 42 82 42Q40 42 8 36Z"/><path class="stripe" d="M14 36H146"/><path d="M62 30Q82 24 102 30M48 12L112 48"/><path class="cv" d="M44 10Q52 8 54 14Q48 17 44 10ZM106 46Q112 44 116 50Q110 53 106 46Z"/>'),
   pontoon: svg('ph', '<path d="M24 14H136V24M20 24H140M22 24V14M60 24V14M100 24V14"/><path class="hull" d="M14 34Q14 28 28 28H132Q148 28 148 34Q148 42 132 42H28Q14 42 14 34Z"/><path d="M40 24V10H84"/>'),
   paddlewheel: svg('ph', '<path class="hull" d="M10 38H150L142 46H20Z"/><path d="M26 38V28H130V38M36 28V18H116V28M52 18V10H100V18M60 10V2M92 10V2"/><circle cx="16" cy="32" r="13"/><path d="M16 19V45M3 32H29"/>'),
+  sup: svg('', '<path class="hull" d="M8 40Q10 37 26 37H130Q148 37 154 39Q148 42 130 42H26Q10 42 8 40Z"/><path class="stripe" d="M20 39.5H140"/><path d="M78 37V19M78 19L72 9M78 19L84 11M84 11L98 4M98 4L104 8M66 24H90"/><circle class="cv" cx="74" cy="6" r="4"/>'),
   jetski: svg('ph', '<path class="hull" d="M30 36Q66 26 112 28L128 22L130 30Q110 42 66 41Q40 41 30 36Z"/><path d="M96 28L102 14H108M70 31H88"/>'),
 });

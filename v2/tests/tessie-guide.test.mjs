@@ -21,6 +21,9 @@ test('every entry has a sketch; pontoon, paddle-wheeler and jet ski are dashed p
   for (const k of ['pontoon', 'paddlewheel', 'jetski']) assert.match(SKETCHES[k], /class="bs ph"/);
   for (const k of ['runabout', 'cruiser', 'sailboat', 'kayak']) assert.doesNotMatch(SKETCHES[k], /class="bs ph"/);
   assert.equal(ENTRIES.find((e) => e.id === 'cruiser').type, null);
+  assert.equal(ENTRIES.find((e) => e.id === 'pontoon').type, 'pontoon'); assert.equal(ENTRIES.find((e) => e.id === 'sup').type, 'sup');
+  assert.equal(SEEN_KIND.pontoon, 'pontoon'); assert.equal(SEEN_KIND.sup, 'sup'); assert.doesNotMatch(SKETCHES.sup, /class="bs ph"/);
+  assert.equal(guideEntries({ byType: {}, seen: [] }).find((e) => e.id === 'pontoon').soon, false, 'the pontoon is a live type, not soon');
   for (const id of Object.values(SEEN_KIND)) assert.ok(ENTRIES.some((e) => e.id === id), `${id} is an entry`);
 });
 
