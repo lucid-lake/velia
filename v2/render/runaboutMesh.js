@@ -348,9 +348,9 @@ function cruiserKit(B, H, lod) {
   B.quad(rows[0][0], rows[0][1], rows[0][2], rows[0][3], SLOT.hull);
   const ql = hullAt(H, u1), zs = zAt(H, u1), wl = rows[n][3][0], top = rows[n][1][1];
   const aft = rows[n]; B.quad(aft[1], aft[2], [wl, ql.ys - W.depth, zs], [-wl, ql.ys - W.depth, zs], SLOT.liner);
-  if (lod < 3) for (let i = Math.round(n * 0.35); i < n; i++) for (const s of [-1, 1]) {   // the side windows: a long swept band
+  if (lod < 3) for (let i = Math.round(n * 0.4); i < n - (lod === 0 ? 1 : 0); i++) for (const s of [-1, 1]) {   // the side windows: a long swept band
     const a = rows[i], b = rows[i + 1], k = s < 0 ? 0 : 3, kk = s < 0 ? 1 : 2, L = (p, q, t) => [p[0] + (q[0] - p[0]) * t + s * 0.01, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-    B.quad(L(a[k], a[kk], 0.35), L(b[k], b[kk], 0.35), L(b[k], b[kk], 0.75), L(a[k], a[kk], 0.75), SLOT.glass);
+    B.quad(L(a[k], a[kk], 0.44), L(b[k], b[kk], 0.44), L(b[k], b[kk], 0.7), L(a[k], a[kk], 0.7), SLOT.glass);
   }
   // the wrap screen on the coachroof's after edge: 0.46 m high, raked 32°, in three panes, a black frame
   const bot = [[-wl * 0.92, top, zs - 0.5], [-0.32, top, zs - 0.68], [0.32, top, zs - 0.68], [wl * 0.92, top, zs - 0.5]], tp = bot.map((p) => [p[0] * 0.97, p[1] + 0.46 * Math.cos(32 * DEG), p[2] + 0.46 * Math.sin(58 * DEG) * 0.62]);

@@ -50,8 +50,8 @@ export async function packMoored(I = null) {
 }
 
 // The cost bound (the busy dusk plan): the moored triangles submitted at each start pose (before the frustum's culling: each boat at her
-// level, render/mooredCraftMesh.js levelFor, the runabouts' L0 only for the nearest few, capL0; balls included), never above today's (the
-// plan of 2026-12-03, before the thinning: 146's § 1 table).
+// level, render/mooredCraftMesh.js levelFor, the runabouts' L0 only for the nearest few, capL0; balls included), never above the
+// fleet's count before the busy dusk's thinning, with its old two-level meshes.
 export const TODAY_START_TRIS = Object.freeze({ fannette: 0, narrows: 0, 'ski-run': 23872, harbour: 84424, 'zephyr-cove': 99263, 'tahoe-city': 62238, 'sand-harbor': 0 });
 export async function startTriangles(rows) {
   const { buildMooredMeshes, levelsOf, levelFor, capL0, RUNABOUT_KINDS } = await import('../v2/render/mooredCraftMesh.js');
