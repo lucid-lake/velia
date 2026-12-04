@@ -35,7 +35,8 @@ const row = (r, mode) => { const t = note(r, mode);
   return `<div class="kr2" data-row="${r.id}"${t ? ` title="${esc(t)}"` : ''}>${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span class="kv">${r.v}</span></div>`; };
 function group(g, { mode, pro }) {
   const tag = g.pro ? ` <span class="kpro-tag${pro ? ' lit' : ''}">PRO</span>` : '';
-  return `<section class="ks${g.pro ? ' kpro-g' : ''}" data-group="${g.id}"><h3 class="kh"${g.note ? ` title="${esc(g.note)}"` : ''}>${g.title}${tag}</h3>${g.rows.map((r) => row(r, mode)).join('')}</section>`;
+  const head = `<h3 class="kh"${g.note ? ` title="${esc(g.note)}"` : ''}>${g.title}${tag}</h3>`;
+  return `<section class="ks${g.pro ? ' kpro-g' : ''}" data-group="${g.id}">${head}${g.rows.map((r) => row(r, mode)).join('')}</section>`;
 }
 function foot(T, mode) {
   const keys = T.foot.map((r) => `${caps(r.k, ESSENTIAL_IDS.includes(r.id))}<span data-row="${r.id}"${r.g ? ` title="${esc(note(r, mode))}"` : ''}>${r.v}</span>`).join('');
@@ -54,7 +55,8 @@ function dots(callouts, boxes) {
 }
 function legend(callouts, hand) {
   const item = (c) => { const k = hand === 'keys' && c.key ? [...rowById(c.key).k, ...(c.also ?? []).flatMap((id) => rowById(id).k)] : null;
-    return `<li data-callout="${c.id}"><span class="kn" aria-hidden="true">${c.n}</span><span class="kname">${c.name}</span>${k ? caps(k) : ''}<span class="kline">${hand === 'keys' ? c.mouse : c.touch}</span></li>`; };
+    return `<li data-callout="${c.id}"><span class="kn" aria-hidden="true">${c.n}</span><span class="kname">${c.name}</span>${k ? caps(k) : ''}`
+      + `<span class="kline">${hand === 'keys' ? c.mouse : c.touch}</span></li>`; };
   const half = Math.ceil(callouts.length / 2);
   return [callouts.slice(0, half), callouts.slice(half)].map((cs) => cs.map(item).join(''));
 }
@@ -73,9 +75,11 @@ function screenHtml(hand, layout) {
   const alt = flat ? 'The phone\'s controls on the lake, numbered' : 'The cockpit, numbered: the round key, NAV, a winch, the switch panel, the throttle';
   const [col1, col2] = legend(cs, flat ? 'touch' : hand);
   const mark = flat ? SHOTS.markPhone : SHOTS.mark, msrc = flat ? SHOT_URL.markPhone : SHOT_URL.mark;
-  const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A mark's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">${gesture(mark?.at, flat ? 'touch' : hand)}</span>`
+  const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A mark's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">`
+    + `${gesture(mark?.at, flat ? 'touch' : hand)}</span>`
     + `<figcaption>${KEY_MARK[flat || hand === 'touch' ? 'touch' : 'mouse']}</figcaption></figure>`;
-  return `<div class="kscreen${flat ? ' flat' : ''}"><figure class="kshot" style="aspect-ratio:${w} / ${h}"><img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`
+  return `<div class="kscreen${flat ? ' flat' : ''}"><figure class="kshot" style="aspect-ratio:${w} / ${h}">`
+    + `<img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`
     + `<div class="kunder"><ol class="klegend">${col1}</ol><div class="kcol2"><ol class="klegend" start="${Math.ceil(cs.length / 2) + 1}">${col2}</ol>${inset}</div></div></div>`;
 }
 
@@ -87,7 +91,8 @@ export function keysPageHtml({ hand = 'keys', layout = 'cockpit', pro = false, m
   const first = played && T.tessie ? 'tessie' : 'keys';
   const her = T.tessie ? `<div class="kcols"><div class="kcol"><section class="ks"><h3 class="kh">${T.tessie.title}</h3>${T.tessie.rows.map((r) => row(r, 'tessie')).join('')}</section></div>`
     + `<div class="kcol"><section class="ks"><h3 class="kh">Her Book</h3><p class="kbook">${T.tessie.book}</p></section></div></div>${foot(T, 'tessie')}` : '';
-  return `<span class="tabs" role="tablist" aria-label="Keys">${tab('keys', 'Sail', first === 'keys')}${T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : ''}${tab('screen', two('On screen', 'Screen'), false)}</span>`
+  const tabs = tab('keys', 'Sail', first === 'keys') + (T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : '') + tab('screen', two('On screen', 'Screen'), false);
+  return `<span class="tabs" role="tablist" aria-label="Keys">${tabs}</span>`
     + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T, mode)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}`
     + `${panel('screen', screenHtml(hand, layout), false)}</div>`;
 }
@@ -100,7 +105,8 @@ export const KEYS_CSS = `
 #lk-load .keys .term{border-bottom:0}
 #lk-load .keys .kpro-g .term{border-bottom:1px dotted var(--navy)}
 #lk-load .keys .kh[title]{cursor:help}
-#lk-load .keys .kpro-tag{display:inline-block;margin-left:.5em;padding:0 .4em;border:1px solid rgb(var(--lk-cream) / .22);border-radius:.25em;font-size:.86em;letter-spacing:.12em;line-height:1.35;vertical-align:.05em}
+#lk-load .keys .kpro-tag{display:inline-block;margin-left:.5em;padding:0 .4em;border:1px solid rgb(var(--lk-cream) / .22);border-radius:.25em;
+  font-size:.86em;letter-spacing:.12em;line-height:1.35;vertical-align:.05em}
 #lk-load .keys .kpro-tag.lit{border-color:var(--lk-lit,rgb(var(--lk-amber)))}
 #lk-load .keys .kfoot{margin:.25em 0 0;padding-top:.22em;border-top:1px solid rgb(var(--lk-cream) / .22)}
 #lk-load .keys .kf1{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .45em;margin:0;font-size:.92em}
@@ -120,7 +126,8 @@ html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--n
 #lk-load .keys .kunder{display:grid;grid-template-columns:1fr 1fr;column-gap:1.1em;margin-top:.5em}
 #lk-load .keys .klegend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4em}
 #lk-load .keys .klegend li{display:grid;grid-template-columns:1.5em auto 1fr;align-items:center;column-gap:.4em;row-gap:.05em;font-size:max(.86em,15px);line-height:1.3}
-#lk-load .keys .klegend .kn{grid-row:span 2;align-self:start;display:flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;border-radius:50%;background:var(--navy);color:var(--onink,#efe6d2);font-size:.86em;font-weight:600}
+#lk-load .keys .klegend .kn{grid-row:span 2;align-self:start;display:flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;border-radius:50%;
+  background:var(--navy);color:var(--onink,#efe6d2);font-size:.86em;font-weight:600}
 #lk-load .keys .klegend .kname{font-size:.86em;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
 #lk-load .keys .klegend .caps{justify-self:end;display:inline-flex;gap:.2em}
 #lk-load .keys .klegend .kline{grid-column:2 / -1;color:var(--ink2)}
