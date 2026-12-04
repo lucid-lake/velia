@@ -174,12 +174,15 @@ import { markCardLive } from './ui/loadReportDoor.js';
 import { reducedNow } from './sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
 import { createMenuDrift } from './ui/menuDrift.js';   // step D1: the Menu card's camera drift over the live lake
 import { createSetupView, setupShift } from './ui/setupView.js';   // Setup over the live lake: the boat beside the card
+import { installFocusStack, forBase } from '../src/ui/focusStack.js';   // one input focus stack: which layer has the keys and the pointer
 
 lmEnd('main');   // the engine's chunk and its imports are fetched and run (start.js began the span)
+const focus = installFocusStack({ win: globalThis });   // first: its capture listeners run before every other key and press listener
 const errors = [];
 const hook = createHook({ errors });
 let viewOpened = false;   // the first view open (firstViewOpen: the loading card's ready); the fireworks' idle build waits for it
 window.__velia = hook;
+hook.focus = focus;   // the page tests read the stack (top(), stack(), owner(code), who(code))
 let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a pin, the race's next mark, Cruise's, Sail's mark): the Chart's nearest place reads it
 const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:

@@ -201,5 +201,6 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     insideHost: (t) => host.contains(t) || !!plan?.contains(t),
     destroy() { plan?.dispose(); fact?.dispose(); mo?.disconnect(); ro?.disconnect(); offSel(); offAct(); offBoat(); offView(); chart.destroy(); lake(false); html.removeAttribute('data-setup-scene'); host.remove(); delete html.dataset.mapCard; },
   };
+  if (chart.keyLayer) chart.keyLayer.onEsc = () => api.escTaken();   // the map's layer (focus stack): its card or popover takes Esc before the menu
   return api;
 }

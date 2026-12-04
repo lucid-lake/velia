@@ -138,3 +138,25 @@ export function keyPanHandlers(pan, on, { moved = null } = {}) {
     up(e) { pan.up(e.code); },
   };
 }
+// the map's keys on the page: with the page's focus stack (src/ui/focusStack.js) a 'map' layer, present while on(): it declares
+// W A S D and the arrows; own(t) (the map element) keeps the keys it does not declare (its Tab walk, Enter, + −); ctl.onEsc, when
+// set, takes Esc first (the map's own card or popover). A layer above it (the book) takes these keys instead. Without a stack: the
+// window's capture listeners above. → { wants(e), detach(), onEsc }
+export function attachKeyPan(pan, on, { moved = null, focus = null, own = null, win = globalThis } = {}) {
+  const h = keyPanHandlers(pan, on, { moved });
+  const ctl = { wants: h.wants, onEsc: null, detach: null };
+  if (focus) {
+    const layer = focus.add({
+      id: 'map', active: on, keys: Object.keys(KEY_PAN),
+      onKey: (e) => { if (!pan.down(e.code)) return false; e.preventDefault?.(); moved?.(); },
+      onKeyUp: (e) => pan.up(e.code), release: () => pan.clear(),
+      onEsc: () => !!ctl.onEsc?.(),
+      ownTarget: own,
+    });
+    ctl.detach = () => layer.remove();
+  } else {
+    win?.addEventListener?.('keydown', h.down, true); win?.addEventListener?.('keyup', h.up, true);
+    ctl.detach = () => { win?.removeEventListener?.('keydown', h.down, true); win?.removeEventListener?.('keyup', h.up, true); };
+  }
+  return ctl;
+}
