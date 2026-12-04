@@ -47,11 +47,11 @@ function foot(T, mode) {
 // the picture: the still, a dot per callout from the manifest's boxes, the legend; then the double-click inset
 const pct = (v) => `${(v * 100).toFixed(2)}%`;
 // the point of a box (x, y, w, h fractions) the dot stands off: the middle of its left or right side, or the middle of its top
-export const dotAnchor = ([x, y, w, h], side) => (side === 'l' ? [x, y + h / 2] : side === 'r' ? [x + w, y + h / 2] : [x + w / 2, y]);
+export const dotAnchor = ([x, y, w, h], side, at = 1) => (side === 'l' ? [x, y + h / 2] : side === 'r' ? [x + w * at, y + h / 2] : [x + w / 2, y]);   // at: how far along the box's width the right-hand dot stands (1 = its edge)
 function dots(callouts, boxes) {
   return callouts.map((c) => { const b = boxes?.[c.id]; if (!b) return '';
-    const [ax, ay] = dotAnchor(b, c.side);   // the box in the still's fractions; the dot stands off its side (keyMap.js side)
-    return `<span class="kdot ${c.side}" data-n="${c.n}" data-callout="${c.id}" style="--dx:${pct(ax)};--dy:${pct(ay)}" aria-hidden="true">${c.n}</span>`; }).join('');
+    const [ax, ay] = dotAnchor(b, c.side, c.at);   // the box in the still's fractions; the dot stands off its side (keyMap.js side)
+    return `<span class="kdot ${c.side}" data-n="${c.n}" data-callout="${c.id}" style="--dx:${pct(ax)};--dy:${pct(ay)}${c.gap ? `;--gap:${c.gap}px` : ''}" aria-hidden="true">${c.n}</span>`; }).join('');
 }
 function legend(callouts, hand) {
   const item = (c) => { const k = hand === 'keys' && c.key ? [...rowById(c.key).k, ...(c.also ?? []).flatMap((id) => rowById(id).k)] : null;
@@ -120,8 +120,8 @@ html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--n
 #lk-load .keys .kscreen.flat .kshot{width:calc(100% - 28px);margin:.15em 14px 0}   /* the flat controls hug the screen's edges: their dots stand out on the paper */
 #lk-load .keys .kdot{position:absolute;left:var(--dx);top:var(--dy);display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:24px;height:24px;border-radius:50%;
   background:rgb(var(--lk-brand-navy,28 35 64));border:1.5px solid #efe6d2;color:#efe6d2;font:600 15px/1 var(--lk-font-ui,inherit);font-variant-numeric:tabular-nums}
-#lk-load .keys .kdot.l{transform:translate(calc(-100% - 3px),-50%)}
-#lk-load .keys .kdot.r{transform:translate(3px,-50%)}
+#lk-load .keys .kdot.l{transform:translate(calc(-100% - var(--gap,3px)),-50%)}
+#lk-load .keys .kdot.r{transform:translate(var(--gap,3px),-50%)}
 #lk-load .keys .kdot.t{transform:translate(-50%,calc(-100% - 3px))}
 #lk-load .keys .kunder{display:grid;grid-template-columns:1fr 1fr;column-gap:1.1em;margin-top:.5em}
 #lk-load .keys .klegend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4em}

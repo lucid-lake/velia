@@ -85,8 +85,8 @@ async function encode(png, width, { dotsAt = [], colPx = 440, quality = 0.84, ed
     const lum = ([r, gg, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const px = width / colPx, data = g.getImageData(0, 0, width, h).data, worst = [];
-    for (const [n, fx, fy, side] of dotsAt) {   // the dot's centre: 15 px (half the 24 px dot and its 3 px gap) off its anchor on its side (keysPage.js)
-      const cx = fx * width + (side === 'l' ? -15 : side === 'r' ? 15 : 0) * px, cy = fy * h - (side === 't' ? 15 : 0) * px, rr = 14 * px;
+    for (const [n, fx, fy, side, gap = 3] of dotsAt) {   // the dot's centre: 15 px (half the 24 px dot and its 3 px gap) off its anchor on its side (keysPage.js)
+      const cx = fx * width + (side === 'l' ? -(12 + gap) : side === 'r' ? 12 + gap : 0) * px, cy = fy * h - (side === 't' ? 15 : 0) * px, rr = 14 * px;
       if (!edgeOk && (cx - 12 * px < 0 || cy - 12 * px < 0 || cx + 12 * px > width || cy + 12 * px > h)) { worst.push({ n, edge: 0, out: true }); continue; }
       let edge = Infinity;   // per sample, the better of the cream ring and the navy disc: the dot's edge shows if either does
       for (let a = 0; a < 32; a++) {
@@ -161,7 +161,7 @@ try {
       for (const c of KEY_SCREEN) { const b = raw[c.id]; if (b[1] + b[3] / 2 < crop.y) die(`callout ${c.n} (${c.id}) lies above the band`); }
       const bx = Object.fromEntries(Object.entries(raw).map(([id, b]) => [id, norm(b, crop)]));
       const png = await page.screenshot({ clip: { x: crop.x, y: crop.y, width: crop.w, height: crop.h } });
-      const enc = await encode(png, Math.min(1600, crop.w * 2), { dotsAt: KEY_SCREEN.map((c) => [c.n, ...dotAnchor(bx[c.id], c.side), c.side]) });
+      const enc = await encode(png, Math.min(1600, crop.w * 2), { dotsAt: KEY_SCREEN.map((c) => [c.n, ...dotAnchor(bx[c.id], c.side, c.at), c.side, c.gap]) });
       if (CHECK) compare('desktop', bx);
       write('cockpit.webp', enc.buf);
       man.viewport = { desktop: [1280, 720, 2] };
@@ -182,7 +182,7 @@ try {
       const crop = { x: 0, y: 0, w: 844, h: 390 }, bx = Object.fromEntries(Object.entries(raw).map(([id, b]) => [id, norm(b, crop)]));
       const png = await page.screenshot();
       await page.evaluate(() => { for (const c of document.querySelectorAll('canvas')) c.style.filter = ''; });
-      const enc = await encode(png, 1266, { dotsAt: KEY_FLAT.map((c) => [c.n, ...dotAnchor(bx[c.id], c.side), c.side]), colPx: 360, edgeOk: true });
+      const enc = await encode(png, 1266, { dotsAt: KEY_FLAT.map((c) => [c.n, ...dotAnchor(bx[c.id], c.side, c.at), c.side, c.gap]), colPx: 360, edgeOk: true });
       if (CHECK) compare('phone', bx);
       write('phone.webp', enc.buf);
       man.viewport = { ...man.viewport, phone: [844, 390, 3] };
