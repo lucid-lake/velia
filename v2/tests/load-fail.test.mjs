@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adapterGpu } from '../ui/metrics.js';
-import { fail, failProps, startStage, FAIL_KINDS, GATE_TEXT, showGate } from '../engine/bootFail.js';
+import { fail, failProps, startStage, FAIL_KINDS, GATE_TEXT, showGate, saveResume } from '../engine/bootFail.js';
 import { guardFrames, FRAME_FAIL_LIMIT } from '../engine/plugins.js';
 import { checkGpu } from '../engine/gpuCheck.js';
 import { lmStart, lmEnd, lmOpen, lmFact } from '../engine/loadMarks.js';
@@ -138,4 +138,15 @@ test('the probe: the adapter\'s coarse GPU class, never its strings; nothing (ne
   assert.equal(adapterGpu({ isFallbackAdapter: true, info: { vendor: 'intel' } }), 'software');
   assert.equal(adapterGpu({}), ''); assert.equal(adapterGpu(null), '');
   assert.equal(adapterGpu({ get info() { throw new Error('no'); } }), '');
+});
+
+test('the resume: Cruise or a race saves the mode and hour; Sail saves the pick with the weather and wind read now (a throw: null)', () => {
+  const mem = () => { const m = new Map(); return { m, setItem: (k, v) => m.set(k, JSON.parse(v)) }; };
+  const keys = { pickKey: 'P', enterKey: 'E' };
+  let s = mem(); saveResume(s, { ...keys, mode: 'cruise', whole: true, hour: 9, pick: 'x' });
+  assert.deepEqual([...s.m], [['E', { mode: 'cruise', hour: 9 }]]);
+  s = mem(); saveResume(s, { ...keys, mode: 'sail', whole: false, hour: 7, pick: 'tahoe-city', weather: () => 'fair', wind: () => { throw new Error('no field'); } });
+  assert.deepEqual([...s.m], [['P', { pick: 'tahoe-city', go: null, hour: 7, weather: 'fair', wind: null, as: null }]]);
+  s = mem(); saveResume(s, { ...keys, mode: 'sail', whole: false, hour: 7, pick: null, weather: () => null, wind: () => null });
+  assert.equal(s.m.size, 0, 'no pick: nothing saved');
 });
