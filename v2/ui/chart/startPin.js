@@ -60,5 +60,7 @@ export function startPinSpots(s, fs) {
   const o = s.R + 5, hc = -(s.H - s.R), up = -s.H - fs / 2 - 4;
   const out = [[o, hc, 'left'], [-o, hc, 'right'], [0, up, 'center'], [o, hc - 10, 'left'], [-o, hc - 10, 'right'], [o, hc + 8, 'left'], [-o, hc + 8, 'right'], [o, hc - 20, 'left'], [-o, hc - 20, 'right'], [o - s.R, up - 2, 'left'], [-(o - s.R), up - 2, 'right']];
   for (const e of [12, 24]) out.push([o + e, hc, 'left'], [-o - e, hc, 'right'], [0, up - e, 'center'], [o + e, hc - 10, 'left'], [-o - e, hc - 10, 'right']);
+  for (const e of [12, 24]) out.push([o - s.R, up - 2 - e, 'left'], [-(o - s.R), up - 2 - e, 'right']);   // above the head, slid up beside it (clear of a neighbour's name on the head's row)
+  for (const e of [40]) out.push([o + e, hc, 'left'], [-o - e, hc, 'right'], [o + e, hc - 10, 'left'], [o + e, hc + 10, 'left']);   // out over the water a cove's land leaves (the last tries: the far tiers)
   return out;
 }

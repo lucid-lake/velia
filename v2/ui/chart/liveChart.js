@@ -48,7 +48,8 @@
 //   chart.state, chart.stats(), chart.toClient(x, z), chart.marks() (the shown names' and points' boxes, client px), chart.destroy()
 import { TOKENS, UI, ensureTokens } from '../../../src/ui/tokens.js';
 import { GROUND, SHEETS, PALETTE, GROUND_INK, EXTENT, WIDE, FAR, groundSteps, groundSize, groundLum, inkFor } from './ground.js';
-import { createNameGround, createCtlKeep, rimOf } from './nameRoom.js';   // a name's ground (its ink, an even spot) and the controls' room
+import { createNameGround, createCtlKeep, rimOf, ANCHOR_SPOTS, routeLinePx, sameGround } from './nameRoom.js';
+import { createGroundPix } from './groundPix.js';   // a name's ground (its ink, an even spot) and the controls' room
 import { GROUND_BAKE } from './groundData.js';
 import { SHEET_BAKE, WIDE_BAKE, FAR_BAKE, SEAM_BAKE, PATCH_BAKE } from './sheetData.js';
 import { PISTE_BAKE } from './pistesData.js';
@@ -301,6 +302,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     sheetImgs[id] = im; im.onload = () => { dirty = true; };
   }
   const sheetOf = (id) => { const im = sheetImgs[id]; return im?.complete && im.naturalWidth ? im : null; };
+  let inkReset = () => {};
+  const pix = createGroundPix({ canvas2d, img: () => img, sheetOf, onRead: () => inkReset() });   // the shipped ground's own pixels (groundPix.js)
   const litAt = () => { const r = rows.find((q) => q.kind === 'birthplace' && q.lit); return r ? (r.at ? { x: r.at[0], z: r.at[1] } : { x: r.x, z: r.z }) : null; };
   // the whole lake (src/core/features.js lakeHalf): a phone frees a detail sheet the view has left (its image dropped; the browser's
   // cache keeps the file for a later return); a tablet or a desktop keeps every sheet it fetched
@@ -362,11 +365,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // ---- the inks: picked from the ground's tone under a mark (ground.js groundLum over the terrain's heights), never read back from
   // the canvas. Without a height field (a test's bare chart) every mark takes the navy ink on its cream outline, which reads anywhere
   const heightAt = typeof ground?.heightAt === 'function' ? ground.heightAt : null;
+  // the height the names are laid out on: on the shipped ground, water (-1) or land (+1) as drawn (the blue of the water), else the terrain's
+  const layoutHeight = heightAt && ((x, z) => { if (!ground.live && !live) { const c = pix.rgb(x, z); if (c) return c[2] > c[0] + 12 ? -1 : 1; } return heightAt(x, z); });
   // the ground's luminance at a world spot: the palette's tone at its height, on land dimmed or lifted by the hillshade the ground is drawn
   // with (lit from the north-west, the slope over 30 m, exaggerated), so a shaded slope reads dark and a lit one pale
   const LIGHT = [-0.5, 0.70710678, -0.5], SHADE_STEP = 30;
   const lumAtWorld = (x, z) => {
     if (!heightAt) return null;
+    if (!ground.live && !live) { const P = pix.lum(x, z); if (P != null) return P; }
     let h; try { h = heightAt(x, z); } catch { return null; }
     if (!Number.isFinite(h)) return null;
     const L = groundLum(h);
@@ -430,7 +436,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const LABEL_OF = { 'pl-vikingsholm': 'n-vikingsholm', 'pl-falls': 'n-falls', 'pl-fannette': 'n-fannette' };
   const POI_OF = Object.fromEntries(Object.entries(LABEL_OF).map(([k, n]) => [n, k]));   // a label id → its point (the inverse)
   // a start's name is a water name when its pin is on the water (every sailing start but a berth on the shore), else a land name; no terrain: land
-  const kindAt = (x, z) => { if (!heightAt) return 'land'; let h; try { h = heightAt(x, z); } catch { return 'land'; } return h < 0 ? 'water' : 'land'; };
+  const kindAt = (x, z) => { if (!heightAt) return 'land'; let h; try { h = layoutHeight(x, z); } catch { return 'land'; } return h < 0 ? 'water' : 'land'; };
   function names() {
     const vv = visView(), overview = size !== 'play' && vv.mpp > OVERVIEW_MPP;
     const out = namesFor(rows.filter((r) => r.kind === 'birthplace')).map((n) => ({ ...n }));
@@ -455,7 +461,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
           must: true, short: shortName(r.name), dx: tp ? sp[0][0] : o, dy: tp ? sp[0][1] : 0, ...(tp ? { nearDy: -(ps.H - ps.R) } : {}), align: 'left', poi: r.id,
           altPx: tp ? sp : pinSpots(o, oy) }); }   // a pin's name: beside its head, else its other sides and further out (never under the tip); it moves a lesser name off before it shortens
       else if (r.kind === 'corner') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'C', kind: 'water', dx: 9, dy: 0, align: 'left', poi: r.id, altPx: [[0, 13, 'center'], [0, -13, 'center'], [-9, 0, 'right']] });
-      else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
+      else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id, altPx: ANCHOR_SPOTS });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
       else if (r.kind === 'place') {   // the tea house's name stands round the island's rock, the others beside their point
         const tea = r.id === 'pl-teahouse', sp = tea ? islandSpots(vv.mpp) : null;
@@ -481,7 +487,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
-  const { inkForBox, inkForName, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
+  const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
+  inkReset = () => { nameReset(); poiInk.clear(); };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
     let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
@@ -747,6 +754,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // a point fades in and out with its zoom class as the names do (0.2 s): the anchorages arrive at the middle zoom
     const pois = [], keep = [];
     poiFading = false;
+    const heads = rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 6, P[1] - ps.H - 6, P[0] + ps.R + 6, P[1] - ps.H + 2 * ps.R + 6]; });   // each pin's head: an anchorage glyph under it is not drawn (its name stays)
     for (const r of rows) {
       const want = poiShown(r, mpp, mc) ? 1 : 0, a0 = poiAlpha.get(r.id) ?? (firstPoiDraw ? want : 0), pa = reduced() ? want : fadeTo(a0, want, dt);
       poiAlpha.set(r.id, pa);
@@ -755,11 +763,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const x = P[0], y = P[1];
       if (pa < 1) g.globalAlpha = pa;
       const K = r.kind === 'anchorage' || r.kind === 'area' || !({ birthplace: 1, buoy: 1, racePin: 1, corner: 1, raceMark: 1, channel: 1, second: 1 })[r.kind] ? inkForPoi(r, x, y, v) : INK_DARK;
-      drawPoi(g, r, x, y, I, A, bg, hot(r.id), K);
+      if (r.kind !== 'anchorage' || !heads.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3])) drawPoi(g, r, x, y, I, A, bg, hot(r.id), K);
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
-      if (isPin(r)) { const ps = pinS(); keep.push([x - ps.R - 2, y - ps.H - 2, x + ps.R + 2, y + 2]); continue; }   // the teardrop's own box: the tip on the point, the head above it
+      if (isPin(r)) { const ps = pinS(); keep.push([x - ps.R - 7, y - ps.H - 2, x + ps.R + 7, y + 2]); continue; }   // the teardrop's own box: the tip on the point, the head above it
       const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 8, second: 8 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
@@ -781,7 +789,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     // left: past the panel; clear: a land name on land, a water name on water
     const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz,
-      clear: heightAt && onLand(heightAt, v), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
+      lines: routeLinePx(v, line), clear: heightAt && Object.assign(onLand(layoutHeight, v), { same: (b, pad) => sameGround(layoutHeight, v, b, pad) }), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
     // the soundings (the closest zoom, or Depth's ring tier at B): numerals never under a name or a point (sailorLayer.js)
     sailor.stamp(g, v, W, H, mpp, { keep, lay, nById, closest: classVisible('C', mpp, mc) && !touchNow });

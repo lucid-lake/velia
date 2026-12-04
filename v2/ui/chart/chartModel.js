@@ -386,12 +386,31 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
 // even(l, box, pad, relaxed) → the worst contrast of the name's ink over the ground at a spot (Infinity: no judgement). A start's name
 // (l.must with l.near) takes a spot that reads at evenMin or more before any that does not: shrunk to 0.85 first, then moved
-export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
+// a segment a → b crosses or lies inside the box [x0, y0, x1, y1] (Liang-Barsky)
+export function segHitsBox(a, b, o) {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, d] of [[-dx, a[0] - o[0]], [dx, o[2] - a[0]], [-dy, a[1] - o[1]], [dy, o[3] - a[1]]]) {
+    if (p === 0) { if (d < 0) return false; continue; }
+    const t = d / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3, lines = [] } = {}) {
   const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0], pq = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
   const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
   const hits = (p, o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1];
+  // lines: px polylines (the passage route) no name may cross, kept while a name has another spot; a start's name that fits nowhere
+  // else takes a spot on the line (the last try, linesOn false) so it never goes
+  let linesOn = true;
+  const onLine = (p) => {
+    if (!linesOn) return false;
+    for (const ln of lines) for (let i = 1; i < ln.length; i++) if (segHitsBox(ln[i - 1], ln[i], p)) return true;
+    return false;
+  };
   // one name's spot search: its spots in order, the first free one (judged by its ground when even is given). mode 1 (evict): a must
   // name (a start's) may take a spot whose only blockers are lesser names (the fewest of them); mode 2 (swap): its blockers may be other
   // starts' names too (never a kept box), every such spot listed fewest blockers first
@@ -415,13 +434,14 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
       if (maxD < Infinity) { toPx(l.x, l.z, pq); pq[1] += l.nearDy ?? 0; if (Math.hypot(Math.max(b[0] + pad - pq[0], 0, pq[0] - (b[2] - pad)), Math.max(b[1] + pad - pq[1], 0, pq[1] - (b[3] - pad))) > maxD) continue; }   // a start's name within maxD px of its pin
       if (clear && !relaxed.has(l.id) && !clear(l, b)) continue;
+      if (wholeOnly && clear?.same && !clear.same(b, pad)) continue;   // a start's name off its own ground: wholly on water or wholly on land, never across the shore
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
         const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
         return [px - r, py - r, px + r, py + r];
       }) : [b];
       const by = new Set();
-      let blocked = false;
+      let blocked = lines.length > 0 && parts.some(onLine);
       for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = boxOf[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
       if (blocked) continue;
       const c = judge ? even(l, b, pad, relaxed.has(l.id)) : Infinity;
@@ -433,6 +453,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (mode === 2) return { list: list.sort((p1, p2) => p1.by.size - p2.by.size), first };
     return best ? { ...best, first } : { first };
   }
+  let wholeOnly = false;
   const relaxed = new Set();   // a start's name that fits no land spot: tried once more on any ground, so it never goes
   const dropped = [], byId = new Map(cand.map((l) => [l.id, l]));
   function drop(o) {
@@ -465,24 +486,31 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       return false;
     }
     if (l.must) { toPx(l.x, l.z, q); if (q[0] < left || q[0] > w || q[1] < 0 || q[1] > h) return false; }   // a start's name only beside its pin in view
+    // a start's name off its own ground: first wholly on one ground (water or land), then anywhere; fn tries the tiers
+    const offGround = (fn) => {
+      relaxed.add(l.id);
+      for (const w of [true, false]) { wholeOnly = w; const ok = fn(0) || (w && sized.length > 1 && fn(1)); wholeOnly = false; if (ok) return true; }   // wholly on one ground: its shorter words too
+      relaxed.delete(l.id);
+      return false;
+    };
     const sized = texts.map((t) => [t, measure(t === l.text ? l : { ...l, text: t })]);
     // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
     // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
     // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
-    const nearTiers = (strict = false, far = false) => {
+    const nearTiers = (strict = false, far = false, ti = 0) => {
       for (const mode of [0, 1]) for (const [sc, cap] of far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
-        const mm = sc === 1 ? sized[0][1] : { ...measure({ ...l, scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
-        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, l.text, mm, r); return true; }
+        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
+        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, r); return true; }
       }
       return false;
     };
     if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
       if (even && nearTiers(true)) return true;   // on its own ground where the ink reads
-      if (even && clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers(true)) return true; relaxed.delete(l.id); }   // else on any ground where the ink that fits it reads
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, false, t))) return true;   // else on any ground where the ink that fits it reads
       if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
-      if (even && clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers(true, true)) return true; relaxed.delete(l.id); }
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, true, t))) return true;
       if (nearTiers()) return true;
-      if (clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers()) return true; relaxed.delete(l.id); }
+      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, false, t))) return true;
     }
     for (const [t, m] of sized) {
       for (const mode of l.must ? [0, 1] : [0]) {
@@ -502,6 +530,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     const idx = out.length;
     out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false, align: l.align, ...(l.must ? { must: true } : {}) });
     if (settle(l, idx, true)) continue;
+    if (l.must && lines.length) { linesOn = false; relaxed.delete(l.id); const ok = settle(l, idx, true); linesOn = true; if (ok) continue; }
     const m = measure(l), at = out[idx].first ?? [NaN, NaN];
     Object.assign(out[idx], { x: at[0], y: at[1], w: m.w, h: m.h });
   }
