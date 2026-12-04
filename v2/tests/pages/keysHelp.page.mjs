@@ -4,7 +4,7 @@
 // opens. H is a tap that folds the cockpit on key-down and holds no list; Shift+C steps the cameras back; the removed keys do nothing
 // (K: the REEF switch is the reef's, with the sails down it still says nothing on the skipper's line; L, O, `, 1–4, U, G, N, ?); the
 // crew's net has its Setup button; Shift+F has no v2 handler (the top bar's Full button is full screen); the live chart's focus never
-// double-fires a key. A sideways phone's Keys page is its flat controls' picture alone: no tabs, no caps, four dots.
+// double-fires a key. A sideways phone's Keys page is its flat controls' picture alone: no tabs, no caps, four dots, no scroll.
 // Run by `npm run test:pages:v2 -- keysHelp`.
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -172,8 +172,8 @@ try {
   const tapOn = async (q, text = null) => { const p = await ph.evaluate(([q, t]) => { const e = [...document.querySelectorAll(q)].find((x) => !t || x.textContent.includes(t)); const r = e?.getBoundingClientRect(); return r && r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, [q, text]);
     if (p) { await ph.touchscreen.tap(p[0], p[1]); await ph.waitForTimeout(800); } return !!p; };
   await tapOn('.lk-view button', 'Menu'); await tapOn('#lk-load .lk-pmore'); await tapOn('#lk-load [data-go=keys]');
-  const pk = await ph.evaluate(() => { const k = document.querySelector('#lk-load .pg.on .keys'); return k ? { tabs: k.querySelectorAll('[role=tab]').length, caps: k.querySelectorAll('.cap').length, dots: k.querySelectorAll('.kdot').length, flat: !!k.querySelector('.kscreen.flat'), tap: /Double-tap/.test(k.innerText) } : null; });
-  check(pk && pk.tabs === 0 && pk.caps === 0 && pk.dots === 4 && pk.flat && pk.tap, `phone: Keys is the flat controls' picture, no tabs, no caps, four dots, the double-tap (${JSON.stringify(pk)})`);
+  const pk = await ph.evaluate(() => { const k = document.querySelector('#lk-load .pg.on .keys'), b = document.querySelector('#lk-load .pg.on .pg-b'); return k ? { tabs: k.querySelectorAll('[role=tab]').length, caps: k.querySelectorAll('.cap').length, dots: k.querySelectorAll('.kdot').length, flat: !!k.querySelector('.kscreen.flat'), tap: /Double-tap/.test(k.innerText), over: b.scrollHeight - b.clientHeight } : null; });
+  check(pk && pk.tabs === 0 && pk.caps === 0 && pk.dots === 4 && pk.flat && pk.tap && pk.over <= 1, `phone: Keys is the flat controls' picture, no tabs, no caps, four dots, the double-tap, no scroll (${JSON.stringify(pk)})`);
   check(perr.length === 0, `phone: no page errors (${perr.slice(0, 2).join(' | ')})`);
   await ctx.close();
 } finally { await browser.close(); }

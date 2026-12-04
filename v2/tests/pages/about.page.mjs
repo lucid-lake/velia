@@ -1,7 +1,8 @@
 // Help › About on the real v2 page (2026-11-18: "Contact, Support and About should be consolidated into one page"). On a desktop at
 // 1280 x 720 and 1280 x 650: Menu > Keys, then About in the Help nav; the nav holds Keys, Setup, What's new, Credits and About (the old guide,
 // Contact and Support are gone), the address and the Ko-fi link are there, nothing scrolls, Send feedback sits under About and Esc steps back.
-// On a phone (844 x 390): About as two tabs, neither scrolls, the Help nav fits; Controls names the flat controls.
+// On a phone (844 x 390): About as two tabs, neither scrolls, the Help nav fits; Controls (the flat controls' picture) names the rings and
+// the round key and fits with no scroll.
 // Run by `npm run test:pages:v2 -- about`, or node v2/tests/pages/about.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -55,8 +56,8 @@ try {
     const ab2 = await page.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b'); return { touch: b.scrollHeight - b.clientHeight, mail: document.querySelector('#lk-load .pg.on .addr .mail')?.getBoundingClientRect().width > 0 }; });
     check(ab.tabs === 2 && ab.velia <= 1 && ab2.touch <= 1 && ab2.mail && ab.nav <= 1, `phone: About as two tabs, neither scrolls; the Help nav fits (${JSON.stringify({ ...ab, ...ab2 })})`);
     await page.evaluate(() => document.querySelector('#lk-load .hnav .hn[data-go=keys]')?.click()); await wait(400);
-    const ctl = await page.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b'); return { over: b.scrollHeight - b.clientHeight, text: [...document.querySelectorAll('#lk-load .pg.on .tr')].map((r) => r.innerText).join(' | ') }; });
-    check(ctl.over <= 1 && /left ring/.test(ctl.text) && /bottom-left corner/.test(ctl.text) && !/wheel|winch|lever/i.test(ctl.text), `phone: Controls names the phone's rings and corners, no scroll (${ctl.over})`);
+    const ctl = await page.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b'); return { over: b.scrollHeight - b.clientHeight, text: [...document.querySelectorAll('#lk-load .pg.on .klegend li')].map((r) => r.innerText.replace(/\s+/g, ' ')).join(' | ') }; });
+    check(ctl.over <= 1 && /steer ring/i.test(ctl.text) && /sheet ring/i.test(ctl.text) && /round key/i.test(ctl.text) && !/wheel|winch|lever/i.test(ctl.text), `phone: Controls names the phone's rings and round key, no scroll (${ctl.over}; ${ctl.text})`);
     check(errors.length === 0, `phone: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
