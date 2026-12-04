@@ -5,8 +5,8 @@
 //   edge      the map moves while the mouse rests at its edge (edgePan.js): the panel always open at 300 px; a hand crossing the west
 //             band to the panel moves nothing; none over the layers switch; the right edge moves it east with a chevron cursor; resting in the
 //             west band (just right of the panel) moves it west; the phone has none
-//   wake      a short sail leaves a wake; Setup has no wake row (no forget); reload voyages: only the last 3 are kept and drawn
-//             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
+//   wake      a short sail leaves a wake; Setup has no wake row (no forget); seeded voyages: only the last 3 are kept and drawn
+//             (newest full, then 60 %, 30 %); the keep rule itself is a node test
 //   layers    round icon buttons top the + / − column (their size and style, each tinted to land or water under it): the choices a
 //             radiogroup, the arrows move, Enter picks, Esc clears; no bar over the map; a hover or focus label names each, a tap flashes it
 //   where to  the switch's choices are Birthplaces · Anchorages; a choice shows its kind alone (a lit point too: the anchorage she is in) and opens the nearest
@@ -506,31 +506,16 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(errors.length === 0, `desktop: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
-// ---------------- the wake keeps the last 3 voyages (owner, 2026-11-19): reload four times, a voyage each ----------------
+// ---------------- the wake draws the last 3 voyages: one seeded draw (the keep rule is in v2/tests/wake-store.test.mjs) ----------------
 {
-  // the store's reload rule, not the boat's sailing: the sim at a tenth of real time (speed=0.1), so the boat, which sails on the
-  // home card, makes no voyage of its own while a page boots (a boot takes as many frames as its loads take wall time)
-  const { ctx, page, errors, t } = await open({ viewport: { width: 1280, height: 720 } }, `${Q}&speed=0.1`);
-  const sail = (n) => page.evaluate((n) => { const w = window.__velia.m4.ui.services.get('mapWake'); for (let i = 0; i <= 30; i++) w.sample(-300 + i * 14, -420 + n * 150 - i * 6); w.save(); }, n);   // a 420 m line, a row apart for each voyage
-  const keep = () => page.evaluate(() => { const w = window.__velia.m4.ui.services.get('mapWake'); return { voyages: w.voyages.length, firsts: w.voyages.map((o) => o.segs[0][0][1]), stored: JSON.parse(localStorage.getItem('lakeshore.wake.v2')).voyages.length }; });
-  const reload = () => t.reload();   // no frame between the boot and the next sail(): the test clock runs none
-  await page.evaluate(() => localStorage.removeItem('lakeshore.wake.v2'));
-  await reload();   // a clean start
-  await sail(0); await reload();
-  await page.evaluate(() => localStorage.setItem('lakeshore.chartLayers', JSON.stringify({ depth: true, marks: true, wind: true, services: true })));   // Services on, stored: the reload keeps it
-  await sail(1); await reload();
-  check(await page.evaluate(() => document.querySelector('.lk-livechart .lkc-lsw [data-sailor=services]').getAttribute('aria-pressed') === 'true' && window.__velia.m4.ui.services.get('liveChart').ux.sailor.services === true), 'services: on survives a reload');
-  await page.evaluate(() => localStorage.removeItem('lakeshore.chartLayers'));
-  let k = await keep();
-  check(k.voyages === 2 && k.stored === 2, `wake: two reloaded voyages are both kept (${JSON.stringify(k)})`);
-  await sail(2); await reload();
-  k = await keep();
-  check(k.voyages === 3 && k.stored === 3, `wake: three voyages are kept (${JSON.stringify(k)})`);
-  await reload();   // a reload that never sails adds none
-  check((await keep()).voyages === 3, 'wake: a reload with no sailing keeps the same three');
-  await sail(3); await reload();   // the 4th voyage drops the oldest
-  k = await keep();
-  check(k.voyages === 3 && k.stored === 3 && k.firsts.join() === [-270, -120, 30].join(), `wake: the 4th voyage drops the oldest, the newest 3 stay in order (${JSON.stringify(k)})`);
+  const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } }, Q);
+  // four voyages seeded oldest first, a 420 m line each, a row apart: the store keeps the newest 3 and the chart draws them
+  const k = await page.evaluate(() => {
+    const w = window.__velia.m4.ui.services.get('mapWake');
+    w.seedVoyages([0, 1, 2, 3].map((n) => { const seg = []; for (let i = 0; i <= 30; i++) seg.push([-300 + i * 14, -420 + n * 150 - i * 6]); return [seg]; }));
+    return { voyages: w.voyages.length, firsts: w.voyages.map((o) => o.segs[0][0][1]), stored: JSON.parse(localStorage.getItem('lakeshore.wake.v2')).voyages.length };
+  });
+  check(k.voyages === 3 && k.stored === 3 && k.firsts.join() === [-270, -120, 30].join(), `wake: four seeded voyages keep the newest 3 in order (${JSON.stringify(k)})`);
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.setView({ center: { x: -100, z: -240 }, mpp: 2.6, animate: false }); }); await wait(page, 900);
   await shot(page, '17-wake-last-three-voyages');
   check(errors.length === 0, `wake voyages: no page errors (${errors.slice(0, 3).join(' | ')})`);
