@@ -100,9 +100,21 @@ function pontoon(B, near) {
   }
 }
 
+// a foil under the hull (the sloop's fin keel, its spade rudder), seen through the clear water: a tapered slab from its root (y0, centred
+// at z0, chord c0) to its tip (y1, z1, chord c1), t thick at the root; a rounded leading edge at near (a sixth face), its tip closed
+function foil(B, [y0, z0, c0], [y1, z1, c1], t, near) {
+  const r = (y, z, c, k) => { const w = t * k / 2; return near ? [[0, y, z - c / 2], [w, y, z - c * 0.3], [w * 0.6, y, z + c * 0.2], [0, y, z + c / 2], [-w * 0.6, y, z + c * 0.2], [-w, y, z - c * 0.3]] : [[0, y, z - c / 2], [w, y, z], [0, y, z + c / 2], [-w, y, z]]; };
+  const a = r(y0, z0, c0, 1), b = r(y1, z1, c1, 0.6), n = a.length;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; B.quad(a[i], a[j], b[j], b[i], SLOT.hull); }
+  for (let i = 1; i < n - 1; i++) B.tri(b[0], b[i + 1], b[i], SLOT.hull);
+}
+// the sloop's fin (a 25 ft sloop's 1.4 m draft) and her spade rudder (m, the hull frame)
+export const SLOOP_FOILS = Object.freeze({ fin: Object.freeze([[-0.36, 0.05, 1.25], [-1.4, 0.32, 0.8], 0.12]), rudder: Object.freeze([[-0.18, 3.05, 0.42], [-1.05, 3.12, 0.3], 0.05]) });
+
 function sloop(B, near) {
   const H = HULLS.sloop, R = RIG;
   hull(B, H, { n: near ? 26 : 6, detail: near ? 2 : 0, wells: near ? [H.well] : [] });
+  for (const k of ['fin', 'rudder']) { const [a, b, t] = SLOOP_FOILS[k]; foil(B, a, b, t, near); }
   // the cabin trunk (u 0.28 to the well), low, with its ports; the hatch and the companionway
   const u0 = 0.28, u1 = H.well.u0, n = near ? 8 : 2, up = 0.42, rows = [];
   for (let i = 0; i <= n; i++) {

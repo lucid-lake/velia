@@ -1072,7 +1072,13 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
   a faded stripe, a bleached and water-stained cover, greyed vinyl and a scuffed liner; her outboard is drawn at 0.74 of the
   mesh about its clamp with a charcoal or grey cowl. Tahoe City's slips take more boats under covers and more coloured hulls
   (tan, a faded blue-grey, oxblood), and each lies wholly in her slip's clear water (bow to the walkway, 0.45 m off it; her
-  outboard clear astern; shortened, moved along the slip, or left out). Elsewhere the wear is 0 and nothing changes.
+  outboard clear astern; shortened, moved along the slip, or left out). Elsewhere the newer fleet: wear 0.28 to 0.62, so no boat
+  is showroom white.
+- **The moored boats sit in the water** (`runaboutShade.js` `SUBMERGED`, `mooredCraft.js` `MOORED_SHADE`): the hull, a sloop's fin
+  keel and spade rudder, the drive's leg and the pontoon's tubes are drawn under the waterline, seen through the lake (the red lost
+  first, the water's blue-green in-scatter in its place, no gloss); every other part is cut 4 cm under it. Within 300 m of the eye,
+  over a bed 0.3 to 16 m down, each boat's plan drops along the sun onto the bed as a soft shade (the terrain's 2.4 m shadow map
+  cannot hold a hull), fainter and softer the deeper the bed; one 2-triangle draw per group.
 - **The aspens** (only Tahoe City's rules grow them): grey-green leaves about 1.1 x the pine's needles; the crown is six loose
   masses of leaves up the stem, each on its own side of it, the stem and the sky between them, the top a narrow spire (one oval
   of leaves on a stem read as a lollipop).

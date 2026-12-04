@@ -35,16 +35,19 @@ try {
     const l0 = levels(m, /-L0$/);
     check(l0 >= 1 && l0 <= 6 && m.l0 === l0, `the wall row's runabouts at L0, at most six (${l0}; stats ${m.l0})`);
     check(m.triangles > 0 && m.calls === keys.length, `one draw a group (${m.calls} draws, ${m.triangles} triangles)`);
+    check(m.shadeCalls === keys.filter((k) => !k.startsWith("ball")).length, `one shade draw a boat group, none for the balls (${m.shadeCalls})`);
     await page.close();
   }
   {
     const { page, m } = await open('birth=zephyr-cove&campos=12735,2.2,-6125&camlook=12865,0.6,-6100&camfov=40');
     check(levels(m, /-L0$/) === 0 && levels(m, /-L1$/) > 0, `Zephyr Cove: no L0, the near buoys at L1 (${JSON.stringify(m.groups)})`);
+    check(m.shaded > 0 && m.shaded < m.shown, `Zephyr Cove's clear shallows: the near boats' shades on the sand, none for the balls or the far ones (${m.shaded} of ${m.shown})`);
     await page.close();
   }
   {
     const { page, m } = await open('birth=tahoe-city&campos=-2525,2.2,-24000&camlook=-2700,0.6,-24300&camfov=40');
     check(levels(m, /-L[01]$/) === 0 && levels(m, /-L[23]$/) > 0, `Tahoe City: the buoys beyond 300 m at L2 and L3 (${JSON.stringify(m.groups)})`);
+    check(m.shaded === 0, `Tahoe City: no shade past 300 m (${m.shaded})`);
     await page.close();
   }
   {

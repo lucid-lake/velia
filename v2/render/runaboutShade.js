@@ -13,7 +13,24 @@ export function rbFlags(kind, { slip, phase }) {
   return (slip ? RB_FLAG.slip : RB_FLAG.ball) | (kind === 'covered' ? 0 : up ? RB_FLAG.up : folded ? RB_FLAG.folded : 0) | RB_FLAG.tilt;
 }
 
+// what the drawn water covers (the hulls' bottoms, a sloop's fin and rudder, the drive's leg, the pontoon's tubes): drawn, not cut at
+// the waterline, so a boat sits IN the clear lake, not on it. Under the surface the light runs down to the part and back up to the eye
+// through Tahoe's water: the red goes first (k, 1/m), the water's own blue-green in-scatter (body, an albedo lit by the sun and the
+// sky) takes its place, and nothing glints (the surface's Fresnel is the water's, drawn over it). keep: the parts drawn under the
+// line; every other part is cut 4 cm under it as before.
+export const SUBMERGED = Object.freeze({ k: Object.freeze([0.42, 0.075, 0.05]), body: Object.freeze([0.012, 0.085, 0.115]), cut: -0.04,
+  keep: Object.freeze([S.hull, S.tube, S.leg, S.prop]) });
 export const RB_WGSL = `
+fn rbKeepUnder(sl: u32) -> bool { return ${SUBMERGED.keep.map((k) => `sl == ${k}u`).join(' || ')}; }
+// the colour col of a part dw m under the drawn water, seen along V (to the eye)
+fn rbUnderwater(col: vec3f, dw: f32, V: vec3f) -> vec3f {
+  if (dw <= 0.0) { return col; }
+  let s = normalize(F.sun.xyz);
+  let path = dw * (1.0 / max(s.y, 0.2) + 1.0 / max(abs(V.y), 0.15));
+  let T = exp(-vec3f(${SUBMERGED.k.join(', ')}) * path);
+  let body = vec3f(${SUBMERGED.body.join(', ')}) * (sunPerp() * max(s.y, 0.0) + ambientAt(vec3f(0.0, 1.0, 0.0))) / PI;
+  return col * T + body * (1.0 - T);
+}
 struct RbV { q: vec3f, n: vec3f }
 fn rbHidden(sl: u32, fl: u32) -> bool {
   if (sl == ${S.fender}u || sl == ${S.line}u) { return (fl & ${RB_FLAG.slip}u) == 0u; }
