@@ -161,15 +161,27 @@ const CSS = `
 .lkc[data-touch] .lkc-lsw .thumb{width:40px;height:40px}
 .lkc[data-touch] .lkc-lsw[data-on] .thumb{transform:translateY(calc(var(--i,0) * 42px))}
 @media (prefers-reduced-motion:reduce){.lkc .lkc-lsw .thumb{transition:none}}
+/* the layer rows under the two choices (Depth, Marks): each a toggle, lit (ringed) when on, its icon at rest when off */
+.lkc .lkc-lsw .lkc-tg{position:relative;z-index:1;display:flex;flex-direction:column;margin-top:2px;padding-top:2px}
+.lkc .lkc-lsw .lkc-tg[hidden]{display:none}
+.lkc .lkc-lsw .lkc-tg button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
+.lkc .lkc-lsw .lkc-tg button[aria-pressed=false]{opacity:.5}
+.lkc .lkc-lsw .lkc-tg button[hidden]{display:none}
 `;
 // a choice's mark: the chart's own mark for the kind it shows
 // the anchorage's chart glyph is small (it sits beside a name): drawn larger in the switch, as the other marks' size
 const MARK_SCALE = Object.freeze({ anchorage: 1.7 });
+// the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
+export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }]);
+export const SAILOR_KEY = 'lakeshore.chartLayers';
+export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true });
+// the remembered rows (storage may throw or hold rubbish: the defaults)
+export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false }; } catch { return { ...SAILOR_DEFAULT }; } }
 const ROW_MARK = Object.freeze({ birthplaces: 'birthplace', anchorages: 'anchorage', races: 'racePin', dive: 'dive', seen: 'seen' });
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
 //   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n), legendMark(g, id, x, y) }
-export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = {}) {
+export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sailor = true, storage = undefined } = {}) {
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
   let pills = LAYERS, races = false;   // the lens's two choices (chartLenses.js); races: Regatta's Races joins Sail's
@@ -178,7 +190,10 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
   let n = 0;
   // ---- the layers: one vertical switch over + and − (desktop and phone alike), the lens's two choices stacked, each its chart mark (the
   // word in its tooltip and name: no room for words in the column); no bar over the map, no popover (2026-12-02) ----
-  let sw = null, thumb = null;
+  let sw = null, thumb = null, tgBox = null;
+  const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
+  const rows = readSailorRows(store), cur = { depth: rows.depth, marks: rows.marks }, tg = new Map();   // cur: the rows now (one object, never replaced)
+  let tessie = false;   // Tessie's lens shows Depth alone
   const btns = new Map(), masks = new Map();
   const stop = (node) => { for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) node.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' }); };
   // the mark as a mask (drawn once per kind): its ink is the alpha, so the icon takes the switch's colour (cream on navy, navy on sand)
@@ -218,8 +233,25 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
       const ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); ic.style.setProperty('--m', maskOf(ROW_MARK[l.id] ?? l.id)); b.appendChild(ic);
       btns.set(l.id, b); sw.appendChild(b);
     }
+    if (tgBox) sw.appendChild(tgBox);
     syncBar();
     if (had) (btns.get(only) ?? btns.values().next().value)?.focus();
+  }
+  function syncSailor() {
+    for (const [id, b] of tg) { b.setAttribute('aria-pressed', String(!!cur[id])); b.hidden = id === 'marks' && tessie; }
+  }
+  // the rows keep to what fits: a small map box (the phone card, 230 px tall) has room for the two choices and + / − alone, so the rows
+  // leave it (their layers keep drawing as set); the full-screen map has room for all
+  function fit() {
+    if (!tgBox || !ctx.ctl) return;
+    tgBox.hidden = false;
+    const room = el.clientHeight - (parseFloat(getComputedStyle(ctx.ctl).bottom) || 0);
+    if (el.clientHeight > 0 && ctx.ctl.offsetHeight > room) tgBox.hidden = true;
+  }
+  function toggle(id) {
+    cur[id] = !cur[id]; syncSailor();
+    try { store?.setItem(SAILOR_KEY, JSON.stringify(cur)); } catch { /* blocked or full: the rows last for this visit */ }
+    ctx.redraw();
   }
   function pick(id) {
     if (!WHERE_TO.includes(id) && only === id) { only = null; n = 0; syncBar(); ctx.redraw(); return; }   // a choice with no card (Sightings): a second tap ends it
@@ -232,12 +264,25 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
   if (layers) {
     sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Chart layers');
     thumb = document.createElement('span'); thumb.className = 'thumb'; thumb.setAttribute('aria-hidden', 'true'); sw.appendChild(thumb);
+    if (sailor) {
+      tgBox = document.createElement('div'); tgBox.className = 'lkc-tg'; tgBox.setAttribute('role', 'group'); tgBox.setAttribute('aria-label', 'Chart marks');
+      for (const r of SAILOR_ROWS) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.sailor = r.id; b.setAttribute('aria-label', r.word); b.title = r.word; b.tabIndex = -1;
+        const ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); ic.style.setProperty('--m', maskOf(r.id)); b.appendChild(ic);
+        tg.set(r.id, b); tgBox.appendChild(b);
+      }
+      syncSailor();
+    }
     fillBar();
-    sw.addEventListener('click', (e) => { const id = e.target?.closest?.('[data-layer]')?.dataset?.layer; if (!id) return; e.stopPropagation(); pick(id); });
+    sw.addEventListener('click', (e) => {
+      const sid = e.target?.closest?.('[data-sailor]')?.dataset?.sailor;
+      if (sid) { e.stopPropagation(); toggle(sid); return; }
+      const id = e.target?.closest?.('[data-layer]')?.dataset?.layer; if (!id) return; e.stopPropagation(); pick(id);
+    });
     // the keys: the arrows move between the two (focus only), Enter or Space picks (the button's own click), Esc clears (back to the
     // normal view; with nothing lit it goes on to the chart: the card's close, then the screen's)
     sw.addEventListener('keydown', (e) => {
-      const list = [...btns.values()], at = list.indexOf(document.activeElement);
+      const list = [...btns.values(), ...[...tg.values()].filter((b) => !b.hidden && !tgBox.hidden)], at = list.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault(); e.stopPropagation();
         const k = (at + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
@@ -289,6 +334,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
   }
   const kick = () => { if (!raf && shown) raf = requestAnimationFrame(tick); };
   const cv = el.querySelector('canvas');
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+  ro?.observe(el);
   const onMove = (e) => { if (e.pointerType === 'touch' || !wants()) return; const r = cv.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; kick(); };
   const onLeave = () => { ptr = null; if (snap) ctx.hover(null); snap = null; kick(); };
   cv.addEventListener('pointermove', onMove); cv.addEventListener('pointerleave', onLeave);
@@ -296,6 +343,9 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
     // the chart's filter: false hides a point (and its name)
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
+    // the sailor rows (Depth, Marks): null when the switch has none (?chartlayers=0); Marks off in Tessie's lens
+    get sailor() { return sailor ? { depth: cur.depth, marks: cur.marks && !tessie } : null; },
+    setSailor(id, on) { if (id in cur && cur[id] !== !!on) toggle(id); },
     wakeOn: () => !!wake,   // no chip: the wake is always drawn
     notesOn: () => !only || only === 'seen',   // Tessie's sighting notes: in the normal view and under Sightings
     wake,
@@ -315,7 +365,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
     setPills(p) {
       const next = p?.length ? p : LAYERS;
       if (next === pills || (next.length === pills.length && next.every((l, i) => l.id === pills[i].id))) return;
-      pills = next; active = barLayers(races, pills); only = null; n = 0; fillBar(); ctx.redraw();
+      pills = next; tessie = next !== LAYERS; active = barLayers(races, pills); only = null; n = 0; fillBar(); syncSailor(); ctx.redraw();
     },
     // Esc from the screen's own key listener (home.js takes Esc in the capture phase): with focus on the switch and a layer lit, it clears
     escape() { if (!sw || !sw.contains(document.activeElement)) return false; return clear(); },
@@ -323,8 +373,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true } = 
     // where the reading points (the snapped point, else the pointer) and its lines; null while hidden (no pointer, a finger, the edge pan)
     get cursor() { const at = snap ? { x: snap.px, y: snap.py } : ptr; return at && lines ? { x: +at.x.toFixed(1), y: +at.y.toFixed(1), pointer: { ...ptr }, lines: [...lines] } : null; },
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
-    show(v) { shown = !!v; if (sw) sw.hidden = !shown; if (shown) kick(); else { ptr = null; snap = null; drawReading(); } },
-    destroy() { shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); sw?.remove(); },
+    show(v) { shown = !!v; if (sw) sw.hidden = !shown; if (shown) { fit(); kick(); } else { ptr = null; snap = null; drawReading(); } },
+    destroy() { ro?.disconnect(); shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); sw?.remove(); },
   };
 }
 

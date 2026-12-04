@@ -22,7 +22,8 @@ test('legs: from the boat, then stop to stop, each with its length, bearing and 
   assert.ok(L[0].next && !L[1].next && !L[2].next);
   assert.equal(Math.round(L[0].m), 1000); assert.equal(Math.round(L[0].brg), 90);
   assert.equal(Math.round(L[1].brg), 135); assert.equal(Math.round(L[2].brg), 0);
-  assert.deepEqual(legText(L[0]), { full: '0.54 nm · 090°', short: '0.54 nm' });
+  assert.deepEqual(legText(L[0]), { full: '0.54 nm · 090°T', short: '0.54 nm', card: '0.54 nm · 090°T' });
+  assert.deepEqual(legText({ m: 200, brg: 5 }), { full: '0.11 nm', short: '0.11 nm', card: '0.11 nm · 005°T' }, 'a leg under 0.2 nm: no bearing on the map, always on its card');
   // sailing from leg 1: the boat's leg goes to stop 2; no boat: no leg into the first stop
   const A = routeLegs({ ...RT, active: true, leg: 1 }, { x: 900, z: 0 });
   assert.deepEqual(A.map((l) => l.i), [1, 2]); assert.ok(A[0].next);
@@ -32,7 +33,7 @@ test('legs: from the boat, then stop to stop, each with its length, bearing and 
 test('labels: the full words along a long leg, the short ones when only they fit, beside when neither fits, none when too short', () => {
   const legs = routeLegs(RT, BOAT), kinds = (mpp) => Object.fromEntries(layoutLegLabels(legs, { toPx: view(mpp, 1000, 100), measure, w: W, h: H }).map((l) => [l.i, l.kind]));
   // 0.8 m a px: the 120 m leg is 150 px, room for the full words (about 87 px, past the pins and the hysteresis)
-  { const k = kinds(0.8); assert.ok(k[1] === 'full' && k[2] === 'full', JSON.stringify(k)); }
+  { const k = kinds(0.8); assert.ok(k[1] === 'short' && k[2] === 'short', JSON.stringify(k)); }   // both legs are under 0.2 nm (370 m): the distance alone, no bearing
   // 1.3 m a px: 92 px: the short words (about 43 px) fit, not the full
   assert.equal(kinds(1.3)[2], 'short');
   // 2.5 m a px: 48 px: neither fits along; beside its middle
@@ -138,7 +139,9 @@ test('labels: a label keeps off another leg\'s dashed line where it has another 
   const segs = legs.map((l) => l.path.map(([x, z]) => [...toPx(x, z, q)]));
   const free = layoutLegLabels(legs.slice(0, 1), { toPx, measure, w: W, h: H });
   assert.equal(free[0].kind, 'full', 'alone, the next leg carries the full words');
-  assert.equal(L.find((l) => l.next).kind, 'short', 'with the crossing leg: the short words, clear of its line');
+  assert.match(free[0].text, /°T$/, 'a true bearing');
+  assert.equal(L.find((l) => l.next).kind, 'full', 'with the crossing leg: the full words slid along their leg, clear of its line');
+  assert.ok(Math.abs(L.find((l) => l.next).x - free[0].x) > 5, 'slid off the middle');
   for (const l of L.filter((x) => x.parts && x.next)) {
     const others = segs.filter((_, j) => legs[j].key !== l.key);
     const crosses = others.some((P) => P.some((B, k) => k > 0 && l.parts.some((p) => {
@@ -161,6 +164,6 @@ test('totals: the pill reads the stops ahead and the distance only while a route
 
 test('the Chart dial while a route is sailed: the next leg only, its distance and bearing', () => {
   const r = poiRow({ kind: 'mark', name: '', leg: 3, dM: 1389, brgDeg: 45.2 }, false);
-  assert.equal(r.label, 'Leg 3'); assert.equal(r.dText, '.75'); assert.equal(r.bText, ' 045°');
+  assert.equal(r.label, 'Leg 3'); assert.equal(r.dText, '0.75'); assert.equal(r.bText, ' 045°T');
   assert.equal(poiRow({ kind: 'mark', name: '', dM: 1389, brgDeg: 45 }, false).bText, '', 'a plain mark: no bearing without PRO');
 });

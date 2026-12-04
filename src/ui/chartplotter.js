@@ -214,7 +214,7 @@ export function anchorageAt(list, toPx, px, py, r = ANCHOR_GLYPH.hitPx) {
 
 export function createChartplotter({ root = document.body, terrain, shoreline = null, harbour = null, places = {}, boat, track = () => [], targets = () => [], kayaks = () => [],
   sunElevDeg = () => 20, trend = () => null, hidden = () => false, pro = false, course = null, startAfterS = 2.5, sliceMs = 4, onPick = null,
-  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null } = {}) {
+  plan: planOn = false, windAt = null, time = () => 0, lake = null, mark = () => null, areas = () => [], anchorages = () => [], onAnchorage = null, aids = () => [], sailor = null, pins = null, onPin = null, poi = null, shoreWarn = null, cogOn = () => false, laylinesOn = () => false, bezelOn = () => false, glance = null, mapGlance = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-chart-css')) {
     const st = document.createElement('style'); st.id = 'lk-chart-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -716,6 +716,8 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       for (const d of [...docks, ...piers]) if (near(d[0], d[1], 100)) seg(g, view, d[0], d[1], d[2], d[3]);
       g.strokeStyle = I(0.42); g.lineWidth = 0.8; g.stroke();
     }
+    // the sailor layers' share (an optional hook, v2's: the 2 m and 5 m lines, rocks, the wreck, the 5 mph line); v1 passes none
+    if (sailor) drawn[isBig ? 'sailorBig' : 'sailorSmall'] = sailor(g, view, { wc, rWorld, mpp, ink, halo: bg, night });
     // the marks in their real colours and shapes: mooring balls and the 5-mph line are yellow special marks (a sphere; the
     // line's with an X topmark), a hazard is an isolated-danger buoy (red over black, a diamond), the light a magenta flare
     const dot = Math.max(1.5, Math.min(2.4, 12 / mpp)), dim = 1 - 0.45 * night;
@@ -1250,7 +1252,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     get route() { return route.map((p) => ({ ...p })); }, get routeActive() { return routeActive; },
     // the enlarged chart's pixel (page coordinates) for a world point, or null when it is not up (probes, tests)
     toClient(x, z) { if (!lastBig || !big.classList.contains('in')) return null; const r = cvB.getBoundingClientRect(), q = lastBig.toPx(x, z); return { x: r.left + q[0], y: r.top + q[1] }; },
-    get state() { return { ...tog.state, hidden: hidden(), pro: isPro, waypoint, dest, zoom, route: route.length ? route.map((p) => ({ ...p })) : null, routeActive, zooms: bigRs.length, rangeM: bigRs[zoom], mark: drawn.mark ?? null, laylines: drawn.laylines ?? null, areas: { big: drawn.areasBig ?? [], small: drawn.areasSmall ?? [] }, anchorages: { big: drawn.anchorsBig ?? [], small: drawn.anchorsSmall ?? [] }, pins: drawn.pinsBig ?? [], pinCard: selPin, aids: { big: drawn.aidsBig ?? [], small: drawn.aidsSmall ?? [] }, ready: { day: !!bases.day, night: !!bases.night, lake: far ? !!far.bases.day : null } }; },
+    get state() { return { ...tog.state, sailorSmall: drawn.sailorSmall ?? null, sailorBig: drawn.sailorBig ?? null, hidden: hidden(), pro: isPro, waypoint, dest, zoom, route: route.length ? route.map((p) => ({ ...p })) : null, routeActive, zooms: bigRs.length, rangeM: bigRs[zoom], mark: drawn.mark ?? null, laylines: drawn.laylines ?? null, areas: { big: drawn.areasBig ?? [], small: drawn.areasSmall ?? [] }, anchorages: { big: drawn.anchorsBig ?? [], small: drawn.anchorsSmall ?? [] }, pins: drawn.pinsBig ?? [], pinCard: selPin, aids: { big: drawn.aidsBig ?? [], small: drawn.aidsSmall ?? [] }, ready: { day: !!bases.day, night: !!bases.night, lake: far ? !!far.bases.day : null } }; },
     // the enlarged chart's zoom step (0 nearest; probes and tests: the wheel and the pinch step it)
     setZoom(z) { zoom = clamp(z | 0, 0, bigRs.length - 1); dirty = true; return zoom; },
     get plan() { return plan; }, get pro() { return isPro; },

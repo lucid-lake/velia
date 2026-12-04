@@ -29,6 +29,7 @@ import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { regionsOf, regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
+import { startPinSpots } from './startPin.js';   // a start's name spots off its teardrop pin
 
 // metres per pixel of each zoom class's threshold: a name of class B shows at mpp ≤ 6, class C at mpp ≤ 2.5
 export const ZOOM_CLASS = Object.freeze({ A: Infinity, B: 6, C: 2.5 });
@@ -180,6 +181,9 @@ export const NAMES = Object.freeze([
   { id: 'n-emerald-pt', text: 'Emerald Point', x: 1180, z: -1520, cls: 'B', kind: 'land' },
   { id: 'n-eagle-pt', text: 'Eagle Point', x: 1950, z: -980, cls: 'B', kind: 'land' },
   { id: 'n-narrows', text: 'The narrows', x: 1010, z: -900, cls: 'B', kind: 'water' },
+  // the inland lakes the sailor layer draws as water (sailor.bin: NLCD still water above the lake): water names on their own surface
+  { id: 'n-fallen-leaf', text: 'Fallen Leaf Lake', x: 3560, z: 5100, cls: 'B', kind: 'water', pond: true, alt: [[3300, 5800], [3700, 4400], [3100, 6300]] },
+  { id: 'n-cascade-lake', text: 'Cascade Lake', x: 740, z: 1530, cls: 'B', kind: 'water', pond: true },
   { id: 'n-beach', text: 'the beach', x: -600, z: 160, cls: 'C', kind: 'land' },
 ]);
 
@@ -218,19 +222,57 @@ export const placeOf = (b) => (b?.region && PLACES.get(b.region)) || b?.name || 
 // Zephyr Cove; one name for a place's starts: Emerald Bay, South Lake Tahoe), set off past the place's pins' own marks (kr(row): a mark's
 // radius px, the harbour's ring the widest), before every other name (pri -2.5, the lit start's place -3, in amber); a three-word place
 // may fall back to its first two words (South Lake) where the whole name fits no spot. pois: the pins it names (a hover on one lifts it)
-export function placeLabels(rows, mpp, kr = () => 8) {
+export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land', pin = null) {
   const groups = new Map();
   for (const r of rows) if (r.kind === 'birthplace') { const k = r.place || r.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
   const out = [];
   for (const [text, rs] of groups) {
     const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
-    const o = 5 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
+    const o = 8 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
-    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: 'land', lit, pois: rs.map((r) => r.id),
-      must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
+    let spots = pinSpots(o, oy), nearDy = 0, dx = o, near = START_NEAR;
+    if (pin) {   // the teardrop pins (startPin.js): the name beside the head of the group's pins, none under a tip; spread: how far the pins lie from the middle
+      const spread = Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp)), north = Math.max(0, ...rs.map((r) => (z - r.z) / mpp));
+      spots = startPinSpots(pin.s, pin.fs).map(([sx, sy, al]) => [al === 'left' ? sx + spread : al === 'right' ? sx - spread : sx, al === 'center' ? sy - north : sy, al]);
+      nearDy = -(pin.s.H - pin.s.R); dx = spots[0][0]; near += spread;   // the name stands off the group's outer pin, so its reach grows by the spread
+    }
+    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: kindOf(x, z), near, lit, pois: rs.map((r) => r.id),
+      must: true, dx, dy: pin ? spots[0][1] : 0, align: 'left', ...(nearDy ? { nearDy } : {}), altPx: spots });
   }
   return out;
 }
+// The land names' rank (Imhof: size and weight rank a place): a town 13 px at weight 500, a village or resort 12, a point, cape or sight 11
+// at a lighter ink; the far ground 11 (quieter still); the bay's name 13. A start's name (14) stays the largest after the lake's.
+// nameRank(n) → { fs: [desktop, touch], w: weight, ink: alpha scale } or null (the name keeps its old size)
+const TOWNS = new Set(['n-south-lake', 'n-tahoe-city', 'n-incline', 'n-kings-beach']);
+const POINTS = new Set(['n-rubicon', 'n-sugar-pine', 'n-dollar-point', 'n-emerald-pt', 'n-eagle-pt', 'n-cave-rock', 'n-vikingsholm', 'n-falls', 'n-beach', 'n-sand-harbor-park', 'n-fannette']);
+export function nameRank(n) {
+  if (n.lake || n.must || n.note) return null;
+  if (n.pond) return { fs: [14, 15], w: 500, ink: 1 };   // an inland lake's name: a size up, on its deep tone
+  if (n.far) return { fs: [11, 12], w: 400, ink: 1 };
+  if (n.id === 'n-bay') return { fs: [13, 14], w: 500, ink: 1 };
+  if (n.resort) return { fs: [12, 12.5], w: 400, ink: 1 };
+  if (TOWNS.has(n.id)) return { fs: [13, 14], w: 500, ink: 1 };
+  if (POINTS.has(n.id)) return { fs: [11, 12], w: 400, ink: 0.85 };
+  if (n.kind === 'land' && /^n-/.test(n.id) && !n.poi && !n.pois) return { fs: [12, 12.5], w: 400, ink: 1 };
+  return null;
+}
+// The lake's deepest point (the bed's deepest sounding, sailor.bin: 497 m on the game's grid; the lake's published maximum is 501 m, USGS
+// 1,645 ft, the number the lake fact gives): one quiet water note with the Depth layer on, from the Wide zoom in (24 m/px)
+export const DEEPEST = Object.freeze({ id: 'n-deepest', text: '501 m \u00b7 deepest point', x: 7616, z: -24512, cls: 'A', kind: 'water', pri: 1, plain: true, mpp: 24, alt: [[7616, -23750], [7616, -25250], [9100, -24512], [6100, -24512]] });   // the lake's own name stands on the same spot at the Wide zoom: the note slides below it, then above
+// a hunt's corners show while that hunt is on: the Regatta hub (the cups' page), or a hunt under way (one corner found, not all); else none
+export function activeCorners(cs, mode) {
+  const f = new Map();
+  for (const c of cs) { const e = f.get(c.hunt) ?? [0, 0]; e[0] += c.found ? 1 : 0; e[1]++; f.set(c.hunt, e); }
+  return cs.filter((c) => { const [a, n] = f.get(c.hunt); return mode === 'hub' || (a > 0 && a < n); });
+}
+// Fannette Island's rock, a world box (m; the island spans x -80 to 60, z -40 to 80): no other name sits over it; the tea house's own name
+// stands round it (islandSpots)
+export const FANNETTE_BOX = Object.freeze({ x0: -85, x1: 65, z0: -45, z1: 85 });
+// the spots (px: dx, dy, align) round the island for the name of its summit's tea house (at x 2, z 0): east, west, north, south of the rock
+export const islandSpots = (mpp) => [[(FANNETTE_BOX.x1 - 2) / mpp + 6, 0, 'left'], [-((2 - FANNETTE_BOX.x0) / mpp + 6), 0, 'right'], [0, -(-FANNETTE_BOX.z0 / mpp + 12), 'center'], [0, FANNETTE_BOX.z1 / mpp + 12, 'center']];
+// px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
+export const START_NEAR = 16;
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
 
 // ---- the points of interest: one list from what the page has ----
@@ -301,13 +343,14 @@ export function aimOf(row, boat = null) {
 export const poiShown = (row, mpp, maxClass = 'C') => row.lit || row.picked || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
 
 // rOf(row): a row's own radius in px (null: r), e.g. the anchorage's small one
-export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null) {
+// offOf(row) → dy px: the hit point's offset from the row's point (a start's pin: its body's middle, above the tip)
+export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null, offOf = null) {
   let hit = null, hd = Infinity;
   const q = [0, 0];
   for (const row of rows) {
     if (!poiShown(row, mpp, maxClass)) continue;
     toPx(row.x, row.z, q);
-    const d = Math.hypot(q[0] - px, q[1] - py);
+    const d = Math.hypot(q[0] - px, q[1] + (offOf?.(row) ?? 0) - py);
     if (d >= (rOf?.(row) ?? r)) continue;
     if (d < hd || (d === hd && hit && row.zoomClass < hit.zoomClass)) { hd = d; hit = row; }
   }
@@ -341,23 +384,40 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 // the spots round a land name's point (px: dx, dy, align) tried after its own, nearest first, so a name on the shore finds the land side
 const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
-// a start's name when none of its near spots is land (an offshore start): spots 56 to 140 px out in eight directions, nearest first, so
-// the name finds the shore and keeps its words (px: dx, dy, align)
-const LAND_FAR = Object.freeze([56, 84, 112, 140].flatMap((r) => [[1, 0], [1, 1], [1, -1], [0, 1], [0, -1], [-1, 0], [-1, 1], [-1, -1]]
-  .map(([ux, uy]) => Object.freeze([Math.round(ux * r * (ux && uy ? 0.7 : 1)), Math.round(uy * r * (ux && uy ? 0.7 : 1)), ux > 0 ? 'left' : ux < 0 ? 'right' : 'center']))));
-export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
-  const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
+// even(l, box, pad, relaxed) → the worst contrast of the name's ink over the ground at a spot (Infinity: no judgement). A start's name
+// (l.must with l.near) takes a spot that reads at evenMin or more before any that does not: shrunk to 0.85 first, then moved
+// a segment a → b crosses or lies inside the box [x0, y0, x1, y1] (Liang-Barsky)
+export function segHitsBox(a, b, o) {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, d] of [[-dx, a[0] - o[0]], [dx, o[2] - a[0]], [-dy, a[1] - o[1]], [dy, o[3] - a[1]]]) {
+    if (p === 0) { if (d < 0) return false; continue; }
+    const t = d / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3, lines = [] } = {}) {
+  const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0], pq = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
     .map((l) => [l, Math.hypot(l.x - cx, l.z - cz)]).sort((a, b) => RANK[a[0].cls] - RANK[b[0].cls] || (a[0].pri ?? 0) - (b[0].pri ?? 0) || a[1] - b[1]).map((e) => e[0]);
   const FAR = NEAR_PX;   // px: a name whose every spot lies this far past the view can never fit on it (no name is this wide); it is not measured
   const hits = (p, o) => p[0] < o[2] && p[2] > o[0] && p[1] < o[3] && p[3] > o[1];
+  // lines: px polylines (the passage route) no name may cross, kept while a name has another spot; a start's name that fits nowhere
+  // else takes a spot on the line (the last try, linesOn false) so it never goes
+  let linesOn = true;
+  const onLine = (p) => {
+    if (!linesOn) return false;
+    for (const ln of lines) for (let i = 1; i < ln.length; i++) if (segHitsBox(ln[i - 1], ln[i], p)) return true;
+    return false;
+  };
   // one name's spot search: its spots in order, the first free one (judged by its ground when even is given). mode 1 (evict): a must
   // name (a start's) may take a spot whose only blockers are lesser names (the fewest of them); mode 2 (swap): its blockers may be other
   // starts' names too (never a kept box), every such spot listed fewest blockers first
-  function place(l, m, mode = 0) {
+  function place(l, m, mode = 0, maxD = Infinity) {
     const a = ((l.angle ?? 0) * Math.PI) / 180, bw = Math.abs(m.w * Math.cos(a)) + Math.abs(m.h * Math.sin(a)), bh = Math.abs(m.w * Math.sin(a)) + Math.abs(m.h * Math.cos(a));
     // the world spots (alt), then, for a pin's name, the other sides of its mark (altPx: [dx, dy, align]: right, below, left, above)
-    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? [...l.altPx, ...(clear && l.must && l.kind === 'land' ? LAND_FAR : [])] : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
+    const spots = [[l.x, l.z, l.dx ?? 0, l.dy ?? 0, l.align], ...(l.alt ?? []).map(([x, z]) => [x, z, l.dx ?? 0, l.dy ?? 0, l.align]), ...(l.altPx ? l.altPx : clear && l.kind === 'land' && !l.alt ? LAND_RING : []).map(([dx, dy, al]) => [l.x, l.z, dx, dy, al])];   // a land name on the shore: the spots round its point, the land side among them
     if (l.nearest) {   // the spot nearest the free chart's middle first (the lake's name: in the middle of the water in view)
       const mx = (left + w) / 2, my = h / 2, d = (sp) => { toPx(sp[0], sp[1], q); return Math.hypot(q[0] + sp[2] - mx, q[1] + sp[3] - my); };
       spots.sort((a2, b2) => d(a2) - d(b2));
@@ -372,17 +432,19 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
+      if (maxD < Infinity) { toPx(l.x, l.z, pq); pq[1] += l.nearDy ?? 0; if (Math.hypot(Math.max(b[0] + pad - pq[0], 0, pq[0] - (b[2] - pad)), Math.max(b[1] + pad - pq[1], 0, pq[1] - (b[3] - pad))) > maxD) continue; }   // a start's name within maxD px of its pin
       if (clear && !relaxed.has(l.id) && !clear(l, b)) continue;
+      if (wholeOnly && clear?.same && !clear.same(b, pad)) continue;   // a start's name off its own ground: wholly on water or wholly on land, never across the shore
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
         const t = ((i + 0.5) / np - 0.5) * m.w, px = q[0] + Math.cos(a) * t, py = q[1] + Math.sin(a) * t, r = m.h / 2 + pad;
         return [px - r, py - r, px + r, py + r];
       }) : [b];
       const by = new Set();
-      let blocked = false;
+      let blocked = lines.length > 0 && parts.some(onLine);
       for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = boxOf[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
       if (blocked) continue;
-      const c = judge ? even(l, b, pad) : Infinity;
+      const c = judge ? even(l, b, pad, relaxed.has(l.id)) : Infinity;
       const s = { c, parts, at: [q[0], q[1], align], by };
       if (mode === 2) { list.push(s); continue; }
       if (!mode && c >= evenMin) return { ...s, first };
@@ -391,6 +453,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (mode === 2) return { list: list.sort((p1, p2) => p1.by.size - p2.by.size), first };
     return best ? { ...best, first } : { first };
   }
+  let wholeOnly = false;
   const relaxed = new Set();   // a start's name that fits no land spot: tried once more on any ground, so it never goes
   const dropped = [], byId = new Map(cand.map((l) => [l.id, l]));
   function drop(o) {
@@ -399,8 +462,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text; delete out[idx].relaxed;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
@@ -423,7 +486,32 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       return false;
     }
     if (l.must) { toPx(l.x, l.z, q); if (q[0] < left || q[0] > w || q[1] < 0 || q[1] > h) return false; }   // a start's name only beside its pin in view
+    // a start's name off its own ground: first wholly on one ground (water or land), then anywhere; fn tries the tiers
+    const offGround = (fn) => {
+      relaxed.add(l.id);
+      for (const w of [true, false]) { wholeOnly = w; const ok = fn(0) || (w && sized.length > 1 && fn(1)); wholeOnly = false; if (ok) return true; }   // wholly on one ground: its shorter words too
+      relaxed.delete(l.id);
+      return false;
+    };
     const sized = texts.map((t) => [t, measure(t === l.text ? l : { ...l, text: t })]);
+    // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
+    // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
+    // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
+    const nearTiers = (strict = false, far = false, ti = 0) => {
+      for (const mode of [0, 1]) for (const [sc, cap] of far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
+        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
+        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, r); return true; }
+      }
+      return false;
+    };
+    if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
+      if (even && nearTiers(true)) return true;   // on its own ground where the ink reads
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, false, t))) return true;   // else on any ground where the ink that fits it reads
+      if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, true, t))) return true;
+      if (nearTiers()) return true;
+      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, false, t))) return true;
+    }
     for (const [t, m] of sized) {
       for (const mode of l.must ? [0, 1] : [0]) {
         const r = place(l, m, mode);
@@ -442,6 +530,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     const idx = out.length;
     out.push({ id: l.id, x: NaN, y: NaN, w: 0, h: 0, shown: false, align: l.align, ...(l.must ? { must: true } : {}) });
     if (settle(l, idx, true)) continue;
+    if (l.must && lines.length) { linesOn = false; relaxed.delete(l.id); const ok = settle(l, idx, true); linesOn = true; if (ok) continue; }
     const m = measure(l), at = out[idx].first ?? [NaN, NaN];
     Object.assign(out[idx], { x: at[0], y: at[1], w: m.w, h: m.h });
   }

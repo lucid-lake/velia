@@ -170,6 +170,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   const vk = await pinAt(page, 'narrows');
   await page.mouse.move(vk.x, vk.y); await page.waitForTimeout(300); await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);
   check(await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu') && (await chartState(page)).card?.action === 'Start here', 'menu: a click on a pin opens its card, Start here; the menu stays open');
+  const logos = await page.evaluate(() => [...document.querySelectorAll('.lkc-card .lg svg')].map((e) => ({ l: e.getAttribute('aria-label'), w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
+  const clear = (name) => logos.some((q) => q.l === name && q.h >= 15);
+  check(clear('A Sail start') && clear('A start'), `menu: a start's card carries its pin and its activity logo beside the title, clear at 15 px or more (${JSON.stringify(logos)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   check((await chartState(page)).card === null && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'menu'), 'menu: Esc closes the map\'s card first, the menu stays');
   await page.mouse.click(vk.x, vk.y); await page.waitForTimeout(400);

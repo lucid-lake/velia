@@ -11,12 +11,14 @@
 // The list is ui/loadFacts.js FACTS (each 60 characters or fewer, with its public source; the phone's build card reads it too).
 //   const f = mountChartFact(parent, { date: () => new Date() });   f.el, f.text, f.next(), f.show(on), f.dispose()
 import { FACTS } from '../loadFacts.js';
+import { TITLE } from './titleBlock.js';
 
 export { FACTS };
+export const CHART_LINES = Object.freeze([...FACTS, TITLE.datum]);   // the lake facts, then the chart's datum line (the in-game map prints it as its title block)
 const DAY_MS = 86400000;
 
 // the fact for a day (pure): the local calendar day's number, mod the list; no date: the first
-export function factIndex(date, n = FACTS.length) {
+export function factIndex(date, n = CHART_LINES.length) {
   if (!n) return 0;
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return 0;
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
@@ -35,7 +37,7 @@ const CSS = `#lk-load .lkc-fact{all:unset;box-sizing:border-box;position:absolut
 #lk-load .lk-card > .lkc-fact{left:16px;bottom:10px;width:calc(100% - var(--lk-rc,34%) - 48px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lk-load .lk-card > .lkc-fact::after{inset:-10px 0}`;
 
-export function mountChartFact(parent, { doc = parent?.getRootNode?.() ?? globalThis.document, date = () => new Date(), list = FACTS } = {}) {
+export function mountChartFact(parent, { doc = parent?.getRootNode?.() ?? globalThis.document, date = () => new Date(), list = CHART_LINES } = {}) {
   if (!parent || !doc || !list.length) return null;
   if (!doc.getElementById('lk-chartfact-css')) { const s = doc.createElement('style'); s.id = 'lk-chartfact-css'; s.textContent = CSS; doc.head.appendChild(s); }
   let d = null; try { d = date?.() ?? null; } catch { d = null; }

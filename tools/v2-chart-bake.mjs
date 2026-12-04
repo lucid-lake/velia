@@ -46,7 +46,8 @@ export async function bakeRaw() {
 
 // the sampler the sheets are baked from: the game's grids (terrain/tahoe.json) with South Lake's level (the region table's south-lake
 // row: terrain/south) set in before the basin's, finest first, as the page holds it on a south start
-export async function sheetHeightAt() {
+export async function sheetHeightAt() { return (await sheetSampler()).height; }
+export async function sheetSampler() {
   const { loadTerrain, makeSampler } = await import('../src/sim/terrain-data.js');
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { regionLevels } = await import('../v2/terrain/region.js');
@@ -56,14 +57,27 @@ export async function sheetHeightAt() {
     const r = await loadTerrain('full', { ...CURRENT_WATERS, terrain: { ...CURRENT_WATERS.terrain, dir, full: L.full } });
     levels.splice(levels.findIndex((q) => q.step > r.levels[0].step), 0, ...r.levels);
   }
-  return makeSampler({ manifest: base.manifest, levels }).height;
+  return makeSampler({ manifest: base.manifest, levels });
+}
+// the detail sheets' edges: alpha ramps from 0 at the sheet's edge to 1 over px pixels (smoothstep), so no rectangle shows on the sheet under it
+export const FEATHER_PX = 48;
+export function featherEdges(data, w, h, px) {
+  const ramp = (d) => { const t = Math.min(1, d / px); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = ramp(Math.min(x + 0.5, y + 0.5, w - x - 0.5, h - y - 0.5));
+    if (a < 1) data[(y * w + x) * 4 + 3] = Math.round(255 * a);
+  }
 }
 // the raw bake of every sheet (the south's soundings with it)
 export async function bakeSheetsRaw() {
   const heightAt = await sheetHeightAt(), out = {};
   for (const S of Object.values(SHEETS)) {
     out[S.id] = { soundings: S.lazy && S.soundings !== false ? soundings(heightAt, { box: S.box }) : [] };
-    for (const p of PALETTES) { const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box }); out[S.id][p] = { ...g, sha: sha(g.data) }; }
+    for (const p of PALETTES) {
+      const g = bakeGround({ heightAt, mpp: S.mpp, palette: p, box: S.box });
+      if (S.mpp < SHEETS.lake.mpp) featherEdges(g.data, g.w, g.h, FEATHER_PX);   // a detail sheet melts into the coarser sheet under it
+      out[S.id][p] = { ...g, sha: sha(g.data) };
+    }
   }
   out.wide = wideRaw(heightAt);
   out.far = farRaw();
