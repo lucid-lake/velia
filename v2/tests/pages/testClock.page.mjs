@@ -1,7 +1,7 @@
 // The test clock on the real v2 page (?testclock=1, v2/engine/frameDriver.js; the harness, lib/harness.mjs):
 //   still     no frame of its own: two wall seconds pass and the boat's sim time does not move
 //   advance   with every frame made slow (200 ms of busy work before each GPU submit: under 5 fps, a loaded machine),
-//             advance(10) moves the boat's sim time by 10 s × the game speed, to a step, in 300 frames (the live loop would
+//             advance(10) moves the boat's sim time by 10 s × the game speed, to two steps, in 300 frames (the live loop would
 //             cap each frame at 0.25 s; v2/tests/frame-driver.test.mjs runs advance(60) at 5 fps on a fake clock)
 //   until     a predicate that never holds fails within its test-time budget and names the step
 // The frame's CPU time is reported (budget), not gated.
@@ -27,7 +27,8 @@ try {
   const w0 = Date.now();
   const r = await t.sailFor(10);
   const wall = (Date.now() - w0) / 1000, c = await simT();
-  h.check(r.frames === 300 && Math.abs(c - b - 10 * speed) <= 1 / 120 + 1e-6,
+  // within two sim steps: the sim clock and the boat's own stepper each carry less than a step of 1/120 s across the advance
+  h.check(r.frames === 300 && Math.abs(c - b - 10 * speed) <= 2 / 120 + 1e-6,
     `advance: 10 s at ${(r.frames / wall).toFixed(1)} frames per wall second moves the sim by ${(c - b).toFixed(3)} s `
     + `(want ${10 * speed} s, game speed ${speed}; ${r.frames} frames, ${wall.toFixed(0)} s wall)`);
 
