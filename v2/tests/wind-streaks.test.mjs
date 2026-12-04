@@ -2,7 +2,7 @@
 // reduced motion, no loop while the map is closed or Wind is off, and the four lake buoys' arrows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STREAK, streakCap, streakTarget, streakLook, createWindGrid, createStreakField, createWindStreaks, drawStations, waterIn } from '../ui/chart/windStreaks.js';
+import { STREAK, GRID_USABLE, streakCap, streakTarget, streakLook, createWindGrid, createStreakField, createWindStreaks, drawStations, waterIn } from '../ui/chart/windStreaks.js';
 import { WIND_STATIONS } from '../ui/chart/windStations.js';
 import { EXTENT } from '../ui/chart/ground.js';
 import { worldToLonLat } from '../../src/sim/geo.js';
@@ -68,6 +68,14 @@ test('the same seed gives the same frame; a streak is born on water only', () =>
   assert.equal(waterIn({ x0: 0, x1: 10, z0: 0, z1: 10 }, () => 5, 50, 5), false, 'past the extent');
 });
 
+test('a streak that drifts ashore is born again on water', () => {
+  const water = (x) => x > V.cx, g = grid(() => ({ vx: -8, vz: 0, speed: 8 }), water), f = createStreakField({ seed: 4, cap: 300 });
+  f.resize(300, V, g, water);
+  for (let i = 0; i < 90; i++) f.step(0.05, V, g, water);
+  const p = f.positions(), ashore = p.filter(([x]) => x <= V.cx).length;
+  assert.ok(p.length > 100 && ashore <= p.length * 0.05, `${ashore} of ${p.length} ashore after a westerly blew them at the shore`);
+});
+
 test('the wind grid reads the field in slices of a few ms and a refresh takes 640 samples at most', () => {
   let calls = 0, t = 0;
   const g = createWindGrid({ windAt: () => { calls++; t += 0.05; return { vx: 1, vz: 0, speed: 1 }; }, now: () => t });
@@ -75,6 +83,20 @@ test('the wind grid reads the field in slices of a few ms and a refresh takes 64
   let slices = 0; while (g.step(STREAK.sliceMs)) slices++;
   assert.equal(calls, STREAK.nx * STREAK.nz); assert.ok(calls <= 640);
   assert.ok(slices > 3, `sliced (${slices})`); assert.ok(g.ready);
+});
+
+test('a cold field is usable on a dozen nodes and sharpens as it fills; a later refresh swaps in whole', () => {
+  let t = 0; const calls = [];
+  const g = createWindGrid({ windAt: (x) => { calls.push(x); t += 8; return { vx: x < V.cx ? 4 : 0, vz: 0, speed: x < V.cx ? 4 : 0 }; }, now: () => t });   // each sample as slow as a tile build
+  g.refresh(V);
+  assert.equal(g.usable, false);
+  let steps = 0; while (!g.usable) { g.step(STREAK.sliceMs); steps++; }
+  assert.ok(steps <= 14 && g.filled >= GRID_USABLE && !g.ready, `usable after ${steps} slices on ${g.filled} nodes`);
+  const o = [0, 0, 0]; g.read(V.cx - 3000, V.cz, o); assert.ok(o[2] > 0.5 && o[2] <= 4.0001, 'the westerly (or the mean of the nodes there are) is read');
+  const e = [0, 0, 0]; g.read(V.cx + 9000, V.cz - 2000, e); assert.ok(Number.isFinite(e[2]), 'where no node is near: the mean, never NaN');
+  const xs = calls.map((x) => Math.round((x - (V.cx - 640 * V.mpp)) / (V.w * V.mpp / STREAK.nx))); assert.ok(new Set(xs).size >= 8, 'the first nodes spread over the view');
+  while (g.step(1e9)); assert.ok(g.ready && g.filled === 640);
+  const before = g.filled; g.refresh({ ...V, cx: V.cx + 500 }); g.step(STREAK.sliceMs); assert.equal(g.filled, before, 'the field in use is untouched while the next fills');
 });
 
 // a stand-in for the page: a canvas that records, a loop that runs by hand
@@ -133,8 +155,10 @@ test('Wind is a row of the layer switch, off by default, remembered; the four la
     assert.ok(s.x > EXTENT.box.x0 && s.x < EXTENT.box.x1 && s.z > EXTENT.box.z0 && s.z < EXTENT.box.z1, `${s.id} on the chart`);
   }
   const log = []; const g = new Proxy({}, { get: (t, k) => (k === 'save' || k === 'restore' ? () => {} : () => { log.push(k); }), set: () => true });
-  const v = { toPx: (x, z, o) => { o[0] = 100 + x / 20; o[1] = 100 + z / 20; return o; } };
+  const v = { mpp: 58, toPx: (x, z, o) => { o[0] = 100 + x / 20; o[1] = 100 + z / 20; return o; } };
   const n = drawStations(g, v, (x, z) => ({ vx: 3, vz: 3, speed: 4.2 }), { inView: () => true, inkOver: () => ({ ink: [0, 0, 0], halo: [255, 255, 255] }), rgba: () => '#000', font: '13px x', haloA: 0.6 });
   assert.equal(n, 4, 'four arrows, one a buoy'); assert.equal(log.filter((k) => k === 'fillText').length, 4, 'each with its knots');
   assert.equal(drawStations(g, v, null, { inView: () => true }), 0, 'no wind to read, none drawn');
+  log.length = 0; drawStations(g, { ...v, mpp: 160 }, () => ({ vx: 3, vz: 3, speed: 4.2 }), { inView: () => true, inkOver: () => ({ ink: [0, 0, 0], halo: [255, 255, 255] }), rgba: () => '#000', font: '13px x', haloA: 0.6 });
+  assert.equal(log.filter((k) => k === 'fillText').length, 0, 'a phone\'s whole-lake box: the arrows alone');
 });

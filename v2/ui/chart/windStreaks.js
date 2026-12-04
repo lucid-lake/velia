@@ -24,6 +24,7 @@ export const STREAK = Object.freeze({
   trail: Object.freeze([8, 28]), trailKn: Object.freeze([2, 16]),
   alpha: Object.freeze({ base: 0.16, perKn: 0.03, max: 0.5 }),
   stillTick: 6, stillS: 1,            // reduced motion: tick length (px) and the longest wait between redraws (s)
+  shoreEvery: 6,                      // each streak is checked against the shore every this many frames (staggered)
   lightMs: 1.5, calmMs: 0.1,          // the wind (m/s) below which a streak barely moves and is rarely born
 });
 import { WIND_STATIONS } from './windStations.js';
@@ -49,51 +50,60 @@ export function streakLook(speed, mpp) {
 }
 
 // ---- the coarse wind field over the view: nx × nz samples of windAt, refreshed in slices, read bilinearly ----
+// A cold lake builds its terrain tiles on the first sample in each (a few ms each), so the first field fills a node at a time in a spread
+// order and is read from the nodes it has; the streaks start on a dozen and sharpen as it fills. Later refreshes fill a second field that
+// swaps in whole.
+const N = STREAK.nx * STREAK.nz, SPREAD = 37;   // 37 is coprime with 640: the nodes come in an order that covers the view evenly
+export const GRID_USABLE = 12;
 export function createWindGrid({ windAt, water, now = () => performance.now() }) {
-  const N = STREAK.nx * STREAK.nz;
-  const vx = new Float32Array(N), vz = new Float32Array(N), wet = new Uint8Array(N);
-  const g = { x0: 0, z0: 0, dx: 1, dz: 1, ready: false };
-  let next = N, pend = null, samples = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
+  const mk = () => ({ x0: 0, z0: 0, dx: 1, dz: 1, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N), have: new Uint8Array(N), n: 0, wetN: 0, sx: 0, sz: 0 });
+  let cur = mk(), pend = null, next = N, complete = false, samples = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
   const stats = { samples: 0, perRefresh: 0, slices: 0, maxSliceMs: 0, ms: 0 };
   return {
-    // start a refresh over this view (the next step() fills it; the grid read stays the last complete one until it ends)
+    // start a refresh over this view; until the first one is whole the field fills in place
     refresh(view) {
       const hw = (view.w / 2) * view.mpp, hh = (view.h / 2) * view.mpp;
-      pend = { x0: view.cx - hw, z0: view.cz - hh, dx: (2 * hw) / STREAK.nx, dz: (2 * hh) / STREAK.nz, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N) };
+      if (complete) pend = mk(); else { cur = mk(); pend = cur; }
+      pend.x0 = view.cx - hw; pend.z0 = view.cz - hh; pend.dx = (2 * hw) / STREAK.nx; pend.dz = (2 * hh) / STREAK.nz;
       next = 0; nowSamples = 0; lastRefreshMs = 0;
     },
     get refreshing() { return next < N; },
-    // sample for at most budgetMs; the field swaps in when the last node is done
+    // sample for at most budgetMs (a sample that builds a tile may run over it); the second field swaps in when the last node is done
     step(budgetMs = STREAK.sliceMs) {
       if (next >= N || !pend) return false;
-      const t0 = now();
+      const t0 = now(), P = pend;
       while (next < N && now() - t0 < budgetMs) {
-        const i = next++, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = pend.x0 + (ix + 0.5) * pend.dx, z = pend.z0 + (iz + 0.5) * pend.dz;
-        const ok = !water || water(x, z);
-        let w = null;
-        if (windAt) { w = windAt(x, z); }
-        pend.wet[i] = ok ? 1 : 0;
-        pend.vx[i] = w ? w.vx : 0; pend.vz[i] = w ? w.vz : 0;
+        const i = (next++ * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
+        const ok = !water || water(x, z), w = windAt ? windAt(x, z) : null;
+        P.wet[i] = ok ? 1 : 0; P.vx[i] = w ? w.vx : 0; P.vz[i] = w ? w.vz : 0; P.have[i] = 1; P.n++; P.wetN += ok ? 1 : 0; P.sx += P.vx[i]; P.sz += P.vz[i];
         nowSamples++; samples++;
       }
       const ms = now() - t0; slices++; lastRefreshMs += ms; maxSliceMs = Math.max(maxSliceMs, ms);
-      if (next >= N) {
-        vx.set(pend.vx); vz.set(pend.vz); wet.set(pend.wet); g.x0 = pend.x0; g.z0 = pend.z0; g.dx = pend.dx; g.dz = pend.dz; g.ready = true; pend = null;
-        stats.perRefresh = nowSamples; stats.ms = lastRefreshMs;
-      }
+      if (next >= N) { cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
       stats.samples = samples; stats.slices = slices; stats.maxSliceMs = maxSliceMs;
       return true;
     },
-    get ready() { return g.ready; },
-    // the wind (m/s) at a world point, bilinear between the four nearest samples (clamped at the grid's edge); wetAt: that node is water
+    get ready() { return complete; },
+    get usable() { return cur.n >= GRID_USABLE; },
+    get filled() { return cur.n; },
+    // the wind (m/s) at a world point, bilinear between the four nearest nodes that have a sample (clamped at the grid's edge); the mean of
+    // the filled ones where none of the four has
     read(x, z, out) {
+      const g = cur;
       const fx = clamp((x - g.x0) / g.dx - 0.5, 0, STREAK.nx - 1), fz = clamp((z - g.z0) / g.dz - 0.5, 0, STREAK.nz - 1);
-      const i0 = Math.min(STREAK.nx - 2, fx | 0), j0 = Math.min(STREAK.nz - 2, fz | 0), tx = fx - i0, tz = fz - j0, a = j0 * STREAK.nx + i0, b = a + 1, c = a + STREAK.nx, d = c + 1;
-      const x1 = lerp(vx[a], vx[b], tx), x2 = lerp(vx[c], vx[d], tx), z1 = lerp(vz[a], vz[b], tx), z2 = lerp(vz[c], vz[d], tx);
-      out[0] = lerp(x1, x2, tz); out[1] = lerp(z1, z2, tz); out[2] = Math.hypot(out[0], out[1]);
+      const i0 = Math.min(STREAK.nx - 2, fx | 0), j0 = Math.min(STREAK.nz - 2, fz | 0), tx = fx - i0, tz = fz - j0, a = j0 * STREAK.nx + i0;
+      let sx = 0, sz = 0, sw = 0;
+      for (let k = 0; k < 4; k++) {
+        const idx = a + (k & 1) + (k >> 1) * STREAK.nx;
+        if (!g.have[idx]) continue;
+        const w = ((k & 1) ? tx : 1 - tx) * ((k >> 1) ? tz : 1 - tz);
+        sx += g.vx[idx] * w; sz += g.vz[idx] * w; sw += w;
+      }
+      if (sw > 1e-6) { out[0] = sx / sw; out[1] = sz / sw; } else if (g.n) { out[0] = g.sx / g.n; out[1] = g.sz / g.n; } else { out[0] = out[1] = 0; }
+      out[2] = Math.hypot(out[0], out[1]);
       return out;
     },
-    waterFrac() { let n = 0; for (let i = 0; i < N; i++) n += wet[i]; return n / N; },
+    waterFrac() { return cur.n ? cur.wetN / cur.n : 0; },
     stats: () => ({ ...stats }),
     // a view's grid for the tests: filled at once
     fill(view) { this.refresh(view); while (this.step(1e9)); },
@@ -104,14 +114,14 @@ export function createWindGrid({ windAt, water, now = () => performance.now() })
 export function createStreakField({ seed = 1, cap = STREAK.caps.full } = {}) {
   const rnd = prng(seed);
   const wx = new Float32Array(cap), wz = new Float32Array(cap), age = new Float32Array(cap), life = new Float32Array(cap);
-  let n = 0, born = 0;
+  let n = 0, born = 0, tick = 0;
   const w3 = [0, 0, 0];
   const spawn = (i, view, grid, water, dry) => {
     // a place in view that is water, and (the lee) less often where the wind is light
     for (let k = 0; k < 8; k++) {
       const x = view.cx + (rnd() - 0.5) * view.w * view.mpp, z = view.cz + (rnd() - 0.5) * view.h * view.mpp;
       if (water && !water(x, z)) continue;
-      if (grid.ready) { grid.read(x, z, w3); const p = clamp((w3[2] - STREAK.calmMs) / (STREAK.lightMs * 2), 0.06, 1); if (rnd() > p) continue; }
+      if (grid.usable) { grid.read(x, z, w3); const p = clamp((w3[2] - STREAK.calmMs) / (STREAK.lightMs * 2), 0.06, 1); if (rnd() > p) continue; }
       wx[i] = x; wz[i] = z; age[i] = dry ? rnd() * 0 : 0; life[i] = lerp(STREAK.lifeS[0], STREAK.lifeS[1], rnd()); born++;
       return true;
     }
@@ -129,11 +139,13 @@ export function createStreakField({ seed = 1, cap = STREAK.caps.full } = {}) {
     },
     // advance dt seconds; a streak out of view or past its life is born again
     step(dt, view, grid, water) {
+      tick++;
       const hw = (view.w / 2) * view.mpp, hh = (view.h / 2) * view.mpp;
       for (let i = 0; i < n; i++) {
         age[i] += dt;
         const x = wx[i], z = wz[i];
         if (life[i] <= 0 || age[i] >= life[i] || x < view.cx - hw || x > view.cx + hw || z < view.cz - hh || z > view.cz + hh) { spawn(i, view, grid, water); continue; }
+        if (water && (i + tick) % STREAK.shoreEvery === 0 && !water(x, z)) { spawn(i, view, grid, water); continue; }   // a streak that has drifted ashore is born again
         grid.read(x, z, w3);
         if (w3[2] < STREAK.calmMs) continue;
         const { pxS } = streakLook(w3[2], view.mpp), m = (pxS * view.mpp * dt) / w3[2];   // metres along the wind this step
@@ -213,7 +225,7 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     sinceRefresh += dt;
     if (!grid.refreshing && (!grid.ready || sinceRefresh >= STREAK.refreshS)) { grid.refresh(v); sinceRefresh = 0; }
     const g0 = now(); if (grid.step(STREAK.sliceMs)) push(gridMs, now() - g0);
-    if (grid.ready) {
+    if (grid.usable) {
       field.resize(streakTarget(cap(), v.w, v.h, grid.waterFrac()), v, grid, water);
       field.step(dt, v, grid, water);
     }
@@ -252,12 +264,13 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
 
 // ---- the stations' arrows: a ring at the buoy, the chart's wind arrow downwind of it, the knots behind it ----
 // g: the chart's context; (x, y) css px; u: the unit px direction the wind goes; k: { ink, halo } of the ground there (ground.js inkFor)
-export function drawStationArrow(g, x, y, [ux, uy], kn, k, { rgba, font, haloA = 0.6 } = {}) {
+export function drawStationArrow(g, x, y, [ux, uy], kn, k, { rgba, font, haloA = 0.6, knots = true } = {}) {
   const L = 18, r = 2.6, px = -uy, py = ux, hx = x + ux * (r + L), hy = y + uy * (r + L);
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
   g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.moveTo(x + ux * r, y + uy * r); g.lineTo(hx, hy);
   g.moveTo(hx - ux * 4.5 + px * 3.2, hy - uy * 4.5 + py * 3.2); g.lineTo(hx, hy); g.lineTo(hx - ux * 4.5 - px * 3.2, hy - uy * 4.5 - py * 3.2);
   g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.5; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.5; g.stroke();
+  if (!knots) { g.restore(); return; }
   const tx = x - ux * 15, ty = y - uy * 15, t = String(Math.round(kn));
   g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = rgba(k.halo, haloA); g.strokeText(t, tx, ty);
   g.fillStyle = rgba(k.ink, 0.95); g.fillText(t, tx, ty);
@@ -265,6 +278,8 @@ export function drawStationArrow(g, x, y, [ux, uy], kn, k, { rgba, font, haloA =
 }
 
 // the lake's four buoys in view, each with the wind this game blows at it (wf(x, z) → { vx, vz, speed } | null); returns how many it drew
+// the knots go where there is room for them (not at the whole lake in a phone's small box: mpp past KNOTS_MPP)
+export const KNOTS_MPP = 100;
 export function drawStations(g, v, wf, { inView, inkOver, rgba, font, haloA }) {
   if (!wf) return 0;
   let n = 0; const P = [0, 0];
@@ -273,7 +288,7 @@ export function drawStations(g, v, wf, { inView, inkOver, rgba, font, haloA }) {
     const w = wf(sn.x, sn.z); if (!w || !(w.speed > 0)) continue;
     v.toPx(sn.x, sn.z, P);
     const k = inkOver([[P[0] - 10, P[1] - 10], [P[0] + 10, P[1] + 10], [P[0] + 24, P[1]], [P[0] - 24, P[1]]], v);
-    drawStationArrow(g, P[0], P[1], [w.vx / w.speed, w.vz / w.speed], w.speed / KN, k, { rgba, font, haloA }); n++;
+    drawStationArrow(g, P[0], P[1], [w.vx / w.speed, w.vz / w.speed], w.speed / KN, k, { rgba, font, haloA, knots: v.mpp <= KNOTS_MPP }); n++;
   }
   return n;
 }

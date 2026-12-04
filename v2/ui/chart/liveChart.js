@@ -719,6 +719,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
     // your wake (with ux): every water sailed on this device, a faint broad band under today's track
     if (uxApi?.wakeOn()) drawWake(g, v, uxApi.wake.voyages, { rgba, ink, deep: bg, mpp });
+    if (uxApi?.sailor?.wind) stats.stations += drawStations(g, v, src('windAt', null), { inView, inkOver, rgba, font: `500 13px ${UI}`, haloA: GROUND_INK.haloA });   // the Wind row: the lake buoys' arrows, under the pins and names
     // her track: a thin cream line on a navy edge, fading over the last CHART_TIMING.trackMin minutes of points (oldest faintest)
     const tr = src('track', []);
     if (tr.length > 1) {
@@ -861,7 +862,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.font = `500 13px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; const kt = `${Math.round(wind.kn)} kn`;
       g.lineWidth = 3; g.strokeStyle = rgba(k.halo, GROUND_INK.haloA); g.strokeText(kt, ax + 18, ay + 0.5); g.fillStyle = rgba(k.ink, 0.95); g.fillText(kt, ax + 18, ay + 0.5);
     }
-    if (uxApi?.sailor?.wind) stats.stations += drawStations(g, v, src('windAt', null), { inView, inkOver, rgba, font: `500 13px ${UI}`, haloA: GROUND_INK.haloA });   // the Wind row: the lake buoys' arrows
     // the scale in nautical miles and north, bottom-right
     {
       const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
